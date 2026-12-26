@@ -182,7 +182,7 @@ describe("the agreed-terms file on the Verify page", () => {
     const receipt = receiptHolding(PARTNER_TERMS);
 
     const report = await verifyExchangeRecord(built, keys, {
-      ...verificationTerms({ receipt, agreedTermsFile: file }),
+      ...(await verificationTerms({ receipt, agreedTermsFile: file })),
     });
     expect(report.termsHash).toBe("verified");
     expect(report.outcome).toBe("failed");
@@ -204,7 +204,7 @@ describe("the agreed-terms file on the Verify page", () => {
   test("a matching file checks the hash on its own and fails nothing", async () => {
     const { record: built, keys } = await record();
     const report = await verifyExchangeRecord(built, keys, {
-      ...verificationTerms({ agreedTermsFile: agreedTermsFile() }),
+      ...(await verificationTerms({ agreedTermsFile: agreedTermsFile() })),
     });
     expect(report.termsHash).toBe("verified");
     expect(report.outcome).not.toBe("failed");
@@ -220,7 +220,7 @@ describe("the agreed-terms file on the Verify page", () => {
       const { record: built, keys } = await record();
       const verdictWith = async (file: AgreedTerms) => {
         const report = await verifyExchangeRecord(built, keys, {
-          ...verificationTerms({ ...sources, agreedTermsFile: file }),
+          ...(await verificationTerms({ ...sources, agreedTermsFile: file })),
         });
         return verdictViewModel(report, []);
       };
@@ -240,13 +240,13 @@ describe("the agreed-terms file on the Verify page", () => {
   test("a file whose copy of your terms is another exchange's fails the hash", async () => {
     const { record: built, keys } = await record();
     const report = await verifyExchangeRecord(built, keys, {
-      ...verificationTerms({
+      ...(await verificationTerms({
         receipt: receiptHolding(PARTNER_TERMS),
         agreedTermsFile: {
           ...agreedTermsFile(),
           localTerms: { ...LOCAL_TERMS, identity: "Party C" },
         },
-      }),
+      })),
     });
     const verdict = verdictViewModel(report, []);
     expect(verdict.termsHash.tone).toBe("failed");
@@ -261,7 +261,7 @@ describe("the agreed-terms file beside a signed receipt with no record", () => {
   async function signedVerdictWith(file: AgreedTerms, withRecord = false) {
     const { record: built } = await record();
     const { receipt, anchors } = await signedReceipt(built);
-    const terms = verificationTerms({ receipt, agreedTermsFile: file });
+    const terms = await verificationTerms({ receipt, agreedTermsFile: file });
     return pageSignedVerdict({
       receipt,
       carriedTermsSetAside: false,
@@ -381,6 +381,72 @@ describe("the agreed-terms file beside a signed receipt with no record", () => {
     });
   });
 
+  describe("the partner's copy of the receipt", () => {
+    // The partner's copy holds the terms of the party opposite it: this one.
+    async function partnersReceiptVerdict(sources: {
+      file?: AgreedTerms;
+      carried?: LinkageTerms;
+      signedOver?: Partial<ExchangeRecord>;
+    }) {
+      const { record: built, keys } = await record();
+      const { receipt, anchors } = await signedReceipt({
+        ...built,
+        ...sources.signedOver,
+      });
+      const partners = {
+        ...receipt,
+        partnerTerms: sources.carried ?? LOCAL_TERMS,
+      };
+      const terms = await verificationTerms({
+        receipt: partners,
+        agreedTermsFile: sources.file,
+      });
+      const recordReport = await verifyExchangeRecord(built, keys, {
+        ...terms,
+      });
+      const signed = await pageSignedVerdict({
+        receipt: partners,
+        carriedTermsSetAside: false,
+        anchors,
+        record: built,
+        recordReport,
+        terms,
+        agreedTermsFile: sources.file,
+      });
+      return { record: verdictViewModel(recordReport, [], true), signed };
+    }
+
+    test("either party's file passes the terms check", async () => {
+      for (const file of [agreedTermsFile(), partnersAgreedTermsFile()]) {
+        const verdict = await partnersReceiptVerdict({ file });
+        expect(verdict.record.termsHash.tone).toBe("verified");
+        expect(verdict.record.agreedTermsFile).toEqual([]);
+        expect(verdict.record.headline.tone).not.toBe("failed");
+        expect(verdict.signed.headline.tone).toBe("verified");
+      }
+    });
+
+    test("with no file, the terms hash is not checked and nothing fails", async () => {
+      const verdict = await partnersReceiptVerdict({});
+      expect(verdict.record.termsHash.tone).toBe("incomplete");
+      expect(verdict.record.headline.tone).toBe("incomplete");
+      expect(verdict.signed.headline.tone).toBe("verified");
+    });
+
+    test("an altered copy of the terms and a receipt from another exchange fail", async () => {
+      const altered = await partnersReceiptVerdict({
+        file: agreedTermsFile(),
+        carried: { ...LOCAL_TERMS, date: "2020-02-02" },
+      });
+      expect(altered.record.headline.tone).toBe("failed");
+      const other = await partnersReceiptVerdict({
+        file: agreedTermsFile(),
+        signedOver: { termsHash: "b3RoZXI" },
+      });
+      expect(other.signed.headline.tone).toBe("failed");
+    });
+  });
+
   test.each([
     ["changed", { ...LOCAL_TERMS, date: "2020-02-02" }],
     [
@@ -436,7 +502,7 @@ describe("the agreed-terms file beside a signed receipt with no record", () => {
       carriedTermsSetAside: false,
       anchors,
       record: built,
-      terms: verificationTerms({ receipt, agreedTermsFile: file }),
+      terms: await verificationTerms({ receipt, agreedTermsFile: file }),
       agreedTermsFile: file,
     });
     expect(view.termsHash.tone).toBe("failed");

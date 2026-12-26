@@ -99,7 +99,8 @@ function writeAgreedTermsBesideRecord(
   const remedy =
     "to check the record's agreed-terms hash, save your partner's copy of " +
     "the file at that path, or, if the exchange signed a receipt, pass " +
-    "alcove record verify --signed-record and --config-file";
+    "alcove record verify your own copy of it with --signed-record and your " +
+    "terms with --config-file";
   try {
     writeFileOwnerOnly(termsFilePath, serializeAgreedTerms(agreedTerms));
     log.info(

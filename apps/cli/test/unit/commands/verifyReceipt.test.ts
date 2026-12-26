@@ -1866,8 +1866,9 @@ describe("handler", () => {
     // The remediation names what is missing rather than the config already
     // passed on this command line.
     expect(lines[termsAt]).toContain(
-      "or, if the exchange signed a receipt, pass --signed-record and a " +
-        "--config-file that defines linkage_terms",
+      "or, if the exchange signed a receipt, pass your own copy of it with " +
+        "--signed-record and your terms with a --config-file that defines " +
+        "linkage_terms",
     );
   });
 
@@ -1948,8 +1949,8 @@ describe("handler", () => {
       expect(stderr).toContain("rec.terms.json is not valid");
       expect(stdout).toContain(
         `agreed-terms hash: not checked (${saveTermsFile(recordPath)}, or, ` +
-          "if the exchange signed a receipt, pass --signed-record and " +
-          "--config-file)",
+          "if the exchange signed a receipt, pass your own copy of it with " +
+          "--signed-record and your terms with --config-file)",
       );
       expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
     });
@@ -1985,8 +1986,8 @@ describe("handler", () => {
       expect(stderr).not.toContain("\u001b");
       expect(stdout).toContain(
         `agreed-terms hash: not checked (${saveTermsFile(recordPath)}, or, ` +
-          "if the exchange signed a receipt, pass --signed-record and " +
-          "--config-file)",
+          "if the exchange signed a receipt, pass your own copy of it with " +
+          "--signed-record and your terms with --config-file)",
       );
       expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
     });
@@ -2007,8 +2008,8 @@ describe("handler", () => {
       );
       expect(stdout).toContain(
         `agreed-terms hash: not checked (${saveTermsFile(recordPath)}, or, ` +
-          "if the exchange signed a receipt, pass --signed-record and " +
-          "--config-file)",
+          "if the exchange signed a receipt, pass your own copy of it with " +
+          "--signed-record and your terms with --config-file)",
       );
       expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
     });
@@ -2024,8 +2025,8 @@ describe("handler", () => {
       expect(stderr).toContain("is not a regular file");
       expect(stdout).toContain(
         `agreed-terms hash: not checked (${saveTermsFile(recordPath)}, or, ` +
-          "if the exchange signed a receipt, pass --signed-record and " +
-          "--config-file)",
+          "if the exchange signed a receipt, pass your own copy of it with " +
+          "--signed-record and your terms with --config-file)",
       );
       expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
     });
@@ -2184,6 +2185,194 @@ describe("handler", () => {
       });
     });
 
+    describe("the partner's copy of the signed receipt, with --config-file", () => {
+      // The run stated the send set its metadata disclosed.
+      const localTerms: LinkageTerms = {
+        ...baseInputs.localTerms,
+        payload: { send: [{ name: "dose" }] },
+      };
+      const { partnerTerms } = baseInputs;
+      const changed = (terms: LinkageTerms): LinkageTerms => ({
+        ...terms,
+        date: "2020-02-02",
+      });
+
+      const partnersArtifacts = async (carried: LinkageTerms = localTerms) => {
+        const artifacts = await exchangeArtifacts({
+          associationTable: [[0], [0]],
+          resultSize: 1,
+          partnerPayloadReceived: { columns: ["status"], rows: [["active"]] },
+          localTerms,
+        });
+        writeFileSync(
+          artifacts.signedPath,
+          serializeDualSignedRecord({
+            ...readSignedRecordFile(artifacts.signedPath).record,
+            partnerTerms: carried,
+          }),
+        );
+        return artifacts;
+      };
+
+      const verifyWith = async (
+        artifacts: Awaited<ReturnType<typeof exchangeArtifacts>>,
+        configTerms: LinkageTerms = localTerms,
+      ) => {
+        const dir = tmp();
+        const inputPath = join(dir, "input.csv");
+        writeFileSync(inputPath, "pid,dose\nP0,10mg\n");
+        const resultPath = join(dir, "result.csv");
+        writeFileSync(resultPath, "pid,partner_row,status\nP0,0,active\n");
+        return runVerify({
+          record: artifacts.recordPath,
+          "input-file": inputPath,
+          "result-file": resultPath,
+          "signed-record": artifacts.signedPath,
+          "partner-fingerprint": artifacts.pin,
+          "identity-file": artifacts.identityPath,
+          "config-file": writeYaml(
+            YAML.stringify({
+              linkage_terms: configTerms,
+              metadata: [
+                {
+                  name: "pid",
+                  type: "other",
+                  role: "identifier",
+                  is_payload: false,
+                },
+                {
+                  name: "dose",
+                  type: "other",
+                  role: "payload",
+                  is_payload: true,
+                },
+              ],
+            }),
+          ),
+        });
+      };
+
+      test.each([
+        ["your terms file", { localTerms, partnerTerms }],
+        [
+          "the partner's terms file",
+          { localTerms: partnerTerms, partnerTerms: localTerms },
+        ],
+      ])("verifies a good exchange with %s", async (_name, terms) => {
+        const artifacts = await partnersArtifacts();
+        writeAgreedTerms(artifacts.recordPath, terms);
+        const { stdout, exits, exitCode } = await verifyWith(artifacts);
+        expect(exits).toEqual([]);
+        expect(stdout).toMatch(/^VERIFIED/);
+        expect(stdout).toContain("SIGNED RECEIPT VERIFIED");
+        expect(stdout).not.toContain("DOES NOT MATCH");
+        expect(exitCode).toBe(0);
+      });
+
+      test("with no terms file, says what would supply the partner's half", async () => {
+        const artifacts = await partnersArtifacts();
+        const { stdout, exits, exitCode } = await verifyWith(artifacts);
+        expect(exits).toEqual([]);
+        expect(stdout).toMatch(/^INCOMPLETE/);
+        expect(stdout).toContain(
+          "agreed-terms hash: not checked (the signed receipt holds your " +
+            "terms, not your partner's; " +
+            `${saveTermsFile(artifacts.recordPath)}, or pass your own copy ` +
+            "of the signed receipt with --signed-record)",
+        );
+        expect(stdout).not.toContain("DOES NOT MATCH");
+        expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
+      });
+
+      test("verified alone, says what would supply the partner's half", async () => {
+        const { signedPath, pin, identityPath } = await partnersArtifacts();
+        const { stdout, exits, exitCode } = await runVerify({
+          record: signedPath,
+          "partner-fingerprint": pin,
+          "identity-file": identityPath,
+          "config-file": writeYaml(
+            YAML.stringify({ linkage_terms: localTerms }),
+          ),
+        });
+        expect(exits).toEqual([]);
+        expect(stdout).toContain(
+          "agreed-terms hash: not checked (the signed receipt holds your " +
+            "terms, not your partner's; pass the exchange record, or your " +
+            "own copy of the signed receipt)",
+        );
+        expect(stdout).not.toContain("DOES NOT MATCH");
+        expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
+      });
+
+      test.each<
+        [
+          string,
+          {
+            config?: LinkageTerms;
+            carried?: LinkageTerms;
+            file?: Pick<AgreedTerms, "localTerms" | "partnerTerms">;
+          },
+        ]
+      >([
+        ["a configuration changed since", { config: changed(localTerms) }],
+        [
+          "a configuration changed since, beside a terms file",
+          {
+            config: changed(localTerms),
+            file: { localTerms, partnerTerms },
+          },
+        ],
+        ["an altered copy of the terms", { carried: changed(localTerms) }],
+        [
+          "an altered copy of the terms, beside a terms file",
+          {
+            carried: changed(localTerms),
+            file: { localTerms, partnerTerms },
+          },
+        ],
+        [
+          "a terms file with your half changed",
+          { file: { localTerms: changed(localTerms), partnerTerms } },
+        ],
+        [
+          "a terms file with the partner's half changed",
+          { file: { localTerms, partnerTerms: changed(partnerTerms) } },
+        ],
+        [
+          "a terms file naming you twice",
+          { file: { localTerms, partnerTerms: localTerms } },
+        ],
+        [
+          "a terms file naming the partner twice",
+          { file: { localTerms: partnerTerms, partnerTerms } },
+        ],
+      ])("fails %s", async (_name, { config, carried, file }) => {
+        const artifacts = await partnersArtifacts(carried);
+        if (file !== undefined) writeAgreedTerms(artifacts.recordPath, file);
+        const { stdout, exits, exitCode } = await verifyWith(artifacts, config);
+        expect(exits).toEqual([]);
+        expect(stdout).toMatch(/^VERIFICATION FAILED/);
+        expect(exitCode).toBe(RECEIPT_VERIFICATION_FAILED_EXIT_CODE);
+      });
+
+      test("fails a receipt from another exchange", async () => {
+        const artifacts = await partnersArtifacts();
+        writeAgreedTerms(artifacts.recordPath, { localTerms, partnerTerms });
+        const other = await writeSignedRecord(
+          tmp(),
+          { ...receiptContent, binder: "b3RoZXI" },
+          localTerms,
+        );
+        const { stdout, exits, exitCode } = await verifyWith({
+          ...artifacts,
+          signedPath: other,
+        });
+        expect(exits).toEqual([]);
+        expect(stdout).toContain("SIGNED RECEIPT VERIFICATION FAILED");
+        expect(exitCode).toBe(RECEIPT_VERIFICATION_FAILED_EXIT_CODE);
+      });
+    });
+
     test("a record without its keys file gets no verdict beside a receipt", async () => {
       const { recordPath, signedPath, identityPath, pin } =
         await exchangeArtifacts();
@@ -2211,8 +2400,8 @@ describe("handler", () => {
       expect(stderr).not.toContain("terms.json");
       expect(stdout).toContain(
         `agreed-terms hash: not checked (${saveTermsFile(recordPath)}, or, ` +
-          "if the exchange signed a receipt, pass --signed-record and " +
-          "--config-file)",
+          "if the exchange signed a receipt, pass your own copy of it with " +
+          "--signed-record and your terms with --config-file)",
       );
     });
   });

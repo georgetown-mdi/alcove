@@ -743,7 +743,7 @@ export function VerifyReceiptScreen() {
         savedExchange = saved.values;
       }
       const parsedRecord = record?.record;
-      const terms = verificationTerms({
+      const terms = await verificationTerms({
         receipt: signedRecord?.record,
         agreedTermsFile: agreedTerms?.agreedTerms,
       });

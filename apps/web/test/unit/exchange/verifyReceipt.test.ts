@@ -373,8 +373,8 @@ describe("verdictViewModel: no re-supply", () => {
     const view = verdictViewModel(report, [], false, false);
     expect(view.termsHash.explanation).toContain(
       "With neither copy, if the exchange signed a receipt, alcove record " +
-        "verify can check it from the signed receipt (--signed-record) and " +
-        "your configuration (--config-file)",
+        "verify can check it from your copy of the signed receipt " +
+        "(--signed-record) and your configuration (--config-file)",
     );
   });
 

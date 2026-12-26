@@ -520,8 +520,8 @@ const LOAD_AGREED_TERMS_FILE =
 const TERMS_NOT_CHECKED =
   `${LOAD_AGREED_TERMS_FILE}, to check the agreed-terms hash. With neither ` +
   "copy, if the exchange signed a receipt, alcove record verify can check " +
-  "it from the signed receipt (--signed-record) and your configuration " +
-  "(--config-file).";
+  "it from your copy of the signed receipt (--signed-record) and your " +
+  "configuration (--config-file).";
 
 /** Why a loaded agreed-terms file fails a verdict: a half it states
  * differently from another source, or, as `record-hash`, terms that do not give
