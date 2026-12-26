@@ -2,8 +2,10 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { stringify as stringifyYaml } from "yaml";
 
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
+import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
 import {
@@ -21,6 +23,7 @@ import { fetchWorkingFolderSettings } from "@psi/jobClient/workingFolderSettings
 import {
   STUB_CLI_PATH,
   inviteInputDir,
+  validLinkageTerms,
   validWebrtcInvitationRequest,
 } from "../utils/jobFixtures";
 
@@ -73,6 +76,25 @@ async function routeFetch(
   });
 }
 
+/** What the review step and the mint alert say of the kept file. */
+async function shown(): Promise<{ reviewStep: string; mintAlert: string }> {
+  const view = keptConfigurationView(
+    await fetchWorkingFolderSettings(routeFetch),
+  );
+  if (view?.kind !== "refused") throw new Error("the file was not refused");
+  const error: unknown = await mintConsoleInvitation(
+    validWebrtcInvitationRequest(),
+    routeFetch,
+  ).catch((thrown: unknown) => thrown);
+  if (!(error instanceof ConsoleInvitationMintError)) throw error;
+  const { title, message } = consoleInvitationMintAlert(error.refusal);
+  expect(title).toBe("The invitation was not created");
+  return { reviewStep: keptConfigurationRefusal(view), mintAlert: message };
+}
+
+const FAILURE =
+  "The console could not read the alcove.yaml in your working folder.";
+
 test.each<[string, () => void, string]>([
   [
     "over the size cap",
@@ -88,26 +110,46 @@ test.each<[string, () => void, string]>([
   "a kept file %s is refused once, with one next step, on the review step and in the mint alert",
   async (_case, arrange, reason) => {
     arrange();
-    const failure = `The console could not read the alcove.yaml in your working folder. ${reason}`;
-
-    const view = keptConfigurationView(
-      await fetchWorkingFolderSettings(routeFetch),
-    );
-    if (view?.kind !== "refused") throw new Error("the file was not refused");
-    expect(keptConfigurationRefusal(view)).toBe(
-      `${failure} Fix alcove.yaml, then open this step again.`,
-    );
-
-    const error: unknown = await mintConsoleInvitation(
-      validWebrtcInvitationRequest(),
-      routeFetch,
-    ).catch((thrown: unknown) => thrown);
-    expect(error).toBeInstanceOf(ConsoleInvitationMintError);
-    expect(
-      consoleInvitationMintAlert((error as ConsoleInvitationMintError).refusal),
-    ).toEqual({
-      title: "The invitation was not created",
-      message: `${failure} Fix alcove.yaml, then choose Create invitation again.`,
+    expect(await shown()).toEqual({
+      reviewStep: `${FAILURE} ${reason} Fix alcove.yaml, then open this step again.`,
+      mintAlert: `${FAILURE} ${reason} Fix alcove.yaml, then choose Create invitation again.`,
     });
+  },
+);
+
+const KEPT = {
+  connection: { channel: "sftp", server: { host: "kept.example" } },
+  linkage_terms: snakeizeKeys(validLinkageTerms()) as Record<string, unknown>,
+};
+
+test.each<[string, (key: string) => object]>([
+  ["at the top level", (key) => ({ ...KEPT, [key]: 1 })],
+  [
+    "in connection.server",
+    (key) => ({
+      ...KEPT,
+      connection: {
+        ...KEPT.connection,
+        server: { ...KEPT.connection.server, [key]: 1 },
+      },
+    }),
+  ],
+  [
+    "in linkage_terms",
+    (key) => ({ ...KEPT, linkage_terms: { ...KEPT.linkage_terms, [key]: 1 } }),
+  ],
+])(
+  "a line break in a key %s is shown escaped, a forged cause line included",
+  async (_place, keptWith) => {
+    for (const [key, escaped] of [
+      ["a\nb", "a\\x0ab"],
+      ["a\ncaused by: b", "a\\x0acaused by:"],
+    ]) {
+      fs.writeFileSync(configPath, stringifyYaml(keptWith(key)));
+      for (const text of Object.values(await shown())) {
+        expect(text).toContain(escaped);
+        expect(text).not.toContain("\n");
+      }
+    }
   },
 );

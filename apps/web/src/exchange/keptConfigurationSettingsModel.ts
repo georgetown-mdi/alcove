@@ -11,7 +11,7 @@ import { CONFIG_SETTING_PROBLEM_TEXT } from "@alcove/cli-contract";
 import { CONSOLE_MOUNT_POINTS } from "@alcove/printed-run-commands/containerMountPoints";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
-import { cliMessageSentence } from "@console/consoleInvitationModel";
+import { fileRefusalSentence } from "@console/consoleInvitationModel";
 
 import type {
   ConfigSettingValue,
@@ -251,7 +251,7 @@ export function keptConfigurationRefusal(
   view: Extract<KeptConfigurationView, { kind: "refused" }>,
 ): string {
   return (
-    `${sanitizeForDisplay(view.error)} ${cliMessageSentence(view.detail)} ` +
+    `${sanitizeForDisplay(view.error)} ${fileRefusalSentence(view.detail)} ` +
     "Fix alcove.yaml, then open this step again."
   );
 }

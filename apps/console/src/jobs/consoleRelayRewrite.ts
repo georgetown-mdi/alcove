@@ -4,7 +4,7 @@ import {
   isWarningEventPartnerCertificateMove,
 } from "@alcove/cli-contract";
 import {
-  joinErrorCauseChain,
+  joinRawErrorCauseChain,
   redactPrivateKeyMaterial,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { MAX_ERROR_CAUSE_DEPTH } from "@alcove/errors/failureAnnotation";
@@ -151,10 +151,11 @@ export function rawChainLinks(error: Error): Array<string> {
 
 /** Why `error`, raised by the code the console shares with the CLI, refused
  * `alcove.yaml` or an edit of it: raw apart from redacted key material, so the
- * screen showing it escapes it. */
+ * screen showing it escapes it. Its only line breaks that are not the file's
+ * own text are the ones between an error and its cause. */
 export function sharedCodeRefusalDetail(error: unknown): string {
   return redactPrivateKeyMaterial(
-    joinErrorCauseChain(
+    joinRawErrorCauseChain(
       rawChainLinks(error instanceof Error ? error : new Error(String(error))),
     ),
   );

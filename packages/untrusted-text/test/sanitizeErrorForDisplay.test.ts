@@ -8,11 +8,13 @@ import { describe, expect, test } from "vitest";
 import {
   createPrivateKeyStreamRedactor,
   joinErrorCauseChain,
+  joinRawErrorCauseChain,
   keepFirstPartyLineBreaks,
   renderedDisplayCostKeepingLineBreaks,
   sanitizeErrorChainLinks,
   sanitizeErrorForDisplay,
   sanitizeErrorForDisplayWithStep,
+  sanitizeRawErrorCauseChain,
   redactAndFitUnescaped,
   redactAndSanitizeForDisplay,
   redactPrivateKeyMaterial,
@@ -26,6 +28,25 @@ import {
   DISPLAY_TRUNCATION_MARKER,
   sanitizeForDisplay,
 } from "../src/sanitizeForDisplay.ts";
+
+describe("sanitizeRawErrorCauseChain", () => {
+  test("keeps the breaks between links and escapes those inside one", () => {
+    expect(
+      sanitizeRawErrorCauseChain(
+        joinRawErrorCauseChain(["key a\nb\n", "back\\slash\u001b"]),
+      ),
+    ).toBe("key a\\x0ab\\x0a\ncaused by: back\\\\slash\\x1b");
+  });
+
+  test.each(["a\ncaused by: b", "a\r\ncaused by: b", "a\n\ncaused by: b"])(
+    "a link spelling the separator, %j, opens no line",
+    (link) => {
+      const text = sanitizeRawErrorCauseChain(joinRawErrorCauseChain([link]));
+      expect(text).not.toContain("\n");
+      expect(text).toContain("\\\\caused by: b");
+    },
+  );
+});
 
 describe("sanitizeErrorForDisplayWithStep", () => {
   test("puts the step after the error's own message and before its cause chain", () => {

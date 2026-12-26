@@ -1,4 +1,7 @@
-import { sanitizeKeepingLineBreaks } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import {
+  sanitizeKeepingLineBreaks,
+  sanitizeRawErrorCauseChain,
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import {
   COORDINATION_SERVER_CHANGED_REFUSAL,
@@ -142,13 +145,31 @@ export function keptFilesAcceptanceNotice(
 /** `message` escaped with its line breaks kept, and ended with a full stop, its
  * case as the CLI wrote it. The console server bounds its length. */
 function escapedCliMessage(message: string): string {
-  const shown = sanitizeKeepingLineBreaks(message, Infinity).trim();
+  return endedWithStop(sanitizeKeepingLineBreaks(message, Infinity));
+}
+
+function endedWithStop(escaped: string): string {
+  const shown = escaped.trim();
   return /[.!?]$/.test(shown) ? shown : `${shown}.`;
 }
 
-/** The CLI's message, or the reason the console gives for not reading a file,
- * escaped, as a sentence of its own. Its line breaks are kept, so the element
- * showing it takes `white-space: pre-line`. */
+/** Why the console could not read or edit `alcove.yaml`, escaped and ended with
+ * a full stop. A line break in the file's own text is escaped, and the one
+ * before a cause is kept, so the element showing it takes
+ * `white-space: pre-line`. */
+function escapedFileRefusal(detail: string): string {
+  return endedWithStop(sanitizeRawErrorCauseChain(detail));
+}
+
+/** Why the console could not read `alcove.yaml`, escaped, as a sentence of its
+ * own. */
+export function fileRefusalSentence(detail: string | null): string {
+  if (detail === null) return "It gave no reason.";
+  return upperFirst(escapedFileRefusal(detail));
+}
+
+/** The CLI's message, escaped, as a sentence of its own. Its line breaks are
+ * kept, so the element showing it takes `white-space: pre-line`. */
 export function cliMessageSentence(cliMessage: string | null): string {
   if (cliMessage === null) return "It gave no reason.";
   return upperFirst(escapedCliMessage(cliMessage));
@@ -237,7 +258,7 @@ export function consoleInvitationMintAlert(refusal: ConsoleInvitationRefusal): {
         title: "The invitation was not created",
         message:
           `The console could not read the ${JOB_FILE_NAMES.config} in your ` +
-          `working folder. ${cliMessageSentence(refusal.detail)} Fix ` +
+          `working folder. ${fileRefusalSentence(refusal.detail)} Fix ` +
           `${JOB_FILE_NAMES.config}, ${RUN_AGAIN}`,
       };
     case "busy":
@@ -333,7 +354,7 @@ export function consoleAcceptanceChoicesRefusedAlert(detail: string): {
     message:
       "The invitation was accepted, and its files are in your working " +
       "folder. Your choices could not be saved into alcove.yaml: " +
-      `${escapedCliMessage(detail)} Change your choices, then start the ` +
+      `${escapedFileRefusal(detail)} Change your choices, then start the ` +
       "exchange again.",
   };
 }

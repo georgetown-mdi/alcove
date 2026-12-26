@@ -8,6 +8,7 @@ import {
 } from "@alcove/core/config/invitation";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
+import { joinRawErrorCauseChain } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
@@ -685,6 +686,16 @@ describe("the console acceptance's alerts", () => {
       consoleAcceptanceChoicesRefusedAlert("bad \u0007 name.");
     expect(message).not.toContain("\u0007");
     expect(message).toContain(sanitizeForDisplay("bad \u0007 name."));
+  });
+
+  test("refused choices escape a line break in the file's text and keep the one before a cause", () => {
+    expect(
+      consoleAcceptanceChoicesRefusedAlert(
+        joinRawErrorCauseChain(['no setting "a\nb"', "no permission"]),
+      ).message,
+    ).toContain(
+      'alcove.yaml: no setting "a\\x0ab"\ncaused by: no permission. ',
+    );
   });
 
   test.each<[string, unknown, ReturnType<typeof acceptanceRefusalOf>]>([
