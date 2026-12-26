@@ -113,7 +113,7 @@ A relative path written in the configuration file is read from the folder holdin
 
 ### The settings that name a path
 
-- **An `@path` reference.** A value of `@` followed by a path is read from the file that path names; a lone `@` is a literal. The settings that take one are `connection.server.password`, `private_key`, `private_key_passphrase`, and each `host_key_fingerprint` entry; `connection.server.provision.auth.bearer` and `password`; each `connection.turn` entry's `credential` or `api_token`; each string value in `connection.provider_options`; and `key_store.auth.service_account_token`.
+- **An `@path` reference.** A value of `@` followed by a path is read from the file that path names; an `@` with no path after it is refused ([Settings no run can use](#settings-no-run-can-use)). The settings that take one are `connection.server.password`, `private_key`, `private_key_passphrase`, and each `host_key_fingerprint` entry; `connection.server.provision.auth.bearer` and `password`; each `connection.turn` entry's `credential` or `api_token`; each string value in `connection.provider_options`; and `key_store.auth.service_account_token`.
 - **`signing.identity_file`.** A path with no `@`.
 - **No other setting.** A free-text value that begins with `@`, such as `linkage_terms.identity`, is a literal.
 
@@ -557,7 +557,7 @@ anything, except a `key_store` it reads first where a bullet below says so.
 | `connection.server`'s `host`, `port` and `path`, `webrtc` | What a run cannot dial: a `host` that is not a server name or IP address alone, or holds a control character, port 0, or a `path` that does not start with `/` or holds `?`, `#`, `@`, `\` or a space |
 | `connection.server`'s `path`, `inbound_path` and `outbound_path`, `sftp`; `connection`'s, `filedrop` | A NUL character |
 | `connection.server.provision` | A `host`, `path` or credential the call cannot be made with. A block with `mode: create`, which nothing calls, is not judged |
-| A credential that may be an `@path` reference | An `@` with no path after it |
+| A setting that takes an [`@path` reference](#the-settings-that-name-a-path) | An `@` with no path after it, anywhere in the map for `connection.provider_options`. The schema itself refuses it in `key_store.auth.service_account_token` |
 | `connection.turn` and `connection.stun` | A url whose port is not from 1 to 65535, or that has more after its scheme than a host, or an IPv6 address in brackets, with at most one port, such as `turn:alice:password:3478`. An IPv6 address without brackets, or with a zone such as `%eth0`, is refused |
 | `connection.options.peer_id`, `sftp` and `filedrop` | A `/` or a NUL character |
 | `connection.provider_options`, `sftp` | A `keepaliveInterval` or `keepaliveCountMax` that is not a number, a `strictVendor` that is not `true` or `false`, or an `algorithms` that is not a map |

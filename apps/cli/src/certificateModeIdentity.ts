@@ -64,6 +64,8 @@ type NameCheck = (
  * place of `configured`, the `linkage_terms.identity` of the configuration at
  * `configPath`; undefined where no flag gives one, for the shared check. Its
  * refusal names the flag, and each step passes with the flag given or left out.
+ * `identityFile` is the `--identity-file` that named the key, if one did, for
+ * the command that replaces it.
  *
  * @throws {OperatorConfigError} from the check, for a certificate bound to
  *   another name.
@@ -72,6 +74,7 @@ export function suppliedNameCheck(
   supplied: string | undefined,
   configured: string | undefined,
   configPath: string,
+  identityFile?: string,
 ): NameCheck | undefined {
   if (supplied === undefined) return undefined;
   return (certificate) => {
@@ -109,8 +112,11 @@ export function suppliedNameCheck(
     throw withoutFlag
       ? refusal
       : withCommandsToCopy(refusal, [
-          `alcove signing fingerprint${configFileArgument(configPath)} ` +
-            `--force --identity ${shownCommandArgument(supplied)}`,
+          "alcove signing fingerprint" +
+            (identityFile === undefined
+              ? configFileArgument(configPath)
+              : ` --identity-file=${shownCommandArgument(identityFile)}`) +
+            ` --force --identity ${shownCommandArgument(supplied)}`,
         ]);
   };
 }

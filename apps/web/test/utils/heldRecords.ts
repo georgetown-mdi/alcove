@@ -154,6 +154,15 @@ export const HELD_RECORD_CASES: ReadonlyArray<HeldRecordCase> = [
     remedy: EXPORT_AND_IMPORT,
   },
   {
+    kind: "an SFTP host key pin naming no file",
+    fields: sftp({ hostKeyFingerprint: "@" }),
+    names: {
+      page: "connection.server.host_key_fingerprint",
+      row: "connection.server.host_key_fingerprint",
+    },
+    remedy: EXPORT_AND_IMPORT,
+  },
+  {
     kind: "the SFTP folder",
     fields: sftp({ path: "/drop\0in" }),
     names: { page: "connection.server.path", row: "connection.server.path" },

@@ -4275,29 +4275,153 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
     },
   );
 
-  test.each(KEPT_RUN_FORMS)(
-    "$form, $stored: --identity-file turning signing on is refused beside an --identity the key is not for",
-    async (form) => {
-      const files = keptFiles({ webrtc: form.webrtc, keyFile: form.keyFile });
-      const flags = {
-        identity: "Agency Q",
-        "identity-file": await signingKeyFor("Agency B"),
+  const TAKEN_KEYS = [
+    { taken: "--identity-file, turning signing on", flag: true, signs: false },
+    {
+      taken: "--identity-file, over one that signs",
+      flag: true,
+      signs: true,
+    },
+    { taken: "a key found, turning signing on", flag: false, signs: false },
+  ];
+
+  test.each(
+    FORMS.flatMap((form) =>
+      TAKEN_KEYS.map((key) => ({
+        ...form,
+        ...key,
+        // The one form that runs without reading the kept file's exchange.
+        forKeptName: form.form === "URL, run" && !form.keyFile,
+      })),
+    ),
+  )(
+    "$form, $stored: the key of $taken is compared as the kept one is",
+    async ({ flag, signs, forKeptName, ...form }) => {
+      const as = async (identity: string, keyName: string) => {
+        await defaultKey(flag ? { name: "Agency B" } : { name: keyName });
+        const files = keptFiles({
+          extra: signs ? { signing: { mode: "certificate" } } : {},
+          webrtc: form.webrtc,
+          keyFile: form.keyFile,
+        });
+        const identityFile = await signingKeyFor(keyName);
+        const result = await acceptAs(
+          {
+            ...form,
+            flags: {
+              ...form.flags,
+              identity,
+              ...(flag && { "identity-file": identityFile }),
+            },
+          },
+          files,
+          {},
+          { inviterSigningFingerprint: INVITER_FINGERPRINT },
+        );
+        return { files, ...result };
       };
-      const { exitCalls, stderr } = await acceptAs(
-        { ...form, flags },
-        files,
-        {},
-        { inviterSigningFingerprint: INVITER_FINGERPRINT },
-      );
-      expect(exitCalls, stderr).toEqual([[64]]);
-      expect(stderr).toContain(
-        '--identity names you "Agency Q" for this run, but the signing key ' +
-          'this acceptance signs with is for "Agency B"',
-      );
-      expect(stderr).toContain("Run this command again without --identity.");
-      expectNothingWrittenOrAsked(files);
+
+      const forKept = await as("Agency Y", "Agency B");
+      if (forKeptName) {
+        expect(forKept.exitCalls, forKept.stderr).toEqual([]);
+        expect(forKept.stderr).toContain(
+          '--identity "Agency Y" has no effect on an ',
+        );
+        fs.rmSync(forKept.files.configFile);
+        fs.rmSync(forKept.files.keyFile, { force: true });
+        promptConfirmMock.mockClear();
+        runOnlineBootstrapMock.mockClear();
+      } else {
+        expect(forKept.exitCalls, forKept.stderr).toEqual([[64]]);
+        expect(forKept.stderr).toContain(
+          "Run this command again without --identity: the key is for the name " +
+            "in linkage_terms.identity. The signing key is bound to " +
+            '"Agency B"; --identity is "Agency Y".',
+        );
+        expectNothingWrittenOrAsked(forKept.files);
+      }
+
+      const forFlag = await as("Agency Z", "Agency Z");
+      if (forKeptName) {
+        expect(forFlag.exitCalls, forFlag.stderr).toEqual([[64]]);
+        expect(forFlag.stderr).toContain('is bound to the name "Agency Z"');
+        expectNothingWrittenOrAsked(forFlag.files);
+        return;
+      }
+      expect(forFlag.exitCalls, forFlag.stderr).toEqual([]);
+      expect(promptConfirmMock).toHaveBeenCalledTimes(1);
+      expect(forFlag.stderr).not.toContain("has no effect");
+      expect(
+        forFlag.stderr.includes(
+          '--identity "Agency Z" is used here only to check your signing key.',
+        ),
+      ).toBe(!form.runs);
+      expect(keptConfig(forFlag.files)["signing"]).toMatchObject({
+        mode: "certificate",
+        ...(flag && { identity_file: "identity.json" }),
+      });
+      if (form.runs)
+        expect(JSON.stringify(runExchangeMock.mock.calls[0])).toContain(
+          '"identity":"Agency Z"',
+        );
     },
   );
+
+  test("a run is refused beside an --identity the key it offers to make is not for", async () => {
+    await defaultKey(undefined);
+    const files = keptFiles();
+    const csv = path.join(dir, "input.csv");
+    fs.writeFileSync(
+      csv,
+      `${LINKAGE_COLUMNS.join(",")}\nJOHN,SMITH,1990-01-15,531247869\n`,
+    );
+    const { exitCalls, stderr } = await accept(
+      files,
+      takeToken({ inviterSigningFingerprint: INVITER_FINGERPRINT }),
+      "yes",
+      { url: URL_FORM, input: csv },
+      { identity: "Agency Q" },
+      "yes",
+    );
+    expect(exitCalls, stderr).toEqual([[64]]);
+    expect(stderr).toContain(
+      '--identity names you "Agency Q" for this run, but the signing key ' +
+        'this acceptance signs with is for "Agency B"',
+    );
+    expect(runExchangeMock).not.toHaveBeenCalled();
+    expectUnchanged(files);
+  });
+
+  test("an --identity-file key for neither name is refused with a command that makes the one named", async () => {
+    const files = keptFiles();
+    const identityFile = await signingKeyFor("Agency Z");
+    const as = () =>
+      accept(
+        files,
+        takeToken({ inviterSigningFingerprint: INVITER_FINGERPRINT }),
+        "yes",
+        undefined,
+        { identity: "Agency Y", "identity-file": identityFile },
+      );
+    const refused = await as();
+    expect(refused.exitCalls, refused.stderr).toEqual([[64]]);
+    expect(refused.stderr).toContain(
+      `alcove signing fingerprint --identity-file=${identityFile} --force ` +
+        "--identity 'Agency Y'",
+    );
+    const print = vi.spyOn(console, "log").mockImplementation(() => {});
+    await fingerprintHandler({
+      _: [],
+      $0: "alcove",
+      "identity-file": identityFile,
+      force: true,
+      identity: "Agency Y",
+      "log-level": "silent",
+    });
+    print.mockRestore();
+    const { exitCalls, stderr } = await as();
+    expect(exitCalls, stderr).toEqual([]);
+  });
 
   test.each(KEPT_RUN_FORMS)(
     "$form, $stored: a pin the run would write through a YAML anchor is refused",

@@ -309,6 +309,23 @@ describe("a setting that does not hold the runs", () => {
     expect(managedRunHold(record(SFTP_RECORD_FIELDS))).toBeUndefined();
   });
 
+  test("a provider option of a webrtc exchange, which no run here reads", () => {
+    const { exchangeFile } = record();
+    const { connection } = exchangeFile;
+    if (connection.channel !== "webrtc")
+      throw new Error("the fixture is webrtc");
+    expect(
+      managedRunHold(
+        record({
+          exchangeFile: {
+            ...exchangeFile,
+            connection: { ...connection, providerOptions: { note: "@" } },
+          },
+        }),
+      ),
+    ).toBeUndefined();
+  });
+
   test("a step of the linkage terms", () => {
     const { exchangeFile } = record();
     const step = { function: "no_such_function" };

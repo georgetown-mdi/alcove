@@ -154,6 +154,28 @@ const CASES: Array<{ name: string; config: object; setting: string }> = [
     setting: "connection.provider_options",
   },
   {
+    name: "a host key pin naming no file",
+    config: sftpConfig({ host_key_fingerprint: "@" }),
+    setting: "connection.server.host_key_fingerprint",
+  },
+  {
+    name: "a host key pin in a list naming no file",
+    config: sftpConfig({ host_key_fingerprint: ["@"] }),
+    setting: "connection.server.host_key_fingerprint.0",
+  },
+  {
+    name: "a provider option naming no file",
+    config: {
+      connection: {
+        channel: "sftp",
+        server: { host: "sftp.invalid", username: "agency-a" },
+        provider_options: { algorithms: { cipher: ["@"] } },
+      },
+      linkage_terms: LINKAGE_TERMS,
+    },
+    setting: "connection.provider_options",
+  },
+  {
     name: "the date format",
     config: stepConfig({
       function: "parse_date",
@@ -305,6 +327,22 @@ describe("alcove config set", () => {
       "Correct connection.server.host, then run the command again.",
     );
     expect(stderr).not.toContain("connection.server.username");
+    expect(fs.readFileSync(configFile, "utf8")).toBe(before);
+  });
+
+  test("refuses to write a host key pin that is an @ alone", async () => {
+    writeConfig(sftpConfig({}));
+    const before = fs.readFileSync(configFile, "utf8");
+    const { exit, stderr } = await run(
+      "config",
+      "set",
+      `--config-file=${configFile}`,
+      "connection.server.host_key_fingerprint=@",
+    );
+    expect(exit).toBe("exit:64");
+    expect(stderr).toContain(
+      "Correct connection.server.host_key_fingerprint, then run",
+    );
     expect(fs.readFileSync(configFile, "utf8")).toBe(before);
   });
 

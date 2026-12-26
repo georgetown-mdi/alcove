@@ -632,12 +632,12 @@ async function reviewKeptConfiguration(params: {
       ...(keptTake !== undefined && { takenInvitation: token }),
       log,
     });
-    if (signing === undefined)
-      await refuseKeptSigningKey(
-        kept.config,
-        options.configFile,
-        options.identity,
-      );
+    await refuseKeptSigningKey(
+      kept.config,
+      options.configFile,
+      options.identity,
+      signing,
+    );
     return {
       keptConfiguration: keptConfigurationReviewOf({
         kept: kept.config,
@@ -1923,6 +1923,7 @@ async function checkAcceptance(params: {
     keptConfiguration: kept !== undefined,
     keptPartnerPredecessor: keptSettings?.partnerPredecessor,
     termsIdentity: identity,
+    suppliedIdentity: options.identity,
     configPath,
     emit,
     log,
@@ -2221,14 +2222,13 @@ async function validateOnlineAccept(
   // A stop writes the connection the URL and flags built, as the run's
   // handshake would have, and contacts nothing.
   if (stop !== undefined) {
-    // An --identity-file that takes effect replaces the kept file's key.
     const comparedKey =
       keptConfig !== undefined &&
-      signing === undefined &&
       (await refuseKeptSigningKey(
         keptConfig,
         options.configFile,
         options.identity,
+        signing,
       ));
     if (output !== undefined) log.info(OUTPUT_FOLDER_UNUSED);
     reportKeptIdentity(validation, comparedKey);
@@ -2284,7 +2284,7 @@ async function validateOnlineAccept(
   if (keptTake !== undefined && keptConfig !== undefined) {
     const keptRun = await keptRunFor({
       kept: keptConfig,
-      turnsSigningOn: signing !== undefined,
+      signing,
       identity: myIdentity,
       token,
       options,
@@ -2314,6 +2314,8 @@ async function validateOnlineAccept(
       keptRun,
     };
   }
+  // This run states the kept configuration's name, whatever --identity gives.
+  signing?.refuseOtherName?.(undefined);
   const keptSigning =
     signing === undefined
       ? await keptConfigurationSigning({
@@ -2515,7 +2517,7 @@ async function validateOfflineAccept(
     resolved.input !== undefined
       ? await keptRunFor({
           kept: keptConfig,
-          turnsSigningOn: signing !== undefined,
+          signing,
           identity: myIdentity,
           token,
           options,
@@ -2531,11 +2533,12 @@ async function validateOfflineAccept(
   if (keptRun !== undefined)
     checkExchangeOnly(exchangeOnly, keptRun.dataSpec.linkageTerms);
   else {
-    if (keptConfig !== undefined && signing === undefined)
+    if (keptConfig !== undefined)
       comparedKey = await refuseKeptSigningKey(
         keptConfig,
         options.configFile,
         options.identity,
+        signing,
       );
     if (mayRunKept) reportServerOverrides();
   }

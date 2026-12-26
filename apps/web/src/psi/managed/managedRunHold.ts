@@ -62,6 +62,12 @@ const NOT_JUDGED: ReadonlySet<string> = new Set([
   "connection.stun",
 ]);
 
+// Only an SFTP run here reads `provider_options`.
+const NOT_JUDGED_ON_WEBRTC: ReadonlySet<string> = new Set([
+  ...NOT_JUDGED,
+  "connection.provider_options",
+]);
+
 function settingName(
   { path }: UnusableSetting,
   { standardization = [] }: ManagedExchangeRecord["exchangeFile"],
@@ -84,7 +90,12 @@ export function managedRunHold(
   const { exchangeFile, side } = record;
   const relayUrl = managedRelayUrlHold(record);
   if (relayUrl !== undefined) return relayUrl;
-  const unusable = unusableSettings(exchangeFile, { unread: NOT_JUDGED });
+  const unusable = unusableSettings(exchangeFile, {
+    unread:
+      exchangeFile.connection.channel === "webrtc"
+        ? NOT_JUDGED_ON_WEBRTC
+        : NOT_JUDGED,
+  });
   if (exchangeFile.connection.channel === "webrtc")
     for (const field of ["host", "port", "path"] as const)
       if (

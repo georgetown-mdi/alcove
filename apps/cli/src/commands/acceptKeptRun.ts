@@ -61,6 +61,7 @@ import {
 } from "../util/atSignRefs";
 import { stdinAnswersPrompts } from "../util/prompt";
 
+import type { AcceptSigning } from "./acceptSigning";
 import { certificateModeIdentityLocation } from "./exchange";
 import type { ExchangeArgs, InputRows } from "./exchange";
 
@@ -142,9 +143,9 @@ export function keptPreparationSpec(
 
 /**
  * The refusals `alcove exchange` makes of the run's signing key and of the
- * configuration writes its first contact makes, in its order. Where the
- * acceptance turns signing on, its key is for `keptIdentity`, so only the
- * name the run states is left to compare.
+ * configuration writes its first contact makes, in its order. A key the
+ * acceptance makes is for `keptIdentity`, so there only `--identity` is left
+ * to compare.
  *
  * @throws {UsageError} for each refusal.
  */
@@ -154,7 +155,8 @@ async function refuseRunSigningOrWrites(params: {
   identityFileAsWritten: string | undefined;
   /** The run's connection, with this command line's flags applied. */
   connection: ConnectionConfig;
-  turnsSigningOn: boolean;
+  /** What the acceptance turns signing on with, if it does. */
+  signing: AcceptSigning | undefined;
   keptIdentity: string;
   flagIdentity: string | undefined;
   invitationStatesPin: boolean;
@@ -173,7 +175,11 @@ async function refuseRunSigningOrWrites(params: {
       acceptanceRecordWritten: false,
     }),
   );
-  if (params.turnsSigningOn) {
+  if (params.signing?.refuseOtherName !== undefined) {
+    params.signing.refuseOtherName(flagIdentity);
+    return;
+  }
+  if (params.signing !== undefined) {
     if (flagIdentity === undefined || flagIdentity === keptIdentity) return;
     const message = messageWithOperatorText`--identity names you "${flagIdentity}" for this run, but the signing key this acceptance signs with is for "${keptIdentity}", the linkage_terms.identity in ${operatorSuppliedText(
       configFile,
@@ -196,12 +202,13 @@ async function refuseRunSigningOrWrites(params: {
  * host-key, signing, and rendezvous checks `alcove exchange` makes before any
  * network contact, so a refusal leaves the configuration and its key
  * unwritten. The paths are judged on the configuration as the take leaves it:
- * with `turnsSigningOn`, the take writes `signing.mode: certificate`, so the
- * run reads `signing.identity_file`.
+ * with `signing`, the take writes `signing.mode: certificate`, so the run
+ * reads `signing.identity_file`.
  */
 export async function keptRunFor(params: {
   kept: ExchangeSpec;
-  turnsSigningOn: boolean;
+  /** What the acceptance turns signing on with, if it does. */
+  signing: AcceptSigning | undefined;
   /** This party's name in the terms the acceptance consents to. */
   identity: string;
   token: InvitationToken;
@@ -215,7 +222,7 @@ export async function keptRunFor(params: {
 }): Promise<KeptRun> {
   const { token, options, rows, csvDelimiter, exchangeOnly, log } = params;
   const unread = new Set(settingsUnreadBy(params.kept, options));
-  if (params.turnsSigningOn) unread.delete("signing.identity_file");
+  if (params.signing !== undefined) unread.delete("signing.identity_file");
   const unusable = unusableSettings(params.kept, { unread });
   if (unusable.length > 0)
     throw invalidExchangeSpecError(
@@ -281,7 +288,7 @@ export async function keptRunFor(params: {
     kept,
     identityFileAsWritten: params.kept.signing?.identityFile,
     connection,
-    turnsSigningOn: params.turnsSigningOn,
+    signing: params.signing,
     keptIdentity: params.identity,
     flagIdentity: optionalIdentity(options.identity),
     invitationStatesPin: token.inviterSigningFingerprint !== undefined,
