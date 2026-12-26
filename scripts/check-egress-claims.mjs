@@ -144,6 +144,12 @@ export const ALLOWLIST = [
       "the example form inside the message about a proxy variable that holds no proxy address; a reserved documentation domain shown to the operator, never dialed",
   },
   {
+    url: "http://direct.invalid",
+    match: "exact",
+    reason:
+      "the placeholder proxy address that makes every connection direct, installed with NO_PROXY set to every host; a reserved domain, never dialed",
+  },
+  {
     url: "https://app.example.org/",
     match: "exact",
     reason:
