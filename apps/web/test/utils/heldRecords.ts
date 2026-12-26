@@ -154,6 +154,12 @@ export const HELD_RECORD_CASES: ReadonlyArray<HeldRecordCase> = [
     remedy: EXPORT_AND_IMPORT,
   },
   {
+    kind: "the SFTP folder",
+    fields: sftp({ path: "/drop\0in" }),
+    names: { page: "connection.server.path", row: "connection.server.path" },
+    remedy: EXPORT_AND_IMPORT,
+  },
+  {
     kind: "the SFTP peer id",
     fields: sftp({}, { peerId: "site/one", timestampInFilename: true }),
     names: {

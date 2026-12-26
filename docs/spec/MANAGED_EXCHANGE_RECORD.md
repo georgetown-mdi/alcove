@@ -122,7 +122,7 @@ What holds the runs is a relay url, above, and every setting the rule for an `al
 | --- | --- |
 | The webrtc coordination server, on the inviting party's record | Connection settings |
 | The webrtc coordination server, on the accepting party's record | Accepting a new invitation from the partner |
-| `connection.server.host` and `connection.server.username`, `sftp`; `connection.options.peer_id`; this party's own `standardization` | Exporting the exchange for the command line, correcting the `alcove.yaml`, removing the exchange, and importing both files; or setting the exchange up again |
+| `connection.server`'s `host`, `username`, `path`, `inbound_path` and `outbound_path`, `sftp`; `connection.options.peer_id`; this party's own `standardization` | Exporting the exchange for the command line, correcting the `alcove.yaml`, removing the exchange, and importing both files; or setting the exchange up again |
 
 The export for the command line stays open to a record held over a setting other than a relay url, since the exported file is where the value is corrected.
 
