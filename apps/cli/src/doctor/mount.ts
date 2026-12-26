@@ -86,7 +86,9 @@ function errorCode(err: unknown): string {
 
 /**
  * The words that differ between the container image, where the folder is a
- * volume, and a machine that opens the folder itself.
+ * volume, and a machine that opens the folder itself. Outside the image the
+ * probe cannot run without `smbclient`, so no words there ask for it or for
+ * the `SMB_*` variables only it reads.
  */
 function wordingFor(inImage: boolean) {
   if (inImage)
@@ -94,11 +96,33 @@ function wordingFor(inImage: boolean) {
       unreadableAction:
         "check that the volume is mounted at this path and that the " +
         "container was started with it attached.",
-      realPathReference: ` See ${windowsTroubleshootingSection("Reading the real path from Windows")}`,
       otherRunReached: "The mount reached the folder either way.",
       notComparedSummary:
         "no marker and token were supplied, so this folder was not " +
         "cross-checked against the one `alcove doctor probe` tested.",
+      notComparedMeaning:
+        "does not apply to the inputs given: no marker and token were " +
+        "supplied.",
+      markerCheckName: MOUNT_CHECK_NAMES.marker,
+      markerMissingMeaning:
+        "the file the network checks left behind is not visible here. Either " +
+        "a previous `doctor mount` already consumed it - run `doctor probe` " +
+        "again first - or the mount and those checks are pointing at " +
+        "different directories: the server, share, or subfolder is wrong " +
+        "somewhere, and a DFS path is the usual reason, because the " +
+        "namespace and the real location can differ in all three.",
+      markerMissingAction:
+        "read the real path from the folder's Properties, DFS tab, and set " +
+        "SMB_SERVER, SMB_SHARE, and SMB_PATH from it. See " +
+        windowsTroubleshootingSection("Reading the real path from Windows"),
+      staleMarkerAction: (marker: string) =>
+        `to tell the two apart, delete ${marker} from the drop folder and ` +
+        "run this again: if it comes back, you have company.",
+      markerKeptMeaning:
+        "the mount and the network checks agree on this folder, and this " +
+        "mount refuses deletes. Expect the write checks below to fail too.",
+      markerMatchedSummary:
+        "the mount and the network checks agree on this folder.",
       writeRefusedMeaning:
         "the mount reached a folder but Alcove cannot write in it. Either " +
         "the account this container runs as does not own the folder, or it " +
@@ -112,11 +136,30 @@ function wordingFor(inImage: boolean) {
     unreadableAction:
       "check the path, and that this folder opens on this computer, in File " +
       "Explorer on Windows.",
-    realPathReference: "",
     otherRunReached: "The folder opens either way.",
     notComparedSummary:
       "this check is for the container image, where `alcove doctor probe` " +
       "tests the folder first.",
+    notComparedMeaning:
+      "does not apply here, and nothing needs to be done about it.",
+    markerCheckName: "matching the marker file",
+    markerMissingMeaning:
+      "SMB_MARKER and SMB_TOKEN are set, so this run looked for the file " +
+      "`alcove doctor probe` leaves, and it is not here. The probe tested " +
+      "another folder or did not run, or an earlier `alcove doctor mount` " +
+      "removed the file.",
+    markerMissingAction:
+      "check that this path is the folder you share with your partner, then " +
+      "clear SMB_MARKER and SMB_TOKEN and run this again. The other checks " +
+      "do not use them.",
+    staleMarkerAction: (marker: string) =>
+      `to tell the two apart, delete ${marker} from this folder and see ` +
+      "whether it comes back: if it does, someone else is setting up this " +
+      "folder. Then clear SMB_MARKER and SMB_TOKEN and run this again.",
+    markerKeptMeaning:
+      "this is the folder `alcove doctor probe` tested, and it refuses " +
+      "deletes. Expect the write checks below to fail too.",
+    markerMatchedSummary: "this is the folder `alcove doctor probe` tested.",
     writeRefusedMeaning:
       "the folder opens but Alcove cannot write in it. Either the account " +
       "you are running as does not own the folder, or it can open the " +
@@ -136,9 +179,7 @@ function markerCheck(
 ): DoctorCheckRecord {
   if (input.marker === "" || input.token === "")
     return skipped("marker", wording.notComparedSummary, {
-      meaning:
-        "does not apply to the inputs given: no marker and token were " +
-        "supplied.",
+      meaning: wording.notComparedMeaning,
     });
   const markerPath = pathInFolder(directory, input.marker);
   let contents: string;
@@ -148,14 +189,8 @@ function markerCheck(
     return fail(
       "marker",
       `${input.marker} is not in this folder.`,
-      "the file the network checks left behind is not visible here. Either " +
-        "a previous `doctor mount` already consumed it - run `doctor probe` " +
-        "again first - or the mount and those checks are pointing at " +
-        "different directories: the server, share, or subfolder is wrong " +
-        "somewhere, and a DFS path is the usual reason, because the " +
-        "namespace and the real location can differ in all three.",
-      "read the real path from the folder's Properties, DFS tab, and set " +
-        `SMB_SERVER, SMB_SHARE, and SMB_PATH from it.${wording.realPathReference}`,
+      wording.markerMissingMeaning,
+      wording.markerMissingAction,
     );
   }
   if (contents.trim() !== input.token)
@@ -164,8 +199,7 @@ function markerCheck(
       `${input.marker} is here but is not this run's file.`,
       "either someone else is setting up this same share right now, or an " +
         `earlier run left the file behind. ${wording.otherRunReached}`,
-      `to tell the two apart, delete ${input.marker} from the drop folder ` +
-        "and run this again: if it comes back, you have company.",
+      wording.staleMarkerAction(input.marker),
     );
   // The mount check owns the marker's lifecycle: the probe leaves it, and this
   // is where it is consumed. A mount that matches but refuses the delete still
@@ -176,13 +210,12 @@ function markerCheck(
     return warn(
       "marker",
       "the folders match, but the marker could not be removed.",
-      "the mount and the network checks agree on this folder, and this mount " +
-        "refuses deletes. Expect the write checks below to fail too.",
+      wording.markerKeptMeaning,
       `remove ${input.marker} from the drop folder yourself once write ` +
         "access is fixed.",
     );
   }
-  return ok("marker", "the mount and the network checks agree on this folder.");
+  return ok("marker", wording.markerMatchedSummary);
 }
 
 /**
@@ -235,7 +268,10 @@ export function runMountChecks(
     );
     return {
       mode: "mount",
-      checks: padSkipped(checks, MOUNT_CHECK_IDS, MOUNT_CHECK_NAMES),
+      checks: padSkipped(checks, MOUNT_CHECK_IDS, {
+        ...MOUNT_CHECK_NAMES,
+        marker: wording.markerCheckName,
+      }),
     };
   }
   checks.push(ok("mount_readable", `${directory} is readable.`));

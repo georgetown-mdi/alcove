@@ -21,6 +21,8 @@ From now on, only this machine runs the exchange. It can be the same computer as
 
 On Windows with Docker Desktop: a task that runs while no one is signed in has not been tested. Keep the task's account signed in, Docker Desktop running and the computer awake at the scheduled time, or schedule on a server instead. If you cannot, run the command under **Run the exchange** by hand at the agreed time each period.
 
+With the [native install for Windows](../../docs/NATIVE_INSTALL.md#run-it-on-a-schedule) instead of Docker, do not use the commands on this page or in the panel, which run the container image: follow that page.
+
 Stop running this exchange in the console once you schedule it: the secret in `.alcove.key` changes at every run, so a second copy falls out of step with your partner.
 
 ## Copy it from the console

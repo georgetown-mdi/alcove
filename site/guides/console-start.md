@@ -33,6 +33,8 @@ docker run --rm -p 127.0.0.1:3000:3000 --env JOB_DATA_ROOT=/work -v "${PWD}:/wor
 
 Use PowerShell, not Command Prompt.
 
+If this computer cannot run Docker, the console also has a [native install for Windows](../../docs/NATIVE_INSTALL.md); no release includes its installer yet. It [gives up the container's confinement](../../docs/NATIVE_INSTALL.md#what-you-give-up) and is not audited, so the container image is the recommended default.
+
 == macOS
 
 Start Docker Desktop. Open Terminal, go to your folder, and run:

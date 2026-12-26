@@ -10,7 +10,11 @@ import {
   runMountChecks,
 } from "../../../src/doctor/mount";
 import type { MountFs } from "../../../src/doctor/mount";
-import { overallOf } from "../../../src/doctor/verdict";
+import {
+  overallOf,
+  verdictJson,
+  verdictLines,
+} from "../../../src/doctor/verdict";
 import type { DoctorReport } from "../../../src/doctor/verdict";
 
 const MARKER = "alcove-check.txt";
@@ -57,7 +61,10 @@ describe("a mounted folder that behaves the way Alcove needs", () => {
 });
 
 describe("the marker cross-check", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
   test("a missing marker means the mount and the probe are different folders", () => {
+    vi.stubEnv(SIGNING_FOLDER_VARIABLE, "/run/signing");
     const report = runMountChecks(tempDirectory(), INPUT);
     const check = checkById(report, "marker");
     expect(check.status).toBe("fail");
@@ -367,10 +374,23 @@ describe("the wording in the container image and outside it", () => {
     },
   };
 
-  /** One run for each failure and warning whose text could name a container. */
+  const refusesMarkerDelete: MountFs = {
+    ...nodeMountFs,
+    remove: (file) => {
+      if (path.basename(file) === MARKER) throw new Error("EACCES");
+      nodeMountFs.remove(file);
+    },
+  };
+
+  function directoryWithMarker(contents: string): string {
+    const directory = tempDirectory();
+    fs.writeFileSync(path.join(directory, MARKER), contents);
+    return directory;
+  }
+
+  /** One run for each outcome whose text could name a container. */
   function troubledRuns() {
-    const stale = tempDirectory();
-    fs.writeFileSync(path.join(stale, MARKER), "someone-else\n");
+    const stale = directoryWithMarker("someone-else\n");
     const occupied = tempDirectory();
     for (const name of [".alcove-x.tmp", ".alcove-a.tmp"])
       fs.mkdirSync(path.join(occupied, name));
@@ -380,23 +400,63 @@ describe("the wording in the container image and outside it", () => {
       staleMarker: runMountChecks(stale, INPUT),
       writeRefused: runMountChecks(tempDirectory(), INPUT, readOnly),
       occupied: runMountChecks(occupied, INPUT),
+      matched: runMountChecks(directoryWithMarker(`${TOKEN}\n`), INPUT),
+      markerKept: runMountChecks(
+        directoryWithMarker(`${TOKEN}\n`),
+        INPUT,
+        refusesMarkerDelete,
+      ),
+      notCompared: runMountChecks(tempDirectory(), { marker: "", token: "" }),
     };
   }
+
+  test("outside the image no line asks for what only the probe reads", () => {
+    vi.stubEnv(SIGNING_FOLDER_VARIABLE, "");
+    for (const report of Object.values(troubledRuns())) {
+      const printed = [...verdictLines(report), verdictJson(report)].join("\n");
+      expect(printed).not.toMatch(
+        /SMB_(SERVER|SHARE|PATH)|run `(alcove )?doctor probe|network checks|the mount\b|this mount\b/i,
+      );
+    }
+  });
 
   test("outside the image no check says anything about a container", () => {
     vi.stubEnv(SIGNING_FOLDER_VARIABLE, "");
     const runs = troubledRuns();
 
-    expect(JSON.stringify(runs)).not.toMatch(
+    // The skipped cross-check says it is for the image, and is asserted below.
+    expect(JSON.stringify({ ...runs, notCompared: undefined })).not.toMatch(
       /container|volume|mount reached|troubleshooting/i,
     );
     expect(checkById(runs.unreadable, "mount_readable").action).toBe(
       "check the path, and that this folder opens on this computer, in File " +
         "Explorer on Windows.",
     );
+    expect(checkById(runs.noMarker, "marker").meaning).toBe(
+      "SMB_MARKER and SMB_TOKEN are set, so this run looked for the file " +
+        "`alcove doctor probe` leaves, and it is not here. The probe tested " +
+        "another folder or did not run, or an earlier `alcove doctor mount` " +
+        "removed the file.",
+    );
     expect(checkById(runs.noMarker, "marker").action).toBe(
-      "read the real path from the folder's Properties, DFS tab, and set " +
-        "SMB_SERVER, SMB_SHARE, and SMB_PATH from it.",
+      "check that this path is the folder you share with your partner, then " +
+        "clear SMB_MARKER and SMB_TOKEN and run this again. The other checks " +
+        "do not use them.",
+    );
+    expect(checkById(runs.staleMarker, "marker").action).toBe(
+      `to tell the two apart, delete ${MARKER} from this folder and see ` +
+        "whether it comes back: if it does, someone else is setting up this " +
+        "folder. Then clear SMB_MARKER and SMB_TOKEN and run this again.",
+    );
+    expect(checkById(runs.matched, "marker").summary).toBe(
+      "this is the folder `alcove doctor probe` tested.",
+    );
+    expect(checkById(runs.markerKept, "marker").meaning).toBe(
+      "this is the folder `alcove doctor probe` tested, and it refuses " +
+        "deletes. Expect the write checks below to fail too.",
+    );
+    expect(checkById(runs.unreadable, "marker").summary).toBe(
+      "matching the marker file - not run.",
     );
     expect(checkById(runs.staleMarker, "marker").meaning).toMatch(
       /The folder opens either way\.$/,
@@ -411,13 +471,12 @@ describe("the wording in the container image and outside it", () => {
       "check that your account may create and change files in this folder, " +
         "and that the share has free space.",
     );
-    const unmatched = runMountChecks(tempDirectory(), {
-      marker: "",
-      token: "",
-    });
-    expect(checkById(unmatched, "marker").summary).toBe(
+    expect(checkById(runs.notCompared, "marker").summary).toBe(
       "this check is for the container image, where `alcove doctor probe` " +
         "tests the folder first.",
+    );
+    expect(checkById(runs.notCompared, "marker").meaning).toBe(
+      "does not apply here, and nothing needs to be done about it.",
     );
   });
 
@@ -429,10 +488,27 @@ describe("the wording in the container image and outside it", () => {
       "check that the volume is mounted at this path and that the container " +
         "was started with it attached.",
     );
+    expect(checkById(runs.noMarker, "marker").meaning).toContain(
+      "run `doctor probe` again first",
+    );
     expect(checkById(runs.noMarker, "marker").action).toBe(
       "read the real path from the folder's Properties, DFS tab, and set " +
         "SMB_SERVER, SMB_SHARE, and SMB_PATH from it. See 'Reading the real " +
         `path from Windows' on the troubleshooting page, ${TROUBLESHOOTING_URL}`,
+    );
+    expect(checkById(runs.staleMarker, "marker").action).toBe(
+      `to tell the two apart, delete ${MARKER} from the drop folder and run ` +
+        "this again: if it comes back, you have company.",
+    );
+    expect(checkById(runs.matched, "marker").summary).toBe(
+      "the mount and the network checks agree on this folder.",
+    );
+    expect(checkById(runs.markerKept, "marker").meaning).toBe(
+      "the mount and the network checks agree on this folder, and this mount " +
+        "refuses deletes. Expect the write checks below to fail too.",
+    );
+    expect(checkById(runs.unreadable, "marker").summary).toBe(
+      "matching the file the network checks left behind - not run.",
     );
     expect(checkById(runs.staleMarker, "marker").meaning).toMatch(
       /The mount reached the folder either way\.$/,
@@ -448,13 +524,13 @@ describe("the wording in the container image and outside it", () => {
       "see 'The folder cannot be written to' on the troubleshooting page, " +
         TROUBLESHOOTING_URL,
     );
-    const unmatched = runMountChecks(tempDirectory(), {
-      marker: "",
-      token: "",
-    });
-    expect(checkById(unmatched, "marker").summary).toBe(
+    expect(checkById(runs.notCompared, "marker").summary).toBe(
       "no marker and token were supplied, so this folder was not " +
         "cross-checked against the one `alcove doctor probe` tested.",
+    );
+    expect(checkById(runs.notCompared, "marker").meaning).toBe(
+      "does not apply to the inputs given: no marker and token were " +
+        "supplied.",
     );
   });
 });

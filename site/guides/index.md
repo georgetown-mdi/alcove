@@ -12,6 +12,8 @@ Alcove is open-source software that two organizations each run on their own mach
 | **Console** A screen on your own machine, from the Docker image. For trying one exchange before moving it to the command line. | [Invite from the console](./console-invite.md) | [Accept in the console](./console-accept.md) |
 | **Command line** A Docker or Podman container, run from cron or the Windows Task Scheduler. For recurring exchanges in a data pipeline. | [Invite a partner](./cli-invite.md) | [Accept an invitation](./cli-accept.md) |
 
+On a Windows computer with no container engine, the console and the command line also have a [native install](../../docs/NATIVE_INSTALL.md). No release includes its installer yet, and the Docker image is the recommended default.
+
 Before anyone creates an invitation, settle with your partner what you match on, what each of you sends and who receives the result: [Agree on terms](./agree-on-terms.md).
 
 ## Your partner uses a different app
