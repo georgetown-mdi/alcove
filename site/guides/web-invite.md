@@ -38,7 +38,7 @@ Then choose **Accept and continue** and **Start exchange**.
 
 You should see: **Exchange complete - 41 matched records** in both tabs.
 
-Nothing from a practice run carries over. A partner who chose the downloaded sample file is still offered **Save as a recurring exchange**; there is nothing to save there. For the real run, create a new invitation from your own file.
+Nothing from a practice run carries over. A partner who chose the downloaded sample file is still offered **Save as a recurring exchange**: do not choose it. For the real run, create a new invitation from your own file.
 
 ## Create the invitation
 

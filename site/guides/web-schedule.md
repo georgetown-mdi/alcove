@@ -26,7 +26,7 @@ On the **Exchange complete** screen, under **Save as a recurring exchange**:
 - Leave **Shared secret expires after inactivity** unticked ([The shared secret's inactivity limit](./web-schedule.md#the-shared-secrets-inactivity-limit)).
 - Add a **Retention note** if your records schedule needs one. It is never sent to your partner.
 
-Choose **Save as a recurring exchange**. After a practice run there is nothing to save, even where this is offered.
+Choose **Save as a recurring exchange**. Do not save a practice run, even where this is offered.
 
 You should see: "Saved as a recurring exchange."
 

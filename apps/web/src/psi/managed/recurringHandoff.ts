@@ -243,7 +243,7 @@ export function handoffCaveats(
     caveats.push(
       "The connection details and host-key fingerprint are in alcove.yaml, " +
         "which also names a file the console keeps for each SFTP credential " +
-        "you pasted (a private key and its passphrase are two). " +
+        "you pasted. " +
         KEPT_CREDENTIAL_READERS[credentialKept],
     );
   else if (channel === "sftp" && workingFolder)
@@ -291,10 +291,9 @@ export function handoffCaveats(
     caveats.push(networkFolderCaveat(workingFolder, split, version));
   if (credentialPasted && credentialKept === undefined)
     caveats.push(
-      "A scheduled run cannot read the files the console wrote pasted SFTP " +
-        "credentials to. Save each one you pasted (a private key and its " +
-        "passphrase are two) to its own file on the scheduling machine and " +
-        "point its credential path at that file.",
+      "A scheduled run cannot read the files where the console stored the " +
+        "SFTP credentials you pasted. Save each one to its own file on the " +
+        "scheduling machine and point its credential path at that file.",
     );
   if (channel === "sftp")
     caveats.push(

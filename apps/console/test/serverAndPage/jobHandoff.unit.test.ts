@@ -1097,10 +1097,9 @@ describe("handoffCaveats (the panel's before-you-schedule list)", () => {
 
   test("a pasted credential is saved to a file the credential path points at", () => {
     expect(handoffCaveats(handoffWith("sftp", true))).toContain(
-      "A scheduled run cannot read the files the console wrote pasted SFTP " +
-        "credentials to. Save each one you pasted (a private key and its " +
-        "passphrase are two) to its own file on the scheduling machine and " +
-        "point its credential path at that file.",
+      "A scheduled run cannot read the files where the console stored the " +
+        "SFTP credentials you pasted. Save each one to its own file on the " +
+        "scheduling machine and point its credential path at that file.",
     );
   });
 
