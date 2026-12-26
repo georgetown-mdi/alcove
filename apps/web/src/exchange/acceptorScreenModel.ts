@@ -5,8 +5,11 @@ import {
   RUN_DIAGNOSTICS_DEFAULT,
   runDiagnosticsAfterRetarget,
 } from "@psi/runDiagnosticsModel";
+import {
+  exchangeConnectionRead,
+  withTurnProvider,
+} from "@recurring/managedConnectionSettingsModel";
 import { RECEIPTS_DEFAULT } from "@psi/receiptsModel";
-import { exchangeConnectionRead } from "@recurring/managedConnectionSettingsModel";
 import { parseExchangeAllowedRelayLines } from "@psi/transport/relayRestriction";
 
 import { CONNECTION_TUNING_DEFAULT } from "@console/connectionTuningModel";
@@ -31,8 +34,13 @@ import type {
 import type {
   ConnectionSettingsText,
   ExchangeConnectionRead,
+  TurnProviderText,
 } from "@recurring/managedConnectionSettingsModel";
-import type { OwnRelay, RelayUrls } from "@psi/transport/ownRelaySetting";
+import type {
+  OwnRelay,
+  OwnRelayProvider,
+  RelayUrls,
+} from "@psi/transport/ownRelaySetting";
 import type { AcceptorStep } from "./acceptorModel";
 import type { InvitationDecodeRefusal } from "./invitationDecodeRefusal";
 import type { ManageOfferState } from "./manageOfferModel";
@@ -362,8 +370,9 @@ export type AcceptorScreenAction =
     }
   /** The operator continued from the review step: the Allowed relays field
    * and the Connection settings are committed where every value reads, and
-   * nothing changes where one does not. */
-  | { type: "review-continued" }
+   * nothing changes where one does not. `turnProvider` is the Cloudflare TURN
+   * key the settings name, without its token, which stays out of this state. */
+  | { type: "review-continued"; turnProvider?: OwnRelayProvider }
   /** Start met Allowed relays edited since the review step's Continue, so the
    * launch waits for that step to commit them again. */
   | { type: "start-held-for-allowed-relays" }
@@ -483,8 +492,16 @@ export type AcceptorScreenAction =
  * field, so no server is read and the page's scheme does not matter. */
 export function acceptorConnectionRead(
   text: ConnectionSettingsText,
+  turnKey?: TurnProviderText,
+  allowedRelays?: ReadonlyArray<string>,
 ): ExchangeConnectionRead {
-  return exchangeConnectionRead(text, text.server.trim(), "https:");
+  return exchangeConnectionRead(
+    text,
+    text.server.trim(),
+    "https:",
+    turnKey,
+    allowedRelays,
+  );
 }
 
 /** The kinds of relay a relay locator names that the Allowed relays list
@@ -635,13 +652,15 @@ export function acceptorScreenReducer(
       const lines = parseExchangeAllowedRelayLines(state.acceptorAllowedRelays);
       const connection = acceptorConnectionRead(state.acceptorConnection);
       if (!lines.ok || !connection.ok) return state;
+      const { ownRelay } = withTurnProvider(
+        { ownRelay: connection.ownRelay },
+        action.turnProvider,
+      );
       return {
         ...state,
         committedAllowedRelays: {
           ...(lines.entries !== undefined && { allowedRelays: lines.entries }),
-          ...(connection.ownRelay !== undefined && {
-            ownRelay: connection.ownRelay,
-          }),
+          ...(ownRelay && { ownRelay }),
           ...(connection.defaultRelayOn && { defaultRelayOn: true as const }),
         },
         allowedRelaysChangedAtStart: false,

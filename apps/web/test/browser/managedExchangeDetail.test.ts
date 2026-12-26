@@ -35,9 +35,14 @@ import {
   parseManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
 import {
+  TURN_PROVIDER_KEY_ID_LABEL,
+  TURN_PROVIDER_TOKEN_LABEL,
+} from "@psi/transport/providerTurn";
+import {
   buildManagedExchangeRecord,
   composeManagedExchangeFile,
 } from "@psi/managed/managedRecordBuild";
+import { CLOUDFLARE_RELAY_NOT_CHECKED } from "@exchange/exchangeRelayCheckModel";
 import { ManagedExchangeDetail } from "@recurring/ManagedExchangeDetail";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
 import { applyManagedExchangeLastRun } from "@psi/managed/managedRecordLastRun";
@@ -1655,6 +1660,69 @@ describe("managed exchange detail document settings", () => {
         expectNoAccessibilityViolations(settings);
         await expectNoAxeViolations(settings);
       }
+    });
+  });
+
+  describe("the Cloudflare TURN key", () => {
+    const LEFT_OUT = ["relay.example.org"];
+    const NOT_SAVED = "No token is saved in this browser for this key";
+    const keyRecord = (
+      allowedRelays?: ReadonlyArray<string>,
+      turn: Array<string> = [],
+    ) => ({
+      ...relaysRecord(allowedRelays),
+      ownRelay: {
+        turn,
+        stun: [],
+        provider: { provider: "cloudflare" as const, keyId: "saved-key" },
+      },
+    });
+    const tokenField = () =>
+      page.getByLabelText(TURN_PROVIDER_TOKEN_LABEL, { exact: true });
+
+    test("offers Allowed relays where it is the only relay", async () => {
+      renderDetail(keyRecord(), () => Promise.resolve());
+      await expect.element(setButton()).toBeInTheDocument();
+    });
+
+    test("says a token is missing where its runs mint", async () => {
+      renderDetail(keyRecord(), () => Promise.resolve());
+      await expect
+        .element(page.getByText(NOT_SAVED, { exact: false }))
+        .toBeInTheDocument();
+    });
+
+    test("neither says a token is missing nor asks for one where Allowed relays leave Cloudflare out", async () => {
+      const { saved, onSave } = recordingSaves();
+      const read = vi.spyOn(IDBObjectStore.prototype, "get");
+      renderDetail(keyRecord(LEFT_OUT), onSave);
+      await vi.waitFor(() =>
+        expect(
+          read.mock.contexts.map((store) => (store as IDBObjectStore).name),
+        ).toContain("turnProviderTokens"),
+      );
+      await flushPendingUpdates();
+      await expect.element(tokenField()).toBeInTheDocument();
+      expect(document.body.textContent).not.toContain(NOT_SAVED);
+
+      await page
+        .getByLabelText(TURN_PROVIDER_KEY_ID_LABEL, { exact: true })
+        .fill("new-key");
+      await page
+        .getByRole("button", { name: "Save connection settings" })
+        .click();
+      await vi.waitFor(() => expect(saved).toHaveLength(1));
+      expect(saved[0].ownRelay?.provider?.keyId).toBe("new-key");
+      read.mockRestore();
+    });
+
+    test("its relay check says it leaves out Cloudflare's relay", async () => {
+      renderDetail(keyRecord(undefined, ["turn:own.example.org"]), () =>
+        Promise.resolve(),
+      );
+      await expect
+        .element(page.getByText(CLOUDFLARE_RELAY_NOT_CHECKED, { exact: false }))
+        .toBeInTheDocument();
     });
   });
 

@@ -17,7 +17,7 @@ import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
 import { BrowserHostKeyFirstUseRefusedError } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import { HOST_KEY_CONFIRM_TITLE } from "@exchange/HostKeyConfirmDialog";
-import { RETRY_PASSWORD_LABEL } from "@exchange/InviterExchangeSection";
+import { RETRY_PASSWORD_LABEL } from "@exchange/useRunSecretRetry";
 import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 
 import { lifecycleCall, lifecycleCalls } from "./moduleMocks";

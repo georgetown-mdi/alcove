@@ -882,6 +882,18 @@ describe("the review step's Connection settings", () => {
     );
   });
 
+  test("Continue commits the TURN key it is given beside the relay, and another key voids it", () => {
+    const turnProvider = { provider: "cloudflare", keyId: "key-1" } as const;
+    const committed = acceptorScreenReducer(changed({ turn: TURN }), {
+      type: "review-continued",
+      turnProvider,
+    });
+    const ownRelay = { turn: [TURN], stun: [], provider: turnProvider };
+    expect(committed.committedAllowedRelays).toEqual({ ownRelay });
+    expect(launch(committed).launched?.ownRelay).toEqual(ownRelay);
+    expect(changed({}, committed).committedAllowedRelays).toBeUndefined();
+  });
+
   test("Continue commits the relay and the switch, and a launch takes them", () => {
     const committed = continued(changed({ turn: TURN, defaultRelayOn: true }));
     expect(committed.committedAllowedRelays).toEqual({

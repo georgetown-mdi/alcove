@@ -204,6 +204,9 @@ export interface TurnProviderTransport {
   timeoutMs?: number;
   /** The clock the lifetime counts from. */
   now?: () => Date;
+  /** Ends the mint: nothing is sent once it aborts, and a request under way
+   * is ended. */
+  signal?: AbortSignal;
 }
 
 /**
@@ -211,6 +214,8 @@ export interface TurnProviderTransport {
  * status or an answer: each is an outcome kind, and none holds the token,
  * the answer's text or a network error's message. Redirects are not
  * followed, so the token reaches no second host.
+ *
+ * @throws the reason of `transport.signal` where that ends the mint.
  */
 export async function mintProviderTurnCredential(
   entry: TurnProviderEntry,
@@ -219,13 +224,20 @@ export async function mintProviderTurnCredential(
   const fetchImpl = transport.fetch ?? globalThis.fetch;
   const timeoutMs = transport.timeoutMs ?? TURN_PROVIDER_REQUEST_TIMEOUT_MS;
   const now = transport.now ?? (() => new Date());
+  const { signal } = transport;
+  signal?.throwIfAborted();
   const request = turnProviderMintRequest(entry);
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  const notAnswered = (): TurnProviderMintOutcome => ({
-    kind: "unreachable",
-    reason: controller.signal.aborted ? "timeout" : "network",
-  });
+  const end = () => controller.abort();
+  const timer = setTimeout(end, timeoutMs);
+  signal?.addEventListener("abort", end, { once: true });
+  const notAnswered = (): TurnProviderMintOutcome => {
+    signal?.throwIfAborted();
+    return {
+      kind: "unreachable",
+      reason: controller.signal.aborted ? "timeout" : "network",
+    };
+  };
   const sentAt = now();
   try {
     let response: Response;
@@ -268,6 +280,7 @@ export async function mintProviderTurnCredential(
     };
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener("abort", end);
   }
 }
 

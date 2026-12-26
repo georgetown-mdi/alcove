@@ -29,7 +29,14 @@ const NOT_STARTED: InviterRelayCheckState = { step: "not_started" };
  * connections: it opens no connection, and reads nothing until the user
  * starts it. A new run attempt resets it.
  */
-export function InviterRelayCheck({ watch }: { watch: RunRelayWatch }) {
+export function InviterRelayCheck({
+  watch,
+  scope,
+}: {
+  watch: RunRelayWatch;
+  /** A sentence after the intro saying what is not checked. */
+  scope?: string;
+}) {
   const [entered, setState] = useState<{
     watch: RunRelayWatch;
     state: InviterRelayCheckState;
@@ -64,7 +71,10 @@ export function InviterRelayCheck({ watch }: { watch: RunRelayWatch }) {
   return (
     <Stack gap="xs" mt="xs">
       {state.step !== "done" && (
-        <Text size="sm">{INVITER_RELAY_CHECK_INTRO}</Text>
+        <Text size="sm">
+          {INVITER_RELAY_CHECK_INTRO}
+          {scope !== undefined && ` ${scope}`}
+        </Text>
       )}
       <div role="status">
         {state.step === "done" && (

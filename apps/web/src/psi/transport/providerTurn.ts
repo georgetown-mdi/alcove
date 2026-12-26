@@ -27,6 +27,7 @@ import type {
   TurnProviderTransport,
 } from "@alcove/core/turnProvider";
 import type { OwnRelayProvider } from "./ownRelaySetting";
+import type { RunRelayPlan } from "./runRelayPlan";
 import type { TURN_KEY_REFUSED_STATUSES } from "@alcove/connection-settings/turnProviders";
 
 /** Where an exchange's provider TURN key is set, as a failure names it. */
@@ -242,6 +243,25 @@ export function providerTurnMintsUnder(
   return providerEntryToMint(provider, "", allowedRelays) !== undefined;
 }
 
+/** Whether a run under `settings` needs a TURN key's API token: its own relay
+ * names a key, and its allowed relays keep that key's TURN host
+ * ({@link providerTurnMintsUnder}). Every place that asks for the token of a
+ * one-off run reads this. */
+export function runNeedsTurnToken(
+  settings:
+    | {
+        ownRelay?: { provider?: OwnRelayProvider };
+        allowedRelays?: ReadonlyArray<string>;
+      }
+    | undefined,
+): boolean {
+  const provider = settings?.ownRelay?.provider;
+  return (
+    provider !== undefined &&
+    providerTurnMintsUnder(provider, settings?.allowedRelays)
+  );
+}
+
 /**
  * Refuse a run that would mint from `provider`'s TURN key with no API token
  * saved, before it contacts anything.
@@ -309,6 +329,57 @@ export function providerTurnLeftOutNotice(provider: OwnRelayProvider): string {
     `This exchange's ${TURN_PROVIDER_NAMES[provider.provider]} TURN key is ` +
     `not used, because they leave out ${CLOUDFLARE_TURN_HOST}.`
   );
+}
+
+/** The provider TURN key a run mints from, and how it reads the key's token. */
+export interface RunProviderTurn {
+  provider: OwnRelayProvider;
+  /** The key's API token, read as the run mints; undefined where none is
+   * held. */
+  readToken: () => string | undefined | Promise<string | undefined>;
+  /** How the mint is sent; core's default when unset. */
+  transport?: TurnProviderTransport;
+  /** The run's own signal, which ends the mint. */
+  signal?: AbortSignal;
+}
+
+/**
+ * The relay plan `plan` makes, whose relay also lists the servers minted from
+ * `providerTurn`'s key. The mint comes before `plan` enrolls at any relay, and
+ * its expiry is shown through `onRunNotice`. Where `allowedRelays` leave the
+ * provider's TURN host out, nothing is minted and `plan` is given the sentence
+ * the allowed-relays notice adds ({@link providerTurnLeftOutNotice}).
+ *
+ * @throws {ProviderTurnMintError} where no token is held or the mint does not
+ *   yield servers; the reason of `providerTurn.signal` where that aborts
+ *   before or during the mint.
+ */
+export async function relayPlanWithProviderTurn(
+  providerTurn: RunProviderTurn | undefined,
+  allowedRelays: ReadonlyArray<string> | undefined,
+  onRunNotice: ((message: string) => void) | undefined,
+  plan: (providerTurnLeftOut: string | undefined) => Promise<RunRelayPlan>,
+): Promise<RunRelayPlan> {
+  if (providerTurn === undefined) return plan(undefined);
+  const { provider, readToken, transport, signal } = providerTurn;
+  const token = await readToken();
+  signal?.throwIfAborted();
+  const minted = await mintOwnRelayProviderTurn(
+    provider,
+    token,
+    allowedRelays,
+    { ...transport, ...(signal !== undefined && { signal }) },
+  );
+  if (minted === undefined) return plan(providerTurnLeftOutNotice(provider));
+  onRunNotice?.(providerTurnNotice(minted));
+  const planned = await plan(undefined);
+  return {
+    ...planned,
+    relay: {
+      ...(planned.relay ?? { turn: [], stun: [] }),
+      minted: minted.servers,
+    },
+  };
 }
 
 /**

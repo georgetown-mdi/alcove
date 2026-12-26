@@ -127,17 +127,19 @@ import { matchingKeyWithheldReason } from "@psi/matchingKeyModel";
 import { ownColumnsActionable } from "@psi/ownColumnsModel";
 
 import {
+  NO_TURN_KEY_TEXT,
+  exchangeConnectionRead,
+  siteSignalingServerText,
+} from "@recurring/managedConnectionSettingsModel";
+import {
   allowedRelayLinesError,
   allowedRelaysText,
   parseExchangeAllowedRelayLines,
 } from "@psi/transport/relayRestriction";
-import {
-  exchangeConnectionRead,
-  siteSignalingServerText,
-} from "@recurring/managedConnectionSettingsModel";
 import { ownRelayRead } from "@psi/transport/ownRelaySetting";
 import { readSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 import { runListsRelay } from "@psi/transport/runRelayPlan";
+import { runNeedsTurnToken } from "@psi/transport/providerTurn";
 
 import {
   TRANSPORT_RAIL_NOTES,
@@ -354,6 +356,7 @@ import type { AcquiredCsv, InviterEditor } from "@psi/inviterEditor";
 import type {
   ConnectionSettingsText,
   ExchangeConnectionRead,
+  TurnProviderText,
 } from "@recurring/managedConnectionSettingsModel";
 import type { AcceptKitEndpoint } from "./acceptKit";
 import type { RailStep } from "@psi/rail";
@@ -1034,10 +1037,20 @@ export function InviterScreen() {
       defaultRelayOn: false,
     }),
   );
+  // The exchange's Cloudflare TURN key. Its token is held here alone, for the
+  // run: the read returns the key id without it, and the run's end drops it.
+  const [turnKeyText, setTurnKeyText] =
+    useState<TurnProviderText>(NO_TURN_KEY_TEXT);
+  const changeTurnKey = (change: Partial<TurnProviderText>) =>
+    setTurnKeyText((text) => ({ ...text, ...change }));
+  const allowedRelayLines =
+    parseExchangeAllowedRelayLines(inviterAllowedRelays);
   const connectionRead = exchangeConnectionRead(
     connectionText,
     siteServer,
     pageProtocol,
+    turnKeyText,
+    allowedRelayLines.ok ? allowedRelayLines.entries : undefined,
   );
   const [committedConnection, setCommittedConnection] =
     useState<CommittedConnectionSettings>();
@@ -1064,12 +1077,11 @@ export function InviterScreen() {
     (inviterAllowedRelays !== "" ||
       allowedRelaysEdited ||
       invitation?.allowedRelays !== undefined ||
+      turnKeyText.keyId.trim() !== "" ||
       runListsRelay(undefined, {
         readOwn: () => ownRelayRead(ownRelayShown),
         switchedOn: () => connectionShown.defaultRelayOn,
       }));
-  const allowedRelayLines =
-    parseExchangeAllowedRelayLines(inviterAllowedRelays);
   // A console run of the opened configuration continues the exchange it set
   // up, under the key file beside it on the server, so it sends no invitation.
   const continuesOpenedExchange =
@@ -1534,6 +1546,10 @@ export function InviterScreen() {
     loadedEnforcementRecords,
     mountedConfigurationOpened: runsOpenedConfiguration(mountedConfiguration),
     ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
+    turnToken: {
+      token: turnKeyText.token,
+      dropToken: () => changeTurnKey({ token: "" }),
+    },
     ...(committedHostedSftp !== undefined && {
       hostedSftp: {
         ...committedHostedSftp,
@@ -1652,6 +1668,7 @@ export function InviterScreen() {
     // create. A no-op on a browser run.
     abandonRun();
     setSftpPassword("");
+    changeTurnKey({ token: "" });
     dispatch({ type: "started-over" });
     // The coordination server may have changed since this page read it, as
     // a run refused for naming another server reports.
@@ -1828,6 +1845,9 @@ export function InviterScreen() {
     pending: PendingInvitation;
     signer: BrowserSigningIdentity | undefined;
   }>();
+  // The API token of the TURN key a kept invitation names, typed again: the
+  // kept entry holds the key id alone.
+  const [resumeTurnToken, setResumeTurnToken] = useState("");
   useEffect(() => {
     if (isConsoleBuild()) return;
     let cancelled = false;
@@ -1853,6 +1873,7 @@ export function InviterScreen() {
     setPending(undefined);
     setPendingElsewhere(false);
     setPendingDropped(false);
+    setResumeTurnToken("");
   }, [invitation]);
   // A WebRTC invitation alone: a hosted SFTP run's password is not kept, so a
   // reload has nothing to sign in with.
@@ -2818,10 +2839,13 @@ export function InviterScreen() {
           ? { csvDelimiter: resumed.pending.csvDelimiter }
           : {})}
         {...(resumed.signer !== undefined ? { signer: resumed.signer } : {})}
+        turnToken={resumeTurnToken}
+        onTurnTokenChange={setResumeTurnToken}
         onLeave={() => {
           clearPendingInvitation();
           setPending(undefined);
           setResumed(undefined);
+          setResumeTurnToken("");
         }}
       />
     );
@@ -2929,12 +2953,15 @@ export function InviterScreen() {
           pending !== undefined && (
             <ResumeInvitationOffer
               pending={pending}
+              turnToken={resumeTurnToken}
+              onTurnTokenChange={setResumeTurnToken}
               onResume={(resumedOne, signer) =>
                 setResumed({ invitation: resumedOne, pending, signer })
               }
               onDiscard={() => {
                 clearPendingInvitation();
                 setPending(undefined);
+                setResumeTurnToken("");
               }}
             />
           )}
@@ -3302,6 +3329,10 @@ export function InviterScreen() {
                         fixed: connectionCommitted !== undefined,
                         onChange: (change: Partial<ConnectionSettingsText>) =>
                           setConnectionText((text) => ({ ...text, ...change })),
+                        turnKey: {
+                          values: turnKeyText,
+                          onChange: changeTurnKey,
+                        },
                       },
                     }
                   : {})}
@@ -3542,9 +3573,19 @@ export function InviterScreen() {
               resumableAfterReload={keepsPendingInvitation}
               {...(committedHostedSftp !== undefined && transport === "sftp"
                 ? {
-                    runPassword: {
+                    runSecret: {
+                      kind: "sftp-password",
                       value: sftpPassword,
                       onChange: setSftpPassword,
+                    },
+                  }
+                : {})}
+              {...(runNeedsTurnToken(invitationMinted)
+                ? {
+                    runSecret: {
+                      kind: "turn-token",
+                      value: turnKeyText.token,
+                      onChange: (token: string) => changeTurnKey({ token }),
                     },
                   }
                 : {})}
@@ -3571,6 +3612,7 @@ export function InviterScreen() {
                   status={manageOffer.status}
                   refusal={manageOffer.refusal}
                   sftp={transport === "sftp"}
+                  turnKey={runNeedsTurnToken(invitationMinted)}
                   {...(manageOffer.status === "deposited" &&
                     manageOffer.authorizedKeysLine !== undefined && {
                       authorizedKeysLine: manageOffer.authorizedKeysLine,

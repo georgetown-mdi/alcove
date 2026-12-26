@@ -37,9 +37,7 @@ import {
 } from "../transport/rendezvous";
 import {
   assertProviderTurnTokenSaved,
-  mintOwnRelayProviderTurn,
-  providerTurnLeftOutNotice,
-  providerTurnNotice,
+  relayPlanWithProviderTurn,
 } from "../transport/providerTurn";
 import { relayPlanForRun, runRelayHosts } from "../transport/runRelayPlan";
 import { isPartnerNoShow } from "../transport/waitForConnection";
@@ -262,7 +260,7 @@ type ManagedRendezvousAcquisition =
  * Where the record's own relay names a relay provider's TURN key, and the
  * allowed relays keep the provider's TURN host, the plan's relay also lists
  * the servers minted from that key with the token this browser holds for the
- * record ({@link mintOwnRelayProviderTurn}), minted before the plan enrolls
+ * record ({@link relayPlanWithProviderTurn}), minted before the plan enrolls
  * at any relay, and the mint's expiry is shown through `onRunNotice`. Where
  * the allowed relays leave that host out, the allowed-relays notice says the
  * key is not used. `withoutProviderTurn` mints none.
@@ -279,31 +277,20 @@ export async function managedRunRelayPlan(
     options.withoutProviderTurn === true
       ? undefined
       : record.ownRelay?.provider;
-  const minted =
-    provider === undefined
-      ? undefined
-      : await mintOwnRelayProviderTurn(
-          provider,
-          await readProviderTurnToken(record, options.providerTurn),
-          managedAllowedRelays(record.exchangeFile),
-          options.providerTurn?.transport,
-        );
-  if (minted !== undefined) options.onRunNotice?.(providerTurnNotice(minted));
-  const plan = await managedRelayPlanWithoutProviderTurn(
-    record,
-    options,
-    provider !== undefined && minted === undefined
-      ? providerTurnLeftOutNotice(provider)
-      : undefined,
-  );
-  if (minted === undefined) return plan;
-  return {
-    ...plan,
-    relay: {
-      ...(plan.relay ?? { turn: [], stun: [] }),
-      minted: minted.servers,
+  return relayPlanWithProviderTurn(
+    provider && {
+      provider,
+      readToken: () => readProviderTurnToken(record, options.providerTurn),
+      ...(options.providerTurn?.transport !== undefined && {
+        transport: options.providerTurn.transport,
+      }),
+      ...(options.signal !== undefined && { signal: options.signal }),
     },
-  };
+    managedAllowedRelays(record.exchangeFile),
+    options.onRunNotice,
+    (providerTurnLeftOut) =>
+      managedRelayPlanWithoutProviderTurn(record, options, providerTurnLeftOut),
+  );
 }
 
 /** What {@link managedRunRelayPlan} takes beside the record. */

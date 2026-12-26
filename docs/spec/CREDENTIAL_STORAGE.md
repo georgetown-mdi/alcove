@@ -1099,8 +1099,9 @@ code is `apps/web/src/psi/managed/managedExchangeStore.ts` and
 
 - **Entry.** The operator types the token under Connection settings on the
   exchange's page, in a password field with `autocomplete="off"`, beside the
-  key id. A key id that differs from the saved one needs its token; a blank
-  token keeps the saved one for the same key. A token is 1 to 1024 visible
+  key id. A key id that differs from the saved one needs its token where the
+  exchange's allowed relays keep the provider's TURN host; a blank token keeps
+  the saved one for the same key. A token is 1 to 1024 visible
   ASCII characters after trimming (`turnProviderTokenProblem` in
   `apps/web/src/psi/transport/providerTurn.ts`). The page shows whether a
   token is saved, never the token.
@@ -1120,6 +1121,25 @@ code is `apps/web/src/psi/managed/managedExchangeStore.ts` and
   any request to the provider, naming the setting to fill in. The command-line export names an
   `@`-file for the token, which it does not write
   ([MANAGED_EXCHANGE_CUSTODY.md](MANAGED_EXCHANGE_CUSTODY.md#what-the-exports-write)).
+- **A one-off exchange.** The invite and accept screens take a key id and
+  token under Connection settings, and hold the token in the page's memory
+  alone. The settings they commit name the key id without the token
+  (`exchangeConnectionRead` in
+  `apps/web/src/recurring/managedConnectionSettingsModel.ts`), so the
+  invitation, the entry kept for a reload, the saved exchange, its exports,
+  the page's address, its log and its error messages never hold it. The
+  waiting entry and the saved exchange hold the key id; the invitation holds
+  neither. The screen clears the token when the run fails, when it completes,
+  and when the operator leaves it by the page's own controls. A retry, a run
+  resumed after a reload and an accept started again after its token was
+  cleared each take it again
+  (`apps/web/src/exchange/useRunSecretRetry.tsx`). Each asks for it, as the
+  settings do, only where the run mints from the key: the exchange's allowed
+  relays keep the provider's TURN host (`runNeedsTurnToken` in
+  `apps/web/src/psi/transport/providerTurn.ts`). A browser Back from an
+  accept's run under way keeps the token in the page's memory, and the next
+  Start sends it again without asking. Saving the exchange as
+  recurring stores no token.
 - **Removal.** `deleteManagedExchange` deletes the token in the same
   transaction as the record, and `clearManagedExchanges` clears every token.
 - **What it exposes.** The token is readable at rest: script running in the
@@ -1143,7 +1163,13 @@ replace, cleared with every store, absent from the record, the export
 artifact, the command-line export and an invitation's relay, none written by a
 restore or a pair import, and a run with no token stopping before any
 request); `apps/web/test/unit/recurring/managedConnectionSettingsModel.test.ts`
-(when the form requires a token and when a blank one keeps the saved one).
+(when the form requires a token and when a blank one keeps the saved one);
+`apps/web/test/browser/oneOffTurnKey.test.ts` and
+`apps/web/test/unit/exchange/oneOffTurnKey.test.ts` (a one-off token absent
+from the invitation, both storages, every IndexedDB store, the address, the
+log, the failure copy, the saved exchange and its exports, dropped when the
+run ends or the operator leaves it by the page's own controls, kept by a
+browser Back from a run under way, and asked for only where the run mints).
 
 ## Browser SFTP run password
 

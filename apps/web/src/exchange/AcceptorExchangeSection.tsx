@@ -1,17 +1,8 @@
-import { useState } from "react";
-
-import { PasswordInput } from "@mantine/core";
 import { describeResolvedMatching } from "@alcove/core/pairTableProjection";
 
 import { PartnerCertificateTrust } from "@console/PartnerCertificateTrust";
 import { moveOutOfWorkingFolderStep } from "@console/consoleInvitationModel";
 import styles from "@styles/app.module.css";
-
-import {
-  RETRY_PASSWORD_DESCRIPTION,
-  RETRY_PASSWORD_LABEL,
-} from "./InviterExchangeSection";
-import { runPasswordError } from "./hostedSftpConnection";
 
 import {
   BROWSER_RUN_KEEP_OPEN_BODY,
@@ -30,6 +21,7 @@ import { reattachHeading, runReattachView } from "./reattachedRunState";
 import { useBeforeUnloadPrompt } from "./useUnloadGuard";
 import { useDiscardFolder } from "./discardFolder";
 import { useJobExchangeRecordOffer } from "./useJobExchangeRecordOffer";
+import { useRunSecretRetry } from "./useRunSecretRetry";
 
 import { acceptorRetryAllowed } from "./useAcceptorExchange";
 
@@ -38,11 +30,16 @@ import type { AcceptableInvitation } from "@psi/acceptInvitation";
 import type { ExchangeRun } from "./exchangeRun";
 import type { JobRunStatus } from "@psi/jobClient/serverJobExchangeDriver";
 import type { RunFailure } from "./runFailure";
+import type { RunSecret } from "./useRunSecretRetry";
 
 /** What the alert says beside {@link CHANGE_SFTP_CONNECTION_LABEL}, which goes
  * back to the columns step, where the acceptor's SFTP connection is set. */
 export const CHANGE_SFTP_CONNECTION_ACCEPTOR_BODY =
   "The invitation stays valid until it expires.";
+
+/** The control that goes back to the review step, where the Connection
+ * settings are. */
+export const CHANGE_CONNECTION_SETTINGS_LABEL = "Change connection settings";
 
 /** What the alert says beside the fresh-invitation link on the console, where
  * the files the accepted invitation has in the working folder stay: `alcove
@@ -76,10 +73,10 @@ export const CONSOLE_ACCEPT_CHECK_BODY =
  * no settings change resolves takes the fresh-invitation link instead, named
  * for the start page where the console no longer holds the invitation. A
  * failure fixed in this party's SFTP connection returns to the confirm-columns
- * step too, where that connection is set, and offers no fresh invitation; one
- * whose step is outside this app offers no action. No failure clears any
- * operator input but a browser SFTP run's password, which the retry asks for
- * again.
+ * step too, where that connection is set, and offers no fresh invitation; a
+ * refused TURN key returns to the review step; one whose step is outside this
+ * app offers no action. No failure clears any operator input but a secret typed
+ * for the run ({@link RunSecret}), which the retry asks for again.
  */
 export function AcceptorExchangeSection({
   invitation,
@@ -94,9 +91,10 @@ export function AcceptorExchangeSection({
   jobId,
   reattached,
   reattaching,
-  runPassword,
+  runSecret,
   onTryAgain,
   onFixColumns,
+  onChangeConnectionSettings,
   onPartnerCertificateAnswered,
   onAbandon,
 }: {
@@ -138,15 +136,18 @@ export function AcceptorExchangeSection({
    * shows a reconnecting notice, before it resolves to the recovery view or the
    * run's alert. */
   reattaching: boolean;
-  /** The password of a browser SFTP run, dropped when a run ends and typed
-   * again beside the alert's retry. Omitted on every other run. */
-  runPassword?: { value: string; onChange: (password: string) => void };
+  /** The secret typed for this run in this browser, an SFTP password or a TURN
+   * key's API token; omitted where the run takes none. */
+  runSecret?: RunSecret;
   onTryAgain: () => void;
   /** Return to the confirm-columns step with every setting intact -- the
    * recovery of a prepare-time config failure and of one fixed in the SFTP
    * connection, since the acceptor sets its own settings and its SFTP
    * connection there. */
   onFixColumns: () => void;
+  /** Return to the review step with every setting intact, where a refused TURN
+   * key's id is changed. */
+  onChangeConnectionSettings: () => void;
   /** Record the console's answer to trusting the presented partner certificate of a
    * refused run: it pinned it, or found another pin, and the retry is offered. */
   onPartnerCertificateAnswered: (outcome: "trusted" | "pin-changed") => void;
@@ -190,26 +191,30 @@ export function AcceptorExchangeSection({
   );
 
   // A failure the hook will not retry routes to the fresh-invitation link.
-  const retryable =
-    failure?.retry === "offered" &&
-    acceptorRetryAllowed(invitation.terms.expires, new Date());
+  const invitationRuns = acceptorRetryAllowed(
+    invitation.terms.expires,
+    new Date(),
+  );
+  const retryable = failure?.retry === "offered" && invitationRuns;
   // A shared name is changed on the columns step too, so it returns there
   // beside the retry while the invitation can still run.
   const columnsCanResolve =
     (failure?.category === "config" &&
-      failure.settingsCannotResolve !== true) ||
+      failure.settingsCannotResolve !== true &&
+      failure.changeTurnKeyStep === undefined) ||
     (failure?.sharedName === true && retryable);
   // A failure fixed in this party's SFTP connection is fixed on the columns
   // step; a fresh invitation names the same server.
   const connectionCanResolve = failure?.changeSftpConnection === true;
-  // A browser SFTP run's password is dropped when the run ends, so every retry
-  // takes it again, and a press without one says so instead of running.
-  const retryTakesPassword = retryable && runPassword !== undefined;
-  const [retryPasswordError, setRetryPasswordError] = useState<string>();
+  const secretRetry = useRunSecretRetry(runSecret, onTryAgain);
+  const changeTurnKeyStep = invitationRuns
+    ? failure?.changeTurnKeyStep
+    : undefined;
   const offersFreshInvitation =
     failure !== undefined &&
     !retryable &&
     !connectionCanResolve &&
+    changeTurnKeyStep === undefined &&
     failure.stepOutsideApp !== true &&
     (failure.category === "security" ||
       failure.category === "exchange" ||
@@ -279,37 +284,16 @@ export function AcceptorExchangeSection({
                   "them for a new invitation."}
             </p>
           )}
-          {retryTakesPassword && (
-            <PasswordInput
-              label={RETRY_PASSWORD_LABEL}
-              description={RETRY_PASSWORD_DESCRIPTION}
-              value={runPassword.value}
-              error={retryPasswordError}
-              errorProps={{ role: "alert" }}
-              autoComplete="new-password"
-              visibilityToggleFocusable
-              mb="sm"
-              onChange={(event) => {
-                runPassword.onChange(event.currentTarget.value);
-                setRetryPasswordError(undefined);
-              }}
-            />
+          {retryable && failure.retryStep !== undefined && (
+            <p>{failure.retryStep}</p>
           )}
+          {retryable && secretRetry.field}
           {retryable && (
             <FailureRecoveryButton
               label={
                 failure.partnerNoShow === true ? "Keep waiting" : "Try again"
               }
-              onAct={() => {
-                const missing = retryTakesPassword
-                  ? runPasswordError(runPassword.value)
-                  : undefined;
-                if (missing !== undefined) {
-                  setRetryPasswordError(missing);
-                  return;
-                }
-                onTryAgain();
-              }}
+              onAct={secretRetry.retry}
               recordConfirm={recordConfirm}
               folder={discardFolder}
             />
@@ -324,6 +308,17 @@ export function AcceptorExchangeSection({
               recordConfirm={recordConfirm}
               folder={discardFolder}
             />
+          )}
+          {changeTurnKeyStep !== undefined && (
+            <>
+              <p>{changeTurnKeyStep}</p>
+              <FailureRecoveryButton
+                label={CHANGE_CONNECTION_SETTINGS_LABEL}
+                onAct={onChangeConnectionSettings}
+                recordConfirm={recordConfirm}
+                folder={discardFolder}
+              />
+            </>
           )}
           {offersFreshInvitation && (
             <>

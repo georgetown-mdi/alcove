@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { Alert, Button, PasswordInput } from "@mantine/core";
+import { Alert, Button } from "@mantine/core";
 import { IconAlertTriangle, IconInfoCircle } from "@tabler/icons-react";
 
 import { describeResolvedMatching } from "@alcove/core/pairTableProjection";
@@ -40,12 +40,13 @@ import {
 } from "./RunSurface";
 import { RunSectionTail, useRunHeadingFocus } from "./RunSectionTail";
 import { reattachHeading, runReattachView } from "./reattachedRunState";
+import { CLOUDFLARE_RELAY_NOT_CHECKED } from "./exchangeRelayCheckModel";
 import { InvitationFileDownload } from "./InvitationFileDownload";
 import { InviterRelayCheck } from "./InviterRelayCheck";
-import { runPasswordError } from "./hostedSftpConnection";
 import { useBeforeUnloadPrompt } from "./useUnloadGuard";
 import { useDiscardFolder } from "./discardFolder";
 import { useJobExchangeRecordOffer } from "./useJobExchangeRecordOffer";
+import { useRunSecretRetry } from "./useRunSecretRetry";
 
 import type { AvailableRecordOffer, RunOutputs } from "@psi/runOutputs";
 import type { ExchangeRun } from "./exchangeRun";
@@ -53,6 +54,7 @@ import type { InviterRunBasis } from "@psi/invitation";
 import type { JobRunStatus } from "@psi/jobClient/serverJobExchangeDriver";
 import type { RunFailure } from "./runFailure";
 import type { RunRelayWatch } from "@psi/transport/runRelayWatch";
+import type { RunSecret } from "./useRunSecretRetry";
 
 /** The share screen's control that discards a waiting invitation for a new
  * one. */
@@ -82,13 +84,6 @@ export const CHANGE_SFTP_CONNECTION_INVITER_BODY =
   "Changing the SFTP connection replaces this invitation: its link " +
   "stops working, and you go back to Review & create with your choices " +
   "kept. Send your partner the new invitation.";
-
-/** The label of the password field beside a browser SFTP run's retry. */
-export const RETRY_PASSWORD_LABEL = "SFTP password";
-
-/** Why the retry asks for the password again. */
-export const RETRY_PASSWORD_DESCRIPTION =
-  "Alcove does not keep it after a run ends. Enter it again for the next run.";
 
 /**
  * The inviter's post-create work column, through the run's three phases: the
@@ -127,7 +122,7 @@ export function InviterExchangeSection({
   relayWatch,
   resumableAfterReload = false,
   resumed = false,
-  runPassword,
+  runSecret,
   onTryAgain,
   onStartOver,
   onReplaceInvitation,
@@ -221,9 +216,9 @@ export function InviterExchangeSection({
   /** Whether this run waits again on an invitation created before a reload,
    * which heads the share screen as a wait rather than a fresh invitation. */
   resumed?: boolean;
-  /** The password of a browser SFTP run, dropped when a run ends and typed
-   * again beside the alert's retry. Omitted on every other run. */
-  runPassword?: { value: string; onChange: (password: string) => void };
+  /** The secret typed for this run in this browser, an SFTP password or a TURN
+   * key's API token; omitted where the run takes none. */
+  runSecret?: RunSecret;
   onTryAgain: () => void;
   onStartOver: () => void;
   /** Discard the invitation while it waits for the partner, so its link no
@@ -313,10 +308,7 @@ export function InviterExchangeSection({
   // typed again beside the retry, and a wrong username is changed there too.
   const connectionCanResolve =
     failure?.changeSftpConnection === true || failure?.passwordRefused === true;
-  // A browser SFTP run's password is dropped when the run ends, so every retry
-  // takes it again, and a press without one says so instead of running.
-  const retryTakesPassword = retryable && runPassword !== undefined;
-  const [retryPasswordError, setRetryPasswordError] = useState<string>();
+  const secretRetry = useRunSecretRetry(runSecret, onTryAgain);
   const offersStartOver =
     failure !== undefined &&
     !connectionCanResolve &&
@@ -407,37 +399,16 @@ export function InviterExchangeSection({
                   "invitation and send it to your partner."}
             </p>
           )}
-          {retryTakesPassword && (
-            <PasswordInput
-              label={RETRY_PASSWORD_LABEL}
-              description={RETRY_PASSWORD_DESCRIPTION}
-              value={runPassword.value}
-              error={retryPasswordError}
-              errorProps={{ role: "alert" }}
-              autoComplete="new-password"
-              visibilityToggleFocusable
-              mb="sm"
-              onChange={(event) => {
-                runPassword.onChange(event.currentTarget.value);
-                setRetryPasswordError(undefined);
-              }}
-            />
+          {retryable && failure.retryStep !== undefined && (
+            <p>{failure.retryStep}</p>
           )}
+          {retryable && secretRetry.field}
           {retryable && (
             <FailureRecoveryButton
               label={
                 failure.partnerNoShow === true ? "Keep waiting" : "Try again"
               }
-              onAct={() => {
-                const missing = retryTakesPassword
-                  ? runPasswordError(runPassword.value)
-                  : undefined;
-                if (missing !== undefined) {
-                  setRetryPasswordError(missing);
-                  return;
-                }
-                onTryAgain();
-              }}
+              onAct={secretRetry.retry}
               recordConfirm={recordConfirm}
               folder={discardFolder}
             />
@@ -586,7 +557,14 @@ export function InviterExchangeSection({
               phase,
               failed: failure !== undefined,
               hosts: relayWatch.hosts,
-            }) && <InviterRelayCheck watch={relayWatch} />}
+            }) && (
+              <InviterRelayCheck
+                watch={relayWatch}
+                {...(minted.ownRelay?.provider !== undefined && {
+                  scope: CLOUDFLARE_RELAY_NOT_CHECKED,
+                })}
+              />
+            )}
           {onReplaceInvitation !== undefined && failure === undefined && (
             <>
               <p className={styles.small}>

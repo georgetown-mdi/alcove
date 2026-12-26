@@ -97,13 +97,14 @@ import {
 
 import type { AcquiredCsv, InviterEditor } from "@psi/inviterEditor";
 import type {
-  ConnectionSettingsErrors,
   ConnectionSettingsText,
+  ExchangeConnectionErrors,
 } from "@recurring/managedConnectionSettingsModel";
 import type { SpineProblem, SpineTarget, StatedTerms } from "@psi/inviterModel";
 import type { BrowserSigningChoice } from "@psi/browserSigning";
 import type { OwnRelay } from "@psi/transport/ownRelaySetting";
 import type { Transport } from "@psi/transportChooser";
+import type { TurnKeyEntry } from "./ExchangeConnectionSettings";
 
 import type {
   ConfigurationSaveState,
@@ -391,10 +392,11 @@ export function ReviewCreateSection({
    * holds the create. Absent where they are not offered. */
   connectionSettings?: {
     values: ConnectionSettingsText;
-    errors: ConnectionSettingsErrors;
+    errors: ExchangeConnectionErrors;
     ownRelay: OwnRelay | undefined;
     fixed: boolean;
     onChange: (change: Partial<ConnectionSettingsText>) => void;
+    turnKey: TurnKeyEntry;
   };
   /** What the page read of an `alcove.yaml` in the console's working
    * folder, which an invitation made here is made over: its settings stand
@@ -694,6 +696,7 @@ export function ReviewCreateSection({
                       errors={connectionSettings.errors}
                       fixed={connectionSettings.fixed}
                       onChange={connectionSettings.onChange}
+                      turnKey={connectionSettings.turnKey}
                       showServer
                     />
                     <DefaultRelayNotice

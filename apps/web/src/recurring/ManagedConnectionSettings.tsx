@@ -3,29 +3,35 @@ import { useEffect, useState } from "react";
 import { Alert, Button, Stack, Switch, TextInput } from "@mantine/core";
 
 import {
+  CLOUDFLARE_RELAY_NOT_CHECKED,
+  SAVED_EXCHANGE_RELAY_CHECK_SCOPE,
+} from "@exchange/exchangeRelayCheckModel";
+import {
   DEFAULT_RELAY_SWITCH_HELP,
   RELAY_INTRO,
   RelayFields,
   SERVER_FIELD_DESCRIPTION,
 } from "@exchange/ExchangeConnectionSettings";
 import {
+  TURN_PROVIDER_TOKEN_AT_REST,
+  TurnProviderFields,
+  turnProviderTokenStatus,
+} from "@exchange/TurnProviderFields";
+import {
+  managedAllowedRelays,
   managedRelayUrlHold,
   runnableManagedExchange,
 } from "@psi/managed/managedExchangeRecord";
 import { DEFAULT_RELAY_SWITCH_LABEL } from "@psi/transport/defaultRelaySwitch";
 import { ExchangeRelayCheck } from "@exchange/ExchangeRelayCheck";
-import { SAVED_EXCHANGE_RELAY_CHECK_SCOPE } from "@exchange/exchangeRelayCheckModel";
 import { defaultRelayBuild } from "@utils/clientConfig";
 import { managedRelayCheckSubject } from "@psi/managed/managedRendezvous";
 import { managedTurnProviderTokenSaved } from "@psi/managed/managedTurnProviderToken";
+import { runNeedsTurnToken } from "@psi/transport/providerTurn";
 import { runsRegisterAtOwnRelay } from "@psi/managed/managedRelayRegistration";
 import styles from "@styles/app.module.css";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 
-import {
-  ManagedTurnProviderFields,
-  turnProviderTokenStatus,
-} from "./ManagedTurnProviderFields";
 import {
   connectionSettingsEdits,
   connectionSettingsTextFrom,
@@ -96,6 +102,15 @@ export function ManagedConnectionSettings({
       live = false;
     };
   }, [record]);
+  const allowedRelays = managedAllowedRelays(record.exchangeFile);
+  const tokenStatus = turnProviderTokenStatus(
+    savedProvider?.keyId,
+    tokenSaved,
+    runNeedsTurnToken({
+      ownRelay: record.ownRelay,
+      allowedRelays,
+    }),
+  );
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -123,7 +138,11 @@ export function ManagedConnectionSettings({
       signalingServerText(record, pageProtocol),
       pageProtocol,
     );
-    const provider = turnProviderRead(providerText, savedProvider);
+    const provider = turnProviderRead(
+      providerText,
+      savedProvider,
+      allowedRelays,
+    );
     setErrors(read.ok ? {} : read.errors);
     setProviderErrors(provider.ok ? {} : provider.errors);
     if (!read.ok || !provider.ok) return;
@@ -172,13 +191,19 @@ export function ManagedConnectionSettings({
           text={text}
           errors={errors}
           onChange={edit}
+          turnKeySet={providerText.keyId.trim() !== ""}
           errorsAnnounced
         />
-        <ManagedTurnProviderFields
+        <TurnProviderFields
           text={providerText}
           errors={providerErrors}
-          status={turnProviderTokenStatus(savedProvider?.keyId, tokenSaved)}
+          tokenDescription={
+            tokenStatus === undefined
+              ? TURN_PROVIDER_TOKEN_AT_REST
+              : `${tokenStatus} ${TURN_PROVIDER_TOKEN_AT_REST}`
+          }
           onChange={editProvider}
+          errorsAnnounced
         />
       </Stack>
       {failed && (
@@ -207,7 +232,11 @@ export function ManagedConnectionSettings({
             {...(invitationRelay !== undefined && { invitationRelay })}
             relayRegistrationOffered={relayRegistrationOffered(record)}
             relayRegistrationRenewedByRuns={runsRegisterAtOwnRelay(record)}
-            scope={SAVED_EXCHANGE_RELAY_CHECK_SCOPE}
+            scope={
+              savedProvider === undefined
+                ? SAVED_EXCHANGE_RELAY_CHECK_SCOPE
+                : `${SAVED_EXCHANGE_RELAY_CHECK_SCOPE} ${CLOUDFLARE_RELAY_NOT_CHECKED}`
+            }
           />
         )}
     </div>

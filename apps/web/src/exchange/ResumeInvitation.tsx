@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 
-import { Alert, Button, FileButton, Group } from "@mantine/core";
+import { Alert, Button, FileButton, Group, PasswordInput } from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
 
 import {
@@ -16,6 +16,11 @@ import {
   RESUME_SIGNING_IDENTITY_MISSING_MESSAGE,
   resumeSigning,
 } from "@psi/browserSigning";
+import {
+  TURN_PROVIDER_TOKEN_LABEL,
+  runNeedsTurnToken,
+  turnProviderTokenProblem,
+} from "@psi/transport/providerTurn";
 import { alertRoleFor } from "@theme";
 import { dateTimeLabel } from "@psi/formatting";
 import styles from "@styles/app.module.css";
@@ -28,6 +33,7 @@ import {
   usePendingInvitationRecord,
 } from "./pendingInvitation";
 import { InviterExchangeSection } from "./InviterExchangeSection";
+import { TURN_PROVIDER_TOKEN_ONE_OFF } from "./TurnProviderFields";
 import { TopBar } from "./TopBar";
 import { WorkShell } from "./WorkShell";
 import { timelineSteps } from "./exchangeRun";
@@ -50,15 +56,22 @@ import type { ResumeSigning } from "@psi/browserSigning";
  * this browser, the offer says so in place of the file choice and takes that
  * identity's file, matched by certificate fingerprint and stored as the
  * signed-receipt card's load stores it; a file holding another identity
- * stores nothing. When the invitation expires, the offer removes the kept
+ * stores nothing. An invitation whose own relay names a Cloudflare TURN key
+ * takes its API token again before the file. When the invitation expires, the offer removes the kept
  * entry and gives way to a sentence saying so.
  */
 export function ResumeInvitationOffer({
   pending,
+  turnToken,
+  onTurnTokenChange,
   onResume,
   onDiscard,
 }: {
   pending: PendingInvitation;
+  /** The API token typed for the TURN key the invitation's run mints from,
+   * which the kept entry does not hold. */
+  turnToken: string;
+  onTurnTokenChange: (token: string) => void;
   /** Run the invitation on the file chosen again, signing with `signer`
    * where it is defined. */
   onResume: (
@@ -80,11 +93,20 @@ export function ResumeInvitationOffer({
   const [loadedIdentityName, setLoadedIdentityName] = useState<string>();
   const resetIdentityChoice = useRef<() => void>(null);
   const chooseFileButton = useRef<HTMLButtonElement>(null);
+  const tokenField = useRef<HTMLInputElement>(null);
   const { fileName, signingFingerprint } = pending;
-  const { expires } = pending.invitation;
+  const { expires, ownRelay } = pending.invitation;
+  const turnKeyId = runNeedsTurnToken(pending.invitation)
+    ? ownRelay?.provider?.keyId
+    : undefined;
+  const tokenProblem =
+    turnKeyId === undefined ? undefined : turnProviderTokenProblem(turnToken);
 
   useEffect(() => {
-    if (loadedIdentityName !== undefined) chooseFileButton.current?.focus();
+    if (loadedIdentityName === undefined) return;
+    if (tokenProblem !== undefined) tokenField.current?.focus();
+    else chooseFileButton.current?.focus();
+    // On the load alone: typing the token must not move the focus.
   }, [loadedIdentityName]);
 
   useEffect(() => {
@@ -234,6 +256,26 @@ export function ResumeInvitationOffer({
           {`Loaded "${loadedIdentityName}".`}
         </p>
       )}
+      {turnKeyId !== undefined && !identityMissing && (
+        <>
+          <p className={styles.small}>
+            This invitation uses your Cloudflare TURN key{" "}
+            <span className={styles.mono}>{turnKeyId}</span>. Enter its API
+            token before you choose the file.
+          </p>
+          <PasswordInput
+            ref={tokenField}
+            label={TURN_PROVIDER_TOKEN_LABEL}
+            description={TURN_PROVIDER_TOKEN_ONE_OFF}
+            autoComplete="off"
+            visibilityToggleFocusable
+            value={turnToken}
+            error={turnToken === "" ? undefined : tokenProblem}
+            mb="sm"
+            onChange={(event) => onTurnTokenChange(event.currentTarget.value)}
+          />
+        </>
+      )}
       <Group>
         {identityMissing ? (
           <FileButton
@@ -252,7 +294,7 @@ export function ResumeInvitationOffer({
           <FileButton
             accept=".csv,text/csv"
             onChange={(file) => void readChosenFile(file)}
-            disabled={signing === undefined}
+            disabled={signing === undefined || tokenProblem !== undefined}
             inputProps={{ "aria-label": `Choose ${fileName} again` }}
           >
             {(props) => (
@@ -260,7 +302,7 @@ export function ResumeInvitationOffer({
                 {...props}
                 ref={chooseFileButton}
                 loading={reading}
-                disabled={signing === undefined}
+                disabled={signing === undefined || tokenProblem !== undefined}
               >
                 Choose file again
               </Button>
@@ -380,6 +422,8 @@ export function ResumedInvitationRun({
   fileName,
   csvDelimiter,
   signer,
+  turnToken,
+  onTurnTokenChange,
   onLeave,
 }: {
   invitation: GeneratedInvitation;
@@ -389,6 +433,9 @@ export function ResumedInvitationRun({
   /** The identity the invitation was created to sign its receipt with;
    * absent, the run signs none. */
   signer?: BrowserSigningIdentity;
+  /** The API token typed for the TURN key the invitation names. */
+  turnToken: string;
+  onTurnTokenChange: (token: string) => void;
   /** Leave this run for a fresh setup. */
   onLeave: () => void;
 }) {
@@ -409,6 +456,7 @@ export function ResumedInvitationRun({
     inputSource: undefined,
     ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
     ...(signer !== undefined ? { signer: signer.handle } : {}),
+    turnToken: { token: turnToken, dropToken: () => onTurnTokenChange("") },
   });
   usePendingInvitationRecord({
     invitation,
@@ -456,6 +504,15 @@ export function ResumedInvitationRun({
         listeningUntil={listeningUntil}
         resumableAfterReload
         resumed
+        {...(runNeedsTurnToken(invitation)
+          ? {
+              runSecret: {
+                kind: "turn-token",
+                value: turnToken,
+                onChange: onTurnTokenChange,
+              },
+            }
+          : {})}
         onTryAgain={tryAgain}
         onStartOver={onLeave}
         onReopenConfiguration={onLeave}
