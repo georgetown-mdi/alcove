@@ -20,7 +20,7 @@ Until one does, use the container image, or the [web app](WEB_APP.md), which nee
 - **It is tested on GitHub's Windows machines**, with command line exchanges over SFTP, a shared folder on the same machine, and WebRTC, an exchange between the console and the command line, an install by an account that is not an administrator, and an upgrade over an earlier version.
 - **It is tested on a Windows 11 desktop**, installed for every user, with small test files: command line exchanges through a shared folder on the same computer, by hand and as a scheduled task; through a network folder; and over WebRTC with a partner on another computer, directly and through a relay. An exchange through the console also completed.
 - **SFTP to another computer did not finish.** The one exchange tried there, through an SSH tunnel, ran about 13 times slower than one through a local folder and was stopped at 10 minutes. The cause is not known. If you use SFTP, run a test exchange first.
-- **Not tested yet:** Windows on ARM, and a scheduled exchange through a network folder.
+- **Not tested yet:** Windows on ARM, and an exchange through a network folder that is scheduled or started from the console.
 
 ## What you give up
 
@@ -80,6 +80,7 @@ native PSI addon failed to load, using WASM: The specified module could not be f
 ```
 
 If it is there, install the X64 runtime from [Microsoft's download page](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist).
+Installing it has not been tested as a fix, so run an exchange again and check that the line is gone.
 
 ### If your computer restricts which programs run
 
@@ -143,12 +144,14 @@ To set up a first exchange, follow [Your first recurring exchange](CLI.md#your-f
 1. Run the exchange once by hand.
 2. Create the task with the command in [Windows Task Scheduler](CLI.md#windows-task-scheduler). The commands the console shows for a Windows schedule run the container image, so do not use them here.
 3. Have the task run as the Windows account that set up the exchange. Your keys are readable by that account only.
-4. If the task is to run while that account is not signed in, and the account is not an administrator, [give it the right to log on as a batch job](#if-the-task-never-starts).
+4. That command makes a task that runs only while the account is signed in. To have it run at other times too, open the task's properties in Task Scheduler, choose **Run whether user is logged on or not**, and type the account's password when Windows asks. An account that is not an administrator then also needs [the right to log on as a batch job](#if-the-task-never-starts).
 5. At a time agreed with your partner, run the task once in Task Scheduler and check its **Last Run Result**. `0x0` is success.
 
 ### If the task never starts
 
-Without the right to log on as a batch job, the task does not start and Windows shows no error.
+If the account was signed out at the scheduled time, check the setting in step 4 above.
+
+Without the right to log on as a batch job, a task with that setting does not start and Windows shows no error.
 The task stays **Ready**, and its **Last Run Result** is `0x41303`, which means that it has not run yet.
 
 An administrator gives the account the right:
@@ -187,7 +190,7 @@ What the checks mean: [Checking a network shared folder](CLI.md#checking-a-netwo
 ## Update or remove Alcove
 
 - **Update:** install the newer version the same way, for your account or for every user, as before. Alcove does not update itself.
-- **Remove:** stop every running console first, because uninstalling does not stop it. Then uninstall Alcove from Windows' list of installed apps.
+- **Remove:** stop every running console first, because uninstalling does not stop it. To stop one that has no window, end `alcove.exe` in Task Manager, as an administrator if another account runs it. Then uninstall Alcove from Windows' list of installed apps.
 
 Removing Alcove leaves your working folders and `%LOCALAPPDATA%\alcove`.
 Keep that folder if you will sign receipts again: a new signing key has a new fingerprint, which your partners must check and trust.

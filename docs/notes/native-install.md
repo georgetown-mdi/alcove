@@ -100,7 +100,7 @@ On 2026-12-26 the MSI was installed per machine on an x64 Windows 11 desktop, an
 Not measured:
 
 - Windows on ARM;
-- a scheduled exchange through a network folder;
+- an exchange through a network folder that is scheduled or run by the console;
 - the hardening recipe's firewall allow rule ([The native page](#the-native-page));
 - whether installing the Visual C++ runtime makes the addon load;
 - a completed SFTP exchange with a server on another computer. The one tried, through an SSH tunnel, took about 26 seconds a linkage key against about 2 on a local folder, and was stopped at 10 minutes. The cause is not known.
@@ -337,12 +337,18 @@ It states plainly what the native install gives up:
 
 It also states that the native console keeps the signing key in `%LOCALAPPDATA%\alcove` where the container console keeps it in the working folder, that a key already in the working folder is used while the account's folder has none, and that Windows on ARM is untested, until item 12 tests it.
 
-The page takes an optional hardening recipe once all of it has been measured on a real Windows host. The last step has not been:
+The page takes an optional hardening recipe once all of it has been measured on a real Windows host:
 
 - install per machine, so program files are read-only to the operator;
 - run the console and the scheduled task as a dedicated low-privilege account;
-- grant that account NTFS access to the one working folder and the shared folder only;
-- add a Windows Defender Firewall outbound rule by program path for the installed `node.exe`, allowing only the SFTP server or the relay the exchange needs. Such a rule does not govern a shared folder ([measured](#what-a-windows-11-desktop-showed-measured)).
+- grant that account NTFS access to the one working folder and the shared folder, and narrow the access of any other folder it must not reach;
+- add a Windows Defender Firewall outbound rule by program path for the installed `node.exe`, allowing only the SFTP server or the relay the exchange needs. Such a rule does not govern a shared folder.
+
+Measured in part ([What a Windows 11 desktop showed](#what-a-windows-11-desktop-showed-measured)):
+
+- The install, the dedicated account and its grant were measured with a shared folder on the same computer, not with a network folder.
+- The grant does not limit the account by itself: it could still write to folders under `C:\` whose access nobody had narrowed.
+- The firewall allow rule was not measured.
 
 ### Existing docs that change
 
@@ -496,9 +502,9 @@ Sizes are estimates of changed lines.
 | 9 | Add the console to the packaged-exchange job: `alcove serve`, the job API, one console-started exchange, a second console, Change folder by pasted path. Built, in `scripts/packaged-console-smoke.mjs`; what it covers and its timings are in [The CI job on the packaged artifact](#the-ci-job-on-the-packaged-artifact). Installing over an earlier version and without administrator rights, in `native/windows/installer/`, are built and have run on Windows | 300-500 | 3, 7 |
 | 10 | Sign and publish: choose the code-signing route, Authenticode on the launcher and MSI, the release attaches the MSI with an attestation, gated on the packaged-exchange job | 300-600 | 5, 8, 9, owner's signing arrangement |
 | 11 | Write the native install page and change the existing docs ([The documentation posture](#the-documentation-posture)), with the changelog entry. Built, before item 10: what the page says about downloading, checking and updating by winget is added when that ships | 400-800 | 10 |
-| 12 | Measure the CLI install on a real Windows host: the hardening recipe's install and account steps for a scheduled `alcove exchange`, SMB through the redirector with `doctor mount`, application control on the addon, the x64 install on Windows on ARM, an SFTP exchange with a server off the machine and a WebRTC exchange through the host's network and the relay; record the results and correct the native page. Measured on 2026-12-26, and the page corrected, except for Windows on ARM, a completed SFTP exchange and the recipe's firewall rule ([What a Windows 11 desktop showed](#what-a-windows-11-desktop-showed-measured)) | 200-400 | 10, 11 |
+| 12 | Measure the CLI install on a real Windows host: the hardening recipe's install and account steps for a scheduled `alcove exchange`, SMB through the redirector with `doctor mount`, application control on the addon, the x64 install on Windows on ARM, an SFTP exchange with a server off the machine and a WebRTC exchange through the host's network and the relay; record the results and correct the native page. Measured on 2026-12-26, and the page corrected, except for Windows on ARM, a completed SFTP exchange, a scheduled exchange through a network folder and the recipe's firewall rule ([What a Windows 11 desktop showed](#what-a-windows-11-desktop-showed-measured)) | 200-400 | 10, 11 |
 | 13 | Submit to winget per release, as a release-checklist step | 150-300 | 10, owner's account |
-| 14 | Measure the console on a real Windows host: the console under the hardening recipe, the multi-user loopback check, the per-user console record, and a remembered folder on a disconnected drive; record the results and correct the native page. Measured on 2026-12-26, and the page corrected, except for the recipe's firewall rule ([What a Windows 11 desktop showed](#what-a-windows-11-desktop-showed-measured)) | 150-300 | 7, 12 |
+| 14 | Measure the console on a real Windows host: the console under the hardening recipe, the multi-user loopback check, the per-user console record, and a remembered folder on a disconnected drive; record the results and correct the native page. Measured on 2026-12-26, and the page corrected, except for a console exchange through a network folder and the recipe's firewall rule ([What a Windows 11 desktop showed](#what-a-windows-11-desktop-showed-measured)) | 150-300 | 7, 12 |
 
 Items 1 to 5 build and test the CLI install, and items 6 to 9 add the console.
 Items 10, 11 and 13 publish it, after the console items; items 12 and 14 measure it on a real host.
