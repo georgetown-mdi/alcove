@@ -33,7 +33,7 @@ import type { OfflineProvisioningCommand } from "./provision";
 import {
   loadConfig,
   openExchangeKeyStore,
-  readConfigAsWritten,
+  readUsableConfigAsWritten,
 } from "../config/exchangeConfig";
 import { outcomeLineWriter } from "../exchangeOutcome";
 import {
@@ -715,7 +715,7 @@ export async function runExchangeFromConfiguration(
   const loggerName = context.loggerName ?? "exchange";
   // Ahead of the key store: opening a Vault store is the run's first contact.
   refuseOwnTermsEveryRunRefuses(
-    readConfigAsWritten(options.configFile).spec.linkageTerms,
+    readUsableConfigAsWritten(options).spec.linkageTerms,
     options.configFile,
     invitation !== undefined,
   );

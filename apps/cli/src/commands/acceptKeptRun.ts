@@ -1,6 +1,10 @@
 import { payloadReceiveFillsOnFirstRun } from "@alcove/linkage-terms/recurringTerms";
 import { partnerPinIsPresent } from "@alcove/core/config/signing";
 import { withInvitationRetainMode } from "@alcove/core/config/invitationFileHandling";
+import {
+  unusableSettings,
+  unusableSettingsError,
+} from "@alcove/core/config/unusableSettings";
 import { resolveExchangeInputs } from "@alcove/core/exchange";
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
@@ -21,6 +25,7 @@ import {
 } from "../config";
 import {
   assertNoConnectionPlaceholder,
+  invalidExchangeSpecError,
   reportConnectionFlags,
 } from "../config/exchangeConfig";
 import { displayExchangeDisclosure } from "../exchangeDisclosure";
@@ -141,6 +146,12 @@ export function keptRunFor(params: {
   const { token, options, rows, csvDelimiter, exchangeOnly, log } = params;
   const unread = new Set(settingsUnreadBy(params.kept, options));
   if (params.turnsSigningOn) unread.delete("signing.identity_file");
+  const unusable = unusableSettings(params.kept, { unread });
+  if (unusable.length > 0)
+    throw invalidExchangeSpecError(
+      options.configFile,
+      unusableSettingsError(unusable),
+    );
   const kept = resolveConfigFilePaths(params.kept, options.configFile, unread);
   // The run reads these references once the take is written; reading them
   // here stops the take, with nothing written, on one it cannot read.

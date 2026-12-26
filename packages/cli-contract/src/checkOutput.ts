@@ -135,11 +135,13 @@ export type CheckRelayCauseKind = (typeof CHECK_RELAY_CAUSE_KINDS)[number];
 
 /**
  * Why a run refuses what the configuration itself states: a `webrtc`
- * connection has no `role` (`connectionRoleMissing`), or the linkage terms are
- * ones every exchange is refused under (`termsRefused`).
+ * connection has no `role` (`connectionRoleMissing`), a setting holds a value
+ * no run can use (`settingUnusable`), or the linkage terms are ones every
+ * exchange is refused under (`termsRefused`).
  */
 export const CHECK_CONFIGURATION_CAUSE_KINDS = [
   "connectionRoleMissing",
+  "settingUnusable",
   "termsRefused",
 ] as const;
 
@@ -166,13 +168,15 @@ export type CheckCauseKind = (typeof CHECK_CAUSE_KINDS)[number];
  * asked, and in `partnerRunsRelay` whether the partner's invitation names that
  * url, so the partner is the one to ask where the remedy asks anyone. Or no
  * relay was asked (`relaysNotAsked`) or the connection has no `role`
- * (`connectionRoleMissing`), with no member beside its kind. Or every exchange
- * is refused under the terms (`termsRefused`), with the `reason` a run states.
+ * (`connectionRoleMissing`), with no member beside its kind. Or a setting's
+ * value is one no run can use (`settingUnusable`), or every exchange is refused
+ * under the terms (`termsRefused`), with the `reason` a run states.
  */
 export type CheckCause =
   | { kind: CheckPathCauseKind; path: string }
   | { kind: CheckRelayCauseKind; url: string; partnerRunsRelay: boolean }
   | { kind: "connectionRoleMissing" }
+  | { kind: "settingUnusable"; reason: string }
   | { kind: "termsRefused"; reason: string }
   | { kind: "relaysNotAsked" };
 

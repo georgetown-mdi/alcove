@@ -538,6 +538,77 @@ one setting under two spellings of its key -- the snake_case the file writes and
 the camelCase the parse works in -- is refused on the same rule, by the case
 conversion ahead of the schema, which would otherwise keep only one of the two.
 
+### Settings no run can use
+
+The schema takes some values no run can use, or that a run would take and give
+every record no value or the same one. It takes them so that an exchange the web
+app saved, a backup, or an invitation already holding one still opens. A command
+that reads an `alcove.yaml` refuses them once the schema has taken the file
+(`unusableSettings`, `packages/core/src/config/unusableSettings.ts`), naming the
+setting and the form it takes, before it writes anything or connects to
+anything, except a `key_store` it reads first where a bullet below says so.
+
+| Setting | Refused |
+| --- | --- |
+| `connection.server.host`, `sftp` | Anything but a server name or IP address alone: a url, a user, a port, a path, or a space |
+| `connection.server.username`, `sftp` | An empty value; and an absent one, for a run given no `--server-username` |
+| `connection.server.private_key` | Text that is neither an `@path` reference nor a private key. A private key is told by its first line, so one cut short after that line passes here, and the run fails when it reads the key |
+| `connection.server`'s `host`, `port` and `path`, `webrtc` | What a run cannot dial: a `host` that is not a server name or IP address alone, port 0, or a `path` that does not start with `/` or holds `?`, `#`, `@`, `\` or a space |
+| `connection.server.provision` | A `host`, `path` or credential the call cannot be made with |
+| A credential that may be an `@path` reference | An `@` with no path after it |
+| `connection.turn` and `connection.stun` | A url whose port is not from 1 to 65535 |
+| `connection.options.peer_id`, `sftp` and `filedrop` | A `/` or a NUL character |
+| `standardization`, an `output` | A name no linkage field has |
+| `standardization`, a step | A function Alcove does not have, a `params` key the function does not take, or a value it cannot run with, such as a pattern outside the [transform regular expressions](TRANSFORM_REGEX_DIALECT.md) |
+| `standardization`, a `parse_date` step | An `input_format` that matches no date, or an `output_format` that holds no part of one |
+| `standardization`, a `substring` step | Bounds that read nothing from any value: `start` or `length` left out or not a whole number, `start` or `length` 0, or a negative `length` with a `start` of -1 or with `start` plus `length` of 1 or more |
+
+- **Who refuses.** `alcove exchange`, `alcove config set`, and `alcove accept`
+  comparing an existing configuration exit 64. So do the commands that read part
+  of the file, for that part: an offline `alcove invite`, for `standardization`
+  and for the connection where the invitation takes its address from it;
+  `alcove terms update`, for `standardization`; and `alcove relay check` and
+  `alcove relay enroll`, for `connection.turn` and `connection.stun`.
+  `alcove check` lists each one beside the other problems and exits 78, and the
+  console shows that list when it opens the file. `alcove terms apply`, and the
+  terms change of a run already started, refuse none of them. An offline
+  `alcove invite` from a configuration with a `key_store` reads the store before
+  it judges the `connection`.
+- **What a flag replaces.** A run, and an `alcove accept` over an existing
+  configuration, do not refuse the file's value where a flag given to them
+  replaces that value: `--server-username`, `--peer-id`, `--server-provision`,
+  or the flag of an SFTP credential. An empty `--server-username=`,
+  `--peer-id=` or `--server-provision=` is refused (exit 64). An empty flag of an
+  SFTP credential is taken, and the empty value replaces the file's.
+- **An absent `username`.** Refused by a run, `alcove accept` making one
+  included, and listed by `alcove check`. The other commands take such a file.
+  `alcove accept` over a configuration with a `key_store` reads the store before
+  it refuses this one, since what the store holds decides whether the run uses
+  the file's connection.
+- **Correcting one.** `alcove config set`, and a console save, which edits
+  through the same code, read a file holding such a value. A result holding one
+  that `alcove config set` can change is refused, naming every such setting and
+  no other, so one command corrects them all. A `standardization` step or output
+  and an entry of `connection.turn`, which that command cannot change, never
+  refuse an edit, also where a console save itself writes the step: where no
+  other is left, the edit goes through and each of them is warned of.
+- **What a refusal names.** An entry of `connection.turn` or `connection.stun` by
+  its place in the file, or by the list alone where the place is not known.
+- **What a refusal holds.** A refusal under this rule never holds a host, a
+  relay url, a private key, or any part of a credential.
+- **A password that begins with `@`.** Text after an `@` is read as a path, so a
+  run or `alcove check` that cannot read the file names that path, and a password
+  that itself begins with `@` is shown there. Keep such a password in a file and
+  write `@` and that file's path.
+- **What the console sends.** The console sends the operator's browser the
+  file's own host and coordination-server path, as written, to fill its form.
+
+Not refused by this rule: a step in `linkage_terms`, which both parties agreed
+on and neither can correct alone, and `connection.invitation_relay`, which the
+partner's invitation sets. An invitation's SFTP host is written to the new
+`alcove.yaml` as the partner sent it; one no run can use is refused by the first
+run, naming the setting to correct.
+
 ### A removed setting
 
 `connection.options.unexpected_files` is not a setting, but files written while it

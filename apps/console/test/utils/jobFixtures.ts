@@ -272,17 +272,20 @@ export function acceptedConfigDocument({
   server = TEST_SIGNALING_SERVER,
   relay,
   connection,
+  linkageTerms = validLinkageTerms(),
   inviterSigningFingerprint,
 }: {
   server?: JobSignalingServerEndpoint;
   relay?: RelayLocator;
   connection?: Record<string, unknown>;
+  /** The invitation's terms. */
+  linkageTerms?: LinkageTerms;
   /** The fingerprint the invitation stated, which `alcove accept` pins under
    * an unsigned block. */
   inviterSigningFingerprint?: string;
 } = {}): string {
   return serializeExchangeDocument({
-    linkageTerms: { ...validLinkageTerms(), identity: "Accepting Org" },
+    linkageTerms: { ...linkageTerms, identity: "Accepting Org" },
     expectedPartnerDeduplicate: false,
     ...(inviterSigningFingerprint !== undefined
       ? {

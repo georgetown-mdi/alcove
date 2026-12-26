@@ -78,6 +78,7 @@ const CAUSE_MEMBERS: {
   keyExpired: ["path"],
   keyFileMounted: ["path"],
   connectionRoleMissing: [],
+  settingUnusable: ["reason"],
   termsRefused: ["reason"],
   relayNotReached: ["url", "partnerRunsRelay"],
   relayNoAddress: ["url", "partnerRunsRelay"],

@@ -278,9 +278,9 @@ const {
   ID_HELD_NOTICE,
   ID_TAKEN_RETRY_WINDOW_MS,
   WEBRTC_ATTEMPT_MS,
-  WEBRTC_BROKER_HOST_REFUSED,
-  WEBRTC_BROKER_PATH_REFUSED,
 } = await import("../../../src/connection/webrtc/weriftPeer");
+const { WEBRTC_BROKER_HOST_REFUSED, WEBRTC_BROKER_PATH_REFUSED } =
+  await import("@alcove/core/rendezvous");
 const { loadKeyFile, saveKeyFile } = await import("../../../src/keyFile");
 const { FINAL_FRAME_UNCONFIRMED_LINK_LOST_MESSAGE, finalFrameUnconfirmed } =
   await import("../../../src/connection/webrtc/webrtcMessageConnection");

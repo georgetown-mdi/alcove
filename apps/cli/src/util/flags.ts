@@ -135,7 +135,9 @@ export function durationFlagMs(
 
 /**
  * Read a count-valued CLI option as a non-negative safe integer, matching the
- * schema's `z.int().nonnegative()`, or `undefined` when absent. A rejected
+ * schema's `z.int().nonnegative()`, or `undefined` when absent. Declare the
+ * option with `type: "string"`: yargs reads an empty value of a number option,
+ * as an unset shell variable leaves, as 0. A rejected
  * value is echoed in the error, so route no
  * secret-valued flag through here: {@link sanitizeErrorForDisplay} redacts PEM
  * blocks, not a bare token.
@@ -146,11 +148,14 @@ export function nonNegativeIntFlag(
 ): number | undefined {
   const raw = singleValue(argv, name);
   if (raw === undefined) return undefined;
-  if (typeof raw !== "number" || !Number.isSafeInteger(raw) || raw < 0)
+  const text = String(raw).trim();
+  const count = text === "" ? NaN : Number(text);
+  if (!Number.isSafeInteger(count) || count < 0)
     throw new UsageError(
-      `--${name} must be a non-negative whole number; got ${String(raw)}`,
+      `--${name} must be a non-negative whole number; got ` +
+        (text === "" ? "an empty value" : text),
     );
-  return raw;
+  return count;
 }
 
 /**

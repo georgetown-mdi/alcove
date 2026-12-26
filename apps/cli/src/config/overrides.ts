@@ -8,6 +8,7 @@ import {
   IGNORE_FILES_OLDER_THAN_INFINITE,
   withRetainModeImplications,
 } from "@alcove/connection-settings/connection";
+import { peerIdFileNameRefusal } from "@alcove/connection-settings/peerIdTemplate";
 import { UsageError } from "@alcove/errors/errors";
 
 /**
@@ -297,6 +298,11 @@ export function applyConnectionOverrides(
   // SharedOptions object: each FileSyncOptions-only refine is guarded by that
   // field's own presence.
   if (optionsModified) {
+    const peerIdRefusal =
+      optionsOverrides.peerId === undefined
+        ? undefined
+        : peerIdFileNameRefusal(optionsOverrides.peerId);
+    if (peerIdRefusal !== undefined) throw new UsageError(peerIdRefusal);
     const validation = safeParseFileSyncOptions(result.options);
     if (!validation.success) {
       const message = validation.error.issues

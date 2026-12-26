@@ -8054,7 +8054,10 @@ describe("an online acceptance over a kept configuration naming a key_store", ()
       loggerName: "accept-kept-key-store-held",
       // The run is checked as `alcove exchange` checks it, and this one has
       // no terminal to confirm the server key at.
-      options: { serverHostKeyFingerprint: `SHA256:${"A".repeat(43)}` },
+      options: {
+        serverHostKeyFingerprint: `SHA256:${"A".repeat(43)}`,
+        serverUsername: "acceptor",
+      },
       mode: "online",
       prepare: keyInVault(vault),
     });
@@ -8070,6 +8073,44 @@ describe("an online acceptance over a kept configuration naming a key_store", ()
       "POST /v1/auth/kubernetes/login",
       "GET /v1/secret/data/alcove/agency-b",
     ]);
+  });
+
+  test("validateAccept: a run with no username in the file or the flags is refused, writing nothing", async () => {
+    const vault = fakeVault();
+    vault.seed(serializeKeyFile({ sharedSecret: generateSharedSecret() }));
+    const before = vault.stored();
+    await expect(
+      acceptOverKeptConfig({
+        terms: sampleTerms("Acceptor Org"),
+        identity: undefined,
+        loggerName: "accept-kept-key-store-no-username",
+        options: { serverHostKeyFingerprint: `SHA256:${"A".repeat(43)}` },
+        mode: "online",
+        prepare: keyInVault(vault),
+      }),
+    ).rejects.toThrow("connection.server.username: the SFTP username is not");
+    expect(vault.stored()).toBe(before);
+  });
+
+  test("validateAccept: a setting no run can use is refused before the store is contacted", async () => {
+    const vault = fakeVault();
+    await expect(
+      acceptOverKeptConfig({
+        terms: sampleTerms("Acceptor Org"),
+        identity: undefined,
+        loggerName: "accept-kept-key-store-unusable",
+        mode: "online",
+        prepare: (files) => {
+          keyInVault(vault)(files);
+          const doc = YAML.parse(fs.readFileSync(files.configFile, "utf8")) as {
+            connection: { server: Record<string, unknown> };
+          };
+          doc.connection.server["password"] = "@";
+          fs.writeFileSync(files.configFile, YAML.stringify(doc));
+        },
+      }),
+    ).rejects.toThrow("connection.server.password: this is an @ with no file");
+    expect(vault.requests).toEqual([]);
   });
 
   test("validateAccept: an offline acceptance reads the store to find a key to take into, and writes nothing to it", async () => {

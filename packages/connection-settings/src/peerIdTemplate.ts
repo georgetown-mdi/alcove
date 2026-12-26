@@ -82,6 +82,19 @@ export function parsePeerIdTemplate(peerId: string): PeerIdParse {
   return { ok: true, parts };
 }
 
+/**
+ * Why `peerId` cannot be part of a file name, or `undefined`. Apart from the
+ * connection schema, which takes such a value, so that a saved web exchange
+ * already holding one still opens.
+ */
+export function peerIdFileNameRefusal(peerId: string): string | undefined {
+  return peerId.includes("/") || peerId.includes("\0")
+    ? "peer_id is part of each file's name, so it cannot hold a / or a NUL " +
+        "character. Use letters, digits, hyphens and underscores, for " +
+        "example site-a."
+    : undefined;
+}
+
 /** The UTF-8 byte length of every expansion of a parsed `peer_id`. */
 export function peerIdTemplateBytes(parts: ReadonlyArray<PeerIdPart>): number {
   const encoder = new TextEncoder();

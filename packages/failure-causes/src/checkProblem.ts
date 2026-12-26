@@ -52,6 +52,7 @@ export const LOCAL_CHECK_CAUSE_SENTENCES = {
     `The key file ${shown} ${KEY_FILE_MOUNT_POINT_FACT}.`,
   connectionRoleMissing: () =>
     `${WEBRTC_ROLE_MISSING.charAt(0).toUpperCase()}${WEBRTC_ROLE_MISSING.slice(1)}`,
+  settingUnusable: (shown: string) => `A run refuses this setting: ${shown}`,
   termsRefused: (shown: string) =>
     `Every exchange under these terms would be refused: ${shown}.`,
 } as const;
@@ -88,6 +89,8 @@ export function changeSettingStep(
   if (cause === "connectionRoleMissing") return lowerFirst(WEBRTC_ROLE_REMEDY);
   if (cause === "termsRefused")
     return lowerFirst(refusedTermsRemedy([shown], newInvitation));
+  if (cause === "settingUnusable")
+    return `correct ${shown} in the config file.`;
   return `set ${shown} in the config file.`;
 }
 

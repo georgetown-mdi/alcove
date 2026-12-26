@@ -58,7 +58,10 @@ function causeOf(
   if (!Object.hasOwn(LOCAL_CHECK_CAUSE_SENTENCES, value.kind)) return undefined;
   const cause = value.kind as LocalCheckCauseKind;
   if (cause === "connectionRoleMissing") return { cause, subject: "" };
-  const subject = cause === "termsRefused" ? value.reason : value.path;
+  const subject =
+    cause === "settingUnusable" || cause === "termsRefused"
+      ? value.reason
+      : value.path;
   return typeof subject === "string" ? { cause, subject } : undefined;
 }
 

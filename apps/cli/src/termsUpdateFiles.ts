@@ -103,9 +103,8 @@ export function readPartnershipTermsSource(
 }
 
 /**
- * The partnership's configuration at `configPath`, read as `alcove exchange`
- * reads it: through the sensitive-file parse, and validated against the
- * exchange schema.
+ * The partnership's configuration at `configPath`, read through the
+ * sensitive-file parse and validated against the exchange schema.
  *
  * @throws {UsageError} where no file is there or it does not load.
  */

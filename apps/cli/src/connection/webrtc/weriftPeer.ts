@@ -24,8 +24,8 @@ import {
   selectRunRelay,
 } from "@alcove/core/relayCredential";
 import {
-  authorityMovingSignalingField,
   deriveRendezvousPeerId,
+  signalingServerRefusal,
 } from "@alcove/core/rendezvous";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import {
@@ -577,34 +577,16 @@ export interface AttemptIceServerList {
 const DEFAULT_BROKER_KEY = "peerjs";
 
 /**
- * The refusal a `server.host` whose shape could move the signaling socket gets.
- * Names the field and the class of character rather than echoing the value: the
- * value is partner-supplied on an invitation-seeded connection and bounded only
- * by length, so echoing it would spend the display boundary's per-link budget
- * the remedy needs.
- */
-export const WEBRTC_BROKER_HOST_REFUSED =
-  "this webrtc connection's server `host` could move the signaling socket to " +
-  "another server: it must include none of @ / ? # \\ or whitespace. Set `host` " +
-  "to the hostname alone, with the port in `port` and the mount point in `path`.";
-
-/**
  * The refusal an invite gets for a `connection.server.host` that is not a
  * bare authority by core's `isBareSignalingHost`, the rule every acceptor
  * applies, so no invitation goes out naming a host no acceptor dials. Value-free
- * for the reason {@link WEBRTC_BROKER_HOST_REFUSED} states.
+ * for the reason core's `WEBRTC_BROKER_HOST_REFUSED` states.
  */
 export const WEBRTC_INVITATION_HOST_REFUSED =
   "this webrtc connection's server `host` is not a host name or IP address " +
   "alone (an IPv6 address goes in square brackets), so no acceptor could dial " +
   "an invitation naming it. Set `connection.server.host` to the host name or " +
   "bracketed address alone, with the port in `connection.server.port`.";
-
-/** The refusal a `server.path` whose shape could move the signaling socket gets. */
-export const WEBRTC_BROKER_PATH_REFUSED =
-  "this webrtc connection's server `path` could move the signaling socket to " +
-  'another server: it must start with "/" and include none of @ ? # \\ or ' +
-  "whitespace. Set `path` to the broker's mount point, such as `/` or `/psi`.";
 
 /**
  * Resolve a webrtc connection's `server` block into the broker location the
@@ -620,8 +602,8 @@ export const WEBRTC_BROKER_PATH_REFUSED =
  * It is also where `host` and `path` are refused for shape, since both routes
  * here -- an operator's `alcove.yaml` and the invitation endpoint an offline
  * accept persists -- can hold a partner-supplied value. The rule is core's
- * {@link authorityMovingSignalingField}, shared with the browser acceptor so
- * both refuse the same delimiters. The rest of the bare-authority rule (no port
+ * {@link signalingServerRefusal}, whose delimiters are the ones the browser
+ * acceptor refuses. The rest of the bare-authority rule (no port
  * in the host) is core's `bareSignalingAuthority`, which the dial applies
  * through `brokerAuthority` and the browser acceptor applies with the
  * delimiters. The refused characters and both routes are recorded in
@@ -641,18 +623,8 @@ export function brokerLocationFromConnection(
   inform: (message: string) => void = (message) => log.info(message),
 ): BrokerLocation {
   const { secure, port, path } = signalingDefaultsApplied(server);
-  // The connection schema admits port 0 (an OS-assigned ephemeral port) because
-  // it is a legal port number; nothing listens on it, so refuse it here with the
-  // field named rather than dial `:0` and report a connect failure.
-  if (server.port !== undefined && (server.port < 1 || server.port > 65535))
-    throw new UsageError(
-      `this webrtc connection's server port (${server.port}) is not a ` +
-        "dialable port; set `port` to a value between 1 and 65535, or omit it " +
-        `to use the default (${signalingDefaultsApplied({ secure }).port})`,
-    );
-  const moved = authorityMovingSignalingField({ host: server.host, path });
-  if (moved === "host") throw new UsageError(WEBRTC_BROKER_HOST_REFUSED);
-  if (moved === "path") throw new UsageError(WEBRTC_BROKER_PATH_REFUSED);
+  const refusal = signalingServerRefusal(server);
+  if (refusal !== undefined) throw new UsageError(refusal.message);
   // Past the refusals, so a connection that fails to resolve at all gets its
   // refusal alone rather than a line about a socket nothing will dial.
   if (!secure) inform(PLAINTEXT_SIGNALING_NOTICE);

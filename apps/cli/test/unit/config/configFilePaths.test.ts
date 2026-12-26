@@ -222,6 +222,7 @@ describe("resolveConfigFilePaths", () => {
     });
     spec.signing = { mode: "none", identityFile: "id.json" };
     const unread = settingsUnreadBy(spec, { serverProvision: {} });
+    expect(unread).toContain("connection.server.provision");
     const warnings = captureConfigWarnings();
     const resolved = resolveConfigFilePaths(spec, configFile, unread);
     if (resolved.connection.channel !== "sftp") throw new Error("not sftp");

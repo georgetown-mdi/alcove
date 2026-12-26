@@ -4,6 +4,7 @@ import {
   parseExchangeSpec,
   parseExchangeSpecAwaitingAddress,
 } from "@alcove/core/config/exchangeSpec";
+import { parseUsableExchangeSpec } from "@alcove/core/config/unusableSettings";
 import {
   InternalConsistencyError,
   OperatorConfigError,
@@ -210,7 +211,7 @@ const EXPIRED_SECRET_REMEDY: { readonly [K in KeyStoreKind]: string } = {
 };
 
 /** The refusal for a configuration that fails exchange-spec validation. */
-function invalidExchangeSpecError(
+export function invalidExchangeSpecError(
   configFile: string,
   err: unknown,
 ): OperatorConfigError {
@@ -417,9 +418,9 @@ export interface ConfigAsWritten<S = ExchangeSpec> {
 
 /**
  * The configuration at `configFile` read and validated as {@link loadConfig}
- * reads it, without the key, the `@path` references, or the placeholder
- * refusal, and refused as that refuses a file that cannot be read, parsed, or
- * validated.
+ * reads it, without the key, the `@path` references, the placeholder refusal,
+ * or the refusal of a setting no run can use, and refused as that refuses a
+ * file that cannot be read, parsed, or validated.
  */
 export function readConfigAsWritten(configFile: string): ConfigAsWritten {
   return readAsWritten(configFile, parseExchangeSpec);
@@ -435,6 +436,20 @@ export function readConfigAsWrittenAwaitingAddress(
   configFile: string,
 ): ConfigAsWritten<ExchangeSpecAwaitingAddress> {
   return readAsWritten(configFile, parseExchangeSpecAwaitingAddress);
+}
+
+/**
+ * {@link readConfigAsWritten}, also refusing a setting no run under `options`
+ * can use, as {@link loadConfig} does.
+ */
+export function readUsableConfigAsWritten(
+  options: ExchangeConfigOptions,
+): ConfigAsWritten {
+  return readAsWritten(options.configFile, (raw) =>
+    parseUsableExchangeSpec(raw, (spec) => ({
+      unread: settingsUnreadBy(spec, options),
+    })),
+  );
 }
 
 function readAsWritten<S>(
@@ -609,6 +624,8 @@ function readExchangeConfig(
   { flagsReported, unread: unreadGiven }: LoadConfigSettings,
 ): ReadExchangeConfig {
   const log = getLogger("exchange");
+  const unreadBy = (spec: ExchangeSpec) =>
+    unreadGiven ?? settingsUnreadBy(spec, options);
 
   // Warn about and strip the runtime-injected fields from the top-level
   // `authentication` block (their values come only from the key file). Operator-
@@ -623,8 +640,10 @@ function readExchangeConfig(
         log,
         keyStoreKind,
       ),
-    parseExchangeSpec,
+    (raw) =>
+      parseUsableExchangeSpec(raw, (spec) => ({ unread: unreadBy(spec) })),
   ).spec;
+  const unread = unreadBy(parsedSpec);
 
   // Resolve @-file references in the supported credential/opaque fields after
   // schema validation: a missing or unreadable referenced file is a UsageError
@@ -638,7 +657,6 @@ function readExchangeConfig(
     parsedSpec.connection,
   );
   if (typedTokenWarning !== undefined) log.warn(typedTokenWarning);
-  const unread = unreadGiven ?? settingsUnreadBy(parsedSpec, options);
   const resolvedSpec = resolveExchangeSpecRefsReadBy(
     resolveConfigFilePaths(parsedSpec, options.configFile, unread),
     unread,

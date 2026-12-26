@@ -24,6 +24,7 @@ import {
 } from "@alcove/standardization/standardization";
 import { DEFAULT_SERVER_CONNECT_TIMEOUT_MS } from "@alcove/connection-settings/connection";
 import { keyFileRefusedAsNewer } from "@alcove/core/config/keyFile";
+import { unusableSettings } from "@alcove/core/config/unusableSettings";
 import { UsageError } from "@alcove/errors/errors";
 import { WebSocketRelayCloseCode } from "@alcove/relay-protocol/websocketRelayCloseCodes";
 import { reasonTermsCannotStateIdentity } from "@alcove/linkage-terms/linkageTermsSchema";
@@ -68,11 +69,15 @@ import {
   shownCommandWord,
   shownPath,
 } from "@alcove/party-files/commandLine";
+import { schemaIssueLocation } from "@alcove/party-files/configDocument";
 import { pathForSystem } from "@alcove/party-files/realPath";
 
 import { loadExistingCertificateModeIdentity } from "../certificateModeIdentity";
 import { DEFAULT_CONFIG_PATH } from "../config";
-import { readConfigAsWritten } from "../config/exchangeConfig";
+import {
+  readConfigAsWritten,
+  type ConfigAsWritten,
+} from "../config/exchangeConfig";
 import {
   assertFolderLists,
   checkFiledropDirectory,
@@ -992,9 +997,12 @@ function commonIdsInNoKey({
 const ROLE_SETTING = "connection.role";
 
 /** The problems a run of `spec` is refused for before it opens anything: a
- * webrtc connection with no `role`, and terms every exchange is refused
- * under. */
-function statedProblems(spec: ExchangeSpec): CheckProblem[] {
+ * webrtc connection with no `role`, each setting no run can use, and terms
+ * every exchange is refused under. */
+function statedProblems({
+  spec,
+  document,
+}: Pick<ConfigAsWritten, "spec" | "document">): CheckProblem[] {
   const changeSetting = (
     setting: string,
     cause: CheckProblem["cause"],
@@ -1008,6 +1016,12 @@ function statedProblems(spec: ExchangeSpec): CheckProblem[] {
     ...(connection.channel === "webrtc" && connection.role === undefined
       ? [changeSetting(ROLE_SETTING, { kind: "connectionRoleMissing" })]
       : []),
+    ...unusableSettings(spec, { document }).map(({ path, message }) =>
+      changeSetting(schemaIssueLocation({ path }, "camelized").path.join("."), {
+        kind: "settingUnusable",
+        reason: message,
+      }),
+    ),
     ...ownTermsRefusals(spec.linkageTerms).map(({ setting, reason }) =>
       changeSetting(setting, { kind: "termsRefused", reason }),
     ),
@@ -1026,14 +1040,14 @@ export interface CheckOptions {
  * The problems a run of the configuration at `configFile` would meet, as this
  * process sees them: each shared folder, then each file a setting names, then
  * the signing identity's load, then the key file, then a missing
- * `connection.role` and terms every exchange is refused under, then, with
- * `options.relay` and a key file with no problem, a failed enrollment at the
- * invitation's registrar and each relay a run uses, with whether any check of
- * a file or folder was abandoned on its time limit, and what was learned of
- * the relays where a run uses them and they were to be asked. The common ID
- * columns no linkage key reads are returned beside the problems, not as one,
- * as is what to report of signed receipts and the note an earlier run left
- * beside the key file.
+ * `connection.role`, settings no run can use, and terms every exchange is
+ * refused under, then, with `options.relay`, a key file with no problem and no
+ * unusable setting, a failed enrollment at the invitation's registrar and each
+ * relay a run uses, with whether any check of a file or folder was abandoned on
+ * its time limit, and what was learned of the relays where a run uses them and
+ * they were to be asked. The common ID columns no linkage key reads are
+ * returned beside the problems, not as one, as is what to report of signed
+ * receipts and the note an earlier run left beside the key file.
  * Each file and folder is checked under the connection's
  * `server_connect_timeout_ms`, the bound a run's folder check has. Nothing is
  * written, and the signing identity is loaded only where the configuration
@@ -1057,7 +1071,7 @@ export async function configurationProblems(
   signedReceipts?: SignedReceipts;
   unfinishedRun?: CheckUnfinishedRun;
 }> {
-  const { spec } = readConfigAsWritten(configFile);
+  const { spec, document } = readConfigAsWritten(configFile);
   const timeoutMs =
     spec.connection.options?.serverConnectTimeoutMs ??
     DEFAULT_SERVER_CONNECT_TIMEOUT_MS;
@@ -1102,8 +1116,17 @@ export async function configurationProblems(
         );
   let relays: RelayFindings | undefined;
   if (key.found !== undefined) problems.push(key.found);
-  problems.push(...statedProblems(spec));
+  problems.push(...statedProblems({ spec, document }));
   if (
+    key.found === undefined &&
+    options.relay !== undefined &&
+    spec.connection.channel === "webrtc" &&
+    problems.some(({ cause }) => cause.kind === "settingUnusable")
+  )
+    options.relay.writeStatementLine(
+      "The relays were not checked, since a run refuses this configuration.",
+    );
+  else if (
     key.found === undefined &&
     options.relay !== undefined &&
     spec.connection.channel === "webrtc"
@@ -1511,15 +1534,15 @@ export function builder(cmd: Argv): Argv {
           "there and can be read and written, the signing key loads,\n" +
           "and, where no key_store is set, the key file holds a shared\n" +
           "secret that has not expired. Also report a webrtc connection\n" +
-          "with no role, and terms every exchange is refused under: an\n" +
-          "expired legal agreement, or no result for either party. On\n" +
-          "Windows, write access to folders is not checked. Also say where\n" +
-          "an earlier run left a note that it may have sent data and saved\n" +
-          "no exchange record, which is not a problem. With --relay, also\n" +
-          "ask each relay a run uses whether it answers, as alcove relay\n" +
-          "check does. Each problem is printed with its setting, its cause,\n" +
-          "and what to do, and the command then exits 78. Runs no exchange\n" +
-          "and writes no file.\n" +
+          "with no role, a setting whose value no run can use, and terms\n" +
+          "every exchange is refused under: an expired legal agreement, or\n" +
+          "no result for either party. On Windows, write access to folders\n" +
+          "is not checked. Also say where an earlier run left a note that\n" +
+          "it may have sent data and saved no exchange record, which is not\n" +
+          "a problem. With --relay, also ask each relay a run uses whether\n" +
+          "it answers, as alcove relay check does. Each problem is printed\n" +
+          "with its setting, its cause, and what to do, and the command\n" +
+          "then exits 78. Runs no exchange and writes no file.\n" +
           "--relay can enroll the exchange's relay key at the registrar\n" +
           "your partner's invitation names, as a run does; without it, the\n" +
           "command contacts no host, and reads no credential file's\n" +

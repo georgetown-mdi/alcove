@@ -234,3 +234,95 @@ test("an identity file that is not there does not replace a stated one", async (
   ).rejects.toThrow("no identity file");
   expect(read()).toBe(stated);
 });
+
+test("an unusable STUN url is refused under the list's name", async () => {
+  fs.writeFileSync(
+    configPath,
+    "connection:\n  channel: webrtc\n  server:\n    host: a.example.org\n" +
+      '  stun:\n    - "stun:s.example.org:0"\n' +
+      FILEDROP.slice(FILEDROP.indexOf("linkage_terms:")),
+  );
+  await expect(
+    changeOwnSettings({ configPath, requests: [], words: WORDS }),
+  ).rejects.toThrow("Correct connection.stun, then try again. ");
+});
+
+const cleaning = (output: string) => ({
+  output,
+  input: output.toUpperCase(),
+  steps: [{ function: "trim" }],
+});
+
+const UNKNOWN_STEP = YAML.stringify({ standardization: [cleaning("ssn")] });
+
+test("a cleaning step no run can use is warned of, and refuses no edit", async () => {
+  fs.appendFileSync(configPath, UNKNOWN_STEP);
+  const { unusable } = await changeOwnSettings({
+    configPath,
+    requests: [request("connection.options.poll_interval_ms", 5000)],
+    words: WORDS,
+  });
+  expect(unusable).toEqual([
+    expect.stringMatching(/^standardization\.0\.steps\.0\.function: .*\.$/),
+  ]);
+  expect(read()).toContain("poll_interval_ms: 5000");
+});
+
+test.each([
+  ["a usable peer_id", "good"],
+  ["an unusable one", "a/b"],
+])(
+  "replacing %s with another unusable one is refused, naming it alone",
+  async (_, stated) => {
+    fs.writeFileSync(
+      configPath,
+      FILEDROP.replace(
+        "  options:\n",
+        `  options:\n    timestamp_in_filename: true\n    peer_id: ${stated}\n`,
+      ) + UNKNOWN_STEP,
+    );
+    const before = read();
+    const refusal = changeOwnSettings({
+      configPath,
+      requests: [request("connection.options.peer_id", "c/d")],
+      words: WORDS,
+    });
+    await expect(refusal).rejects.toThrow(
+      "Correct connection.options.peer_id, then try again. ",
+    );
+    await expect(refusal).rejects.not.toThrow("standardization");
+    expect(read()).toBe(before);
+  },
+);
+
+test.each(["ssn", "dob"])(
+  "removing one of two unusable cleaning steps goes through, keeping %s",
+  async (kept) => {
+    const terms = YAML.parse(FILEDROP) as {
+      linkage_terms: { linkage_fields: object[] };
+    };
+    terms.linkage_terms.linkage_fields.push({
+      name: "dob",
+      type: "date_of_birth",
+    });
+    fs.writeFileSync(
+      configPath,
+      YAML.stringify({
+        ...terms,
+        standardization: [cleaning("ssn"), cleaning("dob")],
+      }),
+    );
+    const { unusable } = await changeOwnSettings({
+      configPath,
+      requests: [],
+      blocks: { standardization: [cleaning(kept)] },
+      words: WORDS,
+    });
+    expect(unusable).toEqual([
+      expect.stringMatching(/^standardization\.0\.steps\.0\.function: /),
+    ]);
+    expect(
+      (YAML.parse(read()) as Record<string, unknown>).standardization,
+    ).toEqual([cleaning(kept)]);
+  },
+);

@@ -1,6 +1,8 @@
 // The line `alcove config show --json` prints on stdout. Contract:
 // docs/spec/CLI_EVENTS.md#the-configuration-settings-line.
 
+import { CONFIG_PLACEHOLDER_PREFIX } from "@alcove/core/config/configPlaceholder";
+
 /** The `version` of the line `alcove config show --json` prints. */
 export const CONFIG_SHOW_OUTPUT_VERSION = 1;
 
@@ -35,12 +37,7 @@ export const CONFIG_SETTING_PROBLEMS = [
 /** One of {@link CONFIG_SETTING_PROBLEMS}. */
 export type ConfigSettingProblem = (typeof CONFIG_SETTING_PROBLEMS)[number];
 
-/**
- * The prefix every fill-this-in value a written configuration holds begins
- * with: the `init` template's and the provisioning commands' host, username,
- * directory, and identity placeholders.
- */
-export const CONFIG_PLACEHOLDER_PREFIX = "REPLACE_WITH_";
+export { CONFIG_PLACEHOLDER_PREFIX };
 
 /**
  * What each problem tells the operator, what is wrong and then what to do:

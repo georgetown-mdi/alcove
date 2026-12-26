@@ -159,3 +159,60 @@ export function authorityMovingSignalingField(location: {
     return "path";
   return undefined;
 }
+
+/**
+ * The refusal a `server.host` whose shape could move the signaling socket gets.
+ * Names the field and the class of character rather than echoing the value: the
+ * value is partner-supplied on an invitation-seeded connection and bounded only
+ * by length, so echoing it would spend the display boundary's per-link budget
+ * the remedy needs.
+ */
+export const WEBRTC_BROKER_HOST_REFUSED =
+  "this webrtc connection's server `host` could move the signaling socket to " +
+  "another server: it must include none of @ / ? # \\ or whitespace. Set `host` " +
+  "to the hostname alone, with the port in `port` and the mount point in `path`.";
+
+/** The refusal a `server.path` whose shape could move the signaling socket gets. */
+export const WEBRTC_BROKER_PATH_REFUSED =
+  "this webrtc connection's server `path` could move the signaling socket to " +
+  'another server: it must start with "/" and include none of @ ? # \\ or ' +
+  "whitespace. Set `path` to the broker's mount point, such as `/` or `/psi`.";
+
+/** Why a webrtc `server` block names no address a run dials: the field at fault
+ * and the refusal, which holds no text of the host or the path. */
+export interface SignalingServerRefusal {
+  field: SignalingLocationField | "port";
+  message: string;
+}
+
+/**
+ * The refusal of a webrtc `server` block whose `port` is not 1-65535, or whose
+ * `host` or `path` could move the dialed address
+ * ({@link authorityMovingSignalingField}), or `undefined`. The schema takes
+ * port 0, which nothing listens on.
+ */
+export function signalingServerRefusal(server: {
+  host: string;
+  port?: number;
+  path?: string;
+  secure?: boolean;
+}): SignalingServerRefusal | undefined {
+  const { host, port, path = "/", secure = true } = server;
+  if (port !== undefined && (port < 1 || port > 65535))
+    return {
+      field: "port",
+      message:
+        `this webrtc connection's server port (${port}) is not a ` +
+        "dialable port; set `port` to a value between 1 and 65535, or omit it " +
+        `to use the default (${secure ? 443 : 80})`,
+    };
+  const moved = authorityMovingSignalingField({ host, path });
+  if (moved === undefined) return undefined;
+  return {
+    field: moved,
+    message:
+      moved === "host"
+        ? WEBRTC_BROKER_HOST_REFUSED
+        : WEBRTC_BROKER_PATH_REFUSED,
+  };
+}
