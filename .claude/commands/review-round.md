@@ -129,7 +129,7 @@ For each entry of TARGETS (or, with none given, for the one branch
    review on that ref and drop it from the round. Record HEAD, the full sha
    `git rev-parse <ref>` prints, for the ledger row.
 4. If that diff changes a file under `docs/spec/`, run `node
-   <PRIMARY>/scripts/check-spec-sentence-moves.mjs --head <ref> >
+   <PRIMARY>/scripts/list-spec-sentence-changes.mjs --head <ref> >
    PRIMARY/scratch/review-rounds/<key>.spec-sentences.txt` (`mkdir -p` the
    directory; add `--base <base>` for a fix review) and add that file's absolute
    path to this target's DOCS. It lists the spec sentences the diff adds, drops

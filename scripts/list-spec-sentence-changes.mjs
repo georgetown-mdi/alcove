@@ -4,7 +4,7 @@
 // Step 1). It exits 0 whether or not there are changes, and 2 when a revision
 // or a file cannot be read.
 //
-// Usage: node scripts/check-spec-sentence-moves.mjs [--base <ref>] [--head <ref>]
+// Usage: node scripts/list-spec-sentence-changes.mjs [--base <ref>] [--head <ref>]
 // The head defaults to HEAD, and the base to the merge base of origin/staging
 // and the head. A base given is compared as it is, not through a merge base.
 //
@@ -32,7 +32,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 /** The directory whose Markdown files are compared. */
-export const SPEC_DIRECTORY = "docs/spec/";
+const SPEC_DIRECTORY = "docs/spec/";
 
 /** The branch whose merge base with the head is the default base. */
 const DEFAULT_BASE_BRANCH = "origin/staging";
@@ -42,7 +42,7 @@ const DEFAULT_BASE_BRANCH = "origin/staging";
  * twice the shared words over the words of both, to be printed as one reworded
  * unit.
  */
-export const REWORDED_SIMILARITY = 0.6;
+const REWORDED_SIMILARITY = 0.6;
 
 const FENCE = /^\s*(`{3,}|~{3,})/;
 const FENCE_CLOSE = /^\s*(`{3,}|~{3,})\s*$/;
@@ -408,7 +408,7 @@ function main(argv) {
   } catch (error) {
     console.error(error.message);
     console.error(
-      "usage: node scripts/check-spec-sentence-moves.mjs [--base <ref>] [--head <ref>]",
+      "usage: node scripts/list-spec-sentence-changes.mjs [--base <ref>] [--head <ref>]",
     );
     return 2;
   }

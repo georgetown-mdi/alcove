@@ -13,10 +13,10 @@ import {
   specUnits,
   splitSentences,
   withoutLinkTargets,
-} from "./check-spec-sentence-moves.mjs";
+} from "./list-spec-sentence-changes.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const SCRIPT = resolve(ROOT, "scripts/check-spec-sentence-moves.mjs");
+const SCRIPT = resolve(ROOT, "scripts/list-spec-sentence-changes.mjs");
 
 const HARD_WRAPPED = `---
 title: "Channel security"
