@@ -514,8 +514,9 @@ function resolveMountRefPath(
   const resolved = resolveMountFile(mountRoot, locator.subPath);
   if (resolved === null)
     throw new JobApiConfigError(
-      "The credential file you chose is no longer a readable file in " +
-        `${CREDENTIAL_MOUNT_LABELS[locator.mount]}. Choose it again.`,
+      `The ${CREDENTIAL_FIELD_LABELS[field]} file you chose is no longer a ` +
+        `readable file in ${CREDENTIAL_MOUNT_LABELS[locator.mount]}. Choose ` +
+        "it again.",
     );
   const owned = consoleOwnedMountPath(
     locator.mount,

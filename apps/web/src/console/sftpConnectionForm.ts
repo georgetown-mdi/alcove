@@ -800,8 +800,8 @@ export function credentialSourceError(
     );
   if (source.kind === "path" && !isAtPath(source.ref.trim()))
     return (
-      "Enter the credential as an @-file reference to an absolute path " +
-      "inside the console, e.g. @/secrets/sftp-password.txt."
+      "Type an @ and the file's absolute path inside the console's " +
+      "container, such as @/secrets/my-file.txt."
     );
   // A pasted value must be non-empty; whitespace is significant in a secret, so
   // it is not trimmed. An opened paste with an empty value is a raw source with an

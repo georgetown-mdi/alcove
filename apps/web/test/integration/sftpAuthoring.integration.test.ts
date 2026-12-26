@@ -288,7 +288,7 @@ describe.skipIf(!hasConsoleBuild)(
         }),
       });
       expect(response.status).toBe(400);
-      expect(await response.text()).toContain("credential file you chose");
+      expect(await response.text()).toContain("password file you chose");
     });
 
     test("a host with userinfo and a path is refused, naming the field only", async () => {

@@ -284,7 +284,7 @@ describe("sftpFormError", () => {
       validForm({ source: { kind: "path", ref: "/run/secrets/key" } }),
     );
     expect(error?.field).toBe("credential");
-    expect(error?.message).toContain("@-file");
+    expect(error?.message).toContain("Type an @ and the file's absolute path");
     expect(
       formError(
         validForm({ source: { kind: "path", ref: "@/run/secrets/key" } }),

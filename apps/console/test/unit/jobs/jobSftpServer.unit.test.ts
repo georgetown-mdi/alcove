@@ -516,7 +516,7 @@ describe("validateAuthoredSftpServer mountRef credential path", () => {
       caught = error as Error;
     }
     expect(caught).toBeInstanceOf(JobApiConfigError);
-    expect(caught?.message).toContain("credential file you chose");
+    expect(caught?.message).toContain("password file you chose");
     expect(caught?.message).not.toContain(secretsDir);
   });
 
