@@ -3989,9 +3989,18 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
     const METADATA_STEP =
       "Set the file's metadata (is_payload) to send exactly the required " +
       "columns: linkage_terms.payload.send does not decide which are sent.";
+    const NONE_STEP =
+      "Set the file's metadata (is_payload) to send no column: a count-only " +
+      "exchange sends no data columns.";
     const LIST_STEP =
       "Remove linkage_terms.payload.send from the file: an exchange does not " +
       "need it.";
+    // The refusals of count-only terms made outside the comparison, each naming
+    // an edit to the columns sent.
+    const COUNT_ONLY_METADATA_REFUSAL =
+      "Clear the payload marking on those columns";
+    const COUNT_ONLY_LIST_REFUSAL =
+      "Remove the payload send and receive columns";
 
     interface Pair {
       kept: string | undefined;
@@ -4145,43 +4154,57 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
     test.each(refused)(
       "$output: listed $kept, sent $sent, asked for $asked",
       async (pair) => {
-        const first = acceptPair(pair);
-        const { exitCalls, stderr } = await first.accepted;
-        expect(exitCalls).toEqual([[64]]);
-        expectNothingWrittenOrAsked(first.files);
-        const editsMetadata = stderr.includes(METADATA_STEP);
-        const removesList = stderr.includes(LIST_STEP);
-        expect(stderr).not.toMatch(/\S {2,}\S/);
+        const refusedStep = async (refusedPair: Pair) => {
+          const { files, accepted } = acceptPair(refusedPair);
+          const { exitCalls, stderr } = await accepted;
+          expect(exitCalls).toEqual([[64]]);
+          expectNothingWrittenOrAsked(files);
+          expect(stderr).not.toMatch(/\S {2,}\S/);
+          return {
+            stderr,
+            editsMetadata:
+              stderr.includes(METADATA_STEP) || stderr.includes(NONE_STEP),
+            removesList: stderr.includes(LIST_STEP),
+          };
+        };
+        const expectTaken = async (edited: Pair) => {
+          const { files, accepted } = acceptPair(edited);
+          const { exitCalls, stderr } = await accepted;
+          expect(exitCalls, stderr).toEqual([]);
+          expect(storedKey(files).invitationVerifier).toBeDefined();
+          expect(fs.readFileSync(files.keyFile, "utf8")).not.toBe(files.key);
+        };
+
+        let current = pair;
+        let step = await refusedStep(current);
         if (pair.algorithms !== undefined) {
           const { kept, invited } = pair.algorithms;
-          expect(stderr).toContain(
+          expect(step.stderr).toContain(
             `  - algorithm: existing "${kept}" vs required "${invited}"`,
           );
-          if (!editsMetadata && !removesList) return;
+          current = { ...pair, algorithms: { kept: invited, invited } };
+          if (!step.editsMetadata && !step.removesList) {
+            const { exitCalls } = await acceptPair(current).accepted;
+            if (exitCalls.length === 0) return expectTaken(current);
+            step = await refusedStep(current);
+            step.editsMetadata ||= step.stderr.includes(
+              COUNT_ONLY_METADATA_REFUSAL,
+            );
+            step.removesList ||= step.stderr.includes(COUNT_ONLY_LIST_REFUSAL);
+          }
         }
+        const { stderr, editsMetadata, removesList } = step;
         expect(editsMetadata || removesList, stderr).toBe(true);
-
-        const algorithms = pair.algorithms && {
-          kept: pair.algorithms.invited,
-          invited: pair.algorithms.invited,
-        };
-        const edited = acceptPair({
-          ...pair,
-          algorithms,
-          ...(editsMetadata && { sent: pair.asked }),
+        await expectTaken({
+          ...current,
+          ...(editsMetadata && { sent: current.asked ?? "" }),
           ...(removesList && { kept: undefined }),
         });
-        const after = await edited.accepted;
-        expect(after.exitCalls, after.stderr).toEqual([]);
-        expect(storedKey(edited.files).invitationVerifier).toBeDefined();
-        expect(fs.readFileSync(edited.files.keyFile, "utf8")).not.toBe(
-          edited.files.key,
-        );
         // Neither step is given where the other alone clears the refusal.
         if (!editsMetadata || !removesList) return;
         for (const one of [
-          { ...pair, algorithms, sent: pair.asked },
-          { ...pair, algorithms, kept: undefined },
+          { ...current, sent: current.asked ?? "" },
+          { ...current, kept: undefined },
         ])
           expect((await acceptPair(one).accepted).exitCalls).toEqual([[64]]);
       },

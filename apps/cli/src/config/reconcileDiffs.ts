@@ -464,6 +464,11 @@ const PAYLOAD_SEND_METADATA_STEP =
   "Set the file's metadata (is_payload) to send exactly the required " +
   "columns: linkage_terms.payload.send does not decide which are sent.";
 
+/** Shown where a count-only exchange refuses the columns the metadata sends. */
+const PAYLOAD_SEND_NONE_STEP =
+  "Set the file's metadata (is_payload) to send no column: a count-only " +
+  "exchange sends no data columns.";
+
 /** Shown where the list the file states has to go. */
 const PAYLOAD_SEND_LIST_STEP =
   "Remove linkage_terms.payload.send from the file: an exchange does not " +
@@ -489,12 +494,12 @@ function payloadSendStep(
   const metadataDecides =
     required !== undefined && payloadSendStatedFromMetadata(incoming);
   const steps = [
-    ...((
-      metadataDecides
-        ? !sameColumns(disclosedColumnNames(metadata ?? []), required)
-        : countOnlyTransmitsColumn(incoming.algorithm, metadata)
-    )
+    ...(metadataDecides &&
+    !sameColumns(disclosedColumnNames(metadata ?? []), required)
       ? [PAYLOAD_SEND_METADATA_STEP]
+      : []),
+    ...(countOnlyTransmitsColumn(incoming.algorithm, metadata)
+      ? [PAYLOAD_SEND_NONE_STEP]
       : []),
     // Where the metadata decides, a list of the required columns is stated in
     // the order written, which the comparison counts, and any other list is
