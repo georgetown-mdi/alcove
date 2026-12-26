@@ -96,6 +96,23 @@ function compileRefusal(step: StandardizationStep): string | undefined {
   }
 }
 
+function substringRefusal({ params }: StandardizationStep): string {
+  const remedies = [
+    ...(params?.start
+      ? []
+      : [
+          "Set start to a whole number other than 0: 1 is the first " +
+            "character, -1 the last.",
+        ]),
+    ...(params?.length ? [] : ["Set length to 1 or more."]),
+  ];
+  return (
+    "this substring step reads nothing from any value. " +
+    (remedies.join(" ") ||
+      "Its start and length read nothing together. Set length to 1 or more.")
+  );
+}
+
 function stepRefusals(step: StandardizationStep): string[] {
   const messages =
     step.function === "parse_date" ? dateFormatRefusals(step) : [];
@@ -105,11 +122,7 @@ function stepRefusals(step: StandardizationStep): string[] {
     step.function === "substring" &&
     substringWindowDropsEveryValue(step.params)
   )
-    messages.push(
-      "the start and length of this substring step read nothing from any " +
-        "value. Positions count from 1; a negative start counts back from " +
-        "the end. Set length to 1 or more.",
-    );
+    messages.push(substringRefusal(step));
   if (messages.length > 0) return messages;
   const uncompiled = compileRefusal(step);
   return uncompiled === undefined ? [] : [uncompiled];

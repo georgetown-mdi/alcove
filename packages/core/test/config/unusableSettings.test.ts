@@ -227,6 +227,38 @@ describe("a setting no run can use is refused, naming it and the form it takes",
       found(sftp({ host: "h:22", username: "", private_key: "x" })),
     ).toHaveLength(3);
   });
+
+  test.each<[string, object, string[]]>([
+    [
+      "a signaling port and path",
+      webrtc({ port: 0, path: "bad" }),
+      ["connection.server.port", "connection.server.path"],
+    ],
+    [
+      "a provision host and username",
+      sftp({
+        provision: {
+          host: "https://h/x",
+          auth: { username: "a:b", password: "p" },
+        },
+      }),
+      [`${PROVISION}.host`, `${PROVISION}.auth.username`],
+    ],
+    [
+      "a username beside a placeholder provision host",
+      sftp({
+        provision: {
+          host: "REPLACE_WITH_HOST",
+          auth: { username: "a:b", password: "p" },
+        },
+      }),
+      [`${PROVISION}.auth.username`],
+    ],
+  ])("each field of one block is judged: %s", (_name, document, settings) => {
+    expect(found(document).map((refusal) => refusal.split(": ")[0])).toEqual(
+      settings,
+    );
+  });
 });
 
 describe("a setting a run can use is taken", () => {

@@ -578,11 +578,13 @@ anything.
   or the flag of an SFTP credential.
 - **An absent `username`.** Refused by a run, `alcove accept` making one
   included, and listed by `alcove check`. The other commands take such a file.
-- **Correcting one.** `alcove config set` reads a file holding such a value and
-  refuses a result that still holds one, naming every one left, so one command
-  corrects them all. A `standardization` step or an entry of `connection.turn`
-  is corrected by hand, not by that command: where one of these is left, an edit
-  that adds no other such value goes through, and each one left is warned of.
+- **Correcting one.** `alcove config set`, and a console save, which edits
+  through the same code, read a file holding such a value. A result holding one
+  that `alcove config set` can change is refused, naming every such setting and
+  no other, so one command corrects them all. A `standardization` step or output
+  and an entry of `connection.turn` are corrected by hand. They never refuse an
+  edit: where no other is left, the edit goes through and each of them is warned
+  of.
 - **What a refusal names.** An entry of `connection.turn` or `connection.stun` by
   its place in the file, or by the list alone where the place is not known.
 - **What a refusal holds.** Never a host, a relay url, a private key, or any part

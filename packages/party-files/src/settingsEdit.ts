@@ -136,8 +136,8 @@ export interface OwnSettingsWrite {
   blockChanges: TermsBlockChange[];
   before: ExchangeSpec;
   spec: ExchangeSpec;
-  /** Each setting no run can use that the file still holds, naming it, what is
-   * wrong and the form it takes. Unescaped. */
+  /** Each setting no run can use that the file still holds, all corrected only
+   * by hand: its name, what is wrong and the form it takes. Unescaped. */
   unusable: string[];
 }
 
@@ -157,9 +157,8 @@ const RETAIN_MODE_IMPLIED = [
  * setting the file's channel does not take. The edited document is loaded
  * again before anything is written; a document that would not load is
  * refused and the file is left unchanged. With `options.refuseUnusable`, so is
- * one that holds a setting no run can use, as {@link settingsLeftUnusable}
- * says; an acceptance leaves it out, having judged the file under its flags.
- * Setting
+ * one that {@link settingsLeftUnusable} refuses; an acceptance leaves the option
+ * out, having judged the file under its flags. Setting
  * `connection.options.retain_files` to true also sets the two options it
  * needs to true where the file leaves them absent or false (as `alcove init`
  * writes them) and the edits do not name them. An edit whose key
@@ -253,8 +252,7 @@ export function persistOwnSettings(
     options.refuseUnusable === true
       ? settingsLeftUnusable(
           configPath,
-          unusableInFile(loaded, raw),
-          unusableInFile(after, document),
+          unusableSettings(after, { document, usernameMayBeAbsent: true }),
           words.again,
         )
       : [];
@@ -298,13 +296,6 @@ function loadOrRefuse(
   }
 }
 
-function unusableInFile(
-  spec: ExchangeSpec,
-  document: unknown,
-): UnusableSetting[] {
-  return unusableSettings(spec, { document, usernameMayBeAbsent: true });
-}
-
 /** Whether a settings edit cannot correct the setting at `path`: a cleaning
  * step, or one entry of the relay list. */
 function correctedByHandOnly({ path }: UnusableSetting): boolean {
@@ -313,33 +304,29 @@ function correctedByHandOnly({ path }: UnusableSetting): boolean {
 
 /**
  * The settings no run can use that an edit leaves in the file, `left`, each in
- * words. The edit is refused, naming all of them, where one is not among those
- * the file already `held`, or where one edit could correct them all.
+ * words, where all are corrected only by hand. Otherwise the edit is refused,
+ * naming each of the others.
  */
 function settingsLeftUnusable(
   configPath: string,
-  held: readonly UnusableSetting[],
   left: readonly UnusableSetting[],
   again: string,
 ): string[] {
-  const described = left.map(
-    (setting) =>
-      `${describeConfigSchemaError(unusableSettingsError([setting]))}.`,
-  );
-  const adds = left.some(
-    (setting) => !held.some((other) => isDeepStrictEqual(other, setting)),
-  );
-  if (left.length === 0 || (!adds && left.some(correctedByHandOnly)))
-    return described;
+  const inWords = (setting: UnusableSetting) =>
+    `${describeConfigSchemaError(unusableSettingsError([setting]))}.`;
+  const refused = left.filter((setting) => !correctedByHandOnly(setting));
+  if (refused.length === 0) return left.map(inWords);
   // The names come first: a long refusal is cut at its end when shown.
-  const names = left.map(({ path }) =>
-    path.map((key) => snakeizeKey(String(key))).join("."),
+  const names = new Set(
+    refused.map(({ path }) =>
+      path.map((key) => snakeizeKey(String(key))).join("."),
+    ),
   );
   throw configFileRefusal(
     configPath,
     "was left unchanged: no run could use it with these settings. Correct " +
-      `${[...new Set(names)].join(", ")}${names.length > 1 ? " together" : ""}` +
-      `, then ${again}. ${described.join(" ")}`,
+      `${[...names].join(", ")}${names.size > 1 ? " together" : ""}` +
+      `, then ${again}. ${refused.map(inWords).join(" ")}`,
   );
 }
 

@@ -50,16 +50,6 @@ describe("a step no run can use is refused at its place", () => {
       { function: "parse_date", params: { inputFromat: "YYYY-MM-DD" } },
       "the step takes input_format, output_format.",
     ],
-    ...[
-      { start: 0, length: 3 },
-      { length: 3 },
-      { start: 1 },
-      { start: 1, length: 0 },
-      { start: 5, length: -3 },
-    ].map((params): [StandardizationStep, string] => [
-      { function: "substring", params },
-      "read nothing from any value",
-    ]),
   ])("%j", (step, message) => {
     expect(parts(step)).toEqual([
       {
@@ -83,6 +73,28 @@ describe("a step no run can use is refused at its place", () => {
       },
     ]);
   });
+});
+
+const SET_START =
+  "Set start to a whole number other than 0: 1 is the first character, -1 the last.";
+const SET_LENGTH = "Set length to 1 or more.";
+const PAIR = `Its start and length read nothing together. ${SET_LENGTH}`;
+
+test.each<[Record<string, number>, string]>([
+  [{ start: 0, length: 3 }, SET_START],
+  [{ length: 3 }, SET_START],
+  [{ start: 1 }, SET_LENGTH],
+  [{ start: 1, length: 0 }, SET_LENGTH],
+  [{ start: 0 }, `${SET_START} ${SET_LENGTH}`],
+  [{ start: 5, length: -3 }, PAIR],
+  [{ start: -1, length: -2 }, PAIR],
+])("substring %j names the parameter to change", (params, remedy) => {
+  expect(parts({ function: "substring", params })).toEqual([
+    {
+      path: [1, "steps", 0, "params"],
+      message: `this substring step reads nothing from any value. ${remedy}`,
+    },
+  ]);
 });
 
 test.each<StandardizationStep>([

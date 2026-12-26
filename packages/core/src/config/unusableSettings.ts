@@ -95,6 +95,9 @@ const PRIVATE_KEY_TEXT = /^\s*(?:-----BEGIN |PuTTY-User-Key-File-)/;
 
 const PROVISION_PATH = ["connection", "server", "provision"];
 
+// Stands in for a host while another field of its block is judged.
+const KNOWN_HOST = "unset.invalid";
+
 function isPlaceholder(value: string): boolean {
   return value.includes(CONFIG_PLACEHOLDER_PREFIX);
 }
@@ -103,36 +106,39 @@ function sentence(message: string): string {
   return message.endsWith(".") ? message : `${message}.`;
 }
 
-/** The problem the wake or create call of `server.provision` would be refused
- * for, by {@link provisionRequest}'s own rules. An unread `@path` stands in for
- * the content a run reads from it. */
+/** Each field of `server.provision` the wake or create call would be refused
+ * for, by {@link provisionRequest}'s own rules, each judged with the others
+ * known good. An unread `@path` stands in for the content a run reads from
+ * it. */
 function unusableProvision(
   connection: ConnectionConfigAwaitingAddress,
 ): UnusableSetting[] {
   const provision = serverProvisionOf(connection);
   if (provision === undefined) return [];
-  const { host, port, path, auth } = provision;
-  if (isPlaceholder(host)) return [];
+  const { host, path, auth } = provision;
   const unread = (value: string | undefined) =>
     value?.startsWith("@") === true ? "unread" : value;
   const bearer = unread(auth?.bearer);
-  const steps = [
-    { field: ["host"], block: { host, port } },
-    { field: ["path"], block: { host, port, path } },
+  const fields = [
+    {
+      field: ["host"],
+      block: { host: isPlaceholder(host) ? KNOWN_HOST : host },
+    },
+    { field: ["path"], block: { host: KNOWN_HOST, path } },
     {
       field: ["auth", bearer === undefined ? "username" : "bearer"],
-      block: { host, port, path, auth: { ...auth, bearer } },
+      block: { host: KNOWN_HOST, auth: { ...auth, bearer } },
     },
   ];
-  for (const { field, block } of steps) {
+  return fields.flatMap(({ field, block }) => {
     try {
       provisionRequest(block);
+      return [];
     } catch (err) {
       if (!(err instanceof UsageError)) throw err;
       return [{ path: [...PROVISION_PATH, ...field], message: err.message }];
     }
-  }
-  return [];
+  });
 }
 
 function emptyReference(
@@ -178,7 +184,7 @@ function unusableSftpServer({
 }
 
 function unusableSignalingServer({
-  host = "unset.invalid",
+  host = KNOWN_HOST,
   port,
   path,
   secure,
@@ -186,8 +192,15 @@ function unusableSignalingServer({
   ConnectionConfigAwaitingAddress,
   { channel: "webrtc" }
 >["server"]): UnusableSetting[] {
-  const refusal = signalingServerRefusal({ host, port, path, secure });
-  const found =
+  const refusals = [
+    signalingServerRefusal({ host }) ??
+      (isBareSignalingHost(host)
+        ? undefined
+        : { field: "host", message: SIGNALING_HOST_REFUSAL }),
+    signalingServerRefusal({ host: KNOWN_HOST, port, secure }),
+    signalingServerRefusal({ host: KNOWN_HOST, path }),
+  ];
+  return refusals.flatMap((refusal) =>
     refusal === undefined
       ? []
       : [
@@ -195,13 +208,8 @@ function unusableSignalingServer({
             path: ["connection", "server", refusal.field],
             message: refusal.message,
           },
-        ];
-  if (refusal?.field !== "host" && !isBareSignalingHost(host))
-    found.push({
-      path: ["connection", "server", "host"],
-      message: SIGNALING_HOST_REFUSAL,
-    });
-  return found;
+        ],
+  );
 }
 
 /** The unusable entries of `turn` and `stun`, each named at the entry of
