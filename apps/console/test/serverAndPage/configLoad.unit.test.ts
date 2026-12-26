@@ -1136,8 +1136,7 @@ describe("what the load refuses", () => {
       expect(message).toBe(
         "The alcove.yaml in your working folder has no server yet: its " +
           "server is created when you make the invitation. Go through the " +
-          "steps and choose Create invitation. After that, this file can be " +
-          "opened.",
+          "steps and choose Create invitation.",
       );
       expect(message).not.toMatch(/from-file|2222/);
     },

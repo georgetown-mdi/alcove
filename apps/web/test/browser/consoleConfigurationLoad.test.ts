@@ -689,8 +689,7 @@ describe("the load offer on the file step", () => {
     const error =
       "The alcove.yaml in your working folder has no server yet: its " +
       "server is created when you make the invitation. Go through the " +
-      `steps and choose ${CREATE_INVITATION_LABEL}. After that, this file ` +
-      "can be opened.";
+      `steps and choose ${CREATE_INVITATION_LABEL}.`;
     stubConfigRoute(
       { status: 400, body: { error } },
       {

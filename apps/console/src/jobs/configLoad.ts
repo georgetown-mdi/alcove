@@ -507,7 +507,7 @@ function parsedDocument(raw: unknown): ExchangeSpec {
   const unallocatedServerHostRemedy =
     "The alcove.yaml in your working folder has no server yet: its server " +
     "is created when you make the invitation. Go through the steps and " +
-    "choose Create invitation. After that, this file can be opened.";
+    "choose Create invitation.";
   if (fields.length === 0 && awaitingServerAddress)
     throw new ConfigurationLoadRefusedError(unallocatedServerHostRemedy);
   if (fields.length === 0)
