@@ -323,6 +323,21 @@ describe("the recipe's Dockerfiles", () => {
     );
   });
 
+  it("runs the repository's scripts, mounted from a stage that copies them", () => {
+    const scripts = ["read-module.sh", "layer.sh", "clear-setuid.mjs"];
+    expect(recipe).toContain(
+      `FROM scratch AS scripts\nCOPY ${scripts.join(" ")} /\n`,
+    );
+    const mounted = recipe.matchAll(
+      /--mount=type=bind,from=scripts,source=\/([^,]+),target=\/tmp\/(\S+)/g,
+    );
+    expect([...mounted].map(([, source, target]) => [source, target])).toEqual(
+      scripts.map((script) => [script, script]),
+    );
+    expect(recipe).toContain("sh /tmp/read-module.sh /out/fips-module.env\n");
+    expect(recipe).toContain("sh /tmp/layer.sh\n");
+  });
+
   it("starts the -fips image's own entrypoint", () => {
     expect(recipe).toContain('ENTRYPOINT ["/app/docker-entrypoint-fips.sh"]');
   });

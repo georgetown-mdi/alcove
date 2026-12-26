@@ -614,9 +614,43 @@ Linux 2023 base, on UBI 9 and on Red Hat's Node 26 image, each with P-256 key
 exchange. A Debian base, which has no FIPS provider, was refused with the message
 naming what to install.
 
+**On a host in FIPS mode.** On 2026-12-26 a Red Hat Enterprise Linux 9.9
+(x86_64) virtual machine with the kernel in FIPS mode, SELinux enforcing, and
+podman 5.8.5 built the recipe on UBI 9, UBI 10, and Red Hat's minimal Node 26
+image on UBI 9.
+
+- On each, the startup report named "Red Hat Enterprise Linux 9 - OpenSSL FIPS
+  Provider", `3.0.7-cda111b5812c30d4`, and reported the host's FIPS mode as
+  enabled, and the engagement probe passed.
+- On each, two containers with no network completed a quick exchange and an
+  authenticated exchange over a shared folder, with P-256 key exchange.
+- The Alcove image the recipe took was a `-fips` build from the tree, not a
+  release.
+- The images were built with `podman build --security-opt label=disable`.
+  Without it, the recipe as it then mounted its scripts, from the build context,
+  stopped with `Permission denied`, with FIPS mode on and off. The cause is taken
+  to be the script's SELinux label; no AVC record was captured. The recipe in the
+  tree mounts them from a stage.
+- Red Hat's certificate for RHEL 9
+  [lists Dell PowerEdge and IBM POWER10 machines](fips-provider-surface.md#no-certificate-covers-the-base-that-ships),
+  not a virtual machine.
+
+**On a host with SELinux enforcing.** On 2026-12-26 an AlmaLinux 9.9 (x86_64)
+virtual machine with SELinux enforcing, the kernel not in FIPS mode, and podman
+5.8.2 ran the builds below, with a `-fips` Alcove image built from the tree.
+
+- The recipe in the tree built with plain `podman build`, as an ordinary user and
+  as root, on the certified Amazon Linux 2023 base, UBI 9, UBI 10, and Red Hat's
+  minimal Node 26 image on UBI 9. Each image started and named its base's
+  module, and none held a script file. No exchange was run.
+- A build that mounts a script from the build context stopped with
+  `Permission denied`, and so did the recipe in its earlier form on UBI 9. No
+  AVC record was logged, with the policy's `dontaudit` rules turned off.
+
 **What the measurements do not cover.**
 
-- No run was on a host in FIPS mode.
+- On a host in FIPS mode, no run was on an Amazon Linux 2023 base or Red Hat's
+  standard Node 26 image, on arm64, or over SFTP or WebRTC.
 - UBI 10's package holds the module that calls itself "Red Hat Enterprise Linux
   9", so the report says 9 on UBI 10.
 - No certified module here performs a post-quantum key exchange. The stock Amazon

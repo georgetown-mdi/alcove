@@ -626,6 +626,14 @@ If your agency has approved its own FIPS base image, build Alcove on it instead 
 docker build --build-arg BASE_IMAGE=<your base image> -t alcove:fips support/fips-base
 ```
 
+With Podman, as on a Red Hat host:
+
+```sh
+podman build --build-arg BASE_IMAGE=<your base image> -t alcove:fips support/fips-base
+```
+
+Where SELinux enforces, the command needs no extra option, as measured on AlmaLinux 9.9.
+
 - **Name your base by digest** (`<name>@sha256:...`), so a rebuild uses the base your agency approved.
 - **The Alcove release** is `docker.io/gumdi/alcove:latest-fips` unless you add `--build-arg ALCOVE_IMAGE=docker.io/gumdi/alcove:X.Y.Z-fips`. It must be later than 0.9.0-beta.2: an earlier one cannot name your base's module, and the build stops and says so. Verify its signature first ([Verifying a Release](RELEASES.md#verifying-a-release)).
 - **The build uses the network**: it installs the `libatomic` package, and `openssl` in a stage it discards, from your base's package repositories where the base lacks them.
@@ -676,7 +684,14 @@ With a `docker-container` Buildx builder, the second command cannot see the firs
 - **`alcove doctor probe` does not run**, because the build installs no `smbclient`.
 - **No post-quantum key exchange** on a certified Amazon module or on Red Hat's: exchanges use P-256.
 
-No measurement so far was made on a host in FIPS mode. The measurements are in [fips-variant-image.md](notes/fips-variant-image.md#on-an-agencys-own-base-image).
+#### What was measured on a host in FIPS mode
+
+On 2026-12-26, on a Red Hat Enterprise Linux 9.9 virtual machine (x86_64) in FIPS mode, with images built on UBI 9, UBI 10, and Red Hat's minimal Node 26 image on UBI 9:
+
+- each image named "Red Hat Enterprise Linux 9 - OpenSSL FIPS Provider", 3.0.7-cda111b5812c30d4, at startup;
+- on each, two containers completed a quick exchange and an authenticated exchange over a shared folder.
+
+Those images were built from an earlier form of the recipe, with `podman build --security-opt label=disable`. Red Hat's certificate for RHEL 9 [lists Dell PowerEdge and IBM POWER10 machines](notes/fips-provider-surface.md#no-certificate-covers-the-base-that-ships), not a virtual machine. All the measurements, and what they do not cover, are in [fips-variant-image.md](notes/fips-variant-image.md#on-an-agencys-own-base-image).
 
 ### Restricting the container's outbound network access
 
