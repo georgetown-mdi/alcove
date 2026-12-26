@@ -66,12 +66,12 @@ const EDIT_REFUSED_MESSAGE = "Your changes were not saved to alcove.yaml.";
  * /api/jobs/config` does the same for the own-side settings the steps changed
  * on an opened sftp or filedrop configuration, and the terms where they changed
  * them, with a {@link jobConfigurationSettingsSaveSchema} body. Both answer
- * `{ written: true }`,
- * with `unchanged: true` where nothing was changed, `warnings` where the edit
- * warns of something, and `reopenRefusal` where the file was written but the
- * console could not open it again, and `connection` where a `POST` changed the
- * SFTP connection, as a `GET` states one; of the document, only that and what
- * those texts name cross back. A save already running is a `409`. A refusal before the
+ * `{ written: true }`, with `unchanged: true` where nothing was changed,
+ * `warnings` where the edit warns of something, `reopenRefusal` where the file
+ * was written but the console could not open it again, `connection` where a
+ * `POST` changed the SFTP connection, as a `GET` states one, and `reopened`,
+ * the body a `GET` answers, where the save changed `otherSettings`. A save
+ * already running is a `409`. A refusal before the
  * edit is a `400 { error, reason? }`, with `reason: "configuration-changed"`
  * over a file that changed since it was opened or last saved here; a save
  * whose identity location names nothing in the secrets mount is one too. A
@@ -176,6 +176,7 @@ function saveResponse(result: ConfigurationSettingsSaveResult): Response {
         ...(result.connection !== undefined
           ? { connection: result.connection }
           : {}),
+        ...(result.reopened !== undefined ? { reopened: result.reopened } : {}),
       });
     case "unchanged":
       return jobJsonResponse({ written: true, unchanged: true });

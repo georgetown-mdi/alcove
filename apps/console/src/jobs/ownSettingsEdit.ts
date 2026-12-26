@@ -35,9 +35,12 @@ import {
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import { DEFAULT_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { UsageError } from "@alcove/errors/errors";
+import { keyStoreLocation } from "@alcove/core/config/keyStore";
 import { pathToWriteInConfigFile } from "@alcove/party-files/configFilePaths";
 import { unloadedIdentityReason } from "@alcove/party-files/editWords";
 
+import { CARD_SETTING_KEYS } from "./cardSettings";
+import { otherSettingRequests } from "./otherSettings";
 import { rawChainLinks } from "./consoleRelayRewrite";
 
 import type {
@@ -51,8 +54,10 @@ import type {
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { JobConfigurationSettings } from "@alcove/console-job-api/intentSchemas";
 import type { JobSftpServerEntry } from "@alcove/console-job-api/sftpConnection";
+import type { KeyStoreConfig } from "@alcove/core/config/keyStore";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
+import type { OtherSettingValues } from "@alcove/console-job-api/otherSettings";
 import type { SettingValue } from "@alcove/party-files/settingsEdit";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
@@ -77,24 +82,7 @@ export interface OwnSettingValues extends JobConfigurationSettings {
 const SETTING_KEYS: {
   readonly [Name in keyof Required<OwnSettingValues>]: OwnSettingName;
 } = {
-  pollIntervalMs: "connection.options.poll_interval_ms",
-  peerTimeoutMs: "connection.options.peer_timeout_ms",
-  inactivityTimeoutMs: "connection.options.inactivity_timeout_ms",
-  serverConnectTimeoutMs: "connection.options.server_connect_timeout_ms",
-  maxReconnectAttempts: "connection.options.max_reconnect_attempts",
-  retainFiles: "connection.options.retain_files",
-  timestampInFilename: "connection.options.timestamp_in_filename",
-  locklessRendezvous: "connection.options.lockless_rendezvous",
-  peerId: "connection.options.peer_id",
-  writeWithoutRenaming: "connection.options.write_without_renaming",
-  connectionPerPoll: "connection.options.connection_per_poll",
-  ignoreFilesOlderThanMs: "connection.options.ignore_files_older_than_ms",
-  csvDelimiter: "csv_delimiter",
-  includeMatchingKey: "include_matching_key",
-  includeOwnColumns: "include_own_columns",
-  retentionDisposition: "retention_disposition",
-  tokenMaxAgeDays: "authentication.token_max_age_days",
-  signingMode: "signing.mode",
+  ...CARD_SETTING_KEYS,
   allowedRelays: "connection.allowed_relays",
   serverSecure: "connection.server.secure",
   partnerFingerprint: "signing.partner_fingerprint",
@@ -179,6 +167,8 @@ export interface OwnSettingsEdit {
   terms?: OwnTermsBlocks;
   /** The absolute path of this party's signing identity file. */
   identityFile?: string;
+  /** The settings no card edits, by name ({@link otherSettingRequests}). */
+  otherSettings?: OtherSettingValues;
 }
 
 /** Whether `edit` asks for any change at all. */
@@ -187,8 +177,10 @@ export function changesAnything({
   server = {},
   terms,
   identityFile,
+  otherSettings = {},
 }: OwnSettingsEdit): boolean {
   return (
+    Object.keys(otherSettings).length > 0 ||
     terms !== undefined ||
     identityFile !== undefined ||
     Object.keys(server).length > 0 ||
@@ -243,6 +235,33 @@ const CONSOLE_EDIT_WORDS: EditWords = {
   shownName: unescapedFragment,
 };
 
+/** Where the shared secret is once an edit sets, removes, or points
+ * `key_store` at another secret, or undefined where it does none of these. The
+ * edit moves no secret. */
+function keyStoreChangeNotice(
+  before: KeyStoreConfig | undefined,
+  after: KeyStoreConfig | undefined,
+): string | undefined {
+  if (
+    (before && keyStoreLocation(before)) === (after && keyStoreLocation(after))
+  )
+    return undefined;
+  if (before === undefined)
+    return (
+      "Runs now read the shared secret from the key store that key_store " +
+      "names. The secret was not moved: if runs used a key file, it is still " +
+      "there. Move it to the key store with 'alcove config move-key'."
+    );
+  return (
+    (after === undefined
+      ? "Runs now read the shared secret from the key file"
+      : "Runs now read the shared secret from the key store that key_store " +
+        "now names") +
+    ". The secret was not moved: it is still in the key store named before. " +
+    "To run with it again, set key_store back."
+  );
+}
+
 /**
  * How an edit ended: `set` with what it warns of, or `refused` with why. A
  * refused edit leaves the file unchanged, except where flushing its folder
@@ -261,7 +280,13 @@ export type OwnSettingsEditResult =
  */
 export async function editOwnSettings(
   configPath: string,
-  { settings, server = {}, terms, identityFile }: OwnSettingsEdit,
+  {
+    settings,
+    server = {},
+    terms,
+    identityFile,
+    otherSettings = {},
+  }: OwnSettingsEdit,
   beforeRead?: () => void,
 ): Promise<OwnSettingsEditResult> {
   const warnings: Array<string> = [];
@@ -275,6 +300,7 @@ export async function editOwnSettings(
         ...(identityFile !== undefined
           ? [request("signing.identity_file", identityFile)]
           : []),
+        ...otherSettingRequests(configPath, otherSettings),
       ],
       ...(terms !== undefined ? { blocks: termsBlocks(terms) } : {}),
       words: CONSOLE_EDIT_WORDS,
@@ -283,6 +309,11 @@ export async function editOwnSettings(
     });
     for (const setting of change.unusable)
       log.warn(`No run can use the configuration until you correct ${setting}`);
+    const keyStoreNotice = keyStoreChangeNotice(
+      change.before.keyStore,
+      change.spec.keyStore,
+    );
+    if (keyStoreNotice !== undefined) log.warn(keyStoreNotice);
     await warnOfIdentityChange(configPath, change, log, CONSOLE_EDIT_WORDS);
   } catch (error) {
     return {

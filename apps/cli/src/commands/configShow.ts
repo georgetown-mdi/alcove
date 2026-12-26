@@ -21,10 +21,10 @@ import {
   SFTP_CREDENTIAL_SETTING_NAMES,
   settingsUnreadBy,
 } from "@alcove/party-files/configFilePaths";
+import { isCredentialSetting } from "@alcove/party-files/credentialSettings";
 import { ownSettingNames } from "@alcove/party-files/ownSettings";
 
 import { configPlaceholderFields, DEFAULT_CONFIG_PATH } from "../config";
-import { isCredentialSetting } from "../config/credentialSettings";
 import { readConfigAsWritten } from "../config/exchangeConfig";
 import { CONFIG_SHOW_DOC_URL } from "../docLinks";
 import {

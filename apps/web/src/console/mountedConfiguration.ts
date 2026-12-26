@@ -20,6 +20,7 @@ import {
   authoringStateFromDocument,
   termsSettingsWithNoControl,
 } from "./loadedConfig";
+import { OTHER_SETTINGS_HEADING } from "./otherSettingsModel";
 import { passphraseChosen } from "./sftpConnectionForm";
 
 import type {
@@ -93,9 +94,9 @@ export type MountedConfigurationState =
    * sftp one names, `signalingServer` the
    * coordination server address a webrtc one names, `relayTurnUrls` the TURN urls
    * its run relays through and `allowedRelays` its
-   * `connection.allowed_relays`, which the review step shows and does not
-   * edit, `relayCredentialMinted` that the run mints a credential for its own
-   * `turn` entries ({@link RELAY_OWNER_ENROLLMENT_NOTICE}), and
+   * `connection.allowed_relays`, which the review step shows and
+   * `OtherSettingsCard` edits, `relayCredentialMinted` that the run mints a
+   * credential for its own `turn` entries ({@link RELAY_OWNER_ENROLLMENT_NOTICE}), and
    * `inPlaceSigningIdentity` the identity file it signs with, where it names
    * one ({@link inPlaceSigningIdentityShown}). `relayEnrollment` is a file
    * naming `connection.relay_registrar` ({@link RELAY_ENROLLMENT_NOTICE}).
@@ -201,10 +202,10 @@ export const OPENED_EXCHANGE_RUNS_IN_PLACE =
  * opened configuration it runs in place. */
 export const OPENED_SIGNALING_SERVER_NOTE =
   "From your alcove.yaml: the run connects through the coordination server " +
-  "and any relay the file names. To change them, edit connection.server, " +
-  "connection.allowed_relays, and connection.invitation_relay where the " +
-  "file has one, else connection.turn, in alcove.yaml, then open the " +
-  "configuration again.";
+  "and any relay the file names. To change the server or the allowed relays, " +
+  `open ${OTHER_SETTINGS_HEADING} below. To change a relay, edit ` +
+  "connection.invitation_relay where the file has one, else " +
+  "connection.turn, in alcove.yaml, then open the configuration again.";
 
 /** What the review step says under the SFTP server of an opened sftp
  * configuration it runs in place. */
@@ -426,6 +427,19 @@ export function withRewrittenFile(
     state.check.problems.length === 0
     ? { ...state, check: undefined }
     : state;
+}
+
+/** The open configuration `state` as `answer`, the console's reopening of it
+ * after a save, states it, keeping what was settled of the operator's input
+ * file and what `alcove check` last found. */
+export function withReopenedFile(
+  state: MountedConfigurationState,
+  answer: Extract<MountedConfigurationAnswer, { kind: "opened" }>,
+): MountedConfigurationState {
+  const { state: reopened } = mountedConfigurationRead(answer);
+  if (state.status !== "opened" || reopened.status !== "opened") return state;
+  const { check, notApplied, notCovered, keysNotSupplied } = state;
+  return { ...reopened, check, notApplied, notCovered, keysNotSupplied };
 }
 
 /** The title of the notice of a `.alcove.key` a newer Alcove wrote. */
@@ -684,10 +698,15 @@ export function sftpServerChangedMessage(
 /** The label of the control that holds a credential for the run. */
 export const USE_CREDENTIAL_FOR_RUN_LABEL = "Use for this run";
 
-/** The title of a start that saved the connection and then found the run
- * needs a credential chosen. */
-export const OPENED_CREDENTIAL_MISSING_TITLE =
+/** The title of a start that saved the changes and then stopped, for a
+ * credential to be chosen or a changed shared folder to be checked. */
+export const OPENED_SAVED_NOT_STARTED_TITLE =
   "Your changes were saved, but the exchange did not start";
+
+/** What a start says under that title where its save changed a shared folder. */
+export const SHARED_FOLDER_CHANGED_STOP =
+  "Nothing has started because you changed the shared folder. Check this step " +
+  `for any warnings about it, then choose ${START_OPENED_EXCHANGE_LABEL} again.`;
 
 /** Why a run of the opened configuration is withheld while a credential it
  * cannot read is not chosen, or undefined where none is missing. */
@@ -893,9 +912,9 @@ export function inPlaceSigningIdentityWithheldReason(
 
 /**
  * The sentence standing in for the cards that edit an opened configuration's
- * connection block -- connection tuning and file handling -- where the console
- * keeps that block exactly as the file states it, so an edit there would reach
- * nothing. Undefined where the cards edit the run's connection.
+ * connection block -- connection tuning and file handling -- where its other
+ * settings edit that block instead. Undefined where the cards edit the run's
+ * connection.
  */
 export function connectionSettingsHeldNotice(
   state: MountedConfigurationState,
@@ -903,9 +922,8 @@ export function connectionSettingsHeldNotice(
   if (state.status !== "opened") return undefined;
   if (state.runsInPlace === true && state.channel === "webrtc")
     return (
-      "This configuration's WebRTC connection, its tuning included, is kept " +
-      "exactly as your file states it, and the run uses it as it is. Edit " +
-      "those settings in alcove.yaml itself."
+      "The run uses this configuration's WebRTC connection as your file " +
+      `states it. To change it or its timeouts, open ${OTHER_SETTINGS_HEADING} below.`
     );
   return undefined;
 }
@@ -939,8 +957,8 @@ interface RefusedSave {
 
 /** What the review step says once the settings are written to the folder. */
 export const CONFIGURATION_SAVED =
-  "Saved your changes to alcove.yaml in your working folder, with its " +
-  "connection as your file stated it. Run it with Alcove on the command line.";
+  "Saved your changes to alcove.yaml in your working folder. Run it with " +
+  "Alcove on the command line.";
 
 /** What the review step says when the file already held the settings, so the
  * save wrote nothing. */

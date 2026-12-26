@@ -104,6 +104,7 @@ import {
   rendezvousHoldsDirectory,
 } from "./jobRendezvous";
 import { isPathWithin } from "./pathContainment";
+import { otherSettings } from "./otherSettings";
 import { resolveWorkdirFile } from "./workdir";
 import { unreadableCredentialFields } from "./credentialReadability";
 
@@ -400,32 +401,30 @@ const COMPOSED_FIELD_PATHS: ReadonlySet<string> = new Set([
   ...documentKeyPaths(filedropProbeSpec(true)),
 ]);
 
-/**
- * The block the console's own settings save writes for an sftp or filedrop
- * file but a webrtc hand-back has no control for: that save leaves it as the
- * file states it (`handBackSettings` in {@link ./jobManager}).
- */
-const HAND_BACK_HELD_BLOCK =
-  "authentication" as const satisfies keyof ExchangeSpec;
+/** Whether the page's other settings give a value to `field`, or to a setting
+ * in the block it names. */
+function inOtherSettings(field: string): boolean {
+  return otherSettings().some(
+    ({ name, readOnly }) =>
+      readOnly === undefined &&
+      (name === field || name.startsWith(`${field}.`)),
+  );
+}
 
 /**
  * The document's settings no form here edits, named as the file spells them
  * and sorted: the settings the console keeps unchanged in the file. The
  * `connection` block is left out whole, since every opened file runs in
- * place with its own. On a channel whose own settings the save does not
- * write ({@link isJobChannel}), {@link HAND_BACK_HELD_BLOCK} is held too.
+ * place with its own.
  */
 export function carriedThroughFields(document: ExchangeSpec): Array<string> {
-  const ownSettingsSaved = isJobChannel(document.connection.channel);
   return documentKeyPaths(document)
-    .filter((field) => {
-      const block = field.split(".")[0];
-      if (block === "connection") return false;
-      const composed =
-        COMPOSED_FIELD_PATHS.has(field) &&
-        (ownSettingsSaved || block !== HAND_BACK_HELD_BLOCK);
-      return !composed;
-    })
+    .filter(
+      (field) =>
+        field.split(".")[0] !== "connection" &&
+        !COMPOSED_FIELD_PATHS.has(field) &&
+        !inOtherSettings(field),
+    )
     .sort();
 }
 

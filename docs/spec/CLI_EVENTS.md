@@ -641,7 +641,7 @@ A list of plain values is one setting, and so is a transform's `params` and the 
 | `secret` | optional string | Present only for a credential, in place of `value`: `present` or `absent`. |
 | `problems` | optional array of strings | The [problems](#setting-problems) of a setting the file states, each once. Absent where it has none, and on every setting whose source is `default`. |
 
-A credential is one of these settings under `connection` (`isCredentialSetting`, `apps/cli/src/config/credentialSettings.ts`): a key named `password`, `private_key`, `private_key_passphrase`, `credential`, `bearer`, or `api_token`, `connection.server.key`, and anything under `connection.server.provision.auth`.
+A credential is one of these settings under `connection` (`isCredentialSetting`, `packages/party-files/src/credentialSettings.ts`): a key named `password`, `private_key`, `private_key_passphrase`, `credential`, `bearer`, or `api_token`, `connection.server.key`, and anything under `connection.server.provision.auth`.
 The connection's `provider_options` and `authentication.shared_secret` are credentials too.
 No value of a credential is in the line, in any form.
 

@@ -12,6 +12,7 @@ import {
   getDefaultLinkageTerms,
   precisionFloorLabel,
 } from "@alcove/standardization/builtInLinkageTerms";
+import { CONFIG_SHOW_OUTPUT_VERSION } from "@alcove/cli-contract";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { unusedCommonIdNote } from "@alcove/standardization/standardization";
 
@@ -30,9 +31,9 @@ import {
   IN_PLACE_IDENTITY_WRITTEN_NOTICE,
   NO_CONFIGURATION_IN_FOLDER,
   OPENED_ALLOWED_RELAYS_ONLY,
-  OPENED_CREDENTIAL_MISSING_TITLE,
   OPENED_EXCHANGE_RUNS_IN_PLACE,
   OPENED_NO_ALLOWED_RELAYS,
+  OPENED_SAVED_NOT_STARTED_TITLE,
   OPENED_SFTP_SERVER_EDITED_NOTE,
   OPENED_SFTP_SERVER_NOTE,
   OPENED_SIGNALING_SERVER_NOTE,
@@ -41,6 +42,8 @@ import {
   REOPEN_CONFIGURATION_LABEL,
   SETTINGS_ALREADY_SAVED,
   SETTINGS_SAVED,
+  SETTINGS_SAVED_REOPEN_REFUSED,
+  SHARED_FOLDER_CHANGED_STOP,
   START_OPENED_EXCHANGE_LABEL,
   UNCONFIRMED_WRITE_ALERTS,
   unreadableCredentialPrompt,
@@ -60,6 +63,10 @@ import {
   SPLIT_PAIR_RETAIN_LOCKED_REASON,
 } from "@console/exchangeFilesModel";
 import {
+  SHARED_SIGNING_KEY_TITLE,
+  SHARED_SIGNING_KEY_UNANSWERED,
+} from "@console/sharedSigningKeyModel";
+import {
   TERMS_APPLY_APPLIED_TEXT,
   TERMS_APPLY_INPUT_LABEL,
   TERMS_APPLY_NOT_APPLIED_TEXT,
@@ -76,7 +83,6 @@ import { APPLY_TERMS_LABEL } from "@console/termsChangeRecoveryModel";
 import { CONSOLE_ALGORITHM_GUIDE_URL } from "@exchange/userGuide";
 import { InviterScreen } from "@exchange/InviterScreen";
 import { OPENED_SHARED_FOLDER_EXPOSURE_NOTICE } from "@console/filedropRendezvousChoice";
-import { SHARED_SIGNING_KEY_TITLE } from "@console/sharedSigningKeyModel";
 import { TERMS_UPDATE_BROWSE_PURPOSE } from "@alcove/console-job-api/mountBrowsePurpose";
 import { isolatedColumnName } from "@components/ColumnName";
 
@@ -92,6 +98,7 @@ import { mintedInvitationResponse } from "./consoleMint";
 
 import type { CheckProblem } from "@alcove/cli-contract";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
+import type { OtherSetting } from "@alcove/console-job-api/otherSettings";
 import type { SharedSigningKey } from "@psi/jobClient/signingIdentityClient";
 
 // The load offer as the operator meets it on the file step: the three states the
@@ -380,6 +387,16 @@ const SIGNALING_PROJECTION = {
 /** Each body a `POST /api/jobs/invitation` sent, in order. */
 const mintedBodies: Array<unknown> = [];
 
+/** What the console answers of a shared folder the operator changed to. */
+interface SharedFolderAnswers {
+  opened: unknown;
+  sharedKeys?: Array<SharedSigningKey> | "unanswered";
+  /** The file already named the folder. */
+  unchanged?: true;
+  /** The console wrote the file and could not open it again, for this. */
+  reopenRefusal?: string;
+}
+
 /** Answer the console's job API, with `GET /api/jobs/config` under this test's
  * control. The work directory is empty and nothing else is provisioned unless
  * the test says otherwise. */
@@ -399,12 +416,16 @@ function stubConfigRoute(
       unchanged?: true;
       warnings?: Array<string>;
       connection?: unknown;
+      reopened?: unknown;
     };
     createRefusal?: string;
     /** The body `GET /api/jobs/rendezvous` answers, no mount by default. */
     rendezvous?: unknown;
     /** The keys `POST /api/jobs/signing/shared` names; none by default. */
     sharedKeys?: Array<SharedSigningKey>;
+    /** The answers to a save that writes `connection.path` and to every read
+     * after it, by the folder it writes. */
+    folders?: Record<string, SharedFolderAnswers>;
     /** The body `GET /api/jobs/config` answers once a save was written. */
     afterSave?: unknown;
     /** The body `GET /api/jobs/config` answers once an apply was applied, or
@@ -413,6 +434,10 @@ function stubConfigRoute(
     secretsEntries?: Array<{ name: string; kind: "dir" | "file" }>;
     /** The body `GET /api/jobs/config/show` answers, no file by default. */
     configShow?: unknown;
+    /** What that route answers once a save was written. */
+    configShowAfterSave?: unknown;
+    /** The settings `GET /api/jobs/config/settings` lists; none by default. */
+    otherSettings?: Array<OtherSetting>;
     /** The body `GET /api/jobs/config/check` answers, no problems by
      * default. */
     check?: unknown;
@@ -422,6 +447,8 @@ function stubConfigRoute(
   let signalingServerSet = false;
   let saved = false;
   let applied = false;
+  let folder: SharedFolderAnswers | undefined;
+  let folderShown: unknown;
   vi.stubGlobal(
     "fetch",
     (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
@@ -445,6 +472,29 @@ function stubConfigRoute(
           writes.push("save");
           saved = true;
           if (mount.saveAnswerLost === true) return json({}, 500);
+          const { otherSettings } = savedBodies.at(-1) as {
+            otherSettings?: Record<string, string>;
+          };
+          const written = otherSettings?.["connection.path"];
+          if (written !== undefined && mount.folders !== undefined) {
+            folder = mount.folders[written];
+            folderShown = {
+              present: true,
+              version: CONFIG_SHOW_OUTPUT_VERSION,
+              settings: [
+                { key: "connection.path", source: "file", value: written },
+              ],
+            };
+            return json(
+              folder.unchanged === true
+                ? { written: true, unchanged: true }
+                : folder.reopenRefusal !== undefined
+                  ? { written: true, reopenRefusal: folder.reopenRefusal }
+                  : { written: true, reopened: folder.opened },
+            );
+          }
+          if (folder !== undefined)
+            return json({ written: true, unchanged: true });
           return json(mount.saveAnswer ?? { written: true });
         });
       }
@@ -524,6 +574,7 @@ function stubConfigRoute(
         if (failingRead.on) return json({}, 500);
         if (applied && mount.afterApply !== undefined)
           return json(mount.afterApply);
+        if (folder !== undefined) return json(folder.opened);
         return saved && mount.afterSave !== undefined
           ? json(mount.afterSave)
           : json(answer.body, answer.status);
@@ -549,7 +600,10 @@ function stubConfigRoute(
         });
       if (url === "/api/jobs/signing/shared") {
         sharedKeyRequests.push(JSON.parse(String(init?.body)) as unknown);
-        return json({ sharedKeys: mount.sharedKeys ?? [] });
+        const sharedKeys = folder?.sharedKeys ?? mount.sharedKeys ?? [];
+        return sharedKeys === "unanswered"
+          ? json({}, 500)
+          : json({ sharedKeys });
       }
       if (url === "/api/jobs/signing/fingerprint") {
         fingerprintRequests.push(url);
@@ -562,7 +616,13 @@ function stubConfigRoute(
         });
       }
       if (url === "/api/jobs/config/show")
-        return json(mount.configShow ?? { present: false });
+        return json(
+          (saved ? mount.configShowAfterSave : undefined) ??
+            folderShown ??
+            mount.configShow ?? { present: false },
+        );
+      if (url === "/api/jobs/config/settings")
+        return json({ settings: mount.otherSettings ?? [] });
       if (url === "/api/jobs/invitation" && init?.method === "POST") {
         mintedBodies.push(JSON.parse(String(init.body)) as unknown);
         return mintedInvitationResponse(String(init.body));
@@ -1054,7 +1114,7 @@ async function reviewKeylessWebrtcRun(): Promise<void> {
     .toBeInTheDocument();
   expect(serverAddresses).toEqual([]);
   await expect
-    .element(page.getByText(/WebRTC connection, its tuning included/))
+    .element(page.getByText(/WebRTC connection as your file states it/))
     .toBeInTheDocument();
   await expect
     .element(disclosureToggle(/Connection tuning/))
@@ -1295,6 +1355,161 @@ describe("the open configuration over the files it is derived across", () => {
       .click();
   }
 
+  /** Open a webrtc configuration naming a coordination server, whose other
+   * settings are that server's name and the run's timeout, and enter
+   * `host` for the first. A save answers the file opened again. */
+  async function editOtherHost(host: string): Promise<void> {
+    const shown = (value: string) => ({
+      present: true,
+      version: CONFIG_SHOW_OUTPUT_VERSION,
+      settings: [
+        { key: "connection.channel", source: "file", value: "webrtc" },
+        { key: "connection.server.host", source: "file", value },
+      ],
+    });
+    const { document, ...reopened } = inPlaceBody();
+    stubConfigRoute(
+      { status: 200, body: inPlaceBody() },
+      {
+        files: [CLIENTS_FILE],
+        otherSettings: [
+          {
+            name: "connection.server.host",
+            channels: ["webrtc"],
+            forms: [{ kind: "text" }],
+            help: "The server both parties connect through.",
+          },
+          {
+            name: "connection.options.peer_timeout_ms",
+            channels: ["webrtc"],
+            forms: [{ kind: "integer", minimum: 1 }],
+            help: "How long a run waits.",
+          },
+          {
+            name: "connection.path",
+            channels: ["filedrop"],
+            forms: [{ kind: "text" }],
+            help: "The shared folder.",
+          },
+        ],
+        configShow: shown("signal.example.org"),
+        configShowAfterSave: shown(host),
+        saveAnswer: {
+          written: true,
+          reopened: {
+            ...reopened,
+            document: {
+              ...(document as Record<string, unknown>),
+              signalingServer: `wss://${host}/api/`,
+            },
+          },
+        },
+      },
+    );
+    app.render(createElement(InviterScreen));
+    await openConfiguration();
+    await commitFile();
+    await page
+      .getByRole("button", { name: "Continue to matching & sharing" })
+      .click();
+    await page
+      .getByRole("button", { name: "Continue to review & create" })
+      .click();
+    expect(
+      page.getByRole("button", { name: "Save changes to alcove.yaml" }).query(),
+    ).toBeNull();
+    await openDisclosure(/^Other settings in alcove\.yaml/);
+    await openDisclosure(/^Server/);
+    await expect
+      .element(page.getByLabelText("connection.server.host", { exact: true }))
+      .toHaveValue("signal.example.org");
+    await page
+      .getByLabelText("connection.server.host", { exact: true })
+      .fill(host);
+  }
+
+  test("a webrtc configuration's other setting is saved on its own, and the step then shows the file as it is", async () => {
+    await editOtherHost("signal2.example.org");
+    await page
+      .getByRole("button", { name: "Save changes to alcove.yaml" })
+      .click();
+    await expect.element(page.getByText(SETTINGS_SAVED)).toBeInTheDocument();
+    expect(savedBodies).toHaveLength(1);
+    expect(savedBodies[0]).toMatchObject({
+      otherSettings: { "connection.server.host": "signal2.example.org" },
+    });
+    await expect
+      .element(page.getByText("wss://signal2.example.org/api/"))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByLabelText("connection.server.host", { exact: true }))
+      .toHaveValue("signal2.example.org");
+    await expect
+      .element(page.getByLabelText("connection.server.host", { exact: true }))
+      .toHaveAccessibleDescription(/Set in alcove\.yaml\.$/);
+    await expect.element(page.getByText(SETTINGS_SAVED)).toBeInTheDocument();
+    expect(page.getByText("connection.path").query()).toBeNull();
+  });
+
+  test("starting the exchange saves an edited other setting first", async () => {
+    await editOtherHost("signal2.example.org");
+    await page
+      .getByRole("button", { name: START_OPENED_EXCHANGE_LABEL })
+      .click();
+    await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
+    expect(writes).toEqual(["save", "create"]);
+    expect(savedBodies[0]).toMatchObject({
+      otherSettings: { "connection.server.host": "signal2.example.org" },
+    });
+  });
+
+  test("an edited other setting's save waits while a save and make a terms update is saving", async () => {
+    await editOtherHost("signal2.example.org");
+    await changeTerms();
+    const save = page.getByRole("button", {
+      name: "Save changes to alcove.yaml",
+    });
+    await expect.element(save).toBeEnabled();
+    const release = holdSave();
+    await page
+      .getByRole("button", { name: SAVE_AND_MAKE_TERMS_UPDATE_LABEL })
+      .click();
+    await expect.poll(() => savedBodies.length).toBe(1);
+    await expect.element(save).toBeDisabled();
+    release();
+    await expect
+      .element(page.getByRole("button", { name: "Show full update" }))
+      .toBeInTheDocument();
+    expect(savedBodies).toHaveLength(1);
+  });
+
+  test("a value an other setting cannot take holds the save and the start until it is corrected", async () => {
+    await editOtherHost("signal2.example.org");
+    await openDisclosure(/^Timeouts and retries/);
+    const timeout = page.getByLabelText("connection.options.peer_timeout_ms", {
+      exact: true,
+    });
+    await timeout.fill("soon");
+    for (const name of [
+      "Save changes to alcove.yaml",
+      START_OPENED_EXCHANGE_LABEL,
+    ])
+      await expect.element(page.getByRole("button", { name })).toBeDisabled();
+    await expect
+      .element(
+        page
+          .getByText("Correct the other settings in alcove.yaml above", {
+            exact: false,
+          })
+          .first(),
+      )
+      .toBeInTheDocument();
+    await timeout.fill("60000");
+    await expect
+      .element(page.getByRole("button", { name: START_OPENED_EXCHANGE_LABEL }))
+      .toBeEnabled();
+  });
+
   test("a webrtc configuration stating no relay is saved and then run in place", async () => {
     await reviewInPlaceRun();
     await expect
@@ -1313,7 +1528,9 @@ describe("the open configuration over the files it is derived across", () => {
       .element(page.getByText(OPENED_EXCHANGE_RUNS_IN_PLACE).first())
       .toBeInTheDocument();
     await expect
-      .element(page.getByText(/the run uses it as it is/).first())
+      .element(
+        page.getByText(/WebRTC connection as your file states it/).first(),
+      )
       .toBeInTheDocument();
     await page
       .getByRole("button", { name: START_OPENED_EXCHANGE_LABEL })
@@ -1533,7 +1750,7 @@ describe("the open configuration over the files it is derived across", () => {
     expect(app.container.textContent).toContain(
       `Allowed relays: relay.example.org, other.example.net:443. ${OPENED_ALLOWED_RELAYS_ONLY}`,
     );
-    expect(OPENED_SIGNALING_SERVER_NOTE).toContain("connection.allowed_relays");
+    expect(OPENED_SIGNALING_SERVER_NOTE).toContain("allowed relays");
     await expect
       .element(page.getByText(OPENED_SIGNALING_SERVER_NOTE))
       .toBeInTheDocument();
@@ -1981,6 +2198,64 @@ describe("the open configuration over the files it is derived across", () => {
     expect(savedBodies).toEqual([]);
   }
 
+  test("an sftp file's other settings save with the steps', and none a card edits is among them", async () => {
+    stubConfigRoute(
+      {
+        status: 200,
+        body: openedBody({ ...CONFIG_DOCUMENT, metadata: STATED_COLUMNS }),
+      },
+      {
+        files: [CLIENTS_FILE],
+        otherSettings: [
+          {
+            name: "signing.partner_fingerprint",
+            channels: ["sftp", "filedrop", "webrtc"],
+            forms: [{ kind: "text" }],
+            help: "The partner's fingerprint.",
+          },
+          {
+            name: "connection.options.peer_timeout_ms",
+            channels: ["webrtc"],
+            forms: [{ kind: "integer" }],
+            help: "How long a run waits.",
+          },
+        ],
+        configShow: {
+          present: true,
+          version: CONFIG_SHOW_OUTPUT_VERSION,
+          settings: [
+            { key: "connection.channel", source: "file", value: "sftp" },
+          ],
+        },
+      },
+    );
+    app.render(createElement(InviterScreen));
+    await openConfiguration();
+    await commitFile();
+    await page
+      .getByRole("button", { name: "Continue to matching & sharing" })
+      .click();
+    await page
+      .getByRole("button", { name: "Continue to review & create" })
+      .click();
+    await openDisclosure(/^Other settings in alcove\.yaml/);
+    await openDisclosure(/^Signing/);
+    const pin = `${"C".repeat(42)}A`;
+    await page
+      .getByLabelText("signing.partner_fingerprint", { exact: true })
+      .fill(pin);
+    expect(
+      page.getByText("connection.options.peer_timeout_ms").query(),
+    ).toBeNull();
+    await page
+      .getByRole("button", { name: "Save changes to alcove.yaml" })
+      .click();
+    await expect.element(page.getByText(SETTINGS_SAVED)).toBeInTheDocument();
+    expect(savedBodies).toEqual([
+      { otherSettings: { "signing.partner_fingerprint": pin } },
+    ]);
+  });
+
   test("a changed connection is saved with the other settings, and only what changed", async () => {
     await editOpenedHost(
       "sftp2.partner.example",
@@ -2050,9 +2325,237 @@ describe("the open configuration over the files it is derived across", () => {
       .getByRole("button", { name: START_OPENED_EXCHANGE_LABEL })
       .click();
     await expect
-      .element(page.getByText(OPENED_CREDENTIAL_MISSING_TITLE))
+      .element(page.getByText(OPENED_SAVED_NOT_STARTED_TITLE))
       .toBeInTheDocument();
     expect(writes).toEqual(["save"]);
+  });
+
+  const FILEDROP_DOCUMENT = {
+    channel: "filedrop",
+    linkageTerms: CONFIG_DOCUMENT.linkageTerms,
+    metadata: STATED_COLUMNS,
+  };
+  const openedFolder = (flags: Record<string, unknown> = {}) => ({
+    ...(openedBody(FILEDROP_DOCUMENT) as Record<string, unknown>),
+    ...flags,
+  });
+
+  /** Open a filedrop configuration, reach its review step, and show the
+   * fields of its other settings. `folders` answers for each folder a save
+   * writes. */
+  async function reviewSharedFolder(
+    folders: Record<string, SharedFolderAnswers>,
+    initial: SharedFolderAnswers = { opened: openedFolder() },
+  ): Promise<void> {
+    stubConfigRoute(
+      { status: 200, body: initial.opened },
+      {
+        files: [CLIENTS_FILE],
+        rendezvous: { configured: true, locator: "rendezvous-folder" },
+        folders,
+        otherSettings: [
+          {
+            name: "connection.path",
+            channels: ["filedrop"],
+            forms: [{ kind: "text" }],
+            help: "The shared folder.",
+          },
+          {
+            name: "about",
+            channels: ["filedrop"],
+            forms: [{ kind: "text" }],
+            help: "A note.",
+          },
+        ],
+        configShow: {
+          present: true,
+          version: CONFIG_SHOW_OUTPUT_VERSION,
+          settings: [
+            { key: "connection.channel", source: "file", value: "filedrop" },
+            { key: "connection.path", source: "file", value: "/first" },
+          ],
+        },
+      },
+    );
+    app.render(createElement(InviterScreen));
+    await openConfiguration();
+    await commitFile();
+    await page
+      .getByRole("button", { name: "Continue to matching & sharing" })
+      .click();
+    await page
+      .getByRole("button", { name: "Continue to review & create" })
+      .click();
+    await vi.waitFor(() => expect(sharedKeyRequests).not.toHaveLength(0));
+    await openDisclosure(/^Other settings in alcove\.yaml/);
+    await openDisclosure(/^Connection(?! tuning)/);
+  }
+
+  async function changeFolder(folder: string): Promise<void> {
+    await page.getByLabelText("connection.path", { exact: true }).fill(folder);
+  }
+
+  const startButton = () =>
+    page.getByRole("button", { name: START_OPENED_EXCHANGE_LABEL });
+
+  test("saving another shared folder asks again whether it holds the signing key", async () => {
+    await reviewSharedFolder({
+      "/keys": {
+        opened: openedFolder(),
+        sharedKeys: [{ place: "workingFolder" }],
+      },
+      "/first": { opened: openedFolder() },
+    });
+    const warning = page.getByText(SHARED_SIGNING_KEY_TITLE);
+    expect(warning.query()).toBeNull();
+    const save = page.getByRole("button", {
+      name: "Save changes to alcove.yaml",
+    });
+    await changeFolder("/keys");
+    await save.click();
+    await expect.element(warning).toBeInTheDocument();
+    await changeFolder("/first");
+    await save.click();
+    await expect.element(warning).not.toBeInTheDocument();
+    expect(writes).toEqual(["save", "save"]);
+  });
+
+  /** Start, and expect the start to save the changed folder and stop. */
+  async function startStopsOnce(): Promise<void> {
+    await startButton().click();
+    await expect
+      .element(page.getByText(SHARED_FOLDER_CHANGED_STOP))
+      .toBeInTheDocument();
+    await expect.element(startButton()).toBeEnabled();
+    await flushPendingUpdates();
+    expect(writes).toEqual(["save"]);
+  }
+
+  async function startRuns(): Promise<void> {
+    await startButton().click();
+    await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
+  }
+
+  test.each<{
+    name: string;
+    folder: SharedFolderAnswers;
+    readFails?: true;
+    shown?: string;
+  }>([
+    {
+      name: "draws no warning",
+      folder: { opened: openedFolder() },
+    },
+    {
+      name: "holds the working folder",
+      folder: {
+        opened: openedFolder({ sharedFolderHoldsWorkingFolder: true }),
+      },
+      shown: OPENED_SHARED_FOLDER_EXPOSURE_NOTICE,
+    },
+    {
+      name: "holds the working folder, the file no longer read,",
+      folder: {
+        opened: openedFolder({ sharedFolderHoldsWorkingFolder: true }),
+      },
+      readFails: true,
+      shown: OPENED_SHARED_FOLDER_EXPOSURE_NOTICE,
+    },
+    {
+      name: "holds a signing key",
+      folder: {
+        opened: openedFolder(),
+        sharedKeys: [{ place: "workingFolder" }],
+      },
+      shown: SHARED_SIGNING_KEY_TITLE,
+    },
+    {
+      name: "cannot be checked for a signing key",
+      folder: { opened: openedFolder(), sharedKeys: "unanswered" },
+      shown: SHARED_SIGNING_KEY_UNANSWERED,
+    },
+  ])(
+    "a start that saves a shared folder that $name stops once, and the next one runs",
+    async ({ folder, readFails, shown }) => {
+      await reviewSharedFolder({ "/new": folder });
+      await changeFolder("/new");
+      if (readFails === true) failingRead.on = true;
+      await startStopsOnce();
+      if (shown !== undefined)
+        await expect.element(page.getByText(shown)).toBeVisible();
+      await startRuns();
+    },
+  );
+
+  test("a start stopped for a changed shared folder opens the receipts card, whose warning the old folder drew too", async () => {
+    const signedOver = {
+      opened: {
+        ...(openedBody({
+          ...FILEDROP_DOCUMENT,
+          signing: { mode: "certificate" },
+        }) as Record<string, unknown>),
+        sharedFolderHoldsKeyFolder: true,
+      },
+    };
+    await reviewSharedFolder({ "/new": signedOver }, signedOver);
+    await openDisclosure(/Receipts and record keeping/);
+    await page
+      .getByRole("button", { name: "Create or show my fingerprint" })
+      .click();
+    await expect
+      .element(page.getByLabelText("Your signing key fingerprint"))
+      .toBeInTheDocument();
+    const receipts = disclosureToggle(/Receipts and record keeping/);
+    await receipts.click();
+    const warning = page.getByText(
+      sharedKeyFolderAdvisory("opened", { onWindows: false }),
+    );
+    await expect.element(warning).not.toBeVisible();
+    await changeFolder("/new");
+    await startStopsOnce();
+    await expect.element(warning).toBeVisible();
+    await startRuns();
+  });
+
+  test("a start whose save of a shared folder leaves a file the console cannot open says why and starts nothing", async () => {
+    const reopenRefusal = "Set metadata[0].type to ssn.";
+    await reviewSharedFolder({
+      "/new": { opened: openedFolder(), reopenRefusal },
+    });
+    await changeFolder("/new");
+    await startButton().click();
+    await expect
+      .element(
+        page.getByText(`${SETTINGS_SAVED_REOPEN_REFUSED} ${reopenRefusal}`),
+      )
+      .toBeVisible();
+    await expect.element(startButton()).toBeEnabled();
+    expect(page.getByText(SHARED_FOLDER_CHANGED_STOP).query()).toBeNull();
+    expect(writes).toEqual(["save"]);
+    await page
+      .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
+      .click();
+    await vi.waitFor(() => expect(configReads).toHaveLength(2));
+    await flushPendingUpdates();
+    expect(createdBodies).toEqual([]);
+  });
+
+  test("a start whose save of a shared folder changes nothing runs in one click", async () => {
+    await reviewSharedFolder({
+      "/new": { opened: openedFolder(), unchanged: true },
+    });
+    await changeFolder("/new");
+    await startRuns();
+    expect(writes).toEqual(["save", "create"]);
+  });
+
+  test("a start that saves another setting runs in one click", async () => {
+    await reviewSharedFolder({});
+    await openDisclosure(/^Everything else/);
+    await page.getByLabelText("about", { exact: true }).fill("a note");
+    await startRuns();
+    expect(writes).toEqual(["save", "create"]);
+    expect(savedBodies).toEqual([{ otherSettings: { about: "a note" } }]);
   });
 
   test("a changed key passphrase stops Start waiting for the one the file names", async () => {

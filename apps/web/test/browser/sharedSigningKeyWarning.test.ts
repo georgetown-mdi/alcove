@@ -17,6 +17,7 @@ import { SharedSigningKeyWarning } from "@console/SharedSigningKeyWarning";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 
+import type { ComponentProps } from "react";
 import type { SharedSigningKey } from "@psi/jobClient/signingIdentityClient";
 import type { SigningKeyInUse } from "@psi/receiptsModel";
 
@@ -49,7 +50,7 @@ const naming =
   () =>
     new Response(JSON.stringify({ sharedKeys }));
 
-function show(props: { signingKey?: SigningKeyInUse; fingerprint?: string }) {
+function show(props: Partial<ComponentProps<typeof SharedSigningKeyWarning>>) {
   app.render(
     createElement(SharedSigningKeyWarning, {
       sharedFolders: "console",
@@ -108,5 +109,14 @@ describe("SharedSigningKeyWarning", () => {
         { sharedFolders: "console", identityLocation: location },
       ]),
     );
+  });
+
+  test("asks again once the configuration changed", async () => {
+    stubSharedKeys(naming(SHARED), naming());
+    show({ configurationGeneration: 1 });
+    const warning = page.getByText(SHARED_SIGNING_KEY_TITLE);
+    await expect.element(warning).toBeInTheDocument();
+    show({ configurationGeneration: 2 });
+    await expect.element(warning).not.toBeInTheDocument();
   });
 });

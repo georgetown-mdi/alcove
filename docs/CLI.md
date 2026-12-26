@@ -872,7 +872,7 @@ alcove config set connection.options.poll_interval_ms=30000 \
 - **`VALUE`** is what the file would hold, so a wait is in milliseconds and a yes-or-no setting is `true` or `false`.
 - **A list** is given whole, in brackets and quoted for the shell: `"connection.allowed_relays=[relay.example.org, relay.example.org:443]"`. `[]` writes an empty list.
 - **A credential** is given as the file that holds it, `connection.server.password=@sftp-password`, and one given as itself is refused.
-- **`--unset NAME`** removes a setting, or a whole block such as `key_store`, so its default applies. Removals are made before the values are set, so one command can replace a block.
+- **`--unset NAME`** removes a setting, or a whole block such as `key_store`, so its default applies. Removals are made before the values are set, so one command can replace a block. A setting this command does not change, such as `connection.server.known_hosts`, is refused with where to edit it, whether or not the file states it.
 
 Five settings do more than write a value:
 

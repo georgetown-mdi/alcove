@@ -171,6 +171,8 @@ export function ReviewCreateSection({
   openedSftpEditing,
   openedSharedFolderHoldsWorkingFolder = false,
   openedSharedFolderHoldsKeyFolder = false,
+  configurationGeneration,
+  sharedFolderStops,
   openedSignalingServer,
   openedRelayTurnUrls = [],
   openedAllowedRelays,
@@ -215,6 +217,9 @@ export function ReviewCreateSection({
   savesOwnSettings = false,
   termsNotSaved = false,
   configurationSaveHeld = false,
+  otherSettings,
+  otherSettingsBlocked = false,
+  savesOtherSettings = false,
   onReopenConfiguration,
   allowedRelays,
   connectionSettings,
@@ -252,6 +257,12 @@ export function ReviewCreateSection({
   /** Whether one of those folders is or holds the folder of the console's
    * default signing key, which the receipts card warns of. */
   openedSharedFolderHoldsKeyFolder?: boolean;
+  /** Passed to {@link SharedSigningKeyWarning}, which asks again when it
+   * changes. */
+  configurationGeneration?: number;
+  /** Counts the starts stopped for a changed shared folder, each of which
+   * opens {@link ReceiptsCard}. */
+  sharedFolderStops?: number;
   /** The coordination server address that configuration names, shown in
    * place of the console's own server, which its run does not use. */
   openedSignalingServer?: string;
@@ -382,6 +393,14 @@ export function ReviewCreateSection({
    * which its card reports as a problem, or the edited-terms warning's own
    * save is running. */
   configurationSaveHeld?: boolean;
+  /** The opened configuration's settings no card here edits
+   * (`OtherSettingsCard`). */
+  otherSettings?: ReactNode;
+  /** One of them holds a value a save cannot send. */
+  otherSettingsBlocked?: boolean;
+  /** A save of them is offered, or was made, on a configuration whose steps
+   * are otherwise saved only at the start. */
+  savesOtherSettings?: boolean;
   /** Open the configuration again, offered beside a save refused over a file
    * that changed since it was opened. */
   onReopenConfiguration?: () => void;
@@ -635,6 +654,7 @@ export function ReviewCreateSection({
       connectionTuningBlocked,
       runDiagnosticsBlocked,
       receiptsBlocked: receiptsHeldOn === "settings",
+      otherSettingsBlocked,
       signingIdentityDivergence: identityDivergence,
       problemCount: problems.length,
     },
@@ -647,7 +667,7 @@ export function ReviewCreateSection({
   // present when the section mounts still announces.
   const readiness = useDeferredAnnouncement(createStatus.announcement);
   const saveOffered =
-    (runWithheld !== undefined || savesOwnSettings) &&
+    (runWithheld !== undefined || savesOwnSettings || savesOtherSettings) &&
     onSaveConfiguration !== undefined;
   const configurationSaving = configurationSave?.status === "saving";
   const saveReopenRefused =
@@ -945,10 +965,12 @@ export function ReviewCreateSection({
             inPlaceSigningIdentity={inPlaceSigningIdentity}
             partnerFingerprint={partnerFingerprint}
             onMakingKey={setMakingSigningKey}
+            sharedFolderStops={sharedFolderStops}
             onChange={onReceipts}
           />
         </>
       )}
+      {otherSettings}
       {hostedSftpShown !== undefined && (
         <ExchangeFilesCard
           draft={exchangeFiles}
@@ -1073,8 +1095,10 @@ export function ReviewCreateSection({
             }
           >
             {configurationSave?.status === "saved"
-              ? configurationSavedLine(configurationSave, savesOwnSettings) +
-                (termsNotSaved ? ` ${CONFIGURATION_TERMS_NOT_SAVED}` : "")
+              ? configurationSavedLine(
+                  configurationSave,
+                  runWithheld === undefined || savesOwnSettings,
+                ) + (termsNotSaved ? ` ${CONFIGURATION_TERMS_NOT_SAVED}` : "")
               : configurationSave?.status === "failed"
                 ? configurationNotSavedLine(configurationSave)
                 : ""}
@@ -1122,6 +1146,7 @@ export function ReviewCreateSection({
           }
           signingKey={signingKeyInUse(receipts, rendezvous)}
           fingerprint={receipts.ownFingerprint}
+          configurationGeneration={configurationGeneration}
         />
       )}
       <div className={styles.workFoot}>

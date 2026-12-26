@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { isCredentialSetting } from "../../../src/config/credentialSettings";
+import { isCredentialSetting } from "../src/credentialSettings.ts";
 
 describe("isCredentialSetting", () => {
   test.each([

@@ -502,6 +502,9 @@ export interface InviterCreateGates {
   runDiagnosticsBlocked: boolean;
   /** Whether the receipts card holds a combination the run would refuse. */
   receiptsBlocked: boolean;
+  /** Whether the opened configuration's other settings hold a value a save
+   * cannot send. */
+  otherSettingsBlocked: boolean;
   /** Why the signing identity and the name these terms state diverge, in the
    * console's own words, or undefined when they agree or nothing signs. Already
    * a complete sentence naming both values and both remedies, used as-is: the
@@ -604,6 +607,11 @@ export function inviterCreateStatus(
     return heldCreate(
       "Resolve the receipts-and-record-keeping settings above to continue.",
       `Resolve the receipts-and-record-keeping settings above ${before}`,
+    );
+  if (gates.otherSettingsBlocked)
+    return heldCreate(
+      "Correct the other settings in alcove.yaml above to continue.",
+      `Correct the other settings in alcove.yaml above ${before}`,
     );
   if (gates.signingIdentityDivergence !== undefined)
     return heldCreate(

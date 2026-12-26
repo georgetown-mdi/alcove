@@ -8,6 +8,7 @@ import {
   DEFAULT_SERVICE_ACCOUNT_TOKEN_REFERENCE,
   DEFAULT_VAULT_KUBERNETES_AUTH_MOUNT,
   DEFAULT_VAULT_KV_MOUNT,
+  keyStoreLocation,
   type VaultKeyStoreConfig,
 } from "@alcove/core/config/keyStore";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
@@ -206,7 +207,7 @@ export function vaultKeyStore(
   const base = new URL(config.address).origin;
   const policyPath = `${mount}/data/${config.path}`;
   const secretUrl = `${base}/v1/${policyPath}`;
-  const location = `the Vault secret ${mount}/${config.path} at ${base}`;
+  const location = keyStoreLocation(config);
   // Values a request sent that no message may repeat.
   const sent: string[] = [];
   let clientToken: string | undefined;
