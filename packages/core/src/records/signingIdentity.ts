@@ -307,8 +307,8 @@ export class MlDsa87SigningUnavailableError extends SigningError {
     super(
       "this signing key file holds an ML-DSA-87 key, and this runtime cannot " +
         "sign with ML-DSA-87. Sign with it where ML-DSA-87 signing is " +
-        "available, or make a new signing key here, which has no ML-DSA-87 key " +
-        "and which every partner must pin again.",
+        "available, or make a new signing key here, which signs with ECDSA " +
+        "only and which every partner must pin again.",
     );
     this.name = "MlDsa87SigningUnavailableError";
   }
