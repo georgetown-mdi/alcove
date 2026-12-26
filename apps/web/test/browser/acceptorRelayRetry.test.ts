@@ -247,9 +247,11 @@ describe("an acceptor's run that found no direct connection", () => {
       await startExchange();
       await failWithNoPath(0, true);
       if (turnedOn) await userEvent.click(relaySwitch());
+      const retry = button("Try again").element() as HTMLButtonElement;
       vi.useFakeTimers({ toFake: ["Date"] });
       vi.setSystemTime(Date.now() + 365 * 24 * 60 * 60 * 1000);
-      await button("Try again").click();
+      // Clicked in this same task: any re-render past the expiry removes it.
+      retry.click();
       await new Promise((resolve) => setTimeout(resolve, 200));
       expect(lifecycleCalls).toHaveLength(1);
     },
