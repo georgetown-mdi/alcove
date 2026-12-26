@@ -864,6 +864,8 @@ Each string is the token's own, a transform param's keys included, neither escap
 
 Each string is the configuration's own or the invitation's, unescaped, as for `invitation`.
 
+Limit: an online acceptance over a kept configuration with no stored key checks its `OUTPUT_FOLDER` only after it has written the partner pin the invitation states and, where it turns signing on, the signing settings and any signing key the operator agreed to make, so a refusal of that folder (exit 64) leaves them written.
+
 ### Every exchange refused
 
 `refusedRuns` is declared as `ReviewedRefusedRuns` in `packages/cli-contract/src/invitationReview.ts`. At least one of its two arrays is not empty:
