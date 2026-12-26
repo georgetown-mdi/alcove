@@ -9,7 +9,7 @@ import type {
 } from "@alcove/core/config/signing";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 import { safeParseConnectionConfigAwaitingAddress } from "@alcove/connection-settings/connection";
-import { safeParseKeyStoreConfig } from "@alcove/core/config/keyStore";
+import { safeParseKeyStoreEntry } from "@alcove/core/config/keyStore";
 import { safeParseLinkageTermsTheReaderWrote } from "@alcove/linkage-terms/linkageTermsSchema";
 import { safeParseMetadataTheReaderWrote } from "@alcove/linkage-terms/metadata";
 import {
@@ -553,9 +553,10 @@ function signingKeyRefusal(
 }
 
 /**
- * The `key_store` block of the config at `configPath`, validated through its
- * schema, or `undefined` where the config states none or no file is there. A
- * block that fails the schema is a {@link UsageError}, as the whole-file read
+ * The `key_store` block of the config at `configPath`, under either spelling
+ * of its key and validated through its schema, or `undefined` where the config
+ * states none or no file is there. A block that fails the schema, or a file
+ * writing both spellings, is a {@link UsageError}, as the whole-file read
  * refuses it.
  */
 export function loadConfigKeyStore(
@@ -575,22 +576,14 @@ function configKeyStoreFrom(
 ): KeyStoreConfig | undefined {
   if (raw === null || typeof raw !== "object" || Array.isArray(raw))
     return undefined;
-  const block = (raw as Record<string, unknown>)["key_store"];
-  if (block === undefined) return undefined;
-  const result = safeParseKeyStoreConfig(block);
+  const result = safeParseKeyStoreEntry(raw as Record<string, unknown>);
   if (!result.success)
     throw configFileRefusal(
       configPath,
       "has an invalid key_store block: " +
-        describeSchemaIssues(
-          result.error.issues.map((issue) => ({
-            ...issue,
-            path: ["key_store", ...issue.path],
-          })),
-          "camelized",
-        ),
+        describeSchemaIssues(result.error.issues, "camelized"),
     );
-  return result.data;
+  return result.data.keyStore;
 }
 
 /**

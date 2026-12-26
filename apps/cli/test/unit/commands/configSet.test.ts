@@ -1694,6 +1694,37 @@ describe("the key_store block", () => {
     expect(stderr).toContain("alcove accept INVITATION");
   });
 
+  const CAMEL_CASE_BLOCK =
+    "keyStore:\n  backend: vault\n  address: https://vault.example.org:8200\n" +
+    "  path: alcove/agency-a\n  auth:\n    method: kubernetes\n" +
+    '    role: alcove-agency-a\n    serviceAccountToken: "@sa-token"\n';
+
+  test("a block spelled keyStore is changed in place, leaving one block", async () => {
+    seed(FILEDROP + CAMEL_CASE_BLOCK);
+    const { exit } = await runSet([
+      "key_store.path=alcove/agency-c",
+      "key_store.auth.role=alcove-other",
+      "--unset",
+      "key_store.auth.service_account_token",
+    ]);
+    expect(exit).toBe("");
+    expect(writtenKeyStore()).toEqual({
+      backend: "vault",
+      address: "https://vault.example.org:8200",
+      path: "alcove/agency-c",
+      auth: { method: "kubernetes", role: "alcove-other" },
+    });
+    expect(
+      fs.readFileSync(configFile, "utf8").match(/^(key_store|keyStore):/gm),
+    ).toEqual(["key_store:"]);
+  });
+
+  test("--unset key_store removes a block spelled keyStore", async () => {
+    seed(FILEDROP + CAMEL_CASE_BLOCK);
+    expect((await runSet(["--unset", "key_store"])).exit).toBe("");
+    expect(fs.readFileSync(configFile, "utf8")).toBe(FILEDROP);
+  });
+
   test("--unset key_store beside its fields replaces the block whole", async () => {
     seed(FILEDROP);
     expect((await runSet([...KEY_STORE, "key_store.mount=kv"])).exit).toBe("");

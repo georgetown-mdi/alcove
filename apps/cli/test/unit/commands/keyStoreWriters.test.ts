@@ -7,6 +7,7 @@ import YAML from "yaml";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { encodeInvitation } from "@alcove/core/config/invitation";
 import { generateSigningIdentity } from "@alcove/core/records/signingIdentity";
+import { camelizeKeys } from "@alcove/document-schema/camelizeKeys";
 import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 
 import { buildCli } from "../../../src/cliParser";
@@ -174,6 +175,62 @@ describe("alcove invite with the Vault flags", () => {
     expect(stderr).toContain("already holds a key");
     expect(vault.stored()).toBe(held);
     expect(fs.existsSync(keyFile)).toBe(false);
+  });
+
+  /** Rewrite the configuration with its key_store block spelled as `written`. */
+  const respellKeyStore = (written: "key_store" | "keyStore" | "both") => {
+    const { key_store: block, ...rest } = YAML.parse(
+      fs.readFileSync(configFile, "utf8"),
+    ) as Record<string, unknown>;
+    fs.writeFileSync(
+      configFile,
+      YAML.stringify({
+        ...rest,
+        ...(written !== "keyStore" && { key_store: block }),
+        ...(written !== "key_store" && { keyStore: camelizeKeys(block) }),
+      }),
+    );
+  };
+
+  test("an invite from a configuration spelling the block keyStore saves its key there", async () => {
+    expect((await invite([input, ...vaultFlags()])).exit).toBe("");
+    const first = storedKey()["sharedSecret"];
+    vault.deleteCurrent();
+    respellKeyStore("keyStore");
+    const { exit } = await invite();
+    expect(exit).toBe("");
+    expect(fs.existsSync(keyFile)).toBe(false);
+    expect(storedKey()["sharedSecret"]).not.toBe(first);
+  });
+
+  test.each(["key_store", "keyStore"] as const)(
+    "an invite from a configuration naming %s writes no key file where Vault is unreachable",
+    async (spelling) => {
+      expect((await invite([input, ...vaultFlags()])).exit).toBe("");
+      vault.deleteCurrent();
+      respellKeyStore(spelling);
+      vi.stubGlobal("fetch", async () => {
+        throw new TypeError("fetch failed");
+      });
+      const { exit, stderr } = await invite();
+      expect(exit).toBe("exit:69");
+      expect(stderr).toContain(`could not reach Vault at ${vault.address}`);
+      expect(fs.existsSync(keyFile)).toBe(false);
+    },
+  );
+
+  test("an invite from a configuration writing the block in both spellings is refused, with no key saved", async () => {
+    expect((await invite([input, ...vaultFlags()])).exit).toBe("");
+    vault.deleteCurrent();
+    respellKeyStore("both");
+    const { exit, stderr } = await invite();
+    expect(exit).toBe("exit:64");
+    expect(stderr).toContain(
+      'Keys "key_store" and "keyStore" are read as one setting. ' +
+        "Write the setting once.",
+    );
+    expect(fs.existsSync(keyFile)).toBe(false);
+    expect(vault.stored()).toBeUndefined();
   });
 
   test("an invite whose identity file two path rules read as different files warns once and signs with the configuration folder's file", async () => {

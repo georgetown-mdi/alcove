@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
-import { safeParseCamelized } from "@alcove/document-schema/safeParseCamelized";
+import {
+  safeParseCamelized,
+  safeParseCamelizedMember,
+} from "@alcove/document-schema/safeParseCamelized";
 
 // Where the CLI keeps the rotating shared secret when it is not the key file:
 // the optional `key_store` block of alcove.yaml (docs/EXCHANGE_REFERENCE.md,
@@ -138,4 +141,23 @@ export const KeyStoreConfigSchema: z.ZodType<KeyStoreConfig> =
  */
 export function safeParseKeyStoreConfig(raw: unknown) {
   return safeParseCamelized(KeyStoreConfigSchema, raw);
+}
+
+/** The `keyStore` member of an exchange file alone. */
+interface KeyStoreEntry {
+  keyStore?: KeyStoreConfig | undefined;
+}
+
+const KeyStoreEntrySchema: z.ZodType<KeyStoreEntry> = z.object({
+  keyStore: KeyStoreConfigSchema.optional(),
+});
+
+/**
+ * Parse the `key_store` block out of a raw exchange file, for a reader that
+ * takes that one block rather than the whole file. The block is read under
+ * either spelling of its key, and a file writing both is refused, as the
+ * whole-file parse does ({@link safeParseCamelizedMember}).
+ */
+export function safeParseKeyStoreEntry(document: Record<string, unknown>) {
+  return safeParseCamelizedMember(KeyStoreEntrySchema, "keyStore", document);
 }

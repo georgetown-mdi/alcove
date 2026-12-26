@@ -1499,7 +1499,7 @@ The sign-in methods:
 
 - **`kubernetes`**: Vault exchanges the token Kubernetes mounts into every pod for a short-lived Vault token, so no long-lived Vault credential has to be stored anywhere the job can read it.
 
-The block is validated strictly, as `authentication` and `signing` are. What a run does with it:
+The block is validated strictly, as `authentication` and `signing` are. It is read in both spellings, `key_store` and `keyStore`, as other settings are, and a file writing both is refused. What a run does with it:
 
 - **A secret holding no version** (never written, or its latest version deleted) stops the run, exit 64, naming the secret. [`alcove exchange --invitation`](CLI.md#provisioning-the-key-file-from-an-invitation) writes its first version instead, and is refused while the secret holds a different key, as it is over a different key in a key file; the refusal names `alcove accept`, which [takes a new invitation into the secret](CLI.md#taking-a-new-invitation-into-a-kept-configuration) in place.
 - **Every write is a check-and-set** naming the version the run read before it connected, or the one its own last write made. A secret that changed in between, because another copy of this exchange ran, refuses the write, and so does a secret that no longer holds the run's shared secret. The run reports that as a failed save of the rotated secret, exit 69, with the recovery in [Out-of-sync tokens](CLI.md#out-of-sync-tokens).

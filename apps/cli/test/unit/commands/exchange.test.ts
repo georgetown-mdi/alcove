@@ -27,7 +27,10 @@ import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { termsAsTheRunStatedThem } from "@alcove/core/payloadExchange";
 import { generateSigningIdentity } from "@alcove/core/records/signingIdentity";
 import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
-import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
+import {
+  camelizeKeys,
+  snakeizeKeys,
+} from "@alcove/document-schema/camelizeKeys";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { computeTermsHash } from "@alcove/core/records/exchangeRecord";
@@ -4912,24 +4915,25 @@ test("handler: --server-provision replaces the config's block, its @path bearer 
 // The service account token is written relative to the configuration's
 // folder, which is not the working directory of these runs.
 
-function keyStoreRun(): { argv: Arguments; vault: FakeVault } {
+const KEY_STORE_BLOCK = {
+  backend: "vault",
+  address: "https://vault.example.org:8200",
+  path: "alcove/agency-b",
+  auth: {
+    method: "kubernetes",
+    role: "alcove-agency-b",
+    service_account_token: "@sa-token",
+  },
+};
+
+function keyStoreRun(
+  blocks: Record<string, unknown> = { key_store: KEY_STORE_BLOCK },
+): { argv: Arguments; vault: FakeVault } {
   const tokenFile = path.join(dir, "sa-token");
   fs.writeFileSync(tokenFile, "eyJfake-service-account-token\n");
   fs.writeFileSync(
     configFile,
-    YAML.stringify({
-      ...minimalFiledropConfig,
-      key_store: {
-        backend: "vault",
-        address: "https://vault.example.org:8200",
-        path: "alcove/agency-b",
-        auth: {
-          method: "kubernetes",
-          role: "alcove-agency-b",
-          service_account_token: "@sa-token",
-        },
-      },
-    }),
+    YAML.stringify({ ...minimalFiledropConfig, ...blocks }),
   );
   const input = path.join(dir, "in.csv");
   fs.writeFileSync(input, "ssn\n123456789\n");
@@ -4948,17 +4952,59 @@ function keyStoreRun(): { argv: Arguments; vault: FakeVault } {
   };
 }
 
-test("handler: a key_store config runs with the secret Vault holds and writes no key file", async () => {
-  const { argv, vault } = keyStoreRun();
-  vault.seed(serializeKeyFile({ sharedSecret: TOKEN_B }));
-  vi.mocked(runProtocol).mockReset();
-  vi.mocked(runProtocol).mockResolvedValueOnce({ outcome: "completed" });
+test.each([
+  ["key_store", { key_store: KEY_STORE_BLOCK }],
+  ["keyStore", { keyStore: camelizeKeys(KEY_STORE_BLOCK) }],
+])(
+  "handler: a %s config runs with the secret Vault holds and writes no key file",
+  async (_spelling, blocks) => {
+    const { argv, vault } = keyStoreRun(blocks);
+    vault.seed(serializeKeyFile({ sharedSecret: TOKEN_B }));
+    vi.mocked(runProtocol).mockReset();
+    vi.mocked(runProtocol).mockResolvedValueOnce({ outcome: "completed" });
+    try {
+      await handler(argv);
+      const auth = vi.mocked(runProtocol).mock.calls[0][0].auth;
+      expect(auth?.sharedSecret).toBe(TOKEN_B);
+      expect(auth?.keyStore?.kind).toBe("vault");
+      expect(fs.existsSync(keyFile)).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  },
+);
+
+test.each([
+  ["key_store", { key_store: KEY_STORE_BLOCK }],
+  ["keyStore", { keyStore: camelizeKeys(KEY_STORE_BLOCK) }],
+])(
+  "handler: a %s config exits 69 where Vault is unreachable, and writes no key file",
+  async (_spelling, blocks) => {
+    const { argv } = keyStoreRun(blocks);
+    vi.stubGlobal("fetch", async () => {
+      throw new TypeError("fetch failed");
+    });
+    try {
+      await expectExchangeExit(argv, 69);
+      expect(mockState.errors.join("\n")).toContain("could not reach Vault");
+      expect(fs.existsSync(keyFile)).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  },
+);
+
+test("handler: a config writing the key store block in both spellings exits 64 before Vault is contacted", async () => {
+  const { argv, vault } = keyStoreRun({
+    key_store: KEY_STORE_BLOCK,
+    keyStore: camelizeKeys(KEY_STORE_BLOCK),
+  });
   try {
-    await handler(argv);
-    const auth = vi.mocked(runProtocol).mock.calls[0][0].auth;
-    expect(auth?.sharedSecret).toBe(TOKEN_B);
-    expect(auth?.keyStore?.kind).toBe("vault");
-    expect(fs.existsSync(keyFile)).toBe(false);
+    await expectExchangeExit(argv, 64);
+    expect(mockState.errors.join("\n")).toContain(
+      'Keys "key_store" and "keyStore" are read as one setting.',
+    );
+    expect(vault.requests).toEqual([]);
   } finally {
     vi.unstubAllGlobals();
   }
