@@ -12,6 +12,7 @@ import {
   getDefaultLinkageTerms,
   precisionFloorLabel,
 } from "@alcove/standardization/builtInLinkageTerms";
+import { CONFIG_SHOW_OUTPUT_VERSION } from "@alcove/cli-contract";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { unusedCommonIdNote } from "@alcove/standardization/standardization";
 
@@ -82,6 +83,7 @@ import {
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { disclosureToggle, openDisclosure } from "./collapsePanels";
+import { mintedInvitationResponse } from "./consoleMint";
 
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 
@@ -352,6 +354,9 @@ const SIGNALING_PROJECTION = {
   warnings: [],
 };
 
+/** Each body a `POST /api/jobs/invitation` sent, in order. */
+const mintedBodies: Array<unknown> = [];
+
 /** Answer the console's job API, with `GET /api/jobs/config` under this test's
  * control. The work directory is empty and nothing else is provisioned unless
  * the test says otherwise. */
@@ -378,6 +383,8 @@ function stubConfigRoute(
     /** The body `GET /api/jobs/config` answers once an apply was applied. */
     afterApply?: unknown;
     secretsEntries?: Array<{ name: string; kind: "dir" | "file" }>;
+    /** The body `GET /api/jobs/config/show` answers, no file by default. */
+    configShow?: unknown;
   } = {},
 ): void {
   const realFetch = window.fetch.bind(window);
@@ -511,6 +518,12 @@ function stubConfigRoute(
           boundIdentity: "County Health",
         });
       }
+      if (url === "/api/jobs/config/show")
+        return json(mount.configShow ?? { present: false });
+      if (url === "/api/jobs/invitation" && init?.method === "POST") {
+        mintedBodies.push(JSON.parse(String(init.body)) as unknown);
+        return mintedInvitationResponse(String(init.body));
+      }
       if (url === "/api/jobs/inputs")
         return json({ configured: true, files: mount.files ?? [] });
       if (url.startsWith("/api/jobs/inputs/profile"))
@@ -566,6 +579,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   savedBodies.splice(0);
   createdBodies.splice(0);
+  mintedBodies.splice(0);
   serverAddresses.splice(0);
   writes.splice(0);
   configReads.splice(0);
@@ -669,6 +683,62 @@ describe("the load offer on the file step", () => {
       .toBeInTheDocument();
     await expect.element(page.getByText(error).first()).toBeInTheDocument();
     expect(document.body.textContent).not.toContain("Configuration opened");
+  });
+
+  test("a file refused for having no server yet makes its invitation from the steps", async () => {
+    const error =
+      "The alcove.yaml in your working folder has no server yet: its " +
+      "server is created when you make the invitation. Go through the " +
+      `steps and choose ${CREATE_INVITATION_LABEL}.`;
+    stubConfigRoute(
+      { status: 400, body: { error } },
+      {
+        files: [CLIENTS_FILE],
+        configShow: {
+          present: true,
+          version: CONFIG_SHOW_OUTPUT_VERSION,
+          settings: [
+            { key: "connection.channel", source: "file", value: "sftp" },
+            {
+              key: "connection.server.provision.mode",
+              source: "file",
+              value: "create",
+            },
+          ],
+        },
+      },
+    );
+    app.render(createElement(InviterScreen));
+    await page.getByRole("button", { name: OPEN_CONFIGURATION_LABEL }).click();
+    await expect.element(page.getByText(error).first()).toBeInTheDocument();
+
+    await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
+    await commitFile();
+    await page
+      .getByRole("button", { name: "Continue to matching & sharing" })
+      .click();
+    await page
+      .getByRole("button", { name: "Continue to review & create" })
+      .click();
+    await expect
+      .element(page.getByText("connection.server.provision.mode"))
+      .toBeInTheDocument();
+    await page
+      .getByRole("button", { name: CREATE_INVITATION_LABEL, exact: true })
+      .click();
+
+    await expect
+      .element(page.getByRole("heading", { level: 1 }))
+      .toMatchTextContent("Your invitation is ready");
+    expect(mintedBodies).toEqual([
+      {
+        channel: "sftp",
+        side: "inviter",
+        inputFile: { name: "clients.csv" },
+        lifetimeSeconds: expect.any(Number) as number,
+      },
+    ]);
+    expect(mintHarness.mints).toBe(0);
   });
 });
 

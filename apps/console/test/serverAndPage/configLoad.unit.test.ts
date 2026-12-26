@@ -1134,9 +1134,9 @@ describe("what the load refuses", () => {
     (channel) => {
       const message = refusal(createModeDocument(channel, { port: 2222 }));
       expect(message).toBe(
-        "The alcove.yaml in your working folder creates its server when you " +
-          "run alcove invite, which writes the server address into the file. " +
-          "Run alcove invite with this configuration first, then open it again.",
+        "The alcove.yaml in your working folder has no server yet: its " +
+          "server is created when you make the invitation. Go through the " +
+          "steps and choose Create invitation.",
       );
       expect(message).not.toMatch(/from-file|2222/);
     },
