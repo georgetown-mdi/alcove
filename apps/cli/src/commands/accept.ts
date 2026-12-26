@@ -230,7 +230,11 @@ import {
   looksLikeUrl,
   type RunnableConnectionConfig,
 } from "../connectionFromUrl";
-import type { DialedBrokerHostAndPort } from "../connection/webrtc/brokerClient";
+import {
+  dialedBrokerHostAndPort,
+  type DialedBrokerHostAndPort,
+} from "../connection/webrtc/brokerClient";
+import { brokerLocationFromConnection } from "../connection/webrtc/weriftPeer";
 import { withWebRTCPeerRole } from "../webrtcPeerRole";
 import { diffConnectionAgainstTarget, namesKeptSftpServer } from "../reconcile";
 import {
@@ -1690,47 +1694,39 @@ export async function validateAccept(params: {
     resolveIdentity(
       await identityFromFlagOrPrompt(options.identity, askIdentity),
     );
-  const {
-    accepted,
-    brokerAuthority,
-    signing,
-    signingKeyElsewhere,
-    csvDelimiter,
-    keptTake,
-  } = await checkAcceptance({
-    token,
-    kept,
-    identity: myIdentity,
-    options,
-    log,
-    ...(askToSign !== undefined && {
-      signingOffer: {
-        ask: askToSign,
-        shared: acceptSharedFolders({
-          token,
-          keptConnection: keptConfig?.connection,
-          online,
-          flagFolders: [folderPath, options.outboundPath],
-        }),
-      },
-    }),
-    ...(identityFile !== undefined && {
-      identityFlag: {
-        identityFile,
-        runsSigned:
-          run &&
-          keptConfig?.signing?.mode === "certificate" &&
-          (resolved.mode === "online" ||
-            (keptConfig.connection.channel === "webrtc" &&
-              resolved.input !== undefined)),
-      },
-    }),
-    suppliedCsvDelimiter: csvDelimiterArg,
-    ownDeduplicate: keptConfig === undefined && ownDeduplicate === true,
-    checksEndpointBroker:
-      resolved.mode !== "online" && keptConfig === undefined,
-    emit: consentSurfaceSink({ log, toPromptStream: !consentToTerms }),
-  });
+  const { accepted, signing, signingKeyElsewhere, csvDelimiter, keptTake } =
+    await checkAcceptance({
+      token,
+      kept,
+      identity: myIdentity,
+      options,
+      log,
+      ...(askToSign !== undefined && {
+        signingOffer: {
+          ask: askToSign,
+          shared: acceptSharedFolders({
+            token,
+            keptConnection: keptConfig?.connection,
+            online,
+            flagFolders: [folderPath, options.outboundPath],
+          }),
+        },
+      }),
+      ...(identityFile !== undefined && {
+        identityFlag: {
+          identityFile,
+          runsSigned:
+            run &&
+            keptConfig?.signing?.mode === "certificate" &&
+            (resolved.mode === "online" ||
+              (keptConfig.connection.channel === "webrtc" &&
+                resolved.input !== undefined)),
+        },
+      }),
+      suppliedCsvDelimiter: csvDelimiterArg,
+      ownDeduplicate: keptConfig === undefined && ownDeduplicate === true,
+      emit: consentSurfaceSink({ log, toPromptStream: !consentToTerms }),
+    });
   const partnerSigns =
     signing === undefined &&
     partnerSignsWhereYouDoNot(
@@ -1801,7 +1797,7 @@ export async function validateAccept(params: {
   };
   return online !== undefined
     ? validateOnlineAccept(validation, online)
-    : validateOfflineAccept(validation, resolved, brokerAuthority);
+    : validateOfflineAccept(validation, resolved);
 }
 
 /** The configuration already at the path, which an acceptance keeps. */
@@ -1860,7 +1856,6 @@ async function openKeptAcceptance(params: {
 /** What {@link checkAcceptance} takes from an invitation it passes. */
 interface CheckedAcceptance {
   accepted: AcceptedInvitationTerms;
-  brokerAuthority: DialedBrokerHostAndPort | undefined;
   /** The signing identity this acceptance signs with, if any. */
   signing: AcceptSigning | undefined;
   /** The signing key goes elsewhere than where this acceptance would make
@@ -1901,7 +1896,6 @@ async function checkAcceptance(params: {
   };
   suppliedCsvDelimiter?: string | undefined;
   ownDeduplicate?: boolean;
-  checksEndpointBroker?: boolean;
   emit: ConsentSurfaceSink;
   onRefusal?: (reason: InvitationRefusalReason) => void;
 }): Promise<CheckedAcceptance> {
@@ -1957,13 +1951,9 @@ async function checkAcceptance(params: {
   // output as a mirror, so a verbatim copy only happens to agree in the symmetric
   // both-receive case and would abort any one-sided exchange. The shared helper
   // also backs the web acceptor (see deriveAcceptedLinkageTerms).
-  // A kept configuration exempts the broker check, since its own connection
-  // block governs the exchange; reconcileAcceptConfig either keeps it or
-  // refuses.
-  const { accepted: derived, brokerAuthority } = checkDecodedInvitation(token, {
+  const derived = checkDecodedInvitation(token, {
     identity,
     ownDeduplicate: params.ownDeduplicate ?? false,
-    checksEndpointBroker: params.checksEndpointBroker ?? false,
     ...(params.onRefusal !== undefined && { onRefusal: params.onRefusal }),
   });
   const accepted =
@@ -2003,7 +1993,6 @@ async function checkAcceptance(params: {
   }
   return {
     accepted,
-    brokerAuthority,
     signing,
     ...(signingKeyElsewhere && { signingKeyElsewhere }),
     csvDelimiter,
@@ -2363,12 +2352,11 @@ async function validateOnlineAccept(
  * The rest of {@link validateAccept} for an acceptance given no URL: it runs
  * the exchange through the coordination server a webrtc invitation names, or
  * from the kept webrtc configuration, or writes its files for a later
- * `alcove exchange`. `brokerAuthority` is the server that dial reaches.
+ * `alcove exchange`.
  */
 async function validateOfflineAccept(
   validation: AcceptValidation,
   resolved: { input?: string; output?: string },
-  brokerAuthority: DialedBrokerHostAndPort | undefined,
 ): Promise<AcceptReady> {
   const {
     options,
@@ -2620,11 +2608,7 @@ async function validateOfflineAccept(
       keptRun.rows,
     );
 
-  if (
-    runnableConnection !== undefined &&
-    rows !== undefined &&
-    brokerAuthority !== undefined
-  ) {
+  if (runnableConnection !== undefined && rows !== undefined) {
     const prepared = await prepareForOnlineExchange(dataSpec, myIdentity, rows);
     // The same binding the URL-driven mode sets on its prepared exchange, for
     // the same single run: the cardinality side the invitation declared for
@@ -2641,10 +2625,11 @@ async function validateOfflineAccept(
       // What the socket will actually dial, not the endpoint's own text: the URL
       // parser normalizes a host on its way to the wire, so naming the partner's
       // spelling on the consent surface could name a server this run never
-      // contacts (see dialedBrokerHostAndPort). It runs the same authority parse
-      // the dial does, so a locator that fails it fails identically at the dial,
-      // here before the terms are displayed.
-      brokerAuthority,
+      // contacts (see dialedBrokerHostAndPort). The notice of an unencrypted
+      // connection is left to the dial.
+      brokerAuthority: dialedBrokerHostAndPort(
+        brokerLocationFromConnection(runnableConnection.server, () => {}),
+      ),
       dataSpec,
       prepared,
     };
@@ -3098,7 +3083,6 @@ function reconcileAcceptConfig(params: {
   checkDecodedInvitation(params.token, {
     identity: params.identity,
     ownDeduplicate: existing.linkageTerms.deduplicate,
-    checksEndpointBroker: false,
   });
   const outputRefusal =
     outputDifferences.length === 0

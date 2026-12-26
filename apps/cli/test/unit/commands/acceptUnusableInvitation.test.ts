@@ -5,10 +5,13 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
 import { encodeInvitation } from "@alcove/core/config/invitation";
+import { refuseUnusableInvitation } from "@alcove/core/config/unusableInvitation";
 import type {
   ConnectionEndpoint,
   InvitationToken,
+  WebRTCEndpoint,
 } from "@alcove/core/config/invitation";
+import { UsageError } from "@alcove/errors/errors";
 
 vi.mock("../../../src/onlineBootstrap", async () => {
   const actual = await vi.importActual<
@@ -18,6 +21,8 @@ vi.mock("../../../src/onlineBootstrap", async () => {
 });
 
 import { handler as acceptHandler } from "../../../src/commands/accept";
+import { dialedBrokerHostAndPort } from "../../../src/connection/webrtc/brokerClient";
+import { brokerLocationFromConnection } from "../../../src/connection/webrtc/weriftPeer";
 import { runOnlineBootstrap } from "../../../src/onlineBootstrap";
 import { captureProcessExit, runToExit } from "../../exitCapture";
 import { FUTURE, sampleToken } from "../../invitationDisplayTestSupport";
@@ -173,3 +178,64 @@ describe.each(FORMS)("alcove %s", (_form, argsFor) => {
     },
   );
 });
+
+// `accept` has no refusal of its own for a coordination server the dial
+// refuses, so every such endpoint is one an opened invitation is refused for.
+test("no invitation that opens names a coordination server the dial refuses", () => {
+  const linkageTerms = {
+    ...sampleToken(FUTURE()).linkageTerms,
+    linkageKeys: [],
+  };
+  const passes = (check: () => void): boolean => {
+    try {
+      check();
+      return true;
+    } catch (error) {
+      if (error instanceof UsageError) return false;
+      throw error;
+    }
+  };
+  let refusedByDial = 0;
+  const onlyTheDialRefuses: WebRTCEndpoint[] = [];
+  const judge = (host: string, endpointPath: string): void => {
+    const connectionEndpoint: WebRTCEndpoint = {
+      channel: "webrtc",
+      host,
+      path: endpointPath,
+    };
+    const dials = passes(() =>
+      dialedBrokerHostAndPort(
+        brokerLocationFromConnection({ host, path: endpointPath }, () => {}),
+      ),
+    );
+    if (dials) return;
+    refusedByDial++;
+    if (
+      passes(() =>
+        refuseUnusableInvitation({ connectionEndpoint, linkageTerms }),
+      )
+    )
+      onlyTheDialRefuses.push(connectionEndpoint);
+  };
+  for (let unit = 0; unit <= 0xffff; unit++) {
+    const character = String.fromCharCode(unit);
+    judge(`peer${character}example.org`, "/");
+    judge(character, "/");
+    judge("peer.example.org", `/p${character}q`);
+    judge("peer.example.org", character);
+  }
+  for (const host of [
+    "[::1",
+    "::1",
+    "2001:db8::1",
+    "[fe80::1%25eth0]",
+    "peer.example.org:9000",
+    "1.2.3.4.5",
+    "256.1.1.1",
+    "xn--",
+    ".",
+  ])
+    judge(host, "/");
+  expect(refusedByDial).toBeGreaterThan(0xffff);
+  expect(onlyTheDialRefuses).toEqual([]);
+}, 60_000);
