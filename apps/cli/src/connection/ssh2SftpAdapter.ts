@@ -1702,7 +1702,9 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
         () => {
           if (connectAttempted) this.ledger.countConnectRetry();
           connectAttempted = true;
-          return this.dialOnce(connectOptions, held);
+          return this.dialOnce(connectOptions, held).catch((error: unknown) => {
+            throw explainUnknownAlgorithm(error);
+          });
         },
         maxReconnects,
         1_000,
@@ -1735,13 +1737,10 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
       // operator is not left reading ssh2's bare "no matching key exchange
       // algorithm" as a server misconfiguration. Outside the retry loop rather
       // than inside it, which is required for the classification above: this
-      // REPLACES the message and keeps ssh2's own as the cause, as it does for
-      // an algorithm name ssh2 does not know. Every other rejection passes
-      // through untouched.
+      // REPLACES the message and keeps ssh2's own as the cause. Every other
+      // rejection passes through untouched.
       throw await this.diagnoseDialFailure(
-        explainUnknownAlgorithm(
-          explainKexNegotiationFailure(err, unavailablePrimitives),
-        ),
+        explainKexNegotiationFailure(err, unavailablePrimitives),
         connectOptions,
       );
     }

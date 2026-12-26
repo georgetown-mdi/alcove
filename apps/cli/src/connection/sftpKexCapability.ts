@@ -343,7 +343,7 @@ export function explainUnknownAlgorithm(error: unknown): unknown {
     !error.message.startsWith("Unsupported algorithm: ")
   )
     return error;
-  return new Error(
+  return new UsageError(
     "connection.provider_options.algorithms names an algorithm the SFTP " +
       "library does not know. Correct or remove that name.",
     { cause: error },

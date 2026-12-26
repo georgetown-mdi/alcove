@@ -12,6 +12,7 @@ import {
   test,
   vi,
 } from "vitest";
+import { UsageError } from "@alcove/errors/errors";
 import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 
 import {
@@ -413,6 +414,7 @@ describe("an algorithm name ssh2 does not know", () => {
     { compress: ["no-such-name"] },
   ])("fails the dial naming the setting, for %j", async (algorithms) => {
     const error = await dialFailure(1, algorithms);
+    expect(error).toBeInstanceOf(UsageError);
     expect(error.message).toBe(
       "connection.provider_options.algorithms names an algorithm the SFTP " +
         "library does not know. Correct or remove that name.",

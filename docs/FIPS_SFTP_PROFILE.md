@@ -76,7 +76,7 @@ When the negotiation selects an AES-GCM cipher, the MAC list is not used: those 
 
 ### A misspelled algorithm name fails the dial
 
-An algorithm name the SSH library does not know is refused when the connection is dialed, with `Unsupported algorithm: <name>`, rather than dropped from the list. A typo in the block above fails the run rather than widening the offer.
+An algorithm name the SSH library does not know is refused when the connection is dialed, rather than dropped from the list: the error names `connection.provider_options.algorithms` and gives `Unsupported algorithm: <name>` as its cause. A typo in the block above fails the run rather than widening the offer.
 
 ## Host-key types cannot be constrained
 
