@@ -624,6 +624,11 @@ describe("the units", () => {
     expect(unit("ProtectSystem")).toEqual(["strict"]);
     expect(unit("Restart")).toEqual(["always"]);
     expect(unit("StartLimitIntervalSec")).toEqual(["0"]);
+    // systemd ignores this key outside [Unit].
+    const unitSection = read("alcove-relay-budget.service")
+      .split(/^(?=\[)/m)
+      .find((section) => section.startsWith("[Unit]\n"));
+    expect(unitSection).toMatch(/^StartLimitIntervalSec=0$/m);
   });
 
   it("do not start the WebSocket relay in a pause", () => {

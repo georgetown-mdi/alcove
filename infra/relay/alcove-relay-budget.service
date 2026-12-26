@@ -11,6 +11,8 @@
 [Unit]
 Description=Pause the Alcove relays at the daily traffic budget
 Documentation=https://github.com/georgetown-mdi/alcove/blob/main/infra/relay/README.md
+# Never give up: a count that stops is a budget that stops.
+StartLimitIntervalSec=0
 
 [Service]
 EnvironmentFile=/etc/alcove-relay/relay.env
@@ -20,8 +22,6 @@ StateDirectory=alcove-relay-budget
 StateDirectoryMode=0700
 Restart=always
 RestartSec=2
-# Never give up: a count that stops is a budget that stops.
-StartLimitIntervalSec=0
 
 # No private network: the counters are the host's own interfaces'.
 CapabilityBoundingSet=

@@ -408,7 +408,7 @@ static site with no server framework
 
 ### One listener on 443
 
-_Status: installed on the project's relay host and measured there on 2026-10-12, without a registrar and without a relayed exchange from a 443-only client. The TURN server that terminates TLS in the front (The client's address at coturn, below) is not yet measured there._
+_Status: installed on the project's relay host and measured there on 2026-10-12, without a registrar and without a relayed exchange from a 443-only client. The TURN server that terminates TLS in the front (The client's address at coturn, below) and the registrar behind the front were measured there on 2026-12-25._
 
 With coturn on 443, the registrar and the broker's front, each on a port of
 its own, are out of reach of a network admitting outbound TCP to 443 only: the
@@ -520,15 +520,24 @@ registrar name is set):
   connections whose credential or allocation it refused, and the probes that
   sent no server name, an ALPN offer or bytes that were not TLS.
 
+Measured there on 2026-12-25, with the front's two hops:
+
+- the registrar behind the front at a name of its own: `OPTIONS` calls and
+  `verify.sh`'s registration by `PUT` were answered through the front;
+- a STUN Binding through the TURN server: coturn answered with the client's
+  own address;
+- a routed service through the route hop: one address was held to 32
+  connections to the broker;
+- a relayed exchange between a web application browser limited to relay
+  candidates and a CLI party: the browser reached the relay over TLS on 443,
+  and neither party's network was limited to 443.
+
 Not measured, and so owed before the front is called deployed:
 
-- the registrar behind the front at a name of its own: the project's host had
-  no registrar, so no name was set, no certificate was issued for one, and
-  the registrar's `OPTIONS` and `PUT` calls were not made through the front;
-- the front's hops: a TURN allocation through the TURN server with coturn
-  reporting the client's own address, a routed service through the route
-  hop, and the registrar reading the client's address from the first hop's
-  PROXY header;
+- the client's own address in the answer to a TURN allocation through the
+  TURN server;
+- the registrar reading the client's address from the first hop's PROXY
+  header;
 - a relayed exchange through the front from a browser and from the CLI, each
   on a network admitting outbound TCP to 443 only, which needs a registrar to
   register the exchange's key.
@@ -868,7 +877,7 @@ change to the drop-in.
 | coturn on Fargate | a credential granted the container service; the one used here is denied it outright |
 | Whether the account's real cost matches the computed figure | reading Cost Explorer a day later, once its lag has passed |
 | The managed vendor's own charge | the vendor's bill, which never appears on this account |
-| The standing broker on 443, and across a reboot, repeated crashes and memory pressure | the broker on 443 through [the 443 front](#one-listener-on-443), and an instance reboot, a repeatedly killed broker and an exchange under memory pressure, each observed on the standing deployment ([Does the coordination server leave the web app's deployment](#does-the-coordination-server-leave-the-web-apps-deployment)) |
+| The standing broker across repeated crashes and memory pressure | a repeatedly killed broker and an exchange under memory pressure, each observed on the standing deployment ([Does the coordination server leave the web app's deployment](#does-the-coordination-server-leave-the-web-apps-deployment)). On 2026-12-25 it answered on 443 after a reboot of the host |
 | A relayed exchange longer than `max-allocate-lifetime` | a browser's relayed run past 600 s, which shows whether the browser refreshes its allocation; every relayed run measured here took seconds. werift's refreshes, past the relay's stale nonce, were measured against a local coturn 4.19.1 for 1,640 s, and past the TURN credential's expiry for 1,240 s ([WEBRTC_STACK.md](../spec/WEBRTC_STACK.md#the-behavioural-assumptions), [RELAY_CREDENTIALS.md](../spec/RELAY_CREDENTIALS.md#relay-credential-derivation)) |
 | Whether coturn reports usage or metrics mid-session for a long or high-volume allocation | one relayed session longer than `max-allocate-lifetime`, with its usage and `/metrics` read while it is open; the host run's sessions were short |
 | Published rates | a credential with pricing-API access; no rate behind any figure here was confirmed from AWS's own API |

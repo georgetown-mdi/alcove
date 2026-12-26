@@ -300,8 +300,9 @@ A web application build can name it as its default relay's STUN url
   the Allocate succeeds, or when the Allocate's answer has a SOFTWARE
   attribute, and passes the Allocate only on error 401. In a pause it sends
   the Binding alone. Both requests were run on 2026-12-25 against coturn
-  4.19.2 built from its release tag in a dev container, not against the live
-  relay or through its cloud firewall.
+  4.19.2 built from its release tag in a dev container. On the project's relay
+  host, in a pause the same day, a Binding sent to UDP 3478 from outside was
+  answered; the Allocate was not run there.
 - **The settings.** A second `listening-ip`, the private address, and
   `listening-port=3478`, with `no-udp` not set. UDP cannot pass through the
   443 front, which names a TCP client's address in a PROXY header and has no
@@ -786,8 +787,8 @@ TCP to coturn on loopback, which opens no TLS listener and holds no key.
   refuses under that bound, at `warn` (`limit_conn_log_level`): `limiting
   connections by zone "alcove_websocket_relay"`, naming the client's
   address, the one the PROXY header from 443 names, as `client:`.
-  `verify.sh` checks for it (its header, WebSocket relay). That line is
-  not yet measured on the project's relay host.
+  `verify.sh` checks for it (its header, WebSocket relay), and found it on
+  the project's relay host on 2026-12-25.
 - **The broker.** The broker's TLS front ([infra/broker](../broker/README.md))
   listens on 8443 and presents its own certificate, so on a host that runs it,
   `ALCOVE_RELAY_FRONT_ROUTES="signal.example.org=8443"` answers it on 443
@@ -797,9 +798,8 @@ TCP to coturn on loopback, which opens no TLS listener and holds no key.
   by the front rather than passed through, since the relay has no
   certificate: [The WebSocket relay](#the-websocket-relay).
 
-What was measured on the project's relay host on 2026-10-12, and what has
-not been -- the registrar behind the front, the TURN server, and a relayed
-exchange from a 443-only client -- is in
+What was measured on the project's relay host, and what has not been, a
+relayed exchange from a 443-only client among it, is in
 [the deployment record](../../docs/notes/webrtc-relay-deployment.md#one-listener-on-443),
 with the alternative if the front fails a TURN client: a second public
 address on the instance.
@@ -972,7 +972,9 @@ host uses 10 GB, $0.90. Unset, there is no budget.
 - **How far past it.** At the relays' own limits, 128 MB a second, 2 seconds is
   0.26 GB. With the restart, a 10 GB budget ends at about 10.5 GB, $0.94
   (arithmetic, not measured). A budget of 11 GB or more does not act before the
-  shutoff alarms do.
+  shutoff alarms do. Those alarms read AWS's own count, and in the one run on the
+  project's relay host this service's count was the lower of the two
+  ([the record](../../docs/notes/standing-relay-record.md#the-traffic-budget)).
 - **What it does not stop.** A flood of STUN requests, or of the front, the
   broker or the registrar, goes on through a pause and still reaches the
   shutoff alarms.
