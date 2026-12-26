@@ -112,6 +112,7 @@ export function diffKeptLinkageTerms(params: {
   const { conflicts, warnings } = diffLinkageTerms(
     existing.linkageTerms,
     accepted,
+    existing.metadata,
   );
   for (const w of warnings) log.info(w);
   return conflicts;

@@ -1109,6 +1109,23 @@ export function termsStatingDeclaredPayloadSend(
   };
 }
 
+/**
+ * `terms` with an unset `payload.send` stated as a run under them states it
+ * ({@link termsStatingDeclaredPayloadSend}), for a comparison made before a
+ * run against terms the partner stated. A present `send` is kept as written.
+ * Without `metadata` the terms are returned unchanged: a run infers metadata
+ * that sends nothing ({@link inferMetadata}, `declaredOnly`), and the terms
+ * comparison reads an unset `send` as sending nothing.
+ */
+export function termsStatingUnsetPayloadSend(
+  terms: LinkageTerms,
+  metadata: Metadata | undefined,
+): LinkageTerms {
+  return metadata === undefined || terms.payload?.send !== undefined
+    ? terms
+    : termsStatingDeclaredPayloadSend(terms, metadata);
+}
+
 /** Whether the terms exchange states `terms`' send set from the metadata
  * ({@link termsStatingDeclaredPayloadSend}) rather than sending it as written. */
 export function payloadSendStatedFromMetadata(

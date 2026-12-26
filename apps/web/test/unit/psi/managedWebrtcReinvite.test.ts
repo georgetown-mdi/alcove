@@ -9,6 +9,8 @@ import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLink
 import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
+import { termsResolvingPayloadReceive } from "@alcove/linkage-terms/recurringTerms";
+import { termsStatingDeclaredPayloadSend } from "@alcove/linkage-terms/metadata";
 
 import {
   applyManagedExchangeAcceptedReinvite,
@@ -37,6 +39,7 @@ import type {
 } from "@psi/managed/managedExchangeRecord";
 import type { InvitationToken } from "@alcove/core/config/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { RelayLocator } from "@alcove/connection-settings/connection";
 import type { RelayUrls } from "@psi/transport/ownRelaySetting";
 
@@ -191,6 +194,73 @@ describe("a webrtc acceptor's saved exchange taking the fresh invitation", () =>
     expect(taken.tokenMaxAgeDays).toBe(30);
     expect(taken.ownRelay).toEqual(OWN_RELAY);
     expect(taken.exchangeFile).toEqual(record.exchangeFile);
+  });
+
+  describe("after a completed run filled the inviter's unset payload.receive", () => {
+    const sending = (isPayload: boolean): Metadata => [
+      { name: "program", type: "other", role: "payload", isPayload },
+    ];
+    const inviterTerms: LinkageTerms = {
+      ...INVITER_TERMS,
+      payload: { send: [] },
+    };
+    const acceptorTerms = deriveAcceptedLinkageTerms(
+      inviterTerms,
+      "Riverbend Clinic",
+    );
+
+    const savedAs = (
+      side: "inviter" | "acceptor",
+      linkageTerms: LinkageTerms,
+      metadata?: Metadata,
+    ) =>
+      webrtcRecord(side, {
+        exchangeFile: composeManagedExchangeFile({
+          connection: { channel: "webrtc", ...SAVED_SERVER },
+          linkageTerms,
+          ...(metadata !== undefined ? { metadata } : {}),
+        }),
+      });
+
+    /** The acceptor's saved exchange stating no send, whose runs send as
+     * `now` declares, reading the re-invite made after a run that sent as
+     * `atRun` declares. */
+    async function reading(atRun: Metadata, now: Metadata) {
+      expect(acceptorTerms.payload?.send).toBeUndefined();
+      const { token } = await inviterReinvite({
+        record: savedAs(
+          "inviter",
+          termsResolvingPayloadReceive(
+            inviterTerms,
+            termsStatingDeclaredPayloadSend(acceptorTerms, atRun),
+          ),
+        ),
+      });
+      return readPartnerReinvite(
+        savedAs("acceptor", acceptorTerms, now),
+        token,
+        NOW,
+      );
+    }
+
+    test.each([true, false])(
+      "takes the re-invite for the columns its runs send (one sent: %s)",
+      async (sends) => {
+        expect(await reading(sending(sends), sending(sends))).toMatchObject({
+          kind: "takes",
+        });
+      },
+    );
+
+    test.each([true, false])(
+      "sends a re-invite for other columns to the new-exchange path (one sent at the run: %s)",
+      async (sends) => {
+        expect(await reading(sending(sends), sending(!sends))).toEqual({
+          kind: "new-exchange",
+          reason: "terms",
+        });
+      },
+    );
   });
 
   test("an invitation naming another coordination server and relay replaces them, as an accept of it stores them", async () => {

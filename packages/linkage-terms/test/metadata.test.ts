@@ -13,9 +13,11 @@ import {
   RUN_TOGETHER_RECORD_NUMBER_LOOKUP_KEYS,
   safeParseMetadata,
   disclosedColumnNames,
+  termsStatingUnsetPayloadSend,
 } from "../src/metadata.ts";
 import { UsageError } from "@alcove/errors/errors";
 
+import type { LinkageTerms } from "../src/linkageTermsSchema.ts";
 import type { Metadata } from "../src/metadata.ts";
 import type { SemanticType } from "../src/semanticType.ts";
 
@@ -1507,4 +1509,42 @@ test("ownResultColumnNames: with no identifier column every declared column stan
     "dose",
     "internal",
   ]);
+});
+
+describe("termsStatingUnsetPayloadSend", () => {
+  const terms: LinkageTerms = {
+    version: "1.0.0",
+    identity: "Test Party",
+    date: "2025-01-01",
+    algorithm: "psi",
+    linkageStrategy: "cascade",
+    output: { expectsOutput: true, shareWithPartner: true },
+    deduplicate: false,
+    linkageFields: [{ name: "ssn", type: "ssn" }],
+    linkageKeys: [{ name: "SSN", elements: [{ field: "ssn" }] }],
+  };
+  const metadata: Metadata = [
+    { name: "ssn", type: "ssn", role: "linkage", isPayload: false },
+    { name: "notes", type: "other", role: "payload", isPayload: true },
+  ];
+
+  test("states an unset send as the columns the metadata discloses", () => {
+    expect(termsStatingUnsetPayloadSend(terms, metadata).payload).toEqual({
+      send: [{ name: "notes" }],
+    });
+  });
+
+  test("keeps a stated send, one naming other columns included", () => {
+    const stated = { ...terms, payload: { send: [{ name: "county" }] } };
+    expect(termsStatingUnsetPayloadSend(stated, metadata)).toBe(stated);
+  });
+
+  test("states nothing without metadata, as the metadata a run then infers discloses no column", () => {
+    expect(termsStatingUnsetPayloadSend(terms, undefined)).toBe(terms);
+    expect(
+      disclosedColumnNames(
+        inferMetadata([...Object.keys(ALIAS_TYPE_META_MAP), "notes"], []),
+      ),
+    ).toEqual([]);
+  });
 });

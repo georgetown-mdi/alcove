@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import YAML from "yaml";
 
 import { encodeInvitation } from "@alcove/core/config/invitation";
@@ -383,6 +383,51 @@ test("terms the run would refuse are refused before connecting, and nothing is w
   );
   expect(reported).toContain("algorithm mismatch");
   expect(pinOnFile()).toBeUndefined();
+});
+
+describe("a configuration stating no payload.send", () => {
+  /** Give the seeded configuration metadata that sends `notes`. */
+  function sendNotes(): void {
+    const parsed = YAML.parse(fs.readFileSync(configFile, "utf8")) as Record<
+      string,
+      unknown
+    >;
+    fs.writeFileSync(
+      configFile,
+      YAML.stringify({
+        ...parsed,
+        metadata: [
+          { name: "ssn", type: "ssn", role: "linkage", is_payload: false },
+          { name: "notes", type: "other", role: "payload", is_payload: true },
+        ],
+      }),
+    );
+    fs.writeFileSync(input, "ssn,notes\n123456789,x\n");
+  }
+
+  const asking = (names: string[]) =>
+    invitationFor(
+      {
+        ...INVITER_TERMS,
+        payload: { receive: names.map((name) => ({ name })) },
+      } as LinkageTerms,
+      STATED_FINGERPRINT,
+    );
+
+  test("takes an invitation asking for the columns its metadata sends", async () => {
+    await seedSignedConfig(ACCEPTOR_TERMS);
+    sendNotes();
+    await handler(argvWith(await asking(["notes"])));
+    expect(vi.mocked(runProtocol)).toHaveBeenCalledTimes(1);
+  });
+
+  test("refuses, before connecting, one asking for others", async () => {
+    await seedSignedConfig(ACCEPTOR_TERMS);
+    sendNotes();
+    expect(await refusedRun(argvWith(await asking([])))).toContain(
+      "payload mismatch",
+    );
+  });
 });
 
 test("the accepting side compares the terms as accept does: its own terms read as the inviter's are refused", async () => {

@@ -87,21 +87,24 @@ const COMPARED_ACCEPTOR_LABEL = "acceptor";
  */
 export function refuseInvitationTermsMismatch(
   token: InvitationToken,
-  own: Pick<ExchangeDataSpec, "linkageTerms" | "expectedPartnerDeduplicate">,
+  own: Pick<
+    ExchangeDataSpec,
+    "linkageTerms" | "metadata" | "expectedPartnerDeduplicate"
+  >,
   seat: InvitationSeat,
   configPath: string,
 ): void {
-  const ownTerms = own.linkageTerms;
-  if (ownTerms === undefined) return;
+  if (own.linkageTerms === undefined) return;
+  const ownSpec = { linkageTerms: own.linkageTerms, metadata: own.metadata };
   const asAcceptor = (): string[] =>
     termsDifferencesTheRunRefuses(
-      ownTerms,
+      ownSpec,
       token.linkageTerms,
       own.expectedPartnerDeduplicate,
     );
   const asInviter = (): string[] =>
     termsDifferencesTheRunRefuses(
-      ownTerms,
+      ownSpec,
       deriveAcceptedLinkageTerms(token.linkageTerms, COMPARED_ACCEPTOR_LABEL),
       undefined,
     );

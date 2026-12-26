@@ -1,13 +1,20 @@
 import type { CompatibilityMessageFragment } from "@alcove/linkage-terms/compatibilityMessage";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import {
+  termsStatingUnsetPayloadSend,
+  type Metadata,
+} from "@alcove/linkage-terms/metadata";
+import {
   bareTermsValue,
   compatibilityMessage,
   quoteTermsValue,
   quoteTermsValueList,
 } from "@alcove/linkage-terms/compatibilityMessage";
 import { UsageError } from "@alcove/errors/errors";
-import { payloadWithoutColumnDescriptions } from "@alcove/core/linkageTermsNegotiation";
+import {
+  compareTerms,
+  payloadWithoutColumnDescriptions,
+} from "@alcove/core/linkageTermsNegotiation";
 import {
   MAX_NESTING_DEPTH,
   NestingDepthExceededError,
@@ -465,10 +472,17 @@ function renderStructural(
  * rewords a column description keeps the config; column order still counts
  * here though core cross-checks names only, which only refuses a reuse the
  * operator can still make onto a fresh config.
+ *
+ * Two payload lists are left out where only one side states them and core's
+ * {@link compareTerms} takes the pair, since a completed run fills the
+ * inviter's `receive`, or the acceptor's, and leaves the other party's `send`
+ * unset: an unset existing `send`, stated from `metadata` as a run states it,
+ * and an unset incoming `receive`.
  */
 export function diffLinkageTerms(
   existing: LinkageTerms,
   incoming: LinkageTerms,
+  metadata?: Metadata,
 ): { conflicts: ReconcileDiff[]; warnings: string[] } {
   const conflicts: ReconcileDiff[] = [];
   const warnings: string[] = [];
@@ -607,8 +621,40 @@ export function diffLinkageTerms(
     p === undefined
       ? RECONCILE_UNSET
       : compatibilityMessage`send=${renderNames(p.send ?? [])} receive=${renderNames(p.receive ?? [])}`;
-  const comparablePayload = (p: LinkageTerms["payload"]): unknown =>
-    p === undefined ? null : payloadWithoutColumnDescriptions(p);
+  // Under the output the acceptance requires, which decides whether a run
+  // sends any column; an output that differs is reported on its own.
+  const { payload: existingPayload } = termsStatingUnsetPayloadSend(
+    { ...existing, output: incoming.output },
+    metadata,
+  );
+  // The incoming payload is the inviter's mirrored, so it is mirrored back.
+  const { sentMessage, receivedMessage } = compareTerms(
+    { ...existing, payload: existingPayload },
+    {
+      ...incoming,
+      payload: {
+        send: incoming.payload?.receive,
+        receive: incoming.payload?.send,
+      },
+    },
+  );
+  const comparesSend =
+    existing.payload?.send !== undefined ||
+    incoming.payload?.send === undefined ||
+    sentMessage !== undefined;
+  const comparesReceive =
+    incoming.payload?.receive !== undefined ||
+    existing.payload?.receive === undefined ||
+    receivedMessage !== undefined;
+  const comparablePayload = (p: LinkageTerms["payload"]): unknown => {
+    if (p === undefined) return null;
+    const { send, receive } = payloadWithoutColumnDescriptions(p);
+    const compared = {
+      ...(comparesSend && send !== undefined && { send }),
+      ...(comparesReceive && receive !== undefined && { receive }),
+    };
+    return Object.keys(compared).length === 0 ? null : compared;
+  };
   if (
     canonicalDiffers(
       comparablePayload(existing.payload),
@@ -617,9 +663,9 @@ export function diffLinkageTerms(
     )
   ) {
     const r = disambiguate(
-      renderPayload(existing.payload),
+      renderPayload(existingPayload),
       renderPayload(incoming.payload),
-      existing.payload ?? null,
+      existingPayload ?? null,
       incoming.payload ?? null,
     );
     add("payload", r.existing, r.incoming);

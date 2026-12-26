@@ -677,8 +677,9 @@ Otherwise `readPartnerReinvite`
 - an endpoint on another channel is a new exchange;
 - an invitation an accept would run in retain mode (`invitationRequiresRetainedFiles`: it declares `inviterRetainsFiles: true`, or its endpoint names a directory pair) where the document's `retain_files` is not on, or the reverse, is a new exchange, since a run against a partner in the other mode stops at the hello;
 - linkage terms that `compareTerms` finds different from the record's, with
-  the partner-deduplicate expectation the run derives from the record, are a
-  new exchange. This is the run's own terms predicate, so an invitation the
+  the partner-deduplicate expectation the run derives from the record and an
+  unset `payload.send` stated from the document's `metadata` as the run states
+  it (`termsStatingUnsetPayloadSend`), are a new exchange. This is the run's own terms predicate, so an invitation the
   run would meet as a terms change is never taken;
 - an `inviterSigningFingerprint` other than the document's
   `signing.partnerFingerprint` is a change of the partner's signing
@@ -732,6 +733,9 @@ So an invitation whose own lifetime outlasts the exchange's `tokenMaxAgeDays` is
 **The command line's take.** `alcove accept` takes an invitation into a kept configuration and the key stored beside it, the key file or the secret its `key_store` names, by the rules of the partner's take above (`apps/cli/src/keptConfigurationTake.ts`, [Taking a new invitation into a kept configuration](../CLI.md#taking-a-new-invitation-into-a-kept-configuration)).
 It refuses, writing nothing, the secret the key holds, a secret whose `deriveHistoryVerifier` value the key's `rotationHistory` holds, and an endpoint on a channel other than the configuration's.
 It also refuses linkage terms that the configuration's reconcile or `compareTerms`, with the configuration's `expectedPartnerDeduplicate`, finds different.
+Both state an unset `payload.send` from the configuration's `metadata` as the run does (`termsStatingUnsetPayloadSend`), or as no columns where it holds none.
+The reconcile (`diffLinkageTerms` in `apps/cli/src/config/reconcileDiffs.ts`) is otherwise stricter than `compareTerms`: a payload list only one side states differs, except an unset `payload.send`, or a `payload.receive` the invitation states no `send` for, where `compareTerms` takes the two.
+A completed run fills the inviter's `payload.receive`, or the acceptor's, so a re-invite after one meets both cases.
 It writes the invitation's `sharedSecret`, an `expires` that is the earlier of the invitation's and the configuration's `token_max_age_days` stamp, and a `rotationHistory` with the retired secret's verifier added; the previous secret, the rotation-in-flight marker, and the pending relay registration are not kept.
 An invitation whose `inviterRetainsFiles` is true also writes `true` into each of the connection's `retain_files`, `lockless_rendezvous` and `timestamp_in_filename` not already `true`, as a fresh acceptance of it does (`retainModeSettingsTaken` in apps/cli); a take never turns retain mode off.
 A server, folder, SFTP relay, or coordination server the invitation names differently is named on the confirmation, and the configuration keeps its own.

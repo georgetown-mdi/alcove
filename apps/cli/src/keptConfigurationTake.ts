@@ -20,6 +20,7 @@ import { rotatedKeyExpires } from "@alcove/core/config/keyFile";
 import { UsageError } from "@alcove/errors/errors";
 import { classifyFailure } from "@alcove/core/failureClass";
 import { compareTerms } from "@alcove/core/linkageTermsNegotiation";
+import { termsStatingUnsetPayloadSend } from "@alcove/linkage-terms/metadata";
 import {
   deriveHistoryVerifier,
   pruneRotationHistory,
@@ -155,20 +156,21 @@ export function refuseInvitationNotTakenInPlace(
 }
 
 /**
- * Each difference a run under `ownTerms` refuses at the terms exchange with a
- * partner stating `partnerTerms`: core's comparison of the two, the partner's
+ * Each difference a run under `own` refuses at the terms exchange with a
+ * partner stating `partnerTerms`: core's comparison of the two, an unset
+ * `payload.send` stated from `own`'s metadata as the run states it, the partner's
  * `deduplicate` held to `partnerDeduplicate` where one is given. Empty where
  * the run would take them. Shared by `alcove accept`'s take and the check
  * `exchange --invitation` makes before it writes a key, so the two refuse the
  * same terms.
  */
 export function termsDifferencesTheRunRefuses(
-  ownTerms: LinkageTerms,
+  own: Pick<ExchangeSpec, "linkageTerms" | "metadata">,
   partnerTerms: LinkageTerms,
   partnerDeduplicate: boolean | undefined,
 ): string[] {
   const comparison = compareTerms(
-    ownTerms,
+    termsStatingUnsetPayloadSend(own.linkageTerms, own.metadata),
     partnerTerms,
     partnerDeduplicate !== undefined ? { partnerDeduplicate } : {},
   );

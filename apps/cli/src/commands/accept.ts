@@ -3097,7 +3097,10 @@ function reconcileAcceptConfig(params: {
   const refusal = underInvitation?.refusal ?? outputRefusal;
   if (takenInvitation !== undefined) {
     const others = termsDifferencesTheRunRefuses(
-      { ...existing.linkageTerms, output: myTerms.output },
+      {
+        linkageTerms: { ...existing.linkageTerms, output: myTerms.output },
+        metadata: existing.metadata,
+      },
       takenInvitation.linkageTerms,
       existing.expectedPartnerDeduplicate,
     ).filter(

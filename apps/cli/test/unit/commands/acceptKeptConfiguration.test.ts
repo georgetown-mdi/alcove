@@ -27,7 +27,17 @@ import type {
   ServerProvision,
   SFTPConnectionConfig,
 } from "@alcove/connection-settings/connection";
-import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import {
+  inferMetadata,
+  termsStatingDeclaredPayloadSend,
+} from "@alcove/linkage-terms/metadata";
+import type {
+  LinkageTerms,
+  Payload,
+} from "@alcove/linkage-terms/linkageTermsSchema";
+import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
+import { termsResolvingPayloadReceive } from "@alcove/linkage-terms/recurringTerms";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 import { shellWord } from "@alcove/party-files/commandLine";
 import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 
@@ -3374,6 +3384,196 @@ describe("alcove accept over a kept configuration and its key file", () => {
       expect(stderr).not.toContain("signs receipts");
     });
   });
+});
+
+describe("a re-invite after a completed run, into a kept configuration whose payload the run or the first acceptance left unstated", () => {
+  const PROGRAM: Metadata[number] = {
+    name: "program",
+    type: "other",
+    role: "payload",
+    isPayload: true,
+  };
+  const columns = inferMetadata(LINKAGE_COLUMNS, []);
+
+  /**
+   * The configuration a first acceptance writes for an inviter whose terms
+   * state `inviterPayload`, and the invitation that inviter makes once both
+   * parties' terms went through a completed run, which fills each unset
+   * `payload.receive`.
+   */
+  function afterCompletedRun(params: {
+    metadata: Metadata | undefined;
+    inviterPayload: Payload | undefined;
+    webrtc: boolean;
+  }): { files: KeptFiles; token: InvitationToken } {
+    const { metadata, inviterPayload, webrtc } = params;
+    const inviter: LinkageTerms = {
+      ...sampleTerms("Inviter Org"),
+      ...(inviterPayload !== undefined && { payload: inviterPayload }),
+    };
+    const acceptor = deriveAcceptedLinkageTerms(inviter, "Agency B");
+    const sent = termsStatingDeclaredPayloadSend(acceptor, metadata ?? []);
+    return {
+      files: keptFiles({
+        webrtc,
+        extra: {
+          linkageTerms: termsResolvingPayloadReceive(acceptor, inviter),
+          ...(metadata !== undefined && { metadata }),
+        },
+      }),
+      token: takeToken({
+        linkageTerms: termsResolvingPayloadReceive(inviter, sent),
+        ...(webrtc && {
+          connectionEndpoint: { channel: "webrtc", ...KEPT_SERVER },
+        }),
+      }),
+    };
+  }
+
+  describe.each([{ webrtc: false }, { webrtc: true }])(
+    "webrtc: $webrtc",
+    ({ webrtc }) => {
+      test.each<{
+        name: string;
+        metadata: Metadata | undefined;
+        inviterPayload: Payload | undefined;
+      }>([
+        {
+          name: "neither party sends a column",
+          metadata: columns,
+          inviterPayload: { send: [] },
+        },
+        {
+          name: "neither sends one, the configuration holding no metadata",
+          metadata: undefined,
+          inviterPayload: { send: [] },
+        },
+        {
+          name: "this party's metadata sends one",
+          metadata: [...columns, PROGRAM],
+          inviterPayload: { send: [{ name: "county" }] },
+        },
+        {
+          name: "the inviter's configuration states no payload",
+          metadata: columns,
+          inviterPayload: undefined,
+        },
+      ])(
+        "is taken where $name, and leaves the terms as they were",
+        async ({ metadata, inviterPayload }) => {
+          const { files, token } = afterCompletedRun({
+            metadata,
+            inviterPayload,
+            webrtc,
+          });
+          const { exitCalls, stderr } = await accept(files, token);
+          expect(exitCalls, stderr).toEqual([]);
+          expect(promptConfirmMock).toHaveBeenCalledWith(TAKE_QUESTION);
+          expect(storedKey(files).sharedSecret).toBe(token.sharedSecret);
+          expect(keptConfig(files)).toEqual({
+            ...(YAML.parse(files.config) as Record<string, unknown>),
+            expected_partner_deduplicate: false,
+          });
+        },
+      );
+    },
+  );
+
+  test("declined, it writes nothing", async () => {
+    const { files, token } = afterCompletedRun({
+      metadata: columns,
+      inviterPayload: { send: [] },
+      webrtc: false,
+    });
+    await accept(files, token, "no");
+    expect(promptConfirmMock).toHaveBeenCalledWith(TAKE_QUESTION);
+    expectUnchanged(files);
+  });
+
+  test.each<{
+    name: string;
+    kept: Payload | undefined;
+    metadata: Metadata | undefined;
+    invitation: Payload;
+    shown: string[];
+  }>([
+    {
+      name: "asks for a column the metadata does not send",
+      kept: { receive: [] },
+      metadata: columns,
+      invitation: { send: [], receive: [{ name: "program" }] },
+      shown: ['vs required send=["program"]'],
+    },
+    {
+      name: "asks for a column more than the metadata sends",
+      kept: { receive: [] },
+      metadata: [...columns, PROGRAM],
+      invitation: {
+        send: [],
+        receive: [{ name: "program" }, { name: "county" }],
+      },
+      shown: ['existing send=["program"]', 'send=["program","county"]'],
+    },
+    {
+      name: "asks for none where the metadata sends one",
+      kept: { receive: [] },
+      metadata: [...columns, PROGRAM],
+      invitation: { send: [], receive: [] },
+      shown: ['existing send=["program"]', "vs required send=[]"],
+    },
+    {
+      name: "asks for a column where the configuration holds no metadata",
+      kept: { receive: [] },
+      metadata: undefined,
+      invitation: { send: [], receive: [{ name: "program" }] },
+      shown: ['vs required send=["program"]'],
+    },
+    {
+      name: "asks for other columns than a stated send",
+      kept: { send: [{ name: "county" }], receive: [] },
+      metadata: columns,
+      invitation: { send: [], receive: [{ name: "program" }] },
+      shown: ['existing send=["county"]', 'vs required send=["program"]'],
+    },
+    {
+      name: "states no columns where the configuration holds the partner to one",
+      kept: { send: [], receive: [{ name: "county" }] },
+      metadata: columns,
+      invitation: { receive: [] },
+      shown: ['receive=["county"]', "receive=[]"],
+    },
+    {
+      name: "sends a column the configuration records none of",
+      kept: { receive: [] },
+      metadata: columns,
+      invitation: { send: [{ name: "county" }], receive: [] },
+      shown: ['receive=["county"]'],
+    },
+  ])(
+    "is refused, writing nothing, where it $name",
+    async ({ kept, metadata, invitation, shown }) => {
+      const files = keptFiles({
+        extra: {
+          linkageTerms: {
+            ...sampleTerms("Agency B"),
+            ...(kept !== undefined && { payload: kept }),
+          },
+          ...(metadata !== undefined && { metadata }),
+        },
+      });
+      const { exitCalls, stderr } = await accept(
+        files,
+        takeToken({
+          linkageTerms: { ...sampleTerms("Inviter Org"), payload: invitation },
+        }),
+      );
+      expect(exitCalls).toEqual([[64]]);
+      expect(stderr).toContain("  - payload: ");
+      for (const text of shown) expect(stderr).toContain(text);
+      expect(promptConfirmMock).not.toHaveBeenCalled();
+      expectUnchanged(files);
+    },
+  );
 });
 
 describe("alcove accept over a kept configuration every run would refuse", () => {
