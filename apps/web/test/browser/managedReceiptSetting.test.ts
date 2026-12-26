@@ -7,6 +7,8 @@ import { createElement } from "react";
 
 import "@mantine/core/styles.css";
 
+import { encodeInvitation } from "@alcove/core/config/invitation";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 import {
@@ -142,6 +144,7 @@ type DetailProps = ComponentProps<typeof ManagedExchangeDetail>;
 function detail(
   shown: ManagedExchangeRecord,
   saveLocalFields: (edits: ManagedExchangeLocalEdits) => Promise<void>,
+  recordChanged: () => void = () => undefined,
 ) {
   return createElement(ManagedExchangeDetail, {
     record: shown,
@@ -150,7 +153,7 @@ function detail(
     unrecordedRunFlagged: false,
     parkedResultsRead: { kind: "none" },
     onReinviteToChangeTerms: () => undefined,
-    recordChanged: () => undefined,
+    recordChanged,
     canReinvite: true,
     onStopRunAndReinvite: () => undefined,
     onRecheckRunLock: () => undefined,
@@ -473,13 +476,20 @@ describe("a saved exchange's receipt setting", () => {
 
 describe("the receipt setting of an exchange over SFTP", () => {
   /** Render the page over the stored exchange, saving through the store and
-   * showing what it holds after each save. */
+   * showing what it holds after each save and each invitation taken. */
   function renderStored(stored: ManagedExchangeRecord): void {
+    const show = (held: ManagedExchangeRecord) =>
+      app.render(
+        detail(held, save, () => {
+          void getManagedExchange(stored.id).then((changed) => {
+            if (changed !== undefined) show(changed);
+          });
+        }),
+      );
     const save = async (edits: ManagedExchangeLocalEdits) => {
-      const updated = await updateManagedExchangeLocalFields(stored.id, edits);
-      app.render(detail(updated, save));
+      show(await updateManagedExchangeLocalFields(stored.id, edits));
     };
-    app.render(detail(stored, save));
+    show(stored);
   }
 
   /** What the store holds, once the page has saved `fingerprint`. */
@@ -556,6 +566,71 @@ describe("the receipt setting of an exchange over SFTP", () => {
       expect(await readBack(created.id, undefined)).toEqual(created);
     },
   );
+
+  test("names the key made for a pasted re-invite from a partner who signs, and keeps offering a new key's file after a save", async () => {
+    const { record: created } = await createManagedSftpExchange(
+      sftpExchange("acceptor"),
+    );
+    renderStored(created);
+    await expect
+      .element(cardHeader().getByText("Off", { exact: true }))
+      .toBeInTheDocument();
+
+    await page.getByLabelText("Invitation link or text").fill(
+      await encodeInvitation({
+        version: "2",
+        linkageTerms: getDefaultLinkageTerms("State Education Agency"),
+        sharedSecret: generateSharedSecret(),
+        expires: new Date(Date.now() + 3600 * 1000).toISOString(),
+        connectionEndpoint: {
+          channel: "sftp",
+          host: "sftp.example.org",
+          path: "/exchange",
+          relayUrl: "wss://relay.example.org/sftp",
+        },
+        inviterSigningFingerprint: PARTNER_PIN,
+      }),
+    );
+    // The setting's own card is closed, so this is the one beside the box.
+    await clickSettled(signCheckbox());
+    const use = page.getByRole("button", { name: "Use this invitation" });
+    await expect.element(use).toBeEnabled();
+    await clickSettled(use);
+    await expect.element(page.getByText("Invitation used")).toBeInTheDocument();
+    const [made] = await listSigningIdentities();
+    if (made.kind !== "usable") throw new Error("no key was made");
+    await readBack(created.id, made.identity.fingerprint);
+
+    await expect
+      .element(cardHeader().getByText(`Signed as "${PARTY}"`))
+      .toBeInTheDocument();
+    await clickSettled(cardHeader());
+    const signAs = page.getByRole("combobox", { name: "Sign as" });
+    await expect.element(signAs).toHaveValue(made.identity.fingerprint);
+
+    await clickSettled(
+      page.getByRole("button", {
+        name: `Make a new signing key for "${PARTY}"`,
+      }),
+    );
+    const fileOffer = page.getByText(`Made "${PARTY}"`);
+    await expect.element(fileOffer).toBeInTheDocument();
+    await clickSettled(saveButton());
+    await expect
+      .element(page.getByText("Receipt setting saved."))
+      .toBeInTheDocument();
+    const next = (await listSigningIdentities()).flatMap((entry) =>
+      entry.kind === "usable" &&
+      entry.identity.fingerprint !== made.identity.fingerprint
+        ? [entry.identity.fingerprint]
+        : [],
+    );
+    expect(next).toHaveLength(1);
+    await readBack(created.id, next[0]);
+    await flushPendingUpdates();
+    await expect.element(signAs).toHaveValue(next[0]);
+    await expect.element(fileOffer).toBeInTheDocument();
+  });
 
   test("opened, passes the accessibility rules", async () => {
     const { identity, file } = await createSigningIdentity(PARTY);
