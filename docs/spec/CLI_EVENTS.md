@@ -670,23 +670,22 @@ On exit 0, stdout holds exactly one JSON object followed by `\n`, the same for e
 ### A described setting
 
 `settings` lists each setting and block whose name `alcove config set` accepts, in the order of the configuration schema, a block before what is in it.
-It leaves out what that command refuses to name ([CLI.md](../CLI.md#what-it-refuses)): the linkage terms, the shared secret and its expiry, the `authentication` block, `connection.server.key`, and anything inside a list.
+It leaves out what that command refuses to name ([CLI.md](../CLI.md#what-it-refuses)): the linkage terms, the shared secret and its expiry, the `authentication` block, `connection.server.key`, `connection.server.certificate` and `connection.server.known_hosts`, which Alcove does not support yet, and anything inside a list.
 
 | Member | Type | Meaning |
 | ------ | ---- | ------- |
 | `key` | string | The setting as `alcove config set` takes it and [the configuration settings line](#a-setting) names it: snake_case keys joined by `.`. Each key is listed once. |
 | `types` | array of objects | Each type of value the setting takes, [below](#what-a-setting-takes). Never empty. |
-| `editable` | boolean | `true` where `alcove config set` gives the setting a value, and `false` for a setting of type `block` or `entries`, which it can only remove. |
+| `editable` | boolean | `true` where `alcove config set` gives the setting a value, and `false` where it can only remove it: a setting of type `block` or `entries`. |
 | `help` | string | What the setting does, in English and printable ASCII, for a person to read. Its wording can change without a new `version`. |
 
-`editable` states nothing of one configuration: a value can still be refused for the file's channel or its other settings.
-`connection.server.certificate` and `connection.server.known_hosts` are `true`, and every value of either is refused, as its `help` says.
+The line states nothing of one configuration: a value can still be refused for the file's channel or its other settings, and a removal is refused where the configuration needs the setting, as every configuration needs `connection`.
 
 ### What a setting takes
 
 Each member but `type` is absent where the configuration schema states no such limit.
 A limit that differs between channels is the wider one.
-The schema holds rules no member states, such as the form of a fingerprint or a url.
+The schema holds rules no member states, such as the form of a fingerprint or a url, or the `@` that a value of `key_store.auth.service_account_token` starts with.
 
 | Member | Type | Meaning |
 | ------ | ---- | ------- |
@@ -702,6 +701,7 @@ The schema holds rules no member states, such as the form of a fingerprint or a 
 | Type | Meaning |
 | ---- | ------- |
 | `text` | A string. |
+| `fileReference` | A string: `@` and the path of the file that holds the value. `alcove config set` refuses the value itself. |
 | `integer` | A whole number. |
 | `boolean` | `true` or `false`. |
 | `list` | A list of strings. |

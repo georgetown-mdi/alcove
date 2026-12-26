@@ -5,12 +5,14 @@
 export const CONFIG_DESCRIBE_OUTPUT_VERSION = 1;
 
 /**
- * What a setting holds: text, a whole number (`integer`), `true` or `false`
+ * What a setting holds: text, `@` and the path of the file that holds the
+ * value (`fileReference`), a whole number (`integer`), `true` or `false`
  * (`boolean`), a list of plain text (`list`), a list `alcove config set` does
  * not write (`entries`), or further settings (`block`).
  */
 export const CONFIG_SETTING_TYPES = [
   "text",
+  "fileReference",
   "integer",
   "boolean",
   "list",

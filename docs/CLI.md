@@ -850,7 +850,7 @@ The line's fields, each cause and remedy, and its version: [CLI_EVENTS.md](spec/
 alcove config describe [--json]
 ```
 
-`alcove config describe` lists every setting [`alcove config set`](#changing-your-own-settings) changes, each with its name, what it takes, and what it does. It reads no file, so it lists the settings of every channel; [`alcove config show`](#showing-a-configurations-settings) prints the values in your own `alcove.yaml`. The last part of the listing is the blocks and lists, such as `key_store` and `connection.turn`, that `alcove config set` can only remove whole. With `--json`, stdout holds one JSON line in place of the listing, for a program: [CLI_EVENTS.md](spec/CLI_EVENTS.md#the-settings-description-line).
+`alcove config describe` lists every setting [`alcove config set`](#changing-your-own-settings) changes, each with its name, what it takes, and what it does. It reads no file, so it lists the settings of every channel; [`alcove config show`](#showing-a-configurations-settings) prints the values in your own `alcove.yaml`. The last part of the listing is the blocks and lists, such as `key_store` and `connection.turn`, that `alcove config set` can only remove whole, and only where the configuration does not need them. With `--json`, stdout holds one JSON line in place of the listing, for a program: [CLI_EVENTS.md](spec/CLI_EVENTS.md#the-settings-description-line).
 
 ## Changing your own settings
 
@@ -897,6 +897,7 @@ Each of these is refused (exit 64), and nothing is written:
 - **The terms**: anything under `linkage_terms`, `metadata`, or `standardization`, and `expected_partner_deduplicate`. Edit them in `alcove.yaml`, then run `alcove terms update` ([Changing the terms](#changing-the-terms-of-an-established-partnership)).
 - **The shared secret** and its expiry, which are kept in the key file or the `key_store` secret, and the `authentication` block named whole. `authentication.token_max_age_days` can be set and removed.
 - **`connection.server.key`**, the coordination server's key, and **the relay lists**, `connection.turn` and the `stun` and `turn` lists of `connection.invitation_relay`, which can only be removed whole. Edit them in `alcove.yaml`.
+- **`connection.server.certificate`** and **`connection.server.known_hosts`**, which Alcove does not support yet.
 - **A misspelled name**, and a value the file would not load with. The refusal of a name repeats only the part of it that is a setting, such as `connection.server`.
 - **A setting given twice** as `NAME=VALUE`.
 

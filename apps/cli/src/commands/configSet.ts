@@ -60,6 +60,18 @@ const TERMS_BLOCKS = new Set([
   "expected_partner_deduplicate",
 ]);
 
+/** Each setting the schema refuses as not supported yet, and what to do. */
+const UNSUPPORTED_SETTINGS: ReadonlyMap<string, string> = new Map([
+  [
+    "connection.server.certificate",
+    "Sign in with a password or a private key instead.",
+  ],
+  [
+    "connection.server.known_hosts",
+    "Set connection.server.host_key_fingerprint instead.",
+  ],
+]);
+
 const POLL_INTERVAL = "connection.options.poll_interval_ms";
 const SIGNING_MODE = "signing.mode";
 const CONNECTION_PER_POLL = "connection.options.connection_per_poll";
@@ -135,6 +147,12 @@ function nameRefusal(
       `${name} is a credential, which 'alcove config set' does not change. ` +
       "Edit it in alcove.yaml."
     );
+  const instead = UNSUPPORTED_SETTINGS.get(name);
+  if (instead !== undefined)
+    return (
+      `${name} is not supported yet: if alcove.yaml states it, remove it ` +
+      `there. ${instead}`
+    );
   return undefined;
 }
 
@@ -145,6 +163,17 @@ function nameRefusal(
 export function changeableSettingNames(): string[] {
   return settingNames().filter(
     (name) => nameRefusal(name.split("."), false, name) === undefined,
+  );
+}
+
+/**
+ * Whether the setting `name` is a credential this command takes only as the
+ * file that holds it, `@path`.
+ */
+export function takesOnlyFileReference(name: string): boolean {
+  return (
+    settingToChange(name).localPath === "reference" &&
+    isCredentialSetting(name.split("."))
   );
 }
 
@@ -166,19 +195,13 @@ function requestOf(
   const name = keyPath.join(".");
   const refusal = nameRefusal(keyPath, text !== undefined, where);
   if (refusal !== undefined) throw new UsageError(refusal);
-  const setting = settingToChange(name);
-  if (
-    text !== undefined &&
-    setting.localPath === "reference" &&
-    isCredentialSetting(keyPath) &&
-    !/^@./.test(text)
-  )
+  if (text !== undefined && takesOnlyFileReference(name) && !/^@./.test(text))
     throw new UsageError(
       `${name} is a credential. Put it in a file and give that file: ` +
         `${name}=@path.`,
     );
   return {
-    setting,
+    setting: settingToChange(name),
     label: name,
     value:
       text === undefined

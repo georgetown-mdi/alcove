@@ -265,18 +265,12 @@ function sampleValue({ key, types: [first] }: ConfigDescribeSetting): string {
   return first.values?.[0] ?? "sample";
 }
 
-/** The settings whose help says a configuration stating them is refused. */
-const NOT_SUPPORTED = [
-  "connection.server.certificate",
-  "connection.server.known_hosts",
-];
-
 describe("a setting marked editable", () => {
   test.each(
     describedSettings()
       .filter(({ editable }) => editable)
       .map((setting) => ({ ...setting, setting })),
-  )("$key is given a value by config set", async ({ key, help, setting }) => {
+  )("$key is given a value by config set", async ({ key, setting }) => {
     const configFile = path.join(dir, "alcove.yaml");
     const refusals: string[] = [];
     let taken = false;
@@ -300,13 +294,50 @@ describe("a setting marked editable", () => {
         ),
       ).toBe(true);
     }
-    if (NOT_SUPPORTED.includes(key)) {
-      expect(taken).toBe(false);
-      expect(refusals.join("\n")).toMatch(/not yet (supported|implemented)/);
-      expect(help).toContain("not supported yet");
-    } else expect(taken, refusals.join("\n")).toBe(true);
+    expect(taken, refusals.join("\n")).toBe(true);
   });
 });
+
+test("a fileReference is exactly a setting config set refuses as typed", async () => {
+  const missing = path.join(dir, "not-there.yaml");
+  const refusedAsTyped: string[] = [];
+  const references: string[] = [];
+  for (const { key, types, editable } of describedSettings()) {
+    if (!editable) continue;
+    if (types.some(({ type }) => type === "fileReference")) {
+      expect(types).toEqual([{ type: "fileReference" }]);
+      references.push(key);
+    }
+    const { stderr } = await runConfig([
+      "set",
+      "--config-file",
+      missing,
+      `${key}=typed`,
+    ]);
+    if (stderr.includes(`${key} is a credential`)) refusedAsTyped.push(key);
+  }
+  expect(references).toContain("connection.server.password");
+  expect(references).toEqual(refusedAsTyped);
+});
+
+test.each(["connection", "connection.server", "key_store.auth"])(
+  "%s is listed, and its removal is refused where the configuration needs it",
+  async (key) => {
+    expect(describedSettings()).toContainEqual(
+      expect.objectContaining({ key, editable: false }),
+    );
+    const configFile = path.join(dir, "alcove.yaml");
+    fs.writeFileSync(configFile, YAML.stringify(CONFIGURATIONS[0]));
+    const { exit } = await runConfig([
+      "set",
+      "--config-file",
+      configFile,
+      "--unset",
+      key,
+    ]);
+    expect(exit).toBe("exit:64");
+  },
+);
 
 test("a block and a list of entries are the settings marked not editable", () => {
   const removable = describedSettings().filter(({ editable }) => !editable);
@@ -342,6 +373,9 @@ test("--json prints one line holding each setting's types, bounds and values", a
     { type: "text" },
     { type: "list" },
   ]);
+  expect(typesOf("connection.server.private_key")).toEqual([
+    { type: "fileReference" },
+  ]);
   expect(typesOf("connection.turn")).toEqual([{ type: "entries" }]);
   expect(
     output.settings.find(({ key }) => key === "signing.mode"),
@@ -375,13 +409,22 @@ test("the listing gives a name as config set takes it, what it takes, and its he
       "  connection.server.host_key_fingerprint: text, or a list, such as [a, b]",
       "connection.server.host_key_fingerprint",
     ],
+    [
+      "  connection.server.password: @ and the path of the file that holds it",
+      "connection.server.password",
+    ],
     ["  key_store: a block of settings", "key_store"],
     ["  connection.turn: a list of entries", "connection.turn"],
   ]) {
     expect(lines).toContain(line);
     expect(under(line)).toBe(`    ${SETTING_HELP[key]}`);
   }
-  const removable = lines.findIndex((line) => line.includes("--unset NAME"));
+  const removable = lines.indexOf(
+    "Settings to remove whole with 'alcove config set --unset NAME', which is " +
+      "refused where the configuration needs the setting, or to edit in " +
+      "alcove.yaml:",
+  );
+  expect(removable).toBeGreaterThan(0);
   expect(lines.indexOf("  signing.mode: none or certificate")).toBeLessThan(
     removable,
   );

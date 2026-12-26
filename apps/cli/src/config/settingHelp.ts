@@ -90,18 +90,11 @@ export const SETTING_HELP: Readonly<Record<string, string>> = {
     "Whether to answer the SFTP server's sign-in prompts with the password; " +
     "false when unset. Turn it on for a server that takes the password only " +
     "at such a prompt; it cannot answer a one-time code.",
-  "connection.server.certificate":
-    "An SSH certificate to sign in to the SFTP server with. It is not " +
-    "supported yet, and a configuration that states it is refused.",
   "connection.server.host_key_fingerprint":
     "The fingerprint of the SFTP server's host key: SHA256: and 43 " +
     "characters, or @ and the path of a file that holds it. A server with " +
     "another key is refused, so list both keys while the server changes its " +
     "key.",
-  "connection.server.known_hosts":
-    "A file of known host keys to check the SFTP server against. It is not " +
-    "supported yet, and a configuration that states it is refused: use " +
-    "connection.server.host_key_fingerprint.",
   "connection.role":
     "This party's side of a webrtc exchange: inviter where it sent the " +
     "invitation, acceptor where it accepted one. The two parties' roles must " +
@@ -129,14 +122,16 @@ export const SETTING_HELP: Readonly<Record<string, string>> = {
   "connection.invitation_relay.registrar":
     "The https:// address, from your partner's invitation, where a run " +
     "registers this exchange's key so that the invitation's relay accepts " +
-    "it.",
+    "it. It needs connection.invitation_relay.turn or " +
+    "connection.invitation_relay.websocket beside it.",
   "connection.allowed_relays":
     "The relays this party may use, each a host name with an optional port. " +
     "When unset, a run may use every relay the file lists; an empty list " +
     "allows none.",
   "connection.relay_registrar":
     "The service that tells your own TURN relay this exchange's key. Each " +
-    "run that replaces the shared secret registers the new key there.",
+    "run that replaces the shared secret registers the new key there. It " +
+    "needs a connection.turn entry that sets no username or credential.",
   "connection.relay_registrar.url":
     "The https:// address of the service that tells your own TURN relay this " +
     "exchange's key: a host and an optional port.",

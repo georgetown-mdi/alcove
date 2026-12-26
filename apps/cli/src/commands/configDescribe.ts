@@ -15,7 +15,7 @@ import { asciiSafeJsonText } from "../util/jsonLine";
 import { runOrExit } from "../util/exit";
 import { singleValue } from "../util/flags";
 import { configureLogging, logLevelFlag } from "../util/logging";
-import { changeableSettingNames } from "./configSet";
+import { changeableSettingNames, takesOnlyFileReference } from "./configSet";
 
 /**
  * Every setting `alcove config set` changes, on any channel, in the order of
@@ -23,9 +23,14 @@ import { changeableSettingNames } from "./configSet";
  */
 export function describedSettings(): ConfigDescribeSetting[] {
   return changeableSettingNames().map((key) => {
-    const types = settingForms(key.split(".")).map(
-      ({ kind, ...limits }): ConfigSettingForm => ({ type: kind, ...limits }),
-    );
+    const types = takesOnlyFileReference(key)
+      ? [{ type: "fileReference" as const }]
+      : settingForms(key.split(".")).map(
+          ({ kind, ...limits }): ConfigSettingForm => ({
+            type: kind,
+            ...limits,
+          }),
+        );
     return {
       key,
       types,
@@ -58,6 +63,8 @@ function shownForm(form: ConfigSettingForm): string {
       return form.maxLength === undefined
         ? "text"
         : `text of at most ${form.maxLength} characters`;
+    case "fileReference":
+      return "@ and the path of the file that holds it";
     case "integer":
       return `a whole number${shownRange(form)}`;
     case "boolean":
@@ -90,8 +97,9 @@ export function descriptionListing(
     "Settings to change with 'alcove config set NAME=VALUE':",
     ...linesOf(true),
     "",
-    "Settings to remove whole with 'alcove config set --unset NAME', or to " +
-      "edit in alcove.yaml:",
+    "Settings to remove whole with 'alcove config set --unset NAME', which is " +
+      "refused where the configuration needs the setting, or to edit in " +
+      "alcove.yaml:",
     ...linesOf(false),
   ].join("\n");
 }
