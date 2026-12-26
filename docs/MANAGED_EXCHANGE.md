@@ -81,7 +81,9 @@ other keys alone. A backup, a command-line export and an invitation never
 hold the token. An exchange restored from a backup, imported from the
 command line, or saved after a one-off exchange that used a TURN key keeps
 the key id but not the token, so its first run stops and asks you to enter
-the token under Connection settings. When a run stops on
+the token under Connection settings. No token is needed where the exchange's
+Allowed relays leave out `turn.cloudflare.com`, since its runs then do not use
+the key. When a run stops on
 the key, the exchange's page and the recurring exchanges list say why and what
 to check: no token saved in this browser, or Cloudflare refusing the key with
 HTTP 401 or 403 (a wrong token or key id) or 404 (a key id that names no key on

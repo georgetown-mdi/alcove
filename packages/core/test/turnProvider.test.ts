@@ -275,6 +275,53 @@ describe("a mint against a stubbed API", () => {
     });
     expect(outcome).toEqual({ kind: "unreachable", reason: "timeout" });
   });
+
+  test("a signal aborted before the mint sends nothing", async () => {
+    const calls: Array<{ url: string; init: RequestInit }> = [];
+    const reason = new Error("the run was left");
+    await expect(
+      mintProviderTurnCredential(ENTRY, {
+        fetch: answering(201, JSON.stringify(ANSWER), calls),
+        signal: AbortSignal.abort(reason),
+      }),
+    ).rejects.toBe(reason);
+    expect(calls).toHaveLength(0);
+  });
+
+  test("a signal aborted during the request ends it, and is no outcome", async () => {
+    const run = new AbortController();
+    const reason = new Error("the run was left");
+    let sent: AbortSignal | null | undefined;
+    const mint = mintProviderTurnCredential(ENTRY, {
+      signal: run.signal,
+      fetch: (_url, init) =>
+        new Promise((_resolve, reject) => {
+          sent = init?.signal;
+          sent?.addEventListener("abort", () =>
+            reject(new DOMException("aborted", "AbortError")),
+          );
+        }),
+    });
+    run.abort(reason);
+    await expect(mint).rejects.toBe(reason);
+    expect(sent?.aborted).toBe(true);
+  });
+
+  test("a signal aborted while the answer is read ends the read, and is no outcome", async () => {
+    const run = new AbortController();
+    const reason = new Error("the run was left");
+    const mint = mintProviderTurnCredential(ENTRY, {
+      signal: run.signal,
+      fetch: async () =>
+        new Response(
+          new ReadableStream({
+            pull: () => run.abort(reason),
+          }),
+          { status: 201 },
+        ),
+    });
+    await expect(mint).rejects.toBe(reason);
+  });
 });
 
 describe("the provider form of a turn entry", () => {

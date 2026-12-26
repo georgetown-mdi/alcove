@@ -290,13 +290,17 @@ async function acceptWithKey() {
   await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(1));
 }
 
-/** Call the captured run's own acquire, returning what it ended with. */
-async function acquire(index: number): Promise<unknown> {
+/** Call the captured run's own acquire under `signal`, returning what it
+ * ended with. */
+async function acquire(
+  index: number,
+  signal = new AbortController().signal,
+): Promise<unknown> {
   vi.mocked(listenAsInviter).mockRejectedValue(new Error("stopped there"));
   vi.mocked(dialAsAcceptor).mockRejectedValue(new Error("stopped there"));
   return lifecycleCall(index)
     .acquire({
-      signal: new AbortController().signal,
+      signal,
       onCloseOutcome: () => undefined,
       onStage: () => undefined,
       onStages: () => undefined,
@@ -517,6 +521,22 @@ describe("an inviter's Cloudflare TURN key", () => {
   });
 });
 
+describe("a run left while it was still preparing", () => {
+  const left = new Error("the run was left");
+
+  test("sends the token nowhere, on the invitation it was created for", async () => {
+    await createWithKey();
+    expect(await acquire(0, AbortSignal.abort(left))).toBe(left);
+    expect(mint.sent).toEqual([]);
+  });
+
+  test("sends the token nowhere, on an accepted one", async () => {
+    await acceptWithKey();
+    expect(await acquire(0, AbortSignal.abort(left))).toBe(left);
+    expect(mint.sent).toEqual([]);
+  });
+});
+
 describe("an invitation waited on again after a reload", () => {
   test("asks for the token of the key it names before the file, and mints with it", async () => {
     await createWithKey();
@@ -650,19 +670,27 @@ describe("an acceptor's Cloudflare TURN key", () => {
     expect(mint.sent).toHaveLength(1);
   });
 
-  test("a refused key on an expired invitation asks for no token and offers a fresh invitation", async () => {
-    await acceptWithKey();
-    expireInvitations();
-    await failRun(0, 401);
+  test.each([401, 404, 500])(
+    "a key that yielded nothing (%i) on an expired invitation leaves a fresh invitation alone",
+    async (status) => {
+      await acceptWithKey();
+      expireInvitations();
+      await failRun(0, status);
 
-    await expect
-      .element(
-        page.getByRole("link", { name: "Start over with a fresh invitation" }),
-      )
-      .toBeInTheDocument();
-    expect(alertTokenField().query()).toBeNull();
-    expect(document.body.textContent).not.toContain("below");
-  });
+      await expect
+        .element(
+          page.getByRole("link", {
+            name: "Start over with a fresh invitation",
+          }),
+        )
+        .toBeInTheDocument();
+      expect(alertTokenField().query()).toBeNull();
+      expect(document.body.textContent).not.toContain("below");
+      expect(document.body.textContent).not.toContain(
+        CHANGE_CONNECTION_SETTINGS_LABEL,
+      );
+    },
+  );
 
   test("a key the Allowed relays leave out is asked for no token, at Continue, Start or the retry", async () => {
     await openAcceptorReview();
@@ -685,6 +713,17 @@ describe("an acceptor's Cloudflare TURN key", () => {
     await button(CHANGE_CONNECTION_SETTINGS_LABEL).click();
     await expect.element(keyIdField()).toHaveValue(KEY_ID);
     await expect.element(tokenField()).toHaveValue("");
+  });
+
+  test("a browser Back from a run under way keeps the token, and the next Start sends it again", async () => {
+    await acceptWithKey();
+    await acquire(0);
+    await goBack(1);
+    await button("Start exchange").click();
+    await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(2));
+    await acquire(1);
+    expect(mint.sent).toEqual([`Bearer ${TOKEN}`, `Bearer ${TOKEN}`]);
+    await expectTokenWrittenNowhere();
   });
 
   test("the review step of an ended run does not hold Continue for the token it cleared", async () => {

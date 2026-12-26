@@ -236,10 +236,11 @@ export interface RunFailure {
    * refused. Beside its retry on the same invitation, the seat offers a way
    * back to the SFTP connection, where the username is set. */
   passwordRefused?: true;
-  /** Set when the run's TURN provider issued no credential for its TURN key.
-   * The acceptor's seat offers its way back to the Connection settings, where
-   * the key is changed or removed; the inviter's starts over there. */
-  changeTurnKey?: true;
+  /** What the acceptor's seat states beside its way back to the Connection
+   * settings, where the TURN key is changed or removed, set when the run's
+   * TURN provider issued no credential for that key. The seat shows both only
+   * while the invitation can still run. */
+  changeTurnKeyStep?: string;
   /** What to do before the retry. Each seat states it beside the retry alone,
    * so an alert whose invitation has expired does not. */
   retryStep?: string;

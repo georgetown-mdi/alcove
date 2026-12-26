@@ -75,6 +75,7 @@ export function oneOffRunRelayPlan(
       provider,
       readToken: () => turnToken?.token.trim() || undefined,
       ...(transport !== undefined && { transport }),
+      ...(dependencies.signal !== undefined && { signal: dependencies.signal }),
     },
     allowedRelays,
     dependencies.onRunNotice,
@@ -120,6 +121,18 @@ const OTHER_KEY_OR_NONE_STEP: Readonly<Record<ExchangeSeat, string>> = {
     "To use another TURN key or none, choose Change connection settings.",
 };
 
+// The inviter's step stands in the message, since Start over always leads to
+// a run; the acceptor's leads to one only on an invitation that still runs.
+function changeKeyStep(
+  message: string,
+  seat: ExchangeSeat,
+  steps: Readonly<Record<ExchangeSeat, string>>,
+): Pick<RunFailure, "message" | "changeTurnKeyStep"> {
+  return seat === "inviter"
+    ? { message: `${message} ${steps.inviter}` }
+    : { message, changeTurnKeyStep: steps.acceptor };
+}
+
 /**
  * The alert of a one-off run whose TURN key yielded no servers. A missing or
  * refused token takes the retry, which asks for the token again; a key the
@@ -148,30 +161,30 @@ export function oneOffTurnKeyFailure(
     return {
       category: "exchange",
       title: turnCredentialNotMintedTitle(provider),
-      message: [
-        stated,
-        cause && webRemedyForCause(cause),
-        OTHER_KEY_OR_NONE_STEP[seat],
-      ]
-        .filter((part) => part !== undefined)
-        .join(" "),
-      changeTurnKey: true,
+      ...changeKeyStep(
+        [stated, cause && webRemedyForCause(cause)]
+          .filter((part) => part !== undefined)
+          .join(" "),
+        seat,
+        OTHER_KEY_OR_NONE_STEP,
+      ),
       freshInvitationBesideRetry: true,
     };
   if (keyFailure.reason === 404)
     return {
       category: "config",
       title: turnKeyRefusedTitle(provider),
-      message:
-        `${stated} The key may have been deleted. ` + KEY_NOT_FOUND_STEP[seat],
-      changeTurnKey: true,
+      ...changeKeyStep(
+        `${stated} The key may have been deleted.`,
+        seat,
+        KEY_NOT_FOUND_STEP,
+      ),
     };
   return {
     category: "exchange",
     title: turnKeyRefusedTitle(provider),
-    message: `${stated} ${WRONG_KEY_ID_STEP[seat]}`,
+    ...changeKeyStep(`${stated}`, seat, WRONG_KEY_ID_STEP),
     retryStep: "Enter the token again below, then choose Try again.",
-    changeTurnKey: true,
     freshInvitationBesideRetry: true,
   };
 }

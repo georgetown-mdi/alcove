@@ -396,6 +396,53 @@ describe("a run of an exchange naming a provider key", () => {
     return { flows, relays };
   }
 
+  test("sends nothing where the run was cancelled while its token was read", async () => {
+    const record = runnableManagedExchangeOrRefuse(await savedWithToken());
+    const api = stubbedApi();
+    const run = new AbortController();
+    const reason = new Error("the run was cancelled");
+
+    await expect(
+      managedRunRelayPlan(record, {
+        signal: run.signal,
+        providerTurn: {
+          readToken: () => {
+            run.abort(reason);
+            return Promise.resolve(TOKEN);
+          },
+          transport: { fetch: api.fetch },
+        },
+      }),
+    ).rejects.toBe(reason);
+    expect(api.sent).toHaveLength(0);
+  });
+
+  test("ends the request where the run is cancelled during it, reporting no failed mint", async () => {
+    const record = runnableManagedExchangeOrRefuse(await savedWithToken());
+    const run = new AbortController();
+    const reason = new Error("the run was cancelled");
+    let sent: AbortSignal | null | undefined;
+
+    await expect(
+      managedRunRelayPlan(record, {
+        signal: run.signal,
+        providerTurn: {
+          transport: {
+            fetch: (_input, init) =>
+              new Promise((_resolve, reject) => {
+                sent = init?.signal;
+                sent?.addEventListener("abort", () =>
+                  reject(new DOMException("aborted", "AbortError")),
+                );
+                run.abort(reason);
+              }),
+          },
+        },
+      }),
+    ).rejects.toBe(reason);
+    expect(sent?.aborted).toBe(true);
+  });
+
   test("mints before it connects, and gathers with the minted credential", async () => {
     const record = runnableManagedExchangeOrRefuse(await savedWithToken());
     const order: Array<string> = [];

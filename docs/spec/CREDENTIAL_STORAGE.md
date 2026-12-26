@@ -1099,8 +1099,9 @@ code is `apps/web/src/psi/managed/managedExchangeStore.ts` and
 
 - **Entry.** The operator types the token under Connection settings on the
   exchange's page, in a password field with `autocomplete="off"`, beside the
-  key id. A key id that differs from the saved one needs its token; a blank
-  token keeps the saved one for the same key. A token is 1 to 1024 visible
+  key id. A key id that differs from the saved one needs its token where the
+  exchange's allowed relays keep the provider's TURN host; a blank token keeps
+  the saved one for the same key. A token is 1 to 1024 visible
   ASCII characters after trimming (`turnProviderTokenProblem` in
   `apps/web/src/psi/transport/providerTurn.ts`). The page shows whether a
   token is saved, never the token.
@@ -1128,10 +1129,13 @@ code is `apps/web/src/psi/managed/managedExchangeStore.ts` and
   invitation, the entry kept for a reload, the saved exchange, its exports,
   the page's address, its log and its error messages never hold it. The
   waiting entry and the saved exchange hold the key id; the invitation holds
-  neither. The screen clears the token when the run fails or completes and
-  when the operator leaves the run, and a retry, a run resumed after a reload
-  and an accept started again each take it again
-  (`apps/web/src/exchange/useRunSecretRetry.tsx`). Each asks for it, as the
+  neither. The screen clears the token when the run fails, when it completes,
+  and when the operator leaves it by the page's own controls. A retry, a run
+  resumed after a reload and an accept started again after its token was
+  cleared each take it again
+  (`apps/web/src/exchange/useRunSecretRetry.tsx`). A browser Back from an
+  accept's run under way keeps the token in the page's memory, and the next
+  Start sends it again without asking. Each asks for it, as the
   settings do, only where the run mints from the key: the exchange's allowed
   relays keep the provider's TURN host (`runNeedsTurnToken` in
   `apps/web/src/psi/transport/providerTurn.ts`). Saving the exchange as
@@ -1164,7 +1168,8 @@ request); `apps/web/test/unit/recurring/managedConnectionSettingsModel.test.ts`
 `apps/web/test/unit/exchange/oneOffTurnKey.test.ts` (a one-off token absent
 from the invitation, both storages, every IndexedDB store, the address, the
 log, the failure copy, the saved exchange and its exports, dropped when the
-run ends or the operator leaves it, and asked for only where the run mints).
+run ends or the operator leaves it by the page's own controls, kept by a
+browser Back from a run under way, and asked for only where the run mints).
 
 ## Browser SFTP run password
 

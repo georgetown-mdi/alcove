@@ -13,6 +13,7 @@ import { oneOffRunRelayPlan } from "@exchange/oneOffTurnKey";
 
 import type { ExchangeSeat } from "@exchange/exchangeRun";
 import type { OwnRelay } from "@psi/transport/ownRelaySetting";
+import type { RunFailure } from "@exchange/runFailure";
 
 const TOKEN = "turn-key-api-token-for-tests-0123456789";
 const KEY_ID = "0123456789abcdef0123456789abcdef";
@@ -151,6 +152,17 @@ describe("a one-off run's TURN key", () => {
 const refused = (status: number) =>
   providerTurnMintError("cloudflare", { kind: "refused", status });
 
+/** Where `failure` states how to change the key: the inviter's message, and
+ * apart from the acceptor's, whose seat shows it while the invitation runs. */
+function changeStep(failure: RunFailure, seat: ExchangeSeat) {
+  if (seat === "inviter") {
+    expect(failure.changeTurnKeyStep).toBeUndefined();
+    return failure.message;
+  }
+  expect(failure.message).not.toContain("Change connection settings");
+  return failure.changeTurnKeyStep;
+}
+
 describe("the alert of a one-off run its TURN key stopped", () => {
   test.each<ExchangeSeat>(["inviter", "acceptor"])(
     "asks the %s for the token beside the retry where the run had none",
@@ -182,12 +194,11 @@ describe("the alert of a one-off run its TURN key stopped", () => {
       expect(failure).toMatchObject({
         title: "Cloudflare refused this exchange's TURN key",
         retry: "offered",
-        changeTurnKey: true,
       });
       expect(failure.message).toContain(`HTTP ${status}`);
       expect(failure.retryStep).toContain("Enter the token again below");
       expect(failure.message).not.toContain("below");
-      expect(failure.message).toContain(control);
+      expect(changeStep(failure, seat)).toContain(control);
     },
   );
 
@@ -201,11 +212,10 @@ describe("the alert of a one-off run its TURN key stopped", () => {
       expect(failure).toMatchObject({
         title: "Cloudflare refused this exchange's TURN key",
         retry: "withheld",
-        changeTurnKey: true,
       });
       expect(failure.message).toContain("The key may have been deleted.");
-      expect(failure.message).toContain(control);
-      expect(failure.message).toContain(TURN_PROVIDER_KEY_ID_LABEL);
+      expect(changeStep(failure, seat)).toContain(control);
+      expect(changeStep(failure, seat)).toContain(TURN_PROVIDER_KEY_ID_LABEL);
     },
   );
 
@@ -224,11 +234,10 @@ describe("the alert of a one-off run its TURN key stopped", () => {
         expect(failure).toMatchObject({
           title: "Cloudflare did not issue a TURN credential for this run",
           retry: "offered",
-          changeTurnKey: true,
           freshInvitationBesideRetry: true,
         });
-        expect(failure.message).toContain("another TURN key or none");
-        expect(failure.message).toContain(control);
+        expect(changeStep(failure, seat)).toContain("another TURN key or none");
+        expect(changeStep(failure, seat)).toContain(control);
       }
     },
   );

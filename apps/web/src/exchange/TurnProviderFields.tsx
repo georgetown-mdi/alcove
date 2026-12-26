@@ -52,16 +52,20 @@ export function turnKeySummary(keyId: string): string {
 }
 
 /** A saved exchange's token field status line: whether this browser holds a
- * token for the saved key. */
+ * token for the saved key. A missing one is stated only where
+ * `tokenNeeded`, that is, where the exchange's runs mint with it. */
 export function turnProviderTokenStatus(
   savedKeyId: string | undefined,
   tokenSaved: boolean | undefined,
+  tokenNeeded: boolean,
 ): string | undefined {
   if (savedKeyId === undefined || tokenSaved === undefined) return undefined;
-  return tokenSaved
-    ? "A token is saved for this key. Enter a new one to replace it."
-    : "No token is saved in this browser for this key, so runs stop " +
-        "before connecting. Enter it and save.";
+  if (tokenSaved)
+    return "A token is saved for this key. Enter a new one to replace it.";
+  return tokenNeeded
+    ? "No token is saved in this browser for this key, so runs stop " +
+        "before connecting. Enter it and save."
+    : undefined;
 }
 
 /**

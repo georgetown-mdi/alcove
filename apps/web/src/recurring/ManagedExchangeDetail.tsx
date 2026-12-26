@@ -555,13 +555,16 @@ function LocalFieldsEditor({
   const connection = record.exchangeFile.connection;
   const draft = useLocalFieldsDraft(
     record,
-    runListsRelay(
-      connection.channel === "webrtc" ? connection.invitationRelay : undefined,
-      {
-        readOwn: () => managedOwnRelayRead(record),
-        switchedOn: () => record.defaultRelayOn === true,
-      },
-    ),
+    record.ownRelay?.provider !== undefined ||
+      runListsRelay(
+        connection.channel === "webrtc"
+          ? connection.invitationRelay
+          : undefined,
+        {
+          readOwn: () => managedOwnRelayRead(record),
+          switchedOn: () => record.defaultRelayOn === true,
+        },
+      ),
   );
   const {
     label,

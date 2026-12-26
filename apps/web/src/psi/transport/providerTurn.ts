@@ -339,6 +339,8 @@ export interface RunProviderTurn {
   readToken: () => string | undefined | Promise<string | undefined>;
   /** How the mint is sent; core's default when unset. */
   transport?: TurnProviderTransport;
+  /** The run's own signal, which ends the mint. */
+  signal?: AbortSignal;
 }
 
 /**
@@ -349,7 +351,8 @@ export interface RunProviderTurn {
  * the allowed-relays notice adds ({@link providerTurnLeftOutNotice}).
  *
  * @throws {ProviderTurnMintError} where no token is held or the mint does not
- *   yield servers.
+ *   yield servers; the reason of `providerTurn.signal` where that aborts
+ *   before or during the mint.
  */
 export async function relayPlanWithProviderTurn(
   providerTurn: RunProviderTurn | undefined,
@@ -358,12 +361,14 @@ export async function relayPlanWithProviderTurn(
   plan: (providerTurnLeftOut: string | undefined) => Promise<RunRelayPlan>,
 ): Promise<RunRelayPlan> {
   if (providerTurn === undefined) return plan(undefined);
-  const { provider, readToken, transport } = providerTurn;
+  const { provider, readToken, transport, signal } = providerTurn;
+  const token = await readToken();
+  signal?.throwIfAborted();
   const minted = await mintOwnRelayProviderTurn(
     provider,
-    await readToken(),
+    token,
     allowedRelays,
-    transport,
+    { ...transport, ...(signal !== undefined && { signal }) },
   );
   if (minted === undefined) return plan(providerTurnLeftOutNotice(provider));
   onRunNotice?.(providerTurnNotice(minted));

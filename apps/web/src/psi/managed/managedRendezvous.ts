@@ -284,6 +284,7 @@ export async function managedRunRelayPlan(
       ...(options.providerTurn?.transport !== undefined && {
         transport: options.providerTurn.transport,
       }),
+      ...(options.signal !== undefined && { signal: options.signal }),
     },
     managedAllowedRelays(record.exchangeFile),
     options.onRunNotice,

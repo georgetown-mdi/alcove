@@ -273,6 +273,17 @@ describe("a saved exchange's Cloudflare TURN key", () => {
     });
   });
 
+  test("a new key needs no token where the allowed relays leave Cloudflare out", () => {
+    expect(
+      turnProviderRead({ keyId: "new-key", token: "" }, saved, [
+        "relay.example.org",
+      ]),
+    ).toEqual({
+      ok: true,
+      provider: { provider: "cloudflare", keyId: "new-key" },
+    });
+  });
+
   test("refuses a key id or token the request cannot carry", () => {
     const read = turnProviderRead(
       { keyId: "has a space", token: "two words" },

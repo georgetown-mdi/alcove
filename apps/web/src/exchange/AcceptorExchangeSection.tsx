@@ -201,17 +201,20 @@ export function AcceptorExchangeSection({
   const columnsCanResolve =
     (failure?.category === "config" &&
       failure.settingsCannotResolve !== true &&
-      failure.changeTurnKey !== true) ||
+      failure.changeTurnKeyStep === undefined) ||
     (failure?.sharedName === true && retryable);
   // A failure fixed in this party's SFTP connection is fixed on the columns
   // step; a fresh invitation names the same server.
   const connectionCanResolve = failure?.changeSftpConnection === true;
   const secretRetry = useRunSecretRetry(runSecret, onTryAgain);
+  const changeTurnKeyStep = invitationRuns
+    ? failure?.changeTurnKeyStep
+    : undefined;
   const offersFreshInvitation =
     failure !== undefined &&
     !retryable &&
     !connectionCanResolve &&
-    !(failure.changeTurnKey === true && invitationRuns) &&
+    changeTurnKeyStep === undefined &&
     failure.stepOutsideApp !== true &&
     (failure.category === "security" ||
       failure.category === "exchange" ||
@@ -306,13 +309,16 @@ export function AcceptorExchangeSection({
               folder={discardFolder}
             />
           )}
-          {failure.changeTurnKey === true && (
-            <FailureRecoveryButton
-              label={CHANGE_CONNECTION_SETTINGS_LABEL}
-              onAct={onChangeConnectionSettings}
-              recordConfirm={recordConfirm}
-              folder={discardFolder}
-            />
+          {changeTurnKeyStep !== undefined && (
+            <>
+              <p>{changeTurnKeyStep}</p>
+              <FailureRecoveryButton
+                label={CHANGE_CONNECTION_SETTINGS_LABEL}
+                onAct={onChangeConnectionSettings}
+                recordConfirm={recordConfirm}
+                folder={discardFolder}
+              />
+            </>
           )}
           {offersFreshInvitation && (
             <>
