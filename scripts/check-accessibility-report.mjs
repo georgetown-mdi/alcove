@@ -225,7 +225,8 @@ export const SECTION_508_CHAPTERS = [
 export const SECTION_508_REPORT = {
   path: "docs/ACCESSIBILITY_REPORT.md",
   part: "In the Section 508 report",
-  pageTitle: "Alcove Accessibility Conformance Report",
+  pageTitle:
+    "Alcove Accessibility Conformance Report, Revised Section 508 Edition",
   edition: "Revised Section 508 Edition",
   standards: [
     [

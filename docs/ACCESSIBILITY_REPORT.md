@@ -1,5 +1,5 @@
 ---
-title: "Alcove Accessibility Conformance Report"
+title: "Alcove Accessibility Conformance Report, Revised Section 508 Edition"
 ---
 
 <!-- Generated from docs/ACCESSIBILITY.md. Edit that file, then run: npm run check:accessibility-report -- --write -->
