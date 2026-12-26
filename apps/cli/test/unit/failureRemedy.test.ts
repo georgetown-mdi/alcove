@@ -1249,7 +1249,10 @@ test.each(NO_DIRECT_CONNECTION_REMEDIES)(
 test("an accepting run's failure is told apart from an inviting one's", () => {
   const failure = (accepting: boolean) => {
     const cause = { kind: "no-direct-connection", relay: "none" } as const;
-    const err = markFailureCause(new ConnectionError("no path"), cause);
+    const err = markFailureCause(
+      new ConnectionError("no path", "transport"),
+      cause,
+    );
     markArrivalWait(err, "exchange", { accepting });
     return failureRemedy(err);
   };
