@@ -53,6 +53,8 @@ The `|| echo` makes the cron job itself end with 0; the exit code is in the mail
 
 == Windows
 
+With the [native install for Windows](../../docs/NATIVE_INSTALL.md#run-it-on-a-schedule) instead of Docker, follow that page: the line below runs the container image.
+
 In Command Prompt, as the account the task runs as:
 
 ```cmd

@@ -124,7 +124,7 @@ If your partner does not start within the wait, the screen shows **Your partner 
 
 ## What you get
 
-The result screen offers the downloads. The same files are in this run's folder inside your working folder, named by the run's id, such as `0770d1b1-eeb2-4882-9cfe-4073136b871d`:
+The result screen offers the downloads. Except for `alcove.yaml` and `.alcove.key`, which are in your working folder itself, the same files are in this run's folder inside your working folder, named by the run's id, such as `0770d1b1-eeb2-4882-9cfe-4073136b871d`:
 
 | File | What it holds | Share or keep |
 | --- | --- | --- |
@@ -135,15 +135,10 @@ The result screen offers the downloads. The same files are in this run's folder 
 | `alcove.yaml` | The configuration the console wrote for this run | Keep; not secret |
 | `.alcove.key` | The shared secret your next run needs; it changes at every run | Keep private |
 
-Your next run needs `.alcove.key`. Where to find it:
-
-| Run | `.alcove.key` is in |
-| --- | --- |
-| SFTP or shared folder | This run's folder |
-| WebRTC | Your working folder, beside `alcove.yaml` |
+Your next run needs `alcove.yaml` and `.alcove.key`.
 
 > [!WARNING]
-> **Set up another exchange** and **Discard** delete this run's folder, `.alcove.key` included. Copy out what you need first. Restarting the console cancels a running exchange and forgets it ([Stop or restart the console](./console-start.md#stop-or-restart-the-console)).
+> **Set up another exchange** and **Discard** delete this run's folder, with its results. Copy out what you need first. `alcove.yaml` and `.alcove.key` stay in your working folder. Restarting the console cancels a running exchange and forgets it ([Stop or restart the console](./console-start.md#stop-or-restart-the-console)).
 
 If you run the SFTP server yourself, set it up as [If you run the SFTP server](./cli-invite.md#if-you-run-the-sftp-server) shows.
 

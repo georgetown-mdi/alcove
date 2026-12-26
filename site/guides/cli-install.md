@@ -28,6 +28,8 @@ Docker Engine needs `--user "$(id -u):$(id -g)"` on every run, which the command
 
 Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and start it. On a work laptop, installing Docker Desktop needs administrator rights, and Docker's terms may require a paid subscription for your organization: check with your IT department before the agreed date. Docker Desktop needs the Windows Subsystem for Linux, and asks to install it the first time it starts.
 
+If this computer cannot run Docker, there is a [native install for Windows](../../docs/NATIVE_INSTALL.md); no release includes its installer yet. Alcove installed that way [can reach every file your account can](../../docs/NATIVE_INSTALL.md#what-you-give-up) and is not audited, so the container image is the recommended default.
+
 Open PowerShell and pull the image:
 
 ```powershell

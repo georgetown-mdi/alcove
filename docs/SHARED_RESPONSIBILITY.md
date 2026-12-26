@@ -1,7 +1,7 @@
 ---
 title: "Alcove Deployment Model and Shared Responsibility"
 review_owner: "Alcove maintainers"
-last_reviewed: "2026-12-23"
+last_reviewed: "2026-12-26"
 ---
 
 # Deployment model and shared responsibility
@@ -60,6 +60,19 @@ An agency that deploys the web application on its own infrastructure takes every
 | Patching and supply chain | Signed release tags, Cosign-signed images holding a SLSA build provenance attestation, a CycloneDX SBOM per release ([COMPLIANCE.md](COMPLIANCE.md#release-integrity)), and security patches for the current and previous major release ([SECURITY.md](../SECURITY.md#supported-versions)). | Verifying those signatures before deploying, tracking releases, and scheduling the upgrade ([RELEASES.md](RELEASES.md#verifying-a-release)). |
 
 **The local console adds one operator-side control.** Its job API has no authentication. What it is reachable from is decided by the container's publish binding and the host firewall, both the agency's ([CONSOLE.md](CONSOLE.md#reachable-only-where-you-publish-it)); the trust invariant and what violates it are in [SECURITY_DESIGN.md](SECURITY_DESIGN.md#single-party-console-trust-boundary).
+
+### Without a container, on Windows
+
+The [native install for Windows](NATIVE_INSTALL.md) runs the command line and the console with no container engine.
+The container image is the recommended default.
+No release includes the Windows installer yet, and the project does not audit this install.
+Where the table above relies on the container, the agency has this instead ([what you give up](NATIVE_INSTALL.md#what-you-give-up)):
+
+- **Confinement.** Alcove can reach every file the Windows account running it can reach, and whatever network the computer allows. Which account runs it, and what that computer can reach, are the agency's to restrict.
+- **Program files.** That account can change them, unless Alcove is installed for every user.
+- **Patching.** Alcove does not update itself: the agency installs each newer version. The installer is not signed.
+- **FIPS and the matching engine.** There is no validated FIPS module, and the matching engine's compiled code is not compared with a rebuild from source; its build provenance is checked.
+- **The console.** It does not ask who is connecting. Run it only on a computer that one person alone uses; on a shared Remote Desktop or virtual-desktop host, use the command line.
 
 ## Responsibility split: hosted web application
 
