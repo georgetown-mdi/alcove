@@ -562,20 +562,22 @@ test.each([
   },
 );
 
-test("a terminal reporting no width takes the line as composed", () => {
-  defaultTerminalRun();
-  // Typed through the optional shape rather than assigned `undefined`: a
-  // non-terminal stderr holds no `columns` at all, which is the state under
-  // test here.
-  const stderrWidth: { columns?: number } = process.stderr;
-  stderrWidth.columns = undefined;
+test.each([undefined, 0])(
+  "a terminal reporting %s columns takes the line as composed",
+  (columns) => {
+    defaultTerminalRun();
+    // Typed through the optional shape: a stderr can hold no `columns` at all,
+    // and a pty with no window size set reports 0.
+    const stderrWidth: { columns?: number } = process.stderr;
+    stderrWidth.columns = columns;
 
-  const { written } = statusWrites((line) => {
-    line?.draw("Step 1 of 2, about 5 min left");
-  });
+    const { written } = statusWrites((line) => {
+      line?.draw("Step 1 of 2, about 5 min left");
+    });
 
-  expect(written).toStrictEqual(["\rStep 1 of 2, about 5 min left\x1b[K"]);
-});
+    expect(written).toStrictEqual(["\rStep 1 of 2, about 5 min left\x1b[K"]);
+  },
+);
 
 test("a wedged stderr drops the line rather than raising", () => {
   defaultTerminalRun();

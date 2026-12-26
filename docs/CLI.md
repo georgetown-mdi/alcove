@@ -1177,7 +1177,7 @@ connection:
 ```
 
 - The credential differs each run, since the secret rotates, and nothing derived from it is written to the configuration or the key file.
-- It is valid for one hour, and the run states when it expires. Each ten-minute connection attempt while waiting for the partner derives a fresh one, so a `peer_timeout_ms` longer than an hour still reaches the relay. Once the partner connects it is not renewed, so the exchange itself has roughly 42 minutes before the relay refuses it.
+- It is valid for one hour, and the run states when it expires. Each ten-minute connection attempt while waiting for the partner derives a fresh one, so a `peer_timeout_ms` longer than an hour still reaches the relay. Once the partner connects it is not renewed. Its expiry stops a new relay allocation and does not end one already open, so a relayed exchange is not cut when the credential expires while the relay keeps the allocation.
 - A run with no shared secret refuses the entry, naming its url, before anything is dialed.
 - An invitation's relay is listed after these entries ([`invitation_relay`](EXCHANGE_REFERENCE.md#connectioninvitation_relay)). Which relay a run allocates on, and when it enrolls at the invitation's registrar: [the stated limit](spec/RELAY_CREDENTIALS.md#the-invitations-relay-locator).
 

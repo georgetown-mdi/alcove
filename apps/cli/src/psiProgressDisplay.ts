@@ -353,7 +353,7 @@ const FIRST_CLAUSE = /^[^,:]*[,:] /;
 // last. A terminal reporting no width takes the text as composed.
 function fitToTerminalWidth(text: string): string {
   const columns: number | undefined = process.stderr.columns;
-  if (columns === undefined) return text;
+  if (!columns) return text;
   const room = Math.max(0, columns - 1);
   let fitted = text;
   while (fitted.length > room && FIRST_CLAUSE.test(fitted))
