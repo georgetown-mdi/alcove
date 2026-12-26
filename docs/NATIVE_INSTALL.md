@@ -102,8 +102,8 @@ More: [Running it without a container](CONSOLE.md#running-it-without-a-container
 
 ### If the working folder's drive disconnects
 
-A console that is running does not tell you.
-Its start page still names the folder, and shows **No files in your working folder**.
+A console that is running does not notice by itself: a start page that is already open keeps the list of files it had.
+Choose **Refresh** there, or reload the page, and it shows **Could not read your working folder**.
 
 1. Stop the console.
 2. Reconnect the drive, and check that the folder opens in File Explorer.
