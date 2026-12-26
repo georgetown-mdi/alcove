@@ -55,7 +55,7 @@ describe("createBrowserExchangeDriver", () => {
     // the consumer's onWarning, so a driver that forwarded every other event
     // would swallow it with nothing failing.
     const config = driverConfig();
-    const events = driverEvents();
+    const events = driverEvents({ onNotice: vi.fn() });
 
     await createBrowserExchangeDriver(config).run(events);
 
@@ -71,6 +71,7 @@ describe("createBrowserExchangeDriver", () => {
       onResult: events.onResult,
       onError: events.onError,
       onWarning: events.onWarning,
+      onNotice: events.onNotice,
     });
   });
 

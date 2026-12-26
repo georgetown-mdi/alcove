@@ -424,6 +424,10 @@ export function useManagedRunSurface(
           },
           onWarningWithdrawn: (message) =>
             dispatchSurface({ type: "warning-withdrawn", message }),
+          onNotice: (message) => {
+            const [escapedNotice] = appendSanitizedRunWarning([], message);
+            dispatchSurface({ type: "notice-raised", escapedNotice });
+          },
           onResolvedMatching: (resolved) =>
             dispatchSurface({ type: "matching-resolved", matching: resolved }),
           ...(confirmPresentedKey !== undefined && { confirmPresentedKey }),

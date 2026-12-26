@@ -58,7 +58,7 @@ From a new folder holding only your input file, run this without `-it`, so the l
 alcove invite --identity "Northside Health Plan" https://psi.alcoveproject.org/ input.csv ./ > link.txt
 ```
 
-`link.txt` holds an accept link of about 10,300 characters, `https://psi.alcoveproject.org/accept#...`. The command then waits 15 minutes for your partner; leave it running.
+`link.txt` holds an accept link several thousand characters long, `https://psi.alcoveproject.org/accept#...`. The command then waits 15 minutes for your partner; leave it running.
 
 ### 2. Send your partner the link
 

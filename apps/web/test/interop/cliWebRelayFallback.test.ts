@@ -220,7 +220,7 @@ describe.skipIf(loopbackTlsCert === null)(
           relays: websocketRelays,
           signal: new AbortController().signal,
           onCloseOutcome: () => {},
-          onRunNotice: (notice) => notices.push(notice),
+          onExchangePath: (notice) => notices.push(notice),
           openWebRtc: ({ onPathFailed }) => {
             onPathFailed?.("connection-failed");
             return Promise.reject(

@@ -144,7 +144,7 @@ export function InviterExchangeSection({
   /** The run's accumulated non-fatal warnings (the driver's `onWarning` slot),
    * rendered beside the status panel through every phase. */
   warnings: ReadonlyArray<string>;
-  /** The run's relayed information lines, shown beside the warnings. */
+  /** The run's information lines, shown beside the warnings. */
   notices?: ReadonlyArray<string>;
   /** Whether the partner accepts through the command-line tool (the CLI
    * transports' server-job runs), whose accept takes the bare code -- the

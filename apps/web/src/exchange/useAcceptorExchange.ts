@@ -369,8 +369,8 @@ export function useAcceptorExchange({
    * seat is the one most likely to launch into a mount the partner has been syncing
    * into, so they must reach it as they reach the inviter. */
   warnings: ReadonlyArray<string>;
-  /** The relayed CLI lines it logs at information level, escaped as the
-   * warnings are. */
+  /** The driver's `onNotice` lines, which ask nothing of the operator,
+   * escaped as the warnings are. */
   notices: ReadonlyArray<string>;
   /** The console job id of the current server-job accept, once created; undefined
    * on a browser accept and before the job exists. Drives the completed-run
@@ -595,7 +595,7 @@ export function useAcceptorExchange({
           relays: relayPlan.websocketRelays,
           signal,
           onCloseOutcome,
-          onRunNotice,
+          onExchangePath: context.onExchangePath,
           openWebRtc: async ({ signal: webRtcSignal, onPathFailed }) => {
             const [peer, conn] = await dialAsAcceptor(
               token.sharedSecret,

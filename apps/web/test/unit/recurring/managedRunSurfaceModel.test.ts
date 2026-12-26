@@ -104,6 +104,21 @@ describe("a visit with no run", () => {
   });
 });
 
+describe("an information line", () => {
+  test("is held apart from the warnings, until the next run starts", () => {
+    const state = fold([
+      { type: "run-started" },
+      {
+        type: "notice-raised",
+        escapedNotice: displayText`the path`,
+      },
+    ]);
+    expect(state.notices).toEqual(["the path"]);
+    expect(state.warnings).toEqual([]);
+    expect(fold([{ type: "run-started" }], state).notices).toEqual([]);
+  });
+});
+
 describe("a run that produces its outputs", () => {
   test("counts as running from its start until it settles, including the folder write", () => {
     const started = fold([{ type: "run-started" }]);

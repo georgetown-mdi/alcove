@@ -263,7 +263,7 @@ test("an empty relay list opens WebRTC alone, on the run's own signal, and dials
   const signal = new AbortController().signal;
   const runConnection = { connection: fakeConnection(), release: vi.fn() };
   const openWebRtc = vi.fn(() => Promise.resolve(runConnection));
-  const onRunNotice = vi.fn();
+  const onExchangePath = vi.fn();
 
   const opened = await openRunConnectionWithRelayFallback(
     {
@@ -272,7 +272,7 @@ test("an empty relay list opens WebRTC alone, on the run's own signal, and dials
       relays: [],
       signal,
       onCloseOutcome: () => {},
-      onRunNotice,
+      onExchangePath,
       openWebRtc,
     },
     { createSocket },
@@ -282,7 +282,7 @@ test("an empty relay list opens WebRTC alone, on the run's own signal, and dials
   expect(openWebRtc).toHaveBeenCalledWith({ signal });
   expect(openWebRtc.mock.calls[0]).not.toHaveProperty([0, "onPathFailed"]);
   expect(createSocket).not.toHaveBeenCalled();
-  expect(onRunNotice).not.toHaveBeenCalled();
+  expect(onExchangePath).not.toHaveBeenCalled();
 });
 
 test("a listed relay is dialed as the WebRTC open starts, and a channel that opens closes it unused and says so", async () => {
@@ -295,7 +295,7 @@ test("a listed relay is dialed as the WebRTC open starts, and a channel that ope
   const runConnection = { connection: fakeConnection(), release: vi.fn() };
   let hooks: WebRtcPathHooks | undefined;
   let openWebRtc!: (runConnection: RunConnection) => void;
-  const onRunNotice = vi.fn();
+  const onExchangePath = vi.fn();
 
   const opening = openRunConnectionWithRelayFallback(
     {
@@ -304,7 +304,7 @@ test("a listed relay is dialed as the WebRTC open starts, and a channel that ope
       relays: [{ url: "wss://relay.test/relay", exchangeId: "exchange" }],
       signal: new AbortController().signal,
       onCloseOutcome: () => {},
-      onRunNotice,
+      onExchangePath,
       openWebRtc: (given) =>
         new Promise((resolve) => {
           hooks = given;
@@ -320,7 +320,7 @@ test("a listed relay is dialed as the WebRTC open starts, and a channel that ope
   expect(await opening).toBe(runConnection);
   expect(record.sent).toEqual([]);
   expect(record.closes).toEqual([1000]);
-  expect(onRunNotice.mock.calls).toEqual([
+  expect(onExchangePath.mock.calls).toEqual([
     ["This exchange runs over the WebRTC connection."],
   ]);
 });

@@ -172,7 +172,7 @@ The terms are fixed once the invitation exists. To change them, delete `.alcove.
 
 Send:
 
-- **`invitation.txt`**, as an attachment over encrypted email or your secure file transfer. It runs to about 9,000 to 10,300 characters, so it cannot be read aloud. It holds a one-time secret: anyone who has it can take your partner's place.
+- **`invitation.txt`**, as an attachment over encrypted email or your secure file transfer. It is several thousand characters long, so it cannot be read aloud. It holds a one-time secret: anyone who has it can take your partner's place.
 - **The page to follow:** [Accept an invitation](./cli-accept.md) for a partner on the command line. For the console or the web app, see [If your partner uses the console or the web app](#if-your-partner-uses-the-console-or-the-web-app).
 - **On SFTP:** the server's host name and port, their account, the directory, and the server's fingerprint (below, [If you run the SFTP server](#if-you-run-the-sftp-server)).
 - **When you both run** the first exchange, before the invitation expires.

@@ -148,6 +148,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
   const failure = liveFailure?.alert;
   const {
     warnings: runWarnings,
+    notices: runNotices,
     matching,
     partnerMet,
     termsChangeQuestion,
@@ -259,12 +260,12 @@ export function ManagedRunSurface({ id }: { id: string }) {
     record !== undefined ? backupRefusal(record) : undefined;
 
   const shownWarnings = runWarningsToShow(runWarnings, running && !partnerMet);
-  // The run view shows a run's notices while it goes on and beside its failure;
-  // at any other time the state still holds the previous run's.
-  const runViewWarnings =
-    running || (failure !== undefined && reinvite === undefined)
-      ? shownWarnings
-      : [];
+  // The run view shows a run's warnings and notices while it goes on and beside
+  // its failure; at any other time the state still holds the previous run's.
+  const runViewShowsRun =
+    running || (failure !== undefined && reinvite === undefined);
+  const runViewWarnings = runViewShowsRun ? shownWarnings : [];
+  const runViewNotices = runViewShowsRun ? runNotices : [];
 
   // Which of the surface's views the main column shows, in the order the render
   // below chooses them. A change replaces the whole column, so focus moves to the
@@ -328,7 +329,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
                 <div>Reason: {runOutcomeUnsavedReason}.</div>
               </Alert>
             )}
-            <RunWarningsAlert warnings={shownWarnings} />
+            <RunWarningsAlert warnings={shownWarnings} notices={runNotices} />
             <RunDownloads
               outputs={outputs}
               resultNote={
@@ -404,7 +405,10 @@ export function ManagedRunSurface({ id }: { id: string }) {
             )}
             {/* One mount for the run and its failure, so the polite region
                 stands before a notice arrives and none is shown twice. */}
-            <RunWarningsAlert warnings={runViewWarnings} />
+            <RunWarningsAlert
+              warnings={runViewWarnings}
+              notices={runViewNotices}
+            />
             {reinvite === undefined && failure !== undefined && (
               <>
                 {failure.partnerCertificate !== undefined && (
