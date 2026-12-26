@@ -8,11 +8,13 @@ import { ConnectionError } from "@alcove/errors/errors";
 import { RELAY_PATH } from "@alcove/websocket-relay/protocol";
 import { attachWebSocketRelay } from "@alcove/websocket-relay";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
+import { raceOffsetStarts } from "@alcove/core/testing/connection/relayFallbackStarts";
 
 import {
   openWebSocketRelayConnection,
   parkWebSocketRelayConnection,
 } from "../../../src/psi/transport/websocketRelayConnection.js";
+import { WEB_RELAY_FALLBACK } from "../../../src/psi/transport/relayFallback.js";
 import { authenticateExchange } from "../../../src/psi/authenticateExchange.js";
 
 import type {
@@ -21,8 +23,10 @@ import type {
 } from "../../../src/psi/transport/websocketRelayConnection.js";
 import type { AddressInfo } from "node:net";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
+import type { OffsetStartParty } from "@alcove/core/testing/connection/relayFallbackStarts";
 import type { PeerCloseOutcome } from "../../../src/psi/transport/waitForPeerClose.js";
 import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
+import type { RunConnection } from "../../../src/psi/transport/runConnection.js";
 
 /** The shared secret of bytes 0x00..0x1f, base64url. */
 const SHARED_SECRET = Buffer.from(
@@ -378,4 +382,126 @@ describe("a parked socket through the real relay", () => {
     await exchangeAndClose(inviterRaw, acceptorRaw);
     await expect.poll(() => closeCodes).toEqual([1000, 1000]);
   });
+});
+
+describe("a pairing whose partner does not answer this side's start", () => {
+  /** A party the relay holds that never starts and never dials again, as one
+   * whose device lost its network. */
+  const silentParty = (role: RendezvousRole) =>
+    parkParty(role, { redialIntervalMs: 600_000 });
+
+  test.each<{ role: RendezvousRole; partner: RendezvousRole }>([
+    { role: "inviter", partner: "acceptor" },
+    { role: "acceptor", partner: "inviter" },
+  ])(
+    "the $role dials again and completes with the partner that arrives after it",
+    { timeout: 30_000 },
+    async ({ role, partner }) => {
+      const silent = silentParty(partner);
+      const closeCodes: Array<number> = [];
+      const party = parkParty(role, {
+        createSocket: recordingCloses(closeCodes),
+        startTimeoutMs: 300,
+        redialIntervalMs: 200,
+      });
+      await Promise.all([
+        whenParked(party, isPaired),
+        whenParked(silent, isPaired),
+      ]);
+      const starting = party.start();
+      const partnerCloses: Array<number> = [];
+      const [ownRaw, partnerRaw] = await Promise.all([
+        starting,
+        openParty(partner, {
+          createSocket: recordingCloses(partnerCloses),
+          redialIntervalMs: 200,
+        }),
+      ]);
+      expect(partnerCloses).toContain(4006);
+      expect(closeCodes).toEqual([4000]);
+      await (role === "inviter"
+        ? exchangeAndClose(ownRaw, partnerRaw)
+        : exchangeAndClose(partnerRaw, ownRaw));
+      silent.close();
+    },
+  );
+
+  test("with no partner after it, the wait ends stating that the partner did not answer at the relay", async () => {
+    const silent = silentParty("acceptor");
+    await whenParked(silent, () => true);
+    const closeCodes: Array<number> = [];
+    const error = await openParty("inviter", {
+      createSocket: recordingCloses(closeCodes),
+      startTimeoutMs: 200,
+      redialIntervalMs: 100,
+      pairingTimeoutMs: 3_000,
+    }).catch((e: unknown) => e);
+    expect(failureCauseOf(error)).toEqual({
+      kind: "relay-connection-failed",
+      failure: "partner-not-started",
+    });
+    await expect.poll(() => closeCodes).toEqual([4000, 4000]);
+    silent.close();
+  });
+
+  test("once both starts have crossed, a partner that sends nothing more is not dialed again", async () => {
+    const closeCodes: Array<number> = [];
+    let dials = 0;
+    const [inviter, silent] = await Promise.all([
+      openParty("inviter", {
+        createSocket: () => {
+          dials += 1;
+          return recordingCloses(closeCodes)();
+        },
+        startTimeoutMs: 100,
+        redialIntervalMs: 50,
+        inactivityTimeoutMs: 400,
+      }),
+      openParty("acceptor"),
+    ]);
+    await expect(inviter.receive()).rejects.toBeInstanceOf(ConnectionError);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(dials).toBe(1);
+    await Promise.all([inviter.close(), silent.close()]);
+  });
+});
+
+describe("two relays, the first held by a connection the partner has left", () => {
+  test.each([-1_250, -30, 0, 30, 400, 1_250])(
+    "both parties meet on the second where the acceptor's WebRTC path fails %i ms after the inviter's",
+    { timeout: 30_000 },
+    async (acceptorAfterMs) => {
+      const secondRelay = await startRelay();
+      try {
+        const party: OffsetStartParty<RunConnection> = {
+          adapter: WEB_RELAY_FALLBACK,
+          park: (_url, role, createSocket, waits) =>
+            Promise.resolve(parkParty(role, { createSocket, ...waits })),
+        };
+        const [inviter, acceptor] = await raceOffsetStarts({
+          inviter: party,
+          acceptor: party,
+          relays: { left: relay.url, live: secondRelay.url },
+          acceptorAfterMs,
+          waits: {
+            startTimeoutMs: 1_500,
+            redialIntervalMs: 250,
+            pairingTimeoutMs: 7_000,
+          },
+          legMs: 20,
+        });
+        expect([inviter, acceptor]).toMatchObject(
+          Array(2).fill({ value: { path: { kind: "websocket-relay" } } }),
+        );
+        if (inviter.status !== "fulfilled" || acceptor.status !== "fulfilled")
+          return;
+        await exchangeAndClose(
+          inviter.value.connection.connection,
+          acceptor.value.connection.connection,
+        );
+      } finally {
+        await secondRelay.stop();
+      }
+    },
+  );
 });

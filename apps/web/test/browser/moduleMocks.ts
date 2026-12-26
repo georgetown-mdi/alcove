@@ -184,6 +184,7 @@ export function unpairedRelay(
     url: options.url,
     paired: false,
     partnerStarted: false,
+    unanswered: false,
     failure: undefined,
     onChange: () => () => {},
     start: () => new Promise<never>(() => {}),

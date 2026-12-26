@@ -1740,8 +1740,7 @@ const RELAY_CONNECTION_SENTENCES: Record<
     "Your partner's connection to the WebSocket relay ended without a clean " +
     "close.",
   "partner-not-started":
-    "Your partner reached the WebSocket relay but did not start the exchange " +
-    "in time.",
+    "Your partner did not answer at the WebSocket relay in time.",
 };
 
 const MEETING_SERVER_NAMES: Record<MeetingServer, string> = {

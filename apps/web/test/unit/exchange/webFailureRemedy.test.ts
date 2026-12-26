@@ -28,6 +28,8 @@ import { BrowserSshConnectionsRefusedError } from "@psi/transport/browserSsh/bro
 import { TEMPORARY_CONNECTION_PROBLEM } from "@console/consoleFailureCause";
 import { failureFor } from "@exchange/runFailure";
 
+import { relayUnansweredError } from "../../utils/relayUnanswered";
+
 import type { FailureCause } from "@alcove/failure-causes/failureCause";
 
 const SPLIT =
@@ -355,6 +357,21 @@ test.each(["inviter", "acceptor"] as const)(
     expect(failure.partnerNoShow).toBe(true);
     expect(failure.retry).toBe("offered");
     expect(failure.message).not.toContain(TEMPORARY_CONNECTION_PROBLEM);
+  },
+);
+
+test.each(["inviter", "acceptor"] as const)(
+  "a partner that did not answer at the WebSocket relay is stated so on the %s's page, with Keep waiting",
+  (seat) => {
+    const failure = failureFor("exchange", relayUnansweredError(), { seat });
+    expect(failure.title).toBe("Your partner did not answer");
+    expect(failure.message).toContain(
+      "Your partner did not answer at the WebSocket relay by ",
+    );
+    expect(failure.message).toContain("None of your data was sent.");
+    expect(failure.message).not.toContain("coordination server");
+    expect(failure.partnerNoShow).toBe(true);
+    expect(failure.retry).toBe("offered");
   },
 );
 

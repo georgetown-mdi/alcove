@@ -751,7 +751,7 @@ describe("the failure-cause catalog", () => {
       "The WebSocket relay closed the connection because nothing crossed it within its idle limit.",
       "The WebSocket relay ended the exchange because your partner stopped receiving.",
       "Your partner's connection to the WebSocket relay ended without a clean close.",
-      "Your partner reached the WebSocket relay but did not start the exchange in time.",
+      "Your partner did not answer at the WebSocket relay in time.",
       "The connection to the WebSocket relay was lost (close code 1006).",
     ]);
   });

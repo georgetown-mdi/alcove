@@ -231,6 +231,7 @@ function fakeRelay(scenario: RelayScenario) {
       url: options.url,
       paired: false,
       partnerStarted: false,
+      unanswered: false,
       failure: undefined as ConnectionError | undefined,
       onChange: (listener: () => void) => {
         listeners.add(listener);

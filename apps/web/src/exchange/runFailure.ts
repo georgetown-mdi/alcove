@@ -29,6 +29,7 @@ import {
 import { PARTNER_REFUSED_EXIT_CODE } from "@alcove/cli-contract";
 import { divergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
 import { isPartnerProtocolRefusal } from "@alcove/core/failureClass";
+import { partnerDidNotAnswerAtRelay } from "@alcove/core/connection/relayFallback";
 import { termsDifferenceRefusedBy } from "@alcove/core/protocolSetup";
 
 import {
@@ -1451,6 +1452,17 @@ function connectionContent(
   // The partner never arrived in the time this page waited: nothing connected,
   // so nothing was sent, and the same invitation can be waited on again.
   if (!(error instanceof RelayedTerminalError) && isPartnerNoShow(error)) {
+    if (partnerDidNotAnswerAtRelay(error))
+      return {
+        category: "exchange",
+        title: "Your partner did not answer",
+        message:
+          "Your partner did not answer at the WebSocket relay by " +
+          `${timeOfDayLabel(new Date())}, so this page stopped waiting. None ` +
+          "of your data was sent. Ask your partner to open their page or " +
+          "start their run, then keep waiting.",
+        partnerNoShow: true,
+      };
     const dialed = error instanceof PartnerNoShowError;
     const until = timeOfDayLabel(
       (dialed ? error.waitedUntil : undefined) ?? new Date(),

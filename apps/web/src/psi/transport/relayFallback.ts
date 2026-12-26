@@ -75,6 +75,7 @@ export const WEB_RELAY_FALLBACK: RelayFallbackAdapter<RunConnection> = {
   isFatal: (error) =>
     (error instanceof ConnectionError && error.kind === "security") ||
     failureCauseOf(error)?.kind === "partner-channel-not-reliable",
+  isRunFailure: () => false,
   displayUrl: relayOrigin,
   describeWebRtcFailure: () => "the WebRTC connection did not open",
   displayRefusal: (refusal) => refusal.message,
@@ -104,6 +105,9 @@ export interface RunConnectionWithRelayFallbackOptions {
   /** The run's interrupt, which also cuts a relay connection's clean close
    * short. */
   signal: AbortSignal;
+  /** How long each relay may take to pair this side with its partner, counted
+   * from its first dial; the relay client's own bound when absent. */
+  pairingTimeoutMs?: number;
   /** Reports how a relay connection's flushing close ended. */
   onCloseOutcome: (outcome: PeerCloseOutcome) => void;
   /** Takes the notice stating which path carries the exchange. */
@@ -154,6 +158,9 @@ export async function openRunConnectionWithRelayFallback(
       signal: relaysInterrupt.signal,
       onCloseOutcome: options.onCloseOutcome,
       ...(options.afterCutRotation === true && { afterCutRotation: true }),
+      ...(options.pairingTimeoutMs !== undefined && {
+        pairingTimeoutMs: options.pairingTimeoutMs,
+      }),
       ...options.relayWatch?.relayOptions(relay.url),
       ...relayOptions,
     });
@@ -161,7 +168,13 @@ export async function openRunConnectionWithRelayFallback(
     return socket;
   });
   const outcome = raceWebRtcAgainstRelays(
-    { role, relays: parked, signal, openWebRtc: options.openWebRtc },
+    {
+      role,
+      relays: parked,
+      signal,
+      startMoveAfterMs: relayOptions.redialIntervalMs,
+      openWebRtc: options.openWebRtc,
+    },
     WEB_RELAY_FALLBACK,
   );
   // Behind the race's own listener: an interrupt while it runs closes each

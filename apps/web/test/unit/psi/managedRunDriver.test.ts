@@ -654,6 +654,7 @@ describe("runManagedExchangeInBrowser", () => {
         url,
         paired: false,
         partnerStarted: false,
+        unanswered: false,
         failure: undefined,
         onChange: () => () => {},
         start: () => new Promise<never>(() => {}),
@@ -749,6 +750,42 @@ describe("runManagedExchangeInBrowser", () => {
     },
   );
 
+  test.each([45_000, undefined])(
+    "a run's relays look for the partner no longer than the run's own wait for it (%s ms)",
+    async (peerWaitTimeoutMs) => {
+      const { mc } = makeParkedCloseMc();
+      mockedOpen.mockResolvedValue(mc);
+      acquireResources("inviter");
+      const url = "wss://relay.example.org/relay";
+      vi.mocked(managedRunRelayPlan).mockResolvedValueOnce({
+        relaysLeftOut: [],
+        websocketRelays: [{ url, exchangeId: "exchange" }],
+      });
+      vi.mocked(parkWebSocketRelayConnection).mockImplementationOnce(() => ({
+        url,
+        paired: false,
+        partnerStarted: false,
+        unanswered: false,
+        failure: undefined,
+        onChange: () => () => {},
+        start: () => new Promise<never>(() => {}),
+        close: vi.fn(),
+      }));
+
+      await runDriver(
+        new AbortController().signal,
+        undefined,
+        { ...recordForSide("inviter"), sharedSecret: generateSharedSecret() },
+        peerWaitTimeoutMs,
+      );
+
+      expect(
+        vi.mocked(parkWebSocketRelayConnection).mock.calls[0][0]
+          .pairingTimeoutMs,
+      ).toBe(peerWaitTimeoutMs);
+    },
+  );
+
   test("a run whose record holds a rotation-in-flight marker parks its relays as after a cut rotation", async () => {
     const { mc } = makeParkedCloseMc();
     mockedOpen.mockResolvedValue(mc);
@@ -762,6 +799,7 @@ describe("runManagedExchangeInBrowser", () => {
       url,
       paired: false,
       partnerStarted: false,
+      unanswered: false,
       failure: undefined,
       onChange: () => () => {},
       start: () => new Promise<never>(() => {}),
@@ -798,6 +836,7 @@ describe("runManagedExchangeInBrowser", () => {
         url,
         paired: false,
         partnerStarted: false,
+        unanswered: false,
         failure: undefined,
         onChange: () => () => {},
         start: () => new Promise<never>(() => {}),

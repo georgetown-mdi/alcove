@@ -914,6 +914,9 @@ export function runManagedExchangeInBrowser(
         afterCutRotation: true,
       }),
       signal,
+      ...(peerWaitTimeoutMs !== undefined && {
+        pairingTimeoutMs: peerWaitTimeoutMs,
+      }),
       onCloseOutcome: emitCloseWarning,
       onRunNotice: emitRunNotice,
       openWebRtc: async ({ signal: webRtcSignal, onPathFailed }) => {

@@ -77,6 +77,7 @@ import {
   sftpSharedNameError,
 } from "../../utils/sftpNoShow";
 import { managedRecordFixture as record } from "../../utils/managedRecordFixture";
+import { relayUnansweredError } from "../../utils/relayUnanswered";
 
 import type {
   HandlePermissionMode,
@@ -933,6 +934,16 @@ describe("classifyManagedRunFailure: a partner who never arrived over SFTP", () 
         `${NO_SHOW.message} If you ran this exchange elsewhere, import it ` +
         "again here to make it runnable. If this keeps happening at agreed " +
         "times, re-invite your partner.",
+    });
+    expect(shown(relayUnansweredError(), {})).toEqual({
+      ...NO_SHOW,
+      title: "Your partner did not answer",
+      message:
+        "Your partner did not answer at the WebSocket relay, so nothing was " +
+        "exchanged and none of your records left this device. Agree on a time " +
+        "with your partner and run it again. If you ran this exchange " +
+        "elsewhere, import it again here to make it runnable. If this keeps " +
+        "happening at agreed times, re-invite your partner.",
     });
   });
 

@@ -69,6 +69,7 @@ function parkedRelay(
     url: OWN_WEBSOCKET,
     paired: state.paired ?? false,
     partnerStarted: false,
+    unanswered: false,
     failure: state.failure,
     onChange: () => () => {},
     start: () => Promise.reject(new Error("not started in this test")),
@@ -336,6 +337,20 @@ describe("each result", () => {
       works: true,
       status: INVITER_RELAY_WAITING_STATUS,
     });
+  });
+
+  test("a relay whose pairing the run abandoned unanswered is not shown as holding this side until a later hello is", () => {
+    const { watch, clock } = watchAt(OWN_ONLY);
+    const hooks = watch.relayOptions(OWN_WEBSOCKET);
+    hooks.onHelloSent?.();
+    clock.now = 5_000;
+    hooks.onSetupClose?.(4000);
+    expect(checkAt(watch, 5_000)).toBe(STARTED);
+    clock.now = 10_000;
+    hooks.onHelloSent?.();
+    expect(
+      done(checkAt(watch, 10_000 + HELLO_ANSWER_WAIT_MS)).lines[0]?.works,
+    ).toBe(true);
   });
 
   test("a proof refused as expired twice is refused, made again on the relay's clock", () => {

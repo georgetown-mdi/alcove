@@ -1128,6 +1128,8 @@ Two other causes look the same to the server:
 
 A run still refused after 2 minutes exits 64, naming these causes.
 
+A [WebSocket relay](EXCHANGE_REFERENCE.md#connectionwebsocket_relay) holds a dropped connection in the same way, and can connect a run to it in place of the live partner. A run that gets no answer there for 30 seconds connects to the relay again, and goes on doing so for as long as it waits for a partner. One case does not go on by itself: if the dropped side had already offered to start the exchange at the relay before its connection dropped, the run it is connected to fails in the key exchange after about 30 seconds. Run it again, or let the next scheduled run do so.
+
 #### STUN, and what it discloses
 
 Finding a path between two parties behind NAT needs a STUN server, which tells each party how it appears from the outside. Which one a run asks depends on the urls it lists, the connection's own `stun` and `turn` and those its [`invitation_relay`](EXCHANGE_REFERENCE.md#connectioninvitation_relay) names:

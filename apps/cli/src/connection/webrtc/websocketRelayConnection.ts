@@ -1,5 +1,6 @@
 import { INACTIVITY_TIMEOUT_KEY } from "@alcove/connection-settings/connection";
 import { QueuedMessageConnection } from "@alcove/connection/messageConnection";
+import { RELAY_REDIAL_INTERVAL_MS } from "@alcove/core/connection/relayFallback";
 import { packCloseSentinel } from "@alcove/core/connection/peerjsWire";
 import { fittedCauseLink } from "@alcove/core/connection/transportOperationBounds";
 import {
@@ -104,6 +105,14 @@ export interface WebSocketRelayConnectionOptions {
   closeFlushTimeoutMs?: number;
   /** Ends the dial early, closing the socket. */
   signal?: AbortSignal;
+  /**
+   * Called before each dial after the first. An error it resolves with fails
+   * the relay, and nothing more is dialed. A rejection, a check that could not
+   * be made, is followed by another call {@link RELAY_REDIAL_INTERVAL_MS} later
+   * in place of the dial, and is the relay's failure where the rendezvous
+   * budget ends first.
+   */
+  beforeRedial?: () => Promise<ConnectionError | undefined>;
   /** Tests, and the relay check, which watches each socket's close through it. */
   socketFactory?: (url: string) => WebSocket;
   /** Tests only. */
@@ -124,13 +133,6 @@ export interface WebSocketRelayConnectionOptions {
 
 /** Longest the socket's TCP, TLS and WebSocket handshakes may take. */
 const RELAY_OPEN_TIMEOUT_MS = 30_000;
-
-/**
- * How long a relay that has not started waits before it dials again after a
- * close that calls for it (docs/spec/WEBSOCKET_RELAY.md, The command-line
- * client). An arbitrary working value.
- */
-export const RELAY_REDIAL_INTERVAL_MS = 5_000;
 
 /**
  * Longest an answering close waits for the relay to complete it, so the close
@@ -391,12 +393,13 @@ export type ParkedWebSocketRelay = ParkedRelay;
 
 /**
  * Dial the relay and send the hello, holding this side's start until
- * {@link ParkedRelay.start}. Until the exchange begins, a
- * close the spec lists (docs/spec/WEBSOCKET_RELAY.md, The command-line
- * client) is followed by a new socket {@link RELAY_REDIAL_INTERVAL_MS} later,
- * while the rendezvous budget lasts. A proof the relay refuses as expired is
- * made again once on the relay's clock, which its refusal states, and every
- * later proof on that clock too.
+ * {@link ParkedRelay.start}. Until the exchange begins, a close the spec lists
+ * (docs/spec/WEBSOCKET_RELAY.md, The command-line client), or a partner that
+ * does not answer this side's start within the channel-open budget, is
+ * followed by a new socket {@link RELAY_REDIAL_INTERVAL_MS} later, while the
+ * rendezvous budget lasts. A proof the relay refuses as expired is made again
+ * once on the relay's clock, which its refusal states, and every later proof
+ * on that clock too.
  */
 export function parkWebSocketRelay(
   dial: WebSocketRelayDial,
@@ -495,6 +498,7 @@ class RelayParking implements ParkedRelay {
   readonly url: string;
   paired = false;
   partnerStarted = false;
+  unanswered = false;
   failure: ConnectionError | undefined;
 
   private state: "dialing" | "open" | "failed" | "closed" = "dialing";
@@ -508,6 +512,9 @@ class RelayParking implements ParkedRelay {
     | undefined;
   private current: RelaySocket | undefined;
   private lastRefusal: ConnectionError | undefined;
+  /** Why the last `beforeRedial` rejected, until one resolves. */
+  private redialCheckFailure: ConnectionError | undefined;
+  private firstDial = true;
   private rendezvousEnded = false;
   private clockCorrected = false;
   private clockOffsetMs = 0;
@@ -581,6 +588,24 @@ class RelayParking implements ParkedRelay {
   }
 
   private async dialSocket(): Promise<void> {
+    if (this.firstDial) this.firstDial = false;
+    else {
+      let refusal: ConnectionError | undefined;
+      try {
+        refusal = await this.options.beforeRedial?.();
+      } catch (err) {
+        if (this.state !== "dialing") return;
+        this.redialCheckFailure = asConnectionError(err, "transport");
+        this.scheduleDial();
+        return;
+      }
+      if (this.state !== "dialing") return;
+      this.redialCheckFailure = undefined;
+      if (refusal !== undefined) {
+        this.fail(refusal);
+        return;
+      }
+    }
     const now = (this.options.now ?? (() => new Date()))();
     const proofTime = new Date(now.getTime() + this.clockOffsetMs);
     if (!this.clockCorrected && !(proofTime.getTime() >= 0)) {
@@ -660,9 +685,23 @@ class RelayParking implements ParkedRelay {
   private armStartWait(current: RelaySocket): void {
     clearTimeout(current.timer);
     current.timer = setTimeout(
-      () => this.fail(relayConnectionFailed(this.dial, "partner-not-started")),
+      () => this.onStartUnanswered(current),
       this.options.channelOpenTimeoutMs ?? DEFAULT_CHANNEL_OPEN_TIMEOUT_MS,
     );
+  }
+
+  /** Only the hello and the start have been sent on this pairing, so another
+   * may take its place (docs/spec/WEBSOCKET_RELAY.md, A partner that does not
+   * answer). */
+  private onStartUnanswered(current: RelaySocket): void {
+    this.unanswered = true;
+    this.paired = false;
+    this.abandonSocket(current, this.partnerNotStarted());
+    if (this.state === "dialing") this.notify();
+  }
+
+  private partnerNotStarted(): ConnectionError {
+    return relayConnectionFailed(this.dial, "partner-not-started");
   }
 
   private onMessage(current: RelaySocket, event: MessageEvent): void {
@@ -736,10 +775,14 @@ class RelayParking implements ParkedRelay {
   }
 
   private onOpenExpired(current: RelaySocket): void {
+    this.abandonSocket(current, relayNotAnsweredError(this.dial));
+  }
+
+  private abandonSocket(current: RelaySocket, reason: ConnectionError): void {
     current.detach();
     this.current = undefined;
     current.socket.close(RELAY_ABANDON_CLOSE_CODE);
-    this.redial(relayNotAnsweredError(this.dial));
+    this.redial(reason);
   }
 
   private redial(refusal: ConnectionError): void {
@@ -748,6 +791,10 @@ class RelayParking implements ParkedRelay {
       this.fail(refusal);
       return;
     }
+    this.scheduleDial();
+  }
+
+  private scheduleDial(): void {
     this.redialTimer = setTimeout(() => {
       this.redialTimer = undefined;
       void this.dialSocket();
@@ -757,22 +804,24 @@ class RelayParking implements ParkedRelay {
   private onRendezvousEnd(): void {
     this.rendezvousEnded = true;
     if (this.state !== "dialing" || this.paired) return;
-    const current = this.current;
-    this.fail(
-      current?.phase === "awaiting-pair"
-        ? relayFailure(
-            ConnectionError,
-            {
-              kind: "partner-never-arrived",
-              channel: "webrtc",
-              waitedMs:
-                this.options.rendezvousTimeoutMs ??
-                DEFAULT_RENDEZVOUS_TIMEOUT_MS,
-            },
-            this.url,
-          )
-        : (this.lastRefusal ?? relayNotAnsweredError(this.dial)),
-    );
+    if (this.redialCheckFailure !== undefined)
+      this.fail(this.redialCheckFailure);
+    else if (this.current?.phase !== "awaiting-pair")
+      this.fail(this.lastRefusal ?? relayNotAnsweredError(this.dial));
+    else if (this.unanswered) this.fail(this.partnerNotStarted());
+    else
+      this.fail(
+        relayFailure(
+          ConnectionError,
+          {
+            kind: "partner-never-arrived",
+            channel: "webrtc",
+            waitedMs:
+              this.options.rendezvousTimeoutMs ?? DEFAULT_RENDEZVOUS_TIMEOUT_MS,
+          },
+          this.url,
+        ),
+      );
   }
 
   private open(current: RelaySocket): void {
