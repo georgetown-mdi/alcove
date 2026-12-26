@@ -1,6 +1,6 @@
 # Review day: the user-journey audit
 
-A planning agent picks the journey the record covers least; agent testers run it on staging in two browser sessions, cold and guided, keeping confusion logs, and an agent re-checks the journey list when the guides or screens changed; problems that recur or are critical, and journeys with no support, become Decision items the owner reads first.
+A planning agent picks the journey the record covers least; agent testers run it on staging, one per party, cold and guided, keeping confusion logs, and an agent re-checks the journey list when the guides or screens changed; problems that recur or are critical, and journeys with no support, become Decision items the owner reads first.
 
 The audit is the last phase of the review day, run by the review day's session from `.claude/commands/review-day.md`, Step 7, on the Fridays without a retro, and never per pull request (owner ruling, 2026-10-30).
 It also runs alone, by `/review-day --reproduce <id>`, to reproduce a pain-point intake.
@@ -10,6 +10,7 @@ Agents are the testers: no human usability session is run, and no partner is ask
 
 1. Run in a Claude Code session on the host, the owner's machine, from the repository root.
    The dev container can run Step 1's smoke too, with the config under Step 1, Browser settings (measured 2026-12-23; no trial testers were run there).
+   A charter with a command line or console party runs on the host only: the container has no Docker.
    Its committed egress allowlists name neither `staging.alcoveproject.org` nor `signal.data-bridge.org`, so both answer only where the host's `.env` adds them to `ALCOVE_EGRESS_EXTRA_HOSTS`.
    A container session hands the day to the host with a hand-off brief (`.claude/orchestration/host-handoff-brief.md`) whose step is `/review-day` (or `/review-day --reproduce <id>` for a pain-point intake) and whose result file is the day's summary.
 2. Plan the day. Run `git fetch origin staging`, then spawn one `general-purpose` agent with `model: "opus"`:
@@ -73,6 +74,17 @@ At the first that fails, write `D/summary.md` naming it, and stop.
   The deploy's footer reads `Commit <short sha>`; the smoke records it, and that commit is the one the day tests.
 - **Smoke.** Spawn one `general-purpose` agent with `model: "sonnet"` and the smoke below as its brief; it writes `D/smoke.md`.
 
+Then, only for a charter with a command line or console party, each with the Bash sandbox disabled, since it blocks Docker:
+
+- **Docker.** `docker info --format '{{.ServerVersion}}'` prints a version.
+- **Image.** `alcove:audit-<date>`, built from the tested commit so both parties run one version; `<sha>` is `git rev-parse <the footer's short sha>`.
+  Run `docker buildx create --name alcove-audit --driver docker-container`, whose build cache goes with it, then in the background
+  `BUILDX_BUILDER=alcove-audit <timeout command> 3600 bash .claude/scripts/host-build.sh --ref <sha> --dir <absolute D>/build --skip-npm --image Dockerfile=alcove:audit-<date> > <absolute D>/build.log 2>&1; echo exit=$?`,
+  then, however that ended, `docker buildx rm alcove-audit`.
+  The build prints `exit=0`, and its log names the platform. The testers read the user docs in the clone, `D/build`.
+  To test a published version instead, clone its tag into `D/build` and `docker pull --platform <platform> docker.io/gumdi/alcove:<version>`; that name is then the image below.
+- **Image runs.** `docker run --rm --platform <platform> <image> --version` prints a version number.
+
 The smoke, run with the same CLI, session `smoke-a` in `D/smoke/a/` and session `smoke-b` in `D/smoke/b/`, so one `results.csv` never overwrites the other:
 
 1. Write the `.playwright/cli.config.json` of `.claude/review-day/audit.md`, Step 1, Browser settings, into `D/smoke/a/` and `D/smoke/b/`. `open https://staging.alcoveproject.org/` in `smoke-a`. If no browser starts, run `install-browser` for the one the error names and record it. Record the footer's `Commit` text.
@@ -112,6 +124,7 @@ Run one trial at a time, or, with no prior state, two at once: four testers is t
 `T` is `D/<trial>/`.
 
 1. Make `T/inviter/`, `T/acceptor/` and `T/mail/`. Copy each role's card, as `card.md`, and its files from `S` into its role directory, as `S/journey.md`, Files, lists, and write Step 1's browser settings there.
+   A command line or console party's data files go in `T/<role>/work/` instead, and on the shared folder channel make `T/shared/`.
    With a prior state, also copy the role's profile (Step 2) to `T/<role>/profile` and set `userDataDir` to it.
 2. Spawn both testers in one message, in the background, each `subagent_type: "journey-tester"` (its definition pins Opus). The prompt is this and nothing more -- no step, hint or term, since the card is the tester's whole brief:
 
@@ -130,8 +143,18 @@ Run one trial at a time, or, with no prior state, two at once: four testers is t
    Read them before you start and follow them; they name the production site, so use the site above.
    Where a guide holds an `<!--@include: ...-->` line, read the region it names from that file in its place.
    ```
+
+   A command line or console party's prompt adds these lines, the last two only where they apply, and names its guides in `D/build`:
+
+   ```
+   App: <command line | console>. Docs: <absolute D>/build. Working folder: <absolute T>/<role>/work.
+   Image: <image>. Platform: <linux/arm64 | linux/amd64>.
+   Console port: <from 3101, one no other console of the day has>.
+   Shared folder: <absolute T>/shared.
+   ```
 3. The invitation's lifetime and the inviter page's 10-minute wait are the app's own: the session never shortens, extends or pauses them, and never relays anything between the testers.
 4. When both have reported, run `npx --yes @playwright/cli@0.1.23 list` and close any of the trial's sessions still open.
+   A console runs until its bound, an hour after it started: never stop it, and start the next trial beside it.
 5. Write each tester's final report to its `<role dir>/report.md`, then `T/outcome.md`: pass or fail against the correct outcome, and each critical error with the file that shows it, checked as `S/journey.md`, How the session checks a trial, sets out.
 
 ## Step 4 -- Problems
@@ -180,4 +203,10 @@ Write `D/summary.md` and end by printing its path:
 
 Add the record line, and any earlier day's the list lacks, to the body of the first item filed, for its pull request to add to Record, with the charter's name in the Coverage of the `journeys.md` rows tested.
 
-Leave `D` in place: the items cite it.
+With a command line or console party, first clean up, with the sandbox disabled and each name written out:
+
+1. Wait for the last container: `<timeout command> 3600 sh -c 'until [ -z "$(docker ps -q --filter ancestor=<image>)" ]; do sleep 30; done'`.
+   One that outlives the wait is left running, with its image, and the summary names both for the owner.
+2. `docker image rm <image>` and `rm -rf <absolute D>/build`.
+
+Leave the rest of `D` in place: the items cite it.

@@ -22,9 +22,10 @@ The planner takes these in order before any combination of its own.
 
 ## Unavailable
 
-The planner skips a combination with either of these:
+The planner skips a combination or journey with any of these:
 
-- A command line or console party, until `.claude/agents/journey-tester.md` says a tester can play one.
+- A command line or console party with a prior state other than `none`: `.claude/review-day/audit.md`, Step 2, makes saved exchanges in browser profiles only.
+- A person who stops or restarts the console or a command: no agent stops a process (`CLAUDE.md`, Spawns and reports).
 - The SFTP channel, until `.claude/review-day/audit.md`, Step 1, names a test SFTP server and the relay in front of it.
 
 ## Record
