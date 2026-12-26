@@ -427,8 +427,8 @@ echo(        https://alcoveproject.org/docs/DEPLOYMENT
 echo(
 echo(        Signed receipts are optional: your signing key, a private key, signs a
 echo(        receipt of each exchange, so others can check later what you and your
-echo(        partner agreed. If you keep the key in a folder of its own, mount that
-echo(        folder at /run/signing.
+echo(        partner agreed. To keep the key in a folder of its own, mount that folder
+echo(        at /run/signing and set signing.identity_file in alcove.yaml to its path.
 echo(
 echo(  WARN  Alcove writes an alcove-record-....keys.json file in the work folder.
 echo(        It is not a result: it holds the keys to the exchange. Protect it as
@@ -1485,8 +1485,8 @@ exit /b 1
 :mount_refused
 echo(
 call :bad "The volume could not be mounted."
-rem The message being classified is the one the engine prints, which is the
-rem mount(2) errno rendered from Go's own table, lowercase throughout. findstr
+rem The message being classified is the one the engine prints. Docker's is the
+rem mount(2) errno rendered from Go's own table, lowercase; Podman's is not. findstr
 rem is case-sensitive unless told otherwise, so every arm below takes /i. Each
 rem arm ends the subroutine, so output naming two of these gives one diagnosis.
 findstr /i /c:"mount error(1): Operation not permitted" "%WORK%" >nul 2>&1
