@@ -548,8 +548,8 @@ others cannot. Which WCAG 2.1 criterion each one is evidence for is mapped in
 - The keyboard-only journeys (`keyboardInviteJourney.test.ts`,
   `keyboardAcceptJourney.test.ts`, `keyboardVerifyJourney.test.ts`,
   `keyboardHostedSftpJourney.test.ts`) drive the invite and accept flows, each
-  over SFTP as well, and the verify and recurring setup flows by Tab, Enter,
-  and Space alone through `keyboardOnly.ts`, assert where focus lands on each step
+  over SFTP as well, and the verify and recurring setup flows from the keyboard
+  alone through `keyboardOnly.ts`, assert where focus lands on each step
   change, and run the rule scan, axe, the control boundary sweep, and the
   layout checks on each step and
   on the result and failure states (`stepChecks.ts`). Every element a Tab

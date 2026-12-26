@@ -11,7 +11,7 @@ Revised Section 508 edition, self-assessed.
 | Detail | Value |
 | --- | --- |
 | Product | Alcove |
-| Version | The version of Alcove this page comes with; each [release](https://github.com/georgetown-mdi/alcove/releases) has its own copy |
+| Version | This report covers the version of Alcove it is published with. The first release to include it is the one after 0.9.0-beta.2 ([releases](https://github.com/georgetown-mdi/alcove/releases)). |
 | Report date | 2026-12-26 |
 | Contact | Open a [GitHub issue](https://github.com/georgetown-mdi/alcove/issues) with "evaluation" in its title ([Getting support](../SUPPORT.md)) |
 
@@ -37,7 +37,12 @@ It is open-source software, and the report covers these parts of it:
 ## How it was evaluated
 
 - **Automated tests in a real browser (Chromium).** They run the axe-core accessibility rules and the project's own checks of names, structure, contrast, reflow, and text spacing on the screens of the web application and the console. They run again on changes to those applications.
-- **Keyboard-only tests.** Without a pointer, they create and accept an invitation, directly between browsers and over SFTP, verify a record, save a recurring exchange, and run the console's exchanges, and they check that focus is visible at every stop. No keyboard test reaches these screens of the web application: the home and start pages, the list of recurring exchanges, a recurring exchange's schedule and connection settings, and the optional matching and data cleaning screens.
+- **Keyboard-only tests.** Without a pointer, they create and accept an invitation, directly between browsers and over SFTP, verify a record, save a recurring exchange, and run the console's exchanges, and they check that focus is visible at every stop. No keyboard test reaches these parts of the web application:
+  - the home and start pages, the list of recurring exchanges with the signing keys kept there, and the pages shown for a quick exchange, an unknown address, and an invitation that cannot be read;
+  - running a saved recurring exchange, its question about an SFTP server's key included, and its schedule and settings;
+  - resuming an open invitation;
+  - an exchange's connection settings, the SFTP relay setting, and signing key, and typing an SFTP password again after a failed run;
+  - the optional matching and data cleaning screens.
 - **Reading the code**, for a criterion no automated check can decide and for the command line application.
 - **An automated scan of the documentation site**, on December 26, 2026.
 
@@ -87,7 +92,7 @@ These tables answer for the web application and the console. The command line ap
 | 1.3.3 Sensory Characteristics | Supports | Instructions name a control by its label, not only by its shape, color, position, or sound. |
 | 1.4.1 Use of Color | Supports | Links are underlined, and status messages and alerts state their meaning in words as well as in color. |
 | 1.4.2 Audio Control | Not Applicable | The applications play no sound. |
-| 2.1.1 Keyboard | Supports | Creating and accepting an invitation, directly between browsers and over SFTP, verifying a record, setting up a recurring exchange, and the console's exchanges were each completed in tests with the keyboard alone. |
+| 2.1.1 Keyboard | Supports | Creating and accepting an invitation, directly between browsers and over SFTP, verifying a record, saving a recurring exchange, and the console's exchanges were each completed in tests with the keyboard alone. The screens no keyboard test reaches are described under How it was evaluated. |
 | 2.1.2 No Keyboard Trap | Supports | Focus can leave every control with the keyboard. Escape closes a dialog and returns focus to the control that opened it. |
 | 2.1.4 Character Key Shortcuts (added in WCAG 2.1) | Not Applicable | The applications define no keyboard shortcuts. |
 | 2.2.1 Timing Adjustable | Supports | The user sets how long an invitation can be accepted, up to one year. During a live exchange the page states the time until which it waits for the partner. That wait cannot be changed on the page, because both parties must be present at the same time, and a run that ends without the partner can be started again without losing the setup. |

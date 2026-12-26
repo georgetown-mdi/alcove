@@ -7,7 +7,7 @@ title: "Accessibility Self-Assessment"
 This document maps each WCAG 2.1 Level A and Level AA success criterion to the evidence the project holds for the public web application and the console.
 It also holds the project's answers to the Revised Section 508 Standards' own provisions, for those applications, the command line application, and the documentation.
 It is a self-assessment record kept by the project, not an audit.
-The [accessibility conformance report](ACCESSIBILITY_REPORT.md), a report for procurement offices that follows the Section 508 edition of the Voluntary Product Accessibility Template (VPAT) and is not a copy of a numbered version of it, is generated from it.
+The [accessibility conformance report](ACCESSIBILITY_REPORT.md) (VPAT, Section 508 edition, self-assessed) is generated from it for procurement offices.
 A full screen-reader pass comes before the 0.9.0 release, and a second screen-reader pass over the screens the 1.0.0 review changes, during that review ([ROADMAP.md](ROADMAP.md)).
 
 ## Conformance report
@@ -18,7 +18,7 @@ The generator copies the three subsections whole.
 | Detail | Value |
 | --- | --- |
 | Product | Alcove |
-| Version | The version of Alcove this page comes with; each [release](https://github.com/georgetown-mdi/alcove/releases) has its own copy |
+| Version | This report covers the version of Alcove it is published with. The first release to include it is the one after 0.9.0-beta.2 ([releases](https://github.com/georgetown-mdi/alcove/releases)). |
 | Report date | 2026-12-26 |
 | Contact | Open a [GitHub issue](https://github.com/georgetown-mdi/alcove/issues) with "evaluation" in its title ([Getting support](../SUPPORT.md)) |
 
@@ -44,7 +44,12 @@ It is open-source software, and the report covers these parts of it:
 ### How it was evaluated
 
 - **Automated tests in a real browser (Chromium).** They run the axe-core accessibility rules and the project's own checks of names, structure, contrast, reflow, and text spacing on the screens of the web application and the console. They run again on changes to those applications.
-- **Keyboard-only tests.** Without a pointer, they create and accept an invitation, directly between browsers and over SFTP, verify a record, save a recurring exchange, and run the console's exchanges, and they check that focus is visible at every stop. No keyboard test reaches these screens of the web application: the home and start pages, the list of recurring exchanges, a recurring exchange's schedule and connection settings, and the optional matching and data cleaning screens.
+- **Keyboard-only tests.** Without a pointer, they create and accept an invitation, directly between browsers and over SFTP, verify a record, save a recurring exchange, and run the console's exchanges, and they check that focus is visible at every stop. No keyboard test reaches these parts of the web application:
+  - the home and start pages, the list of recurring exchanges with the signing keys kept there, and the pages shown for a quick exchange, an unknown address, and an invitation that cannot be read;
+  - running a saved recurring exchange, its question about an SFTP server's key included, and its schedule and settings;
+  - resuming an open invitation;
+  - an exchange's connection settings, the SFTP relay setting, and signing key, and typing an SFTP password again after a failed run;
+  - the optional matching and data cleaning screens.
 - **Reading the code**, for a criterion no automated check can decide and for the command line application.
 - **An automated scan of the documentation site**, on December 26, 2026.
 
@@ -134,7 +139,7 @@ The console keyboard-only journeys reach the states that need input, and run the
 | Console state checks | the rule scan, axe, the control boundary sweep, and the layout checks on each console state | `browser/consoleAccessibility.test.ts`, `browser/consoleStates.ts`, `browser/stepChecks.ts` |
 | Console keyboard-only journeys | invite (the working folder and its sample files, the configuration, the SFTP connection and its host-key probe and secrets folder, the coordination server, the Review & create cards, the run, a run of the opened configuration and its terms apply, and the relay check, with the relay check, the signed receipt, and the terms apply states also swept for text contrast in both schemes), quick exchange (with the agreed server's states, swept the same way), and accept over SFTP through its run, held to the same checks as the keyboard-only journeys | `browser/keyboardConsoleInviteJourney.test.ts`, `browser/keyboardConsoleDirectJourney.test.ts`, `browser/keyboardConsoleAcceptJourney.test.ts` |
 | Theme contrast | filled controls at rest, hovered, and pressed, glyphs, checkmark, status tokens, dropzone border | `browser/themeContrast.test.ts`, `unit/themeContrast.test.ts` |
-| Keyboard-only journeys | invite and accept (each over SFTP as well), verify, and recurring setup by Tab, Enter, and Space alone; where focus lands; a focus indicator at every Tab stop; the rule scan, axe, the control boundary sweep, and the layout checks at each step | `browser/keyboardInviteJourney.test.ts`, `browser/keyboardAcceptJourney.test.ts`, `browser/keyboardVerifyJourney.test.ts`, `browser/keyboardHostedSftpJourney.test.ts`, `browser/keyboardOnly.ts`, `browser/stepChecks.ts` |
+| Keyboard-only journeys | invite and accept (each over SFTP as well), verify, and recurring setup from the keyboard alone; where focus lands; a focus indicator at every Tab stop; the rule scan, axe, the control boundary sweep, and the layout checks at each step | `browser/keyboardInviteJourney.test.ts`, `browser/keyboardAcceptJourney.test.ts`, `browser/keyboardVerifyJourney.test.ts`, `browser/keyboardHostedSftpJourney.test.ts`, `browser/keyboardOnly.ts`, `browser/stepChecks.ts` |
 | Focus indicator | the journeys' focus-indicator check against fixtures | `browser/focusIndicator.test.ts` |
 | Reflow and text spacing | no content past the viewport edge and no clipped text, at 320 CSS pixels and under the WCAG text-spacing overrides, on every route state, each console state, and each journey step | `browser/reflowChecks.ts`, `browser/reflow.test.ts`, `browser/textSpacing.test.ts`, `browser/consoleAccessibility.test.ts`, the keyboard journeys |
 | Hover and focus content | tooltips dismiss with Escape and stay open while the pointer moves onto them; the cleaning preview's badges open their detail on focus | `browser/hoverContent.test.ts` |
@@ -174,7 +179,7 @@ Those source checks read every file under `apps/web/src`, the console's cards in
 
 | Criterion | Level | Evidence | Kind | Conformance | Remarks |
 | --- | --- | --- | --- | --- | --- |
-| 2.1.1 Keyboard | A | The keyboard-only journeys complete invite and accept, each over SFTP as well (`browser/keyboardHostedSftpJourney.test.ts`), verify, and recurring setup without the pointer, and the console journeys the console's invite (with the host-key probe, the secrets folder, the relay check through each state, the signing identity picked from the secrets folder, and the terms apply on a run of the opened configuration), quick exchange, and accept over SFTP through its run; axe's `scrollable-region-focusable`, which found a code block only the pointer could scroll. The cleaning preview's badges, whose detail only a tooltip shows, are Tab stops that open it (`browser/hoverContent.test.ts`). | Test | Supports | Creating and accepting an invitation, directly between browsers and over SFTP, verifying a record, setting up a recurring exchange, and the console's exchanges were each completed in tests with the keyboard alone. |
+| 2.1.1 Keyboard | A | The keyboard-only journeys complete invite and accept, each over SFTP as well (`browser/keyboardHostedSftpJourney.test.ts`), verify, and recurring setup without the pointer, and the console journeys the console's invite (with the host-key probe, the secrets folder, the relay check through each state, the signing identity picked from the secrets folder, and the terms apply on a run of the opened configuration), quick exchange, and accept over SFTP through its run; axe's `scrollable-region-focusable`, which found a code block only the pointer could scroll. The cleaning preview's badges, whose detail only a tooltip shows, are Tab stops that open it (`browser/hoverContent.test.ts`). | Test | Supports | Creating and accepting an invitation, directly between browsers and over SFTP, verifying a record, saving a recurring exchange, and the console's exchanges were each completed in tests with the keyboard alone. The screens no keyboard test reaches are described under How it was evaluated. |
 | 2.1.2 No Keyboard Trap | A | `browser/dialogKeyboard.test.ts`: Escape leaves a confirm dialog and focus returns to its trigger. `unit/wcagSourceChecks.test.ts` fails on a dialog that turns Escape off. The journeys tab past every stop on each screen. | New check | Supports | Focus can leave every control with the keyboard. Escape closes a dialog and returns focus to the control that opened it. |
 | 2.1.4 Character Key Shortcuts | A | The app defines no keyboard shortcuts (`unit/wcagSourceChecks.test.ts`). | Not applicable | Not Applicable | The applications define no keyboard shortcuts. |
 | 2.2.1 Timing Adjustable | A | Judgment: the inviter chooses how long an invitation lasts, up to a year, before it is sent. The wait for the partner is bounded at 10 minutes on a live exchange between two parties, and a failed run offers Try again without losing the setup (`browser/keyboardInviteJourney.test.ts`). | Judgment | Supports | The user sets how long an invitation can be accepted, up to one year. During a live exchange the page states the time until which it waits for the partner. That wait cannot be changed on the page, because both parties must be present at the same time, and a run that ends without the partner can be started again without losing the setup. |
