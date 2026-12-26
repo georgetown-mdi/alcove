@@ -28,6 +28,13 @@ describe("fetchConfigurationCheck", () => {
     });
   });
 
+  test("a line with warnings is read as the same line without them", async () => {
+    const warnings = [{ setting: "connection.stun", message: "Not used." }];
+    expect(await read(200, { ...checkBody(), warnings })).toEqual(
+      await read(200, checkBody()),
+    );
+  });
+
   test.each([
     [
       { mode: "certificate", identityFile: "./id.json" },

@@ -57,10 +57,10 @@ export function unusedAuthentication(
       message:
         key === "shared_secret"
           ? `${setting} is not used: the run takes the shared secret from ` +
-            `the ${noun}. Remove it: anyone with a copy of the ` +
-            "configuration can read it."
+            `the ${noun}. Remove it from the config file: anyone with a ` +
+            "copy of that file can read it."
           : `${setting} is not used: the run takes the expiration date from ` +
-            `the ${noun}. Remove it.`,
+            `the ${noun}. Remove it from the config file.`,
     };
   });
 }

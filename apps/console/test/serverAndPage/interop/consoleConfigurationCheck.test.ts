@@ -31,6 +31,7 @@ import { resolveSigningFingerprint } from "@psi/jobClient/signingIdentityClient"
 import { shownConfigurationProblems } from "@console/configurationCheck";
 
 import { route as ConfigCheckRoute } from "../../../src/server/routes/config/check";
+import { route as ConfigRoute } from "../../../src/server/routes/config";
 import { route as FingerprintRoute } from "../../../src/server/routes/signing/fingerprint";
 
 import type { ConfigurationCheckContext } from "@console/configurationCheck";
@@ -137,6 +138,42 @@ function shown(
 test("a folder a run can use shows no problem", async () => {
   const { state } = await checkedFolder(sharedFolderIn, USABLE_KEY);
   expect(shown(state)).toEqual([]);
+  expect(runWithheldReason(state)).toBeUndefined();
+});
+
+test.each([
+  ["a provider option no run uses", { readyTimeout: 5 }, []],
+  [
+    "a provider option of the wrong type",
+    { keepaliveInterval: "often" },
+    [expect.stringMatching(/^connection\.provider_options: /) as string],
+  ],
+])("a file with %s opens", async (_case, providerOptions, problems) => {
+  const { state } = await checkedFolder((folder) => {
+    const password = path.join(folder, "password.txt");
+    fs.writeFileSync(password, "secret");
+    return {
+      connection: {
+        channel: "sftp",
+        server: {
+          host: "sftp.example.org",
+          username: "county",
+          password: `@${password}`,
+        },
+        options: { ignoreFilesOlderThanMs: 60_000 },
+        providerOptions,
+      },
+    };
+  }, USABLE_KEY);
+  const opened = await ConfigRoute.handlers.GET!({
+    request: new Request("http://localhost/api/jobs/config", {
+      headers: { host: "localhost" },
+    }),
+    params: {},
+  });
+  expect(opened.status).toBe(200);
+  expect(await opened.json()).toMatchObject({ present: true });
+  expect(shown(state).map(({ text }) => text)).toEqual(problems);
   expect(runWithheldReason(state)).toBeUndefined();
 });
 

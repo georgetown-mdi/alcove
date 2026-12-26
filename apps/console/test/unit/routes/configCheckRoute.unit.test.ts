@@ -71,6 +71,7 @@ const OUTPUT: CheckOutput = {
     },
   ],
   signing: { mode: "certificate", identityFile: "./identity.json" },
+  warnings: [{ setting: "connection.provider_options", message: "Not used." }],
 };
 
 /** Enable the job API, its manager running a stub CLI. */

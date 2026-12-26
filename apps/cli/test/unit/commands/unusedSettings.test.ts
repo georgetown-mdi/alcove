@@ -209,14 +209,14 @@ const CASES: Array<{
     connection: () => filedrop(),
     rest: { authentication: { shared_secret: SECRET } },
     setting: "authentication.shared_secret",
-    says: "takes the shared secret from the key file",
+    says: "from the key file. Remove it from the config file: anyone",
   },
   {
     name: "an expiration date",
     connection: () => filedrop(),
     rest: { authentication: { expires: "soon" } },
     setting: "authentication.expires",
-    says: "takes the expiration date from the key file",
+    says: "from the key file. Remove it from the config file.",
   },
   {
     name: "a payload column listed twice",

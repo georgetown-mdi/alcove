@@ -558,6 +558,7 @@ anything, except a `key_store` it reads first where a bullet below says so.
 | A credential that may be an `@path` reference | An `@` with no path after it |
 | `connection.turn` and `connection.stun` | A url whose port is not from 1 to 65535 |
 | `connection.options.peer_id`, `sftp` and `filedrop` | A `/` or a NUL character |
+| `connection.provider_options`, `sftp` | A `keepaliveInterval` or `keepaliveCountMax` that is not a number, a `strictVendor` that is not `true` or `false`, or an `algorithms` that is not a map |
 | `standardization`, an `output` | A name no linkage field has |
 | `standardization`, a step | A function Alcove does not have, a `params` key the function does not take, or a value it cannot run with, such as a pattern outside the [transform regular expressions](TRANSFORM_REGEX_DIALECT.md) |
 | `standardization`, a `parse_date` step | An `input_format` that matches no date, or an `output_format` that holds no part of one |
@@ -588,8 +589,9 @@ anything, except a `key_store` it reads first where a bullet below says so.
 - **Correcting one.** `alcove config set`, and a console save, which edits
   through the same code, read a file holding such a value. A result holding one
   that `alcove config set` can change is refused, naming every such setting and
-  no other, so one command corrects them all. A `standardization` step or output
-  and an entry of `connection.turn`, which that command cannot change, never
+  no other, so one command corrects them all. A `standardization` step or output,
+  an entry of `connection.turn`, and a provider option, which that command
+  cannot change, never
   refuse an edit, also where a console save itself writes the step: where no
   other is left, the edit goes through and each of them is warned of.
 - **What a refusal names.** An entry of `connection.turn` or `connection.stun` by
@@ -608,6 +610,36 @@ on and neither can correct alone, and `connection.invitation_relay`, which the
 partner's invitation sets. An invitation's SFTP host is written to the new
 `alcove.yaml` as the partner sent it; one no run can use is refused by the first
 run, naming the setting to correct.
+
+### Settings a run does not use
+
+A run takes a well-formed setting that it does not use, and warns of it once, on
+one line of stderr naming the setting and what to do. `alcove relay check` and
+`alcove relay enroll` give the same lines for the file they read, except the one
+for `connection.stun`, and an online `alcove accept` gives those for the
+connection it runs with. `alcove check` gives them in the same words
+(`unusedSettings`, `apps/cli/src/commands/check.ts`), as [warnings and not as
+problems](CLI_EVENTS.md#a-setting-a-run-does-not-use).
+
+| Setting | Not used |
+| --- | --- |
+| `connection.provider_options`, `sftp` | A name that is not [an option Alcove takes](../EXCHANGE_REFERENCE.md#connectionprovider_options), under `algorithms` included |
+| `connection.provider_options`, `webrtc` | Whatever it holds, with one warning for the block |
+| `connection.server.username`, `webrtc` | Always: a coordination server takes no username |
+| `connection.stun`, `webrtc` | An empty list, where the run then uses [the built-in STUN server](../CLI.md#stun-and-what-it-discloses) |
+| `connection.options.ignore_files_older_than_ms`, `sftp` and `filedrop` | Without `retain_files: true`, whether the file or a flag sets it |
+| `authentication.shared_secret` and `expires` | Always: both come from the key file or the `key_store` |
+| `linkage_terms.payload.send` | A column listed again, which is read once, and a column the input file does not have, which is not sent |
+
+A `--server-*` sign-in flag or `--server-port` given for a shared folder draws
+such a warning too, naming the flag.
+
+Limits:
+
+- Only a run reports a `payload.send` column the input lacks: `alcove check` takes no input file.
+- `algorithms` is checked only for being a map, not for what its lists hold.
+- A negative `keepaliveInterval` or `keepaliveCountMax` is neither refused nor warned of.
+- `alcove check` gives no line for an empty `stun` list where a `turn` entry names a provider, whose answer decides whether the run uses the built-in server.
 
 ### A removed setting
 

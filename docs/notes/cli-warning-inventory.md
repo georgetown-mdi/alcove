@@ -7,7 +7,7 @@ title: "CLI Warning Inventory"
 _Status: built.
 The rows listed under [Applied](#applied) are in effect.
 Every disposition below is decided: the owner ruled the 18 rows a two-lens review flagged on 2026-12-11, and their cells state the ruled outcome; every other row goes ahead as proposed.
-L110 to L124 are sites added after the first sweep.
+L110 to L126 are sites added after the first sweep.
 There is no L12: L11 covers its site, since one helper composes both messages.
 The test is the one [warning-inventory.md](warning-inventory.md) applies to the web app, read for a terminal ([The test this inventory applies](#the-test-this-inventory-applies)).
 The console's frame around a relayed line, row E5a of that note, is audited here ([The console's relayed-warning frame](#the-consoles-relayed-warning-frame-row-e5a)).
@@ -21,18 +21,18 @@ Line numbers are as of staging `9c5213f3d` and move with any edit above them.
 
 | Disposition | Rows |
 | --- | --- |
-| keep | 57 |
-| shorten or reword, stays a warning | 10 |
-| information | 43 |
+| keep | 59 |
+| shorten or reword, stays a warning | 12 |
+| information | 41 |
 | shorten or reword, becomes information | 10 |
 | debug | 3 |
 | warns with L89's text (L114) | 1 |
-| Total | 124 |
+| Total | 126 |
 
-- L64 is split by its two variants, each counted under its own disposition, so the table counts 124 for 123 rows.
+- L64 is split by its two variants, each counted under its own disposition, so the table counts 126 for 125 rows.
 - Four rows are held as warnings by the acceptance criteria, whatever the test says: L2 and L34 (checking the SFTP host-key fingerprint against an independent source), L35 (a quick exchange has no shared secret), and L33 (a credential file inside a folder the partner syncs).
   L2 is counted under shorten, stays a warning; the rest under keep.
-- 67 still raise a warning after the dispositions: the 57 kept and the 10 shortened or reworded that stay warnings, L64's `shared_secret` variant among them.
+- 71 still raise a warning after the dispositions: the 59 kept and the 12 shortened or reworded that stay warnings, both variants of L64 among them.
 - **Rows the console relays.** A console run raises 24 rows as fd-3 `warning` events, which the console shows in its run view: L1, L2, L3, L4, L5, L6, L8, L9, L10, L11, L13, L14, L15, L16, L17, L20, L21, L22, L116, L118, L119, L120, L121 and L124.
   Of these, 16 stay warnings (L2, L4, L9, L11, L13, L15, L16, L17, L20, L21, L22, L116, L119, L120, L121 and L124) and 8 become information (L1, L3, L5, L6, L8, L10, L14 and L118).
   One more, L7, is an fd-3 warning the relay would pass through, but no console run sets the flag that raises it.
@@ -48,7 +48,7 @@ These rows are in effect as proposed, at every site the row lists:
 
 - Kept as warnings, unchanged: L24, L33, L34, L63, L65, L66, L67, L72, L74, L75, L96, L97, L104, L105, L106 and L107.
 - Shortened, still warnings: L79.
-- Information: L39, L73, L80, L81, L82, L85, L86, L87, L91, L92, L94, L95, L98, L100 and L102.
+- Information: L39, L73, L80, L81, L82, L85, L86, L91, L92, L94, L95, L98, L100 and L102.
 - Shortened, now information: L83 and L88.
 - Debug: L42 and L93.
 - L90 in part: the line is information where the run still has STUN or TURN servers. Where it has none, the same line also states L89's built-in STUN disclosure, so it stays a warning with L89.
@@ -58,7 +58,6 @@ The 18 rows the owner ruled are in effect as their cells state:
 - Unchanged: L23, whose warn level is a storage rule for the log copy.
 - Kept as warnings, unchanged: L69, L77, L78, L103 and L108.
 - Shortened or reworded, still warnings: L7, L36, L89, L99 and L101, and L64's `shared_secret` variant.
-- Information: L64's `expires` variant.
 - Shortened or reworded, now information: L10, L41, L44, L52 and L84.
   L10 is a relayed row: the CLI logs it at info and still emits its fd-3 `warning` event, and the console shows its `source` as information ([What information means for a relayed row](#what-information-means-for-a-relayed-row)).
 
@@ -72,12 +71,14 @@ The rows left over from the earlier changes, applied as proposed:
   L2 and L71 are security notices (a host-key divergence and a regenerated signing identity); only their text changed.
 - Debug: L31.
 - Kept as warnings, unchanged: L4, L9, L11, L13, L15 to L20, L22, L25, L28, L32, L35, L51, L54, L58, L59, L60, L61, L62, L76 and L109.
-- L110 to L124, listed under [Sites added after the first sweep](#sites-added-after-the-first-sweep), with the dispositions their cells state.
+- L110 to L126, listed under [Sites added after the first sweep](#sites-added-after-the-first-sweep), with the dispositions their cells state.
   L114 was ruled after the 2026-12-11 review: a run whose ICE list holds no `stun` url asks its first TURN url's host where that url runs over UDP, and gives L89's line where it does not.
 - The CLI's folder-path refusal: the remedy now reads "Run again with your own folders: <template>, or mount the shared folder at that path and run again." (plural for two folders), and "<template>." alone where a path names something other than a folder. Under `--no-run` the text is unchanged.
 - The console's display of the relayed rows that became information: L1, L3, L5, L6, L8, L10, L14 and L118 show in the information notice beside the warning frame ([The split, as applied](#the-split-as-applied)).
 
 A later owner ruling replaced L68: a `--force` run over a file it cannot load is refused up front where no name is available to bind the new key to, and otherwise warns once before it replaces the file, naming why the file did not load and that partners who saved the old fingerprint must trust the new key. That warning takes the place of L71 on that path ([CLI.md](../CLI.md#signing-key-fingerprint)).
+
+L64's `expires` variant and L87 were information, and are warnings since a run warns of every setting it does not use ([Settings a run does not use](../spec/EXCHANGE_FILE.md#settings-a-run-does-not-use)), which also added L125 and L126.
 
 No other row has changed.
 
@@ -252,7 +253,7 @@ Recorded for the CLI rewording stage; nothing here changes in this inventory:
 | L61 | `literalCredentials.ts:297`, `:236`; `commands/provision.ts:254` | "the configuration saved to ... holds a credential as typed in ..., and anyone with a copy of the file can use it. ..." | A saved configuration has a typed credential | Move it to a file and write `@path` | Anyone with the file can use it | terminal | keep: anyone with a copy of the file can use the credential |
 | L62 | `config/exchangeConfig.ts:280`; `literalCredentials.ts:260` | "the configuration ... holds a ... API token as typed in the api_token of a connection.turn entry, ..." | A typed TURN provider token | Move it to a file and write `@path` | Anyone with the file can use it | terminal | keep: as L61 |
 | L63 | `literalCredentials.ts:229`, `:210` | "the command line holds a credential as typed in ..., which other users of this machine can see while the command runs and your shell may keep in its history. ..." | A credential typed on the command line | Use the remedy it names next time; clear the history | Other users and the history can read it | terminal | keep: other users of the machine can read it |
-| L64 | `config/exchangeConfig.ts:114` | "...: authentication.shared_secret is set and will be ignored; the shared secret is always loaded from the key file ..." | A secret field in the configuration's authentication block | Remove it | The key file is used | terminal | ruled: split. The `shared_secret` variant stays a warning, as L61, since the value stays in the file: "...: authentication.shared_secret is ignored; the shared secret comes from the key file. Remove the line: a secret written here stays readable by anyone with a copy of this file." The `expires` variant is information, text unchanged |
+| L64 | `config/exchangeConfig.ts:114` | "...: authentication.shared_secret is set and will be ignored; the shared secret is always loaded from the key file ..." | A secret field in the configuration's authentication block | Remove it | The key file is used | terminal | ruled: split. The `shared_secret` variant stays a warning, as L61, since the value stays in the file: "...: authentication.shared_secret is ignored; the shared secret comes from the key file. Remove the line: a secret written here stays readable by anyone with a copy of this file." The `expires` variant is a warning too. Both come from `config/unusedSettings.ts`, with no file path, and end "Remove it from the config file" |
 | L65 | `fileUtils.ts:402` | "... has permissions 0644; restrict to 0600 (owner-read-only) to prevent other users from reading the ..." | Key or credential file readable by others | `chmod 600` | Other users can read the secret | terminal; for `alcove terms update`, also the console's terms update notice | keep: other users of the machine can read the secret |
 | L66 | `fileUtils.ts:182`, `:262` | "... has ACL entries granting read access to other users; restrict to owner-read-only via icacls ..." | Windows access list grants others | Restrict it | Other users can read the secret | terminal | keep: as L65 |
 | L67 | `fileUtils.ts:163`, `:206`, `:217`, `:228`, `:243` | "The access list on ... could not be checked: ...; check it by hand with `icacls ...`" (and could not be read, could not determine the current user) | The Windows access-list check could not run | Check it by hand | The file may be readable by others | terminal | keep (close call): the key file may be readable by other users |
@@ -285,7 +286,7 @@ Recorded for the CLI rewording stage; nothing here changes in this inventory:
 | L84 | `connection/ssh2SftpAdapter.ts:1970`, `:2035`, `:2250`, `:2257`, `:2337`, `:2341`; `connection/sftpAdapterWarnings.ts:338`, `:351` | "Closing the SFTP connection from this side failed at teardown: .... The connection is left to the operating system, may stay half-open, ..." | Teardown or dial close failed | Nothing | The connection is left to the operating system; the process still exits on the CLI's exit bound | terminal | ruled: shorten, becomes information: drop "a half-open connection can keep this process from exiting", which the exit bound makes untrue |
 | L85 | `connection/sftpLivenessGuard.ts:234` | "SFTP ... of ... is still running after N ms ...; this may be a slow transfer or an unresponsive server" | A slow SFTP operation | Wait | The liveness bound decides | terminal | information |
 | L86 | `connection/sftpKexCapability.ts:220`, `:234`, `:262` | "dropping N key-exchange algorithm(s) from connection.provider_options.algorithms.kex: this process's crypto provider does not offer ..." (and an empty or malformed list) | Configured kex list adjusted to the crypto provider | Edit the list | Run uses the remaining algorithms | terminal | information |
-| L87 | `core/internal/connection/sftpSession.ts:227`, `:260`, `:273` | "ignoring connection.providerOptions....: not in the allowed set of SFTP transport-tuning options. ..." | A provider option outside the allowed set | Remove it | Not applied | terminal | information |
+| L87 | `core/internal/connection/sftpSession.ts:227`, `:260`, `:273` | "ignoring connection.providerOptions....: not in the allowed set of SFTP transport-tuning options. ..." | A provider option outside the allowed set | Remove it | Not applied | terminal | reworded, stays a warning: one line from `config/unusedSettings.ts` as the file is read, naming the options a run takes. The lines in core are debug |
 
 ### File sync and WebRTC transport
 
@@ -347,6 +348,8 @@ Found by diffing `apps/cli/src` against the sweep's date; the table's columns ar
 | L124 | `protocol.ts:1113` | `ID_HELD_NOTICE`: "The coordination server still holds a connection for this side of the exchange, probably from a run that was cut off. Trying again for up to 2 minutes. If another run of this exchange is going, or your partner set the same connection.role, stop this run and fix that first." | A WebRTC run's first registration was refused because the server holds this side's id | Nothing after an outage; otherwise stop this run, and stop the other run or correct `connection.role` | The run ends with exit 64 after 2 minutes where the id stays held | both (`coordinationIdHeld`) | keep: the wait can be the sign of a second run or of a wrong role, which only the operator can correct |
 | L125 | `connection-settings/environmentProxy.ts` | "HTTP and WebSocket connections go through the proxy ..., which HTTPS_PROXY names. If a host must be reached directly, list it in NO_PROXY." | The first connection through the proxy the environment names | List a host in `NO_PROXY`, if one must be reached directly | Nothing | both (`networkProxy`) | information: the machine's own setting is in use, and a connection it breaks names it |
 | L126 | `connection-settings/environmentProxy.ts` | "HTTPS_PROXY does not hold the address of a proxy, so it is not used. Set it to an address such as http://proxy.example:8080, or unset it." | The first connection the variable would have covered | Correct or unset the variable | The run connects without a proxy, which fails where the network allows none | both (`networkProxyUnusable`) | keep: a setting the operator made is not in effect |
+| L127 | `config/unusedSettings.ts` | "<setting> is not used ...", or for `payload.send` "... lists a column ...", and what to do | [A setting a run does not use](../spec/EXCHANGE_FILE.md#settings-a-run-does-not-use), other than L64, L87 and L89 | Remove or correct the setting | The run goes on without it | terminal; `alcove check` | keep: the operator may be relying on a setting that does nothing |
+| L128 | `optionDefinitions.ts`, `warnSharedFolderServerFlags` | "--server-... is not used: the exchange runs over a shared folder, which has no server to sign in to. Leave the flag out." | A server sign-in flag or `--server-port` given for a shared folder | Leave it out | Nothing; the flag does nothing | terminal | keep: the operator may have meant an SFTP server |
 
 ## The console's relayed-warning frame (row E5a)
 

@@ -710,6 +710,7 @@ A fault in Alcove itself ends the command either way.
 | `problems` | array of objects | One per problem, [below](#a-problem), the shared folders first, then the files under `connection`, `signing`, and `key_store`, in that order, then the signing identity's load, then the key file, then a missing `connection.role`, then the terms, then, with `--relay`, a failed enrollment at the invitation's registrar, the TURN relay, and each WebSocket relay, or, in place of these, that the relays were not asked. Empty where the check found none. |
 | `signing` | object | What the checked configuration asks for of signed receipts, [below](#the-signing-settings). Additive under the same schema version, so absent from the line of a version that does not state it. |
 | `unfinishedRun` | object | The note an earlier run left, [below](#an-unfinished-run). Absent where there is none. Additive under the same schema version. |
+| `warnings` | array of objects | One per [setting a run does not use](#a-setting-a-run-does-not-use). Absent where there is none. Additive under the same schema version. |
 
 ### The signing settings
 
@@ -730,6 +731,16 @@ A run that is still going has such a note too.
 | ------ | ---- | ------- |
 | `path` | string | The absolute path of the note, which is beside the key file. |
 | `startedAt` | string | When that run was about to send, a UTC datetime ending in `Z`. Absent where the note no longer states it. |
+
+### A setting a run does not use
+
+A run of the file warns of the same settings in the same words ([Settings a run does not use](EXCHANGE_FILE.md#settings-a-run-does-not-use)).
+It is not a problem and does not change the exit code.
+
+| Member | Type | Meaning |
+| ------ | ---- | ------- |
+| `setting` | string | The setting, as the file spells it, such as `connection.server.username`. |
+| `message` | string | The line a run warns with, not escaped for display. A name it holds is as the file writes it, with private key material removed. |
 
 ### A problem
 
