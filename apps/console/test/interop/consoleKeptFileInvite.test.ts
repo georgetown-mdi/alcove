@@ -1,10 +1,15 @@
 import fs from "node:fs";
 import http from "node:http";
+import https from "node:https";
 import path from "node:path";
 
-import { afterEach, beforeEach, expect, test } from "vitest";
-import { parseDocument } from "yaml";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { parse, parseDocument } from "yaml";
 
+import {
+  ALLOW_MISSING_PREREQUISITES_ENV,
+  prerequisitesAreRequired,
+} from "@alcove/testkit/prerequisiteGate";
 import {
   InvitationRefusedError,
   JobRendezvousUnavailableError,
@@ -17,6 +22,7 @@ import {
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { JobManager } from "@jobs/jobManager";
 import { decodeInvitation } from "@alcove/core/config/invitation";
+import { loopbackTlsCert } from "@alcove/testkit/loopbackTlsCert";
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
 import { TEST_INVITE_INPUT_NAME, inviteInputDir } from "../utils/jobFixtures";
@@ -63,6 +69,7 @@ afterEach(async () => {
     server.closeAllConnections();
     server.close();
   }
+  vi.unstubAllEnvs();
   cleanup();
 });
 
@@ -168,6 +175,90 @@ test("over a kept file the command refuses, it is refused with the command's rea
   expect(fs.readdirSync(dataRoot)).toEqual([JOB_FILE_NAMES.config]);
   expect(fs.readFileSync(configPath)).toEqual(before);
 });
+
+if (loopbackTlsCert === null && prerequisitesAreRequired(process.env))
+  throw new Error(
+    "no loopback TLS certificate could be minted here, so the create-mode " +
+      "provision cases would skip in an environment that is supposed to " +
+      "supply one. Install `openssl`, or set " +
+      `${ALLOW_MISSING_PREREQUISITES_ENV}=1 to skip them.`,
+  );
+
+/** A loopback HTTPS stand-in for a create-mode provisioning endpoint, which
+ * the commands the console runs trust, and the calls it took. */
+async function provisioningEndpoint(answer: object): Promise<{
+  port: number;
+  calls: Array<{ method?: string; url?: string; authorization?: string }>;
+}> {
+  if (loopbackTlsCert === null) throw new Error("no loopback certificate");
+  const calls: Array<{
+    method?: string;
+    url?: string;
+    authorization?: string;
+  }> = [];
+  const certFile = path.join(scratchDir("kept-invite-ca"), "ca.pem");
+  fs.writeFileSync(certFile, loopbackTlsCert.cert);
+  vi.stubEnv("NODE_EXTRA_CA_CERTS", certFile);
+  const server = https.createServer(loopbackTlsCert, (request, response) => {
+    calls.push({
+      method: request.method,
+      url: request.url,
+      authorization: request.headers.authorization,
+    });
+    request.resume();
+    response.writeHead(200, { "Content-Type": "application/json" });
+    response.end(JSON.stringify(answer));
+  });
+  servers.push(server);
+  await new Promise<void>((resolve) =>
+    server.listen(0, "127.0.0.1", () => resolve()),
+  );
+  return { port: (server.address() as AddressInfo).port, calls };
+}
+
+test.skipIf(loopbackTlsCert === null).each([
+  { channel: "sftp", fields: { username: "linkage" }, path: "/drop" },
+  { channel: "webrtc", fields: {}, path: "/peers" },
+])(
+  "over a kept $channel file whose create-mode provision has no host yet, the server is made and the invitation names it",
+  async ({ channel, fields, path: serverPath }) => {
+    const made = { host: "made.kept.test", path: serverPath };
+    const endpoint = await provisioningEndpoint(made);
+    const tokenFile = path.join(scratchDir("kept-invite-token"), "token");
+    fs.writeFileSync(tokenFile, "provision-token\n", { mode: 0o600 });
+    keep({
+      connection: {
+        channel,
+        server: {
+          ...fields,
+          provision: {
+            mode: "create",
+            host: "127.0.0.1",
+            port: endpoint.port,
+            path: "/create",
+            auth: { bearer: `@${tokenFile}` },
+          },
+        },
+      },
+    });
+    const minted = await mint();
+    expect(endpoint.calls).toEqual([
+      {
+        method: "POST",
+        url: "/create",
+        authorization: "Bearer provision-token",
+      },
+    ]);
+    expect(minted.filesKept).toEqual([JOB_FILE_NAMES.config]);
+    expect(
+      (await decodeInvitation(minted.token)).connectionEndpoint,
+    ).toMatchObject({ channel, ...made });
+    expect(parse(fs.readFileSync(configPath, "utf8"))).toMatchObject({
+      connection: { channel, server: made },
+    });
+    expect(fs.existsSync(path.join(dataRoot, JOB_FILE_NAMES.key))).toBe(true);
+  },
+);
 
 /** A loopback stand-in for the Vault calls `alcove invite` makes on an empty
  * secret: the Kubernetes sign-in, the read, and the write, whose stored key
