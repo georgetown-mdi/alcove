@@ -64,8 +64,8 @@ type NameCheck = (
  * place of `configured`, the `linkage_terms.identity` of the configuration at
  * `configPath`; undefined where no flag gives one, for the shared check. Its
  * refusal names the flag, and each step passes with the flag given or left out.
- * `identityFile` is the `--identity-file` that named the key, if one did, for
- * the command that replaces it.
+ * With `namedByFlag`, only `--identity-file` names the key, which other
+ * partners may trust, so a new key goes at another path.
  *
  * @throws {OperatorConfigError} from the check, for a certificate bound to
  *   another name.
@@ -74,7 +74,7 @@ export function suppliedNameCheck(
   supplied: string | undefined,
   configured: string | undefined,
   configPath: string,
-  identityFile?: string,
+  namedByFlag = false,
 ): NameCheck | undefined {
   if (supplied === undefined) return undefined;
   return (certificate) => {
@@ -94,8 +94,13 @@ export function suppliedNameCheck(
       configured !== undefined &&
       certificateAuthorizesIdentity(certificate, configured);
     const newKey =
-      "for the name --identity gives with the command below; a new key " +
-      "changes your fingerprint, so your partner must pin the new one.";
+      "for the name --identity gives " +
+      (namedByFlag
+        ? "at another path with the command below, with PATH replaced by " +
+          "that path, and name that path in --identity-file"
+        : "with the command below") +
+      "; a new key changes your fingerprint, so your partner must pin the " +
+      "new one.";
     const step = withoutFlag
       ? "Run this command again without --identity: the key is for the name " +
         "in linkage_terms.identity."
@@ -113,10 +118,10 @@ export function suppliedNameCheck(
       ? refusal
       : withCommandsToCopy(refusal, [
           "alcove signing fingerprint" +
-            (identityFile === undefined
-              ? configFileArgument(configPath)
-              : ` --identity-file=${shownCommandArgument(identityFile)}`) +
-            ` --force --identity ${shownCommandArgument(supplied)}`,
+            (namedByFlag
+              ? " --identity-file PATH"
+              : `${configFileArgument(configPath)} --force`) +
+            ` --identity ${shownCommandArgument(supplied)}`,
         ]);
   };
 }

@@ -4392,9 +4392,61 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
     expectUnchanged(files);
   });
 
-  test("an --identity-file key for neither name is refused with a command that makes the one named", async () => {
+  /** Make a key as `alcove signing fingerprint` given `flags` does. */
+  async function makeKey(flags: Record<string, unknown>): Promise<void> {
+    const print = vi.spyOn(console, "log").mockImplementation(() => {});
+    await fingerprintHandler({
+      _: [],
+      $0: "alcove",
+      identity: "Agency Y",
+      "log-level": "silent",
+      ...flags,
+    });
+    print.mockRestore();
+  }
+
+  test("an --identity-file key for neither name is refused with a command that makes one at another path", async () => {
     const files = keptFiles();
     const identityFile = await signingKeyFor("Agency Z");
+    const key = fs.readFileSync(identityFile, "utf8");
+    const as = (named: string) =>
+      accept(
+        files,
+        takeToken({ inviterSigningFingerprint: INVITER_FINGERPRINT }),
+        "yes",
+        undefined,
+        { identity: "Agency Y", "identity-file": named },
+      );
+    const refused = await as(identityFile);
+    expect(refused.exitCalls, refused.stderr).toEqual([[64]]);
+    expect(refused.stderr).toContain(
+      "this exchange signs receipts (signing.mode: certificate), but the " +
+        "signing key is bound to a name other than the one --identity gives, " +
+        "so your partner would refuse it before any data is sent. Run this " +
+        "command again with --identity giving the name the key is bound to, " +
+        "or create a key for the name --identity gives at another path with " +
+        "the command below, with PATH replaced by that path, and name that " +
+        "path in --identity-file; a new key changes your fingerprint, so " +
+        "your partner must pin the new one. Where linkage_terms.identity is " +
+        "another name, give each 'alcove exchange' the same --identity. The " +
+        'signing key is bound to "Agency Z"; --identity is "Agency Y".',
+    );
+    expect(refused.stderr).toContain(
+      "alcove signing fingerprint --identity-file PATH --identity 'Agency Y'",
+    );
+    expect(refused.stderr).not.toContain("--force");
+    const another = path.join(dir, "agency-y.json");
+    await makeKey({ "identity-file": another });
+    const { exitCalls, stderr } = await as(another);
+    expect(exitCalls, stderr).toEqual([]);
+    expect(fs.readFileSync(identityFile, "utf8")).toBe(key);
+  });
+
+  test("an --identity-file the kept configuration names too is refused as its own key", async () => {
+    const identityFile = await signingKeyFor("Agency Z");
+    const files = keptFiles({
+      extra: { signing: { mode: "certificate", identityFile } },
+    });
     const as = () =>
       accept(
         files,
@@ -4406,19 +4458,10 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
     const refused = await as();
     expect(refused.exitCalls, refused.stderr).toEqual([[64]]);
     expect(refused.stderr).toContain(
-      `alcove signing fingerprint --identity-file=${identityFile} --force ` +
+      `alcove signing fingerprint --config-file=${files.configFile} --force ` +
         "--identity 'Agency Y'",
     );
-    const print = vi.spyOn(console, "log").mockImplementation(() => {});
-    await fingerprintHandler({
-      _: [],
-      $0: "alcove",
-      "identity-file": identityFile,
-      force: true,
-      identity: "Agency Y",
-      "log-level": "silent",
-    });
-    print.mockRestore();
+    await makeKey({ "config-file": files.configFile, force: true });
     const { exitCalls, stderr } = await as();
     expect(exitCalls, stderr).toEqual([]);
   });

@@ -122,7 +122,7 @@ What holds the runs is a relay url, above, and every setting the rule for an `al
 | --- | --- |
 | The webrtc coordination server, on the inviting party's record | Connection settings |
 | The webrtc coordination server, on the accepting party's record | Accepting a new invitation from the partner |
-| `connection.server`'s `host`, `username`, `host_key_fingerprint`, `path`, `inbound_path` and `outbound_path`, and `connection.provider_options`, `sftp`; `connection.options.peer_id`; this party's own `standardization` | Exporting the exchange for the command line, correcting the `alcove.yaml`, removing the exchange, and importing both files; or setting the exchange up again |
+| `connection.server`'s `host`, `username`, `host_key_fingerprint`, `path`, `inbound_path` and `outbound_path`, `sftp`; `connection.options.peer_id`; this party's own `standardization` | Exporting the exchange for the command line, correcting the `alcove.yaml`, removing the exchange, and importing both files; or setting the exchange up again |
 
 The export for the command line stays open to a record held over a setting other than a relay url, since the exported file is where the value is corrected.
 
@@ -130,8 +130,7 @@ These values do not hold the runs:
 
 - A step in `linkage_terms`, which both parties agreed on.
 - A port in `connection.invitation_relay`, which the partner's invitation sets.
-- An sftp credential or a `connection.server.provision` block, which a run in the browser does not read.
-- `connection.provider_options` of a webrtc exchange, which a run in the browser does not read.
+- An sftp credential, a `connection.server.provision` block, or `connection.provider_options`, none of which a run in the browser uses.
 - Any value of a configuration-only record, which has no runs here.
 
 ### What no backup is made of

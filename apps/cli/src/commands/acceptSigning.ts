@@ -395,7 +395,8 @@ export async function acceptSigningIdentity(params: {
     savedIdentityFile,
     keptByConfiguration: keptIdentityFile !== undefined,
     fingerprint,
-    ...otherNameRefusal(file, identity),
+    // A file the kept configuration names too is its own key.
+    ...otherNameRefusal(file, identity, keptIdentityFile === undefined),
     signsWith: async () => persist,
   };
 }
@@ -467,7 +468,7 @@ export async function foundAcceptSigningIdentity(
   return {
     ...written,
     fingerprint,
-    ...otherNameRefusal(file, identity),
+    ...otherNameRefusal(file, identity, false),
     signsWith: async () => persist,
   };
 }
@@ -737,10 +738,12 @@ function refuseWrongName(
 }
 
 /** {@link AcceptSigning.refuseOtherName} for the key `identity` read from
- * `file`, where its name is left to the caller. */
+ * `file`, where its name is left to the caller. `namedByFlag` is as
+ * {@link suppliedNameCheck} takes it. */
 function otherNameRefusal(
   file: AcceptIdentityFile,
   { certificate }: SigningIdentity,
+  namedByFlag: boolean,
 ): Pick<AcceptSigning, "refuseOtherName"> {
   if (file.nameLeftToCaller !== true) return {};
   return {
@@ -749,7 +752,7 @@ function otherNameRefusal(
         optionalIdentity(suppliedIdentity),
         file.termsIdentity,
         file.configPath,
-        file.namedBy === "flag" ? file.shownFile : undefined,
+        namedByFlag,
       );
       if (suppliedCheck === undefined) refuseWrongName(file, certificate);
       else suppliedCheck(certificate, undefined);
