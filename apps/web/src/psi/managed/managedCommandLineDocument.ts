@@ -317,8 +317,8 @@ function httpAuthValues(
 /** The `provider_options` keys that name a credential: the credential keys
  * the SFTP option passthrough documents as rejected (docs/EXCHANGE_REFERENCE.md,
  * `connection.provider_options`), in each spelling it lists, lowercased. A key
- * is matched case-insensitively and at any depth, so a respelled or nested
- * credential is refused rather than stored. */
+ * is matched case-insensitively, by its part before a colon, and at any depth,
+ * so a respelled or nested credential is refused rather than stored. */
 const PROVIDER_OPTION_CREDENTIAL_KEYS: ReadonlySet<string> = new Set([
   "password",
   "passphrase",
@@ -327,7 +327,8 @@ const PROVIDER_OPTION_CREDENTIAL_KEYS: ReadonlySet<string> = new Set([
 ]);
 
 function isProviderOptionCredentialKey(key: string): boolean {
-  return PROVIDER_OPTION_CREDENTIAL_KEYS.has(key.toLowerCase());
+  const [name] = key.split(":", 1);
+  return PROVIDER_OPTION_CREDENTIAL_KEYS.has(name.trim().toLowerCase());
 }
 
 /**
@@ -335,7 +336,8 @@ function isProviderOptionCredentialKey(key: string): boolean {
  * depth and named by dotted key path (an array element by its array's path),
  * each key cut after a colon ({@link keyNameForMessage}).
  * The whole value under a credential key is one credential position, whatever
- * its type; every other string is transport tuning.
+ * its type, and one whose key holds a colon is no file reference whatever its
+ * value; every other string is transport tuning.
  */
 function providerOptionValues(
   path: string,
@@ -347,7 +349,13 @@ function providerOptionValues(
     return Object.entries(value).flatMap(([key, nested]) => {
       const field = `${path}.${keyNameForMessage(key)}`;
       return isProviderOptionCredentialKey(key)
-        ? [{ field, value: nested, credential: true }]
+        ? [
+            {
+              field,
+              value: key.includes(":") ? null : nested,
+              credential: true,
+            },
+          ]
         : providerOptionValues(field, nested);
     });
   return typeof value === "string"

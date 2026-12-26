@@ -233,7 +233,8 @@ export interface NewManagedExchange {
  * and {@link NO_DEFAULT_RELAY_REFUSAL}: each is this device's alone.
  * `signingIdentity` holds {@link NO_SIGNING_IDENTITY} unless the caller names
  * one. The document and the own relay are new values, so a relay url the
- * stored record's read would keep is refused here.
+ * stored record's read would keep is refused here, except for a backup's
+ * (`relayUrls` of `"keep"`), whose record is kept with its runs held.
  *
  * @throws {ZodError} if the assembled record is invalid (an over-long label, a
  *   malformed secret, a document holding an `authentication` block, a relay
@@ -241,12 +242,16 @@ export interface NewManagedExchange {
  */
 export function buildManagedExchangeRecord(
   fields: NewManagedExchange,
+  relayUrls: "refuse" | "keep" = "refuse",
 ): ManagedExchangeRecord {
   const record = {
     schemaVersion: MANAGED_EXCHANGE_SCHEMA_VERSION,
     id: crypto.randomUUID(),
     label: fields.label,
-    exchangeFile: ExchangeSpecSchema.parse(fields.exchangeFile),
+    exchangeFile:
+      relayUrls === "keep"
+        ? fields.exchangeFile
+        : ExchangeSpecSchema.parse(fields.exchangeFile),
     ...withoutUndefinedValues({
       side: fields.side,
       sftpRelayUrl: fields.sftpRelayUrl,
@@ -260,8 +265,8 @@ export function buildManagedExchangeRecord(
       relayRegistrationPendingSince: fields.relayRegistrationPendingSince,
       relayRegistrationPendingReason: fields.relayRegistrationPendingReason,
       ownRelay:
-        fields.ownRelay === undefined
-          ? undefined
+        fields.ownRelay === undefined || relayUrls === "keep"
+          ? fields.ownRelay
           : OwnRelaySchema.parse(fields.ownRelay),
     }),
     ...(fields.rotationHistory !== undefined &&

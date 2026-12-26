@@ -60,7 +60,6 @@ import {
 import {
   NO_DEFAULT_RELAY_REFUSAL,
   NO_HELD_APP_UPDATE,
-  managedRelayUrlHold,
   parseStoredInstant,
   runnableManagedExchange,
 } from "./managedExchangeRecord";
@@ -82,6 +81,7 @@ import { ManagedRunStoppedError } from "./managedWindowRuns";
 import { ManagedSignalingEndpointRefusedError } from "./managedRendezvous";
 import { ManagedSigningIdentityMissingError } from "./managedSigningIdentity";
 import { RotationPersistError } from "./managedRunRotate";
+import { managedRunHold } from "./managedRunHold";
 
 import type {
   ManagedDefaultRelayRefusalField,
@@ -218,7 +218,7 @@ type ManagedScheduleSkipReason =
   | "in-flight"
   | "not-due"
   | "no-working-folder"
-  | "relay-url-held"
+  | "setting-held"
   | "plan-moved"
   | "window-closed"
   | "deleted"
@@ -469,7 +469,7 @@ interface WindowOccupancy {
     | "plan-moved"
     | "configuration-only"
     | "no-working-folder"
-    | "relay-url-held";
+    | "setting-held";
 }
 
 /**
@@ -867,7 +867,7 @@ function windowMetByRecordedSuccess(
  * runnable record and its working folder. */
 type WindowReadiness =
   | {
-      blocker: "configuration-only" | "relay-url-held" | "no-working-folder";
+      blocker: "configuration-only" | "setting-held" | "no-working-folder";
     }
   | {
       blocker?: undefined;
@@ -880,15 +880,14 @@ type WindowReadiness =
  * shared secret, since such a
  * record runs from the command line and nowhere else (the record schema
  * keeps a schedule and a handle off one, so this reports a store hand-edited
- * past that rule); a relay url core refuses ({@link managedRelayUrlHold}),
+ * past that rule); a setting no run can use ({@link managedRunHold}),
  * which holds every run; and no working folder, without which the input cannot
  * be read with nobody present (re-selecting it needs an operator).
  */
 function windowBlocker(record: ManagedExchangeRecord): WindowReadiness {
   if (!runnableManagedExchange(record))
     return { blocker: "configuration-only" };
-  if (managedRelayUrlHold(record) !== undefined)
-    return { blocker: "relay-url-held" };
+  if (managedRunHold(record) !== undefined) return { blocker: "setting-held" };
   const directory = record.workingDirectoryHandle;
   if (directory === undefined) return { blocker: "no-working-folder" };
   return { record, directory };

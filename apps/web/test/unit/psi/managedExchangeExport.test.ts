@@ -4,10 +4,6 @@ import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 import {
-  ManagedRelayUrlHeldError,
-  runnableManagedExchangeOrRefuse,
-} from "@psi/managed/managedExchangeRecord";
-import {
   backUpManagedExchangeToFolder,
   exportManagedBackup,
   exportManagedCronFiles,
@@ -18,6 +14,7 @@ import {
   composeManagedExchangeFile,
 } from "@psi/managed/managedRecordBuild";
 import { importManagedExchangeArtifact } from "@psi/managed/managedExchangeArtifact";
+import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
 import {
   removeBackupFromWorkingFolder,
@@ -212,18 +209,16 @@ describe("exportManagedBackup", () => {
     expect(deps.order).toEqual(["readAndMark", "download"]);
   });
 
-  test("a record a relay url holds is refused inside the step: no marker, no download", async () => {
-    // The restore reads the stored lists under the refusing schemas, so a
-    // file holding them could not be restored.
+  test("a record a relay url holds is backed up, and restores as it was stored", async () => {
     const rec = heldRecord();
     const deps = backupDeps(rec);
 
-    await expect(exportManagedBackup(rec.id, deps)).rejects.toThrow(
-      ManagedRelayUrlHeldError,
-    );
-    expect(deps.readAndMark).toHaveBeenCalledOnce();
-    expect(deps.savedAs).toEqual([]);
-    expect(deps.downloaded).toEqual([]);
+    await exportManagedBackup(rec.id, deps);
+
+    expect(deps.savedAs).toHaveLength(1);
+    expect(
+      importManagedExchangeArtifact(deps.downloaded[0].content).record.ownRelay,
+    ).toEqual(rec.ownRelay);
   });
 });
 
@@ -603,26 +598,19 @@ describe("backUpManagedExchangeToFolder", () => {
     expect(markIfCurrent).not.toHaveBeenCalled();
   });
 
-  test("a record a relay url holds writes nothing, stamps nothing, and removes nothing", async () => {
-    const previousName = "alcove-backup-Riverbend-quarterly-earlier.json";
-    const folder = fakeFolder({ holding: { [previousName]: "earlier" } });
+  test("a record a relay url holds is backed up like any other", async () => {
+    const folder = fakeFolder();
     const rec = { ...heldRecord(), workingDirectoryHandle: folder.handle };
     const { deps, markIfCurrent } = folderBackupDeps(
       rec,
       fakePermission("granted"),
     );
 
-    const backup = await backUpManagedExchangeToFolder(rec.id, deps, {
-      kind: "folder",
-      folderName: "Riverbend exchange",
-      fileName: previousName,
-    });
+    const backup = await backUpManagedExchangeToFolder(rec.id, deps);
 
-    expect(backup.kind).toBe("failed");
-    if (backup.kind === "failed")
-      expect(backup.error).toBeInstanceOf(ManagedRelayUrlHeldError);
-    expect([...folder.files.keys()]).toEqual([previousName]);
-    expect(markIfCurrent).not.toHaveBeenCalled();
+    expect(backup.kind).toBe("backed-up");
+    expect([...folder.files.keys()]).toEqual([BACKUP_NAME]);
+    expect(markIfCurrent).toHaveBeenCalledOnce();
   });
 
   test("a write the folder refuses is reported, stamps nothing, and does not reject", async () => {

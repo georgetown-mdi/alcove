@@ -15,6 +15,7 @@ import {
   ExchangeSpecSchema,
   StoredRecordExchangeSpecSchema,
   parseExchangeSpec,
+  parseStoredExchangeSpec,
   safeParseExchangeSpec,
 } from "../../src/config/exchangeSpec.ts";
 import { decodeInvitation } from "../../src/config/invitation.ts";
@@ -439,6 +440,9 @@ describe("a web record's stored exchange file", () => {
     (_name, connection) => {
       const document = stored(connection);
       expect(StoredRecordExchangeSpecSchema.parse(document).connection).toEqual(
+        document.connection,
+      );
+      expect(parseStoredExchangeSpec(document).connection).toEqual(
         document.connection,
       );
       const strict = ExchangeSpecSchema.safeParse(document);

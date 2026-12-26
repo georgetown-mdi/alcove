@@ -301,6 +301,9 @@ function SavedExchangesList({
               <span className={`${styles.small} ${styles.sub}`}>
                 {row.sideLabel} - {row.status}
               </span>
+              {row.runHoldLine !== undefined && (
+                <span className={styles.small}>{row.runHoldLine}</span>
+              )}
               <ScheduleLines row={row} />
               {row.relayRegistrationLine !== undefined && (
                 <span className={`${styles.small} ${styles.sub}`}>

@@ -109,11 +109,8 @@ export function connectionSettingsTextFrom(
 export const RELAY_URL_FIELD_LABELS: Readonly<Record<"turn" | "stun", string>> =
   { turn: "TURN server urls", stun: "STUN server urls" };
 
-/** The title of the notice a saved exchange shows while its runs are held
- * over a relay url ({@link relayUrlHoldMessage}). */
-export const RELAY_URL_HOLD_TITLE = "Runs are held until a relay url is fixed";
-
-const HELD_RUNS =
+/** What every message on held runs says is held, before its fix. */
+export const HELD_RUNS =
   "This exchange does not run, on its schedule or from this page,";
 
 function storedListProblem(position: StoredRelayUrlPosition): string {

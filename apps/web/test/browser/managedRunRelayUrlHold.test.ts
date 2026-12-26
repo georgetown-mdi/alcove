@@ -17,15 +17,20 @@ import {
   updateManagedExchangeLocalFields,
 } from "@psi/managed/managedExchangeStore";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
-import { RELAY_URL_HOLD_TITLE } from "@recurring/managedConnectionSettingsModel";
+import { SavedExchanges } from "@recurring/SavedExchanges";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
+
+import { HELD_RECORD_CASES } from "../utils/heldRecords";
+import { managedRecordFixture } from "../utils/managedRecordFixture";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 
 // A saved exchange whose own relay holds a url that is not valid, as a build
 // before the comma split could store, loads with its runs held: the run
-// surface says which line of which field to correct, and offers no run and no
-// backup until the corrected list is saved.
+// surface says which line of which field to correct, and offers no run until the
+// corrected list is saved.
+
+const HOLD_TITLE = "Runs are held until a relay url is fixed";
 
 vi.mock("@tanstack/react-router", async () =>
   (await import("./moduleMocks")).reactRouterMock(),
@@ -73,13 +78,11 @@ afterEach(async () => {
 });
 
 describe("a saved exchange holding a relay url that is not valid", () => {
-  test("shows why its runs are held and offers no run and no backup", async () => {
+  test("shows why its runs are held and offers a backup but no run", async () => {
     const id = await heldExchange();
     app.render(createElement(ManagedRunSurface, { id }));
 
-    await expect
-      .element(page.getByText(RELAY_URL_HOLD_TITLE))
-      .toBeInTheDocument();
+    await expect.element(page.getByText(HOLD_TITLE)).toBeInTheDocument();
     await expect
       .element(
         page.getByText("Line 1 of TURN server urls under Connection settings", {
@@ -91,11 +94,11 @@ describe("a saved exchange holding a relay url that is not valid", () => {
       .element(page.getByRole("button", { name: "Run exchange" }))
       .toBeDisabled();
     expect(app.container.textContent).toContain(
-      "Backing it up and exporting it for the command line wait for the same fix.",
+      "Exporting it for the command line waits for the same fix.",
     );
-    expect(
-      page.getByRole("button", { name: "Download a backup" }).elements(),
-    ).toHaveLength(0);
+    await expect
+      .element(page.getByRole("button", { name: "Download a backup" }))
+      .toBeInTheDocument();
   });
 
   test("offers a run once the corrected list is saved", async () => {
@@ -111,6 +114,38 @@ describe("a saved exchange holding a relay url that is not valid", () => {
     await expect
       .element(page.getByRole("button", { name: "Download a backup" }))
       .toBeInTheDocument();
-    expect(app.container.textContent).not.toContain(RELAY_URL_HOLD_TITLE);
+    expect(app.container.textContent).not.toContain(HOLD_TITLE);
   });
+});
+
+describe("a saved exchange holding any setting no run can use", () => {
+  test.each(HELD_RECORD_CASES)(
+    "names it and its fix, and offers no run: $kind",
+    async ({ fields, names, remedy }) => {
+      const stored = {
+        ...managedRecordFixture(fields),
+        workingDirectoryHandle: await workingFolder(),
+      };
+      await putManagedExchange(stored);
+      app.render(createElement(ManagedRunSurface, { id: stored.id }));
+
+      await expect
+        .element(page.getByText("Runs are held until", { exact: false }))
+        .toBeInTheDocument();
+      expect(app.container.textContent).toContain(names.page);
+      expect(app.container.textContent).toContain(remedy);
+      await expect
+        .element(page.getByRole("button", { name: "Run exchange" }))
+        .toBeDisabled();
+
+      await flushPendingUpdates();
+      app.unmount();
+      app.render(createElement(SavedExchanges));
+      await expect
+        .element(
+          page.getByText(`${names.row} cannot be used.`, { exact: false }),
+        )
+        .toBeInTheDocument();
+    },
+  );
 });

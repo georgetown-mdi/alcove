@@ -15,6 +15,7 @@ import {
   TurnProviderKeyIdSchema,
   readRelayUrlValue,
   relayUrlListSchema,
+  relayUrlPortRefusal,
   turnUrlIsAllowed,
   webSocketRelayUrlIsAllowed,
   webSocketRelayUrlSchema,
@@ -109,14 +110,15 @@ export interface OwnRelay extends RelayLocator {
  * The validator of an {@link OwnRelay} an exchange keeps: the url grammar
  * and list bounds of its Connection settings, and at least one url or a
  * provider's key. Every new value is read under it: the Connection settings,
- * an import, a backup restore, and a kept invitation.
+ * an import, and a kept invitation.
  */
 export const OwnRelaySchema: z.ZodType<OwnRelay> = z
   .strictObject(ownRelayFields)
   .refine(namesARelay, { message: "a relay names no url" });
 
 /**
- * {@link OwnRelaySchema} for the relay a saved exchange's record holds: a
+ * {@link OwnRelaySchema} for the relay a saved exchange's record, or its
+ * backup, holds: a
  * TURN or STUN list the url grammar refuses is kept as stored rather than
  * refusing the record, and {@link ownRelayUrlProblem} reads the refusal from
  * it. The length and count bounds still apply.
@@ -136,7 +138,8 @@ export interface OwnRelayUrlProblem {
  * The first url of `relay`'s TURN, then STUN, list that the Connection
  * settings refuse, as a save of the list shown one entry per line reports
  * it ({@link parseRelayUrlLines}); undefined where both lists read under the
- * grammar the stored list is kept by. A list that grammar refuses and that
+ * grammar the stored list is kept by and name no port that grammar takes and
+ * the settings refuse. A list that grammar refuses and that
  * shows no refused line (a blank entry, or one holding a line break) names
  * the entry, since a save of the field writes the list as the field shows it.
  */
@@ -146,14 +149,11 @@ export function ownRelayUrlProblem(
   for (const kind of ["turn", "stun"] as const) {
     const stored = relay[kind];
     const read = relayUrlListSchema(kind, MAX_RELAY_URLS).safeParse(stored);
-    if (read.success) continue;
     const lines = parseRelayUrlLines(stored.join("\n"), kind);
-    return {
-      kind,
-      problem: lines.ok
-        ? storedEntryProblem(stored, read.error.issues)
-        : (lines.problems[0] ?? storedEntryProblem(stored, read.error.issues)),
-    };
+    const shown = lines.ok ? undefined : lines.problems[0];
+    if (shown !== undefined) return { kind, problem: shown };
+    if (!read.success)
+      return { kind, problem: storedEntryProblem(stored, read.error.issues) };
   }
   return undefined;
 }
@@ -226,7 +226,8 @@ export type RelayUrlLines =
 /**
  * Read the urls in `text` under the `turn` or `stun` grammar: one per line,
  * or several on a line separated by commas, skipping blank lines. Every
- * refused url is reported, with the rule's own message for it.
+ * refused url is reported, with the rule's own message for it, one naming a
+ * port no relay is dialed on ({@link relayUrlPortRefusal}) included.
  */
 export function parseRelayUrlLines(
   text: string,
@@ -247,7 +248,15 @@ export function parseRelayUrlLines(
           ],
         };
     urls.push(...read.urls);
-    for (const message of read.refusals)
+    const ports = read.urls.flatMap((url, position) => {
+      const refusal = relayUrlPortRefusal(
+        url,
+        kind,
+        read.urls.length > 1 ? position : undefined,
+      );
+      return refusal === undefined ? [] : [refusal.replace(/\.$/, "")];
+    });
+    for (const message of [...read.refusals, ...ports])
       problems.push({ line: index + 1, message });
   });
   if (problems.length > 0) return { ok: false, problems };

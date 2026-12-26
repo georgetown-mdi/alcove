@@ -445,6 +445,51 @@ describe("accepting a configuration on a channel this app does not run", () => {
     expect(message).not.toContain(String(value));
   });
 
+  test.each([
+    ["password:x1y2z3", "password:"],
+    ["PassPhrase :x1y2z3", "PassPhrase :"],
+    ["private_key:x1y2z3:more", "private_key:"],
+    ["privateKey: x1y2z3", "privateKey:"],
+  ])(
+    "a provider option named %s is refused by its part up to the colon",
+    (key, shown) => {
+      const document = sftpDocumentWithServerLine({});
+      for (const value of [null, true, "v7w8", "@/keys/option", { a: "v7w8" }])
+        for (const providerOptions of [
+          { [key]: value },
+          { algorithms: { [key]: value } },
+        ]) {
+          const message = refusal(
+            stringifyYaml({
+              ...(snakeizeKeys(document) as Record<string, unknown>),
+              connection: {
+                ...(snakeizeKeys(document.connection) as object),
+                provider_options: providerOptions,
+              },
+            }),
+          );
+
+          expect(message).toContain(shown);
+          expect(message).toContain("connection.provider_options.");
+          expect(message).not.toMatch(/x1y2z3|v7w8|more/);
+        }
+    },
+  );
+
+  test("a provider option whose part before a colon names no credential is held", () => {
+    const document = sftpDocumentWithServerLine({});
+    const providerOptions = { "cipher:password": "aes256-gcm@openssh.com" };
+
+    const record = readManagedCommandLineConfiguration(
+      configText({
+        ...document,
+        connection: { ...document.connection, providerOptions },
+      }),
+    );
+
+    expect(record.exchangeFile.connection).toMatchObject({ providerOptions });
+  });
+
   test("a credential key in another case or nested deeper is refused by its path", () => {
     const document = sftpDocumentWithServerLine({});
     const message = refusal(

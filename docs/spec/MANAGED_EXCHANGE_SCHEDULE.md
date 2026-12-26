@@ -339,7 +339,7 @@ same read ends the occupancy:
   window's conditioned write would be dropped, and the stored plan is the
   operator's.
 - A record that lost its input handle, holds no shared secret, or holds a
-  relay url that is not valid, stops with no disposition, as the passed-over
+  setting no run can use, stops with no disposition, as the passed-over
   records below do.
 - A record whose `lastRun` is a `"succeeded"` entry stamped inside the window
   ends it as `"succeeded"`: another context met the partner in it.
@@ -394,8 +394,9 @@ exactly as one this runtime slept through:
 
 - One with no persisted `workingDirectoryHandle`, which has no unattended read
   of the input at all.
-- One holding a relay url that is not valid, whose runs are held until the url
-  is replaced ([MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md#record-shape)).
+- One holding a setting no run can use, whose runs are held until it is
+  corrected
+  ([MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md#a-setting-no-run-can-use)).
 - One whose runtime stopped while the window was still open.
 
 The rules above are implemented in `apps/web/src/psi/managed/managedScheduleRunner.ts`;

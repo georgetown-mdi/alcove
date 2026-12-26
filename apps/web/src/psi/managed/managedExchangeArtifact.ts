@@ -58,12 +58,12 @@ import { FINGERPRINT_REGEX } from "@alcove/core/config/signing";
 import { keyFileFieldNameForDisplay } from "@alcove/core/config/keyFile";
 import { migrateOnRead } from "@alcove/document-schema/formatMigration";
 import { newerFormatMemberMessage } from "@alcove/document-schema/formatVersion";
-import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { parseStoredExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { serializeExchangeDocument } from "@alcove/core/config/exchangeDocument";
 
 import { z } from "zod";
 
-import { OwnRelaySchema } from "../transport/ownRelaySetting";
+import { StoredOwnRelaySchema } from "../transport/ownRelaySetting";
 
 import {
   MANAGED_EXCHANGE_ARTIFACT_VERSION,
@@ -92,6 +92,7 @@ import type {
 } from "./managedExchangeRecord";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { FormatMigrations } from "@alcove/document-schema/formatMigration";
+import type { NewManagedExchange } from "./managedRecordBuild";
 import type { OwnRelay } from "../transport/ownRelaySetting";
 import type { RelayRegistrar } from "@alcove/connection-settings/connection";
 import type { ZodType } from "zod";
@@ -282,7 +283,7 @@ const artifactLocalSchema: ZodType<ManagedExchangeArtifactLocal> = z
     tokenMaxAgeDays: tokenMaxAgeDaysSchema.optional(),
     relayRegistrar: RelayRegistrarSchema.optional(),
     relayRegistrationPendingReason: z.literal("reinvite").optional(),
-    ownRelay: OwnRelaySchema.optional(),
+    ownRelay: StoredOwnRelaySchema.optional(),
     defaultRelayOn: z.literal(true).optional(),
     sftpRelayUrl: z.string().optional(),
     signingIdentity: z.string().regex(FINGERPRINT_REGEX).optional(),
@@ -293,7 +294,7 @@ const artifactLocalSchema: ZodType<ManagedExchangeArtifactLocal> = z
 
 /** The whole-artifact validator: reader-rejects-unknown at the top level and on
  * the key and local blocks, with the embedded document parsed separately (it is
- * YAML text, validated through {@link parseExchangeSpec} in
+ * YAML text, validated through {@link parseStoredExchangeSpec} in
  * {@link parseManagedExchangeArtifact}). A pending registration's reason is held
  * only beside the key block's marker and the local block's registrar, as the
  * record holds it, so a backup holding it alone is refused whole. */
@@ -409,14 +410,16 @@ function unknownMembersNamedForDisplay(
 /**
  * Reconstruct a runnable record from a validated artifact: a take-over that
  * installs the one owner. The embedded document is parsed back through
- * {@link parseSensitiveYaml} and {@link parseExchangeSpec}, the secret,
+ * {@link parseSensitiveYaml} and {@link parseStoredExchangeSpec}, the secret,
  * `expires`, and any pending relay registration come from the key pair, and
  * the local fields pass through unchanged, so the first run of a restored
  * record retries a pending registration before it connects. Built through
  * {@link buildManagedExchangeRecord} -- a fresh `id`, the v11 `schemaVersion`,
  * re-validated through the record schema -- so a malformed document or secret
- * is rejected and nothing is installed. Holds no working-folder handle: the
- * operator grants the folder again.
+ * is rejected and nothing is installed. A relay url the record schema keeps is
+ * kept, and a setting no run can use holds the restored record's runs
+ * ({@link ./managedRunHold.ts}). Holds no working-folder handle: the operator
+ * grants the folder again.
  *
  * @throws {UsageError} if the embedded document is not parseable YAML.
  * @throws {ZodError} if the embedded document or the reconstructed record is invalid.
@@ -432,9 +435,9 @@ export function reconstructRecordFromArtifact(
       "managed exchange backup document",
     ),
   );
-  const exchangeFile: ExchangeSpec = parseExchangeSpec(document);
+  const exchangeFile: ExchangeSpec = parseStoredExchangeSpec(document);
   refuseDocumentNotHeld(exchangeFile, document);
-  return buildManagedExchangeRecord({
+  const fields: NewManagedExchange = {
     label: artifact.local.label,
     exchangeFile,
     side: artifact.local.side,
@@ -487,7 +490,8 @@ export function reconstructRecordFromArtifact(
           },
         }
       : {}),
-  });
+  };
+  return buildManagedExchangeRecord(fields, "keep");
 }
 
 /** Which platform grants the source record held when the artifact was written.

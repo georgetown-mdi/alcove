@@ -2534,7 +2534,7 @@ export const ConnectionConfigSchema: z.ZodType<ConnectionConfig> =
 
 /**
  * {@link ConnectionConfigSchema} for the exchange file a web record has
- * already stored, and for nothing else: a `stun` or `turn` list, or one of
+ * already stored, or that its backup holds, and for nothing else: a `stun` or `turn` list, or one of
  * the `invitation_relay`'s, holding a url the block's own schema refuses is
  * kept exactly as stored, unsplit, rather than refused, so the record still
  * loads and its reader holds its runs while the url stands.

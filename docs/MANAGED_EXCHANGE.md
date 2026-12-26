@@ -945,6 +945,29 @@ The note blocks nothing: the run control, the cadence, and the unattended
 windows stay as they are. It shows nothing where the time cannot be read, where
 the exchange has no successful run, or where the exchange has no schedule.
 
+### When a setting holds the runs
+
+A saved exchange can hold a setting no run can use, such as a coordination
+server with a path written in its host, or a relay url with a port of 99999.
+The exchange still opens and can be backed up, but it does not run, on its
+schedule or from its page. Its page and its row in the list name the setting:
+
+- **Your own relay url, or the coordination server of an exchange you invited
+  your partner to.** Correct it under **Connection settings** on the exchange's
+  page and save.
+- **What your partner's invitation set.** Ask your partner to invite you again,
+  and accept the new invitation.
+- **A setting this app does not edit**, such as the SFTP host or username or a
+  cleaning step of your own. Export the exchange for the command line, correct
+  the setting in the `alcove.yaml`, remove the exchange here, and import the
+  `alcove.yaml` and `.alcove.key` together. Or set up the exchange again with
+  your partner. For an SFTP exchange that signs in with this browser's key, also
+  write `@` and a key file's path at `private_key` before the import.
+
+Runs start again once the setting is corrected. An exchange restored from a
+backup that holds such a setting is held the same way. A cleaning step in the
+agreed terms does not hold the runs.
+
 ## Running from one device
 
 A recurring exchange runs from one browser on one device. Two copies that both
@@ -1232,8 +1255,9 @@ What the import accepts:
 - **A file Alcove itself would load**, or a refusal naming the fields to fix. A
   file from a newer version of Alcove is refused as one, and a setting this app
   does not recognize as possibly from one; reload the page and import the file
-  again. A cleaning step this app does not know is imported, and a run is refused
-  on it.
+  again. A cleaning step this app does not know is imported. One of your own holds the
+  runs ([When a setting holds the runs](#when-a-setting-holds-the-runs)), and a
+  run is refused on one in the agreed terms.
 - **A connection this app can hold.** A webrtc connection may hold a rendezvous
   address and its `allowed_relays`; a TURN credential or a PeerJS server key
   is refused by field name. A filedrop or sftp

@@ -605,6 +605,10 @@ anything, except a `key_store` it reads first where a bullet below says so.
 - **What the console sends.** The console sends the operator's browser the
   file's own host and coordination-server path, as written, to fill its form.
 
+The web app holds the runs of a saved exchange over the settings in the table a
+run in the browser reads
+([MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md#a-setting-no-run-can-use)).
+
 Not refused by this rule: a step in `linkage_terms`, which both parties agreed
 on and neither can correct alone, and `connection.invitation_relay`, which the
 partner's invitation sets. An invitation's SFTP host is written to the new

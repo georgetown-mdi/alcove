@@ -445,7 +445,7 @@ function assertComposableDocumentFields(document: ExchangeSpec): void {
 function composeCronExportDocument(
   record: ManagedExchangeRecord,
 ): ExchangeSpec {
-  refuseManagedRelayUrlHold(record, "exported for the command line");
+  refuseManagedRelayUrlHold(record);
   const connection = heldConnectionOrRefuse(record.exchangeFile);
   assertNoStoredAuthentication(record.exchangeFile);
   const identityFile = exportedIdentityFile(record);

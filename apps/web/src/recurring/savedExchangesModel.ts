@@ -32,6 +32,7 @@ import {
   trustablePartnerCertificate,
 } from "@psi/managed/managedRecordPartnerCertificate";
 import { managedExchangeLapsed } from "@psi/managed/managedExpiry";
+import { managedRunHold } from "@psi/managed/managedRunHold";
 import { raisedStandingCondition } from "@psi/managed/managedRecordLastRun";
 import { turnKeyFailureText } from "@psi/transport/providerTurn";
 
@@ -46,6 +47,7 @@ import {
   scheduleDueLine,
   scheduleDueness,
 } from "./scheduleSurfacingModel";
+import { runHoldRowLine } from "./managedRunHoldModel";
 
 import type {
   ManagedElsewhereChannel,
@@ -142,6 +144,9 @@ export interface SavedExchangeRow {
   /** The missing-identity line, for an exchange that signs with an identity
    * this browser does not hold ({@link SIGNING_IDENTITY_MISSING_LINE}). */
   signingIdentityLine?: string;
+  /** The setting that holds the exchange's runs and where to fix it, while
+   * one does ({@link runHoldRowLine}). */
+  runHoldLine?: string;
 }
 
 /** What a row says where the exchange signs with an identity this browser
@@ -498,7 +503,8 @@ function scheduleLines(
  * signs with an identity `heldIdentities` does not hold has its missing-identity
  * line ({@link SIGNING_IDENTITY_MISSING_LINE}). `heldIdentities` is the
  * fingerprints of the identities this browser can sign with, `undefined` where
- * they could not be read, which states nothing.
+ * they could not be read, which states nothing. One whose runs are held has
+ * its hold line ({@link runHoldRowLine}).
  */
 export function savedExchangeRow(
   record: ManagedExchangeRecord,
@@ -520,6 +526,7 @@ export function savedExchangeRow(
       configurationOnly: true,
     };
   const relayRegistrationLine = relayRegistrationPendingLine(record);
+  const runHold = managedRunHold(record);
   const signingFingerprint = managedSigningFingerprint(record);
   const signingIdentityMissing =
     signingFingerprint !== undefined &&
@@ -534,6 +541,7 @@ export function savedExchangeRow(
     ...(signingIdentityMissing && {
       signingIdentityLine: SIGNING_IDENTITY_MISSING_LINE,
     }),
+    ...(runHold !== undefined && { runHoldLine: runHoldRowLine(runHold) }),
     expired: managedExchangeLapsed(record, now),
     backup: backupFor(local),
     configurationOnly: false,

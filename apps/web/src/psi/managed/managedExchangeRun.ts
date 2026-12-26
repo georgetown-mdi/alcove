@@ -78,11 +78,11 @@ import {
   succeededRun,
 } from "./managedRunRotate";
 import {
-  managedRelayUrlHold,
   managedSftpRunTarget,
   runnableManagedExchangeOrRefuse,
 } from "./managedExchangeRecord";
 import { enterManagedWindowRun } from "./managedWindowRuns";
+import { managedRunHold } from "./managedRunHold";
 import { runRotationPrevious } from "./managedRecordRotation";
 import { withManagedExchangeLock } from "./managedExchangeLock";
 
@@ -110,9 +110,9 @@ const BOTH_CURRENT: ManagedRunSecretUsed = {
 
 /**
  * Raised when the record a run reads inside the run+rotate lock is gone,
- * does not validate, holds a configuration only, or holds a relay url core
- * refuses ({@link managedRelayUrlHold}, which the run surface and the
- * scheduler read first). Raised before the input
+ * does not validate, holds a configuration only, or holds a setting no run can
+ * use ({@link managedRunHold}, which the run surface and the scheduler read
+ * first). Raised before the input
  * is read and before any connection, so it rotates nothing; the runner
  * records it under the `custody-unreadable` kind rather than the retryable
  * `transport` tier, since the same stored record refuses identically at the
@@ -479,7 +479,7 @@ export function managedKeyExchangeRole(
  *
  * @throws {ManagedExchangeNotRunnableError} if no record with `id` exists,
  *   the stored value is not a valid record, it holds a configuration only,
- *   or its runs are held over a relay url.
+ *   or its runs are held over a setting no run can use.
  */
 async function readRecordToRun(
   id: string,
@@ -488,11 +488,11 @@ async function readRecordToRun(
     const stored = await getManagedExchange(id);
     if (stored === undefined)
       throw new Error(`no managed exchange with id ${id}`);
-    const held = managedRelayUrlHold(stored);
+    const held = managedRunHold(stored);
     if (held !== undefined)
       throw new Error(
-        `managed exchange ${id}: its runs are held, since a ${held.kind} ` +
-          "server url it holds is not valid",
+        `managed exchange ${id}: its runs are held over a setting no run ` +
+          `can use (${held.setting})`,
       );
     return runnableManagedExchangeOrRefuse(stored);
   } catch (error) {

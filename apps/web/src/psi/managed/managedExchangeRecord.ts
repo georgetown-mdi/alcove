@@ -26,9 +26,9 @@ import {
   MAX_RELAY_LOCATOR_URLS,
   RelayRegistrarSchema,
   SHARED_SECRET_REGEX,
-  isRelayUrlRefusalIssue,
   isTurnProviderEntry,
   readRelayUrlValue,
+  relayUrlPortRefusal,
   splitRelayUrlValue,
   tokenMaxAgeDaysSchema,
 } from "@alcove/connection-settings/connection";
@@ -1404,26 +1404,6 @@ export function storedRecordAheadOfThisBuild(raw: unknown): boolean {
   return declaresLaterFormatVersion(raw, MANAGED_EXCHANGE_MIGRATIONS);
 }
 
-/** The first relay url a read refused, from the error it threw (a stored
- * record's {@link parseManagedExchangeRecord}, or a backup's restore): the
- * url's kind and the reason the rule gives, which names it by position and never by its
- * text ({@link isRelayUrlRefusalIssue}). Undefined where the read failed for
- * any other reason. */
-export function refusedRelayUrlOf(
-  error: unknown,
-): { kind: "stun" | "turn"; reason: string } | undefined {
-  if (!(error instanceof z.ZodError)) return undefined;
-  const issue = error.issues.find((each) => isRelayUrlRefusalIssue(each));
-  if (issue === undefined) return undefined;
-  const kind = [...issue.path]
-    .reverse()
-    .find(
-      (segment): segment is "stun" | "turn" =>
-        segment === "stun" || segment === "turn",
-    );
-  return kind === undefined ? undefined : { kind, reason: issue.message };
-}
-
 /**
  * A record holding the secret its exchange runs on: the shape every run,
  * rotation, re-invite, and export path takes. The narrowing is the
@@ -1623,21 +1603,26 @@ export type ManagedRelayUrlHold =
 function storedRelayUrlPosition(
   values: ReadonlyArray<string | undefined>,
   kind: "turn" | "stun",
-  limit?: number,
+  limit: number | undefined,
+  judgesPorts: boolean,
 ): StoredRelayUrlPosition | undefined {
+  const refused = (value: string): boolean => {
+    const read = readRelayUrlValue(value, kind);
+    return (
+      read.refusals.length > 0 ||
+      (judgesPorts &&
+        read.urls.some((url) => relayUrlPortRefusal(url, kind) !== undefined))
+    );
+  };
   let urls = 0;
   for (const [index, value] of values.entries()) {
     if (value === undefined) continue;
-    const read = readRelayUrlValue(value, kind, index);
-    if (read.refusals.length > 0) {
+    if (refused(value)) {
       const parts = splitRelayUrlValue(value);
       if (parts.length === 1) return { entry: index + 1 };
-      const url = parts.findIndex(
-        (part) => readRelayUrlValue(part, kind).refusals.length > 0,
-      );
-      return { entry: index + 1, url: url + 1 };
+      return { entry: index + 1, url: parts.findIndex(refused) + 1 };
     }
-    urls += read.urls.length;
+    urls += readRelayUrlValue(value, kind).urls.length;
     if (limit !== undefined && urls > limit) return { pastLimit: limit };
   }
   return undefined;
@@ -1647,9 +1632,12 @@ function storedRelayUrlPosition(
  * What holds `record`'s runs, scheduled and attended alike: the first relay
  * url it holds that core refuses, looked for in its own relay
  * ({@link ownRelayUrlProblem}), then its exchange file's TURN and STUN lists,
- * then those of the relay its partner's invitation named. Read from the
- * stored values themselves, so the write that replaces the url lifts it and
- * nothing else does. Undefined where the record's runs are not held.
+ * then those of the relay its partner's invitation named. In the first two a
+ * port no relay is dialed on is refused too ({@link relayUrlPortRefusal}); one
+ * in the invitation's is left to the run, as the command line leaves it. Read
+ * from the stored values themselves, so the write that replaces the url lifts
+ * it and nothing else does. Undefined where no relay url holds the record's
+ * runs; {@link ./managedRunHold.ts} reads every other setting.
  */
 export function managedRelayUrlHold(
   record: Pick<ManagedExchangeRecord, "ownRelay" | "exchangeFile">,
@@ -1688,6 +1676,7 @@ export function managedRelayUrlHold(
       list.values,
       list.kind,
       "limit" in list ? list.limit : undefined,
+      list.setting === "exchange-file",
     );
     if (position !== undefined)
       return { setting: list.setting, kind: list.kind, position };
@@ -1696,18 +1685,18 @@ export function managedRelayUrlHold(
 }
 
 /**
- * Raised where a backup or a command-line export is asked of a record whose
- * runs a relay url holds ({@link managedRelayUrlHold}): a backup's restore
- * refuses the url, and so does the command line. `hold` is what holds it.
+ * Raised where a command-line export is asked of a record whose runs a relay
+ * url holds ({@link managedRelayUrlHold}): the command line refuses the url.
+ * `hold` is what holds it.
  */
 export class ManagedRelayUrlHeldError extends Error {
   /** The url that holds the record. */
   readonly hold: ManagedRelayUrlHold;
 
-  constructor(hold: ManagedRelayUrlHold, refused: string) {
+  constructor(hold: ManagedRelayUrlHold) {
     super(
-      `This exchange holds a relay url that is not valid, so it cannot be ` +
-        `${refused} until that url is replaced.`,
+      "This exchange holds a relay url that is not valid, so it cannot be " +
+        "exported for the command line until that url is replaced.",
     );
     this.name = "ManagedRelayUrlHeldError";
     this.hold = hold;
@@ -1715,16 +1704,15 @@ export class ManagedRelayUrlHeldError extends Error {
 }
 
 /**
- * Refuse `record` where a relay url holds its runs, naming what was refused.
+ * Refuse to export `record` where a relay url holds its runs.
  *
  * @throws {ManagedRelayUrlHeldError} if {@link managedRelayUrlHold} holds it.
  */
 export function refuseManagedRelayUrlHold(
   record: Pick<ManagedExchangeRecord, "ownRelay" | "exchangeFile">,
-  refused: "backed up" | "exported for the command line",
 ): void {
   const hold = managedRelayUrlHold(record);
-  if (hold !== undefined) throw new ManagedRelayUrlHeldError(hold, refused);
+  if (hold !== undefined) throw new ManagedRelayUrlHeldError(hold);
 }
 
 /** Set `target`'s optional `field` to `value`, remove it for `null`, and leave

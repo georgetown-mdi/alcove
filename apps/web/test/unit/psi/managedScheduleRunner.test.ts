@@ -56,6 +56,7 @@ import { applyManagedExchangeScheduleAdvance } from "@psi/managed/managedRecordS
 import { managedScheduleWindow } from "@psi/managed/managedSchedule";
 import { rerunFailureLastRun } from "@psi/managed/managedRun";
 
+import { HELD_RECORD_CASES, heldRecordFields } from "../../utils/heldRecords";
 import {
   SFTP_RECORD_FIELDS,
   sftpNoShowError,
@@ -1910,17 +1911,31 @@ describe("records the tick leaves alone", () => {
     expect(runner.advances).toHaveLength(0);
   });
 
-  test("a record holding a relay url that is not valid", async () => {
-    const { entry, runner } = await tickOne(
-      parseManagedExchangeRecord({
-        ...recordWith(),
-        ownRelay: { turn: ["turns:relay.example.org:443,"], stun: [] },
+  test.each(HELD_RECORD_CASES)(
+    "a record whose runs are held over $kind",
+    async ({ fields }) => {
+      const { entry, runner } = await tickOne(recordWith(fields));
+      expect(entry.skipped).toBe("setting-held");
+      expect(entry.disposition).toBeUndefined();
+      expect(attempted).toBe(0);
+      expect(runner.advances).toHaveLength(0);
+    },
+  );
+
+  test("a held record, until its setting is corrected", async () => {
+    const held = recordWith(
+      heldRecordFields("the coordination server of the inviting party"),
+    );
+    expect((await tickOne(held)).entry.skipped).toBe("setting-held");
+
+    const { entry } = await tickOne(
+      applyManagedExchangeLocalEdits(held, {
+        signalingServer: { host: "signaling.example.org", path: "/api/" },
       }),
     );
-    expect(entry.skipped).toBe("relay-url-held");
-    expect(entry.disposition).toBeUndefined();
-    expect(attempted).toBe(0);
-    expect(runner.advances).toHaveLength(0);
+
+    expect(entry.disposition).toBe("succeeded");
+    expect(attempted).toBe(1);
   });
 
   test("a record holding no shared secret", async () => {
@@ -2277,7 +2292,7 @@ describe("a record written mid-window", () => {
 
     const [entry] = await tickManagedSchedules(runner.seams);
 
-    expect(entry).toMatchObject({ attempts: 1, skipped: "relay-url-held" });
+    expect(entry).toMatchObject({ attempts: 1, skipped: "setting-held" });
     expect(runner.advances).toHaveLength(0);
   });
 
