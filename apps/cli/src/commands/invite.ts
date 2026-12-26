@@ -4,10 +4,8 @@ import { endpointFromConnection } from "@alcove/core/config/endpointProducer";
 import {
   MAX_RELAY_LOCATOR_URL_LENGTH,
   safeParseConnectionConfig,
-  statesServerHost,
   MAX_RELAY_LOCATOR_URLS,
   readRelayUrlValue,
-  safeParseConnectionConfigAwaitingAddress,
   generateSharedSecret,
 } from "@alcove/connection-settings/connection";
 import { CONNECTION_BLOCK_NOTICE } from "@alcove/core/config/connectionGuidance";
@@ -24,12 +22,7 @@ import {
   invitationExpires,
 } from "@alcove/core/config/invitation";
 import { termsStatingDeclaredPayloadSend } from "@alcove/linkage-terms/metadata";
-import {
-  hostForAuthority,
-  provisionEndpointLabel,
-  serverProvisionOf,
-  withProvisionedServerAddress,
-} from "@alcove/core/config/serverProvision";
+import { serverProvisionOf } from "@alcove/core/config/serverProvision";
 import { sftpRelayUrlRefusal } from "@alcove/connection-settings/sftpRelayUrl";
 import { DEFAULT_PEER_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
@@ -46,7 +39,6 @@ import {
 import { isWebAppAddress } from "@alcove/core/webAppSignaling";
 import type {
   ConnectionConfig,
-  ConnectionConfigAwaitingAddress,
   FileDropConnectionConfig,
   SFTPConnectionConfig,
   WebRTCConnectionConfig,
@@ -63,24 +55,17 @@ import type {
   LinkageTerms,
   Payload,
 } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { ProvisionedServerAddress } from "@alcove/core/config/serverProvision";
 import type { PreparedExchange } from "@alcove/core/exchange";
 
 import {
   assertRunConfigWritesUnanchored,
   configPlaceholderFields,
   csvDelimiterForRun,
-  persistProvisionedServerAddress,
   persistStatedPayloadSend,
-  PROVISIONED_SERVER_ADDRESS_WRITES,
   readInviteConfigSource,
   replacedPayloadSendWarning,
 } from "../config";
-import type {
-  InviteConfigSource,
-  SFTPConnectionAwaitingAddress,
-  WebRTCConnectionAwaitingAddress,
-} from "../config";
+import type { InviteConfigSource } from "../config";
 import { invitedKeyContents } from "../keyFile";
 import { refuseOwnTermsEveryRunRefuses } from "../refusedRuns";
 import type { KeyStore } from "../keyStore";
@@ -93,10 +78,6 @@ import {
 } from "../keyStoreOptions";
 import { resolveIdentity, resolveInvitationIdentity } from "../partyIdentity";
 import { loadCertificateModeIdentity } from "../certificateModeIdentity";
-import {
-  createModeProvisionOf,
-  createProvisionedServer,
-} from "../serverProvision";
 import { readConnectionCredentials } from "../util/atSignRefs";
 import type { ResolvedConnectionCredentials } from "../util/atSignRefs";
 import { DURATION_VALUE_HELP } from "../util/duration";
@@ -118,10 +99,10 @@ import {
 import { configureLogging } from "../util/logging";
 import { stdinAnswersPrompts } from "../util/prompt";
 import { redactUrlCredentials } from "@alcove/connection-settings/urlComponents";
+import { configFileArgument } from "@alcove/party-files/commandLine";
 import {
   assertPathsSavable,
   resolveConfigFilePath,
-  resolveProvisionPaths,
 } from "@alcove/party-files/configFilePaths";
 import {
   locateOwnSigningIdentity,
@@ -419,10 +400,7 @@ function endpointFieldsComplete(block: Record<string, unknown>): boolean {
   const placeholders = configPlaceholderFields(block, ["connection"]);
   if (placeholders.some((field) => INVITATION_ENDPOINT_FIELDS.has(field)))
     return false;
-  return (
-    placeholders.length === 0 ||
-    safeParseConnectionConfigAwaitingAddress(block).success
-  );
+  return placeholders.length === 0 || safeParseConnectionConfig(block).success;
 }
 
 /**
@@ -640,66 +618,20 @@ function offlineWebRTCEndpoint(
 }
 
 /**
- * The connection with the server address a create-mode endpoint returned in
- * place of its own, refused when the result is not a connection the schema
- * accepts (an sftp `path` beside an `inbound_path`, say) or when a webrtc
- * connection is given a host-key fingerprint, which it has no SSH host key to
- * pin. A refusal names the endpoint, its reason, and the created server's
- * host, which nothing else records once the invite stops; never the returned
- * path, which may hold a token, or the returned fingerprint.
+ * What an invitation from the configuration at `configFile` prints where its
+ * server's `provision` block has `mode: create`, whose endpoint nothing calls.
+ * The step removes the block, since without the mode alone every run would
+ * call that endpoint to start the server.
  */
-function connectionAtProvisionedAddress(
-  connection: SFTPConnectionAwaitingAddress | WebRTCConnectionAwaitingAddress,
-  address: ProvisionedServerAddress,
-): SFTPConnectionConfig | WebRTCConnectionConfig {
-  const provision = serverProvisionOf(connection);
-  const label =
-    provision !== undefined
-      ? provisionEndpointLabel(provision)
-      : "the provisioning endpoint";
-  const createdServerNote =
-    `The endpoint created a server at ${hostForAuthority(address.host)}, which this ` +
-    "configuration does not record; remove it through the endpoint's " +
-    "operator if nothing else will use it.";
-  if (
-    connection.channel === "webrtc" &&
-    address.hostKeyFingerprint !== undefined
-  )
-    throw new UsageError(
-      `${label} answered with a host_key_fingerprint for a webrtc ` +
-        "connection, which has no SSH host key to pin; have the endpoint " +
-        `leave host_key_fingerprint out of its answer for this server. ${createdServerNote}`,
-    );
-  const result = safeParseConnectionConfig(
-    withProvisionedServerAddress(connection, address),
-  );
-  if (!result.success) {
-    throw new UsageError(
-      `${label} returned a server address this configuration's ` +
-        "connection block cannot use: " +
-        result.error.issues.map((issue) => issue.message).join("; ") +
-        `; change connection.server or the endpoint so the two agree. ${createdServerNote}`,
-    );
-  }
-  if (result.data.channel === "filedrop")
-    throw new InternalConsistencyError(
-      "a provisioned connection parsed as a filedrop connection",
-    );
-  return result.data;
-}
-
-/**
- * The connection a configuration names when no create-mode endpoint was
- * called: its server, if it has one, states `host`, since only a create-mode
- * block may leave it out and such a block always calls the endpoint.
- */
-function connectionStatingHost<C extends ConnectionConfigAwaitingAddress>(
-  connection: C,
-): C & ConnectionConfig {
-  if (statesServerHost(connection)) return connection;
-  throw new InternalConsistencyError(
-    "a connection with no server host reached the invitation without a " +
-      "create-mode provisioning call",
+function createModeNotice(configFile: string): string {
+  return (
+    "Alcove no longer makes a new server for an invitation, so `mode: create` " +
+    `in ${redactAndRenderOperatorSuppliedText(
+      operatorSuppliedText(configFile),
+    )} has no effect: this configuration uses the server in ` +
+    "connection.server. To take the setting out of the file, run:\n" +
+    `  alcove config set${configFileArgument(configFile)} ` +
+    "--unset connection.server.provision"
   );
 }
 
@@ -931,9 +863,6 @@ type InviteReady =
       statedPayloadSend?: NonNullable<Payload["send"]>;
       // Whether statedPayloadSend replaces a payload.send the config held.
       payloadSendReplaced?: boolean;
-      // The address a create-mode server.provision endpoint returned, written
-      // into the reused config's connection.server with the key file.
-      provisionedAddress?: ProvisionedServerAddress;
       invitation: string;
       expires: string;
       sharedSecret: string;
@@ -1285,7 +1214,7 @@ async function validateInviteFromConfig(
   const { options, linkageStrategy, csvDelimiter, log } = params;
   const linkageSource = configSource.linkageSource();
   const configTerms = linkageSource.linkageTerms;
-  // Ahead of the key store and the provisioning call, the first contacts.
+  // Ahead of the key store, the first contact.
   refuseOwnTermsEveryRunRefuses(
     configTerms,
     options.configFile,
@@ -1355,6 +1284,9 @@ async function validateInviteFromConfig(
       ["key"],
     );
   assertInvitePathsAgree(configSource, options.configFile);
+  // Read here so a block that fails the schema is refused before the key store
+  // is contacted and the signing key is loaded.
+  const connection = configSource.connection();
   const keyStore =
     configKeyStore !== undefined
       ? await openEmptyKeyStore(configKeyStore, "kept", options.configFile)
@@ -1420,60 +1352,39 @@ async function validateInviteFromConfig(
       ? termsStatingDeclaredPayloadSend(configTerms, linkageSource.metadata)
       : configTerms;
 
-  // A webrtc config names the coordination server and relay this invitation's
-  // exchange runs on, so the acceptor is seeded from them as the online path's
-  // acceptor is. An sftp config with a create-mode provision block names the
-  // server the call returns. Any other sftp or filedrop block names its
-  // endpoint once no placeholder is left in a field the endpoint names.
-  const configConnection = configSource.connection();
-  // The kept configuration takes the stated send list and the created
-  // server's address once the server exists; a path of them the file reaches
-  // through a YAML anchor is refused here, before anything is created.
+  // The kept configuration takes the stated send list; a path to it the file
+  // reaches through a YAML anchor is refused here, before the mint.
   const statesPayloadSend =
     mintTerms !== configTerms && mintTerms.payload?.send !== undefined;
   assertRunConfigWritesUnanchored(
     options.configFile,
-    [
-      ...(statesPayloadSend ? [["linkage_terms", "payload", "send"]] : []),
-      ...(configConnection !== undefined &&
-      createModeProvisionOf(configConnection) !== undefined
-        ? PROVISIONED_SERVER_ADDRESS_WRITES
-        : []),
-    ],
-    "creating a server or an invitation",
+    statesPayloadSend ? [["linkage_terms", "payload", "send"]] : [],
+    "creating an invitation",
   );
-  // After every local refusal above and before the mint below, so a failed
-  // call leaves no token printed and no key file written.
-  const provisionedAddress =
-    configConnection !== undefined
-      ? await createProvisionedServer(configConnection, options.configFile, log)
-      : undefined;
-  const connection =
-    configConnection === undefined
-      ? undefined
-      : provisionedAddress !== undefined
-        ? connectionAtProvisionedAddress(configConnection, provisionedAddress)
-        : connectionStatingHost(configConnection);
+  // A webrtc config names the coordination server and relay this invitation's
+  // exchange runs on, so the acceptor is seeded from them as the online path's
+  // acceptor is. An sftp or filedrop block names its endpoint once no
+  // placeholder is left in a field the endpoint names.
   const fileSyncConnection =
-    connection?.channel !== "webrtc" && provisionedAddress === undefined
+    connection?.channel !== "webrtc"
       ? configSource.completeFileSyncConnection(endpointFieldsComplete)
       : undefined;
   const configEndpoint =
     connection?.channel === "webrtc"
       ? offlineWebRTCEndpoint(connection)
-      : connection !== undefined && provisionedAddress !== undefined
-        ? endpointFromConnection(connection)
-        : fileSyncConnection !== undefined
-          ? offlineFileSyncEndpoint(
-              connectionStatingHost(fileSyncConnection),
-              params.folderNames,
-            )
-          : undefined;
+      : fileSyncConnection !== undefined
+        ? offlineFileSyncEndpoint(fileSyncConnection, params.folderNames)
+        : undefined;
   const connectionEndpoint = finishInvitationEndpoint(
     configEndpoint,
     "configuration",
     params,
   );
+  if (
+    connection !== undefined &&
+    serverProvisionOf(connection)?.mode === "create"
+  )
+    log.warn(createModeNotice(options.configFile));
   const webrtcConnection =
     connection?.channel === "webrtc" ? connection : undefined;
   if (webrtcConnection?.server.secure === false)
@@ -1515,7 +1426,6 @@ async function validateInviteFromConfig(
           payloadSendReplaced: configTerms.payload?.send !== undefined,
         }
       : {}),
-    ...(provisionedAddress !== undefined ? { provisionedAddress } : {}),
     invitation,
     expires,
     sharedSecret,
@@ -1570,11 +1480,10 @@ async function configuredSigningFingerprint(
 }
 
 /**
- * Warn, before the Vault key store is opened or any of the files is read, of
- * each path in the configuration `configFile` -- its signing identity file and
- * its create-mode `server.provision` auth -- that the configuration-folder
- * rule and the working-directory rule read as different files. The invitation
- * goes on and reads the file beside the configuration.
+ * Warn, before the Vault key store is opened or the file is read, of a signing
+ * identity file in the configuration `configFile` that the
+ * configuration-folder rule and the working-directory rule read as different
+ * files. The invitation goes on and reads the file beside the configuration.
  */
 function assertInvitePathsAgree(
   configSource: InviteConfigSource,
@@ -1587,10 +1496,6 @@ function assertInvitePathsAgree(
       "signing.identity_file",
       signing.identityFile,
     );
-  const connection = configSource.connection();
-  const provision =
-    connection === undefined ? undefined : createModeProvisionOf(connection);
-  if (provision !== undefined) resolveProvisionPaths(provision, configFile);
 }
 
 /**
@@ -1731,22 +1636,6 @@ const INVITE_PROVISIONING_COMMAND: OfflineProvisioningCommand = {
   writingFor: "this invitation",
   rerun: "generate the invitation again",
 };
-
-/**
- * {@link INVITE_PROVISIONING_COMMAND} for an invitation made after a
- * create-mode endpoint created a server at `address`: the failure names that
- * server, since another run calls the endpoint again.
- */
-function inviteProvisioningCommandAfterCreate(
-  address: ProvisionedServerAddress,
-): OfflineProvisioningCommand {
-  return {
-    ...INVITE_PROVISIONING_COMMAND,
-    afterRerun:
-      `The provisioning endpoint already created a server at ${hostForAuthority(address.host)}, ` +
-      "and generating the invitation again creates another.",
-  };
-}
 
 // --- Handler -----------------------------------------------------------------
 
@@ -1902,10 +1791,6 @@ export async function handler(argv: Arguments): Promise<void> {
         // write only the key file (refusing to clobber an existing one), after
         // the records below. The operator-authored config content is otherwise
         // left untouched.
-        const command =
-          ready.provisionedAddress !== undefined
-            ? inviteProvisioningCommandAfterCreate(ready.provisionedAddress)
-            : INVITE_PROVISIONING_COMMAND;
         const reused = {
           reuse: (keptConfigPath: string) => {
             // Before the token print, so a failure never follows disclosure.
@@ -1916,13 +1801,6 @@ export async function handler(argv: Arguments): Promise<void> {
                 );
               persistStatedPayloadSend(keptConfigPath, ready.statedPayloadSend);
             }
-            // The server this invitation names is the one later runs of
-            // this config connect to.
-            if (ready.provisionedAddress !== undefined)
-              persistProvisionedServerAddress(
-                keptConfigPath,
-                ready.provisionedAddress,
-              );
           },
         };
         const keyData = await invitedKeyContents(
@@ -1933,7 +1811,7 @@ export async function handler(argv: Arguments): Promise<void> {
         let keyLocation: string;
         if (keyStore !== undefined) {
           await provisionConfigAndStoredKey(
-            command,
+            INVITE_PROVISIONING_COMMAND,
             reused,
             keyData,
             keyStore,
@@ -1942,7 +1820,7 @@ export async function handler(argv: Arguments): Promise<void> {
           keyLocation = keyStore.location;
         } else
           ({ keyPath: keyLocation } = provisionOfflineCommandFiles(
-            command,
+            INVITE_PROVISIONING_COMMAND,
             reused,
             keyData,
             { configPath: ready.configPath, keyPath: options.keyFile },
@@ -1963,19 +1841,6 @@ export async function handler(argv: Arguments): Promise<void> {
             })}).${keyStore === undefined ? " Keep the key file private." : ""}`,
         );
         log.info(offlineAbandonNotice(keyLocation, keyStore !== undefined));
-        if (ready.provisionedAddress !== undefined)
-          log.info(
-            "wrote the address of the server the provisioning endpoint " +
-              "created" +
-              (ready.provisionedAddress.hostKeyFingerprint !== undefined
-                ? " and its host-key fingerprint"
-                : "") +
-              " into connection.server in " +
-              `${redactAndRenderOperatorSuppliedText(
-                operatorSuppliedText(ready.configPath),
-              )}; later runs of 'alcove exchange' connect to it without ` +
-              "calling the endpoint.",
-          );
         log.info(
           `ensure the connection block in ${redactAndRenderOperatorSuppliedText(
             operatorSuppliedText(ready.configPath),

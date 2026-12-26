@@ -1,9 +1,6 @@
 import { anchoredPath } from "@alcove/cli-contract/config-paths";
 import { PLACEHOLDER_SSH_USERNAME } from "@alcove/core/config/endpointProducer";
-import {
-  parseExchangeSpec,
-  parseExchangeSpecAwaitingAddress,
-} from "@alcove/core/config/exchangeSpec";
+import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import {
   InternalConsistencyError,
   OperatorConfigError,
@@ -23,10 +20,7 @@ import type {
   ConnectionConfig,
   FileSyncOptions,
 } from "@alcove/connection-settings/connection";
-import type {
-  ExchangeSpec,
-  ExchangeSpecAwaitingAddress,
-} from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { ExchangeDataSpec } from "@alcove/core/exchange";
 import {
   pathsAsWritten,
@@ -423,18 +417,6 @@ export interface ConfigAsWritten<S = ExchangeSpec> {
  */
 export function readConfigAsWritten(configFile: string): ConfigAsWritten {
   return readAsWritten(configFile, parseExchangeSpec);
-}
-
-/**
- * {@link readConfigAsWritten} for a command that lists the configuration and
- * runs nothing: a server whose create-mode `provision` block has not yet
- * supplied its `host` is read, as `alcove invite` reads it, in place of
- * refused.
- */
-export function readConfigAsWrittenAwaitingAddress(
-  configFile: string,
-): ConfigAsWritten<ExchangeSpecAwaitingAddress> {
-  return readAsWritten(configFile, parseExchangeSpecAwaitingAddress);
 }
 
 function readAsWritten<S>(

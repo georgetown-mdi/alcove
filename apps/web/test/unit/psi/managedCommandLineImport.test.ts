@@ -595,7 +595,7 @@ describe("refusing what this app cannot hold", () => {
     expect(message).toContain("import it again");
   });
 
-  test("an sftp create-mode server with no host is refused with the invite step, echoing nothing", () => {
+  test("an sftp server with mode create and no host is refused naming the host, echoing nothing", () => {
     const document = sftpDocumentWithServerLine({
       path: "/relay-path-from-file/",
       provision: {
@@ -612,40 +612,8 @@ describe("refusing what this app cannot hold", () => {
       }),
     );
 
-    expect(message).toBe(
-      "This configuration creates its server when you run alcove invite, " +
-        "which writes the server address into the file. Import it after " +
-        "alcove invite has written the address.",
-    );
+    expect(message).toContain("connection.server.host");
     expect(message).not.toMatch(/from-file/);
-  });
-
-  test("a webrtc create-mode server with no host is refused naming server.provision, not the invite step", () => {
-    const document = commandLineDocument();
-    const message = refusal(
-      configText({
-        ...document,
-        connection: {
-          ...document.connection,
-          server: {
-            port: 3000,
-            path: "/relay-path-from-file/",
-            provision: {
-              mode: "create",
-              host: "provisioner-from-file.example.org",
-              path: "/provision-path-from-file",
-            },
-          },
-        },
-      }),
-    );
-
-    expect(message).toContain(
-      "Remove these lines from the connection and import it again: " +
-        "server.provision.",
-    );
-    expect(message).not.toContain("alcove invite");
-    expect(message).not.toMatch(/from-file|3000/);
   });
 
   test.each([
@@ -990,10 +958,7 @@ describe("refusing what this app cannot hold", () => {
     const document = snakeizeKeys(commandLineDocument()) as {
       connection: object;
     };
-    const server = {
-      PLACEHOLDER: null,
-      provision: { mode: "create", host: "api.example.org", path: "/p" },
-    };
+    const server = { host: "peers.example.org", PLACEHOLDER: null };
     const text = {
       ...document,
       connection: { ...document.connection, server },
@@ -1012,7 +977,7 @@ describe("refusing what this app cannot hold", () => {
     (_form, line, style) => {
       const message = refusal(serverHolding(line, style));
 
-      expect(message).toContain("server.password:, server.provision");
+      expect(message).toContain("connection.server.password:");
       expect(message).not.toMatch(/held|passWord|pass_word/);
     },
   );

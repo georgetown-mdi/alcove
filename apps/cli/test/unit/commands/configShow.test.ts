@@ -642,56 +642,6 @@ describe("alcove config show, a list read to other entries than it wrote", () =>
   });
 });
 
-describe("alcove config show, a create-mode server with no host yet", () => {
-  const PROVISION = {
-    mode: "create",
-    host: "api.example.org",
-    path: "/create",
-    auth: { bearer: "@./provision.token" },
-  };
-  const hostless: Array<[string, object]> = [
-    ["sftp", { port: 2222, username: "alice", provision: PROVISION }],
-    ["webrtc", { provision: PROVISION }],
-  ];
-
-  test.each(hostless)(
-    "lists a %s file's host as not set, with no problem, and its other settings as with a host",
-    async (channel, server) => {
-      const config = (stated: object) => ({
-        connection: { channel, server: { ...stated, ...server } },
-        linkage_terms: LINKAGE_TERMS,
-      });
-      writeConfig(config({ host: "made.example.org" }));
-      const filled = await showJson();
-      writeConfig(config({}));
-      const output = await showJson();
-
-      const key = "connection.server.host";
-      expect(output.version).toBe(CONFIG_SHOW_OUTPUT_VERSION);
-      expect(output.settings.filter((shown) => shown.key === key)).toEqual([
-        { key, source: "default" },
-      ]);
-      expect(output.settings.filter((shown) => shown.key !== key)).toEqual(
-        filled.settings.filter((shown) => shown.key !== key),
-      );
-      expect(output.settings.flatMap((shown) => shown.problems ?? [])).toEqual(
-        [],
-      );
-
-      const { exit, stdout, stderr } = await show();
-      expect(exit).toBe("");
-      expect(stderr).toBe("");
-      expect(stdout.split("\n")).toContain(
-        "  connection.server.host: (not set)",
-      );
-      expect(stdout).toContain(
-        '  connection.server.provision.host: "api.example.org"\n',
-      );
-      expect(stdout).not.toContain("Problem:");
-    },
-  );
-});
-
 describe("alcove config show refuses", () => {
   const refusals: Array<[string, () => void, RegExp]> = [
     ["a missing configuration", () => undefined, /does not exist/],
@@ -715,13 +665,13 @@ describe("alcove config show refuses", () => {
       /is not a valid exchange spec: connection/,
     ],
     [
-      "an sftp server with no host and no create-mode provision",
+      "an sftp server with no host",
       () =>
         writeConfig({
           connection: { channel: "sftp", server: { username: "alice" } },
           linkage_terms: LINKAGE_TERMS,
         }),
-      /connection\.server\.host/,
+      /the server's address is missing; put it in connection\.server\.host/,
     ],
   ];
 

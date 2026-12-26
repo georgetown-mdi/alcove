@@ -9,17 +9,14 @@ import {
   type ConfigShowOutput,
   type ConfigShowSetting,
 } from "@alcove/cli-contract";
-import {
-  statesServerHost,
-  turnEntryWrittenIndexes,
-} from "@alcove/connection-settings/connection";
+import { turnEntryWrittenIndexes } from "@alcove/connection-settings/connection";
 import { payloadColumnWrittenIndexes } from "@alcove/linkage-terms/linkageTermsSchema";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
 import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { keyNameForMessage } from "@alcove/untrusted-text/describeDecodeError";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
-import type { ExchangeSpecAwaitingAddress } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import {
   SFTP_CREDENTIAL_SETTING_NAMES,
   settingsUnreadBy,
@@ -28,7 +25,7 @@ import { ownSettingNames } from "@alcove/party-files/ownSettings";
 
 import { configPlaceholderFields, DEFAULT_CONFIG_PATH } from "../config";
 import { isCredentialSetting } from "../config/credentialSettings";
-import { readConfigAsWrittenAwaitingAddress } from "../config/exchangeConfig";
+import { readConfigAsWritten } from "../config/exchangeConfig";
 import { CONFIG_SHOW_DOC_URL } from "../docLinks";
 import {
   literalCredentials,
@@ -228,7 +225,7 @@ function isWithin(field: string, key: string): boolean {
 /** The problems the checks below find by key, each at a key the schema names,
  * which holds no colon. A placeholder is found in a setting's own value. */
 function problemsByKey(
-  spec: ExchangeSpecAwaitingAddress,
+  spec: ExchangeSpec,
   injectedKeys: readonly string[],
 ): Array<{ field: string; problem: ConfigSettingProblem }> {
   const found: Array<{ field: string; problem: ConfigSettingProblem }> = [];
@@ -244,9 +241,8 @@ function problemsByKey(
 
 /**
  * Every setting of the configuration at `configFile`, read as `alcove
- * exchange` reads it, except that a create-mode server's `host` may be left
- * out: each the file states, in the order the configuration schema reads
- * them, then that `host`, each credential the channel signs in with, and each
+ * exchange` reads it: each the file states, in the order the configuration
+ * schema reads them, then each credential the channel signs in with and each
  * of this party's own settings ({@link ownSettingNames}), where the file does
  * not state it. A credential's value is never in it.
  *
@@ -254,8 +250,7 @@ function problemsByKey(
  *   parsed, or is not a valid configuration, naming the file and the cause.
  */
 export function configSettings(configFile: string): ConfigShowSetting[] {
-  const { document, spec, injectedAuth } =
-    readConfigAsWrittenAwaitingAddress(configFile);
+  const { document, spec, injectedAuth } = readConfigAsWritten(configFile);
   const asWritten = snakeizeKeys(document);
   const rereadLists = rereadListsOf(asWritten);
   const settings: ConfigShowSetting[] = [];
@@ -310,7 +305,6 @@ export function configSettings(configFile: string): ConfigShowSetting[] {
     settings.some((shown) => isWithin(shown.key, key));
   const channel = spec.connection.channel;
   const unstated = [
-    ...(statesServerHost(spec.connection) ? [] : ["connection.server.host"]),
     ...(channel === "sftp" ? Object.values(SFTP_CREDENTIAL_SETTING_NAMES) : []),
     ...ownSettingNames(channel),
   ];

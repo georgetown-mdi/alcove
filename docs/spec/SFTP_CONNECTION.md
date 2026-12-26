@@ -4,7 +4,7 @@ title: "SFTP Connection"
 
 # SFTP connection
 
-This document specifies the controls on how Alcove reaches an SFTP server and keeps its connection safe, with their constant values and enforcement points: the server-provisioning endpoint call that starts or creates the server before the first connection, the SFTP adapter's crash safety on a fatal packet, and the verification of the server's host key.
+This document specifies the controls on how Alcove reaches an SFTP server and keeps its connection safe, with their constant values and enforcement points: the server-provisioning endpoint call that starts the server before the first connection, the SFTP adapter's crash safety on a fatal packet, and the verification of the server's host key.
 It is the implementation-level complement to the host-key pinning in [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#transport-layer-authentication) and the **Channel security** overview in [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#channel-security), which cover what each control protects against and why the design is sufficient, and to the [On-demand server provisioning](../EXCHANGE_REFERENCE.md#on-demand-server-provisioning) overview of the endpoint's fields.
 It does not cover the recovery of a session the server drops mid-exchange (see [SFTP_SESSION_RECOVERY.md](SFTP_SESSION_RECOVERY.md)) or the memory and liveness bounds on the transport operations (see [TRANSPORT_BOUNDS.md](TRANSPORT_BOUNDS.md) and [TRANSPORT_LIVENESS.md](TRANSPORT_LIVENESS.md)).
 Intended readers are security auditors and implementors.
@@ -13,73 +13,47 @@ Every net-new control specified here is subject to the explicit security review 
 
 ## Server-provisioning endpoint call
 
-`connection.server.provision` names an HTTP endpoint that, in `start` mode, wakes a primary server kept down between exchanges and, in `create` mode, makes a new server and answers with its address; see the [On-demand server provisioning](../EXCHANGE_REFERENCE.md#on-demand-server-provisioning) overview for the field table and which command calls it.
-This section specifies the wire contract `callProvisionEndpoint` (start) and `requestProvisionedServerAddress` (create) implement (`packages/core/src/config/serverProvision.ts`).
+`connection.server.provision` names an HTTP endpoint that wakes a primary server kept down between exchanges; see the [On-demand server provisioning](../EXCHANGE_REFERENCE.md#on-demand-server-provisioning) overview for the field table and which command calls it.
+This section specifies the wire contract `callProvisionEndpoint` implements (`packages/core/src/config/serverProvision.ts`).
 
 **The request.**
 One `POST` with an empty body to `https://host:port/path` (`DEFAULT_PROVISION_PORT` = 443 when `port` is unset), sending `Accept: application/json` and, when `auth` is set, an `Authorization` header -- `Bearer <token>` for a `bearer` credential, `Basic <base64(username:password)>` for a `username`/`password` pair.
 The request sets `redirect: "manual"`, so a 3xx answer (or the `fetch` implementation's own `opaqueredirect` result type) is not followed and the credential in `Authorization` never reaches a second host.
-A start-mode response body is never read: once the status is in hand it is cancelled unread, since it is network content the operator cannot inspect.
-A create-mode body is read only after a `2xx` status, as the next paragraph but one specifies; a non-2xx body is cancelled unread in both modes.
+The response body is never read: once the status is in hand it is cancelled unread, since it is network content the operator cannot inspect.
 Before any request, `host` is refused when it holds a character outside a host name (letters, digits, hyphens, dots) or an IPv6 address (hex digits, colons, dots, optional brackets) -- the URL parser drops a tab, CR or LF anywhere in its input, so `a.com<LF>evil.com` would otherwise reach `a.comevil.com` -- and when the parsed URL's host differs from it as written (lowercased, an IPv6 address bracketed), as a numeric form such as `0x7f.1` does.
 The refusal names the field, not the value.
 
 **Timeout.**
 `PROVISION_REQUEST_TIMEOUT_MS` = 120,000 (120 s) bounds the call via `AbortSignal.timeout`, independent of every other connection or liveness bound.
 It is an arbitrary working value: long enough for a serverless instance's cold start, short enough that an unattended run does not hang.
-In create mode it bounds the body read too: the read is raced against the same signal and its reader cancelled when the signal fires, so a body the timeout cuts off part-way is the same transport failure whether or not the fetch errors its own stream on the abort.
-
-**Create-mode answer.**
-The body of a `2xx` answer is read through `readBoundedJsonBody` (`packages/untrusted-text/src/boundedJsonBody.ts`), streamed under `MAX_PROVISION_RESPONSE_BYTES` = 32,768 bytes with `Content-Length` never trusted, and parsed through `parseBoundedJson`.
-The cap is derived from the schema below: its widest document, every host, path, fingerprint, and key code unit a six-byte `\uXXXX` escape, is (256 + 4096 + 50 + 32) x 6 + 28 = 26,632 bytes, and 32 KiB is the next power of two, leaving room for whitespace between tokens.
-The parsed value must be an object with exactly these keys, any other key refused:
-
-| Key | Type | Required | Bound |
-|-----|------|----------|-------|
-| `host` | string | yes | 1 to `MAX_ENDPOINT_HOST_LENGTH` (256) UTF-16 code units; a host name (letters, digits, `-`, `.`) or an IP address, the check `server.provision.host` itself gets |
-| `port` | integer | no | 1-65535 |
-| `path` | string | no | 1 to `MAX_ENDPOINT_PATH_LENGTH` (4096) UTF-16 code units |
-| `host_key_fingerprint` | string | no | One fingerprint matching `HOST_KEY_FINGERPRINT_REGEX`: `SHA256:` followed by 43 unpadded standard base64 characters, the canonical form `server.host_key_fingerprint` takes |
-
-The `host`, `port`, and `path` bounds are the invitation endpoint's own, so an accepted address always fits the invitation.
-The address then replaces `server.host`, or fills it where a create-mode configuration left it out, and `port` and `path` when present, and the result must still pass the connection schema (an sftp `path` beside an `inbound_path` does not).
-A returned `host_key_fingerprint` replaces whatever `server.host_key_fingerprint` the sftp connection states, a list included, so every later connection to the created server requires that key; an answer without one leaves the configured pin, or its absence, unchanged.
-A list it replaces takes the comments on its key and entries with it.
-A returned `host_key_fingerprint` for a webrtc connection is refused with exit 64 (`UsageError`), since that connection has no SSH host key to pin.
-The fingerprint is not sent in the invitation, so the accepting party still confirms the created server's key on first use.
-A refusal of the body names the endpoint by host and port and names the schema field at fault, never a key or value the body chose.
-A refusal by the connection schema, once the body has passed the schema above, also names the returned `host` -- the one lead to a server the endpoint made and no configuration records -- composed raw into the error and escaped where it is displayed, and never the returned `path`.
 
 **Status-to-exit-code classification.**
-Only the response status is read, except for the create-mode body above:
+Only the response status is read:
 
 | Answer | Exit | Reasoning |
 |--------|------|-----------|
 | No answer -- a network, DNS, or TLS failure, or the timeout above -- or `408`, `429`, or `5xx` | 69 (`ConnectionError`, kind `transport`) | A retry can succeed |
 | `401` or `403` | 64 (`UsageError`) | The endpoint refused the credential in `auth` |
 | A redirect (3xx, or `opaqueredirect`), or any other non-2xx status | 64 (`UsageError`) | Fix `host`, `port`, or `path` |
-| `2xx` | none | The server now accepts connections (start), or its body is read (create) |
-| Create mode, a `2xx` body over the cap, not JSON, or failing the schema above | 64 (`UsageError`) | Fix the endpoint or `provision`; the same answer fails again |
+| `2xx` | none | The server now accepts connections |
 
-Every failure message names the endpoint by host and port alone (`provisionEndpointLabel`) -- never the path, which may hold a token, and never the credential -- apart from the created server's host in the connection-schema refusal above.
+Every failure message names the endpoint by host and port alone (`provisionEndpointLabel`) -- never the path, which may hold a token, and never the credential.
 
 **When the call runs.**
-`alcove exchange` sends a start-mode call once (`wakeProvisionedServer`), after every refusal decided from local inputs alone and before the first-use host-key probe.
+`alcove exchange` sends the call once (`wakeProvisionedServer`), after every refusal decided from local inputs alone and before the first-use host-key probe.
 Ahead of it run the `--event-stream` fd-3 preflight, the configuration and key-file load, the dataset preparation and its linkage-terms checks, the signing-identity load, the non-interactive refusal of an unpinned SFTP host (`assertHostKeyTrustCanBeEstablished`), and `runProtocol`'s own local checks through `preflightRun`: the output folder, the shared secret's format and expiry, the key-file path, the memory the run needs against what the process has (a report that refuses nothing), the first round's size against the protocol's per-set maximum, and the WebRTC rendezvous resolution.
 After it run the checks that need the network -- the first-use host-key probe and the operator's confirmation, then the protocol run, whose connect verifies a pinned host key and whose key exchange and terms agreement involve the partner.
 `runProtocol` repeats its local checks before it connects, so an input that changes after the call, such as a shared secret expiring in the interval, is refused after it.
-A create-mode block sends nothing at exchange time: the run connects to the static fields the invite wrote.
-A create-mode `server` stating no `host` has had no invite write one, and the connection schema refuses it wherever a configuration is read to connect (`UNALLOCATED_SERVER_HOST_MESSAGE`, `packages/connection-settings/src/connection.ts`), so `alcove exchange` and `alcove accept` stop at the configuration load; only the invite's own read of the connection block (`safeParseConnectionConfigAwaitingAddress`) admits it.
+A block with `mode: create`, which 0.9.0-beta.1 and 0.9.0-beta.2 called from `alcove invite`, is read and sends nothing from any command: every command connects to, or names in an invitation, the static fields beside it.
 
-An online `alcove invite` or `alcove accept`, and a zero-setup run, send the same start-mode call (`wakeServerThrough`) from the block `--server-provision` states, its auth `@path` references read at argument parsing, before an invitation is printed or any file written.
-Without that flag, an online `alcove accept` over a kept configuration whose SFTP host and port are the ones it connects to (`namesKeptSftpServer`) sends the call from that configuration's start-mode block, its auth `@path` references read before the terms are shown.
+An online `alcove invite` or `alcove accept`, and a zero-setup run, send the same call (`wakeServerThrough`) from the block `--server-provision` states, its auth `@path` references read at argument parsing, before an invitation is printed or any file written.
+Without that flag, an online `alcove accept` over a kept configuration whose SFTP host and port are the ones it connects to (`namesKeptSftpServer`) sends the call from that configuration's block, unless it states `mode: create`, its auth `@path` references read before the terms are shown.
 No part of the block comes from the invitation.
 The online paths run `preflightRun` and `assertHostKeyTrustCanBeEstablished` inside `runOnlineBootstrap` ahead of it; the zero-setup run has no shared secret or key file, so its local checks are the dataset preparation, the memory report, the first round's size, the output folder, and the host-key refusal.
 
-An offline `alcove invite` from a configuration sends a create-mode call once (`createProvisionedServer`), after the configuration, key-file conflict, input, and linkage-terms checks and before the invitation is minted, so a failed call leaves no invitation printed and no key file written.
-The returned address is written into the configuration with the key file, before the invitation is printed.
+An offline `alcove invite` or `alcove accept` sends no call.
 
-**Two calls per exchange (start mode).**
+**Two calls per exchange.**
 Each party's run sends its own call independently, in either order and possibly at the same time, so the endpoint must answer `2xx` to a wake call that lands while another already has the server coming up, and to one that lands after the server is already live.
 
 ## SFTP fatal-packet crash safety

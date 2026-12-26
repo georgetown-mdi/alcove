@@ -26,7 +26,6 @@ import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type {
   ConnectionConfig,
   HttpAuth,
-  ServerProvision,
 } from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { KeyStoreConfig } from "@alcove/core/config/keyStore";
@@ -262,14 +261,6 @@ function mapSpecPaths<S extends PathBearingSpec>(spec: S, map: PathMap): S {
   };
 }
 
-/** A map that records each local path as written, by setting. */
-function recordingMap(record: Map<string, string>): PathMap {
-  return (setting, written, shown) => {
-    record.set(setting, shown ?? written);
-    return written;
-  };
-}
-
 /** A local path a configuration names, at the setting that names it. */
 export interface NamedLocalPath {
   setting: string;
@@ -302,19 +293,6 @@ export function pathsAsWritten(
   return new Map(
     localPathsNamed(spec).map(({ setting, shown }) => [setting, shown]),
   );
-}
-
-/** {@link pathsAsWritten} for a `server.provision` block's auth. */
-export function provisionPathsAsWritten(
-  provision: ServerProvision,
-): ReadonlyMap<string, string> {
-  const record = new Map<string, string>();
-  mapHttpAuth(
-    recordingMap(record),
-    PROVISION_AUTH_SETTING,
-    structuredClone(provision.auth),
-  );
-  return record;
 }
 
 const shownPath = (filePath: string): string =>
@@ -616,24 +594,6 @@ export function resolveKeyStorePaths(
   return mapKeyStorePaths(keyStore, (setting, written, shown) =>
     resolveConfigFilePath(configFile, setting, written, shown),
   );
-}
-
-/**
- * The `server.provision` block of the configuration file `configFile` with
- * its auth `@path` references made absolute.
- */
-export function resolveProvisionPaths(
-  provision: ServerProvision,
-  configFile: string,
-): ServerProvision {
-  const resolved = structuredClone(provision);
-  mapHttpAuth(
-    (setting, written, shown) =>
-      resolveConfigFilePath(configFile, setting, written, shown),
-    PROVISION_AUTH_SETTING,
-    resolved.auth,
-  );
-  return resolved;
 }
 
 /**

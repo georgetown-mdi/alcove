@@ -81,8 +81,7 @@ export type ConfigSettingValue =
  * with `[N]` for an entry of a list, and with each name that holds a colon cut
  * after its first one; a key is not unique, since a name cut this way, or one
  * holding `.`, `[`, or `]`, can repeat another; its `value`, absent for a
- * credential, for a `connection.server.host` a create-mode `provision` block has
- * yet to supply, and for a setting the file does not state that the run gives
+ * credential and for a setting the file does not state that the run gives
  * its own default; for a credential, `secret` in place of the value; its
  * `source`; and its `problems`, absent where it has none.
  */

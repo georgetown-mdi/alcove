@@ -87,18 +87,13 @@ export {
   configSigningFields,
   csvDelimiterForRun,
   loadConfigLinkageSource,
-  persistProvisionedServerAddress,
-  PROVISIONED_SERVER_ADDRESS_WRITES,
   readConfigLinkageSource,
   readInviteConfigSource,
 } from "./config/loaders";
 export type {
   ConfigLinkageSource,
   ConfigLinkageSourceResult,
-  FileSyncConnectionAwaitingAddress,
   InviteConfigSource,
-  SFTPConnectionAwaitingAddress,
-  WebRTCConnectionAwaitingAddress,
 } from "./config/loaders";
 
 export {

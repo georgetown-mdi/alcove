@@ -3,31 +3,19 @@ import {
   provisionEndpointLabel,
   provisionModeOf,
   provisionRequest,
-  requestProvisionedServerAddress,
   serverProvisionOf,
 } from "@alcove/core/config/serverProvision";
 import { InternalConsistencyError } from "@alcove/errors/errors";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type {
   ConnectionConfig,
-  ConnectionConfigAwaitingAddress,
   ServerProvision,
 } from "@alcove/connection-settings/connection";
-import type { ProvisionedServerAddress } from "@alcove/core/config/serverProvision";
-import {
-  provisionPathsAsWritten,
-  resolveProvisionPaths,
-} from "@alcove/party-files/configFilePaths";
-
-import {
-  PROVISION_AUTH_SETTING_NAMES,
-  resolveServerProvisionAtSignRefs,
-} from "./util/atSignRefs";
 
 /**
  * The start-mode `server.provision` block a run wakes its server through, or
- * `undefined` when the connection states none or a create-mode one, whose
- * address `alcove invite` already wrote into `server`.
+ * `undefined` when the connection states none or one with `mode: create`,
+ * whose endpoint nothing calls.
  */
 export function startModeProvisionOf(
   connection: ConnectionConfig,
@@ -105,44 +93,4 @@ export async function wakeProvisionedServer(
   log: { info: (message: string) => void },
 ): Promise<void> {
   await wakeServerThrough(startModeProvisionOf(connection), log);
-}
-
-/**
- * The create-mode `server.provision` block {@link createProvisionedServer}
- * calls, or `undefined` when the connection states none or a start-mode one.
- */
-export function createModeProvisionOf(
-  connection: ConnectionConfigAwaitingAddress,
-): ServerProvision | undefined {
-  const provision = serverProvisionOf(connection);
-  return provision !== undefined && provisionModeOf(provision) === "create"
-    ? provision
-    : undefined;
-}
-
-/**
- * Have a connection's create-mode `server.provision` endpoint make a new
- * server, and resolve to the address it returns; `undefined` when the
- * connection, read from the configuration file `configFile`, states no block
- * or a start-mode one. The block's auth `@path` references are read here,
- * since the invite reads its connection block without resolving them. Rejects
- * with the classified failure {@link requestProvisionedServerAddress} raises.
- */
-export async function createProvisionedServer(
-  connection: ConnectionConfigAwaitingAddress,
-  configFile: string,
-  log: { info: (message: string) => void },
-): Promise<ProvisionedServerAddress | undefined> {
-  const stated = createModeProvisionOf(connection);
-  if (stated === undefined) return undefined;
-  const provision = resolveServerProvisionAtSignRefs(
-    resolveProvisionPaths(stated, configFile),
-    PROVISION_AUTH_SETTING_NAMES,
-    provisionPathsAsWritten(stated),
-  );
-  provisionRequest(provision);
-  log.info(
-    `creating a server through ${redactAndSanitizeForDisplay(provisionEndpointLabel(provision))}`,
-  );
-  return requestProvisionedServerAddress(provision);
 }
