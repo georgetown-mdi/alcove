@@ -1,0 +1,260 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import type { Argv, Arguments } from "yargs";
+
+import { buildCli } from "../../src/cliParser";
+import { CLI_COMMAND_PATHS } from "../../src/usageHints";
+import type { OnOffFlagTable } from "../../src/util/onOffFlags";
+import { captureProcessExit } from "../exitCapture";
+
+// The values of the on/off flags, through the parser index.ts drives. The flags
+// tested are the ones each command's own option table declares, so a flag added
+// to a command is covered without being listed here.
+
+let stderr: string[];
+
+beforeEach(() => {
+  stderr = [];
+  vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+    stderr.push(args.map(String).join(" "));
+  });
+  captureProcessExit();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+class ParsedBeforeHandler extends Error {}
+
+/**
+ * Parse `argv` as the CLI does and stop before validation and any handler,
+ * with what a handler would be given and the command's option table. A refusal
+ * leaves both unset.
+ */
+async function parse(argv: string[]): Promise<{
+  exit: string | undefined;
+  parsed: Arguments | undefined;
+  table: OnOffFlagTable | undefined;
+}> {
+  let parsed: Arguments | undefined;
+  let table: OnOffFlagTable | undefined;
+  try {
+    const cli: Argv = buildCli(argv).middleware((given) => {
+      parsed = given;
+      const { boolean, alias } = (
+        cli as unknown as { getOptions(): OnOffFlagTable }
+      ).getOptions();
+      table = { boolean: [...boolean], alias };
+      throw new ParsedBeforeHandler();
+    }, true);
+    await cli.parseAsync();
+  } catch (err) {
+    if (!(err instanceof ParsedBeforeHandler))
+      return { exit: (err as Error).message, parsed, table };
+  }
+  return { exit: undefined, parsed, table };
+}
+
+// A command that only holds subcommands declares no option of its own.
+const RUNNABLE_COMMANDS = [
+  "",
+  ...CLI_COMMAND_PATHS.filter(
+    (name) => !CLI_COMMAND_PATHS.some((other) => other.startsWith(`${name} `)),
+  ),
+].map((name) => ({ name: `alcove ${name}`.trim(), words: name.split(" ") }));
+
+async function onOffFlagsOf(words: string[]): Promise<string[]> {
+  const { table } = await parse(words.filter((word) => word !== ""));
+  expect(table).toBeDefined();
+  // yargs prints help and the version itself, before the middleware above.
+  return table!.boolean.filter(
+    (name) => !["h", "help", "V", "version"].includes(name),
+  );
+}
+
+describe.each(RUNNABLE_COMMANDS)("$name", ({ words: allWords }) => {
+  const words = allWords.filter((word) => word !== "");
+
+  test("every on/off flag takes the six words in any letter case", async () => {
+    const flags = await onOffFlagsOf(words);
+    for (const [prefix, value, expected] of [
+      ["--", "", true],
+      ["--", "=true", true],
+      ["--", "=false", false],
+      ["--", "=yes", true],
+      ["--", "=No", false],
+      ["--", "=TRUE", true],
+      ["--", "=1", true],
+      ["--", "=0", false],
+      ["--no-", "", false],
+      ["--no-", "=yes", false],
+      ["--no-", "=NO", true],
+    ] as const) {
+      const typed = flags.map((flag) => `${prefix}${flag}${value}`);
+      const { exit, parsed } = await parse([...words, ...typed]);
+      expect({
+        typed,
+        exit,
+        values: flags.map((flag) => parsed?.[flag]),
+      }).toEqual({
+        typed,
+        exit: undefined,
+        values: flags.map(() => expected),
+      });
+    }
+  });
+
+  test("every on/off flag refuses another value and a word after a space", async () => {
+    for (const flag of await onOffFlagsOf(words)) {
+      for (const [typed, refusal] of [
+        [[`--${flag}=on`], `--${flag} was given "on"`],
+        [[`--${flag}`, "no"], `--${flag} does not take "no" after a space`],
+      ] as const) {
+        stderr = [];
+        const { exit } = await parse([...words, ...typed]);
+        expect({ typed, exit }).toEqual({ typed, exit: "exit:64" });
+        expect(stderr.join("\n")).toContain(refusal);
+      }
+    }
+  });
+});
+
+test.each([
+  [
+    ["--retain-files=maybe"],
+    '--retain-files was given "maybe", which is not yes or no. ' +
+      "Write --retain-files=yes or --retain-files=no.",
+  ],
+  [
+    ["--retain-files="],
+    "--retain-files was given an empty value. " +
+      "Write --retain-files=yes or --retain-files=no.",
+  ],
+  [
+    ["--no-record=maybe"],
+    '--no-record was given "maybe", which is not yes or no. ' +
+      "Write --no-record=yes or --no-record=no.",
+  ],
+  ...["no", "Yes", "true", "false", "1", "0"].map(
+    (word): [string[], string] => [
+      ["--retain-files", word],
+      `--retain-files does not take "${word}" after a space. Write ` +
+        `--retain-files=${word}, or ./${word} for a file or folder named ${word}.`,
+    ],
+  ),
+  [
+    ["--no-record", "yes"],
+    '--no-record does not take "yes" after a space. Write ' +
+      "--no-record=yes, or ./yes for a file or folder named yes.",
+  ],
+])("exchange in.csv %j is refused", async (typed, refusal) => {
+  const { exit } = await parse(["exchange", "in.csv", ...typed]);
+  expect(exit).toBe("exit:64");
+  expect(stderr).toEqual([refusal]);
+});
+
+test.each([["--help"], ["-h"], ["--version"], ["-V"]])(
+  "%s refuses another value and a word after a space",
+  async (flag) => {
+    expect((await parse(["exchange", `${flag}=on`])).exit).toBe("exit:64");
+    expect((await parse(["exchange", flag, "no"])).exit).toBe("exit:64");
+    expect(stderr).toEqual([
+      `${flag} was given "on", which is not yes or no. ` +
+        `Write ${flag}=yes or ${flag}=no.`,
+      `${flag} does not take "no" after a space. Write ${flag}=no.`,
+    ]);
+  },
+);
+
+test("the commands declare on/off flags for the tests above to cover", async () => {
+  expect(await onOffFlagsOf(["exchange"])).toEqual(
+    expect.arrayContaining(["retain-files", "record", "include-matching-key"]),
+  );
+  expect(await onOffFlagsOf(["accept"])).toEqual(
+    expect.arrayContaining(["review-only", "consent-to-terms", "run"]),
+  );
+});
+
+test("the last of a repeated on/off flag wins, whichever way each is written", async () => {
+  for (const [typed, expected] of [
+    [["--retain-files=yes", "--retain-files=no"], false],
+    [["--retain-files=no", "--retain-files"], true],
+    [["--no-retain-files=no", "--no-retain-files"], false],
+  ] as const) {
+    const { parsed } = await parse(["exchange", "in.csv", ...typed]);
+    expect(parsed?.["retain-files"]).toBe(expected);
+  }
+});
+
+test("the camelCase spelling yargs takes for a flag is read the same way", async () => {
+  const { parsed } = await parse(["exchange", "in.csv", "--retainFiles=yes"]);
+  expect(parsed?.["retain-files"]).toBe(true);
+  const { exit } = await parse(["exchange", "in.csv", "--retainFiles=on"]);
+  expect(exit).toBe("exit:64");
+});
+
+test("a file or folder named by one of the words is taken as one unless it follows a flag", async () => {
+  for (const argv of [
+    ["in.csv", "no", "--retain-files"],
+    ["in.csv", "--retain-files", "--", "no"],
+    ["in.csv", "--retain-files=yes", "no"],
+    ["in.csv", "--identity", "no", "no"],
+  ]) {
+    const { exit, parsed } = await parse(["exchange", ...argv]);
+    expect({ argv, exit }).toEqual({ argv, exit: undefined });
+    expect(
+      parsed?.output ?? (parsed?.["--"] as string[] | undefined)?.[0],
+    ).toBe("no");
+  }
+  const { parsed } = await parse([
+    "exchange",
+    "in.csv",
+    "--retain-files",
+    "./no",
+  ]);
+  expect(parsed?.output).toBe("./no");
+});
+
+test("the refusal names no file on a command that takes none", async () => {
+  await parse(["check", "--json", "no"]);
+  expect(stderr).toEqual([
+    '--json does not take "no" after a space. Write --json=no.',
+  ]);
+});
+
+test("a value of a flag that takes text is not read as an on/off word", async () => {
+  const { exit, parsed } = await parse([
+    "exchange",
+    "in.csv",
+    "--identity=yes",
+    "--",
+    "--retain-files=maybe",
+  ]);
+  expect(exit).toBeUndefined();
+  expect(parsed?.identity).toBe("yes");
+});
+
+test("--help and --version take the words too", async () => {
+  const stdout: string[] = [];
+  vi.spyOn(console, "log").mockImplementation((...args: unknown[]) => {
+    stdout.push(args.map(String).join(" "));
+  });
+  expect((await parse(["exchange", "--help=yes"])).exit).toBe("exit:0");
+  expect(stdout.join("\n")).toContain("Usage: alcove exchange");
+  stdout.length = 0;
+  expect((await parse(["-V=1"])).exit).toBe("exit:0");
+  expect(stdout.join("\n")).toMatch(/^\d+\.\d+\.\d+/);
+  expect((await parse(["exchange", "in.csv", "--help=no"])).exit).toBe(
+    undefined,
+  );
+});
+
+test("help asked for beside a mistyped value is shown", async () => {
+  const stdout: string[] = [];
+  vi.spyOn(console, "log").mockImplementation((...args: unknown[]) => {
+    stdout.push(args.map(String).join(" "));
+  });
+  const { exit } = await parse(["exchange", "--retain-files=maybe", "--help"]);
+  expect(exit).toBe("exit:0");
+  expect(stdout.join("\n")).toContain("--retain-files");
+});

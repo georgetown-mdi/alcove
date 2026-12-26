@@ -142,7 +142,8 @@ export function longOptionNames(options: {
   return [...names].filter((name) => name.length > 1);
 }
 
-function camelCase(name: string): string {
+/** The camelCase copy yargs makes of a dashed option name. */
+export function camelCase(name: string): string {
   return name.replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase());
 }
 
