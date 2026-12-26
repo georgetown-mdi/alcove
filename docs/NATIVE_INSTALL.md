@@ -18,7 +18,9 @@ Until one does, use the container image, or the [web app](WEB_APP.md), which nee
 - **It is a preview.** The installer is not signed, so Windows will warn you when you install it.
 - **It is for x64 computers**, those with an Intel or AMD processor.
 - **It is tested on GitHub's Windows machines**, with command line exchanges over SFTP, a shared folder on the same machine, and WebRTC, an exchange between the console and the command line, an install by an account that is not an administrator, and an upgrade over an earlier version.
-- **Not tested yet:** a Windows desktop, Windows on ARM, and an exchange through a network folder.
+- **It is tested on a Windows 11 desktop**, installed for every user, with small test files: command line exchanges through a shared folder on the same computer, by hand and as a scheduled task; through a network folder; and over WebRTC with a partner on another computer, directly and through a relay. An exchange through the console also completed.
+- **SFTP to another computer did not finish.** The one exchange tried there, through an SSH tunnel, ran about 13 times slower than one through a local folder and was stopped at 10 minutes. The cause is not known. If you use SFTP, run a test exchange first.
+- **Not tested yet:** Windows on ARM, and a scheduled exchange through a network folder.
 
 ## What you give up
 
@@ -66,15 +68,47 @@ This installs Alcove in `%ProgramFiles%\Alcove`.
 
 To install with no window, as a deployment tool does, add `/qn` to either command.
 
+### The Visual C++ runtime
+
+Alcove's fast matching engine needs the Microsoft Visual C++ runtime, which the installer does not include.
+Without it, exchanges still complete, but matching is slower.
+
+To tell, look in the output of an exchange for a line that contains:
+
+```text
+native PSI addon failed to load, using WASM: The specified module could not be found.
+```
+
+If it is there, install the X64 runtime from [Microsoft's download page](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist).
+
+### If your computer restricts which programs run
+
+Show this to whoever manages the restriction:
+
+- **AppLocker's default rules** allow `alcove.exe` and `node.exe` when Alcove is installed [for every user](#for-every-user), and refuse them in a user's own folder. They do not cover the matching engine's file, `node.napi.node`.
+- **Windows' example App Control policy**, `DefaultWindows`, would block all three files. It was tried in audit mode, which reports and does not block.
+- **A policy that blocks only `node.napi.node`** leaves exchanges working, with slower matching. The line above then contains `An Application Control policy has blocked this file.`
+
 ## Start the console
 
 1. Open **Alcove console** from the Start menu. Your browser opens at the console.
 2. Keep the console's own window open while you work.
-3. To stop the console, press Ctrl+C in that window.
+3. To stop the console, press Ctrl+C in that window. A console started with no window, as by a script, has nowhere to press it, so start it from the Start menu or a PowerShell window.
 
 The first start works in a folder named `Alcove` in your home folder.
 To use another folder, choose **Change folder** on the console's start page.
 More: [Running it without a container](CONSOLE.md#running-it-without-a-container).
+
+### If the working folder's drive disconnects
+
+A console that is running does not tell you.
+Its start page still names the folder, and shows **No files in your working folder**.
+
+1. Stop the console.
+2. Reconnect the drive, and check that the folder opens in File Explorer.
+3. Start the console again. If it says that it could not find your folder, choose **Change folder**.
+
+If the file server does not answer, the console can take about 40 seconds to start.
 
 ## Use the command line
 
@@ -109,6 +143,21 @@ To set up a first exchange, follow [Your first recurring exchange](CLI.md#your-f
 1. Run the exchange once by hand.
 2. Create the task with the command in [Windows Task Scheduler](CLI.md#windows-task-scheduler). The commands the console shows for a Windows schedule run the container image, so do not use them here.
 3. Have the task run as the Windows account that set up the exchange. Your keys are readable by that account only.
+4. If the task is to run while that account is not signed in, and the account is not an administrator, [give it the right to log on as a batch job](#if-the-task-never-starts).
+5. At a time agreed with your partner, run the task once in Task Scheduler and check its **Last Run Result**. `0x0` is success.
+
+### If the task never starts
+
+Without the right to log on as a batch job, the task does not start and Windows shows no error.
+The task stays **Ready**, and its **Last Run Result** is `0x41303`, which means that it has not run yet.
+
+An administrator gives the account the right:
+
+1. Open **Local Security Policy** (`secpol.msc`).
+2. Go to **Local Policies**, then **User Rights Assignment**.
+3. Open **Log on as a batch job** and add the account.
+
+If your agency sets this by group policy, ask your IT department to add the account there.
 
 ## Check a network shared folder
 
@@ -117,6 +166,11 @@ Before a first exchange through a network folder, run this with the folder's own
 ```powershell
 alcove doctor mount "\\server\share\folder"
 ```
+
+Run it as the account that will run the exchange.
+That account needs its own sign-in to the share: yours does not count for a separate account that runs a scheduled task.
+Without one, the check says that the folder `could not be read (UNKNOWN)`, even though the folder opens for you in File Explorer.
+Ask whoever runs the file server to give the account a sign-in.
 
 `alcove doctor probe` needs a program that only the container image includes, so it does not finish here.
 What the checks mean: [Checking a network shared folder](CLI.md#checking-a-network-shared-folder).
@@ -133,7 +187,7 @@ What the checks mean: [Checking a network shared folder](CLI.md#checking-a-netwo
 ## Update or remove Alcove
 
 - **Update:** install the newer version the same way, for your account or for every user, as before. Alcove does not update itself.
-- **Remove:** uninstall Alcove from Windows' list of installed apps.
+- **Remove:** stop every running console first, because uninstalling does not stop it. Then uninstall Alcove from Windows' list of installed apps.
 
 Removing Alcove leaves your working folders and `%LOCALAPPDATA%\alcove`.
 Keep that folder if you will sign receipts again: a new signing key has a new fingerprint, which your partners must check and trust.
