@@ -19,8 +19,8 @@ import {
   SETTINGS_SAVED_REOPEN_REFUSED,
   carriedThroughNotice,
   columnsNotCoveredNotice,
+  configurationMayBeRewritten,
   configurationNotSavedLine,
-  configurationRewritten,
   configurationSaveShown,
   configurationSaveState,
   configurationSaveWarnings,
@@ -310,26 +310,29 @@ describe("a webrtc configuration stating a relay", () => {
     expect(mountedConfigurationNotices(state, {}).warnings).toEqual([]);
   });
 
-  test("only a save that wrote and changed the file rewrote it", () => {
-    expect(configurationRewritten({ kind: "written" })).toBe(true);
+  test("only a save that changed the file, or whose answer is not known, may have rewritten it", () => {
+    expect(configurationMayBeRewritten({ kind: "written" })).toBe(true);
     expect(
-      configurationRewritten({ kind: "written", reopenRefusal: "Not valid." }),
+      configurationMayBeRewritten({
+        kind: "written",
+        reopenRefusal: "Not valid.",
+      }),
     ).toBe(true);
-    expect(configurationRewritten({ kind: "written", unchanged: true })).toBe(
-      false,
-    );
     expect(
-      configurationRewritten({ kind: "refused", error: "Change them." }),
+      configurationMayBeRewritten({ kind: "written", unchanged: true }),
     ).toBe(false);
     expect(
-      configurationRewritten({
+      configurationMayBeRewritten({ kind: "refused", error: "Change them." }),
+    ).toBe(false);
+    expect(
+      configurationMayBeRewritten({
         kind: "refused",
         error: "Open it again.",
         changedSinceOpened: true,
       }),
     ).toBe(false);
-    expect(configurationRewritten({ kind: "busy" })).toBe(false);
-    expect(configurationRewritten({ kind: "unavailable" })).toBe(false);
+    expect(configurationMayBeRewritten({ kind: "busy" })).toBe(false);
+    expect(configurationMayBeRewritten({ kind: "unavailable" })).toBe(true);
   });
 
   test("a save leaves the state its answer names", () => {

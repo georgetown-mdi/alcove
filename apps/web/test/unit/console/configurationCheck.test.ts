@@ -6,6 +6,7 @@ import {
   configurationCheckNotRun,
   shownConfigurationProblems,
 } from "@console/configurationCheck";
+import { HANDOFF_SIGNING_IDENTITY_PLACEHOLDER } from "@alcove/printed-run-commands/handoffBindPaths";
 import { RECEIPTS_DEFAULT } from "@psi/receiptsModel";
 
 import type {
@@ -22,6 +23,11 @@ const SIGNING: ConfigurationCheckContext["receipts"] = {
 };
 
 const NAMED = { mode: "certificate", identityFile: "./id.json" } as const;
+
+const PLACEHOLDER = {
+  mode: "certificate",
+  identityFile: HANDOFF_SIGNING_IDENTITY_PLACEHOLDER,
+} as const;
 
 function opened(
   check: ConfigurationCheck,
@@ -226,6 +232,15 @@ describe("a signing key problem", () => {
       }
     });
 
+    test("every problem of a file naming the hand-off's placeholder is left to the receipts card", () => {
+      for (const problem of PROBLEMS)
+        for (const receipts of [SIGNING, HELD, PICKED])
+          for (const onWindows of [false, true])
+            expect(
+              lines(problem, { receipts, onWindows }, {}, PLACEHOLDER),
+            ).toEqual([]);
+    });
+
     test("every problem is shown for a file that names a key", () => {
       for (const problem of PROBLEMS)
         for (const receipts of [SIGNING, PICKED])
@@ -276,6 +291,7 @@ describe("whether the page says the check found no problem", () => {
       "states signing.mode: none and names a key",
       { mode: "none" as const, identityFile: "./id.json" },
     ],
+    ["names the hand-off's placeholder", PLACEHOLDER],
     ["the check says nothing of", undefined],
   ])(
     "not for a signed run of a file that %s, until the card has the run's key",

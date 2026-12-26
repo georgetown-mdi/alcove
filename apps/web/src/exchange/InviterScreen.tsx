@@ -177,8 +177,8 @@ import {
   OPENED_SETTINGS_UNREADY,
   OPENED_SIGNALING_SERVER_UNREADABLE,
   REOPEN_CONFIGURATION_LABEL,
+  configurationMayBeRewritten,
   configurationNotSavedLine,
-  configurationRewritten,
   configurationSaveShown,
   configurationSaveState,
   connectionSettingsHeldNotice,
@@ -898,20 +898,21 @@ export function InviterScreen() {
     );
     return {
       save: configurationSaveState(answer, sent),
-      termsTaken: afterTermsSave(answer, saved, generation),
+      termsTaken: afterSave(answer, saved, generation),
     };
   }
-  // A written save that sent the terms, of a configuration still the one
-  // open when it was sent, moves the terms the steps are compared against to
+  // A save that may have written the file leaves it to a new check. A written
+  // save that sent the terms, of a configuration still the one open when it
+  // was sent, moves the terms the steps are compared against to
   // those it wrote, which the console opened again; the terms it took, where
   // it did.
-  function afterTermsSave(
+  function afterSave(
     answer: ConfigurationHandBackAnswer,
     savedTerms: ReturnType<typeof openedTermsSaved>,
     generation: number,
   ): string | undefined {
     const onTime = generation === configurationGeneration.current;
-    if (configurationRewritten(answer)) markConfigurationRewritten();
+    if (configurationMayBeRewritten(answer)) markConfigurationRewritten();
     if (
       !onTime ||
       savedTerms === undefined ||
@@ -1141,11 +1142,13 @@ export function InviterScreen() {
   // A made update may rewrite alcove.yaml, which the console then opens
   // again, so it starts a configuration generation, as an applied update
   // does: a list of changes held from before is dropped and asked for again.
+  // One whose answer is not known may have rewritten it too.
   async function makeTermsUpdate(): Promise<void> {
     const generation = termsUpdateGeneration.current;
     setTermsUpdate({ status: "making" });
     const outcome = await makeConsoleTermsUpdate();
-    if (outcome.kind === "made") markConfigurationRewritten();
+    if (outcome.kind === "made" || outcome.kind === "error")
+      markConfigurationRewritten();
     if (outcome.kind === "made" && outcome.file.written)
       setTermsUpdateFilesListed((listed) => listed + 1);
     if (generation !== termsUpdateGeneration.current) return;
@@ -1208,7 +1211,8 @@ export function InviterScreen() {
   // the answer arrives, across reopens and closes, so no second apply starts.
   // An answer arriving under a later generation is dropped, except an applied
   // one while a configuration is open: the file changed, so it is read again
-  // and the outcome belongs to that read.
+  // and the outcome belongs to that read. An apply whose answer is not known
+  // may have changed the file, so its outcome belongs to a new generation.
   const [termsApply, setTermsApply] = useState<{
     state: ConsoleTermsApplyState;
     generation: number;
@@ -1312,8 +1316,12 @@ export function InviterScreen() {
       });
     setTermsApplying(false);
     if (outcome.kind !== "applied") {
+      if (outcome.kind === "error") markConfigurationRewritten();
       if (onTime)
-        setTermsApply({ state: { status: "done", outcome }, generation });
+        setTermsApply({
+          state: { status: "done", outcome },
+          generation: configurationGeneration.current,
+        });
       return;
     }
     if (source.kind === "pasted")
@@ -1444,7 +1452,7 @@ export function InviterScreen() {
           );
     return {
       save: configurationSaveState(answer, ownSettings(ownSettingsDrafts)),
-      termsTaken: afterTermsSave(answer, saved, generation),
+      termsTaken: afterSave(answer, saved, generation),
       ...(credentialMissing !== undefined ? { credentialMissing } : {}),
     };
   }

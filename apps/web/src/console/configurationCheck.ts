@@ -12,6 +12,7 @@ import {
   mountFolderStep,
   mountPointStep,
 } from "@alcove/failure-causes/checkProblem";
+import { HANDOFF_SIGNING_IDENTITY_PLACEHOLDER } from "@alcove/printed-run-commands/handoffBindPaths";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import {
@@ -163,17 +164,17 @@ function shownPath(path: string): string {
 /** Whether the check judged the key the run signs with: where the file it
  * checked asks for a signed run, without which the check reads no key, the one
  * that file names, or the default on Windows, where the check and the console
- * have the same one. The receipts card reads any other key the run signs
- * with. */
+ * have the same one. A file naming the hand-off's placeholder path had that
+ * path checked, which the console ignores on a run. The receipts card reads
+ * any other key the run signs with. */
 function checkJudgedRunKey(
   { signing }: Extract<ConfigurationCheck, { status: "checked" }>,
   { receipts, onWindows }: ConfigurationCheckContext,
 ): boolean {
-  return (
-    signing?.mode === "certificate" &&
-    (signing.identityFile !== undefined ||
-      (onWindows && receipts.identityLocation === undefined))
-  );
+  if (signing?.mode !== "certificate") return false;
+  return signing.identityFile !== undefined
+    ? signing.identityFile !== HANDOFF_SIGNING_IDENTITY_PLACEHOLDER
+    : onWindows && receipts.identityLocation === undefined;
 }
 
 /** Whether the receipts card has read the key a signed run signs with: it

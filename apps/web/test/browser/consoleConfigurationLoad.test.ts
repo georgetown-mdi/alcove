@@ -386,6 +386,8 @@ function stubConfigRoute(
     profile?: unknown;
     sftp?: unknown;
     saveRefusal?: { error: string; reason?: string; detail?: string };
+    /** A save is written and its answer lost. */
+    saveAnswerLost?: true;
     /** The body a written save answers, `{ written: true }` by default. */
     saveAnswer?: {
       written: true;
@@ -434,6 +436,7 @@ function stubConfigRoute(
             return json(mount.saveRefusal, 400);
           writes.push("save");
           saved = true;
+          if (mount.saveAnswerLost === true) return json({}, 500);
           return json(mount.saveAnswer ?? { written: true });
         });
       }
@@ -989,13 +992,29 @@ describe("what alcove check finds in the opened configuration", () => {
       .toBeInTheDocument();
   });
 
-  test.each([
-    ["save", "Save changes to alcove.yaml"],
-    ["made terms update", MAKE_TERMS_UPDATE_LABEL],
-  ])(
+  test.each<[string, string, { saveAnswerLost?: true; termsUpdate?: unknown }]>(
+    [
+      ["save", "Save changes to alcove.yaml", {}],
+      [
+        "save whose answer is lost",
+        "Save changes to alcove.yaml",
+        { saveAnswerLost: true },
+      ],
+      ["made terms update", MAKE_TERMS_UPDATE_LABEL, {}],
+      [
+        "terms update whose answer is lost",
+        MAKE_TERMS_UPDATE_LABEL,
+        { termsUpdate: {} },
+      ],
+    ],
+  )(
     "after a %s, a clean check is not repeated before the file's new check answers",
-    async (_write, label) => {
-      stubConfigRoute({ status: 200, body: BODY }, { files: [CLIENTS_FILE] });
+    async (_write, label, { termsUpdate, ...lost }) => {
+      stubConfigRoute(
+        { status: 200, body: BODY },
+        { files: [CLIENTS_FILE], ...lost },
+      );
+      termsUpdateAnswer.body = termsUpdate;
       app.render(createElement(InviterScreen));
       await openConfiguration();
       await expect
@@ -3765,6 +3784,17 @@ describe("the review step of an opened configuration's run", () => {
     expect(
       page.getByRole("button", { name: REOPEN_CONFIGURATION_LABEL }).query(),
     ).toBeNull();
+  });
+
+  test("an apply whose answer is lost checks the configuration again and keeps its message", async () => {
+    await goToReview();
+    await expect.poll(() => checkRoute.signals).toHaveLength(1);
+    applyTermsRoute.answers.push({});
+    await applyPasted("PASTED-UPDATE");
+    await expect.poll(() => checkRoute.signals).toHaveLength(2);
+    await expect
+      .element(page.getByText(TERMS_APPLY_NOT_APPLIED_TEXT.error))
+      .toBeInTheDocument();
   });
 
   test("a refused update's message goes once the configuration is opened again, and the pasted text stays", async () => {

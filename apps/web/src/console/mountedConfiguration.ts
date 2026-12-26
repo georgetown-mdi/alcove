@@ -923,13 +923,16 @@ export const CONFIGURATION_SAVE_UNAVAILABLE =
   "The console did not answer, so your changes were not saved to " +
   "alcove.yaml. Save again.";
 
-/** Whether a save's `answer` says the console wrote `alcove.yaml`, which it
- * then opens again, so what the page held from the earlier file no longer
- * holds. */
-export function configurationRewritten(
+/** Whether the console may have written `alcove.yaml` on a save that ended in
+ * `answer`, so what the page held from the earlier file may no longer hold: a
+ * save it wrote, and one whose answer the page did not get. */
+export function configurationMayBeRewritten(
   answer: ConfigurationHandBackAnswer,
 ): boolean {
-  return answer.kind === "written" && answer.unchanged !== true;
+  return (
+    answer.kind === "unavailable" ||
+    (answer.kind === "written" && answer.unchanged !== true)
+  );
 }
 
 /** The save state one answer from the console leaves for `sent`, what of the
