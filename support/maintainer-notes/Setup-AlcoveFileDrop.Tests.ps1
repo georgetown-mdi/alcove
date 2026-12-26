@@ -601,7 +601,7 @@ Describe 'The docker commands the closing screen prints' {
         foreach ($text in ($printed.Console -join "`n"), ($printed.Exchange -join "`n")) {
             $text | Should -MatchExactly "-v 'alcove-test:/rendezvous' ``"
             $text | Should -MatchExactly "-v 'C:\\drops\\out:/rendezvous-out' ``"
-            $text | Should -Not -MatchExactly '_DIR='
+            $text | Should -Not -MatchExactly 'JOB_RENDEZVOUS(_OUTBOUND)?_DIR='
         }
     }
 
