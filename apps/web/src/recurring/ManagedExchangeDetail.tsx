@@ -1842,9 +1842,9 @@ function FileUnfiledDisclosuresControl({
  * exchange without its accounting; and a run that stopped after sending files
  * its entry best-effort, so a failed filing leaves an entry missing whether or
  * not anybody was there for the notice it raises (see
- * docs/spec/MANAGED_EXCHANGE_RECORD.md, "When an entry is written"). So each of
- * the three readings states what is recorded here, and none of them reports an
- * absence of disclosures:
+ * docs/spec/MANAGED_DISCLOSURE_ACCOUNTING.md, "When an entry is written"). So
+ * each of the three readings states what is recorded here, and none of them
+ * reports an absence of disclosures:
  *
  * - A record remembering a COMPLETED run: the emptiness is stated as fact
  *   beside the run that refutes an absence of runs, naming the two paths to it.
@@ -2003,9 +2003,10 @@ function StalePageAccountingNotice({
  * accounting, and takes {@link StalePageAccountingNotice}.
  *
  * Two arms, offered export-then-reset (see
- * docs/spec/MANAGED_EXCHANGE_RECORD.md, "The recovery offered is export then
- * reset"): the EXPORT is the only thing that retains the record -- the
- * accounting is a HIPAA/FERPA disclosure source and nothing else holds it --
+ * docs/spec/MANAGED_DISCLOSURE_ACCOUNTING.md,
+ * "The recovery offered is export then reset"): the EXPORT is the only thing
+ * that retains the record -- the accounting is a HIPAA/FERPA disclosure
+ * source and nothing else holds it --
  * and the RESET is the only thing that restores appendability, since the read
  * failure is an append failure too. Reversing the order loses the record the
  * export would have saved.

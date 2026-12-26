@@ -2368,7 +2368,8 @@ describe("managed exchange detail accounting of disclosures", () => {
     async ({ failureKind }) => {
       // A run that stopped after sending files its entry best-effort, and a filing
       // that fails there is reported to the diagnostic log alone (see
-      // docs/spec/MANAGED_EXCHANGE_RECORD.md, "When an entry is written"), so an
+      // docs/spec/MANAGED_DISCLOSURE_ACCOUNTING.md,
+      // "When an entry is written"), so an
       // empty accounting is not evidence the payload never left this browser.
       app.render(
         managedDetail({

@@ -87,7 +87,7 @@ A run that writes no record (`--no-record`) saves no note, and neither reports n
 A record written just before the process is killed can leave the note beside it.
 
 **In the web application.** A closed tab, a crashed or discarded page, or a browser that is ended stops a run the same way.
-A recurring exchange's run saves the same statement in the browser, as an entry of the note its page reads ([MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md#a-run-whose-record-was-not-filed)).
+A recurring exchange's run saves the same statement in the browser, as an entry of the note its page reads ([MANAGED_DISCLOSURE_ACCOUNTING.md](MANAGED_DISCLOSURE_ACCOUNTING.md#a-run-whose-record-was-not-filed)).
 
 - **When it is saved.** At the same point, on both legs, in a write requested through to disk before the send. An entry that cannot be saved is logged to the browser console, and the run goes on.
 - **What it holds.** The time the run was about to send, and that it may have sent. It holds no matched data, no payload value, no count, no secret, and no partner name.
