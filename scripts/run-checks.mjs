@@ -332,6 +332,13 @@ export const CHECKS = [
       "Every bold UI label in the guides under site/guides/ matches a string in the web app, the console, the CLI, or core, except the bold text listed as not a label, and every VitePress include under docs/ and site/ names a file and region that exist.",
   },
   {
+    script: "check:accessibility-report",
+    group: INDEPENDENT,
+    expiresOn: "2027-06-30",
+    description:
+      "docs/ACCESSIBILITY_REPORT.md is what docs/ACCESSIBILITY.md generates, and that document gives every criterion of the conformance report a level and a remark.",
+  },
+  {
     script: "check:zero-setup-keys",
     group: INDEPENDENT,
     expiresOn: "2027-03-31",
