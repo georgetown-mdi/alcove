@@ -182,6 +182,19 @@ describe("applying the proposal from the run step", () => {
     ).toContain("nothing was applied");
   });
 
+  test("says alcove.yaml was not changed only where the console's answer says so", () => {
+    for (const proposal of [RUN_FOLDER, WORKING_FOLDER]) {
+      expect(termsApplyOutcomeText("refused", proposal)).toContain(
+        "alcove.yaml was not changed",
+      );
+      for (const outcome of ["unavailable", "error"] as const) {
+        const text = termsApplyOutcomeText(outcome, proposal);
+        expect(text).toContain("did not confirm");
+        expect(text).not.toMatch(/not changed|nothing was applied/);
+      }
+    }
+  });
+
   test("says the partner's proposed terms changed, the same for either proposal location", () => {
     const expected =
       "Your partner's proposed terms changed after this run showed them, " +

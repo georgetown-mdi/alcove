@@ -14,6 +14,7 @@ import { RECEIPTS_DEFAULT } from "@psi/receiptsModel";
 
 import {
   MOUNTED_CONFIGURATION_UNREAD,
+  UNCONFIRMED_WRITE_ALERTS,
   mountedConfigurationRead,
   opensInPlace,
   termsPlacedInPart,
@@ -69,6 +70,10 @@ import type { ReceiptsDraft } from "@psi/receiptsModel";
 import type { RunDiagnosticsDraft } from "@psi/runDiagnosticsModel";
 import type { SftpConnectionInfo } from "@psi/jobClient/serverJobExchangeDriver";
 
+import type {
+  ConfigurationWrite,
+  MountedConfigurationState,
+} from "@console/mountedConfiguration";
 import type { ConfigurationCheck } from "@psi/jobClient/configurationCheckClient";
 import type { ConnectionTuningDraft } from "@console/connectionTuningModel";
 import type { CsvDelimiterChoice } from "@components/csvDelimiterChoice";
@@ -82,7 +87,6 @@ import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { LoadedEnforcementRecords } from "@console/loadedConfig";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { MountedConfigurationAnswer } from "@psi/jobClient/mountedConfigClient";
-import type { MountedConfigurationState } from "@console/mountedConfiguration";
 import type { OwnColumnsChoice } from "@psi/ownColumnsModel";
 import type { SftpConnectionFormValues } from "@console/sftpConnectionForm";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
@@ -127,10 +131,114 @@ export function isInviterSpineStep(
   return (INVITER_SPINE_ORDER as ReadonlyArray<Section>).includes(section);
 }
 
-/** A refused mint's alert. `reopensConfiguration` where opening the mounted
- * configuration again is the way on, which the alert then offers. */
+/**
+ * The alert beside the start: of a refused mint, or of a write of the opened
+ * configuration whose answer did not say whether it was made.
+ * `reopensConfiguration` where opening the mounted configuration again is the
+ * way on, which the alert then offers.
+ *
+ * `unconfirmedWrite` marks the second kind. While it stands, nothing is
+ * started, saved, made or applied from these steps, the steps stay as they
+ * are, and no other alert replaces it. It ends once a read begun after the
+ * write opens the file, and with the configuration closed or the run started
+ * over. `read` is where opening the file again stands, unread until the
+ * operator asks for it; `beforeWrite` marks a read begun before the answer
+ * was lost, which can hold the file as it was.
+ */
 export interface CreateAlert extends AlertContent {
   reopensConfiguration?: true;
+  unconfirmedWrite?: { read: MountedConfigurationState; beforeWrite?: true };
+}
+
+/** The alert of a write that is not confirmed, where one stands. */
+type UnconfirmedWriteAlert = CreateAlert &
+  Required<Pick<CreateAlert, "unconfirmedWrite">>;
+
+/** The alert of `state`'s unconfirmed write, undefined where none stands. */
+export function unconfirmedWriteAlert({
+  createAlert,
+}: Pick<InviterScreenState, "createAlert">): UnconfirmedWriteAlert | undefined {
+  return createAlert?.unconfirmedWrite === undefined
+    ? undefined
+    : { ...createAlert, unconfirmedWrite: createAlert.unconfirmedWrite };
+}
+
+/** The alert `state` keeps once its unconfirmed write no longer counts. */
+function withoutUnconfirmedWrite(
+  state: InviterScreenState,
+): CreateAlert | undefined {
+  return unconfirmedWriteAlert(state) === undefined
+    ? state.createAlert
+    : undefined;
+}
+
+/** What a read of the mounted configuration changes as it starts. While a
+ * write is not confirmed, the configuration stays open under the read. */
+function readingAgain(
+  state: InviterScreenState,
+): Pick<InviterScreenState, "mountedConfiguration" | "createAlert"> {
+  const { mountedConfiguration } = state;
+  const unconfirmed = unconfirmedWriteAlert(state);
+  const createAlert = unconfirmed && {
+    ...unconfirmed,
+    unconfirmedWrite: {
+      ...unconfirmed.unconfirmedWrite,
+      read: { status: "reading" as const },
+    },
+  };
+  if (mountedConfiguration.status === "reading")
+    return { mountedConfiguration, createAlert };
+  if (mountedConfiguration.status !== "opened")
+    return { mountedConfiguration: { status: "reading" }, createAlert };
+  return {
+    mountedConfiguration:
+      unconfirmed === undefined
+        ? { status: "reading", reopened: mountedConfiguration }
+        : mountedConfiguration,
+    createAlert,
+  };
+}
+
+/** The alert `state` keeps once a read opened the file. */
+function alertOnceOpened(state: InviterScreenState): CreateAlert | undefined {
+  const unconfirmed = unconfirmedWriteAlert(state);
+  if (unconfirmed === undefined) return state.createAlert;
+  const { read, beforeWrite } = unconfirmed.unconfirmedWrite;
+  return read.status === "reading" && beforeWrite !== true
+    ? undefined
+    : {
+        ...unconfirmed,
+        unconfirmedWrite: { read: MOUNTED_CONFIGURATION_UNREAD },
+      };
+}
+
+/** `state` once `write` was sent for the opened configuration and its answer
+ * did not say whether it was made. Unchanged where the configuration was
+ * closed since. */
+function withUnconfirmedWrite(
+  state: InviterScreenState,
+  write: ConfigurationWrite,
+): InviterScreenState {
+  const { mountedConfiguration } = state;
+  const reading =
+    mountedConfiguration.status === "reading" ||
+    unconfirmedWriteAlert(state)?.unconfirmedWrite.read.status === "reading";
+  const configuration =
+    mountedConfiguration.status === "reading"
+      ? (mountedConfiguration.reopened ?? mountedConfiguration)
+      : mountedConfiguration;
+  if (configuration.status !== "opened" && !reading) return state;
+  return {
+    ...state,
+    mountedConfiguration: withRewrittenFile(configuration),
+    createAlert: {
+      ...UNCONFIRMED_WRITE_ALERTS[write],
+      reopensConfiguration: true,
+      unconfirmedWrite: reading
+        ? { read: { status: "reading" }, beforeWrite: true }
+        : { read: MOUNTED_CONFIGURATION_UNREAD },
+    },
+  };
 }
 
 /** The inviter console's whole state. */
@@ -542,6 +650,9 @@ export type InviterScreenAction =
   /** The console may have rewritten the open configuration's file, and the
    * check of the file as it is has yet to answer. */
   | { type: "opened-configuration-rewritten" }
+  /** The answer to `write`, sent for the open configuration, did not say
+   * whether it was made. */
+  | { type: "configuration-write-unconfirmed"; write: ConfigurationWrite }
   /** A settings save wrote these own settings into the open configuration,
    * and `sftpEdit`, the edit of its connection sent with them; `connection` is
    * the one the file then names. */
@@ -975,7 +1086,11 @@ function applyAction(
         runDiagnostics: runDiagnosticsAfterRetarget(state.runDiagnostics),
       };
     case "mint-started":
-      return { ...state, minting: true, createAlert: undefined };
+      return {
+        ...state,
+        minting: true,
+        createAlert: unconfirmedWriteAlert(state),
+      };
     case "save-routed":
       return {
         ...state,
@@ -995,7 +1110,10 @@ function applyAction(
         manageOffer: MANAGE_OFFER_IDLE,
       };
     case "mint-failed":
-      return { ...state, createAlert: action.alert };
+      return {
+        ...state,
+        createAlert: unconfirmedWriteAlert(state) ?? action.alert,
+      };
     case "mint-finished":
       return { ...state, minting: false };
     case "started-over":
@@ -1009,6 +1127,7 @@ function applyAction(
         mintedOverKeptConfiguration: false,
         savedExchange: undefined,
         manageOffer: MANAGE_OFFER_IDLE,
+        createAlert: withoutUnconfirmedWrite(state),
       };
     case "save-fields-changed":
       return { ...state, saveFields: action.fields };
@@ -1085,8 +1204,7 @@ function applyAction(
       if (state.editor?.sealed === true) return state;
       return {
         ...state,
-        mountedConfiguration: { status: "reading" },
-        createAlert: undefined,
+        ...readingAgain(state),
       };
     case "mounted-configuration-read": {
       // A sealed draft is an invitation already minted from other terms: the
@@ -1098,8 +1216,22 @@ function applyAction(
           : state;
       const read = mountedConfigurationRead(action.answer);
       const loaded = read.loaded;
+      const unconfirmed = unconfirmedWriteAlert(state);
       if (loaded === undefined)
-        return { ...state, mountedConfiguration: read.state };
+        return unconfirmed !== undefined &&
+          state.mountedConfiguration.status === "opened"
+          ? {
+              ...state,
+              createAlert: {
+                ...unconfirmed,
+                unconfirmedWrite: { read: read.state },
+              },
+            }
+          : {
+              ...state,
+              mountedConfiguration: read.state,
+              createAlert: withoutUnconfirmedWrite(state),
+            };
       // The file's own channel against the console's transport matrix -- the
       // build this offer is rendered on (`InviterScreen`). An unresolved mount
       // reads as no mount, the same conservative reading the chooser itself
@@ -1128,6 +1260,7 @@ function applyAction(
         ...state,
         ...namedFromConfiguration(state, loaded.linkageTerms.identity),
         mountedConfiguration: read.state,
+        createAlert: alertOnceOpened(state),
         connectionTuning: loaded.connectionTuning,
         exchangeFiles: loaded.exchangeFiles,
         receipts: {
@@ -1174,6 +1307,8 @@ function applyAction(
         ...state,
         mountedConfiguration: withRewrittenFile(state.mountedConfiguration),
       };
+    case "configuration-write-unconfirmed":
+      return withUnconfirmedWrite(state, action.write);
     case "opened-settings-saved":
       if (state.openedOwnSettings === undefined) return state;
       return {
@@ -1273,6 +1408,7 @@ function applyAction(
         ...state,
         ...namedAfterClose(state, action.editor),
         mountedConfiguration: MOUNTED_CONFIGURATION_UNREAD,
+        createAlert: withoutUnconfirmedWrite(state),
         loadedConfiguration: undefined,
         loadedTermsFile: undefined,
         loadedTermsBaseline: undefined,

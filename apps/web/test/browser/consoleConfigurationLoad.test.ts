@@ -26,7 +26,6 @@ import { USE_BUILT_IN_RULES_LABEL } from "@psi/authoring/advancedInvite";
 import {
   CLOSE_CONFIGURATION_LABEL,
   CONFIGURATION_SAVED,
-  CONFIGURATION_SAVE_UNCONFIRMED,
   CONFIGURATION_SAVE_WARNED_TITLE,
   CONFIGURATION_TERMS_NOT_SAVED,
   CREATE_INVITATION_LABEL,
@@ -47,6 +46,7 @@ import {
   SETTINGS_ALREADY_SAVED,
   SETTINGS_SAVED,
   START_OPENED_EXCHANGE_LABEL,
+  UNCONFIRMED_WRITE_ALERTS,
   unreadableCredentialPrompt,
 } from "@console/mountedConfiguration";
 import {
@@ -68,13 +68,11 @@ import {
   TERMS_APPLY_INPUT_LABEL,
   TERMS_APPLY_NOT_APPLIED_TEXT,
   TERMS_APPLY_OFFER_TEXT,
-  TERMS_APPLY_UNCONFIRMED_TEXT,
   TERMS_PREVIEW_CHECKING_TEXT,
   TERMS_PREVIEW_LEAD,
   TERMS_PREVIEW_RETRY_LABEL,
   TERMS_UPDATE_FILE_LABEL,
   TERMS_UPDATE_FILE_LISTING_TEXT,
-  TERMS_UPDATE_UNCONFIRMED,
   termsApplyWithheldReason,
   termsUpdateFileUseLabel,
 } from "@console/termsUpdateModel";
@@ -222,6 +220,9 @@ function holdTermsUpdate(): () => Promise<void> {
 const termsUpdateAnswer: { body?: unknown; requests: number } = {
   requests: 0,
 };
+
+/** Whether `GET /api/jobs/config` fails. */
+const failingRead = { on: false };
 
 /** Holds the answer of a `PUT` or `POST` to `/api/jobs/config` until a test
  * releases it. */
@@ -406,8 +407,6 @@ function stubConfigRoute(
     /** The body `GET /api/jobs/config` answers once an apply was applied, or
      * its answer was lost. */
     afterApply?: unknown;
-    /** The body `GET /api/jobs/config` answers once an update was asked for. */
-    afterTermsUpdate?: unknown;
     secretsEntries?: Array<{ name: string; kind: "dir" | "file" }>;
     /** The body `GET /api/jobs/config/show` answers, no file by default. */
     configShow?: unknown;
@@ -519,13 +518,9 @@ function stubConfigRoute(
       }
       if (url === "/api/jobs/config") {
         configReads.push(url);
+        if (failingRead.on) return json({}, 500);
         if (applied && mount.afterApply !== undefined)
           return json(mount.afterApply);
-        if (
-          termsUpdateAnswer.requests > 0 &&
-          mount.afterTermsUpdate !== undefined
-        )
-          return json(mount.afterTermsUpdate);
         return saved && mount.afterSave !== undefined
           ? json(mount.afterSave)
           : json(answer.body, answer.status);
@@ -631,6 +626,7 @@ afterEach(() => {
   termsUpdateHold.release = undefined;
   termsUpdateAnswer.body = undefined;
   termsUpdateAnswer.requests = 0;
+  failingRead.on = false;
   saveHold.gate = undefined;
   saveHold.release = undefined;
   applyTermsRoute.answers.splice(0);
@@ -1003,29 +999,13 @@ describe("what alcove check finds in the opened configuration", () => {
       .toBeInTheDocument();
   });
 
-  test.each<[string, string, { saveAnswerLost?: true; termsUpdate?: unknown }]>(
-    [
-      ["save", "Save changes to alcove.yaml", {}],
-      [
-        "save whose answer is lost",
-        "Save changes to alcove.yaml",
-        { saveAnswerLost: true },
-      ],
-      ["made terms update", MAKE_TERMS_UPDATE_LABEL, {}],
-      [
-        "terms update whose answer is lost",
-        MAKE_TERMS_UPDATE_LABEL,
-        { termsUpdate: {} },
-      ],
-    ],
-  )(
+  test.each([
+    ["save", "Save changes to alcove.yaml"],
+    ["made terms update", MAKE_TERMS_UPDATE_LABEL],
+  ])(
     "after a %s, a clean check is not repeated before the file's new check answers",
-    async (_write, label, { termsUpdate, ...lost }) => {
-      stubConfigRoute(
-        { status: 200, body: BODY },
-        { files: [CLIENTS_FILE], ...lost },
-      );
-      termsUpdateAnswer.body = termsUpdate;
+    async (_write, label) => {
+      stubConfigRoute({ status: 200, body: BODY }, { files: [CLIENTS_FILE] });
       app.render(createElement(InviterScreen));
       await openConfiguration();
       await expect
@@ -2844,11 +2824,7 @@ describe("the review step of an opened configuration's run", () => {
       warnings?: Array<string>;
     },
     saveRefusal?: { error: string; reason?: string; detail?: string },
-    lost: {
-      saveAnswerLost?: true;
-      afterSave?: unknown;
-      afterTermsUpdate?: unknown;
-    } = {},
+    lost: { saveAnswerLost?: true } = {},
   ): Promise<void> {
     stubConfigRoute(
       {
@@ -3803,24 +3779,61 @@ describe("the review step of an opened configuration's run", () => {
     ).toBeNull();
   });
 
-  const openedKeysLine = () =>
-    page.getByText(
-      `${CONFIG_DOCUMENT.linkageTerms.linkageKeys.length} keys, tried in order`,
-    );
   const appliedKeysLine = () =>
     page.getByText("1 key, tried in order", { exact: true });
 
-  test("an apply the console made whose answer is lost shows the file's new terms on the review step", async () => {
-    await goToReview({}, openedBody(appliedTerms()));
-    await expect.element(openedKeysLine()).toBeInTheDocument();
+  const startButton = () =>
+    page.getByRole("button", { name: START_OPENED_EXCHANGE_LABEL });
+
+  test("an apply whose answer is lost holds the steps until the operator opens the file, which then shows its terms", async () => {
+    await goToReview({ tokenMaxAgeDays: 30 }, openedBody(appliedTerms()));
+    await page
+      .getByRole("button", { name: /Receipts and record keeping/ })
+      .click();
+    const days = page.getByLabelText("Days of inactivity");
+    await userEvent.fill(days, "45");
     const reads = configReads.length;
+    const checks = checkRoute.signals.length;
     applyTermsRoute.answers.push({ status: "timeout" });
     await applyPasted("PASTED-UPDATE");
-    await expect.element(appliedKeysLine()).toBeInTheDocument();
-    expect(configReads.length).toBe(reads + 1);
+    const { title } = UNCONFIRMED_WRITE_ALERTS["terms-apply"];
+    await expect.element(page.getByText(title)).toBeInTheDocument();
+    await expect.element(startButton()).toBeDisabled();
+    await expect.element(applyButton()).toBeDisabled();
     await expect
-      .element(page.getByText(TERMS_APPLY_UNCONFIRMED_TEXT))
+      .element(page.getByRole("button", { name: SAVE_CONFIGURATION_LABEL }))
+      .toBeDisabled();
+    await expect
+      .element(
+        page.getByRole("button", {
+          name: MAKE_TERMS_UPDATE_LABEL,
+          exact: true,
+        }),
+      )
+      .toBeDisabled();
+    await expect.element(days).toHaveValue("45");
+    expect(configReads.length).toBe(reads);
+    expect(checkRoute.signals).toHaveLength(checks);
+    expect(previewTermsRoute.texts).toEqual(["PASTED-UPDATE"]);
+
+    failingRead.on = true;
+    const reopen = page.getByRole("button", {
+      name: REOPEN_CONFIGURATION_LABEL,
+    });
+    await reopen.click();
+    await expect
+      .element(page.getByText(/console could not read your working folder/))
       .toBeInTheDocument();
+    expect(configReads.length).toBe(reads + 1);
+    await expect.element(page.getByText(title)).toBeInTheDocument();
+    await expect.element(startButton()).toBeDisabled();
+    await expect.element(days).toHaveValue("45");
+
+    failingRead.on = false;
+    await reopen.click();
+    await expect.element(appliedKeysLine()).toBeInTheDocument();
+    await expect.element(page.getByText(title)).not.toBeInTheDocument();
+    await expect.element(startButton()).toBeEnabled();
     await expect
       .element(page.getByLabelText(TERMS_APPLY_INPUT_LABEL))
       .toHaveValue("PASTED-UPDATE");
@@ -3844,60 +3857,50 @@ describe("the review step of an opened configuration's run", () => {
     await expect.element(days).toHaveValue("45");
   });
 
-  test("a made update whose answer is lost shows the file's terms and says it was not confirmed", async () => {
-    termsUpdateAnswer.body = { status: "timeout" };
-    await goToReview({}, undefined, undefined, undefined, {
-      afterTermsUpdate: openedBody(appliedTerms()),
-    });
-    await expect.element(openedKeysLine()).toBeInTheDocument();
-    await page
-      .getByRole("button", { name: MAKE_TERMS_UPDATE_LABEL, exact: true })
-      .click();
-    await expect.element(appliedKeysLine()).toBeInTheDocument();
-    await expect
-      .element(page.getByText(TERMS_UPDATE_UNCONFIRMED.title))
-      .toBeInTheDocument();
-    await expect
-      .element(
+  test.each<
+    [
+      string,
+      keyof typeof UNCONFIRMED_WRITE_ALERTS,
+      () => ReturnType<typeof page.getByRole>,
+    ]
+  >([
+    [
+      "a made update",
+      "terms-update",
+      () =>
         page.getByRole("button", {
           name: MAKE_TERMS_UPDATE_LABEL,
           exact: true,
         }),
-      )
-      .toBeEnabled();
-  });
-
-  test.each([
+    ],
     [
-      "Save",
+      "a save",
+      "save",
       () => page.getByRole("button", { name: SAVE_CONFIGURATION_LABEL }),
     ],
-    ["the warning's action", () => saveAndMakeButton()],
-    [
-      "a start",
-      () => page.getByRole("button", { name: START_OPENED_EXCHANGE_LABEL }),
-    ],
+    ["a start's save", "save", startButton],
   ])(
-    "a save by %s whose answer is lost shows the file's terms and starts nothing",
-    async (_name, action) => {
+    "%s whose answer is lost starts and reads nothing until the file is opened again",
+    async (_name, write, action) => {
+      termsUpdateAnswer.body = { status: "timeout" };
       await goToReview({}, undefined, undefined, undefined, {
         saveAnswerLost: true,
-        afterSave: openedBody(appliedTerms()),
       });
-      await editTerms();
+      const reads = configReads.length;
       await action().click();
-      await expect.element(appliedKeysLine()).toBeInTheDocument();
       await expect
-        .element(page.getByText(CONFIGURATION_SAVE_UNCONFIRMED.title))
+        .element(page.getByText(UNCONFIRMED_WRITE_ALERTS[write].title))
         .toBeInTheDocument();
-      expect(app.container.textContent).not.toContain(EDITED_TERMS_TITLE);
+      await expect.element(startButton()).toBeDisabled();
+      expect(configReads.length).toBe(reads);
       expect(createdBodies).toEqual([]);
-      expect(termsUpdateAnswer.requests).toBe(0);
+      await page
+        .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
+        .click();
+      await expect.element(startButton()).toBeEnabled();
       await expect
-        .element(
-          page.getByRole("button", { name: START_OPENED_EXCHANGE_LABEL }),
-        )
-        .toBeEnabled();
+        .element(page.getByText(UNCONFIRMED_WRITE_ALERTS[write].title))
+        .not.toBeInTheDocument();
     },
   );
 

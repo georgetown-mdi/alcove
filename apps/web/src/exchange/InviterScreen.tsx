@@ -7,7 +7,7 @@ import {
   useState,
 } from "react";
 
-import { Alert, Button, Group, VisuallyHidden } from "@mantine/core";
+import { Alert, Button, Group, Text, VisuallyHidden } from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
 
 import { FIRST_ROWS_LIMIT } from "@alcove/console-job-api/workInputResponses";
@@ -173,11 +173,12 @@ import {
 import { consoleAcquiredCsv } from "@console/consoleAcquiredCsv";
 
 import {
-  CONFIGURATION_SAVE_UNCONFIRMED,
   OPENED_CREDENTIAL_MISSING_TITLE,
   OPENED_SETTINGS_UNREADY,
   OPENED_SIGNALING_SERVER_UNREADABLE,
   REOPEN_CONFIGURATION_LABEL,
+  UNCONFIRMED_WRITE_HOLD,
+  configurationNotReopenedReason,
   configurationNotSavedLine,
   configurationRewritten,
   configurationSaveShown,
@@ -237,7 +238,6 @@ import {
   CONSOLE_TERMS_UPDATE_IDLE,
   TERMS_PREVIEW_DELAY_MS,
   TERMS_SAVE_AND_MAKE_IDLE,
-  TERMS_UPDATE_UNCONFIRMED,
   shownTermsPreview,
   termsApplyUpdate,
   termsPreviewSourceOf,
@@ -265,6 +265,7 @@ import {
   openedTermsStanding,
   readFileAnnouncement,
   sectionToRestore,
+  unconfirmedWriteAlert,
   unmatchableFileAlert,
 } from "./inviterScreenModel";
 import { acceptKitFileName, buildAcceptKit } from "./acceptKit";
@@ -389,8 +390,13 @@ import type {
   ConsoleTermsApplyState,
   ConsoleTermsUpdateState,
   HeldTermsPreview,
+  ShownTermsPreview,
   TermsSaveAndMakeState,
 } from "@console/termsUpdateModel";
+import type {
+  ConfigurationSaveState,
+  ConfigurationWrite,
+} from "@console/mountedConfiguration";
 import type { CreateAlert, InviterSpineStep } from "./inviterScreenModel";
 import type {
   ManageOfferChoices,
@@ -399,7 +405,6 @@ import type {
 import type { BrowserSigningIdentity } from "@psi/signingIdentityStore";
 import type { ColumnSamples } from "@psi/columnSamples";
 import type { ConfigurationHandBackAnswer } from "@psi/jobClient/mountedConfigClient";
-import type { ConfigurationSaveState } from "@console/mountedConfiguration";
 import type { ConfigurationTerms } from "@console/configurationHandBack";
 import type { DisclosureChoice } from "@psi/metadataEditing";
 import type { MintedConsoleInvitation } from "@alcove/console-job-api/consoleInvitation";
@@ -767,35 +772,35 @@ export function InviterScreen() {
     await readMountedConfiguration();
   }
   async function readMountedConfiguration(): Promise<void> {
-    setUnconfirmedWrite(undefined);
     dispatch({ type: "mounted-configuration-reading" });
     dispatch({
       type: "mounted-configuration-read",
       answer: await fetchMountedConfiguration(),
     });
   }
-  // What the review step says of a save or a made update whose answer did not
-  // say whether alcove.yaml was written. The file is read again first, so the
-  // steps show what it holds before any run, and an edit it lacks is dropped.
-  const [unconfirmedWrite, setUnconfirmedWrite] = useState<
-    AlertContent | undefined
-  >(undefined);
-  const mountedConfigurationStatus = useRef(mountedConfiguration.status);
+  // A write of the opened configuration whose answer did not say whether it
+  // was made: until the operator opens the file again, no step's action writes
+  // it or runs it. The ref is what a handler closed over an earlier render
+  // reads.
+  const unconfirmedWrite = unconfirmedWriteAlert(screenState)?.unconfirmedWrite;
+  const writeUnconfirmed = unconfirmedWrite !== undefined;
+  const writeHeldReason = writeUnconfirmed ? UNCONFIRMED_WRITE_HOLD : undefined;
+  const notReopenedReason =
+    unconfirmedWrite === undefined
+      ? undefined
+      : configurationNotReopenedReason(unconfirmedWrite.read);
+  const writeUnconfirmedNow = useRef(writeUnconfirmed);
   useEffect(() => {
-    mountedConfigurationStatus.current = mountedConfiguration.status;
-  }, [mountedConfiguration.status]);
-  function configurationStaysOpen(): boolean {
-    return (
-      mountedConfigurationStatus.current === "opened" ||
-      mountedConfigurationStatus.current === "reading"
-    );
-  }
-  async function readAfterUnconfirmedWrite(alert: AlertContent): Promise<void> {
-    if (!configurationStaysOpen()) return;
-    const generation = nextConfigurationGeneration();
-    await readMountedConfiguration();
-    if (generation === configurationGeneration.current)
-      setUnconfirmedWrite(alert);
+    writeUnconfirmedNow.current = writeUnconfirmed;
+  }, [writeUnconfirmed]);
+  // What the review step shows of the actions on the file goes with it, since
+  // the file can hold something else.
+  function holdUnconfirmedWrite(write: ConfigurationWrite): void {
+    dispatch({ type: "configuration-write-unconfirmed", write });
+    setConfigurationSave({ status: "idle" });
+    setTermsUpdate(CONSOLE_TERMS_UPDATE_IDLE);
+    setTermsSaveAndMake(TERMS_SAVE_AND_MAKE_IDLE);
+    setTermsApply((held) => ({ ...held, state: CONSOLE_TERMS_APPLY_IDLE }));
   }
 
   // Where saving the opened configuration back to the folder stands. Cleared
@@ -903,11 +908,15 @@ export function InviterScreen() {
   }: {
     savesTerms: boolean;
   }): Promise<WrittenSave | undefined> {
-    if (currentHandBack === undefined || editor === undefined) return undefined;
+    if (
+      writeUnconfirmedNow.current ||
+      currentHandBack === undefined ||
+      editor === undefined
+    )
+      return undefined;
     const sent = currentHandBack;
     const { terms, saved } = termsToSave(editor, savesTerms);
     const generation = configurationGeneration.current;
-    setUnconfirmedWrite(undefined);
     const answer = await saveOpenedConfiguration(
       terms !== undefined
         ? { ...sent, ...terms }
@@ -927,8 +936,8 @@ export function InviterScreen() {
       termsTaken: afterSave(answer, saved, generation),
     };
   }
-  async function saveUnconfirmed(): Promise<WrittenSave> {
-    await readAfterUnconfirmedWrite(CONFIGURATION_SAVE_UNCONFIRMED);
+  function saveUnconfirmed(): WrittenSave {
+    holdUnconfirmedWrite("save");
     return { save: { status: "idle" }, termsTaken: undefined };
   }
   // A save that wrote the file leaves it to a new check. A written save that
@@ -958,7 +967,6 @@ export function InviterScreen() {
   // everything else the load filled, a pasted or chosen terms update included.
   function closeMountedConfiguration() {
     nextConfigurationGeneration();
-    setUnconfirmedWrite(undefined);
     if (isConsoleBuild()) void dropSuppliedCredentials();
     setPastedTermsUpdate("");
     setChosenTermsUpdateFile(undefined);
@@ -1173,12 +1181,12 @@ export function InviterScreen() {
   // again, so it starts a configuration generation, as an applied update
   // does: a list of changes held from before is dropped and asked for again.
   async function makeTermsUpdate(): Promise<void> {
+    if (writeUnconfirmedNow.current) return;
     const generation = termsUpdateGeneration.current;
-    setUnconfirmedWrite(undefined);
     setTermsUpdate({ status: "making" });
     const outcome = await makeConsoleTermsUpdate();
     if (outcome.kind === "unconfirmed")
-      return readAfterUnconfirmedWrite(TERMS_UPDATE_UNCONFIRMED);
+      return holdUnconfirmedWrite("terms-update");
     if (outcome.kind === "made") markConfigurationRewritten();
     if (outcome.kind === "made" && outcome.file.written)
       setTermsUpdateFilesListed((listed) => listed + 1);
@@ -1240,16 +1248,20 @@ export function InviterScreen() {
   // the configuration generation its outcome belongs to. Whether an apply is
   // in flight does not follow the generation: it holds from the start until
   // the answer arrives, across reopens and closes, so no second apply starts.
-  // An answer arriving under a later generation is dropped, except, while a
-  // configuration is open, one that applied the update or does not say whether
-  // it did: the file changed or may have, so it is read again and the outcome
-  // belongs to that read.
+  // An answer arriving under a later generation is dropped, except an applied
+  // one while a configuration is open: the file changed, so it is read again
+  // and the outcome belongs to that read. One that does not say whether the
+  // update was applied holds the steps whichever generation it arrives in.
   const [termsApply, setTermsApply] = useState<{
     state: ConsoleTermsApplyState;
     generation: number;
   }>({ state: CONSOLE_TERMS_APPLY_IDLE, generation: 0 });
   const [termsApplying, setTermsApplying] = useState(false);
   const termsApplyInFlight = useRef(false);
+  const mountedConfigurationStatus = useRef(mountedConfiguration.status);
+  useEffect(() => {
+    mountedConfigurationStatus.current = mountedConfiguration.status;
+  }, [mountedConfiguration.status]);
   const termsApplyShown: ConsoleTermsApplyState = termsApplying
     ? { status: "applying" }
     : termsApply.generation === shownConfigurationGeneration
@@ -1260,7 +1272,8 @@ export function InviterScreen() {
   // text that preview checked ({@link termsApplyUpdate}). A change to either
   // asks again, and the request for the earlier pair is abandoned, which
   // stops its child. No preview is asked for while an apply runs, since the
-  // apply holds the files the preview reads.
+  // apply holds the files the preview reads, or while a write is not
+  // confirmed, since the console can still be writing.
   const [termsPreviewAsked, setTermsPreviewAsked] = useState(0);
   const configurationOpened = mountedConfiguration.status === "opened";
   useEffect(() => {
@@ -1268,7 +1281,13 @@ export function InviterScreen() {
       chosenTermsUpdateFile,
       pastedTermsUpdate,
     );
-    if (!configurationOpened || termsApplying || source === undefined) return;
+    if (
+      !configurationOpened ||
+      termsApplying ||
+      writeUnconfirmed ||
+      source === undefined
+    )
+      return;
     const generation = shownConfigurationGeneration;
     const request = new AbortController();
     const delay = setTimeout(() => {
@@ -1287,6 +1306,7 @@ export function InviterScreen() {
   }, [
     configurationOpened,
     termsApplying,
+    writeUnconfirmed,
     chosenTermsUpdateFile,
     pastedTermsUpdate,
     shownConfigurationGeneration,
@@ -1297,7 +1317,11 @@ export function InviterScreen() {
   // waiting for the answer, and one for an earlier generation is dropped, also
   // where it arrives after a write and before the screen renders again.
   const checksConfiguration =
-    isConsoleBuild() && configurationOpened && !minting && section !== "share";
+    isConsoleBuild() &&
+    configurationOpened &&
+    !writeUnconfirmed &&
+    !minting &&
+    section !== "share";
   useEffect(() => {
     if (!checksConfiguration) return;
     const generation = shownConfigurationGeneration;
@@ -1315,18 +1339,23 @@ export function InviterScreen() {
     chosenTermsUpdateFile,
     pastedTermsUpdate,
   );
-  const termsPreviewShown = shownTermsPreview(
+  const termsPreviewAnswered = shownTermsPreview(
     termsPreview,
     termsUpdateSource,
     shownConfigurationGeneration,
   );
+  const termsPreviewShown: ShownTermsPreview =
+    writeUnconfirmed && termsPreviewAnswered.status === "checking"
+      ? { status: "empty" }
+      : termsPreviewAnswered;
   const termsApplyRequest = termsApplyUpdate(termsPreviewShown);
   // A `preview-changed` answer replaces the held list with the one the
   // console's check just listed, in the same update that ends the apply, so
   // Apply is offered again only beside that list. An update not known to be
-  // applied stays given, to be checked against the file as read again.
+  // applied stays given, to be checked against the file once it is opened
+  // again.
   async function applyTermsUpdate(): Promise<void> {
-    if (termsApplyInFlight.current) return;
+    if (termsApplyInFlight.current || writeUnconfirmedNow.current) return;
     const source = termsUpdateSource;
     const request = termsApplyRequest;
     if (source === undefined || request === undefined) return;
@@ -1343,20 +1372,23 @@ export function InviterScreen() {
         outcome: { ...outcome, kind: "preview" },
       });
     setTermsApplying(false);
-    if (outcome.kind !== "applied" && outcome.kind !== "unconfirmed") {
+    if (outcome.kind === "unconfirmed")
+      return holdUnconfirmedWrite("terms-apply");
+    if (outcome.kind !== "applied") {
       if (onTime)
         setTermsApply({ state: { status: "done", outcome }, generation });
       return;
     }
-    if (outcome.kind === "applied") {
-      if (source.kind === "pasted")
-        setPastedTermsUpdate((held) => (held === source.update ? "" : held));
-      else
-        setChosenTermsUpdateFile((held) =>
-          held?.choice === source.choice ? undefined : held,
-        );
-    }
-    if (!onTime && !configurationStaysOpen()) return;
+    if (source.kind === "pasted")
+      setPastedTermsUpdate((held) => (held === source.update ? "" : held));
+    else
+      setChosenTermsUpdateFile((held) =>
+        held?.choice === source.choice ? undefined : held,
+      );
+    const configurationOpen =
+      mountedConfigurationStatus.current === "opened" ||
+      mountedConfigurationStatus.current === "reading";
+    if (!onTime && !configurationOpen) return;
     setTermsApply({
       state: { status: "done", outcome },
       generation: nextConfigurationGeneration(),
@@ -1427,6 +1459,7 @@ export function InviterScreen() {
     savesTerms: boolean;
   }): Promise<WrittenSave | undefined> {
     if (
+      writeUnconfirmedNow.current ||
       openedOwnSettings === undefined ||
       ownSettingsDrafts === undefined ||
       editor === undefined ||
@@ -1447,7 +1480,6 @@ export function InviterScreen() {
       includeMatchingKey: choices.includeMatchingKey,
     });
     const generation = configurationGeneration.current;
-    setUnconfirmedWrite(undefined);
     const answer = await saveOpenedConfigurationSettings(
       ownSettingsSave(
         openedOwnSettings,
@@ -2382,6 +2414,7 @@ export function InviterScreen() {
   // boundary), or the profiled columns on the console -- so the embedded terms and
   // the satisfiability re-check bind to one view of the file.
   async function createInvitation() {
+    if (writeUnconfirmedNow.current) return;
     const source = mintSource();
     if (editor === undefined || source === undefined) return;
     setStartSaveWarnings([]);
@@ -3003,6 +3036,7 @@ export function InviterScreen() {
         {isConsoleBuild() && section === "file" && (
           <MountedConfigurationCard
             state={mountedConfiguration}
+            writeUnconfirmed={writeUnconfirmed}
             sealed={sealed}
             disclosure={runDisclosure}
             receipts={receipts}
@@ -3191,6 +3225,7 @@ export function InviterScreen() {
                 loadedSftpForm={loadedSftpForm}
                 sftpSaveFilePreferred={sftpSaveFilePreferred}
                 runWithheld={
+                  writeHeldReason ??
                   runWithheldReason(mountedConfiguration) ??
                   signingWithheld ??
                   unsuppliedCredentialWithheldReason(standingConfiguration)
@@ -3234,6 +3269,7 @@ export function InviterScreen() {
                         <>
                           <TermsUpdateOffer
                             state={termsUpdate}
+                            held={writeUnconfirmed}
                             fileTermsNote={termsUpdateFileTermsNote(
                               mountedConfiguration,
                             )}
@@ -3242,6 +3278,7 @@ export function InviterScreen() {
                           />
                           <TermsUpdateApply
                             state={termsApplyShown}
+                            heldReason={writeHeldReason}
                             preview={termsPreviewShown}
                             chosenFile={chosenTermsUpdateFile?.name}
                             onChooseFile={chooseTermsUpdateFile}
@@ -3266,6 +3303,7 @@ export function InviterScreen() {
                 termsSaveAndMake={{
                   state: termsSaveAndMake,
                   disabled:
+                    writeUnconfirmed ||
                     openProblems.length > 0 ||
                     configurationSave.status === "saving" ||
                     termsUpdate.status === "making" ||
@@ -3284,6 +3322,7 @@ export function InviterScreen() {
                 {...(saveBackOffered
                   ? {
                       termsNotSaved: openedTermsEdited,
+                      configurationSaveHeld: writeUnconfirmed,
                       onSaveConfiguration: () => void saveConfiguration(),
                       onReopenConfiguration: () =>
                         void openMountedConfiguration(),
@@ -3296,6 +3335,7 @@ export function InviterScreen() {
                         void openMountedConfiguration(),
                       savesOwnSettings: true,
                       configurationSaveHeld:
+                        writeUnconfirmed ||
                         ownSettingsSaveHeld ||
                         termsSaveAndMake.status === "saving",
                     }
@@ -3434,17 +3474,6 @@ export function InviterScreen() {
                     }
                   : {})}
               />
-              {unconfirmedWrite !== undefined && (
-                <Alert
-                  role="alert"
-                  color="error"
-                  title={unconfirmedWrite.title}
-                  icon={<IconAlertCircle />}
-                  mt="md"
-                >
-                  {unconfirmedWrite.message}
-                </Alert>
-              )}
               {createAlert !== undefined && (
                 <Alert
                   role="alert"
@@ -3456,10 +3485,16 @@ export function InviterScreen() {
                   <span style={{ whiteSpace: "pre-line" }}>
                     {createAlert.message}
                   </span>
+                  {notReopenedReason !== undefined && (
+                    <Text size="sm" mt="xs" className={styles.wrapLongText}>
+                      {notReopenedReason}
+                    </Text>
+                  )}
                   {createAlert.reopensConfiguration === true && (
                     <Group mt="sm">
                       <Button
                         variant="default"
+                        loading={unconfirmedWrite?.read.status === "reading"}
                         onClick={() => void openMountedConfiguration()}
                       >
                         {REOPEN_CONFIGURATION_LABEL}

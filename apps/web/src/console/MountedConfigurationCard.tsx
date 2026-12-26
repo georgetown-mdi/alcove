@@ -260,6 +260,7 @@ export function ConfigurationSaveWarnings({
 /** The console's load offer and the notices beside it. */
 export function MountedConfigurationCard({
   state,
+  writeUnconfirmed = false,
   sealed,
   disclosure,
   receipts,
@@ -268,6 +269,10 @@ export function MountedConfigurationCard({
   onClose,
 }: {
   state: MountedConfigurationState;
+  /** Whether the console may have written the open file without saying so. No
+   * check of it is asked for until it is opened again, so the card says of
+   * none that it is running. */
+  writeUnconfirmed?: boolean;
   /** Whether an invitation is already minted from the terms the steps below
    * hold, which withholds the offer. */
   sealed: boolean;
@@ -361,7 +366,9 @@ export function MountedConfigurationCard({
               <Text size="sm">{keyFile.message}</Text>
             </Alert>
           )}
-          <ConfigurationCheckNotice state={state} context={context} />
+          {!(writeUnconfirmed && state.check === undefined) && (
+            <ConfigurationCheckNotice state={state} context={context} />
+          )}
         </>
       )}
       <NoticesAlert notices={notices.warnings} color="warn" />

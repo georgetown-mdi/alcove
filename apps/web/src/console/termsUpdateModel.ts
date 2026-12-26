@@ -34,9 +34,9 @@ import type { SecretsEntriesResult } from "@psi/jobClient/sftpAuthoringClient";
 import type { TermsProposalApplyOutcome } from "@psi/jobClient/termsProposalClient";
 import type { WorkingFolderFileChooserText } from "./workingFolderFileChooserModel";
 
-/** The outcomes the review step shows beside the action. After one the
- * console did not confirm, the file is opened again
- * ({@link TERMS_UPDATE_UNCONFIRMED}). */
+/** The outcomes the review step shows beside the action. One the console did
+ * not confirm has its own alert (`UNCONFIRMED_WRITE_ALERTS`,
+ * `mountedConfiguration.ts`). */
 export type ShownTermsUpdateOutcome = Exclude<
   TermsUpdateOutcome,
   { kind: "unconfirmed" }
@@ -173,15 +173,6 @@ export const TERMS_UPDATE_NOT_MADE_TEXT = {
   error: "The terms update could not be made. Try again.",
 } as const;
 
-/** What the review step says once the file is opened again after an update
- * the console did not confirm. */
-export const TERMS_UPDATE_UNCONFIRMED = {
-  title: "The terms update may not have been made",
-  message:
-    "The console did not confirm the terms update. Check the terms on these " +
-    "steps, then make the update again.",
-} as const;
-
 /**
  * Whether the review step offers to make a terms update: a configuration is
  * open, its key file is usable, and the steps hold its terms unchanged, so
@@ -231,7 +222,7 @@ const TERMS_APPLY_WARNED_LEAD =
  * update or a run's proposal, its own warning escaped here; undefined where
  * it gave none. */
 export function termsApplyWarningNotice(
-  outcome: TermsApplyOutcome | TermsProposalApplyOutcome,
+  outcome: ShownTermsApplyOutcome | TermsProposalApplyOutcome,
 ): string | undefined {
   return outcome.kind === "applied" && outcome.cliWarning !== undefined
     ? `${TERMS_APPLY_WARNED_LEAD} ${cliMessageSentence(outcome.cliWarning)}`
@@ -251,11 +242,18 @@ export function termsPreviewWarningNotice(
     : undefined;
 }
 
+/** The outcomes of an apply the review step shows beside Apply, as
+ * {@link ShownTermsUpdateOutcome} is for a made update. */
+export type ShownTermsApplyOutcome = Exclude<
+  TermsApplyOutcome,
+  { kind: "unconfirmed" }
+>;
+
 /** Where applying a terms update the operator pasted stands. */
 export type ConsoleTermsApplyState =
   | { status: "idle" }
   | { status: "applying" }
-  | { status: "done"; outcome: TermsApplyOutcome };
+  | { status: "done"; outcome: ShownTermsApplyOutcome };
 
 /** The state before any update is applied. */
 export const CONSOLE_TERMS_APPLY_IDLE: ConsoleTermsApplyState = {
@@ -397,12 +395,6 @@ export const TERMS_APPLY_APPLIED_TEXT =
   "Your partner's terms were written to alcove.yaml and opened here. Review " +
   "them before you start the exchange.";
 
-/** What the review step says once the file is opened again after an apply
- * the console did not confirm. */
-export const TERMS_APPLY_UNCONFIRMED_TEXT =
-  "The console did not confirm that the update was applied, so it may or may " +
-  "not be. The steps show what the file holds now.";
-
 const TERMS_APPLY_REFUSED_LEAD =
   "The command line did not apply the terms update.";
 
@@ -422,12 +414,10 @@ export const TERMS_APPLY_NOT_APPLIED_TEXT = {
 } as const;
 
 /** The line a finished apply shows, the CLI's own message escaped here. */
-export function termsApplyStatusLine(outcome: TermsApplyOutcome): string {
+export function termsApplyStatusLine(outcome: ShownTermsApplyOutcome): string {
   switch (outcome.kind) {
     case "applied":
       return TERMS_APPLY_APPLIED_TEXT;
-    case "unconfirmed":
-      return TERMS_APPLY_UNCONFIRMED_TEXT;
     case "refused":
       return [
         TERMS_APPLY_REFUSED_LEAD,
