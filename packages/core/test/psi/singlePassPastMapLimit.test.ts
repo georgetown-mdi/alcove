@@ -28,8 +28,8 @@ import { mulberry32 } from "@alcove/testkit/mulberry32";
 
 // The single-pass structures past the 2^24 entries one V8 Map holds, and the
 // fixed widths of the reply that bound a set over file-sync instead
-// (docs/spec/PROTOCOL.md, The limits over file-sync). The string-keyed and
-// per-round maps at full size are in the stress tier
+// (docs/spec/SINGLE_PASS_CEILING.md, The limits over file-sync). The
+// string-keyed and per-round maps at full size are in the stress tier
 // (test/stress/singlePassPastMapLimit.stress.test.ts); here they are held
 // across several shards of a lowered size.
 

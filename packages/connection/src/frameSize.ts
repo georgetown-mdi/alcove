@@ -44,7 +44,7 @@ export const MAX_UINT32 = 0xffff_ffff;
  * {@link PSI_SET_MAX_FRAMING_BYTES}, has a length a uint32 holds. A response
  * takes the same bytes an element with no framing, so the setup binds first.
  * A sender refuses a set over it before masking any value
- * (docs/spec/PROTOCOL.md, The limits over file-sync).
+ * (docs/spec/SINGLE_PASS_CEILING.md, The limits over file-sync).
  */
 export const MAX_SINGLE_PASS_SET_ELEMENTS = Math.floor(
   (MAX_UINT32 - PSI_SET_MAX_FRAMING_BYTES) / PSI_ENCODED_ELEMENT_BYTES,
@@ -64,8 +64,9 @@ export const BROWSER_PSI_SET_MAX_ELEMENTS = 8_388_608;
 /**
  * Upper bound on a decoded record count, enforced by `recordCountField`, so
  * the products in `singlePassDatasetExceedsCap` and `psiElementBounds`
- * (singlePassSize.ts, internal/psi/singlePassSizing.ts) are exact integers by check (docs/spec/PROTOCOL.md,
- * The exact-integer precision of the cell-count gate is a check).
+ * (singlePassSize.ts, internal/psi/singlePassSizing.ts) are exact integers by
+ * check (docs/spec/SINGLE_PASS_CEILING.md, The exact-integer precision of the
+ * cell-count gate is a check).
  */
 export const MAX_RECORD_COUNT = 1_000_000_000_000;
 

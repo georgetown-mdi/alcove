@@ -586,7 +586,7 @@ since neither writes the name in a shape the scan reads.
 
 [`scripts/single-pass-bench.mjs`](../../scripts/single-pass-bench.mjs) is a bench rather than a check:
 it measures the receiver memory and masking compute that bound a single-pass exchange,
-and its figures, with the ceiling derived from them, are in [PROTOCOL.md](../spec/PROTOCOL.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute).
+and its figures, with the ceiling derived from them, are in [SINGLE_PASS_CEILING.md](../spec/SINGLE_PASS_CEILING.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute).
 
 Across both parties the curve work is `c_enc*(D_send + D_recv) + c_re*(2*D_recv)`,
 each party's first encryption plus the sender's re-encryption and the receiver's match, where `D` is the count of distinct values a party pools across all keys.

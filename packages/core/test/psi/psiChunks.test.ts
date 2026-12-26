@@ -85,7 +85,7 @@ test("no chunk covers more than the size cap, and a set over it takes as few chu
   }
 });
 
-// Measured on the WebAssembly engine (docs/spec/PROTOCOL.md, "The
+// Measured on the WebAssembly engine (docs/spec/SINGLE_PASS_CEILING.md, "The
 // single-pass dataset ceiling: receiver memory and masking compute"): one call
 // creating a setup grew the memory 122.5 bytes an element, rounded up here.
 const SETUP_CALL_BYTES_PER_ELEMENT = 123;

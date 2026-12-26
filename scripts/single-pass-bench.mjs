@@ -1,6 +1,6 @@
 // Single-pass PSI measurement harness. Not a check: it prints the tables behind
-// docs/spec/PROTOCOL.md's single-pass dataset ceiling, and exits 2 on an
-// unknown mode.
+// docs/spec/SINGLE_PASS_CEILING.md's single-pass dataset ceiling, and exits
+// 2 on an unknown mode.
 //
 //   node scripts/single-pass-bench.mjs rates [D ...]
 //     Times each masking op at each distinct-value count D, with no network, and
@@ -402,8 +402,8 @@ async function runSweep(argv) {
 
 async function runBothSided(argv) {
   let keys = 1;
-  // The ladder PROTOCOL.md's figures are read off: 0.25M to 9M pairs, which is
-  // where the slope separates from the floor.
+  // The ladder SINGLE_PASS_CEILING.md's figures are read off: 0.25M to 9M
+  // pairs, which is where the slope separates from the floor.
   let sizes = [500, 1000, 2000, 3000];
   let group = 0;
   let gc = false;

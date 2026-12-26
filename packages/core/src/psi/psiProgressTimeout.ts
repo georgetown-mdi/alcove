@@ -5,7 +5,7 @@ import { PSI_CHUNK_MAX_ELEMENTS } from "./psiChunks.ts";
  * in milliseconds an element of the largest chunk, rounded up. It was measured
  * in a browser answering a request on four WebAssembly workers at once. Its
  * cause was not traced, so the whole gap is counted against one chunk
- * (docs/spec/PROTOCOL.md, "How the timeout is sized").
+ * (docs/spec/SINGLE_PASS_CEILING.md, "How the timeout is sized").
  */
 export const PSI_REPORT_GAP_MS_PER_ELEMENT = 2.61;
 

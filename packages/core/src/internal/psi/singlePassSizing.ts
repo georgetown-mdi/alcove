@@ -14,8 +14,8 @@ import type { SinglePassPartySize } from "@alcove/failure-causes/singlePassSize"
  * {@link MAX_PSI_DECODE_ELEMENTS}, which only a browser party states, or
  * `undefined` between two command-line parties, where the memory check at the
  * terms exchange warns instead. Both parties read it from the terms exchange,
- * so they reach one verdict (docs/spec/PROTOCOL.md, The single-pass dataset
- * ceiling: receiver memory and masking compute).
+ * so they reach one verdict (docs/spec/SINGLE_PASS_CEILING.md, The
+ * single-pass dataset ceiling: receiver memory and masking compute).
  */
 export function singlePassValueSlotCeiling(
   localReceiveCeiling: number,
@@ -27,9 +27,9 @@ export function singlePassValueSlotCeiling(
 
 // Byte weights of the reply cap, each an upper bound on the serialized cost of
 // `encodeSinglePassReply` (link.ts): undershooting rejects a legitimate frame
-// (docs/spec/PROTOCOL.md, The single-pass dataset ceiling). A masked value is
-// weighed at the encoded element plus headroom, so the weight follows the
-// masking suite.
+// (docs/spec/SINGLE_PASS_CEILING.md, The single-pass dataset ceiling). A
+// masked value is weighed at the encoded element plus headroom, so the weight
+// follows the masking suite.
 const SINGLE_PASS_MASKED_VALUE_HEADROOM_BYTES = 5;
 const SINGLE_PASS_BYTES_PER_MASKED_VALUE =
   PSI_ENCODED_ELEMENT_BYTES + SINGLE_PASS_MASKED_VALUE_HEADROOM_BYTES;
@@ -52,7 +52,8 @@ export function partyFansOut(
 /**
  * The accepted byte size of the single-pass reply, identical on both parties:
  * the receiver's read gate and the sender's send-time check. Its terms and integer
- * arithmetic are fixed in docs/spec/PROTOCOL.md (The single-pass dataset ceiling).
+ * arithmetic are fixed in docs/spec/SINGLE_PASS_CEILING.md (The
+ * single-pass dataset ceiling).
  * `responseBytes` is the response term: the bytes of the request the receiver
  * sent, which both parties hold once it is sent, or before then a bound on it.
  * Without it the term is the receiver's slots at the per-value figure. Over

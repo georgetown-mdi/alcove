@@ -118,6 +118,7 @@ const BOUNDARIES = [
     except: [],
     specs: [
       "PROTOCOL",
+      "SINGLE_PASS_CEILING",
       "KEY_EXCHANGE",
       "PSI_C",
       "SIGNED_RECEIPT",
@@ -142,6 +143,7 @@ const BOUNDARIES = [
     specs: [
       "PSI_C",
       "PROTOCOL",
+      "SINGLE_PASS_CEILING",
       "THIRD_PARTY_CODE",
       "DEPENDENCY_PINS",
       "engine/DEPENDENCY_PINS.md",

@@ -24,9 +24,9 @@ import type { PsiChunkRange } from "../../src/psi/psiChunks.ts";
 // is on the production path: the shipped engine (packages/core/src/psi) is
 // untouched, and this module exists to measure the arm and to show its output
 // is byte-identical to the single-threaded engine's. Masking is one independent
-// curve multiplication per value (docs/spec/PROTOCOL.md, "Masking compute is a
-// wall-clock expectation"), which is what makes the split exact rather than
-// approximate.
+// curve multiplication per value
+// (docs/spec/SINGLE_PASS_CEILING.md, "Masking compute is a wall-clock
+// expectation"), which is what makes the split exact rather than approximate.
 //
 // Run the measurement (the node path; the browser path uses Web Workers behind
 // the same merge rules):

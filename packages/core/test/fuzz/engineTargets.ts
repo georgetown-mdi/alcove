@@ -523,8 +523,9 @@ function referenceCount(played: CountOnlyCase): Ending {
   let count = 0;
   for (const { senderWidth, receiverWidth } of rounds) {
     // A setup alone is checked before its last part: its length at the first
-    // part, and its order at the part that shows it (docs/spec/PROTOCOL.md,
-    // The single-pass dataset ceiling: receiver memory and masking compute).
+    // part, and its order at the part that shows it
+    // (docs/spec/SINGLE_PASS_CEILING.md, The single-pass dataset ceiling:
+    // receiver memory and masking compute).
     const setup = referenceSet(
       cursor,
       ELEMENT_BYTES * bounds.setup,

@@ -68,7 +68,7 @@ Rather than bound them by the static ~512 MiB cap above, single-pass derives a *
 The sender's send-time reply cap uses the size of the request it received, and the receiver's tightened gate the size of its own request; each is at most the cap derived from the agreed counts.
 So a small exchange's frames are held to a small bound (a hostile transport admin cannot pad them up to the static ceiling) while a large legitimate one is admitted past it.
 
-The derivation, its constants, and the deterministic operation order are specified in [PROTOCOL.md](PROTOCOL.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute).
+The derivation, its constants, and the deterministic operation order are specified in [SINGLE_PASS_CEILING.md](SINGLE_PASS_CEILING.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute).
 The security-relevant properties here:
 
 - **One shared computation, two enforcement points.**
@@ -83,13 +83,13 @@ The security-relevant properties here:
   Each party sets a cap as the message file the frame is written in, with the file header and the encryption envelope, and never below the one the largest abort frame a party sends past the terms exchange is written in (`MAX_ABORT_FRAME_AFTER_TERMS_BYTES`, 159 bytes, `packages/connection/src/partnerAbortFrame.ts`), so a partner's abort on a small exchange is read rather than refused.
   That frame is the decision-only abort with the longest of the fixed reasons in `ABORT_REASONS_AFTER_TERMS`, and `sendAbort` takes no reason outside that list, a constraint the TypeScript compiler enforces.
 - **Where a browser is a party the real ceiling is a memory budget, fixed and non-configurable.**
-  An exchange aborts when either party's `effectiveKeyCount * recordCount` -- its value slot count, the upper bound on its distinct-value count, over the effective key count both parties derive from the agreed terms and the record count that party declared, which for a width-free party is its `keyCount * recordCount` -- exceeds the browser party's stated receive ceiling, `BROWSER_PSI_SET_MAX_ELEMENTS` ([PROTOCOL.md](PROTOCOL.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute)).
+  An exchange aborts when either party's `effectiveKeyCount * recordCount` -- its value slot count, the upper bound on its distinct-value count, over the effective key count both parties derive from the agreed terms and the record count that party declared, which for a width-free party is its `keyCount * recordCount` -- exceeds the browser party's stated receive ceiling, `BROWSER_PSI_SET_MAX_ELEMENTS` ([SINGLE_PASS_CEILING.md](SINGLE_PASS_CEILING.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute)).
   Its value and its derivation from the rounds measured in a browser tab are specified there, under the single-pass dataset ceiling.
 - **Between two command-line parties over WebRTC no value-slot budget applies.**
   The limits are the derived caps, each message past the per-frame bound sent in parts, the set maximums, and the memory check before the PSI worker takes a partner's set ([FILE_SYNC_MEMORY.md, Memory an inbound frame takes](FILE_SYNC_MEMORY.md#memory-an-inbound-frame-takes)).
   At the terms exchange each party weighs the message it reads and the message it sends ([Memory a message in parts takes](#memory-a-message-in-parts-takes)), and a shortfall there is a warning.
 - **Over file-sync no value-slot budget applies.**
-  The limits are the derived caps, the AEAD's limit on one frame on an encrypted connection under envelope version 1, the set maximum the reply's `uint32` lengths impose (`MAX_SINGLE_PASS_SET_ELEMENTS`, 87,652,393 distinct values), and the memory checks, specified [in PROTOCOL.md](PROTOCOL.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute).
+  The limits are the derived caps, the AEAD's limit on one frame on an encrypted connection under envelope version 1, the set maximum the reply's `uint32` lengths impose (`MAX_SINGLE_PASS_SET_ELEMENTS`, 87,652,393 distinct values), and the memory checks, specified [in SINGLE_PASS_CEILING.md](SINGLE_PASS_CEILING.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute).
   A set over the maximum is refused before masking, and the partner is told.
   A frame over the AEAD's limit is refused before the write, once masking has built it, and the partner is told.
   Envelope version 2 sets no such limit ([The AEAD's limit on one frame](#inbound-frame-size-bound), above).
@@ -104,14 +104,14 @@ The security-relevant properties here:
 - **Decoded counts are validated against authenticated state before allocation.**
   The receiver checks the row count packed into the reply against the record count the sender sent on the terms exchange -- no greater, and dividing it into a whole fan-out factor -- and checks the index-table length the frame actually holds, both before either count drives any allocation.
   Combined with the truncated/oversized-length decode guards, the reply decode stays bounded against malformed or adversarial framing.
-  Each decoded record count additionally has an explicit [`MAX_RECORD_COUNT`](PROTOCOL.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute) upper bound at its wire schema (`recordCountField` on the terms-exchange envelope, `packages/connection/src/frameSize.ts`), so a count above it is a clean `protocol` abort at decode; its value and what that bound buys the cell-count gate are specified there.
+  Each decoded record count additionally has an explicit [`MAX_RECORD_COUNT`](SINGLE_PASS_CEILING.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute) upper bound at its wire schema (`recordCountField` on the terms-exchange envelope, `packages/connection/src/frameSize.ts`), so a count above it is a clean `protocol` abort at decode; its value and what that bound buys the cell-count gate are specified there.
 - **PSI element counts are bounded by the set's length before the engine reads it.**
   A partner-supplied PSI setup, request or response is packed 49-byte points with no framing ([PROTOCOL.md, PSI set framing](PROTOCOL.md#psi-set-framing)), so its element count is its byte length over 49, and no set is decoded into JavaScript objects.
   The enforcement point is here: the participant reads the count from the length (`psiSetElementCount`, `packages/connection/src/psiElementScan.ts`) and refuses a length that is not a multiple of 49, or a count over the ceiling, at the call site in `participant.ts` **before any byte of the set reaches the engine**.
   The ceiling is the smallest of up to three bounds.
   The first, on a setup or a request, is the value slot count `effectiveKeyCount * recordCount` for the relevant party (the sender's set for a setup, the receiver's for a request -- `psiElementBounds`, `singlePassSizing.ts`), read from the agreed terms and the exchanged record counts alone so both parties compute it identically and it never rejects a legitimate frame; on a response, which re-encrypts this party's own request, it is that request's element count (below).
   The second is the absolute `MAX_PSI_DECODE_ELEMENTS`, the protocol's per-set maximum of 2^24 elements ([LINKAGE_MESSAGES.md, A PSI set is sent in parts](LINKAGE_MESSAGES.md#a-psi-set-is-sent-in-parts)), which is what binds a cascade frame whose partner over-declares its record count (the authenticated bound alone is inflatable there, up to `MAX_RECORD_COUNT`).
-  A single-pass setup or request is held instead to `MAX_SINGLE_PASS_SET_ELEMENTS`, 87,652,393 elements, the most whose setup length the reply's `uint32` field states ([PROTOCOL.md, The limits over file-sync](PROTOCOL.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute)).
+  A single-pass setup or request is held instead to `MAX_SINGLE_PASS_SET_ELEMENTS`, 87,652,393 elements, the most whose setup length the reply's `uint32` field states ([SINGLE_PASS_CEILING.md, The limits over file-sync](SINGLE_PASS_CEILING.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute)).
   The third, on a cascade or count-only setup or request, which hold the partner's own set, is this party's receive ceiling, the figure it stated on the terms exchange ([PROTOCOL.md, The receive ceiling](PROTOCOL.md#the-receive-ceiling)).
   On every path the length check counts every element at 49 bytes, so the engine's memory for a set follows the set's byte length; an element of that length that is not a canonical compressed P-384 point is refused by the engine.
 
@@ -190,7 +190,7 @@ Frames the transport has delivered but the receive has not yet read sit in the i
 
 ### The streamed match and masking chunks: no wire change
 
-The joiner's engine matches with the streamed match, fed the setup's parts as they arrive and the response in pieces, and a PSI engine masks in chunks of at most 51,200 elements ([PROTOCOL.md, The single-pass dataset ceiling: receiver memory and masking compute](PROTOCOL.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute)).
+The joiner's engine matches with the streamed match, fed the setup's parts as they arrive and the response in pieces, and a PSI engine masks in chunks of at most 51,200 elements ([SINGLE_PASS_CEILING.md, The single-pass dataset ceiling: receiver memory and masking compute](SINGLE_PASS_CEILING.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute)).
 Each is the receiving engine's own call pattern:
 
 - **No wire bound changes.**
@@ -204,7 +204,7 @@ Each is the receiving engine's own call pattern:
   A refused setup is discarded.
   The length check has bounded the setup's element count before any part reaches the engine.
 - **A setup not strictly ascending is refused.**
-  The streamed match refuses it as the setup arrives, at the piece that shows it and before the joiner sends its request, as a protocol error whose text holds no partner bytes ([PROTOCOL.md, The single-pass dataset ceiling: receiver memory and masking compute](PROTOCOL.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute)); the check is linear in a count the length check has already bounded.
+  The streamed match refuses it as the setup arrives, at the piece that shows it and before the joiner sends its request, as a protocol error whose text holds no partner bytes ([SINGLE_PASS_CEILING.md, The single-pass dataset ceiling: receiver memory and masking compute](SINGLE_PASS_CEILING.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute)); the check is linear in a count the length check has already bounded.
 - **The streamed match decrypts the response once.**
   Its cost follows the response's element count, which the request this party sent bounds, whatever the partner sends.
 - **A partner's request size sets only the number of masking chunks.**
@@ -441,7 +441,7 @@ _The largest legitimate frames._
 Every frame a current build sends after the key exchange is an AEAD envelope ([WEBRTC_TRANSPORT.md, Application-layer encryption](WEBRTC_TRANSPORT.md#application-layer-encryption)), which the packer writes as one binary value.
 The matched-record lists and the payload rows go inside it in binary parts ([Matched-record lists in parts](#matched-record-lists-in-parts-the-aggregate-bound)), so no frame a current build sends is an array of numbers or objects at the scale of a matched-record list.
 A binary value declares one element over all its bytes, which the scan skips in O(1), so these frames sit far inside the cumulative element rule.
-That is held as a standing check: `packages/connection/test/binaryPackBounds.test.ts` packs an envelope-sized binary value with the real packer at two record counts, extrapolates it to a browser party's single-pass ceiling (`BROWSER_PSI_SET_MAX_ELEMENTS`, [PROTOCOL.md](PROTOCOL.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute)) at 8 bytes a record, the size of that ceiling's resolved table, and requires it to keep a factor of three of headroom against the one-per-byte the rule refuses at.
+That is held as a standing check: `packages/connection/test/binaryPackBounds.test.ts` packs an envelope-sized binary value with the real packer at two record counts, extrapolates it to a browser party's single-pass ceiling (`BROWSER_PSI_SET_MAX_ELEMENTS`, [SINGLE_PASS_CEILING.md](SINGLE_PASS_CEILING.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute)) at 8 bytes a record, the size of that ceiling's resolved table, and requires it to keep a factor of three of headroom against the one-per-byte the rule refuses at.
 
 **Retained chunk-count cap.**
 Each receiver retains each chunk as its own `Uint8Array`, which holds several hundred bytes resident even for a one-byte slice, an overhead the wire-byte cap -- which counts only payload bytes -- undercounts, so a flood of tiny chunks could exhaust memory while staying under the byte cap.

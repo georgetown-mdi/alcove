@@ -37,7 +37,7 @@ The same abort can reach a partner parked on a receive that awaits a JSON frame 
 
 ## A PSI set is sent in parts
 
-A cascade or count-only round sends each of its PSI sets -- the setup, the request, and the response -- as one or more parts, each its own binary frame (`sendPsiSet` and `receivePsiSet`, `packages/core/src/psi/psiSetParts.ts`). The receiver joins a request's or a response's parts before the length check and the engine, which see the whole set as they would a set sent in one frame. It does not join a setup's parts: it checks each part's header, checks the set's length at the first part, and hands each part to the engine's streamed match as it arrives (`receivePsiSetInPieces`), so the length check counts and refuses as it would over the joined set ([The single-pass dataset ceiling](PROTOCOL.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute), the streamed match). Single-pass messages 1 and 2 are sent in parts only when their caps pass the per-frame bound ([Single-pass messages in parts](#single-pass-messages-in-parts)).
+A cascade or count-only round sends each of its PSI sets -- the setup, the request, and the response -- as one or more parts, each its own binary frame (`sendPsiSet` and `receivePsiSet`, `packages/core/src/psi/psiSetParts.ts`). The receiver joins a request's or a response's parts before the length check and the engine, which see the whole set as they would a set sent in one frame. It does not join a setup's parts: it checks each part's header, checks the set's length at the first part, and hands each part to the engine's streamed match as it arrives (`receivePsiSetInPieces`), so the length check counts and refuses as it would over the joined set ([The single-pass dataset ceiling](SINGLE_PASS_CEILING.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute), the streamed match). Single-pass messages 1 and 2 are sent in parts only when their caps pass the per-frame bound ([Single-pass messages in parts](#single-pass-messages-in-parts)).
 
 **The part header.** Every part, the only part of a set that fits one frame included, begins with a 16-byte header, big-endian:
 
@@ -72,7 +72,7 @@ An abort frame in place of any part ends the round as a peer termination, and an
 
 Single-pass message 1 or message 2 is sent in parts when the cap the counts derive for it is larger than the largest frame the partner's per-frame bound admits after the channel's envelope, on a connection stating no file-sync bound (`singlePassMessageInParts`, `packages/core/src/psi/link.ts`).
 Otherwise it is the one frame laid out in [PROTOCOL.md, Linkage strategies](PROTOCOL.md#linkage-strategies-cascade-and-single-pass), so a message whose cap is within the bound is byte-identical in either case.
-Message 1's cap is the request cap, `singlePassRequestByteCap`, and message 2's is the reply cap once the request is built, `singlePassReplyByteCap` ([The single-pass dataset ceiling](PROTOCOL.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute)).
+Message 1's cap is the request cap, `singlePassRequestByteCap`, and message 2's is the reply cap once the request is built, `singlePassReplyByteCap` ([The single-pass dataset ceiling](SINGLE_PASS_CEILING.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute)).
 Both parties derive the decision from the same cap and the same stated bound, so each reads a message in the layout it was sent in.
 Over file-sync each message stays one frame, held to the message file.
 

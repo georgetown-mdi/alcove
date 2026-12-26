@@ -37,8 +37,9 @@ export const PSI_CHUNK_TARGET_COUNT = 5;
  * reports its progress between chunks, and the WebAssembly engine masks this
  * many elements in about a minute. A masking call takes its whole chunk into
  * that engine's memory, so the cap also keeps each call under
- * {@link WASM_PSI_MEMORY_MAX_BYTES} (docs/spec/PROTOCOL.md, "The single-pass
- * dataset ceiling: receiver memory and masking compute").
+ * {@link WASM_PSI_MEMORY_MAX_BYTES}
+ * (docs/spec/SINGLE_PASS_CEILING.md, "The single-pass dataset ceiling:
+ * receiver memory and masking compute").
  */
 export const PSI_CHUNK_MAX_ELEMENTS = 51_200;
 

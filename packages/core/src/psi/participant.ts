@@ -481,7 +481,8 @@ export class PSIParticipant {
 
   // A single-pass setup or request arrives whole in its message and is held
   // to the authenticated bound, the single-pass set maximum and this party's
-  // receive ceiling (docs/spec/PROTOCOL.md, The limits over file-sync).
+  // receive ceiling
+  // (docs/spec/SINGLE_PASS_CEILING.md, The limits over file-sync).
   private assertSinglePassElementBound(
     kind: "serverSetup" | "request",
     bytes: Uint8Array,

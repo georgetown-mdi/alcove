@@ -369,7 +369,8 @@ test("a partner contributing one value twice is refused by the round's own table
 test("a partner setup holding one value twice is refused before the joiner's match", async () => {
   // The joiner's first line against the same partner: its setup holds "V" twice,
   // so it is not strictly ascending, and every match refuses it before any table
-  // is computed (docs/spec/PROTOCOL.md, every match refuses a setup that is not
+  // is computed
+  // (docs/spec/SINGLE_PASS_CEILING.md, every match refuses a setup that is not
   // strictly ascending). The starter is released by the joiner closing its end.
   const [starterConn, joinerConn] = createMessagePipe();
   const starterRound = makeParticipant(psiLibrary, "starter")

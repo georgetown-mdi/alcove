@@ -598,7 +598,7 @@ export function assertPartnerIndexTable(
 /**
  * The most partner rows a both-sided table can pair with one of this party's
  * rows: the entries one V8 `Set` holds, 2^24, past which `add` throws a
- * `RangeError` (docs/spec/PROTOCOL.md, The limits over file-sync).
+ * `RangeError` (docs/spec/SINGLE_PASS_CEILING.md, The limits over file-sync).
  */
 export const MAX_PARTNER_ROWS_OF_ONE_ROW = 2 ** 24;
 

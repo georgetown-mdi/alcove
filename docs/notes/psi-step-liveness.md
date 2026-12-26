@@ -24,7 +24,7 @@ The normative rows are in [WEBRTC_TRANSPORT.md, The wait through a partner's PSI
   A timer-driven send needs a queue in front of it.
 - **The local stall check covered split operations only.**
   A 7-minute progress timeout failed a pool worker that stopped reporting.
-  The one-worker browser path and the CLI had no such check at that commit; both take it since ([PROTOCOL.md](../spec/PROTOCOL.md), "The progress timeout").
+  The one-worker browser path and the CLI had no such check at that commit; both take it since ([SINGLE_PASS_CEILING.md](../spec/SINGLE_PASS_CEILING.md), "The progress timeout").
 
 ## Measurements
 
@@ -39,7 +39,7 @@ The one-minute load average was 1.2 to 11 during the runs.
 | Native addon | 2,000,000 | 4 | 5.8 s over 400,000 | 0.0146 ms |
 | WebAssembly under Node | 100,000 | 4 | 12.1 s over 20,000 | 0.606 ms |
 
-The browser figure was the spec's at that date: 0.58 ms an element in the longest gap, measured on the P-256 suite in Chrome for Testing in this container. The P-384 suite's is in [PROTOCOL.md](../spec/PROTOCOL.md), "The progress timeout".
+The browser figure was the spec's at that date: 0.58 ms an element in the longest gap, measured on the P-256 suite in Chrome for Testing in this container. The P-384 suite's is in [SINGLE_PASS_CEILING.md](../spec/SINGLE_PASS_CEILING.md), "The progress timeout".
 No browser is installed in this container, so it was not re-measured.
 
 What the figures decide:
