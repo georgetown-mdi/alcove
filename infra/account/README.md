@@ -40,7 +40,7 @@ One bucket holds every root's state, one key prefix per root:
 
 - **Locking:** the S3 backend's own lock object (`use_lockfile = true`), written beside the state at `<key>.tflock`. There is no DynamoDB table.
 - **`workspace_key_prefix`:** each root's `backend.hcl` sets it to `alcove/<root>/workspaces`. Every `tofu init` and `plan` lists the bucket under that prefix to find the root's workspaces, `env:/` when it is unset, and a role may list only under its own roots' prefixes. Observed with OpenTofu 1.13.2 against a stand-in S3 endpoint (2026-12-14): with the setting, the listing's prefix was `alcove/relay/workspaces/`; without it, `env:/`. A `backend.hcl` without it fails a workflow's `tofu init` with `AccessDenied`.
-- **Old versions:** a state version expires once it has been noncurrent for 90 days and 10 newer noncurrent versions exist, so the last 10 are kept however old they are. Both numbers are working values, the recommendation of the panel that reviewed where state is kept, not measurements.
+- **Old versions:** a state version expires once it has been noncurrent for 90 days and 10 newer noncurrent versions exist, so the last 10 are kept however old they are. Both numbers are working values, not measurements.
 - **Values:** the bucket name is in `terraform.tfvars` and each root's `backend.hcl`, both gitignored. No state location is in the repository.
 
 A plan prints the account id and the bucket name. Do not paste plan output anywhere public.
@@ -302,3 +302,4 @@ The maintainer applied this root from his own machine on 2026-12-14:
 Not yet known:
 
 - **Actions only a destroy or a relaunch needs.** The relay apply role has created and changed the relay's resources but not destroyed one. [infra/relay-cloud/README.md, Not yet observed](../relay-cloud/README.md#not-yet-observed) lists the candidate. A missing action fails the apply with `AccessDenied` naming it, and the fix is a change here, applied by hand.
+- **Administration over SSM under the parameter-read deny.** No Session Manager session or Run Command has been run with the [relay instance role](#relay-instance-role)'s deny applied. A refusal would show as a failed SSM operation, and the fix is a change here, applied by hand.
