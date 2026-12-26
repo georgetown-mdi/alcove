@@ -132,6 +132,7 @@ describe.each(CASES)("an invitation holding %s", (named, encode) => {
       withLock: vi.fn(),
       readRecord: vi.fn(),
       persist: vi.fn(),
+      registerRelayKey: vi.fn(),
       now: () => Date.now(),
       refuseDemoSiteLinks: () => false,
     };
