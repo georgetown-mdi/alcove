@@ -147,34 +147,15 @@ function connectionBlock(
   ].join("\n");
 }
 
-/**
- * A saved exchange file with only what its operator adds before running it:
- * the account, the server's port and key, and a fast poll. The folders and the
- * file handling stay as the page wrote them.
- */
-function withOperatorSettings(
-  savedFile: string,
-  sshd: NativeSshdHandle,
-  keyPath: string,
-): string {
-  const addAfter = (text: string, line: RegExp, added: Array<string>) => {
-    if (!line.test(text))
-      throw new Error(`the saved exchange file has no line matching ${line}`);
-    return text.replace(line, (found) => [found, ...added].join("\n"));
-  };
-  return addAfter(
-    addAfter(savedFile.replace(/^ {4}username: .*\n/m, ""), /^ {2}server:$/m, [
-      `    port: ${sshd.port}`,
-      `    username: ${sshd.usera.username}`,
-      `    private_key: "@${keyPath}"`,
-      `    host_key_fingerprint: "${sshd.usera.hostKeyFingerprint}"`,
-    ]),
-    /^ {2}options:$/m,
-    [
-      `    poll_interval_ms: ${POLL_INTERVAL_MS}`,
-      `    peer_timeout_ms: ${PEER_TIMEOUT_MS}`,
-      `    inactivity_timeout_ms: ${PEER_TIMEOUT_MS}`,
-    ],
+/** A saved exchange file with the one thing the page leaves its operator to
+ * add: the key. */
+function withOperatorKey(savedFile: string, keyPath: string): string {
+  const server = /^ {2}server:$/m;
+  if (!server.test(savedFile))
+    throw new Error("the saved exchange file has no server block");
+  return savedFile.replace(
+    server,
+    (found) => `${found}\n    private_key: "@${keyPath}"`,
   );
 }
 
@@ -236,8 +217,8 @@ function spawnExchange(
  * mints an offline invitation, whose configuration names no endpoint, or,
  * given an SFTP relay, one naming the server and the relay; the acceptor seat
  * accepts the browser party's, whose endpoint names the server. The saved
- * inviter runs the page's own file and invitation, with the command the page
- * shows.
+ * inviter runs the page's own file, with only the key added, and its
+ * invitation, with the command the page shows and a fast poll.
  */
 export async function startCliSftpParty(
   sshd: NativeSshdHandle,
@@ -264,7 +245,7 @@ export async function startCliSftpParty(
         );
       writeFileSync(
         path.join(work, "saved-exchange.yaml"),
-        withOperatorSettings(request.savedFile, sshd, keyPath),
+        withOperatorKey(request.savedFile, keyPath),
       );
       writeFileSync(path.join(work, "invitation.txt"), request.invitation);
       const savedId = nextId++;
@@ -275,6 +256,9 @@ export async function startCliSftpParty(
           "saved-exchange.yaml",
           "--invitation",
           "@invitation.txt",
+          `--polling-frequency=${POLL_INTERVAL_MS}ms`,
+          `--peer-timeout=${PEER_TIMEOUT_MS / 1000}s`,
+          `--inactivity-timeout=${PEER_TIMEOUT_MS / 1000}s`,
         ]),
       );
       return { id: savedId };

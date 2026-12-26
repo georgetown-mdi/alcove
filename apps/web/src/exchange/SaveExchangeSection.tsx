@@ -84,6 +84,20 @@ export function SaveExchangeSection({
             }
             mt="md"
           />
+          {fields.port !== undefined && (
+            <TextInput
+              label="Port"
+              inputMode="numeric"
+              classNames={{ input: styles.mono }}
+              value={fields.port}
+              error={error?.field === "port" ? error.message : undefined}
+              errorProps={{ role: "alert" }}
+              onChange={(event) =>
+                onFields({ ...fields, port: event.currentTarget.value })
+              }
+              mt="md"
+            />
+          )}
           <TextInput
             label={firstFolderLabel(fields.outboundDirectory !== undefined)}
             required={fields.outboundDirectory !== undefined}
@@ -120,6 +134,38 @@ export function SaveExchangeSection({
               mt="md"
             />
           )}
+          {fields.username !== undefined && (
+            <TextInput
+              label="Username"
+              classNames={{ input: styles.mono }}
+              value={fields.username}
+              autoComplete="off"
+              onChange={(event) =>
+                onFields({ ...fields, username: event.currentTarget.value })
+              }
+              mt="md"
+            />
+          )}
+          {fields.hostKeyFingerprint !== undefined && (
+            <TextInput
+              label="Server fingerprint"
+              classNames={{ input: styles.mono }}
+              value={fields.hostKeyFingerprint}
+              error={
+                error?.field === "hostKeyFingerprint"
+                  ? error.message
+                  : undefined
+              }
+              errorProps={{ role: "alert" }}
+              onChange={(event) =>
+                onFields({
+                  ...fields,
+                  hostKeyFingerprint: event.currentTarget.value,
+                })
+              }
+              mt="md"
+            />
+          )}
         </>
       ) : (
         <TextInput
@@ -137,7 +183,7 @@ export function SaveExchangeSection({
       )}
 
       <Alert variant="light" color="info" role="note" mt="md">
-        {credentialAlertCopy(transport)}
+        {credentialAlertCopy(transport, fields)}
       </Alert>
 
       <p className={`${styles.small} ${styles.sub}`}>

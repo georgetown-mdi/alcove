@@ -3222,18 +3222,19 @@ describe("inviter screen", () => {
         .element(page.getByRole("heading", { level: 1 }))
         .toMatchTextContent("Save your exchange file");
 
-      // The credential alert describes what the operator actually supplies --
-      // an SSH username and an @file key/password reference in the config --
-      // not a nonexistent CLI-managed key file.
+      // Nothing was typed on the SFTP step, so the username is left to add too,
+      // and the page has no field for what the step left blank.
       await expect
         .element(
           page.getByText(
-            "You fill in the SSH username and point the config at your key " +
-              "or password (an @file reference) before running",
+            "What is left to add to the file is your SFTP username and your " +
+              "key or password",
             { exact: false },
           ),
         )
         .toBeInTheDocument();
+      for (const label of ["Port", "Username", "Server fingerprint"])
+        expect(page.getByLabelText(label).query()).toBeNull();
 
       // Save is gated on the required host until it is filled.
       const save = page.getByRole("button", { name: "Save exchange file" });
@@ -4152,10 +4153,9 @@ describe("a hosted SFTP invite run in this tab", () => {
         await expect
           .element(page.getByText(FILES_KEPT, { exact: false }))
           .toBeInTheDocument();
-        await userEvent.fill(
-          page.getByLabelText("SFTP server host"),
-          "sftp.riverbend.example.gov",
-        );
+        await expect
+          .element(page.getByLabelText("SFTP server host"))
+          .toHaveValue("sftp.riverbend.example.gov");
         await page.getByRole("button", { name: "Save exchange file" }).click();
         await expect
           .element(page.getByText("Saved to your downloads"))
@@ -4193,6 +4193,74 @@ describe("a hosted SFTP invite run in this tab", () => {
       }
     },
   );
+
+  test("the exchange file states the connection typed for this browser, all but the password", async () => {
+    const downloads = captureDownloads();
+    const fingerprint = "SHA256:uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s";
+    try {
+      await fillHostedSftpCard();
+      await userEvent.fill(page.getByLabelText("Port"), "99999");
+      await userEvent.fill(
+        page.getByLabelText("Server fingerprint"),
+        fingerprint,
+      );
+      await page
+        .getByRole("button", {
+          name: "Run it in my own command-line tool instead",
+        })
+        .click();
+      await page.getByRole("button", { name: "Create invitation" }).click();
+
+      const save = page.getByRole("button", { name: "Save exchange file" });
+      await expect
+        .element(page.getByText("Enter a port number between 1 and 65535."))
+        .toBeVisible();
+      await expect.element(save).toBeDisabled();
+      await userEvent.fill(page.getByLabelText("Port"), "2222");
+      await expect
+        .element(
+          page.getByText(
+            "What is left to add to the file is your SFTP key or password",
+            { exact: false },
+          ),
+        )
+        .toBeVisible();
+      expect(document.body.innerHTML).not.toContain(PASSWORD);
+      await save.click();
+      await expect
+        .element(page.getByText("Saved to your downloads"))
+        .toBeInTheDocument();
+      await downloads.settled();
+      const yaml = downloads.captured.find((entry) =>
+        entry.fileName.endsWith(".yaml"),
+      )?.text;
+      for (const line of [
+        "host: sftp.riverbend.example.gov",
+        "port: 2222",
+        "path: /exchanges/from-partner",
+        "username: ana",
+        `host_key_fingerprint: ${fingerprint}`,
+      ])
+        expect(yaml).toContain(line);
+      expect(yaml).not.toContain(PASSWORD);
+      expect(yaml).not.toMatch(/password|private_key/);
+
+      await page.getByRole("button", { name: "Show full invitation" }).click();
+      const token = await decodeInvitation(
+        (document.querySelector(`.${styles.revealArea}`) as HTMLTextAreaElement)
+          .value,
+      );
+      expect(token.connectionEndpoint).toEqual({
+        channel: "sftp",
+        host: "sftp.riverbend.example.gov",
+        port: 2222,
+        path: "/exchanges/from-partner",
+      });
+      expect(JSON.stringify(token)).not.toContain(PASSWORD);
+    } finally {
+      downloads.restore();
+    }
+  });
 
   test("saves an SFTP exchange file instead when the operator chooses their own command-line tool", async () => {
     await reachReviewCreate();

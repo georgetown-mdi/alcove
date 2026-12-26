@@ -1,19 +1,28 @@
+import { PLACEHOLDER_SSH_USERNAME } from "@alcove/core/config/endpointProducer";
 import { RETAIN_MODE_OPTIONS } from "@alcove/core/config/invitationFileHandling";
 import { isBareSftpHost } from "@alcove/connection-settings/sftpUrl";
 
-import { BARE_HOST_REQUIREMENT } from "@console/sftpConnectionForm";
+import {
+  BARE_HOST_REQUIREMENT,
+  hostKeyFingerprintEntries,
+} from "@console/sftpConnectionForm";
 
 import { PRE_RUN_TRUST_FOOTER, settledTrustFooter } from "./trustFooter";
-import { hostedSftpFolderErrors } from "./hostedSftpConnection";
+import {
+  hostedSftpFingerprintError,
+  hostedSftpFolderErrors,
+  hostedSftpPortError,
+} from "./hostedSftpConnection";
 
-import type {
-  ConnectionEndpointRequest,
-  GeneratedInvitation,
-} from "@psi/invitation";
 import type {
   ExchangeFileConnection,
   ExchangeFileInput,
 } from "@alcove/core/config/exchangeFile";
+import type {
+  FileDropEndpoint,
+  SFTPEndpoint,
+} from "@alcove/core/config/invitation";
+import type { GeneratedInvitation } from "@psi/invitation";
 import type { HostedSftpConnectionValues } from "./hostedSftpConnection";
 import type { PartnerResult } from "./trustFooter";
 import type { Transport } from "@psi/transportChooser";
@@ -22,10 +31,12 @@ import type { Transport } from "@psi/transportChooser";
  * The pure model behind the save-exchange-file surface: the transport-specific
  * copy, the field the operator authors and its validation, the download
  * filename, and the single derivation that turns the authored locator into BOTH
- * the invitation's {@link ConnectionEndpointRequest} and the exchange file's
+ * the invitation's connection endpoint and the exchange file's
  * {@link ExchangeFileConnection}. Deriving both from one place is the invariant
  * that keeps the minted invitation code and the minted YAML pointing at the
- * same rendezvous. No React, no I/O -- the tested boundary for the surface.
+ * same rendezvous; the username and the server's fingerprint are this party's
+ * own and go into the file alone. No React, no I/O -- the tested boundary for
+ * the surface.
  *
  * Only the two command-line transports reach this model; a `browser` transport
  * never routes here (its Create runs the live exchange). The functions accept
@@ -46,6 +57,14 @@ export type CliTransport = Extract<Transport, "sftp" | "filedrop">;
 export interface SaveExchangeFields {
   /** SFTP server host (SFTP only). */
   host: string;
+  /** The SFTP server's port as typed (SFTP only). This, the
+   * {@link username} and the {@link hostKeyFingerprint} are undefined where
+   * the SFTP step left them blank, and the surface then shows no field. */
+  port: string | undefined;
+  /** This party's SFTP account (SFTP only), for the file alone. */
+  username: string | undefined;
+  /** The server's fingerprints as typed (SFTP only), for the file alone. */
+  hostKeyFingerprint: string | undefined;
   /** Remote directory on the SFTP server (SFTP only). With an
    * {@link outboundDirectory} it is the one the partner writes to. */
   remoteDirectory: string;
@@ -62,25 +81,37 @@ export interface SaveExchangeFields {
  * authors the locator. */
 export const EMPTY_SAVE_FIELDS: SaveExchangeFields = {
   host: "",
+  port: undefined,
+  username: undefined,
+  hostKeyFingerprint: undefined,
   remoteDirectory: "",
   outboundDirectory: undefined,
   retainFiles: false,
   sharedDirectory: "",
 };
 
-/** `fields` with the folders and the file handling the SFTP step holds for a
- * run in the browser, which the saved file and its invitation then state. */
+/** `fields` with the connection and the file handling the SFTP step holds for
+ * a run in the browser. A host left blank there keeps the one in `fields`. */
 export function saveFieldsFromSftpStep(
   fields: SaveExchangeFields,
-  values: Pick<HostedSftpConnectionValues, "path" | "outboundPath">,
+  values: HostedSftpConnectionValues,
   retainFiles: boolean,
 ): SaveExchangeFields {
   return {
     ...fields,
+    host: typedOrAbsent(values.host) ?? fields.host,
+    port: typedOrAbsent(values.port),
+    username: typedOrAbsent(values.username),
+    hostKeyFingerprint: typedOrAbsent(values.hostKeyFingerprint),
     remoteDirectory: values.path,
     outboundDirectory: values.outboundPath,
     retainFiles,
   };
+}
+
+/** `value`, or undefined where it is absent or blank. */
+function typedOrAbsent(value: string | undefined): string | undefined {
+  return value === undefined || value.trim() === "" ? undefined : value;
 }
 
 /** Whether the saved file keeps every exchange file: chosen on the SFTP step,
@@ -106,20 +137,27 @@ export function saveLeadCopy(transport: CliTransport): string {
   );
 }
 
-/** The info-alert copy about credentials: SFTP credentials are never stored in
- * this file -- the operator fills in the SSH username and points the config at
- * a key or password (an `@file` reference) before running; the Alcove key
- * file the printed command provisions holds only the exchange's shared
- * secret. A shared-directory exchange has no credentials at all, only the
- * directory both parties can reach. */
-export function credentialAlertCopy(transport: CliTransport): string {
-  return transport === "sftp"
-    ? "Credentials are never stored in this file. You fill in the SSH " +
-        "username and point the config at your key or password (an @file " +
-        "reference) before running - the Alcove key file holds only the " +
-        "exchange secret, provisioned by the command below."
-    : "A shared-folder exchange has no credentials at all. The file " +
-        "names only the folder both parties can reach.";
+/** The info-alert copy about credentials: what the operator adds to an SFTP
+ * file before running it, which is the key or password, and the username where
+ * `fields` has none. The references are quoted, as YAML refuses a bare `@`. A
+ * shared-directory exchange has no credentials at all. */
+export function credentialAlertCopy(
+  transport: CliTransport,
+  fields: SaveExchangeFields,
+): string {
+  if (transport === "filedrop")
+    return (
+      "A shared-folder exchange has no credentials at all. The file " +
+      "names only the folder both parties can reach."
+    );
+  const credential =
+    'add private_key: "@/path/to/key" or password: "@/path/to/password-file"';
+  return typedOrAbsent(fields.username) !== undefined
+    ? "What is left to add to the file is your SFTP key or password: under " +
+        `server, ${credential}.`
+    : "What is left to add to the file is your SFTP username and your key or " +
+        `password: under server, replace ${PLACEHOLDER_SSH_USERNAME} with the ` +
+        `username and ${credential}.`;
 }
 
 /** The ledger footer on the inviter screen: the pre-run statement until a
@@ -187,7 +225,13 @@ export function saveClosingCopy(
 
 /** One invalid field on the save surface: the field key and the message. */
 interface SaveExchangeError {
-  field: "host" | "remoteDirectory" | "outboundDirectory" | "sharedDirectory";
+  field:
+    | "host"
+    | "port"
+    | "remoteDirectory"
+    | "outboundDirectory"
+    | "hostKeyFingerprint"
+    | "sharedDirectory";
   message: string;
 }
 
@@ -198,7 +242,8 @@ interface SaveExchangeError {
  * written; a remote directory is optional (the CLI defaults it) unless there
  * are two, which are both required and then checked as the SFTP step checks
  * them. A blank one has this page's own message, as the step's names a control
- * the page does not have.
+ * the page does not have. The port and the fingerprints are checked as the
+ * SFTP step checks them.
  * Filedrop requires an absolute shared directory (an exchange with no host has
  * only the directory to locate it).
  */
@@ -212,6 +257,8 @@ export function saveExchangeError(
       return { field: "host", message: "Enter the SFTP server host." };
     if (!isBareSftpHost(host))
       return { field: "host", message: BARE_HOST_REQUIREMENT };
+    const portError = hostedSftpPortError(fields.port ?? "");
+    if (portError !== undefined) return { field: "port", message: portError };
     if (fields.outboundDirectory !== undefined) {
       if (fields.remoteDirectory.trim() === "")
         return {
@@ -232,6 +279,11 @@ export function saveExchangeError(
       return { field: "remoteDirectory", message: folders.path };
     if (folders.outboundPath !== undefined)
       return { field: "outboundDirectory", message: folders.outboundPath };
+    const fingerprintError = hostedSftpFingerprintError(
+      fields.hostKeyFingerprint ?? "",
+    );
+    if (fingerprintError !== undefined)
+      return { field: "hostKeyFingerprint", message: fingerprintError };
     return undefined;
   }
   const dir = fields.sharedDirectory.trim();
@@ -269,23 +321,34 @@ export function exchangeFileName(at: Date): string {
   return `alcove-exchange-${year}-${month}-${day}.yaml`;
 }
 
+/** The port an SFTP client dials where none is stated. */
+const DEFAULT_SFTP_PORT = 22;
+
+/** The port typed, or undefined where none is. */
+function typedPort(fields: SaveExchangeFields): number | undefined {
+  const port = typedOrAbsent(fields.port);
+  return port === undefined ? undefined : Number(port);
+}
+
 /**
  * The invitation endpoint request the authored locator maps to -- the same
  * sftp/filedrop locator fields the exchange file's connection holds, so the
  * code and the YAML point at one rendezvous. An empty optional directory is
  * omitted (the CLI defaults it) rather than sent as an empty string the
- * endpoint schema would reject.
+ * endpoint schema would reject, and so is the default port.
  */
 export function endpointRequestFor(
   transport: CliTransport,
   fields: SaveExchangeFields,
-): ConnectionEndpointRequest & ExchangeFileConnection {
+): SFTPEndpoint | FileDropEndpoint {
   if (transport === "sftp") {
+    const port = typedPort(fields);
     const path = fields.remoteDirectory.trim();
     const outboundPath = fields.outboundDirectory?.trim();
     return {
       channel: "sftp",
       host: fields.host.trim(),
+      ...(port !== undefined && port !== DEFAULT_SFTP_PORT ? { port } : {}),
       ...(outboundPath !== undefined
         ? { inboundPath: path, outboundPath }
         : path === ""
@@ -296,11 +359,37 @@ export function endpointRequestFor(
   return { channel: "filedrop", path: fields.sharedDirectory.trim() };
 }
 
+/** What the file states of the SFTP connection and the invitation does not:
+ * the port typed, the default included, the username, and the server's
+ * fingerprints. */
+function sftpFileFields(
+  fields: SaveExchangeFields,
+): Pick<
+  Extract<ExchangeFileConnection, { channel: "sftp" }>,
+  "port" | "username" | "hostKeyFingerprint"
+> {
+  const port = typedPort(fields);
+  const username = typedOrAbsent(fields.username)?.trim();
+  const fingerprints = hostKeyFingerprintEntries(
+    fields.hostKeyFingerprint ?? "",
+  );
+  return {
+    ...(port !== undefined ? { port } : {}),
+    ...(username !== undefined ? { username } : {}),
+    ...(fingerprints.length > 0
+      ? {
+          hostKeyFingerprint:
+            fingerprints.length === 1 ? fingerprints[0] : fingerprints,
+        }
+      : {}),
+  };
+}
+
 /**
  * Assemble the exchange-file input from the minted invitation and the authored
  * locator. The connection holds the SAME host/path {@link endpointRequestFor}
- * put in the token, with the retain-mode options where
- * {@link saveRetainsFiles}; the linkage terms, metadata, standardization, and
+ * put in the token, with this party's own SFTP fields and the retain-mode
+ * options where {@link saveRetainsFiles}; the linkage terms, metadata, standardization, and
  * disclosed payload columns are read off the invitation the code was minted
  * from, so the config and the token agree by derivation rather than by a
  * parallel rebuild.
@@ -310,14 +399,19 @@ export function exchangeFileInputFor(
   fields: SaveExchangeFields,
   invitation: GeneratedInvitation,
 ): ExchangeFileInput {
-  // The file's connection IS the endpoint request -- one derivation, so the
-  // code and the config cannot point at different rendezvous.
-  const connection: ExchangeFileConnection = {
-    ...endpointRequestFor(transport, fields),
-    ...(saveRetainsFiles(transport, fields)
-      ? { options: RETAIN_MODE_OPTIONS }
-      : {}),
-  };
+  // The file's connection starts from the endpoint request -- one derivation,
+  // so the code and the config cannot point at different rendezvous.
+  const endpoint = endpointRequestFor(transport, fields);
+  const connection: ExchangeFileConnection =
+    endpoint.channel === "sftp"
+      ? {
+          ...endpoint,
+          ...sftpFileFields(fields),
+          ...(saveRetainsFiles(transport, fields)
+            ? { options: RETAIN_MODE_OPTIONS }
+            : {}),
+        }
+      : endpoint;
   return {
     connection,
     linkageTerms: invitation.linkageTerms,
