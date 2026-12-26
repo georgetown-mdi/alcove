@@ -165,6 +165,26 @@ describe("verificationTerms", () => {
     });
   });
 
+  test.each([
+    ["this party's terms", localTerms],
+    ["the partner's terms", partnerTerms],
+  ])(
+    "either party's file gives one answer where both sources state %s",
+    (_name, stated) => {
+      const sources = {
+        namedLocalTerms: stated,
+        receipt: receiptHolding(stated),
+      };
+      const own = verificationTerms({ ...sources, agreedTermsFile: file() });
+      expect(own.agreedTermsFileDifferences).toEqual([
+        { half: "partnerTerms", source: "receipt" },
+      ]);
+      expect(
+        verificationTerms({ ...sources, agreedTermsFile: partnersFile() }),
+      ).toEqual(own);
+    },
+  );
+
   test("a file naming one party twice differs from a source for the other", () => {
     const sources = {
       namedLocalTerms: localTerms,

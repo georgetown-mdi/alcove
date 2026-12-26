@@ -2294,6 +2294,24 @@ describe("handler", () => {
       });
     });
 
+    test("a record without its keys file gets no verdict beside a receipt", async () => {
+      const { recordPath, signedPath, identityPath, pin } =
+        await exchangeArtifacts();
+      writeAgreedTerms(recordPath, {
+        localTerms: { ...baseInputs.localTerms, date: "2020-02-02" },
+      });
+      fs.rmSync(recordPath.replace(/\.json$/, ".keys.json"));
+      const { stdout, stderr, exits } = await runVerify({
+        record: recordPath,
+        "signed-record": signedPath,
+        "partner-fingerprint": pin,
+        "identity-file": identityPath,
+      });
+      expect(exits).toEqual([64]);
+      expect(stderr).toContain("rec.keys.json");
+      expect(stdout).toBe("");
+    });
+
     test("a record with none names the files that complete the check", async () => {
       const { recordPath } = await exchangeArtifacts();
       const { stdout, stderr } = await runVerify({

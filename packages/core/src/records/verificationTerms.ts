@@ -116,6 +116,12 @@ function resolveWithHalves(
   };
 }
 
+function localHalfDifferences(terms: VerificationTerms): number {
+  return terms.agreedTermsFileDifferences.filter(
+    (difference) => difference.half === "localTerms",
+  ).length;
+}
+
 /**
  * The agreed terms a verification checks the record's hash with. Each half
  * comes from the first source that supplies it: a document the verifier
@@ -125,10 +131,10 @@ function resolveWithHalves(
  *
  * Either party's copy of the file serves: the partner's states the same two
  * documents with the halves exchanged, so the file is read in whichever order
- * differs from the other sources in fewer halves. The parties' names decide
- * only between orders that both differ, where the verification fails either
- * way. With no other source the file is read as written, since the hash does
- * not depend on the order.
+ * differs from the other sources in fewer halves. Orders that differ equally
+ * fail the verification either way: the parties' names decide between them,
+ * then which order's local half matches its source. With no other source the
+ * file is read as written, since the hash does not depend on the order.
  */
 export function verificationTerms(
   sources: VerificationTermsSources,
@@ -144,13 +150,12 @@ export function verificationTerms(
     localTerms: file.partnerTerms,
     partnerTerms: file.localTerms,
   });
-  const fewerDifferences =
+  const fewerWhenExchanged =
     asWritten.terms.agreedTermsFileDifferences.length -
-    exchanged.terms.agreedTermsFileDifferences.length;
-  const exchangedFitsBetter =
-    fewerDifferences > 0 ||
-    (fewerDifferences === 0 &&
-      exchanged.differencesNamingAnotherParty <
-        asWritten.differencesNamingAnotherParty);
-  return exchangedFitsBetter ? exchanged.terms : asWritten.terms;
+      exchanged.terms.agreedTermsFileDifferences.length ||
+    asWritten.differencesNamingAnotherParty -
+      exchanged.differencesNamingAnotherParty ||
+    localHalfDifferences(asWritten.terms) -
+      localHalfDifferences(exchanged.terms);
+  return fewerWhenExchanged > 0 ? exchanged.terms : asWritten.terms;
 }

@@ -1128,6 +1128,9 @@ export interface SignedVerdictTermsSupplied {
   /** Whether the loaded receipt carried partner terms this version could not
    * read and set aside. */
   carriedTermsSetAside?: boolean;
+  /** Whether a loaded agreed-terms file supplied terms this verdict is the one
+   * to check, so a terms-hash mismatch can be the file's. */
+  agreedTermsFileChecked?: boolean;
 }
 
 // What a not-checked agreed-terms hash is still waiting on, which is whichever
@@ -1554,7 +1557,9 @@ export function signedVerdictViewModel(
   );
   return {
     headline:
-      agreedTermsFileDifferences.length > 0
+      agreedTermsFileDifferences.length > 0 ||
+      (termsSupplied.agreedTermsFileChecked === true &&
+        verdict.termsHash.status === "mismatch")
         ? SIGNED_AGREED_TERMS_FILE_FAILED_HEADLINE
         : signedHeadline(verdict.headline, partnerSource),
     parties: verdict.parties.map((party) =>
@@ -1684,4 +1689,40 @@ export function pageVerificationTerms(sources: {
     }),
     notes: stated.notes,
   };
+}
+
+/**
+ * The signed verdict one verification on this page shows for a loaded receipt.
+ * With no record verdict beside it, whether no record is loaded or its keys
+ * are not, this verdict is the one that checks a loaded agreed-terms file.
+ */
+export async function pageSignedVerdict(sources: {
+  receipt: DualSignedRecord;
+  carriedTermsSetAside: boolean;
+  anchors: SignedRecordAnchors;
+  record?: ExchangeRecord;
+  recordReport?: RecordVerificationReport;
+  terms: VerificationTerms;
+  agreedTermsFile?: AgreedTerms;
+}): Promise<SignedVerdictViewModel> {
+  const { anchors, terms } = sources;
+  const agreedTermsFileChecked =
+    sources.agreedTermsFile !== undefined && sources.recordReport === undefined;
+  const report = await verifySignedRecord(sources.receipt, anchors, {
+    record: sources.record,
+    localTerms: terms.localTerms,
+    partnerTerms: terms.partnerTerms,
+    termsMustMatchRecord: agreedTermsFileChecked,
+  });
+  return signedVerdictViewModel(
+    report,
+    {
+      localTerms: terms.localTerms !== undefined,
+      partnerTerms: terms.partnerTerms !== undefined,
+      carriedTermsSetAside: sources.carriedTermsSetAside,
+      agreedTermsFileChecked,
+    },
+    sources.recordReport === undefined ? terms.agreedTermsFileDifferences : [],
+    partnerAnchorSource(anchors),
+  );
 }

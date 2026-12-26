@@ -19,11 +19,10 @@ import { verifyExchangeRecord } from "@alcove/core/records/recordVerification";
 import { buildExchangeRecord } from "@alcove/core/records/exchangeRecord";
 
 import {
+  pageSignedVerdict,
   pageVerificationTerms,
   parseAgreedTermsDocument,
-  signedVerdictViewModel,
   verdictViewModel,
-  verifySignedRecord,
 } from "@exchange/verifyReceiptModel";
 
 import type {
@@ -52,7 +51,10 @@ const LOCAL_TERMS: LinkageTerms = {
 };
 const PARTNER_TERMS: LinkageTerms = { ...LOCAL_TERMS, identity: "Party B" };
 
+const BINDER = "YmluZGVy";
+
 const inputs: ExchangeRecordInputs = {
+  receiptBinder: BINDER,
   outcome: "completed",
   certificateMismatchObserved: false,
   localTerms: LOCAL_TERMS,
@@ -104,7 +106,7 @@ async function signedReceipt(built: ExchangeRecord): Promise<{
     termsHash: built.termsHash,
     initiatorToResponderPayload: "aTJyUGF5bG9hZA",
     responderToInitiatorPayload: "cjJpUGF5bG9hZA",
-    binder: "YmluZGVy",
+    binder: BINDER,
   };
   return {
     receipt: {
@@ -266,22 +268,18 @@ describe("the agreed-terms file on the Verify page", () => {
 describe("the agreed-terms file beside a signed receipt with no record", () => {
   // What the page runs when a receipt and an agreed-terms file are loaded and
   // no record verdict is produced to name the file's differences.
-  async function signedVerdictWith(file: AgreedTerms) {
+  async function signedVerdictWith(file: AgreedTerms, withRecord = false) {
     const { record: built } = await record();
     const { receipt, anchors } = await signedReceipt(built);
     const { terms } = pageVerificationTerms({ receipt, agreedTermsFile: file });
-    const report = await verifySignedRecord(receipt, anchors, {
-      localTerms: terms.localTerms,
-      partnerTerms: terms.partnerTerms,
+    return pageSignedVerdict({
+      receipt,
+      carriedTermsSetAside: false,
+      anchors,
+      ...(withRecord ? { record: built } : {}),
+      terms,
+      agreedTermsFile: file,
     });
-    return signedVerdictViewModel(
-      report,
-      {
-        localTerms: terms.localTerms !== undefined,
-        partnerTerms: terms.partnerTerms !== undefined,
-      },
-      terms.agreedTermsFileDifferences,
-    );
   }
 
   test("a partner half differing from the receipt's copy fails the signed verdict and names the half", async () => {
@@ -344,5 +342,70 @@ describe("the agreed-terms file beside a signed receipt with no record", () => {
       "Its copy of your partner's terms differs from the copy in the signed " +
         "receipt.",
     ]);
+  });
+
+  describe.each([
+    ["a record whose keys are not loaded", true],
+    ["no record", false],
+  ])("beside %s", (_name, withRecord) => {
+    const changed = (terms: LinkageTerms): LinkageTerms => ({
+      ...terms,
+      date: "2020-02-02",
+    });
+
+    test.each([
+      ["your half changed", changed(LOCAL_TERMS), PARTNER_TERMS],
+      ["the partner's half changed", LOCAL_TERMS, changed(PARTNER_TERMS)],
+      [
+        "both halves from another exchange",
+        changed(LOCAL_TERMS),
+        changed(PARTNER_TERMS),
+      ],
+      ["your terms twice", LOCAL_TERMS, LOCAL_TERMS],
+      ["the partner's terms twice", PARTNER_TERMS, PARTNER_TERMS],
+    ])("a file with %s fails in either order", async (_case, ours, theirs) => {
+      for (const [first, second] of [
+        [ours, theirs],
+        [theirs, ours],
+      ]) {
+        const { headline } = await signedVerdictWith(
+          {
+            version: AGREED_TERMS_VERSION,
+            localTerms: first,
+            partnerTerms: second,
+          },
+          withRecord,
+        );
+        expect(headline.tone).toBe("failed");
+        expect(headline.detail).toContain("the agreed-terms file you loaded");
+      }
+    });
+
+    test("either party's good file passes the terms check", async () => {
+      for (const file of [agreedTermsFile(), partnersAgreedTermsFile()]) {
+        const view = await signedVerdictWith(file, withRecord);
+        expect(view.termsHash.tone).toBe("verified");
+        expect(view.agreedTermsFile).toEqual([]);
+        expect(view.headline.tone).not.toBe("failed");
+      }
+    });
+  });
+
+  test("a good file does not hide a receipt from another exchange than the record", async () => {
+    const { record: built } = await record();
+    const { receipt, anchors } = await signedReceipt({
+      ...built,
+      termsHash: "b3RoZXI",
+    });
+    const file = agreedTermsFile();
+    const view = await pageSignedVerdict({
+      receipt,
+      carriedTermsSetAside: false,
+      anchors,
+      record: built,
+      terms: pageVerificationTerms({ receipt, agreedTermsFile: file }).terms,
+      agreedTermsFile: file,
+    });
+    expect(view.termsHash.tone).toBe("failed");
   });
 });

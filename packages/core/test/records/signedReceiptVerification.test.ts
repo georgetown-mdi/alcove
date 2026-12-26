@@ -788,6 +788,29 @@ describe("signedRecordExpectations", () => {
     });
   });
 
+  test("terms that must match the record leave no hash to match when they do not", async () => {
+    const record = await recordFor();
+    const expectedTermsHash = async (
+      terms: Parameters<typeof signedRecordExpectations>[0],
+    ) =>
+      (
+        await signedRecordExpectations({
+          record,
+          termsMustMatchRecord: true,
+          ...terms,
+        })
+      ).expectedTermsHash;
+    expect(
+      await expectedTermsHash({ localTerms: termsB, partnerTerms: termsA }),
+    ).toBe(record.termsHash);
+    expect(await expectedTermsHash({ localTerms: termsA })).toBe(
+      record.termsHash,
+    );
+    expect(
+      await expectedTermsHash({ localTerms: termsA, partnerTerms: termsA }),
+    ).toBe("");
+  });
+
   test("pairs a record of an exchange that produced no receipt to nothing", async () => {
     // An explicit null, not an omission: the record states that no receipt
     // belongs to it, which contradicts one loaded beside it rather than leaving
