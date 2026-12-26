@@ -218,6 +218,24 @@ test.each([
   },
 );
 
+test("a run is refused over a placeholder left in a block with mode create", () => {
+  const dir = scratch();
+  const configPath = writeConfig(dir, sftpCreate);
+  fs.writeFileSync(
+    configPath,
+    fs
+      .readFileSync(configPath, "utf8")
+      .replace("host: api.example.org", "host: REPLACE_WITH_API_HOST"),
+  );
+  const { configFile, keyFile } = optionsIn(dir);
+  saveKeyFile(keyFile, {
+    sharedSecret: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+  });
+  expect(() => loadConfig({ configFile, keyFile })).toThrow(
+    /connection\.server\.provision\.host/,
+  );
+});
+
 test.each([
   [
     "sftp",
