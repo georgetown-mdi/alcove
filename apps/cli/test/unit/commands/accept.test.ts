@@ -8092,6 +8092,27 @@ describe("an online acceptance over a kept configuration naming a key_store", ()
     expect(vault.stored()).toBe(before);
   });
 
+  test("validateAccept: a setting no run can use is refused before the store is contacted", async () => {
+    const vault = fakeVault();
+    await expect(
+      acceptOverKeptConfig({
+        terms: sampleTerms("Acceptor Org"),
+        identity: undefined,
+        loggerName: "accept-kept-key-store-unusable",
+        mode: "online",
+        prepare: (files) => {
+          keyInVault(vault)(files);
+          const doc = YAML.parse(fs.readFileSync(files.configFile, "utf8")) as {
+            connection: { server: Record<string, unknown> };
+          };
+          doc.connection.server["password"] = "@";
+          fs.writeFileSync(files.configFile, YAML.stringify(doc));
+        },
+      }),
+    ).rejects.toThrow("connection.server.password: this is an @ with no file");
+    expect(vault.requests).toEqual([]);
+  });
+
   test("validateAccept: an offline acceptance reads the store to find a key to take into, and writes nothing to it", async () => {
     const vault = fakeVault();
     const { ready } = await acceptOverKeptConfig({

@@ -53,6 +53,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   process.exitCode = undefined;
   fs.rmSync(dir, { recursive: true, force: true });
 });
@@ -558,5 +559,73 @@ test("an empty --max-reconnect-attempts is refused, not read as 0", async () => 
   expect(exit).toBe("exit:64");
   expect(stderr).toContain(
     "--max-reconnect-attempts must be a non-negative whole number; got an empty value",
+  );
+});
+
+/** `config` with a Vault key store, and the `fetch` its sign-in would use. */
+function writeVaultConfig(config: object) {
+  const tokenFile = path.join(dir, "sa-token");
+  fs.writeFileSync(tokenFile, "eyJfake-service-account-token\n");
+  writeConfig({
+    ...config,
+    key_store: {
+      backend: "vault",
+      address: "https://vault.invalid:8200",
+      path: "alcove/agency-a",
+      auth: {
+        method: "kubernetes",
+        role: "alcove-agency-a",
+        service_account_token: `@${tokenFile}`,
+      },
+    },
+  });
+  const fetch = vi.fn(() => Promise.reject(new TypeError("fetch failed")));
+  vi.stubGlobal("fetch", fetch);
+  return fetch;
+}
+
+describe("a run with a Vault key store", () => {
+  test("refuses a setting no run can use before it contacts the store", async () => {
+    const fetch = writeVaultConfig(sftpConfig({ host: "sftp.invalid:2222" }));
+    const { exit, stderr } = await run(
+      "exchange",
+      `--config-file=${configFile}`,
+      input,
+    );
+    expect(exit).toBe("exit:64");
+    expect(stderr).toContain("connection.server.host: the SFTP host is not");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  test("goes on to the store where a flag replaces the setting", async () => {
+    const fetch = writeVaultConfig(sftpConfig({ username: "" }));
+    const { exit } = await run(
+      "exchange",
+      `--config-file=${configFile}`,
+      "--server-username=agency-a",
+      input,
+    );
+    expect(exit).toBe("exit:69");
+    expect(fetch).toHaveBeenCalled();
+  });
+
+  test.each([
+    ["server-username", "--server-username is empty; give your account name"],
+    ["peer-id", "--peer-id is empty; give this party's id"],
+    ["server-provision", "--server-provision must be an https URL"],
+  ])(
+    "refuses an empty --%s before it contacts anything",
+    async (flag, refusal) => {
+      const fetch = writeVaultConfig(sftpConfig({}));
+      const { exit, stderr } = await run(
+        "exchange",
+        `--config-file=${configFile}`,
+        `--${flag}=`,
+        input,
+      );
+      expect(exit).toBe("exit:64");
+      expect(stderr).toContain(refusal);
+      expect(fetch).not.toHaveBeenCalled();
+    },
   );
 });

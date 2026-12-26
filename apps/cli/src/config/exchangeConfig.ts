@@ -438,6 +438,20 @@ export function readConfigAsWrittenAwaitingAddress(
   return readAsWritten(configFile, parseExchangeSpecAwaitingAddress);
 }
 
+/**
+ * {@link readConfigAsWritten}, also refusing a setting no run under `options`
+ * can use, as {@link loadConfig} does.
+ */
+export function readUsableConfigAsWritten(
+  options: ExchangeConfigOptions,
+): ConfigAsWritten {
+  return readAsWritten(options.configFile, (raw) =>
+    parseUsableExchangeSpec(raw, (spec) => ({
+      unread: settingsUnreadBy(spec, options),
+    })),
+  );
+}
+
 function readAsWritten<S>(
   configFile: string,
   parse: (raw: unknown) => S,

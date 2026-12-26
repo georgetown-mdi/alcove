@@ -843,6 +843,22 @@ export interface CommonBootstrapOptions {
   verbosity: number;
 }
 
+/**
+ * Read a flag that replaces a setting of the configuration, or `undefined`
+ * when it is absent. An empty value, as an unset shell variable leaves, would
+ * replace the setting with nothing, so it is refused.
+ */
+function replacingFlag(
+  argv: Arguments,
+  name: "server-username" | "peer-id",
+  give: string,
+): string | undefined {
+  const raw = singleValue(argv, name) as string | undefined;
+  if (raw === "")
+    throw new UsageError(`--${name} is empty; ${give}, or omit the flag.`);
+  return raw;
+}
+
 /** Parse the {@link CommonBootstrapOptions} from yargs `Arguments`. */
 export function parseCommonBootstrapArgs(
   argv: Arguments,
@@ -860,7 +876,11 @@ export function parseCommonBootstrapArgs(
     keyFile: keyFileFlag(argv),
     identity: singleValue(argv, "identity") as string | undefined,
     serverPort: serverPortFlag(argv),
-    serverUsername: singleValue(argv, "server-username") as string | undefined,
+    serverUsername: replacingFlag(
+      argv,
+      "server-username",
+      "give your account name on the SFTP server",
+    ),
     // Credential values are kept verbatim; an `@path` ref is read only
     // at the live-use boundary (readConnectionCredentials in
     // runOnlineBootstrap), so a persisted config keeps the `@path`, not the
@@ -902,7 +922,7 @@ export function parseCommonBootstrapArgs(
     pollingFrequencyMs: durationFlagMs(argv, "polling-frequency"),
     maxReconnectAttempts: nonNegativeIntFlag(argv, "max-reconnect-attempts"),
     locklessRendezvous: argv["lockless-rendezvous"] as boolean | undefined,
-    peerId: singleValue(argv, "peer-id") as string | undefined,
+    peerId: replacingFlag(argv, "peer-id", "give this party's id"),
     timestampInFilename: argv["timestamp-in-filename"] as boolean | undefined,
     retainFiles: argv["retain-files"] as boolean | undefined,
     ignoreFilesOlderThan: windowFlagSeconds(
