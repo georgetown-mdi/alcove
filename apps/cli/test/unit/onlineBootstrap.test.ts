@@ -5857,6 +5857,70 @@ describe("runOnlineBootstrap: the server.provision wake call", () => {
     },
   );
 
+  test("the server is said to be up after the wake call and before the host-key step", async () => {
+    const { dir, params } = provisionedBootstrap({
+      channel: "sftp",
+      server: { host: "sftp.example.org", hostKeyFingerprint: FP },
+    });
+    const fetch = stubProvisionFetch(200);
+    vi.mocked(establishHostKeyTrust).mockClear();
+    mockSuccessfulExchange(undefined);
+    const onServerUp = vi.fn();
+    try {
+      await runOnlineBootstrap({ ...params, onServerUp });
+      expect(onServerUp).toHaveBeenCalledTimes(1);
+      const [woke] = fetch.mock.invocationCallOrder;
+      const [up] = onServerUp.mock.invocationCallOrder;
+      const [trusted] = vi.mocked(establishHostKeyTrust).mock
+        .invocationCallOrder;
+      expect(woke).toBeLessThan(up);
+      expect(up).toBeLessThan(trusted);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a server that does not start is not said to be up", async () => {
+    const { dir, params } = provisionedBootstrap({
+      channel: "sftp",
+      server: { host: "sftp.example.org", hostKeyFingerprint: FP },
+    });
+    stubProvisionFetch(500);
+    const onServerUp = vi.fn();
+    try {
+      await expect(
+        runOnlineBootstrap({ ...params, onServerUp }),
+      ).rejects.toBeInstanceOf(ConnectionError);
+      expect(onServerUp).not.toHaveBeenCalled();
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a shared secret that expires during the wait stops the run before the server is said to be up", async () => {
+    const { dir, params } = provisionedBootstrap({
+      channel: "sftp",
+      server: { host: "sftp.example.org", hostKeyFingerprint: FP },
+    });
+    const expires = new Date(Date.now() + 60_000).toISOString();
+    vi.stubGlobal("fetch", async () => {
+      vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 120_000 });
+      return new Response(null, { status: 200 });
+    });
+    vi.mocked(establishHostKeyTrust).mockClear();
+    const onServerUp = vi.fn();
+    try {
+      await expect(
+        runOnlineBootstrap({ ...params, expires, onServerUp }),
+      ).rejects.toThrow("expired");
+      expect(onServerUp).not.toHaveBeenCalled();
+      expect(vi.mocked(establishHostKeyTrust)).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test("a non-interactive run on an unpinned sftp server is refused without the wake call", async () => {
     const { dir, params } = provisionedBootstrap({
       channel: "sftp",

@@ -1,3 +1,4 @@
+import { assertSharedSecretReadyForHandshake } from "@alcove/core/auth";
 import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
@@ -189,6 +190,12 @@ interface OnlineBootstrapParams {
    * which the configuration saved below records.
    */
   provision?: ServerProvision;
+  /**
+   * Called once the server is up, before the run's first connection to it, and
+   * not where the shared secret expired during the wait. An inviter that starts
+   * its server prints its invitation here.
+   */
+  onServerUp?: () => void;
   /** Values behind `connection`'s `@path` references when the caller already read them; absent, read here. */
   credentials?: ResolvedConnectionCredentials;
   /**
@@ -377,6 +384,10 @@ export async function runOnlineBootstrap(
   assertHostKeyTrustCanBeEstablished(params.connection, hostKeyPersistence);
 
   await wakeServerThrough(provision, getLogger(params.loggerName));
+  if (params.onServerUp !== undefined) {
+    assertSharedSecretReadyForHandshake(auth);
+    params.onServerUp();
+  }
 
   // On the original params.connection, before the clone below, so the pin
   // reaches both the live connect and the persisted config. A kept config is

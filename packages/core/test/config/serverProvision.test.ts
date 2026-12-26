@@ -1,8 +1,10 @@
 import http from "node:http";
 import type { AddressInfo, Socket } from "node:net";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { UsageError, ConnectionError } from "@alcove/errors/errors";
+import { PROXY_VARIABLES } from "@alcove/testkit/connectProxy";
+import { useEnvironmentProxy } from "@alcove/connection-settings/environmentProxy";
 import type { ServerProvision } from "@alcove/connection-settings/connection";
 import {
   DEFAULT_PROVISION_PORT,
@@ -298,7 +300,6 @@ test.each([
   [301, UsageError, "answered with a redirect (HTTP 301)"],
   [302, UsageError, "answered with a redirect (HTTP 302)"],
   [307, UsageError, "answered with a redirect (HTTP 307)"],
-  [429, ConnectionError, "could not start the server (HTTP 429)"],
   [500, ConnectionError, "could not start the server (HTTP 500)"],
   [501, ConnectionError, "could not start the server (HTTP 501)"],
 ])(
@@ -432,6 +433,7 @@ test("every ask is the same request", async () => {
 
 test.each([
   ["HTTP 408", () => answered(408)],
+  ["HTTP 429", () => answered(429)],
   ["HTTP 502", () => answered(502)],
   ["HTTP 503", () => answered(503)],
   ["HTTP 504", () => answered(504)],
@@ -487,6 +489,21 @@ test.each([
   },
 );
 
+test("a connection refused at every address of a host is waited out on a later ask", async () => {
+  const { met, options } = fakeWait();
+  await callProvisionEndpoint(
+    provision,
+    options((ask) =>
+      ask === 2
+        ? new TypeError("fetch failed", {
+            cause: new AggregateError([{ code: "EHOSTUNREACH" }], "failed"),
+          })
+        : answered(ask === 1 ? 503 : 200),
+    ),
+  );
+  expect(met).toEqual(["HTTP 503", "no connection"]);
+});
+
 test.each([
   ["a refused credential", () => answered(401), UsageError],
   ["a refused request", () => answered(404), UsageError],
@@ -524,7 +541,7 @@ test("a server that never comes up ends the run within the limit, saying what to
   expect((err as ConnectionError).kind).toBe("transport");
   expect((err as Error).message).toBe(
     "the provisioning endpoint at api.example.org:443 did not say within " +
-      "11 minutes that the server is up (last ask: HTTP 503). Check that the " +
+      "11 minutes that the server is up (last call: HTTP 503). Check that the " +
       "server is starting and that the service answers once it is up, then " +
       "run the command again.",
   );
@@ -644,7 +661,7 @@ test("real fetch: an endpoint that never answers is asked again, then is a trans
   expect(err).toBeInstanceOf(ConnectionError);
   expect((err as ConnectionError).kind).toBe("transport");
   expect((err as Error).message).toContain(
-    "did not say within 1 second that the server is up (last ask: no answer)",
+    "did not say within 1 second that the server is up (last call: no answer)",
   );
   expect(asks).toBeGreaterThan(1);
 });
@@ -666,6 +683,52 @@ test.each([
       pauseMs: 10,
     });
     expect(asks).toBe(2);
+  },
+);
+
+test.each(["502", "503", "504", "closed"])(
+  "real fetch: a proxy that answers CONNECT with %s ends the first ask and is waited out later",
+  async (answer) => {
+    const proxy = http.createServer();
+    servers.push(proxy);
+    let tunnels = 0;
+    proxy.on("connect", (_request, socket) => {
+      tunnels += 1;
+      if (answer === "closed") socket.destroy();
+      else socket.end(`HTTP/1.1 ${answer} Refused\r\n\r\n`);
+    });
+    await new Promise<void>((resolve) => proxy.listen(0, "127.0.0.1", resolve));
+    for (const name of PROXY_VARIABLES) vi.stubEnv(name, undefined);
+    const { port } = proxy.address() as AddressInfo;
+    vi.stubEnv("HTTPS_PROXY", `http://127.0.0.1:${port}`);
+    const undoProxy = useEnvironmentProxy();
+    try {
+      const err = await caught(
+        callProvisionEndpoint(provision, { pauseMs: 1 }),
+      );
+      expect(err).toBeInstanceOf(ConnectionError);
+      expect((err as Error).message).toContain("could not reach");
+      expect(tunnels).toBe(1);
+
+      let asks = 0;
+      const met: string[] = [];
+      await callProvisionEndpoint(provision, {
+        fetch: (async (input: URL | RequestInfo, init?: RequestInit) => {
+          asks += 1;
+          if (asks === 2) return globalThis.fetch(input, init);
+          return answered(asks === 1 ? 503 : 200);
+        }) as typeof globalThis.fetch,
+        pauseMs: 1,
+        onAskAgain: (what) => {
+          met.push(what);
+        },
+      });
+      expect(met).toEqual(["HTTP 503", "no connection"]);
+      expect(tunnels).toBe(2);
+    } finally {
+      undoProxy();
+      vi.unstubAllEnvs();
+    }
   },
 );
 

@@ -61,9 +61,9 @@ Only the response status is read:
 
 | Answer | Exit | Reasoning |
 |--------|------|-----------|
-| `408`, `502`, `503`, `504`, or `524`; no answer within the time for one ask; or a connection closed before an answer | none until the limit, then 69 (`ConnectionError`, kind `transport`) | The server may still be starting: asked again |
-| No connection -- the name did not resolve, or the connection was refused or timed out | 69 on the first ask; on a later one, as the row above | On the first, `host` or `port` may be wrong; a later one follows an ask that got through |
-| `429`, any other `5xx`, a TLS failure, or an answer that is not HTTP | 69, at once | A later run can succeed |
+| `408`, `429`, `502`, `503`, `504`, or `524`; no answer within the time for one ask; or a connection closed before an answer | none until the limit, then 69 (`ConnectionError`, kind `transport`) | The server may still be starting: asked again |
+| No connection -- the name did not resolve, the connection was refused or timed out, or an HTTP proxy did not open one, whatever status it answered `CONNECT` with | 69 on the first ask; on a later one, as the row above | On the first, `host` or `port` may be wrong; a later one follows an ask that got through |
+| Any other `5xx`, a TLS failure, or an answer that is not HTTP | 69, at once | A later run can succeed |
 | `401` or `403` | 64 (`UsageError`) | The endpoint refused the credential in `auth` |
 | A redirect (3xx, or `opaqueredirect`), or any other non-2xx status | 64 (`UsageError`) | Fix `host`, `port`, or `path` |
 | `2xx`, `202` included | none | The server now accepts connections |
@@ -82,6 +82,7 @@ A `REPLACE_WITH_...` placeholder left in the block still stops `alcove exchange`
 An online `alcove invite` or `alcove accept`, and a zero-setup run, send the same call (`wakeServerThrough`) from the block `--server-provision` states, its auth `@path` references read at argument parsing, before an invitation is printed or any file written.
 Without that flag, an online `alcove accept` over a kept configuration whose SFTP host and port are the ones it connects to (`namesKeptSftpServer`) sends the call from that configuration's block, unless it states `mode: create`, its auth `@path` references read before the terms are shown.
 No part of the block comes from the invitation.
+An `alcove invite` over `sftp` that sends the call prints its invitation after the `2xx` answer and before the host-key probe (`onServerUp`), and only where the shared secret, whose lifetime runs during the wait, has not expired; over `webrtc` it prints it at the first registration ([WEBRTC_TRANSPORT.md](WEBRTC_TRANSPORT.md#when-a-cli-inviter-prints-its-invitation)).
 The online paths run `preflightRun` and `assertHostKeyTrustCanBeEstablished` inside `runOnlineBootstrap` ahead of it; the zero-setup run has no shared secret or key file, so its local checks are the dataset preparation, the memory report, the first round's size, the output folder, and the host-key refusal.
 
 An offline `alcove invite` or `alcove accept` sends no call.

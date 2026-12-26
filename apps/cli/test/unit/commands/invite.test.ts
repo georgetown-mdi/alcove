@@ -4859,6 +4859,7 @@ describe("handler: when an online invitation is printed", () => {
     let printedBeforeConnecting: number | undefined;
     await runInvite("sftp://host/drop", async (params) => {
       expect(params.onSignalingRegistered).toBeUndefined();
+      expect(params.onServerUp).toBeUndefined();
       printedBeforeConnecting = vi.mocked(console.log).mock.calls.length;
       return { outcome: "completed" };
     });
@@ -5203,16 +5204,66 @@ describe("handler: the --server-provision credential file on an online invite", 
     },
   );
 
-  test("a readable bearer file reaches the wake call read and the saved connection as the reference", async () => {
+  test("a server that does not start leaves no invitation printed", async () => {
     const { input, options } = onlineFixture();
     const tokenFile = path.join(path.dirname(input), "wake.token");
     fs.writeFileSync(tokenFile, "wake-token\n");
     const runOnlineBootstrapMock = vi.mocked(runOnlineBootstrap);
-    runOnlineBootstrapMock.mockResolvedValue({
-      outcome: "completed",
-      configWriteError: undefined,
+    runOnlineBootstrapMock.mockRejectedValue(
+      new ConnectionError("the server is not up", "transport"),
+    );
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    const exit = captureProcessExit();
+    try {
+      await expect(
+        inviteHandler(provisionedInviteArgv(options, input, tokenFile)),
+      ).rejects.toThrow("exit:69");
+      expect(logSpy).not.toHaveBeenCalled();
+    } finally {
+      exit.mockRestore();
+      logSpy.mockRestore();
+      runOnlineBootstrapMock.mockReset();
+    }
+  });
+
+  test("over webrtc, the invitation still waits for the coordination server's answer", async () => {
+    const { input, options } = onlineFixture();
+    const tokenFile = path.join(path.dirname(input), "wake.token");
+    fs.writeFileSync(tokenFile, "wake-token\n");
+    const runOnlineBootstrapMock = vi.mocked(runOnlineBootstrap);
+    runOnlineBootstrapMock.mockImplementation(async (params) => {
+      expect(params.onServerUp).toBeUndefined();
+      expect(params.onSignalingRegistered).toBeDefined();
+      return { outcome: "completed" };
     });
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    const exit = captureProcessExit();
+    try {
+      await inviteHandler({
+        ...provisionedInviteArgv(options, input, tokenFile),
+        args: ["wss://peers.example.org/psi", input],
+      });
+      expect(exit).not.toHaveBeenCalled();
+      expect(logSpy).not.toHaveBeenCalled();
+    } finally {
+      exit.mockRestore();
+      logSpy.mockRestore();
+      runOnlineBootstrapMock.mockReset();
+    }
+  });
+
+  test("a readable bearer file reaches the wake call read and the saved connection as the reference, and the invitation is printed once the server is up", async () => {
+    const { input, options } = onlineFixture();
+    const tokenFile = path.join(path.dirname(input), "wake.token");
+    fs.writeFileSync(tokenFile, "wake-token\n");
+    const runOnlineBootstrapMock = vi.mocked(runOnlineBootstrap);
     const printed: string[] = [];
+    let printedBeforeServerUp: number | undefined;
+    runOnlineBootstrapMock.mockImplementation(async (params) => {
+      printedBeforeServerUp = printed.length;
+      params.onServerUp?.();
+      return { outcome: "completed" };
+    });
     const logSpy = vi.spyOn(console, "log").mockImplementation((...args) => {
       printed.push(args.map(String).join(" "));
     });
@@ -5220,6 +5271,7 @@ describe("handler: the --server-provision credential file on an online invite", 
     try {
       await inviteHandler(provisionedInviteArgv(options, input, tokenFile));
       expect(exit).not.toHaveBeenCalled();
+      expect(printedBeforeServerUp).toBe(0);
       expect(printed).toHaveLength(1);
       expect(runOnlineBootstrapMock).toHaveBeenCalledTimes(1);
       const passed = runOnlineBootstrapMock.mock.calls[0][0];

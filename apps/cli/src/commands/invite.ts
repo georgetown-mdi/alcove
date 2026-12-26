@@ -1746,9 +1746,13 @@ export async function handler(argv: Arguments): Promise<void> {
         // The token is disclosed only after every check above. Over webrtc it
         // waits until the coordination server has accepted this party's
         // registration, so an invitation naming a server that does not answer
-        // is never printed; a file-sync channel prints it before connecting.
+        // is never printed. A file-sync channel prints it before connecting,
+        // once the server is up where this run starts it.
         const announceOnRegistration = ready.connection.channel === "webrtc";
-        if (!announceOnRegistration) announceInvitation();
+        const announceOnServerUp =
+          !announceOnRegistration && options.serverProvisionRead !== undefined;
+        if (!announceOnRegistration && !announceOnServerUp)
+          announceInvitation();
         const { outcome, configWriteError } = await runOnlineBootstrap({
           connection: ready.connection,
           credentials: ready.credentials,
@@ -1777,6 +1781,7 @@ export async function handler(argv: Arguments): Promise<void> {
           ...(announceOnRegistration
             ? { onSignalingRegistered: announceInvitation }
             : {}),
+          ...(announceOnServerUp ? { onServerUp: announceInvitation } : {}),
         });
         // The summary only; the exit code a failed persistence implies was set
         // where that persistence was lost, so nothing here can raise or lower it.

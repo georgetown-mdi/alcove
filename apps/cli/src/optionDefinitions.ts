@@ -576,9 +576,10 @@ export function addCommonBootstrapOptions(
     .option("server-provision", {
       type: "string",
       describe:
-        "the https URL of an endpoint that starts the server on demand; it " +
-        "is called once before the first connection to the server, and a " +
-        "configuration this command writes keeps it for later runs",
+        "the https URL of an endpoint that starts the server on demand; the " +
+        "run calls it before the first connection to the server and waits " +
+        "for the server to be up, and a configuration this command writes " +
+        "keeps it for later runs",
     })
     .option("server-provision-bearer", {
       type: "string",

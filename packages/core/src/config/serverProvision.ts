@@ -20,7 +20,12 @@ import {
   ConnectionError,
 } from "@alcove/errors/errors";
 import { enc } from "@alcove/crypto-primitives/crypto";
-import { formatWaitDuration } from "@alcove/failure-causes/failureCause";
+import {
+  NAME_NOT_RESOLVED_CODES,
+  NO_CONNECTION_CODES,
+  formatWaitDuration,
+} from "@alcove/failure-causes/failureCause";
+import { fetchFailureCodes } from "../internal/utils/fetchFailureCodes.ts";
 import { isBareIpv6Address } from "@alcove/connection-settings/sftpUrl";
 import type {
   ConnectionConfig,
@@ -48,29 +53,28 @@ export const PROVISION_REQUEST_TIMEOUT_MS = 120_000;
 export const PROVISION_ASK_PAUSE_MS = 15_000;
 
 /** The statuses that say the server may still be starting: a service that is
- * not ready, or a gateway that gave up before the service answered. */
+ * not ready or asks for fewer calls, or a gateway that gave up before the
+ * service answered. */
 const ASK_AGAIN_STATUSES: ReadonlySet<number> = new Set([
-  408, 502, 503, 504, 524,
+  408, 429, 502, 503, 504, 524,
 ]);
 
 /** The codes `fetch` gives, in its rejection's cause, for a connection closed
  * before the answer. */
-const CUT_OFF_CODES: ReadonlySet<string> = new Set([
+const CUT_OFF_CODES: readonly string[] = [
   "ECONNRESET",
   "EPIPE",
   "UND_ERR_SOCKET",
-]);
+];
 
-/** The codes for a request that got no connection. */
-const NO_CONNECTION_CODES: ReadonlySet<string> = new Set([
-  "EAI_AGAIN",
-  "ECONNREFUSED",
-  "EHOSTUNREACH",
-  "ENETUNREACH",
-  "ENOTFOUND",
-  "ETIMEDOUT",
-  "UND_ERR_CONNECT_TIMEOUT",
-]);
+/** The codes for a request that got no connection: the last two are a proxy
+ * that refused the connection, and one that closed it. */
+const UNCONNECTED_CODES: readonly string[] = [
+  ...NO_CONNECTION_CODES,
+  ...NAME_NOT_RESOLVED_CODES,
+  "UND_ERR_ABORTED",
+  "UND_ERR_PRX_CONN",
+];
 
 /** A DNS label: 1-63 characters of letters, digits and hyphens, neither
  * leading nor trailing with a hyphen. */
@@ -274,9 +278,9 @@ async function discardBody(response: Response): Promise<void> {
 
 /**
  * The failure a non-2xx answer outside {@link ASK_AGAIN_STATUSES} means: a
- * server-side or rate-limit status is a transport failure a later run can
- * clear; a refused credential, a redirect, or any other client-error status is
- * a configuration the operator corrects.
+ * server-side status is a transport failure a later run can clear; a refused
+ * credential, a redirect, or any other client-error status is a configuration
+ * the operator corrects.
  */
 function failureForStatus(
   provision: ServerProvision,
@@ -296,7 +300,7 @@ function failureForStatus(
       `${label} refused the credentials in connection.server.provision.auth ` +
         `(HTTP ${status}); check the token or password the configuration names.`,
     );
-  if (status === 429 || status >= 500)
+  if (status >= 500)
     return new ConnectionError(
       `${label} could not start the server (HTTP ${status}); try the ` +
         "run again later.",
@@ -314,13 +318,6 @@ interface AskAgain {
   cause?: unknown;
 }
 
-function causeCodeOf(err: unknown): string | undefined {
-  const cause = err instanceof Error ? err.cause : undefined;
-  if (typeof cause !== "object" || cause === null || !("code" in cause))
-    return undefined;
-  return typeof cause.code === "string" ? cause.code : undefined;
-}
-
 /**
  * What a rejected request met, where that leaves the server possibly still
  * starting. A request that got no connection counts only on a later ask: on
@@ -331,13 +328,14 @@ function askAgainAfterRejection(
   firstAsk: boolean,
 ): AskAgain | undefined {
   if (isTimeout(err)) return { met: "no answer" };
-  const code = causeCodeOf(err);
+  const code = fetchFailureCodes(err).find(
+    (known) =>
+      CUT_OFF_CODES.includes(known) || UNCONNECTED_CODES.includes(known),
+  );
   if (code === undefined) return undefined;
-  if (CUT_OFF_CODES.has(code))
+  if (CUT_OFF_CODES.includes(code))
     return { met: "connection closed before an answer", cause: err };
-  if (!firstAsk && NO_CONNECTION_CODES.has(code))
-    return { met: "no connection", cause: err };
-  return undefined;
+  return firstAsk ? undefined : { met: "no connection", cause: err };
 }
 
 /** Send one ask: resolves to `undefined` once the endpoint answers 2xx, and
@@ -378,7 +376,7 @@ async function askOnce(
  * starting, and resolve once the endpoint answers 2xx. Each ask is the same
  * request. Rejects with a `transport`-kind {@link ConnectionError} (exit 69)
  * once the limit is reached, on a network or TLS failure that is not waited
- * out, or on a 429 or other 5xx answer, and with a {@link UsageError} (exit 64)
+ * out, or on any other 5xx answer, and with a {@link UsageError} (exit 64)
  * on any other answer or on a block that cannot form a request.
  */
 export async function callProvisionEndpoint(
@@ -414,7 +412,7 @@ export async function callProvisionEndpoint(
     if (deadline - now() <= pauseMs)
       throw new ConnectionError(
         `${provisionEndpointLabel(provision)} did not say within ` +
-          `${formatWaitDuration(limitMs)} that the server is up (last ask: ` +
+          `${formatWaitDuration(limitMs)} that the server is up (last call: ` +
           `${again.met}). Check that the server is starting and that the ` +
           "service answers once it is up, then run the command again.",
         "transport",
