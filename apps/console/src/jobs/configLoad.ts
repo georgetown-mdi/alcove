@@ -152,6 +152,17 @@ const OVER_LARGE_CONFIGURATION_MESSAGE =
   "exchange configuration. Check that it is the file Alcove runs " +
   "under, then open it again.";
 
+/** Why the console could not read an `alcove.yaml` as a file, with no next
+ * step: the screen that shows it states its own. */
+const UNREADABLE_CONFIGURATION_REASON =
+  "it is not a regular file that the console has permission to read";
+
+/** Why the console refused an `alcove.yaml` over
+ * {@link MAX_CONFIGURATION_FILE_BYTES}, with no next step, as above. */
+const OVER_LARGE_CONFIGURATION_REASON =
+  `it is over ${MAX_CONFIGURATION_FILE_BYTES.toLocaleString("en-US")} bytes, ` +
+  "too large to be an exchange configuration";
+
 /** The channels the console opens a configuration on: an allowlist, so a channel
  * a later schema version adds is refused until it is named here. */
 const OPENED_CHANNELS: ReadonlySet<string> = new Set<OpenedChannel>([
@@ -760,8 +771,9 @@ export function mountedExchangeDocument(
 
 /**
  * The mounted `alcove.yaml` as it is now, read and validated by the code
- * `alcove config show` reads it with, and refused with that code's reason.
- * Null where nothing is at the name.
+ * `alcove config show` reads it with. Its refusal is the bare reason, that
+ * code's own where the file was read, and the caller adds what to do. Null
+ * where nothing is at the name.
  *
  * @throws {ConfigurationLoadRefusedError} when something is there and is not a
  *   configuration that code reads.
@@ -769,15 +781,16 @@ export function mountedExchangeDocument(
 export function mountedConfigurationAsWritten(
   dataRoot: string,
 ): ConfigAsWritten | null {
-  const source = mountedConfigurationSource(dataRoot);
-  if (source === null) {
-    const filePath = resolveWorkdirFile(dataRoot, JOB_FILE_NAMES.config);
-    if (filePath !== null && jobPathPresent(filePath))
-      throw new ConfigurationLoadRefusedError(UNREADABLE_CONFIGURATION_MESSAGE);
-    return null;
-  }
+  const filePath = resolveWorkdirFile(dataRoot, JOB_FILE_NAMES.config);
+  if (filePath === null) return null;
+  const read = readBoundedMountedFile(filePath, MAX_CONFIGURATION_FILE_BYTES);
+  if (read.outcome === "absent" && !jobPathPresent(filePath)) return null;
+  if (read.outcome === "over-large")
+    throw new ConfigurationLoadRefusedError(OVER_LARGE_CONFIGURATION_REASON);
+  if (read.outcome !== "read")
+    throw new ConfigurationLoadRefusedError(UNREADABLE_CONFIGURATION_REASON);
   try {
-    return readConfigAsWritten(JOB_FILE_NAMES.config, { source });
+    return readConfigAsWritten(JOB_FILE_NAMES.config, { source: read.source });
   } catch (error) {
     if (!(error instanceof UsageError)) throw error;
     throw new ConfigurationLoadRefusedError(sharedCodeRefusalDetail(error));

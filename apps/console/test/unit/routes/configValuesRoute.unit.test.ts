@@ -180,21 +180,35 @@ describe("GET /api/jobs/config/values", () => {
         keep({ ...SFTP, connection: { ...SFTP.connection, channel: "ftp" } }),
       /^config file alcove\.yaml is not a valid exchange spec: connection/,
     ],
-    [
-      "past 1 MB",
-      () => fs.writeFileSync(configPath, `about: "${"a".repeat(1_100_000)}"\n`),
-      /./,
-    ],
-    ["that is a folder", () => fs.mkdirSync(configPath), /./],
-    [
-      "that is a link to nothing",
-      () => fs.symlinkSync(path.join(dataRoot, "gone.yaml"), configPath),
-      /./,
-    ],
   ])("refuses a file %s, saying why", async (_case, arrange, why) => {
     arrange();
     expect(await refusalDetail()).toMatch(why);
   });
+
+  const NOT_READABLE =
+    "it is not a regular file that the console has permission to read";
+
+  test.each<[string, () => void, string]>([
+    [
+      "a file past 1,000,000 bytes",
+      () => fs.writeFileSync(configPath, "#".repeat(1_000_001)),
+      "it is over 1,000,000 bytes, too large to be an exchange configuration",
+    ],
+    ["a folder", () => fs.mkdirSync(configPath), NOT_READABLE],
+    [
+      "a link to nothing",
+      () => fs.symlinkSync(path.join(dataRoot, "gone.yaml"), configPath),
+      NOT_READABLE,
+    ],
+  ])(
+    "refuses %s with the bare reason and no next step",
+    async (_case, arrange, reason) => {
+      arrange();
+      const detail = await refusalDetail();
+      expect(detail).toBe(reason);
+      expect(detail).not.toMatch(/\b(check|fix|open|then|again)\b/i);
+    },
+  );
 });
 
 const SECRET = "marker-secret-value";

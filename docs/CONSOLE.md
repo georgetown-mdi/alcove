@@ -635,7 +635,7 @@ The endpoint contract and the gate and startup rules are in [SERVER_JOB_API.md](
 The console runs `alcove` to create an invitation, accept one, run an exchange, verify a record, check an opened `alcove.yaml`, save your changes into it, and make a terms update from it. These steps are its own, each for the reason given:
 
 - **Writing `alcove.yaml` from your settings.** On the command line you write this file by hand, or `alcove init` writes it. The console writes it from the steps, and `alcove invite` reads it ([Creating an invitation](#creating-an-invitation)).
-- **Reading an opened configuration to fill in the steps.** The console reads the configuration itself, with the code the CLI reads it with. It does the same to show the settings of an `alcove.yaml` already in your working folder when you create or accept an invitation over it.
+- **Reading an opened configuration to fill in the steps.** The console reads the configuration itself, with the CLI's YAML parser and exchange-file schema, then applies its own checks and refusal messages. To show the settings of an `alcove.yaml` already in your working folder when you create or accept an invitation over it, it reads the file with the code `alcove config show` reads it with.
 - **Finding a web app's coordination server from its address** (`/alcove.json`). `alcove invite` does this only when it contacts the server, and the console runs it offline, so the address is read before `alcove.yaml` is written.
 - **The accept link.** Offline, `alcove invite` prints the invitation alone; the console puts the web app's address in front of it.
 - **Profiling your input and its cleaning coverage.** These help you set up the terms; `alcove invite` and `alcove accept` check your input against the terms again.
