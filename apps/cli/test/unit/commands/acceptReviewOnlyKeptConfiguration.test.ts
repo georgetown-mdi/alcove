@@ -688,8 +688,8 @@ describe("accept --review-only over a kept configuration", () => {
         reason: "keptConfiguration",
       });
       const refusal =
-        'The signing key is bound to "Agency Z"; linkage_terms.identity is ' +
-        '"Agency B".';
+        'is bound to the name "Agency Z", but your name in these terms is ' +
+        '"Agency B"';
       expect(run.stderr).toContain(refusal);
       expect(accepted.exitCodes).toEqual([64]);
       expect(accepted.stderr).toContain(refusal);

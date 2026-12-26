@@ -88,6 +88,7 @@ vi.mock("../../../src/serverProvision", async () => {
 });
 
 import { handler as acceptHandler } from "../../../src/commands/accept";
+import { handler as configSetHandler } from "../../../src/commands/configSet";
 import { handler as fingerprintHandler } from "../../../src/commands/fingerprint";
 import { runExchangeFromConfiguration } from "../../../src/commands/exchange";
 import { saveConfig } from "../../../src/config";
@@ -3900,12 +3901,10 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
       });
       const { exitCalls, stderr } = await acceptAs(form, files);
       expect(exitCalls, stderr).toEqual([[64]]);
-      expect(stderr).toContain('"Agency Z"');
-      expect(stderr).toContain('"Agency B"');
-      if (form.keyFile)
-        expect(stderr).toContain(
-          "the signing key is bound to a name other than linkage_terms.identity",
-        );
+      expect(stderr).toContain(
+        'is bound to the name "Agency Z", but your name in these terms is ' +
+          '"Agency B"',
+      );
       expectNothingWrittenOrAsked(files);
     },
   );
@@ -4405,66 +4404,189 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
     print.mockRestore();
   }
 
-  test("an --identity-file key for neither name is refused with a command that makes one at another path", async () => {
-    const files = keptFiles();
-    const identityFile = await signingKeyFor("Agency Z");
-    const key = fs.readFileSync(identityFile, "utf8");
-    const as = (named: string) =>
-      accept(
-        files,
-        takeToken({ inviterSigningFingerprint: INVITER_FINGERPRINT }),
-        "yes",
-        undefined,
-        { identity: "Agency Y", "identity-file": named },
-      );
-    const refused = await as(identityFile);
-    expect(refused.exitCalls, refused.stderr).toEqual([[64]]);
-    expect(refused.stderr).toContain(
-      "this exchange signs receipts (signing.mode: certificate), but the " +
-        "signing key is bound to a name other than the one --identity gives, " +
-        "so your partner would refuse it before any data is sent. Run this " +
-        "command again with --identity giving the name the key is bound to, " +
-        "or create a key for the name --identity gives at another path with " +
-        "the command below, with PATH replaced by that path, and name that " +
-        "path in --identity-file; a new key changes your fingerprint, so " +
-        "your partner must pin the new one. Where linkage_terms.identity is " +
-        "another name, give each 'alcove exchange' the same --identity. The " +
-        'signing key is bound to "Agency Z"; --identity is "Agency Y".',
-    );
-    expect(refused.stderr).toContain(
-      "alcove signing fingerprint --identity-file PATH --identity 'Agency Y'",
-    );
-    expect(refused.stderr).not.toContain("--force");
-    const another = path.join(dir, "agency-y.json");
-    await makeKey({ "identity-file": another });
-    const { exitCalls, stderr } = await as(another);
-    expect(exitCalls, stderr).toEqual([]);
-    expect(fs.readFileSync(identityFile, "utf8")).toBe(key);
-  });
+  // Where the key is for another name, and what the invitation and the kept
+  // file say of signing, for each way a run or a stop reads the key.
+  const WRONG_KEYS = FORMS.filter(
+    ({ form, keyFile }) =>
+      (form === "offline" && keyFile) || form === "URL, run",
+  ).flatMap((form) =>
+    [
+      { signs: true, stated: true },
+      { signs: false, stated: true },
+      { signs: true, stated: false },
+    ].flatMap((signing) =>
+      (["the flag", "the configuration", "both", "neither"] as const)
+        // The flag has no effect where the invitation states no fingerprint.
+        .filter(
+          (namedBy) =>
+            signing.stated ||
+            namedBy === "the configuration" ||
+            namedBy === "neither",
+        )
+        .flatMap((namedBy) =>
+          [undefined, "Agency Y"].map((identity) => ({
+            ...form,
+            ...signing,
+            namedBy,
+            identity,
+          })),
+        ),
+    ),
+  );
 
-  test("an --identity-file the kept configuration names too is refused as its own key", async () => {
-    const identityFile = await signingKeyFor("Agency Z");
-    const files = keptFiles({
-      extra: { signing: { mode: "certificate", identityFile } },
-    });
-    const as = () =>
-      accept(
-        files,
-        takeToken({ inviterSigningFingerprint: INVITER_FINGERPRINT }),
-        "yes",
-        undefined,
-        { identity: "Agency Y", "identity-file": identityFile },
+  test.each(WRONG_KEYS)(
+    "$form, $stored, signs $signs, fingerprint stated $stated: the steps for a key named by $namedBy, --identity $identity, end in a taken acceptance",
+    async ({ signs, stated, namedBy, identity, ...form }) => {
+      const byConfiguration =
+        namedBy === "the configuration" || namedBy === "both";
+      const byFlag = namedBy === "the flag" || namedBy === "both";
+      const setUp = async () => {
+        // A key an earlier acceptance of this test stored.
+        fs.rmSync(path.join(dir, ".alcove.key"), { force: true });
+        await defaultKey({ name: "Agency Z" });
+        const identityFile = await signingKeyFor("Agency Z");
+        const files = keptFiles({
+          extra:
+            signs || byConfiguration
+              ? {
+                  signing: {
+                    mode: signs ? "certificate" : "none",
+                    ...(byConfiguration && { identityFile }),
+                  },
+                }
+              : {},
+          keyFile: form.keyFile,
+        });
+        return { files, identityFile };
+      };
+      const as = (files: KeptFiles, flags: Record<string, unknown>) =>
+        acceptAs(
+          { ...form, flags: { ...form.flags, ...flags } },
+          files,
+          {},
+          stated ? { inviterSigningFingerprint: INVITER_FINGERPRINT } : {},
+        );
+      const keysAt = (identityFile: string) =>
+        [
+          identityFile,
+          path.join(
+            dir,
+            "config-home",
+            "alcove",
+            "alcove-signing-identity.json",
+          ),
+        ].map((file) => fs.readFileSync(file, "utf8"));
+
+      const first = await setUp();
+      const flags = {
+        ...(identity !== undefined && { identity }),
+        ...(byFlag && { "identity-file": first.identityFile }),
+      };
+      const before = keysAt(first.identityFile);
+      const refused = await as(first.files, flags);
+      expect(refused.exitCalls, refused.stderr).toEqual([[64]]);
+      expectNothingWrittenOrAsked(first.files);
+
+      const forced = refused.stderr.includes("--force");
+      if (forced) {
+        expect(byConfiguration).toBe(true);
+        // Without --config-file the command would replace the default key.
+        expect(refused.stderr).toMatch(
+          /^\s*alcove signing fingerprint --config-file=\S+ --force --identity 'Agency Y'$/m,
+        );
+        expect(refused.stderr).toContain(
+          "a new key changes your fingerprint, so your partner must pin",
+        );
+        await makeKey({
+          "config-file": first.files.configFile,
+          force: true,
+          identity,
+        });
+        const taken = await as(first.files, flags);
+        expect(taken.exitCalls, taken.stderr).toEqual([]);
+        expect(keysAt(first.identityFile)[1]).toBe(before[1]);
+      } else {
+        const [, name] =
+          /^\s*alcove signing fingerprint --identity-file PATH --identity '([^']+)'$/m.exec(
+            refused.stderr,
+          ) ?? [];
+        const [, namedIn] =
+          /name that path in (--identity-file|signing\.identity_file)\b/.exec(
+            refused.stderr,
+          ) ?? [];
+        expect(name, refused.stderr).toBeDefined();
+        const another = path.join(dir, "another.json");
+        await makeKey({ "identity-file": another, identity: name });
+        if (namedIn === "signing.identity_file")
+          await configSetHandler({
+            _: [],
+            $0: "alcove",
+            settings: [`signing.identity_file=${another}`],
+            "config-file": first.files.configFile,
+            "log-level": "silent",
+          });
+        else expect(namedIn, refused.stderr).toBe("--identity-file");
+        const taken = await as(first.files, {
+          ...flags,
+          ...(namedIn === "--identity-file" && { "identity-file": another }),
+        });
+        expect(taken.exitCalls, taken.stderr).toEqual([]);
+        expect(keysAt(first.identityFile)).toEqual(before);
+      }
+
+      // The other step the refusal gives: the name the key is bound to.
+      const again = await setUp();
+      const renames = /set linkage_terms\.identity/i.test(refused.stderr);
+      if (renames)
+        fs.writeFileSync(
+          again.files.configFile,
+          again.files.config.replace("Agency B", "Agency Z"),
+        );
+      else
+        expect(refused.stderr).toContain(
+          "Run this command again with --identity giving the name",
+        );
+      const taken = await as(again.files, {
+        ...flags,
+        ...(!renames && { identity: "Agency Z" }),
+      });
+      expect(taken.exitCalls, taken.stderr).toEqual([]);
+    },
+  );
+
+  test.each(["the flag", "neither"] as const)(
+    "with no configuration to keep, the steps for a key named by %s end in an acceptance",
+    async (namedBy) => {
+      await defaultKey({ name: "Agency Z" });
+      const identityFile = await signingKeyFor("Agency Z");
+      const files = keptFiles();
+      const as = (flags: Record<string, unknown>) => {
+        fs.rmSync(files.configFile, { force: true });
+        fs.rmSync(files.keyFile, { force: true });
+        return accept(
+          files,
+          takeToken({ inviterSigningFingerprint: INVITER_FINGERPRINT }),
+          "yes",
+          undefined,
+          { identity: "Agency Y", ...flags },
+        );
+      };
+      const named =
+        namedBy === "the flag" ? { "identity-file": identityFile } : {};
+      const refused = await as(named);
+      expect(refused.exitCalls, refused.stderr).toEqual([[64]]);
+      expect(refused.stderr).toContain("name that path in --identity-file");
+      expect(refused.stderr).toContain(
+        "alcove signing fingerprint --identity-file PATH --identity 'Agency Y'",
       );
-    const refused = await as();
-    expect(refused.exitCalls, refused.stderr).toEqual([[64]]);
-    expect(refused.stderr).toContain(
-      `alcove signing fingerprint --config-file=${files.configFile} --force ` +
-        "--identity 'Agency Y'",
-    );
-    await makeKey({ "config-file": files.configFile, force: true });
-    const { exitCalls, stderr } = await as();
-    expect(exitCalls, stderr).toEqual([]);
-  });
+      const another = path.join(dir, "another.json");
+      await makeKey({ "identity-file": another });
+      const made = await as({ "identity-file": another });
+      expect(made.exitCalls, made.stderr).toEqual([]);
+      const renamed = await as({ ...named, identity: "Agency Z" });
+      expect(renamed.exitCalls, renamed.stderr).toEqual([]);
+    },
+  );
 
   test.each(KEPT_RUN_FORMS)(
     "$form, $stored: a pin the run would write through a YAML anchor is refused",
@@ -4775,8 +4897,8 @@ describe("alcove accept over a kept configuration naming a key_store", () => {
       );
       expect(exitCalls, stderr).toEqual([[64]]);
       expect(stderr).toContain(
-        'The signing key is bound to "Agency Z"; linkage_terms.identity is ' +
-          '"Agency B".',
+        'is bound to the name "Agency Z", but your name in these terms is ' +
+          '"Agency B"',
       );
       expect(vault.stored()).toBe(before);
       expect(fs.readFileSync(files.configFile, "utf8")).toBe(files.config);

@@ -54,7 +54,7 @@ function identitySettingNaming(
 }
 
 /** The check that a certificate is bound to the name a run states. */
-type NameCheck = (
+export type NameCheck = (
   certificate: CertificateBody,
   termsIdentity: string | undefined,
 ) => void;
@@ -64,8 +64,8 @@ type NameCheck = (
  * place of `configured`, the `linkage_terms.identity` of the configuration at
  * `configPath`; undefined where no flag gives one, for the shared check. Its
  * refusal names the flag, and each step passes with the flag given or left out.
- * With `namedByFlag`, only `--identity-file` names the key, which other
- * partners may trust, so a new key goes at another path.
+ * A new key replaces the one there, unless `newPathIn` is given: the flag or
+ * setting to name another path in, for a key other exchanges may sign with.
  *
  * @throws {OperatorConfigError} from the check, for a certificate bound to
  *   another name.
@@ -74,7 +74,7 @@ export function suppliedNameCheck(
   supplied: string | undefined,
   configured: string | undefined,
   configPath: string,
-  namedByFlag = false,
+  newPathIn?: "--identity-file" | "signing.identity_file",
 ): NameCheck | undefined {
   if (supplied === undefined) return undefined;
   return (certificate) => {
@@ -95,10 +95,10 @@ export function suppliedNameCheck(
       certificateAuthorizesIdentity(certificate, configured);
     const newKey =
       "for the name --identity gives " +
-      (namedByFlag
-        ? "at another path with the command below, with PATH replaced by " +
-          "that path, and name that path in --identity-file"
-        : "with the command below") +
+      (newPathIn === undefined
+        ? "with the command below"
+        : "at another path with the command below, with PATH replaced by " +
+          `that path, and name that path in ${newPathIn}`) +
       "; a new key changes your fingerprint, so your partner must pin the " +
       "new one.";
     const step = withoutFlag
@@ -118,9 +118,9 @@ export function suppliedNameCheck(
       ? refusal
       : withCommandsToCopy(refusal, [
           "alcove signing fingerprint" +
-            (namedByFlag
-              ? " --identity-file PATH"
-              : `${configFileArgument(configPath)} --force`) +
+            (newPathIn === undefined
+              ? `${configFileArgument(configPath)} --force`
+              : " --identity-file PATH") +
             ` --identity ${shownCommandArgument(supplied)}`,
         ]);
   };

@@ -25,10 +25,7 @@ import {
   settingsUnreadBy,
 } from "@alcove/party-files/configFilePaths";
 
-import {
-  loadCertificateModeIdentity,
-  suppliedNameCheck,
-} from "../certificateModeIdentity";
+import { loadCertificateModeIdentity } from "../certificateModeIdentity";
 import {
   announceRetainMode,
   applyConnectionOverrides,
@@ -61,7 +58,7 @@ import {
 } from "../util/atSignRefs";
 import { stdinAnswersPrompts } from "../util/prompt";
 
-import type { AcceptSigning } from "./acceptSigning";
+import { keptKeyNameCheck, type AcceptSigning } from "./acceptSigning";
 import { certificateModeIdentityLocation } from "./exchange";
 import type { ExchangeArgs, InputRows } from "./exchange";
 
@@ -190,10 +187,15 @@ async function refuseRunSigningOrWrites(params: {
   if (location !== undefined)
     await loadCertificateModeIdentity(
       location,
-      flagIdentity ?? kept.linkageTerms.identity,
+      kept.linkageTerms.identity,
       configFile,
       params.identityFileAsWritten,
-      suppliedNameCheck(flagIdentity, kept.linkageTerms.identity, configFile),
+      keptKeyNameCheck({
+        kept,
+        keyPath: location.path,
+        configPath: configFile,
+        suppliedIdentity: flagIdentity,
+      }),
     );
 }
 
