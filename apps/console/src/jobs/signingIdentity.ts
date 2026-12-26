@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -800,7 +799,7 @@ export async function readSigningKey(
  * budgets, and the exit-to-result mapping.
  *
  * `created` is read from the identity file before and after the child runs
- * ({@link signingIdentityDigest}), not from its stderr banner, which this
+ * ({@link signingIdentityBytes}), not from its stderr banner, which this
  * boundary discards: the child makes a new key where the file was removed after
  * the caller found it. The bound party name, whether the identity can be
  * upgraded, and the fingerprint a successful upgrade replaced are the child's
@@ -848,16 +847,14 @@ export function runSigningFingerprint(
   return runFingerprintChild(args, childCwd);
 }
 
-/** The digest of the identity file at `identityPath`, or undefined where no
+/** The bytes of the identity file at `identityPath`, or undefined where no
  * regular file of an identity's size can be read there. */
-function signingIdentityDigest(identityPath: string): string | undefined {
+function signingIdentityBytes(identityPath: string): Buffer | undefined {
   const read = readBoundedMountedBytes(
     identityPath,
     MAX_SIGNING_IDENTITY_DOCUMENT_BYTES,
   );
-  return read.outcome === "read"
-    ? createHash("sha256").update(read.bytes).digest("hex")
-    : undefined;
+  return read.outcome === "read" ? read.bytes : undefined;
 }
 
 /** The inputs of {@link runSigningFingerprint}. */
@@ -911,16 +908,19 @@ async function runFingerprintChild(
   if (args.stop?.signal.aborted === true) return { kind: "error" };
 
   const wasThere = jobFileExists(args.identityPath);
-  const digestBefore = signingIdentityDigest(args.identityPath);
+  const bytesBefore = signingIdentityBytes(args.identityPath);
   const outcome = await spawnFingerprintChild(
     args,
     fingerprintArgv(args),
     childCwd,
   );
-  const digestAfter = signingIdentityDigest(args.identityPath);
+  const bytesAfter = signingIdentityBytes(args.identityPath);
   const created =
     args.upgrade !== true &&
-    (!wasThere || (digestAfter !== undefined && digestAfter !== digestBefore));
+    (!wasThere ||
+      (bytesBefore !== undefined &&
+        bytesAfter !== undefined &&
+        !bytesAfter.equals(bytesBefore)));
   if (outcome.kind === "spawnFailed") return { kind: "error" };
   const result: SigningFingerprintResult =
     outcome.kind === "timedOut"
