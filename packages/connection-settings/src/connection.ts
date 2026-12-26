@@ -565,28 +565,40 @@ const STUN_URI_PATTERN = /^stuns?:[^\s:,?@/#][^\s,?@/#]*(?:\?[^\s#]*)?$/;
 const RELAY_URL_PORT = /^[a-z]+:(?:\[[^\]]*\]|[^:?]*):([^:?]*)(?:\?|$)/;
 
 /**
- * Why the port a `turn` or `stun` url names is one no relay is dialed on, or
- * `undefined` where it names none or one from 1 to 65535. Apart from
- * {@link TurnUrlSchema} and {@link StunUrlSchema}, which take such a url, so
- * that an invitation or a saved web exchange already holding one still opens.
- * The url is named by its `position` in the list, from 0, and never by its
- * text, which may hold a credential.
+ * Why no relay is dialed at a `turn` or `stun` url: its port is not from 1 to
+ * 65535, or what follows its scheme is not a host with at most one port.
+ * `undefined` for any other, a bare IPv6 address included, which werift dials
+ * on the default port. Apart from {@link TurnUrlSchema} and
+ * {@link StunUrlSchema}, which take such a url, so that an invitation or a
+ * saved web exchange already holding one still opens. The url is named by its
+ * `position` in the list, from 0, and never by its text, which may hold a
+ * credential.
  */
 export function relayUrlPortRefusal(
   url: string,
   kind: "turn" | "stun",
   position?: number,
 ): string | undefined {
-  const port = RELAY_URL_PORT.exec(url)?.[1];
+  const hostAndPort = url.replace(/^[a-z]+:/, "").replace(/\?.*$/, "");
   if (
-    port === undefined ||
-    (/^\d{1,5}$/.test(port) && Number(port) >= 1 && Number(port) <= 65535)
+    parseRelayHostAndPort(hostAndPort) !== undefined ||
+    z.ipv6().safeParse(hostAndPort).success
   )
     return undefined;
   const subject =
     position === undefined
       ? `the ${kind} url`
       : `the ${ordinal(position + 1)} ${kind} url`;
+  const port = RELAY_URL_PORT.exec(url)?.[1];
+  if (
+    port === undefined ||
+    (/^\d{1,5}$/.test(port) && Number(port) >= 1 && Number(port) <= 65535)
+  )
+    return (
+      `${subject} is not a host with at most one port. Write it like ` +
+      `${kind}:relay.example.org:3478, with an IPv6 address in brackets, for ` +
+      `example ${kind}:[2001:db8::7]:3478.`
+    );
   return (
     `${subject} names a port that is not from 1 to 65535. Write the port the ` +
     `relay listens on, for example ${kind}:relay.example.org:3478, or leave ` +

@@ -1041,15 +1041,21 @@ function statedProblems({
 }
 
 /** The settings the configuration writes that a run does not use, in the words
- * a run warns with. */
+ * a run warns with. The line for an empty `stun` list can quote a TURN url, so
+ * it is not given while an entry of `connection.turn` is refused: that url may
+ * hold a credential, which the refusal withholds. */
 function unusedSettings({
   spec,
   document,
   injectedAuth,
 }: ConfigAsWritten): CheckWarning[] {
   const { connection } = spec;
+  const turnRefused = unusableSettings(spec, { document }).some(
+    ({ path: [block, setting] }) =>
+      block === "connection" && setting === "turn",
+  );
   const stun =
-    connection.channel === "webrtc"
+    connection.channel === "webrtc" && !turnRefused
       ? emptyStunListWarning(connection)
       : undefined;
   return [

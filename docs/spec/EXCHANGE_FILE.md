@@ -556,7 +556,7 @@ anything, except a `key_store` it reads first where a bullet below says so.
 | `connection.server`'s `host`, `port` and `path`, `webrtc` | What a run cannot dial: a `host` that is not a server name or IP address alone, port 0, or a `path` that does not start with `/` or holds `?`, `#`, `@`, `\` or a space |
 | `connection.server.provision` | A `host`, `path` or credential the call cannot be made with |
 | A credential that may be an `@path` reference | An `@` with no path after it |
-| `connection.turn` and `connection.stun` | A url whose port is not from 1 to 65535 |
+| `connection.turn` and `connection.stun` | A url whose port is not from 1 to 65535, or that has more after its scheme than a host, or an IPv6 address in brackets, with at most one port, such as `turn:alice:password:3478`. An IPv6 address without brackets and with no port of its own is taken: the CLI dials it on the default port, and Chromium refuses the url |
 | `connection.options.peer_id`, `sftp` and `filedrop` | A `/` or a NUL character |
 | `connection.provider_options`, `sftp` | A `keepaliveInterval` or `keepaliveCountMax` that is not a number, a `strictVendor` that is not `true` or `false`, or an `algorithms` that is not a map |
 | `standardization`, an `output` | A name no linkage field has |
@@ -626,7 +626,7 @@ problems](CLI_EVENTS.md#a-setting-a-run-does-not-use).
 | `connection.provider_options`, `sftp` | A name that is not [an option Alcove takes](../EXCHANGE_REFERENCE.md#connectionprovider_options), under `algorithms` included |
 | `connection.provider_options`, `webrtc` | Whatever it holds, with one warning for the block |
 | `connection.server.username`, `webrtc` | Always: a coordination server takes no username |
-| `connection.stun`, `webrtc` | An empty list, where the run then uses [the built-in STUN server](../CLI.md#stun-and-what-it-discloses). Where `connection.allowed_relays` left out every TURN url, the warning is at that setting. It names each relay by its host and quotes no url, since a malformed one may hold a credential |
+| `connection.stun`, `webrtc` | An empty list, where the run then uses [the built-in STUN server](../CLI.md#stun-and-what-it-discloses). Where `connection.allowed_relays` left out every TURN url, the warning is at that setting |
 | `connection.options.ignore_files_older_than_ms`, `sftp` and `filedrop` | Without `retain_files: true` |
 | `authentication.shared_secret` and `expires` | Always: both come from the key file or the `key_store` |
 | `linkage_terms.payload.send` | A column listed again, which is read once, and a column the input file does not have, which is not sent |
@@ -643,6 +643,7 @@ Limits:
 - `algorithms` is checked only for being a map, not for what its lists hold.
 - A negative `keepaliveInterval` or `keepaliveCountMax` is neither refused nor warned of.
 - `alcove check` gives no line for an empty `stun` list where a `turn` entry names a provider, whose answer decides whether the run uses the built-in server.
+- `alcove check` gives no line for an empty `stun` list while it reports a problem with an entry of `connection.turn`, since the line can quote that entry's url, which may hold a credential.
 
 ### A removed setting
 
