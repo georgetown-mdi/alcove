@@ -9,7 +9,7 @@ The project does not audit the native install, because it lacks the resources to
 It chooses a packaging route, names the platforms, lists what the container does that a native install must do itself, and splits the build into items.
 The owner asked for the install and ruled its open decisions on 2026-12-21, the code-signing route excepted, which stays open under [The code-signing route](#the-code-signing-route).
 The resolutions those rulings do not cover, and the build split, are agent-written and are proposals until the owner ratifies them.
-Items 1 to 3 and 5 of [The build split](#the-build-split) are built: the launcher's dispatch and heap ceiling, built and smoke-tested on the Windows runner; the Windows tree, staged by the script that stages the image's `/app` and assembled with a `node.exe` from a release zip pinned by SHA-256 ([How the Windows tree is assembled](#how-the-windows-tree-is-assembled)); the MSI built from that tree and installed on the runner in both scopes ([How the MSI is built](#how-the-msi-is-built)); and the job that runs three two-party exchanges from the installed copy ([The CI job on the packaged artifact](#the-ci-job-on-the-packaged-artifact)), whose exchanges have been run on Linux and on the Windows runner. Of item 6, how the console starts and stops the CLI is built and has been run on the runner ([How the console starts the CLI child](#how-the-console-starts-the-cli-child)), and the rest of it is built: the credential folder ([The console's credential scratch folder](#the-consoles-credential-scratch-folder)), the signing key's place ([The signing identity's location](#the-signing-identitys-location)), and the working folder, the port, the record of consoles and the Start-menu entry ([The working folder](#the-working-folder)), which the runner has not yet run. Item 7, the Change folder control, is built and tested on Linux with a stub in place of the launcher's dialog, which has not been seen on a Windows desktop. Items 4 and 11, the product wording and [the native page](../NATIVE_INSTALL.md), are done, except what the page and [RELEASES.md](../RELEASES.md) say once the installer is published. Item 9 is built. Item 8 is built in part, as its row says. Nothing else is.
+Items 1 to 3 and 5 of [The build split](#the-build-split) are built: the launcher's dispatch and heap ceiling, built and smoke-tested on the Windows runner; the Windows tree, staged by the script that stages the image's `/app` and assembled with a `node.exe` from a release zip pinned by SHA-256 ([How the Windows tree is assembled](#how-the-windows-tree-is-assembled)); the MSI built from that tree and installed on the runner in both scopes ([How the MSI is built](#how-the-msi-is-built)); and the job that runs three two-party exchanges from the installed copy ([The CI job on the packaged artifact](#the-ci-job-on-the-packaged-artifact)), whose exchanges have been run on Linux and on the Windows runner. Of item 6, how the console starts and stops the CLI is built and has been run on the runner ([How the console starts the CLI child](#how-the-console-starts-the-cli-child)), and the rest of it is built: the credential folder ([The console's credential scratch folder](#the-consoles-credential-scratch-folder)), the signing key's place ([The signing identity's location](#the-signing-identitys-location)), and the working folder, the port, the record of consoles and the Start-menu entry ([The working folder](#the-working-folder)). Item 7, the Change folder control, is built, and its dialog has been seen on a Windows desktop. Items 4 and 11, the product wording and [the native page](../NATIVE_INSTALL.md), are done, except what the page and [RELEASES.md](../RELEASES.md) say once the installer is published. Item 9 is built. Item 8 is built in part, as its row says. Items 12 and 14, the runs on a real Windows host, are done except for what [What a Windows 11 desktop showed](#what-a-windows-11-desktop-showed-measured) lists as not measured. Nothing else is.
 See [docs/notes/README.md](README.md)._
 
 ## The request
@@ -25,7 +25,7 @@ So the goals, in order:
 
 ## Labels in this note
 
-- **Measured**: read from the repository at the commit this note landed on, or from a CI run log.
+- **Measured**: read from the repository at the commit this note landed on, from a CI run log, or from a dated run on a Windows computer.
 - **Advisory**: from memory or reasoning, with no tool driven. The environment this note was written in has no network access beyond an allowlist, so no installer builder, signing tool or Windows host was driven when it was first written. Each advisory claim that decides the route has a probe item in [The build split](#the-build-split).
 
 ## What the image runs (measured)
@@ -42,9 +42,9 @@ Nothing in the tree is specific to Alpine Linux.
 | Dispatches in `docker-entrypoint.sh`: `serve` runs the console server, any other argument vector runs the CLI with `--expose-gc`, both under a heap ceiling set through `NODE_OPTIONS` | `docker-entrypoint.sh` | A launcher doing the same dispatch |
 | Sets `VITE_DEPLOYMENT_PROFILE=console`, `HOST=0.0.0.0`, `JOB_CLI_BINARY` and `ALCOVE_SIGNING_DIR=/run/signing` | `Dockerfile` | On a native start the server sets the first itself, and it finds the CLI beside itself without the third; `HOST` stays unset, so the server binds `127.0.0.1` (`apps/console/src/server/start.ts`); `ALCOVE_SIGNING_DIR` stays unset ([The signing identity's location](#the-signing-identitys-location)) |
 | Installs `samba-client` for `alcove doctor probe` | `Dockerfile`; `apps/cli/src/doctor/probe.ts` | None ([doctor probe](#doctor-probe-without-smbclient)) |
-| Runs as an unprivileged user; `/app` is root-owned so the process cannot rewrite its own code; only `/work`, `/run/alcove` and the home folder `/home/node` are writable | `Dockerfile` | Program files are read-only only under a per-machine install (advisory) |
+| Runs as an unprivileged user; `/app` is root-owned so the process cannot rewrite its own code; only `/work`, `/run/alcove` and the home folder `/home/node` are writable | `Dockerfile` | Program files are read-only only under a per-machine install ([measured](#what-a-windows-11-desktop-showed-measured)) |
 | Sees only what is mounted | `docs/CONSOLE.md` | Sees everything the operator's account can |
-| Runs in a network namespace the host can close (`--network none`) or allowlist | `docs/DEPLOYMENT.md`, Restricting the container's outbound network access | A firewall rule by program path, set by the host's administrator (advisory) |
+| Runs in a network namespace the host can close (`--network none`) or allowlist | `docs/DEPLOYMENT.md`, Restricting the container's outbound network access | A firewall rule by program path, set by the host's administrator. It does not govern a network share ([measured](#what-a-windows-11-desktop-showed-measured)) |
 | Has a `-fips` variant on a validated module | `Dockerfile.fips`; `docs/RELEASES.md` | None. The native install is a non-FIPS artifact and makes the default image's claim: it embeds no validated cryptographic module |
 | Is signed with Cosign and has a build provenance attestation | `docs/RELEASES.md`, Verifying a Release | A build provenance attestation on the release asset, as the hosted web manifest has, plus an Authenticode signature ([Signing, distribution and updates](#signing-distribution-and-updates)) |
 
@@ -62,6 +62,12 @@ The vendored engine tarball under `lib/` holds N-API prebuilds for:
 
 It also holds WebAssembly builds for Node, the web and a worker, with the module embedded in the JavaScript.
 There is no `win32-arm64` prebuild.
+The MSI installs the prebuilds of every platform, not the Windows one alone.
+
+The Windows addon needs the Microsoft Visual C++ runtime: it loads `MSVCP140.dll`, `VCRUNTIME140.dll` and `VCRUNTIME140_1.dll`, which the MSI does not include.
+On a Windows 11 desktop without them, on 2026-12-26, the addon failed to load and every exchange ran on WebAssembly.
+That installing the runtime there makes the addon load was not measured.
+
 The CLI loads the native addon where a prebuild resolves and falls back to WebAssembly where none does, and reports an addon that fails to load rather than dropping it (`apps/cli/src/psiBackend.ts`).
 WebAssembly is "roughly an order of magnitude" slower ([THIRD_PARTY_CODE.md](../spec/THIRD_PARTY_CODE.md#the-vendored-openminedpsijs-addon)).
 
@@ -75,11 +81,29 @@ A native Windows install therefore ships an addon with a weaker supply-chain che
 - The CLI has Windows code: an owner-only writer and an over-permissive check through PowerShell and `icacls` (`packages/party-files/src/fileUtils.ts`), and a signing-identity default of `%LOCALAPPDATA%\alcove` (`packages/cli-contract/src/signingIdentityLocation.ts`).
 - The web app renders a Task Scheduler line (`apps/web/src/recurring/scheduleTemplates.ts`).
 
-Never run on Windows:
+The CLI's integration, WebRTC and SFTP suites have never run on Windows.
 
-- the CLI's integration, WebRTC and SFTP suites;
-- a shared-folder exchange over an SMB share through the Windows redirector;
-- a completed exchange started from the console. A run it started and stopped has been ([How the console starts the CLI child](#how-the-console-starts-the-cli-child)).
+## What a Windows 11 desktop showed (measured)
+
+On 2026-12-26 the MSI was installed per machine on an x64 Windows 11 desktop, and used from an administrator's prompt, an ordinary account, and a second, low-privilege account made for the scheduled task.
+
+- **Exchanges.** These completed: through a local shared folder, by hand and as a scheduled task; through an SMB share by its UNC path, where `doctor mount` passed too; over WebRTC with a partner on another computer, directly and through the relay, with no firewall prompt; and one run by the console.
+- **The scheduled task.** The low-privilege account needed the right to log on as a batch job. Without it the task never started, with the last result `0x41303` and no error. It found `alcove` by the PATH.
+- **The share's sign-in.** For an account with no sign-in to the share, `doctor mount` fails with `UNKNOWN`, a code that does not identify the cause.
+- **Files.** An ordinary account cannot write to the installed program files. The low-privilege account could write to any folder under `C:\` whose access nobody had narrowed.
+- **Application control.** `node.exe` has a valid signature; `alcove.exe` and the addon have none. AppLocker's default rules allow the two programs in the install folder, refuse them in a user's folder, and do not judge a `.node` file. Windows' example policy, `DefaultWindows`, in audit mode reported all three files as ones it would block. An enforced policy that denied the addon alone left exchanges working on WebAssembly.
+- **The firewall.** Block rules for `node.exe` by program path limited its network to the hosts left out of them. They did not stop `doctor mount` on the share, since Windows itself talks to the file server.
+- **Two accounts' consoles.** Each of two accounts on one desktop reached the other's console on loopback with no sign-in. Neither could read the other's per-user record.
+- **A remembered folder on a disconnected drive.** The console used the default folder and said so, and used the remembered one at the first start after the drive was back. A start page already open when the drive was lost kept the list it had, while the job API answered that the folder was not readable. Refresh or a reload then shows "Could not read your working folder" (checked on Linux the same day, with the folder moved away). With a file server that did not answer it took 40 seconds to start, and the first start after the server answered again still did not find the folder.
+- **Uninstalling** did not stop a console that was running.
+
+Not measured:
+
+- Windows on ARM;
+- an exchange through a network folder that is scheduled or run by the console;
+- the hardening recipe's firewall allow rule ([The native page](#the-native-page));
+- whether installing the Visual C++ runtime makes the addon load;
+- a completed SFTP exchange with a server on another computer. The one tried, through an SSH tunnel, took about 26 seconds a linkage key against about 2 on a local folder, and was stopped at 10 minutes. The cause is not known.
 
 ## The packaging route
 
@@ -139,7 +163,7 @@ The launcher is compiled, not a script:
 Why this route:
 
 - Every code path runs as it runs in the image: the console's respawn of the CLI with `process.execPath`, the worker file beside the bundle, and prebuild resolution relative to the installed package.
-- Node's own `node.exe` keeps its upstream signature (advisory), so only the launcher, the MSI and possibly the addon need ours.
+- Node's own `node.exe` keeps its upstream signature ([measured](#what-a-windows-11-desktop-showed-measured)), so only the launcher, the MSI and possibly the addon need ours.
 - An MSI is the form winget, Intune and Group Policy deploy (advisory), which suits a shop whose IT installs software for its staff.
 
 ### How the Windows tree is assembled
@@ -282,13 +306,13 @@ All of it is built. On 2026-12-25 the folder dialog opened in front of Microsoft
 ### The console's loopback API on a multi-user Windows host
 
 - **Today (measured).** The job API has no authentication and must be reachable only from the operator's own machine ([CONSOLE.md](../CONSOLE.md#reachable-only-where-you-publish-it)). It refuses a request whose `Host` header is not a loopback name, which stops DNS rebinding ([SERVER_JOB_API.md](../spec/SERVER_JOB_API.md)).
-- **What changes natively.** On a Remote Desktop host or shared VDI, every signed-in user shares the loopback interface (advisory). Another user could then drive the console, which runs with the operator's file access. In the container, Docker Desktop is rarely present on such hosts (advisory).
+- **What changes natively.** On a Remote Desktop host or shared VDI, every signed-in user shares the loopback interface, so another user can reach the console, which runs with the operator's file access ([measured](#what-a-windows-11-desktop-showed-measured) with two accounts on one desktop). In the container, Docker Desktop is rarely present on such hosts (advisory).
 - **Resolution.** No token, as in the container. The owner, 2026-12-21, on a per-start token: "That sounds over built and unasked for". The native page says plainly that on a shared Remote Desktop or virtual-desktop machine, other signed-in users can reach the console, so it is for a machine only the operator uses.
 
 ### `doctor probe` without smbclient
 
 - **Today (measured).** `doctor probe` checks a shared folder over SMB with `smbclient` from the image and nothing mounted; its first check is that `smbclient` is available (`apps/cli/src/doctor/probe.ts`). `doctor mount` runs the rendezvous operations over a path with Node's file system calls (`apps/cli/src/doctor/mount.ts`).
-- **Resolution.** On Windows the system reaches the share itself, so `doctor mount` on the UNC path is the native check. `doctor probe` keeps its `smbclient` check, and on a native install its message names `doctor mount`. Whether `doctor mount` and a shared-folder exchange behave correctly over the Windows redirector is unmeasured, and is a probe in item 12.
+- **Resolution.** On Windows the system reaches the share itself, so `doctor mount` on the UNC path is the native check. `doctor probe` keeps its `smbclient` check, and on a native install its message names `doctor mount`. Both `doctor mount` and a shared-folder exchange work over the Windows redirector ([measured](#what-a-windows-11-desktop-showed-measured)).
 
 ## The documentation posture
 
@@ -313,12 +337,18 @@ It states plainly what the native install gives up:
 
 It also states that the native console keeps the signing key in `%LOCALAPPDATA%\alcove` where the container console keeps it in the working folder, that a key already in the working folder is used while the account's folder has none, and that Windows on ARM is untested, until item 12 tests it.
 
-Items 12 and 14 test an optional hardening recipe on a real Windows host, and the page takes it once they have:
+The page takes an optional hardening recipe once all of it has been measured on a real Windows host:
 
 - install per machine, so program files are read-only to the operator;
 - run the console and the scheduled task as a dedicated low-privilege account;
-- grant that account NTFS access to the one working folder and the shared folder only;
-- add a Windows Defender Firewall outbound rule by program path for the installed `node.exe`, allowing only the SFTP server, the shared folder's server or the relay the exchange needs.
+- grant that account NTFS access to the one working folder and the shared folder, and narrow the access of any other folder it must not reach;
+- add a Windows Defender Firewall outbound rule by program path for the installed `node.exe`, allowing only the SFTP server or the relay the exchange needs. Such a rule does not govern a shared folder.
+
+Measured in part ([What a Windows 11 desktop showed](#what-a-windows-11-desktop-showed-measured)):
+
+- The install, the dedicated account and its grant were measured with a shared folder on the same computer, not with a network folder.
+- The grant does not limit the account by itself: it could still write to folders under `C:\` whose access nobody had narrowed.
+- The firewall allow rule was not measured.
 
 ### Existing docs that change
 
@@ -366,11 +396,11 @@ The native entry is not a launcher revived:
 ### Steps that need an owner account or a host
 
 - **Code signing.** An Authenticode identity for the launcher and the MSI, by a route not yet chosen ([The code-signing route](#the-code-signing-route)). Its credential becomes a release secret, or a federated identity the release workflow assumes. A new certificate builds SmartScreen reputation over time, so early downloads may warn (advisory).
-- **The addon's signature.** Whether the packaging job also signs the shipped `.node` addon, which changes its bytes from the attested tarball's, is decided once item 12 shows how application control treats an unsigned addon; the first signed release (item 10) ships it as attested.
+- **The addon's signature.** Whether the packaging job also signs the shipped `.node` addon, which changes its bytes from the attested tarball's, is not decided. How application control treats the unsigned addon is [measured](#what-a-windows-11-desktop-showed-measured). The first signed release (item 10) ships it as attested.
 - **winget.** A pull request to the winget package repository per release, from an account the owner holds (advisory).
 - **MSIX or the Microsoft Store.** Not in this plan. It needs a Partner Center account if taken later.
 - **Apple notarization.** Only once macOS is taken up: an Apple Developer account and notarization per release.
-- **A real Windows host.** For the hardening recipe, the multi-user loopback check, SMB through the redirector, application control, Windows on ARM, and SFTP and WebRTC exchanges over a real network. `windows-latest` cannot stand in for these.
+- **A real Windows host.** For what [the desktop run](#what-a-windows-11-desktop-showed-measured) did not measure. `windows-latest` cannot stand in for these.
 
 ### How a user verifies and updates
 
@@ -438,7 +468,7 @@ On 2026-12-24, on GitHub's `windows-latest` runner, from the per-user install, w
 - All three exchanges complete with the ten expected pairs in both results. The shared folder took 45 seconds, SFTP 45, and WebRTC 18, and the whole job took about 4 minutes.
 - The two WebRTC parties connect on the runner without a relay.
 
-A runner does not show whether a desktop asks about the firewall. The servers listen on loopback only, but each WebRTC party opens UDP ports on the machine's own addresses, for which a desktop may show a firewall prompt (advisory).
+A runner does not show whether a desktop asks about the firewall. The servers listen on loopback only, but each WebRTC party opens UDP ports on the machine's own addresses, for which a Windows 11 desktop showed no firewall prompt ([measured](#what-a-windows-11-desktop-showed-measured)).
 
 What a runner cannot stand in for goes to the real-host items: an SFTP server off the machine, WebRTC through the host's own network and the relay, and the folder dialog, which needs a desktop and a browser window (advisory).
 
@@ -472,9 +502,9 @@ Sizes are estimates of changed lines.
 | 9 | Add the console to the packaged-exchange job: `alcove serve`, the job API, one console-started exchange, a second console, Change folder by pasted path. Built, in `scripts/packaged-console-smoke.mjs`; what it covers and its timings are in [The CI job on the packaged artifact](#the-ci-job-on-the-packaged-artifact). Installing over an earlier version and without administrator rights, in `native/windows/installer/`, are built and have run on Windows | 300-500 | 3, 7 |
 | 10 | Sign and publish: choose the code-signing route, Authenticode on the launcher and MSI, the release attaches the MSI with an attestation, gated on the packaged-exchange job | 300-600 | 5, 8, 9, owner's signing arrangement |
 | 11 | Write the native install page and change the existing docs ([The documentation posture](#the-documentation-posture)), with the changelog entry. Built, before item 10: what the page says about downloading, checking and updating by winget is added when that ships | 400-800 | 10 |
-| 12 | Measure the CLI install on a real Windows host: the hardening recipe's install and account steps for a scheduled `alcove exchange`, SMB through the redirector with `doctor mount`, application control on the addon, the x64 install on Windows on ARM, an SFTP exchange with a server off the machine and a WebRTC exchange through the host's network and the relay; record the results and correct the native page | 200-400 | 10, 11 |
+| 12 | Measure the CLI install on a real Windows host: the hardening recipe's install and account steps for a scheduled `alcove exchange`, SMB through the redirector with `doctor mount`, application control on the addon, the x64 install on Windows on ARM, an SFTP exchange with a server off the machine and a WebRTC exchange through the host's network and the relay; record the results and correct the native page. Measured on 2026-12-26, and the page corrected, except for Windows on ARM, a completed SFTP exchange, a scheduled exchange through a network folder and the recipe's firewall rule ([What a Windows 11 desktop showed](#what-a-windows-11-desktop-showed-measured)) | 200-400 | 10, 11 |
 | 13 | Submit to winget per release, as a release-checklist step | 150-300 | 10, owner's account |
-| 14 | Measure the console on a real Windows host: the console under the hardening recipe, the multi-user loopback check, the per-user console record, and a remembered folder on a disconnected drive; record the results and correct the native page | 150-300 | 7, 12 |
+| 14 | Measure the console on a real Windows host: the console under the hardening recipe, the multi-user loopback check, the per-user console record, and a remembered folder on a disconnected drive; record the results and correct the native page. Measured on 2026-12-26, and the page corrected, except for a console exchange through a network folder and the recipe's firewall rule ([What a Windows 11 desktop showed](#what-a-windows-11-desktop-showed-measured)) | 150-300 | 7, 12 |
 
 Items 1 to 5 build and test the CLI install, and items 6 to 9 add the console.
 Items 10, 11 and 13 publish it, after the console items; items 12 and 14 measure it on a real host.
@@ -492,5 +522,5 @@ The routes, none picked, and no university IT account assumed:
 
 ## Limits
 
-No signing tool, Windows desktop or Node single-executable build was driven for this note. What was run on GitHub's Windows runner is dated where it is stated.
+No signing tool or Node single-executable build was driven for this note. What was run on GitHub's Windows runner or a Windows desktop is dated where it is stated.
 Every advisory claim above is a reasoned expectation; the probes are in items 1, 3, 5, 9, 12 and 14.

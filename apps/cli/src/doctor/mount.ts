@@ -93,6 +93,10 @@ function errorCode(err: unknown): string {
 function wordingFor(inImage: boolean) {
   if (inImage)
     return {
+      unreadableMeaning:
+        "the folder the exchange runs in is not there, or is not a directory " +
+        "this process can list. Nothing about the share itself has been " +
+        "established.",
       unreadableAction:
         "check that the volume is mounted at this path and that the " +
         "container was started with it attached.",
@@ -133,9 +137,15 @@ function wordingFor(inImage: boolean) {
         windowsTroubleshootingSection("The folder cannot be written to"),
     };
   return {
+    unreadableMeaning:
+      "the folder the exchange runs in is not there, is not a folder, or is " +
+      "one this account cannot open, such as a shared folder it has no " +
+      "sign-in to. Nothing about the share itself has been established.",
     unreadableAction:
       "check the path, and that this folder opens on this computer, in File " +
-      "Explorer on Windows.",
+      "Explorer on Windows. The account that runs the exchange needs its own " +
+      "sign-in to a shared folder, even if the folder opens for you. If it " +
+      "has none, ask whoever runs the file server to give it one.",
     otherRunReached: "The folder opens either way.",
     notComparedSummary:
       "this check is for the container image, where `alcove doctor probe` " +
@@ -260,9 +270,7 @@ export function runMountChecks(
       fail(
         "mount_readable",
         `${directory} could not be read (${errorCode(err)}).`,
-        "the folder the exchange runs in is not there, or is not a directory " +
-          "this process can list. Nothing about the share itself has been " +
-          "established.",
+        wording.unreadableMeaning,
         wording.unreadableAction,
         { blocksRun: true },
       ),

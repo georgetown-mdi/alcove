@@ -428,9 +428,16 @@ describe("the wording in the container image and outside it", () => {
     expect(JSON.stringify({ ...runs, notCompared: undefined })).not.toMatch(
       /container|volume|mount reached|troubleshooting/i,
     );
+    expect(checkById(runs.unreadable, "mount_readable").meaning).toBe(
+      "the folder the exchange runs in is not there, is not a folder, or is " +
+        "one this account cannot open, such as a shared folder it has no " +
+        "sign-in to. Nothing about the share itself has been established.",
+    );
     expect(checkById(runs.unreadable, "mount_readable").action).toBe(
       "check the path, and that this folder opens on this computer, in File " +
-        "Explorer on Windows.",
+        "Explorer on Windows. The account that runs the exchange needs its " +
+        "own sign-in to a shared folder, even if the folder opens for you. " +
+        "If it has none, ask whoever runs the file server to give it one.",
     );
     expect(checkById(runs.noMarker, "marker").meaning).toBe(
       "SMB_MARKER and SMB_TOKEN are set, so this run looked for the file " +
