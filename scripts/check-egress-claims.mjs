@@ -138,6 +138,12 @@ export const ALLOWLIST = [
       "the example form inside the key_store schema's refusal of a malformed Vault address, and the init template's commented key_store example; a reserved documentation domain shown to the operator, never dialed",
   },
   {
+    url: "http://proxy.example:8080",
+    match: "exact",
+    reason:
+      "the example form inside the message about a proxy variable that holds no proxy address; a reserved documentation domain shown to the operator, never dialed",
+  },
+  {
     url: "https://app.example.org/",
     match: "exact",
     reason:
