@@ -1,9 +1,8 @@
 #!/usr/bin/env node
 //
 // List what the keep rule for scratch/ (.claude/commands/follow-ups.md, Steps,
-// step 6) does not cover, each with its literal path and size on disk, then
-// what it keeps and why. It writes and deletes nothing: the owner approves the
-// list before anything on it goes.
+// step 6) does not cover, with literal paths and sizes on disk, then what it
+// keeps and why. It writes and deletes nothing: the owner approves the list.
 //
 // Usage: USAGE below.
 //
@@ -12,13 +11,16 @@
 // instead. An entry is kept for the first of these that is true:
 //
 //   - It could not be read whole.
-//   - KEPT_NAMES names it, or it is one of the two newest retro-review- folders.
+//   - KEPT_NAMES matches its name, as any holding "measurement" does, or it is
+//     one of the two newest retro-review- folders.
 //   - A file in it changed, or its name is dated, in the last RECENT_DAYS days or
 //     since the day of the previous session's continuation brief.
-//   - It is a hand-off brief with no result beside it.
+//   - It is a hand-off brief with no result file beside it.
 //   - One of these cites it: an item on boards 9 and 10 in any status, a tracked
 //     file, the research index or audits, or a markdown or script file of an
 //     entry kept for a reason above.
+//   - It is a file one level down, and a sibling file sharing its name up to the
+//     first dot is cited.
 //
 // A citation is the entry's path under scratch/, or its bare name with or
 // without the extension. A file inside it counts by path, or by a bare name no
@@ -26,12 +28,10 @@
 // hyphen or underscore counts only as a path. A `scratch/` glob counts for what
 // starts as it does, except in a tracked file, where it is a template.
 //
-// What it cannot see: a file cited only in other words, by a bare name several
-// entries share, or in a kept file of another type. So the large entries are
-// opened before the list goes to the owner. The reverse also happens: a source
-// that lists leftovers, such as an earlier cleanup list, keeps what it names.
-// `--ignore <source>` leaves one out, named as the kept list prints it, a
-// folder's files included.
+// Not seen: a citation in other words, by a bare name several entries share, or
+// in a kept file of another type, so open the large entries first. A list of
+// leftovers read as a source keeps what it names: save one as .txt, or pass
+// `--ignore <source>`, named as the kept list prints it, a folder's files too.
 //
 // Exit 0 the list is printed; 1 a board, a folder or a citing file could not be
 // read, and nothing is listed; 2 a usage error.
@@ -61,6 +61,7 @@ const SHARED_FOLDERS = [
 ];
 
 const KEPT_NAMES = [
+  [/measurement[^/]*$/i, 'its name holds "measurement"'],
   [/^review-rounds$/, "review ledgers, which the retros read"],
   [/^(core-packages-)?tools$/, "scripts sessions reuse"],
   [/^(review|audit)-days$/, "every review day reads the earlier ones"],
@@ -73,6 +74,8 @@ const SESSION_RECORDS = ["continuation-", "session-log-", "pending-"];
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DATE = /\d{4}-\d{2}-\d{2}/;
+/** `<slug>.result.md`, a later run's `.result-<run>.md`, or `-result.md`. */
+const RESULT = /(\.result(-[\w-]+)?|-result)\.md$/;
 
 /**
  * The files under `path`, as `{ path, bytes, modified }` with `path` relative to
@@ -126,11 +129,11 @@ export function recentSince(entries, now) {
 /** Whether `path` is a hand-off brief none of `paths` is the result of. */
 export function awaitsResult(path, paths) {
   const brief = /^(handoffs\/.+?)(?:\.draft|-ask|-vm)?\.md$/.exec(path)?.[1];
-  if (brief === undefined || /[.-]result/.test(path)) return false;
+  if (brief === undefined || RESULT.test(path)) return false;
+  const beside = new RegExp(`^(-ask)?${RESULT.source}`);
   return !paths.some(
     (other) =>
-      other.startsWith(brief) &&
-      /^(-ask)?[.-]result/.test(other.slice(brief.length)),
+      other.startsWith(brief) && beside.test(other.slice(brief.length)),
   );
 }
 
@@ -201,6 +204,12 @@ function citedBy(entry, { paths, names, starts }, isSharedName) {
   return null;
 }
 
+/** `<folder>/<name up to the first dot>` of a plain file one level down. */
+function stemOf({ path, files }) {
+  if (files.length !== 1 || files[0].path !== "") return undefined;
+  return /^[^/]+\/[^./]+/.exec(path)?.[0];
+}
+
 /**
  * Every entry with its size and `reason`, null when no keep rule covers it.
  * `outside` lists the citations read outside scratch/, and `readKept(path)` is the
@@ -242,10 +251,26 @@ export function judgeEntries(
     .filter(({ name }) => !ignored(name))
     .map(({ name, path }) => ({ name, text: readKept(path) }));
   const inside = citations(keptTexts);
+  const isCited = (entry) =>
+    [...outside, inside].some(
+      (cited) => citedBy(entry, cited, isSharedName) !== null,
+    );
+  const citedStems = new Map(
+    entries
+      .filter((entry) => stemOf(entry) !== undefined && isCited(entry))
+      .map((entry) => [stemOf(entry), basename(entry.path)]),
+  );
+  const besideCited = (entry) => {
+    const sibling = citedStems.get(stemOf(entry));
+    return sibling === undefined ? null : `beside ${sibling}, which is cited`;
+  };
   return judged.map((entry) => ({
     path: entry.path,
     bytes: entry.files.reduce((sum, file) => sum + file.bytes, 0),
-    reason: entry.reason ?? citedBy(entry, inside, isSharedName),
+    reason:
+      entry.reason ??
+      citedBy(entry, inside, isSharedName) ??
+      besideCited(entry),
   }));
 }
 

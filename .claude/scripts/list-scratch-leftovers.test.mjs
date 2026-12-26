@@ -167,6 +167,56 @@ describe("judgeEntries", () => {
       reasons(entries, { ...options, ignore: ["scratch/first.md"] }),
     ).toMatchObject({ "first.md": expect.any(String), "second.md": null });
   });
+
+  it("keeps an entry whose own name holds measurement, in any case", () => {
+    const named = [
+      "relay-Measurement-notes.md",
+      "panels/stem-z.measurements.md",
+      "measurements-run",
+    ];
+    const found = reasons([
+      ...named.map((path) => entry(path)),
+      entry("run-data", { "measurement.csv": OLD }),
+    ]);
+    for (const path of named)
+      expect(found[path], path).toBe('its name holds "measurement"');
+    expect(found["run-data"]).toBeNull();
+  });
+
+  it("keeps a file one level down that shares its stem with a cited sibling", () => {
+    const found = reasons(
+      [
+        entry("panels/stem-a.json"),
+        entry("panels/stem-a.notes.md"),
+        entry("panels/stem-a-two.notes.md"),
+        entry("reviews/stem-a.notes.md"),
+        entry("stem-b.json"),
+        entry("stem-b.notes.md"),
+      ],
+      {
+        sources: [board("scratch/panels/stem-a.json scratch/stem-b.json")],
+      },
+    );
+    expect(found).toEqual({
+      "panels/stem-a.json": "cited by 9/100000000",
+      "panels/stem-a.notes.md": "beside stem-a.json, which is cited",
+      "panels/stem-a-two.notes.md": null,
+      "reviews/stem-a.notes.md": null,
+      "stem-b.json": "cited by 9/100000000",
+      "stem-b.notes.md": null,
+    });
+  });
+
+  it("does not read a kept .txt cleanup list as a source", () => {
+    const list = "cleanup-list-2026-06-29.txt";
+    const found = reasons([entry(list), entry("old-run-7.md")], {
+      texts: { [list]: "/workspace/scratch/old-run-7.md" },
+    });
+    expect(found).toEqual({
+      [list]: "dated recently",
+      "old-run-7.md": null,
+    });
+  });
 });
 
 describe("recentSince", () => {
@@ -198,6 +248,9 @@ describe("awaitsResult", () => {
     ["handoffs/x-ask.md", ["handoffs/x-result.md"], false],
     ["handoffs/x-ask.md", ["handoffs/x-ask.result.md"], false],
     ["handoffs/x.result.md", [], false],
+    ["handoffs/x-upload-results-check.md", [], true],
+    ["handoffs/x-upload.md", ["handoffs/x-upload-results-check.md"], true],
+    ["handoffs/x.md", ["handoffs/x-results"], true],
     ["handoffs/x-artifacts", [], false],
     ["briefs/x.md", [], false],
   ])("%s beside %j: %s", (path, others, expected) => {

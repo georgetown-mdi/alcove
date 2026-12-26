@@ -85,13 +85,13 @@ It is the session's last step: the board alone holds the state afterwards.
    header names (`scratch/watch-prs.logged`), take the `merged` step of the
    ruleset's Review flow for each `merged` line, and delete the file.
    Last, clean up `scratch/`. It keeps `review-rounds/`, every file a board
-   item, a tracked file or the research index cites, by path or by bare
-   filename, the current and the previous session's files, and each hand-off
-   with no result. In the primary checkout, run `node
-   .claude/scripts/list-scratch-leftovers.mjs scratch research`, whose header
-   states the whole rule, open the largest entries it lists, and take out any
-   only copy of a measurement or a result. The rest goes in step 8's report as
-   one file of literal paths, and only what the owner approves is deleted.
+   item, a tracked file or the research index cites by path or bare filename,
+   the current and previous sessions' files, and each hand-off with no result.
+   In the primary checkout, run `node .claude/scripts/list-scratch-leftovers.mjs
+   scratch research`, whose header states the whole rule, open the largest
+   entries it lists, and take out any only copy of a measurement or a result.
+   Put the rest, as literal paths, in `scratch/cleanup-list-<date -I>.txt` for
+   step 8's report, and only what the owner approves is deleted.
 7. Run `node .claude/scripts/close-session.mjs <the continuation brief>`, which
    makes its first line `Closed out <date -I>: the board alone holds the
    state.`, so the next `/orchestrate` starts from the board. It refuses while
