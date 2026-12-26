@@ -16,7 +16,6 @@ import {
   SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,
   SFTP_CONNECTIONS_REFUSED_REMEDY,
   SFTP_LOCK_FILE_NOT_CREATED_REMEDY,
-  UNUSABLE_PARTNER_DATA_NEXT_STEP,
   type FailureCause,
   type FailureCauseKind,
   type FailureCauseOfKind,
@@ -72,6 +71,7 @@ import {
   nextStepBeneathFailure,
   PARTNER_REFUSED_NEXT_STEP,
   renderFailureForOperator,
+  UNUSABLE_PARTNER_DATA_NEXT_STEP,
   withExitCode,
 } from "../../src/util/exit";
 import { inboundFrameMemoryCheck } from "../../src/psiMemoryBudget";

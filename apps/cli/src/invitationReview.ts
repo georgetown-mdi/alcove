@@ -18,6 +18,11 @@ import type {
 
 import { INVITATION_REVIEW_OUTPUT_VERSION } from "@alcove/cli-contract";
 import { everyRunRefusals } from "@alcove/core/linkageTermsNegotiation";
+import { providerTurnEntryToMint } from "@alcove/core/turnProvider";
+import {
+  selectRunRelay,
+  type RunRelayConnection,
+} from "@alcove/core/relayCredential";
 import type {
   InvitationRefusalReason,
   InvitationReviewOutput,
@@ -32,6 +37,7 @@ import type {
   ReviewedPayloadColumn,
   ReviewedRefusedRuns,
   ReviewedRelay,
+  ReviewedRunRelay,
   ReviewedTransformStep,
 } from "@alcove/cli-contract";
 
@@ -352,4 +358,41 @@ function reviewedRelay(relay: RelayLocator): ReviewedRelay {
     ...(relay.websocket !== undefined ? { websocket: relay.websocket } : {}),
     ...(relay.registrar !== undefined ? { registrar: relay.registrar } : {}),
   };
+}
+
+/**
+ * The relays a CLI run over `connection` uses, by the rules a run chooses them
+ * by: the first TURN server it lists, the only one it allocates on, or the
+ * provider it takes that server from, and every WebSocket relay it dials. Of a
+ * provider's entry only the provider's name is stated.
+ */
+export function reviewedRunRelays(
+  connection: RunRelayConnection,
+): ReviewedRunRelay[] {
+  const { turn, websocket = [] } = selectRunRelay(connection);
+  const invitation = connection.invitationRelay;
+  const namedBy = (source: "own" | "invitation", invited: boolean) =>
+    source === "invitation" ? "invitation" : invited ? "both" : "configuration";
+  const provider = providerTurnEntryToMint(connection)?.provider;
+  const server = turn?.at(0);
+  const relays: ReviewedRunRelay[] = websocket.map(({ source, url }) => ({
+    kind: "websocket",
+    namedBy: namedBy(source, invitation?.websocket === url),
+    url,
+  }));
+  if (provider !== undefined)
+    return [
+      { kind: "turnProvider", namedBy: "configuration", provider },
+      ...relays,
+    ];
+  if (server === undefined) return relays;
+  const invited = invitation?.turn?.includes(server.url) ?? false;
+  return [
+    {
+      kind: "turn",
+      namedBy: namedBy(server.source, invited),
+      url: server.url,
+    },
+    ...relays,
+  ];
 }

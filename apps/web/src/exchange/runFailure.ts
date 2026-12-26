@@ -6,7 +6,6 @@ import {
   COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
   PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
-  UNUSABLE_PARTNER_DATA_NEXT_STEP,
   failureCauseOf,
   failureCauseSentence,
 } from "@alcove/failure-causes/failureCause";
@@ -887,8 +886,7 @@ function consoleApiRefusalContent(
 }
 
 /** A run that completed and has no result, since the partner's data could not
- * be used. A run in this browser has the CLI's step for it, and says not to
- * run again. A console run (the CLI's exit 76) has the CLI's own next step, or
+ * be used. A console run (the CLI's exit 76) has the CLI's own next step, or
  * its whole report where the event holds no step apart from it. */
 function unusablePartnerDataContent(
   category: ExchangeErrorCategory,
@@ -901,8 +899,9 @@ function unusablePartnerDataContent(
       category,
       title,
       message:
-        `${UNUSABLE_PARTNER_DATA_NEXT_STEP} Do not run this exchange again ` +
-        "until you and your partner have found the cause.",
+        "The exchange completed, but your partner's data could not be used, " +
+        "so there is no result. Do not run this exchange again until you and " +
+        "your partner have found the cause: a new run sends your records again.",
       ...reportedCauseFields(sanitizedFailureMessage(error)),
     };
   if (

@@ -532,7 +532,6 @@ import {
   failureCauseOf,
   failureCauseSentence,
   markFailureCause,
-  UNUSABLE_PARTNER_DATA_NEXT_STEP,
 } from "@alcove/failure-causes/failureCause";
 import { KEX_HANDSHAKE_TIMEOUT_MESSAGE } from "@alcove/core/kex";
 import {
@@ -624,6 +623,7 @@ import {
   fixedNextStep,
   INTERNAL_FAULT_NEXT_STEP,
   PARTNER_REFUSED_NEXT_STEP,
+  UNUSABLE_PARTNER_DATA_NEXT_STEP,
   renderFailureForOperator,
   runOrExit,
   withExitCode,

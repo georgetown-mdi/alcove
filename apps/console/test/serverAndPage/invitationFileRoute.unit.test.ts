@@ -825,6 +825,10 @@ const KEPT_CONFIGURATION: ReviewedKeptConfiguration = {
   relayAllowances: [
     { kind: "turn", url: "turn:relay.partner.test:3478", allowed: false },
   ],
+  runRelays: [
+    { kind: "turnProvider", namedBy: "configuration", provider: "cloudflare" },
+    { kind: "websocket", namedBy: "both", url: "wss://relay.own.test/relay" },
+  ],
   columnsSent: ["email"],
   signing: { mode: "certificate", identityFile: "/run/signing/id.json" },
 };
@@ -990,6 +994,10 @@ describe("a review over an alcove.yaml kept in the working folder", () => {
     for (const keptConfiguration of [
       { ...KEPT_CONFIGURATION, secret: "kept" },
       { ...KEPT_CONFIGURATION, relayAllowances: [{ url: "turn:x" }] },
+      {
+        ...KEPT_CONFIGURATION,
+        runRelays: [{ kind: "turn", namedBy: "nobody", url: "turn:x" }],
+      },
       { ...KEPT_CONFIGURATION, signing: undefined },
     ]) {
       cliReviews(false, REVIEWED_INVITATION, keptConfiguration);

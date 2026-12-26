@@ -1,59 +1,27 @@
 import { TURN_PROVIDER_NAMES } from "@alcove/connection-settings/turnProviders";
-import { providerTurnEntryToMint } from "@alcove/core/turnProvider";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
-import { selectRunRelay } from "@alcove/core/relayCredential";
 
 import { allowedRelaysCoveredKinds } from "@exchange/acceptorScreenModel";
 
+import type {
+  ReviewedKeptConfiguration,
+  ReviewedRunRelay,
+} from "@alcove/cli-contract";
 import type { AcceptedSignalingServer } from "./signalingServerModel";
 import type { KeptReviewLine } from "@exchange/keptConfigurationReviewModel";
-import type { ReviewedKeptConfiguration } from "@alcove/cli-contract";
-import type { RunRelayConnection } from "@alcove/core/relayCredential";
-import type { WorkingFolderSettingsAnswer } from "@psi/jobClient/workingFolderSettingsClient";
 
 /**
  * What a console WebRTC accept says of the relay its run uses. Over a kept
- * `alcove.yaml` that names relays of its own, as `alcove config show` lists
- * them, the run's relay is chosen by core's own rule
- * (docs/spec/RELAY_CREDENTIALS.md, "The invitation's relay locator").
+ * `alcove.yaml` the CLI's review of the invitation states the relays
+ * (`runRelays`), and this words them.
  */
 
 type InvitationRelay = AcceptedSignalingServer["signalingServer"]["relay"];
-type OwnRelays = Pick<RunRelayConnection, "turn" | "websocketRelay">;
 
 const DIRECT_CONNECTION =
-  "run connects directly to your partner's computer, so a network that " +
+  "The run connects directly to your partner's computer, so a network that " +
   "blocks direct connections on either side stops the exchange from " +
   "connecting.";
-
-const TURN_SETTING = /^connection\.turn\[\d+\]\.(url|provider)$/;
-
-function isTurnProvider(
-  value: string,
-): value is keyof typeof TURN_PROVIDER_NAMES {
-  return Object.hasOwn(TURN_PROVIDER_NAMES, value);
-}
-
-/** The relays the kept file names itself, or undefined where it names none. */
-function ownRelaysOf(
-  settings: Extract<WorkingFolderSettingsAnswer, { kind: "shown" }>["settings"],
-): OwnRelays | undefined {
-  const turn: NonNullable<OwnRelays["turn"]> = [];
-  let websocketRelay: string | undefined;
-  for (const { key, value } of settings) {
-    if (typeof value !== "string") continue;
-    if (key === "connection.websocket_relay") websocketRelay = value;
-    const kind = TURN_SETTING.exec(key)?.[1];
-    if (kind === "url") turn.push({ url: value });
-    if (kind === "provider" && isTurnProvider(value))
-      turn.push({ provider: value, keyId: "", apiToken: "" });
-  }
-  if (turn.length === 0 && websocketRelay === undefined) return undefined;
-  return {
-    ...(turn.length > 0 && { turn }),
-    ...(websocketRelay !== undefined && { websocketRelay }),
-  };
-}
 
 /** The end of the sentence stating the run uses the partner's relay: the
  * kinds of relay in it the Allowed relays list, the page's or a kept
@@ -70,51 +38,37 @@ function allowedRelaysExceptionClause(
     : `, unless the ${intoKeptFile ? "allowed relays in your alcove.yaml" : "Allowed relays below"} leave out ${kinds.join(" or ")}.`;
 }
 
-/** What the run does with the invitation's relay alone, after "The ". */
-function invitationRelayClause(
-  relay: InvitationRelay,
-  intoKeptFile: boolean,
-): string {
-  return relay === undefined
-    ? DIRECT_CONNECTION
-    : "run uses the relay your partner named, shown with the terms above" +
-        allowedRelaysExceptionClause(relay, intoKeptFile);
+/** A provider the CLI names, as the page writes it. */
+function providerName(provider: string): string {
+  return Object.hasOwn(TURN_PROVIDER_NAMES, provider)
+    ? TURN_PROVIDER_NAMES[provider as keyof typeof TURN_PROVIDER_NAMES]
+    : sanitizeForDisplay(provider);
 }
 
-/** The TURN server the run uses, or undefined where it uses none. */
+/** The sentence naming the TURN server the run uses. */
 function turnLine(
-  connection: RunRelayConnection,
-  turn: ReturnType<typeof selectRunRelay>["turn"],
-): KeptReviewLine | undefined {
-  const partners = connection.invitationRelay?.turn ?? [];
-  const provider = providerTurnEntryToMint(connection);
-  if (provider !== undefined)
+  relay: ReviewedRunRelay,
+  partnerNamesTurn: boolean,
+): KeptReviewLine {
+  if (relay.kind === "turnProvider")
     return [
-      `The run uses ${TURN_PROVIDER_NAMES[provider.provider]}'s TURN service, as your alcove.yaml sets` +
-        (partners.length > 0
-          ? ", rather than your partner's TURN server."
-          : "."),
-    ];
-  const server = turn?.at(0);
-  if (server === undefined) return undefined;
-  if (server.source === "invitation")
-    return [
-      "The run uses the TURN server your partner named, ",
-      { code: sanitizeForDisplay(server.url) },
-      ".",
+      `The run uses ${providerName(relay.provider)}'s TURN service, as your alcove.yaml sets` +
+        (partnerNamesTurn ? ", not your partner's TURN server." : "."),
     ];
   return [
-    "The run uses the TURN server in your alcove.yaml, ",
-    { code: sanitizeForDisplay(server.url) },
-    partners.length > 0 && !partners.includes(server.url)
-      ? ", rather than your partner's."
+    relay.namedBy === "invitation"
+      ? "The run uses the TURN server your partner named, "
+      : "The run uses the TURN server in your alcove.yaml, ",
+    { code: sanitizeForDisplay(relay.url) },
+    relay.namedBy === "configuration" && partnerNamesTurn
+      ? ", not your partner's."
       : ".",
   ];
 }
 
 /** The WebSocket relays the run moves to where no other path opens. */
 function webSocketLine(
-  relays: NonNullable<ReturnType<typeof selectRunRelay>["websocket"]>,
+  relays: ReadonlyArray<Exclude<ReviewedRunRelay, { kind: "turnProvider" }>>,
   overTurn: boolean,
 ): KeptReviewLine {
   return [
@@ -122,9 +76,11 @@ function webSocketLine(
       ? " If that does not connect, it uses "
       : "The run connects directly to your partner's computer. If that does " +
         "not connect, it uses ",
-    ...relays.flatMap(({ source, url }, index) => [
+    ...relays.flatMap(({ namedBy, url }, index) => [
       index === 0 ? "the WebSocket relay " : ", or the one ",
-      source === "own" ? "in your alcove.yaml, " : "your partner named, ",
+      namedBy === "invitation"
+        ? "your partner named, "
+        : "in your alcove.yaml, ",
       { code: sanitizeForDisplay(url) },
     ]),
     ".",
@@ -132,43 +88,41 @@ function webSocketLine(
 }
 
 /**
- * The relay a console accept's run uses: `relay`, the invitation's, taken into
- * the kept `alcove.yaml` where there is one, whose own relays `settings`
- * lists. Where the page holds no listing of that file, the line says what the
- * run does either way.
+ * The relay a console accept's run uses. `relay` is the invitation's, and
+ * `keptConfiguration` the CLI's review of the `alcove.yaml` it is taken into,
+ * where there is one. A CLI that states no `runRelays` leaves the page with
+ * the invitation's relay alone.
  */
 export function acceptRelayLine(
   relay: InvitationRelay,
   keptConfiguration: ReviewedKeptConfiguration | undefined,
-  settings: WorkingFolderSettingsAnswer | undefined,
 ): KeptReviewLine {
-  if (keptConfiguration === undefined)
-    return [`The ${invitationRelayClause(relay, false)}`];
-  if (settings?.kind !== "shown")
+  const runRelays = keptConfiguration?.runRelays;
+  if (runRelays === undefined)
     return [
-      "If your alcove.yaml names a relay of its own, the run can use that " +
-        `one. Otherwise, the ${invitationRelayClause(relay, true)}`,
+      relay === undefined
+        ? DIRECT_CONNECTION
+        : "The run uses the relay your partner named, shown with the terms above" +
+          allowedRelaysExceptionClause(relay, keptConfiguration !== undefined),
     ];
-  const own = ownRelaysOf(settings.settings);
-  if (own === undefined) return [`The ${invitationRelayClause(relay, true)}`];
-  const connection: RunRelayConnection = {
-    ...own,
-    ...(relay !== undefined && { invitationRelay: relay }),
-    ...(keptConfiguration.allowedRelays !== undefined && {
-      allowedRelays: [...keptConfiguration.allowedRelays],
-    }),
-  };
-  const { turn, websocket = [] } = selectRunRelay(connection);
-  const overTurn = turnLine(connection, turn);
-  if (overTurn === undefined && websocket.length === 0)
+  if (runRelays.length === 0)
     return [
-      "The allowed relays in your alcove.yaml leave out every relay named " +
-        `for this exchange. The ${DIRECT_CONNECTION}`,
+      (keptConfiguration?.relayAllowances ?? []).length > 0
+        ? "The allowed relays in your alcove.yaml leave out every relay named " +
+          `for this exchange. ${DIRECT_CONNECTION}`
+        : DIRECT_CONNECTION,
     ];
+  const turn = runRelays.find((used) => used.kind !== "websocket");
+  const webSocket = runRelays.filter((used) => used.kind === "websocket");
   return [
-    ...(overTurn ?? []),
-    ...(websocket.length > 0
-      ? webSocketLine(websocket, overTurn !== undefined)
+    ...(turn === undefined
+      ? []
+      : turnLine(turn, (relay?.turn ?? []).length > 0)),
+    ...(webSocket.length > 0
+      ? webSocketLine(webSocket, turn !== undefined)
+      : []),
+    ...(turn !== undefined && turn.namedBy !== "invitation"
+      ? [" Your partner's computer may still use another relay."]
       : []),
   ];
 }

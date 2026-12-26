@@ -10,7 +10,6 @@ import styles from "@styles/app.module.css";
 import { acceptRelayLine } from "./acceptRelayModel";
 
 import type { ReviewedKeptConfiguration } from "@alcove/cli-contract";
-import type { WorkingFolderSettingsAnswer } from "@psi/jobClient/workingFolderSettingsClient";
 
 import type { AcceptedSignalingServer } from "./signalingServerModel";
 
@@ -34,14 +33,11 @@ function keptCoordinationServer(
 export function AcceptorSignalingServerNotice({
   accepted,
   keptConfiguration,
-  keptFileSettings,
 }: {
   accepted: AcceptedSignalingServer;
   /** The `alcove.yaml` kept in the working folder that accepting takes the
    * invitation into, as the CLI reviewed it. */
   keptConfiguration: ReviewedKeptConfiguration | undefined;
-  /** That file's settings, as the CLI listed them. */
-  keptFileSettings: WorkingFolderSettingsAnswer | undefined;
 }) {
   const intoKeptFile = keptConfiguration !== undefined;
   const keptServer = keptCoordinationServer(keptConfiguration);
@@ -99,7 +95,6 @@ export function AcceptorSignalingServerNotice({
             line={acceptRelayLine(
               accepted.signalingServer.relay,
               keptConfiguration,
-              keptFileSettings,
             )}
           />
         </Text>

@@ -33,6 +33,7 @@ import {
 } from "./mountedConfiguration";
 import {
   configurationCheckNotRun,
+  configurationCheckUnfinishedRun,
   configurationProblemsTitle,
   shownConfigurationProblems,
 } from "./configurationCheck";
@@ -67,6 +68,8 @@ import type { TermsSaveAndMakeState } from "./termsUpdateModel";
 const OPENED_TITLE = "Configuration opened";
 const NOTICES_TITLE = "What this configuration needs from you";
 const REFUSED_TITLE = "This configuration cannot be opened";
+const UNFINISHED_RUN_TITLE =
+  "An earlier run may have sent your data, and no exchange record of it was saved";
 
 /** What the polite region announces for each state; the empty string announces
  * nothing, which is what an unread offer and an in-flight read are. */
@@ -81,6 +84,9 @@ function announcementFor(
         keyFileNotice(state)?.title,
         problems.length > 0
           ? configurationProblemsTitle(problems.length)
+          : undefined,
+        configurationCheckUnfinishedRun(state) !== undefined
+          ? UNFINISHED_RUN_TITLE
           : undefined,
       ].filter((title) => title !== undefined);
       return titles.length > 0

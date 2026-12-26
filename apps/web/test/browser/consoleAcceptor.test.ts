@@ -2318,15 +2318,17 @@ describe("console acceptor of an invitation from a partner who signs", () => {
     test("names the file's own relay as the one the run uses, not the invitation's", async () => {
       stubServerJobAccept({
         rendezvous: APART,
-        keptConfiguration: () => KEPT,
-        keptSettings: [
-          ...NAMED,
-          {
-            key: "connection.turn[0].url",
-            source: "file",
-            value: "turn:relay.own.example:3478",
-          },
-        ],
+        keptConfiguration: () => ({
+          ...KEPT,
+          runRelays: [
+            {
+              kind: "turn",
+              namedBy: "configuration",
+              url: "turn:relay.own.example:3478",
+            },
+          ],
+        }),
+        keptSettings: NAMED,
       });
       await openHeld(
         await encodeToken({
@@ -2341,7 +2343,8 @@ describe("console acceptor of an invitation from a partner who signs", () => {
         .poll(shown)
         .toContain(
           "The run uses the TURN server in your alcove.yaml, " +
-            "turn:relay.own.example:3478, rather than your partner's.",
+            "turn:relay.own.example:3478, not your partner's. Your partner's " +
+            "computer may still use another relay.",
         );
       expect(shown()).not.toContain("the relay your partner named");
     });

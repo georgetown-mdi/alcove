@@ -179,6 +179,20 @@ export interface ReviewedRelayAllowance {
   allowed: boolean;
 }
 
+/**
+ * A relay a run from the kept configuration uses, once accepting has written
+ * the invitation's relay into it: a TURN server or WebSocket relay by its url,
+ * or a TURN provider by the name `connection.turn` gives it. `namedBy` states
+ * whose it is.
+ */
+export type ReviewedRunRelay =
+  | {
+      kind: "turn" | "websocket";
+      namedBy: "configuration" | "invitation" | "both";
+      url: string;
+    }
+  | { kind: "turnProvider"; namedBy: "configuration"; provider: string };
+
 /** A `connection.options` retain-mode setting, as the file spells it. */
 export type ReviewedRetainModeSetting =
   "retain_files" | "lockless_rendezvous" | "timestamp_in_filename";
@@ -218,6 +232,10 @@ export interface ReviewedKeptConfiguration {
   /** Each relay url the invitation names, marked by `allowedRelays`;
    * absent where the configuration sets none. */
   relayAllowances?: ReviewedRelayAllowance[];
+  /** The relays a run from a WebRTC configuration uses: the TURN server it
+   * allocates on, or the provider it takes one from, then each WebSocket relay
+   * it dials. Empty where it uses none, `allowedRelays` applied. */
+  runRelays?: ReviewedRunRelay[];
   /** The columns the configuration's metadata sends; absent where it
    * declares no metadata, so the input file decides them. */
   columnsSent?: string[];

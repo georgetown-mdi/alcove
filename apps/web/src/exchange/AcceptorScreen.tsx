@@ -1139,8 +1139,8 @@ function AcceptorInvitationScreen({
   const offered = ready
     ? acceptorOfferedControls(decode.invitation)
     : undefined;
-  // The kept file's identity, deduplicate and relays, read from alcove config
-  // show on entering the review and consent steps and on a return to the tab.
+  // The kept file's identity and deduplicate, read from alcove config show on
+  // entering the review and consent steps and on a return to the tab.
   const keptFileSettings = useWorkingFolderSettings(
     consoleBuild &&
       keptConfiguration !== undefined &&
@@ -1942,7 +1942,6 @@ function AcceptorInvitationScreen({
               <AcceptorSignalingServerNotice
                 accepted={acceptSignaling}
                 keptConfiguration={keptConfiguration}
-                keptFileSettings={keptFileSettings}
               />
             )}
             {/* An invitation this browser decoded is one off the console. */}

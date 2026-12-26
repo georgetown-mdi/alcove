@@ -171,6 +171,7 @@ import {
 import { invitedKeyContents, saveKeyFile, type KeyFile } from "../keyFile";
 import { decodeAndValidateInvitation } from "../invitationDecode";
 import {
+  reviewedRunRelays,
   reviewInvitationOnly,
   type KeptConfigurationReviewer,
 } from "../invitationReview";
@@ -718,6 +719,12 @@ function keptConfigurationReviewOf(params: {
             ]
           : []),
       ],
+    }),
+    ...(kept.connection.channel === "webrtc" && {
+      runRelays: reviewedRunRelays({
+        ...kept.connection,
+        invitationRelay: accepted.invitationRelay,
+      }),
     }),
     ...(kept.metadata !== undefined && {
       columnsSent: disclosedColumnNames(kept.metadata),

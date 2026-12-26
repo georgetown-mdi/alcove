@@ -3,10 +3,9 @@ import { describe, expect, test } from "vitest";
 import { acceptRelayLine } from "@console/acceptRelayModel";
 
 import type {
-  ConfigShowSetting,
   ReviewedKeptConfiguration,
+  ReviewedRunRelay,
 } from "@alcove/cli-contract";
-import type { WorkingFolderSettingsAnswer } from "@psi/jobClient/workingFolderSettingsClient";
 
 const KEPT: ReviewedKeptConfiguration = {
   secret: "stored",
@@ -23,125 +22,113 @@ const DIRECT =
   "The run connects directly to your partner's computer, so a network that " +
   "blocks direct connections on either side stops the exchange from " +
   "connecting.";
+const PARTNER_MAY = "Your partner's computer may still use another relay.";
 
-function stated(key: string, value: string): ConfigShowSetting {
-  return { key, source: "file", value };
-}
+const OWN: ReviewedRunRelay = {
+  kind: "turn",
+  namedBy: "configuration",
+  url: OWN_TURN,
+};
+const PROVIDER: ReviewedRunRelay = {
+  kind: "turnProvider",
+  namedBy: "configuration",
+  provider: "cloudflare",
+};
+const OWN_WS: ReviewedRunRelay = {
+  kind: "websocket",
+  namedBy: "configuration",
+  url: OWN_WEBSOCKET,
+};
+const PARTNER_WS: ReviewedRunRelay = {
+  kind: "websocket",
+  namedBy: "invitation",
+  url: PARTNER_WEBSOCKET,
+};
 
-const TURN_SETTING = stated("connection.turn[0].url", OWN_TURN);
-const WEBSOCKET_SETTING = stated("connection.websocket_relay", OWN_WEBSOCKET);
-const PROVIDER_SETTINGS = [
-  stated("connection.turn[0].provider", "cloudflare"),
-  stated("connection.turn[0].key_id", "0123"),
-];
-
-function line(
-  relay: Parameters<typeof acceptRelayLine>[0],
-  settings: ReadonlyArray<ConfigShowSetting> | WorkingFolderSettingsAnswer,
-  allowedRelays?: Array<string>,
-): string {
-  return acceptRelayLine(
-    relay,
-    { ...KEPT, ...(allowedRelays !== undefined && { allowedRelays }) },
-    "kind" in settings ? settings : { kind: "shown", settings },
-  )
+function line(...args: Parameters<typeof acceptRelayLine>): string {
+  return acceptRelayLine(...args)
     .map((segment) => (typeof segment === "string" ? segment : segment.code))
     .join("");
 }
 
-describe("the relay a kept alcove.yaml's run uses", () => {
-  test.each([
+describe("the relays the CLI states a kept alcove.yaml's run uses", () => {
+  test.each<
     [
-      "its own TURN server over the partner's",
+      string,
+      Parameters<typeof acceptRelayLine>[0],
+      Partial<ReviewedKeptConfiguration>,
+      string,
+    ]
+  >([
+    [
+      "the file's own TURN server",
       { turn: [PARTNER_TURN] },
-      [TURN_SETTING],
-      undefined,
-      `The run uses the TURN server in your alcove.yaml, ${OWN_TURN}, rather than your partner's.`,
+      { runRelays: [OWN] },
+      `The run uses the TURN server in your alcove.yaml, ${OWN_TURN}, not your partner's. ${PARTNER_MAY}`,
     ],
     [
-      "its own TURN server where the partner names none",
+      "the file's own TURN server, the partner naming none",
       undefined,
-      [TURN_SETTING],
-      undefined,
-      `The run uses the TURN server in your alcove.yaml, ${OWN_TURN}.`,
+      { runRelays: [OWN] },
+      `The run uses the TURN server in your alcove.yaml, ${OWN_TURN}. ${PARTNER_MAY}`,
     ],
     [
-      "its own TURN server, which the partner names too",
+      "a TURN server both name",
       { turn: [OWN_TURN] },
-      [TURN_SETTING],
-      undefined,
-      `The run uses the TURN server in your alcove.yaml, ${OWN_TURN}.`,
+      { runRelays: [{ ...OWN, namedBy: "both" }] },
+      `The run uses the TURN server in your alcove.yaml, ${OWN_TURN}. ${PARTNER_MAY}`,
     ],
     [
-      "its own TURN provider",
+      "the file's own provider",
       { turn: [PARTNER_TURN] },
-      PROVIDER_SETTINGS,
-      undefined,
-      "The run uses Cloudflare's TURN service, as your alcove.yaml sets, rather than your partner's TURN server.",
+      { runRelays: [PROVIDER] },
+      `The run uses Cloudflare's TURN service, as your alcove.yaml sets, not your partner's TURN server. ${PARTNER_MAY}`,
     ],
     [
-      "the partner's, its own left out by its allowed relays",
+      "the partner's TURN server",
       { turn: [PARTNER_TURN] },
-      [TURN_SETTING],
-      ["relay.partner.test"],
+      {
+        runRelays: [{ kind: "turn", namedBy: "invitation", url: PARTNER_TURN }],
+      },
       `The run uses the TURN server your partner named, ${PARTNER_TURN}.`,
     ],
     [
-      "the partner's, its own provider left out by its allowed relays",
-      { turn: [PARTNER_TURN] },
-      PROVIDER_SETTINGS,
-      ["relay.partner.test"],
-      `The run uses the TURN server your partner named, ${PARTNER_TURN}.`,
-    ],
-    [
-      "none, its allowed relays leaving out every one",
-      { turn: [PARTNER_TURN] },
-      [TURN_SETTING],
-      [],
-      `The allowed relays in your alcove.yaml leave out every relay named for this exchange. ${DIRECT}`,
-    ],
-    [
-      "its own WebSocket relay",
+      "a WebSocket relay alone",
       undefined,
-      [WEBSOCKET_SETTING],
-      undefined,
+      { runRelays: [OWN_WS] },
       `The run connects directly to your partner's computer. If that does not connect, it uses the WebSocket relay in your alcove.yaml, ${OWN_WEBSOCKET}.`,
     ],
     [
-      "its own TURN server, then either WebSocket relay",
+      "a TURN server, then either WebSocket relay",
       { turn: [PARTNER_TURN], websocket: PARTNER_WEBSOCKET },
-      [TURN_SETTING, WEBSOCKET_SETTING],
-      undefined,
-      `The run uses the TURN server in your alcove.yaml, ${OWN_TURN}, rather than your partner's. ` +
-        `If that does not connect, it uses the WebSocket relay in your alcove.yaml, ${OWN_WEBSOCKET}, or the one your partner named, ${PARTNER_WEBSOCKET}.`,
+      { runRelays: [OWN, OWN_WS, PARTNER_WS] },
+      `The run uses the TURN server in your alcove.yaml, ${OWN_TURN}, not your partner's. ` +
+        `If that does not connect, it uses the WebSocket relay in your alcove.yaml, ${OWN_WEBSOCKET}, or the one your partner named, ${PARTNER_WEBSOCKET}. ` +
+        PARTNER_MAY,
     ],
-  ])("is %s", (_case, relay, settings, allowedRelays, expected) => {
-    expect(line(relay, settings, allowedRelays)).toBe(expected);
-  });
-
-  test("is the invitation's, or none, where the file names no relay", () => {
-    expect(line({ turn: [PARTNER_TURN] }, [])).toBe(
-      "The run uses the relay your partner named, shown with the terms " +
-        "above, unless the allowed relays in your alcove.yaml leave out its " +
-        "TURN servers.",
-    );
-    expect(line(undefined, [])).toBe(DIRECT);
-  });
-
-  test("is stated either way where the page could not read the file's settings", () => {
-    const unread = line({ turn: [PARTNER_TURN] }, { kind: "unavailable" });
-    expect(unread).toMatch(/^If your alcove\.yaml names a relay of its own, /);
-    expect(unread).toContain(
-      "Otherwise, the run uses the relay your partner named",
-    );
+    [
+      "none, the allowed relays leaving out each",
+      { turn: [PARTNER_TURN] },
+      {
+        runRelays: [],
+        allowedRelays: [],
+        relayAllowances: [{ kind: "turn", url: PARTNER_TURN, allowed: false }],
+      },
+      `The allowed relays in your alcove.yaml leave out every relay named for this exchange. ${DIRECT}`,
+    ],
+    ["none", undefined, { runRelays: [] }, DIRECT],
+  ])("%s", (_case, relay, stated, expected) => {
+    expect(line(relay, { ...KEPT, ...stated })).toBe(expected);
   });
 });
 
-test("with no kept file, the page's own Allowed relays are named", () => {
-  expect(
-    acceptRelayLine({ turn: [PARTNER_TURN] }, undefined, undefined),
-  ).toEqual([
+test.each([
+  ["a CLI that states no relays", KEPT, "allowed relays in your alcove.yaml"],
+  ["no kept file", undefined, "Allowed relays below"],
+])("with %s, the partner's relay is named", (_case, kept, list) => {
+  expect(line({ turn: [PARTNER_TURN] }, kept)).toBe(
     "The run uses the relay your partner named, shown with the terms above, " +
-      "unless the Allowed relays below leave out its TURN servers.",
-  ]);
+      `unless the ${list} leave out its TURN servers.`,
+  );
+  expect(line(undefined, kept)).toBe(DIRECT);
 });

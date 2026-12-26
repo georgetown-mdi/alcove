@@ -272,9 +272,8 @@ describe("failureFor", () => {
       title: "Your partner's data could not be used",
       message:
         "The exchange completed, but your partner's data could not be used, " +
-        "so there is no result. Contact your partner before running again: a " +
-        "new run sends your records again. Do not run this exchange again " +
-        "until you and your partner have found the cause.",
+        "so there is no result. Do not run this exchange again until you and " +
+        "your partner have found the cause: a new run sends your records again.",
       reportedCause:
         "partner payload is missing rows for association table indices: 4 " +
         "(1 missing)",
