@@ -2501,6 +2501,7 @@ function AcceptorInvitationScreen({
                         )}
                         chosenOnReview={partnerSigns}
                         onMakingKey={setMakingSigningKey}
+                        onKeyUnconfirmed={() => setHeldKeys({ kind: "none" })}
                         onChange={(draft) => {
                           setHeldKeys((held) =>
                             heldKeysAfterReceipts(held, draft),

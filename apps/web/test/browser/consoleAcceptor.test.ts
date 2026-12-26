@@ -1894,6 +1894,39 @@ describe("console acceptor of an invitation from a partner who signs", () => {
     },
   );
 
+  test("after an upgrade that may have replaced the key, neither step names the fingerprint read before it", async () => {
+    const answers = [
+      {
+        ...DEFAULT_KEY,
+        created: false,
+        identityFileName: ".alcove-signing-identity.json",
+        upgradable: true,
+      },
+      { status: "error" },
+    ];
+    const { keyRequests } = await openInvitation({
+      heldKey: DEFAULT_KEY,
+      fingerprint: () => answers.shift() ?? new Promise<object>(() => {}),
+    });
+    await reachAcceptColumns();
+    await openDisclosure(/Receipts and record keeping/);
+    await page.getByRole("button", { name: "Show it again" }).click();
+    await page.getByRole("button", { name: "Upgrade my signing key" }).click();
+    await expect
+      .element(page.getByText("could not tell whether", { exact: false }))
+      .toBeInTheDocument();
+    await backToReview();
+
+    await expect.element(page.getByText(PARTNER_SIGNS)).toBeInTheDocument();
+    expect(pageText()).not.toContain(OWN_FINGERPRINT);
+    expect(keyRequests()).toHaveLength(2);
+
+    await next().click();
+    await page.getByRole("button", { name: "Accept and continue" }).click();
+    await expect.poll(() => keyRequests()).toHaveLength(3);
+    expect(pageText()).not.toContain(OWN_FINGERPRINT);
+  });
+
   test("Continue past a named default key asks for none, signing already on", async () => {
     const { keyRequests } = await openInvitation({
       heldKey: DEFAULT_KEY,

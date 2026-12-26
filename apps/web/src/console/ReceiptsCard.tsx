@@ -51,6 +51,7 @@ import {
   receiptsSummary,
   receiptsWithField,
   receiptsWithResolvedIdentity,
+  receiptsWithoutResolvedIdentity,
   sharedFolderReportAwaited,
   signingIdentityDivergence,
   signingKeyFolderShown,
@@ -230,9 +231,11 @@ function upgradeFailureMessage(
     case "error":
       return {
         message:
-          `The upgrade did not finish. Run the ${defaultCommandBelow(account)}: ` +
-          "it upgrades your signing key if that is still needed, or prints " +
-          "the reason it cannot.",
+          "The console could not tell whether your signing key was " +
+          "upgraded, so its fingerprint is no longer shown here. Run the " +
+          `${defaultCommandBelow(account)}: it upgrades your signing key if ` +
+          "that is still needed, or prints the reason it cannot. Then show " +
+          "your fingerprint again before you send it to your partner.",
         command: upgradeIdentityCommand(exportCertificate, account),
       };
     default:
@@ -292,6 +295,7 @@ export function ReceiptsCard({
   partnerFingerprint,
   chosenOnReview = false,
   onMakingKey,
+  onKeyUnconfirmed,
   onChange,
 }: {
   draft: ReceiptsDraft;
@@ -333,6 +337,9 @@ export function ReceiptsCard({
   chosenOnReview?: boolean;
   /** Told whether a request that makes the missing key is running. */
   onMakingKey?: (making: boolean) => void;
+  /** Told that an upgrade may or may not have replaced the key, so a
+   * fingerprint read before it is not to be shown or filled in again. */
+  onKeyUnconfirmed?: () => void;
   onChange: (draft: ReceiptsDraft) => void;
 }) {
   const requestProblemId = useId();
@@ -522,6 +529,10 @@ export function ReceiptsCard({
       setFailure(
         upgradeFailureMessage(outcome, exportCertificate, account, onWindows),
       );
+      if (outcome.kind === "timeout" || outcome.kind === "error") {
+        onChange(receiptsWithoutResolvedIdentity(draftRef.current));
+        onKeyUnconfirmed?.();
+      }
       return;
     }
     showIdentity(outcome);

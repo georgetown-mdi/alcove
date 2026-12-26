@@ -153,20 +153,17 @@ export function receiptsWithField<TField extends keyof ReceiptsDraft>(
   value: ReceiptsDraft[TField],
 ): ReceiptsDraft {
   const changed: ReceiptsDraft = { ...draft, [field]: value };
-  if (field === "identityLocation") {
-    const {
-      ownFingerprint: _stale,
-      boundIdentity: _staleName,
-      ...moved
-    } = changed;
-    return moved;
-  }
-  if (changed.mode === "certificate") return changed;
-  const {
-    ownFingerprint: _dropped,
-    boundIdentity: _droppedName,
-    ...rest
-  } = changed;
+  if (field !== "identityLocation" && changed.mode === "certificate")
+    return changed;
+  return receiptsWithoutResolvedIdentity(changed);
+}
+
+/** The draft as it stands before the console has read a signing key: no
+ * fingerprint and no bound name. */
+export function receiptsWithoutResolvedIdentity(
+  draft: ReceiptsDraft,
+): ReceiptsDraft {
+  const { ownFingerprint: _fingerprint, boundIdentity: _name, ...rest } = draft;
   return rest;
 }
 
