@@ -847,7 +847,7 @@ offers a retry:
   page.
 - **Your partner's certificate is refused.** Their certificate is
   damaged, for another name, or not the one this exchange holds for them. The
-  run stops at the terms exchange, before any linkage key or payload was sent,
+  run stops at the terms exchange, before it sends any linkage key or payload,
   and a scheduled run never takes a different certificate. Where it is not
   the one held, the run screen and the exchange's page at the next visit show
   both fingerprints, the one on file and the presented one, with **Trust the
@@ -1651,7 +1651,7 @@ your partner that they changed how they sign first. Nothing is saved until
 you confirm, and the new secret and key are then saved together. An
 invitation that names no key leaves the one the exchange holds as it is, and
 a note before the control, where the exchange signs, says so: a run still
-stops before any records are sent if your partner signs with a different
+stops before any of your records are sent if your partner signs with a different
 identity. An invitation cannot
 remove the key by itself.
 

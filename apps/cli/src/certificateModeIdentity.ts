@@ -112,7 +112,7 @@ export function suppliedNameCheck(
     const refusal = new OperatorConfigError(
       "this exchange signs receipts (signing.mode: certificate), but the " +
         `signing key is bound to a name ${fault}, so your partner would ` +
-        `refuse it before any data is sent. ${step} ${names}`,
+        `refuse it. ${step} ${names}`,
     );
     throw withoutFlag
       ? refusal

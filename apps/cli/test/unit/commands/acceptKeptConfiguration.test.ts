@@ -4633,7 +4633,7 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
     expect(refused.stderr).toContain(
       "this exchange signs receipts (signing.mode: certificate), but the " +
         "signing key is bound to a name other than the one --identity gives, " +
-        "so your partner would refuse it before any data is sent. Run this " +
+        "so your partner would refuse it. Run this " +
         "command again with --identity giving the name the key is bound to, " +
         "or create a key for the name --identity gives with the command " +
         "below; a new key changes your fingerprint, so your partner " +
@@ -4672,8 +4672,9 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
     const refused = await as("Agency Y");
     expect(refused.exitCalls).toEqual([[64]]);
     expect(refused.stderr).toContain(
-      "before any data is sent. Run this command again without --identity: the " +
-        "key is for the name in linkage_terms.identity. The signing key is " +
+      "so your partner would refuse it. Run this command again without " +
+        "--identity: the key is for the name in linkage_terms.identity. The " +
+        "signing key is " +
         'bound to "Agency B"; --identity is "Agency Y".',
     );
     const { exitCalls, stderr } = await as(undefined);

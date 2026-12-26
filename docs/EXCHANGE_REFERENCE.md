@@ -135,7 +135,7 @@ The placeholder [`alcove init`](CLI.md#initialization) writes into a fresh templ
 
 Omit the field to run unnamed. Alcove supplies no label of its own, the record omits its field, and every surface that shows a party name shows an absence marker. Present, the value must be non-empty and within the length cap; an empty string is refused. [`alcove invite`](CLI.md#offline-invitation) and [`alcove accept`](CLI.md#offline-acceptance) require a name, so a configuration written by an acceptance always holds one.
 
-Under [`signing.mode: certificate`](#signingmode) both parties must be named, and the identity must match the one bound into the party's signing certificate, or the partner rejects the receipt. A run with signing configured is refused before it starts (exit 64) when this party is unnamed, and at terms agreement, before any linkage key or payload crosses, when the partner is. [`alcove signing fingerprint`](CLI.md#signing-key-fingerprint) warns on a mismatch, and [`alcove exchange`](CLI.md#signing-key-and-the-agreed-terms) refuses the run before any credential, terms, or data are sent. See [Signing](#signing).
+Under [`signing.mode: certificate`](#signingmode) both parties must be named, and the identity must match the one bound into the party's signing certificate, or the partner rejects the receipt. A run with signing configured is refused before it starts (exit 64) when this party is unnamed, and at terms agreement, before this party sends any linkage key or payload, when the partner is. [`alcove signing fingerprint`](CLI.md#signing-key-fingerprint) warns on a mismatch, and [`alcove exchange`](CLI.md#signing-key-and-the-agreed-terms) refuses the run before any credential, terms, or data are sent. See [Signing](#signing).
 
 ```yaml
 linkage_terms:
@@ -1378,7 +1378,7 @@ Certificate mode with no signing key at the path, named or default, is refused b
 *Type:* string (43-character unpadded base64url SHA-256)  
 *Required:* no; written by `alcove accept` from an invitation that states it, or recorded by the first exchange when absent
 
-The partner's pinned certificate fingerprint. A presented partner certificate is trusted only if its self-signature verifies and its fingerprint matches this value; a mismatch rejects the certificate, and any receipt it holds, before any data crosses. The value stays valid until the partner regenerates its signing key. Three ways to fill it:
+The partner's pinned certificate fingerprint. A presented partner certificate is trusted only if its self-signature verifies and its fingerprint matches this value; a mismatch rejects the certificate, and any receipt it holds, before this party sends any linkage key or payload. The value stays valid until the partner regenerates its signing key. Three ways to fill it:
 
 - **Accept an invitation that states it.** An invitation your partner made with `alcove invite` from a configuration that signs states their fingerprint, and `alcove accept` writes it here, replacing any value on file ([CLI.md](CLI.md#your-partners-signing-fingerprint)).
 - **Set it by hand.** The first exchange then refuses a partner certificate that does not match it.

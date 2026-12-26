@@ -308,9 +308,10 @@ export const PINNED_PARTNER_CERTIFICATE_CHECK_FAILURE_STEPS = {
  * reason reads correctly from either side -- the frame is a disclosure to the
  * partner like any other, so none of them names a fingerprint, a certificate
  * field, or any other value. The message states that the run stopped before
- * any linkage key or payload row was sent (`absent`'s, in plainer words, that
- * none of this party's data was), which is what the refusal buys over
- * the same failure at the signature swap, and then names its own next step,
+ * any of this party's linkage keys or payload rows were sent (`absent`'s, in
+ * plainer words, any of its data), which is what the refusal buys over the
+ * same failure at the signature swap. It does not speak for the partner, which
+ * may already have sent its masked set. It then names its own next step,
  * but for `divergent`'s, which is the opening of the message
  * {@link divergentPartnerCertificateMessage} completes with both fingerprints,
  * and for the two check failures', which are the opening of a message that
@@ -327,9 +328,9 @@ const PARTNER_CERTIFICATE_REFUSALS = {
     abortReason: PARTNER_CERTIFICATE_UNREADABLE_ABORT_REASON,
     message:
       "your partner presented a signing certificate this version of Alcove " +
-      "cannot read. The run stopped before any linkage key or payload row " +
-      "was sent. Ask your partner to check that you both run the same " +
-      "Alcove version. If the versions match, their signing key is " +
+      "cannot read. The run stopped before any of your linkage keys or " +
+      "payload rows were sent. Ask your partner to check that you both run " +
+      "the same Alcove version. If the versions match, their signing key is " +
       "damaged: ask them to make a new one and send you only its " +
       "fingerprint, and set signing.partner_fingerprint to it. Or set " +
       'signing.mode to "none" to run unsigned.',
@@ -348,21 +349,23 @@ const PARTNER_CERTIFICATE_REFUSALS = {
     abortReason: PARTNER_CERTIFICATE_UNVERIFIED_ABORT_REASON,
     message:
       "your partner's signing certificate does not verify under its own key, " +
-      "so the run stopped before any linkage key or payload row was sent.",
+      "so the run stopped before any of your linkage keys or payload rows " +
+      "were sent.",
   },
   unauthorizedIdentity: {
     abortReason: PARTNER_CERTIFICATE_UNAUTHORIZED_IDENTITY_ABORT_REASON,
     message:
       "your partner's signing certificate is bound to a name other than the " +
       "identity in their agreed linkage terms. The run stopped before any " +
-      "linkage key or payload row was sent.",
+      "of your linkage keys or payload rows were sent.",
   },
   divergent: {
     abortReason: PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON,
     message:
       "your partner's signing certificate is not the one pinned in " +
-      "signing.partner_fingerprint. The run stopped before any linkage key " +
-      "or payload row was sent, and the pin on file is unchanged.",
+      "signing.partner_fingerprint. The run stopped before any of your " +
+      "linkage keys or payload rows were sent, and the pin on file is " +
+      "unchanged.",
   },
 } as const satisfies Partial<
   Record<
@@ -628,7 +631,8 @@ async function assertPartnerCertificatePinnableOrAbort(
  * ({@link assertPartnerCertificatePinnableOrAbort}), and a certificate passing
  * both that diverges from the pin are each a {@link ReceiptVerificationError}: the disagreeing value is the
  * partner's, not this party's config. All five fire at the terms exchange,
- * before the bootstrap frame and before any linkage key or payload row moves.
+ * before this party sends the bootstrap frame, any linkage key or any payload
+ * row.
  *
  * A sixth outcome ends the run without being a refusal of the partner: an
  * `onPartnerCertificatePinned` that throws or rejects, which is a caller that

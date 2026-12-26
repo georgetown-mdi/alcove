@@ -16,6 +16,7 @@ import {
   parseSigningIdentity,
   signingKeyHandleFromIdentity,
 } from "../../src/records/signingIdentity.ts";
+import { PSI_SET_PART_HEADER_BYTES } from "../../src/psi/psiSetParts.ts";
 import { prepared } from "../utils/support.ts";
 
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
@@ -85,6 +86,18 @@ function recording(
   };
 }
 
+/** The frames of `sent` after the terms: neither a terms envelope nor a
+ * decision. */
+function framesPastTerms(sent: ReadonlyArray<unknown>): Array<unknown> {
+  return sent.filter(
+    (frame) =>
+      typeof frame !== "object" ||
+      frame === null ||
+      frame instanceof Uint8Array ||
+      !("linkageTerms" in frame || "decision" in frame),
+  );
+}
+
 /** Agency A, holding `pin` for Agency B, against Agency B signing with its
  * dual certificate and sending `succession` where it is given. */
 async function run(
@@ -125,8 +138,16 @@ async function run(
       },
     ),
   ]);
-  return { pinnerResult, partnerResult, pinned, pinnerSent: pinnerConn.sent };
+  return {
+    pinnerResult,
+    partnerResult,
+    pinned,
+    pinnerSent: pinnerConn.sent,
+    partnerSent: partnerConn.sent,
+  };
 }
+
+const COMPRESSED_P384_POINT_BYTES = 49;
 
 const ROLES = ["initiator", "responder"] as const;
 
@@ -139,7 +160,7 @@ const STATEMENTS = [
 
 describe.each(ROLES)("the %s holding the partner's old pin", (pinnerRole) => {
   test.each(STATEMENTS)(
-    "stops before any linkage key or row, on %s, and pins nothing",
+    "stops both runs, on %s: the pinning side sends no linkage key or row and pins nothing, the presenting side only its masked set",
     async (_case, succession) => {
       const outcome = await run(pinnerRole, oldFingerprint, succession);
       const raised =
@@ -153,15 +174,15 @@ describe.each(ROLES)("the %s holding the partner's old pin", (pinnerRole) => {
       expect(raised?.message).toContain(dualFingerprint);
       expect(outcome.partnerResult.status).toBe("rejected");
       expect(outcome.pinned).toEqual([]);
-      expect(
-        outcome.pinnerSent.filter(
-          (frame) =>
-            typeof frame !== "object" ||
-            frame === null ||
-            frame instanceof Uint8Array ||
-            !("linkageTerms" in frame || "decision" in frame),
-        ),
-      ).toEqual([]);
+      expect(framesPastTerms(outcome.pinnerSent)).toEqual([]);
+      // Agency B has more records, so it sends first in the matching, before
+      // it reads the abort: the masked set of its two records in one part.
+      const presented = framesPastTerms(outcome.partnerSent);
+      expect(presented).toHaveLength(1);
+      expect(presented[0]).toBeInstanceOf(Uint8Array);
+      expect((presented[0] as Uint8Array).byteLength).toBe(
+        PSI_SET_PART_HEADER_BYTES + 2 * COMPRESSED_P384_POINT_BYTES,
+      );
     },
   );
 });

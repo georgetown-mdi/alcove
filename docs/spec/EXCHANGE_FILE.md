@@ -664,8 +664,12 @@ Two keys are not settings, but files written while they were hold them:
   partner's new signing key takes is in
   [SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#changing-a-signing-key).
 
-A reader loads such a file whatever the key's value, a malformed one included,
-and applies nothing from it. A file written from the loaded settings does not
+A reader loads such a file whatever the key's value, one of the wrong type
+included, and applies nothing from it. The limits on the whole file still reach
+inside that value: one holding a setting in two spellings
+([The three outcomes](#the-three-outcomes)), or nested or sized past the
+[parse limits](PARSED_INPUT_BOUNDS.md#application-layer-parsed-input-bounds), is
+refused as it is anywhere else in the file. A file written from the loaded settings does not
 hold the key, and a command that edits the file in place leaves its lines as
 they are. These are the only exceptions to the rule against dropping a setting:
 any other unknown key of either block is refused.

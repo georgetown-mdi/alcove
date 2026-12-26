@@ -51,7 +51,7 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 
 - The hosted web app runs SFTP exchanges in the browser, as either party, through an SFTP relay published as a signed container image, and saves a completed one as recurring to run again, on a schedule too. See `docs/WEB_APP.md`, `docs/MANAGED_EXCHANGE.md`, and `docs/DEPLOYMENT.md`.
 - The web app signs exchange receipts, recurring runs included, with a signing identity it makes or loads from a command line identity file. See `docs/WEB_APP.md`.
-- In exchanges that sign receipts, a partner's signing identity is pinned, and a changed one stops the run before any data is sent until you check it with your partner and trust it. See `docs/CLI.md`.
+- In exchanges that sign receipts, a partner's signing identity is pinned, and a changed one stops the run before any of your data is sent until you check it with your partner and trust it. See `docs/CLI.md`.
 - The console accepts SFTP and shared-folder invitations as well as WebRTC ones, and its launchers run the exchange it set up from cron or Task Scheduler. See `docs/CONSOLE.md`.
 - The CLI runs on Kubernetes, with a signed Helm chart published with each release, and can keep the shared secret in Vault or OpenBao in place of a key file. See `docs/DEPLOYMENT.md`.
 

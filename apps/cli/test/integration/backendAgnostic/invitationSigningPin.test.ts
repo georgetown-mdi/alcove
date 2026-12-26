@@ -244,7 +244,7 @@ test(
     ]);
     expect(refused.exitCode, refused.stderr).toBe(PARTNER_REFUSED_EXIT_CODE);
     expect(refused.stderr).toContain(
-      "The run stopped before any linkage key or payload row was sent",
+      "The run stopped before any of your linkage keys or payload rows were sent",
     );
     expect(refused.stderr).toContain(
       `Pinned fingerprint: ${inviterFingerprint}. Presented fingerprint: ` +

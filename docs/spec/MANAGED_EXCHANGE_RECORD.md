@@ -731,7 +731,7 @@ with the secret, so neither is stored without the other:
   is: the rotation states no pin field, and the take reports the pin as
   kept. An invitation cannot remove
   the pin by itself, so a run still refuses a partner presenting another
-  certificate at the terms exchange, before any records are sent. Before the
+  certificate at the terms exchange, before it sends any records. Before the
   take, the page shows a note, with nothing to confirm, saying the invitation
   names no fingerprint and the exchange keeps the one it has on file.
 
@@ -1161,8 +1161,8 @@ It is written by:
 A document Alcove 0.9.0-beta.2 stored, and the document in a backup it wrote,
 can also hold `signing.partnerPredecessor`, a fingerprint an earlier pin had.
 It is a [removed setting](EXCHANGE_FILE.md#removed-settings): a reader ignores
-it, whatever its value, and the next store write that rewrites the document
-leaves it out.
+it, whatever its value within the limits stated there, and the next store
+write that rewrites the document leaves it out.
 
 #### A refused terms change
 

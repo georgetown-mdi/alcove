@@ -145,7 +145,8 @@ export function acceptedInvitationPin(token: {
  * none where it signs nothing; otherwise the signer, the handshake's session
  * key, and, where the accepted invitation states the inviter's signing
  * fingerprint, that fingerprint as the partner pin, so the terms exchange
- * refuses any other certificate before any linkage key or payload row moves.
+ * refuses any other certificate before this party sends any linkage key or
+ * payload row.
  * Without it the run pins the certificate the partner presents there.
  */
 export function browserRunSigningOptions(

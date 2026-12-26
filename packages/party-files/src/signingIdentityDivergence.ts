@@ -95,7 +95,7 @@ export function assertIdentityMatchesAgreedTerms(
   throw new OperatorConfigError(
     "this exchange signs receipts (signing.mode: certificate), but the " +
       "signing key is bound to a name other than linkage_terms.identity, " +
-      "so your partner would refuse it before any data is sent. " +
+      "so your partner would refuse it. " +
       `${CONFIG_SET_WORDS.reconcileIdentity} ` +
       `The signing key is bound to "${certificate.identity}"; ` +
       `linkage_terms.identity is "${termsIdentity}".`,
