@@ -9,6 +9,7 @@ The rows listed under [Applied](#applied) are in effect.
 Every disposition below is decided: the owner ruled the 18 rows a two-lens review flagged on 2026-12-11, and their cells state the ruled outcome; every other row goes ahead as proposed.
 L110 to L129 are sites added after the first sweep.
 There is no L12: L11 covers its site, since one helper composes both messages.
+L59 was removed: `alcove accept` refuses the case it warned of ([Applied](#applied)).
 The test is the one [warning-inventory.md](warning-inventory.md) applies to the web app, read for a terminal ([The test this inventory applies](#the-test-this-inventory-applies)).
 The console's frame around a relayed line, row E5a of that note, is audited here ([The console's relayed-warning frame](#the-consoles-relayed-warning-frame-row-e5a)).
 See [docs/notes/README.md](README.md)._
@@ -21,18 +22,18 @@ Line numbers are as of staging `9c5213f3d` and move with any edit above them.
 
 | Disposition | Rows |
 | --- | --- |
-| keep | 61 |
+| keep | 60 |
 | shorten or reword, stays a warning | 12 |
 | information | 42 |
 | shorten or reword, becomes information | 10 |
 | debug | 3 |
 | warns with L89's text (L114) | 1 |
-| Total | 129 |
+| Total | 128 |
 
-- L64 is split by its two variants, each counted under its own disposition, so the table counts 129 for 128 rows.
+- L64 is split by its two variants, each counted under its own disposition, so the table counts 128 for 127 rows.
 - Four rows are held as warnings by the acceptance criteria, whatever the test says: L2 and L34 (checking the SFTP host-key fingerprint against an independent source), L35 (a quick exchange has no shared secret), and L33 (a credential file inside a folder the partner syncs).
   L2 is counted under shorten, stays a warning; the rest under keep.
-- 73 still raise a warning after the dispositions: the 61 kept and the 12 shortened or reworded that stay warnings, both variants of L64 among them.
+- 72 still raise a warning after the dispositions: the 60 kept and the 12 shortened or reworded that stay warnings, both variants of L64 among them.
 - **Rows the console relays.** A console run raises 24 rows as fd-3 `warning` events, which the console shows in its run view: L1, L2, L3, L4, L5, L6, L8, L9, L10, L11, L13, L14, L15, L16, L17, L20, L21, L22, L116, L118, L119, L120, L121 and L124.
   Of these, 16 stay warnings (L2, L4, L9, L11, L13, L15, L16, L17, L20, L21, L22, L116, L119, L120, L121 and L124) and 8 become information (L1, L3, L5, L6, L8, L10, L14 and L118).
   One more, L7, is an fd-3 warning the relay would pass through, but no console run sets the flag that raises it.
@@ -70,7 +71,7 @@ The rows left over from the earlier changes, applied as proposed:
 - Shortened, still warnings: L2, which drops the leading "WARNING:", L21, which drops "the exit code does not reflect this", and L71, which reads as its cell states.
   L2 and L71 are security notices (a host-key divergence and a regenerated signing identity); only their text changed.
 - Debug: L31.
-- Kept as warnings, unchanged: L4, L9, L11, L13, L15 to L20, L22, L25, L28, L32, L35, L51, L54, L58, L59, L60, L61, L62, L76 and L109.
+- Kept as warnings, unchanged: L4, L9, L11, L13, L15 to L20, L22, L25, L28, L32, L35, L51, L54, L58, L60, L61, L62, L76 and L109.
 - L110 to L129, listed under [Sites added after the first sweep](#sites-added-after-the-first-sweep), with the dispositions their cells state.
   L114 was ruled after the 2026-12-11 review: a run whose ICE list holds no `stun` url asks its first TURN url's host where that url runs over UDP, and gives L89's line where it does not.
 - The CLI's folder-path refusal: the remedy now reads "Run again with your own folders: <template>, or mount the shared folder at that path and run again." (plural for two folders), and "<template>." alone where a path names something other than a folder. Under `--no-run` the text is unchanged.
@@ -79,6 +80,8 @@ The rows left over from the earlier changes, applied as proposed:
 A later owner ruling replaced L68: a `--force` run over a file it cannot load is refused up front where no name is available to bind the new key to, and otherwise warns once before it replaces the file, naming why the file did not load and that partners who saved the old fingerprint must trust the new key. That warning takes the place of L71 on that path ([CLI.md](../CLI.md#signing-key-fingerprint)).
 
 L64's `expires` variant and L87 were information, and are warnings since a run warns of every setting it does not use ([Settings a run does not use](../spec/EXCHANGE_FILE.md#settings-a-run-does-not-use)), which also added L127 and L128.
+
+L59 was kept as a warning, that the invitation accepts no payload columns while the input sends some, and is removed: only a configuration already at the path can send a column, and `alcove accept` refuses that pair, writing nothing ([CLI.md](../CLI.md#checking-your-input-against-the-terms)).
 
 No other row has changed.
 
@@ -248,7 +251,6 @@ Recorded for the CLI rewording stage; nothing here changes in this inventory:
 | L56 | `commands/accept.ts:1500` | "the connection details you specified differ from the saved configuration at ...; they apply to this exchange only ..." | Connection flags differ from a kept configuration | Edit the configuration to keep them | Later runs use the saved details | terminal | information: a choice just made |
 | L57 | `acceptedTermsRecords.ts:110`; `config/reconcileDiffs.ts:484`, `:613` | "the existing config's linkage-terms date (...) differs from the invitation's (...); one copy may be stale" and "... could not be compared ...; verify it manually (the exchange re-checks compatibility before running)" | A kept configuration differs softly from the invitation | Check the copies | The exchange re-checks compatibility | terminal | information (close call), as L1 |
 | L58 | `commands/accept.ts:726`; `onlineBootstrap.ts:551` | "this invitation names ... as the folder you read from and ... as the folder you write to, and on this computer ... does not exist. Before running 'alcove exchange', ..." | `--no-run` acceptance of filedrop folders absent here | Mount the folders, or edit the connection block | The next exchange fails | terminal | keep: the next exchange fails (with a run, the same text is the refusal) |
-| L59 | `commands/linkagePreflight.ts:285` | "the invitation declares that the inviting party will accept no payload columns, but your input file discloses columns to send: ..." | Acceptance whose input sends columns the inviter refuses | Stop sending them, or ask for another invitation | The exchange stops before data moves | terminal | keep: the run is refused unless the inviter accepts them |
 | L60 | `commands/invite.ts:1824`; `commands/update.ts:91`; `config/persist.ts:751` | `replacedPayloadSendWarning`: "linkage_terms.payload.send in ... named other columns than its metadata sends. ... rewritten to match. ..." | `payload.send` disagrees with the metadata | Change the metadata and generate it again | The metadata's columns are stated and sent | terminal; for `alcove terms update`, also the console's terms update notice | keep (close call): as L9, the columns sent differ from the list the operator wrote |
 | L61 | `literalCredentials.ts:297`, `:236`; `commands/provision.ts:254` | "the configuration saved to ... holds a credential as typed in ..., and anyone with a copy of the file can use it. ..." | A saved configuration has a typed credential | Move it to a file and write `@path` | Anyone with the file can use it | terminal | keep: anyone with a copy of the file can use the credential |
 | L62 | `config/exchangeConfig.ts:280`; `literalCredentials.ts:260` | "the configuration ... holds a ... API token as typed in the api_token of a connection.turn entry, ..." | A typed TURN provider token | Move it to a file and write `@path` | Anyone with the file can use it | terminal | keep: as L61 |

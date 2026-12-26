@@ -112,7 +112,9 @@ function keptDataSpec(
 /**
  * What an acceptance over `kept` prepares its run from: that file's settings,
  * as `alcove exchange` prepares from them, on the terms the acceptance
- * consents to. With `turnsSigningOn` the acceptance rewrites the `signing`
+ * consents to, but with the file's own payload lists, since the acceptance
+ * takes some lists only one side states and the run writes a list only into a
+ * file stating none. With `turnsSigningOn` the acceptance rewrites the `signing`
  * block, so the one on file is left out; otherwise a mode `alcove exchange`
  * refuses is refused here too, before anything is written. A setting that
  * still holds a placeholder is refused as `alcove exchange` refuses it.
@@ -134,7 +136,12 @@ export function keptPreparationSpec(
     path: [],
     configFile: params.configFile,
   });
-  return { ...dataSpec, linkageTerms: params.linkageTerms };
+  const { payload: _payload, ...agreed } = params.linkageTerms;
+  const { payload } = kept.linkageTerms;
+  return {
+    ...dataSpec,
+    linkageTerms: { ...agreed, ...(payload !== undefined && { payload }) },
+  };
 }
 
 /**

@@ -155,12 +155,17 @@ export function refuseInvitationNotTakenInPlace(
 }
 
 /**
- * Each difference a run under `ownTerms` refuses at the terms exchange with a
- * partner stating `partnerTerms`: core's comparison of the two, the partner's
- * `deduplicate` held to `partnerDeduplicate` where one is given. Empty where
- * the run would take them. Shared by `alcove accept`'s take and the check
- * `exchange --invitation` makes before it writes a key, so the two refuse the
- * same terms.
+ * Each difference core's terms comparison finds between `ownTerms` and
+ * `partnerTerms`, the partner's `deduplicate` held to `partnerDeduplicate`
+ * where one is given. Empty where it takes the two.
+ *
+ * It is the run's own comparison only where the caller states `payload.send`
+ * as the run does. `exchange --invitation` states it from the metadata
+ * (`termsStatingDeclaredPayloadSend`). `alcove accept`'s take does too, except
+ * where the invitation requests a column the metadata does not send
+ * (`termsStatingPayloadSendForRequest`): a list the configuration states is
+ * then kept, and where it matches the request the take is made and the
+ * acceptance stops before a run, naming the column.
  */
 export function termsDifferencesTheRunRefuses(
   ownTerms: LinkageTerms,

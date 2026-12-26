@@ -134,7 +134,6 @@ import {
   OUTBOUND_SEND_LABEL,
   REPEAT_HEADING,
   REPEAT_HEADING_UNATTENDED,
-  renderDisplayInvitation,
   sampleTerms,
   sampleToken,
 } from "../../invitationDisplayTestSupport";
@@ -632,7 +631,7 @@ describe("validateAccept (the no-commit phase, before the prompt)", () => {
     // else before a key or payload moves.
     for (const declared of [false, true]) {
       const base = sampleToken(FUTURE());
-      const { error, ready } = await acceptWarnings({
+      const { error, ready } = await acceptOver({
         token: {
           ...base,
           linkageTerms: { ...base.linkageTerms, deduplicate: declared },
@@ -1379,10 +1378,6 @@ describe("linkage pre-flight (block vs warn)", () => {
 
 // --- the disclosure the invitation will not accept ---------------------------
 
-// The distinctive clause of the warning under test, kept apart from the remedies
-// and the column list the assertions check separately.
-const REFUSED_DISCLOSURE_CLAUSE = "will accept no payload columns";
-
 /**
  * An invitation whose inviter declares `receive` -- what it will accept FROM the
  * acceptor. deriveAcceptedLinkageTerms mirrors it onto the acceptor's own
@@ -1407,21 +1402,19 @@ function tokenDeclaringReceive(
   };
 }
 
-/** Every message an acceptance of `token` over `columns` warns with, plus
- * whatever it threw (online acceptance meets the refusal itself). */
-async function acceptWarnings(params: {
+/** What an acceptance of `token` over `columns` returned, or threw. */
+async function acceptOver(params: {
   token: InvitationToken;
   columns: string[];
   loggerName: string;
   mode?: "online" | "offline";
   options?: CommonBootstrapOptions;
-}): Promise<{ warnings: string[]; error: unknown; ready: unknown }> {
+}): Promise<{ error: unknown; ready: unknown }> {
   const { token, columns, loggerName, mode = "offline" } = params;
   const options = params.options ?? testOptions();
   const input = writeInputCSV(columns);
   const log = getLogger(loggerName);
   log.setLevel("silent");
-  const warnSpy = vi.spyOn(log, "warn");
   let error: unknown;
   let ready: unknown;
   try {
@@ -1442,17 +1435,8 @@ async function acceptWarnings(params: {
   } catch (err) {
     error = err;
   }
-  const warnings = warnSpy.mock.calls.map((c) => String(c[0]));
-  warnSpy.mockRestore();
   fs.rmSync(input, { force: true });
-  return { warnings, error, ready };
-}
-
-/** The one refused-disclosure warning in `warnings`, asserted to be exactly one. */
-function refusedDisclosureWarning(warnings: string[]): string {
-  const refused = warnings.filter((m) => m.includes(REFUSED_DISCLOSURE_CLAUSE));
-  expect(refused).toHaveLength(1);
-  return refused[0];
+  return { error, ready };
 }
 
 // --- the count-only shape, at the accept boundary ----------------------------
@@ -1506,7 +1490,7 @@ describe("the count-only shape, at the accept boundary", () => {
     async (identifierColumn) => {
       // Inference sends no column, so a count-only invitation meets nothing to
       // refuse over an identifier column of any spelling.
-      const { error, ready } = await acceptWarnings({
+      const { error, ready } = await acceptOver({
         token: countOnlyToken(),
         columns: [...LINKAGE_COLUMNS, identifierColumn],
         loggerName: `accept-count-only-infers-${identifierColumn}`,
@@ -1537,7 +1521,7 @@ describe("the count-only shape, at the accept boundary", () => {
     });
     const stdio = captureStdio();
     try {
-      const { error, ready } = await acceptWarnings({
+      const { error, ready } = await acceptOver({
         token: countOnlyToken(),
         columns: [...LINKAGE_COLUMNS, "ID"],
         loggerName: "accept-count-only-transmits",
@@ -1557,7 +1541,7 @@ describe("the count-only shape, at the accept boundary", () => {
   });
 
   test("validateAccept: online prepares a count-only acceptance over identifier columns, sending nothing", async () => {
-    const { error, ready } = await acceptWarnings({
+    const { error, ready } = await acceptOver({
       token: countOnlyToken(),
       columns: [...LINKAGE_COLUMNS, "case_id", "PersonalID"],
       loggerName: "accept-count-only-infers-online",
@@ -1576,7 +1560,7 @@ describe("the count-only shape, at the accept boundary", () => {
     // The rule reads what this party's marks would transmit, not the algorithm
     // alone: a file of recognized linkage columns discloses nothing, so acceptance
     // completes and the count-only algorithm meets only the run-side gate.
-    const { error, ready } = await acceptWarnings({
+    const { error, ready } = await acceptOver({
       token: countOnlyToken(),
       columns: LINKAGE_COLUMNS,
       loggerName: "accept-count-only-sends-nothing",
@@ -1604,157 +1588,56 @@ describe("the count-only shape, at the accept boundary", () => {
     expect((err as Error).message).toMatch(/set deduplicate to false/);
   });
 
-  test("validateAccept: warns when a kept configuration discloses columns the invitation accepts none of", async () => {
-    // An explicit empty receive is the inviter declaring it takes no payload
-    // column, while the kept metadata block marks `ID` is_payload: true -- so
-    // the exchange this acceptance configures cannot run (prepareForExchange
-    // refuses it before any data is sent). One warning naming the sent column
-    // and both remedies, while the operator can still decline.
-    const options = testOptions();
-    saveConfigSendingId(options.configFile, {
-      ...sampleTerms("Acceptor Org"),
-      payload: { send: [] },
-    });
-    const stdio = captureStdio();
-    try {
-      const { warnings, ready, error } = await acceptWarnings({
-        token: tokenDeclaringReceive([]),
-        columns: [...LINKAGE_COLUMNS, "ID", "notes"],
-        loggerName: "accept-refused-disclosure-warn",
-        options,
+  test.each(["offline", "online"] as const)(
+    "validateAccept: %s refuses a kept configuration that discloses a column where the invitation accepts none",
+    async (mode) => {
+      const options = testOptions();
+      saveConfigSendingId(options.configFile, {
+        ...sampleTerms("Acceptor Org"),
+        payload: { send: [] },
       });
-      expect(error).toBeUndefined();
-      expect((ready as { mode: string }).mode).toBe("offline");
-      const refused = refusedDisclosureWarning(warnings);
-      expect(refused).toContain("is_payload: false");
-      expect(refused).toContain("ask your partner for an invitation");
-      // One entry per line, the rendering both consent surfaces use, so a name
-      // holding the list separator is not misread as two entries.
-      expect(refused).toContain("\n  - ID\n");
-      // A column the block does not declare is not sent, so it is not listed.
-      expect(refused).not.toContain("notes");
-      // Offline acceptance completes, so it says where the refusal actually
-      // arrives.
-      expect(refused).toContain("alcove exchange");
-    } finally {
-      stdio.restore();
-      fs.rmSync(options.configFile, { force: true });
-    }
-  });
+      const stdio = captureStdio();
+      try {
+        const { error, ready } = await acceptOver({
+          token: tokenDeclaringReceive([]),
+          columns: [...LINKAGE_COLUMNS, "ID", "notes"],
+          loggerName: `accept-refused-disclosure-${mode}`,
+          mode,
+          options,
+        });
+        expect(ready).toBeUndefined();
+        expect(error).toBeInstanceOf(UsageError);
+        // A column the metadata does not declare is not sent, so it is not
+        // named.
+        expect((error as Error).message).toContain(
+          'payload: existing send=["ID"] vs required send=[]',
+        );
+        expect((error as Error).message).toContain("is_payload");
+      } finally {
+        stdio.restore();
+        fs.rmSync(options.configFile, { force: true });
+      }
+    },
+  );
 
-  test("validateAccept: online states that the exchange it runs next meets a kept configuration's columns at the terms exchange", async () => {
-    // Nothing refuses the disclosed columns locally: this party's terms state
-    // them, and the inviting party meets them as a change to its terms.
-    const options = testOptions();
-    saveConfigSendingId(options.configFile, {
-      ...sampleTerms("Acceptor Org"),
-      payload: { send: [] },
-    });
-    const stdio = captureStdio();
-    try {
-      const { warnings, error } = await acceptWarnings({
-        token: tokenDeclaringReceive([]),
-        columns: [...LINKAGE_COLUMNS, "ID"],
-        loggerName: "accept-refused-disclosure-online",
-        mode: "online",
-        options,
-      });
-      expect(error).toBeUndefined();
-      const refused = refusedDisclosureWarning(warnings);
-      expect(refused).toContain("runs that exchange next");
-      expect(refused).toContain("change to its terms");
-      expect(refused).not.toContain("alcove exchange");
-    } finally {
-      stdio.restore();
-      fs.rmSync(options.configFile, { force: true });
-    }
-  });
-
-  test("validateAccept: an inferred metadata block discloses nothing, so an empty receive raises no warning", async () => {
+  test("validateAccept: an inferred metadata block discloses nothing, so an empty receive is accepted", async () => {
     // Inference sends no column, an `id` column and a column it does not
     // recognize included, so there is nothing for the invitation to refuse.
     // A zero-width joiner rather than an ESC: this name comes from the CSV
     // header, which the read strips every control character from.
     const hostile = `notes\u200d[0m`;
     for (const mode of ["offline", "online"] as const) {
-      const { warnings, error } = await acceptWarnings({
+      const { error, ready } = await acceptOver({
         token: tokenDeclaringReceive([]),
         columns: [...LINKAGE_COLUMNS, "id", "identifier", hostile],
         loggerName: `accept-refused-disclosure-inferred-${mode}`,
         mode,
       });
       expect(error).toBeUndefined();
-      expect(warnings).not.toContainEqual(
-        expect.stringContaining(REFUSED_DISCLOSURE_CLAUSE),
-      );
+      const { dataSpec } = ready as Awaited<ReturnType<typeof validateAccept>>;
+      expect(dataSpec.metadata).toBeDefined();
+      expect(disclosedColumnNames(dataSpec.metadata ?? [])).toEqual([]);
     }
-  });
-
-  test("validateAccept: stays silent where the disclosure and the invitation can agree", async () => {
-    // An ABSENT receive is not a mismatch: the inviter left the direction lazy and
-    // reconciles against this party's own disclosure when the exchange runs.
-    expect(
-      (
-        await acceptWarnings({
-          token: tokenDeclaringReceive(undefined),
-          columns: [...LINKAGE_COLUMNS, "id"],
-          loggerName: "accept-refused-disclosure-absent",
-        })
-      ).warnings,
-    ).not.toContainEqual(expect.stringContaining(REFUSED_DISCLOSURE_CLAUSE));
-
-    // An empty receive against a file that discloses nothing is already agreed: the
-    // acceptance writes a configuration that sends nothing and runs.
-    expect(
-      (
-        await acceptWarnings({
-          token: tokenDeclaringReceive([]),
-          columns: LINKAGE_COLUMNS,
-          loggerName: "accept-refused-disclosure-nothing-sent",
-        })
-      ).warnings,
-    ).not.toContainEqual(expect.stringContaining(REFUSED_DISCLOSURE_CLAUSE));
-
-    // A non-empty receive that disagrees with the disclosed set is a different
-    // comparison with different remedies, and is not what this warning covers.
-    expect(
-      (
-        await acceptWarnings({
-          token: tokenDeclaringReceive([{ name: "dose" }]),
-          columns: [...LINKAGE_COLUMNS, "id"],
-          loggerName: "accept-refused-disclosure-nonempty",
-        })
-      ).warnings,
-    ).not.toContainEqual(expect.stringContaining(REFUSED_DISCLOSURE_CLAUSE));
-  });
-
-  test("validateAccept: stays silent, and the display stays consistent, when the inviting party receives no result", async () => {
-    // The refusal is gated on the direction, so this pair is not refused: the
-    // inviting party is entitled to no result, the payload step transmits nothing
-    // to it whatever the metadata discloses, and the exchange runs. Warning here
-    // would put "the exchange refuses to run" directly above a consent line reading
-    // that no payload is sent.
-    const token = tokenDeclaringReceive([], {
-      expectsOutput: false,
-      shareWithPartner: true,
-    });
-    const { warnings, error } = await acceptWarnings({
-      token,
-      columns: [...LINKAGE_COLUMNS, "id"],
-      loggerName: "accept-refused-disclosure-no-inviter-output",
-    });
-    expect(error).toBeUndefined();
-    expect(warnings).not.toContainEqual(
-      expect.stringContaining(REFUSED_DISCLOSURE_CLAUSE),
-    );
-    // The line the warning would have contradicted, on the same invitation.
-    const log = getLogger(
-      "accept-refused-disclosure-no-inviter-output-display",
-    );
-    log.setLevel("silent");
-    expect(renderDisplayInvitation(log, token, ["id"])).toContain(
-      "no payload is sent",
-    );
   });
 
   test("validateAccept: offline warns that a --server-* override is ignored", async () => {

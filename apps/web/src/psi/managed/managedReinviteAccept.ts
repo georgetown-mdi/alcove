@@ -28,6 +28,7 @@
 import { compareTerms } from "@alcove/core/linkageTermsNegotiation";
 import { invitationRequiresRetainedFiles } from "@alcove/core/config/invitationFileHandling";
 import { isInvitationExpired } from "@alcove/core/config/invitation";
+import { termsStatingDeclaredPayloadSend } from "@alcove/linkage-terms/metadata";
 
 import { freshSetupSecretRotation } from "./managedReinvite";
 import { managedSftpRunTarget } from "./managedExchangeRecord";
@@ -114,9 +115,11 @@ export type PartnerReinviteReading =
 function checkedTermsOf(
   record: RunnableManagedExchangeRecord,
 ): ManagedReinviteCheckedTerms {
-  const { linkageTerms, expectedPartnerDeduplicate } = record.exchangeFile;
+  const { linkageTerms, metadata, expectedPartnerDeduplicate } =
+    record.exchangeFile;
   return {
     linkageTerms,
+    ...(metadata !== undefined ? { metadata } : {}),
     ...(expectedPartnerDeduplicate !== undefined
       ? { expectedPartnerDeduplicate }
       : {}),
@@ -161,16 +164,17 @@ function fileHandlingMatchesRecord(
 /**
  * Whether the record's runs would take `inviterTerms` without a terms change:
  * core's comparison of the record's own terms, `checked`, against the
- * inviter's finds no difference it refuses on, the partner's `deduplicate`
- * held to the one the record expects.
+ * inviter's finds no difference it refuses on, `payload.send` stated from its
+ * `metadata` as its runs state it, which send no column without one,
+ * and the partner's `deduplicate` held to the one the record expects.
  */
 function termsMatchRecord(
   checked: ManagedReinviteCheckedTerms,
   inviterTerms: InvitationToken["linkageTerms"],
 ): boolean {
-  const { linkageTerms, expectedPartnerDeduplicate } = checked;
+  const { linkageTerms, metadata, expectedPartnerDeduplicate } = checked;
   const comparison = compareTerms(
-    linkageTerms,
+    termsStatingDeclaredPayloadSend(linkageTerms, metadata ?? []),
     inviterTerms,
     expectedPartnerDeduplicate !== undefined
       ? { partnerDeduplicate: expectedPartnerDeduplicate }

@@ -20,7 +20,7 @@
 // Stated limits, since a safety check is not a guarantee: the CLI leg's closure test
 // enumerates the modules whose whole purpose is preflight plus the `warn`-prefixed
 // exports of the CLI's option surface. A check written inline in a command module,
-// rather than as an export of one of those, is outside what it can see -- three
+// rather than as an export of one of those, is outside what it can see -- four
 // rows below are already of that shape, anchored by behaviour instead. The console
 // leg binds each `authored` row to a symbol and verifies the symbol exists; only
 // the three credential and retain rows are additionally driven through behaviour,
@@ -89,15 +89,14 @@ export const PREFLIGHT_INVENTORY: Record<PreflightId, PreflightRow> = {
   },
   unacceptedPayloadColumns: {
     concern:
-      "the input discloses payload columns the accepted invitation declares " +
-      "the partner will not accept",
-    weight: "warns",
+      "a configuration already kept sends payload columns the accepted " +
+      "invitation declares the partner will not accept",
+    weight: "refuses",
     console: {
       kind: "authored",
       how:
         "the acceptor's columns step names the conflict against the " +
-        "invitation's own declaration and, like the CLI, does not hold the " +
-        "launch",
+        "invitation's own declaration and does not hold the launch",
     },
   },
   valueConstraints: {

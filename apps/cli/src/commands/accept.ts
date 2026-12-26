@@ -16,6 +16,7 @@ import {
   assertCountOnlyTransmitsNoColumn,
   disclosedColumnNames,
   inferMetadata,
+  termsStatingPayloadSendForRequest,
 } from "@alcove/linkage-terms/metadata";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
@@ -212,7 +213,6 @@ import {
   checkLinkageSatisfiability,
   columnSettingsLeft,
   RUN_BLOCK_CONSEQUENCE,
-  warnColumnsTheInvitationWillNotAccept,
   type ColumnSettingsLeft,
   type LinkagePreflightMessaging,
 } from "./linkagePreflight";
@@ -2197,13 +2197,6 @@ async function validateOnlineAccept(
   // no count-only run path exists, and ahead of the consent surface, which
   // states the same fact with no account of what to change.
   assertCountOnlyTransmitsNoColumn(myTerms.algorithm, dataSpec.metadata);
-  warnColumnsTheInvitationWillNotAccept({
-    metadata: dataSpec.metadata,
-    columnNames: rows.columns,
-    terms: myTerms,
-    mode: stop === undefined ? "online" : "offline",
-    log,
-  });
   // The connection's `@path` credentials, read once for a stop and a run
   // alike, so an unreadable one is refused before the terms are displayed
   // and is never written into a configuration. A run hands the values to
@@ -2249,14 +2242,16 @@ async function validateOnlineAccept(
     const hostKeyLine = keptHostKeyDiffersLine(connection, keptConfig, options);
     if (hostKeyLine !== undefined) log.info(hostKeyLine);
   }
-  const prepared = await prepareForOnlineExchange(
+  const keptSpec =
     keptConfig === undefined
-      ? dataSpec
+      ? undefined
       : keptPreparationSpec(keptConfig, {
           linkageTerms: myTerms,
           turnsSigningOn: signing !== undefined,
           configFile: options.configFile,
-        }),
+        });
+  const prepared = await prepareForOnlineExchange(
+    keptSpec ?? dataSpec,
     myIdentity,
     rows,
   );
@@ -2333,7 +2328,10 @@ async function validateOnlineAccept(
     output,
     connection,
     ...(endpointDirectories !== undefined ? { endpointDirectories } : {}),
-    dataSpec,
+    dataSpec:
+      keptSpec === undefined
+        ? dataSpec
+        : { ...dataSpec, linkageTerms: keptSpec.linkageTerms },
     prepared,
     credentials,
     ...(keptSigning !== undefined && { keptSigning }),
@@ -2582,18 +2580,6 @@ async function validateOfflineAccept(
   // acceptance was given no input file, which leaves this party's transmitted set
   // unresolved rather than empty.
   assertCountOnlyTransmitsNoColumn(myTerms.algorithm, dataSpec.metadata);
-  warnColumnsTheInvitationWillNotAccept({
-    metadata: dataSpec.metadata,
-    columnNames: rows?.columns,
-    terms: myTerms,
-    // What the acceptance does after the warning is what the mode selects, and
-    // every run, from the endpoint or the kept configuration, reaches
-    // prepareForOnlineExchange below -- the same prepareForExchange that
-    // enforces the refusal -- so it stops before the terms are displayed,
-    // exactly as the URL-driven mode does.
-    mode: runsExchange ? "online" : "offline",
-    log,
-  });
   // The run from the kept configuration prepares again from the
   // configuration it loads; this preparation only refuses an input or a
   // setting before the consent prompt.
@@ -3073,7 +3059,13 @@ function reconcileAcceptConfig(params: {
         retryWith,
         diffs: [...listed, ...conn.conflicts],
         ...(takenInvitation !== undefined && conn.conflicts.length === 0
-          ? { remedy: KEPT_TERMS_DIFFER_REMEDY }
+          ? {
+              remedy: conflicts.some(({ step }) => step !== undefined)
+                ? `${KEPT_TERMS_DIFFER_REMEDY} To take it into this file ` +
+                  `instead, resolve the differences below, then retry with ` +
+                  `${retryWith}.`
+                : KEPT_TERMS_DIFFER_REMEDY,
+            }
           : {}),
       })
     );
@@ -3097,7 +3089,11 @@ function reconcileAcceptConfig(params: {
   const refusal = underInvitation?.refusal ?? outputRefusal;
   if (takenInvitation !== undefined) {
     const others = termsDifferencesTheRunRefuses(
-      { ...existing.linkageTerms, output: myTerms.output },
+      termsStatingPayloadSendForRequest(
+        { ...existing.linkageTerms, output: myTerms.output },
+        existing.metadata,
+        takenInvitation.linkageTerms.payload?.receive,
+      ),
       takenInvitation.linkageTerms,
       existing.expectedPartnerDeduplicate,
     ).filter(

@@ -13,7 +13,7 @@ import { OperatorConfigError, UsageError } from "@alcove/errors/errors";
 import { SEMANTIC_TYPES } from "./semanticType.ts";
 import { COUNT_ONLY_SHAPE_REFUSALS } from "./linkageTermsPolicy.ts";
 import { MAX_NAME_LENGTH, NAME_SHAPE_PATTERN } from "./linkageTermsSchema.ts";
-import type { LinkageTerms } from "./linkageTermsSchema.ts";
+import type { LinkageTerms, Payload } from "./linkageTermsSchema.ts";
 import { safeParseCamelized } from "@alcove/document-schema/safeParseCamelized";
 import { droppedSettingIssues } from "@alcove/document-schema/unreadKeys";
 
@@ -1107,6 +1107,32 @@ export function termsStatingDeclaredPayloadSend(
       send: disclosed.map((name) => authoredByName.get(name) ?? { name }),
     },
   };
+}
+
+/**
+ * `terms` with `payload.send` stated for a comparison made before a run
+ * against a partner's terms that request `requested`, their `payload.receive`.
+ * An unset `send`, and a present one where `metadata` sends every requested
+ * column, are stated as the run states them
+ * ({@link termsStatingDeclaredPayloadSend}). Otherwise a present `send` is
+ * kept as written, so a caller can take the request it names and then name the
+ * columns the metadata does not send. A run without `metadata` infers metadata
+ * that sends nothing ({@link inferMetadata}, `declaredOnly`); an unset `send`
+ * is then left unset, which the terms comparison reads as sending nothing.
+ */
+export function termsStatingPayloadSendForRequest(
+  terms: LinkageTerms,
+  metadata: Metadata | undefined,
+  requested: Payload["receive"],
+): LinkageTerms {
+  if (terms.payload?.send === undefined)
+    return metadata === undefined
+      ? terms
+      : termsStatingDeclaredPayloadSend(terms, metadata);
+  const sent = new Set(disclosedColumnNames(metadata ?? []));
+  return requested?.every(({ name }) => sent.has(name)) === true
+    ? termsStatingDeclaredPayloadSend(terms, metadata ?? [])
+    : terms;
 }
 
 /** Whether the terms exchange states `terms`' send set from the metadata

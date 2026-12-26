@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import YAML from "yaml";
 
 import { encodeInvitation } from "@alcove/core/config/invitation";
@@ -383,6 +383,62 @@ test("terms the run would refuse are refused before connecting, and nothing is w
   );
   expect(reported).toContain("algorithm mismatch");
   expect(pinOnFile()).toBeUndefined();
+});
+
+describe("the payload.send a run states from the configuration's metadata", () => {
+  /** Give the seeded configuration metadata that sends `notes`, and the
+   * `payload.send` it states, if any. */
+  function sendNotes(stated?: string): void {
+    const parsed = YAML.parse(fs.readFileSync(configFile, "utf8")) as {
+      linkage_terms: Record<string, unknown>;
+    };
+    if (stated !== undefined)
+      parsed.linkage_terms["payload"] = { send: [{ name: stated }] };
+    fs.writeFileSync(
+      configFile,
+      YAML.stringify({
+        ...parsed,
+        metadata: [
+          { name: "ssn", type: "ssn", role: "linkage", is_payload: false },
+          { name: "notes", type: "other", role: "payload", is_payload: true },
+        ],
+      }),
+    );
+    fs.writeFileSync(input, "ssn,notes\n123456789,x\n");
+  }
+
+  const asking = (names: string[]) =>
+    invitationFor(
+      {
+        ...INVITER_TERMS,
+        payload: { receive: names.map((name) => ({ name })) },
+      } as LinkageTerms,
+      STATED_FINGERPRINT,
+    );
+
+  test.each([
+    ["no list is stated", undefined],
+    ["the stated list names another column", "county"],
+  ])("is taken where the invitation asks for it and %s", async (_, stated) => {
+    await seedSignedConfig(ACCEPTOR_TERMS);
+    sendNotes(stated);
+    await handler(argvWith(await asking(["notes"])));
+    expect(vi.mocked(runProtocol)).toHaveBeenCalledTimes(1);
+  });
+
+  test.each([
+    ["no column", undefined, []],
+    ["the column a stale stated list names", "county", ["county"]],
+  ])(
+    "is refused before connecting where the invitation asks for %s",
+    async (_, stated, asked) => {
+      await seedSignedConfig(ACCEPTOR_TERMS);
+      sendNotes(stated);
+      expect(await refusedRun(argvWith(await asking(asked)))).toContain(
+        "payload mismatch: ",
+      );
+    },
+  );
 });
 
 test("the accepting side compares the terms as accept does: its own terms read as the inviter's are refused", async () => {

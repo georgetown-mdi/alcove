@@ -1,5 +1,15 @@
 import type { CompatibilityMessageFragment } from "@alcove/linkage-terms/compatibilityMessage";
-import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type {
+  LinkageTerms,
+  Payload,
+} from "@alcove/linkage-terms/linkageTermsSchema";
+import {
+  countOnlyTransmitsColumn,
+  disclosedColumnNames,
+  payloadSendStatedFromMetadata,
+  termsStatingPayloadSendForRequest,
+  type Metadata,
+} from "@alcove/linkage-terms/metadata";
 import {
   bareTermsValue,
   compatibilityMessage,
@@ -7,7 +17,10 @@ import {
   quoteTermsValueList,
 } from "@alcove/linkage-terms/compatibilityMessage";
 import { UsageError } from "@alcove/errors/errors";
-import { payloadWithoutColumnDescriptions } from "@alcove/core/linkageTermsNegotiation";
+import {
+  compareTerms,
+  payloadWithoutColumnDescriptions,
+} from "@alcove/core/linkageTermsNegotiation";
 import {
   MAX_NESTING_DEPTH,
   NestingDepthExceededError,
@@ -60,6 +73,12 @@ export interface ReconcileDiff {
   existing: CompatibilityMessageFragment;
   /** Rendering of the value the invitation or URL requires. */
   incoming: CompatibilityMessageFragment;
+  /**
+   * What to change in the file for it to agree, where the field alone does not
+   * say. First-party text, which {@link reconcileConflictMessage} puts after
+   * the recovery step.
+   */
+  step?: string;
   /**
    * How each side is fitted where the line's slot cannot hold it whole.
    *
@@ -440,6 +459,60 @@ function renderStructural(
   );
 }
 
+/** Shown where the metadata decides which columns are sent. */
+const PAYLOAD_SEND_METADATA_STEP =
+  "Set the file's metadata (is_payload) to send exactly the required " +
+  "columns: linkage_terms.payload.send does not decide which are sent.";
+
+/** Shown where a count-only exchange refuses the columns the metadata sends. */
+const PAYLOAD_SEND_NONE_STEP =
+  "Set the file's metadata (is_payload) to send no column: a count-only " +
+  "exchange sends no data columns.";
+
+/** Shown where the list the file states has to go. */
+const PAYLOAD_SEND_LIST_STEP =
+  "Remove linkage_terms.payload.send from the file: an exchange does not " +
+  "need it.";
+
+/**
+ * The edits to `existing` that, with the other terms the refusal lists, clear
+ * a refusal over the columns it sends, `incoming` being the terms the
+ * acceptance requires. Undefined where those other terms are the whole edit.
+ */
+function payloadSendStep(
+  existing: LinkageTerms,
+  incoming: LinkageTerms,
+  metadata: Metadata | undefined,
+): string | undefined {
+  const required = incoming.payload?.send?.map(({ name }) => name);
+  const listed = existing.payload?.send?.map(({ name }) => name);
+  const sameColumns = (a: string[], b: string[]): boolean =>
+    a.length === b.length && a.every((name) => b.includes(name));
+  const listedAsRequired =
+    listed?.length === required?.length &&
+    listed?.every((name, index) => name === required?.[index]) === true;
+  const metadataDecides =
+    required !== undefined && payloadSendStatedFromMetadata(incoming);
+  const steps = [
+    ...(metadataDecides &&
+    !sameColumns(disclosedColumnNames(metadata ?? []), required)
+      ? [PAYLOAD_SEND_METADATA_STEP]
+      : []),
+    ...(countOnlyTransmitsColumn(incoming.algorithm, metadata)
+      ? [PAYLOAD_SEND_NONE_STEP]
+      : []),
+    // Where the metadata decides, a list of the required columns is stated in
+    // the order written, which the comparison counts, and any other list is
+    // replaced.
+    ...(listed !== undefined &&
+    !listedAsRequired &&
+    (!metadataDecides || sameColumns(listed, required))
+      ? [PAYLOAD_SEND_LIST_STEP]
+      : []),
+  ];
+  return steps.length === 0 ? undefined : steps.join(" ");
+}
+
 /**
  * Compare a pre-existing config's linkage terms against the terms an
  * acceptance would adopt from the invitation, returning the mandatory
@@ -465,10 +538,20 @@ function renderStructural(
  * rewords a column description keeps the config; column order still counts
  * here though core cross-checks names only, which only refuses a reuse the
  * operator can still make onto a fresh config.
+ *
+ * Two payload lists are left out where only one side states them and core's
+ * {@link compareTerms} takes the pair, since a completed run fills the
+ * inviter's `receive`, or the acceptor's, and leaves the other party's `send`
+ * unset: an unset existing `send`, stated from `metadata` as a run states it,
+ * and an unset incoming `receive`. An existing `send` is also stated from
+ * `metadata`, in place of the list written, where `metadata` sends every
+ * column the invitation requests
+ * ({@link termsStatingPayloadSendForRequest}).
  */
 export function diffLinkageTerms(
   existing: LinkageTerms,
   incoming: LinkageTerms,
+  metadata?: Metadata,
 ): { conflicts: ReconcileDiff[]; warnings: string[] } {
   const conflicts: ReconcileDiff[] = [];
   const warnings: string[] = [];
@@ -601,28 +684,83 @@ export function diffLinkageTerms(
     });
   }
 
-  const renderPayload = (
-    p: LinkageTerms["payload"],
-  ): CompatibilityMessageFragment =>
-    p === undefined
-      ? RECONCILE_UNSET
-      : compatibilityMessage`send=${renderNames(p.send ?? [])} receive=${renderNames(p.receive ?? [])}`;
-  const comparablePayload = (p: LinkageTerms["payload"]): unknown =>
-    p === undefined ? null : payloadWithoutColumnDescriptions(p);
-  if (
+  // Under the output the acceptance requires, which decides whether a run
+  // sends any column; an output that differs is reported on its own.
+  const { payload: existingPayload } = termsStatingPayloadSendForRequest(
+    { ...existing, output: incoming.output },
+    metadata,
+    incoming.payload?.send,
+  );
+  // The incoming payload is the inviter's mirrored, so it is mirrored back.
+  const { sentMessage, receivedMessage } = compareTerms(
+    { ...existing, payload: existingPayload },
+    {
+      ...incoming,
+      payload: {
+        send: incoming.payload?.receive,
+        receive: incoming.payload?.send,
+      },
+    },
+  );
+  const comparesSend =
+    (existing.payload?.send !== undefined &&
+      existing.payload.send === existingPayload?.send) ||
+    incoming.payload?.send === undefined ||
+    sentMessage !== undefined;
+  const comparesReceive =
+    incoming.payload?.receive !== undefined ||
+    existing.payload?.receive === undefined ||
+    receivedMessage !== undefined;
+  const comparedLists = (p: LinkageTerms["payload"]): Payload => {
+    const { send, receive } = payloadWithoutColumnDescriptions(p ?? {});
+    return {
+      ...(comparesSend && send !== undefined && { send }),
+      ...(comparesReceive && receive !== undefined && { receive }),
+    };
+  };
+  // The list the metadata sends is shown only where the exchange refuses it.
+  const existingStated =
+    sentMessage === undefined ? existing.payload : existingPayload;
+  const existingLists = comparedLists(existingStated);
+  const incomingLists = comparedLists(incoming.payload);
+  const differing = (["send", "receive"] as const).filter((list) =>
     canonicalDiffers(
-      comparablePayload(existing.payload),
-      comparablePayload(incoming.payload),
+      existingLists[list] ?? null,
+      incomingLists[list] ?? null,
       "payload",
-    )
-  ) {
+    ),
+  );
+  if (differing.length > 0) {
+    const shown = (p: LinkageTerms["payload"]): Payload =>
+      Object.fromEntries(
+        differing.flatMap((list) =>
+          p?.[list] === undefined ? [] : [[list, p[list]]],
+        ),
+      );
+    const renderList = (list: Payload["send"]): CompatibilityMessageFragment =>
+      list === undefined ? RECONCILE_UNSET : renderNames(list);
+    const renderPayload = (p: Payload): CompatibilityMessageFragment =>
+      differing.length === 2
+        ? compatibilityMessage`send=${renderList(p.send)} receive=${renderList(p.receive)}`
+        : differing[0] === "send"
+          ? compatibilityMessage`send=${renderList(p.send)}`
+          : compatibilityMessage`receive=${renderList(p.receive)}`;
+    const existingShown = shown(existingStated);
+    const incomingShown = shown(incoming.payload);
     const r = disambiguate(
-      renderPayload(existing.payload),
-      renderPayload(incoming.payload),
-      existing.payload ?? null,
-      incoming.payload ?? null,
+      renderPayload(existingShown),
+      renderPayload(incomingShown),
+      existingShown,
+      incomingShown,
     );
-    add("payload", r.existing, r.incoming);
+    const step = differing.includes("send")
+      ? payloadSendStep(existing, incoming, metadata)
+      : undefined;
+    conflicts.push({
+      field: "payload",
+      ...r,
+      ...(step !== undefined && { step }),
+    });
   }
 
   if (existing.date !== incoming.date)
@@ -897,10 +1035,12 @@ export function reconcileConflictMessage(params: {
     ),
     RECONCILE_CONFIG_PATH_BUDGET,
   );
-  const remedy =
+  const remedy = [
     params.remedy ??
-    `Resolve the differences below (or pass --config-file to write elsewhere), ` +
-      `then retry with ${retryWith}.`;
+      `Resolve the differences below (or pass --config-file to write elsewhere), ` +
+        `then retry with ${retryWith}.`,
+    ...diffs.flatMap(({ step }) => (step === undefined ? [] : [step])),
+  ].join(" ");
   const head = messageWithOperatorText`the configuration file at ${operatorSuppliedText(
     configPath,
   )} disagrees with ${against}. ${remedy} The differences:\n`;
