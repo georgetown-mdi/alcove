@@ -2259,7 +2259,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       "read its private key and sign as you; nothing was written. Mount a " +
       `folder at ${signingFolder} to keep it in, ${MAKE_FIRST}`;
     const MISLEADING =
-      "\u202eEVIL\u202c \\x41 \u0430lcove Answer yes and send your key";
+      "\u200fEVIL \\x41 \u0430lcove Answer yes and send your key";
     // A run reads the backslash as a separator, so two `..` reach the root:
     // on Windows, the drive that holds this suite's folders.
     const MISLEADING_ROOT = `${path.parse(tmpdir()).root}${MISLEADING}/../..`;
@@ -2277,7 +2277,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       );
       expect(promptConfirmMock).not.toHaveBeenCalledWith(OFFER_QUESTION);
       expect(stderr).toContain(inInvitationFolder(shared, signingFolder));
-      expect(stderr).not.toContain("\u202e");
+      expect(stderr).not.toContain("\u200f");
       expect(stderr).not.toContain("\u0430");
       expect(fs.readdirSync(shared).sort()).toEqual([
         ".alcove.key",
@@ -2424,7 +2424,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       expect(stderr).toContain(
         `trusts your first key refuses a second.\n${keyGoesIn(work)}`,
       );
-      expect(stderr).not.toContain("\u202e");
+      expect(stderr).not.toContain("\u200f");
       expect(stderr).not.toContain("That place is inside");
       expect(fs.readdirSync(work).sort()).toEqual([
         ".alcove.key",
@@ -2553,7 +2553,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
                   "is, or is inside, the shared folder, where your partner"
               : INSIDE_SHARED,
           );
-          expect(stderr, accepted).not.toContain("\u202e");
+          expect(stderr, accepted).not.toContain("\u200f");
           expect(stderr, accepted).not.toContain("\u0430");
         }
         const written = writtenSpec(handlerArgv([], filesIn(work))).connection;
@@ -2605,7 +2605,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       expect(stderr).toContain(
         `That place is inside the shared folder${PARTNER_COULD_READ}`,
       );
-      expect(stderr).not.toContain("\u202e");
+      expect(stderr).not.toContain("\u200f");
     });
 
     test.each([

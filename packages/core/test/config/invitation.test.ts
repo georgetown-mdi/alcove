@@ -1,6 +1,6 @@
 import { ZodError } from "zod";
 import type { z } from "zod";
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 
 import { FIRST_FORMAT_VERSION_POLICY } from "@alcove/document-schema/formatVersion";
 import type { FormatVersionPolicy } from "@alcove/document-schema/formatVersion";
@@ -20,6 +20,7 @@ import {
   MAX_ENDPOINT_PATH_LENGTH,
   stripInvitationWhitespace,
   isNewerInvitationVersionError,
+  ENDPOINT_TEXT_MESSAGE,
 } from "../../src/config/invitation.ts";
 import type {
   ConnectionEndpoint,
@@ -625,6 +626,132 @@ test("decodeInvitation refuses a bidi override in a name", async () => {
     decodeInvitation(await encodeRawInvitation(token)),
   ).rejects.toThrow(NAME_SHAPE_MESSAGE);
 });
+
+const ENDPOINT_TEXT_FIELDS: Array<[string, (text: string) => object]> = [
+  ["host", (text) => ({ channel: "sftp", host: `h${text}.example` })],
+  ["path", (text) => ({ channel: "sftp", host: "h", path: `/d${text}p` })],
+  [
+    "inboundPath",
+    (text) => ({
+      channel: "sftp",
+      host: "h",
+      inboundPath: `/i${text}n`,
+      outboundPath: "/out",
+    }),
+  ],
+  [
+    "outboundPath",
+    (text) => ({
+      channel: "sftp",
+      host: "h",
+      inboundPath: "/in",
+      outboundPath: `/o${text}t`,
+    }),
+  ],
+  ["path", (text) => ({ channel: "filedrop", path: `/d${text}p` })],
+  [
+    "inboundPath",
+    (text) => ({
+      channel: "filedrop",
+      inboundPath: `/i${text}n`,
+      outboundPath: "/out",
+    }),
+  ],
+  [
+    "outboundPath",
+    (text) => ({
+      channel: "filedrop",
+      inboundPath: "/in",
+      outboundPath: `/o${text}t`,
+    }),
+  ],
+  ["host", (text) => ({ channel: "webrtc", host: `h${text}.example` })],
+  ["path", (text) => ({ channel: "webrtc", host: "h", path: `/a${text}i` })],
+  [
+    "relay.turn.1",
+    (text) => ({
+      channel: "webrtc",
+      host: "h",
+      relay: { turn: ["turn:a.example", `turn:b${text}.example`] },
+    }),
+  ],
+  [
+    "relay.stun.0",
+    (text) => ({
+      channel: "webrtc",
+      host: "h",
+      relay: { stun: [`stun:a${text}.example`] },
+    }),
+  ],
+];
+
+describe.each(ENDPOINT_TEXT_FIELDS)(
+  "a connection endpoint's %s (%#)",
+  (field, endpointWith) => {
+    test.each([
+      ["U+0007", "\u0007"],
+      ["U+0085", "\u0085"],
+      ["U+200B", "\u200b"],
+      ["U+200C", "\u200c"],
+      ["U+200D", "\u200d"],
+      ["U+2060", "\u2060"],
+      ["U+202E", "\u202e"],
+      ["U+2066", "\u2066"],
+    ])("is refused holding %s, naming the field", async (_name, character) => {
+      const encoded = await encodeRawInvitation({
+        ...baseToken,
+        connectionEndpoint: endpointWith(character),
+      });
+      const error = await decodeInvitation(encoded).catch(
+        (err: unknown) => err,
+      );
+      expect(error).toBeInstanceOf(ZodError);
+      expect(
+        (error as ZodError).issues.map(({ path, message }) => [
+          path.join("."),
+          message,
+        ]),
+      ).toEqual([[`connectionEndpoint.${field}`, ENDPOINT_TEXT_MESSAGE]]);
+    });
+
+    test("is read holding letters outside ASCII", async () => {
+      const connectionEndpoint = endpointWith("\u00e9\u05d0\u6771");
+      const decoded = await decodeInvitation(
+        await encodeRawInvitation({ ...baseToken, connectionEndpoint }),
+      );
+      expect(decoded.connectionEndpoint).toEqual(connectionEndpoint);
+    });
+  },
+);
+
+test.each([
+  ["sftp relayUrl", { channel: "sftp", host: "h", relayUrl: "wss://r\u200b/" }],
+  [
+    "relay websocket",
+    { channel: "webrtc", host: "h", relay: { websocket: "wss://r\u200b/" } },
+  ],
+  [
+    "relay registrar",
+    {
+      channel: "webrtc",
+      host: "h",
+      relay: { turn: ["turn:r.example"], registrar: "https://r\u200b" },
+    },
+  ],
+])(
+  "a zero-width character in %s is refused by that url's own rule",
+  async (_field, connectionEndpoint) => {
+    await expect(
+      decodeInvitation(
+        await encodeRawInvitation({
+          ...baseToken,
+          version: "2",
+          connectionEndpoint,
+        }),
+      ),
+    ).rejects.toThrow(ZodError);
+  },
+);
 
 // A single-pass `psi` invitation handing the result to the accepting party
 // alone, where an empty `payload.send` is what selects the withheld-table fact

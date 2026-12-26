@@ -16,7 +16,6 @@ import {
 import { UsageError } from "@alcove/errors/errors";
 import { generateSigningIdentity } from "@alcove/core/records/signingIdentity";
 import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
-import { ESC, RLO } from "@alcove/core/testing/consent/displayEscapingFixtures";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type {
   ConnectionEndpoint,
@@ -786,13 +785,13 @@ describe("alcove accept over a kept configuration and its key file", () => {
         connectionEndpoint: {
           channel: "sftp",
           ...KEPT_SERVER,
-          path: `/drop${ESC}[2J${RLO}`,
+          path: "/dr\u0430op\u200f",
         },
       }),
     );
     expect(stderr).toContain("the invitation names a different folder");
-    expect(stderr).not.toContain(ESC);
-    expect(stderr).not.toContain(RLO);
+    expect(stderr).not.toContain("\u0430");
+    expect(stderr).not.toContain("\u200f");
   });
 
   function inputFile(): string {

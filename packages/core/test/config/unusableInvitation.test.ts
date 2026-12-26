@@ -84,24 +84,6 @@ const UNUSABLE: Array<[string, InvitationToken, string]> = [
     SFTP_ADDRESS,
   ],
   [
-    "a NUL in the sftp folder",
-    token(sftp({ path: `/${AUTHORED}\0in` })),
-    "the shared folder",
-  ],
-  [
-    "a NUL in one of two sftp folders",
-    {
-      ...token(sftp({ inboundPath: "/in", outboundPath: `/${AUTHORED}\0` })),
-      inviterRetainsFiles: true,
-    },
-    "a shared folder",
-  ],
-  [
-    "a NUL in a shared folder",
-    token({ channel: "filedrop", path: `/${AUTHORED}\0x` }),
-    "the shared folder",
-  ],
-  [
     "a coordination server host with a path",
     token(webrtc({ host: `h/${AUTHORED}` })),
     BROKER_ADDRESS,
@@ -171,6 +153,62 @@ const UNUSABLE: Array<[string, InvitationToken, string]> = [
   ]),
 ];
 
+// The decode refuses each of these, so an opened invitation holds none.
+const UNUSABLE_AND_REFUSED_AT_DECODE: Array<[string, InvitationToken, string]> =
+  [
+    [
+      "a NUL in the sftp folder",
+      token(sftp({ path: `/${AUTHORED}\0in` })),
+      "the shared folder",
+    ],
+    [
+      "a NUL in one of two sftp folders",
+      {
+        ...token(sftp({ inboundPath: "/in", outboundPath: `/${AUTHORED}\0` })),
+        inviterRetainsFiles: true,
+      },
+      "a shared folder",
+    ],
+    [
+      "a NUL in a shared folder",
+      token({ channel: "filedrop", path: `/${AUTHORED}\0x` }),
+      "the shared folder",
+    ],
+    [
+      "a zero-width character in an sftp host",
+      token(sftp({ host: `${AUTHORED}\u200b.example` })),
+      SFTP_ADDRESS,
+    ],
+  ];
+
+const REFUSED_CHARACTER: Array<[string, InvitationToken, string]> = [
+  [
+    "a line break in a shared folder",
+    token({ channel: "filedrop", path: `/srv/${AUTHORED}\nin` }),
+    "the shared folder",
+  ],
+  [
+    "a zero-width character in both sftp folders",
+    {
+      ...token(
+        sftp({ inboundPath: "/i\u200bn", outboundPath: `/${AUTHORED}\u200b` }),
+      ),
+      inviterRetainsFiles: true,
+    },
+    "a shared folder",
+  ],
+  [
+    "a text-direction character in a coordination server path",
+    token(webrtc({ path: `/${AUTHORED}\u202e` })),
+    BROKER_PATH,
+  ],
+  [
+    "a zero-width character in a TURN url",
+    token(webrtc({ relay: { turn: [`turn:${AUTHORED}\u200b.example`] } })),
+    TURN,
+  ],
+];
+
 describe("an invitation holding a setting no exchange can use", () => {
   test.each(UNUSABLE)(
     "%s is refused on opening, naming it and quoting none of the invitation",
@@ -191,13 +229,24 @@ describe("an invitation holding a setting no exchange can use", () => {
     },
   );
 
-  test.each(UNUSABLE)(
+  test.each([...UNUSABLE, ...UNUSABLE_AND_REFUSED_AT_DECODE])(
     "%s is refused where it is made",
     async (_label, unusable, named) => {
       await expect(encodeUsableInvitation(unusable)).rejects.toThrow(
         `The invitation would hold a setting no exchange can use: ${named}. ` +
           "Your partner's Alcove would refuse it. Correct this, then make the " +
           "invitation again.",
+      );
+    },
+  );
+
+  test.each(REFUSED_CHARACTER)(
+    "%s is refused where it is made, naming the setting",
+    async (_label, refused, named) => {
+      await expect(encodeUsableInvitation(refused)).rejects.toThrow(
+        "The invitation would hold a control, text-direction, or zero-width " +
+          `character in ${named}. Your partner's Alcove would refuse it. ` +
+          "Correct this, then make the invitation again.",
       );
     },
   );
@@ -240,10 +289,9 @@ test.each<[string, ConnectionEndpoint | undefined]>([
     { channel: "filedrop", path: "/srv/my drop" },
   ],
   [
-    "a shared folder with a line break",
-    { channel: "filedrop", path: "/srv/drop\nin" },
+    "an sftp folder with an accented letter",
+    sftp({ path: "/d\u00e9p\u00f4t" }),
   ],
-  ["an sftp folder with a line break", sftp({ path: "/drop\r\nin" })],
   [
     "a webrtc endpoint with relays",
     webrtc({

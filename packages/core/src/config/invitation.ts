@@ -8,6 +8,7 @@ import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import { camelizeKeys } from "@alcove/document-schema/camelizeKeys";
 import { redactAndFitUnescaped } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { DEFAULT_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
+import { holdsControlOrZeroWidthChar } from "@alcove/untrusted-text/nameControls";
 import {
   SHARED_SECRET_REGEX,
   relayLocatorSchema,
@@ -301,6 +302,40 @@ export function endpointRequiresRetainedFiles(
   return endpointDirectories(endpoint)?.inboundPath !== undefined;
 }
 
+/**
+ * The refusal of a connection endpoint holding a control, text-direction or
+ * zero-width character. A fixed literal: the issue `path` locates the field.
+ * @internal
+ */
+export const ENDPOINT_TEXT_MESSAGE =
+  "a connection endpoint value must not contain a control, text-direction, " +
+  "or zero-width character";
+
+/**
+ * The path of each text value in `endpoint`, the relay's urls included, that
+ * holds a control, text-direction or zero-width character, which
+ * {@link decodeInvitation} and {@link encodeInvitation} refuse
+ * (docs/spec/INVITATION_TOKEN.md#characters-an-endpoint-may-not-hold).
+ */
+export function endpointTextRefusalPaths(
+  endpoint: ConnectionEndpoint,
+): Array<Array<string>> {
+  const pathsIn = (
+    value: unknown,
+    path: Array<string>,
+  ): Array<Array<string>> =>
+    typeof value === "string"
+      ? holdsControlOrZeroWidthChar(value)
+        ? [path]
+        : []
+      : typeof value === "object" && value !== null
+        ? Object.entries(value).flatMap(([key, member]) =>
+            pathsIn(member, [...path, key]),
+          )
+        : [];
+  return pathsIn(endpoint, []);
+}
+
 // The directory rules of connection.ts, in this site's own order and wording
 // (fileSyncDirectories.ts). Distinctness survives the acceptor's swap, so it is
 // checked here at decode.
@@ -310,6 +345,10 @@ const ConnectionEndpointSchema: z.ZodType<ConnectionEndpoint> = z
     SFTPEndpointSchema,
     FileDropEndpointSchema,
   ])
+  .superRefine((endpoint, ctx) => {
+    for (const path of endpointTextRefusalPaths(endpoint))
+      ctx.addIssue({ code: "custom", path, message: ENDPOINT_TEXT_MESSAGE });
+  })
   // A lone half cannot be swapped into a pair.
   .refine(
     (endpoint) => splitDirectoriesAreWhole(endpointDirectories(endpoint)),

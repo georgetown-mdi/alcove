@@ -309,15 +309,15 @@ describe("an sftp invitation naming separate directories", () => {
         ...token(),
         connectionEndpoint: {
           ...SPLIT_SFTP,
-          inboundPath: "/in\u001b[2J",
+          inboundPath: "/in\u200f",
           outboundPath: "/out",
         },
       },
       "file",
     );
     expect(exit).toBe("exit:64");
-    expect(stderr).not.toContain("\u001b");
-    expect(stderr).toContain('write to, "/in\\x1b[2J"');
+    expect(stderr).not.toContain("\u200f");
+    expect(stderr).toContain('write to, "/in\\u200f"');
   });
 
   test("on a URL on the same host but another port, refused", async () => {

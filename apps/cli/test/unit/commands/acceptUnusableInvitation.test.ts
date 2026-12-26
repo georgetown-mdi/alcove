@@ -4,7 +4,10 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
-import { encodeInvitation } from "@alcove/core/config/invitation";
+import {
+  encodeInvitation,
+  ENDPOINT_TEXT_MESSAGE,
+} from "@alcove/core/config/invitation";
 import { refuseUnusableInvitation } from "@alcove/core/config/unusableInvitation";
 import type {
   ConnectionEndpoint,
@@ -21,13 +24,13 @@ vi.mock("../../../src/onlineBootstrap", async () => {
 });
 
 import { handler as acceptHandler } from "../../../src/commands/accept";
-import { readUsableConfigAsWritten } from "../../../src/config/exchangeConfig";
 import { dialedBrokerHostAndPort } from "../../../src/connection/webrtc/brokerClient";
 import { brokerLocationFromConnection } from "../../../src/connection/webrtc/weriftPeer";
 import { runOnlineBootstrap } from "../../../src/onlineBootstrap";
 import { captureProcessExit, runToExit } from "../../exitCapture";
 import { FUTURE, sampleToken } from "../../invitationDisplayTestSupport";
 import { captureStdio } from "../../loggingTestSupport";
+import { encodeRawInvitation } from "../../support";
 
 let dir: string;
 beforeEach(() => {
@@ -72,15 +75,6 @@ const UNUSABLE: Array<[string, () => InvitationToken]> = [
   [
     "the SFTP server's address",
     () => withEndpoint({ channel: "sftp", host: "sftp://sftp.example.org" }),
-  ],
-  [
-    "the shared folder",
-    () =>
-      withEndpoint({
-        channel: "sftp",
-        host: "sftp.example.org",
-        path: "/drop\0in",
-      }),
   ],
   [
     "the coordination server's address",
@@ -180,37 +174,44 @@ describe.each(FORMS)("alcove %s", (_form, argsFor) => {
   );
 });
 
-test("an invitation whose shared folder holds a line break is accepted", async () => {
-  const folder = "/srv/drop\nin";
-  const configFile = path.join(dir, "alcove.yaml");
-  const keyFile = path.join(dir, ".alcove.key");
-  const stdio = captureStdio();
-  try {
-    await acceptHandler({
-      _: [],
-      $0: "alcove",
-      args: [
-        await encodeInvitation(
-          withEndpoint({ channel: "filedrop", path: folder }),
-        ),
-      ],
-      "consent-to-terms": true,
-      identity: "Agency B",
-      "config-file": configFile,
-      "key-file": keyFile,
-      "log-level": "info",
-      record: false,
-    } as unknown as Arguments);
-  } finally {
-    stdio.restore();
-  }
-  expect(
-    readUsableConfigAsWritten({ configFile, keyFile }).spec.connection,
-  ).toMatchObject({
-    channel: "filedrop",
-    path: folder,
-  });
-});
+test.each<[string, ConnectionEndpoint]>([
+  ["host", { channel: "sftp", host: "sftp\u200b.example.org" }],
+  ["path", { channel: "sftp", host: "sftp.example.org", path: "/dr\u200bop" }],
+  ["path", { channel: "sftp", host: "sftp.example.org", path: "/dr\u202eop" }],
+  ["path", { channel: "filedrop", path: "/srv/drop\nin" }],
+])(
+  "an offline accept of an endpoint whose %s holds a refused character writes nothing (%#)",
+  async (field, endpoint) => {
+    const exit = captureProcessExit();
+    const stdio = captureStdio();
+    let exits: unknown[];
+    try {
+      const invitation = await encodeRawInvitation(withEndpoint(endpoint));
+      await runToExit(() =>
+        acceptHandler({
+          _: [],
+          $0: "alcove",
+          args: [invitation],
+          "consent-to-terms": true,
+          identity: "Agency B",
+          "config-file": path.join(dir, "alcove.yaml"),
+          "key-file": path.join(dir, ".alcove.key"),
+          "log-level": "info",
+          record: false,
+        } as unknown as Arguments),
+      );
+    } finally {
+      exits = exit.mock.calls.map(([code]) => code);
+      stdio.restore();
+      exit.mockRestore();
+    }
+    expect(exits).toEqual([64]);
+    expect(stdio.stderrWrites.join("")).toContain(
+      `invalid invitation: connectionEndpoint.${field}: ${ENDPOINT_TEXT_MESSAGE}`,
+    );
+    expect(fs.readdirSync(dir)).toEqual(["input.csv"]);
+  },
+);
 
 // `accept` has no refusal of its own for a coordination server the dial
 // refuses, so every such endpoint is one an opened invitation is refused for.

@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import {
   BIDI_CONTROL_PATTERN,
+  holdsControlOrZeroWidthChar,
   NAME_CONTROL_CHAR_PATTERN,
   stripNameControlChars,
 } from "../src/nameControls.ts";
@@ -36,6 +37,14 @@ const CONTROL_CHARACTERS = [
   "\u0085",
   "\u009f",
 ];
+
+test("holdsControlOrZeroWidthChar finds the name class and the zero-width characters, and no letter", () => {
+  const zeroWidth = ["\u200b", "\u200c", "\u200d", "\u2060", "\ufeff"];
+  for (const found of [...BIDI_CONTROLS, ...CONTROL_CHARACTERS, ...zeroWidth])
+    expect(holdsControlOrZeroWidthChar(`pre${found}post`)).toBe(true);
+  for (const text of ["", "/srv/my drop", "/d\u00e9p\u00f4t", "/\u05d0\u05d1"])
+    expect(holdsControlOrZeroWidthChar(text)).toBe(false);
+});
 
 describe("stripNameControlChars", () => {
   test("removes each of the nine bidi characters the class holds", () => {

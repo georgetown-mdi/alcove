@@ -316,6 +316,10 @@ describe("a setting a run can use is taken", () => {
         linkage_terms: LINKAGE_TERMS,
       },
     ],
+    [
+      "a zero-width or text-direction character in an sftp folder",
+      sftp({ path: "/dr\u200bop\u202e" }),
+    ],
     ["a key file", sftp({ private_key: "@~/.ssh/id_ed25519" })],
     [
       "an OpenSSH key",

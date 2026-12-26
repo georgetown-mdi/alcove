@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 
 import {
+  ENDPOINT_TEXT_MESSAGE,
   INVITATION_NEWER_REMEDY,
   decodeInvitation,
   encodeInvitation,
@@ -115,6 +116,27 @@ test("a schema failure on the version this build reads is still unreadable", asy
     ),
   );
   expect(unknownMember.kind).toBe("unreadable");
+});
+
+test("an endpoint holding a zero-width character is unreadable, naming the field", async () => {
+  const refusal = await refusalFor(
+    await raw(
+      JSON.stringify({
+        version: "1",
+        linkageTerms: getDefaultLinkageTerms("County Health Department"),
+        sharedSecret: generateSharedSecret(),
+        connectionEndpoint: {
+          channel: "sftp",
+          host: "sftp.example.org",
+          path: "/dr\u200bop",
+        },
+      }),
+    ),
+  );
+  expect(refusal).toEqual({
+    kind: "unreadable",
+    detail: `connectionEndpoint.path: ${ENDPOINT_TEXT_MESSAGE}`,
+  });
 });
 
 test("a readable invitation the page refuses keeps its own message", () => {
