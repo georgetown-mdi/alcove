@@ -27,7 +27,7 @@ Shipped in a published beta, 0.9.0-beta.2 or earlier:
 Built since 0.9.0-beta.2, for the next published release:
 
 - P-384 in place of P-256 for the private set intersection's masking, on a rebuilt PSI engine, as a flag day: a party on an earlier build and one on 0.9.0 refuse each other before any linkage data moves, naming the side to update ([psi-p384-data-path.md](notes/psi-p384-data-path.md))
-- An [accessibility conformance report](ACCESSIBILITY_REPORT.md) (VPAT, Section 508 edition, self-assessed), generated from the [accessibility self-assessment](ACCESSIBILITY.md) and kept in step with it by a check
+- An [accessibility conformance report](ACCESSIBILITY_REPORT.md) (VPAT®, Section 508 edition, self-assessed), answering WCAG 2.0 Level A and AA, generated from the [accessibility self-assessment](ACCESSIBILITY.md) and kept in step with it by a check
 
 Still to build, the user-facing work it waits on:
 

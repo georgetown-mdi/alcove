@@ -7,41 +7,45 @@ title: "Accessibility Self-Assessment"
 This document maps each WCAG 2.1 Level A and Level AA success criterion to the evidence the project holds for the public web application and the console.
 It also holds the project's answers to the Revised Section 508 Standards' own provisions, for those applications, the command line application, and the documentation.
 It is a self-assessment record kept by the project, not an audit.
-The [accessibility conformance report](ACCESSIBILITY_REPORT.md) (VPAT, Section 508 edition, self-assessed) is generated from it for procurement offices.
+The [accessibility conformance report](ACCESSIBILITY_REPORT.md) (VPAT®, Section 508 edition, self-assessed) is generated from it for procurement offices, and answers WCAG 2.0, the version Section 508 asks for.
 A full screen-reader pass comes before the 0.9.0 release, and a second screen-reader pass over the screens the 1.0.0 review changes, during that review ([ROADMAP.md](ROADMAP.md)).
 
 ## Conformance report
 
 This section and the `Conformance` and `Remarks` columns of the criteria tables below are the source of [ACCESSIBILITY_REPORT.md](ACCESSIBILITY_REPORT.md).
-The generator copies the three subsections whole.
+The generator copies the three subsections whole, and the `Notes:` paragraph under each Section 508 chapter.
+The report uses the VPAT® name, which its owner allows only for a report that keeps the template's required fields, field names, level definitions, and mark, and that reports only the standards its edition covers.
+So the field names below are the template's, and the report answers WCAG 2.0 only: the rows for the [criteria added in WCAG 2.1](#criteria-added-in-wcag-21) stay in this document.
+The first paragraph under Notes is also printed under the report's title.
 
 | Detail | Value |
 | --- | --- |
-| Product | Alcove |
-| Version | This report covers the version of Alcove it is published with. The first release to include it is the one after 0.9.0-beta.2 ([releases](https://github.com/georgetown-mdi/alcove/releases)). |
-| Report date | 2026-12-26 |
-| Contact | Open a [GitHub issue](https://github.com/georgetown-mdi/alcove/issues) with "evaluation" in its title ([Getting support](../SUPPORT.md)) |
+| Name of Product/Version | Alcove, in the version this report is published with. The first release to include it is the one after 0.9.0-beta.2 ([releases](https://github.com/georgetown-mdi/alcove/releases)). |
+| Report Date | 2026-12-26 |
+| Contact Information | Open a [GitHub issue](https://github.com/georgetown-mdi/alcove/issues) with "evaluation" in its title ([Getting support](../SUPPORT.md)) |
 
-### About this report
-
-**This is a self-assessment.** The project that makes Alcove wrote it, and no third party has audited it.
-
-**No screen reader has been used yet.** Passes with NVDA on Windows and VoiceOver on a Mac are planned before release 0.9.0 and have not been run.
-A remark says so where a criterion depends on how a screen reader speaks a page.
-
-This is an accessibility conformance report that follows the Section 508 edition of the Voluntary Product Accessibility Template (VPAT), a mark of the Information Technology Industry Council, and is not a copy of a numbered version of it.
-
-### What the report covers
+### Product Description
 
 Alcove finds the records two agencies have in common without either one revealing the rest of its data.
 It is open-source software, and the report covers these parts of it:
 
 - **The web application**, used in a browser at psi.alcoveproject.org.
 - **The console**, a local browser interface for setting up and running one exchange on the user's own machine. It is built from the web application's code.
-- **The command line application**, which runs in a terminal and has no graphical interface. It is answered under Chapter 3 and Chapter 5. Its output has not been assessed against each WCAG criterion.
-- **The documentation and support channels**, answered under Chapter 6.
+- **The command line application**, which runs in a terminal and has no graphical interface.
+- **The documentation and support channels.**
 
-### How it was evaluated
+### Notes
+
+This is a self-assessment, and no screen reader has been used for it yet.
+
+- **Who wrote it.** The project that makes Alcove wrote it, and no third party has audited it.
+- **Screen readers.** Passes with NVDA on Windows and VoiceOver on a Mac are planned before release 0.9.0 and have not been run. A remark says so where a criterion depends on how a screen reader speaks a page.
+- **"Partially Supports" is used more widely than the template defines it.** It also marks a criterion that part of the product has not been shown to meet, with no failure known. The remark in each such row says what has not been shown.
+- **What each table answers for.** Tables 1 and 2 answer for the web application and the console only. The command line application is answered in Chapters 3 and 5, and the documentation and support channels in Chapter 6; neither has been assessed against each WCAG criterion. So 501.1 and 602.3, which the template answers through the WCAG tables, have answers of their own here. Where one row covers several parts, its level is that of the part that meets the criterion least, and a part the provision does not reach is left out.
+- **WCAG 2.0.** Tables 1 and 2 answer every Level A and Level AA criterion of WCAG 2.0, the version the Section 508 standards ask for. 4.1.1 Parsing is among them, and its remark gives the rule W3C's errata set for it. The project also answers the 12 Level A and Level AA criteria WCAG 2.1 added, in its [accessibility self-assessment](ACCESSIBILITY.md#criteria-added-in-wcag-21). They are not part of this report.
+- **Section 508.** Chapter 4 has one row, since Alcove includes no hardware.
+
+### Evaluation Methods Used
 
 - **Automated tests in a real browser (Chromium).** They run the axe-core accessibility rules and the project's own checks of names, structure, contrast, reflow, and text spacing on the screens of the web application and the console. They run again on changes to those applications.
 - **Keyboard-only tests.** Without a pointer, they create and accept an invitation, directly between browsers and over SFTP, verify a record, save a recurring exchange, and run the console's exchanges, and they check that focus is visible at every stop. No keyboard test reaches these parts of the web application:
@@ -150,6 +154,24 @@ axe runs inside the mounted page, not the whole document, because the test runne
 The document-level facts axe would check there (title, language, viewport) are read from source by `unit/wcagSourceChecks.test.ts` instead.
 Those source checks read every file under `apps/web/src`, the console's cards included, so a criterion they decide holds for both builds.
 
+## Criteria added in WCAG 2.1
+
+WCAG 2.1 added 12 Level A and Level AA criteria to those of WCAG 2.0.
+They are answered in the tables below with the rest, and are not part of the conformance report:
+
+- 1.3.4 Orientation
+- 1.3.5 Identify Input Purpose
+- 1.4.10 Reflow
+- 1.4.11 Non-text Contrast
+- 1.4.12 Text Spacing
+- 1.4.13 Content on Hover or Focus
+- 2.1.4 Character Key Shortcuts
+- 2.5.1 Pointer Gestures
+- 2.5.2 Pointer Cancellation
+- 2.5.3 Label in Name
+- 2.5.4 Motion Actuation
+- 4.1.3 Status Messages
+
 ## Principle 1: Perceivable
 
 | Criterion | Level | Evidence | Kind | Conformance | Remarks |
@@ -179,7 +201,7 @@ Those source checks read every file under `apps/web/src`, the console's cards in
 
 | Criterion | Level | Evidence | Kind | Conformance | Remarks |
 | --- | --- | --- | --- | --- | --- |
-| 2.1.1 Keyboard | A | The keyboard-only journeys complete invite and accept, each over SFTP as well (`browser/keyboardHostedSftpJourney.test.ts`), verify, and recurring setup without the pointer, and the console journeys the console's invite (with the host-key probe, the secrets folder, the relay check through each state, the signing identity picked from the secrets folder, and the terms apply on a run of the opened configuration), quick exchange, and accept over SFTP through its run; axe's `scrollable-region-focusable`, which found a code block only the pointer could scroll. The cleaning preview's badges, whose detail only a tooltip shows, are Tab stops that open it (`browser/hoverContent.test.ts`). | Test | Supports | Creating and accepting an invitation, directly between browsers and over SFTP, verifying a record, saving a recurring exchange, and the console's exchanges were each completed in tests with the keyboard alone. The screens no keyboard test reaches are described under How it was evaluated. |
+| 2.1.1 Keyboard | A | The keyboard-only journeys complete invite and accept, each over SFTP as well (`browser/keyboardHostedSftpJourney.test.ts`), verify, and recurring setup without the pointer, and the console journeys the console's invite (with the host-key probe, the secrets folder, the relay check through each state, the signing identity picked from the secrets folder, and the terms apply on a run of the opened configuration), quick exchange, and accept over SFTP through its run; axe's `scrollable-region-focusable`, which found a code block only the pointer could scroll. The cleaning preview's badges, whose detail only a tooltip shows, are Tab stops that open it (`browser/hoverContent.test.ts`). | Test | Supports | Creating and accepting an invitation, directly between browsers and over SFTP, verifying a record, saving a recurring exchange, and the console's exchanges were each completed in tests with the keyboard alone. The screens no keyboard test reaches are described under Evaluation Methods Used. |
 | 2.1.2 No Keyboard Trap | A | `browser/dialogKeyboard.test.ts`: Escape leaves a confirm dialog and focus returns to its trigger. `unit/wcagSourceChecks.test.ts` fails on a dialog that turns Escape off. The journeys tab past every stop on each screen. | New check | Supports | Focus can leave every control with the keyboard. Escape closes a dialog and returns focus to the control that opened it. |
 | 2.1.4 Character Key Shortcuts | A | The app defines no keyboard shortcuts (`unit/wcagSourceChecks.test.ts`). | Not applicable | Not Applicable | The applications define no keyboard shortcuts. |
 | 2.2.1 Timing Adjustable | A | Judgment: the inviter chooses how long an invitation lasts, up to a year, before it is sent. The wait for the partner is bounded at 10 minutes on a live exchange between two parties, and a failed run offers Try again without losing the setup (`browser/keyboardInviteJourney.test.ts`). | Judgment | Supports | The user sets how long an invitation can be accepted, up to one year. During a live exchange the page states the time until which it waits for the partner. That wait cannot be changed on the page, because both parties must be present at the same time, and a run that ends without the partner can be started again without losing the setup. |
@@ -216,7 +238,7 @@ Those source checks read every file under `apps/web/src`, the console's cards in
 
 | Criterion | Level | Evidence | Kind | Conformance | Remarks |
 | --- | --- | --- | --- | --- | --- |
-| 4.1.1 Parsing | A | The rule scan's `duplicate-id` rule; React writes the DOM, so no markup is hand-parsed. | Test | Supports | The pages have no duplicate ids, and their markup is generated by a library rather than written by hand. |
+| 4.1.1 Parsing | A | The rule scan's `duplicate-id` rule; React writes the DOM, so no markup is hand-parsed. The errata W3C published for WCAG 2.0 in September 2023, and WCAG 2.1 itself, treat the criterion as satisfied for any content in HTML or XML. | Test | Supports | This criterion is always met for pages written in HTML: the September 2023 errata to WCAG 2.0 say so for WCAG 2.0 and the Section 508 standards. Alcove's pages also have no duplicate ids. |
 | 4.1.2 Name, Role, Value | A | The rule scan's `control-name`, `nested-interactive`, and `hidden-focusable` rules; axe's ARIA, `button-name`, and field-name rules. `browser/dialogKeyboard.test.ts` found the dialogs' close button unnamed; it is named Close (`apps/web/src/theme.ts`). | Test | Supports | Controls have a name, a role, and a state that assistive technology can read. This was checked in the page's code and has not been confirmed by listening with a screen reader. |
 | 4.1.3 Status Messages | AA | `browser/alertRole.test.ts` (a status is polite, an error is an alert); `browser/psiProgressLine.test.ts` (the run's progress line). On the console, the sample files' messages on the file step are a polite region (`apps/web/src/console/ConsoleSampleData.tsx`) and the start page's refusal an alert (`apps/web/src/exchange/Lobby.tsx`), both reached by `browser/keyboardConsoleInviteJourney.test.ts`. That journey also reaches the polite regions for a running relay check, its outcome, and a terms apply's result (`apps/web/src/console/RelayCheckPanel.tsx`, `apps/web/src/console/TermsChangeRecovery.tsx`). | Test | Supports | Progress, results, and errors are marked as status messages or alerts, so they can be announced without moving focus. This was checked in the page's code and has not been confirmed by listening with a screen reader. |
 
@@ -226,11 +248,13 @@ The WCAG criteria above answer the parts of the Revised Section 508 Standards (3
 These tables answer the standards' own provisions, for the web application, the console, the command line application, and the documentation.
 In this section a path starting `apps/`, `docs/`, or `site/` is relative to the repository.
 
-### Chapter 3: Functional performance criteria
+### Chapter 3: Functional Performance Criteria (FPC)
+
+Notes: Each row answers for the web application, the console, and the command line application together.
 
 | Criterion | Evidence | Kind | Conformance | Remarks |
 | --- | --- | --- | --- | --- |
-| 302.1 Without Vision | Names, roles, and status messages are checked in the DOM (1.1.1, 4.1.2, 4.1.3) and the main tasks run by keyboard (2.1.1, with the screens no keyboard test reaches under [How it was evaluated](#how-it-was-evaluated)); neither has been heard. The command line writes text to a terminal. Its one redrawn line is off with `--log-file` or `TERM=dumb` (`apps/cli/src/psiProgressDisplay.ts`, [CLI.md](CLI.md#progress-while-a-long-run-works)). | Judgment | Partially Supports | The main tasks of the web application and the console were completed in tests with the keyboard alone, and their controls and messages have the names and roles a screen reader needs. The command line application reads and writes plain text; its one line that redraws itself during a long run can be turned off. No screen-reader pass has been run on any of them, so use without vision is not confirmed. |
+| 302.1 Without Vision | Names, roles, and status messages are checked in the DOM (1.1.1, 4.1.2, 4.1.3) and the main tasks run by keyboard (2.1.1, with the screens no keyboard test reaches under [Evaluation Methods Used](#evaluation-methods-used)); neither has been heard. The command line writes text to a terminal. Its one redrawn line is off with `--log-file` or `TERM=dumb` (`apps/cli/src/psiProgressDisplay.ts`, [CLI.md](CLI.md#progress-while-a-long-run-works)). | Judgment | Partially Supports | The main tasks of the web application and the console were completed in tests with the keyboard alone, and their controls and messages have the names and roles a screen reader needs. The command line application reads and writes plain text; its one line that redraws itself during a long run can be turned off. No screen-reader pass has been run on any of them, so use without vision is not confirmed. |
 | 302.2 With Limited Vision | 1.4.3, 1.4.4, 1.4.10, 1.4.11, and 1.4.12 above. No test runs under a high contrast mode or a screen magnifier. | Judgment | Supports | Text and controls meet the minimum contrast ratios, the pages work at 400% zoom and with wider text spacing, and they follow the operating system's light or dark setting. The command line application's text takes the terminal's size and colors. Screen magnifiers and high contrast modes have not been tried. |
 | 302.3 Without Perception of Color | 1.4.1 above. The command line writes no color (`apps/cli/test/unit/terminalText.test.ts`), and `alcove doctor` labels each check OK, WARN, FAIL, or SKIP (`apps/cli/src/doctor/verdict.ts`). | New check | Supports | No information is given by color alone. The command line application prints no color. |
 | 302.4 Without Hearing | No audio or video (1.2.1, 1.4.2 above). The command line does not ring the terminal bell (`apps/cli/test/unit/terminalText.test.ts`). | Not applicable | Not Applicable | Alcove has no audible mode of operation. Everything it reports is text. |
@@ -242,22 +266,33 @@ In this section a path starting `apps/`, `docs/`, or `site/` is relative to the 
 
 ### Chapter 4: Hardware
 
+Notes: Alcove includes no hardware, so one row answers the whole chapter.
+
 | Criterion | Evidence | Kind | Conformance | Remarks |
 | --- | --- | --- | --- | --- |
 | Chapter 4 Hardware | The project ships software and container images only ([RELEASES.md](RELEASES.md)). | Not applicable | Not Applicable | Alcove is software and includes no hardware. |
 
 ### Chapter 5: Software
 
-The web application and the console run inside a browser and reach no platform accessibility service themselves.
-Section 501.1 excepts such web applications from 502 and 503 where they conform to WCAG 2.0 Level A and Level AA, which the tables above report they do.
-The rows for 502 and 503 therefore turn on the command line application, whose text the terminal shows and exposes to assistive technology.
+Notes: Section 501.1 excepts a web application from 502 and 503 on two conditions: neither it nor any of its components has access to platform accessibility services, and it conforms to the Level A and Level AA success criteria and the conformance requirements of WCAG 2.0.
+The web application and the console meet the first: they are pages a browser displays, with no plug-in or other component that reaches those services.
+For the second, the project relies on the exception on the basis of its own assessment: what it holds for each of WCAG 2.0's five conformance requirements is listed here, and the fourth has not been confirmed.
+A failure found later would end the exception, and 502 and 503 would then need answers for both applications.
+The exception does not cover the command line application, which every row below answers for.
+- **Conformance level**: every row of Tables 1 and 2 is Supports or Not Applicable.
+- **Full pages**: the automated checks ran on whole screens, with no part left out, and the title, language, and zoom setting of the pages were checked in the code. Not checked as part of a page: the strip that says the browser is offline or a new version is ready, and the page shown after an unexpected error.
+- **Complete processes**: browser tests followed creating and accepting an invitation directly between browsers, verifying a record, and the console's exchanges from the first step to the result, and checked the screens on the way. Over SFTP in the web application they stop before the result. They did not follow running a saved recurring exchange or resuming an open invitation, or open the other screens Evaluation Methods Used lists as not reached.
+- **Only accessibility-supported ways of using technologies**: the pages are built from HTML and ARIA, and their names, roles, and states were checked in one browser, Chromium. That assistive technology can use them has not been shown, because no screen reader has been used.
+- **Non-interference**: the four criteria that apply to all content on a page are answered in Table 1: 1.4.2 is Not Applicable, since nothing plays sound, and 2.1.2, 2.2.2, and 2.3.1 are Supports.
+
+A row of 502.3 is not applicable to the command line application because it draws no interface object: the terminal shows its text and exposes it to assistive technology.
 
 | Criterion | Evidence | Kind | Conformance | Remarks |
 | --- | --- | --- | --- | --- |
 | 501.1 Scope - Incorporation of WCAG 2.0 AA | The WCAG tables above for the web application and the console. The command line's output has no criterion-by-criterion assessment. | Judgment | Partially Supports | The web application and the console meet the WCAG 2.0 Level A and Level AA criteria that apply to them, as the WCAG tables show. The command line application has not been assessed against each criterion. |
 | 502.2.1 User Control of Accessibility Features | Alcove is not platform software. | Not applicable | Not Applicable | This applies to platform software, which Alcove is not. |
 | 502.2.2 No Disruption of Accessibility Features | The command line reads lines and writes text (`apps/cli/src/util/prompt.ts`) and changes no system setting. The redrawn line is off with `--log-file` or `TERM=dumb`. | Judgment | Supports | Alcove changes no accessibility setting of the browser, the terminal, or the operating system. During a long run the command line application redraws one line each second, which can interrupt a screen reader; the documentation says how to turn it off. |
-| 502.3.1 Object Information | The command line draws no interface objects. | Not applicable | Not Applicable | The web application and the console are covered by the exception for web applications. The command line application has no interface objects; the terminal gives its text to assistive technology. |
+| 502.3.1 Object Information | The command line draws no interface objects. | Not applicable | Not Applicable | For the web application and the console, the project relies on the exception for web applications, on the basis the notes above state. The command line application has no interface objects; the terminal gives its text to assistive technology. |
 | 502.3.2 Modification of Object Information | As 502.3.1. | Not applicable | Not Applicable | As for 502.3.1. |
 | 502.3.3 Row, Column, and Headers | As 502.3.1; the command line draws no table object. | Not applicable | Not Applicable | As for 502.3.1. |
 | 502.3.4 Values | As 502.3.1. | Not applicable | Not Applicable | As for 502.3.1. |
@@ -272,7 +307,7 @@ The rows for 502 and 503 therefore turn on the command line application, whose t
 | 502.3.13 Modification of Focus Cursor | As 502.3.1. | Not applicable | Not Applicable | As for 502.3.1. |
 | 502.3.14 Event Notification | As 502.3.1. | Not applicable | Not Applicable | As for 502.3.1. |
 | 502.4 Platform Accessibility Features | Alcove is not platform software. | Not applicable | Not Applicable | This applies to platform software, which Alcove is not. |
-| 503.2 User Preferences | The command line sets no color or font (`apps/cli/test/unit/terminalText.test.ts`). | New check | Supports | The web application and the console are covered by the exception for web applications. The command line application sets no colors or fonts, so the user's terminal settings apply. |
+| 503.2 User Preferences | The command line sets no color or font (`apps/cli/test/unit/terminalText.test.ts`). 503.2 has its own exception for applications designed to be isolated from their platform, web applications included, with no condition on WCAG. | New check | Supports | 503.2 excepts web applications, which the browser isolates from the platform, so it does not apply to the web application and the console. The command line application sets no colors or fonts, so the user's terminal settings apply. |
 | 503.3 Alternative User Interfaces | None provided. | Not applicable | Not Applicable | Alcove provides no alternative interface that acts as assistive technology. |
 | 503.4.1 Caption Controls | No video (1.2.1 above). | Not applicable | Not Applicable | Alcove plays no video. |
 | 503.4.2 Audio Description Controls | No video (1.2.1 above). | Not applicable | Not Applicable | Alcove plays no video. |
@@ -282,7 +317,9 @@ The rows for 502 and 503 therefore turn on the command line application, whose t
 | 504.3 Prompts | As 504.2. | Not applicable | Not Applicable | Alcove is not an authoring tool. |
 | 504.4 Templates | As 504.2. | Not applicable | Not Applicable | Alcove is not an authoring tool. |
 
-### Chapter 6: Support documentation and services
+### Chapter 6: Support Documentation and Services
+
+Notes: Each row answers for the documentation site and the project's support on GitHub. 602.3 rests on an automated scan of the documentation, not on Tables 1 and 2, which do not cover it.
 
 The scan 602.3 rests on ran axe-core's WCAG 2.1 A and AA rules and its `label-content-name-mismatch` rule on 2026-12-26 over the 100 pages the site build made that day, each as it first loads, in the light and dark schemes and at widths of 1280 and 320 CSS pixels, and measured each page's width at 320.
 It was run once by hand and is not a check in this repository.
@@ -297,7 +334,7 @@ It was run once by hand and is not a check in this repository.
 
 ## Totals
 
-These count the WCAG criteria by kind of evidence; the conformance report counts every criterion by level.
+These count the WCAG criteria by kind of evidence; the conformance report counts the criteria it holds by level.
 
 | Kind | Criteria |
 | --- | --- |
@@ -311,10 +348,11 @@ These count the WCAG criteria by kind of evidence; the conformance report counts
 
 These are known and not yet closed:
 
-- **Screens no keyboard test reaches.** They are listed under [How it was evaluated](#how-it-was-evaluated).
+- **Screens no keyboard test reaches.** They are listed under [Evaluation Methods Used](#evaluation-methods-used).
 - **The documentation site (602.3).** The search results and menus are not scanned, and the criteria a scan cannot decide are not assessed.
 - **The guides (602.2).** None describes the accessibility features of the web application or the console.
 - **The command line (501.1).** Its output has no criterion-by-criterion WCAG assessment.
+- **Parts of a page outside the screen checks.** The strip that says the browser is offline or a new version is ready (`apps/web/src/components/AppShellStatus.tsx`) and the page shown after an unexpected error (`apps/web/src/components/DefaultCatchBoundary.tsx`) are not scanned.
 - **High contrast modes, screen magnifiers, and speech input.** None has been tried.
 - **Screen-reader passes.** Each criterion above that rests on an accessible name or announcement is checked in the DOM, not heard through NVDA or VoiceOver. A full pass comes before the 0.9.0 release, and a second screen-reader pass over the screens the 1.0.0 review changes comes during that review.
 
@@ -322,5 +360,5 @@ These are known and not yet closed:
 
 - A route added to the router fails the route-state checks until `browser/routeStates.ts` gives it a state, and every check above then runs on it.
 - A route the console renders fails the console state checks until `browser/consoleStates.ts` gives it a state; a console card's new empty, error, or running state is added to its card states there.
-- A change to what a criterion rests on updates its row here, its level and remark included, and sets the `Report date` under [Conformance report](#conformance-report).
+- A change to what a criterion rests on updates its row here, its level and remark included, and sets the `Report Date` under [Conformance report](#conformance-report).
 - `npm run check:accessibility-report` fails while [ACCESSIBILITY_REPORT.md](ACCESSIBILITY_REPORT.md) differs from what this document generates, or a criterion has no level or remark. `npm run check:accessibility-report -- --write` regenerates it.
