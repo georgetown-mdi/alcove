@@ -63,9 +63,12 @@ three of which were found in this script's own guidance text.
 **This script has not run on Windows by hand since it was rewritten to show and
 ask, take a pair of folders, and print the console and exchange commands.** Its
 tests in `cmd_Setup-AlcoveFileDrop.Tests.ps1` run it against stand-in engines in
-CI, which mount nothing. What follows is the record of earlier forms: the
-password handling, the drive lookups and the mount options are carried over, and
-the closing screen, the volume's name and the replacement of a volume are not.
+CI, which mount nothing. The 26 December 2026 pass ran it with a program typing
+its answers: it made its volume, and the console line it printed completed an
+exchange. A pair of folders, the replacement of a volume and, on that pass, the
+exchange line were not run. What follows is the record of earlier forms, from
+which the password handling, the drive lookups and the mount options are carried
+over.
 
 **The `uid=1000,gid=1000` mount options this script creates the volume with
 were measured against a native Windows server on 17 September 2026**, by this
@@ -84,14 +87,15 @@ the account the checks ran as, and the image was built from staging rather than
 published, so it shows the volume taking those operations, not the mapping
 itself.
 
-The most recent pass is written up under "Verification pass on staging, 3
-November 2026" in [`windows-network-filedrop.md`](windows-network-filedrop.md).
-It ran this script end to end from a folder on a mapped drive, its engine
-messages under Docker Desktop and Podman, and an interrupted check, and states
-what it does not cover. A 4 November pass followed it and ran the DFS-link stop
-against a Windows namespace through the PowerShell setup script only, so this
-script's own run of that stop is unmeasured. The 17 September and 30 July 2026
-passes are written up beside it; the 30 July one records that the rewritten closing block emits no
+The most recent pass is written up under "Verification pass on staging, 26
+December 2026" in [`windows-network-filedrop.md`](windows-network-filedrop.md).
+The one under "Verification pass on staging, 3 November 2026" there ran this
+script end to end from a folder on a mapped drive, its engine messages under
+Docker Desktop and Podman, and an interrupted check, and states what it does not
+cover. A 4 November pass followed it and ran the DFS-link stop against a Windows
+namespace through the PowerShell setup script only, so this script's own run of
+that stop is unmeasured. The 17 September and 30 July 2026 passes are written up
+beside it; the 30 July one records that the rewritten closing block emits no
 redirection character. What follows here is the older, script-specific record.
 
 **Verified end to end against a real Samba server**, driven from `cmd.exe` on

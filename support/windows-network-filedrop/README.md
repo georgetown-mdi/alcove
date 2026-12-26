@@ -55,8 +55,10 @@ podman machine start
 Stopping the machine stops every container in it. A rootful machine keeps its
 own images and volumes, so the script may download the image again.
 
-With Podman 6.1.4 on Windows 11, a share mounted after this switch. No exchange
-has been run that way yet. One has with Docker Desktop.
+With Podman 6.1.4 on Windows 11 and a rootful machine, the PowerShell script
+made its volume, and the console command and the later exchange command it
+printed each completed an exchange over a share. The Command Prompt script has
+not been run with Podman.
 
 ## Which version to run
 
@@ -247,11 +249,13 @@ the release it came from, from Docker Hub, or from ghcr.io if Docker Hub cannot
 be reached. It asks before it downloads. If that download stops with a certificate error or a refusal, see
 [the image download fails with a certificate error](troubleshooting.md#the-image-download-fails-with-a-certificate-error).
 
-> **How far this has been tested.** Earlier forms of both versions have been run
-> start to finish on Windows 11 against a real file server. The checks they run
-> ship inside the Alcove image and are verified against a real file server on
-> every change to them, but neither version has been run start to finish in its
-> present form. Neither has ever met a real DFS namespace, which
-> is why the script asks you to confirm the server it worked out rather than
-> trusting it. Corrections from a real environment are welcome, and are worth
-> more here than anywhere else in this repository.
+> **How far this has been tested.** Both versions have been run on Windows 11
+> with Docker Desktop against a real file server: each made its volume, and the
+> console and exchange commands it printed completed exchanges. In the latest of
+> those runs, in December 2026, a program answered the scripts' questions in
+> place of a person. The checks they run ship inside the Alcove image and are
+> verified against a real file server on every change to them. Neither version
+> has ever met a real DFS namespace, which is why the script asks you to confirm
+> the server it worked out rather than trusting it. Corrections from a real
+> environment are welcome, and are worth more here than anywhere else in this
+> repository.

@@ -63,11 +63,11 @@ moved the whole battery into the image.
 
 ## State
 
-The dated passes and measurements on this page were recorded while Alcove also
-had two launcher scripts, which started the console for the operator and have
-since been removed: `Start-Alcove.ps1`, and `start-alcove.sh` for macOS and
-Linux. The passes ran `Start-Alcove.ps1` alone, and where a record names a
-launcher as having run, it means that script.
+Some passes and measurements on this page were recorded while Alcove also had
+two launcher scripts, which started the console for the operator and have since
+been removed: `Start-Alcove.ps1`, and `start-alcove.sh` for macOS and Linux.
+Those passes ran `Start-Alcove.ps1` alone, and where a record names a launcher
+as having run, it means that script.
 
 **The CIFS volume pins `uid=1000,gid=1000`, and that mapping is measured
 against a native Windows server, 17 September 2026.** The published image runs
@@ -284,6 +284,11 @@ The 4 November 2026 pass below ran the DFS laps again on a build with #2651:
 the setup script stopped on the namespace path, and the launcher accepted the
 link's target.
 
+The 2 December 2026 pass below ran a release's launcher and the setup script,
+and took the console as far as an invitation. The 26 December 2026 pass below
+ran the two setup scripts and lines they print through to completed exchanges,
+under Docker Desktop and, for the PowerShell script, a rootful Podman machine.
+
 **Constrained language mode is driven in CI by a policy, measured on 27 October
 2026 (run 40505959607) to take effect.** `ConstrainedLanguage.Tests.ps1`,
 run alone by the workflow's `clm` job, sets the machine environment variable
@@ -397,7 +402,8 @@ otherwise, since some operators have no Docker access and use Podman.
   engine choice: with docker off the PATH and the machine running, the setup
   script printed "Podman is running."; with the machine stopped, it printed
   "Podman is installed but is not answering." and exited 1. No container ran
-  under Podman on that pass.
+  under Podman on that pass. The 26 December 2026 pass below did run
+  containers and exchanges under it.
 - The Command Prompt script chooses as the setup script does; its notes say
   how, and what its suite covers.
 - A network share needs a rootful Podman machine. Measured on Windows 11 with
@@ -405,8 +411,10 @@ otherwise, since some operators have no Docker access and use Podman.
   rootless machine the volume failed to mount with exit 126 and
   `mount error(1): Operation not permitted`; after `podman machine stop`,
   `podman machine set --rootful` and a start, it mounted and the console
-  answered. No exchange ran, and the setup scripts' printed lines have not been
-  run under Podman.
+  answered. No exchange ran then. On the 26 December 2026 pass below, the
+  PowerShell script and the console and exchange lines it printed ran under a
+  rootful machine, and both lines completed an exchange. The Command Prompt
+  script has run no container under Podman.
 
 **The printed lines' hardening flags.** Both printed commands have
 `--read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges`.
@@ -416,10 +424,11 @@ The console's also points `JOB_SFTP_CREDENTIAL_DIR` at a folder under `/tmp`.
   December 2026: each script's exchange line completed an exchange with the four
   flags. The console with the four flags and without that variable exited at
   start, because it could not create `/run/alcove/sftp-credentials` (`EROFS`).
-- The console line as printed has not been run on Windows. `image_smoke.yaml`
-  starts the console with the same flags and variable on Linux, and
-  `scripts/windows-setup-lines.test.mjs` keeps the scripts, the by-hand page
-  and that workflow the same.
+- On the 26 December 2026 pass below, the console line each script printed,
+  unchanged, started a console on Windows that completed an exchange.
+  `image_smoke.yaml` starts the console with the same flags and variable on
+  Linux, and `scripts/windows-setup-lines.test.mjs` keeps the scripts, the
+  by-hand page and that workflow the same.
 
 CI runs the PowerShell script to its Windows-containers refusal against the
 hosted runner's own engine, which serves Windows containers. The Command Prompt
@@ -956,6 +965,110 @@ harness repair was made.
   language mode, a release copy of the launcher, a container under Podman,
   Windows containers mode): no lap here touched it.
 
+## Verification pass on staging, 2 December 2026
+
+Run from two lab VMs against staging
+`e5b1b352701b1bc38859e3b8df18da6c680c5ab8` and release v0.9.0-beta.1, image
+`sha256:48102f6227fd585830ad402c30d565de3ff3d1e03a5ce196c300e109dc6493b9`. The
+rig: Windows 10 Pro (registry ProductName) 25H2, build 26200.9711; Windows
+PowerShell 5.1.26100.9711; Docker Desktop 4.91.0 (engine 29.8.0); Podman 6.1.4,
+stopped; a standard user on a machine joined to no domain; `Z:` mapped to a
+share on a standalone Windows file server. The launcher was the release's copy.
+The setup script, identical to staging's, ran
+`ghcr.io/georgetown-mdi/alcove:latest`, a tag the run pointed at the release's
+image. Its prompts were answered by `ReadHostStandIn.ps1`.
+
+**What held:**
+
+- The launcher downloaded the release image by digest from Docker Hub and
+  started the console, for one folder and for a pair.
+- The setup script reached exit 0 twice. A wrong password gave exit 78,
+  `FAIL: NT_STATUS_LOGON_FAILURE` with its MEANING and ACTION, and no volume.
+- Two containers ran a quick exchange over the two volumes: 10 records matched.
+- A person walked the release's console to an invitation over the shared folder
+  and saved the accept sheet.
+- Containers, volumes, images and share entries ended as they began, apart from
+  the downloaded sheet, removed afterwards; no saved file held the password.
+
+**Differences from the scripts and pages:**
+
+- The accept sheet's step 3, in a session with no terminal: Docker refused `-it`
+  ("cannot attach stdin to a TTY-enabled container because stdin is not a
+  terminal"). Without `-it` and with `--consent-to-terms`, the command exited 64,
+  "no identity for this party: pass --identity". The sheet named neither flag.
+- Cosign was not installed, and the sheet did not say where to get it.
+- `Get-SmbConnection` in a non-elevated window answered "Access is denied".
+
+**Not covered:** the partner stopped at step 3, so the terminal questions and
+steps 4 and 5 did not run, and no exchange went through the console. The partner
+was the session that ran the pass, not a second person. The Command Prompt
+script did not run.
+
+## Verification pass on staging, 26 December 2026
+
+Run from two lab VMs against staging
+`837c6f205323cd869f4ef96765ef53aaafbdebc0`. The image was built from it on the
+workstation (linux/amd64), pushed to a registry there as
+`sha256:b18ed719f1c94b0118a0467a08bc095cd9e91b274cc12b919b71eeee3ad97c88`, and
+stamped into the setup scripts' digest and repository lines.
+
+The rig: Windows 10 Pro 26H2, build 26300.10251; Windows PowerShell
+5.1.26100.10248; Docker Desktop 4.103.0 (engine 29.10.2, WSL kernel
+6.18.33.2); Podman 6.1.4; git 2.55.0.windows.5; `Z:` mapped to a share on a
+standalone Windows file server.
+
+A test script drove it. `ReadHostStandIn.ps1` answered the PowerShell script's
+prompts, the Command Prompt script's were typed into its window by a program,
+and a program typed the printed commands, unchanged, into a window of their
+shell. A headless browser in a container on the console's network used the
+console's page. The partner was on the same PC and followed the accept sheet,
+with the image, file name and volume put in place of the sheet's release and
+placeholders.
+
+**What held:**
+
+- Both scripts, and the PowerShell script with Podman as the only engine on the
+  `PATH`, made their volume and ended "Ready to run an exchange".
+- In all three, the printed console line started a console that completed an
+  exchange: 10 records matched, 10 result rows on each side, nothing left on the
+  share.
+- The PowerShell exchange line, saved as a `.ps1` as
+  [CLI.md](../../docs/CLI.md#windows-task-scheduler) says and started with
+  `schtasks /Run` while its account was signed in, ended with result 0 and 10
+  matches. Typed into a window under Podman, it did the same.
+- Podman's machine, found rootless and stopped, was set rootful for the Podman
+  cases and put back.
+- A pasted SFTP credential on a named volume, at `/run/alcove` and, with the
+  printed flags, at `/tmp/alcove-sftp-credentials`, was still there after Docker
+  Desktop restarted, in the old container and in a new one. Its own Restart quit
+  it without starting it again on this machine, so it was started by hand.
+
+**Differences from the scripts and pages:**
+
+- `docker` was not on the account's saved `PATH`, so the saved `.ps1` needed a
+  first line adding Docker's folder. CLI.md says what to do.
+- The accept sheet names `docker` only; for Podman the partner's lines had
+  `podman` in its place.
+- Under Podman, `inspect` lists the dropped capabilities by name, 11 of them,
+  where Docker's says `ALL`.
+- Starting the Podman machine printed `win-sshproxy.exe failed to start, exit
+  code: 0`; Podman still connected.
+
+**Not covered:**
+
+- The partner's questions were not answered by typing. The test script waited
+  for `Identity for this party` in the container's log, where it did not appear,
+  so it typed nothing; the partner accepted with `--identity` and
+  `--consent-to-terms`, without `-it`. This is a fault of the test script, not of
+  Alcove. The likely cause, not measured, is that the question ends without a
+  line break.
+- The Command Prompt script's exchange line, and that script under Podman.
+- A scheduled start time, or a task running with no one signed in.
+- `by-hand.md`'s hand form.
+- A pair of folders, a DFS namespace, and the replacement of a volume.
+- A person at the PC or at the console's page, and a second machine for the
+  partner.
+
 ## Decisions worth not relitigating
 
 **Automatic DFS resolution was removed.** `Resolve-RealServer` read the SMB
@@ -1016,9 +1129,9 @@ smb_connections=localhost\alcoveci2d4600cc|runnervmhisb5\IPC$|runnervmhisb5\alco
 The target share is there alongside the namespace root, so the connection list
 does not answer only with the name already in hand. With `IPC$` dropped, two
 entries naming a real share remain, so on that rig a selection would still have
-had to fall back. `Get-SmbConnection` has not been run in an ordinary
-operator's non-elevated window, where the field notes below recorded "Access is
-denied".
+had to fall back. In an ordinary operator's non-elevated window on Windows, the
+2 December 2026 pass above got "Access is denied" from `Get-SmbConnection`, as
+the field notes below recorded.
 
 **The probe reports derived facts, not the operator's data.** Step 3 used to
 print the server's share list and step 5 the drop folder's listing. The runbook

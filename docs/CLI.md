@@ -1587,13 +1587,15 @@ The command the setup script prints for a later run is several lines, which a `c
 schtasks /Create /TN "alcove exchange" /SC DAILY /ST 02:00 /TR "powershell -NoProfile -ExecutionPolicy Bypass -File C:\alcove\run-exchange.ps1"
 ```
 
+If the task cannot find `docker`, make the first line of the saved file one that adds the folder holding `docker.exe` to the `PATH`; for Docker Desktop, `$env:PATH += ';C:\Program Files\Docker\Docker\resources\bin'`.
+
 `cmd_Setup-AlcoveFileDrop.cmd` prints Command Prompt lines. Save them in a file such as `C:\alcove\run-exchange.cmd`, writing each `%` in a folder name as `%%`. If a folder name has a non-ASCII character, such as an accented letter, save the file as UTF-8 and make `chcp 65001 >nul` its first line. A batch file ends with the exit code of its last command, so it needs no added line.
 
 ```cmd
 schtasks /Create /TN "alcove exchange" /SC DAILY /ST 02:00 /TR "C:\alcove\run-exchange.cmd"
 ```
 
-Docker has to be running when the task starts, and Docker Desktop runs only while its user is signed in. Neither form has been run on Windows.
+Docker has to be running when the task starts, and Docker Desktop runs only while its user is signed in. On Windows 11 the PowerShell form completed an exchange when the task was started with `schtasks /Run` while its account was signed in. The Command Prompt form has not been run on Windows.
 
 ## Checking a network shared folder
 
