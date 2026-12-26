@@ -136,7 +136,7 @@ describe("what the warning before Start says of a key the partner can read", () 
       "You can still start. This exchange does not sign with that key. Move " +
         "its file out of the shared folder, or remove it if you do not use " +
         "it. Any partner who trusts its fingerprint should trust the key you " +
-        "sign with instead.",
+        "sign with afterwards instead.",
     );
   });
 
@@ -152,7 +152,7 @@ describe("what the warning before Start says of a key the partner can read", () 
   const UNUSED_ONE =
     "Move its file out of the shared folder, or remove it if you do not use " +
     "it. Any partner who trusts its fingerprint should trust the key you " +
-    "sign with instead.";
+    "sign with afterwards instead.";
 
   test("one key in use and one not are each advised on, the unused one first", () => {
     expect(
@@ -186,7 +186,7 @@ describe("what the warning before Start says of a key the partner can read", () 
       "You can still start. This exchange does not sign with those keys. " +
         "Move their files out of the shared folder, or remove the ones you " +
         "do not use. Any partner who trusts one of their fingerprints should " +
-        "trust the key you sign with instead.",
+        "trust the key you sign with afterwards instead.",
     ]);
   });
 

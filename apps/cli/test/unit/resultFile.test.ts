@@ -346,7 +346,7 @@ describe("runFilesInSharedFolderWarnings", () => {
           "private key and sign as you, and may already have a copy. Move " +
           "its file out of the shared folder, or remove it if you do not use " +
           "it. Any partner who trusts its fingerprint should trust the key " +
-          "you sign with instead.",
+          "you sign with afterwards instead.",
       ]);
 
       fs.writeFileSync(leftover, "PRIVATE");

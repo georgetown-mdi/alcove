@@ -29,10 +29,10 @@ export const NEW_SIGNING_KEY_TRUST =
 export const UNUSED_SHARED_SIGNING_KEY_REMEDY =
   "Move its file out of the shared folder, or remove it if you do not use it. " +
   "Any partner who trusts its fingerprint should trust the key you sign with " +
-  "instead.";
+  "afterwards instead.";
 
 /** {@link UNUSED_SHARED_SIGNING_KEY_REMEDY} for more than one such key. */
 export const UNUSED_SHARED_SIGNING_KEYS_REMEDY =
   "Move their files out of the shared folder, or remove the ones you do not " +
   "use. Any partner who trusts one of their fingerprints should trust the key " +
-  "you sign with instead.";
+  "you sign with afterwards instead.";
