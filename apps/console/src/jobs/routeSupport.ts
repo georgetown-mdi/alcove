@@ -280,9 +280,11 @@ export const MAX_SFTP_PROBE_BODY_BYTES = 4 * 1024;
 export const MAX_SIGNALING_AUTHOR_BODY_BYTES = 16 * 1024;
 
 /**
- * The byte cap on a `POST /api/jobs/signing/fingerprint` body: an identity label
- * and an export toggle, nothing else. Sized like the probe cap -- no path and no
- * credential is representable -- so an oversized body is a `413` before any parse.
+ * The byte cap on a `POST /api/jobs/signing/fingerprint` body, and on the
+ * smaller `POST /api/jobs/signing/shared` one: an identity label, an export
+ * toggle, a location's segments, and a word for the shared folders. Sized like
+ * the probe cap -- no credential is representable -- so an oversized body is a
+ * `413` before any parse.
  */
 export const MAX_SIGNING_FINGERPRINT_BODY_BYTES = 4 * 1024;
 

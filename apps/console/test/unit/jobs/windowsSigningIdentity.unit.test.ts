@@ -14,7 +14,6 @@ import {
 } from "@jobs/signingIdentity";
 import { AuthoredResources } from "@jobs/authoredResources";
 import { JobManager } from "@jobs/jobManager";
-import { JobSigningIdentityExposedError } from "@jobs/jobErrors";
 import { openMountedConfiguration } from "@jobs/configLoad";
 import { validateAuthoredSftpServer } from "@jobs/sftpServer";
 
@@ -76,6 +75,12 @@ afterEach(() => {
   cleanup();
 });
 
+/** The image, with nothing mounted at the folder it names. */
+function inImageUnmounted(): void {
+  stubPlatform("linux");
+  vi.stubEnv("ALCOVE_SIGNING_DIR", path.join(configHome, "not-mounted"));
+}
+
 /** Put a file at `file` which does not read as a signing identity, so that only
  * its place tells the console what it is. */
 function putKey(file: string, content = "PRIVATE"): void {
@@ -122,7 +127,8 @@ describe("the default signing identity on Windows", () => {
   test("is in the account's folder, made or not", () => {
     expect(defaultSigningIdentity(dataRoot)).toEqual({
       path: accountKey,
-      inAccountFolder: true,
+      inSigningFolder: true,
+      folderInImage: false,
       alsoInWorkingFolder: false,
     });
     putKey(accountKey);
@@ -140,13 +146,15 @@ describe("the default signing identity on Windows", () => {
     putKey(folderKey);
     expect(defaultSigningIdentity(dataRoot)).toEqual({
       path: folderKey,
-      inAccountFolder: false,
+      inSigningFolder: false,
+      folderInImage: false,
       alsoInWorkingFolder: false,
     });
     putKey(accountKey, "OTHER");
     expect(defaultSigningIdentity(dataRoot)).toEqual({
       path: accountKey,
-      inAccountFolder: true,
+      inSigningFolder: true,
+      folderInImage: false,
       alsoInWorkingFolder: true,
     });
     expect(consoleSigningIdentityPaths(dataRoot)).toEqual([
@@ -165,51 +173,64 @@ describe("the default signing identity on Windows", () => {
     expect(consoleSigningIdentityLocation(accountKey, mounts)).toEqual({
       mount: "folder",
     });
-    expect(consoleSigningIdentityLocation(folderKey, mounts)).toBeUndefined();
+    expect(consoleSigningIdentityLocation(folderKey, mounts)).toEqual({
+      mount: "workingFolder",
+    });
   });
 
-  test.each(["linux", "darwin"] as const)(
-    "is the working folder's on %s, whatever the account's folder holds",
-    (platform) => {
-      stubPlatform(platform);
-      putKey(accountKey);
-      expect(defaultSigningIdentity(dataRoot)).toEqual({
-        path: folderKey,
-        inAccountFolder: false,
-        alsoInWorkingFolder: false,
-      });
-      expect(consoleSigningIdentityPaths(dataRoot)).toEqual([folderKey]);
-    },
-  );
+  test("is the working folder's in the image with no signing folder mounted, whatever the account's folder holds", () => {
+    inImageUnmounted();
+    putKey(accountKey);
+    expect(defaultSigningIdentity(dataRoot)).toEqual({
+      path: folderKey,
+      inSigningFolder: false,
+      folderInImage: false,
+      alsoInWorkingFolder: false,
+    });
+    expect(consoleSigningIdentityPaths(dataRoot)).toEqual([folderKey]);
+  });
 });
 
 describe("what covers the account's signing identity on Windows", () => {
-  test("a run whose shared folder holds the account's folder is refused", async () => {
+  test("a run whose shared folder holds the account's folder is warned of, and starts", async () => {
     putKey(accountKey);
-    await expect(
-      makeManager(configHome).createJob(validIntent()),
-    ).rejects.toBeInstanceOf(JobSigningIdentityExposedError);
-    expect(fs.readdirSync(dataRoot)).toEqual([]);
+    const manager = makeManager(configHome);
+    expect(
+      manager.signingKeysInSharedFolders({ sharedFolders: "console" }),
+    ).toEqual(["signingFolder"]);
+    await expect(manager.createJob(validIntent())).resolves.toBeDefined();
   });
 
   test.each([
-    { platform: "win32", keyPlace: () => accountKey },
-    { platform: "linux", keyPlace: () => folderKey },
+    {
+      platform: "win32",
+      place: "signingFolder",
+      enter: () => undefined,
+      keyPlace: () => accountKey,
+    },
+    {
+      platform: "linux",
+      place: "workingFolder",
+      enter: inImageUnmounted,
+      keyPlace: () => folderKey,
+    },
   ] as const)(
-    "a run whose shared folder holds the file the $platform default key's name links to is refused",
-    async ({ platform, keyPlace }) => {
-      stubPlatform(platform);
+    "a run whose shared folder holds the file the $platform default key's name links to is warned of",
+    ({ place, enter, keyPlace }) => {
+      enter();
       const shared = scratchDir("windows-shared");
       putKey(path.join(shared, "key.json"));
       fs.mkdirSync(path.dirname(keyPlace()), { recursive: true });
       fs.symlinkSync(path.join(shared, "key.json"), keyPlace());
-      await expect(
-        makeManager(shared).createJob(validIntent()),
-      ).rejects.toBeInstanceOf(JobSigningIdentityExposedError);
+      expect(
+        makeManager(shared).signingKeysInSharedFolders({
+          sharedFolders: "console",
+        }),
+      ).toEqual([place]);
     },
   );
 
-  test("a run of an opened configuration sharing the account's folder is reported before the key is made, and refused once it is", async () => {
+  test("a run of an opened configuration sharing the account's folder is reported before the key is made, refuses the key, and is warned of once one is there", async () => {
     const elsewhere = scratchDir("windows-shared");
     const openShared = (sharedFolder: string): void => {
       fs.writeFileSync(
@@ -253,30 +274,40 @@ describe("what covers the account's signing identity on Windows", () => {
     fs.symlinkSync(keyFolder, link);
     for (const holder of [keyFolder, link, configHome])
       expect(holds(holder)).toEqual({ keyFolder: true, workingFolder: false });
-    await expect(
+    const makeKey = (
+      sharedFolders?: "console" | "configuration",
+    ): Promise<unknown> =>
       manager.resolveSigningFingerprint({
         identityLabel: "Agency A",
         exportCertificate: false,
-      }),
-    ).resolves.toMatchObject({ kind: "ok", created: true });
+        ...(sharedFolders !== undefined ? { sharedFolders } : {}),
+      });
+    const shared = (sharedFolders: "console" | "configuration") =>
+      manager.signingKeysInSharedFolders({ sharedFolders });
+    await expect(makeKey("configuration")).resolves.toEqual({
+      kind: "sharedFolder",
+    });
+    expect(fs.existsSync(accountKey)).toBe(false);
+    expect(shared("configuration")).toEqual([]);
+    await expect(makeKey("console")).resolves.toMatchObject({
+      kind: "ok",
+      created: true,
+    });
     expect(fs.existsSync(accountKey)).toBe(true);
-    await expect(manager.createJob(openedRun)).rejects.toBeInstanceOf(
-      JobSigningIdentityExposedError,
-    );
-
-    openShared(elsewhere);
+    expect(shared("configuration")).toEqual(["signingFolder"]);
+    expect(shared("console")).toEqual([]);
     await expect(manager.createJob(openedRun)).resolves.toBeDefined();
   });
 
-  test("a run that shares the working folder is refused for the key left there alone", async () => {
+  test("a run that shares the working folder is warned of for the key left there alone", () => {
     putKey(accountKey);
     const manager = makeManager(dataRoot);
+    const shared = () =>
+      manager.signingKeysInSharedFolders({ sharedFolders: "console" });
     putKey(folderKey, "OTHER");
-    await expect(manager.createJob(validIntent())).rejects.toBeInstanceOf(
-      JobSigningIdentityExposedError,
-    );
+    expect(shared()).toEqual(["workingFolder"]);
     fs.rmSync(folderKey);
-    await expect(manager.createJob(validIntent())).resolves.toBeDefined();
+    expect(shared()).toEqual([]);
   });
 
   test("a key is not created in the account's folder while a run shares it", async () => {
@@ -289,7 +320,7 @@ describe("what covers the account's signing identity on Windows", () => {
         identityLabel: "Agency A",
         exportCertificate: false,
       }),
-    ).resolves.toEqual({ kind: "syncing" });
+    ).resolves.toEqual({ kind: "sharedFolder" });
   });
 
   test("a key is created there while a run shares the working folder", async () => {
@@ -374,7 +405,7 @@ describe("what covers the account's signing identity on Windows", () => {
     expect([...manager.referencedCredentialPaths()]).toEqual([
       fs.realpathSync(accountKey),
     ]);
-    stubPlatform("linux");
+    inImageUnmounted();
     expect([...manager.referencedCredentialPaths()]).toEqual([]);
   });
 });
@@ -450,12 +481,14 @@ describe("a run over an alcove.yaml kept in the working folder", () => {
   const PLACES = [
     {
       platform: "win32",
+      enter: () => undefined,
       keyPlace: () => accountKey,
       holding: () => configHome,
       apart: () => dataRoot,
     },
     {
       platform: "linux",
+      enter: inImageUnmounted,
       keyPlace: () => folderKey,
       holding: () => dataRoot,
       apart: () => configHome,
@@ -493,7 +526,7 @@ describe("a run over an alcove.yaml kept in the working folder", () => {
 
   describe.each(PLACES)("on $platform", (place) => {
     beforeEach(() => {
-      stubPlatform(place.platform);
+      place.enter();
     });
 
     test.each(LAYOUTS)(
@@ -501,7 +534,7 @@ describe("a run over an alcove.yaml kept in the working folder", () => {
       async ({ started, folders }) => {
         const manager = await keptFileRun(started, folders(place.holding()));
         await expect(fingerprintOn(manager)).resolves.toEqual({
-          kind: "syncing",
+          kind: "sharedFolder",
         });
         expect(fs.existsSync(place.keyPlace())).toBe(false);
 

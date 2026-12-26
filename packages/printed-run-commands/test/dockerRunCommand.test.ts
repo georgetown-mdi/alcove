@@ -83,6 +83,30 @@ describe("a command-line step the console's copy names", () => {
     });
   });
 
+  test("a folder with a host path of its own is mounted from it, at its fixed place in the image", () => {
+    const lines = workingFolderCommand(["signing", "fingerprint"], {
+      image: IMAGE,
+      bindPaths: [
+        {
+          path: "/run/signing",
+          hostPath: "/path/to/your/signing-folder",
+          windowsPath: "C:\\path\\to\\your\\signing-folder",
+          readOnly: false,
+        },
+      ],
+    });
+    const mount =
+      '--mount "type=bind,src=/path/to/your/signing-folder,dst=/run/signing"';
+    expect(lines).toEqual({
+      runCommand: `docker run --rm ${DOCKER_USER} ${WORKING_FOLDER_MOUNT} ${mount} ${IMAGE} signing fingerprint`,
+      windowsRunCommand:
+        `docker run --rm ${WINDOWS_WORKING_FOLDER_MOUNT} ` +
+        '--mount "type=bind,src=C:\\path\\to\\your\\signing-folder,' +
+        `dst=/run/signing" ${IMAGE} signing fingerprint`,
+      podmanRunCommand: `podman run --rm ${PODMAN_USER} ${WORKING_FOLDER_MOUNT} ${mount} ${IMAGE} signing fingerprint`,
+    });
+  });
+
   test("the Windows line carries no account option and nothing for a POSIX shell to expand", () => {
     const { windowsRunCommand } = workingFolderCommand(["update"], {
       image: IMAGE,

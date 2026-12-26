@@ -217,6 +217,13 @@ describe("preflightOutputFolder", () => {
 });
 
 describe("runFilesInSharedFolderWarnings", () => {
+  const SHARED_KEY_ACCOUNT =
+    "Your partner can read its private key and sign as you, and may already " +
+    "have a copy. To replace it, move its file out of the shared folder, make " +
+    "a new key outside that folder with alcove signing fingerprint, and set " +
+    "signing.identity_file to the new file if your configuration names the " +
+    "old one. Each partner must then trust the new key's fingerprint.";
+
   function sharedFolder(): string {
     const shared = path.join(dir, "shared");
     fs.mkdirSync(shared);
@@ -275,10 +282,8 @@ describe("runFilesInSharedFolderWarnings", () => {
     });
     expect(warnings).toEqual([
       `the signing key file ${signingIdentityFilePath} is inside the ` +
-        `shared folder ${redactAndSanitizeForDisplay(shared)}, so anyone who can read that folder, your ` +
-        "partner included, can read the private key that signs your " +
-        "receipts. Move it outside the folder and set " +
-        "signing.identity_file to its new path.",
+        `shared folder ${redactAndSanitizeForDisplay(shared)}. ` +
+        SHARED_KEY_ACCOUNT,
     ]);
   });
 
@@ -306,11 +311,7 @@ describe("runFilesInSharedFolderWarnings", () => {
           ? [
               `the signing key file ${key} is inside the shared folder ` +
                 `${redactAndSanitizeForDisplay(shared)}. This run does not ` +
-                "sign with it, but anyone who can read that folder, your " +
-                "partner included, can read its private key and sign as you. " +
-                "Move it outside the folder, or remove it if you do not use " +
-                "it. If you sign with it, set signing.identity_file to its " +
-                "new path.",
+                `sign with it. ${SHARED_KEY_ACCOUNT}`,
             ]
           : [],
       );
@@ -333,7 +334,7 @@ describe("runFilesInSharedFolderWarnings", () => {
       ownSigningIdentityFiles: [path.join(link, "identity.json"), other],
     });
     expect(warnings).toHaveLength(2);
-    expect(warnings[0]).toContain("the private key that signs your receipts");
+    expect(warnings[0]).not.toContain("This run does not sign with it");
     expect(warnings[1]).toContain(`${other} is inside`);
     expect(warnings[1]).toContain("This run does not sign with it");
   });
@@ -395,7 +396,7 @@ describe("runFilesInSharedFolderWarnings", () => {
       }
       expect(warnings).toHaveLength(5);
       for (const warning of warnings)
-        expect(warning).toContain(`the shared folder ${shownFolder}, so`);
+        expect(warning).toContain(`the shared folder ${shownFolder}`);
       for (const [at, name] of [
         "results",
         ".alcove.key",

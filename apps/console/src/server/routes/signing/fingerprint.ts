@@ -13,6 +13,8 @@ import {
   IDENTITY_DIRECTION_CHAR_PATTERN,
   IDENTITY_PRIVATE_KEY_MESSAGE,
   MAX_IDENTITY_LENGTH,
+  SIGNING_IDENTITY_FILE_NAME,
+  jobSharedFoldersSchema,
   jobSigningIdentityLocationSchema,
 } from "@alcove/console-job-api/intentSchemas";
 
@@ -39,15 +41,16 @@ import { formatFirstIssue } from "@jobs/schemaIssueMessage";
 
 import { defineJobRoute } from "../../jobRoute";
 
+import type { JobSigningIdentityLocation } from "@alcove/console-job-api/intentSchemas";
 import type { SigningFingerprintResult } from "@jobs/signingIdentity";
 
 /**
  * The strict fingerprint body: an identity label to bind to a NEW identity,
- * whether to also write the public certificate out, and which mount location
- * holds the identity. `.strictObject` rejects any unmodeled key, and
- * `identityLocation` is a mount id plus path segments the SERVER resolves
- * against `JOB_SECRETS_DIR`, so the request still cannot name a path to read
- * or write. A blank label is refused by the test the CLI reads `--identity`
+ * whether to also write the public certificate out, which location holds the
+ * identity, and, for a shared-folder exchange, whose folders it uses, so no key
+ * is made in one of them. `.strictObject` rejects any unmodeled key, and
+ * `identityLocation` is a mount id plus path segments the SERVER resolves, so
+ * the request still cannot name a path to read or write. A blank label is refused by the test the CLI reads `--identity`
  * with, since the CLI takes a blank one as absent and would bind the working
  * folder's `alcove.yaml` name instead. The label is otherwise held to the
  * shared label contract (`@alcove/console-job-api/intentSchemas`): bounded by
@@ -77,16 +80,19 @@ const fingerprintBodySchema = z.strictObject({
     }),
   exportCertificate: z.boolean().optional(),
   identityLocation: jobSigningIdentityLocationSchema.optional(),
+  sharedFolders: jobSharedFoldersSchema.optional(),
 });
 
 /**
  * The strict upgrade body: `alcove signing fingerprint --upgrade` on the
  * identity at the console's default location, which keeps the name it is bound
- * to, so the body holds no label and no location.
+ * to, so the body holds no label and no location. `sharedFolders` is as
+ * {@link fingerprintBodySchema} takes it.
  */
 const upgradeBodySchema = z.strictObject({
   upgrade: z.literal(true),
   exportCertificate: z.boolean().optional(),
+  sharedFolders: jobSharedFoldersSchema.optional(),
 });
 
 /** Whether a body asks for the upgrade, so it is held to that schema. */
@@ -103,9 +109,10 @@ function asksForUpgrade(body: unknown): boolean {
  * is always a 200 with a discriminated body. Success includes the re-validated
  * fingerprint, whether this call created the identity, the two FILE
  * NAMES the console's copy points the operator at, the default identity's
- * folder on Windows, and the party name the identity is
+ * folder where that is one to show, and the party name the identity is
  * bound to, as the CLI states it. Anything else
- * is a category (`refused` / `absent` / `timeout` / `error`), so the client
+ * is a category (`refused` / `sharedFolder` / `absent` / `timeout` / `error`),
+ * so the client
  * reads the outcome from the body rather than from the status.
  *
  * The bound name is the operator's own label out of their own mount, and it is
@@ -114,8 +121,8 @@ function asksForUpgrade(body: unknown): boolean {
  * schema admitted, so the client bounds it and the card escapes it where it
  * shows it.
  *
- * No container location crosses: the folder is sent only by the native
- * Windows install, where it is one of the operator's own account
+ * The folder is sent on Windows, where it is the operator's own, and for the
+ * signing folder, which in the image is the fixed one the operator mounts
  * ({@link identityPlace}).
  */
 function fingerprintEnvelope(
@@ -150,20 +157,26 @@ interface IdentityPlace {
 
 /**
  * The place the envelope reports: the default identity's file name, with its
- * folder on Windows, where that is the account's or the working folder
- * ({@link defaultSigningIdentity}), and the picked locator's LAST SEGMENT at a
- * configured location, echoed rather than composed. The body schema holds
- * `subPath` to at least one segment, so an empty locator never reaches here.
+ * folder on Windows and where that is the signing folder
+ * ({@link defaultSigningIdentity}), and at a configured location the fixed name
+ * in the working folder or the locator's LAST SEGMENT, echoed rather than
+ * composed. The body schema holds `subPath` to at least one segment, so an
+ * empty locator never reaches here.
  */
 function identityPlace(
-  location: { subPath: Array<string> } | undefined,
+  location: JobSigningIdentityLocation | undefined,
 ): IdentityPlace {
   if (location !== undefined)
-    return { identityFileName: location.subPath[location.subPath.length - 1] };
+    return {
+      identityFileName:
+        location.mount === "workingFolder"
+          ? SIGNING_IDENTITY_FILE_NAME
+          : location.subPath[location.subPath.length - 1],
+    };
   const identity = defaultSigningIdentity(readJobApiConfig().dataRoot);
   return {
     identityFileName: path.basename(identity.path),
-    ...(process.platform === "win32"
+    ...(process.platform === "win32" || identity.inSigningFolder
       ? { identityFolder: path.dirname(identity.path) }
       : {}),
   };
@@ -184,11 +197,11 @@ function identityPlace(
  * re-keying invalidates every partner-pinned fingerprint, so that coordinated
  * action stays on the command line (`alcove signing fingerprint --force`).
  *
- * The request contains an identity label, a boolean, and a mount locator ONLY;
- * the response contains a fingerprint, a created flag, file names, the default
- * identity's folder on Windows, and the bound party name ONLY -- never a
- * container path (child stderr is discarded before
- * it reaches this layer). `gateJobRoute` 404s a hosted build or an unset
+ * The request contains an identity label, a boolean, a mount locator, and a word
+ * for the shared folders ONLY; the response contains a fingerprint, a created
+ * flag, file names, the default identity's folder ({@link identityPlace}), and
+ * the bound party name ONLY (child stderr is discarded before it reaches this
+ * layer). `gateJobRoute` 404s a hosted build or an unset
  * `JOB_DATA_ROOT`; the body is capped at
  * {@link MAX_SIGNING_FINGERPRINT_BODY_BYTES} (413 over, 400 unparseable).
  *
@@ -239,24 +252,26 @@ export const route = defineJobRoute({
           ? parsed.data.identityLocation
           : undefined;
       const exportCertificate = parsed.data.exportCertificate === true;
+      const { sharedFolders } = parsed.data;
       // Read before the run, in the same turn as the manager resolves the path
       // it hands the child, so both are one file.
       const place = identityPlace(identityLocation);
       let result: SigningFingerprintResult;
       try {
-        result = await gate.manager.resolveSigningFingerprint(
-          "identity" in parsed.data
+        result = await gate.manager.resolveSigningFingerprint({
+          exportCertificate,
+          ...(sharedFolders !== undefined ? { sharedFolders } : {}),
+          ...("identity" in parsed.data
             ? {
                 identityLabel: parsed.data.identity,
-                exportCertificate,
                 ...(identityLocation !== undefined ? { identityLocation } : {}),
               }
-            : { upgrade: true, exportCertificate },
-        );
+            : { upgrade: true as const }),
+        });
       } catch (error) {
         // A request already in flight is a 409 (the busy convention), and a
-        // console shutting down a 503. A location that names nothing in the
-        // secrets mount is a 400 whose message holds a field path and a
+        // console shutting down a 503. A location that names nothing in its
+        // folder is a 400 whose message holds a field path and a
         // reason, the shape every authoring rejection takes. Anything else
         // is an unexpected internal fault -- no detail crosses the boundary.
         if (error instanceof SigningFingerprintBusyError)

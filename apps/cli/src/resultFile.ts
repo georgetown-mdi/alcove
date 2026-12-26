@@ -3,6 +3,11 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { pathInFolder } from "@alcove/cli-contract/config-paths";
+import {
+  NEW_SIGNING_KEY_TRUST,
+  REPLACE_SHARED_SIGNING_KEY,
+  SHARED_SIGNING_KEY_CONSEQUENCE,
+} from "@alcove/failure-causes/sharedSigningKey";
 import { normalizeFiledropPath } from "@alcove/core/connection/fileSyncConnection";
 import { UsageError } from "@alcove/errors/errors";
 import { recordFileStamp } from "@alcove/core/records/recordFileStamp";
@@ -109,6 +114,14 @@ export function sharedFolderHolding(
   );
 }
 
+/** What a signing key file in the shared folder risks and how to replace
+ * it, as the console says before the run. */
+const SHARED_IDENTITY_FILE_ACCOUNT =
+  `${SHARED_SIGNING_KEY_CONSEQUENCE} ${REPLACE_SHARED_SIGNING_KEY}, make a new ` +
+  "key outside that folder with alcove signing fingerprint, and set " +
+  "signing.identity_file to the new file if your configuration names the old " +
+  `one. ${NEW_SIGNING_KEY_TRUST}`;
+
 /**
  * The warnings a file-drop run gets for each of its own files placed inside a
  * folder the channel shares ({@link sharedFolderHolding}): the output folder,
@@ -176,10 +189,8 @@ export function runFilesInSharedFolderWarnings(params: {
   if (signingIdentityFilePath !== undefined && identityFileShared !== undefined)
     warnings.push(
       `the signing key file ${shown(signingIdentityFilePath)} is ` +
-        `inside the shared folder ${shownFolder(identityFileShared)}, so anyone ` +
-        "who can read that folder, your partner included, can read the " +
-        "private key that signs your receipts. Move it outside the folder " +
-        "and set signing.identity_file to its new path.",
+        `inside the shared folder ${shownFolder(identityFileShared)}. ` +
+        SHARED_IDENTITY_FILE_ACCOUNT,
     );
   const warnedOf = new Set(
     signingIdentityFilePath === undefined
@@ -193,11 +204,8 @@ export function runFilesInSharedFolderWarnings(params: {
     warnedOf.add(canonical);
     warnings.push(
       `the signing key file ${shown(identityFile)} is inside the shared ` +
-        `folder ${shownFolder(shared)}. This run does not sign with it, but ` +
-        "anyone who can read that folder, your partner included, can read its " +
-        "private key and sign as you. Move it outside the folder, or remove " +
-        "it if you do not use it. If you sign with it, set " +
-        "signing.identity_file to its new path.",
+        `folder ${shownFolder(shared)}. This run does not sign with it. ` +
+        SHARED_IDENTITY_FILE_ACCOUNT,
     );
   }
   const logFileShared =

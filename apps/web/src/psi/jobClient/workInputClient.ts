@@ -129,7 +129,7 @@ function profileErrorReasonOf(body: unknown): JobInputProfileUnavailableReason {
  * install, since the image is Linux: a text for it names a setting to start the
  * console with, never a mount.
  *
- * `accountSigningIdentity` is where this party's default signing key is, or will
+ * `signingFolderIdentity` is where this party's default signing key is, or will
  * be made, where that is outside the working folder. Absent, it is the working
  * folder.
  *
@@ -150,38 +150,43 @@ export interface JobRendezvousConfig {
   sharesDataRootUncertain?: boolean;
   hasOwnSharedFolder?: boolean;
   onWindows?: true;
-  accountSigningIdentity?: AccountSigningIdentity;
+  signingFolderIdentity?: SigningFolderIdentity;
   problem?: string;
   noAnswer?: true;
 }
 
-/** This party's default signing key in a folder of the account's own, as on a
- * native Windows console: the folder's path, the key file's name, whether a
- * shared folder of the console holds that folder, with the two booleans
- * {@link JobRendezvousConfig} gives the working folder, and whether a different
- * key file is in the working folder. */
-export interface AccountSigningIdentity {
+/** This party's default signing key in the signing folder rather than the
+ * working folder: that folder's path and the key file's name, whether the
+ * folder is one mounted into the container (`mountedInImage`) rather than one
+ * of the account's own, whether a shared folder of the console holds it, with
+ * the two booleans {@link JobRendezvousConfig} gives the working folder, and
+ * whether a different key file is in the working folder. */
+export interface SigningFolderIdentity {
   folder: string;
   fileName: string;
+  mountedInImage?: true;
   inSharedFolder: boolean;
   inSharedFolderUncertain: boolean;
   alsoInWorkingFolder: boolean;
 }
 
-/** The body's `accountSigningIdentity` as a field to spread, or nothing where it
+/** The body's `signingFolderIdentity` as a field to spread, or nothing where it
  * names no file. Anything but an explicit `false` reads as shared, and as
  * uncertain unless the body established it, as `sharesDataRoot` does. */
-function accountSigningIdentityField(
+function signingFolderIdentityField(
   value: unknown,
-): Pick<JobRendezvousConfig, "accountSigningIdentity"> {
+): Pick<JobRendezvousConfig, "signingFolderIdentity"> {
   if (!isRecord(value)) return {};
   const { folder, fileName, inSharedFolder, inSharedFolderUncertain } = value;
   if (typeof folder !== "string" || folder.length === 0) return {};
   if (!isPlainFileName(fileName)) return {};
   return {
-    accountSigningIdentity: {
+    signingFolderIdentity: {
       folder,
       fileName,
+      ...(value.mountedInImage === true
+        ? { mountedInImage: true as const }
+        : {}),
       inSharedFolder: inSharedFolder !== false,
       inSharedFolderUncertain:
         inSharedFolder !== false &&
@@ -474,7 +479,7 @@ async function probeJobRendezvous(
     if (!isRecord(body) || typeof body.configured !== "boolean") return null;
     const windows = {
       ...(body.onWindows === true ? { onWindows: true as const } : {}),
-      ...accountSigningIdentityField(body.accountSigningIdentity),
+      ...signingFolderIdentityField(body.signingFolderIdentity),
     };
     if (!body.configured) {
       const problem = body.problem;

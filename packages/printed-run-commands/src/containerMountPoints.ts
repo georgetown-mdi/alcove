@@ -20,3 +20,7 @@ export const CONSOLE_MOUNT_POINTS = {
   /** The outbound shared folder of a pair. */
   outboundSharedFolder: "/rendezvous-out",
 } as const;
+
+/** Where the signing key's own folder is mounted: the value the image gives
+ * `ALCOVE_SIGNING_DIR`. */
+export const SIGNING_FOLDER_MOUNT_POINT = "/run/signing";

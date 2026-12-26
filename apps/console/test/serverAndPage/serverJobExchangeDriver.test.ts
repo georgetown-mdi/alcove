@@ -1908,10 +1908,10 @@ describe("createFetchJobApiClient over an injected fetch", () => {
     // so the token is what lets the seat compose copy the operator can act on.
     const fetchImpl = (() =>
       Promise.resolve(
-        new Response(
-          JSON.stringify({ reason: "signing-identity-in-rendezvous" }),
-          { status: 400, headers: { "Content-Type": "application/json" } },
-        ),
+        new Response(JSON.stringify({ reason: "rendezvous-retain-required" }), {
+          status: 400,
+          headers: { "Content-Type": "application/json" },
+        }),
       )) as typeof fetch;
     const client = createFetchJobApiClient(fetchImpl);
 
@@ -1928,7 +1928,7 @@ describe("createFetchJobApiClient over an injected fetch", () => {
       )
       .catch((thrown: unknown) => thrown)) as JobApiRequestError;
     expect(error.status).toBe(400);
-    expect(error.refusalReason).toBe("signing-identity-in-rendezvous");
+    expect(error.refusalReason).toBe("rendezvous-retain-required");
   });
 
   test("a changed-server refusal takes the server the file names off the body", async () => {
@@ -2698,7 +2698,7 @@ describe("fetchSftpConnection", () => {
     },
   );
 
-  test.each(["signing-identity-in-rendezvous", "unknown-token", 7])(
+  test.each(["rendezvous-retain-required", "unknown-token", 7])(
     "drops a quick-exchange refusal it does not know (%s)",
     async (zeroSetupRefusal) => {
       await expect(

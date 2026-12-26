@@ -895,7 +895,7 @@ describe("failureFor", () => {
     expect(failure.message).toContain("turn the signed receipt off");
     expect(failure.message).toContain("command line");
     expect(failure.message).toContain(
-      "choose that file under Where your signing key is kept",
+      "choose Use the key alcove.yaml names there if it is offered",
     );
   });
 
@@ -1073,7 +1073,6 @@ describe("failureFor", () => {
       {
         inputSource: WORK_FILE,
         seat: "inviter",
-        identityLocationPicked: false,
         singleColumnInput: true,
       },
     );
@@ -1087,12 +1086,7 @@ describe("failureFor", () => {
   ] as const)(
     "the acceptor's alert for the token %s alone is the one its refused create shows",
     (reason) => {
-      expect(
-        jobCreateRefusalFailure(reason, {
-          seat: "acceptor",
-          identityLocationPicked: false,
-        }),
-      ).toEqual(
+      expect(jobCreateRefusalFailure(reason, { seat: "acceptor" })).toEqual(
         failureFor(
           "config",
           new JobApiRequestError(500, "refused", undefined, reason),

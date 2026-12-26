@@ -78,7 +78,6 @@ import type {
   ServerJobExchangeTransport,
 } from "@psi/jobClient/serverJobExchangeDriver";
 import type { AcceptedSignalingServer } from "@console/signalingServerModel";
-import type { AccountSigningIdentity } from "@psi/jobClient/workInputClient";
 import type { CSVRow } from "@alcove/csv/file";
 import type { ExchangeDriver } from "@psi/exchangeDriver";
 import type { ExchangeRun } from "./exchangeRun";
@@ -343,14 +342,10 @@ async function resolveJobInputSource(
  */
 export function useAcceptorExchange({
   launch,
-  accountSigningIdentity,
   hostedSftp,
   turnToken,
 }: {
   launch: AcceptorLaunch | undefined;
-  /** The console's default signing key, where that is outside the working
-   * folder: what a refusal over a shared key names. */
-  accountSigningIdentity?: AccountSigningIdentity;
   /** A hosted SFTP accept's connection; unused on every other run. */
   hostedSftp?: HostedSftpRun;
   /** The API token of the TURN key a browser WebRTC accept mints from; unused
@@ -796,9 +791,6 @@ export function useAcceptorExchange({
           inputSource: jobInputSource,
           channel,
           seat: "acceptor",
-          identityLocationPicked:
-            receipts?.signing?.identityLocation !== undefined,
-          accountSigningIdentity,
           thisSideNamed: options?.peerId !== undefined,
           sweepExchangeFiles: runDiagnostics?.sweepExchangeFiles === true,
           retainFiles: options?.retainFiles === true,

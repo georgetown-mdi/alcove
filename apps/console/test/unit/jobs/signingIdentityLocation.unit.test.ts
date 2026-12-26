@@ -7,7 +7,6 @@ import { parse as parseYaml } from "yaml";
 import {
   ExchangeBusyError,
   JobSftpCredentialConsoleOwnedError,
-  JobSigningIdentityExposedError,
 } from "@jobs/jobErrors";
 import {
   JOB_FILE_NAMES,
@@ -423,11 +422,19 @@ describe("the job resolves the identity through the option", () => {
   });
 });
 
-describe("the file-sync refusal follows the configured identity", () => {
-  test("a rendezvous leg holding the picked identity's folder refuses the run", async () => {
+describe("the shared-folder warning follows the configured identity", () => {
+  /** The keys the page warns of before a shared-folder run signing with the
+   * picked identity. */
+  const warnedOf = (manager: JobManager) =>
+    manager.signingKeysInSharedFolders({
+      sharedFolders: "console",
+      identityLocation: { mount: "secrets", subPath: [PICKED_IDENTITY_NAME] },
+    });
+
+  test("a rendezvous leg holding the picked identity's folder is warned of", () => {
     // The comparison is against the directory the identity is IN, whichever
     // that is: pointing the option at a folder the partner syncs is the same
-    // layout the default location's refusal is about.
+    // layout the default location's warning is about.
     const root = scratchDir("refusal-picked");
     const secrets = scratchDir("refusal-picked-secrets");
     writeIdentity(path.join(secrets, PICKED_IDENTITY_NAME));
@@ -436,38 +443,34 @@ describe("the file-sync refusal follows the configured identity", () => {
       jobSecretsDir: secrets,
       jobRendezvousDir: secrets,
     });
-    await expect(
-      manager.createJob(signedIntent([PICKED_IDENTITY_NAME])),
-    ).rejects.toBeInstanceOf(JobSigningIdentityExposedError);
+    expect(warnedOf(manager)).toEqual(["picked"]);
   });
 
-  test("a picked identity outside every leg admits the run the default would refuse", async () => {
+  test("a picked identity outside every leg is not warned of where the default would be", async () => {
     // The remedy the advisory names: the single-mount console still syncs the
     // data root, but the key is not in it.
     const root = scratchDir("refusal-moved");
     const secrets = scratchDir("refusal-moved-secrets");
     writeIdentity(path.join(secrets, PICKED_IDENTITY_NAME));
     const manager = makeManager({ dataRoot: root, jobSecretsDir: secrets });
+    expect(warnedOf(manager)).toEqual([]);
     await expect(
       manager.createJob(signedIntent([PICKED_IDENTITY_NAME])),
     ).resolves.toEqual(expect.any(String));
   });
 
-  test("a key left at the default path still refuses, whatever this run loads", async () => {
+  test("a key left at the default path is warned of, whatever this run loads", () => {
     // Moving the option does not move the file: a key the operator left in the
-    // synced folder is a key the partner reads, and the run that syncs it is
-    // the one refused.
+    // synced folder is a key the partner reads.
     const root = scratchDir("refusal-leftover");
     const secrets = scratchDir("refusal-leftover-secrets");
     writeIdentity(path.join(secrets, PICKED_IDENTITY_NAME));
     writeIdentity(path.join(root, SIGNING_IDENTITY_FILE_NAME));
     const manager = makeManager({ dataRoot: root, jobSecretsDir: secrets });
-    await expect(
-      manager.createJob(signedIntent([PICKED_IDENTITY_NAME])),
-    ).rejects.toBeInstanceOf(JobSigningIdentityExposedError);
+    expect(warnedOf(manager)).toEqual(["workingFolder"]);
   });
 
-  test("a link to a key in a synced folder refuses the run", async () => {
+  test("a link to a key in a synced folder is warned of", () => {
     // The comparison is about where the KEY is, not where the name pointing at
     // it is: a link in the secrets mount to a key the partner syncs publishes
     // that key exactly as picking it directly would.
@@ -483,12 +486,10 @@ describe("the file-sync refusal follows the configured identity", () => {
       jobSecretsDir: secrets,
       jobRendezvousDir: synced,
     });
-    await expect(
-      manager.createJob(signedIntent([PICKED_IDENTITY_NAME])),
-    ).rejects.toBeInstanceOf(JobSigningIdentityExposedError);
+    expect(warnedOf(manager)).toEqual(["picked"]);
   });
 
-  test("a link to a key in a folder no leg holds admits the run", async () => {
+  test("a link to a key in a folder no leg holds is not warned of", () => {
     const root = scratchDir("refusal-link-clear");
     const secrets = scratchDir("refusal-link-clear-secrets");
     fs.mkdirSync(path.join(secrets, "vault"));
@@ -502,9 +503,7 @@ describe("the file-sync refusal follows the configured identity", () => {
       jobSecretsDir: secrets,
       jobRendezvousDir: synced,
     });
-    await expect(
-      manager.createJob(signedIntent([PICKED_IDENTITY_NAME])),
-    ).resolves.toEqual(expect.any(String));
+    expect(warnedOf(manager)).toEqual([]);
   });
 
   test("a link to a key on a mount of its own does not resolve at all", async () => {
@@ -614,7 +613,7 @@ describe("a picked location is read, never created", () => {
   });
 
   test("a live shared-folder run does not withhold a read of a picked identity", async () => {
-    // The syncing answer is about a CREATE landing in a synced folder, and a
+    // The sharedFolder answer is about a CREATE landing in a synced folder, and a
     // picked location is never created -- so the gate has nothing to hold.
     const root = scratchDir("read-live-run");
     const secrets = scratchDir("read-live-run-secrets");

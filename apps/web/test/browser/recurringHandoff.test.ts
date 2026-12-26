@@ -276,7 +276,7 @@ describe("RecurringHandoff panel", () => {
         argv: ["alcove", "exchange", "input.csv", "./"],
       },
     } satisfies JobHandoff;
-    const accountSigningIdentity = {
+    const signingFolderIdentity = {
       folder: "C:\\Users\\dana\\AppData\\Local\\alcove",
       fileName: "alcove-signing-identity.json",
       inSharedFolder: false,
@@ -287,8 +287,8 @@ describe("RecurringHandoff panel", () => {
       for (const [rendezvous, place] of [
         [{ configured: false }, "in your working folder"],
         [
-          { configured: false, accountSigningIdentity },
-          `as ${accountSigningIdentity.fileName} in ${accountSigningIdentity.folder}`,
+          { configured: false, signingFolderIdentity },
+          `as ${signingFolderIdentity.fileName} in ${signingFolderIdentity.folder}`,
         ],
       ] as const) {
         stubHandoff(handoff, rendezvous);
@@ -296,7 +296,7 @@ describe("RecurringHandoff panel", () => {
         await expect
           .element(page.getByText("This run signs its receipt"))
           .toMatchTextContent(
-            `with the signing key at the location you chose on the console: the default one, or the file you picked in your secrets folder. The console keeps the default one ${place}. Copy that key's file`,
+            `with the signing key at the location you chose on the console: the default one, or the file you picked or your alcove.yaml names. The console keeps the default one ${place}. Copy that key's file`,
           );
         app.unmount();
         vi.unstubAllGlobals();
@@ -321,7 +321,7 @@ describe("RecurringHandoff panel", () => {
 
     const step = page.getByText("This run signs its receipt");
     const noPlace =
-      "the default one, or the file you picked in your secrets folder. Copy that key's file";
+      "the default one, or the file you picked or your alcove.yaml names. Copy that key's file";
     await expect.element(step).toMatchTextContent(noPlace);
     expect(asked).toBe(1);
     fail();

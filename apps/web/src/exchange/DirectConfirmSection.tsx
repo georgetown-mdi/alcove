@@ -59,6 +59,7 @@ import {
 
 import type { LinkageStrategy } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
+import type { ReactNode } from "react";
 
 /**
  * The direct-exchange confirm screen: the committed file's identity and shape, the
@@ -101,6 +102,7 @@ export function DirectConfirmSection({
   onRun,
   onBack,
   running,
+  startWarning,
 }: {
   profile: ProfiledJobInput;
   /** The field delimiter the file was profiled, and is run, by. */
@@ -124,6 +126,8 @@ export function DirectConfirmSection({
   /** Whether a run has already started (disables Start exchange so a second press cannot
    * race the first). */
   running: boolean;
+  /** A warning shown above the start control, which holds nothing back. */
+  startWarning?: ReactNode;
 }) {
   // The preview depends on the columns and the chosen strategy, not the identity:
   // the inferred keys, fields, and disclosed set are column-derived, and the
@@ -394,6 +398,7 @@ export function DirectConfirmSection({
       </div>
 
       <Stack gap="sm">
+        {startWarning}
         <Group>
           <Button
             onClick={onRun}

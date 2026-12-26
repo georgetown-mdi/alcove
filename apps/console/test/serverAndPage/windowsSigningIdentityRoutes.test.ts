@@ -136,6 +136,12 @@ async function fingerprint(
   return (await response.json()) as Record<string, unknown>;
 }
 
+/** The image, with nothing mounted at the folder it names. */
+function inImageUnmounted(): void {
+  stubPlatform("linux");
+  vi.stubEnv("ALCOVE_SIGNING_DIR", path.join(configHome, "not-mounted"));
+}
+
 function putAccountKey(): void {
   fs.mkdirSync(accountFolder, { recursive: true });
   fs.writeFileSync(path.join(accountFolder, ACCOUNT_FILE), "PRIVATE");
@@ -209,8 +215,8 @@ describe("the fingerprint answer", () => {
     expect(answer).not.toHaveProperty("identityFolder");
   });
 
-  test("is what it was on every other platform", async () => {
-    stubPlatform("linux");
+  test("names no folder in the image with no signing folder mounted", async () => {
+    inImageUnmounted();
     putAccountKey();
     expect(JSON.stringify(await fingerprint())).toBe(
       JSON.stringify({
@@ -253,7 +259,7 @@ describe("the rendezvous report", () => {
       expect(await get("/api/jobs/rendezvous")).toMatchObject({
         configured: true,
         sharesDataRoot: false,
-        accountSigningIdentity: account(false),
+        signingFolderIdentity: account(false),
       });
     }
   });
@@ -262,7 +268,7 @@ describe("the rendezvous report", () => {
     vi.stubEnv("JOB_RENDEZVOUS_DIR", configHome);
     expect(await get("/api/jobs/rendezvous")).toMatchObject({
       sharesDataRoot: false,
-      accountSigningIdentity: account(true),
+      signingFolderIdentity: account(true),
     });
   });
 
@@ -272,21 +278,21 @@ describe("the rendezvous report", () => {
     fs.mkdirSync(accountFolder, { recursive: true });
     fs.symlinkSync(target, path.join(accountFolder, ACCOUNT_FILE));
     expect(await get("/api/jobs/rendezvous")).toMatchObject({
-      accountSigningIdentity: account(true),
+      signingFolderIdentity: account(true),
     });
   });
 
   test("follows a key that appears in the working folder between two requests", async () => {
     expect(await get("/api/jobs/rendezvous")).toHaveProperty(
-      "accountSigningIdentity",
+      "signingFolderIdentity",
     );
     fs.writeFileSync(signingIdentityPath(dataRoot), "PRIVATE");
     const keptInWorkingFolder = await get("/api/jobs/rendezvous");
-    expect(keptInWorkingFolder).not.toHaveProperty("accountSigningIdentity");
+    expect(keptInWorkingFolder).not.toHaveProperty("signingFolderIdentity");
     expect(keptInWorkingFolder).toHaveProperty("onWindows", true);
     putAccountKey();
     expect(await get("/api/jobs/rendezvous")).toHaveProperty(
-      "accountSigningIdentity",
+      "signingFolderIdentity",
     );
   });
 
@@ -299,7 +305,7 @@ describe("the rendezvous report", () => {
     ] as const) {
       fs.writeFileSync(folderKey, content);
       expect(await get("/api/jobs/rendezvous")).toMatchObject({
-        accountSigningIdentity: { ...account(false), alsoInWorkingFolder },
+        signingFolderIdentity: { ...account(false), alsoInWorkingFolder },
       });
     }
   });
@@ -311,18 +317,18 @@ describe("the rendezvous report", () => {
       configured: false,
       problem: expect.any(String) as string,
       onWindows: true,
-      accountSigningIdentity: account(false),
+      signingFolderIdentity: account(false),
     });
     await expect(fetchJobRendezvous(consoleFetch)).resolves.toEqual({
       configured: false,
       problem: expect.any(String) as string,
       onWindows: true,
-      accountSigningIdentity: account(false),
+      signingFolderIdentity: account(false),
     });
   });
 
-  test("is what it was on every other platform", async () => {
-    stubPlatform("linux");
+  test("names no signing folder in the image with none mounted", async () => {
+    inImageUnmounted();
     putAccountKey();
     const name = path.basename(sharedFolder);
     expect(JSON.stringify(await get("/api/jobs/rendezvous"))).toBe(
@@ -360,10 +366,11 @@ describe("the listings a credential is picked from", () => {
     expect(
       await names(`${url}?purpose=${SIGNING_IDENTITY_BROWSE_PURPOSE}`),
     ).toEqual([ACCOUNT_FILE, "password"]);
-    stubPlatform("linux");
+    inImageUnmounted();
     expect(await names(url)).toEqual([ACCOUNT_FILE, "password"]);
 
     stubPlatform("win32");
+    vi.stubEnv("ALCOVE_SIGNING_DIR", "");
     state.jobSecretsDirConfig = undefined;
     vi.stubEnv("JOB_SECRETS_DIR", configHome);
     expect(await names(`${url}?subPath=alcove`)).toEqual(["password"]);

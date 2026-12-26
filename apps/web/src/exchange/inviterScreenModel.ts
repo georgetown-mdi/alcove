@@ -17,6 +17,8 @@ import {
   UNCONFIRMED_WRITE_ALERTS,
   mountedConfigurationRead,
   opensInPlace,
+  receiptsNamingOpenedIdentity,
+  receiptsWithoutOpenedIdentity,
   termsPlacedInPart,
   withConfigurationCheck,
   withRewrittenFile,
@@ -1279,7 +1281,7 @@ function applyAction(
         connectionTuning: loaded.connectionTuning,
         exchangeFiles: loaded.exchangeFiles,
         receipts: {
-          ...state.receipts,
+          ...receiptsNamingOpenedIdentity(state.receipts, read.state),
           mode: loaded.receipts.mode,
           retentionDisposition: loaded.receipts.retentionDisposition,
           maxAgeEnabled: loaded.receipts.maxAgeEnabled,
@@ -1436,7 +1438,10 @@ function applyAction(
         connectionTuning: CONNECTION_TUNING_DEFAULT,
         exchangeFiles: EXCHANGE_FILES_DEFAULT,
         receipts: {
-          ...state.receipts,
+          ...receiptsWithoutOpenedIdentity(
+            state.receipts,
+            state.mountedConfiguration,
+          ),
           mode: RECEIPTS_DEFAULT.mode,
           retentionDisposition: RECEIPTS_DEFAULT.retentionDisposition,
           maxAgeEnabled: RECEIPTS_DEFAULT.maxAgeEnabled,

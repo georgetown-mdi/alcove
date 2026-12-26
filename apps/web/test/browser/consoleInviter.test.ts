@@ -54,13 +54,14 @@ import {
 import { COMMON_ID_NEEDS_KEY_MESSAGE } from "@psi/authoring/advancedInviteValidation";
 import { CONFIG_SHOW_OUTPUT_VERSION } from "@alcove/cli-contract";
 import { DISCARD_KEEPS_EXCHANGE_FILES } from "@exchange/discardFolder";
-import { IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY } from "@psi/receiptsModel";
 import { INVITATION_REFUSED_REASON } from "@alcove/console-job-api/consoleInvitation";
 import { InviterScreen } from "@exchange/InviterScreen";
 import { KEPT_SHARED_FOLDER_UNMOUNTED } from "@exchange/keptConfigurationSettingsModel";
 import { RECEIPT_MISSING_LEAD } from "@exchange/ReceiptDownload";
+import { SHARED_SIGNING_KEY_TITLE } from "@console/sharedSigningKeyModel";
 import { generateInvitation } from "@psi/invitation";
 import { isolatedColumnName } from "@components/ColumnName";
+import { sharedKeyFolderAdvisory } from "@psi/receiptsModel";
 import styles from "@styles/app.module.css";
 import { unusedCommonIdNote } from "@alcove/standardization/standardization";
 
@@ -78,6 +79,7 @@ import { reachReviewCreate as reachSharedReviewCreate } from "./acceptFixtures";
 
 import type { CapturedDownload } from "./captureDownloads";
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
+import type { SharedSigningKey } from "@psi/jobClient/signingIdentityClient";
 
 // The exchange screens touch the router boundary.
 vi.mock("@tanstack/react-router", async () =>
@@ -134,6 +136,8 @@ interface CapturedRequest {
 }
 
 interface StubOptions {
+  /** The keys `POST /api/jobs/signing/shared` names; none when unset. */
+  sharedKeys?: Array<SharedSigningKey>;
   listing?: unknown;
   profile?: unknown;
   profileStatus?: number;
@@ -369,6 +373,10 @@ function stubJobApi(options: StubOptions = {}): {
           return webrtcGate.then(() => jsonResponse(webrtc));
         return Promise.resolve(jsonResponse(webrtc));
       }
+      if (url === "/api/jobs/signing/shared")
+        return Promise.resolve(
+          jsonResponse({ sharedKeys: options.sharedKeys ?? [] }),
+        );
       if (url === "/api/jobs/signing/fingerprint")
         return Promise.resolve(
           jsonResponse({
@@ -1082,7 +1090,11 @@ describe("console inviter signed receipt where the shared folder holds the worki
 
       await page.getByLabelText("Over a shared folder, run here").click();
       await expect
-        .element(page.getByText(IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY))
+        .element(
+          page.getByText(
+            sharedKeyFolderAdvisory("exchange", { onWindows: false }),
+          ),
+        )
         .toBeInTheDocument();
       await expect
         .element(page.getByLabelText("Your signing key fingerprint"))
@@ -1108,7 +1120,11 @@ describe("console inviter signed receipt where the shared folder holds the worki
       await chooseSignedReceipt(transport);
 
       await expect
-        .element(page.getByText(IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY))
+        .element(
+          page.getByText(
+            sharedKeyFolderAdvisory("console", { onWindows: false }),
+          ),
+        )
         .toBeInTheDocument();
       await flushPendingUpdates();
       expect(keyRequests(captured)).toEqual([]);
@@ -1160,12 +1176,37 @@ describe("console inviter signed receipt where the shared folder holds the worki
     expect(keyRequests(captured)).toHaveLength(1);
   });
 
+  test("a key already in the shared folder is warned of beside the create button, which stays available", async () => {
+    const { captured } = stubJobApi({
+      ...ONE_FOLDER_CONSOLE,
+      sharedKeys: ["workingFolder"],
+    });
+    await chooseSignedReceipt("Over SFTP, run here");
+    expect(page.getByText(SHARED_SIGNING_KEY_TITLE).query()).toBeNull();
+    await page.getByLabelText("Over a shared folder, run here").click();
+    await expect
+      .element(page.getByText(SHARED_SIGNING_KEY_TITLE))
+      .toBeInTheDocument();
+    expect(
+      captured
+        .filter(({ url }) => url === "/api/jobs/signing/shared")
+        .map(({ body }) => JSON.parse(String(body)) as unknown),
+    ).toContainEqual({ sharedFolders: "console" });
+    await expect
+      .element(page.getByRole("button", { name: "Create invitation" }))
+      .toBeEnabled();
+  });
+
   test("Over a shared folder: the choice warns, and only the button makes the key", async () => {
     const { captured } = stubJobApi(ONE_FOLDER_CONSOLE);
     await chooseSignedReceipt("Over a shared folder, run here");
 
     await expect
-      .element(page.getByText(IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY))
+      .element(
+        page.getByText(
+          sharedKeyFolderAdvisory("exchange", { onWindows: false }),
+        ),
+      )
       .toBeInTheDocument();
     await flushPendingUpdates();
     expect(keyRequests(captured)).toEqual([]);

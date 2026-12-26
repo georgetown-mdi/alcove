@@ -465,7 +465,7 @@ export class AuthoredResources {
   }
 
   /** The credential and signing-identity files the authored connection and
-   * the opened configuration reference, and the account's signing identity
+   * the opened configuration reference, and the signing folder's identity
    * where that is the default, which the input listing leaves out
    * ({@link referencedCredentialPaths}). */
   referencedCredentialPaths(): Set<string> {
@@ -474,7 +474,7 @@ export class AuthoredResources {
       this.dataRoot,
       this.authoredSftpServer,
       this.host.openedDocument(),
-      identity.inAccountFolder ? identity.path : undefined,
+      identity.inSigningFolder ? identity.path : undefined,
     );
   }
 

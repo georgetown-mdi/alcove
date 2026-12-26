@@ -510,10 +510,12 @@ const PROXY_CHILD_ENV = [
  * crypto provider as the server (on the -fips image, the FIPS provider); and
  * the operator's Node settings NODE_EXTRA_CA_CERTS and NODE_OPTIONS, so the CLI
  * trusts the certificate authority and runs under the heap ceiling the server
- * was started with; and {@link PROXY_CHILD_ENV}. The job's own inputs reach
- * the child through files in its workdir, not the environment. Shared with the
- * host-key probe driver ({@link ../jobs/sftpProbe}), which spawns the same CLI
- * binary under the same minimal environment. On Windows it also forwards
+ * was started with; {@link PROXY_CHILD_ENV}; and ALCOVE_SIGNING_DIR and
+ * XDG_CONFIG_HOME, so the CLI finds the signing identity where the console
+ * does. The job's own inputs reach the child through files in its workdir, not
+ * the environment. Shared with the host-key probe driver
+ * ({@link ../jobs/sftpProbe}), which spawns the same CLI binary under the same
+ * minimal environment. On Windows it also forwards
  * {@link WINDOWS_CHILD_ENV}.
  */
 export function sanitizedChildEnv(): NodeJS.ProcessEnv {
@@ -529,6 +531,8 @@ export function sanitizedChildEnv(): NodeJS.ProcessEnv {
     "NODE_EXTRA_CA_CERTS",
     "NODE_OPTIONS",
     ...PROXY_CHILD_ENV,
+    "ALCOVE_SIGNING_DIR",
+    "XDG_CONFIG_HOME",
     ...(process.platform === "win32" ? WINDOWS_CHILD_ENV : []),
   ]) {
     const value = process.env[name];

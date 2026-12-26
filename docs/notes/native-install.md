@@ -264,13 +264,13 @@ All of it is built. On 2026-12-25 the folder dialog opened in front of Microsoft
 
 ### The signing identity's location
 
-- **In the container (measured).** The image sets `ALCOVE_SIGNING_DIR=/run/signing`. The console composes an explicit `signing.identity_file` for every job that signs (`apps/console/src/jobs/signingIdentity.ts`), so the key is in the working folder unless the operator points it elsewhere ([console-signing-identity-custody.md](console-signing-identity-custody.md)).
+- **In the container (measured).** The image sets `ALCOVE_SIGNING_DIR=/run/signing`. With a folder mounted there the console's key is in it, and with none it is in the working folder, as for the CLI ([console-signing-identity-custody.md](console-signing-identity-custody.md)).
 - **Resolution (built).** The owner chose on 2026-12-21 ("B") that the native console keeps the key in `%LOCALAPPDATA%\alcove`, the native CLI's own Windows default (`packages/cli-contract/src/signingIdentityLocation.ts`): one key per Windows account, which the operator can still point elsewhere.
   - Switching folders never makes a new key: every working folder signs with the account's one key.
   - The default key is never in a roaming or synced folder. `AppData\Local` is not copied to a roaming profile server (advisory), and it is outside `Documents` and any OneDrive redirection.
   - The launcher leaves `ALCOVE_SIGNING_DIR` unset, so the console and the CLI used alone, from a terminal or Task Scheduler, find the same key.
   - While the account's folder holds no key and the working folder holds `.alcove-signing-identity.json`, the console uses that file where it is ([SERVER_JOB_HANDOFF.md](../spec/SERVER_JOB_HANDOFF.md#where-the-identity-is-the-consoles-option)).
-- **The container console** keeps its working-folder default under the custody note's ruling, which applies to the container unchanged ([console-signing-identity-custody.md](console-signing-identity-custody.md#why-the-default-location-stays)). The console's page names the folder and file the key is in where that is not the working folder, and the native page states the difference in a sentence.
+- **The container console** finds its key by the same rule, the CLI's, which gives the working folder where nothing is mounted at `/run/signing` ([console-signing-identity-custody.md](console-signing-identity-custody.md#amended-the-command-lines-rule-and-a-warning-in-place-of-the-refusal)). The console's page names the folder and file the key is in where that is not the working folder, and the native page states the difference in a sentence.
 
 ### Hand-off and graduation lines
 

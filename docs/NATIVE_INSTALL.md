@@ -102,7 +102,7 @@ To set up a first exchange, follow [Your first recurring exchange](CLI.md#your-f
 | An SFTP password or key pasted into the console | `%LOCALAPPDATA%\alcove\sftp-credentials` |
 
 - **Keep the working folder on your own drive.** Do not use a folder that syncs, such as OneDrive, or one your partner can read.
-- **The signing key's place differs from the container's**, where the console keeps it in the working folder. A key already in your working folder, `.alcove-signing-identity.json`, is used there while `%LOCALAPPDATA%\alcove` has none.
+- **The signing key's place differs from the container's**, where it is the folder mounted at `/run/signing` or, with none, the working folder. A key already in your working folder, `.alcove-signing-identity.json`, is used there while `%LOCALAPPDATA%\alcove` has none.
 
 ## Run it on a schedule
 

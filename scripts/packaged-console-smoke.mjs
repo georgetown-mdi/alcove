@@ -36,10 +36,10 @@
 // console's start removes what an ended console left and nothing of a running
 // one's.
 //
-// It also has the console make its signing key, and checks where the key is and
-// that this account alone can read it. On Windows, where that is the account's
-// Alcove folder, it then checks that a key left in the working folder is used
-// where it is while the account's folder has none.
+// It also has the console make its signing key, and checks that it is in the
+// account's Alcove folder and that this account alone can read it. It then
+// checks that a key left in the working folder is used where it is while the
+// account's folder has none.
 //
 // It changes the console's folder by a path, as the page's paste box does, with
 // paths it must refuse, and starts the console again to see which folder it
@@ -53,10 +53,10 @@
 // native/windows/launcher/record-browser.mjs records the address instead.
 //
 // In the other checks the console's folders are set through the JOB_ variables.
-// On Windows its own folder is set through LOCALAPPDATA. All are in a folder
-// under the system's temporary folder. What the server printed is shown on a
-// failure only. Exit 0 when every check passes, 1 when one fails, 2 on wrong
-// usage.
+// Its own folder is set through LOCALAPPDATA on Windows, and the signing key's
+// through XDG_CONFIG_HOME elsewhere. All are in a folder under the system's
+// temporary folder. What the server printed is shown on a failure only. Exit 0
+// when every check passes, 1 when one fails, 2 on wrong usage.
 
 import { spawn, spawnSync } from "node:child_process";
 import {
@@ -184,6 +184,7 @@ async function configuredStart(folders) {
       : {
           VITE_DEPLOYMENT_PROFILE: "console",
           JOB_SFTP_CREDENTIAL_DIR: folders.credentials,
+          XDG_CONFIG_HOME: folders.local,
         }),
   };
 }
@@ -588,7 +589,7 @@ function expectSigningKeyAt(answer, folder, name, created) {
       status: "ok",
       created,
       identityFileName: name,
-      identityFolder: ON_WINDOWS ? folder : undefined,
+      identityFolder: folder,
     },
     "what the console says of its signing key",
   );
@@ -597,20 +598,14 @@ function expectSigningKeyAt(answer, folder, name, created) {
 async function checkSigningKey(server, folders) {
   const inWorkingFolder = ".alcove-signing-identity.json";
   const left = join(folders.work, inWorkingFolder);
-  if (!ON_WINDOWS) {
-    const answer = await signingFingerprint(server);
-    expectSigningKeyAt(answer, folders.work, inWorkingFolder, true);
-    expectReadableByThisAccountAlone(left);
-    return;
-  }
   const folder = join(folders.local, "alcove");
   const name = "alcove-signing-identity.json";
   const file = join(folder, name);
-  const { accountSigningIdentity } = await (
+  const { signingFolderIdentity } = await (
     await api(server, "/rendezvous")
   ).json();
   expectEqual(
-    accountSigningIdentity,
+    signingFolderIdentity,
     {
       folder,
       fileName: name,
@@ -628,7 +623,13 @@ async function checkSigningKey(server, folders) {
   renameSync(file, left);
   const content = readFileSync(left, "utf8");
   const used = await signingFingerprint(server);
-  expectSigningKeyAt(used, folders.work, inWorkingFolder, false);
+  expectSigningKeyAt(
+    used,
+    // The console names the working folder on Windows alone.
+    ON_WINDOWS ? folders.work : undefined,
+    inWorkingFolder,
+    false,
+  );
   expectEqual(
     used.fingerprint,
     made.fingerprint,

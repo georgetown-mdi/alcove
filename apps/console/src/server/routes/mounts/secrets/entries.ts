@@ -2,10 +2,10 @@ import path from "node:path";
 
 import { jobJsonResponse, readJobApiConfig } from "@jobs/gate";
 import { SIGNING_IDENTITY_BROWSE_PURPOSE } from "@alcove/console-job-api/mountBrowsePurpose";
-import { accountSigningIdentityEntryTest } from "@jobs/signingIdentity";
 import { gateJobRoute } from "@jobs/routeSupport";
 import { isConsoleOwnedSecretsName } from "@jobs/consoleOwnedFiles";
 import { listMountEntries } from "@jobs/mountBrowse";
+import { signingFolderIdentityEntryTest } from "@jobs/signingIdentity";
 import { useJobSecretsDir } from "@jobs/jobSecrets";
 
 import { defineJobRoute } from "../../../jobRoute";
@@ -33,8 +33,8 @@ import { defineJobRoute } from "../../../jobRoute";
  * The top level leaves out the console's fixed file names
  * ({@link isConsoleOwnedSecretsName}), so a credential browse never offers one;
  * the SFTP settings route refuses them as credentials whichever way they
- * arrive. At any level it leaves out the account's signing identity on Windows
- * ({@link accountSigningIdentityEntryTest}). A listing asked
+ * arrive. At any level it leaves out the signing folder's identity
+ * ({@link signingFolderIdentityEntryTest}). A listing asked
  * with `purpose=signing-identity` ({@link SIGNING_IDENTITY_BROWSE_PURPOSE})
  * keeps them: it picks where the signing identity is kept.
  */
@@ -60,7 +60,7 @@ export const route = defineJobRoute({
           readable: listing.readable,
           entries: listing.entries,
         });
-      const isAccountIdentity = accountSigningIdentityEntryTest(
+      const isSigningFolderIdentity = signingFolderIdentityEntryTest(
         readJobApiConfig().dataRoot,
         path.join(mountRoot, ...subPath),
       );
@@ -69,7 +69,7 @@ export const route = defineJobRoute({
         readable: listing.readable,
         entries: listing.entries.filter(
           ({ name }) =>
-            !isAccountIdentity(name) &&
+            !isSigningFolderIdentity(name) &&
             (subPath.length > 0 || !isConsoleOwnedSecretsName(name)),
         ),
       });
