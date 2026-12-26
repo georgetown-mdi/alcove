@@ -17,7 +17,7 @@ No role it declares can write IAM or read this root's state.
 
 | File | What it holds |
 | --- | --- |
-| `state.tf` | The state bucket (`aws_s3_bucket.state`, `prevent_destroy`): object ownership `BucketOwnerEnforced`, all four public access blocks, versioning, default encryption SSE-S3 (`AES256`), a bucket policy denying any request made without TLS, and a lifecycle rule expiring noncurrent versions after 90 days |
+| `state.tf` | The state bucket (`aws_s3_bucket.state`, `prevent_destroy`): object ownership `BucketOwnerEnforced`, all four public access blocks, versioning, default encryption SSE-S3 (`AES256`), a bucket policy denying any request made without TLS, and a lifecycle rule expiring noncurrent versions ([State layout](#state-layout)) |
 | `github_oidc.tf` | GitHub's OIDC provider (`token.actions.githubusercontent.com`, audience `sts.amazonaws.com`) and the trust policy of each workflow role |
 | `plan_role.tf` | The plan role, `alcove-infra-plan` |
 | `relay_apply_role.tf` | The relay apply role, `alcove-relay-apply`, and the reads it shares with the plan role |
@@ -40,6 +40,7 @@ One bucket holds every root's state, one key prefix per root:
 
 - **Locking:** the S3 backend's own lock object (`use_lockfile = true`), written beside the state at `<key>.tflock`. There is no DynamoDB table.
 - **`workspace_key_prefix`:** each root's `backend.hcl` sets it to `alcove/<root>/workspaces`. Every `tofu init` and `plan` lists the bucket under that prefix to find the root's workspaces, `env:/` when it is unset, and a role may list only under its own roots' prefixes. Observed with OpenTofu 1.13.2 against a stand-in S3 endpoint (2026-12-14): with the setting, the listing's prefix was `alcove/relay/workspaces/`; without it, `env:/`. A `backend.hcl` without it fails a workflow's `tofu init` with `AccessDenied`.
+- **Old versions:** a state version expires once it has been noncurrent for 90 days and 10 newer noncurrent versions exist, so the last 10 are kept however old they are. Both numbers are working values, not measurements.
 - **Values:** the bucket name is in `terraform.tfvars` and each root's `backend.hcl`, both gitignored. No state location is in the repository.
 
 A plan prints the account id and the bucket name. Do not paste plan output anywhere public.
@@ -111,6 +112,7 @@ None of these roles has a long-lived key, and none can write IAM or reach `alcov
 - **Name:** `alcove-relay-instance`, the role and its instance profile.
 - **Provider:** AWS IAM, assumed by EC2 (`ec2.amazonaws.com`) for the instance the relay root launches with the profile.
 - **Permissions:** the AWS managed policy `AmazonSSMManagedInstanceCore`, for administration over SSM, and `cloudwatch:PutMetricData` only where `cloudwatch:namespace` is `Alcove/Relay`, for [the counts publisher](../relay/README.md#monitoring).
+- **Denied:** `ssm:GetParameter`, `ssm:GetParameters`, `ssm:GetParametersByPath` and `ssm:GetParameterHistory`, on every parameter. The managed policy allows the first two on every parameter, and administration over SSM needs none of the four. A parameter the relay comes to need is excepted from the deny by its ARN, in `relay_instance_role.tf`.
 - **Scope:** `PutMetricData` takes no resource, so the namespace is its only limit. The role exists before the instance, so its policy cannot name the instance's ARN.
 - **Expiry:** EC2 issues the instance short-lived credentials and replaces them before they expire.
 - **Storage:** nothing to store: the instance reads them from its instance metadata service.
@@ -300,3 +302,4 @@ The maintainer applied this root from his own machine on 2026-12-14:
 Not yet known:
 
 - **Actions only a destroy or a relaunch needs.** The relay apply role has created and changed the relay's resources but not destroyed one. [infra/relay-cloud/README.md, Not yet observed](../relay-cloud/README.md#not-yet-observed) lists the candidate. A missing action fails the apply with `AccessDenied` naming it, and the fix is a change here, applied by hand.
+- **Administration over SSM under the parameter-read deny.** No Session Manager session or Run Command has been run with the [relay instance role](#relay-instance-role)'s deny applied. A refusal would show as a failed SSM operation, and the fix is a change here, applied by hand.

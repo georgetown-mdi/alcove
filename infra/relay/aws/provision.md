@@ -76,6 +76,8 @@ The role and instance profile `alcove-relay-instance` are
 managed policy `AmazonSSMManagedInstanceCore`, since the host is administered
 through SSM, and `cloudwatch:PutMetricData` only in the namespace
 `Alcove/Relay`, for [the counts publisher](../README.md#monitoring). The role
+denies reading any Parameter Store parameter, which the managed policy would
+otherwise allow and administration through SSM does not need. The role
 needs nothing else for the alarms: CloudWatch reads the instance's own metrics
 without it.
 

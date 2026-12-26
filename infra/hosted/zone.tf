@@ -84,7 +84,7 @@ resource "cloudflare_ruleset" "redirects" {
   phase   = "http_request_dynamic_redirect"
 
   rules = [
-    for redirect in (local.second_zone_enabled ? local.second_zone_redirects : local.www_redirect) : {
+    for redirect in(local.second_zone_enabled ? local.second_zone_redirects : local.www_redirect) : {
       ref         = redirect.ref
       description = redirect.description
       expression  = "(http.host eq \"${redirect.host}\")"
