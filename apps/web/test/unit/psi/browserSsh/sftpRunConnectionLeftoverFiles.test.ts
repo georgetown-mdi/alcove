@@ -7,6 +7,7 @@ import { openSftpRunConnection } from "@psi/transport/sftpRunConnection";
 
 import { transportHolding } from "../../../utils/inMemorySftpTransport";
 
+import type { FileTransportClient } from "@alcove/core/connection/fileSyncConnection";
 import type { RunConnection } from "@psi/transport/runConnection";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 
@@ -48,6 +49,10 @@ afterEach(async () => {
 function open(
   options: SFTPConnectionConfig["options"] = {},
   path: string | undefined = DIRECTORY,
+  {
+    signal = ended.signal,
+    server = transportHolding(files),
+  }: { signal?: AbortSignal; server?: FileTransportClient } = {},
 ): Promise<RunConnection> {
   const opened = openSftpRunConnection({
     connection: {
@@ -64,8 +69,8 @@ function open(
     },
     relayUrl: "wss://relay.example.org/sftp",
     password: "typed at the run",
-    signal: ended.signal,
-    transport: () => transportHolding(files),
+    signal,
+    transport: () => server,
   });
   opened.catch(() => {});
   return opened;
@@ -129,6 +134,60 @@ describe("a browser SFTP run started over a stopped run's unread message", () =>
   );
 });
 
+describe("a browser SFTP run that keeps its files, started while a stopped run is deleting its hello", () => {
+  test("is told to wait a minute, after which it meets its partner", async () => {
+    const options = { ...RETAIN, ignoreFilesOlderThanMs: "infinite" as const };
+    const server = transportHolding(files);
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+
+    const stop = new AbortController();
+    const stopped = open(options, DIRECTORY, {
+      signal: stop.signal,
+      server: {
+        ...server,
+        safeDelete: (path) => answered.then(() => server.safeDelete(path)),
+      },
+    });
+    await vi.advanceTimersByTimeAsync(100);
+    stop.abort(new Error("stopped"));
+    await vi.advanceTimersByTimeAsync(100);
+    const [stoppedHello] = [...files.keys()];
+
+    // The partner's hello is written, and its next listing is slow, so it has
+    // not yet answered the stopped run's hello.
+    const partner = open(options, DIRECTORY, {
+      server: {
+        ...server,
+        list: (directory) =>
+          files.size < 2
+            ? server.list(directory)
+            : answered.then(() => server.list(directory)),
+      },
+    });
+    await vi.advanceTimersByTimeAsync(100);
+    const names = [...files.keys()].map((path) =>
+      path.slice(DIRECTORY.length + 1),
+    );
+    expect(names).toHaveLength(2);
+    const failure = failureFor("exchange", await refusalOf(open(options)));
+    expect(failure.message).toBe(
+      "Files from another run are still in the folder /exchange on the " +
+        `server: ${names.join(", ")}. ${WAIT}${BY_HAND}`,
+    );
+
+    answer();
+    await expect(stopped).rejects.toThrow("stopped");
+    expect(files.has(stoppedHello)).toBe(false);
+    const both = Promise.all([partner, open(options)]);
+    await vi.advanceTimersByTimeAsync(MINUTE_MS);
+    const met = await both;
+    expect(new Set(met.map((run) => run.handshakeRole)).size).toBe(2);
+  });
+});
+
 describe("a browser SFTP run over files no run is left to clear", () => {
   test("lists a hello beside the refused file, since a run over that hello alone would take it for the partner's", async () => {
     const hello = leaveHello(ONE, {
@@ -159,7 +218,7 @@ describe("a browser SFTP run over files no run is left to clear", () => {
       3_600_000,
       "Try again once they are more than 1 hour old. To run sooner, ",
     ],
-    ["infinite", "To clear them, "],
+    ["infinite", WAIT],
   ] as const)(
     "where the files are kept and ignored past %s, states what clears them",
     async (ignoreFilesOlderThanMs, step) => {

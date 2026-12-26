@@ -1561,7 +1561,6 @@ export class FileSyncRendezvous {
               ...unexpectedProtocol.map(({ file }) => file.name),
               ...peerHellos.map((file) => file.name),
             ],
-            removedAtClose: true,
             ignoredPastAgeMs: undefined,
           });
         throw new UnfinishedHelloAtEntryError(refusal.message, {
@@ -1595,7 +1594,6 @@ export class FileSyncRendezvous {
           cause: refusal.cause,
           folders: [inboundPath],
           fileNames,
-          removedAtClose: !deps.options().retainFiles,
           ignoredPastAgeMs: windowMs,
         });
       }

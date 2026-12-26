@@ -611,7 +611,6 @@ describe("an own hello nobody answered, in a separate outbound folder", () => {
     expect(err).toMatchObject({
       folders: [A.inboundPath, A.outboundPath],
       fileNames: expect.arrayContaining(["me-peer-lock.json"]) as unknown,
-      removedAtClose: true,
       ignoredPastAgeMs: undefined,
     });
   });
@@ -678,7 +677,6 @@ describe("a rerun after a bilateral-mode mismatch", () => {
       expect(err).toBeInstanceOf(OtherRunFilesAtEntryError);
       expect(err).toMatchObject({
         folders: [DIR],
-        removedAtClose: false,
         ignoredPastAgeMs: 2_000,
       });
       expect((err as OtherRunFilesAtEntryError).fileNames).toHaveLength(2);

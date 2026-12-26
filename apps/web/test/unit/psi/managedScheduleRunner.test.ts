@@ -1446,7 +1446,6 @@ describe("a window whose run could not confirm a message write", () => {
         error: new OtherRunFilesAtEntryError("the directory must be empty", {
           folders: ["/exchange"],
           fileNames: ["a-000001-9.json"],
-          removedAtClose: true,
           ignoredPastAgeMs: undefined,
         }),
       },

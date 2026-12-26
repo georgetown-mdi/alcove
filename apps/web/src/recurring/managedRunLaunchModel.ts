@@ -198,9 +198,6 @@ function otherRunFilesText(
   const files = error.fileNames.length === 1 ? "file is" : "files are";
   return {
     ...wholeMessage(copy.message),
-    ...(error.removedAtClose || error.ignoredPastAgeMs !== undefined
-      ? {}
-      : { group: "fix-here" }),
     ...(schedule === undefined
       ? {}
       : {

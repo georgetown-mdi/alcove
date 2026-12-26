@@ -448,9 +448,9 @@ export class UnfinishedHelloAtEntryError extends UsageError {
 
 /**
  * A run refused at start-up because its directories hold exchange files of
- * another run: files no waiting partner writes, or more than one hello. The
- * fields let an app state its own remedy; every name is raw, for the display
- * sink to escape.
+ * another run: files no waiting partner writes, or more than one hello. A run
+ * that is still closing may yet delete its own among them. The fields let an
+ * app state its own remedy; every name is raw, for the display sink to escape.
  */
 export class OtherRunFilesAtEntryError extends UsageError {
   /** The directories read, one or two. An empty one is the login directory. */
@@ -461,8 +461,6 @@ export class OtherRunFilesAtEntryError extends UsageError {
    * its partner's.
    */
   readonly fileNames: ReadonlyArray<string>;
-  /** Whether a run that is still closing may yet delete them. */
-  readonly removedAtClose: boolean;
   /**
    * The age in milliseconds past which a run ignores every one of them, or
    * undefined where age clears none.
@@ -473,7 +471,6 @@ export class OtherRunFilesAtEntryError extends UsageError {
     options: ErrorOptions & {
       folders: ReadonlyArray<string>;
       fileNames: ReadonlyArray<string>;
-      removedAtClose: boolean;
       ignoredPastAgeMs: number | undefined;
     },
   ) {
@@ -481,7 +478,6 @@ export class OtherRunFilesAtEntryError extends UsageError {
     this.name = "OtherRunFilesAtEntryError";
     this.folders = options.folders;
     this.fileNames = options.fileNames;
-    this.removedAtClose = options.removedAtClose;
     this.ignoredPastAgeMs = options.ignoredPastAgeMs;
   }
 }

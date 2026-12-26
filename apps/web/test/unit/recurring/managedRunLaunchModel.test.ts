@@ -1467,10 +1467,7 @@ describe("classifyManagedRunFailure: an earlier attempt's own file in the folder
 describe("classifyManagedRunFailure: another run's files in the folder", () => {
   const refusal = (
     fields: Partial<
-      Pick<
-        OtherRunFilesAtEntryError,
-        "fileNames" | "removedAtClose" | "ignoredPastAgeMs"
-      >
+      Pick<OtherRunFilesAtEntryError, "fileNames" | "ignoredPastAgeMs">
     > = {},
   ) =>
     new OtherRunFilesAtEntryError(
@@ -1478,7 +1475,6 @@ describe("classifyManagedRunFailure: another run's files in the folder", () => {
       {
         folders: ["/exchange"],
         fileNames: ["a-000001-9.json"],
-        removedAtClose: true,
         ignoredPastAgeMs: undefined,
         ...fields,
       },
@@ -1517,7 +1513,7 @@ describe("classifyManagedRunFailure: another run's files in the folder", () => {
       { fileNames: ["a-000001-9.json", "b-000001-9.json"] },
       ", and stops the same way if the files are still there.",
     ],
-    [{ removedAtClose: false, ignoredPastAgeMs: 3_600_000 }, "."],
+    [{ ignoredPastAgeMs: 3_600_000 }, "."],
   ])(
     "on a scheduled exchange, says what the next scheduled run does over %j",
     (fields, ending) => {
@@ -1536,16 +1532,11 @@ describe("classifyManagedRunFailure: another run's files in the folder", () => {
     },
   );
 
-  test("asks for the person's step where neither a wait nor an age clears them", () => {
-    expect(
-      shown(refusal({ removedAtClose: false, ignoredPastAgeMs: undefined })),
-    ).toMatchObject({
-      title: "You need to do something before the next run",
-      recovery: "none",
+  test("offers another run where the refusal states an age", () => {
+    expect(shown(refusal({ ignoredPastAgeMs: 3_600_000 }))).toMatchObject({
+      title: "The run could not be completed",
+      recovery: "retry",
     });
-    expect(
-      shown(refusal({ removedAtClose: false, ignoredPastAgeMs: 3_600_000 })),
-    ).toMatchObject({ recovery: "retry" });
   });
 
   test.each([

@@ -543,7 +543,7 @@ export function otherRunFilesCopy(
   error: unknown,
 ): { title: string; message: string } | undefined {
   if (!(error instanceof OtherRunFilesAtEntryError)) return undefined;
-  const { folders, fileNames, removedAtClose, ignoredPastAgeMs } = error;
+  const { folders, fileNames, ignoredPastAgeMs } = error;
   const one = fileNames.length === 1;
   const them = one ? "it" : "them";
   const listed = fileNames
@@ -559,10 +559,8 @@ export function otherRunFilesCopy(
     ignoredPastAgeMs !== undefined
       ? `Try again once ${one ? "it is" : "they are"} more than ` +
         `${formatWaitDuration(ignoredPastAgeMs)} old. To run sooner, ${byHand}`
-      : removedAtClose
-        ? "A run that has just stopped can take about a minute to clear its " +
-          `files, so wait a minute, then try again. If this happens again, ${byHand}`
-        : `To clear ${them}, ${byHand}`;
+      : "A run that has just stopped can take about a minute to clear its " +
+        `files, so wait a minute, then try again. If this happens again, ${byHand}`;
   return {
     title: one
       ? "A file from another run is in the way"

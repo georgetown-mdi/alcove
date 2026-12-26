@@ -2687,7 +2687,6 @@ test("synchronize() default: an unexpected protocol file is exit-64 and points a
   expect(err).toMatchObject({
     folders: ["/test"],
     fileNames: [staleAck],
-    removedAtClose: true,
     ignoredPastAgeMs: undefined,
   });
   // Asserted on the rendered string, not the raw message: the display boundary
