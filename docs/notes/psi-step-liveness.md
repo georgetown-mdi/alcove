@@ -101,7 +101,7 @@ What the figures decide:
   On the receiving side: its own hold, 12 s on the CLI.
   That is 114 s; 120 s is four intervals, the tolerance the relay applies to its own pings.
 - **What bounds a step.**
-  Nothing on the waiting side bounds a step's length: it ends when it completes, after 120 s of silence, on the computing party's own stall check, 7 minutes with no progress from its PSI worker, or on an interrupt.
+  Nothing on the waiting side bounds a step's length: it ends when it completes, after 120 s of silence, on the computing party's own stall check, 9 minutes with no progress from its PSI worker, or on an interrupt.
 - **Both are working values.**
   The figures wanted, each in a real browser on the x86-64 host: the gap between still-working frames sent from a hidden tab through a step of an hour or more, the browser main thread's longest hold at the ceiling, and whether Chrome freezes a tab with an open data channel.
   If the hidden-tab gap exceeds 90 s, the timer moves into a worker, whose timers the page's throttling does not reach.

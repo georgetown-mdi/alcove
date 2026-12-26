@@ -2,16 +2,17 @@ import { PSI_CHUNK_MAX_ELEMENTS } from "./psiChunks.ts";
 
 /**
  * The longest gap measured between two progress reports of a PSI operation,
- * in milliseconds an element of one worker's chunk, rounded up. It was
- * measured in a browser running four WebAssembly workers at once
- * (docs/spec/PROTOCOL.md, "The progress timeout").
+ * in milliseconds an element of the largest chunk, rounded up. It was measured
+ * in a browser answering a request on four WebAssembly workers at once. Its
+ * cause was not traced, so the whole gap is counted against one chunk
+ * (docs/spec/PROTOCOL.md, "How the timeout is sized").
  */
-export const PSI_REPORT_GAP_MS_PER_ELEMENT = 1.98;
+export const PSI_REPORT_GAP_MS_PER_ELEMENT = 2.61;
 
 /**
  * How long a PSI worker may report no progress before the run fails as if it
- * had stopped: four times the longest measured gap over the largest chunk a
- * worker masks between two reports, rounded up to a minute.
+ * had stopped: four times the longest measured gap, counted over the largest
+ * chunk a worker masks between two reports, rounded up to a minute.
  */
 export const PSI_PROGRESS_TIMEOUT_MS =
   Math.ceil(

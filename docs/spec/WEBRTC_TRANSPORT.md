@@ -1240,7 +1240,7 @@ ends the run when they stop.
   frame, charged against the inbound queue's message-count and byte bounds
   like any frame ([TRANSPORT_BOUNDS.md](TRANSPORT_BOUNDS.md#webrtc-data-channel-inbound-bound)).
 - **A stated limit: the still-working timer does not observe the PSI engine.**
-  A partner whose PSI worker hangs ends its own run after 7 minutes with no
+  A partner whose PSI worker hangs ends its own run after 9 minutes with no
   progress ([PROTOCOL.md](PROTOCOL.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute),
   "The progress timeout"). A partner without that limit, such as one on an older
   version, or one whose step reports progress and never ends, holds the waiting
