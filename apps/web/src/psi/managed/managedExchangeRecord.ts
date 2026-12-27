@@ -719,7 +719,9 @@ export interface ManagedExchangeRecord {
    * the rule by which an `"auth"` raise replaces one (`authRaiseReplaces`, both
    * in {@link ./managedRecordLastRun.ts}),
    * and the failure tiers (`storageReach` and `partnerStorageReach` in
-   * `managedFailureTiers.ts`). A run past {@link MAX_RECENT_RUNS} is no longer
+   * `managedFailureTiers.ts`). So does the warning over partner data a run
+   * could not use, whose entry stays listed until a run succeeds
+   * (`boundedRecentRuns`). A run past {@link MAX_RECENT_RUNS} is no longer
    * listed, so those readers count it as not having happened. */
   recentRuns?: ReadonlyArray<ManagedExchangeLastRun>;
   /** ISO 8601 UTC instant a run began a key exchange that has not saved its

@@ -47,6 +47,7 @@ import {
   RUN_OUTCOME_UNSAVED_NOTE,
   managedRunRetryable,
   recordedRunFailure,
+  unusablePartnerDataWarning,
 } from "./managedRunLaunchModel";
 import { TermsChangeQuestion, TermsProposalPanel } from "./ManagedTermsChange";
 import { RUN_IN_FLIGHT_EXPORT_NOTE } from "./managedCronExportModel";
@@ -255,6 +256,13 @@ export function ManagedRunSurface({ id }: { id: string }) {
         )
       : undefined;
 
+  // The live failure's own alert states the warning while it is on the page.
+  const partnerDataWarning =
+    record === undefined ||
+    (failure?.kind === "partner-data-unusable" && reinvite === undefined)
+      ? undefined
+      : unusablePartnerDataWarning(record, Date.now());
+
   const runHold = record !== undefined ? managedRunHold(record) : undefined;
   const refusedBackup =
     record !== undefined ? backupRefusal(record) : undefined;
@@ -451,6 +459,11 @@ export function ManagedRunSurface({ id }: { id: string }) {
                   />
                 )}
               </>
+            )}
+            {partnerDataWarning !== undefined && (
+              <Alert color="warn" title={partnerDataWarning.title} mb="md">
+                {partnerDataWarning.message}
+              </Alert>
             )}
             {compromiseAnswer !== "none" && (
               <CompromiseAdvice

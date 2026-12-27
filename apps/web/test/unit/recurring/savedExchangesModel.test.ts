@@ -206,8 +206,8 @@ describe("savedExchangeRow", () => {
   test.each([
     [
       "partner-data-unusable",
-      "Last run completed, but your partner's data could not be used",
-      "do not run it again until you both find the cause",
+      "Last run sent your records, but your partner's data could not be used",
+      "contact your partner, since the next run sends your records again",
     ],
     [
       "other-run-files",

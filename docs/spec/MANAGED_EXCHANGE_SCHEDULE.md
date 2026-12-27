@@ -313,7 +313,10 @@ Two boundaries the occupancy holds:
 - **Nothing is re-attempted once the data exchange began.** Past that phase
   boundary this run's payload could already have reached the partner, so a
   re-attempt would disclose a second time. The boundary gates the retry rather
-  than the failure's kind.
+  than the failure's kind. The next window runs as planned: a run that sent
+  records and got partner data it could not use
+  ([`"partner-data-unusable"`](MANAGED_EXCHANGE_RUNS.md#more-on-single-kinds))
+  does not pause the schedule, and its warning stays until a run succeeds.
 
 Within those, an attempt is re-made only for a partner who never arrived, which
 includes one that did not answer at a WebSocket relay ([WEBSOCKET_RELAY.md](WEBSOCKET_RELAY.md#a-partner-that-does-not-answer)), for

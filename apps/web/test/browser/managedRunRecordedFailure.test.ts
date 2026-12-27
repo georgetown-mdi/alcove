@@ -15,13 +15,18 @@ import {
   recordManagedExchangeLastRun,
 } from "@psi/managed/managedExchangeStore";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
+import { SavedExchanges } from "@recurring/SavedExchanges";
 
 import { SFTP_RECORD_FIELDS } from "../utils/sftpNoShow";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { holdRunLockElsewhere } from "./runLockReadings";
 
-import type { ManagedExchangeFailureKind } from "@psi/managed/managedExchangeRecord";
+import type {
+  ManagedExchangeFailureKind,
+  ManagedExchangeLastRun,
+} from "@psi/managed/managedExchangeRecord";
+import type { ReactElement } from "react";
 
 // A scheduled run's failure is read back from the stored record at the next
 // visit, where no live error is left to say what the operator has to do.
@@ -106,7 +111,7 @@ describe("the page of an exchange whose scheduled run failed over its SFTP folde
     [
       "partner-data-unusable",
       "Your partner's data could not be used",
-      "Do not run this exchange again until you and your partner have found the cause",
+      "Contact your partner: the usual cause is their software or settings.",
     ],
   ] as const)("shows the %s step", async (failureKind, title, step) => {
     await visitAfter(failureKind);
@@ -145,6 +150,50 @@ describe("the page of an exchange whose scheduled run failed over its SFTP folde
       release();
     }
     await expect.element(alert).toBeInTheDocument();
+  });
+
+  test("keeps the unusable-data warning, on the page and in the list, over a later failure until a run succeeds", async () => {
+    const title = page.getByText("Your partner's data could not be used", {
+      exact: true,
+    });
+    const row = page.getByText(/^A run sent your records, but your partner's/);
+    const id = await visitAfter("partner-data-unusable");
+    const reopenAfter = async (
+      lastRun: ManagedExchangeLastRun,
+      screen: ReactElement,
+    ): Promise<void> => {
+      await flushPendingUpdates();
+      app.unmount();
+      await recordManagedExchangeLastRun(id, lastRun, Date.parse(lastRun.at));
+      app.render(screen);
+    };
+    const later: ManagedExchangeLastRun = {
+      at: "2026-07-21T09:00:00.000Z",
+      outcome: "failed",
+      failureKind: "shared-name",
+    };
+    const succeeded: ManagedExchangeLastRun = {
+      at: "2026-07-28T09:00:00.000Z",
+      outcome: "succeeded",
+    };
+
+    await reopenAfter(later, createElement(ManagedRunSurface, { id }));
+    await expect.element(page.getByText(/^You need to/)).toBeInTheDocument();
+    await expect.element(title).toBeInTheDocument();
+    await reopenAfter(later, createElement(SavedExchanges));
+    await expect.element(row).toBeInTheDocument();
+    await expect
+      .element(page.getByText(/holds a file with this side's name/))
+      .toBeInTheDocument();
+
+    await reopenAfter(succeeded, createElement(SavedExchanges));
+    await expect.element(page.getByText(/Last run succeeded/)).toBeVisible();
+    await expect.element(row).not.toBeInTheDocument();
+    await reopenAfter(succeeded, createElement(ManagedRunSurface, { id }));
+    await expect
+      .element(page.getByRole("button", { name: "Run exchange" }))
+      .toBeInTheDocument();
+    await expect.element(title).not.toBeInTheDocument();
   });
 
   test("shows no alert for a failed connection", async () => {

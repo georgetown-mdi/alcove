@@ -73,6 +73,7 @@ import {
   managedFailureText,
   noDirectConnectionText,
   oversizedInputText,
+  partnerDataUnusableText,
   partnerRefusedCertificateText,
   recordedRelayStep,
   refusedPartnerCertificateText,
@@ -91,6 +92,7 @@ import { canReinviteFromRecord } from "@psi/managed/managedReinvite";
 import { failedWithDefaultRelayOff } from "@psi/transport/iceGathering";
 import { meetingPointFromSecret } from "@psi/managed/managedMeetingPoint";
 import { recordedPartnerCertificateTrust } from "@psi/managed/managedRecordPartnerCertificate";
+import { unusablePartnerDataRun } from "@psi/managed/managedRecordLastRun";
 
 import {
   RELAY_KEY_NOT_REGISTERED_TITLE,
@@ -408,12 +410,13 @@ export function recordedPartnerCertificateRefusal(
 /**
  * The failure `record`'s last run left for this visit to answer, shown where no
  * live failure is: a refused partner certificate ({@link
- * recordedPartnerCertificateRefusal}), a completed run whose partner's data
- * could not be used, networks that let no direct connection open, a connection
- * that did not open with this build's relay left off, or an SFTP run's shared
- * name, unconfirmed message write, refused connection, or folder holding
- * another run's files. `undefined` for any other last run, and for all but the
- * refusal once the secret expired, which has a state of its own.
+ * recordedPartnerCertificateRefusal}), networks that let no direct connection
+ * open, a connection that did not open with this build's relay left off, or an
+ * SFTP run's shared name, unconfirmed message write, refused connection, or
+ * folder holding another run's files. Unusable partner data has a warning of
+ * its own ({@link unusablePartnerDataWarning}). `undefined` for any other last
+ * run, and for all but the refusal once the secret expired, which has a state
+ * of its own.
  *
  * All but the refusal are also `undefined` while `runInProgress`; the refusal
  * stays, with its trust control.
@@ -428,8 +431,7 @@ export function recordedRunFailure(
   if (refusal !== undefined) return refusal.failure;
   if (runInProgress) return undefined;
   const tier = deriveManagedFailureTier(record, local, now);
-  return tier === "partner-data-unusable" ||
-    tier === "other-run-files" ||
+  return tier === "other-run-files" ||
     tier === "shared-name" ||
     tier === "message-write-unconfirmed" ||
     tier === "sftp-connections-refused" ||
@@ -437,6 +439,23 @@ export function recordedRunFailure(
     (tier === "transport" && recordedRelayStep(record.lastRun) !== undefined)
     ? managedRunTierFailure(tier, record, local, now)
     : undefined;
+}
+
+/** The warning that a run sent this party's records and could not use the
+ * partner's data, until a run succeeds: a later miss or failure, a run in
+ * progress, or an expired secret does not take it down. `undefined` where
+ * `record` lists no such run. */
+export function unusablePartnerDataWarning(
+  record: ManagedExchangeRecord,
+  now: number,
+): ManagedRunFailure | undefined {
+  const run = unusablePartnerDataRun(record);
+  return run === undefined
+    ? undefined
+    : failureState(
+        "partner-data-unusable",
+        partnerDataUnusableText(record, run.at, now),
+      );
 }
 
 /** The state of a run that stopped before connecting because its relay's

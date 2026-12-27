@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { getLogger } from "@alcove/untrusted-text/logger";
 
 import { applyManagedExchangeLocalEdits } from "../../../src/psi/managed/managedRecordLocalEdits.js";
+import { dateTimeLabel } from "../../../src/psi/formatting.js";
 import { providerTurnMintError } from "../../../src/psi/transport/providerTurn.js";
 import { raiseBetweenVisitNotices } from "../../../src/psi/managed/managedScheduleRuntime.js";
 import { rerunFailureLastRun } from "../../../src/psi/managed/managedRun.js";
@@ -167,6 +168,33 @@ describe("raiseBetweenVisitNotices: one notification per occurrence", () => {
       "missed",
       "repeated-misses",
     ]);
+  });
+
+  test("each run that sent records for no usable result is announced, and none twice", async () => {
+    const boundary = notifier();
+    const failed = [entry({ disposition: "failed" })];
+    const LATER_RUN_AT = "2026-07-15T09:00:00.000Z";
+    const unusable = (at: string) =>
+      record({
+        lastRun: {
+          at,
+          outcome: "failed",
+          failureKind: "partner-data-unusable",
+        },
+      });
+
+    boundary.store(unusable(RUN_AT));
+    await raiseBetweenVisitNotices(failed, announced, boundary.seams);
+    await raiseBetweenVisitNotices(failed, announced, boundary.seams);
+    boundary.store(unusable(LATER_RUN_AT));
+    await raiseBetweenVisitNotices(failed, announced, boundary.seams);
+
+    expect(boundary.shown).toHaveLength(2);
+    [RUN_AT, LATER_RUN_AT].forEach((at, index) => {
+      expect(boundary.shown[index].body).toContain(
+        `Your records were sent on ${dateTimeLabel(new Date(at))}`,
+      );
+    });
   });
 
   test("a state that returns after a quiet window is announced again", async () => {

@@ -36,8 +36,6 @@ import {
   CLEAR_EXCHANGE_FOLDER_STEP,
   OVERSIZED_INPUT_CLAUSE,
   OWN_LEFTOVER_FILE_STEP,
-  PARTNER_DATA_UNUSABLE_PROBLEM,
-  PARTNER_DATA_UNUSABLE_REMEDY,
   PARTNER_DATA_UNUSABLE_TITLE,
   PARTNER_KEPT_SECRET_NEXT_RUN_REACHES,
   PARTNER_MAY_HAVE_SECRET_NEXT_RUN_MAY_REACH,
@@ -61,9 +59,14 @@ import {
   sameNameStep,
   tooLargeSetProblem,
 } from "./managedFailureCopy";
+import {
+  managedSigningFingerprint,
+  parseStoredInstant,
+} from "./managedExchangeRecord";
 import { partnerStorageReach, storageReach } from "./managedFailureTiers";
 import { MANAGED_INPUT_FILE_NAME } from "./managedInputHandle";
-import { managedSigningFingerprint } from "./managedExchangeRecord";
+import { managedExchangeLapsed } from "./managedExpiry";
+import { managedRunHold } from "./managedRunHold";
 import { meetingPointFromSecret } from "./managedMeetingPoint";
 import { partnerCertificateTrust } from "./managedRecordPartnerCertificate";
 
@@ -286,6 +289,59 @@ export function partnerRefusedCertificateText(
             "Ask your partner to stop signing receipts for this exchange, or " +
             "open this app and turn on 'Sign a receipt' for it.",
         },
+  };
+}
+
+/** The planned open of `record`'s next window, phrased for display, or
+ * `undefined` where the run it plans is not one to name a date for: its window
+ * has opened, the secret expires before it, or a setting holds the runs. */
+function nextScheduledRunLabel(
+  record: ManagedExchangeRecord,
+  now: number,
+): string | undefined {
+  if (record.schedule === undefined) return undefined;
+  const opensAtMs = parseStoredInstant(record.schedule.nextWindow);
+  return opensAtMs > now &&
+    !managedExchangeLapsed(record, opensAtMs) &&
+    managedRunHold(record) === undefined
+    ? dateTimeLabel(new Date(opensAtMs))
+    : undefined;
+}
+
+/** A run that sent this party's records and could not use the partner's data,
+ * at `at` where the record states it. Its tag is that run's, so each such run
+ * is notified: records went out again. */
+export function partnerDataUnusableText(
+  record: ManagedExchangeRecord,
+  at: string | undefined,
+  now: number,
+): ManagedFailureText {
+  const scheduled = record.schedule !== undefined;
+  const nextRun = nextScheduledRunLabel(record, now);
+  const sent =
+    "Your records were sent" +
+    (at === undefined ? "" : ` on ${dateTimeLabel(new Date(at))}`);
+  const step =
+    "Contact your partner: the usual cause is their software or settings. " +
+    `The next ${scheduled ? "scheduled " : ""}run` +
+    (nextRun === undefined ? "" : `, on ${nextRun},`) +
+    " sends your records again.";
+  return {
+    title: PARTNER_DATA_UNUSABLE_TITLE,
+    cause:
+      `${sent}, but your partner's data could not be used, so there is no ` +
+      "result.",
+    step,
+    ...(scheduled
+      ? {
+          onPage:
+            "The schedule stays on unless you turn it off under Local " +
+            "settings.",
+        }
+      : {}),
+    notification: { cause: `${sent}, but there is no result.`, step },
+    recurs: false,
+    ...(at === undefined ? {} : { tag: at }),
   };
 }
 
@@ -840,28 +896,14 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
     group: "ask-partner",
     sent: "unstated",
     notified: "after-either",
-    describe: ({ schedule }) => ({
-      title: PARTNER_DATA_UNUSABLE_TITLE,
-      cause: PARTNER_DATA_UNUSABLE_PROBLEM,
-      step: PARTNER_DATA_UNUSABLE_REMEDY,
-      recurs: false,
-      ...(schedule === undefined
-        ? {}
-        : {
-            onPage:
-              "Scheduled runs still start, so turn the schedule off under " +
-              "Local settings and save.",
-            // The schedule step comes first, since a system cuts a long
-            // notification off at its end.
-            notification: {
-              cause: "The exchange completed, but there is no result.",
-              step:
-                "Open this app, turn the schedule off under Local settings on " +
-                "the exchange's page and save. " +
-                PARTNER_DATA_UNUSABLE_REMEDY,
-            },
-          }),
-    }),
+    describe: (record, _local, now) =>
+      partnerDataUnusableText(
+        record,
+        record.lastRun?.failureKind === "partner-data-unusable"
+          ? record.lastRun.at
+          : undefined,
+        now,
+      ),
   },
   "partner-stop-at-matching-start": {
     group: "ask-partner",

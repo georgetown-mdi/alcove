@@ -26,9 +26,12 @@ import {
   readManagedFailure,
   storageReach,
 } from "@psi/managed/managedFailureTiers";
+import {
+  raisedStandingCondition,
+  unusablePartnerDataRun,
+} from "@psi/managed/managedRecordLastRun";
 import { managedExchangeLapsed } from "@psi/managed/managedExpiry";
 import { managedRunHold } from "@psi/managed/managedRunHold";
-import { raisedStandingCondition } from "@psi/managed/managedRecordLastRun";
 import { recordedPartnerCertificateTrust } from "@psi/managed/managedRecordPartnerCertificate";
 import { recordedRelayStep } from "@psi/managed/managedFailureNotice";
 import { runHoldRowLine } from "@psi/managed/managedRunHoldLine";
@@ -141,6 +144,9 @@ export interface SavedExchangeRow {
   /** The missing-identity line, for an exchange that signs with an identity
    * this browser does not hold ({@link SIGNING_IDENTITY_MISSING_LINE}). */
   signingIdentityLine?: string;
+  /** The warning that an earlier run could not use the partner's data, while no
+   * run since has succeeded and {@link status} is about something else. */
+  partnerDataLine?: string;
   /** The setting that holds the exchange's runs and where to fix it, while
    * one does ({@link runHoldRowLine}). */
   runHoldLine?: string;
@@ -262,7 +268,7 @@ function tierStatus(
     case "partner-protocol-refusal":
       return `Last run stopped: your partner's data did not follow the exchange protocol (${at}); check your Alcove versions with your partner`;
     case "partner-data-unusable":
-      return `Last run completed, but your partner's data could not be used (${at}); ${scheduled ? "turn its schedule off under Local settings on its page, and " : ""}do not run it again until you both find the cause`;
+      return partnerDataUnusableLine("Last run", at, scheduled);
     case "partner-stop-at-matching-start":
       return `Last run stopped: your partner's run stopped (${at}); make sure you both run the current version of Alcove`;
     case "custody-unreadable":
@@ -302,6 +308,40 @@ function tierStatus(
       // no row (savedExchangesModel.test.ts drives both readings).
       return "";
   }
+}
+
+/** What a row says of a run that could not use the partner's data. */
+function partnerDataUnusableLine(
+  run: "Last run" | "A run",
+  at: string,
+  scheduled: boolean,
+): string {
+  return (
+    `${run} sent your records, but your partner's data could not be used ` +
+    `(${at}); contact your partner, since the next ` +
+    `${scheduled ? "scheduled " : ""}run sends your records again`
+  );
+}
+
+/** The row's line for an earlier run that could not use the partner's data,
+ * while no run since has succeeded, or `undefined` where there is none or the
+ * row's status states it ({@link lastRunStatus}). */
+function earlierPartnerDataLine(
+  record: ManagedExchangeRecord,
+  local: ManagedLocalState | undefined,
+  now: number,
+): string | undefined {
+  const run = unusablePartnerDataRun(record);
+  if (
+    run === undefined ||
+    readManagedFailure(record, local, now).tier === "partner-data-unusable"
+  )
+    return undefined;
+  return partnerDataUnusableLine(
+    "A run",
+    dateTimeLabel(new Date(run.at)),
+    record.schedule !== undefined,
+  );
 }
 
 /** The relay step after a line's instant, where there is one. */
@@ -528,6 +568,7 @@ export function savedExchangeRow(
       backup: { kind: "not-applicable" },
       configurationOnly: true,
     };
+  const partnerDataLine = earlierPartnerDataLine(record, local, now);
   const relayRegistrationLine = relayRegistrationPendingLine(record);
   const runHold = managedRunHold(record);
   const signingFingerprint = managedSigningFingerprint(record);
@@ -540,6 +581,7 @@ export function savedExchangeRow(
     label: record.label,
     sideLabel: SIDE_LABEL[record.side],
     status: lastRunStatus(record, local, now),
+    ...(partnerDataLine !== undefined && { partnerDataLine }),
     ...(relayRegistrationLine !== undefined && { relayRegistrationLine }),
     ...(signingIdentityMissing && {
       signingIdentityLine: SIGNING_IDENTITY_MISSING_LINE,

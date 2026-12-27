@@ -301,6 +301,9 @@ function SavedExchangesList({
               <span className={`${styles.small} ${styles.sub}`}>
                 {row.sideLabel} - {row.status}
               </span>
+              {row.partnerDataLine !== undefined && (
+                <span className={styles.small}>{row.partnerDataLine}</span>
+              )}
               {row.runHoldLine !== undefined && (
                 <span className={styles.small}>{row.runHoldLine}</span>
               )}

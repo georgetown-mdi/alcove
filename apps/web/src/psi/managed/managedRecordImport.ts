@@ -4,7 +4,6 @@
  */
 
 import {
-  MAX_RECENT_RUNS,
   NO_DEFAULT_RELAY_REFUSAL,
   lastRunSchema,
   parseManagedExchangeRecord,
@@ -13,7 +12,11 @@ import {
   setOrDelete,
   withoutUndefinedValues,
 } from "./managedExchangeRecord";
-import { raisedStandingCondition, recentRunsOf } from "./managedRecordLastRun";
+import {
+  boundedRecentRuns,
+  raisedStandingCondition,
+  recentRunsOf,
+} from "./managedRecordLastRun";
 
 import type {
   ManagedExchangeLastRun,
@@ -182,8 +185,8 @@ function newerLastRun(
 }
 
 /** Both records' run lists in one, newest first, an entry the two share kept
- * once, at most {@link MAX_RECENT_RUNS}. An entry the schema refuses is left
- * out, as {@link withRecordedRun} leaves it out. */
+ * once, cut to the bound by {@link boundedRecentRuns}. An entry the schema
+ * refuses is left out, as {@link withRecordedRun} leaves it out. */
 function mergedRecentRuns(
   stored: ManagedExchangeRecord,
   imported: ManagedExchangeRecord,
@@ -198,7 +201,7 @@ function mergedRecentRuns(
     seen.add(key);
     merged.push(parsed.data);
   }
-  return merged
-    .sort((a, b) => parseStoredInstant(b.at) - parseStoredInstant(a.at))
-    .slice(0, MAX_RECENT_RUNS);
+  return boundedRecentRuns(
+    merged.sort((a, b) => parseStoredInstant(b.at) - parseStoredInstant(a.at)),
+  );
 }

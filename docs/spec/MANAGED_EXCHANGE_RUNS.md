@@ -82,7 +82,7 @@ words:
 | `"message-write-unconfirmed"` | Over SFTP, the run could not confirm that a message it wrote reached the exchange folder (the catalog's `message-write-unconfirmed` failure cause), before or after a linkage key or payload was sent | Not known | Remove this exchange's files from the exchange folder on the server, then both parties start the exchange again | No: a run in a folder that may hold an unconfirmed message cannot go on from it |
 | `"cancelled"` | The operator stopped the run | Not known | Shown as `"transport"` is, except that the run history says the operator stopped the run | Yes |
 | `"transport"` | A connection was made and broke, or the run failed for a cause no other row names | Not known | Run again. Where the entry holds `defaultRelayOff`, also turn on the site's relay | Yes |
-| `"partner-data-unusable"` | The exchange completed, and this party then refused the partner's data as it built the result, such as a payload with no row for a matched record (`ManagedPartnerDataUnusableError`, `apps/web/src/psi/managed/managedRun.ts`) | All | The exchange completed with no result: do not run it again until the two parties have found the cause. Where the record holds a `schedule`, turn it off | No: a new run sends this party's records again |
+| `"partner-data-unusable"` | The exchange completed, and this party then refused the partner's data as it built the result, such as a payload with no row for a matched record (`ManagedPartnerDataUnusableError`, `apps/web/src/psi/managed/managedRun.ts`) | All | Contact the partner, since the usual cause is their software or settings. The next run, the next scheduled one where the record holds a `schedule`, sends this party's records again. The warning [stays until a run succeeds](#more-on-single-kinds) | No: a new run sends this party's records again, and the partner's data is the thing to correct |
 
 ### Where a failure is shown
 
@@ -97,21 +97,27 @@ surfaces name the cause and the remedy in the row above:
   of its remedy. It states no remedy for `"transport"` without
   `defaultRelayOff`, `"cancelled"`, `"custody-unreadable"`, or an `"input"` entry without `oversizedInput`. A
   lapsed secret takes the line instead, as does a standing condition where it
-  supplies the tier ([The standing condition](#the-standing-condition)).
+  supplies the tier ([The standing condition](#the-standing-condition)). A
+  `"partner-data-unusable"` warning whose run is not the one that line states
+  has a line of its own.
 - **An alert on the exchange's page at a later visit** is shown for
-  `"partner-data-unusable"`, `"other-run-files"`, `"shared-name"`,
+  `"other-run-files"`, `"shared-name"`,
   `"message-write-unconfirmed"`, `"sftp-connections-refused"`, and
   `"no-direct-connection"`, for a `"transport"` entry holding `defaultRelayOff`,
   and for a `"refused-partner-certificate"` entry where the document's pin is either
   fingerprint of its `partnerCertificate`. The three kinds that raise a
-  [standing condition](#the-standing-condition) are shown by that condition.
+  [standing condition](#the-standing-condition) are shown by that condition. The
+  `"partner-data-unusable"` warning has an alert of its own, shown beside any of
+  these, while a run is in progress, and once the secret has lapsed.
 - **The between-visit notification** follows a scheduled run that failed, for
   every kind but `"custody-unreadable"`, `"storage"`,
   `"partner-stopped-responding"`, `"shard-stalled"`, `"cancelled"`,
   `"transport"`, and an `"auth"` failure that an import or a standing `"storage"`
   condition explains. Where a window was missed and `lastRun` holds a failure
   this notifies of, from an attended run or a scheduled one, the notification is
-  that failure's.
+  that failure's. A kind already notified of is not repeated by the windows
+  after it, except `"partner-data-unusable"`: each run that ends that way is
+  notified, since each sent records.
 - **Only a live launch** shows what no entry holds, since an entry holds no free
   text, count, or file name: the size of a set over a bound and why a count
   failed, the terms that differ, what was refused as nonconforming or unusable,
@@ -158,10 +164,19 @@ surfaces name the cause and the remedy in the row above:
 - **`"partner-data-unusable"` over a stop.** It is recorded also where the
   operator stopped the run after the exchange completed, since `"cancelled"`
   would lose the warning. The accounting of disclosures holds the run.
-- **`"partner-data-unusable"`: a limit.** Any later recorded run or missed window
-  replaces this entry in `lastRun`, so the alert, the list, and the notification
-  stop giving the warning, only the run history still names the cause, and the
-  schedule stays on.
+- **`"partner-data-unusable"`: the warning stays until a run succeeds.** It is
+  read from `recentRuns` (`unusablePartnerDataRun`,
+  `apps/web/src/psi/managed/managedRecordLastRun.ts`): the newest entry of this
+  kind, where no `"succeeded"` entry is listed above it. A later miss or a later
+  failure of any other kind leaves it, a later run of this kind gives it that
+  run's date, and a re-invite, an edit, or turning the schedule off leaves it.
+  The entry it is read from is kept in the list past the bound
+  ([`recentRuns`](MANAGED_EXCHANGE_RECORD.md#record-shape)). While it stays, the
+  notification of a missed window says to open the app rather than that no
+  action is needed. The schedule is not paused.
+- **`"partner-data-unusable"`: a limit.** The export artifact has `lastRun` and
+  not `recentRuns`, so a copy imported in another browser has the warning only
+  where this entry was the latest when the file was made.
 - **`"no-direct-connection"`: limits.** A side that saw only its channel close
   records `"transport"`. The surfaces name the setting the run had, and do not
   check whether it was changed since. A later recorded run or missed window

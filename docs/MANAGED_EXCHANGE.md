@@ -469,7 +469,9 @@ the repeat, and the window length); and names this machine's clock as the second
 check. Each miss before that gets its own notification (see [The between-visit
 notification](#the-between-visit-notification)).
 
-Repeated misses do not pause the schedule. Three things stop the attempts:
+Repeated misses do not pause the schedule, and neither does a run whose
+[partner data could not be
+used](#partner-data-that-does-not-follow-the-protocol). Three things stop the attempts:
 turning the schedule off under **Local settings**; removing the exchange (see
 [Removing a managed exchange](#removing-a-managed-exchange)); and answering
 "No, or I'm not sure" at a failure check, which turns the schedule off (see
@@ -603,8 +605,9 @@ A failed run's title is one of these:
   you both set the same one; or their data [did not follow the exchange
   protocol](#partner-data-that-does-not-follow-the-protocol) or their run
   stopped as matching started.
-- **Your partner's data could not be used.** The exchange completed, so your
-  records were sent, but there is no result (see [Partner data that does not
+- **Your partner's data could not be used.** Your records were sent, but there
+  is no result. The text says to contact your partner, and names the next
+  scheduled run, which sends your records again (see [Partner data that does not
   follow the protocol](#partner-data-that-does-not-follow-the-protocol)).
 - **Your networks did not allow a direct connection.** You and your partner were
   both online, but a network between you blocked the connection. The text names
@@ -631,7 +634,8 @@ Where every later run stops the same way until you act, the text says so. The
 run control stays enabled throughout.
 
 Each notification fires once, when its state begins, and a condition already
-reported is not repeated at later wakes. The app remembers what it last reported
+reported is not repeated at later wakes. A run that sent your records for no
+usable result is notified each time it happens. The app remembers what it last reported
 for each exchange, so an app relaunched while a state stands can report it once
 more. Without notifications, you lose only the earlier report: every state is
 shown at your next visit.
@@ -919,13 +923,19 @@ which version each runs, and that whoever runs the older one updates it. The run
 history states the same uncertain disclosure line as above.
 
 Where the exchange completed and the result then could not be built from the
-partner's data, the run screen, the next visit, and the notification say so,
-and say not to run the exchange again until you and your partner have found the
-cause, since a new run sends your records again. No retry is offered. A
-schedule keeps running the exchange, so while it is on they also say to turn
-it off under **Local settings**. Turn it off when you see the message, since any
-later run or missed window replaces it, and only the run history then names the
-cause. The accounting of disclosures holds what the run sent.
+partner's data, your records were sent and there is no result. The run screen,
+the next visit, and the notification say so, with the run's date. Contact your
+partner: the usual cause is their software or settings.
+
+The schedule keeps running on its dates, and each run sends your records again.
+The message names the next one. If you would rather wait until your partner has
+corrected the cause, turn the schedule off under **Local settings**.
+
+The warning stays on the exchange's page and in the recurring exchanges list
+until a run completes with a result. A missed window or another failure after it
+is shown as well and does not replace it, and a later run that ends the same way
+gives it a new date and a new notification. The accounting of disclosures holds
+what each run sent.
 
 A partner whose run stopped as matching started is a state of its own: the run
 screen, the next visit, and the notification say that the partner's run stopped,
