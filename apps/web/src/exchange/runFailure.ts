@@ -451,8 +451,11 @@ export function failureFor(
   };
 }
 
-/** Why the console no longer has a run it was asked for. */
-const RUN_GONE_CAUSE = "It was discarded, or the console restarted.";
+/** What is said of a run the console no longer has: why, and, since nothing says
+ * how far the run came, that its data may have been sent. */
+const RUN_GONE_MESSAGE =
+  "It was discarded, or the console restarted. It may have sent your data " +
+  "to your partner, so check with them before you run it again.";
 
 /**
  * The failure of a run a busy create re-attached a setup screen to. The start
@@ -478,7 +481,7 @@ export function reattachedRunFailure(
       return {
         category: "exchange",
         title: "The console no longer has that exchange",
-        message: RUN_GONE_CAUSE,
+        message: RUN_GONE_MESSAGE,
         runGone: true,
         retry: "offered",
       };
@@ -511,16 +514,13 @@ export function lostRunFailure(): RunFailure {
 
 /**
  * The failure of a console run started on a setup screen that the console no
- * longer has ({@link readWatchedRunError} reads `gone`). Nothing says how far
- * the run came, so its data may have been sent.
+ * longer has ({@link readWatchedRunError} reads `gone`).
  */
 export function goneRunFailure(): RunFailure {
   return {
     category: "exchange",
     title: "The console no longer has this exchange",
-    message:
-      `${RUN_GONE_CAUSE} It may have sent your data to your partner, so ` +
-      "check with them before you run it again.",
+    message: RUN_GONE_MESSAGE,
     runGone: true,
     retry: "offered",
   };

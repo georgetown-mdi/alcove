@@ -54,10 +54,12 @@ import { CONTROLS_ONLY_HEADER_PROFILE } from "../utils/unnamedColumnProfiles";
 import {
   LEFT_FOR_START_PAGE,
   conflictHeld,
+  expectGoneRunLeavesOwnExchange,
   expectOwnRunGone,
   expectOwnRunLost,
   expectReattachedRunDiscardedForOwnExchange,
   expectReattachedRunLeftForStartPage,
+  failedEvents,
   forgetOwnRun,
   loseOwnRunEvents,
 } from "./reattachedRun";
@@ -65,6 +67,7 @@ import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { expectCommittedText, openDisclosure } from "./collapsePanels";
 import { expectConsole } from "./expectedConsole";
 
+import type { ConflictingRun } from "./reattachedRun";
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
 import type { SharedSigningKey } from "@psi/jobClient/signingIdentityClient";
 
@@ -166,12 +169,7 @@ interface StubOptions {
    * before the recovery view lands; `probeStatus` sets the HTTP status that status
    * GET returns (a 404 makes the occupant read as gone, so the re-attach falls back
    * to the busy alert). */
-  conflict?: {
-    jobId: string;
-    status?: string;
-    holdProbe?: boolean;
-    probeStatus?: number;
-  };
+  conflict?: ConflictingRun & { holdProbe?: boolean; probeStatus?: number };
   /** The body `GET /api/jobs/:id/handoff` serves (the recurring-run hand-off); a 404
    * when unset, so the panel renders nothing. */
   handoff?: unknown;
@@ -289,6 +287,8 @@ function stubJobApi(options: StubOptions = {}): {
         );
       if (options.conflict !== undefined) {
         const cid = options.conflict.jobId;
+        const failed = failedEvents(options.conflict, url, captured);
+        if (failed !== undefined) return failed;
         if (url === `/api/jobs/${cid}/events`)
           return Promise.resolve(
             new Response(
@@ -1377,14 +1377,14 @@ describe("console direct re-attaches on a busy create", () => {
       .toBeInTheDocument();
   });
 
-  async function reattach() {
+  async function reattach(events?: ConflictingRun["events"]) {
     expectConsole(
       "error",
       "JobApiRequestError: POST /api/jobs failed with status 409",
     );
     const api = stubJobApi({
       sftp: CONFIGURED_SFTP,
-      conflict: { jobId: "job-live", status: "failed" },
+      conflict: { jobId: "job-live", status: "failed", events },
     });
     app.render(createElement(DirectExchangeScreen));
     await reachConfirm();
@@ -1421,6 +1421,11 @@ describe("console direct re-attaches on a busy create", () => {
 
   test("a re-attached run that failed is discarded for the exchange set up here", async () => {
     await expectReattachedRunDiscardedForOwnExchange(app, await reattach());
+  });
+
+  test("a re-attached run the console no longer has says that it may have sent data, and leaves the exchange set up here to start", async () => {
+    expectConsole("error", /^JobApiRequestError: .*404/);
+    await expectGoneRunLeavesOwnExchange(app, await reattach("gone"));
   });
 
   test.each(LEFT_FOR_START_PAGE)(

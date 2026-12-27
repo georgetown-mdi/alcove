@@ -409,7 +409,9 @@ describe("buildRunEvents", () => {
       expect(state.failure).toEqual({
         category: "exchange",
         title: "The console no longer has that exchange",
-        message: "It was discarded, or the console restarted.",
+        message:
+          "It was discarded, or the console restarted. It may have sent your " +
+          "data to your partner, so check with them before you run it again.",
         runGone: true,
         retry: "offered",
       }),

@@ -81,6 +81,7 @@ import {
 import {
   LEFT_FOR_START_PAGE,
   conflictHeld,
+  expectGoneRunLeavesOwnExchange,
   expectGoneRunStartedOver,
   expectOwnRunGone,
   expectOwnRunLost,
@@ -2990,6 +2991,11 @@ describe("console acceptor re-attaches on a busy create", () => {
 
   test("a re-attached run that failed is discarded for the exchange set up here", async () => {
     await expectReattachedRunDiscardedForOwnExchange(app, await reattach());
+  });
+
+  test("a re-attached run the console no longer has says that it may have sent data, and leaves the exchange set up here to start", async () => {
+    expectConsole("error", /^JobApiRequestError: .*404/);
+    await expectGoneRunLeavesOwnExchange(app, await reattach("gone"));
   });
 
   test.each(LEFT_FOR_START_PAGE)(

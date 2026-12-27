@@ -21,6 +21,9 @@ interface ReattachedJobApi {
 const START_PAGE_LINK = "Go to start page";
 const START_OWN = "Discard this run and start the one you set up here";
 const START_AFTER_GONE = "Start the exchange you set up here";
+const RUN_GONE_TEXT =
+  "It was discarded, or the console restarted. It may have sent your data " +
+  "to your partner, so check with them before you run it again.";
 
 const requested = (api: ReattachedJobApi, url: string, method = "GET") =>
   api.captured.filter((r) => r.url === url && r.method === method);
@@ -93,8 +96,7 @@ async function failReattachedRun(
     .element(alert)
     .toHaveTextContent(
       (event === "gone"
-        ? "The console no longer has that exchange" +
-          "It was discarded, or the console restarted."
+        ? "The console no longer has that exchange" + RUN_GONE_TEXT
         : event === "lost"
           ? "This page lost its connection to that exchange" +
             "It may still be running. The start page shows where it stands."
@@ -149,8 +151,9 @@ export async function expectReattachedRunDiscardedForOwnExchange(
 }
 
 /**
- * The console no longer has the re-attached run: the screen offers its own
- * exchange alone, and starting it deletes nothing.
+ * The console no longer has the re-attached run: the screen says that the run
+ * may have sent data, offers its own exchange alone, and starting it deletes
+ * nothing.
  */
 export async function expectGoneRunLeavesOwnExchange(
   app: AppMount,
@@ -325,8 +328,7 @@ async function expectGoneAlert(
     .element(page.getByRole("alert"))
     .toHaveTextContent(
       "The console no longer has this exchange" +
-        "It was discarded, or the console restarted. It may have sent your " +
-        "data to your partner, so check with them before you run it again." +
+        RUN_GONE_TEXT +
         (folderLeft
           ? "Its files are still in the folder job-7 in the console's " +
             "working directory."
