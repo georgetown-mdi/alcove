@@ -88,9 +88,6 @@ interface SaveRequest {
     otherSettings?: OtherSettingValues;
     relay?: JobOpenedRelayEdit;
   }) => Promise<ConfigurationHandBackAnswer>;
-  /** What of the steps the save covers, compared to say whether it still
-   * holds. */
-  covers: object;
   /** Whether it sends the terms. */
   sendsTerms: boolean;
   /** What the terms it writes leave the steps compared against. */
@@ -211,22 +208,24 @@ export function useConfigurationSave({
     (openedDrafts !== undefined && ownSettingsHeld(openedDrafts)) ||
     (ownSettingsDrafts !== undefined && settingsTerms === undefined);
 
-  // An edit of the other settings or the relays still to be saved, as a
-  // written save is compared against what the steps hold.
+  // The settings the steps hold, which a written save is compared against to
+  // say whether it still holds, with each edit held apart from them that no
+  // save has written.
+  const stepsSettings =
+    ownSettingsDrafts !== undefined
+      ? ownSettings(ownSettingsDrafts)
+      : currentHandBack;
   const unsavedEdits = {
+    ...(openedSftpEdit !== undefined ? { connectionEdited: true } : {}),
     ...(otherSettings.toSave === undefined
       ? {}
       : { otherSettingsEdited: true }),
     ...(relay.edited ? { relayEdited: true } : {}),
   };
-  const currentSettings =
-    ownSettingsDrafts !== undefined
-      ? {
-          ...ownSettings(ownSettingsDrafts),
-          ...(openedSftpEdit !== undefined ? { connectionEdited: true } : {}),
-          ...unsavedEdits,
-        }
-      : currentHandBack && { ...currentHandBack, ...unsavedEdits };
+  const currentSettings = stepsSettings && {
+    ...stepsSettings,
+    ...unsavedEdits,
+  };
 
   // The terms a save writes into the opened configuration, where it is made to
   // write them (`savesTerms`): the steps' where the operator changed a term, a
@@ -265,7 +264,6 @@ export function useConfigurationSave({
           );
     return {
       send: (others) => saveOpenedConfiguration({ ...handBack, ...others }),
-      covers: currentHandBack,
       sendsTerms: sentTerms !== undefined,
       savedTerms: saved,
       ownSettings:
@@ -312,7 +310,6 @@ export function useConfigurationSave({
     return {
       send: (others) =>
         saveOpenedConfigurationSettings({ ...changes, ...others }),
-      covers: ownSettings(ownSettingsDrafts),
       sendsTerms: sentTerms !== undefined,
       savedTerms: saved,
       ownSettings: sent,
@@ -334,7 +331,7 @@ export function useConfigurationSave({
       ownSettingsDrafts !== undefined
         ? ownSettingsRequest(savesTerms)
         : handBackRequest(savesTerms);
-    if (request === undefined) return undefined;
+    if (request === undefined || stepsSettings === undefined) return undefined;
     const generation = writes.generationNow();
     const opening = writes.openingNow();
     const others = otherSettings.toSave;
@@ -356,23 +353,22 @@ export function useConfigurationSave({
     }
     if (answer.kind === "written") {
       if (others !== undefined) otherSettings.onSaved(others);
-      // A file the console could not open again is not shown as written, so
-      // the relay edit stands beside the relays the page still shows.
-      if (relaySent !== undefined && answer.reopenRefusal === undefined)
-        relay.reset();
+      if (relaySent !== undefined) relay.onSaved(relaySent);
       // What the page shows of the file as the console opened it again.
-      if (answer.reopened !== undefined)
+      if (answer.reopened !== undefined) {
+        relay.reset();
         dispatch({
           type: "opened-configuration-reopened",
           answer: answer.reopened,
         });
+      }
     }
     const credentialMissing =
       answer.kind === "written" && request.ownSettings !== undefined
         ? ownSettingsWritten(request.ownSettings, answer.connection)
         : undefined;
     return {
-      save: configurationSaveState(answer, request.covers, request.sendsTerms),
+      save: configurationSaveState(answer, stepsSettings, request.sendsTerms),
       termsTaken: afterWrite(answer, request.savedTerms, generation),
       ...(credentialMissing !== undefined ? { credentialMissing } : {}),
       ...(answer.kind === "written" &&

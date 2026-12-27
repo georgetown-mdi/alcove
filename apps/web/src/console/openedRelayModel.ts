@@ -43,9 +43,9 @@ export const RELAY_ACCOUNT_KEPT =
   "alcove.yaml holds an account for it. To change the account, edit " +
   "connection.turn in alcove.yaml, then open the configuration again.";
 
-/** What it says of one the operator removed, before the save. */
-export const RELAY_ACCOUNT_REMOVED =
-  "It is removed, with its account, when your changes are saved.";
+/** What it says of one the operator removed, until the console opens the
+ * file again without it. */
+export const RELAY_ACCOUNT_REMOVED = "You removed it, with its account.";
 
 /** What the review step says beside the relay check while a relay change is
  * not in the file the check reads. */

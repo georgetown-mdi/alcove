@@ -24,6 +24,7 @@ export interface OpenedRelay {
   removedAccounts: ReadonlyArray<number>;
   /** Nothing of it can be edited for now. */
   fixed: boolean;
+  /** The edit is not what the last save wrote, or not yet saved. */
   edited: boolean;
   /** What a save sends, undefined where there is no edit it can send. */
   toSave: JobOpenedRelayEdit | undefined;
@@ -34,20 +35,25 @@ export interface OpenedRelay {
   /** Clear the fields. The entries with an account stay. */
   onRemove: () => void;
   onRemoveAccount: (place: number, removed: boolean) => void;
-  /** Drop the edit, which a save wrote or the file read again replaces. */
+  /** A save wrote `sent`. The edit stays shown until {@link reset}. */
+  onSaved: (sent: JobOpenedRelayEdit) => void;
+  /** Drop the edit, which the file as the console opened it again replaces. */
   reset: () => void;
 }
 
 /** The operator's edit of `file`, the open configuration's own relays, held
- * until a save writes it or the file is read again. While `fixed` it takes no
- * edit. */
+ * until the console opens the file again. While `fixed` it takes no edit. */
 export function useOpenedRelay(
   file: DisclosedOwnRelay | undefined,
   fixed: boolean,
 ): OpenedRelay {
   const [edit, setEdit] = useState<OpenedRelayEdit | undefined>(undefined);
+  const [written, setWritten] = useState<JobOpenedRelayEdit>({});
   const shown = edit ?? { draft: openedRelayDraft(file), removedAccounts: [] };
   const read = edit === undefined ? undefined : openedRelayChange(file, edit);
+  const toWrite = read?.ok === true ? read.change : {};
+  const edited =
+    read?.ok === false || JSON.stringify(toWrite) !== JSON.stringify(written);
 
   function change(next: (held: OpenedRelayEdit) => OpenedRelayEdit): void {
     if (fixed) return;
@@ -67,8 +73,8 @@ export function useOpenedRelay(
     draft: shown.draft,
     removedAccounts: shown.removedAccounts.map(({ place }) => place),
     fixed,
-    edited: edit !== undefined,
-    toSave: read?.ok === true ? read.change : undefined,
+    edited,
+    toSave: edited && read?.ok === true ? toWrite : undefined,
     problems: read?.ok === false ? read.problems : undefined,
     onDraft: changeDraft,
     onRemove: () => changeDraft(EMPTY_OWN_RELAY_DRAFT),
@@ -81,6 +87,10 @@ export function useOpenedRelay(
             )
           : removedAccounts.filter((other) => other.place !== place),
       })),
-    reset: () => setEdit(undefined),
+    onSaved: setWritten,
+    reset: () => {
+      setEdit(undefined);
+      setWritten({});
+    },
   };
 }
