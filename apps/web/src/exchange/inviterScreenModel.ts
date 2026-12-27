@@ -1255,7 +1255,7 @@ function applyAction(
                 : { ...unconfirmed, unconfirmedWrite: { read: read.state } },
         };
       // The file's own channel against the console's transport matrix -- the
-      // build this offer is rendered on (`InviterScreen`). An unresolved mount
+      // build this offer is rendered on (`ConsoleInviterScreen`). An unresolved mount
       // reads as no mount, the same conservative reading the chooser itself
       // gives it, so the load never selects a transport this console has not
       // confirmed it can run. A webrtc file runs in place over webrtc; one with

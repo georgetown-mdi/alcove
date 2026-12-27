@@ -8,12 +8,12 @@ import {
   KEPT_CONFIGURATION_SETTINGS_LINE,
   keptConfigurationRefusal,
   keptSettingGroups,
-} from "./keptConfigurationSettingsModel";
+} from "@exchange/keptConfigurationSettingsModel";
 
 import type {
   KeptConfigurationView,
   KeptSettingRow,
-} from "./keptConfigurationSettingsModel";
+} from "@exchange/keptConfigurationSettingsModel";
 
 function SettingList({
   heading,

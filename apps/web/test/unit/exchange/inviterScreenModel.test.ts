@@ -685,7 +685,7 @@ describe("what a voided commit can still compose", () => {
   }
 
   /** The server-job config the console composes from this state and the operator's
-   * current delimiter: the mounted-file reference InviterScreen derives from
+   * current delimiter: the mounted-file reference ConsoleInviterScreen derives from
    * `consoleSource`, over the terms the draft validates to. Undefined where the
    * screen derives no source and has no draft to mint from. */
   function serverJobConfigFor(state: InviterScreenState, csvDelimiter: string) {

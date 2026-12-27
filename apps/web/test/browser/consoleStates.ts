@@ -12,9 +12,9 @@ import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 import { ConsoleAcceptorScreen } from "@console/ConsoleAcceptorScreen";
+import { ConsoleInviterScreen } from "@console/ConsoleInviterScreen";
 import { ConsoleVerifyScreen } from "@console/ConsoleVerifyScreen";
 import { DirectExchangeScreen } from "@exchange/DirectExchangeScreen";
-import { InviterScreen } from "@exchange/InviterScreen";
 import { Lobby } from "@exchange/Lobby";
 import { NotFound } from "@components/NotFound";
 import { RecoveredExchangePanel } from "@exchange/RecoveredExchangePanel";
@@ -427,7 +427,7 @@ export const CONSOLE_ROUTE_STATES: ReadonlyArray<ConsoleState> = [
     state: "first step",
     heading: "Your file",
     settled: "Choose a file from your folder",
-    node: () => Promise.resolve(createElement(InviterScreen)),
+    node: () => Promise.resolve(createElement(ConsoleInviterScreen)),
   },
   {
     route: "/accept",
@@ -500,7 +500,7 @@ const QUICK_SFTP_HANDOFF: JobHandoff = {
 };
 
 function inviterScreen(): Promise<ReactNode> {
-  return Promise.resolve(createElement(InviterScreen));
+  return Promise.resolve(createElement(ConsoleInviterScreen));
 }
 
 /** The console's own cards in the empty, error and running states a page

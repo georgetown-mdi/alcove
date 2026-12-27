@@ -19,7 +19,7 @@ import {
   SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT,
   UNREADABLE_HOST_PASTE,
 } from "@psi/sftpServerFields";
-import { InviterScreen } from "@exchange/InviterScreen";
+import { ConsoleInviterScreen } from "@console/ConsoleInviterScreen";
 import { SftpCredentialWarnings } from "@console/SftpCredentialWarnings";
 import styles from "@styles/app.module.css";
 
@@ -285,7 +285,7 @@ async function probeWithExcerpt(excerpt: string): Promise<HTMLTextAreaElement> {
       },
     },
   });
-  app.render(createElement(InviterScreen));
+  app.render(createElement(ConsoleInviterScreen));
   await reachReviewCreate();
   await openFormForProbe();
   await page
@@ -455,7 +455,7 @@ async function openFormForProbe() {
 describe("console SFTP connection authoring", () => {
   test("the empty state offers authoring and blocks Create until a connection lands", async () => {
     stubJobApi();
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     // Unconfigured SFTP is the default; the card invites authoring rather than
     // silently degrading to save-a-file.
@@ -473,7 +473,7 @@ describe("console SFTP connection authoring", () => {
 
   test("a typed sftp:// prefix stays in the host field", async () => {
     stubJobApi();
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await page.getByRole("button", { name: "Add connection" }).click();
     const host = page.getByLabelText("SFTP server address");
@@ -486,7 +486,7 @@ describe("console SFTP connection authoring", () => {
 
   test("an unreadable pasted address empties the host field and says why at once", async () => {
     stubJobApi();
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await page.getByRole("button", { name: "Add connection" }).click();
     const host = page.getByLabelText("SFTP server address");
@@ -499,7 +499,7 @@ describe("console SFTP connection authoring", () => {
 
   test("a password in a pasted address is left out of every field", async () => {
     stubJobApi();
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await page.getByRole("button", { name: "Add connection" }).click();
     const host = page.getByLabelText("SFTP server address");
@@ -518,7 +518,7 @@ describe("console SFTP connection authoring", () => {
 
   test("a port that is not decimal digits is refused, and is not read from", async () => {
     stubJobApi();
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await openAndFillForm();
     await userEvent.fill(
@@ -545,7 +545,7 @@ describe("console SFTP connection authoring", () => {
         (request) =>
           request.url === "/api/jobs/sftp" && request.method === "PUT",
       );
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await openAndFillForm();
     await userEvent.fill(
@@ -583,7 +583,7 @@ describe("console SFTP connection authoring", () => {
 
   test("authors a connection from a picked secrets file, then runs it here", async () => {
     const api = stubJobApi();
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await openAndFillForm();
 
@@ -640,7 +640,7 @@ describe("console SFTP connection authoring", () => {
 
   test("authors from the de-emphasized paste-the-value fallback", async () => {
     const api = stubJobApi();
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await openAndFillForm();
 
@@ -690,7 +690,7 @@ describe("console SFTP connection authoring", () => {
             : {}),
         },
       });
-      app.render(createElement(InviterScreen));
+      app.render(createElement(ConsoleInviterScreen));
       await reachReviewCreate();
       await openAndFillForm();
       const warning = page.getByText(
@@ -712,7 +712,7 @@ describe("console SFTP connection authoring", () => {
 
   test("a collapsed paste keeps an armed value visible with a Clear control", async () => {
     stubJobApi();
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await openAndFillForm();
 
@@ -741,7 +741,7 @@ describe("console SFTP connection authoring", () => {
 
   test("an emptied paste shows its own message at the paste field", async () => {
     const api = stubJobApi();
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await openAndFillForm();
 
@@ -771,7 +771,7 @@ describe("console SFTP connection authoring", () => {
 
   test("scopes the never-uploaded note to the file reference, not the paste", async () => {
     stubJobApi();
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await openAndFillForm();
     // The file-reference note scopes the never-uploaded claim to the file itself.
@@ -791,7 +791,7 @@ describe("console SFTP connection authoring", () => {
 
   test("authors from a typed @path override", async () => {
     const api = stubJobApi();
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await openAndFillForm();
     await userEvent.fill(
@@ -813,7 +813,7 @@ describe("console SFTP connection authoring", () => {
 
   test("a private key's passphrase is chosen or pasted as the key is", async () => {
     const api = stubJobApi();
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await openAndFillForm();
     const passphrase = page.getByRole("group", { name: "Key passphrase" });
@@ -857,7 +857,7 @@ describe("console SFTP connection authoring", () => {
 
     await resetMountedScreen();
     const second = stubJobApi();
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await openAndFillForm();
     await userEvent.fill(
@@ -893,7 +893,7 @@ describe("console SFTP connection authoring", () => {
 
   test("a chosen passphrase stays on screen under a password, with what to do about it", async () => {
     const api = stubJobApi();
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await openAndFillForm();
     await userEvent.fill(
@@ -926,7 +926,7 @@ describe("console SFTP connection authoring", () => {
 
   test("a signing fingerprint is caught before any PUT", async () => {
     const api = stubJobApi();
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await page.getByRole("button", { name: "Add connection" }).click();
     await userEvent.fill(
@@ -957,7 +957,7 @@ describe("console SFTP connection authoring", () => {
 
   test("revealing the add form focuses the first field, with no edit note", async () => {
     stubJobApi();
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await page.getByRole("button", { name: "Add connection" }).click();
     await expect
@@ -977,7 +977,7 @@ describe("console SFTP connection authoring", () => {
         port: 2222,
       },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await page.getByRole("button", { name: "Edit connection" }).click();
     await expect
@@ -994,7 +994,7 @@ describe("console SFTP connection authoring", () => {
         zeroSetupRefusal: "sftp-url-directory",
       },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await expect.element(page.getByText("Ready to try")).toBeInTheDocument();
     expect(page.getByText("Needs a change").query()).toBeNull();
@@ -1002,7 +1002,7 @@ describe("console SFTP connection authoring", () => {
 
   test("an invalid port under collapsed Advanced shows on Save", async () => {
     stubJobApi();
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await openAndFillForm();
     // Open Advanced, enter an out-of-range port, then collapse it again.
@@ -1018,7 +1018,7 @@ describe("console SFTP connection authoring", () => {
 
   test("with no secrets directory, the picker browses the working folder", async () => {
     const api = stubJobApi({ noSecretsMount: true });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await openAndFillForm();
     await page.getByRole("button", { name: "Choose credential file" }).click();
@@ -1052,7 +1052,7 @@ describe("console SFTP connection authoring", () => {
           "Alcove writes the exchange's working files and results into.",
       ],
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await openAndFillForm();
     await userEvent.fill(
@@ -1084,7 +1084,7 @@ describe("console SFTP connection authoring", () => {
 
   test("a 413 shows the too-large message, not the reachability one", async () => {
     stubJobApi({ putStatus: 413 });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await openAndFillForm();
     await userEvent.fill(
@@ -1099,7 +1099,7 @@ describe("console SFTP connection authoring", () => {
 
   test("probe-to-fill reads the fingerprint, fills the field, and Save PUTs it", async () => {
     const api = stubJobApi();
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await openFormForProbe();
 
@@ -1149,7 +1149,7 @@ describe("console SFTP connection authoring", () => {
     const api = stubJobApi({
       probe: { status: 200, body: { status: "unreachable" } },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await openFormForProbe();
 
@@ -1187,7 +1187,7 @@ describe("console SFTP connection authoring", () => {
     stubJobApi({
       probe: { status: 200, body: { status: "unreachable" } },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await openFormForProbe();
 
@@ -1210,7 +1210,7 @@ describe("console SFTP connection authoring", () => {
     stubJobApi({
       probe: { status: 200, body: { status: "unreachable" } },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await openFormForProbe();
 
@@ -1259,7 +1259,7 @@ describe("console SFTP connection authoring", () => {
 
   test("the presented result announces from the same region and is named for the focus it takes", async () => {
     stubJobApi();
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await openFormForProbe();
 
@@ -1293,7 +1293,7 @@ describe("console SFTP connection authoring", () => {
       probe: { status: 200, body: { status: "unreachable" } },
       probeGates: [gate.promise],
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await openFormForProbe();
 
@@ -1326,7 +1326,7 @@ describe("console SFTP connection authoring", () => {
       probe: { status: 200, body: { status: "unreachable" } },
       probeGates: gates.map((gate) => gate.promise),
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await openFormForProbe();
 
@@ -1494,7 +1494,7 @@ describe("console SFTP connection authoring", () => {
 
   test("editing the host clears a presented probe result (no stale fill)", async () => {
     stubJobApi();
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await openFormForProbe();
 
@@ -1517,7 +1517,7 @@ describe("console SFTP connection authoring", () => {
 
   test("the SFTP card offers no run in the operator's own command-line tool, and the one action runs it here", async () => {
     stubJobApi();
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await expect
       .element(

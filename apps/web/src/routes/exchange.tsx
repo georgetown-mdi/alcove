@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { InviterScreen } from "@exchange/InviterScreen";
+import { ConsoleInviterScreen } from "@console/ConsoleInviterScreen";
 import { WebInviterScreen } from "@exchange/WebInviterScreen";
 import { seo } from "@utils/seo";
 
@@ -10,7 +10,7 @@ import { seo } from "@utils/seo";
  * out. */
 function Create() {
   return import.meta.env.VITE_DEPLOYMENT_PROFILE === "console" ? (
-    <InviterScreen />
+    <ConsoleInviterScreen />
   ) : (
     <WebInviterScreen />
   );

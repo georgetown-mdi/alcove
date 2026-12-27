@@ -17,9 +17,9 @@ import {
   PENDING_RECORD_CONFIRM_BODY,
   UNTAKEN_RECORD_CONFIRM_BODY,
 } from "@exchange/RunSurface";
+import { ConsoleInviterScreen } from "@console/ConsoleInviterScreen";
 import { DISCARD_CONFIRM_BODY } from "@exchange/RecoveredExchangePanel";
 import { DISCARD_KEEPS_EXCHANGE_FILES } from "@exchange/discardFolder";
-import { InviterScreen } from "@exchange/InviterScreen";
 import { PARTNER_CERTIFICATE_REFUSAL_MESSAGES } from "@alcove/core/exchange/signingChecks";
 import { TRUST_PRESENTED_FINGERPRINT_LABEL } from "@console/partnerCertificateRefusal";
 
@@ -285,7 +285,7 @@ afterEach(async () => {
 describe("console inputs disabled state", () => {
   test("a 404 on the inputs listing shows the API-disabled picker state", async () => {
     stubRecoveryApi({ inputsStatus: 404 });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     // The distinct informational state, not the red transient fault: its title,
     // and the start command naming the variable that mounts the folder.
     await expect
@@ -333,7 +333,7 @@ describe("console strand recovery panel", () => {
       status: "running",
       folder: folderBody(true),
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
 
     await expect
       .element(
@@ -403,7 +403,7 @@ describe("console strand recovery panel", () => {
   test("cancelling the discard confirm removes nothing and keeps the record", async () => {
     persistAttachment("job-live");
     const api = stubRecoveryApi({ jobId: "job-live", status: "running" });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
 
     await expect
       .element(
@@ -443,7 +443,7 @@ describe("console strand recovery panel", () => {
   test("a finished re-attach heads finished and renders the download rows", async () => {
     persistAttachment("job-done");
     const api = stubRecoveryApi({ jobId: "job-done", status: "succeeded" });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
 
     // The probe reads succeeded, so the panel heads as finished immediately.
     await expect
@@ -485,7 +485,7 @@ describe("console strand recovery panel", () => {
     // replay then delivers a FAILURE terminal (e.g. a peer-timeout while away).
     persistAttachment("job-fail");
     const api = stubRecoveryApi({ jobId: "job-fail", status: "running" });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
 
     await vi.waitFor(() =>
       expect(
@@ -527,7 +527,7 @@ describe("console strand recovery panel", () => {
       status: "failed",
       configuration: { openedConfiguration: { keyStoreNamed: false } },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await vi.waitFor(() =>
       expect(
         api.captured.some((r) => r.url === "/api/jobs/job-opened/events"),
@@ -577,7 +577,7 @@ describe("console strand recovery panel", () => {
       trustAnswer,
       applyAnswer,
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await vi.waitFor(() =>
       expect(
         api.captured.some((r) => r.url === "/api/jobs/job-fail/events"),
@@ -638,7 +638,7 @@ describe("console strand recovery panel", () => {
         status: "running",
         events,
       });
-      app.render(createElement(InviterScreen));
+      app.render(createElement(ConsoleInviterScreen));
       const panel = page.getByRole("region", { name: "Recovered exchange" });
       // The client reconnects for about eight seconds before it gives up.
       await expect
@@ -679,7 +679,7 @@ describe("console strand recovery panel", () => {
       events: "gone",
       folder: folderBody(false),
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await expect
       .element(page.getByRole("button", { name: "Keep folder" }))
       .toBeInTheDocument();
@@ -693,7 +693,7 @@ describe("console strand recovery panel", () => {
     expectConsole("error", /^JobApiRequestError: .*404/);
     persistAttachment("job-live");
     stubRecoveryApi({ jobId: "job-live", status: "running", events: "gone" });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await vi.waitFor(() =>
       expect(window.localStorage.getItem(ATTACHMENT_KEY)).toBeNull(),
     );
@@ -876,7 +876,7 @@ describe("console strand recovery panel", () => {
     // A non-404 fault on the status probe: unreachable, NOT a confirmed removal.
     persistAttachment("job-live");
     const api = stubRecoveryApi({ jobId: "job-live", statusCode: 503 });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
 
     // Let the probe resolve. The blip must not delete the orphan nor clear the
     // record -- the next mount has to be able to recover a still-live exchange.
@@ -899,7 +899,7 @@ describe("console strand recovery panel", () => {
   test("a 404 probe with no folder on disk clears the record, deletes nothing, and renders nothing", async () => {
     persistAttachment("job-gone", "acceptor", "filedrop");
     const api = stubRecoveryApi({ jobId: "job-gone", statusCode: 404 });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
 
     await vi.waitFor(() =>
       expect(
@@ -930,7 +930,7 @@ describe("console strand recovery panel", () => {
       statusCode: 404,
       folder: folderBody(false),
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
 
     await expect
       .element(page.getByText("Files from an exchange before a restart"))
@@ -960,7 +960,7 @@ describe("console strand recovery panel", () => {
       statusCode: 404,
       folder: folderBody(false),
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
 
     await page.getByRole("button", { name: "Discard folder" }).click();
     const dialog = page.getByRole("dialog");
@@ -999,7 +999,7 @@ describe("console strand recovery panel", () => {
       folder: folderBody(false),
       deleteStatus: 500,
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
 
     await page.getByRole("button", { name: "Discard folder" }).click();
     await page
@@ -1030,7 +1030,7 @@ describe("console strand recovery panel", () => {
       folder: folderBody(false),
       deleteStatus: 404,
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
 
     await page.getByRole("button", { name: "Discard folder" }).click();
     await page
@@ -1070,7 +1070,7 @@ describe("console strand recovery panel", () => {
         input: true,
       },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
 
     await expect
       .element(page.getByText("Files from an exchange before a restart"))
@@ -1098,7 +1098,7 @@ describe("console strand recovery panel", () => {
         input: false,
       },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
 
     await vi.waitFor(() =>
       expect(window.localStorage.getItem(ATTACHMENT_KEY)).toBeNull(),
@@ -1116,7 +1116,7 @@ describe("console strand recovery panel", () => {
   test("unmounting the panel does NOT cancel the running exchange", async () => {
     persistAttachment("job-live");
     const api = stubRecoveryApi({ jobId: "job-live", status: "running" });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
 
     await expect
       .element(
@@ -1138,7 +1138,7 @@ describe("console strand recovery panel", () => {
   test("Stop this exchange POSTs a cancel", async () => {
     persistAttachment("job-live");
     const api = stubRecoveryApi({ jobId: "job-live", status: "running" });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
 
     await page.getByRole("button", { name: "Stop this exchange" }).click();
 
@@ -1159,7 +1159,7 @@ describe("console strand recovery panel", () => {
       status: "succeeded",
       handoff: RECOVERY_HANDOFF,
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
 
     await expect
       .element(
@@ -1207,7 +1207,7 @@ describe("console strand recovery panel", () => {
       status: "running",
       handoff: RECOVERY_HANDOFF,
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
 
     await expect
       .element(
@@ -1244,7 +1244,7 @@ describe("console strand recovery panel", () => {
         outcome: "receipt-swap-terminated",
       },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
 
     await expect
       .element(page.getByText("An exchange started from this console stopped"))
@@ -1271,7 +1271,7 @@ describe("console strand recovery panel", () => {
         outcome: "receipt-swap-terminated",
       },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
 
     // Press only once the ask has landed, so the confirm under test is the
     // record-aware one rather than a race with the generic copy.
@@ -1308,7 +1308,7 @@ describe("console strand recovery panel", () => {
       status: "failed",
       recordNotSettled: true,
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
 
     await expect
       .element(page.getByText("An exchange started from this console stopped"))
@@ -1341,7 +1341,7 @@ describe("console strand recovery panel", () => {
       status: "failed",
       handoff: RECOVERY_HANDOFF,
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
 
     await expect
       .element(page.getByText("An exchange started from this console stopped"))
@@ -1356,7 +1356,7 @@ describe("console strand recovery panel", () => {
   test("a finished run with no hand-off shows no dangling graduation toggle", async () => {
     persistAttachment("job-done");
     const api = stubRecoveryApi({ jobId: "job-done", status: "succeeded" });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
 
     await expect
       .element(
@@ -1395,7 +1395,7 @@ describe("console lobby occupancy probe (no stored attachment)", () => {
       status: "running",
       slotOccupied: true,
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
 
     // The panel appears from the probe alone, with the neutral lead ("started
     // here") rather than the inaccurate "you started here" -- another browser may
@@ -1453,7 +1453,7 @@ describe("console lobby occupancy probe (no stored attachment)", () => {
       status: "succeeded",
       slotOccupied: true,
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
 
     await expect
       .element(
@@ -1494,7 +1494,7 @@ describe("console lobby occupancy probe (no stored attachment)", () => {
       status: "failed",
       slotOccupied: true,
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
 
     await expect
       .element(page.getByText("An exchange started from this console stopped"))
@@ -1535,7 +1535,7 @@ describe("console lobby occupancy probe (no stored attachment)", () => {
 
   test("a free slot with empty storage renders nothing", async () => {
     const api = stubRecoveryApi({ slotOccupied: false });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
 
     // The probe ran and reported free, so nothing is recovered.
     await vi.waitFor(() =>
@@ -1574,7 +1574,7 @@ describe("console strand recovery panel run warnings", () => {
     // browser that attaches afterwards -- including one that never saw the launch.
     persistAttachment("job-live", "acceptor", "filedrop");
     const api = stubRecoveryApi({ jobId: "job-live", status: "running" });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
 
     await vi.waitFor(() =>
       expect(
@@ -1623,7 +1623,7 @@ describe("console strand recovery panel run warnings", () => {
     expectConsole("warn", `server job warning: ${NOTICE}`);
     persistAttachment("job-live", "acceptor", "filedrop");
     const api = stubRecoveryApi({ jobId: "job-live", status: "running" });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
 
     await vi.waitFor(() =>
       expect(

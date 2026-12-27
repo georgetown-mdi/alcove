@@ -65,7 +65,7 @@ const emitHits = (filePath, source) =>
 // spy on.
 const WEB_PRODUCT = resolve(
   repoRoot,
-  "apps/web/src/exchange/InviterScreen.tsx",
+  "apps/web/src/console/ConsoleInviterScreen.tsx",
 );
 const WEB_BELOW_PRODUCTS = resolve(
   repoRoot,
