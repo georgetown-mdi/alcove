@@ -15,7 +15,8 @@ name: Native Package
 # the CLI from the tree through the launcher before it packages it.
 #
 # A last job downloads that MSI on a fresh Windows runner, installs it silently
-# for the current user, and runs a shared-folder, an SFTP and a WebRTC exchange
+# for the current user, checks the installed PSI engine against the committed
+# known-answer vectors, and runs a shared-folder, an SFTP and a WebRTC exchange
 # between two processes of it: scripts/packaged-exchange-smoke.mjs. It starts
 # the console from it, on folders and a port it is given and on those it picks
 # itself, completes an exchange between it and a terminal alcove, cancels a run,
@@ -237,6 +238,20 @@ jobs:
           $install = Join-Path $env:LOCALAPPDATA 'Programs\Alcove'
           & (Join-Path $install 'node\node.exe') native\windows\installer\load-engine.mjs $install
           if ($LASTEXITCODE -ne 0) { throw "The installed PSI engine addon did not load, or needs a Visual C++ runtime file (exit code $LASTEXITCODE)." }
+      # The script imports the engine by package name, so its copy goes in a
+      # folder whose node_modules is a junction to the installed one, outside
+      # the checkout and the install. The import prints the addon file loaded.
+      - name: Check the installed PSI engine against the known-answer vectors
+        shell: pwsh
+        run: |
+          $install = Join-Path $env:LOCALAPPDATA 'Programs\Alcove'
+          $scratch = Join-Path $env:RUNNER_TEMP 'engine-vectors'
+          New-Item -ItemType Directory -Path $scratch | Out-Null
+          New-Item -ItemType Junction -Path (Join-Path $scratch 'node_modules') -Target (Join-Path $install 'app\node_modules') | Out-Null
+          Copy-Item packages\testkit\vectors\verify-native-wire-vectors.mjs $scratch
+          $showAddon = "data:text/javascript,process.on('exit',()=>console.log('loaded addon: '+process.report.getReport().sharedObjects.filter((path)=>path.endsWith('.node')).join()))"
+          & (Join-Path $install 'node\node.exe') --import $showAddon (Join-Path $scratch 'verify-native-wire-vectors.mjs') packages\testkit\vectors\psi-engine-wire-vectors.json
+          if ($LASTEXITCODE -ne 0) { throw "The installed PSI engine addon did not reproduce the known-answer vectors (exit code $LASTEXITCODE)." }
       # A step's PATH is the runner's own, so this adds what the MSI wrote, as a
       # terminal opened after the install has it.
       - name: Exchange over a shared folder, SFTP and WebRTC

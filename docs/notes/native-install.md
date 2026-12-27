@@ -417,6 +417,7 @@ It:
 
 - installs the MSI silently for the current user, finds `alcove` by the PATH entry the MSI wrote, and runs `alcove check` for each party of each exchange;
 - loads the engine addon with the installed `node.exe`, and checks that no Visual C++ runtime file was loaded, since an exchange falls back to WebAssembly without the addon;
+- checks that the installed addon, run by the installed `node.exe`, reproduces the committed known-answer vectors (`packages/testkit/vectors/verify-native-wire-vectors.mjs`);
 - runs a two-party shared-folder exchange between two installed `alcove` processes on `test_data/`;
 - runs a two-party SFTP exchange between two installed `alcove` processes through an SFTP server the job starts on the runner, the in-process one the CLI's integration tests use (`apps/cli/test/sftpServer/inProcessServer.ts`);
 - runs a two-party WebRTC exchange between two installed `alcove` processes through a coordination server it starts from `packages/peerjs-broker`, with no relay;
