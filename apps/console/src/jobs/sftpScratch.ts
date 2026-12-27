@@ -156,7 +156,8 @@ interface ScratchExclusion {
 }
 
 /** Where the scratch directory can go, in the remedies that name its setting.
- * The sweep deletes the files in it, a signing key's included. */
+ * The sweep deletes the files in it, but for the credentials and the signing
+ * key {@link isKeptCredentialEntry} keeps. */
 const SCRATCH_DIR_PLACE =
   "used for nothing else (not the one with your signing key) and outside " +
   "your working, shared, secrets, and input folders";

@@ -10,6 +10,7 @@ import {
   setupSftpCredentialScratchDir,
   sweepPastedCredentials,
 } from "@jobs/sftpScratch";
+import { SIGNING_IDENTITY_FILE_NAME } from "@alcove/cli-contract/signing-identity-location";
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
 import {
@@ -121,6 +122,15 @@ describe("a start", () => {
     change(path.join(work, "alcove.yaml"));
     start();
     expect(fs.existsSync(credential)).toBe(true);
+  });
+
+  test("keeps a signing key where the credential folder is the signing folder", () => {
+    const key = path.join(scratch, SIGNING_IDENTITY_FILE_NAME);
+    fs.writeFileSync(key, "{}");
+    fs.writeFileSync(path.join(scratch, "other.json"), "{}");
+    start();
+    sweepPastedCredentials(scratch, work);
+    expect(fs.readdirSync(scratch)).toEqual([SIGNING_IDENTITY_FILE_NAME]);
   });
 
   test("on another folder keeps one, whether or not the first can be reached", () => {
