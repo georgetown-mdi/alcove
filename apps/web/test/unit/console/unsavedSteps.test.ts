@@ -406,7 +406,7 @@ test("a cleaning step put back as the file has it no longer counts", () => {
   expect(unsavedIn(removed)).toEqual(TERMS);
   expect(
     unsavedIn(
-      edited(removed, (editor) => editorWithFieldSteps(editor, output, steps!)),
+      edited(removed, (editor) => editorWithFieldSteps(editor, output, steps)),
     ),
   ).toEqual(NONE);
 });
