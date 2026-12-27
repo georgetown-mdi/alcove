@@ -49,6 +49,7 @@ import { posix } from "node:path";
 
 import {
   DURATION_UNIT_SECONDS,
+  expandableText,
   isBackgroundAmpersand,
   peelHeredocs,
   timeoutWrapperSeconds,
@@ -242,38 +243,12 @@ function pipeSeparatorWidth(text, i) {
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
 const SUBSTITUTION = /\$\(|`|<\(|>\(|<</;
 
-// The text with every single-quoted span dropped, since the shell expands
-// nothing inside one: a `$(...)` there is a literal, or the script of a
-// `sh -c` the timeout bounds.
-function outsideSingleQuotes(text) {
-  let kept = "";
-  let quote = null;
-  for (let i = 0; i < text.length; i += 1) {
-    const char = text[i];
-    if (quote === "'") {
-      if (char === "'") quote = null;
-      continue;
-    }
-    if (char === "\\") {
-      kept += text.slice(i, i + 2);
-      i += 1;
-      continue;
-    }
-    if (char === '"') quote = quote === '"' ? null : '"';
-    else if (char === "'" && quote === null) {
-      quote = "'";
-      continue;
-    }
-    kept += char;
-  }
-  return kept;
-}
-
 // True when the shell running the element would itself run a command
 // substitution, a process substitution or a heredoc, which no timeout in the
-// element bounds.
+// element bounds. One inside single quotes is a literal, or the script of a
+// `sh -c` the timeout bounds.
 function hasSubstitution(element) {
-  return SUBSTITUTION.test(outsideSingleQuotes(element));
+  return SUBSTITUTION.test(expandableText(element));
 }
 
 // A list element that runs nothing: `cd DIR`, or bare or exported assignments.

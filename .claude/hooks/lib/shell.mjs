@@ -209,6 +209,55 @@ export function statementsOf(command) {
 }
 
 /**
+ * The text of a command the shell reads for expansions: each comment dropped,
+ * and each single-quoted span left as an empty `''`. A backslash stays with the
+ * character it escapes. The quotes inside a `$(...)` in double quotes are its
+ * own, so `"$(echo '$x')"` holds no `$x`; those inside backticks, or after a
+ * `case` pattern's lone `)` there, are read as the outer string's. The `\'` in
+ * `$'it\'s'` is read as closing the span. A heredoc body is read as code: peel
+ * it first.
+ */
+export function expandableText(command) {
+  let kept = "";
+  // The `"` and `(` still open, innermost last.
+  const open = [];
+  for (let index = 0; index < command.length; index++) {
+    const character = command[index];
+    const inString = open.at(-1) === '"';
+    if (character === "\\") {
+      kept += command.slice(index, index + 2);
+      index++;
+      continue;
+    }
+    if (!inString && character === "'") {
+      const close = command.indexOf("'", index + 1);
+      kept += "''";
+      index = close === -1 ? command.length : close;
+      continue;
+    }
+    if (
+      !inString &&
+      character === "#" &&
+      (index === 0 || /[\s;|&(]/.test(command[index - 1]))
+    ) {
+      const newline = command.indexOf("\n", index);
+      index = newline === -1 ? command.length : newline - 1;
+      continue;
+    }
+    if (character === '"') {
+      if (inString) open.pop();
+      else open.push(character);
+    } else if (character === "(") {
+      if (!inString || command[index - 1] === "$") open.push(character);
+    } else if (character === ")" && open.at(-1) === "(") {
+      open.pop();
+    }
+    kept += character;
+  }
+  return kept;
+}
+
+/**
  * Reserved words a stage can open with ahead of its command word, as in
  * `for f in a b; do rm "$f"; done`.
  */

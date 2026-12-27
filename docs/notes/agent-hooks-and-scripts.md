@@ -15,14 +15,14 @@ See [docs/notes/README.md](README.md)._
 
 ### Why it exists
 
-Eleven hooks gate a Bash call, and as eleven registrations each started a Node process on every call.
+Several hooks gate a Bash call, and registered one by one each started a Node process on every call.
 Almost all of that cost was starting Node, not deciding.
-Measured 2026-12-25 in the dev container over 40 Bash calls sampled from its transcripts, two passes: 0.27 to 0.29 CPU-seconds a call as eleven processes, 0.05 to 0.06 as one.
+Measured 2026-12-25 in the dev container over 40 Bash calls sampled from its transcripts, two passes, with eleven hooks: 0.27 to 0.29 CPU-seconds a call as eleven processes, 0.05 to 0.06 as one.
 
 ### What stays separate
 
 Each hook is still a file that runs by itself, and its test drives it that way.
-The runner loads each with its own `import()` and calls its `check` inside its own error handler, so a hook that throws, or calls `process.exit`, leaves the other ten in force.
+The runner loads each with its own `import()` and calls its `check` inside its own error handler, so a hook that throws, or calls `process.exit`, leaves the others in force.
 Before, a hook that could not load exited 1, which the harness records in the transcript as a non-blocking error; the runner exits 1 with the same report when no other hook refuses.
 
 ### What the harness does with two refusals
@@ -38,7 +38,7 @@ The runner prints every refusal, in list order, so the agent reads both reasons 
 ### Stated limits
 
 - The hooks run one after another, so their times add. One that never returns holds up the rest until the harness's hook timeout, past which the call runs unchecked by any of them; as separate processes it cost only its own refusal.
-- A fault in `lib/bashHooks.mjs`, or in the runner, stops all eleven. A fault in `lib/event.mjs` or `lib/shell.mjs` did so before as well, since every hook imports them.
+- A fault in `lib/bashHooks.mjs`, or in the runner, stops them all. A fault in `lib/event.mjs` or `lib/shell.mjs` did so before as well, since every hook imports them.
 - A hook's `check` is synchronous: a refusal thrown after an `await` is not seen.
 
 ## Non-executable-delta verifier
@@ -639,6 +639,48 @@ Of 43 calls that named one of the three words, the 31 that only mentioned it, in
 - A `timeout` whose duration is a variable counts, though the variable may hold 0.
 - A launch on the line that opens a function, `f() { nohup x; }`, is not seen.
 - A program that puts itself in the background is not seen.
+
+## Zsh-only syntax guard
+
+[`.claude/hooks/block-zsh-only-syntax.mjs`](../../.claude/hooks/block-zsh-only-syntax.mjs)
+
+### Why it exists
+
+Claude Code has a built-in check for dangerous removals that asks a person in every permission mode, `bypassPermissions` included.
+It also asks about a command it cannot be sure it reads the way the shell will, even one that deletes nothing, and says that such a command "can be sent again in plain syntax that bash and zsh both read".
+A prompt nobody answers is refused after 120 s, so with the owner away each one costs an agent two minutes and the call.
+
+The Bash tool runs zsh, so agents wrote zsh's own expansions.
+Measured 2026-12-27 on Claude Code 2.1.358, over the Bash calls of one session and its agents from 25 to 27 December:
+
+| In the command | Calls | Median time to a result | Over 25 s | Refused by the check |
+|---|---|---|---|---|
+| None of the forms counted | 31,030 | 0.27 s | 9% | - |
+| A flag group, `${(f)x}` or `${(z)x}` | 30 | 120 s | 93% | 6 |
+| Word splitting, `$=x` or `${=x}` | 81 | 29.5 s | 59% | 0 |
+
+A nested `${${x}...}` was in one call, which waited 82 s.
+The figures are of waits: a transcript does not record a prompt.
+
+The hook's refusal is expected to reach the agent before the prompt, the ordering the non-literal deletion guard above rests on, so the agent sends the command again and nobody is asked.
+It changes no permission rule, and a real removal is still the built-in check's to ask about.
+
+### Why only these forms
+
+The other zsh-only forms in those calls, `$#x`, `print -l`, `*(N)`, `${x:t}` and `<<<`, were too few or did not stand out from the rest.
+
+### What it refuses in practice
+
+Replayed over 31,831 Bash calls of the same session, it refused 113: 82 for word splitting, 30 for a flag group and 1 for a nested expansion.
+Each was read, and each was an expansion zsh would have made.
+It admitted 37 calls that held one of the forms as text, such as a JavaScript template `${(a + b)}` in a heredoc with a quoted delimiter.
+
+### Stated limits
+
+- Text for another shell in single quotes is not read, `zsh -c '...'` included, nor is a script file.
+- In backticks inside double quotes, a single-quoted form is refused though the shell would not expand it. So is one after a `case` pattern's lone `)` in a `"$(...)"`.
+- An escaped quote in `$'it\'s'` is read as the closing one, so the quoting of the rest of the line is read inverted.
+- Of two heredocs opened on one line, the second's body is read as code.
 
 ## Pull-request check timing
 

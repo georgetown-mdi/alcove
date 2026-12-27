@@ -110,6 +110,10 @@ const EVENTS = {
     refused: bash(`rm -rf ${SIBLING}`),
     allowed: bash("rm -rf /repo/dist"),
   }),
+  "block-zsh-only-syntax.mjs": () => ({
+    refused: bash('ls "${(f)files}"'),
+    allowed: bash('ls "${files}"'),
+  }),
 };
 
 const ALLOWED = { status: 0, stdout: "", stderr: "" };
