@@ -3,8 +3,6 @@ import { Component, createRef } from "react";
 import { Alert, Button, Stack, Text } from "@mantine/core";
 import { IconAlertTriangle } from "@tabler/icons-react";
 
-import { whenDiagnostic } from "@utils/diagnostics";
-
 import type { ErrorInfo, ReactNode, RefObject } from "react";
 
 type FallbackRef = RefObject<HTMLDivElement | null>;
@@ -93,9 +91,8 @@ class Boundary extends Component<BoundaryProps, { errored: boolean }> {
  * operator's consent and parsed file.
  *
  * {@link resetKey} is the field input binding signature: changing it auto-clears
- * the boundary, and the reset button also resets directly. The dev-gated
- * `onCatch` log mirrors DefaultCatchBoundary so an unforeseen error holding
- * partner bytes never reaches a production console.
+ * the boundary, and the reset button also resets directly. The `onCatch` log is
+ * for development only, as in DefaultCatchBoundary.
  */
 export function CleaningErrorBoundary({
   children,
@@ -112,11 +109,10 @@ export function CleaningErrorBoundary({
   return (
     <Boundary
       resetKey={resetKey}
-      onCatch={(error) =>
-        whenDiagnostic(() =>
-          console.error("Cleaning section boundary caught:", error),
-        )
-      }
+      onCatch={(error) => {
+        if (import.meta.env.DEV)
+          console.error("Cleaning section boundary caught:", error);
+      }}
       fallback={(reset, ref) => (
         <Alert
           role="alert"

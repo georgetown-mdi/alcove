@@ -405,7 +405,7 @@ To diagnose a failing rendezvous or connect against a deployed client without a 
 localStorage.setItem("alcove:diagnostics", "1");  // then reload the page
 ```
 
-With the flag set, the client raises PeerJS to its most verbose level, and re-enables the app's own diagnostic console output -- the raw exchange-failure `Error` object, with its stack and cause chain, and the acceptor's dial target. Clear it to return to the errors-only default:
+With the flag set, the client raises PeerJS to its most verbose level, and re-enables the app's own diagnostic console output -- the raw `Error` object behind an exchange failure or a page that could not be shown, with its stack and cause chain, and the acceptor's dial target. Clear it to return to the errors-only default:
 
 ```js
 localStorage.removeItem("alcove:diagnostics");     // then reload the page

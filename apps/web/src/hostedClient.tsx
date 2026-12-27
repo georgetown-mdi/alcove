@@ -8,6 +8,7 @@ import { setDefaultLevel } from "loglevel";
 import { isConsoleBuild, logLevel } from "@utils/clientConfig";
 import { captureInstallPrompt } from "@utils/installPrompt";
 import { onDemandFilePaths } from "@utils/onDemandFiles";
+import { reactRootOptions } from "@utils/reactRootOptions";
 import { registerAppShell } from "@utils/appShellUpdate";
 
 import { getRouter } from "./router";
@@ -20,7 +21,7 @@ const onDemandFiles = onDemandFilePaths(document);
 
 // The root route renders the whole document, `<html>` included, so the React
 // root is the document itself rather than an element inside it.
-createRoot(document).render(
+createRoot(document, reactRootOptions()).render(
   <StrictMode>
     <RouterProvider router={getRouter()} />
   </StrictMode>,

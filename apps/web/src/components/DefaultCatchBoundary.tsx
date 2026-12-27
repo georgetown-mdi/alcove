@@ -9,7 +9,6 @@ import { Link, useRouter } from "@tanstack/react-router";
 import { AppPage } from "@components/AppPage";
 import { isConsoleBuild } from "@utils/clientConfig";
 import styles from "@styles/app.module.css";
-import { whenDiagnostic } from "@utils/diagnostics";
 
 import { DisclosureSection } from "./DisclosureSection";
 import { useOnlineStatus } from "./useOnlineStatus";
@@ -33,12 +32,10 @@ export function DefaultCatchBoundary({
     headingRef.current?.focus();
   }, []);
 
-  // Dev-gated: the raw Error's message, cause chain, and `.stack` can hold
-  // partner- or server-controlled bytes, so a production browser console logs
-  // none of it, while a developer (or a deployed client with the diagnostics
-  // toggle on) gets the whole object for debugging. The on-screen render below
-  // is sanitized separately.
-  whenDiagnostic(() => console.error("DefaultCatchBoundary Error:", error));
+  // Development only: the raw error can hold partner- or server-controlled
+  // text. In production the React root reports it, under the diagnostics toggle
+  // (@utils/reactRootOptions).
+  if (import.meta.env.DEV) console.error("DefaultCatchBoundary Error:", error);
 
   // Rendered outside any route layout, so it supplies its own <main> landmark
   // and padding, and the document title.
