@@ -268,12 +268,6 @@ Work through these steps for every release. Steps marked with `[CI]` are automat
 
 **Before the cut.** When the release adds a publish target, the maintainer creates the target's Docker Hub repository by hand in the `gumdi` organization ([The Docker Hub copy](#the-docker-hub-copy)). Where the target's ghcr.io package already exists, the maintainer also checks that its settings grant this repository the Write role under "Manage Actions access"; a package the release creates is checked in [step 8](#8-build-and-publish-the-container-image-ci). Only a release that changes an image's user or networking takes a host check: before the tag, the maintainer runs that image on a host, outside CI, and checks the change there. The release pull request's image smoke ([step 6](#6-open-and-merge-the-release-pr)) runs both Alcove images on both architectures and checks the Docker Hub repositories.
 
-**Before the first release with the Windows installer.** The installer must hold no Microsoft Visual C++ runtime file: not `msvcp140.dll`, `vcruntime140.dll` or `vcruntime140_1.dll`.
-
-- **Why.** Microsoft's terms ask whoever distributes those files for a user agreement that protects them and for an indemnity to Microsoft. The project does not take those on. Instead, the engine's Windows module is to be built with the runtime inside it, and the installer is to ship none of the three files.
-- **Until that is done, do not push a release tag.** The workflow attaches the [Windows installer](#the-windows-installer) to every release by itself.
-- **How to tell.** While `native/windows/vc-runtime/files.json` is in the commit to be tagged, the installer includes the files it names.
-
 **What runs side by side.** Steps 1 and 2 on the release branch run beside step 3's changelog edit and step 4's dependency checks. Step 5 starts once any change step 4 calls for is on the branch, and can also run beside step 3. Step 10's release body is drafted while step 8's release run builds. The rest follow in order.
 
 ### 1. Prepare the release branch
