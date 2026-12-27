@@ -104,6 +104,7 @@ import {
   configurationStepIncomplete,
   failureRemedy,
   isConfigAppearedLate,
+  keyFileRepairClause,
   keyFileStateStep,
   keyFileWriteFailure,
   markArrivalWait,
@@ -1392,7 +1393,8 @@ export function rotationHealWarning(secretUsed: {
  * The warning a completed run states where `failure` stopped the previous
  * secret's removal from its key store. Both sides hold the next secret by
  * then, so the next run works as usual, and its save replaces the previous
- * one, unless another copy of the exchange changed the store.
+ * one, unless another copy of the exchange changed the store or the key file
+ * can no longer be read.
  */
 export function previousSecretKeptWarning(
   kind: KeyStoreKind,
@@ -1401,10 +1403,15 @@ export function previousSecretKeptWarning(
   const kept =
     "This run finished, but could not remove the previous shared secret " +
     `from the ${keyStoreWords(kind).noun}`;
-  return failure instanceof KeyStoreWriteConflictError
-    ? `${kept}, which changed after this run read it, so another copy of ` +
-        `this exchange may be running. ${keyStoreFix(kind, failure)}.`
-    : `${kept}. A later run replaces it.`;
+  if (failure instanceof KeyStoreWriteConflictError)
+    return (
+      `${kept}, which changed after this run read it, so another copy of ` +
+      `this exchange may be running. ${keyStoreFix(kind, failure)}.`
+    );
+  const repair = keyFileRepairClause(failure);
+  return repair === undefined
+    ? `${kept}. A later run replaces it.`
+    : `${kept}, which it could not read. Before the next run, ${repair}.`;
 }
 
 /**

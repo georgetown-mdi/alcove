@@ -466,6 +466,45 @@ test.skipIf(process.platform === "win32")(
   },
 );
 
+test("a Vault secret emptied between the two reads is refused with no key file cause", async () => {
+  const store: KeyStore = {
+    ...fileKeyStore("secret/alcove at https://vault.example.org"),
+    kind: "vault",
+    holdsKey: async () => true,
+    load: async () => undefined,
+  };
+  const refusal = await keyFileFromInvitation(
+    await encodeInvitation(inviteToken()),
+    store,
+  ).catch((err: unknown) => err);
+  expect(refusal).toBeInstanceOf(UsageError);
+  expect(keyFileUnusableCauseOf(refusal)).toBeUndefined();
+});
+
+test("a key file on storage that does not answer is not to be removed", async () => {
+  const keyPath = path.join(dir, ".alcove.key");
+  saveKeyFile(keyPath, { sharedSecret: TOKEN });
+  const store: KeyStore = {
+    ...fileKeyStore(keyPath),
+    load: async () => {
+      throw Object.assign(new Error("EIO: i/o error, read"), {
+        errno: -5,
+        syscall: "read",
+        code: "EIO",
+      });
+    },
+  };
+  const refusal = await keyFileFromInvitation(
+    await encodeInvitation(inviteToken()),
+    store,
+  ).catch((err: unknown) => err);
+  expect((refusal as Error).message).toContain(
+    "It could not be read (EIO). Make the folder holding the key file " +
+      "reachable again, then run the same command again.",
+  );
+  expect((refusal as Error).message).not.toContain("remove");
+});
+
 /** Run `--invitation` over the entry at `keyPath`, returning its refusal. */
 async function refusalOver(keyPath: string): Promise<Error> {
   const encoded = await encodeInvitation(inviteToken());

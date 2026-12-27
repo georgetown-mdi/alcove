@@ -21,7 +21,12 @@ import { systemRealPath } from "@alcove/party-files/realPath";
 import { DEFAULT_CONFIG_PATH } from "../config";
 import { loadConfigKeyStore } from "../config/loaders";
 import { KEY_MOVE_DOC_URL } from "../docLinks";
-import { DEFAULT_KEY_FILE_HELP, loadKeyFile, type KeyFile } from "../keyFile";
+import {
+  DEFAULT_KEY_FILE_HELP,
+  keyFileUnusableCauseOf,
+  loadKeyFile,
+  type KeyFile,
+} from "../keyFile";
 import { KeyStoreWriteConflictError } from "../keyStore";
 import { SET_KEY_STORE_COMMAND } from "../keyStoreOptions";
 import {
@@ -236,7 +241,12 @@ export async function moveKeyFileToStore(
         "then run this command again.",
     );
   const target = resolveKeyFile(keyFilePath, store.location);
-  const current = loadKeyFile(target, { warnOnPermissive: false });
+  let current: KeyFile | undefined;
+  try {
+    current = loadKeyFile(target, { warnOnPermissive: false });
+  } catch (err) {
+    if (keyFileUnusableCauseOf(err) === undefined) throw err;
+  }
   if (current === undefined || !sameKeyContents(current, keyFile))
     throw keyFileChanged(keyFilePath, store.location);
   const otherNameRemains = warnIfHardLinked(

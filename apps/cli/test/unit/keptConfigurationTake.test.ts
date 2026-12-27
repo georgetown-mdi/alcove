@@ -7,21 +7,151 @@ import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { UsageError } from "@alcove/errors/errors";
 import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 
 import { fileKeyStore } from "../../src/keyStore";
-import { loadKeyFile, saveKeyFile } from "../../src/keyFile";
+import {
+  keyFileUnusableCauseOf,
+  loadKeyFile,
+  saveKeyFile,
+} from "../../src/keyFile";
 import {
   invitationRelayChange,
   keptSettingDifferences,
+  openKeptKey,
   retainModeSettingsTaken,
   takenKeyContents,
   takenSecretExpires,
   writeKeptConfigurationTake,
   type KeptConfigurationTake,
 } from "../../src/keptConfigurationTake";
+import {
+  exitCodeForError,
+  renderFailureForOperator,
+} from "../../src/util/exit";
+import {
+  CATALOG_STEP_PARTS,
+  LOADED_KEY_FILE_PROBLEMS,
+  withKeyFileProblem,
+} from "../keyFileFaults";
 
 const DAY = 86_400_000;
 const NOW = Date.parse("2027-01-01T00:00:00.000Z");
+
+describe("a kept key file that does not load", () => {
+  let dir: string;
+  let keyPath: string;
+
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(tmpdir(), "alcove-kept-key-"));
+    keyPath = path.join(dir, ".alcove.key");
+  });
+
+  afterEach(() => {
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  const REPLACE =
+    "If your key file is elsewhere, name it with --key-file; otherwise " +
+    "remove what is at that path, then accept the invitation again.";
+  const STEPS = {
+    malformed: REPLACE,
+    "not-a-file": REPLACE,
+    newer:
+      "Run the newer version of Alcove that wrote the key file, then accept " +
+      "the invitation again.",
+    unreadable:
+      "Give the user this process runs as permission to read the key file, " +
+      "then accept the invitation again.",
+  } as const;
+
+  const kept = {} as ExchangeSpec;
+
+  /** What the operator is shown of the failure `act` ends with. */
+  async function shownOf(act: () => Promise<unknown>): Promise<string> {
+    const err = await act().then(
+      () => {
+        throw new Error("the key file loaded");
+      },
+      (failure: unknown) => failure,
+    );
+    expect(exitCodeForError(err)).toBe(64);
+    expect(keyFileUnusableCauseOf(err)).toBeDefined();
+    return renderFailureForOperator(err);
+  }
+
+  function expectOneStep(shown: string, step: string): void {
+    expect(shown.split("\n")[0]).toBe(
+      `the key file at ${keyPath} could not be read, so this invitation ` +
+        `cannot be taken into it. ${step}`,
+    );
+    for (const part of CATALOG_STEP_PARTS) expect(shown).not.toContain(part);
+  }
+
+  test.each(LOADED_KEY_FILE_PROBLEMS)(
+    "%s: the acceptance states the one step for it",
+    async (problem) => {
+      await withKeyFileProblem(problem, keyPath, async () => {
+        expectOneStep(
+          await shownOf(() => openKeptKey(kept, "alcove.yaml", keyPath)),
+          STEPS[problem],
+        );
+      });
+    },
+  );
+
+  // Windows reports a path under a file as absent.
+  test.skipIf(process.platform === "win32")(
+    "missing, under a path that is a file: the acceptance asks for the key file's path",
+    async () => {
+      const file = path.join(dir, "file");
+      fs.writeFileSync(file, "");
+      keyPath = path.join(file, ".alcove.key");
+      const shown = await shownOf(() =>
+        openKeptKey(kept, "alcove.yaml", keyPath),
+      );
+      expectOneStep(
+        shown,
+        "Name the key file with --key-file, then accept the invitation again.",
+      );
+    },
+  );
+
+  test("an absent key file is no failure, so the acceptance can write one", async () => {
+    const { current } = await openKeptKey(kept, "alcove.yaml", keyPath);
+    expect(current).toBeUndefined();
+  });
+
+  test.each(LOADED_KEY_FILE_PROBLEMS)(
+    "%s when the take is written: the same step, and nothing is written",
+    async (problem) => {
+      const writeRecords = vi.fn();
+      const saveKey = vi.fn();
+      await withKeyFileProblem(problem, keyPath, async () => {
+        const take = {
+          kept: {
+            store: fileKeyStore(keyPath),
+            current: { sharedSecret: generateSharedSecret() },
+          },
+        } as unknown as KeptConfigurationTake;
+        expectOneStep(
+          await shownOf(() =>
+            writeKeptConfigurationTake({
+              configPath: path.join(dir, "alcove.yaml"),
+              take,
+              writeRecords,
+              saveKey,
+              onRestoreFailure: vi.fn(),
+            }),
+          ),
+          STEPS[problem],
+        );
+      });
+      expect(writeRecords).not.toHaveBeenCalled();
+      expect(saveKey).not.toHaveBeenCalled();
+    },
+  );
+});
 
 describe("retainModeSettingsTaken", () => {
   const sftp: ConnectionConfig = {

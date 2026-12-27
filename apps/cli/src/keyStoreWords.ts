@@ -141,6 +141,13 @@ export function newSetupRemedy(kind: KeyStoreKind = "file"): string {
     : NEW_INVITATION_REMEDY;
 }
 
+/** The start of the step for something at the key file's path that is no key
+ * file: name the one elsewhere, or clear the path. What follows depends on the
+ * command. */
+export const NO_KEY_FILE_AT_PATH_STEP =
+  "if your key file is elsewhere, name it with --key-file; otherwise " +
+  "remove what is at that path";
+
 /**
  * The step for a key file path that holds no key a run can use: a key file
  * elsewhere is named with `--key-file`, and anything at the path is removed
@@ -153,8 +160,7 @@ export function keyFileStep(missing: boolean): string {
         "partner sent you an invitation, run alcove exchange --invitation " +
         "with it, which saves the key; otherwise " +
         NEW_SHARED_SECRET_STEP
-    : "if your key file is elsewhere, name it with --key-file; otherwise " +
-        `remove what is at that path and ${NEW_SHARED_SECRET_STEP}`;
+    : `${NO_KEY_FILE_AT_PATH_STEP} and ${NEW_SHARED_SECRET_STEP}`;
 }
 
 /** The secret a step names in place of one that already holds a key. */

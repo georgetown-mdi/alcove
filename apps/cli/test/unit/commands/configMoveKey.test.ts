@@ -12,6 +12,11 @@ import * as keyFileModule from "../../../src/keyFile";
 import { saveKeyFile, type KeyFile } from "../../../src/keyFile";
 import { captureProcessExit } from "../../exitCapture";
 import { fakeVault, type FakeVault } from "../../fakeVault";
+import {
+  CATALOG_STEP_PARTS,
+  LOADED_KEY_FILE_PROBLEMS,
+  withKeyFileProblem,
+} from "../../keyFileFaults";
 import { captureStdio } from "../../loggingTestSupport";
 import { useOlderRealpathSync } from "../../olderRealpath";
 
@@ -329,6 +334,35 @@ describe("alcove config move-key", () => {
     ).toBe(false);
     expect(fs.existsSync(keyFile)).toBe(false);
   });
+
+  test.each(LOADED_KEY_FILE_PROBLEMS)(
+    "a key file that became %s after the copy is one that changed, and is left in place",
+    async (problem) => {
+      let written = (): void => {};
+      const stored = new Promise<void>((resolve) => (written = resolve));
+      let done = (): void => {};
+      const moved = new Promise<void>((resolve) => (done = resolve));
+      let faulted: Promise<void> | undefined;
+      stubFetch({
+        after: () => {
+          faulted = withKeyFileProblem(problem, keyFile, () => {
+            written();
+            return moved;
+          });
+        },
+      });
+      const { exit, stderr } = await moveKey();
+      await stored;
+      expect(fs.existsSync(keyFile)).toBe(true);
+      done();
+      await faulted;
+      expect(exit).not.toBe("");
+      expect(stderr).toContain("the key file changed while this command");
+      expect(stderr).toContain("delete the secret's current version in Vault");
+      for (const part of CATALOG_STEP_PARTS) expect(stderr).not.toContain(part);
+      expectNoSecret(stderr);
+    },
+  );
 
   test("a write conflict leaves the key file in place", async () => {
     stubFetch({ before: () => void vault.seed(otherKey()) });

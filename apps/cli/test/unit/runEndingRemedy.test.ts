@@ -3,11 +3,16 @@
 // site and the signal handler for what the run left its key file holding, and
 // the failure site for the lines it logs beside a failure.
 
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
 import { describe, expect, test } from "vitest";
 
 import { statesItsOwnNextStep } from "@alcove/errors/errors";
 import {
   failureCauseFromUntrusted,
+  failureCauseOf,
   failureCauseSentence,
   markFailureCause,
   type FailureCause,
@@ -28,7 +33,13 @@ import {
   type SignedRunFacts,
 } from "../../src/failureRemedy";
 import { fileKeyStore } from "../../src/keyStore";
+import { previousSecretKeptWarning } from "../../src/protocol";
 import { renderFailureForOperator } from "../../src/util/exit";
+import {
+  CATALOG_STEP_PARTS,
+  LOADED_KEY_FILE_PROBLEMS,
+  withKeyFileProblem,
+} from "../keyFileFaults";
 
 const causeError = (cause: FailureCause): Error =>
   markFailureCause(new Error(failureCauseSentence(cause)), cause);
@@ -180,6 +191,46 @@ describe("a key-file write failure", () => {
     expect(statesItsOwnNextStep(err)).toBe(true);
     expect(renderFailureForOperator(err)).toBe(err.message);
   });
+
+  test.each(LOADED_KEY_FILE_PROBLEMS)(
+    "a %s key file is stated with the one step for it, before a run and after one",
+    async (problem) => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-key-fault-"));
+      const keyPath = path.join(dir, ".alcove.key");
+      const repair = {
+        malformed: "put this exchange's key file back in its place",
+        newer: "run the newer version of Alcove that wrote the key file",
+        unreadable:
+          "give the user this process runs as permission to read the key file",
+        "not-a-file": "put this exchange's key file back in its place",
+      }[problem];
+      try {
+        await withKeyFileProblem(problem, keyPath, async () => {
+          const store = fileKeyStore(keyPath);
+          const failure = await store
+            .markRotationInFlight("A".repeat(43), 0)
+            .catch((err: unknown) => err);
+          const err = keyFileWriteFailure("rotation-mark", store, failure);
+          const shown = renderFailureForOperator(err);
+          expect(shown).toContain(`; ${repair} and run the exchange again.`);
+          expect(shown).not.toContain("location or permissions");
+          for (const part of CATALOG_STEP_PARTS)
+            expect(shown).not.toContain(part);
+          expect(failureCauseOf(err)).toMatchObject({
+            kind: "key-file-unusable",
+            problem,
+          });
+          expect(previousSecretKeptWarning("file", failure)).toBe(
+            "This run finished, but could not remove the previous shared " +
+              "secret from the key file, which it could not read. Before the " +
+              `next run, ${repair}.`,
+          );
+        });
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
 
   test("a failure with no write of its own runs the step on from the path", () => {
     const err = keyFileWriteFailure(

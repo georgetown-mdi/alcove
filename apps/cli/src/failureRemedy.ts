@@ -35,6 +35,7 @@ import {
   COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
   failureCauseOf,
   FINAL_MESSAGE_UNCONFIRMED_REMEDY,
+  markFailureCause,
   MATCHES_OVER_LIMIT_REMEDY,
   OLDER_KEY_FILE_NO_SHOW_REMEDY,
   PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
@@ -531,6 +532,38 @@ const keyFileUnusable = (
       );
   }
 };
+
+/**
+ * The clause, with no closing period, that makes the key file `err` could not
+ * be loaded from usable again with the key it holds, for a caller whose
+ * message states a step of its own after it; `undefined` where `err` is no
+ * key file's load failure. It never says to remove the file: such a caller
+ * runs where the partner may hold the secret it keeps.
+ */
+export function keyFileRepairClause(err: unknown): string | undefined {
+  const cause = failureCauseOf(err);
+  return cause?.kind === "key-file-unusable"
+    ? keyFileRepairStep(cause)
+    : undefined;
+}
+
+/** {@link keyFileRepairClause} for the cause itself. */
+export function keyFileRepairStep(
+  cause: FailureCauseOfKind<"key-file-unusable">,
+): string {
+  switch (cause.problem) {
+    case "newer":
+      return "run the newer version of Alcove that wrote the key file";
+    case "unreadable":
+      return cause.accessRefused === true
+        ? "give the user this process runs as permission to read the key file"
+        : "make the folder holding the key file reachable again";
+    case "missing":
+    case "not-a-file":
+    case "malformed":
+      return "put this exchange's key file back in its place";
+  }
+}
 
 /**
  * The remedy sentence for each cause kind, given the cause and the run;
@@ -1533,7 +1566,11 @@ export function keyFileWriteFailure(
   onlineSetup?: Pick<OnlineSetupConfiguration, "kept">,
 ): Error {
   const { noun, lead } = keyStoreWords(store.kind);
-  const fix = keyStoreFix(store.kind, failure);
+  const repair = keyFileRepairClause(failure);
+  const fix =
+    repair === undefined
+      ? keyStoreFix(store.kind, failure)
+      : sentenceStart(repair);
   const { preamble, step } = KEY_FILE_WRITE_FAILURES[kind]({
     noun,
     lead,
@@ -1553,9 +1590,13 @@ export function keyFileWriteFailure(
   const message = messageWithOperatorText`${preamble}${operatorSuppliedText(
     store.location,
   )}${after}`;
-  return markStatesItsOwnNextStep(
+  const err = markStatesItsOwnNextStep(
     keepOperatorSuppliedText(new Error(message.text), message),
   );
+  const cause = failureCauseOf(failure);
+  return cause?.kind === "key-file-unusable"
+    ? markFailureCause(err, cause)
+    : err;
 }
 
 /**

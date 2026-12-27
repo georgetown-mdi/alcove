@@ -783,11 +783,12 @@ export async function keyFileFromInvitation(
   const holdsEntry = await keyStore.holdsKey();
   const stored = holdsEntry ? await loadStoredKey(keyStore) : undefined;
   if (stored === undefined) {
-    if (holdsEntry)
-      throw withKeyFileCause(
-        invitationKeyRefusalError(keyStore, "unreadable-entry"),
-        absentKeyFileError(keyStore.location),
-      );
+    if (holdsEntry) {
+      const refusal = invitationKeyRefusalError(keyStore, "unreadable-entry");
+      throw keyStore.kind === "file"
+        ? withKeyFileCause(refusal, absentKeyFileError(keyStore.location))
+        : refusal;
+    }
     refuseUnprovidingInvitation(token);
     return {
       kind: "write",
@@ -881,6 +882,10 @@ const PERMISSION_ERROR_CODES: ReadonlySet<string> = new Set([
   "EPERM",
 ]);
 
+const MAKE_KEY_FILE_REACHABLE =
+  "Make the folder holding the key file reachable again, then run the same " +
+  "command again.";
+
 const MAKE_KEY_FILE_READABLE =
   "Make the key file readable by the account this run uses, then run the " +
   "same command again.";
@@ -924,7 +929,12 @@ function unreadableEntryDetail(
         text: `It could not be read (${err.code}). ${MAKE_KEY_FILE_READABLE}`,
         statesRemedy: true,
       }
-    : { text: `It could not be read (${err.code}).` };
+    : err.code === "EISDIR"
+      ? { text: `It could not be read (${err.code}).` }
+      : {
+          text: `It could not be read (${err.code}). ${MAKE_KEY_FILE_REACHABLE}`,
+          statesRemedy: true,
+        };
 }
 
 /** The line a run states where it writes the key an invitation provides. */

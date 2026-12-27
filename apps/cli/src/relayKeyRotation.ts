@@ -4,7 +4,11 @@
 // before the next run dials. The signed request and its retries are core's
 // `registerRelayKey`; this module holds the key file and exit-code halves.
 
-import { ConnectionError, UsageError } from "@alcove/errors/errors";
+import {
+  ConnectionError,
+  markStatesItsOwnNextStep,
+  UsageError,
+} from "@alcove/errors/errors";
 import {
   failureCauseSentence,
   markFailureCause,
@@ -20,7 +24,7 @@ import type { RelayRegistrationEnvironment } from "@alcove/core/relayRegistrarCl
 
 import { AUTHENTICATION_FAILED_EXIT_CODE } from "@alcove/cli-contract";
 
-import { RELAY_REENROLLMENT_STEP } from "./failureRemedy";
+import { keyFileRepairClause, RELAY_REENROLLMENT_STEP } from "./failureRemedy";
 import type { KeyFile } from "./keyFile";
 import type { KeyStore } from "./keyStore";
 import { keyStoreWords, type KeyStoreKind } from "./keyStoreWords";
@@ -144,13 +148,17 @@ export async function registerRotatedRelayKey(
   try {
     current = await keyStore.load({ warnOnPermissive: false });
   } catch (err) {
+    const repair = keyFileRepairClause(err);
+    const first = repair === undefined ? "" : `${repair}, then `;
     return {
       kind: "failed",
-      error: new Error(
-        `the ${keyStoreWords(keyStoreKind).noun} could not be read back to ` +
-          "register the rotated relay key at " +
-          `${relayRegistrarLabel(registrar)}; ${RELAY_REENROLLMENT_STEP}.`,
-        { cause: err },
+      error: markStatesItsOwnNextStep(
+        new Error(
+          `the ${keyStoreWords(keyStoreKind).noun} could not be read back to ` +
+            "register the rotated relay key at " +
+            `${relayRegistrarLabel(registrar)}; ${first}${RELAY_REENROLLMENT_STEP}.`,
+          { cause: err },
+        ),
       ),
     };
   }
@@ -200,13 +208,16 @@ export function logRotatedRelayKey(
     return true;
   }
   log.info(relayRegistrationNotice(registrar, result.outcome));
-  if (result.clearError !== undefined)
+  if (result.clearError !== undefined) {
+    const repair = keyFileRepairClause(result.clearError);
     log.info(
       `the ${keyStoreWords(result.keyStoreKind).noun} still records the ` +
         "registration as unconfirmed, so the next run confirms it again " +
         "before it dials: " +
-        sanitizeErrorForDisplay(result.clearError),
+        sanitizeErrorForDisplay(result.clearError) +
+        (repair === undefined ? "" : `\nBefore that run, ${repair}.`),
     );
+  }
   return false;
 }
 

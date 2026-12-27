@@ -206,6 +206,7 @@ The parts:
   - The registrar's own answer is a link of the CLI's cause chain and a part of the web app's message, never a fact. The console shows the chain.
 - **A key file that cannot be used: built.** One kind, `key-file-unusable`, with the `path` and the `problem`, raised by the CLI's `loadKeyFile` (`apps/cli/src/keyFile.ts`), which every command that reads a key file goes through, and by `absentKeyFileError` where the run needs a key and none is there. Its sentence and the CLI's step are the ones `alcove check` states (`LOCAL_CHECK_CAUSE_SENTENCES`, `KEY_FILE_CHECK_CAUSES`, `keyFileStep`), so the check and the run read alike.
   - The parse failure and the schema's issues are left out of the message and its cause chain. Only the `--invitation` refusal, which states its own step, reads them.
+  - A message that states a step of its own over this cause is marked by `markStatesItsOwnNextStep`, and takes the part that makes the key file usable from `keyFileRepairClause` (`apps/cli/src/failureRemedy.ts`), which never says to remove the file. An acceptance into a kept configuration says it only for `not-a-file` and `malformed`.
   - The console names the fault in `.alcove.key` and its own steps. The web app binds the kind to none, since no browser run reads a key file.
 
 Left as they are:
