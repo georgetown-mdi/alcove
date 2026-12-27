@@ -1,4 +1,6 @@
 import { spawn } from "node:child_process";
+import path from "node:path";
+import { windowsProgramOnPath } from "@alcove/party-files/windowsPrograms";
 
 import { MAX_DIRECTORY_ENTRIES } from "../connection/listingGuard";
 
@@ -99,6 +101,16 @@ export const KILL_GRACE_MS = 2000;
  */
 const STRIPPED_CHILD_ENV = ["SMB_PASS", "PASSWD", "PASSWD_FILE"];
 
+/**
+ * What to start for `file`: `file` itself, except that on Windows a bare name
+ * is the full path of that program on PATH, or undefined where PATH has none.
+ */
+function programToStart(file: string): string | undefined {
+  return process.platform === "win32" && !path.isAbsolute(file)
+    ? windowsProgramOnPath(file)
+    : file;
+}
+
 /** The real runner: `spawn` with an argv array, no shell, and a bounded wait. */
 export const nodeCommandRunner: CommandRunner = {
   run(file, args, options) {
@@ -107,12 +119,22 @@ export const nodeCommandRunner: CommandRunner = {
         resolve({ code: null, output: "", timedOut: false });
         return;
       }
+      const program = programToStart(file);
+      if (program === undefined) {
+        resolve({
+          code: null,
+          output: "",
+          timedOut: false,
+          spawnErrorCode: "ENOENT",
+        });
+        return;
+      }
       const env = { ...process.env };
       for (const name of STRIPPED_CHILD_ENV) delete env[name];
 
       let child;
       try {
-        child = spawn(file, args, {
+        child = spawn(program, args, {
           cwd: options.cwd,
           env,
           // stdin is /dev/null so smbclient, which falls back to prompting when

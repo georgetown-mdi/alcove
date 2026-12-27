@@ -15,6 +15,7 @@ import {
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import { systemRealPath } from "./realPath.ts";
+import { windowsProgramPath } from "./windowsPrograms.ts";
 
 const log = getLogger("file-utils");
 
@@ -26,7 +27,9 @@ const log = getLogger("file-utils");
 let _whoami: string | undefined;
 function whoami(): string {
   if (_whoami === undefined) {
-    const value = execFileSync("whoami", [], { encoding: "utf8" }).trim();
+    const value = execFileSync(windowsProgramPath("whoami"), [], {
+      encoding: "utf8",
+    }).trim();
     // An empty whoami would cause icacls to receive a bare `:(M)` grant later
     // and reject; fail loudly here so the misconfiguration shows up with a
     // clear message rather than as a downstream icacls error.
@@ -148,7 +151,7 @@ function warnIfWindowsAclOverPermissive(
     // Whitespace removed rather than trimmed: PowerShell wraps a long line to
     // the console width, and none of the listing's own fields hold a space.
     const out = execFileSync(
-      "powershell",
+      windowsProgramPath("powershell"),
       [
         "-NoProfile",
         "-NonInteractive",
@@ -202,7 +205,7 @@ function warnIfWindowsAclOverPermissive(
     `owner-only so other users cannot read the ${secretLabel}`;
   let output: string;
   try {
-    output = execFileSync("icacls", [keyFilePath], {
+    output = execFileSync(windowsProgramPath("icacls"), [keyFilePath], {
       encoding: "utf8",
       timeout: 5000,
     });
@@ -495,7 +498,7 @@ const ACL_RESTRICT_REMEDY =
 // place.
 function restrictAclToOwner(filePath: string, owner: string): void {
   execFileSync(
-    "icacls",
+    windowsProgramPath("icacls"),
     [filePath, "/inheritance:r", "/grant:r", `${owner}:(M)`],
     { stdio: "ignore", timeout: 5000 },
   );

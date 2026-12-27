@@ -22,9 +22,10 @@ name: Native Package
 # the console from it, on folders and a port it is given and on those it picks
 # itself, completes an exchange between it and a terminal alcove, cancels a run,
 # changes its folder, and stops the server with a run waiting:
-# scripts/packaged-console-smoke.mjs. It then uninstalls it, and installs and
-# uninstalls it once per machine: native/windows/installer/smoke.ps1. It
-# installs it as a new account without administrator rights, since the runner's
+# scripts/packaged-console-smoke.mjs. It checks that the CLI starts Windows' own
+# programs by their full paths: native/windows/installer/program-paths-smoke.ps1.
+# It then uninstalls it, and installs and uninstalls it once per machine:
+# native/windows/installer/smoke.ps1. It installs it as a new account without administrator rights, since the runner's
 # own has them: native/windows/installer/standard-account-smoke.ps1. Last, it
 # installs it over an earlier version, which it builds from the first install:
 # native/windows/installer/upgrade-smoke.ps1.
@@ -257,6 +258,12 @@ jobs:
         run: |
           $env:Path += ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
           node scripts\packaged-console-smoke.mjs alcove serve -- alcove
+      # In Windows PowerShell, whose Add-Type builds the programs it needs.
+      - name: Start Windows' own programs by their full paths
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        shell: powershell
+        run: native\windows\installer\program-paths-smoke.ps1 (Join-Path $env:LOCALAPPDATA 'Programs\Alcove')
       # From the install the steps above used, so before its uninstall.
       - name: Build an earlier version for the upgrade
         timeout-minutes: 5

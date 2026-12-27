@@ -242,4 +242,37 @@ describe("the process runner", () => {
     expect(countEntries(result.output)).toBe(entries);
     expect(freeMegabytes(result.output)).toBe(512);
   });
+
+  // The platform is stubbed, and the program is a shell script.
+  test.skipIf(process.platform === "win32")(
+    "on Windows, starts a bare name by its full path on PATH, or not at all",
+    async () => {
+      const folder = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-runner-"));
+      const program = path.join(folder, "tool.exe");
+      fs.writeFileSync(program, '#!/bin/sh\necho "$0"\n', { mode: 0o755 });
+      const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+      Object.defineProperty(process, "platform", {
+        ...platform,
+        value: "win32",
+      });
+      const run = () =>
+        nodeCommandRunner.run("tool", [], {
+          cwd: folder,
+          timeoutMs: RUN_TIMEOUT_MS,
+        });
+      try {
+        vi.stubEnv("PATH", folder);
+        expect((await run()).output.trim()).toBe(program);
+        vi.stubEnv("PATH", ".");
+        expect(await run()).toMatchObject({
+          code: null,
+          spawnErrorCode: "ENOENT",
+        });
+      } finally {
+        Object.defineProperty(process, "platform", platform);
+        vi.unstubAllEnvs();
+        fs.rmSync(folder, { recursive: true, force: true });
+      }
+    },
+  );
 });

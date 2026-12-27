@@ -20,7 +20,16 @@ import {
   writeFileInPlace,
   writeFileOwnerOnly,
 } from "@alcove/party-files/fileUtils";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { windowsProgramPath } from "@alcove/party-files/windowsPrograms";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vitest";
 
 import {
   currentWindowsUser,
@@ -72,6 +81,23 @@ vi.mock("node:child_process", async (importOriginal) => {
     },
   };
 });
+
+// Off Windows, a Windows folder whose one program is the host's own `whoami`,
+// for the cases that run it for real.
+if (process.platform !== "win32") {
+  const windowsFolder = fs.mkdtempSync(
+    path.join(os.tmpdir(), "alcove-windows-folder-"),
+  );
+  process.env["SystemRoot"] = windowsFolder;
+  fs.mkdirSync(path.join(windowsFolder, "System32"));
+  fs.writeFileSync(windowsProgramPath("whoami"), "#!/bin/sh\nexec whoami\n", {
+    mode: 0o755,
+  });
+  afterAll(() => fs.rmSync(windowsFolder, { recursive: true, force: true }));
+}
+const ICACLS = windowsProgramPath("icacls");
+const POWERSHELL = windowsProgramPath("powershell");
+const WHOAMI = windowsProgramPath("whoami");
 
 let dir: string;
 
@@ -1531,7 +1557,7 @@ function failIcacls(): void {
     }),
   );
   execFile.respond = (file) => {
-    if (file !== "icacls") return undefined;
+    if (file !== ICACLS) return undefined;
     throw failure;
   };
 }
@@ -1602,12 +1628,12 @@ describe("Windows ACL narrowing refusal", () => {
 // runs for real.
 describe("writeFileInPlace on Windows", () => {
   function icaclsCalls(): string[][] {
-    return execFile.commands.filter((c) => c[0] === "icacls");
+    return execFile.commands.filter((c) => c[0] === ICACLS);
   }
 
   function answerIcacls(): void {
     execFile.commands.length = 0;
-    execFile.respond = (file) => (file === "icacls" ? "" : undefined);
+    execFile.respond = (file) => (file === ICACLS ? "" : undefined);
   }
 
   test("narrows its temp file with the arguments writeFileOwnerOnly uses for a new file", () => {
@@ -1857,9 +1883,9 @@ function answerAclCommands(replies: AclReplies): void {
   };
   execFile.commands.length = 0;
   execFile.respond = (file) => {
-    if (file === "powershell") return answer(replies.powershell);
-    if (file === "icacls") return answer(replies.icacls ?? "");
-    if (file === "whoami" && replies.whoami !== undefined)
+    if (file === POWERSHELL) return answer(replies.powershell);
+    if (file === ICACLS) return answer(replies.icacls ?? "");
+    if (file === WHOAMI && replies.whoami !== undefined)
       return answer(replies.whoami);
     return undefined;
   };
@@ -1955,7 +1981,7 @@ describe("Windows access-list check tiers", () => {
       powershell: new Error("Command failed: powershell"),
     });
 
-    expect(commands).toContain("icacls");
+    expect(commands).toContain(ICACLS);
     // The icacls reply defaults to no output, which is itself a failed read.
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain("Could not read the access list");
@@ -1964,13 +1990,13 @@ describe("Windows access-list check tiers", () => {
   test("a listing that prints nothing falls through to icacls", () => {
     const { commands } = runWindowsAclCheck({ powershell: "" });
 
-    expect(commands).toContain("icacls");
+    expect(commands).toContain(ICACLS);
   });
 
   test("a malformed listing falls through to icacls", () => {
     const { commands } = runWindowsAclCheck({ powershell: "garbage|morejunk" });
 
-    expect(commands).toContain("icacls");
+    expect(commands).toContain(ICACLS);
   });
 
   test("a listing holding no rule falls through to icacls", () => {
@@ -1978,7 +2004,7 @@ describe("Windows access-list check tiers", () => {
       powershell: `${OWNER_SID}|`,
     });
 
-    expect(commands).toContain("icacls");
+    expect(commands).toContain(ICACLS);
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain("Could not read the access list");
   });
@@ -1990,7 +2016,7 @@ describe("Windows access-list check tiers", () => {
       powershell: `PS C:\\>|${OWNER_SID};${FULL_CONTROL_RIGHTS};${ALLOW}`,
     });
 
-    expect(commands).toContain("icacls");
+    expect(commands).toContain(ICACLS);
   });
 
   test("a listing whose principal is not a SID falls through to icacls", () => {
@@ -1998,7 +2024,7 @@ describe("Windows access-list check tiers", () => {
       powershell: `${OWNER_SID}|BUILTIN\\Guests;${READ_RIGHTS};${ALLOW}`,
     });
 
-    expect(commands).toContain("icacls");
+    expect(commands).toContain(ICACLS);
   });
 
   test("a malformed field after a well-formed one fails the whole listing", () => {
@@ -2012,7 +2038,7 @@ describe("Windows access-list check tiers", () => {
         ]) + "|garbage",
     });
 
-    expect(commands).toContain("icacls");
+    expect(commands).toContain(ICACLS);
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain("Could not read the access list");
   });
@@ -2082,7 +2108,7 @@ describe("Windows access-list check tiers", () => {
 
     // The stub is only reached while the memoized value is unset; a run that
     // never spawned whoami would be asserting nothing.
-    expect(commands).toContain("whoami");
+    expect(commands).toContain(WHOAMI);
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain("Could not determine the current user");
     expect(warnings[0]).toContain("spawn ENOENT");
@@ -2108,7 +2134,7 @@ describe("Windows access-list check tiers", () => {
       ]),
     });
 
-    expect(commands).toEqual(["powershell"]);
+    expect(commands).toEqual([POWERSHELL]);
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain("granting read access to other users");
   });
@@ -2122,7 +2148,7 @@ describe("Windows access-list check tiers", () => {
       ]),
     });
 
-    expect(commands).toEqual(["powershell"]);
+    expect(commands).toEqual([POWERSHELL]);
     expect(warnings).toEqual([]);
   });
 
@@ -2134,7 +2160,7 @@ describe("Windows access-list check tiers", () => {
       ]),
     });
 
-    expect(commands).toEqual(["powershell"]);
+    expect(commands).toEqual([POWERSHELL]);
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain("could not be checked");
     expect(warnings[0]).toContain("deny entry");
@@ -2148,7 +2174,7 @@ describe("Windows access-list check tiers", () => {
       ]),
     });
 
-    expect(commands).toEqual(["powershell"]);
+    expect(commands).toEqual([POWERSHELL]);
     expect(warnings).toEqual([]);
   });
 });
@@ -2292,7 +2318,7 @@ describe.skipIf(process.platform !== "win32")("Windows owner-only ACL", () => {
     // examined nothing and must say so instead of passing the file silently.
     warnings.length = 0;
     execFile.respond = (file) => {
-      if (file === "powershell") throw UNSPAWNABLE;
+      if (file === POWERSHELL) throw UNSPAWNABLE;
       return undefined;
     };
     warnIfFileOverPermissive(p, "shared secret");
@@ -2465,7 +2491,7 @@ describe("an operator's own path in a warning or refusal", () => {
       p,
     );
 
-    expect(commands).toContain("whoami");
+    expect(commands).toContain(WHOAMI);
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain(p);
     expect(warnings[0]).not.toContain(escaped(p));
