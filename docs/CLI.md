@@ -748,7 +748,7 @@ This works like [offline acceptance](#offline-acceptance), but it connects and r
 
 If `--config-file` is not used and a configuration file already exists at the default path, its linkage terms are compared as in [Existing files](#existing-files), and its connection block against the connection target -- the URL, any `--server-*` or `--outbound-path` override, and any directories adopted from the endpoint. An acceptance that [takes the invitation into the configuration and its key](#taking-a-new-invitation-into-a-kept-configuration) compares the URL alone, since its flags apply to the run on the saved connection:
 
-- **A different rendezvous location** -- host or path -- fails acceptance without notifying the inviter, showing which values differ. Delete the file or pass `--config-file`, then retry with the same URL and invitation.
+- **A different rendezvous location** -- host or path -- fails acceptance without notifying the inviter, showing which values differ. On Windows, folder paths that differ only in letter case are the same location. Delete the file or pass `--config-file`, then retry with the same URL and invitation.
 - **A different way of reaching the same drop** -- channel (for example a `file://` configuration accepted against an `sftp://` URL), port, or credentials -- is used for this exchange, with a notice that the saved connection settings are unchanged. Where the channel or port differs, a saved host-key pin is for another server and is not used ([SFTP host-key trust](#sftp-host-key-trust)). An acceptance that takes the invitation reports the same differences but runs on the saved connection instead, with its connection flags applied for that run.
 - **A field absent from the URL**, with no override, is never a conflict.
 

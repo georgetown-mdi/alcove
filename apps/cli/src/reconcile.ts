@@ -48,8 +48,12 @@ function filedropPathsEqual(
   // config has no `path`, and a shared config has no inbound/outbound.
   // pushDirectoryConflicts calls this once per locator it compares (the
   // single `path`, or each half of the split pair).
-  const norm = (p: string | undefined): string | undefined =>
-    p === undefined ? undefined : normalizeFiledropPath(p);
+  const norm = (p: string | undefined): string | undefined => {
+    if (p === undefined) return undefined;
+    const opened = normalizeFiledropPath(p);
+    // Windows ignores letter case in server, share, drive and folder names.
+    return process.platform === "win32" ? opened.toLowerCase() : opened;
+  };
   return norm(a) === norm(b);
 }
 
@@ -183,10 +187,11 @@ function pushDirectoryConflicts(
  * proceeds on the target, leaving the saved config unchanged. Only fields the
  * target actually sets are compared; host compares case-insensitively and
  * paths ignore a trailing slash, matching how DNS and FileSyncConnection
- * treat them. An `@path` credential compares by the file it names: the
- * target's against the working directory, the saved one against the folder
- * of `configFile`. A credential value is never echoed in a warning, only that it
- * differs. A channel mismatch short-circuits the per-channel fields.
+ * treat them; on Windows, file-drop paths also ignore letter case. An `@path`
+ * credential compares by the file it names: the target's against the working
+ * directory, the saved one against the folder of `configFile`. A credential
+ * value is never echoed in a warning, only that it differs. A channel mismatch
+ * short-circuits the per-channel fields.
  *
  * @internal exported for testing
  */
