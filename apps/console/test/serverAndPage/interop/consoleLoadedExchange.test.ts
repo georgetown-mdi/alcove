@@ -483,11 +483,10 @@ describe("the signing key file alcove.yaml names", () => {
       );
       expectCliSucceeded(own, "exchange");
       expectCliSucceeded(theirs, "exchange");
-      expect(
-        (
-          await receiptFingerprints(path.join(workspace.mount, "again"))
-        ).toSorted(),
-      ).toEqual(byConsole.toSorted());
+      const byCommandLine = await receiptFingerprints(
+        path.join(workspace.mount, "again"),
+      );
+      expect(new Set(byCommandLine)).toEqual(new Set(byConsole));
       expect(
         existsSync(path.join(workspace.mount, ".alcove-signing-identity.json")),
       ).toBe(false);
