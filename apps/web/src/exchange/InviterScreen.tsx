@@ -1,11 +1,4 @@
-import {
-  Fragment,
-  useEffect,
-  useMemo,
-  useReducer,
-  useRef,
-  useState,
-} from "react";
+import { Fragment, useEffect, useReducer, useRef, useState } from "react";
 
 import { Alert, Group, Text, VisuallyHidden } from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
@@ -39,13 +32,11 @@ import {
 import {
   emptyColumnPositions,
   overlongColumnsAlert,
-  overlongCoverageColumns,
   refusedColumnNames,
   sanitizedColumnsAlert,
   savedExchangeColumnRefusalAlert,
   unnameableColumnsAlert,
 } from "@psi/columnNames";
-import { columnSamplesFromRows } from "@psi/columnSamples";
 import { deleteSftpConnection } from "@psi/jobClient/sftpAuthoringClient";
 import { depositManagedExchange } from "@psi/managed/managedSftpClientKey";
 import { fetchJobRendezvous } from "@psi/jobClient/workInputClient";
@@ -61,10 +52,6 @@ import {
   INITIAL_CSV_DELIMITER_CHOICE,
   resolveCsvDelimiter,
 } from "@components/csvDelimiterChoice";
-import {
-  coverageProvider,
-  useNonEmptyRates,
-} from "@components/useNonEmptyRates";
 import { CONSOLE_COVERAGE_PENDING_LABEL } from "@components/FieldCoverage";
 import { triggerBlobDownload } from "@components/blobDownload";
 import { unlinkableFileAlert } from "@components/UnlinkableFileAlert";
@@ -285,6 +272,7 @@ import {
   consoleInvitationRequest,
   inviterServerJobTransport,
 } from "./inviterServerJob";
+import { useFileCoverage } from "./useFileCoverage";
 import { useInviterExchange } from "./useInviterExchange";
 
 import {
@@ -329,7 +317,6 @@ import type {
 } from "@psi/invitation";
 import type { AlertContent } from "@components/csvIntake";
 import type { CliTransport } from "./saveExchangeModel";
-import type { CoverageInput } from "@components/useNonEmptyRates";
 import type { CsvDelimiterChoice } from "@components/csvDelimiterChoice";
 import type { JobInputSource } from "@psi/jobClient/serverJobExchangeDriver";
 import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
@@ -341,7 +328,6 @@ import type {
   ManagedDepositInputs,
 } from "./manageOfferModel";
 import type { BrowserSigningIdentity } from "@psi/signingIdentityStore";
-import type { ColumnSamples } from "@psi/columnSamples";
 import type { DisclosureChoice } from "@psi/metadataEditing";
 import type { MintedConsoleInvitation } from "@alcove/console-job-api/consoleInvitation";
 import type { PageMint } from "./keptConfigurationSettingsModel";
@@ -355,28 +341,11 @@ import type {
   HostedSftpConnectionValues,
 } from "./hostedSftpConnection";
 
-import type { CSVFirstRows, CSVRow } from "@alcove/csv/file";
+import type { CSVFirstRows } from "@alcove/csv/file";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 import type { SemanticType } from "@alcove/linkage-terms/semanticType";
-import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 import type { TransformRefusal } from "@alcove/standardization/linkageSatisfiability";
 import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
-
-/** Stable empty inputs for {@link useNonEmptyRates} before a file is acquired,
- * so the hook's controller is not rebuilt every render on a fresh `[]` identity
- * (the AcceptorScreen lift). */
-const EMPTY_ROWS: ReadonlyArray<CSVRow> = [];
-const EMPTY_STANDARDIZATION: Standardization = [];
-
-/** Stable "no file yet" coverage input and preview samples, so the coverage hook's
- * provider is not rebuilt every render on a fresh identity before a file is
- * acquired. The empty-rows coverage input drives the hosted worker provider over no
- * rows (an empty coverage), never a console fetch. */
-const EMPTY_COVERAGE_INPUT: CoverageInput = {
-  kind: "rows",
-  rows: EMPTY_ROWS,
-};
-const EMPTY_COLUMN_SAMPLES: ColumnSamples = new Map();
 
 /** The Connection settings and Allowed relays an invitation took at the
  * press of Create: the text the Connection fields showed and its read, and
@@ -913,65 +882,25 @@ export function InviterScreen() {
     }),
   });
 
-  // The coverage input, unified across builds: the browser's parsed rows on the
-  // hosted build, the mounted-file reference on the console (its sweep is a fetch,
-  // not parsed rows). Memoized so a standardization edit reuses the provider and
-  // only a new file rebuilds it. The console reads no rows -- `acquired.rawRows` is a
-  // throwing getter there -- so this never touches it on that path.
-  const coverageInput = useMemo<CoverageInput>(() => {
-    if (consoleSource !== undefined)
-      return {
-        kind: "workFile",
-        reference: { name: consoleSource.name },
-        ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
-      };
-    if (!isConsoleBuild() && acquired !== undefined)
-      return { kind: "rows", rows: acquired.rawRows };
-    return EMPTY_COVERAGE_INPUT;
-  }, [acquired, consoleSource, csvDelimiter]);
-
-  // The per-column preview samples the Cleaning tab's before/after preview reads:
-  // computed from the browser rows on the hosted build, read from the server-side
-  // profile on the console. Kept off `acquired.rawRows` on the console for the same
-  // reason as the coverage input.
-  const columnSamples = useMemo<ColumnSamples>(() => {
-    if (consoleSource !== undefined) return consoleSource.columnSamples;
-    if (!isConsoleBuild() && acquired !== undefined)
-      return columnSamplesFromRows(acquired.rawRows, acquired.columns);
-    return EMPTY_COLUMN_SAMPLES;
-  }, [acquired, consoleSource]);
-
-  // Full-CSV coverage for the Cleaning tab, the Customize menu's Cleaning-attention
-  // value, and the coverage Problems entry -- one sweep shared by all three, lifted
-  // to the console so the fact and the create gate render regardless of the active
-  // section (the AcceptorScreen lift). The hook must run every render, so it takes
-  // stable empty inputs until a file is acquired.
+  // One sweep for the Cleaning tab, the Customize menu's Cleaning-attention
+  // value, and the coverage Problems entry, so the fact and the create gate
+  // render regardless of the active section.
   const {
+    columnSamples,
     rates,
-    pending: ratesPending,
-    unavailable: ratesUnavailable,
-  } = useNonEmptyRates(
-    coverageInput,
-    editor?.draft.standardization ?? EMPTY_STANDARDIZATION,
-    coverageProvider,
-  );
+    ratesPending,
+    ratesUnavailable,
+    coverageRefusedColumns,
+  } = useFileCoverage({
+    acquired,
+    consoleSource,
+    csvDelimiter,
+    standardization: editor?.draft.standardization,
+  });
   const cleaningAttention = inviterCleaningAttention(
     editor,
     rates,
     ratesUnavailable,
-  );
-  // The columns whose header the console's coverage sweep refuses over its length,
-  // so the unavailable notice names what tripped the bound. Empty off the console:
-  // the hosted sweep runs in this browser, under no such bound.
-  const coverageRefusedColumns = useMemo(
-    () =>
-      consoleSource === undefined
-        ? []
-        : overlongCoverageColumns(
-            editor?.draft.standardization ?? EMPTY_STANDARDIZATION,
-            consoleSource.columns,
-          ),
-    [consoleSource, editor],
   );
   const coverageProblems = cleaningCoverageProblems(editor, rates);
 

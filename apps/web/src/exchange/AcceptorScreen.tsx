@@ -37,14 +37,12 @@ import {
 } from "@psi/sharedFolderWords";
 import {
   emptyColumnPositions,
-  overlongCoverageColumns,
   refusedColumnNames,
   sanitizedColumnsAlert,
   savedExchangeColumnRefusalAlert,
   unnameableColumnsAlert,
 } from "@psi/columnNames";
 import { cleaningFanOutRefusedUnder } from "@psi/standardizationAuthoring";
-import { columnSamplesFromRows } from "@psi/columnSamples";
 import { deleteSftpConnection } from "@psi/jobClient/sftpAuthoringClient";
 import { depositManagedExchange } from "@psi/managed/managedSftpClientKey";
 import { fetchJobRendezvous } from "@psi/jobClient/workInputClient";
@@ -64,10 +62,6 @@ import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 import { useRequestGeneration } from "@utils/requestGeneration";
 import { whenDiagnostic } from "@utils/diagnostics";
 
-import {
-  coverageProvider,
-  useNonEmptyRates,
-} from "@components/useNonEmptyRates";
 import { AllowedRelaysField } from "@components/AllowedRelaysField";
 import { CONSOLE_COVERAGE_PENDING_LABEL } from "@components/FieldCoverage";
 import { FirstRows } from "@components/FirstRows";
@@ -280,6 +274,7 @@ import {
   restorablePosition,
 } from "./stepRestore";
 
+import { useFileCoverage } from "./useFileCoverage";
 import { useServerRefusalNotice } from "./ServerRefusalNotice";
 import { useStepHistory } from "./useStepHistory";
 import { useSupersedingCsvRead } from "./useSupersedingCsvRead";
@@ -299,26 +294,20 @@ import type {
   AcceptorColumnsSection,
   FieldErrors,
 } from "./acceptorScreenModel";
-import type {
-  Standardization,
-  StandardizationStep,
-} from "@alcove/linkage-terms/standardizationSchema";
 import type { AcceptorLaunchSource } from "./useAcceptorExchange";
 import type { AcceptorStep } from "./acceptorModel";
 import type { AcceptorUnsatisfiedField } from "./acceptorColumnsModel";
-import type { CSVRow } from "@alcove/csv/file";
 import type { CleaningSettings } from "@psi/standardizationAuthoring";
-import type { CoverageInput } from "@components/useNonEmptyRates";
 import type { CsvDelimiterChoice } from "@components/csvDelimiterChoice";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
+import type { StandardizationStep } from "@alcove/linkage-terms/standardizationSchema";
 
 import type {
   ManageOfferChoices,
   ManagedDepositInputs,
 } from "./manageOfferModel";
-import type { ColumnSamples } from "@psi/columnSamples";
 import type { FileRejection } from "@mantine/dropzone";
 import type { RailStep } from "@psi/rail";
 import type { SftpConnectionProjection } from "@alcove/console-job-api/sftpConnection";
@@ -326,21 +315,6 @@ import type { SftpEndpointLocator } from "@console/sftpConnectionForm";
 import type { TurnProviderText } from "@recurring/managedConnectionSettingsModel";
 
 const log = getLogger("AcceptorScreen");
-
-/** Stable empty inputs for {@link useNonEmptyRates} before a file is acquired, so the
- * hook's controller is not rebuilt every render on a fresh `[]` identity. */
-const EMPTY_ROWS: ReadonlyArray<CSVRow> = [];
-const EMPTY_STANDARDIZATION: Standardization = [];
-
-/** Stable "no file yet" coverage input and preview samples, so the coverage hook's
- * provider is not rebuilt every render on a fresh identity before a file is acquired.
- * The empty-rows coverage input drives the hosted worker provider over no rows, never
- * a console fetch (mirrors {@link InviterScreen}). */
-const EMPTY_COVERAGE_INPUT: CoverageInput = {
-  kind: "rows",
-  rows: EMPTY_ROWS,
-};
-const EMPTY_COLUMN_SAMPLES: ColumnSamples = new Map();
 
 /**
  * The acceptor's screen for the invitation the address carries
@@ -1436,51 +1410,22 @@ function AcceptorInvitationScreen({
       forgetAcceptedInvitation();
   }, [failure, launch, watchesOtherRun]);
 
-  // The coverage input, unified across builds: the browser's parsed rows on the
-  // hosted build, the mounted-file reference on the console (whose sweep is a fetch
-  // there). Memoized so a standardization edit reuses the provider and
-  // only a new file rebuilds it. The console reads no rows -- `acquired.rawRows` is a
-  // throwing getter there -- so this never touches it on that path. The console
-  // sweeps from "Use this file", before consent, by the live delimiter; once the
-  // file is accepted it sweeps by the committed one, as the run reads the file.
-  const coverageCsvDelimiter =
-    acquired !== undefined ? committedCsvDelimiter : csvDelimiter;
-  const coverageInput = useMemo<CoverageInput>(() => {
-    if (consoleSource !== undefined)
-      return {
-        kind: "workFile",
-        reference: { name: consoleSource.name },
-        ...(coverageCsvDelimiter !== undefined
-          ? { csvDelimiter: coverageCsvDelimiter }
-          : {}),
-      };
-    if (!consoleBuild && acquired !== undefined)
-      return { kind: "rows", rows: acquired.rawRows };
-    return EMPTY_COVERAGE_INPUT;
-  }, [acquired, consoleSource, consoleBuild, coverageCsvDelimiter]);
-
-  // The per-column preview samples the Cleaning tab reads: computed from the browser
-  // rows on the hosted build, read from the server-side profile on the console. Kept
-  // off `acquired.rawRows` on the console for the same reason as the coverage input.
-  const columnSamples = useMemo<ColumnSamples>(() => {
-    if (consoleSource !== undefined) return consoleSource.columnSamples;
-    if (!consoleBuild && acquired !== undefined)
-      return columnSamplesFromRows(acquired.rawRows, acquired.columns);
-    return EMPTY_COLUMN_SAMPLES;
-  }, [acquired, consoleSource, consoleBuild]);
-
-  // Full-CSV coverage for the cleaning tab and the Customize menu's
-  // Cleaning-attention value, one sweep shared by both. The hook must run
-  // every render, so it takes stable empty inputs until a file is acquired.
+  // One sweep for the Cleaning tab and the Customize menu's Cleaning-attention
+  // value. The console sweeps from "Use this file", before consent, by the live
+  // delimiter; once the file is accepted it sweeps by the committed one, as the
+  // run reads the file.
   const {
+    columnSamples,
     rates,
-    pending: ratesPending,
-    unavailable: ratesUnavailable,
-  } = useNonEmptyRates(
-    coverageInput,
-    editorState?.standardization ?? EMPTY_STANDARDIZATION,
-    coverageProvider,
-  );
+    ratesPending,
+    ratesUnavailable,
+    coverageRefusedColumns,
+  } = useFileCoverage({
+    acquired,
+    consoleSource,
+    csvDelimiter: acquired !== undefined ? committedCsvDelimiter : csvDelimiter,
+    standardization: editorState?.standardization,
+  });
   const cleaningAttention =
     editorState !== undefined && verdict !== undefined
       ? acceptorCleaningAttention(
@@ -1489,19 +1434,6 @@ function AcceptorInvitationScreen({
           ratesUnavailable,
         )
       : undefined;
-  // The columns whose header the console's coverage sweep refuses over its length,
-  // so the unavailable notice names what tripped the bound. Empty off the console:
-  // the hosted sweep runs in this browser, under no such bound.
-  const coverageRefusedColumns = useMemo(
-    () =>
-      consoleSource === undefined
-        ? []
-        : overlongCoverageColumns(
-            editorState?.standardization ?? EMPTY_STANDARDIZATION,
-            consoleSource.columns,
-          ),
-    [consoleSource, editorState],
-  );
 
   const spineSteps: Array<RailStep> =
     step === "launched"

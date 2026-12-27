@@ -226,9 +226,9 @@ const dynamicImportLiteralBan = {
 // off non-acquired shapes (a prepared/minted invitation, a worker request, the
 // controller's own field).
 const rawRowsConsumers = [
-  "src/exchange/AcceptorScreen.tsx",
   "src/exchange/InviterScreen.tsx",
   "src/exchange/pendingInvitation.ts",
+  "src/exchange/useFileCoverage.ts",
   "src/exchange/useInviterExchange.ts",
   "src/psi/inviterEditor.ts",
   "src/psi/runOutputs.ts",
