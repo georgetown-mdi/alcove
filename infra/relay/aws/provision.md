@@ -118,14 +118,6 @@ unauthenticated metadata read matters most: an allocation toward
 `169.254.169.254` is exactly what the configuration's `denied-peer-ip` rules
 refuse, and admitting IMDSv1 would restore the surface those rules close.
 
-## Retiring what the old box carried
-
-The relay measurement's coturn ran as a user-space build, behind a self-signed
-certificate, on the earlier demo box, made by hand in the management account.
-On 2026-10-13 that box still listened on TCP 2222 and 443. [The demo
-box](#the-demo-box) is a new instance that has never had that build. The earlier
-box is deleted whole once the new one has run a demo.
-
 ## After the install
 
 `install.sh` ends by running `verify.sh`, which is the only step that says
