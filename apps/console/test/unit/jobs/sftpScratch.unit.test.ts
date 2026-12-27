@@ -208,7 +208,8 @@ describe("setupSftpCredentialScratchDir containment", () => {
         message:
           "the pasted-credential scratch directory must resolve strictly " +
           "outside the secrets folder; set JOB_SFTP_CREDENTIAL_DIR to a " +
-          "directory outside your working, shared, secrets, and input folders",
+          "directory used for nothing else (not the one with your signing " +
+          "key) and outside your working, shared, secrets, and input folders",
       }) as Error,
     );
   });

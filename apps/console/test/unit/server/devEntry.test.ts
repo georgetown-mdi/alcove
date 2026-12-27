@@ -131,6 +131,7 @@ test("the dev script prints a boot refusal as one line and exits 1", async () =>
     "The console did not start: the pasted-credential scratch directory " +
       `${credentialDir} could not be created (ENOTDIR); set ` +
       "JOB_SFTP_CREDENTIAL_DIR to a directory the account this server runs " +
-      "as can create, outside your working, shared, secrets, and input folders",
+      "as can create, used for nothing else (not the one with your signing " +
+      "key) and outside your working, shared, secrets, and input folders",
   ]);
 }, 90_000);
