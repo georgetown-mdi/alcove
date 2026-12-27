@@ -7,7 +7,7 @@ import { PSI_CHUNK_MAX_ELEMENTS } from "./psiChunks.ts";
  * cause was not traced, so the whole gap is counted against one chunk
  * (docs/spec/SINGLE_PASS_CEILING.md, "How the timeout is sized").
  */
-export const PSI_REPORT_GAP_MS_PER_ELEMENT = 2.61;
+export const PSI_REPORT_GAP_MS_PER_ELEMENT = 2.68;
 
 /**
  * How long a PSI worker may report no progress before the run fails as if it

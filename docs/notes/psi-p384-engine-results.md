@@ -117,6 +117,7 @@ Both matched the expected overlap with no out-of-memory event.
 
 The starter's gaps came within 14 s of the 33-minute (1,980 s) progress timeout then in force.
 While creating the request, the later progress reports reached the page in one burst at 4,279 s.
+The starter's rounds of 2026-12-27, on four workers and in chunks of 51,200, are in [SINGLE_PASS_CEILING.md](../spec/SINGLE_PASS_CEILING.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute), "The starter's pooled answer on the P-384 suite". Creating the setup took up to 9,906.5 s there, the slowest step recorded.
 
 ### Single-pass, two CLI parties
 
@@ -184,7 +185,7 @@ Request and frame charges are multiples of the frame's size, beyond the frame it
 | Limit | Before | After | Measurement behind it |
 | --- | --- | --- | --- |
 | Masking chunk | at most 5 chunks, no size cap | at most 5 chunks up to 256,000 elements, more past it so that none passes 51,200 | Same rate at every call size (Chunk size) |
-| Worker progress timeout | 33 min | 7 min, raised to 9 min on 2026-12-26 | Longest gap 826.7 s over 419,430 elements, 1.971 ms; four times 1.98 ms over 51,200. Raised for a gap of 133.4 s in a pooled answer, counted against one chunk: four times 2.61 ms ([SINGLE_PASS_CEILING.md](../spec/SINGLE_PASS_CEILING.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute), "How the timeout is sized") |
+| Worker progress timeout | 33 min | 7 min, raised to 9 min on 2026-12-26 and to 10 min on 2026-12-27 | Longest gap 826.7 s over 419,430 elements, 1.971 ms; four times 1.98 ms over 51,200. Raised for gaps of 133.4 s and then 137.0 s in a pooled answer, each counted against one chunk: four times 2.61 ms, then 2.68 ms ([SINGLE_PASS_CEILING.md](../spec/SINGLE_PASS_CEILING.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute), "How the timeout is sized") |
 | WebAssembly masking memory budget | 1,610,612,736 bytes a call | removed | The 51,200 cap keeps every call far below the engine's 2,147,483,648 bytes |
 | Browser set ceiling | 8,388,608 | unchanged | Both rounds at 2^23 completed |
 | Per-set maximum | 16,777,216 | unchanged | Not run on P-384 |
@@ -225,7 +226,7 @@ The plan estimated about 30 minutes on BoringSSL batched and about 14 with AWS-L
 Not measured:
 
 - A CLI set over 2^22 other than the one joiner at 2^23, and any run at 2^24.
-- A browser round with the 51,200-element cap, or in another browser or on a slower CPU.
+- A joiner's browser round at 2^23 with the 51,200-element cap, or any browser round in another browser or on a slower CPU.
 - A helper worker's own progress gap; 1.971 ms is the page's merged count and a lower bound.
 - WebAssembly memory on x86-64 beyond the one probe figure, and the WebAssembly single-pass own setup on P-384.
 - A request copied to the worker on x86-64 native, or handed over on WebAssembly.

@@ -10,9 +10,10 @@ export const BROWSER_PSI_SHARD_CAP = 4;
  * answer on the pool: the largest round, with this many values a side, whose
  * pooled answer was measured to complete
  * (docs/spec/SINGLE_PASS_CEILING.md, "The browser runs its masking
- * across a pool of PSI workers").
+ * across a pool of PSI workers"). Raise it only from such a measurement, not
+ * with `BROWSER_PSI_SET_MAX_ELEMENTS`.
  */
-export const BROWSER_PSI_STARTER_POOL_MAX_ELEMENTS = 4_194_304;
+export const BROWSER_PSI_STARTER_POOL_MAX_ELEMENTS = 8_388_608;
 
 /**
  * The parts of `navigator` the shard policy reads; `navigator` itself
