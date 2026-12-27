@@ -1,6 +1,7 @@
 import {
   describe,
   expect,
+  onTestFinished,
   test,
   vi,
   beforeEach,
@@ -315,17 +316,43 @@ test("a positional past OUTPUT_FOLDER is refused without echoing any", () => {
   );
 });
 
+const TYPED_PATH_REFUSAL =
+  "the first argument is a Windows path, not a server URL; name a " +
+  "folder as a file:// URL, e.g. file:///C:/share/drop";
+
 test.each(["C:/share/drop", "C:\\share\\drop", "d:/drop"])(
   "a Windows drive path %s in the URL slot is refused naming the file:// form",
   (drivePath) => {
+    onTestFinished(setPlatform("linux"));
     existsSyncSpy.mockReturnValue(false);
     expect(() => resolvePositionals([drivePath, "input.csv"])).toThrow(
-      "the first argument is a Windows path, not a server URL; name a " +
-        "folder as a file:// URL, e.g. file:///C:/share/drop or " +
-        "file://server/share/drop",
+      new UsageError(TYPED_PATH_REFUSAL),
     );
   },
 );
+
+test.each([
+  "C:\\share\\drop",
+  "\\\\server\\share\\drop",
+  "//server/share/drop",
+])(
+  "on Windows the path %s in the URL slot names both file:// forms",
+  (typed) => {
+    onTestFinished(setPlatform("win32"));
+    existsSyncSpy.mockReturnValue(false);
+    expect(() => resolvePositionals([typed, "input.csv"])).toThrow(
+      new UsageError(`${TYPED_PATH_REFUSAL} or file://server/share/drop`),
+    );
+  },
+);
+
+test("off Windows a typed network path is an unparsable URL", () => {
+  onTestFinished(setPlatform("linux"));
+  existsSyncSpy.mockReturnValue(false);
+  expect(() => resolvePositionals(["\\\\server\\share", "input.csv"])).toThrow(
+    "unable to parse server URL",
+  );
+});
 
 test("a mistyped command name is refused, naming the command it is closest to", () => {
   existsSyncSpy.mockReturnValue(false);

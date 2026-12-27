@@ -2,7 +2,14 @@ import fs from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  expect,
+  onTestFinished,
+  test,
+  vi,
+} from "vitest";
 import type { Arguments } from "yargs";
 import YAML from "yaml";
 import {
@@ -56,6 +63,7 @@ import { captureStdio } from "../../loggingTestSupport";
 import { platformAbsolutePath, platformFileUrl } from "../../platformPaths";
 import { streamOf, ttyStream, withStdin } from "../../stdinStream";
 import { captureProcessExit } from "../../exitCapture";
+import { setPlatform } from "../../stubPlatform";
 
 // Both terminal reads are mocked so the handler's interactive branches are
 // deterministic -- neither the overwrite confirmation nor the identity question
@@ -684,6 +692,7 @@ test.each([
 ])(
   "handler: %s is refused (exit 64) without echoing the argument",
   async (_label, url) => {
+    onTestFinished(setPlatform("linux"));
     const dir = scratchDir();
     const logFile = path.join(dir, "init.log");
     const exit = captureProcessExit();
@@ -748,7 +757,15 @@ test("handler: a URL password beginning with @ is refused and nothing is written
   expect(stderr.join("")).not.toContain("pwDISTINCT7");
 });
 
+test("templateConnection: on Windows a network share URL fills the folder", () => {
+  onTestFinished(setPlatform("win32"));
+  expect(
+    templateConnection(new URL("file://server/share/drop"), undefined),
+  ).toEqual({ channel: "filedrop", path: "\\\\server\\share\\drop" });
+});
+
 test("templateConnection: a URL connectionFromURL refuses is reported without the URL", () => {
+  onTestFinished(setPlatform("linux"));
   let message = "";
   try {
     templateConnection(new URL("file://remote/pwDISTINCT7"), undefined);

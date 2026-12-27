@@ -265,7 +265,6 @@ test.each([
   ["a space in the host", "sftp://user:pwDISTINCT7@ho st/x"],
   ["a port out of range", "sftp://user:pwDISTINCT7@host:99999/x"],
   ["a single slash after the scheme", "sftp:/user:pwDISTINCT7@host/x"],
-  ["a file URL naming a remote host", "file://remote/pwDISTINCT7"],
 ])(
   "init refuses an unparsable URL with %s and prints none of it",
   async (_label, url) => {
