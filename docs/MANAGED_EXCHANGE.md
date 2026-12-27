@@ -557,9 +557,10 @@ fires for each of these:
 - **A run completed and the backup is now stale.** Not sent where the run wrote
   the backup into the working folder (see [The backup a scheduled run
   writes](#the-backup-a-scheduled-run-writes)).
-- **A window was missed.** Sent once at its window, naming the next window; no
-  action is needed. An app that wakes after several windows have passed reports
-  them once ([catch-up on
+- **A window was missed.** Sent once at its window, naming the next window. It
+  says that no action is needed, or, where the exchange still holds a failure
+  that needs more than another run, to open the app. An app that wakes after
+  several windows have passed reports them once ([catch-up on
   wake](spec/MANAGED_EXCHANGE_SCHEDULE.md#catch-up-on-wake)). Once consecutive
   misses reach the escalation threshold, it becomes the coordination prompt, and
   further misses are not notified while that state stands. Where a run made

@@ -134,7 +134,7 @@ export function betweenVisitNotice(
   }
   if ((input.heldWindows ?? 0) > 0) return heldNotice(record, name);
   if (disposition !== "missed" && caughtUpMisses === 0) return undefined;
-  return failureNotice(input, "miss", name) ?? missNotice(record, name);
+  return failureNotice(input, "miss", name) ?? missNotice(input, name);
 }
 
 /**
@@ -221,19 +221,35 @@ function failureNotice(
   };
 }
 
+/** Whether the record holds no failure whose step is more than another run: the
+ * next window is then all the exchange needs. */
+function needsNothingMore({
+  record,
+  local,
+  now,
+}: BetweenVisitNoticeInput): boolean {
+  const { tier } = readManagedFailure(record, local, now);
+  if (tier === "none") return true;
+  const text = managedFailureText(tier, record, local, now);
+  return managedFailureNotice(tier, text).recovery === "retry";
+}
+
 /**
  * The notice a passed window earns: the coordination prompt once the consecutive
  * misses reach the escalation threshold, and the quiet informational line below
- * it. The escalated tag names the standing state rather than the window, so the
- * misses after it say nothing further while that state stands.
+ * it. That line says that no action is needed only where the record holds
+ * nothing to act on ({@link needsNothingMore}). The escalated tag names the
+ * standing state rather than the window, so the misses after it say nothing
+ * further while that state stands.
  *
  * A wake that finds several windows elapsed reaches this once, with the count the
  * catch-up walk wrote, rather than once per window.
  */
 function missNotice(
-  record: ManagedExchangeRecord,
+  input: BetweenVisitNoticeInput,
   name: string,
 ): BetweenVisitNotice | undefined {
+  const { record } = input;
   const schedule = record.schedule;
   if (schedule === undefined) return undefined;
   const fromSecret = meetingPointFromSecret(record);
@@ -248,16 +264,18 @@ function missNotice(
       tag: noticeTag(record.id, "repeated-misses"),
     };
   const next = instantLabel(schedule.nextWindow);
+  const step = needsNothingMore(input)
+    ? `${fromSecret ? "Otherwise no" : "No"} action is needed; the next ` +
+      "window runs as scheduled."
+    : "Open this app to see what this exchange needs.";
   return {
     kind: "missed",
     title: "A scheduled run did not happen",
     body:
       `${name} missed a scheduled run window.` +
       (next === undefined ? "" : ` The next window opens ${next}.`) +
-      (fromSecret
-        ? ` ${RAN_ELSEWHERE_IMPORT_REMEDY} Otherwise no action is needed; `
-        : " No action is needed; ") +
-      `the next window runs as scheduled.`,
+      (fromSecret ? ` ${RAN_ELSEWHERE_IMPORT_REMEDY}` : "") +
+      ` ${step}`,
     tag: noticeTag(record.id, `missed:${schedule.nextWindow}`),
   };
 }

@@ -1624,11 +1624,12 @@ exchange, and a device that imports one decides for itself.
 
 What a notification says is derived at the moment it is raised, from the
 bookkeeping the window just wrote -- `lastRun`, the schedule's
-`consecutiveMisses`, the standing condition, and the backup marker. No status of
-its own is persisted: whether a state has already been announced is held **only**
-in the running app runtime, so a relaunched runtime can raise a standing state's
-notification once more and no stored field can disagree with the bookkeeping the
-next visit reads. The notification of a window passed while [a setting holds the
+`consecutiveMisses`, the standing condition, and the backup marker -- and from
+the record's `expires`. No status of its own is persisted: whether a state has
+already been announced is held **only** in the running app runtime, so a
+relaunched runtime can raise a standing state's notification once more and no
+stored field can disagree with the bookkeeping the next visit reads. The
+notification of a window passed while [a setting holds the
 runs](#a-setting-no-run-can-use) is derived from that setting instead.
 
 An absent Notification API, a refused permission, and a failing show each

@@ -164,7 +164,7 @@ export interface ManagedFailureText {
  * failed run's or a missed window's, or none, which leaves the tier to the
  * next visit. A tier a failed run notifies of is notified after a miss too: a
  * wake can count a window missed before the run that failed, and the plain
- * miss says that no action is needed. */
+ * miss does not say what that failure needs. */
 type FailureNotified = "after-miss" | "after-either" | "no";
 
 /** A tier that records a failure. */

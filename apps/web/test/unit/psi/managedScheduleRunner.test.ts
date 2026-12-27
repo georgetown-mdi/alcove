@@ -2001,8 +2001,7 @@ describe("catch-up on wake", () => {
         "Riverbend quarterly missed a scheduled run window. The next window " +
           `opens ${dateTimeLabel(new Date("2026-08-04T14:00:00.000Z"))}. If ` +
           "you ran this exchange elsewhere, import it again here to make it " +
-          "runnable. Otherwise no action is needed; the next window runs as " +
-          "scheduled.",
+          "runnable. Open this app to see what this exchange needs.",
       );
       const next = await wake(first.stored, "2026-08-05T12:00:00.000Z");
       expect(next.stored.schedule?.consecutiveMisses).toBe(2);
