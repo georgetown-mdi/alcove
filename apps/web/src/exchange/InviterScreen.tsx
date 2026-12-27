@@ -124,7 +124,6 @@ import {
   parseExchangeAllowedRelayLines,
 } from "@psi/transport/relayRestriction";
 import { ownRelayRead } from "@psi/transport/ownRelaySetting";
-import { readSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 import { runListsRelay } from "@psi/transport/runRelayPlan";
 import { runNeedsTurnToken } from "@psi/transport/providerTurn";
 
@@ -258,8 +257,7 @@ import { TopBar } from "./TopBar";
 import { YourFileSection } from "./YourFileSection";
 import { isSection } from "./stepRestore";
 import { timelineSteps } from "./exchangeRun";
-import { useConfirmedHostKeyMemory } from "./hostedSftpRun";
-import { useHostKeyConfirmation } from "./HostKeyConfirmDialog";
+import { useHostedSftpRun } from "./hostedSftpRun";
 
 import {
   EMPTY_HOSTED_SFTP_CONNECTION,
@@ -291,7 +289,6 @@ import {
   offerPendingInvitation,
   usePendingInvitationRecord,
 } from "./pendingInvitation";
-import { useServerRefusalNotice } from "./ServerRefusalNotice";
 import { useStepHistory } from "./useStepHistory";
 import { useSupersedingCsvRead } from "./useSupersedingCsvRead";
 
@@ -342,7 +339,6 @@ import type {
 } from "./hostedSftpConnection";
 
 import type { CSVFirstRows } from "@alcove/csv/file";
-import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 import type { SemanticType } from "@alcove/linkage-terms/semanticType";
 import type { TransformRefusal } from "@alcove/standardization/linkageSatisfiability";
 import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
@@ -770,26 +766,27 @@ export function InviterScreen() {
   // performs it -- so it drives the hook exactly as `browser` does.
   const runsLive = chosenRunMode !== "save-file";
   // A hosted SFTP run in this tab: the connection typed on its card, this
-  // browser's own SFTP relay, and the password, which is kept only in this
-  // state and dropped when the run ends. Create takes the connection and the
-  // relay; the run reads the password each time it starts.
+  // browser's own SFTP relay, and the password. Create takes the connection
+  // and the relay.
   const hostedSftpOffered =
     !isConsoleBuild() && transport === "sftp" && chosenRunMode === "browser";
   const [hostedSftpValues, setHostedSftpValues] =
     useState<HostedSftpConnectionValues>(EMPTY_HOSTED_SFTP_CONNECTION);
-  const [sftpPassword, setSftpPassword] = useState("");
-  const [sftpRelay, setSftpRelay] = useState(readSftpRelaySetting);
-  const [committedHostedSftp, setCommittedHostedSftp] = useState<{
-    connection: SFTPConnectionConfig;
-    relayUrl: string;
-  }>();
-  // The connection the run signed in over, pinned to the key it checked, for
-  // the save to keep.
-  const [signedInSftp, setSignedInSftp] = useState<SFTPConnectionConfig>();
+  const {
+    password: sftpPassword,
+    setPassword: setSftpPassword,
+    ownRelay: ownSftpRelay,
+    setOwnRelay: setOwnSftpRelay,
+    commit: commitHostedSftp,
+    run: hostedSftpRun,
+    signedIn: signedInSftp,
+    hostKeyDialog,
+    serverRefusalNotice,
+  } = useHostedSftpRun();
   const hostedSftpHeld = hostedSftpCreateHeld(
     hostedSftpValues,
     sftpPassword,
-    sftpRelay.kind === "set",
+    ownSftpRelay.kind === "set",
   );
   const hostedSeparateFolders = hostedSftpValues.outboundPath !== undefined;
   // Separate folders turn keeping every exchange file on for the run. The
@@ -802,11 +799,6 @@ export function InviterScreen() {
       : keptConfigurationShown === undefined &&
         usesSeparateFolders(shownOpenedServer ?? sftpConnection));
   const runExchangeFiles = withRequiredRetain(exchangeFiles, separateFolders);
-  const { confirmPresentedKey, dialog: hostKeyDialog } =
-    useHostKeyConfirmation();
-  const { onServerRefusalWait, notice: serverRefusalNotice } =
-    useServerRefusalNotice();
-  const confirmedKeys = useConfirmedHostKeyMemory();
   // Which tuning controls the chosen transport can hold: the SFTP session mode
   // applies only where a session exists.
   const tuningCapabilities = connectionTuningCapabilitiesFor(transport);
@@ -869,17 +861,7 @@ export function InviterScreen() {
         !demoActive &&
         runNeedsTurnToken(invitationMinted),
     },
-    ...(committedHostedSftp !== undefined && {
-      hostedSftp: {
-        ...committedHostedSftp,
-        password: sftpPassword,
-        dropPassword: () => setSftpPassword(""),
-        confirmPresentedKey,
-        onServerRefusalWait,
-        confirmedKeys,
-        onSignedIn: setSignedInSftp,
-      },
-    }),
+    hostedSftp: hostedSftpRun,
   });
 
   // One sweep for the Cleaning tab, the Customize menu's Cleaning-attention
@@ -995,11 +977,11 @@ export function InviterScreen() {
         | "defaultRelayOn"
       >;
       if (transport === "sftp") {
-        if (committedHostedSftp === undefined || signedInSftp === undefined)
+        if (hostedSftpRun === undefined || signedInSftp === undefined)
           throw new Error("the run left no SFTP connection to save");
         carried = {
           connection: signedInSftp,
-          sftpRelayUrl: committedHostedSftp.relayUrl,
+          sftpRelayUrl: hostedSftpRun.relayUrl,
           allowedRelays: undefined,
         };
       } else {
@@ -1749,12 +1731,16 @@ export function InviterScreen() {
         hostedSftpValues,
         runExchangeFiles.retainFiles,
       );
-      if (sftp === undefined || sftpRelay.kind !== "set" || sftpPassword === "")
+      if (
+        sftp === undefined ||
+        ownSftpRelay.kind !== "set" ||
+        sftpPassword === ""
+      )
         return;
       const located = sftpEndpointForConnection(sftp.server);
-      connectionEndpoint = { ...located, relayUrl: sftpRelay.url };
+      connectionEndpoint = { ...located, relayUrl: ownSftpRelay.url };
       kitEndpoint = located;
-      setCommittedHostedSftp({ connection: sftp, relayUrl: sftpRelay.url });
+      commitHostedSftp({ connection: sftp, relayUrl: ownSftpRelay.url });
     } else if (transport === "sftp") {
       if (sftpConnection == null) return;
       const sftpEndpoint = sftpEndpointForConnection(sftpConnection);
@@ -2538,7 +2524,7 @@ export function InviterScreen() {
                             ...change,
                           })),
                         onPasswordChange: setSftpPassword,
-                        onRelayChange: setSftpRelay,
+                        onRelayChange: setOwnSftpRelay,
                       },
                     }
                   : {})}
@@ -2803,7 +2789,7 @@ export function InviterScreen() {
               listeningUntil={listeningUntil}
               relayWatch={relayWatch}
               resumableAfterReload={keepsPendingInvitation}
-              {...(committedHostedSftp !== undefined && transport === "sftp"
+              {...(hostedSftpRun !== undefined && transport === "sftp"
                 ? {
                     runSecret: {
                       kind: "sftp-password",

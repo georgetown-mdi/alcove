@@ -130,10 +130,7 @@ import {
 } from "@psi/browserSigning";
 import { PASTE_INVITATION_FIELD_ID } from "@psi/invitation";
 
-import {
-  readSftpRelaySetting,
-  sftpRelayForExchange,
-} from "@psi/transport/sftpRelaySetting";
+import { sftpRelayForExchange } from "@psi/transport/sftpRelaySetting";
 
 import {
   ALLOWED_RELAYS_GUIDE_URL,
@@ -228,8 +225,7 @@ import {
   hostedSftpStartHeld,
 } from "./hostedSftpConnection";
 import { heldKeysAfterReceipts, readHeldSigningKeys } from "./heldSigningKeys";
-import { useConfirmedHostKeyMemory } from "./hostedSftpRun";
-import { useHostKeyConfirmation } from "./HostKeyConfirmDialog";
+import { useHostedSftpRun } from "./hostedSftpRun";
 
 import {
   TURN_KEY_UNFINISHED_TEXT,
@@ -268,7 +264,6 @@ import {
 } from "./stepRestore";
 
 import { useFileCoverage } from "./useFileCoverage";
-import { useServerRefusalNotice } from "./ServerRefusalNotice";
 import { useStepHistory } from "./useStepHistory";
 import { useSupersedingCsvRead } from "./useSupersedingCsvRead";
 import { useWorkingFolderSettings } from "./useWorkingFolderSettings";
@@ -291,10 +286,10 @@ import type { AcceptorLaunchSource } from "./useAcceptorExchange";
 import type { AcceptorStep } from "./acceptorModel";
 import type { AcceptorUnsatisfiedField } from "./acceptorColumnsModel";
 import type { CleaningSettings } from "@psi/standardizationAuthoring";
+import type { CommittedHostedSftp } from "./hostedSftpRun";
 import type { CsvDelimiterChoice } from "@components/csvDelimiterChoice";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
-import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 import type { StandardizationStep } from "@alcove/linkage-terms/standardizationSchema";
 
 import type {
@@ -675,8 +670,7 @@ function AcceptorInvitationScreen({
 
   // A hosted SFTP accept runs in this browser through an SFTP relay: this
   // browser's own where one is set, otherwise the invitation's. The account is
-  // typed on the columns step; the password is held in this page alone and
-  // dropped when a run settles, so a retry asks for it again.
+  // typed on the columns step.
   const hostedSftpEndpoint =
     !consoleBuild &&
     decode.status === "ready" &&
@@ -687,8 +681,17 @@ function AcceptorInvitationScreen({
     username: "",
     hostKeyFingerprint: "",
   });
-  const [sftpPassword, setSftpPassword] = useState("");
-  const [ownSftpRelay, setOwnSftpRelay] = useState(readSftpRelaySetting);
+  const {
+    password: sftpPassword,
+    setPassword: setSftpPassword,
+    ownRelay: ownSftpRelay,
+    setOwnRelay: setOwnSftpRelay,
+    commit: commitHostedSftp,
+    run: hostedSftpRun,
+    signedIn: signedInSftp,
+    hostKeyDialog,
+    serverRefusalNotice,
+  } = useHostedSftpRun();
   const sftpRelay = sftpRelayForExchange(
     hostedSftpEndpoint?.relayUrl,
     () => ownSftpRelay,
@@ -701,20 +704,6 @@ function AcceptorInvitationScreen({
     hostedSftpValues === undefined
       ? undefined
       : hostedSftpStartHeld(hostedSftpValues, sftpPassword, sftpRelay);
-  // The connection and relay as they stood at Start, so an edit after it
-  // cannot redirect a run already going.
-  const [committedHostedSftp, setCommittedHostedSftp] = useState<{
-    connection: SFTPConnectionConfig;
-    relayUrl: string;
-  }>();
-  // The connection the run signed in over, pinned to the key it checked, for
-  // the save to keep.
-  const [signedInSftp, setSignedInSftp] = useState<SFTPConnectionConfig>();
-  const { confirmPresentedKey, dialog: hostKeyDialog } =
-    useHostKeyConfirmation();
-  const { onServerRefusalWait, notice: serverRefusalNotice } =
-    useServerRefusalNotice();
-  const confirmedKeys = useConfirmedHostKeyMemory();
 
   // On the review step, move focus to the terms heading once the decode resolves
   // to ready, to the block when this accept cannot go on from here, to the
@@ -1326,17 +1315,7 @@ function AcceptorInvitationScreen({
       saveOffered:
         step === "launched" && !sampleInUse && runNeedsTurnToken(launched),
     },
-    ...(committedHostedSftp !== undefined && {
-      hostedSftp: {
-        ...committedHostedSftp,
-        password: sftpPassword,
-        dropPassword: () => setSftpPassword(""),
-        confirmPresentedKey,
-        onServerRefusalWait,
-        confirmedKeys,
-        onSignedIn: setSignedInSftp,
-      },
-    }),
+    hostedSftp: hostedSftpRun,
   });
 
   // Only the invitation outlives a reload; the review, the consent, the file,
@@ -1571,7 +1550,7 @@ function AcceptorInvitationScreen({
     if (sftpConnectionMissing) return;
     // The same for a hosted SFTP accept, whose connection and relay are fixed
     // here for the run.
-    let hostedRun: typeof committedHostedSftp;
+    let hostedRun: CommittedHostedSftp | undefined;
     if (hostedSftpValues !== undefined && decode.status === "ready") {
       const connection = acceptedHostedSftpConnection(
         hostedSftpValues,
@@ -1610,7 +1589,7 @@ function AcceptorInvitationScreen({
       goToStep("review");
       return;
     }
-    setCommittedHostedSftp(hostedRun);
+    commitHostedSftp(hostedRun);
     dispatch({
       type: "exchange-launched",
       ...acceptorLaunchPayload(editorState),
@@ -1690,12 +1669,12 @@ function AcceptorInvitationScreen({
       };
     else if (
       endpoint.channel === "sftp" &&
-      committedHostedSftp !== undefined &&
+      hostedSftpRun !== undefined &&
       signedInSftp !== undefined
     )
       carried = {
         connection: signedInSftp,
-        sftpRelayUrl: committedHostedSftp.relayUrl,
+        sftpRelayUrl: hostedSftpRun.relayUrl,
         allowedRelays: undefined,
       };
     else return;
@@ -2616,7 +2595,7 @@ function AcceptorInvitationScreen({
               jobId={jobId}
               reattached={reattached}
               reattaching={reattaching}
-              {...(committedHostedSftp !== undefined
+              {...(hostedSftpRun !== undefined
                 ? {
                     runSecret: {
                       kind: "sftp-password",
