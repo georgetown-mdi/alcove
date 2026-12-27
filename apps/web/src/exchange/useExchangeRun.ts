@@ -85,8 +85,9 @@ export interface AppExchangeRun<TBasis> {
  * the whole run: the effect keyed on it aborts the old attempt and starts a
  * fresh one.
  *
- * `retry` runs the same basis again. Its caller offers it only once the run has
- * failed and the invitation is still usable.
+ * `retry` runs the same basis again, once what the failed run left is
+ * discarded; until then a further `retry` does nothing. Its caller offers it only
+ * once the run has failed and the invitation is still usable.
  */
 export function useExchangeRun<TBasis>({
   basis,
@@ -132,9 +133,14 @@ export function useExchangeRun<TBasis>({
   const abortRef = useRef<AbortController | undefined>(undefined);
 
   // Which retry is the live one: a retry starts its run only once the discard of
-  // the failed attempt settles, and a superseded basis, a leave, or a newer
-  // retry in that window means that run is no longer wanted.
+  // the failed attempt settles, and a superseded basis or a leave in that window
+  // means that run is no longer wanted.
   const retryGeneration = useRequestGeneration();
+
+  // The retry whose discard has yet to settle. The failure and its button stay
+  // shown until then, and a second press would find nothing left to discard and
+  // start its run beside the job still being deleted.
+  const pendingRetry = useRef<number | undefined>(undefined);
 
   // Revoke this run's object URLs when they are replaced or the owner
   // unmounts: createObjectURL keeps each Blob alive until revoked, and the
@@ -220,6 +226,11 @@ export function useExchangeRun<TBasis>({
 
   function retry() {
     if (basis === undefined) return;
+    if (
+      pendingRetry.current !== undefined &&
+      retryGeneration.isCurrent(pendingRetry.current)
+    )
+      return;
     abortRef.current?.abort();
     abortRef.current = undefined;
     const discarded = discardRun?.();
@@ -228,8 +239,11 @@ export function useExchangeRun<TBasis>({
       return;
     }
     const wanted = retryGeneration.next();
+    pendingRetry.current = wanted;
     void discarded.then(() => {
-      if (retryGeneration.isCurrent(wanted)) start(basis);
+      if (!retryGeneration.isCurrent(wanted)) return;
+      pendingRetry.current = undefined;
+      start(basis);
     });
   }
 

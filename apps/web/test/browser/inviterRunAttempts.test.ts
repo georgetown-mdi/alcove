@@ -165,6 +165,52 @@ describe("a run on the console", () => {
     return null;
   }
 
+  /** Runs a job to its failure and presses Try again twice, the job's deletion
+   * held open. */
+  async function retryTwiceOverHeldDeletion(api: ReturnType<typeof stubJobs>) {
+    expectConsole("error", "RelayedTerminalError: temporary problem");
+    app.render(createElement(ConsoleRun, { invitation }));
+    await api.streaming("job-1");
+    api.setStatus("job-1", "failed");
+    api.emit("job-1", {
+      type: "error",
+      category: "exchange",
+      message: "temporary problem",
+    });
+    await vi.waitFor(() => expect(current.failure?.retry).toBe("offered"));
+    const deletion = api.holdNext("DELETE /api/jobs/job-1");
+    current.tryAgain();
+    await vi.waitFor(() => expect(deletion.started()).toBe(true));
+    current.tryAgain();
+    await flushPendingUpdates();
+    return deletion;
+  }
+
+  test("a second press while the failed job is being deleted starts nothing more", async () => {
+    const api = stubJobs(() => current.jobId);
+    const deletion = await retryTwiceOverHeldDeletion(api);
+    expect(api.requests).toEqual(["POST /api/jobs", "DELETE /api/jobs/job-1"]);
+
+    deletion.answerWith(new Response(null, { status: 204 }));
+    await api.streaming("job-2");
+    await flushPendingUpdates();
+    expect(api.requests).toEqual([
+      "POST /api/jobs",
+      "DELETE /api/jobs/job-1",
+      "POST /api/jobs",
+    ]);
+  });
+
+  test("leaving while the failed job is being deleted starts no other", async () => {
+    const api = stubJobs(() => current.jobId);
+    const deletion = await retryTwiceOverHeldDeletion(api);
+
+    current.abandonRun();
+    deletion.answerWith(new Response(null, { status: 204 }));
+    await flushPendingUpdates();
+    expect(api.requests).toEqual(["POST /api/jobs", "DELETE /api/jobs/job-1"]);
+  });
+
   test("a retry deletes the failed job first, and its late warning is not shown", async () => {
     expectConsole("error", "RelayedTerminalError: temporary problem");
     const api = stubJobs(() => current.jobId);

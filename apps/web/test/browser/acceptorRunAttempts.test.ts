@@ -218,11 +218,11 @@ describe("a run on the console", () => {
   }
 
   /** Runs a job to its failure, which offers the retry. */
-  async function failFirstJob(api: ReturnType<typeof stubJobs>) {
+  async function failJob(api: ReturnType<typeof stubJobs>, id = "job-1") {
     expectConsole("error", "RelayedTerminalError: temporary problem");
-    await api.streaming("job-1");
-    api.setStatus("job-1", "failed");
-    api.emit("job-1", {
+    await api.streaming(id);
+    api.setStatus(id, "failed");
+    api.emit(id, {
       type: "error",
       category: "exchange",
       message: "temporary problem",
@@ -236,7 +236,7 @@ describe("a run on the console", () => {
     await api.streaming("job-1");
     // A failed job is asked once more whether its transport closed in time.
     const teardownRead = api.holdNext("GET /api/jobs/job-1");
-    await failFirstJob(api);
+    await failJob(api);
     await vi.waitFor(() => expect(teardownRead.started()).toBe(true));
 
     current.tryAgain();
@@ -256,13 +256,56 @@ describe("a run on the console", () => {
     expect(current.warnings).toEqual([]);
   });
 
-  test("leaving while the failed job is being deleted starts no other", async () => {
+  test("a second press while the failed job is being deleted starts nothing more", async () => {
     const api = stubJobs(() => current.jobId);
     app.render(createElement(ConsoleRun, { launch: consoleLaunch() }));
-    await failFirstJob(api);
+    await failJob(api);
     const deletion = api.holdNext("DELETE /api/jobs/job-1");
     current.tryAgain();
     await vi.waitFor(() => expect(deletion.started()).toBe(true));
+    current.tryAgain();
+    await flushPendingUpdates();
+    expect(api.requests).toEqual(["POST /api/jobs", "DELETE /api/jobs/job-1"]);
+
+    deletion.answerWith(new Response(null, { status: 204 }));
+    await failJob(api, "job-2");
+    expect(api.requests).toEqual([
+      "POST /api/jobs",
+      "DELETE /api/jobs/job-1",
+      "POST /api/jobs",
+    ]);
+
+    current.tryAgain();
+    await api.streaming("job-3");
+    expect(api.requests.slice(3)).toEqual([
+      "DELETE /api/jobs/job-2",
+      "POST /api/jobs",
+    ]);
+  });
+
+  test("a retry runs even where the failed job could not be deleted", async () => {
+    expectConsole(
+      "warn",
+      "server job delete failed: JobApiRequestError: DELETE /api/jobs/job-1 failed with status 500",
+    );
+    const api = stubJobs(() => current.jobId);
+    app.render(createElement(ConsoleRun, { launch: consoleLaunch() }));
+    await failJob(api);
+    const deletion = api.holdNext("DELETE /api/jobs/job-1");
+    current.tryAgain();
+    deletion.answerWith(new Response(null, { status: 500 }));
+    await api.streaming("job-2");
+    expect(current.failure).toBeUndefined();
+  });
+
+  test("leaving while the failed job is being deleted starts no other", async () => {
+    const api = stubJobs(() => current.jobId);
+    app.render(createElement(ConsoleRun, { launch: consoleLaunch() }));
+    await failJob(api);
+    const deletion = api.holdNext("DELETE /api/jobs/job-1");
+    current.tryAgain();
+    await vi.waitFor(() => expect(deletion.started()).toBe(true));
+    current.tryAgain();
 
     current.abandonRun();
     deletion.answerWith(new Response(null, { status: 204 }));

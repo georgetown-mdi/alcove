@@ -159,6 +159,11 @@ export function useDirectExchange({
   // means that run is no longer wanted.
   const retryGeneration = useRequestGeneration();
 
+  // The retry whose discard has yet to settle. The failure and its button stay
+  // shown until then, and a second press would find nothing left to discard and
+  // start its run beside the job still being deleted.
+  const pendingRetry = useRef<number | undefined>(undefined);
+
   function start() {
     // Guard re-entry: a run in flight owns the AbortController; starting a second
     // would orphan the first's signal and race two folds. tryAgain clears the ref
@@ -252,14 +257,22 @@ export function useDirectExchange({
   // DELETE 409s the create while the prior run still occupies the single slot.
   function tryAgain() {
     if (failure?.retry !== "offered") return;
+    if (
+      pendingRetry.current !== undefined &&
+      retryGeneration.isCurrent(pendingRetry.current)
+    )
+      return;
     abortRef.current?.abort();
     abortRef.current = undefined;
     const failedJobId = currentJobIdRef.current;
     if (failedJobId !== undefined) {
       currentJobIdRef.current = undefined;
       const retry = retryGeneration.next();
+      pendingRetry.current = retry;
       void discardServerJob(jobApiClient, failedJobId).then(() => {
-        if (retryGeneration.isCurrent(retry)) start();
+        if (!retryGeneration.isCurrent(retry)) return;
+        pendingRetry.current = undefined;
+        start();
       });
       return;
     }

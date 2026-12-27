@@ -2316,7 +2316,7 @@ describe("direct exchange retry on a relayed internal fault", () => {
   /** Drives the hook alone, with a retry control rendered whatever the failure
    * says, so the hook's own guard is what a press meets. */
   function RetryHarness() {
-    const { failure, start, tryAgain, reset } = useDirectExchange({
+    const { failure, start, tryAgain, reset, abandonRun } = useDirectExchange({
       channel: "sftp",
       inputSource: { kind: "workFile", name: "clients.csv" },
     });
@@ -2330,9 +2330,57 @@ describe("direct exchange retry on a relayed internal fault", () => {
         "Retry regardless",
       ),
       createElement("button", { type: "button", onClick: reset }, "Reset"),
+      createElement("button", { type: "button", onClick: abandonRun }, "Leave"),
       createElement("output", null, failure?.retry ?? "none"),
     );
   }
+
+  test.each([
+    { after: "nothing else", leaves: false, creates: 2 },
+    { after: "a leave", leaves: true, creates: 1 },
+  ])(
+    "two presses while the failed job is being deleted, then $after, make $creates creates in all",
+    async ({ leaves, creates }) => {
+      expectConsole(
+        "error",
+        `RelayedSelfExplainingError: ${TAGGED_STALL_TERMINAL.message}`,
+      );
+      const api = stubJobApi({
+        sftp: CONFIGURED_SFTP,
+        jobStatus: "failed",
+        holdDeletes: true,
+      });
+      const count = (method: string, url: string) =>
+        api.captured.filter((r) => r.url === url && r.method === method).length;
+      app.render(createElement(RetryHarness));
+      await page.getByRole("button", { name: "Run" }).click();
+      await vi.waitFor(() =>
+        expect(count("GET", "/api/jobs/job-7/events")).toBe(1),
+      );
+      api.emitEvent(TAGGED_STALL_TERMINAL);
+      api.closeEvents();
+      await expect
+        .element(page.getByRole("status"))
+        .toHaveTextContent("offered");
+
+      const retry = page.getByRole("button", { name: "Retry regardless" });
+      await retry.click();
+      await vi.waitFor(() =>
+        expect(count("DELETE", "/api/jobs/job-7")).toBe(1),
+      );
+      await retry.click();
+      await flushPendingUpdates();
+      expect(count("POST", "/api/jobs")).toBe(1);
+
+      if (leaves) await page.getByRole("button", { name: "Leave" }).click();
+      api.releaseDeletes();
+      await vi.waitFor(() => expect(count("POST", "/api/jobs")).toBe(creates));
+      await flushPendingUpdates();
+      await flushPendingUpdates();
+      expect(count("POST", "/api/jobs")).toBe(creates);
+      expect(count("DELETE", "/api/jobs/job-7")).toBe(1);
+    },
+  );
 
   test("a retry whose discard settles after a reset starts no run", async () => {
     expectConsole(
