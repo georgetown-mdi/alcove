@@ -1165,13 +1165,6 @@ describe("what the load refuses", () => {
 });
 
 describe("a shared secret or its expiry the file states", () => {
-  const { scratchDir, cleanup } = trackScratchDirs();
-  const managers: Array<JobManager> = [];
-  afterEach(() => {
-    for (const manager of managers.splice(0)) manager.shutdown();
-    cleanup();
-  });
-
   const STATED = "stated-secret-".padEnd(42, "s") + "A";
   const EXPIRES = "2031-02-03T04:05:06.000Z";
   const CHANNELS = {
