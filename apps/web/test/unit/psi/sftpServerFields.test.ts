@@ -36,6 +36,63 @@ describe("readPastedSftpAddress", () => {
     expect(readPastedSftpAddress(pasted)).toBe("refused");
   });
 
+  test.each([
+    ["ana@sftp.example.org", "ana", "sftp.example.org"],
+    ["  ana@sftp.example.org\n", "ana", "sftp.example.org"],
+    ["ana@10.0.0.5", "ana", "10.0.0.5"],
+    [
+      "ana.lee_2+drop-x@sftp-1.example.org",
+      "ana.lee_2+drop-x",
+      "sftp-1.example.org",
+    ],
+    [
+      "agency.container.ana@agency.blob.example.net",
+      "agency.container.ana",
+      "agency.blob.example.net",
+    ],
+    ["jos\u00e9@sftp.example.org", "jos\u00e9", "sftp.example.org"],
+  ])("splits %j into the username and server", (pasted, username, host) => {
+    expect(readPastedSftpAddress(pasted)).toEqual({ username, host });
+  });
+
+  test.each([
+    "ana:hunter2@sftp.example.org",
+    "ana%3Ahunter2@sftp.example.org",
+    "ana/hunter2@sftp.example.org",
+    "ana hunter2@sftp.example.org",
+    "ana\thunter2@sftp.example.org",
+    "ana,hunter2@sftp.example.org",
+    "ana;hunter2@sftp.example.org",
+    "ana|hunter2@sftp.example.org",
+    "ana\\hunter2@sftp.example.org",
+    "ana=hunter2@sftp.example.org",
+    "ana\u200bhunter2@sftp.example.org",
+    "ana@hunter2@sftp.example.org",
+    "ana@sftp.example.org@hunter2",
+    "ssh ana@sftp.example.org",
+    "ana@sftp.example.org hunter2",
+    "ana@sftp.example.org\nhunter2",
+    "ana@sftp.example.org\u2028hunter2",
+    "ana@sftp.example.org:hunter2",
+    "ana@sftp.example.org:22",
+    "ana@sftp.example.org/drop",
+    "ana@sftp.example.org,hunter2",
+    "ana@sftp.example.org?hunter2",
+    "//ana@sftp.example.org",
+    "mailto:ana@sftp.example.org",
+    "ana@[2001:db8::1]",
+    "ana@2001:db8::1",
+    "P@ssw0rd",
+    "ana@sftp",
+    "ana@.example.org",
+    "ana@sftp.example.org.",
+    "@sftp.example.org",
+    "ana@",
+    "@",
+  ])("refuses %j, which may hold a password or names no server", (pasted) => {
+    expect(readPastedSftpAddress(pasted)).toBe("refused");
+  });
+
   test("splits an sftp URL into the server, port, user and directory", () => {
     expect(
       readPastedSftpAddress("sftp://linkage@sftp.example.gov:2022/drop"),
