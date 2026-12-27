@@ -238,7 +238,8 @@ export function AcceptorScreen() {
  *
  * {@link acceptorConsentName} (the shared `commitAcceptance` gate) governs the
  * consent step's submit BOTH as its disabled state and as a re-check inside the
- * handler. Each step before the launch is drawn by the app it runs in.
+ * handler. The review, consent and column-confirmation views are each drawn by
+ * the app they run in.
  *
  * Its whole state lives in one reducer ({@link acceptorScreenReducer}); this
  * component holds the I/O -- the decode, the parse, the launch, and the
