@@ -30,6 +30,7 @@ import type {
   TermsBlocks,
 } from "./settingsEdit.ts";
 import type { EditWords } from "./editWords.ts";
+import type { TurnEntriesEdit } from "./turnEntriesEdit.ts";
 
 // The settings a party changes in its own configuration without agreeing
 // them with its partner, and the change of them: by `alcove config set`, and
@@ -265,8 +266,8 @@ export interface OwnSettingsChange extends OwnSettingsWrite {
 
 /**
  * Change this party's own settings in the configuration file `configPath`, as
- * {@link persistOwnSettings} writes them: each of `requests` in order, and the
- * terms `blocks`. Refused are a value for a setting that the channel the file
+ * {@link persistOwnSettings} writes them: each of `requests` in order, the
+ * `turn` list's entries, and the terms `blocks`. Refused are a value for a setting that the channel the file
  * will have does not take, `mode: create`, a setting no run can use that
  * `requests` give or put to use, and an identity file in place of a stated one
  * where no identity loads from it.
@@ -277,6 +278,7 @@ export async function changeOwnSettings(params: {
   configPath: string;
   requests: readonly OwnSettingRequest[];
   blocks?: TermsBlocks;
+  turn?: TurnEntriesEdit;
   words?: EditWords;
   /** Where a saved path that is not portable is warned of. */
   log?: { warn: (message: string) => void };
@@ -287,7 +289,8 @@ export async function changeOwnSettings(params: {
    * before the file is written. Where it throws, the file is unchanged. */
   beforeWrite?: (changed: ExchangeSpec) => Promise<void>;
 }): Promise<OwnSettingsChange> {
-  const { configPath, requests, blocks, words, log, beforeWrite } = params;
+  const { configPath, requests, blocks, turn, words, log, beforeWrite } =
+    params;
   for (const request of requests) {
     refusePartSecond(request);
     refuseCreateMode(request);
@@ -321,6 +324,7 @@ export async function changeOwnSettings(params: {
       words,
       write,
       refuseUnusable: true,
+      turn,
     });
   params.beforeRead?.();
   if (beforeWrite !== undefined) await beforeWrite(persist(false).spec);

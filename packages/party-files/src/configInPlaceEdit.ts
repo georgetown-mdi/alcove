@@ -283,6 +283,40 @@ export function refuseAnchoredWrite(
 }
 
 /**
+ * Refuse a write into `value`, one entry of the list at `label`, where any
+ * part of it is a YAML anchor, alias, or merge key, as
+ * {@link refuseAnchoredWrite} refuses one on a key path.
+ *
+ * @throws {UsageError} for a refused write.
+ */
+export function refuseAnchorsWithin(
+  configPath: string,
+  source: string,
+  value: unknown,
+  label: string,
+  refusal: string,
+): void {
+  if (!isNode(value)) return;
+  let found: Node | undefined;
+  visit(value, (_key, node) => {
+    if (!isAliasOrAnchored(node) && !isMergeKey(node)) return undefined;
+    found = node as Node;
+    return visit.BREAK;
+  });
+  if (found === undefined) return;
+  const content = (found.range ?? value.range)?.[0] ?? 0;
+  const start =
+    !isAlias(found) && found.anchor !== undefined
+      ? anchorStart(source, found.anchor, content)
+      : content;
+  throw configFileRefusal(
+    configPath,
+    `uses a YAML anchor, alias, or merge key for ${label} at line ` +
+      `${source.slice(0, start).split("\n").length}, so ${refusal}`,
+  );
+}
+
+/**
  * The 1-based line in `source` of the first YAML anchor or alias on
  * `keyPath`, or `undefined` where there is none: on the document, on each
  * mapping the path passes through, on the key, or on its value; an alias used
@@ -302,13 +336,12 @@ function anchorLineAlong(
     source.slice(0, offset).split("\n").length;
   const startOf = (node: unknown, fallback: number): number =>
     (isNode(node) ? node.range?.[0] : undefined) ?? fallback;
-  // A node's range starts at its content, after its `&name`.
-  const anchorStart = (node: Node & { anchor: string }): number =>
-    Math.max(0, source.lastIndexOf(`&${node.anchor}`, startOf(node, 0)));
+  const startOfAnchored = (node: Node & { anchor: string }): number =>
+    anchorStart(source, node.anchor, startOf(node, 0));
   let node: unknown = doc.contents;
   let offset =
     isNode(node) && node.anchor !== undefined
-      ? anchorStart(node as Node & { anchor: string })
+      ? startOfAnchored(node as Node & { anchor: string })
       : startOf(node, 0);
   for (const segment of keyPath) {
     if (isAliasOrAnchored(node)) return lineAt(offset);
@@ -342,7 +375,13 @@ function anchorLineAlong(
     used = target as Node & { anchor: string };
     return visit.BREAK;
   });
-  return used === undefined ? undefined : lineAt(anchorStart(used));
+  return used === undefined ? undefined : lineAt(startOfAnchored(used));
+}
+
+/** Where in `source` the `&anchor` of a node whose content starts at `content`
+ * is: a node's range starts after it. */
+function anchorStart(source: string, anchor: string, content: number): number {
+  return Math.max(0, source.lastIndexOf(`&${anchor}`, content));
 }
 
 function isAliasOrAnchored(node: unknown): boolean {
