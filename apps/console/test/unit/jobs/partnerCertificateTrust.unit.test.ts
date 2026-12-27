@@ -206,6 +206,31 @@ describe("trusting the partner certificate a console run refused", () => {
     );
   });
 
+  test.each([
+    ["a third pin is set", configText(NEWER)],
+    ["the pin the run was refused against is put back", configText(PINNED)],
+    [
+      "the pin is removed",
+      configText(PINNED).replace(/^.*partner_fingerprint.*\n/m, ""),
+    ],
+  ])(
+    "answers pin-changed, writing nothing, where %s after a trust",
+    async (_label, edited) => {
+      const root = mountedRoot();
+      const configPath = path.join(root, "alcove.yaml");
+      const manager = managerFor(root);
+      const { id } = await refusedRun(manager);
+      expect(await manager.trustPresentedPartnerCertificate(id)).toEqual({
+        kind: "trusted",
+      });
+      fs.writeFileSync(configPath, edited);
+      expect(await manager.trustPresentedPartnerCertificate(id)).toEqual({
+        kind: "pin-changed",
+      });
+      expect(fs.readFileSync(configPath, "utf8")).toBe(edited);
+    },
+  );
+
   test("answers trusted, writing nothing, once the working folder already pins the presented fingerprint", async () => {
     const root = mountedRoot();
     const manager = managerFor(root);

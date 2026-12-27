@@ -720,7 +720,8 @@ export interface JobRecord {
    * The pin and the presented fingerprint the run's terminal `error` event
    * stated for a refusal of a partner certificate other than the pin, which
    * {@link JobManager.trustPresentedPartnerCertificate} writes from, with
-   * `trusted` set once it has; null for every other run.
+   * `trusted` set once it has answered so, after which the refused pin on file
+   * is one put back since; null for every other run.
    */
   partnerCertificateRefusal: {
     pinned: string;
@@ -3740,8 +3741,9 @@ export class JobManager {
    * refusal; `busy` while a child holds the working folder's files or the
    * run's child has not exited; `pin-changed` where that `alcove.yaml` pins
    * neither the fingerprint the run was refused against nor the presented
-   * one, so a pin set since is never replaced. Where it already pins the
-   * presented fingerprint, nothing runs and the answer is `trusted`. Once
+   * one, or pins the refused one again after a trust, so a pin set since is
+   * never replaced. Where it already pins the presented fingerprint, nothing
+   * runs and the answer is `trusted`. Every request reads the file. Once
    * trusted, the configuration is opened again where it was the opened one,
    * and a held pair takes the new bytes as its latest, so the next run of
    * either holds the presented fingerprint.
@@ -3754,7 +3756,6 @@ export class JobManager {
     const refusal = record?.partnerCertificateRefusal ?? null;
     if (record === undefined || refusal === null)
       return { kind: "unavailable" };
-    if (refusal.trusted) return { kind: "trusted" };
     if (
       this.workingFolderFilesHolder() !== undefined ||
       record.terminal === null
@@ -3764,7 +3765,8 @@ export class JobManager {
     if (configPath === null) return { kind: "failed" };
     const recorded = recordedPartnerFingerprint(configPath);
     const alreadyPinsPresented = recorded === refusal.presented;
-    if (recorded !== refusal.pinned && !alreadyPinsPresented)
+    const pinnedAsRefused = recorded === refusal.pinned && !refusal.trusted;
+    if (!pinnedAsRefused && !alreadyPinsPresented)
       return { kind: "pin-changed" };
     const opened = this.openedConfiguration;
     const openedCurrent =
