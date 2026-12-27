@@ -272,6 +272,7 @@ import {
   useAcceptorExchange,
 } from "./useAcceptorExchange";
 
+import { useServerRefusalNotice } from "./ServerRefusalNotice";
 import { useStepHistory } from "./useStepHistory";
 import { useSupersedingCsvRead } from "./useSupersedingCsvRead";
 import { useWorkingFolderSettings } from "./useWorkingFolderSettings";
@@ -749,6 +750,8 @@ function AcceptorInvitationScreen({
   const [signedInSftp, setSignedInSftp] = useState<SFTPConnectionConfig>();
   const { confirmPresentedKey, dialog: hostKeyDialog } =
     useHostKeyConfirmation();
+  const { onServerRefusalWait, notice: serverRefusalNotice } =
+    useServerRefusalNotice();
   const confirmedKeys = useConfirmedHostKeyMemory();
 
   // On the review step, move focus to the terms heading once the decode resolves
@@ -1389,6 +1392,7 @@ function AcceptorInvitationScreen({
         password: sftpPassword,
         dropPassword: () => setSftpPassword(""),
         confirmPresentedKey,
+        onServerRefusalWait,
         confirmedKeys,
         onSignedIn: setSignedInSftp,
       },
@@ -2755,6 +2759,7 @@ function AcceptorInvitationScreen({
               onChangeConnectionSettings={() => leaveRunFor("review")}
               onPartnerCertificateAnswered={partnerCertificateAnswered}
               onAbandon={abandonRun}
+              serverRefusalNotice={serverRefusalNotice}
             />
             {/* The manage offer is for a run in this tab, over the
                 invitation's webrtc endpoint or over SFTP through a relay, and

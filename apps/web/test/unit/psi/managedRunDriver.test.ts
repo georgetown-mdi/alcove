@@ -1899,6 +1899,7 @@ describe("a run of an exchange saved over SFTP", () => {
     async (handshakeRole) => {
       const { mc, abortMarker } = sftpConnection(handshakeRole);
       const confirmPresentedKey = vi.fn(() => Promise.resolve(true));
+      const onServerRefusalWait = vi.fn();
 
       await runManagedExchangeInBrowser({
         record: SFTP_RECORD,
@@ -1906,11 +1907,12 @@ describe("a run of an exchange saved over SFTP", () => {
         signal: new AbortController().signal,
         urls: URLS,
         confirmPresentedKey,
+        onServerRefusalWait,
       });
 
       expect(openManagedSftpRunConnection).toHaveBeenCalledWith(
         SFTP_RECORD,
-        expect.objectContaining({ confirmPresentedKey }),
+        expect.objectContaining({ confirmPresentedKey, onServerRefusalWait }),
       );
       expect(beginKeyExchange).toHaveBeenCalledWith(handshakeRole);
       expect(mockedAuthenticate).toHaveBeenCalledWith(

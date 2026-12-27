@@ -101,6 +101,7 @@ import { failedWithDefaultRelayOff } from "@psi/transport/iceGathering";
 import { hasRecoveryHint } from "@psi/authenticateExchange";
 import { isBrowserHostKeyMismatch } from "@psi/transport/browserSsh/browserHostKeyMismatch";
 import { quickExchangeSftpRefusalCopy } from "@console/quickExchangeSftpRefusal";
+import { serverRefusalRetriedNote } from "@psi/transport/serverRefusalRetry";
 
 import {
   COORDINATION_SERVER_CONNECTION_FAILED_TITLE,
@@ -410,8 +411,12 @@ export function failureFor(
   ...args: Parameters<typeof failureContentFor>
 ): RunFailure {
   const content = failureContentFor(...args);
+  const retriedNote = serverRefusalRetriedNote(args[1]);
   return {
     ...content,
+    ...(retriedNote !== undefined && {
+      message: `${content.message} ${retriedNote}`,
+    }),
     retry: retryDispositionFor(content, args[1]),
   };
 }

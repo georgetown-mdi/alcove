@@ -127,6 +127,8 @@ export class BrowserSshRelayClosedError extends Error {
   constructor(
     readonly code: number,
     readonly reason: string,
+    /** Whether the server had sent anything before the close. */
+    readonly serverAnswered: boolean,
   ) {
     super(
       `The SFTP relay closed the connection (code ${code}${reason === "" ? "" : `: ${reason}`}).`,

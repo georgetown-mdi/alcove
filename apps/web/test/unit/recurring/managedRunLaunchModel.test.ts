@@ -11,7 +11,7 @@ import {
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { z } from "zod";
 
@@ -71,6 +71,7 @@ import { PartnerNoShowError } from "@psi/transport/waitForConnection";
 import { applyManagedExchangeLastRun } from "@psi/managed/managedRecordLastRun";
 import { fileRejectionMessage } from "@components/csvIntake";
 import { rerunFailureLastRun } from "@psi/managed/managedRun";
+import { serverRefusalRetry } from "@psi/transport/serverRefusalRetry";
 
 import {
   HandlePermissionError,
@@ -1280,6 +1281,24 @@ describe("classifyManagedRunFailure: an SFTP server refusing connections", () =>
         "is the SFTP relay's, which this page connects through.",
       recovery: "retry",
     });
+  });
+
+  test("says the page tried again, where it did", async () => {
+    vi.useFakeTimers();
+    try {
+      const run = serverRefusalRetry({
+        signal: new AbortController().signal,
+        onWait: () => {},
+      })(() => Promise.reject(new BrowserSshConnectionsRefusedError())).catch(
+        (error: unknown) => error as Error,
+      );
+      await vi.runAllTimersAsync();
+      expect(shown(await run).message).toMatch(
+        /which this page connects through\. This page tried again 4 times\.$/,
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test("states the same through the wrap of a host key that was not read", () => {

@@ -14,6 +14,7 @@ import {
   createManagedExchange,
   recordManagedExchangeLastRun,
 } from "@psi/managed/managedExchangeStore";
+import { BrowserSshConnectionsRefusedError } from "@psi/transport/browserSsh/browserSshErrors";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
 import { SavedExchanges } from "@recurring/SavedExchanges";
 
@@ -26,6 +27,7 @@ import type {
   ManagedExchangeFailureKind,
   ManagedExchangeLastRun,
 } from "@psi/managed/managedExchangeRecord";
+import type { ManagedRunDriverConfig } from "@psi/managed/managedRunDriver";
 import type { ReactElement } from "react";
 
 // A scheduled run's failure is read back from the stored record at the next
@@ -39,10 +41,19 @@ vi.mock("@psi/transport/rendezvous", async () =>
   (await import("./moduleMocks")).rendezvousMock(),
 );
 
-// A run started on the page stays in progress for the rest of its test.
+// A run started on the page stays in progress for the rest of its test, unless
+// the test ends it.
+const run = vi.hoisted(() => ({
+  config: undefined as ManagedRunDriverConfig | undefined,
+  fail: undefined as ((error: Error) => void) | undefined,
+}));
 vi.mock("@psi/managed/managedRunDriver", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  runManagedExchangeInBrowser: () => new Promise(() => {}),
+  runManagedExchangeInBrowser: (config: ManagedRunDriverConfig) =>
+    new Promise((_, reject) => {
+      run.config = config;
+      run.fail = reject;
+    }),
 }));
 
 const app = createAppMount();
@@ -77,6 +88,7 @@ async function visitAfter(
 }
 
 beforeEach(async () => {
+  run.config = undefined;
   await clearManagedExchanges();
 });
 
@@ -138,6 +150,39 @@ describe("the page of an exchange whose scheduled run failed over its SFTP folde
       expect(app.container.textContent).not.toContain("You need to");
     },
   );
+
+  test("shows a run's wait for a refusing server, whose stop control ends it", async () => {
+    await visitAfter("sftp-connections-refused");
+    await page.getByRole("button", { name: "Run exchange" }).click();
+    const onWait = await vi.waitFor(() => {
+      const wait = run.config?.onServerRefusalWait;
+      if (wait === undefined) throw new Error("no run has started");
+      return wait;
+    });
+    onWait({
+      refusal: "unstated",
+      retry: 2,
+      retryAt: new Date(2026, 6, 14, 15, 4, 5),
+      stop: () => {
+        onWait(undefined);
+        run.fail?.(new BrowserSshConnectionsRefusedError());
+      },
+    });
+    const shown = page.getByTestId("server-refusal-wait");
+    await expect
+      .element(
+        shown.getByText(
+          /^The SFTP server dropped the SFTP relay's connection before answering\. .* This page tries again at 3:04:05\sPM \(try 2 of 4\)\./,
+        ),
+      )
+      .toBeVisible();
+
+    await page.getByRole("button", { name: "Stop trying" }).click();
+    await expect.element(shown).not.toBeInTheDocument();
+    await expect
+      .element(page.getByText("Wait a few minutes, then try again."))
+      .toBeInTheDocument();
+  });
 
   test("takes the alert down while a run elsewhere holds the exchange", async () => {
     const id = await visitAfter("message-write-unconfirmed");

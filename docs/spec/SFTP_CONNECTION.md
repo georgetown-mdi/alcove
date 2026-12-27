@@ -434,6 +434,12 @@ A limit: a file name the server lists is used as the server gives it, joined to 
   A saved exchange a person runs states the refusal in the past tense, with that remedy, as its message, unless the exchange has expired, or this run's own outcome was not saved over an earlier failure whose alert comes first.
   A standing condition an earlier run raised shows in its own section beside the alert.
   The run is recorded as an `"sftp-connections-refused"` failure, as a scheduled run's is ([MANAGED_EXCHANGE_RUNS.md](MANAGED_EXCHANGE_RUNS.md#the-failure-kinds), The failure kinds), so the run history, a later visit's alert, and the between-visit notification name the refusal too.
+- **The retry of a refused connection.**
+  A run a person started, one-off or saved, dials again 30 seconds after a refusal, at most four times over both of its dials, the host-key probe and the sign-in (`serverRefusalRetry.ts`).
+  A refusal is the line above, or the relay's close 4000 ([SFTP_RELAY.md](SFTP_RELAY.md#close-codes), Close codes) before the server's first bytes; both come before any sign-in, so no exchange data has moved, and each further dial is a new transport.
+  Every other failure ends the run at once: 4000 after the server has sent anything, 4001 for a server that refuses or does not accept the connection, a sign-in refusal, and a host-key mismatch.
+  The page's stop control ends the wait and the run with the refusal, and a typed password stays in memory until the run ends.
+  A scheduled run dials once and is retried only by its schedule ([MANAGED_EXCHANGE_SCHEDULE.md](MANAGED_EXCHANGE_SCHEDULE.md)).
 - **A refused rename.**
   A server that refuses the rename of this party's own file ends the run with the catalog's `rename-refused` cause and the browser's remedy in place of the CLI's, which names a configuration key the web app does not set: ask the server's administrator to let the account rename files in the exchange directory (`webFailureRemedy.ts`).
   A session that ends during the rename fails the rename with the SFTP client's own session-closed message, which core passes through unchanged.

@@ -359,6 +359,7 @@ import {
   offerPendingInvitation,
   usePendingInvitationRecord,
 } from "./pendingInvitation";
+import { useServerRefusalNotice } from "./ServerRefusalNotice";
 import { useStepHistory } from "./useStepHistory";
 import { useSupersedingCsvRead } from "./useSupersedingCsvRead";
 import { useWorkingFolderSettings } from "./useWorkingFolderSettings";
@@ -1640,6 +1641,8 @@ export function InviterScreen() {
   const runExchangeFiles = withRequiredRetain(exchangeFiles, separateFolders);
   const { confirmPresentedKey, dialog: hostKeyDialog } =
     useHostKeyConfirmation();
+  const { onServerRefusalWait, notice: serverRefusalNotice } =
+    useServerRefusalNotice();
   const confirmedKeys = useConfirmedHostKeyMemory();
   // Which tuning controls the chosen transport can hold: the SFTP session mode
   // applies only where a session exists.
@@ -1707,6 +1710,7 @@ export function InviterScreen() {
         password: sftpPassword,
         dropPassword: () => setSftpPassword(""),
         confirmPresentedKey,
+        onServerRefusalWait,
         confirmedKeys,
         onSignedIn: setSignedInSftp,
       },
@@ -3830,6 +3834,7 @@ export function InviterScreen() {
               onReopenConfiguration={reopenConfiguration}
               onPartnerCertificateAnswered={partnerCertificateAnswered}
               onAbandon={abandonRun}
+              serverRefusalNotice={serverRefusalNotice}
             />
             {/* The manage offer is for a run in this tab, over webrtc or
                 over SFTP through a relay, and is skippable: leaving it

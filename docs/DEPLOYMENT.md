@@ -192,6 +192,17 @@ What the relay's operator can observe is in [PRIVACY.md](../PRIVACY.md#what-supp
 
 The relay opens its own TCP connection to the server for each browser party, so the server sees every relayed party, and every client that passes the `Origin` check, as coming from the relay host's address. A source-based control on the server, such as an auto-ban, a per-source penalty, or a firewall rule admitting only partners, then acts on the relay as a whole: a ban of that address stops every browser party, and allow-listing it ([checklist item 5](#shared-folder-checklist)) exempts every client that reaches the relay.
 
+OpenSSH 9.8 and later applies such a per-source penalty by default: after a few failed sign-ins from one address it refuses every connection from that address for a while, so one relayed party's mistyped password stops the others. To keep it from acting on the relay, name the relay's address in the server's `sshd_config`:
+
+```text
+PerSourcePenaltyExemptList <relay address>
+```
+
+- **What it does.** The server never refuses the relay's address for failed sign-ins, and still penalizes every other address.
+- **What it gives up.** The server no longer slows password guessing that comes through the relay. Prefer keys over passwords for the accounts reached through it, and limit connections per client at the web server in front of the relay, which sees each client's own address.
+
+Without the line, a run a person starts in the web app waits and connects again a few times before it fails ([SFTP_CONNECTION.md](spec/SFTP_CONNECTION.md#sftp-host-key-verification)), and a scheduled run is tried again inside its window.
+
 ### The relay's reference configuration
 
 Three settings make a deployment:

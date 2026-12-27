@@ -53,6 +53,7 @@ import type { AvailableRecordOffer, RunOutputs } from "@psi/runOutputs";
 import type { ExchangeRun } from "./exchangeRun";
 import type { InviterRunBasis } from "@psi/invitation";
 import type { JobRunStatus } from "@psi/jobClient/serverJobExchangeDriver";
+import type { ReactNode } from "react";
 import type { RunFailure } from "./runFailure";
 import type { RunRelayWatch } from "@psi/transport/runRelayWatch";
 import type { RunSecret } from "./useRunSecretRetry";
@@ -130,6 +131,7 @@ export function InviterExchangeSection({
   onReopenConfiguration,
   onPartnerCertificateAnswered,
   onAbandon,
+  serverRefusalNotice,
 }: {
   invitation: InviterRunBasis;
   /** The name the inviter gave, which signs the message offered for a
@@ -240,6 +242,9 @@ export function InviterExchangeSection({
    * the console's single slot frees for the next one. A no-op on a browser run
    * (no console job). */
   onAbandon: () => void;
+  /** The wait of an SFTP run in this browser whose server refused the relay's
+   * connection (`useServerRefusalNotice`), rendered through every phase. */
+  serverRefusalNotice?: ReactNode;
 }) {
   const phase =
     outputs !== undefined ? "done" : awaitingPartner(run) ? "share" : "running";
@@ -374,6 +379,7 @@ export function InviterExchangeSection({
         reattachedRun={reattachedRun}
         state={reattachState}
       />
+      {serverRefusalNotice}
       {failure !== undefined && (
         <FailureAlert failure={failure}>
           {failure.termsChange !== undefined && (

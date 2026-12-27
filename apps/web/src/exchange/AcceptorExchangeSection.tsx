@@ -38,6 +38,7 @@ import type { AvailableRecordOffer, RunOutputs } from "@psi/runOutputs";
 import type { AcceptableInvitation } from "@psi/acceptInvitation";
 import type { ExchangeRun } from "./exchangeRun";
 import type { JobRunStatus } from "@psi/jobClient/serverJobExchangeDriver";
+import type { ReactNode } from "react";
 import type { RunFailure } from "./runFailure";
 import type { RunSecret } from "./useRunSecretRetry";
 
@@ -105,6 +106,7 @@ export function AcceptorExchangeSection({
   onChangeConnectionSettings,
   onPartnerCertificateAnswered,
   onAbandon,
+  serverRefusalNotice,
 }: {
   invitation: AcceptableInvitation;
   run: ExchangeRun;
@@ -166,6 +168,9 @@ export function AcceptorExchangeSection({
    * exchange (the completion workfoot), so the console's single slot frees. A
    * no-op on a browser run. */
   onAbandon: () => void;
+  /** The wait of an SFTP run in this browser whose server refused the relay's
+   * connection (`useServerRefusalNotice`), rendered through every phase. */
+  serverRefusalNotice?: ReactNode;
 }) {
   const phase = outputs !== undefined ? "done" : "running";
   const settled = phase === "done" || failure !== undefined;
@@ -290,6 +295,7 @@ export function AcceptorExchangeSection({
         reattachedRun={reattachedRun}
         state={reattachState}
       />
+      {serverRefusalNotice}
       {failure !== undefined && (
         <FailureAlert failure={failure}>
           {serverJob &&

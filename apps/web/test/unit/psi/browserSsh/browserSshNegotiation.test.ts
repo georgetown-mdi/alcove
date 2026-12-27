@@ -21,6 +21,8 @@ import {
 import { Buffer } from "@psi/transport/browserSsh/sshLibrary";
 import { NonExtractableEcdsaP256KeyPair } from "@psi/transport/browserSsh/nonExtractableEcdsaKey";
 
+import { serverRefusalOf } from "@psi/transport/serverRefusalRetry";
+
 import { FakeRelaySocket } from "./fakeRelaySocket";
 
 const SSH_MSG_KEXINIT = 20;
@@ -225,7 +227,26 @@ describe("negotiation failure", () => {
     const { failure, onHostKey } = await connectTo(socket);
     expect(failure).toBeInstanceOf(BrowserSshRelayClosedError);
     expect(failure).toMatchObject({ code: 4001 });
+    expect(serverRefusalOf(failure)).toBeUndefined();
     expect(onHostKey).not.toHaveBeenCalled();
+  });
+
+  test("reads the relay's 4000 as a refusal before the server's first bytes, and not after them", async () => {
+    const silent = new FakeRelaySocket();
+    silent.onSend = () => queueMicrotask(() => silent.remoteClose(4000));
+    const dropped = await connectTo(silent);
+    expect(serverRefusalOf(dropped.failure)).toBe("unstated");
+    expect(dropped.onHostKey).not.toHaveBeenCalled();
+
+    const answering = new FakeRelaySocket();
+    answering.onSend = () =>
+      queueMicrotask(() => {
+        answering.receive(Buffer.from(SERVER_VERSION, "ascii"));
+        answering.remoteClose(4000);
+      });
+    const { failure } = await connectTo(answering);
+    expect(failure).toMatchObject({ code: 4000 });
+    expect(serverRefusalOf(failure)).toBeUndefined();
   });
 });
 
@@ -256,6 +277,7 @@ describe("a line in place of the server's identification", () => {
       expect(failureCauseOf(failure)).toEqual({
         kind: "sftp-connections-refused",
       });
+      expect(serverRefusalOf(failure)).toBe("stated");
       expect(onHostKey).not.toHaveBeenCalled();
     },
   );
@@ -266,6 +288,7 @@ describe("a line in place of the server's identification", () => {
     );
     expect(failure).toBeInstanceOf(BrowserSshRelayClosedError);
     expect(failureCauseOf(failure)).toBeUndefined();
+    expect(serverRefusalOf(failure)).toBeUndefined();
   });
 });
 
