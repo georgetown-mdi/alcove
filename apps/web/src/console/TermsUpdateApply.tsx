@@ -44,6 +44,7 @@ export function TermsUpdateApply({
   state,
   heldReason,
   starting = false,
+  writeUnconfirmed = false,
   preview,
   chosenFile,
   onChooseFile,
@@ -61,6 +62,9 @@ export function TermsUpdateApply({
   heldReason?: string | undefined;
   /** Whether a start is under way, which holds the reopen too. */
   starting?: boolean;
+  /** Whether a write of the file is not confirmed, so that an applied update
+   * waits for the operator to open the file. */
+  writeUnconfirmed?: boolean;
   /** What the update given would change in the opened configuration. */
   preview: ShownTermsPreview;
   /** The name of the file chosen, if any. */
@@ -85,7 +89,9 @@ export function TermsUpdateApply({
   const withheldReasonId = useId();
   const outcome = state.status === "done" ? state.outcome : undefined;
   const statusLine =
-    outcome === undefined ? undefined : termsApplyStatusLine(outcome);
+    outcome === undefined
+      ? undefined
+      : termsApplyStatusLine(outcome, writeUnconfirmed);
   const warningNotice =
     outcome === undefined ? undefined : termsApplyWarningNotice(outcome);
   const previewOutcome =

@@ -70,6 +70,7 @@ import {
 } from "@console/sharedSigningKeyModel";
 import {
   TERMS_APPLY_APPLIED_TEXT,
+  TERMS_APPLY_APPLIED_UNOPENED_TEXT,
   TERMS_APPLY_INPUT_LABEL,
   TERMS_APPLY_NOT_APPLIED_TEXT,
   TERMS_APPLY_OFFER_TEXT,
@@ -5670,6 +5671,52 @@ describe("the review step of an opened configuration's run", () => {
       .toHaveValue("PASTED-UPDATE");
     expect(createdBodies).toEqual([]);
   });
+
+  test.each<{ name: string; together: boolean }>([
+    { name: "after the save's", together: false },
+    { name: "with the save's", together: true },
+  ])(
+    "an applied update answered $name lost answer opens nothing and says the file must be opened",
+    async ({ together }) => {
+      await goToReview({}, openedBody(appliedTerms()), undefined, undefined, {
+        saveAnswerLost: true,
+      });
+      const releaseSave = holdSave();
+      const releaseApply = holdApplyTerms();
+      await userEvent.fill(
+        page.getByLabelText(TERMS_APPLY_INPUT_LABEL),
+        "PASTED-UPDATE",
+      );
+      await expect.element(applyButton()).toBeEnabled();
+      await page
+        .getByRole("button", { name: SAVE_CONFIGURATION_LABEL })
+        .click();
+      await expect.poll(() => savedBodies.length).toBe(1);
+      await applyButton().click();
+      await expect.poll(() => applyTermsRoute.requests).toBe(1);
+      const unconfirmed = page.getByText(UNCONFIRMED_WRITE_ALERTS.save.title);
+      const reads = configReads.length;
+      releaseSave();
+      if (!together) await expect.element(unconfirmed).toBeInTheDocument();
+      await releaseApply();
+      await expect
+        .element(page.getByText(TERMS_APPLY_APPLIED_UNOPENED_TEXT))
+        .toBeInTheDocument();
+      expect(app.container.textContent).not.toContain(TERMS_APPLY_APPLIED_TEXT);
+      await expect.element(unconfirmed).toBeInTheDocument();
+      await expect.element(startButton()).toBeDisabled();
+      expect(configReads.length).toBe(reads);
+
+      await page
+        .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
+        .click();
+      await expect.element(appliedKeysLine()).toBeInTheDocument();
+      await expect.element(startButton()).toBeEnabled();
+      expect(app.container.textContent).not.toContain(
+        TERMS_APPLY_APPLIED_UNOPENED_TEXT,
+      );
+    },
+  );
 
   test("a refused apply reads nothing again and keeps an unsaved edit", async () => {
     await goToReview({ tokenMaxAgeDays: 30 }, openedBody(appliedTerms()));

@@ -211,8 +211,10 @@ export function useTermsUpdate({
   // the answer arrives, across reopens and closes, so no second apply starts.
   // An answer arriving under a later generation is dropped, except an applied
   // one while a configuration is open: the file changed, so it is read again
-  // and the outcome belongs to that read. One that does not say whether the
-  // update was applied holds the steps whichever generation it arrives in.
+  // and the outcome belongs to that read. While another write is not
+  // confirmed, that read is left to the operator. One that does not say
+  // whether the update was applied holds the steps whichever generation it
+  // arrives in.
   const [applyOutcome, setApplyOutcome] = useState<{
     state: ConsoleTermsApplyState;
     generation: number;
@@ -307,6 +309,14 @@ export function useTermsUpdate({
         held?.choice === source.choice ? undefined : held,
       );
     if (!onTime && !configurationOpenNow()) return;
+    if (writes.unconfirmedNow()) {
+      writes.onRewritten();
+      setApplyOutcome({
+        state: { status: "done", outcome },
+        generation: writes.generationNow(),
+      });
+      return;
+    }
     setApplyOutcome({
       state: { status: "done", outcome },
       generation: nextGeneration(),

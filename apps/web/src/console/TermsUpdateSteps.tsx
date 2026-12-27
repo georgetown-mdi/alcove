@@ -40,6 +40,7 @@ export function TermsUpdateSteps({
         state={update.applied}
         heldReason={writeHeldReason ?? startHeldReason}
         starting={starting}
+        writeUnconfirmed={writeHeldReason !== undefined}
         preview={update.preview}
         chosenFile={update.chosenFile}
         onChooseFile={update.chooseFile}

@@ -193,16 +193,18 @@ export function useOpenedConfiguration({
   // A write of the opened configuration whose answer did not say whether it
   // was made: until the operator opens the file again, no step's action writes
   // it or runs it. The ref is what a handler closed over an earlier render
-  // reads.
+  // reads: set as the answer arrives, so another answer in the same moment
+  // finds it, and matched to the state after each render.
   const unconfirmedWrite = unconfirmedWriteAlert(state)?.unconfirmedWrite;
   const writeUnconfirmed = unconfirmedWrite !== undefined;
   const writeUnconfirmedNow = useRef(writeUnconfirmed);
   useEffect(() => {
     writeUnconfirmedNow.current = writeUnconfirmed;
-  }, [writeUnconfirmed]);
+  });
   // What the review step shows of the actions on the file goes with it, since
   // the file can hold something else.
   function holdUnconfirmedWrite(write: ConfigurationWrite): void {
+    writeUnconfirmedNow.current = true;
     dispatch({ type: "configuration-write-unconfirmed", write });
     save.clear();
     setStartSaveWarnings([]);
