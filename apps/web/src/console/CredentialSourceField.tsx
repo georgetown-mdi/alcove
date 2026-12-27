@@ -28,6 +28,19 @@ const PASTE_ENDS_WITH_CONTAINER_WARNING =
   "an exchange you will run again, choose a credential file in a mounted " +
   "folder instead.";
 
+/** What the file reference takes. A container's console sees only the folders
+ * mounted in it, while a console on Windows sees the operator's own paths. */
+function fileReferenceDescription(onWindows: boolean): string {
+  return (
+    "For a file you cannot choose above. Type an @ and the file's absolute " +
+    (onWindows
+      ? "path, such as @C:\\Secrets\\my-file.txt."
+      : "path inside the console's container, such as @/secrets/my-file.txt " +
+        "for a secrets folder mounted at /secrets. A path on your computer is " +
+        "not found.")
+  );
+}
+
 /**
  * Where an SFTP credential comes from: the picked file (or the secrets
  * picker), the typed `@path` alternative, and the de-emphasized paste
@@ -38,6 +51,7 @@ const PASTE_ENDS_WITH_CONTAINER_WARNING =
 export function CredentialSourceField({
   source,
   error,
+  onWindows,
   pickerOpen,
   onPickerOpen,
   onPickerClose,
@@ -45,6 +59,8 @@ export function CredentialSourceField({
 }: {
   source: SftpCredentialSource | undefined;
   error: string | undefined;
+  /** Whether the console runs on Windows. */
+  onWindows: boolean;
   pickerOpen: boolean;
   onPickerOpen: () => void;
   onPickerClose: () => void;
@@ -135,6 +151,7 @@ export function CredentialSourceField({
           <Stack gap="xs">
             <SecretsFilePicker
               folderFallback
+              onWindows={onWindows}
               onSelect={(subPath, mount) => {
                 onChange({ kind: "mount", mount, subPath });
                 onPickerClose();
@@ -167,7 +184,7 @@ export function CredentialSourceField({
 
       <TextInput
         label="File reference"
-        description="For a file you cannot choose above. Type an @ and the file's absolute path inside the console's container, such as @/secrets/my-file.txt for a secrets folder mounted at /secrets. A path on your computer is not found."
+        description={fileReferenceDescription(onWindows)}
         classNames={{ input: styles.mono }}
         value={typedRef}
         error={errorOnReference ? error : undefined}

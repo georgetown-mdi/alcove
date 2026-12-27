@@ -40,14 +40,21 @@ const MOUNT_NAMES: Record<CredentialMount, { root: string; phrase: string }> = {
 };
 
 /** What the credential picker says above a browse of the working folder, which
- * it offers when no separate secrets folder is mounted. */
-const FOLDER_CREDENTIAL_NOTICE =
-  "This console has no separate secrets folder, so choose the file from " +
-  "your folder. That works, and the console warns you once the " +
-  "connection is saved: Alcove writes exchange files and results into this " +
-  "folder. For better isolation, start the console with " +
-  "-v <secrets folder>:/secrets:ro --env JOB_SECRETS_DIR=/secrets and choose " +
-  "the file there.";
+ * it offers when the console has no separate secrets folder. */
+function folderCredentialNotice(onWindows: boolean): string {
+  return (
+    "This console has no separate secrets folder, so choose the file from " +
+    "your folder. That works, and the console warns you once the " +
+    "connection is saved: Alcove writes exchange files and results into this " +
+    "folder. For better isolation, " +
+    (onWindows
+      ? "put the file in a folder of its own, start the console again with " +
+        "JOB_SECRETS_DIR set to that folder, and choose the file there."
+      : "start the console with " +
+        "-v <secrets folder>:/secrets:ro --env JOB_SECRETS_DIR=/secrets and " +
+        "choose the file there.")
+  );
+}
 
 /** What the aria-live status region announces once a listing resolves. */
 function secretsLiveMessage(
@@ -90,6 +97,7 @@ export function SecretsFilePicker({
   onSelect,
   unconfiguredNotice,
   folderFallback = false,
+  onWindows = false,
   purpose = "credential",
 }: {
   /** Commit a picked credential file's locator subPath (the directory segments
@@ -99,8 +107,10 @@ export function SecretsFilePicker({
    * a different remedy from the credential field's typed `@`-file fallback. */
   unconfiguredNotice?: ReactNode;
   /** Browse the working folder instead when no secrets directory is mounted,
-   * with {@link FOLDER_CREDENTIAL_NOTICE} above it. */
+   * with {@link folderCredentialNotice} above it. */
   folderFallback?: boolean;
+  /** Whether the console runs on Windows, for that notice. */
+  onWindows?: boolean;
   /** What the pick is for: a credential browse is not offered the console's
    * own files, a signing identity browse is. */
   purpose?: MountBrowsePurpose;
@@ -172,7 +182,7 @@ export function SecretsFilePicker({
       </VisuallyHidden>
       {mount === "folder" && purpose === "credential" && (
         <Text size="sm" c="dimmed">
-          {FOLDER_CREDENTIAL_NOTICE}
+          {folderCredentialNotice(onWindows)}
         </Text>
       )}
       <div ref={stageRef} tabIndex={-1} style={{ outline: "none" }}>

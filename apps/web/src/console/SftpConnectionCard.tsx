@@ -48,6 +48,7 @@ const STATUS_BADGES: Record<
  */
 export function SftpConnectionCard({
   connection,
+  onWindows,
   loadedForm,
   probeCeremony = "exchange",
   directExchange = false,
@@ -55,6 +56,8 @@ export function SftpConnectionCard({
   onCleared,
 }: {
   connection: SftpConnectionProjection | null;
+  /** Whether the console runs on Windows. */
+  onWindows: boolean;
   /** The connection form a configuration opened from the mounted folder seeds,
    * used only while no connection is authored: an authored one is the effective
    * connection, and its own projection seeds the edit. The credential is not in
@@ -143,6 +146,7 @@ export function SftpConnectionCard({
     <SftpAuthoringForm
       initial={initialFormFor(connection, loadedForm)}
       isEdit={connection !== null}
+      onWindows={onWindows}
       probeCeremony={probeCeremony}
       directExchange={directExchange}
       onAuthored={(authored) => {

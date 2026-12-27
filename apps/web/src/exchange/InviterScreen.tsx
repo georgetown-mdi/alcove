@@ -2291,6 +2291,7 @@ export function InviterScreen() {
         {isConsoleBuild() && section === "file" && (
           <MountedConfigurationCard
             state={mountedConfiguration}
+            onWindows={rendezvous?.onWindows === true}
             writeUnconfirmed={writeUnconfirmed}
             sealed={sealed}
             disclosure={runDisclosure}
@@ -2509,6 +2510,7 @@ export function InviterScreen() {
                         <OpenedCredentialCard
                           settings={unreadableCredentials.settings}
                           supplied={unreadableCredentials.supplied}
+                          onWindows={rendezvous?.onWindows === true}
                           onSupplied={(supplied) =>
                             dispatch({
                               type: "opened-credentials-supplied",

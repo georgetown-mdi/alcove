@@ -40,11 +40,14 @@ export interface OpenedSftpEditing {
  */
 export function OpenedSftpConnection({
   server,
+  onWindows,
   editing,
   credentials,
 }: {
   /** The server, the operator's edit included. */
   server: DisclosedSftpServer;
+  /** Whether the console runs on Windows. */
+  onWindows: boolean;
   /** Absent where the connection takes no edit. */
   editing?: OpenedSftpEditing;
   credentials?: ReactNode;
@@ -55,6 +58,7 @@ export function OpenedSftpConnection({
       <SftpAuthoringForm
         initial={editing.edited ?? editing.opened}
         isEdit={false}
+        onWindows={onWindows}
         openedFile={{
           kept: { method: editing.fileMethod },
           onUse: (values) => {

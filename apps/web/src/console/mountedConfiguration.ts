@@ -1313,6 +1313,14 @@ export function carriedThroughNotice(
   return `Kept unchanged, with no control here: ${nameList(fields)}.`;
 }
 
+/** How the operator makes a credential's own folder the console's secrets
+ * folder, as one step of a sentence. */
+function secretsFolderStep(onWindows: boolean): string {
+  return onWindows
+    ? "start the console again with JOB_SECRETS_DIR set to that folder"
+    : "mount that folder read-only as the console's secrets folder";
+}
+
 /**
  * What the operator is told about the credential fields whose file sits in
  * the working folder, or undefined when there are none. The run still uses
@@ -1321,6 +1329,7 @@ export function carriedThroughNotice(
  */
 export function credentialWarningNotice(
   fields: ReadonlyArray<string>,
+  onWindows = false,
 ): string | undefined {
   if (fields.length === 0) return undefined;
   return (
@@ -1332,8 +1341,8 @@ export function credentialWarningNotice(
     ", which also holds each exchange's files. The run still uses " +
     (fields.length === 1 ? "it" : "them") +
     ". To keep a credential apart from them, move it to a folder of its own, " +
-    "mount that folder read-only as the console's secrets folder, and choose " +
-    "the file there with Edit connection on the review step."
+    `${secretsFolderStep(onWindows)}, and choose the file there with Edit ` +
+    "connection on the review step."
   );
 }
 
@@ -1344,6 +1353,7 @@ export function credentialWarningNotice(
  */
 export function inlineCredentialNotice(
   fields: ReadonlyArray<string>,
+  onWindows = false,
 ): string | undefined {
   if (fields.length === 0) return undefined;
   return (
@@ -1352,8 +1362,8 @@ export function inlineCredentialNotice(
     "which also holds each exchange's files. The run still uses " +
     (fields.length === 1 ? "it" : "them") +
     ". To keep a credential apart from them, put it in a file in a folder of " +
-    "its own, mount that folder read-only as the console's secrets folder, " +
-    "and choose the file there with Edit connection on the review step."
+    `its own, ${secretsFolderStep(onWindows)}, and choose the file there ` +
+    "with Edit connection on the review step."
   );
 }
 
@@ -1485,10 +1495,12 @@ export interface MountedConfigurationNotices {
 
 /** The notices an opened configuration puts beside the control, each group in
  * the order it renders. `run` narrows the carry-through notice and names each
- * Common ID with no column chosen, absent until a file is read. */
+ * Common ID with no column chosen, absent until a file is read. `onWindows` is
+ * a console running on Windows. */
 export function mountedConfigurationNotices(
   state: MountedConfigurationState,
   run?: RunDisclosure,
+  onWindows = false,
 ): MountedConfigurationNotices {
   if (state.status !== "opened") return { warnings: [], information: [] };
   const present = (notices: Array<string | undefined>): Array<string> =>
@@ -1496,8 +1508,8 @@ export function mountedConfigurationNotices(
   return {
     warnings: present([
       consoleOwnedCredentialNotice(state.consoleOwnedCredentials ?? []),
-      credentialWarningNotice(state.warnings),
-      inlineCredentialNotice(state.inlineCredentials ?? []),
+      credentialWarningNotice(state.warnings, onWindows),
+      inlineCredentialNotice(state.inlineCredentials ?? [], onWindows),
       state.relayEnrollment === true
         ? RELAY_ENROLLMENT_NOTICE
         : state.relayCredentialMinted === true

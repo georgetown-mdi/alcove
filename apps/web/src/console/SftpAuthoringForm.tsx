@@ -92,6 +92,7 @@ export type ProbeCeremony = "exchange" | "direct";
 export function SftpAuthoringForm({
   initial,
   isEdit,
+  onWindows,
   invitation,
   probeCeremony = "exchange",
   directExchange = false,
@@ -103,6 +104,8 @@ export function SftpAuthoringForm({
   /** Editing an existing connection (its credential-free locator is prefilled),
    * as opposed to authoring a fresh one. */
   isEdit: boolean;
+  /** Whether the console runs on Windows. */
+  onWindows: boolean;
   /** The accepted invitation (accept side), whose directories the warning
    * compares against and its one click restores. Undefined on the invite side. */
   invitation?: SftpAcceptInvitation;
@@ -292,6 +295,7 @@ export function SftpAuthoringForm({
         error={fieldError("credential")}
         passphraseError={fieldError("passphrase")}
         keyboardInteractiveError={fieldError("keyboardInteractive")}
+        onWindows={onWindows}
         onChange={update}
       />
 
@@ -412,12 +416,14 @@ function CredentialField({
   error,
   passphraseError,
   keyboardInteractiveError,
+  onWindows,
   onChange,
 }: {
   values: SftpConnectionFormValues;
   error: string | undefined;
   passphraseError: string | undefined;
   keyboardInteractiveError: string | undefined;
+  onWindows: boolean;
   onChange: (patch: Partial<SftpConnectionFormValues>) => void;
 }) {
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -443,6 +449,7 @@ function CredentialField({
       <CredentialSourceField
         source={values.source}
         error={error}
+        onWindows={onWindows}
         pickerOpen={pickerOpen}
         onPickerOpen={() => setPickerOpen(true)}
         onPickerClose={() => setPickerOpen(false)}
@@ -466,6 +473,7 @@ function CredentialField({
           <CredentialSourceField
             source={values.passphrase}
             error={passphraseError}
+            onWindows={onWindows}
             pickerOpen={passphrasePickerOpen}
             onPickerOpen={() => setPassphrasePickerOpen(true)}
             onPickerClose={() => setPassphrasePickerOpen(false)}

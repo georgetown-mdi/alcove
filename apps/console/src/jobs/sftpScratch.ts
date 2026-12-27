@@ -155,6 +155,10 @@ interface ScratchExclusion {
   label: string;
 }
 
+/** Where the scratch directory can go, in the remedies that name its setting. */
+const OUTSIDE_THE_CONSOLES_FOLDERS =
+  "outside your working, shared, secrets, and input folders";
+
 /** The label of the data root in a {@link ScratchExclusion}. */
 const WORKING_FOLDER_LABEL = "your working folder";
 
@@ -181,7 +185,7 @@ function scratchExclusions(
   add(dataRoot, WORKING_FOLDER_LABEL);
   for (const rendezvousDir of rendezvousDirs)
     add(rendezvousDir, "the shared folder");
-  if (secretsDir !== undefined) add(secretsDir, "the secrets mount");
+  if (secretsDir !== undefined) add(secretsDir, "the secrets folder");
   if (inputDir !== undefined) add(inputDir, "your input folder");
   return exclusions;
 }
@@ -214,7 +218,7 @@ function assertScratchOutside(
       throw new JobApiConfigError(
         "the pasted-credential scratch directory must resolve strictly " +
           `outside ${label}; set ${JOB_SFTP_CREDENTIAL_DIR_ENV} to a ` +
-          "directory outside every mounted folder",
+          `directory ${OUTSIDE_THE_CONSOLES_FOLDERS}`,
       );
   }
 }
@@ -285,7 +289,7 @@ function scratchFsError(
   return new JobApiConfigError(
     messageWithOperatorText`the pasted-credential scratch directory ${operatorSuppliedText(
       scratchPath,
-    )} could not be ${action} (${code}); set ${JOB_SFTP_CREDENTIAL_DIR_ENV} to a directory the account this server runs as can create, outside every mounted folder`,
+    )} could not be ${action} (${code}); set ${JOB_SFTP_CREDENTIAL_DIR_ENV} to a directory the account this server runs as can create, ${OUTSIDE_THE_CONSOLES_FOLDERS}`,
   );
 }
 

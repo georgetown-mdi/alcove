@@ -564,6 +564,29 @@ describe("the notices name the settings and say what happens to them", () => {
     expect(notice).toMatch(/read-only as the console's secrets folder/);
   });
 
+  test("on Windows, a credential kept in the working folder names the setting for a folder of its own", () => {
+    const { warnings } = mountedConfigurationNotices(
+      {
+        status: "opened",
+        channel: "sftp",
+        carriedThrough: [],
+        warnings: ["connection.server.password"],
+        inlineCredentials: ["connection.server.private_key"],
+      },
+      undefined,
+      true,
+    );
+    expect(warnings).toHaveLength(2);
+    for (const warning of warnings) {
+      expect(warning).toContain(
+        "a folder of its own, start the console again with JOB_SECRETS_DIR " +
+          "set to that folder, and choose the file there with Edit " +
+          "connection on the review step.",
+      );
+      expect(warning).not.toMatch(/mount|docker|container/i);
+    }
+  });
+
   test("a credential naming one of the console's own files warns what the run sends, and how to fix the line", () => {
     const notice = consoleOwnedCredentialNotice(["connection.server.password"]);
     expect(notice).toBe(

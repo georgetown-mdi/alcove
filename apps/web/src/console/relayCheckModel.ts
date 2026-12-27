@@ -24,9 +24,9 @@ export const RELAY_CHECK_AGAIN_LABEL = "Check again";
 
 /** What the check does, beside the control that opens it. */
 export const RELAY_CHECK_INTRO =
-  "This console can check the relays a run uses, from this container and " +
-  "with the files in your working folder, as a run contacts them. Nothing " +
-  "is contacted until you start the check.";
+  "This console can check the relays a run uses, with the files in your " +
+  "working folder, as a run contacts them. Nothing is contacted until you " +
+  "start the check.";
 
 /** Where the check is running. */
 export const RELAY_CHECK_RUNNING =
