@@ -15,6 +15,7 @@ import { establishBrowserHostKeyTrust } from "../transport/browserSsh/browserHos
 import { serverRefusalRetry } from "../transport/serverRefusalRetry";
 import { withRunPeerWait } from "../transport/sftpRunPeerWait";
 
+import { ManagedExchangeExpiredError } from "./managedExpiry";
 import { managedSftpRunTarget } from "./managedExchangeRecord";
 import { persistManagedExchangeHostKeyPin } from "./managedExchangeStore";
 import { readOrMakeManagedSftpClientKey } from "./managedSftpClientKey";
@@ -75,8 +76,11 @@ export interface ManagedSftpRunOptions {
  * ({@link readOrMakeManagedSftpClientKey}).
  *
  * @throws {UsageError} where the record holds no SFTP run, or the stored
- *   record takes no key ({@link MANAGED_SFTP_KEYLESS_REFUSALS}), and what
- *   `establishBrowserHostKeyTrust` and `openSftpRunConnection` throw.
+ *   record takes no key ({@link MANAGED_SFTP_KEYLESS_REFUSALS}).
+ * @throws {ManagedExchangeExpiredError} in place of a dial that would start at
+ *   or after the shared secret's expiry.
+ * @throws what `establishBrowserHostKeyTrust` and `openSftpRunConnection`
+ *   throw.
  */
 export async function openManagedSftpRunConnection(
   record: RunnableManagedExchangeRecord,
@@ -98,6 +102,11 @@ export async function openManagedSftpRunConnection(
   const dialing = serverRefusalRetry({
     signal,
     onWait: options.onServerRefusalWait,
+    expiry: {
+      expires: record.expires,
+      failure: (refusal) =>
+        new ManagedExchangeExpiredError(record.expires as string, refusal),
+    },
   });
   const { connection, newPin } = await establishBrowserHostKeyTrust(
     target.connection,

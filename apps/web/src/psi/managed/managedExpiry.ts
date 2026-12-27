@@ -25,13 +25,21 @@ export function managedExchangeLapsed(
 /**
  * Raised when a managed re-run starts against a lapsed record, before any
  * connection, so the run driver records expiry rather than a handshake or input
- * failure.
+ * failure; and in place of an SFTP dial that would start at or after the bound.
+ * The cause is the SFTP server's refusal where the bound has yet to pass but
+ * the next try would come too late (`serverRefusalRetry`).
  */
 export class ManagedExchangeExpiredError extends Error {
-  /** The lapsed `expires` instant (ISO 8601 UTC) the record held. */
+  /** The `expires` instant (ISO 8601 UTC) the record held. */
   readonly expires: string;
-  constructor(expires: string) {
-    super("managed exchange shared secret has expired; re-invite to run again");
+  constructor(expires: string, refusal?: unknown) {
+    super(
+      refusal === undefined
+        ? "managed exchange shared secret has expired; re-invite to run again"
+        : "managed exchange shared secret expires before the SFTP server can " +
+            "be tried again; re-invite to run again",
+      refusal === undefined ? undefined : { cause: refusal },
+    );
     this.name = "ManagedExchangeExpiredError";
     this.expires = expires;
   }

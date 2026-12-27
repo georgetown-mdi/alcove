@@ -21,6 +21,7 @@ import {
   ConfirmedHostKeyMemory,
   openHostedSftpRun,
 } from "@exchange/hostedSftpRun";
+import { ManagedExchangeExpiredError } from "@psi/managed/managedExpiry";
 import { createManagedSftpExchange } from "@psi/managed/managedSftpClientKey";
 import { failureFor } from "@exchange/runFailure";
 import { openManagedSftpRunConnection } from "@psi/managed/managedSftpRun";
@@ -169,9 +170,17 @@ function fakeClock(): void {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
 }
 
-function openHosted(pin?: string) {
+/** `answerAfterMs` is how long the person takes over the server's key. */
+function openHosted(
+  pin?: string,
+  { expiresInMs = 3_600_000, answerAfterMs = 0 } = {},
+) {
   fakeClock();
-  const confirmPresentedKey = vi.fn(() => Promise.resolve(true));
+  const confirmPresentedKey = vi.fn(async () => {
+    if (answerAfterMs > 0)
+      await new Promise((resolve) => setTimeout(resolve, answerAfterMs));
+    return true;
+  });
   const opened = openHostedSftpRun(
     {
       connection: connection(pin),
@@ -182,7 +191,7 @@ function openHosted(pin?: string) {
       onServerRefusalWait,
       confirmedKeys: new ConfirmedHostKeyMemory(),
     },
-    { basis: {}, expires: new Date(Date.now() + 3_600_000).toISOString() },
+    { basis: {}, expires: new Date(Date.now() + expiresInMs).toISOString() },
     { signal: ended.signal, onRunNotice: () => {} },
   ).then(
     () => undefined,
@@ -191,11 +200,17 @@ function openHosted(pin?: string) {
   return { opened, confirmPresentedKey };
 }
 
-async function openSaved(attended: boolean) {
+async function openSaved(
+  attended: boolean,
+  { expiresInMs = 3_600_000, answerAfterMs = 0 } = {},
+) {
+  const asksAboutKey = answerAfterMs > 0;
   const { record } = await createManagedSftpExchange({
     label: "Riverbend over SFTP",
     exchangeFile: assembleExchangeSpec({
-      connection: connection(await computeHostKeyFingerprint(HOST_KEY)),
+      connection: connection(
+        asksAboutKey ? undefined : await computeHostKeyFingerprint(HOST_KEY),
+      ),
       linkageTerms: getDefaultLinkageTerms("County Health Dept"),
     }),
     side: "acceptor",
@@ -204,11 +219,20 @@ async function openSaved(attended: boolean) {
   });
   fakeClock();
   const opened = openManagedSftpRunConnection(
-    runnableManagedExchangeOrRefuse(record),
+    {
+      ...runnableManagedExchangeOrRefuse(record),
+      expires: new Date(Date.now() + expiresInMs).toISOString(),
+    },
     {
       signal: ended.signal,
       onRunNotice: () => {},
       ...(attended && { onServerRefusalWait }),
+      ...(asksAboutKey && {
+        confirmPresentedKey: () =>
+          new Promise<boolean>((resolve) =>
+            setTimeout(() => resolve(true), answerAfterMs),
+          ),
+      }),
     },
   ).then(
     () => undefined,
@@ -315,7 +339,115 @@ describe("a one-off run the server refuses", () => {
   });
 });
 
+describe("a one-off run whose invitation expires before it signs in", () => {
+  const STATED =
+    "The SFTP server is refusing connections from the SFTP relay for a short " +
+    "time, usually after failed sign-ins.";
+  const UNSTATED =
+    "The SFTP server dropped the SFTP relay's connection before answering. " +
+    "It may be refusing connections for a short time, usually after failed " +
+    "sign-ins.";
+  const INVITER_STEP =
+    "Choose Start over with a fresh invitation and send your partner the new " +
+    "invitation.";
+  const ACCEPTOR_STEP =
+    "Ask your partner for a new invitation, then choose Start over with a " +
+    "fresh invitation to accept it.";
+
+  test.each([
+    [
+      "inviter",
+      stated,
+      `${STATED} Your invitation expires before this page can try again. ${INVITER_STEP}`,
+    ],
+    [
+      "acceptor",
+      unstated,
+      `${UNSTATED} This invitation expires before this page can try again. ${ACCEPTOR_STEP}`,
+    ],
+  ] as const)(
+    "ends the %s's run at a refusal it cannot wait out",
+    async (seat, refusal, message) => {
+      refusals = [refusal()];
+      const { opened } = openHosted(await computeHostKeyFingerprint(HOST_KEY), {
+        expiresInMs: 10_000,
+      });
+      const error = await opened;
+      await vi.advanceTimersByTimeAsync(121_000);
+
+      expect(outcomes()).toEqual(["refused"]);
+      expect(waits).toEqual([]);
+      expect(files.size).toBe(0);
+      expect(failureFor("exchange", error, { seat })).toEqual({
+        category: "config",
+        title: "The invitation expires before another try",
+        message,
+        settingsCannotResolve: true,
+        retry: "withheld",
+      });
+    },
+  );
+
+  test.each([
+    [
+      "inviter",
+      "Your invitation expired before this page signed in to the SFTP " +
+        `server. ${INVITER_STEP}`,
+    ],
+    [
+      "acceptor",
+      "This invitation expired before this page signed in to the SFTP " +
+        `server. ${ACCEPTOR_STEP}`,
+    ],
+  ] as const)(
+    "does not sign in after an answer about the key that came too late (%s)",
+    async (seat, message) => {
+      const { opened } = openHosted(undefined, {
+        expiresInMs: 10_000,
+        answerAfterMs: 20_000,
+      });
+      const error = await endOf(opened);
+
+      expect(outcomes()).toEqual(["key read"]);
+      expect(files.size).toBe(0);
+      expect(failureFor("exchange", error, { seat })).toEqual({
+        category: "config",
+        title: "The invitation has expired",
+        message,
+        settingsCannotResolve: true,
+        retry: "withheld",
+      });
+    },
+  );
+});
+
 describe("a saved exchange's run the server refuses", () => {
+  test("ends at a refusal it cannot wait out before the shared secret expires", async () => {
+    const refusal = stated();
+    refusals = [refusal];
+    const { opened } = await openSaved(true, { expiresInMs: 10_000 });
+    const error = await endOf(opened);
+    await vi.advanceTimersByTimeAsync(121_000);
+
+    expect(error).toBeInstanceOf(ManagedExchangeExpiredError);
+    expect((error as Error).cause).toBe(refusal);
+    expect(outcomes()).toEqual(["refused"]);
+    expect(waits).toEqual([]);
+  });
+
+  test("does not sign in after an answer about the key that came too late", async () => {
+    const { opened } = await openSaved(true, {
+      expiresInMs: 10_000,
+      answerAfterMs: 20_000,
+    });
+    const error = await endOf(opened);
+
+    expect(error).toBeInstanceOf(ManagedExchangeExpiredError);
+    expect((error as Error).cause).toBeUndefined();
+    expect(outcomes()).toEqual(["key read"]);
+    expect(files.size).toBe(0);
+  });
+
   test("is dialed again when a person started it, and writes nothing before it signs in", async () => {
     refusals = [stated(), unstated()];
     await openSaved(true);

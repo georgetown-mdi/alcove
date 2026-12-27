@@ -11,6 +11,7 @@ import {
   annotationOf,
 } from "@alcove/errors/failureAnnotation";
 import { causeChainSome } from "@alcove/errors/errors";
+import { hasExpiryInstantPassed } from "@alcove/core/config/invitation";
 
 import {
   BrowserSshConnectionsRefusedError,
@@ -34,6 +35,27 @@ export const SERVER_REFUSAL_RETRIES = 4;
 /** How a refusal arrived: `stated` in the server's own line, or `unstated`,
  * where the server took the connection and dropped it before its first byte. */
 export type ServerRefusal = "stated" | "unstated";
+
+/** What a page says of each kind of refusal. */
+export const SERVER_REFUSAL_TEXT: Readonly<Record<ServerRefusal, string>> = {
+  stated:
+    "The SFTP server is refusing connections from the SFTP relay for a short " +
+    "time, usually after failed sign-ins.",
+  unstated:
+    "The SFTP server dropped the SFTP relay's connection before answering. " +
+    "It may be refusing connections for a short time, usually after " +
+    "failed sign-ins.",
+};
+
+/** The bound past which a run cannot succeed: its invitation's expiry, or its
+ * saved exchange's shared secret's. */
+export interface RunExpiry {
+  /** ISO 8601; undefined where the run has no bound. */
+  expires: string | undefined;
+  /** The run's failure. `refusal` is the server's refusal where the next try
+   * would come at or after the bound; absent, the bound has passed. */
+  failure: (refusal?: unknown) => Error;
+}
 
 /** A wait before a refused run connects again. */
 export interface ServerRefusalWait {
@@ -87,23 +109,37 @@ export function serverRefusalRetriedNote(error: unknown): string | undefined {
  * {@link SERVER_REFUSAL_RETRIES} times over every dial of the run. Any other
  * failure, a stopped wait and the last refusal reject with the dial's own
  * error, and an abort of `signal` during a wait with its reason. With no
- * `onWait`, as on a scheduled run, each dial runs once.
+ * `onWait`, as on a scheduled run, each dial runs once. No dial starts at or
+ * after the run's expiry, and a refusal whose next try would is not waited
+ * out: either rejects at once with `expiry.failure`.
  */
 export function serverRefusalRetry({
   signal,
   onWait,
+  expiry,
 }: {
   signal: AbortSignal;
   onWait: OnServerRefusalWait | undefined;
+  expiry: RunExpiry;
 }): <T>(dial: () => Promise<T>) => Promise<T> {
   let retries = 0;
+  const expiredIn = (ms: number) =>
+    hasExpiryInstantPassed(expiry.expires, new Date(Date.now() + ms), {
+      onUnparseable: "fail-closed",
+    });
   return async (dial) => {
     for (;;) {
+      if (expiredIn(0)) throw expiry.failure();
       try {
         return await dial();
       } catch (error) {
         const refusal = serverRefusalOf(error);
         if (refusal === undefined || onWait === undefined) throw error;
+        if (
+          retries < SERVER_REFUSAL_RETRIES &&
+          expiredIn(SERVER_REFUSAL_WAIT_MS)
+        )
+          throw expiry.failure(error);
         if (
           retries === SERVER_REFUSAL_RETRIES ||
           !(await waited(refusal, retries + 1, signal, onWait))

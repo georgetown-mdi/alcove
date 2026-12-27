@@ -69,6 +69,7 @@ import { ManagedSignalingEndpointRefusedError } from "@psi/managed/managedRendez
 import { NO_STANDING_CONDITION } from "@psi/managed/managedExchangeRecord";
 import { PartnerNoShowError } from "@psi/transport/waitForConnection";
 import { applyManagedExchangeLastRun } from "@psi/managed/managedRecordLastRun";
+import { dateTimeLabel } from "@psi/formatting";
 import { fileRejectionMessage } from "@components/csvIntake";
 import { rerunFailureLastRun } from "@psi/managed/managedRun";
 import { serverRefusalRetry } from "@psi/transport/serverRefusalRetry";
@@ -1290,6 +1291,7 @@ describe("classifyManagedRunFailure: an SFTP server refusing connections", () =>
       const run = serverRefusalRetry({
         signal: new AbortController().signal,
         onWait: () => {},
+        expiry: { expires: undefined, failure: () => new Error("expired") },
       })(() => Promise.reject(new BrowserSshConnectionsRefusedError())).catch(
         (error: unknown) => error as Error,
       );
@@ -1370,6 +1372,27 @@ describe("classifyManagedRunFailure: an SFTP server refusing connections", () =>
       );
     },
   );
+
+  test("offers the re-invite where the secret expires before the next try", () => {
+    const expires = "2026-07-15T12:00:20.000Z";
+    const failure = shown(
+      new ManagedExchangeExpiredError(
+        expires,
+        new BrowserSshConnectionsRefusedError(),
+      ),
+      record({ ...SFTP_RECORD_FIELDS, expires }),
+    );
+    expect(failure).toEqual({
+      kind: "expired",
+      title: "This exchange needs a fresh invitation",
+      message:
+        "The SFTP server is refusing connections from the SFTP relay for a " +
+        "short time, usually after failed sign-ins. The shared secret " +
+        `expires ${dateTimeLabel(new Date(expires))}, before this page can ` +
+        "try again. Re-invite your partner to run this exchange again.",
+      recovery: "reinvite",
+    });
+  });
 
   test("shows the expiry state once the secret lapsed during the run, without the further tries", async () => {
     const lapsed = record({

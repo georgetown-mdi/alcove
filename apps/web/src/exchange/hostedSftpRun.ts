@@ -96,6 +96,21 @@ export function useConfirmedHostKeyMemory(): ConfirmedHostKeyMemory {
   return memory;
 }
 
+/**
+ * Raised where a hosted SFTP run would connect at or after its invitation's
+ * expiry. The cause is the server's refusal where the next try would come too
+ * late; with no cause, the invitation has expired.
+ */
+export class InvitationExpiresBeforeSignInError extends Error {
+  constructor(refusal?: unknown) {
+    super(
+      "the invitation expires before this run can connect to the SFTP server",
+      refusal === undefined ? undefined : { cause: refusal },
+    );
+    this.name = "InvitationExpiresBeforeSignInError";
+  }
+}
+
 /** What a hosted SFTP run connects with, read each time a run starts. */
 export interface HostedSftpRun {
   /** The SFTP connection, with no credential in it. */
@@ -141,6 +156,9 @@ export interface HostedSftpRunOptions {
  * the core peer wait or the invitation's expiry, whichever is first. A server
  * that refuses the relay's connection at either dial is tried again
  * (`serverRefusalRetry`). The SSH client loads here, on the first SFTP run.
+ *
+ * @throws {InvitationExpiresBeforeSignInError} in place of a dial that would
+ *   start at or after the invitation's expiry.
  */
 export async function openHostedSftpRun(
   hosted: HostedSftpRun,
@@ -154,6 +172,10 @@ export async function openHostedSftpRun(
   const dialing = serverRefusalRetry({
     signal,
     onWait: hosted.onServerRefusalWait,
+    expiry: {
+      expires: invitation.expires,
+      failure: (refusal) => new InvitationExpiresBeforeSignInError(refusal),
+    },
   });
   const scope: ConfirmedHostKeyScope = {
     invitation: invitation.basis,

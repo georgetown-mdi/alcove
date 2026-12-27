@@ -3,28 +3,19 @@ import { useCallback, useRef, useState } from "react";
 import { Alert, Button, VisuallyHidden } from "@mantine/core";
 import { IconInfoCircle } from "@tabler/icons-react";
 
-import { SERVER_REFUSAL_RETRIES } from "@psi/transport/serverRefusalRetry";
+import {
+  SERVER_REFUSAL_RETRIES,
+  SERVER_REFUSAL_TEXT,
+} from "@psi/transport/serverRefusalRetry";
 
 import type {
   OnServerRefusalWait,
-  ServerRefusal,
   ServerRefusalWait,
 } from "@psi/transport/serverRefusalRetry";
 import type { ReactElement } from "react";
 
 /** The control that ends the wait, and the run with it. */
 export const STOP_TRYING_LABEL = "Stop trying";
-
-/** What the page says of each kind of refusal while it waits. */
-export const SERVER_REFUSAL_TEXT: Readonly<Record<ServerRefusal, string>> = {
-  stated:
-    "The SFTP server is refusing connections from the SFTP relay for a short " +
-    "time, usually after failed sign-ins.",
-  unstated:
-    "The SFTP server dropped the SFTP relay's connection before answering. " +
-    "It may be refusing connections for a short time, usually after " +
-    "failed sign-ins.",
-};
 
 const RETRY_TIME = new Intl.DateTimeFormat("en-US", {
   hour: "numeric",

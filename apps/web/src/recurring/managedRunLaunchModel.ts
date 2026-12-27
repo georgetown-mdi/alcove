@@ -68,6 +68,7 @@ import {
 } from "@psi/managed/managedFailureTiers";
 import {
   expiredText,
+  expiresBeforeRetryText,
   managedFailureGroup,
   managedFailureNotice,
   managedFailureText,
@@ -85,6 +86,10 @@ import {
   termsShortfallText,
   transportText,
 } from "@psi/managed/managedFailureNotice";
+import {
+  serverRefusalOf,
+  serverRefusalRetriedNote,
+} from "@psi/transport/serverRefusalRetry";
 import { ManagedInputFileTooLargeError } from "@psi/managed/managedInputGuard";
 import { ManagedSignalingEndpointRefusedError } from "@psi/managed/managedRendezvous";
 import { ManagedSigningIdentityMissingError } from "@psi/managed/managedSigningIdentity";
@@ -92,7 +97,6 @@ import { canReinviteFromRecord } from "@psi/managed/managedReinvite";
 import { failedWithDefaultRelayOff } from "@psi/transport/iceGathering";
 import { meetingPointFromSecret } from "@psi/managed/managedMeetingPoint";
 import { recordedPartnerCertificateTrust } from "@psi/managed/managedRecordPartnerCertificate";
-import { serverRefusalRetriedNote } from "@psi/transport/serverRefusalRetry";
 import { unusablePartnerDataRun } from "@psi/managed/managedRecordLastRun";
 
 import {
@@ -814,8 +818,15 @@ function classifyLaunchState(
   const benign = benignRerunOutcome(error, dataExchangeStarted);
   switch (benign) {
     case "expired":
-      if (error instanceof ManagedExchangeExpiredError)
-        return failureState("expired", expiredText(error.expires));
+      if (error instanceof ManagedExchangeExpiredError) {
+        const refusal = serverRefusalOf(error);
+        return failureState(
+          "expired",
+          refusal === undefined
+            ? expiredText(error.expires)
+            : expiresBeforeRetryText(error.expires, refusal),
+        );
+      }
       break;
     case "already-running":
       return ALREADY_RUNNING_FAILURE;

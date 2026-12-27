@@ -29,6 +29,7 @@ import {
   savedRelayNotificationStep,
   savedRelayStep,
 } from "../transport/relayStep";
+import { SERVER_REFUSAL_TEXT } from "../transport/serverRefusalRetry";
 import { dateTimeLabel } from "../formatting";
 import { turnKeyFailureText } from "../transport/providerTurn";
 
@@ -79,6 +80,7 @@ import type { ManagedFailureTier } from "./managedFailureTiers";
 import type { ManagedLocalState } from "./managedLocalStateShape";
 import type { NoDirectConnectionRelay } from "@alcove/failure-causes/failureCause";
 import type { RelayFix } from "../transport/relayStep";
+import type { ServerRefusal } from "../transport/serverRefusalRetry";
 
 /** The controls below a failure's alert: the re-invite, the out-of-band
  * confirmation and its two-outcome gate, or none. `"retry"` adds none either,
@@ -505,6 +507,20 @@ export function expiredText(expires: string | undefined): ManagedFailureText {
         : `The shared secret expired ${dateTimeLabel(new Date(expires))}.`,
     step: "Re-invite your partner to run this exchange again.",
     group: "needs-invitation",
+  };
+}
+
+/** The SFTP server refused a run whose shared secret passes `expires` before
+ * the page would try again. */
+export function expiresBeforeRetryText(
+  expires: string,
+  refusal: ServerRefusal,
+): ManagedFailureText {
+  return {
+    ...expiredText(expires),
+    cause:
+      `${SERVER_REFUSAL_TEXT[refusal]} The shared secret expires ` +
+      `${dateTimeLabel(new Date(expires))}, before this page can try again.`,
   };
 }
 
