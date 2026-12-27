@@ -213,6 +213,7 @@ function buildZeroSetupHandoffTemplate(
   intent: JobZeroSetupIntent,
   serverEntry: JobSftpServerEntry | undefined,
   filedropSplit: boolean,
+  localConnectionArgs: ReadonlyArray<string> | undefined,
 ): { template: JobHandoffTemplate; bindPaths: Array<HandoffBindPath> } {
   let connectionArgs: Array<string>;
   let bindPaths: Array<HandoffBindPath>;
@@ -234,9 +235,9 @@ function buildZeroSetupHandoffTemplate(
     ];
     bindPaths = sharedFolderBindPaths(filedropSplit);
   }
-  const argv: Array<string> = [
+  const commandOver = (connection: ReadonlyArray<string>): Array<string> => [
     "alcove",
-    ...connectionArgs,
+    ...connection,
     ...zeroSetupOptionsArgv(intent.options),
     ...(intent.identity !== undefined
       ? [handoffIdentityFlag(intent.identity)]
@@ -250,7 +251,31 @@ function buildZeroSetupHandoffTemplate(
       : []),
     ...handoffRunArgs(intent),
   ];
-  return { template: { kind: "command", argv }, bindPaths };
+  return {
+    template: {
+      kind: "command",
+      argv: commandOver(connectionArgs),
+      ...(localConnectionArgs !== undefined
+        ? { localArgv: commandOver(localConnectionArgs) }
+        : {}),
+    },
+    bindPaths,
+  };
+}
+
+/** `entry` with each credential whose file is among `filePaths` set to its
+ * placeholder. */
+export function withCredentialPlaceholders(
+  entry: JobSftpServerEntry,
+  filePaths: ReadonlyArray<string>,
+): JobSftpServerEntry {
+  const replaced: JobSftpServerEntry = { ...entry };
+  for (const { field, value } of composedCredentialFields(entry)) {
+    const filePath = credentialFileReference(value);
+    if (filePath !== undefined && filePaths.includes(filePath))
+      replaced[field] = CREDENTIAL_FILE_FIELD_SPELLINGS[field].placeholder;
+  }
+  return replaced;
 }
 
 /** The `--identity` token of the copyable command, plain unless the label
@@ -308,6 +333,11 @@ interface JobHandoffRunFacts {
    * one already there, whose settings the run uses rather than the intent's.
    */
   document?: ExchangeSpec;
+  /**
+   * The connection portion of a zero-setup run's command over this computer's
+   * own paths, on a native console only. Unread for an exchange.
+   */
+  localConnectionArgs?: ReadonlyArray<string>;
 }
 
 /**
@@ -325,6 +355,7 @@ export function buildJobHandoff(
     keyStoreNamed = false,
     credentials,
     document,
+    localConnectionArgs,
   }: JobHandoffRunFacts,
 ): JobHandoff {
   const split = intent.channel === "filedrop" && filedropSplit;
@@ -335,7 +366,12 @@ export function buildJobHandoff(
       usedKeyFile: false,
       credentialPasted: intent.channel === "sftp" && credentialPasted,
       usedSigningIdentity: false,
-      ...buildZeroSetupHandoffTemplate(intent, serverEntry, split),
+      ...buildZeroSetupHandoffTemplate(
+        intent,
+        serverEntry,
+        split,
+        localConnectionArgs,
+      ),
     };
   return workingFolderHandoff(intent, {
     credentialPasted,

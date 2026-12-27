@@ -145,6 +145,7 @@ import {
   openMountedConfiguration,
   runsInPlaceHere,
 } from "./configLoad";
+import { buildJobHandoff, withCredentialPlaceholders } from "./handoff";
 import {
   buildSynthesizedWarningEvent,
   exitAfterCancel,
@@ -170,12 +171,12 @@ import { openedServerEdit, savedSftpConnection } from "./openedSftpConnection";
 import { relayCheckOffer, runRelayCheck } from "./relayCheck";
 import { resolveVerifyFiles, runVerifyChild } from "./verifyChild";
 import { runTermsProposalApply, termsProposalDigest } from "./termsProposal";
-import { buildJobHandoff } from "./handoff";
 import { consoleOwnedCredentialField } from "./consoleOwnedFiles";
 import { mountedRunKeyFilePath } from "./mountedKeyFile";
 import { probeSftpHostKey } from "./sftpProbe";
 import { recordedPartnerFingerprint } from "./partnerPinNotice";
 import { runCheckChild } from "./checkChild";
+import { startedByNativeLauncher } from "./jobEnv";
 
 import type { CheckOutput, ConfigShowSetting } from "@alcove/cli-contract";
 import type {
@@ -2709,6 +2710,18 @@ export class JobManager {
       credentials: credential.fields,
       ...(keptDocument !== undefined ? { document: keptDocument } : {}),
       keyStoreNamed: inPlace?.namesKeyStore === true,
+      ...(intent.mode === "zeroSetup" && startedByNativeLauncher()
+        ? {
+            localConnectionArgs: this.zeroSetupConnectionArgs(
+              intent,
+              serverEntry &&
+                withCredentialPlaceholders(
+                  serverEntry,
+                  this.authoredResources.unkeptPastedCredentials(),
+                ),
+            ),
+          }
+        : {}),
     });
 
     const record: JobRecord = {

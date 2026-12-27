@@ -752,10 +752,7 @@ describe("the Task Scheduler lines the Windows CI suite registers", () => {
       image: IMAGE,
     };
     if (native === true) {
-      const lines = nativeRunLines(source, {
-        workingFolder: WINDOWS_FOLDER,
-        sharesWorkingFolder: false,
-      });
+      const lines = nativeRunLines(source.argv, WINDOWS_FOLDER);
       return [
         "shell: PowerShell",
         `trigger: ${trigger}`,

@@ -488,6 +488,14 @@ const QUICK_SFTP_HANDOFF: JobHandoff = {
       "input.csv",
       "./",
     ],
+    localArgv: [
+      "alcove",
+      "sftp://sftp.example.gov/exchange",
+      "--server-password=@/path/to/your/credential-file",
+      "--log-file=exchange.log",
+      "input.csv",
+      "./",
+    ],
   },
 };
 

@@ -56,13 +56,6 @@ const QUICK = {
   },
 } satisfies JobHandoff;
 
-/** The console's shared-folder report. */
-const rendezvousReport = (hasOwnSharedFolder: boolean) => ({
-  configured: true,
-  locator: "shared",
-  hasOwnSharedFolder,
-});
-
 const taskLine = (command: string): string =>
   "Register-ScheduledTask -TaskName 'alcove exchange' -Trigger " +
   "(New-ScheduledTaskTrigger -Daily -At ([datetime]::Today.AddHours(2))) " +
@@ -81,13 +74,9 @@ afterEach(async () => {
  * commands, in page order. */
 async function shownText(
   handoff: JobHandoff,
-  {
-    rendezvous,
-    folder = FOLDER,
-  }: { rendezvous?: unknown; folder?: string } = {},
+  folder = FOLDER,
 ): Promise<Array<string>> {
   stubConsoleJobApi({
-    ...(rendezvous !== undefined ? { rendezvous } : {}),
     routes: {
       [`GET /api/jobs/${JOB_ID}/handoff`]: { body: handoff },
       "GET /api/jobs/working-folder": { body: { folder } },
@@ -239,71 +228,94 @@ describe("the schedule step on a native Windows install", () => {
     );
   });
 
-  test("a quick exchange through the working folder has nothing to fill in", async () => {
-    const url = "file:///C:/Exchanges/State's%20County";
-    expect(
-      await shownText(QUICK, {
-        rendezvous: rendezvousReport(false),
-      }),
-    ).toEqual([
-      HEADING,
-      INTRO,
-      ...INPUT,
-      ...COMMAND,
-      `alcove "${url}" "--log-file=exchange.log" input.csv ./`,
-      ...TASK,
-      taskLine(`alcove "${url}" --log-file=exchange.log input.csv ./`).replace(
-        `"${url}"`,
-        `""${url}""`,
-      ),
-      RESULT,
-      BEFORE,
-      NO_SECRET,
-      TASK_NAME,
-      SIGNED_IN,
-      ELSEWHERE,
-    ]);
-  });
+  test.each([
+    ["the working folder", ["file:///C:/Exchanges/State's%20County"]],
+    ["a separate folder", ["file:///D:/Agency%20%232/50%25"]],
+    ["a pair", ["file:///D:/in%20box", "--outbound-path=D:\\out box"]],
+  ])(
+    "a quick exchange over %s has nothing to fill in",
+    async (_name, paths) => {
+      const localArgv = [
+        "alcove",
+        ...paths,
+        "--log-file=exchange.log",
+        "input.csv",
+        "./",
+      ];
+      const quoted = paths.map((path) => `"${path}"`).join(" ");
+      expect(
+        await shownText({
+          ...QUICK,
+          template: { ...QUICK.template, localArgv },
+        }),
+      ).toEqual([
+        HEADING,
+        INTRO,
+        ...INPUT,
+        ...COMMAND,
+        `alcove ${quoted} "--log-file=exchange.log" input.csv ./`,
+        ...TASK,
+        taskLine(
+          `alcove ${quoted.replaceAll('"', '""')} --log-file=exchange.log input.csv ./`,
+        ),
+        RESULT,
+        BEFORE,
+        NO_SECRET,
+        TASK_NAME,
+        SIGNED_IN,
+        ELSEWHERE,
+      ]);
+    },
+  );
 
-  test("a quick exchange through another folder has its path put in", async () => {
-    const text = await shownText(QUICK, {
-      rendezvous: rendezvousReport(true),
-    });
-    expect(text.slice(4, 6)).toEqual([
-      "Put your own paths in the lines below",
-      "In each line below, put your shared folder's full path in place of " +
-        "C:\\path\\to\\your\\shared-directory. In a path, write a ` before " +
-        "each $ or `.",
-    ]);
-    expect(text).toContain(
-      'alcove "file:///C:\\path\\to\\your\\shared-directory" ' +
-        '"--log-file=exchange.log" input.csv ./',
-    );
-  });
-
-  test("a quick SFTP exchange has its credential's file put in", async () => {
-    const text = await shownText({
+  /** A quick SFTP exchange's hand-off naming its password's file `file`. */
+  const quickSftp = (file: string, credentialPasted: boolean): JobHandoff => {
+    const argv = (path: string) => [
+      "alcove",
+      "sftp://sftp.example.gov/x",
+      `--server-password=@${path}`,
+      "input.csv",
+      "./",
+    ];
+    return {
       ...QUICK,
       channel: "sftp",
-      credentialPasted: true,
+      credentialPasted,
       bindPaths: [{ path: "/path/to/your/credential-file", readOnly: true }],
       template: {
         kind: "command",
-        argv: [
-          "alcove",
-          "sftp://sftp.example.gov/x",
-          "--server-password=@/path/to/your/credential-file",
-          "input.csv",
-          "./",
-        ],
+        argv: argv("/path/to/your/credential-file"),
+        localArgv: argv(file),
       },
-    });
+    };
+  };
+
+  test.each([
+    ["the operator's own", "C:\\Keys\\pw.txt", false],
+    ["a kept pasted one", "C:\\Local\\alcove\\sftp-credentials\\7\\a", true],
+  ])(
+    "a quick SFTP exchange names its credential's file, %s",
+    async (_name, file, pasted) => {
+      const text = await shownText(quickSftp(file, pasted));
+      expect(text.slice(2, 4)).toEqual(INPUT);
+      expect(text.slice(4, 7)).toEqual([
+        ...COMMAND,
+        `alcove sftp://sftp.example.gov/x "--server-password=@${file}" input.csv ./`,
+      ]);
+    },
+  );
+
+  test("a quick SFTP exchange has a pasted credential the console does not keep saved", async () => {
+    const text = await shownText(
+      quickSftp("/path/to/your/credential-file", true),
+    );
     expect(text.slice(4, 6)).toEqual([
-      "Put your own paths in the lines below",
-      "Save each SFTP password or key in a file only you can read. In each " +
-        "line below, put that file's full path in place of " +
+      "Save your SFTP password or key",
+      "The console does not keep the SFTP password, key or passphrase you " +
+        "pasted. Save each one in a file only you can read. In each line " +
+        "below, put its file's full path in place of " +
         "C:\\path\\to\\your\\credential-file. In a path, write a ` before " +
-        "each $ or `.",
+        "each $, `, \u201C, \u201D, or \u201E.",
     ]);
     expect(text).toContain(
       "alcove sftp://sftp.example.gov/x " +
@@ -312,7 +324,7 @@ describe("the schedule step on a native Windows install", () => {
   });
 
   test("a network working folder has the command, and why there is no task line", async () => {
-    const text = await shownText(EXCHANGE, { folder: "\\\\server\\share" });
+    const text = await shownText(EXCHANGE, "\\\\server\\share");
     expect(text).toContain(
       'alcove exchange "--log-file=exchange.log" input.csv ./',
     );
@@ -322,7 +334,7 @@ describe("the schedule step on a native Windows install", () => {
   });
 
   test("a folder no line can hold has the reason in place of both lines", async () => {
-    const text = await shownText(EXCHANGE, { folder: "C:\\a\u202Eb" });
+    const text = await shownText(EXCHANGE, "C:\\a\u202Eb");
     expect(text.slice(4, 7)).toEqual([
       "Run and schedule it",
       expect.stringMatching(/^No command to run or schedule this exchange/),

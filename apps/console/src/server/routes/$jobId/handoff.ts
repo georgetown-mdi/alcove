@@ -18,7 +18,8 @@ import { defineJobRoute } from "../../jobRoute";
  * the filedrop rendezvous directory is shown as its mount point and the
  * credential `@path` (sftp) as a fixed placeholder, while the portable
  * host/port/username, host-key fingerprint, and linkage terms are the values
- * the run used.
+ * the run used. A quick exchange's `localArgv`, on a native console alone, names
+ * this computer's own paths.
  */
 export const route = defineJobRoute({
   path: "/api/jobs/$jobId/handoff",

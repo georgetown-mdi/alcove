@@ -6,7 +6,8 @@ import type { HandoffBindPath } from "@alcove/printed-run-commands/handoffBindPa
  * settings are filled in; machine-specific paths are placeholders, and the
  * shared folders are named at the fixed mount points (`CONSOLE_MOUNT_POINTS`
  * in `@alcove/printed-run-commands/containerMountPoints`). It never contains a
- * secret or any other container-internal path
+ * secret, or any other path of the console's but those in
+ * {@link JobHandoffTemplate}'s `localArgv`
  * (`apps/console/src/jobs/handoff.ts`). Contract:
  * docs/spec/SERVER_JOB_HANDOFF.md, "The recurring-run hand-off".
  */
@@ -58,4 +59,14 @@ export type HandoffKeptCredential = "account" | "mount";
  */
 export type JobHandoffTemplate =
   | { kind: "workingFolder"; argv: Array<string> }
-  | { kind: "command"; argv: Array<string> };
+  | {
+      kind: "command";
+      argv: Array<string>;
+      /**
+       * The same command with this computer's own paths, from a console the
+       * native launcher started: the shared folders, and each SFTP credential
+       * file that outlasts the console. A pasted credential's file that does
+       * not is its placeholder.
+       */
+      localArgv?: Array<string>;
+    };

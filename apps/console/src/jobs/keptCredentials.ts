@@ -119,6 +119,15 @@ function namesCredential(
     : "no";
 }
 
+/** Whether the `alcove.yaml` in `dataRoot` names `credential`, which keeps its
+ * file once this console stops. */
+export function namedInWorkingFolder(
+  credential: string,
+  dataRoot: string,
+): boolean {
+  return namesCredential(configurationPath(dataRoot), credential) === "yes";
+}
+
 function isMapping(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }

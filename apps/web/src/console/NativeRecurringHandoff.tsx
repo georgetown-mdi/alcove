@@ -1,5 +1,3 @@
-import { useEffect, useState } from "react";
-
 import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
 import { renderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeForDisplay";
 
@@ -10,7 +8,6 @@ import styles from "@styles/app.module.css";
 
 import { handoffInputName } from "@recurring/scheduledRunCommand";
 import { nativeRunLines } from "@recurring/nativeRunLines";
-import { readJobRendezvous } from "@psi/jobClient/workInputClient";
 
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
 import type { ReactNode } from "react";
@@ -19,24 +16,6 @@ import type { ShownNativeRunLines } from "@recurring/nativeRunLines";
 const NATIVE_SCHEDULE_DOC_URL = `${PROJECT_SITE_URL}/docs/NATIVE_INSTALL#run-it-on-a-schedule`;
 
 const SCHEDULING_DOC_URL = `${PROJECT_SITE_URL}/docs/CLI#scheduling-the-run`;
-
-/** Whether the working folder is the console's shared folder too, asked only
- * where `wanted`: undefined until the console answers, and false where it does
- * not say so. */
-function useSharesWorkingFolder(wanted: boolean): boolean | undefined {
-  const [shares, setShares] = useState<boolean>();
-  useEffect(() => {
-    if (!wanted) return;
-    let cancelled = false;
-    void readJobRendezvous().then((rendezvous) => {
-      if (!cancelled) setShares(rendezvous?.hasOwnSharedFolder === false);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [wanted]);
-  return wanted ? shares : false;
-}
 
 /**
  * The recurring hand-off's content on the native Windows install: the
@@ -50,16 +29,12 @@ export function NativeRecurringHandoff({
   handoff: JobHandoff;
   workingFolder: string;
 }) {
-  const quick = handoff.template.kind === "command";
-  const sharesWorkingFolder = useSharesWorkingFolder(
-    quick && handoff.channel === "filedrop",
-  );
-  if (sharesWorkingFolder === undefined) return null;
-  const { argv } = handoff.template;
-  const lines = nativeRunLines(
-    { argv, bindPaths: handoff.bindPaths },
-    { workingFolder, sharesWorkingFolder },
-  );
+  const { template } = handoff;
+  const argv =
+    template.kind === "command"
+      ? (template.localArgv ?? template.argv)
+      : template.argv;
+  const lines = nativeRunLines(argv, workingFolder);
   const inputName = handoffInputName(argv);
 
   return (
@@ -83,11 +58,7 @@ export function NativeRecurringHandoff({
           </p>
         </li>
         {lines.kind === "shown" ? (
-          <NativeRunSteps
-            lines={lines}
-            signed={handoff.usedSigningIdentity}
-            sftp={handoff.channel === "sftp"}
-          />
+          <NativeRunSteps lines={lines} signed={handoff.usedSigningIdentity} />
         ) : (
           <li>
             <p className={styles.handoffStepLabel}>Run and schedule it</p>
@@ -125,11 +96,9 @@ export function NativeRecurringHandoff({
 function NativeRunSteps({
   lines,
   signed,
-  sftp,
 }: {
   lines: ShownNativeRunLines;
   signed: boolean;
-  sftp: boolean;
 }) {
   const { runCommand, task, placeholders } = lines;
   return (
@@ -137,16 +106,14 @@ function NativeRunSteps({
       {placeholders.length > 0 && (
         <li>
           <p className={styles.handoffStepLabel}>
-            Put your own paths in the lines below
+            Save your SFTP password or key
           </p>
           <p className={styles.small}>
-            {sftp
-              ? "Save each SFTP password or key in a file only you can read. " +
-                "In each line below, put that file's full path in place of "
-              : "In each line below, put your shared folder's full path in " +
-                "place of "}
+            The console does not keep the SFTP password, key or passphrase you
+            pasted. Save each one in a file only you can read. In each line
+            below, put its file&apos;s full path in place of{" "}
             <Placeholders paths={placeholders} />. In a path, write a ` before
-            each $ or `.
+            each $, `, {"\u201C, \u201D, or \u201E"}.
           </p>
         </li>
       )}

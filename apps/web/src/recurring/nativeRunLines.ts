@@ -1,6 +1,5 @@
 import {
   HANDOFF_PATH_PLACEHOLDERS,
-  bindPathHostSource,
   windowsPlaceholder,
 } from "@alcove/printed-run-commands/handoffBindPaths";
 import {
@@ -11,28 +10,16 @@ import {
   renderOperatorSuppliedText,
   replaceControlsInResultCell,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
-import { CONSOLE_MOUNT_POINTS } from "@alcove/printed-run-commands/containerMountPoints";
 import { CONTROL_OR_DIRECTION_CHARACTER } from "@alcove/printed-run-commands/dockerRunCommand";
 import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
 
 import { taskSchedulerLine } from "./scheduleTemplates";
-
-import type { ScheduledRunSource } from "@alcove/printed-run-commands/dockerRunCommand";
 
 /**
  * The lines the console's hand-off shows on the native Windows install, which
  * run the installed `alcove` in the console's own working folder. Contract:
  * docs/spec/SERVER_JOB_HANDOFF.md, "The lines on a native install".
  */
-
-/** Where a native console's exchange runs. */
-export interface NativeRunFolders {
-  /** The console's working folder, a full Windows path. */
-  workingFolder: string;
-  /** Whether the working folder is the console's shared folder too, with none
-   * of its own set. */
-  sharesWorkingFolder: boolean;
-}
 
 /** The lines, or why none is shown and what to do. */
 export type NativeRunLines =
@@ -53,29 +40,9 @@ export interface ShownNativeRunLines {
 /** What every {@link windowsPlaceholder} starts with. */
 const WINDOWS_PLACEHOLDER_START = windowsPlaceholder("/path/to/your/");
 
-/** `folder`, a full path on a Windows drive, as a `file:` URL. */
-function windowsFileUrl(folder: string): string {
-  const [drive, ...segments] = folder.split(/[\\/]/);
-  return `file:///${[drive, ...segments.map(encodeURIComponent)].join("/")}`;
-}
-
-/** The hand-off's argv as the installed `alcove` on this computer takes it:
- * the working folder in place of a shared folder's mount point where it is
- * that folder, and each other path a Windows placeholder. */
-function nativeArgv(
-  { argv, bindPaths }: Pick<ScheduledRunSource, "argv" | "bindPaths">,
-  { workingFolder, sharesWorkingFolder }: NativeRunFolders,
-): Array<string> {
-  const { sharedFolder, outboundSharedFolder } = CONSOLE_MOUNT_POINTS;
-  const placeholderFor = (path: string) =>
-    windowsPlaceholder(bindPathHostSource(path, bindPaths));
+/** `argv` with each credential placeholder written as a Windows path. */
+function withWindowsPlaceholders(argv: ReadonlyArray<string>): Array<string> {
   return argv.map((token) => {
-    if (token === `file://${sharedFolder}`)
-      return sharesWorkingFolder
-        ? windowsFileUrl(workingFolder)
-        : `file:///${placeholderFor(sharedFolder)}`;
-    if (token === `--outbound-path=${outboundSharedFolder}`)
-      return `--outbound-path=${placeholderFor(outboundSharedFolder)}`;
     const placeholder = HANDOFF_PATH_PLACEHOLDERS.find((path) =>
       token.endsWith(`=@${path}`),
     );
@@ -119,14 +86,14 @@ function taskProblem(
         "Take out the % signs, then run the exchange again.";
 }
 
-/** The lines running `source` in a native console's working folder, daily at
- * 2am, or why none is shown. */
+/** The lines running `localArgv`, a command over this computer's own paths, in
+ * the console's `workingFolder`, a full Windows path, daily at 2am, or why
+ * none is shown. */
 export function nativeRunLines(
-  source: Pick<ScheduledRunSource, "argv" | "bindPaths">,
-  folders: NativeRunFolders,
+  localArgv: ReadonlyArray<string>,
+  workingFolder: string,
 ): NativeRunLines {
-  const argv = nativeArgv(source, folders);
-  const { workingFolder } = folders;
+  const argv = withWindowsPlaceholders(localArgv);
   const unreadable = [workingFolder, ...argv].find((text) =>
     CONTROL_OR_DIRECTION_CHARACTER.test(text),
   );
