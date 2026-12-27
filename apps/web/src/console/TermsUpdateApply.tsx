@@ -43,6 +43,7 @@ import type {
 export function TermsUpdateApply({
   state,
   heldReason,
+  starting = false,
   preview,
   chosenFile,
   onChooseFile,
@@ -55,9 +56,11 @@ export function TermsUpdateApply({
   onPreviewAgain,
 }: {
   state: ConsoleTermsApplyState;
-  /** Why no update can be applied until the configuration is opened again,
-   * where none can. */
+  /** Why no update can be applied, where the opened configuration or a start
+   * holds it. */
   heldReason?: string | undefined;
+  /** Whether a start is under way, which holds the reopen too. */
+  starting?: boolean;
   /** What the update given would change in the opened configuration. */
   preview: ShownTermsPreview;
   /** The name of the file chosen, if any. */
@@ -195,7 +198,7 @@ export function TermsUpdateApply({
         <CliWarningAlert notice={warningNotice} />
       )}
       {reopenOffered && (
-        <Button variant="default" onClick={onReopen}>
+        <Button variant="default" disabled={starting} onClick={onReopen}>
           {REOPEN_CONFIGURATION_LABEL}
         </Button>
       )}

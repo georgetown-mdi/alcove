@@ -28,6 +28,7 @@ import type { ConsoleTermsUpdateState } from "./termsUpdateModel";
 export function TermsUpdateOffer({
   state,
   held = false,
+  starting = false,
   fileTermsNote,
   onMake,
   onReopen,
@@ -35,6 +36,8 @@ export function TermsUpdateOffer({
   state: ConsoleTermsUpdateState;
   /** Whether no update can be made until the configuration is opened again. */
   held?: boolean;
+  /** Whether a start is under way, which holds both actions. */
+  starting?: boolean;
   /** Said beside the action where the steps may not hold the file's terms
    * (`termsUpdateFileTermsNote`). */
   fileTermsNote?: string | undefined;
@@ -61,7 +64,7 @@ export function TermsUpdateOffer({
         )}
         <Button
           variant="default"
-          disabled={held}
+          disabled={held || starting}
           loading={state.status === "making"}
           onClick={onMake}
         >
@@ -78,7 +81,7 @@ export function TermsUpdateOffer({
           {statusLine ?? ""}
         </p>
         {outcome?.kind === "configuration-changed" && (
-          <Button variant="default" onClick={onReopen}>
+          <Button variant="default" disabled={starting} onClick={onReopen}>
             {REOPEN_CONFIGURATION_LABEL}
           </Button>
         )}

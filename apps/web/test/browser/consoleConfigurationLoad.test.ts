@@ -1,6 +1,6 @@
 /// <reference types="@vitest/browser-playwright/context" />
 
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 
 import { page, userEvent } from "vitest/browser";
 
@@ -22,7 +22,7 @@ import { sharedKeyFolderAdvisory } from "@psi/receiptsModel";
 
 import {
   CLOSE_CONFIGURATION_LABEL,
-  CONFIGURATION_REPLACED_STOP,
+  CONFIGURATION_BUSY_HOLD,
   CONFIGURATION_SAVED,
   CONFIGURATION_SAVE_WARNED_TITLE,
   CONFIGURATION_TERMS_NOT_SAVED,
@@ -47,6 +47,7 @@ import {
   SHARED_FOLDER_KEY_STOP,
   SHARED_FOLDER_UNCHECKED_STOP,
   START_OPENED_EXCHANGE_LABEL,
+  START_UNDER_WAY_HOLD,
   UNCONFIRMED_WRITE_ALERTS,
   unreadableCredentialPrompt,
 } from "@console/mountedConfiguration";
@@ -82,6 +83,7 @@ import { APPLY_TERMS_LABEL } from "@console/termsChangeRecoveryModel";
 import { CONSOLE_ALGORITHM_GUIDE_URL } from "@exchange/userGuide";
 import { InviterScreen } from "@exchange/InviterScreen";
 import { OPENED_SHARED_FOLDER_EXPOSURE_NOTICE } from "@console/filedropRendezvousChoice";
+import { SHARED_SIGNING_KEYS_TIMEOUT_MS } from "@psi/jobClient/signingIdentityClient";
 import { TERMS_UPDATE_BROWSE_PURPOSE } from "@alcove/console-job-api/mountBrowsePurpose";
 import { isolatedColumnName } from "@components/ColumnName";
 
@@ -244,6 +246,20 @@ const saveHold: { gate?: Promise<void>; release?: () => void } = {};
  * it. */
 const sharedKeyHold: { gate?: Promise<void> } = {};
 
+/** Holds the answers of `GET /api/jobs/config`, and of the request that drops
+ * the credentials given for a run, until a test releases them. */
+const readHold: { gate?: Promise<void> } = {};
+const credentialDropHold: { gate?: Promise<void> } = {};
+
+/** Hold the answers behind `hold`; the returned function releases them. */
+function holdAnswers(hold: { gate?: Promise<void> }): () => void {
+  let release = (): void => undefined;
+  hold.gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return () => release();
+}
+
 /** Hold the next save's answer; the returned function releases it. */
 function holdSave(): () => void {
   saveHold.gate = new Promise<void>((resolve) => {
@@ -303,6 +319,9 @@ function textChecked(body: BodyInit | null | undefined): string {
 
 /** The status of the answer to applying a run's terms proposal. */
 const proposalApplyAnswer = { status: 200 };
+
+/** Holds that answer until a test releases it. */
+const proposalApplyHold: { gate?: Promise<void> } = {};
 
 /** Hold the next apply's answer; the returned function releases it and waits
  * for the page to have taken it in. */
@@ -588,6 +607,8 @@ function stubConfigRoute(
       }
       if (url === "/api/jobs/config") {
         configReads.push(url);
+        if (readHold.gate !== undefined)
+          return readHold.gate.then(() => json(folder?.opened ?? answer.body));
         if (failingRead.on) return json({}, 500);
         if (applied && mount.afterApply !== undefined)
           return json(mount.afterApply);
@@ -615,10 +636,26 @@ function stubConfigRoute(
           readable: true,
           entries: mount.secretsEntries ?? [],
         });
+      if (
+        url === "/api/jobs/config/sftp-credential" &&
+        init?.method === "DELETE"
+      )
+        return (credentialDropHold.gate ?? Promise.resolve()).then(() =>
+          json({}),
+        );
       if (url === "/api/jobs/signing/shared") {
         sharedKeyRequests.push(JSON.parse(String(init?.body)) as unknown);
         const sharedKeys = folder?.sharedKeys ?? mount.sharedKeys ?? [];
-        return (sharedKeyHold.gate ?? Promise.resolve()).then(() =>
+        const limit = init?.signal;
+        const ended = new Promise<never>((_resolve, reject) => {
+          const end = (): void => reject(limit?.reason as Error);
+          if (limit?.aborted === true) end();
+          else limit?.addEventListener("abort", end);
+        });
+        return Promise.race([
+          sharedKeyHold.gate ?? Promise.resolve(),
+          ended,
+        ]).then(() =>
           sharedKeys === "unanswered" ? json({}, 500) : json({ sharedKeys }),
         );
       }
@@ -673,7 +710,9 @@ function stubConfigRoute(
           ),
         );
       if (url === "/api/jobs/job-7/apply-terms")
-        return json({ status: "applied" }, proposalApplyAnswer.status);
+        return (proposalApplyHold.gate ?? Promise.resolve()).then(() =>
+          json({ status: "applied" }, proposalApplyAnswer.status),
+        );
       if (url === "/api/jobs/job-7")
         return json({ status: "running", recordAvailable: false });
       return json({ configured: false });
@@ -720,9 +759,12 @@ afterEach(() => {
   termsUpdateAnswer.requests = 0;
   failingRead.on = false;
   proposalApplyAnswer.status = 200;
+  proposalApplyHold.gate = undefined;
   saveHold.gate = undefined;
   saveHold.release = undefined;
   sharedKeyHold.gate = undefined;
+  readHold.gate = undefined;
+  credentialDropHold.gate = undefined;
   applyTermsRoute.answers.splice(0);
   applyTermsRoute.requests = 0;
   applyTermsRoute.given.splice(0);
@@ -1607,7 +1649,9 @@ describe("the open configuration over the files it is derived across", () => {
     },
   );
 
-  test("starting over from a run whose terms apply was not confirmed reads the file only once the operator opens it", async () => {
+  /** Start a run of the opened configuration, which stops on a change to the
+   * partner's terms; the start's button. */
+  async function stopOnTermsChange() {
     expectConsole("error", "RelayedTerminalError: the terms changed");
     await reviewInPlaceRun({
       runConfiguration: { openedConfiguration: { keyStoreNamed: false } },
@@ -1627,6 +1671,38 @@ describe("the open configuration over the files it is derived across", () => {
       name: START_OPENED_EXCHANGE_LABEL,
     });
     await start.click();
+    return start;
+  }
+
+  test("starting over while a run's terms apply is unanswered holds the start, and the lost answer keeps it held", async () => {
+    const start = await stopOnTermsChange();
+    const release = holdAnswers(proposalApplyHold);
+    proposalApplyAnswer.status = 500;
+    await page.getByRole("button", { name: APPLY_TERMS_LABEL }).click();
+    const reads = configReads.length;
+    await page.getByRole("button", { name: "Start over" }).click();
+    await vi.waitFor(() => expect(configReads).toHaveLength(reads + 1));
+    await flushPendingUpdates();
+    const busy = page.getByText(CONFIGURATION_BUSY_HOLD).last();
+    await expect.element(busy).toBeInTheDocument();
+    await expect.element(start).toBeDisabled();
+
+    release();
+    const { title } = UNCONFIRMED_WRITE_ALERTS["terms-proposal"];
+    await expect.element(page.getByText(title)).toBeInTheDocument();
+    await expect.element(busy).not.toBeInTheDocument();
+    await expect.element(start).toBeDisabled();
+    expect(configReads).toHaveLength(reads + 1);
+
+    await page
+      .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
+      .click();
+    await expect.element(start).toBeEnabled();
+    expect(createdBodies).toHaveLength(1);
+  });
+
+  test("starting over from a run whose terms apply was not confirmed reads the file only once the operator opens it", async () => {
+    const start = await stopOnTermsChange();
     proposalApplyAnswer.status = 500;
     await page.getByRole("button", { name: APPLY_TERMS_LABEL }).click();
     await expect
@@ -2492,6 +2568,7 @@ describe("the open configuration over the files it is derived across", () => {
   async function reviewSharedFolder(
     folders: Record<string, SharedFolderAnswers>,
     initial: SharedFolderAnswers = { opened: openedFolder() },
+    saveRefusal?: { error: string; reason?: string },
   ): Promise<void> {
     stubConfigRoute(
       { status: 200, body: initial.opened },
@@ -2499,6 +2576,7 @@ describe("the open configuration over the files it is derived across", () => {
         files: [CLIENTS_FILE],
         rendezvous: { configured: true, locator: "rendezvous-folder" },
         folders,
+        ...(saveRefusal !== undefined ? { saveRefusal } : {}),
         otherSettings: [
           {
             name: "connection.path",
@@ -2582,15 +2660,6 @@ describe("the open configuration over the files it is derived across", () => {
     await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
   }
 
-  /** Hold the signing key check's answer; the returned function releases it. */
-  function holdSharedKeyCheck(): () => void {
-    let release = (): void => undefined;
-    sharedKeyHold.gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    return () => release();
-  }
-
   test.each<{ name: string; opened: unknown; readFails?: true }>([
     { name: "a shared folder", opened: openedFolder() },
     {
@@ -2671,7 +2740,7 @@ describe("the open configuration over the files it is derived across", () => {
       name: "Save changes to alcove.yaml",
     });
     await expect.element(save).toBeEnabled();
-    const release = holdSharedKeyCheck();
+    const release = holdAnswers(sharedKeyHold);
     const asked = sharedKeyRequests.length;
     await startButton().click();
     await vi.waitFor(() => expect(sharedKeyRequests).toHaveLength(asked + 1));
@@ -2689,107 +2758,285 @@ describe("the open configuration over the files it is derived across", () => {
     ]);
   });
 
-  test("a start whose configuration is changed during the signing key check says so, and the next one runs", async () => {
-    await reviewSharedFolder({ "/new": { opened: openedFolder() } });
-    await changeFolder("/new");
-    const release = holdSharedKeyCheck();
-    const asked = sharedKeyRequests.length;
-    await startButton().click();
-    await vi.waitFor(() => expect(sharedKeyRequests).toHaveLength(asked + 1));
-    await page
-      .getByRole("button", { name: MAKE_TERMS_UPDATE_LABEL, exact: true })
-      .click();
-    await vi.waitFor(() => expect(termsUpdateAnswer.requests).toBe(1));
-    await flushPendingUpdates();
-    release();
-    await expect
-      .element(page.getByText(CONFIGURATION_REPLACED_STOP))
-      .toBeVisible();
-    expect(writes).toEqual(["save"]);
-    await startRuns();
-  });
+  const makeButton = () =>
+    page.getByRole("button", { name: MAKE_TERMS_UPDATE_LABEL, exact: true });
+  const applyTermsButton = () =>
+    page.getByRole("button", { name: APPLY_TERMS_LABEL });
+  const saveButton = () =>
+    page.getByRole("button", { name: "Save changes to alcove.yaml" });
+  const closeButton = () =>
+    page.getByRole("button", { name: CLOSE_CONFIGURATION_LABEL });
+  const goToFileStep = () =>
+    page.getByRole("button", { name: /Your file/ }).click();
 
-  test("a start whose configuration is closed during the signing key check starts nothing", async () => {
-    await reviewSharedFolder({ "/new": { opened: openedFolder() } });
-    await changeFolder("/new");
-    const release = holdSharedKeyCheck();
-    const asked = sharedKeyRequests.length;
+  async function continueToReviewStep(): Promise<void> {
+    await page
+      .getByRole("button", { name: "Continue to matching & sharing" })
+      .click();
+    await page
+      .getByRole("button", { name: "Continue to review & create" })
+      .click();
+  }
+
+  async function editNote(): Promise<void> {
+    await openDisclosure(/^Everything else/);
+    await page.getByLabelText("about", { exact: true }).fill("a note");
+  }
+
+  /** Paste an update whose check finds that the file changed, and make one
+   * that answers the same, so both sections offer to open the file again. */
+  async function offerReopening(): Promise<void> {
+    const changed = { status: "configuration-changed" };
+    previewTermsRoute.answers.set("stale", changed);
+    termsUpdateAnswer.body = changed;
+    await page.getByLabelText(TERMS_APPLY_INPUT_LABEL).fill("stale");
+    await makeButton().click();
+    await expect.poll(() => reopenButtons().elements().length).toBe(2);
+  }
+  const reopenButtons = () =>
+    page.getByRole("button", { name: REOPEN_CONFIGURATION_LABEL });
+
+  test.each<{
+    phase: string;
+    edit: () => Promise<void>;
+    hold: () => () => void;
+    requests: Array<unknown>;
+  }>([
+    {
+      phase: "save",
+      edit: () => changeFolder("/new"),
+      hold: holdSave,
+      requests: savedBodies,
+    },
+    {
+      phase: "signing key check",
+      edit: () => changeFolder("/new"),
+      hold: () => holdAnswers(sharedKeyHold),
+      requests: sharedKeyRequests,
+    },
+  ])(
+    "while a start waits for the $phase, nothing closes, opens again, or rewrites the configuration, and the run is of it",
+    async ({ edit, hold, requests }) => {
+      await reviewSharedFolder({ "/new": { opened: openedFolder() } });
+      await edit();
+      await offerReopening();
+      const release = hold();
+      const before = requests.length;
+      await startButton().click();
+      await vi.waitFor(() => expect(requests).toHaveLength(before + 1));
+      await expect.element(startButton()).toBeDisabled();
+      await expect.element(saveButton()).toBeDisabled();
+      await expect.element(makeButton()).toBeDisabled();
+      await expect.element(applyTermsButton()).toBeDisabled();
+      await expect
+        .element(applyTermsButton())
+        .toHaveAccessibleDescription(START_UNDER_WAY_HOLD);
+      for (const reopen of reopenButtons().elements())
+        await expect.element(reopen).toBeDisabled();
+      await goToFileStep();
+      await expect
+        .element(closeButton())
+        .toHaveAccessibleDescription(START_UNDER_WAY_HOLD);
+      await expect
+        .element(closeButton())
+        .toHaveAttribute("aria-disabled", "true");
+      const close = closeButton().element() as HTMLButtonElement;
+      close.focus();
+      expect(document.activeElement).toBe(close);
+      await userEvent.keyboard("{Enter}");
+      close.click();
+      await flushPendingUpdates();
+      await expect.element(closeButton()).toBeInTheDocument();
+      release();
+      await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
+      expect(createdBodies).toEqual([
+        expect.objectContaining({ mountedConfigurationOpened: true }),
+      ]);
+      expect(writes).toEqual(["save", "create"]);
+      expect(configReads).toHaveLength(1);
+      expect(termsUpdateAnswer.requests).toBe(1);
+    },
+  );
+
+  test("while a start reads the file again, nothing opens or closes it, and the run is of it", async () => {
+    await reviewSharedFolder({});
+    await editNote();
+    const release = holdAnswers(readHold);
     await startButton().click();
-    await vi.waitFor(() => expect(sharedKeyRequests).toHaveLength(asked + 1));
-    await page.getByRole("button", { name: /Your file/ }).click();
-    await page.getByRole("button", { name: CLOSE_CONFIGURATION_LABEL }).click();
-    release();
-    await flushPendingUpdates();
+    await vi.waitFor(() => expect(configReads).toHaveLength(2));
+    for (const button of [
+      makeButton(),
+      applyTermsButton(),
+      reopenButtons(),
+      saveButton(),
+    ])
+      expect(button.query()).toBeNull();
+    await goToFileStep();
+    expect(closeButton().query()).toBeNull();
     await expect
       .element(page.getByRole("button", { name: OPEN_CONFIGURATION_LABEL }))
-      .toBeInTheDocument();
-    expect(writes).toEqual(["save"]);
+      .toBeDisabled();
+    release();
+    await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
+    expect(createdBodies).toEqual([
+      expect.objectContaining({ mountedConfigurationOpened: true }),
+    ]);
+    expect(configReads).toHaveLength(2);
   });
 
-  /** Edits made before a start whose save is held: a changed shared folder,
-   * another setting, or none. */
-  const EDITS_BEFORE_START: Array<[string, () => Promise<void>]> = [
-    ["a changed shared folder", () => changeFolder("/new")],
-    [
-      "another setting",
-      async () => {
-        await openDisclosure(/^Everything else/);
-        await page.getByLabelText("about", { exact: true }).fill("a note");
-      },
-    ],
-    ["no change", () => Promise.resolve()],
-  ];
+  /** What a start held is offered again, and Close closes the file. */
+  async function expectOfferedAgain(): Promise<void> {
+    await expect.element(startButton()).toBeEnabled();
+    await expect.element(makeButton()).toBeEnabled();
+    await expect
+      .element(applyTermsButton())
+      .not.toHaveAccessibleDescription(START_UNDER_WAY_HOLD);
+    for (const reopen of reopenButtons().elements())
+      await expect.element(reopen).toBeEnabled();
+    await goToFileStep();
+    await expect.element(closeButton()).not.toHaveAttribute("aria-disabled");
+    await closeButton().click();
+    await expect
+      .element(page.getByRole("button", { name: OPEN_CONFIGURATION_LABEL }))
+      .toBeEnabled();
+  }
 
-  /** Make `edit`, start with the save held, and close the configuration while
-   * it is. The returned function releases the save. */
-  async function closeDuringStartSave(
-    edit: () => Promise<void>,
-  ): Promise<() => void> {
+  test("a start that stops offers again what it held", async () => {
+    await reviewSharedFolder({
+      "/new": {
+        opened: openedFolder(),
+        sharedKeys: [{ place: "workingFolder" }],
+      },
+    });
+    await changeFolder("/new");
+    await offerReopening();
+    await startStopsOnce(SHARED_FOLDER_KEY_STOP);
+    await expectOfferedAgain();
+  });
+
+  test("a start whose save fails offers again what it held", async () => {
+    const error = "The console could not write alcove.yaml.";
+    await reviewSharedFolder({}, undefined, { error });
+    await changeFolder("/new");
+    await startButton().click();
+    await expect
+      .element(page.getByRole("alert").filter({ hasText: error }))
+      .toBeVisible();
+    expect(writes).toEqual([]);
+    await expectOfferedAgain();
+  });
+
+  test("a signing key check the console never answers ends in the stop at its time limit", async () => {
     await reviewSharedFolder({ "/new": { opened: openedFolder() } });
-    await edit();
+    await changeFolder("/new");
+    const limit = new AbortController();
+    const timeout = vi
+      .spyOn(AbortSignal, "timeout")
+      .mockReturnValue(limit.signal);
+    onTestFinished(() => timeout.mockRestore());
+    holdAnswers(sharedKeyHold);
+    const asked = sharedKeyRequests.length;
+    await startButton().click();
+    await vi.waitFor(() => expect(sharedKeyRequests).toHaveLength(asked + 1));
+    await flushPendingUpdates();
+    expect(timeout.mock.calls).toEqual([[SHARED_SIGNING_KEYS_TIMEOUT_MS]]);
+    await expect.element(startButton()).toBeDisabled();
+    limit.abort(new DOMException("time limit", "TimeoutError"));
+    await expect
+      .element(
+        page
+          .getByRole("alert")
+          .filter({ hasText: SHARED_FOLDER_UNCHECKED_STOP }),
+      )
+      .toBeVisible();
+    expect(writes).toEqual(["save"]);
+    await expectOfferedAgain();
+  });
+
+  test("a page left during a start's save starts nothing", async () => {
+    await reviewSharedFolder({ "/new": { opened: openedFolder() } });
+    await changeFolder("/new");
     const release = holdSave();
     await startButton().click();
     await vi.waitFor(() => expect(savedBodies).toHaveLength(1));
-    await page.getByRole("button", { name: /Your file/ }).click();
-    await page.getByRole("button", { name: CLOSE_CONFIGURATION_LABEL }).click();
-    return release;
-  }
+    app.unmount();
+    release();
+    await vi.waitFor(() => expect(writes).toContain("save"));
+    await flushPendingUpdates();
+    expect(writes).toEqual(["save"]);
+  });
 
-  test.each(EDITS_BEFORE_START)(
-    "a configuration closed while a start saves %s stays closed and starts nothing",
-    async (_edit, edit) => {
-      const release = await closeDuringStartSave(edit);
+  test.each<{
+    action: string;
+    hold: () => () => void;
+    begin: () => Promise<void>;
+  }>([
+    {
+      action: "made a terms update",
+      hold: holdTermsUpdate,
+      begin: () => makeButton().click(),
+    },
+    {
+      action: "applied a terms update",
+      hold: holdApplyTerms,
+      begin: async () => {
+        await page.getByLabelText(TERMS_APPLY_INPUT_LABEL).fill("update");
+        await applyTermsButton().click();
+      },
+    },
+    {
+      action: "saved the file",
+      hold: holdSave,
+      begin: async () => {
+        await editNote();
+        await saveButton().click();
+      },
+    },
+    {
+      action: "opened the file again",
+      hold: () => holdAnswers(credentialDropHold),
+      begin: async () => {
+        await offerReopening();
+        await reopenButtons().first().click();
+      },
+    },
+  ])(
+    "a start is not offered until the console has $action",
+    async ({ hold, begin }) => {
+      await reviewSharedFolder({ "/new": { opened: openedFolder() } });
+      await expect.element(startButton()).toBeEnabled();
+      const release = hold();
+      await begin();
+      const held = page.getByText(CONFIGURATION_BUSY_HOLD).last();
+      await expect.element(held).toBeInTheDocument();
+      await expect.element(startButton()).toBeDisabled();
       release();
-      await vi.waitFor(() => expect(writes).toContain("save"));
-      await flushPendingUpdates();
-      await expect
-        .element(page.getByRole("button", { name: OPEN_CONFIGURATION_LABEL }))
-        .toBeEnabled();
-      expect(writes).toEqual(["save"]);
-      expect(configReads).toHaveLength(1);
+      await expect.element(startButton()).toBeEnabled();
+      await expect.element(held).not.toBeInTheDocument();
+      expect(writes).not.toContain("create");
     },
   );
 
-  test.each(EDITS_BEFORE_START)(
-    "a configuration closed and opened again while a start saves %s starts nothing and says so",
-    async (_edit, edit) => {
-      const release = await closeDuringStartSave(edit);
-      await openConfiguration();
-      release();
-      await vi.waitFor(() => expect(writes).toContain("save"));
-      await flushPendingUpdates();
-      await page
-        .getByRole("button", { name: "Continue to matching & sharing" })
-        .click();
-      await page
-        .getByRole("button", { name: "Continue to review & create" })
-        .click();
-      await expect
-        .element(page.getByText(CONFIGURATION_REPLACED_STOP))
-        .toBeVisible();
-      expect(writes).toEqual(["save"]);
-    },
-  );
+  test("a file being closed or opened on the file step holds the review step's action until it is", async () => {
+    await reviewSharedFolder({});
+    await goToFileStep();
+    const releaseClose = holdAnswers(credentialDropHold);
+    await closeButton().click();
+    await page.getByLabelText("Your name").fill("Dana Okafor");
+    await continueToReviewStep();
+    const held = page.getByText(CONFIGURATION_BUSY_HOLD).last();
+    await expect.element(held).toBeInTheDocument();
+    releaseClose();
+    await expect.element(held).not.toBeInTheDocument();
+    await goToFileStep();
+    const releaseOpen = holdAnswers(credentialDropHold);
+    await page.getByRole("button", { name: OPEN_CONFIGURATION_LABEL }).click();
+    await continueToReviewStep();
+    await expect.element(held).toBeInTheDocument();
+    releaseOpen();
+    await expect.element(startButton()).toBeEnabled();
+    await expect.element(held).not.toBeInTheDocument();
+  });
 
   test("a start stopped over the signing key check opens the receipts card, whose warning the old folder drew too", async () => {
     const signedOver = {
@@ -4149,6 +4396,9 @@ describe("the review step of an opened configuration's run", () => {
     await expect.poll(() => savedBodies.length).toBe(1);
     await expect
       .element(page.getByRole("button", { name: SAVE_CONFIGURATION_LABEL }))
+      .toBeDisabled();
+    await expect
+      .element(page.getByRole("button", { name: START_OPENED_EXCHANGE_LABEL }))
       .toBeDisabled();
     release();
     await page.getByRole("button", { name: "Show full update" }).click();

@@ -869,8 +869,10 @@ describe("the create gate and the two sentences that state it", () => {
     "sftp",
   ).filedropDescription;
   const HOSTED_SFTP_HELD = "Set the SFTP relay above to create the invitation.";
+  const CONFIGURATION_BUSY = "Wait until the console is done.";
   const clearGates: InviterCreateGates = {
     runWithheld: undefined,
+    configurationBusy: undefined,
     transportUnavailable: undefined,
     offlineBlocked: false,
     connectionIncomplete: false,
@@ -902,6 +904,12 @@ describe("the create gate and the two sentences that state it", () => {
       gates: { ...clearGates, runWithheld: RUN_WITHHELD },
       statusLine: RUN_WITHHELD,
       announcement: RUN_WITHHELD,
+    },
+    {
+      gate: "configurationBusy",
+      gates: { ...clearGates, configurationBusy: CONFIGURATION_BUSY },
+      statusLine: CONFIGURATION_BUSY,
+      announcement: CONFIGURATION_BUSY,
     },
     {
       gate: "transportUnavailable",

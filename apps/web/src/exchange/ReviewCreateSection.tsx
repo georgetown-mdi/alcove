@@ -181,6 +181,7 @@ export function ReviewCreateSection({
   loadedSftpForm,
   sftpSaveFilePreferred,
   runWithheld,
+  configurationBusy,
   configurationCheck,
   continuesOpenedExchange = false,
   editedTermsWarning,
@@ -285,6 +286,9 @@ export function ReviewCreateSection({
   /** Why the configuration opened from the mounted folder withholds the run,
    * undefined where nothing withholds it (`runWithheldReason`). */
   runWithheld?: string;
+  /** Why the start waits for the console to finish with the configuration,
+   * undefined where it does not. */
+  configurationBusy?: string | undefined;
   /** What `alcove check` found in the opened configuration
    * (`ConfigurationCheckNotice`). */
   configurationCheck?: ReactNode;
@@ -646,6 +650,7 @@ export function ReviewCreateSection({
   const createStatus = inviterCreateStatus(
     {
       runWithheld,
+      configurationBusy,
       transportUnavailable,
       offlineBlocked,
       connectionIncomplete,
@@ -1111,7 +1116,11 @@ export function ReviewCreateSection({
             configurationSave.reopens === true) ||
             saveReopenRefused) &&
             onReopenConfiguration !== undefined && (
-              <Button variant="default" onClick={onReopenConfiguration}>
+              <Button
+                variant="default"
+                disabled={minting}
+                onClick={onReopenConfiguration}
+              >
                 {REOPEN_CONFIGURATION_LABEL}
               </Button>
             )}

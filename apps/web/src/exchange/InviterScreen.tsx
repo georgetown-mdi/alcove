@@ -174,14 +174,14 @@ import {
 import { consoleAcquiredCsv } from "@console/consoleAcquiredCsv";
 
 import {
-  CONFIGURATION_REPLACED_STOP,
-  OPENED_NOT_STARTED_TITLE,
+  CONFIGURATION_BUSY_HOLD,
   OPENED_SAVED_NOT_STARTED_TITLE,
   OPENED_SETTINGS_UNREADY,
   OPENED_SIGNALING_SERVER_UNREADABLE,
   REOPEN_CONFIGURATION_LABEL,
   SHARED_FOLDER_KEY_STOP,
   SHARED_FOLDER_UNCHECKED_STOP,
+  START_UNDER_WAY_HOLD,
   UNCONFIRMED_WRITE_HOLD,
   configurationNotReopenedReason,
   configurationNotSavedLine,
@@ -716,11 +716,26 @@ export function InviterScreen() {
     setShownConfigurationGeneration(configurationGeneration.current);
     return configurationGeneration.current;
   }
-  // Counts what puts another configuration, or none, in place of the open one:
-  // opening it again, closing it, and a terms update made from it or applied to
-  // it. A start's own save and read are not counted, so a start whose count
-  // moved is of a configuration no longer open.
-  const configurationReplacements = useRef(0);
+  // A start runs the configuration it was chosen on, so it and whatever opens,
+  // closes, or rewrites the configuration exclude each other: each is refused
+  // while the other is under way. The refs decide, for a handler closed over an
+  // earlier render; `minting` and `configurationBusy` hold the controls.
+  const startUnderWay = useRef(false);
+  const configurationActions = useRef(0);
+  const [configurationBusy, setConfigurationBusy] = useState(false);
+  async function changeConfiguration(
+    action: () => Promise<void>,
+  ): Promise<void> {
+    if (startUnderWay.current) return;
+    configurationActions.current += 1;
+    setConfigurationBusy(true);
+    try {
+      await action();
+    } finally {
+      configurationActions.current -= 1;
+      setConfigurationBusy(configurationActions.current > 0);
+    }
+  }
   // The console wrote the open configuration's file, which the screen does
   // not read again: a new generation, whose check has yet to answer.
   function markConfigurationRewritten(): void {
@@ -800,13 +815,13 @@ export function InviterScreen() {
   }
 
   // Open the configuration the operator mounted. The read answers here and the
-  // reducer decides what it may change, the delimiter included: an invitation
-  // minted while this fetch is in flight leaves every field the document states
-  // where the sealed terms had it.
+  // reducer decides what it may change, the delimiter included.
   async function openMountedConfiguration(): Promise<void> {
-    configurationReplacements.current += 1;
     if (isConsoleBuild()) await dropSuppliedCredentials();
     await rereadMountedConfiguration();
+  }
+  function openConfigurationAgain(): void {
+    void changeConfiguration(openMountedConfiguration);
   }
   // Read the configuration again after the console wrote it, keeping any
   // credential held for the run that follows.
@@ -857,6 +872,7 @@ export function InviterScreen() {
   const unconfirmedWrite = unconfirmedWriteAlert(screenState)?.unconfirmedWrite;
   const writeUnconfirmed = unconfirmedWrite !== undefined;
   const writeHeldReason = writeUnconfirmed ? UNCONFIRMED_WRITE_HOLD : undefined;
+  const startHeldReason = minting ? START_UNDER_WAY_HOLD : undefined;
   const notReopenedReason =
     unconfirmedWrite === undefined
       ? undefined
@@ -1049,10 +1065,9 @@ export function InviterScreen() {
   // Close the open configuration: it stops being an input here, so the draft
   // falls back to what the file's own headers infer and the reducer drops
   // everything else the load filled, a pasted or chosen terms update included.
-  function closeMountedConfiguration() {
-    configurationReplacements.current += 1;
+  async function closeMountedConfiguration(): Promise<void> {
     nextConfigurationGeneration();
-    if (isConsoleBuild()) void dropSuppliedCredentials();
+    const dropped = isConsoleBuild() ? dropSuppliedCredentials() : undefined;
     setPastedTermsUpdate("");
     setChosenTermsUpdateFile(undefined);
     otherSettings.reset();
@@ -1062,6 +1077,7 @@ export function InviterScreen() {
         ? { editor: editorFromCsv(name, acquired) }
         : {}),
     });
+    await dropped;
   }
 
   // The open configuration's terms over the file the file step holds: the
@@ -1274,10 +1290,7 @@ export function InviterScreen() {
     const outcome = await makeConsoleTermsUpdate();
     if (outcome.kind === "unconfirmed")
       return holdUnconfirmedWrite("terms-update");
-    if (outcome.kind === "made") {
-      configurationReplacements.current += 1;
-      markConfigurationRewritten();
-    }
+    if (outcome.kind === "made") markConfigurationRewritten();
     if (outcome.kind === "made" && outcome.file.written)
       setTermsUpdateFilesListed((listed) => listed + 1);
     if (generation !== termsUpdateGeneration.current) return;
@@ -1303,6 +1316,7 @@ export function InviterScreen() {
     if (editor === undefined || source === undefined) return;
     setTermsSaveAndMake({ status: "saving" });
     setStartSaveWarnings([]);
+    dispatch({ type: "terms-check-started" });
     const checked = await checkEditedTerms({
       ...stepsSettings(editor, source),
       ...buildAdvancedInvite(editor.draft),
@@ -1479,7 +1493,6 @@ export function InviterScreen() {
       mountedConfigurationStatus.current === "opened" ||
       mountedConfigurationStatus.current === "reading";
     if (!onTime && !configurationOpen) return;
-    configurationReplacements.current += 1;
     setTermsApply({
       state: { status: "done", outcome },
       generation: nextConfigurationGeneration(),
@@ -1848,7 +1861,7 @@ export function InviterScreen() {
     // and the next save is over the bytes the run left. After a write the
     // console did not confirm, that read waits for the operator to open it.
     if (openedRunsInPlace && !writeUnconfirmedNow.current)
-      void rereadMountedConfiguration();
+      void changeConfiguration(rereadMountedConfiguration);
   }
 
   // After the partner's changed terms were applied to the mounted
@@ -1858,7 +1871,7 @@ export function InviterScreen() {
   // from the file this run was refused under.
   function reopenConfiguration() {
     leaveRun();
-    void rereadMountedConfiguration();
+    void changeConfiguration(rereadMountedConfiguration);
   }
 
   function leaveRun() {
@@ -2418,14 +2431,11 @@ export function InviterScreen() {
   async function checkEditedTerms(
     settings: InviterSettingsInput,
   ): Promise<CheckedInviterSettings | undefined> {
-    dispatch({ type: "mint-started" });
     try {
       return await checkInviterSettings(settings);
     } catch (error) {
       dispatch({ type: "mint-failed", alert: createFailureAlert(error) });
       return undefined;
-    } finally {
-      dispatch({ type: "mint-finished" });
     }
   }
 
@@ -2524,33 +2534,30 @@ export function InviterScreen() {
     };
   }
 
+  // The start holds what changes the open configuration from the click until
+  // the run begins or the start ends, whatever it awaits in between.
+  async function createInvitation(): Promise<void> {
+    if (
+      startUnderWay.current ||
+      configurationActions.current > 0 ||
+      writeUnconfirmedNow.current
+    )
+      return;
+    startUnderWay.current = true;
+    dispatch({ type: "mint-started" });
+    try {
+      await mintOrStart();
+    } finally {
+      startUnderWay.current = false;
+      dispatch({ type: "mint-finished" });
+    }
+  }
+
   // Minting binds the invitation to the file's columns through generateInvitation --
   // re-parsing the retained File on the hosted build (the fail-closed parse
   // boundary), or the profiled columns on the console -- so the embedded terms and
   // the satisfiability re-check bind to one view of the file.
-  async function createInvitation() {
-    if (writeUnconfirmedNow.current) return;
-    const replacements = configurationReplacements.current;
-    // Ends a start of the opened configuration where that is not the one open,
-    // or a write of it is not confirmed, and returns whether it did. A closed
-    // one leaves nothing to say.
-    const endedByReplacement = (): boolean => {
-      if (
-        replacements === configurationReplacements.current &&
-        !writeUnconfirmedNow.current
-      )
-        return false;
-      if (mountedConfigurationStatus.current !== "unread")
-        dispatch({
-          type: "mint-failed",
-          alert: {
-            title: OPENED_NOT_STARTED_TITLE,
-            message: CONFIGURATION_REPLACED_STOP,
-          },
-        });
-      dispatch({ type: "mint-finished" });
-      return true;
-    };
+  async function mintOrStart(): Promise<void> {
     const source = mintSource();
     if (editor === undefined || source === undefined) return;
     setStartSaveWarnings([]);
@@ -2614,7 +2621,7 @@ export function InviterScreen() {
       });
     else if (continuesOpenedExchange) {
       const checked = await checkEditedTerms(settings);
-      if (checked === undefined || endedByReplacement()) return;
+      if (checked === undefined) return;
       openedRun = { ...checked, continuesOpenedExchange: true };
     }
     // An invitation made over a kept alcove.yaml takes the file's transport
@@ -2652,7 +2659,6 @@ export function InviterScreen() {
       // server or shared folders the file names, so the settings on these
       // steps are saved into it first, as an operator edits alcove.yaml before
       // running alcove exchange.
-      dispatch({ type: "mint-started" });
       if (
         transport === "webrtc" &&
         openedWebrtcEndpoint(openedSignalingServer(mountedConfiguration)) ===
@@ -2665,7 +2671,6 @@ export function InviterScreen() {
             reopensConfiguration: true,
           },
         });
-        dispatch({ type: "mint-finished" });
         return;
       }
       const written =
@@ -2692,11 +2697,9 @@ export function InviterScreen() {
                 : {}),
             },
           });
-        dispatch({ type: "mint-finished" });
         return;
       }
       setStartSaveWarnings(written.save.warnings ?? []);
-      if (endedByReplacement()) return;
       // A file the console could not open again is shown as a plain save shows
       // it.
       if (
@@ -2705,7 +2708,6 @@ export function InviterScreen() {
       ) {
         if (written.save.reopenRefusal !== undefined) {
           setConfigurationSave(written.save);
-          dispatch({ type: "mint-finished" });
           return;
         }
         const answered = await askSharedSigningKeys(
@@ -2713,7 +2715,6 @@ export function InviterScreen() {
           "configuration",
           receipts.identityLocation,
         );
-        if (endedByReplacement()) return;
         if (answered.kind !== "answered" || answered.sharedKeys.length > 0) {
           setSharedFolderStops((stops) => stops + 1);
           dispatch({
@@ -2726,15 +2727,12 @@ export function InviterScreen() {
                   : SHARED_FOLDER_UNCHECKED_STOP,
             },
           });
-          dispatch({ type: "mint-finished" });
           return;
         }
         // The save's own answer already shows the file as it is, so the start
         // goes on with no further read between the check and the run.
-      } else if (written.save.unchanged !== true) {
+      } else if (written.save.unchanged !== true)
         await rereadMountedConfiguration();
-        if (endedByReplacement()) return;
-      }
       if (written.credentialMissing !== undefined) {
         dispatch({
           type: "mint-failed",
@@ -2743,7 +2741,6 @@ export function InviterScreen() {
             message: written.credentialMissing,
           },
         });
-        dispatch({ type: "mint-finished" });
         return;
       }
     } else if (transport === "webrtc") {
@@ -2754,7 +2751,6 @@ export function InviterScreen() {
       // restart may have changed it since this page read it, and the
       // invitation must name the one the run dials.
       if (signalingServer == null) return;
-      dispatch({ type: "mint-started" });
       const current = await fetchSignalingServer();
       if (current === null || !sameSignalingServer(current, signalingServer)) {
         setSignalingServer(current);
@@ -2762,7 +2758,6 @@ export function InviterScreen() {
           type: "mint-failed",
           alert: SIGNALING_SERVER_CHANGED_ALERT,
         });
-        dispatch({ type: "mint-finished" });
         return;
       }
       const shownEndpoint = webrtcEndpointForSignalingServer(current);
@@ -2840,7 +2835,6 @@ export function InviterScreen() {
             allowedRelays: allowedRelaysCommitted,
           },
     );
-    dispatch({ type: "mint-started" });
     try {
       const minted: InviterRunBasis =
         openedRun !== undefined
@@ -2902,8 +2896,6 @@ export function InviterScreen() {
       goTo("share");
     } catch (error) {
       dispatch({ type: "mint-failed", alert: createFailureAlert(error) });
-    } finally {
-      dispatch({ type: "mint-finished" });
     }
   }
 
@@ -3211,19 +3203,22 @@ export function InviterScreen() {
         )}
         {/* The console's idle entry state (no file acquired): a way back to an
             exchange still running from a prior visit. Renders nothing when there
-            is none to recover. */}
-        {isConsoleBuild() && section === "file" && acquired === undefined && (
-          <RecoveredExchangePanel />
-        )}
+            is none to recover, and nothing during a start, since it can apply
+            a partner's terms to alcove.yaml. */}
+        {isConsoleBuild() &&
+          section === "file" &&
+          acquired === undefined &&
+          !minting && <RecoveredExchangePanel />}
         {isConsoleBuild() && section === "file" && (
           <MountedConfigurationCard
             state={mountedConfiguration}
             writeUnconfirmed={writeUnconfirmed}
             sealed={sealed}
             disclosure={runDisclosure}
+            heldReason={startHeldReason}
             receipts={receipts}
-            onOpen={() => void openMountedConfiguration()}
-            onClose={closeMountedConfiguration}
+            onOpen={openConfigurationAgain}
+            onClose={() => void changeConfiguration(closeMountedConfiguration)}
           />
         )}
         {section === "file" &&
@@ -3416,6 +3411,9 @@ export function InviterScreen() {
                   signingWithheld ??
                   unsuppliedCredentialWithheldReason(standingConfiguration)
                 }
+                configurationBusy={
+                  configurationBusy ? CONFIGURATION_BUSY_HOLD : undefined
+                }
                 {...(unreadableCredentials !== undefined
                   ? {
                       openedCredentials: (
@@ -3455,15 +3453,19 @@ export function InviterScreen() {
                           <TermsUpdateOffer
                             state={termsUpdate}
                             held={writeUnconfirmed}
+                            starting={minting}
                             fileTermsNote={termsUpdateFileTermsNote(
                               mountedConfiguration,
                             )}
-                            onMake={() => void makeTermsUpdate()}
-                            onReopen={() => void openMountedConfiguration()}
+                            onMake={() =>
+                              void changeConfiguration(makeTermsUpdate)
+                            }
+                            onReopen={openConfigurationAgain}
                           />
                           <TermsUpdateApply
                             state={termsApplyShown}
-                            heldReason={writeHeldReason}
+                            heldReason={writeHeldReason ?? startHeldReason}
+                            starting={minting}
                             preview={termsPreviewShown}
                             chosenFile={chosenTermsUpdateFile?.name}
                             onChooseFile={chooseTermsUpdateFile}
@@ -3471,8 +3473,10 @@ export function InviterScreen() {
                             filesListedAgain={termsUpdateFilesListed}
                             pasted={pastedTermsUpdate}
                             onPastedChange={changePastedTermsUpdate}
-                            onApply={() => void applyTermsUpdate()}
-                            onReopen={() => void openMountedConfiguration()}
+                            onApply={() =>
+                              void changeConfiguration(applyTermsUpdate)
+                            }
+                            onReopen={openConfigurationAgain}
                             onPreviewAgain={() => {
                               setTermsPreview(undefined);
                               setTermsPreviewAsked((asked) => asked + 1);
@@ -3498,8 +3502,10 @@ export function InviterScreen() {
                       ? ownSettingsSaveHeld
                       : currentHandBack === undefined),
                   savesOwnSettings: ownSettingsDrafts !== undefined,
-                  onSaveAndMake: () => void saveAndMakeTermsUpdate(),
-                  onReopen: () => void openMountedConfiguration(),
+                  onSaveAndMake: () =>
+                    void changeConfiguration(saveAndMakeTermsUpdate),
+                  onReopen: openConfigurationAgain,
+                  reopenHeld: minting,
                 }}
                 {...(createAlert !== undefined ? { startSaveWarnings } : {})}
                 configurationSave={configurationSaveShown(
@@ -3527,16 +3533,16 @@ export function InviterScreen() {
                         writeUnconfirmed ||
                         otherSettingsBlocked ||
                         termsSaveAndMake.status === "saving",
-                      onSaveConfiguration: () => void saveConfiguration(),
-                      onReopenConfiguration: () =>
-                        void openMountedConfiguration(),
+                      onSaveConfiguration: () =>
+                        void changeConfiguration(saveConfiguration),
+                      onReopenConfiguration: openConfigurationAgain,
                     }
                   : {})}
                 {...(ownSettingsDrafts !== undefined
                   ? {
-                      onSaveConfiguration: () => void saveOwnSettings(),
-                      onReopenConfiguration: () =>
-                        void openMountedConfiguration(),
+                      onSaveConfiguration: () =>
+                        void changeConfiguration(saveOwnSettings),
+                      onReopenConfiguration: openConfigurationAgain,
                       savesOwnSettings: true,
                       configurationSaveHeld:
                         minting ||
@@ -3701,7 +3707,7 @@ export function InviterScreen() {
                       <Button
                         variant="default"
                         loading={unconfirmedWrite?.read.status === "reading"}
-                        onClick={() => void openMountedConfiguration()}
+                        onClick={openConfigurationAgain}
                       >
                         {REOPEN_CONFIGURATION_LABEL}
                       </Button>
@@ -3913,6 +3919,7 @@ export function InviterScreen() {
               onStartOver={startOver}
               onReplaceInvitation={startOver}
               onReopenConfiguration={reopenConfiguration}
+              changeConfiguration={changeConfiguration}
               onTermsApplyUnconfirmed={() =>
                 holdUnconfirmedWrite("terms-proposal")
               }

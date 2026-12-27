@@ -1,8 +1,11 @@
-import { describe, expect, test } from "vitest";
+import { createServer } from "node:http";
+
+import { describe, expect, onTestFinished, test, vi } from "vitest";
 
 import { MAX_TEXT_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import {
+  SHARED_SIGNING_KEYS_TIMEOUT_MS,
   fetchSharedSigningKeys,
   resolveSigningFingerprint,
 } from "@psi/jobClient/signingIdentityClient";
@@ -331,6 +334,42 @@ describe("which signing keys an exchange shares", () => {
       await fetchSharedSigningKeys("console", undefined, answered),
     ).toEqual({ kind: "unanswered" });
   });
+
+  test.each([
+    ["nothing", false],
+    ["part of its answer", true],
+  ])(
+    "a console that sends %s and then stops is unanswered at the time limit",
+    async (_sent, startsAnswer) => {
+      const server = createServer((_request, response) => {
+        if (startsAnswer) {
+          response.writeHead(200, { "Content-Type": "application/json" });
+          response.write('{"sharedKeys":');
+        }
+      });
+      await new Promise<void>((resolve) => {
+        server.listen(0, "127.0.0.1", resolve);
+      });
+      onTestFinished(() => {
+        server.closeAllConnections();
+        server.close();
+      });
+      const address = server.address();
+      const port =
+        typeof address === "object" && address !== null ? address.port : 0;
+      const limitAfter = AbortSignal.timeout.bind(AbortSignal);
+      const timeout = vi
+        .spyOn(AbortSignal, "timeout")
+        .mockImplementation(() => limitAfter(200));
+      onTestFinished(() => timeout.mockRestore());
+      expect(
+        await fetchSharedSigningKeys("console", undefined, (url, init) =>
+          fetch(`http://127.0.0.1:${port}${String(url)}`, init),
+        ),
+      ).toEqual({ kind: "unanswered" });
+      expect(timeout).toHaveBeenCalledWith(SHARED_SIGNING_KEYS_TIMEOUT_MS);
+    },
+  );
 });
 
 describe("the outcome is read from the body's status, not from the HTTP status", () => {

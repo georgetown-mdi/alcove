@@ -714,16 +714,6 @@ export const SHARED_FOLDER_UNCHECKED_STOP =
   "The console could not check the shared folder for your signing key. Make " +
   `sure your key is not in it, then choose ${START_OPENED_EXCHANGE_LABEL} again.`;
 
-/** The title of a start that ended because the configuration it started on is
- * not the one open ({@link CONFIGURATION_REPLACED_STOP}). */
-export const OPENED_NOT_STARTED_TITLE = "The exchange did not start";
-
-/** What that start says. */
-export const CONFIGURATION_REPLACED_STOP =
-  "alcove.yaml was changed or opened again after you chose " +
-  `${START_OPENED_EXCHANGE_LABEL}. Check this step, then choose ` +
-  `${START_OPENED_EXCHANGE_LABEL} again.`;
-
 /** Why a run of the opened configuration is withheld while a credential it
  * cannot read is not chosen, or undefined where none is missing. */
 export function unsuppliedCredentialWithheldReason(
@@ -1059,6 +1049,17 @@ export const UNCONFIRMED_WRITE_ALERTS: Readonly<
 export const UNCONFIRMED_WRITE_HOLD =
   "The console did not confirm a change to alcove.yaml. Open alcove.yaml " +
   "again before you go on.";
+
+/** Why what closes, opens again, or rewrites the opened configuration is held
+ * while a start is under way. */
+export const START_UNDER_WAY_HOLD =
+  "An exchange is being started. Wait until it starts, or until the review " +
+  "step says why it did not.";
+
+/** Why the start is held while the console opens, closes, saves, or updates
+ * the configuration. */
+export const CONFIGURATION_BUSY_HOLD =
+  "Wait until the console has finished with alcove.yaml.";
 
 /** What the review step says where opening the configuration again reached
  * `state`; undefined where the file opened, or no read has answered. */
