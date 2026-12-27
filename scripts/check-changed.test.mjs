@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import {
   mkdirSync,
   mkdtempSync,
+  realpathSync,
   rmSync,
   utimesSync,
   writeFileSync,
@@ -36,7 +37,7 @@ import {
   repositoryFacts,
 } from "./check-changed.mjs";
 import { globPathspec, matchPaths } from "./lib/changedPaths.mjs";
-import { moduleResolver } from "./lib/moduleResolution.mjs";
+import { moduleResolver, pathsFolders } from "./lib/moduleResolution.mjs";
 import { CHECKS } from "./run-checks.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -899,6 +900,55 @@ describe("the facts read from this repository", () => {
       real.checks.find((entry) => entry.script === "check:bundle-notices")
         .scriptFiles,
     ).toContain("scripts/lib/bundleNotices.mjs");
+  });
+
+  describe("typechecking a project whose tsconfig paths point outside it", () => {
+    const PAGE_TESTS = "apps/console/test/serverAndPage/tsconfig.json";
+    const pageTests = async (path) =>
+      planChecks({ paths: [path] }, await sharedFacts()).typecheck.run.find(
+        (project) => project.name === PAGE_TESTS,
+      );
+
+    it("runs it for a change in a folder its paths point into, naming the file", async () => {
+      const path = "apps/web/src/console/mountedConfiguration.ts";
+      expect((await pageTests(path))?.reason).toBe(
+        `${path} changed, in a folder its tsconfig paths point into`,
+      );
+    });
+
+    it("does not run it for a change outside those folders", async () => {
+      expect(
+        await pageTests("apps/web/test/unit/colorSchemeScript.test.ts"),
+      ).toBeUndefined();
+    });
+
+    it("takes the folders from its tsconfig, its own left out", async () => {
+      const real = await sharedFacts();
+      const folders = (name) =>
+        real.typecheck.find((project) => project.name === name).pathsDirs;
+      expect(folders(PAGE_TESTS)).toContain("apps/web/src");
+      expect(folders("apps/web/tsconfig.json")).toEqual([]);
+    });
+
+    it("places paths inherited by extends from the tsconfig stating them", () => {
+      const root = realpathSync(mkdtempSync(join(tmpdir(), "paths-folders-")));
+      try {
+        mkdirSync(join(root, "tests/deep"), { recursive: true });
+        writeFileSync(
+          join(root, "tests/tsconfig.json"),
+          '{"compilerOptions": {"paths": {"@*": ["../page/src/*"]}}}',
+        );
+        writeFileSync(
+          join(root, "tests/deep/tsconfig.json"),
+          '{"extends": "../tsconfig.json"}',
+        );
+        expect(pathsFolders(root, "tests/deep/tsconfig.json")).toEqual([
+          "page/src",
+        ]);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    });
   });
 
   it("reads each workspace's unit test globs from its vitest config, and skips and names a test outside them", async () => {
