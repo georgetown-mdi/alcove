@@ -56,6 +56,10 @@ function termsApplyCommand(onWindows: boolean): OneOffCommand {
       });
 }
 
+/** How long a failed apply waits for the console to say whether it runs on
+ * Windows before the container's commands show. An arbitrary working value. */
+export const ON_WINDOWS_ANSWER_TIMEOUT_MS = 5_000;
+
 /** Whether `outcome` leaves it unknown whether alcove.yaml was written, which
  * the console can still be doing. */
 export function termsApplyUnconfirmed(

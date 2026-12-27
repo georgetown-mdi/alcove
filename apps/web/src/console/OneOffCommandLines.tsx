@@ -1,6 +1,10 @@
-import { WINDOWS_SECRETS_FOLDER_PLACEHOLDER } from "@alcove/printed-run-commands/dockerRunCommand";
+import {
+  IDENTITY_NAME_ARGUMENT,
+  WINDOWS_SECRETS_FOLDER_PLACEHOLDER,
+} from "@alcove/printed-run-commands/dockerRunCommand";
 
 import { CopyableCode } from "@components/CopyableCode";
+import { pastedTextEscapingNoteFor } from "@recurring/scheduledRunCommand";
 import styles from "@styles/app.module.css";
 
 import { WorkingFolderCommandLines } from "./WorkingFolderCommandLines";
@@ -9,8 +13,8 @@ import type { OneOffCommand } from "@psi/oneOffCommand";
 
 /**
  * A command to run once: one line where it is for an installed Alcove, with
- * how to fill in the secrets folder where it names one, else the image's
- * command for each shell ({@link WorkingFolderCommandLines}).
+ * how to fill in the secrets folder and the name where it holds either, else
+ * the image's command for each shell ({@link WorkingFolderCommandLines}).
  */
 export function OneOffCommandLines({
   command,
@@ -23,6 +27,12 @@ export function OneOffCommandLines({
     return (
       <WorkingFolderCommandLines command={command} ariaLabel={ariaLabel} />
     );
+  const namesSecretsFolder = command.installedCommand.includes(
+    WINDOWS_SECRETS_FOLDER_PLACEHOLDER,
+  );
+  const holdsPlaceholder =
+    namesSecretsFolder ||
+    command.installedCommand.includes(IDENTITY_NAME_ARGUMENT);
   return (
     <div>
       <p className={styles.small}>
@@ -30,16 +40,18 @@ export function OneOffCommandLines({
         folder:
       </p>
       <CopyableCode code={command.installedCommand} ariaLabel={ariaLabel} />
-      {command.installedCommand.includes(
-        WINDOWS_SECRETS_FOLDER_PLACEHOLDER,
-      ) && (
+      {holdsPlaceholder && (
         <p className={styles.small}>
-          Put your secrets folder&apos;s path in place of{" "}
-          <span className={styles.mono}>
-            {WINDOWS_SECRETS_FOLDER_PLACEHOLDER}
-          </span>
-          . In the path or name, write a ` before each $, `,{" "}
-          {"\u201C, \u201D, or \u201E"}.
+          {namesSecretsFolder && (
+            <>
+              Put your secrets folder&apos;s path in place of{" "}
+              <span className={styles.mono}>
+                {WINDOWS_SECRETS_FOLDER_PLACEHOLDER}
+              </span>
+              .{" "}
+            </>
+          )}
+          {pastedTextEscapingNoteFor(command.powerShell)}
         </p>
       )}
     </div>

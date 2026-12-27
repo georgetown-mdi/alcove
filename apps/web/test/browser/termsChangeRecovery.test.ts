@@ -1,6 +1,6 @@
 /// <reference types="@vitest/browser-playwright/context" />
 
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { page } from "vitest/browser";
 
@@ -10,6 +10,7 @@ import "@mantine/core/styles.css";
 
 import {
   APPLY_TERMS_LABEL,
+  ON_WINDOWS_ANSWER_TIMEOUT_MS,
   REVIEW_APPLIED_TERMS_LABEL,
   TERMS_APPLIED_TEXT,
   TERMS_APPLIED_WARNED_TEXT,
@@ -173,39 +174,111 @@ describe("TermsChangeRecovery: an apply not answered as applied", () => {
     expect(app.container.textContent).not.toMatch(/docker|podman/i);
   });
 
-  test("shows the failure once, after the console says it runs on Windows", async () => {
-    let answerRendezvous = (): void => undefined;
-    stubApply(
-      { status: "error" },
-      { configured: false, onWindows: true },
-      new Promise((resolve) => {
-        answerRendezvous = resolve;
-      }),
-    );
-    const shown = new Set<string>();
-    const observer = new MutationObserver(() => {
-      for (const block of document.querySelectorAll("pre"))
-        shown.add(block.textContent);
-    });
-    observer.observe(document.body, {
-      childList: true,
-      subtree: true,
-      characterData: true,
-    });
-    try {
-      await applyProposal();
-      // Time for the apply's answer, which is not held, to be handled.
-      await new Promise((resolve) => setTimeout(resolve, 100));
-      expect(page.getByRole("status").query()).toBeNull();
+  describe("while the console has not said whether it runs on Windows", () => {
+    /** Every command shown since the test began. */
+    let shown: Set<string>;
+    let observer: MutationObserver;
+    let startedAt: number;
+    /** The fake time since the test began, which a matcher that polls moves
+     * on by a little at each poll. */
+    const elapsed = () => Date.now() - startedAt;
 
-      answerRendezvous();
-      await expect
-        .element(page.getByRole("status"))
-        .toMatchTextContent("with the command below. Then");
-    } finally {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+      startedAt = Date.now();
+      shown = new Set();
+      observer = new MutationObserver(() => {
+        for (const block of document.querySelectorAll("pre"))
+          shown.add(block.textContent);
+      });
+      observer.observe(document.body, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+      });
+    });
+
+    afterEach(() => {
       observer.disconnect();
+      vi.useRealTimers();
+    });
+
+    /** Apply with `status` on a Windows console that says so once the returned
+     * function is called. */
+    async function applyUnanswered(
+      status: string,
+      onUnconfirmed?: () => void,
+    ): Promise<() => void> {
+      let answer = (): void => undefined;
+      stubApply(
+        { status },
+        { configured: false, onWindows: true },
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+      );
+      await applyProposal(onUnconfirmed);
+      return answer;
     }
-    expect([...shown]).toEqual(['alcove terms apply "@alcove.proposed-terms"']);
+
+    /** {@link applyUnanswered} for an unconfirmed apply, once the page is told
+     * of it, which does not wait for the answer. */
+    async function applyUnconfirmed(): Promise<() => void> {
+      let told = (): void => undefined;
+      const unconfirmed = new Promise<void>((resolve) => {
+        told = resolve;
+      });
+      const answer = await applyUnanswered("error", told);
+      await unconfirmed;
+      return answer;
+    }
+
+    const failure = () => page.getByRole("status");
+
+    test("the failure shows once, when it says so", async () => {
+      const answer = await applyUnconfirmed();
+      await vi.advanceTimersByTimeAsync(ON_WINDOWS_ANSWER_TIMEOUT_MS / 2);
+      expect(failure().query()).toBeNull();
+
+      answer();
+      await expect
+        .element(failure())
+        .toMatchTextContent("with the command below. Then");
+      expect([...shown]).toEqual([
+        'alcove terms apply "@alcove.proposed-terms"',
+      ]);
+      expect(app.container.textContent).not.toContain(
+        "you paste between double quotes",
+      );
+    });
+
+    test("the container's commands show after the time limit, and a later answer changes nothing", async () => {
+      const answer = await applyUnconfirmed();
+      await vi.advanceTimersByTimeAsync(ON_WINDOWS_ANSWER_TIMEOUT_MS - 1);
+      expect(failure().query()).toBeNull();
+
+      await vi.advanceTimersByTimeAsync(1);
+      await expect
+        .element(failure())
+        .toMatchTextContent("with the command below for your system. Then");
+      expect(elapsed()).toBeLessThan(ON_WINDOWS_ANSWER_TIMEOUT_MS * 1.5);
+      const text = app.container.textContent;
+      expect(text).toContain("docker run");
+
+      answer();
+      await vi.advanceTimersByTimeAsync(ON_WINDOWS_ANSWER_TIMEOUT_MS);
+      expect(app.container.textContent).toBe(text);
+      expect([...shown].join()).not.toContain("alcove terms apply");
+    });
+
+    test("a failure that names no command shows without the answer", async () => {
+      await applyUnanswered("refused");
+      await expect
+        .element(failure())
+        .toMatchTextContent("The command-line tool refused the change");
+      expect(elapsed()).toBeLessThan(ON_WINDOWS_ANSWER_TIMEOUT_MS);
+      expect([...shown]).toEqual([]);
+    });
   });
 
   test.each([

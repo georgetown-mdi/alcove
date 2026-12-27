@@ -27,6 +27,7 @@ import {
   IN_PLACE_IDENTITY_WRITTEN_NOTICE,
 } from "@console/mountedConfiguration";
 import { ReceiptsCard } from "@console/ReceiptsCard";
+import { pastedTextEscapingNoteFor } from "@recurring/scheduledRunCommand";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { disclosureToggle, openDisclosure } from "./collapsePanels";
@@ -311,8 +312,8 @@ function expectInstalledPickedCommands(endings: ReadonlyArray<string>): void {
   );
   expect(
     textContent.split(
-      `Put your secrets folder's path in place of ${folder}. In the path or ` +
-        "name, write a ` before each $, `, \u201C, \u201D, or \u201E.",
+      `Put your secrets folder's path in place of ${folder}. ` +
+        pastedTextEscapingNoteFor(true),
     ),
   ).toHaveLength(endings.length + 1);
   expect(textContent).not.toMatch(/docker|podman/i);
@@ -1620,6 +1621,9 @@ describe("ReceiptsCard: where the default key is kept", () => {
       ACCOUNT_COMMAND,
       `${ACCOUNT_COMMAND} --force "--identity=NAME"`,
     ]);
+    // Beneath the line that holds a name to fill in, and not the other.
+    expect(shown().split(pastedTextEscapingNoteFor(true))).toHaveLength(2);
+    expect(shown()).not.toContain("Put your secrets folder's path");
 
     await createButton().click();
     await expect
