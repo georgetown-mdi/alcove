@@ -88,8 +88,9 @@ on:
 # Cancel a superseded run when a newer commit lands on the same PR/branch. Not
 # keyed on github.workflow, which in a called run is the caller's name. As
 # committed here, a release's run gets a group no other run shares. A pull
-# request that edits its own copy can name any group, and at worst cancels a
-# release's installer build: that run turns red, and a re-run mends it.
+# request that adds or edits a workflow, this one or another, can name any
+# group, and at worst cancels a release's installer build: that run turns red,
+# and a re-run mends it.
 concurrency:
   group: native-package-${{ github.event_name }}-${{ inputs.release && format('run-{0}', github.run_id) || format('ref-{0}', github.head_ref || github.ref) }}
   cancel-in-progress: true
