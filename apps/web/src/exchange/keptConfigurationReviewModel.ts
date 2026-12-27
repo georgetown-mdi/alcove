@@ -7,6 +7,10 @@
  * works out a setting the CLI did not state.
  */
 
+import {
+  COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
+  sanitizeForDisplay,
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import { CONFIG_SETTING_PROBLEM_TEXT } from "@alcove/cli-contract";
 
 import { keptSettingValue } from "./keptConfigurationSettingsModel";
@@ -263,12 +267,18 @@ function allowedRelayLines(
   const lines: Array<KeptReviewLine> = [
     kept.allowedRelays.length === 0
       ? ["Allowed relays: the file's list is empty, so a run uses no relay."]
-      : ["Allowed relays: ", ...listed(kept.allowedRelays), "."],
+      : [
+          "Allowed relays: ",
+          ...listed(
+            kept.allowedRelays.map((entry) => sanitizeForDisplay(entry)),
+          ),
+          ".",
+        ],
   ];
   for (const relay of kept.relayAllowances ?? [])
     lines.push([
       "This invitation's relay ",
-      { code: relay.url },
+      { code: sanitizeForDisplay(relay.url) },
       relay.allowed
         ? " is kept by these allowed relays."
         : LEFT_OUT_BY_ALLOWED_RELAYS,
@@ -335,9 +345,17 @@ function governingLines(
     ...kept.keptSettings.map(
       ({ setting, invitation, kept: own }): KeptReviewLine => [
         `${KEPT_SETTING_LABELS[setting]}: the file keeps `,
-        { code: own },
+        {
+          code: sanitizeForDisplay(own, {
+            maxLength: COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
+          }),
+        },
         " over this invitation's ",
-        { code: invitation },
+        {
+          code: sanitizeForDisplay(invitation, {
+            maxLength: COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
+          }),
+        },
         ".",
       ],
     ),
@@ -345,7 +363,8 @@ function governingLines(
 }
 
 /** The account the page shows of `kept`, line for line as the CLI stated
- * it, except what it stated of receipts where `state` is not `current`. */
+ * it, except what it stated of receipts where `state` is not `current`. The
+ * CLI states an address or a folder unescaped, so each is escaped here. */
 export function keptConfigurationReview(
   kept: ReviewedKeptConfiguration,
   state: KeptFileReviewState = "current",

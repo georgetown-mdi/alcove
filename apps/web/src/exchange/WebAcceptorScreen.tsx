@@ -10,6 +10,7 @@ import {
 } from "@psi/transport/providerTurn";
 import { INITIAL_CSV_DELIMITER_CHOICE } from "@components/csvDelimiterChoice";
 import { NO_TURN_KEY_TEXT } from "@recurring/managedConnectionSettingsModel";
+import { browserSigningProblem } from "@psi/browserSigning";
 import { deploymentProfile } from "@utils/clientConfig";
 import { fileRejectionMessage } from "@components/csvIntake";
 import { ownRelayRead } from "@psi/transport/ownRelaySetting";
@@ -19,13 +20,12 @@ import { sftpRelayForExchange } from "@psi/transport/sftpRelaySetting";
 import { unnameableColumnsAlert } from "@psi/columnNames";
 
 import {
-  ACCEPTOR_SCREEN_INITIAL,
-  acceptOffersAllowedRelays,
+  WEB_ACCEPTOR_SCREEN_INITIAL,
   acceptorConnectionRead,
   acceptorSampleInUse,
-  acceptorScreenReducer,
   launchedDefaultRelayOn,
-} from "./acceptorScreenModel";
+  webAcceptorScreenReducer,
+} from "./webAcceptorScreenModel";
 import {
   acceptedHostedSftpConnection,
   hostedSftpStartHeld,
@@ -35,11 +35,13 @@ import {
   useAcceptorExchange,
 } from "./useAcceptorExchange";
 import { useAcceptorDraft, useAcceptorLaunch } from "./useAcceptorDraft";
+import { AcceptorSaveOffer } from "./AcceptorSaveOffer";
 import { AcceptorScreen } from "./AcceptorScreen";
 import { TURN_TOKEN_CLEARED_SINCE_CONTINUE } from "./TurnProviderFields";
 import { WebAcceptorColumnsStep } from "./WebAcceptorColumnsStep";
 import { WebAcceptorConsentStep } from "./WebAcceptorConsentStep";
 import { WebAcceptorReviewStep } from "./WebAcceptorReviewStep";
+import { acceptOffersAllowedRelays } from "./acceptorScreenModel";
 import { acceptorHostedSftpValues } from "./AcceptorHostedSftpCard";
 import { createdFromSampleInThisBrowser } from "./sampleInvitationRecord";
 import { offersSignedReceipts } from "./partnerSignsOfferModel";
@@ -81,8 +83,8 @@ export function WebAcceptorScreen() {
  */
 function WebInvitationScreen({ encoded }: { encoded: string | undefined }) {
   const [state, dispatch] = useReducer(
-    acceptorScreenReducer,
-    ACCEPTOR_SCREEN_INITIAL,
+    webAcceptorScreenReducer,
+    WEB_ACCEPTOR_SCREEN_INITIAL,
   );
   const {
     acceptedFile,
@@ -165,7 +167,6 @@ function WebInvitationScreen({ encoded }: { encoded: string | undefined }) {
         dispatch({
           type: "invitation-decoded",
           invitation,
-          rendezvous: { configured: false },
           sampleOffered,
         });
       };
@@ -205,6 +206,12 @@ function WebInvitationScreen({ encoded }: { encoded: string | undefined }) {
     decode.status === "ready" && offersSignedReceipts(decode.invitation);
   const signedReceiptsOn = browserSigning.kind === "on";
   const signingNotTaken = partnerSigns && !signedReceiptsOn;
+  const signingProblem = browserSigningProblem(
+    browserSigning,
+    committedName,
+    makingSigningKey,
+    partnerSigns,
+  );
   const chooseSigning = (choice: BrowserSigningChoice) =>
     dispatch({ type: "browser-signing-chosen", choice });
 
@@ -422,7 +429,6 @@ function WebInvitationScreen({ encoded }: { encoded: string | undefined }) {
         decode.status === "ready" &&
         acceptOffersAllowedRelays(
           decode.invitation.endpoint,
-          false,
           allowedRelays.kept || turnKeyText.keyId.trim() !== "",
           (invitationRelay) =>
             runListsRelay(invitationRelay, {
@@ -486,12 +492,12 @@ function WebInvitationScreen({ encoded }: { encoded: string | undefined }) {
           committedName={committedName}
           partnerSigns={partnerSigns}
           keysNamedOnReview={heldKeys.kind !== "none"}
-          makingSigningKey={makingSigningKey}
+          signingProblem={signingProblem}
           onMakingSigningKey={setMakingSigningKey}
           onBrowserSigning={chooseSigning}
         />
       )}
-      signingNotTaken={signingNotTaken}
+      signingHeld={signingProblem !== undefined}
       prepareStart={prepareStart}
       tokenCleared={
         runNeedsTurnToken(committedAllowedRelays) &&
@@ -519,8 +525,15 @@ function WebInvitationScreen({ encoded }: { encoded: string | undefined }) {
           dispatch({ type: "default-relay-turned-on-for-retry" });
       }}
       serverRefusalNotice={hostedSftp.serverRefusalNotice}
-      hostedSftp={hostedSftp}
-      turnToken={turnKeyText.token}
+      saveOffer={
+        <AcceptorSaveOffer
+          state={state}
+          dispatch={dispatch}
+          exchange={exchange}
+          hostedSftp={hostedSftp}
+          turnToken={turnKeyText.token}
+        />
+      }
       dialog={hostedSftp.hostKeyDialog}
     />
   );

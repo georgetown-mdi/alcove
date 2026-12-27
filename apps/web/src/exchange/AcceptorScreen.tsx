@@ -3,8 +3,6 @@ import { useEffect, useRef } from "react";
 import { Alert, Anchor } from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
 
-import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
-
 import { ALLOWED_RELAYS_CHANGED_SINCE_CONTINUE } from "@psi/transport/relayRestriction";
 import { CONSOLE_COVERAGE_PENDING_LABEL } from "@components/FieldCoverage";
 import { PASTE_INVITATION_FIELD_ID } from "@psi/invitation";
@@ -35,11 +33,9 @@ import {
   acceptorCleaningAttention,
   acceptorLaunchPayload,
 } from "./acceptorColumnsModel";
-import { depositOffer, webrtcLocatorFromEndpoint } from "./manageOfferModel";
 import { AcceptorCleaningStep } from "./AcceptorCleaningStep";
 import { AcceptorExchangeSection } from "./AcceptorExchangeSection";
 import { Ledger } from "./Ledger";
-import { ManageExchangeOffer } from "./ManageExchangeOffer";
 import { NEWER_INVITATION_BODY } from "./invitationDecodeRefusal";
 import { TopBar } from "./TopBar";
 import { WorkShell } from "./WorkShell";
@@ -47,8 +43,6 @@ import { acceptorOfferedControls } from "./keptConfigurationReviewModel";
 import { acceptorRetryAllowed } from "./useAcceptorExchange";
 import { acceptorTimelineSteps } from "./exchangeRun";
 import { forgetAcceptedInvitation } from "./acceptedInvitation";
-import { launchedDefaultRelayOn } from "./acceptorScreenModel";
-import { turnTokenSave } from "./oneOffTurnKey";
 import { useFileCoverage } from "./useFileCoverage";
 import { useUnloadGuard } from "./useUnloadGuard";
 
@@ -66,10 +60,6 @@ import type {
   FieldErrors,
 } from "./acceptorScreenModel";
 import type { ComponentProps, Dispatch, ReactNode } from "react";
-import type {
-  DepositedConnection,
-  ManageOfferChoices,
-} from "./manageOfferModel";
 import type { AcceptableInvitation } from "@psi/acceptInvitation";
 import type { AcceptorColumnsStepProps } from "./AcceptorColumnsStep";
 import type { AcceptorConsentStepProps } from "./AcceptorConsentStep";
@@ -77,12 +67,10 @@ import type { AcceptorDraft } from "./useAcceptorDraft";
 import type { AcceptorStep } from "./acceptorModel";
 import type { AcceptorUnsatisfiedField } from "./acceptorColumnsModel";
 import type { CleaningSettings } from "@psi/standardizationAuthoring";
-import type { HostedSftpRun } from "./hostedSftpRun";
 import type { InvitationDecodeRefusal } from "./invitationDecodeRefusal";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
 import type { RailStep } from "@psi/rail";
-import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 import type { StandardizationStep } from "@alcove/linkage-terms/standardizationSchema";
 
 /** What the columns step gives the launch. */
@@ -100,9 +88,10 @@ export type AcceptorLaunchPayload = ReturnType<typeof acceptorLaunchPayload>;
  * handler. The review, consent and column-confirmation views are each drawn by
  * the app they run in.
  *
- * Each app holds the state in {@link acceptorScreenReducer} and the
- * I/O that is its own -- the decode, the file, the launch -- and passes in what
- * differs: its three steps, how it takes the file, and what holds the start.
+ * Each app holds the state in its own reducer over {@link acceptorScreenReducer}
+ * and the I/O that is its own -- the decode, the file, the launch -- and passes
+ * in what differs: its three steps, how it takes the file, what holds the start,
+ * and what it offers after the run.
  */
 export function AcceptorScreen({
   encoded,
@@ -123,7 +112,7 @@ export function AcceptorScreen({
   file,
   onAccepted,
   columnsStep,
-  signingNotTaken,
+  signingHeld,
   prepareStart,
   tokenCleared = false,
   onStartReturned,
@@ -131,8 +120,7 @@ export function AcceptorScreen({
   runSecret,
   onTryAgainWithDefaultRelay,
   serverRefusalNotice,
-  hostedSftp: { run: hostedSftpRun, signedIn: signedInSftp } = {},
-  turnToken = "",
+  saveOffer,
   dialog,
 }: {
   /** The encoded invitation, or on the console the fragment naming the
@@ -180,9 +168,11 @@ export function AcceptorScreen({
     step: AcceptorColumnsStepProps,
     invitation: AcceptableInvitation,
   ) => ReactNode;
-  /** Whether the partner signs and this side's signed receipt is off, which
-   * holds the start. */
-  signingNotTaken: boolean;
+  /** Whether the app's receipts settings hold the start: signed receipts off
+   * under a partner who signs, or on with no key ready to sign under this
+   * party's name, and on the console any other receipts or record-keeping
+   * setting the run would refuse. */
+  signingHeld: boolean;
   /** Fix what only this app's run needs, and return the start itself, or
    * undefined where the app holds it. */
   prepareStart: () => ((payload: AcceptorLaunchPayload) => void) | undefined;
@@ -193,15 +183,8 @@ export function AcceptorScreen({
   /** Drop what the app held for the run being left. */
   onRunLeft?: () => void;
   onTryAgainWithDefaultRelay?: () => void;
-  /** The SFTP connection a run in this browser signed in over, which a save as
-   * recurring keeps. */
-  hostedSftp?: {
-    run?: HostedSftpRun | undefined;
-    signedIn?: SFTPConnectionConfig | undefined;
-  };
-  /** The API token typed for the exchange's TURN key, which a save as recurring
-   * offers to keep. */
-  turnToken?: string;
+  /** What the app shows under the run, to save a finished exchange. */
+  saveOffer?: ReactNode;
   /** What the app asks over whichever step is shown. */
   dialog?: ReactNode;
 } & Pick<
@@ -218,19 +201,17 @@ export function AcceptorScreen({
     committedAllowedRelays,
     committedCsvDelimiter,
     committedDeduplicate,
-    committedName,
     consented,
     decode,
     fieldErrors,
     launched,
-    manageOffer,
     parseAlert,
     sanitizedColumnPositions,
     step,
   } = state;
   const { allowedRelays, deduplicateRefusal, editorState, goToStep, verdict } =
     draft;
-  const { run, outputs, rotatedSecret, failure, abandonRun } = exchange;
+  const { run, outputs, failure, abandonRun } = exchange;
 
   // The pair's own refusal, which the operator resolves by clearing its side:
   // it renders beside that control and holds Continue. A refusal of the derived
@@ -587,8 +568,8 @@ export function AcceptorScreen({
     // the committed value, so it starts only while the terms step shows that
     // same value.
     if (deduplicateChangedAfterConsent) return;
-    // And for a signed receipt turned off again under a partner who signs.
-    if (signingNotTaken) return;
+    // And for the receipts settings.
+    if (signingHeld) return;
     // And for Allowed relays with no commit behind them, as an edit since the
     // review step's Continue leaves them: the field is on the review step,
     // which commits it again. Likewise for a token an earlier run cleared.
@@ -616,81 +597,6 @@ export function AcceptorScreen({
     dispatch({ type: "launch-discarded" });
     goToStep(returnStep);
   };
-
-  // Deposit a managed-exchange record for this exchange as the acceptor: this
-  // party's perspective of the terms, its authored metadata and standardization,
-  // and the secret the completed run rotated to, so the same partnership can run
-  // again later. The connection composes from the INVITATION's endpoint, since
-  // the acceptor's rendezvous is the inviter's signaling location, not this
-  // browser's. expectedPartnerDeduplicate persists the token's declared
-  // `deduplicate` so a managed re-run fails closed on a diverging partner (see
-  // docs/spec/MANAGED_EXCHANGE_RECORD.md). Declining is simply not pressing
-  // Manage.
-  async function manageExchange(choices: ManageOfferChoices) {
-    // A run in this browser rotated the secret, so the invitation is one this
-    // browser decoded.
-    if (
-      decode.status !== "ready" ||
-      decode.invitation.source !== "decoded" ||
-      launched === undefined ||
-      rotatedSecret === undefined
-    )
-      return;
-    const { token: invitationToken, endpoint } = decode.invitation;
-    // An SFTP exchange keeps the connection its run signed in over and the
-    // relay it dialed; it uses no relay server and no own relay.
-    let carried: DepositedConnection;
-    if (endpoint.channel === "webrtc")
-      carried = {
-        connection: webrtcLocatorFromEndpoint(endpoint),
-        allowedRelays: launched.allowedRelays,
-        ...(launched.ownRelay !== undefined
-          ? { ownRelay: launched.ownRelay }
-          : {}),
-        defaultRelayOn: launchedDefaultRelayOn(state, launched),
-      };
-    else if (
-      endpoint.channel === "sftp" &&
-      hostedSftpRun !== undefined &&
-      signedInSftp !== undefined
-    )
-      carried = {
-        connection: signedInSftp,
-        sftpRelayUrl: hostedSftpRun.relayUrl,
-        allowedRelays: undefined,
-      };
-    else return;
-    await depositOffer(
-      {
-        runSettings: launched,
-        typedToken: turnToken,
-        invitation: invitationToken,
-        metadata: launched.edits.metadata,
-        compose: () => ({
-          documentParts: {
-            side: "acceptor",
-            linkageTerms: deriveAcceptedLinkageTerms(
-              invitationToken.linkageTerms,
-              committedName,
-              launched.deduplicate,
-            ),
-            metadata: launched.edits.metadata,
-            standardization: launched.edits.standardization,
-            expectedPartnerDeduplicate:
-              invitationToken.linkageTerms.deduplicate,
-            ...(committedCsvDelimiter !== undefined
-              ? { csvDelimiter: committedCsvDelimiter }
-              : {}),
-          },
-          ...carried,
-        }),
-        rotatedSecret,
-        choices,
-        receipt: outputs?.receipt,
-      },
-      dispatch,
-    );
-  }
 
   const cleaningResetKey =
     editorState?.standardization
@@ -866,37 +772,7 @@ export function AcceptorScreen({
               onAbandon={abandonRun}
               serverRefusalNotice={serverRefusalNotice}
             />
-            {/* The manage offer is for a run in this tab, over the
-                invitation's webrtc endpoint or over SFTP through a relay, and
-                is skippable: leaving it untouched keeps the exchange one-off.
-                It appears once the exchange completes and holds the secret it
-                rotated to. A console run keeps that secret in the working
-                folder instead. A sample run is excluded, as on the inviter's
-                side. */}
-            {(decode.invitation.endpoint.channel === "webrtc" ||
-              (decode.invitation.endpoint.channel === "sftp" &&
-                signedInSftp !== undefined)) &&
-              !serverJob &&
-              file.sample === undefined &&
-              launched !== undefined &&
-              outputs !== undefined &&
-              rotatedSecret !== undefined &&
-              failure === undefined && (
-                <ManageExchangeOffer
-                  status={manageOffer.status}
-                  refusal={manageOffer.refusal}
-                  sftp={decode.invitation.endpoint.channel === "sftp"}
-                  turnToken={
-                    manageOffer.turnToken ?? turnTokenSave(launched, turnToken)
-                  }
-                  {...(manageOffer.status === "deposited" &&
-                    manageOffer.authorizedKeysLine !== undefined && {
-                      authorizedKeysLine: manageOffer.authorizedKeysLine,
-                    })}
-                  signs={outputs.receipt !== undefined}
-                  onManage={(choices) => void manageExchange(choices)}
-                />
-              )}
+            {saveOffer}
           </>
         )}
       </div>

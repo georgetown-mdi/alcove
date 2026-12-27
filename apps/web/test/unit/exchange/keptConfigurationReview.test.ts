@@ -121,6 +121,64 @@ describe("the accept page over a kept alcove.yaml", () => {
     ]);
   });
 
+  test("escapes an address or a folder that holds a look-alike or invisible character", () => {
+    const review = keptConfigurationReview({
+      ...KEPT,
+      keptSettings: [
+        {
+          setting: "sftpServer",
+          invitation: "sft\u0440\u200e.partner.test",
+          kept: "s\u00edtio.own.test",
+        },
+        {
+          setting: "folder",
+          invitation: "/dr\u043ep\u2028\u00ad",
+          kept: "/drop",
+        },
+      ],
+      allowedRelays: ["r\u0435lay.partner.test"],
+      relayAllowances: [
+        {
+          kind: "turn",
+          url: "turn:r\u0435lay.partner.test:3478",
+          allowed: false,
+        },
+      ],
+    });
+    const lines = review.governing.map(read);
+    expect(lines).toContain("Allowed relays: [r\\u0435lay.partner.test].");
+    expect(lines).toContain(
+      "SFTP server: the file keeps [s\\xedtio.own.test] over this " +
+        "invitation's [sft\\u0440\\u200e.partner.test].",
+    );
+    expect(lines).toContain(
+      "Folder: the file keeps [/drop] over this invitation's " +
+        "[/dr\\u043ep\\u2028\\xad].",
+    );
+    expect(lines).toContain(
+      "This invitation's relay [turn:r\\u0435lay.partner.test:3478] is left " +
+        "out by these allowed relays.",
+    );
+  });
+
+  test("shows two long folders that differ only at the end whole", () => {
+    const folder = `/${"d".repeat(300)}`;
+    const review = keptConfigurationReview({
+      ...KEPT,
+      keptSettings: [
+        {
+          setting: "folder",
+          invitation: `${folder}/theirs`,
+          kept: `${folder}/ours`,
+        },
+      ],
+    });
+    expect(review.governing.map(read)).toContain(
+      `Folder: the file keeps [${folder}/ours] over this invitation's ` +
+        `[${folder}/theirs].`,
+    );
+  });
+
   test("states a first secret and pin, and a file setting no relays, columns or signing", () => {
     const first: ReviewedKeptConfiguration = {
       secret: "stored",

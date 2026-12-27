@@ -46,7 +46,7 @@ import {
 } from "@exchange/acceptorColumnsModel";
 import { ACCEPTED_INVITATION_STORAGE_KEY } from "@exchange/acceptedInvitation";
 import { ACCEPTOR_NAME_CONTROL_CHAR_PROBLEM } from "@exchange/acceptorModel";
-import { WebAcceptorScreen as AcceptorScreen } from "@exchange/WebAcceptorScreen";
+import { WebAcceptorScreen } from "@exchange/WebAcceptorScreen";
 
 import { AcceptorColumnsStep } from "@exchange/AcceptorColumnsStep";
 import { STEP_STATE_KEY } from "@exchange/stepHistory";
@@ -100,6 +100,7 @@ import {
 } from "./moduleMocks";
 
 import type { AcceptorColumnsState } from "@exchange/acceptorColumnsModel";
+import type { AcceptorScreenState } from "@exchange/acceptorScreenModel";
 import type { InvitationToken } from "@alcove/core/config/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
@@ -426,7 +427,7 @@ describe("lobby: review invitation", () => {
 describe("acceptor screen: decode gate", () => {
   test("an expired invitation renders the focused cannot-accept alert", async () => {
     window.location.hash = await encodeExpiredToken();
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(WebAcceptorScreen));
 
     const alert = page.getByText("Cannot accept this invitation");
     await expect.element(alert).toBeInTheDocument();
@@ -447,7 +448,7 @@ describe("acceptor screen: decode gate", () => {
   test("the pending line has no live role, so it announces nothing", async () => {
     decodeHarness.hold = true;
     window.location.hash = await encodeAcceptToken();
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(WebAcceptorScreen));
 
     const pending = page.getByText("Reading your invitation...");
     await expect.element(pending).toBeVisible();
@@ -462,7 +463,7 @@ describe("acceptor screen: decode gate", () => {
 
   test("an empty fragment renders the cannot-accept alert", async () => {
     window.location.hash = "";
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(WebAcceptorScreen));
     await expect
       .element(page.getByText("Cannot accept this invitation"))
       .toBeInTheDocument();
@@ -473,7 +474,7 @@ describe("acceptor screen: decode gate", () => {
 
   test("an empty fragment links to the start page's invitation field", async () => {
     window.location.hash = "";
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(WebAcceptorScreen));
     const link = page.getByRole("link", {
       name: "Paste the invitation on the start page",
     });
@@ -487,7 +488,7 @@ describe("acceptor screen: decode gate", () => {
     const encoded = await encodeAcceptToken();
     const last = encoded.slice(-1);
     window.location.hash = encoded.slice(0, -1) + (last === "A" ? "B" : "A");
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(WebAcceptorScreen));
     await expect
       .element(
         page.getByText("This link looks incomplete or changed in transit", {
@@ -511,7 +512,7 @@ describe("acceptor screen: decode gate", () => {
 
   test("a ready decode moves focus to the terms heading", async () => {
     window.location.hash = await encodeAcceptToken();
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(WebAcceptorScreen));
     const heading = page.getByText("Invitation from County Health Department");
     await expect.element(heading).toBeInTheDocument();
     // headingRef + tabIndex=-1 on InvitationTerms's own heading, so a
@@ -538,7 +539,7 @@ describe("acceptor screen: decode gate", () => {
         path: "/api/",
       },
     });
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(WebAcceptorScreen));
 
     await expect
       .element(page.getByText("Cannot accept this invitation"))
@@ -568,7 +569,7 @@ describe("acceptor screen: decode gate", () => {
         [hostileKey]: "x",
       },
     });
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(WebAcceptorScreen));
 
     await expect
       .element(page.getByText("Cannot accept this invitation"))
@@ -603,7 +604,7 @@ describe("acceptor screen: decode gate", () => {
         path: "/api/",
       },
     });
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(WebAcceptorScreen));
 
     await expect
       .element(page.getByText("Cannot accept this invitation"))
@@ -637,7 +638,7 @@ describe("acceptor screen: decode gate", () => {
         path: "/api/",
       },
     });
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(WebAcceptorScreen));
 
     await expect
       .element(page.getByText("Cannot accept this invitation"))
@@ -652,7 +653,7 @@ describe("acceptor screen: decode gate", () => {
 describe("acceptor screen: review terms", () => {
   test("renders the full expanded terms with the unverified-name note and no condensation toggle", async () => {
     window.location.hash = await encodeAcceptToken();
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(WebAcceptorScreen));
 
     // The terms heading names the partner and takes focus on ready.
     await expect
@@ -692,7 +693,7 @@ describe("acceptor screen: review terms", () => {
 
   test("Continue advances to the consent step", async () => {
     window.location.hash = await encodeAcceptToken();
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(WebAcceptorScreen));
     await expect
       .element(page.getByText("Invitation from County Health Department"))
       .toBeInTheDocument();
@@ -709,7 +710,7 @@ describe("acceptor screen: review terms", () => {
 describe("acceptor screen: consent gate and parse-behind-consent", () => {
   async function reachConsent() {
     window.location.hash = await encodeAcceptToken();
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(WebAcceptorScreen));
     await expect
       .element(page.getByText("Invitation from County Health Department"))
       .toBeInTheDocument();
@@ -818,7 +819,7 @@ describe("acceptor screen: consent gate and parse-behind-consent", () => {
     };
     try {
       window.location.hash = await encodeRunToken();
-      app.render(createElement(AcceptorScreen));
+      app.render(createElement(WebAcceptorScreen));
       await expect
         .element(page.getByText("Invitation from County Health Department"))
         .toBeInTheDocument();
@@ -951,7 +952,7 @@ describe("acceptor screen: consent-step legal-agreement display", () => {
 
   async function reachConsentWith(terms: LinkageTerms) {
     window.location.hash = await encodeAcceptToken({ linkageTerms: terms });
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(WebAcceptorScreen));
     await expect
       .element(page.getByText("Invitation from County Health Department"))
       .toBeInTheDocument();
@@ -1039,7 +1040,7 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
   // Consent, name, choose a file, and press Accept to land on the columns step.
   async function reachColumns(content: string) {
     window.location.hash = await encodeAcceptToken();
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(WebAcceptorScreen));
     await expect
       .element(page.getByText("Invitation from County Health Department"))
       .toBeInTheDocument();
@@ -1420,7 +1421,7 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
     // refusal the same read caused -- and the refusal names the removal, not the
     // trailing comma, which is not what happened to this header.
     window.location.hash = await encodeAcceptToken();
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(WebAcceptorScreen));
     await userEvent.click(
       page.getByRole("button", { name: "Continue: consent & your file" }),
     );
@@ -1724,11 +1725,13 @@ describe("acceptor columns step: several Common ID fields", () => {
   const columns = ["CIN", "program_no", "notes"];
   const columnRows = [Object.fromEntries(columns.map((c) => [c, "x"]))];
 
+  const initial: AcceptorScreenState = {
+    ...ACCEPTOR_SCREEN_INITIAL,
+    columnsState: acceptorInitialColumnsState(columns),
+  };
+
   function LiveStep() {
-    const [state, dispatch] = useReducer(acceptorScreenReducer, {
-      ...ACCEPTOR_SCREEN_INITIAL,
-      columnsState: acceptorInitialColumnsState(columns),
-    });
+    const [state, dispatch] = useReducer(acceptorScreenReducer, initial);
     const columnsState =
       state.columnsState ?? acceptorInitialColumnsState(columns);
     const editorState = acceptorColumnsEditorState(
@@ -2429,7 +2432,7 @@ describe("acceptor screen: run and completion", () => {
   // callers can drive its callbacks right away.
   async function reachRun(hash?: string, onReview?: () => Promise<void>) {
     window.location.hash = hash ?? (await encodeRunToken());
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(WebAcceptorScreen));
     await expect
       .element(page.getByText("Invitation from County Health Department"))
       .toBeInTheDocument();
@@ -2714,7 +2717,7 @@ describe("acceptor screen: run and completion", () => {
     // footer says the partner's results show the columns this party sent, so a
     // ledger that hid this column would make that statement false.
     window.location.hash = await encodeRunToken();
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(WebAcceptorScreen));
     await expect
       .element(page.getByText("Invitation from County Health Department"))
       .toBeInTheDocument();
@@ -3380,7 +3383,7 @@ describe("acceptor screen: run and completion", () => {
     // A partially-covered file never reaches a run: the launch gate refuses it at
     // this seat, so nothing starts and there is no run surface to warn on.
     window.location.hash = await encodeRunToken();
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(WebAcceptorScreen));
     await expect
       .element(page.getByText("Invitation from County Health Department"))
       .toBeInTheDocument();
@@ -3445,12 +3448,12 @@ describe("acceptor screen: run and completion", () => {
 /** The disclosure holding the terms this party authors beside the invitation's. */
 const OTHER_DETAILS = "Other details";
 
-describe("AcceptorScreen: this party's own deduplicate", () => {
+describe("WebAcceptorScreen: this party's own deduplicate", () => {
   // The terms-review step, where this party's own side is authored beside what
   // the invitation declares for the inviting party's.
   async function reachReview(linkageTerms: LinkageTerms) {
     window.location.hash = await encodeAcceptToken({ linkageTerms });
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(WebAcceptorScreen));
     await expect
       .element(page.getByText("Invitation from County Health Department"))
       .toBeInTheDocument();
@@ -3755,7 +3758,7 @@ describe("AcceptorScreen: this party's own deduplicate", () => {
   });
 });
 
-describe("AcceptorScreen: the review's Allowed relays", () => {
+describe("WebAcceptorScreen: the review's Allowed relays", () => {
   const KEPT_URL = "turn:partner.example.net:3478";
   const LEFT_OUT_URL = "turns:other.example.net:443?transport=tcp";
   const RESTRICTION_KEY = "alcove-relay-restriction";
@@ -3797,7 +3800,7 @@ describe("AcceptorScreen: the review's Allowed relays", () => {
       },
     };
     window.location.hash = await encodeInvitation(token);
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(WebAcceptorScreen));
     await expect.element(continueButton()).toBeInTheDocument();
   }
 

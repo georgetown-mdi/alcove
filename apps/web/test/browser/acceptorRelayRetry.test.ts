@@ -17,9 +17,9 @@ import {
   recordRelaysLeftOut,
   withPeerRelaysLeftOut,
 } from "@psi/transport/iceGathering";
-import { WebAcceptorScreen as AcceptorScreen } from "@exchange/WebAcceptorScreen";
 import { DEFAULT_RELAY_SWITCH_HELP } from "@exchange/ExchangeConnectionSettings";
 import { DEFAULT_RELAY_SWITCH_LABEL } from "@psi/transport/defaultRelaySwitch";
+import { WebAcceptorScreen } from "@exchange/WebAcceptorScreen";
 import { dialAsAcceptor } from "@psi/transport/rendezvous";
 import { markFailureCause } from "@alcove/failure-causes/failureCause";
 
@@ -107,7 +107,7 @@ function offerSiteRelay() {
 /** Accept an invitation and start its run. */
 async function startExchange() {
   window.location.hash = await encodeAcceptToken({ expiresInMs: 3_600_000 });
-  app.render(createElement(AcceptorScreen));
+  app.render(createElement(WebAcceptorScreen));
   await button("Continue: consent & your file").click();
   await userEvent.click(page.getByRole("checkbox"));
   await userEvent.fill(page.getByLabelText("Your name"), "Sam Alvarez");

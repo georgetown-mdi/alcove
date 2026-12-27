@@ -11,10 +11,10 @@ import "@mantine/core/styles.css";
 
 import { decodeInvitation } from "@alcove/core/config/invitation";
 
-import { WebAcceptorScreen as AcceptorScreen } from "@exchange/WebAcceptorScreen";
 import { HOST_KEY_CONFIRM_TITLE } from "@exchange/HostKeyConfirmDialog";
 import { InviterScreen } from "@exchange/InviterScreen";
 import { LOCKLESS_RENDEZVOUS_LABEL } from "@console/exchangeFilesModel";
+import { WebAcceptorScreen } from "@exchange/WebAcceptorScreen";
 import styles from "@styles/app.module.css";
 import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 
@@ -425,7 +425,7 @@ async function acceptInScreen(
   mount: AppMount = app,
 ): Promise<void> {
   window.location.hash = encoded;
-  mount.render(createElement(AcceptorScreen));
+  mount.render(createElement(WebAcceptorScreen));
   mount.container.dataset.testid = "accepting-party";
   const screen = page.getByTestId("accepting-party");
   await screen

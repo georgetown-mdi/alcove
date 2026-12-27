@@ -17,7 +17,7 @@ import {
 } from "@alcove/core/config/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
-import { WebAcceptorScreen as AcceptorScreen } from "@exchange/WebAcceptorScreen";
+import { WebAcceptorScreen } from "@exchange/WebAcceptorScreen";
 import { deepLinkFor } from "@psi/invitation";
 import { dialAsAcceptor } from "@psi/transport/rendezvous";
 
@@ -107,7 +107,7 @@ describe("deep-link landing on the acceptor screen", () => {
     // The /accept route runs client-side and mounts WebAcceptorScreen, which reads
     // the token from the fragment. Set the fragment and mount the same component.
     window.location.hash = encoded;
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(WebAcceptorScreen));
 
     // The decoded terms render: the inviter identity heading proves the token rode
     // the fragment through to a successful decode, not a "cannot accept" error.
@@ -236,7 +236,7 @@ describe("opening an accept link", () => {
     window.history.replaceState(null, "", address);
 
     const seen = watchContactAndSecretUse();
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(WebAcceptorScreen));
     await expect
       .element(page.getByText("Invitation from County Health Department"))
       .toBeInTheDocument();

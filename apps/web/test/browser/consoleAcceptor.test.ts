@@ -37,6 +37,10 @@ import {
   CONSOLE_FRESH_INVITATION_BODY,
 } from "@exchange/AcceptorExchangeSection";
 import {
+  MAKING_SIGNING_KEY,
+  PARTNER_SIGNS_RECEIPT_OFF_PROBLEM,
+} from "@psi/browserSigning";
+import {
   RETAIN_MODE_BILATERAL_NOTICE,
   SPLIT_PAIR_RETAIN_LOCKED_REASON,
 } from "@console/exchangeFilesModel";
@@ -51,13 +55,12 @@ import {
   UNDESCRIBABLE_RECORD_LEAD,
 } from "@exchange/RecordDownload";
 import { ACCEPTED_INVITATION_STORAGE_KEY } from "@exchange/acceptedInvitation";
-import { ConsoleAcceptorScreen as AcceptorScreen } from "@console/ConsoleAcceptorScreen";
 import { COORDINATION_SERVER_CHANGED_REFUSAL } from "@alcove/console-job-api/jobCreateRefusal";
+import { ConsoleAcceptorScreen } from "@console/ConsoleAcceptorScreen";
 import { DISCARD_KEEPS_EXCHANGE_FILES } from "@exchange/discardFolder";
 import { INVITATION_REFERENCE_PATTERN } from "@alcove/console-job-api/invitationFile";
 import { OFFER_NOT_TAKEN_TEXT } from "@exchange/partnerSignsOfferModel";
 import { PARTNER_SIGNS } from "@alcove/core/consent/partnerSigns";
-import { PARTNER_SIGNS_RECEIPT_OFF_PROBLEM } from "@psi/browserSigning";
 import { SHARED_SIGNING_KEY_TITLE } from "@console/sharedSigningKeyModel";
 import { SPLIT_RENDEZVOUS_RETAIN_REQUIREMENT } from "@console/filedropRendezvousChoice";
 import { heldInvitationFragment } from "@exchange/invitationFile";
@@ -94,6 +97,7 @@ import {
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { expectConsole } from "./expectedConsole";
 import { openDisclosure } from "./collapsePanels";
+import { runClickHandler } from "./heldButton";
 
 import type {
   ConfigShowSetting,
@@ -283,7 +287,7 @@ describe("console acceptor unsupported-shape gate", () => {
   test("a single-directory filedrop is blocked when no rendezvous mount is configured", async () => {
     stubInvitationReview();
     window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
 
     // The terms still render (transparency), but with no rendezvous mount the accurate
     // block replaces the Continue action and names the env var to set.
@@ -314,7 +318,7 @@ describe("console acceptor unsupported-shape gate", () => {
     };
     stubInvitationReview();
     window.location.hash = await encodeToken(endpoint);
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
 
     await expect
       .element(page.getByText(ACCEPT_UNSUPPORTED_TITLE))
@@ -338,7 +342,7 @@ describe("console acceptor of a webrtc invitation", () => {
   test("shows the coordination server it dials read-only and goes on to consent", async () => {
     stubServerJobAccept();
     window.location.hash = await encodeToken(WEBRTC_ENDPOINT);
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
 
     await expect
       .element(page.getByText("How this console connects"))
@@ -391,7 +395,7 @@ describe("console acceptor of a webrtc invitation", () => {
       ...WEBRTC_ENDPOINT,
       relay: { stun: ["stun:stun.example.org:3478"] },
     });
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
     await expect
       .element(
         page.getByText("The run uses the relay your partner named", {
@@ -418,7 +422,7 @@ describe("console acceptor of a webrtc invitation", () => {
       },
     });
     window.location.hash = await encodeToken(WEBRTC_ENDPOINT);
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
 
     await expect
       .element(page.getByText("ws://127.0.0.1:3000/api/"))
@@ -440,7 +444,7 @@ describe("console acceptor of a webrtc invitation", () => {
     const api = stubServerJobAccept();
     const encoded = await encodeToken({ ...WEBRTC_ENDPOINT, relay });
     window.location.hash = encoded;
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
     await expect
       .element(page.getByText("The run uses the relay", { exact: false }))
       .toBeInTheDocument();
@@ -509,7 +513,7 @@ describe("console acceptor of a webrtc invitation", () => {
   test("writes nothing to the console before consent commits beyond reading the mounted file", async () => {
     const api = stubServerJobAccept();
     window.location.hash = await encodeToken(WEBRTC_ENDPOINT);
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
     const setupRequests = () =>
       api.captured
         .filter(
@@ -551,7 +555,7 @@ describe("console acceptor of a webrtc invitation", () => {
       ...WEBRTC_ENDPOINT,
       relay: { turn: [KEPT_URL, LEFT_OUT_URL] },
     });
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
     // One line to start, after the notice; its field, once opened, links to
     // the configuration key the console writes.
     await expect
@@ -646,7 +650,7 @@ describe("console acceptor of a webrtc invitation", () => {
       relay: { websocket: WEBSOCKET_URL },
     });
     window.location.hash = encoded;
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
     await expect
       .element(page.getByText(ALLOWED_RELAYS_UNSET_SUMMARY))
       .toBeInTheDocument();
@@ -688,7 +692,7 @@ describe("console acceptor of a webrtc invitation", () => {
         websocket: "wss://ws.partner.example.net/relay",
       },
     });
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
     await expect
       .element(page.getByText(ALLOWED_RELAYS_UNSET_SUMMARY))
       .toBeInTheDocument();
@@ -708,7 +712,7 @@ describe("console acceptor of a webrtc invitation", () => {
       signalingRefusal: "That address is refused. Type another.",
     });
     window.location.hash = await encodeToken(WEBRTC_ENDPOINT);
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
     await reachAcceptStart();
 
     await expect
@@ -738,7 +742,7 @@ describe("console acceptor of a webrtc invitation", () => {
     expectConsole("error", /^AcceptedSignalingServerUnsetError: /);
     const api = stubServerJobAccept({ signalingSupersededOnce: true });
     window.location.hash = await encodeToken(WEBRTC_ENDPOINT);
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
     await reachAcceptStart();
 
     await expect
@@ -768,7 +772,7 @@ describe("console acceptor of a webrtc invitation", () => {
       },
     });
     window.location.hash = await encodeToken(WEBRTC_ENDPOINT);
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
     await reachAcceptStart();
 
     await expect
@@ -809,7 +813,7 @@ describe("console acceptor of a webrtc invitation", () => {
       createRefusalOnce: { reason: "invitation-not-held" },
     });
     window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
     await reachAcceptStart();
 
     await expect
@@ -833,7 +837,7 @@ describe("console acceptor of a webrtc invitation", () => {
       createRefusalOnce: COORDINATION_SERVER_CHANGED_REFUSAL,
     });
     window.location.hash = await encodeToken(WEBRTC_ENDPOINT);
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
     await reachAcceptStart();
 
     await expect
@@ -870,7 +874,7 @@ describe("console acceptor once the invitation is accepted", () => {
       },
     });
     window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
     await reachAcceptStart();
 
     await expect
@@ -918,7 +922,7 @@ describe("console acceptor once the invitation is accepted", () => {
     );
     const api = stubServerJobAccept({ jobStatus: "failed" });
     window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
     await reachAcceptStart();
     await vi.waitFor(() => expect(api.hasEventStream()).toBe(true));
     api.emitEvent({
@@ -1008,7 +1012,7 @@ describe("console acceptor shared-folder confirmation", () => {
   test("names this console's own mounted folder, never the invitation's locator", async () => {
     stubRendezvousMounted(APPLIANCE_FOLDER_NAME);
     window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
 
     // With a rendezvous mount configured the accept is runnable: the Continue action
     // replaces the unsupported block. Advancing reaches the consent step.
@@ -1032,7 +1036,7 @@ describe("console acceptor shared-folder confirmation", () => {
   test("asks for the same confirmation where this console cannot name its mount", async () => {
     stubRendezvousMounted();
     window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
 
     await page
       .getByRole("button", { name: "Continue: consent & your file" })
@@ -1054,7 +1058,7 @@ describe("console acceptor shared-folder confirmation", () => {
   test("a split accept confirms BOTH folders, naming which leg is read and which written", async () => {
     stubRendezvousReport(splitRendezvousBody());
     window.location.hash = await encodeToken(SPLIT_FILEDROP_ENDPOINT);
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
 
     await page
       .getByRole("button", { name: "Continue: consent & your file" })
@@ -1086,7 +1090,7 @@ describe("console acceptor shared-folder confirmation", () => {
   test("asks for the same two-folder confirmation where this console cannot name its mounts", async () => {
     stubRendezvousReport(splitRendezvousBody(false));
     window.location.hash = await encodeToken(SPLIT_FILEDROP_ENDPOINT);
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
 
     await page
       .getByRole("button", { name: "Continue: consent & your file" })
@@ -1138,7 +1142,7 @@ describe("console acceptor shared-folder confirmation", () => {
     async ({ endpoint, body, sentence }) => {
       stubRendezvousReport({ ...body, onWindows: true });
       window.location.hash = await encodeToken(endpoint);
-      app.render(createElement(AcceptorScreen));
+      app.render(createElement(ConsoleAcceptorScreen));
 
       await page
         .getByRole("button", { name: "Continue: consent & your file" })
@@ -1172,7 +1176,7 @@ describe("console acceptor shared-folder confirmation", () => {
     async ({ endpoint, body, split }) => {
       stubRendezvousReport(body);
       window.location.hash = await encodeToken(endpoint);
-      app.render(createElement(AcceptorScreen));
+      app.render(createElement(ConsoleAcceptorScreen));
 
       await page
         .getByRole("button", { name: "Continue: consent & your file" })
@@ -1581,7 +1585,7 @@ describe("console acceptor sanitized-header notice", () => {
       profile: { ...ACCEPT_PROFILE, sanitizedColumnPositions: [2] },
     });
     window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
     await reachAcceptColumns();
 
     await expect
@@ -1612,7 +1616,7 @@ describe("console acceptor unnamed-column refusal", () => {
       profile: { ...ACCEPT_PROFILE, ...CONTROLS_ONLY_HEADER_PROFILE },
     });
     window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
     await page
       .getByRole("button", { name: "Continue: consent & your file" })
       .click();
@@ -1646,7 +1650,7 @@ describe("console acceptor browser signing identity", () => {
   test("the confirm-columns step offers the receipts card and no browser identity", async () => {
     stubServerJobAccept();
     window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
     await reachAcceptColumns();
 
     await expect
@@ -1682,7 +1686,7 @@ describe("console acceptor signed receipt where the shared folder holds the work
       },
     });
     window.location.hash = await encodeToken(endpoint);
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
     await reachAcceptColumns();
     await openDisclosure(/Receipts and record keeping/);
     await userEvent.selectOptions(
@@ -1776,7 +1780,7 @@ describe("console acceptor of an invitation from a partner who signs", () => {
   ) {
     const api = stubServerJobAccept({ rendezvous: APART, ...options });
     window.location.hash = await encodeToken(endpoint, PARTNER_FINGERPRINT);
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
     await expect.element(next()).toBeInTheDocument();
     const requestsTo = (path: string) =>
       api.captured.filter(
@@ -2057,6 +2061,32 @@ describe("console acceptor of an invitation from a partner who signs", () => {
     expect(creates()).toEqual([]);
   });
 
+  test("while the console makes the signing key, Start and its handler start nothing", async () => {
+    let answer: (() => void) | undefined;
+    const answered = new Promise<object>((resolve) => {
+      answer = () => resolve({ ...DEFAULT_KEY, created: true });
+    });
+    const { keyRequests, creates } = await openInvitation({
+      fingerprint: () => answered,
+    });
+    await yes().click();
+    await reachAcceptColumns();
+    await expect.poll(() => keyRequests()).toHaveLength(1);
+    await expect
+      .element(page.getByTestId("launch-blocked-reason"))
+      .toHaveTextContent(MAKING_SIGNING_KEY);
+    await expect.element(start()).toBeDisabled();
+    runClickHandler(start());
+    await flushPendingUpdates();
+    await expect.element(start()).toBeInTheDocument();
+    expect(creates()).toEqual([]);
+
+    answer?.();
+    await expect.element(start()).toBeEnabled();
+    runClickHandler(start());
+    await expect.poll(() => creates()).toHaveLength(1);
+  });
+
   test("turning the receipt off again holds Start", async () => {
     await openInvitation();
     await yes().click();
@@ -2182,7 +2212,7 @@ describe("console acceptor of an invitation from a partner who signs", () => {
     async function openHeld(fragment: string) {
       app.unmount();
       window.location.hash = fragment;
-      app.render(createElement(AcceptorScreen));
+      app.render(createElement(ConsoleAcceptorScreen));
       await expect.element(next()).toBeInTheDocument();
     }
 
@@ -2534,7 +2564,7 @@ describe("console acceptor of an invitation from a partner who signs", () => {
       });
       const fragment = await heldFragment();
       window.location.hash = fragment;
-      app.render(createElement(AcceptorScreen));
+      app.render(createElement(ConsoleAcceptorScreen));
       await says("The console did not check the invitation.");
       expect(sessionStorage.getItem(ACCEPTED_INVITATION_STORAGE_KEY)).toBe(
         fragment,
@@ -2591,7 +2621,7 @@ describe("console acceptor with a signing key in the shared folder", () => {
       sharedKeys: [{ place: "workingFolder" }],
     });
     window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
     await reachAcceptColumns();
     await expect
       .element(page.getByText(SHARED_SIGNING_KEY_TITLE))
@@ -2618,7 +2648,7 @@ describe("console acceptor with a signing key in the shared folder", () => {
       sharedKeys: [{ place: "workingFolder" }],
     });
     window.location.hash = await encodeToken(SFTP_ENDPOINT);
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
     await reachAcceptColumns();
     await flushPendingUpdates();
     expect(page.getByText(SHARED_SIGNING_KEY_TITLE).query()).toBeNull();
@@ -2641,7 +2671,7 @@ describe("console acceptor file-handling gate", () => {
   test("states the bilateral agreement as soon as retain mode goes on", async () => {
     stubServerJobAccept();
     window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
     await openExchangeFiles();
     expect(app.container.textContent).not.toContain(
       RETAIN_MODE_BILATERAL_NOTICE,
@@ -2660,7 +2690,7 @@ describe("console acceptor file-handling gate", () => {
   test("an inadmissible draft blocks the launch and says why", async () => {
     stubServerJobAccept();
     window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
     await openExchangeFiles();
 
     // Retain mode requires the lockless rendezvous; turning that off is a
@@ -2702,7 +2732,7 @@ describe("console acceptor file-handling gate", () => {
   test("a split rendezvous shows retain mode on and locked, and the run keeps every file", async () => {
     const api = stubServerJobAccept({ rendezvous: splitRendezvousBody() });
     window.location.hash = await encodeToken(SPLIT_FILEDROP_ENDPOINT);
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
     await reachAcceptColumns();
 
     // The console accepts over the split mounts with --retain-files, so the
@@ -2748,7 +2778,7 @@ describe("console acceptor file-handling gate", () => {
   test("a single-folder rendezvous keeps retain mode the operator's choice", async () => {
     stubServerJobAccept();
     window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
     await openExchangeFiles();
 
     const retain = page.getByLabelText("Keep every exchange file");
@@ -2766,7 +2796,7 @@ describe("console acceptor server-job keep-open callout", () => {
   test("holds the callout while the console runs the accept, then clears it once the run settles", async () => {
     const api = stubServerJobAccept();
     window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
 
     // Review -> consent: the rendezvous mount makes the filedrop accept runnable.
     await page
@@ -2810,7 +2840,7 @@ describe("console acceptor WebRTC accept before the run exists", () => {
   test("tells the operator to stay while the create is pending, and shows the keep-open copy once it returns a job", async () => {
     const api = stubServerJobAccept({ holdCreate: true });
     window.location.hash = await encodeToken(WEBRTC_ENDPOINT);
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
     await reachAcceptStart();
 
     await expect
@@ -2851,7 +2881,7 @@ describe("console acceptor re-attaches on a busy create", () => {
       handoff: REATTACH_HANDOFF,
     });
     window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
     await reachAcceptStart();
 
     // The busy create re-attaches to the occupying exchange under recovery-style
@@ -2934,7 +2964,7 @@ describe("console acceptor re-attaches on a busy create", () => {
       conflict: { jobId: "job-live", status: "failed", events },
     });
     window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
     await reachAcceptStart();
     return api;
   }
@@ -3016,7 +3046,7 @@ describe("console acceptor re-attaches on a busy create", () => {
       conflict: { jobId: "job-live", status: "running", holdProbe: true },
     });
     window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
     await reachAcceptStart();
 
     // The moment the 409 is known -- before the probe settles -- the surface heads
@@ -3083,7 +3113,7 @@ describe("console acceptor run warnings", () => {
     );
     const api = stubServerJobAccept();
     window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
     await reachAcceptStart();
 
     await vi.waitFor(() => expect(api.hasEventStream()).toBe(true));
@@ -3134,7 +3164,7 @@ describe("console acceptor run warnings", () => {
     );
     const api = stubServerJobAccept();
     window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
     await reachAcceptStart();
 
     await vi.waitFor(() => expect(api.hasEventStream()).toBe(true));
@@ -3182,7 +3212,7 @@ describe("console acceptor recoveries against the run's exchange record", () => 
     api: ReturnType<typeof stubServerJobAccept>,
   ): Promise<void> {
     window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
     await reachAcceptStart();
     await vi.waitFor(() => expect(api.hasEventStream()).toBe(true));
     api.emitEvent({
@@ -3201,7 +3231,7 @@ describe("console acceptor recoveries against the run's exchange record", () => 
     const api = stubServerJobAccept({ jobStatus: "running" });
     loseOwnRunEvents();
     window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
     await reachAcceptStart();
     await expectOwnRunLost(api, "Exchange may still be running");
     await flushPendingUpdates();
@@ -3214,7 +3244,7 @@ describe("console acceptor recoveries against the run's exchange record", () => 
     const api = stubServerJobAccept();
     forgetOwnRun();
     window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
     await reachAcceptStart();
     await expectOwnRunGone(api);
   });
@@ -3223,7 +3253,7 @@ describe("console acceptor recoveries against the run's exchange record", () => 
     const api = stubServerJobAccept();
     forgetOwnRun({ invitationLapses: true });
     window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
     await reachAcceptStart();
     await expectGoneRunStartedOver(api, {
       role: "link",
@@ -3235,7 +3265,7 @@ describe("console acceptor recoveries against the run's exchange record", () => 
     const api = stubServerJobAccept({ jobStatus: "failed" });
     stubChangedPartnerPin();
     window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
     await reachAcceptStart();
     await vi.waitFor(() => expect(api.hasEventStream()).toBe(true));
     api.emitEvent(CERTIFICATE_REFUSED);
@@ -3249,7 +3279,7 @@ describe("console acceptor recoveries against the run's exchange record", () => 
     const api = stubServerJobAccept({ jobStatus: "failed" });
     stubChangedPartnerPin("trusted-file-changed");
     window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
     await reachAcceptStart();
     await vi.waitFor(() => expect(api.hasEventStream()).toBe(true));
     api.emitEvent(CERTIFICATE_REFUSED);
@@ -3263,7 +3293,7 @@ describe("console acceptor recoveries against the run's exchange record", () => 
       expectConsole("error", `RelayedSelfExplainingError: ${terminal.message}`);
       const api = stubServerJobAccept({ jobStatus: "failed" });
       window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
-      app.render(createElement(AcceptorScreen));
+      app.render(createElement(ConsoleAcceptorScreen));
       await reachAcceptStart();
       await vi.waitFor(() => expect(api.hasEventStream()).toBe(true));
       api.emitEvent(terminal);
@@ -3470,7 +3500,7 @@ describe("console acceptor's own deduplicate", () => {
     // to read off the invitation, so the body states none.
     const api = stubServerJobAccept();
     window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
     await page.getByRole("button", { name: "Other details" }).click();
     await userEvent.click(
       page.getByRole("checkbox", {
@@ -3494,7 +3524,7 @@ describe("console acceptor's own delimiter", () => {
   test("the coverage sweep keeps the delimiter the file was accepted with", async () => {
     const api = stubServerJobAccept();
     window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
     await page
       .getByRole("button", { name: "Continue: consent & your file" })
       .click();

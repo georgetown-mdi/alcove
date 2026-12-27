@@ -1,8 +1,6 @@
 import { TURN_PROVIDER_NAMES } from "@alcove/connection-settings/turnProviders";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
-import { allowedRelaysCoveredKinds } from "@exchange/acceptorScreenModel";
-
 import type {
   ReviewedKeptConfiguration,
   ReviewedRunRelay,
@@ -22,6 +20,17 @@ const DIRECT_CONNECTION =
   "run connects directly to your partner's computer. If a network blocks " +
   "that connection, the exchange can connect only through a relay your " +
   "partner's computer uses.";
+
+/** The kinds of relay a relay locator names that the Allowed relays list
+ * can leave out, in the order the accept notice names them. */
+export function allowedRelaysCoveredKinds(
+  relay: { turn?: ReadonlyArray<string>; websocket?: string } | undefined,
+): ReadonlyArray<"turn" | "websocket"> {
+  return [
+    ...((relay?.turn?.length ?? 0) > 0 ? (["turn"] as const) : []),
+    ...(relay?.websocket !== undefined ? (["websocket"] as const) : []),
+  ];
+}
 
 /** The end of the sentence stating the run uses the partner's relay: the
  * kinds of relay in it the Allowed relays list, the page's or a kept

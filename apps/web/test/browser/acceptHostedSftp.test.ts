@@ -14,10 +14,10 @@ import { encodeInvitation } from "@alcove/core/config/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
-import { WebAcceptorScreen as AcceptorScreen } from "@exchange/WebAcceptorScreen";
 import { BrowserHostKeyFirstUseRefusedError } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import { HOST_KEY_CONFIRM_TITLE } from "@exchange/HostKeyConfirmDialog";
 import { RETRY_PASSWORD_LABEL } from "@exchange/useRunSecretRetry";
+import { WebAcceptorScreen } from "@exchange/WebAcceptorScreen";
 import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 
 import { lifecycleCall, lifecycleCalls } from "./moduleMocks";
@@ -116,7 +116,7 @@ async function reachColumns(
   declarations?: Pick<InvitationToken, "inviterRetainsFiles">,
 ) {
   window.location.hash = await encodeSftpInvitation(endpoint, declarations);
-  app.render(createElement(AcceptorScreen));
+  app.render(createElement(WebAcceptorScreen));
   if (declarations?.inviterRetainsFiles === true)
     await expect
       .element(page.getByText(CONSENT_FACTS.retainedFiles.note).first())

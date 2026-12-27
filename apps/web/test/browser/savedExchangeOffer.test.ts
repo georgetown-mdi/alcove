@@ -35,11 +35,11 @@ import {
   listSigningIdentities,
 } from "@psi/signingIdentityStore";
 import { ACCEPTED_INVITATION_STORAGE_KEY } from "@exchange/acceptedInvitation";
-import { WebAcceptorScreen as AcceptorScreen } from "@exchange/WebAcceptorScreen";
 import { INVITATION_FILE_EMPTY } from "@exchange/invitationFile";
 import { ManagedReceiptSetting } from "@recurring/ManagedReceiptSetting";
 import { PARTNER_SIGNS } from "@alcove/core/consent/partnerSigns";
 import { PartnerReinvite } from "@recurring/PartnerReinvite";
+import { WebAcceptorScreen } from "@exchange/WebAcceptorScreen";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { failedRun } from "@psi/managed/managedRunRotate";
 import { loadManagedSigner } from "@psi/managed/managedSigningIdentity";
@@ -185,7 +185,7 @@ afterEach(async () => {
 
 function openOnAcceptPage(encoded: string): void {
   window.location.hash = encoded;
-  app.render(createElement(AcceptorScreen));
+  app.render(createElement(WebAcceptorScreen));
 }
 
 const offerHeading = () =>

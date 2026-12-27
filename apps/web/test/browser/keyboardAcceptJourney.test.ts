@@ -19,8 +19,8 @@ import {
   clearManagedExchanges,
   listManagedExchanges,
 } from "@psi/managed/managedExchangeStore";
-import { WebAcceptorScreen as AcceptorScreen } from "@exchange/WebAcceptorScreen";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
+import { WebAcceptorScreen } from "@exchange/WebAcceptorScreen";
 
 import {
   KEYBOARD_JOURNEY_TIMEOUT_MS,
@@ -139,7 +139,7 @@ afterEach(async () => {
 /** Accepts the invitation through to Done from the keyboard. */
 async function acceptByKeyboard(): Promise<void> {
   window.location.hash = await invitationHash();
-  app.render(createElement(AcceptorScreen));
+  app.render(createElement(WebAcceptorScreen));
 
   await expect
     .element(page.getByText("Invitation from County Health Department"))

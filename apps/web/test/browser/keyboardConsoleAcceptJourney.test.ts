@@ -8,7 +8,7 @@ import { createElement } from "react";
 
 import "@mantine/core/styles.css";
 
-import { ConsoleAcceptorScreen as AcceptorScreen } from "@console/ConsoleAcceptorScreen";
+import { ConsoleAcceptorScreen } from "@console/ConsoleAcceptorScreen";
 
 import {
   COHORT_FILE,
@@ -74,7 +74,7 @@ const STALL_MESSAGE =
  * SFTP connection form there. */
 async function openConnectionFormByKeyboard(): Promise<void> {
   window.location.hash = await sftpAcceptToken();
-  app.render(createElement(AcceptorScreen));
+  app.render(createElement(ConsoleAcceptorScreen));
   await expect
     .element(page.getByText("Invitation from County Health Department"))
     .toBeInTheDocument();
@@ -176,7 +176,7 @@ test("console accept over SFTP: terms, consent, working-folder file and the conn
     profile: COHORT_PROFILE,
   });
   window.location.hash = await sftpAcceptToken();
-  app.render(createElement(AcceptorScreen));
+  app.render(createElement(ConsoleAcceptorScreen));
 
   await expect
     .element(page.getByText("Invitation from County Health Department"))

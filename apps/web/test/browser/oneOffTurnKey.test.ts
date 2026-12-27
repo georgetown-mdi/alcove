@@ -41,11 +41,11 @@ import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
 
-import { WebAcceptorScreen as AcceptorScreen } from "@exchange/WebAcceptorScreen";
 import { CHANGE_CONNECTION_SETTINGS_LABEL } from "@exchange/webFailureRemedy";
 import { CLOUDFLARE_RELAY_NOT_CHECKED } from "@exchange/exchangeRelayCheckModel";
 import { InviterScreen } from "@exchange/InviterScreen";
 import { PENDING_INVITATION_STORAGE_KEY } from "@exchange/pendingInvitationKey";
+import { WebAcceptorScreen } from "@exchange/WebAcceptorScreen";
 import { composeManagedCronExport } from "@psi/managed/managedCronExport";
 import { getManagedTurnProviderToken } from "@psi/managed/managedTurnProviderToken";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
@@ -275,7 +275,7 @@ async function createWithKey() {
 /** Walk the accepting seat to its review step. */
 async function openAcceptorReview() {
   window.location.hash = await encodeAcceptToken({ expiresInMs: 3_600_000 });
-  app.render(createElement(AcceptorScreen));
+  app.render(createElement(WebAcceptorScreen));
   await expect
     .element(button("Continue: consent & your file"))
     .toBeInTheDocument();

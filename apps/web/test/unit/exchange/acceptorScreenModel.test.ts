@@ -3,32 +3,39 @@ import { describe, expect, test } from "vitest";
 import { setColumnDisclosure } from "@psi/metadataEditing";
 
 import {
-  ACCEPTOR_SCREEN_INITIAL,
-  acceptOffersAllowedRelays,
+  CONSOLE_ACCEPTOR_SCREEN_INITIAL,
+  consoleAcceptorScreenReducer,
+} from "@console/consoleAcceptorScreenModel";
+import {
+  WEB_ACCEPTOR_SCREEN_INITIAL,
   acceptorSampleInUse,
-  acceptorScreenReducer,
   launchedDefaultRelayOn,
-} from "@exchange/acceptorScreenModel";
+  webAcceptorScreenReducer,
+} from "@exchange/webAcceptorScreenModel";
 import {
   acceptorColumnsEditorState,
   acceptorDisclosedColumns,
   acceptorLaunchPayload,
 } from "@exchange/acceptorColumnsModel";
+import { acceptOffersAllowedRelays } from "@exchange/acceptorScreenModel";
 import { acceptorServerJobConfig } from "@exchange/useAcceptorExchange";
+import { allowedRelaysCoveredKinds } from "@console/acceptRelayModel";
 import { restorablePosition } from "@exchange/stepRestore";
 import { samplePartnerFile } from "@exchange/sampleData";
 
 import type {
-  AcceptorScreenAction,
-  AcceptorScreenState,
-} from "@exchange/acceptorScreenModel";
+  WebAcceptorScreenAction,
+  WebAcceptorScreenState,
+} from "@exchange/webAcceptorScreenModel";
 import type { AcceptableInvitation } from "@psi/acceptInvitation";
 import type { AcceptorAcquiredCsv } from "@exchange/acceptorColumnsModel";
 import type { AlertContent } from "@components/csvIntake";
 import type { ConnectionSettingsText } from "@recurring/managedConnectionSettingsModel";
+import type { ConsoleAcceptorScreenState } from "@console/consoleAcceptorScreenModel";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
 import type { RelayLocator } from "@alcove/connection-settings/connection";
+import type { RelayUrls } from "@psi/transport/ownRelaySetting";
 import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
 
 // Headers chosen from inferMetadata's exact-match alias table, as the acceptor
@@ -108,9 +115,9 @@ const ALERT: AlertContent = { title: "Refused", message: "Pick another file." };
  * committed name and cardinality, the acquired CSV, and the seeded columns --
  * the state every launch transition starts on. */
 function accepted(
-  ...actions: Array<AcceptorScreenAction>
-): AcceptorScreenState {
-  const start = acceptorScreenReducer(ACCEPTOR_SCREEN_INITIAL, {
+  ...actions: Array<WebAcceptorScreenAction>
+): WebAcceptorScreenState {
+  const start = webAcceptorScreenReducer(WEB_ACCEPTOR_SCREEN_INITIAL, {
     type: "file-accepted",
     name: "Sam Rivera",
     deduplicate: false,
@@ -119,12 +126,12 @@ function accepted(
     file: new File(["first_name\nAnn\n"], csv.fileName, { type: "text/csv" }),
     acquired: csv,
   });
-  return actions.reduce(acceptorScreenReducer, start);
+  return actions.reduce(webAcceptorScreenReducer, start);
 }
 
 /** What the acceptor's current column edits would send to the partner: the same
  * derivation the columns step's verdict and the launch payload both read. */
-function disclosedBy(state: AcceptorScreenState): Array<string> {
+function disclosedBy(state: WebAcceptorScreenState): Array<string> {
   if (state.columnsState === undefined || state.acquired === undefined)
     throw new Error("the fixture acquired no file");
   return acceptorDisclosedColumns(
@@ -138,7 +145,7 @@ function disclosedBy(state: AcceptorScreenState): Array<string> {
 
 describe("the step the work column shows", () => {
   test("a step move records the sub-section it lands on", () => {
-    const state = acceptorScreenReducer(ACCEPTOR_SCREEN_INITIAL, {
+    const state = webAcceptorScreenReducer(WEB_ACCEPTOR_SCREEN_INITIAL, {
       type: "step-shown",
       step: "columns",
       columnsSection: "cleaning",
@@ -148,12 +155,12 @@ describe("the step the work column shows", () => {
   });
 
   test("leaving the columns step returns the sub-section to the confirm surface", () => {
-    const cleaning = acceptorScreenReducer(ACCEPTOR_SCREEN_INITIAL, {
+    const cleaning = webAcceptorScreenReducer(WEB_ACCEPTOR_SCREEN_INITIAL, {
       type: "step-shown",
       step: "columns",
       columnsSection: "cleaning",
     });
-    const state = acceptorScreenReducer(cleaning, {
+    const state = webAcceptorScreenReducer(cleaning, {
       type: "step-shown",
       step: "consent",
       columnsSection: "columns",
@@ -165,7 +172,7 @@ describe("the step the work column shows", () => {
 
 describe("the invitation the console reviews", () => {
   test("a refused decode names what the operator can do", () => {
-    const state = acceptorScreenReducer(ACCEPTOR_SCREEN_INITIAL, {
+    const state = webAcceptorScreenReducer(WEB_ACCEPTOR_SCREEN_INITIAL, {
       type: "decode-refused",
       refusal: { kind: "noToken" },
     });
@@ -176,11 +183,14 @@ describe("the invitation the console reviews", () => {
   });
 
   test("the rendezvous mount arrives with the terms it decides runnability for", () => {
-    const state = acceptorScreenReducer(ACCEPTOR_SCREEN_INITIAL, {
-      type: "invitation-decoded",
-      invitation,
-      rendezvous: { configured: true, folderName: "alcove" },
-    });
+    const state = consoleAcceptorScreenReducer(
+      CONSOLE_ACCEPTOR_SCREEN_INITIAL,
+      {
+        type: "invitation-decoded",
+        invitation,
+        rendezvous: { configured: true, folderName: "alcove" },
+      },
+    );
     expect(state.decode.status).toBe("ready");
     expect(state.rendezvous?.configured).toBe(true);
   });
@@ -188,10 +198,12 @@ describe("the invitation the console reviews", () => {
 
 /** `state` with `program_code` marked to send, through the columns step's own
  * disclosure edit. */
-function withProgramCodeSent(state: AcceptorScreenState): AcceptorScreenState {
+function withProgramCodeSent(
+  state: WebAcceptorScreenState,
+): WebAcceptorScreenState {
   if (state.columnsState === undefined)
     throw new Error("the fixture acquired no file");
-  return acceptorScreenReducer(state, {
+  return webAcceptorScreenReducer(state, {
     type: "metadata-changed",
     metadata: setColumnDisclosure(
       state.columnsState.metadata,
@@ -221,7 +233,7 @@ describe("what the acceptor discloses", () => {
       rawRows: csv.rawRows.map((row) => ({ id: "1", ...row })),
     };
     const seededUnder = (algorithm: LinkageTerms["algorithm"]) => {
-      const decoded = acceptorScreenReducer(ACCEPTOR_SCREEN_INITIAL, {
+      const decoded = webAcceptorScreenReducer(WEB_ACCEPTOR_SCREEN_INITIAL, {
         type: "invitation-decoded",
         invitation: {
           ...invitation,
@@ -230,9 +242,8 @@ describe("what the acceptor discloses", () => {
             linkageTerms: { ...linkageTerms, algorithm },
           },
         },
-        rendezvous: { configured: false },
       });
-      const read = acceptorScreenReducer(decoded, {
+      const read = webAcceptorScreenReducer(decoded, {
         type: "file-accepted",
         name: "Sam Rivera",
         deduplicate: false,
@@ -241,7 +252,7 @@ describe("what the acceptor discloses", () => {
         file: new File(["id\n1\n"], withId.fileName, { type: "text/csv" }),
         acquired: withId,
       });
-      const reset = acceptorScreenReducer(read, { type: "columns-reset" });
+      const reset = webAcceptorScreenReducer(read, { type: "columns-reset" });
       return [read, reset].map((state) =>
         acceptorDisclosedColumns(state.columnsState?.metadata ?? []),
       );
@@ -257,7 +268,7 @@ describe("what the acceptor discloses", () => {
 
   test("a remap re-roles the column for matching rather than sending it", () => {
     const seeded = withProgramCodeSent(accepted());
-    const state = acceptorScreenReducer(seeded, {
+    const state = webAcceptorScreenReducer(seeded, {
       type: "column-remapped",
       semanticType: "last_name",
       column: "program_code",
@@ -302,7 +313,7 @@ describe("what the acceptor discloses", () => {
     expect(state.columnsState?.settingsOverrides.get("first_name")).toEqual(
       settings,
     );
-    const cleared = acceptorScreenReducer(state, {
+    const cleared = webAcceptorScreenReducer(state, {
       type: "field-cleaning-settings-changed",
       output: "first_name",
       settings: {},
@@ -313,36 +324,36 @@ describe("what the acceptor discloses", () => {
   });
 
   test("a reset drops every override back to the seed", () => {
-    const rebound = acceptorScreenReducer(withProgramCodeSent(accepted()), {
+    const rebound = webAcceptorScreenReducer(withProgramCodeSent(accepted()), {
       type: "field-input-changed",
       output: "first_name",
       column: "dob",
     });
-    const edited = acceptorScreenReducer(rebound, {
+    const edited = webAcceptorScreenReducer(rebound, {
       type: "field-cleaning-settings-changed",
       output: "first_name",
       settings: { maxPeoplePerValue: 2 },
     });
     expect(disclosedBy(edited)).toContain("program_code");
-    const state = acceptorScreenReducer(edited, { type: "columns-reset" });
+    const state = webAcceptorScreenReducer(edited, { type: "columns-reset" });
     expect(state.columnsState?.inputOverrides.size).toBe(0);
     expect(state.columnsState?.settingsOverrides.size).toBe(0);
     expect(disclosedBy(state)).not.toContain("program_code");
   });
 
   test("an edit before any file moves nothing", () => {
-    const state = acceptorScreenReducer(ACCEPTOR_SCREEN_INITIAL, {
+    const state = webAcceptorScreenReducer(WEB_ACCEPTOR_SCREEN_INITIAL, {
       type: "column-remapped",
       semanticType: "last_name",
       column: "program_code",
     });
-    expect(state).toBe(ACCEPTOR_SCREEN_INITIAL);
+    expect(state).toBe(WEB_ACCEPTOR_SCREEN_INITIAL);
   });
 });
 
 describe("whether the launch may proceed", () => {
   test("a submit past the disabled gate names the fields it failed on", () => {
-    const state = acceptorScreenReducer(ACCEPTOR_SCREEN_INITIAL, {
+    const state = webAcceptorScreenReducer(WEB_ACCEPTOR_SCREEN_INITIAL, {
       type: "consent-refused",
       errors: { name: "Enter your name or agency.", file: true },
     });
@@ -354,11 +365,11 @@ describe("whether the launch may proceed", () => {
   });
 
   test("typing a name clears the refusal the last submit left on it", () => {
-    const refused = acceptorScreenReducer(ACCEPTOR_SCREEN_INITIAL, {
+    const refused = webAcceptorScreenReducer(WEB_ACCEPTOR_SCREEN_INITIAL, {
       type: "consent-refused",
       errors: { name: "Enter your name or agency." },
     });
-    const state = acceptorScreenReducer(refused, {
+    const state = webAcceptorScreenReducer(refused, {
       type: "name-changed",
       name: "Sam Rivera",
     });
@@ -367,21 +378,23 @@ describe("whether the launch may proceed", () => {
   });
 
   test("a parse in flight clears the refusal the last read left", () => {
-    const refused = acceptorScreenReducer(ACCEPTOR_SCREEN_INITIAL, {
+    const refused = webAcceptorScreenReducer(WEB_ACCEPTOR_SCREEN_INITIAL, {
       type: "parse-failed",
       alert: ALERT,
     });
     expect(refused.parseAlert).toBe(ALERT);
-    const parsing = acceptorScreenReducer(refused, { type: "parse-started" });
+    const parsing = webAcceptorScreenReducer(refused, {
+      type: "parse-started",
+    });
     expect(parsing.parsing).toBe(true);
     expect(parsing.parseAlert).toBeUndefined();
     expect(
-      acceptorScreenReducer(parsing, { type: "parse-finished" }).parsing,
+      webAcceptorScreenReducer(parsing, { type: "parse-finished" }).parsing,
     ).toBe(false);
   });
 
   test("a read leaving a column unnamed acquires nothing", () => {
-    const state = acceptorScreenReducer(ACCEPTOR_SCREEN_INITIAL, {
+    const state = webAcceptorScreenReducer(WEB_ACCEPTOR_SCREEN_INITIAL, {
       type: "unnameable-columns-refused",
       positions: [2],
       alert: ALERT,
@@ -393,15 +406,15 @@ describe("whether the launch may proceed", () => {
   });
 
   test("a failed parse keeps every input so the operator can retry", () => {
-    const chosen = acceptorScreenReducer(ACCEPTOR_SCREEN_INITIAL, {
+    const chosen = webAcceptorScreenReducer(WEB_ACCEPTOR_SCREEN_INITIAL, {
       type: "file-selected",
       file: new File(["x\n"], csv.fileName, { type: "text/csv" }),
     });
-    const consented = acceptorScreenReducer(chosen, {
+    const consented = webAcceptorScreenReducer(chosen, {
       type: "consent-chosen",
       consented: true,
     });
-    const state = acceptorScreenReducer(consented, {
+    const state = webAcceptorScreenReducer(consented, {
       type: "parse-failed",
       alert: ALERT,
     });
@@ -410,12 +423,12 @@ describe("whether the launch may proceed", () => {
   });
 
   test("a fresh file drops the prior read's refusal and stripped positions", () => {
-    const refused = acceptorScreenReducer(ACCEPTOR_SCREEN_INITIAL, {
+    const refused = webAcceptorScreenReducer(WEB_ACCEPTOR_SCREEN_INITIAL, {
       type: "unnameable-columns-refused",
       positions: [2],
       alert: ALERT,
     });
-    const state = acceptorScreenReducer(refused, {
+    const state = webAcceptorScreenReducer(refused, {
       type: "file-selected",
       file: new File(["x\n"], "other.csv", { type: "text/csv" }),
     });
@@ -427,7 +440,7 @@ describe("whether the launch may proceed", () => {
   test("the gate commits this party's cardinality beside the name", () => {
     const state = accepted();
     expect(state.committedDeduplicate).toBe(false);
-    const moved = acceptorScreenReducer(state, {
+    const moved = webAcceptorScreenReducer(state, {
       type: "deduplicate-chosen",
       deduplicate: true,
     });
@@ -436,11 +449,14 @@ describe("whether the launch may proceed", () => {
   });
 
   test("the parse commits the cardinality the action states, not the live control", () => {
-    const movedBeforeParse = acceptorScreenReducer(ACCEPTOR_SCREEN_INITIAL, {
-      type: "deduplicate-chosen",
-      deduplicate: true,
-    });
-    const settledFalse = acceptorScreenReducer(movedBeforeParse, {
+    const movedBeforeParse = webAcceptorScreenReducer(
+      WEB_ACCEPTOR_SCREEN_INITIAL,
+      {
+        type: "deduplicate-chosen",
+        deduplicate: true,
+      },
+    );
+    const settledFalse = webAcceptorScreenReducer(movedBeforeParse, {
       type: "file-accepted",
       name: "Sam Rivera",
       deduplicate: false,
@@ -454,7 +470,7 @@ describe("whether the launch may proceed", () => {
     expect(settledFalse.acceptorDeduplicate).toBe(true);
     expect(settledFalse.committedDeduplicate).toBe(false);
 
-    const settledTrue = acceptorScreenReducer(ACCEPTOR_SCREEN_INITIAL, {
+    const settledTrue = webAcceptorScreenReducer(WEB_ACCEPTOR_SCREEN_INITIAL, {
       type: "file-accepted",
       name: "Sam Rivera",
       deduplicate: true,
@@ -470,8 +486,8 @@ describe("whether the launch may proceed", () => {
   });
 
   test("the gate commits the delimiter the file was read by", () => {
-    expect(ACCEPTOR_SCREEN_INITIAL.committedCsvDelimiter).toBeUndefined();
-    const hostedCommit = acceptorScreenReducer(ACCEPTOR_SCREEN_INITIAL, {
+    expect(WEB_ACCEPTOR_SCREEN_INITIAL.committedCsvDelimiter).toBeUndefined();
+    const hostedCommit = webAcceptorScreenReducer(WEB_ACCEPTOR_SCREEN_INITIAL, {
       type: "file-accepted",
       name: "Sam Rivera",
       deduplicate: false,
@@ -484,12 +500,15 @@ describe("whether the launch may proceed", () => {
     });
     expect(hostedCommit.committedCsvDelimiter).toBe(";");
 
-    const consoleCommit = acceptorScreenReducer(ACCEPTOR_SCREEN_INITIAL, {
-      type: "console-accept-committed",
-      name: "Sam Rivera",
-      csvDelimiter: "\t",
-      acquired: csv,
-    });
+    const consoleCommit = consoleAcceptorScreenReducer(
+      CONSOLE_ACCEPTOR_SCREEN_INITIAL,
+      {
+        type: "console-accept-committed",
+        name: "Sam Rivera",
+        csvDelimiter: "\t",
+        acquired: csv,
+      },
+    );
     expect(consoleCommit.committedCsvDelimiter).toBe("\t");
   });
 
@@ -500,7 +519,7 @@ describe("whether the launch may proceed", () => {
     );
     if (moved.columnsState === undefined || moved.acquired === undefined)
       throw new Error("the fixture acquired no file");
-    const state = acceptorScreenReducer(moved, {
+    const state = webAcceptorScreenReducer(moved, {
       type: "exchange-launched",
       ...acceptorLaunchPayload(
         acceptorColumnsEditorState(
@@ -515,15 +534,17 @@ describe("whether the launch may proceed", () => {
   });
 
   test("a gate re-passed under the moved control commits the new value", () => {
-    const state = accepted(
+    const moved = consoleAcceptorScreenReducer(
+      CONSOLE_ACCEPTOR_SCREEN_INITIAL,
       { type: "deduplicate-chosen", deduplicate: true },
-      {
-        type: "console-accept-committed",
-        name: "Sam Rivera",
-        csvDelimiter: undefined,
-        acquired: csv,
-      },
     );
+    expect(moved.committedDeduplicate).toBe(false);
+    const state = consoleAcceptorScreenReducer(moved, {
+      type: "console-accept-committed",
+      name: "Sam Rivera",
+      csvDelimiter: undefined,
+      acquired: csv,
+    });
     expect(state.committedDeduplicate).toBe(true);
     expect(state.fieldErrors).toEqual({});
   });
@@ -575,7 +596,7 @@ describe("whether the launch may proceed", () => {
         edits: { metadata: [], standardization: [] },
       },
     );
-    const retried = acceptorScreenReducer(launched, {
+    const retried = webAcceptorScreenReducer(launched, {
       type: "default-relay-turned-on-for-retry",
     });
     expect(retried).toEqual({
@@ -596,10 +617,10 @@ describe("whether the launch may proceed", () => {
     expect(launchedDefaultRelayOn(retried, retried.launched)).toBe(true);
 
     expect(
-      acceptorScreenReducer(retried, { type: "launch-discarded" })
+      webAcceptorScreenReducer(retried, { type: "launch-discarded" })
         .relayTurnedOnForRetry,
     ).toBe(false);
-    const relaunched = acceptorScreenReducer(retried, {
+    const relaunched = webAcceptorScreenReducer(retried, {
       type: "exchange-launched",
       edits: { metadata: [], standardization: [] },
     });
@@ -609,10 +630,10 @@ describe("whether the launch may proceed", () => {
 
   test("turning the relay on with nothing launched changes nothing", () => {
     expect(
-      acceptorScreenReducer(ACCEPTOR_SCREEN_INITIAL, {
+      webAcceptorScreenReducer(WEB_ACCEPTOR_SCREEN_INITIAL, {
         type: "default-relay-turned-on-for-retry",
       }),
-    ).toBe(ACCEPTOR_SCREEN_INITIAL);
+    ).toBe(WEB_ACCEPTOR_SCREEN_INITIAL);
   });
 
   test("discarding the launch clears the run and the offer", () => {
@@ -620,7 +641,7 @@ describe("whether the launch may proceed", () => {
       type: "exchange-launched",
       edits: { metadata: [], standardization: [] },
     });
-    const state = acceptorScreenReducer(launched, {
+    const state = webAcceptorScreenReducer(launched, {
       type: "launch-discarded",
     });
     expect(state.launched).toBeUndefined();
@@ -629,21 +650,27 @@ describe("whether the launch may proceed", () => {
   });
 
   test("an accepted SFTP endpoint starts unauthored", () => {
-    const state = acceptorScreenReducer(ACCEPTOR_SCREEN_INITIAL, {
-      type: "accept-sftp-endpoint-resolved",
-    });
+    const state = consoleAcceptorScreenReducer(
+      CONSOLE_ACCEPTOR_SCREEN_INITIAL,
+      {
+        type: "accept-sftp-endpoint-resolved",
+      },
+    );
     expect(state.sftpInfo).toEqual({ connection: null });
   });
 
   test("an authored connection re-asks the sweep confirmation", () => {
-    const confirmed = acceptorScreenReducer(ACCEPTOR_SCREEN_INITIAL, {
-      type: "run-diagnostics-chosen",
-      draft: {
-        ...ACCEPTOR_SCREEN_INITIAL.runDiagnostics,
-        sweepConfirmed: true,
+    const confirmed = consoleAcceptorScreenReducer(
+      CONSOLE_ACCEPTOR_SCREEN_INITIAL,
+      {
+        type: "run-diagnostics-chosen",
+        draft: {
+          ...CONSOLE_ACCEPTOR_SCREEN_INITIAL.runDiagnostics,
+          sweepConfirmed: true,
+        },
       },
-    });
-    const state = acceptorScreenReducer(confirmed, {
+    );
+    const state = consoleAcceptorScreenReducer(confirmed, {
       type: "sftp-connection-authored",
       connection: { host: "sftp.example.test", path: "/exchange" },
     });
@@ -655,11 +682,14 @@ describe("whether the launch may proceed", () => {
   });
 
   test("clearing the connection re-blocks the launch", () => {
-    const authored = acceptorScreenReducer(ACCEPTOR_SCREEN_INITIAL, {
-      type: "sftp-connection-authored",
-      connection: { host: "sftp.example.test", path: "/exchange" },
-    });
-    const state = acceptorScreenReducer(authored, {
+    const authored = consoleAcceptorScreenReducer(
+      CONSOLE_ACCEPTOR_SCREEN_INITIAL,
+      {
+        type: "sftp-connection-authored",
+        connection: { host: "sftp.example.test", path: "/exchange" },
+      },
+    );
+    const state = consoleAcceptorScreenReducer(authored, {
       type: "sftp-connection-cleared",
     });
     expect(state.sftpInfo).toEqual({ connection: null });
@@ -668,16 +698,19 @@ describe("whether the launch may proceed", () => {
 
 describe("the console's mounted-file commit", () => {
   test("a re-profile of the same columns keeps the operator's edits", () => {
-    const committed = acceptorScreenReducer(ACCEPTOR_SCREEN_INITIAL, {
-      type: "console-file-committed",
-      source: PROFILE,
-    });
-    const edited = acceptorScreenReducer(committed, {
+    const committed = consoleAcceptorScreenReducer(
+      CONSOLE_ACCEPTOR_SCREEN_INITIAL,
+      {
+        type: "console-file-committed",
+        source: PROFILE,
+      },
+    );
+    const edited = consoleAcceptorScreenReducer(committed, {
       type: "column-remapped",
       semanticType: "last_name",
       column: "program_code",
     });
-    const state = acceptorScreenReducer(edited, {
+    const state = consoleAcceptorScreenReducer(edited, {
       type: "console-file-committed",
       source: { ...PROFILE, modifiedAt: PROFILE.modifiedAt + 1000 },
     });
@@ -685,11 +718,14 @@ describe("the console's mounted-file commit", () => {
   });
 
   test("a re-profile with different columns reseeds them", () => {
-    const committed = acceptorScreenReducer(ACCEPTOR_SCREEN_INITIAL, {
-      type: "console-file-committed",
-      source: PROFILE,
-    });
-    const state = acceptorScreenReducer(committed, {
+    const committed = consoleAcceptorScreenReducer(
+      CONSOLE_ACCEPTOR_SCREEN_INITIAL,
+      {
+        type: "console-file-committed",
+        source: PROFILE,
+      },
+    );
+    const state = consoleAcceptorScreenReducer(committed, {
       type: "console-file-committed",
       source: { ...PROFILE, columns: ["first_name", "last_name"] },
     });
@@ -701,17 +737,20 @@ describe("the console's mounted-file commit", () => {
   });
 
   test("a delimiter change voids the commit and the columns it seeded", () => {
-    const committed = acceptorScreenReducer(ACCEPTOR_SCREEN_INITIAL, {
-      type: "console-file-committed",
-      source: PROFILE,
-    });
-    const gatePassed = acceptorScreenReducer(committed, {
+    const committed = consoleAcceptorScreenReducer(
+      CONSOLE_ACCEPTOR_SCREEN_INITIAL,
+      {
+        type: "console-file-committed",
+        source: PROFILE,
+      },
+    );
+    const gatePassed = consoleAcceptorScreenReducer(committed, {
       type: "console-accept-committed",
       name: "Ida Mensah",
       csvDelimiter: undefined,
       acquired: csv,
     });
-    const voided = acceptorScreenReducer(gatePassed, {
+    const voided = consoleAcceptorScreenReducer(gatePassed, {
       type: "console-file-voided",
     });
     // "Accept and continue" reads `consoleSource`, so it refuses again until the
@@ -723,12 +762,15 @@ describe("the console's mounted-file commit", () => {
   });
 
   test("a commit clears the refusal the last one left", () => {
-    const refused = acceptorScreenReducer(ACCEPTOR_SCREEN_INITIAL, {
-      type: "unnameable-columns-refused",
-      positions: [3],
-      alert: ALERT,
-    });
-    const state = acceptorScreenReducer(refused, {
+    const refused = consoleAcceptorScreenReducer(
+      CONSOLE_ACCEPTOR_SCREEN_INITIAL,
+      {
+        type: "unnameable-columns-refused",
+        positions: [3],
+        alert: ALERT,
+      },
+    );
+    const state = consoleAcceptorScreenReducer(refused, {
       type: "console-file-committed",
       source: { ...PROFILE, sanitizedColumnPositions: [1] },
     });
@@ -739,20 +781,23 @@ describe("the console's mounted-file commit", () => {
 });
 
 describe("the review step's allowed relays", () => {
-  const typed = (value: string, state = ACCEPTOR_SCREEN_INITIAL) =>
-    acceptorScreenReducer(state, { type: "allowed-relays-changed", value });
-  const continued = (state: AcceptorScreenState) =>
-    acceptorScreenReducer(state, { type: "review-continued" });
-  const launch = (state: AcceptorScreenState) =>
-    acceptorScreenReducer(state, {
+  /** What the console's screen asks of the invitation's relay. */
+  const consoleListsRelay = (relay: RelayUrls | undefined) =>
+    allowedRelaysCoveredKinds(relay).length > 0;
+  const typed = (value: string, state = WEB_ACCEPTOR_SCREEN_INITIAL) =>
+    webAcceptorScreenReducer(state, { type: "allowed-relays-changed", value });
+  const continued = (state: WebAcceptorScreenState) =>
+    webAcceptorScreenReducer(state, { type: "review-continued" });
+  const launch = (state: WebAcceptorScreenState) =>
+    webAcceptorScreenReducer(state, {
       type: "exchange-launched",
       edits: { metadata: [], standardization: [] },
     });
 
   test("start empty and uncommitted for every invitation", () => {
-    expect(ACCEPTOR_SCREEN_INITIAL.acceptorAllowedRelays).toBe("");
-    expect(ACCEPTOR_SCREEN_INITIAL.committedAllowedRelays).toBeUndefined();
-    expect(ACCEPTOR_SCREEN_INITIAL.allowedRelaysChangedAtStart).toBe(false);
+    expect(WEB_ACCEPTOR_SCREEN_INITIAL.acceptorAllowedRelays).toBe("");
+    expect(WEB_ACCEPTOR_SCREEN_INITIAL.committedAllowedRelays).toBeUndefined();
+    expect(WEB_ACCEPTOR_SCREEN_INITIAL.allowedRelaysChangedAtStart).toBe(false);
   });
 
   test("are offered on the console where the invitation names a WebSocket relay, alone or beside a TURN server", () => {
@@ -766,9 +811,8 @@ describe("the review step's allowed relays", () => {
       expect(
         acceptOffersAllowedRelays(
           { channel: "webrtc", host: "127.0.0.1", relay },
-          true,
           false,
-          () => false,
+          consoleListsRelay,
         ),
       ).toBe(true);
   });
@@ -781,15 +825,15 @@ describe("the review step's allowed relays", () => {
     const listsRelay = () => true;
     const listsNone = () => false;
     expect(
-      acceptOffersAllowedRelays(invitation.endpoint, false, false, listsRelay),
+      acceptOffersAllowedRelays(invitation.endpoint, false, listsRelay),
     ).toBe(true);
     expect(
-      acceptOffersAllowedRelays(invitation.endpoint, false, false, listsNone),
+      acceptOffersAllowedRelays(invitation.endpoint, false, listsNone),
     ).toBe(false);
     expect(
-      acceptOffersAllowedRelays(invitation.endpoint, true, false, listsRelay),
+      acceptOffersAllowedRelays(invitation.endpoint, false, consoleListsRelay),
     ).toBe(false);
-    expect(acceptOffersAllowedRelays(relayed, true, false, listsNone)).toBe(
+    expect(acceptOffersAllowedRelays(relayed, false, consoleListsRelay)).toBe(
       true,
     );
     expect(
@@ -799,15 +843,13 @@ describe("the review step's allowed relays", () => {
           host: "127.0.0.1",
           relay: { stun: ["stun:stun.example.org"] },
         },
-        true,
         false,
-        listsRelay,
+        consoleListsRelay,
       ),
     ).toBe(false);
     expect(
       acceptOffersAllowedRelays(
         { channel: "filedrop", path: "/drop" },
-        false,
         true,
         listsRelay,
       ),
@@ -818,7 +860,7 @@ describe("the review step's allowed relays", () => {
     const relay = { turn: ["turn:relay.example.org"] };
     const relayed = { ...invitation.endpoint, relay };
     const asked: Array<unknown> = [];
-    acceptOffersAllowedRelays(relayed, false, false, (invitationRelay) => {
+    acceptOffersAllowedRelays(relayed, false, (invitationRelay) => {
       asked.push(invitationRelay);
       return false;
     });
@@ -826,7 +868,7 @@ describe("the review step's allowed relays", () => {
   });
 
   test("count as edited from the first change, an emptying one included, and start unedited", () => {
-    expect(ACCEPTOR_SCREEN_INITIAL.allowedRelaysEdited).toBe(false);
+    expect(WEB_ACCEPTOR_SCREEN_INITIAL.allowedRelaysEdited).toBe(false);
     const listed = typed("relay.example.org");
     expect(listed.allowedRelaysEdited).toBe(true);
     const emptied = typed("", listed);
@@ -836,10 +878,7 @@ describe("the review step's allowed relays", () => {
 
   test("are never hidden while they hold a list or once edited", () => {
     expect(
-      acceptOffersAllowedRelays(invitation.endpoint, false, true, () => false),
-    ).toBe(true);
-    expect(
-      acceptOffersAllowedRelays(invitation.endpoint, true, true, () => false),
+      acceptOffersAllowedRelays(invitation.endpoint, true, () => false),
     ).toBe(true);
   });
 
@@ -852,9 +891,9 @@ describe("the review step's allowed relays", () => {
   });
 
   test("Continue over an empty field commits no list", () => {
-    expect(continued(ACCEPTOR_SCREEN_INITIAL).committedAllowedRelays).toEqual(
-      {},
-    );
+    expect(
+      continued(WEB_ACCEPTOR_SCREEN_INITIAL).committedAllowedRelays,
+    ).toEqual({});
   });
 
   test("Continue over a refused line changes nothing", () => {
@@ -865,7 +904,7 @@ describe("the review step's allowed relays", () => {
   test("a Start held for an edit after Continue says so until the next commit", () => {
     const committed = continued(typed("relay.example.org"));
     const edited = typed("other.example.org", committed);
-    const held = acceptorScreenReducer(edited, {
+    const held = webAcceptorScreenReducer(edited, {
       type: "start-held-for-allowed-relays",
     });
     expect(held.allowedRelaysChangedAtStart).toBe(true);
@@ -900,40 +939,82 @@ describe("the review step's allowed relays", () => {
   });
 });
 
+describe("the console review step's allowed relays", () => {
+  const typed = (value: string) =>
+    consoleAcceptorScreenReducer(CONSOLE_ACCEPTOR_SCREEN_INITIAL, {
+      type: "allowed-relays-changed",
+      value,
+    });
+  const continued = (state: ConsoleAcceptorScreenState) =>
+    consoleAcceptorScreenReducer(state, { type: "review-continued" });
+
+  test("Continue commits the entries, normalized, and a launch takes them", () => {
+    const held = consoleAcceptorScreenReducer(typed("Relay.Example.org."), {
+      type: "start-held-for-allowed-relays",
+    });
+    const committed = continued(held);
+    expect(committed.committedAllowedRelays).toEqual({
+      allowedRelays: ["relay.example.org"],
+    });
+    expect(committed.allowedRelaysChangedAtStart).toBe(false);
+    const launched = consoleAcceptorScreenReducer(committed, {
+      type: "exchange-launched",
+      edits: { metadata: [], standardization: [] },
+    });
+    expect(launched.launched).toEqual({
+      edits: { metadata: [], standardization: [] },
+      deduplicate: false,
+      allowedRelays: ["relay.example.org"],
+    });
+    expect(
+      consoleAcceptorScreenReducer(launched, { type: "launch-discarded" })
+        .launched,
+    ).toBeUndefined();
+  });
+
+  test("Continue over an empty field commits no list, and over a refused line changes nothing", () => {
+    expect(
+      continued(CONSOLE_ACCEPTOR_SCREEN_INITIAL).committedAllowedRelays,
+    ).toEqual({});
+    const refused = typed("turn:relay.example.org");
+    expect(continued(refused)).toBe(refused);
+  });
+});
+
 describe("the review step's Connection settings", () => {
   const TURN = "turns:relay.example.org:443?transport=tcp";
   const changed = (
     change: Partial<ConnectionSettingsText>,
-    state = ACCEPTOR_SCREEN_INITIAL,
+    state = WEB_ACCEPTOR_SCREEN_INITIAL,
   ) =>
-    acceptorScreenReducer(state, {
+    webAcceptorScreenReducer(state, {
       type: "connection-settings-changed",
       change,
     });
-  const continued = (state: AcceptorScreenState) =>
-    acceptorScreenReducer(state, { type: "review-continued" });
-  const launch = (state: AcceptorScreenState) =>
-    acceptorScreenReducer(state, {
+  const continued = (state: WebAcceptorScreenState) =>
+    webAcceptorScreenReducer(state, { type: "review-continued" });
+  const launch = (state: WebAcceptorScreenState) =>
+    webAcceptorScreenReducer(state, {
       type: "exchange-launched",
       edits: { metadata: [], standardization: [] },
     });
 
   test("start with no relay and the switch off", () => {
-    expect(ACCEPTOR_SCREEN_INITIAL.acceptorConnection).toEqual({
+    expect(WEB_ACCEPTOR_SCREEN_INITIAL.acceptorConnection).toEqual({
       server: "",
       turn: "",
       stun: "",
       websocket: "",
       defaultRelayOn: false,
     });
-    expect(continued(ACCEPTOR_SCREEN_INITIAL).committedAllowedRelays).toEqual(
-      {},
-    );
+    expect(
+      continued(WEB_ACCEPTOR_SCREEN_INITIAL).committedAllowedRelays,
+    ).toEqual({});
   });
 
   test("Continue commits the TURN key it is given beside the relay, and another key voids it", () => {
     const turnProvider = { provider: "cloudflare", keyId: "key-1" } as const;
-    const committed = acceptorScreenReducer(changed({ turn: TURN }), {
+    const committed = webAcceptorScreenReducer(changed({ turn: TURN }), {
       type: "review-continued",
       turnProvider,
     });
@@ -953,11 +1034,13 @@ describe("the review step's Connection settings", () => {
       ownRelay: { turn: [TURN], stun: [] },
       defaultRelayOn: true,
     });
-    expect(launch(continued(ACCEPTOR_SCREEN_INITIAL)).launched).toMatchObject({
+    expect(
+      launch(continued(WEB_ACCEPTOR_SCREEN_INITIAL)).launched,
+    ).toMatchObject({
       defaultRelayOn: false,
     });
     expect(
-      launch(continued(ACCEPTOR_SCREEN_INITIAL)).launched,
+      launch(continued(WEB_ACCEPTOR_SCREEN_INITIAL)).launched,
     ).not.toHaveProperty("ownRelay");
   });
 
@@ -976,11 +1059,11 @@ describe("the review step's Connection settings", () => {
 
 describe("the managed-exchange offer", () => {
   test("a failed deposit holds the refusal beside the error", () => {
-    const depositing = acceptorScreenReducer(ACCEPTOR_SCREEN_INITIAL, {
+    const depositing = webAcceptorScreenReducer(WEB_ACCEPTOR_SCREEN_INITIAL, {
       type: "manage-offer-started",
     });
     expect(depositing.manageOffer.status).toBe("depositing");
-    const state = acceptorScreenReducer(depositing, {
+    const state = webAcceptorScreenReducer(depositing, {
       type: "manage-offer-failed",
       refusal: ALERT,
     });
@@ -988,14 +1071,14 @@ describe("the managed-exchange offer", () => {
   });
 
   test("a failure no column explains leaves the generic copy standing", () => {
-    const state = acceptorScreenReducer(ACCEPTOR_SCREEN_INITIAL, {
+    const state = webAcceptorScreenReducer(WEB_ACCEPTOR_SCREEN_INITIAL, {
       type: "manage-offer-failed",
     });
     expect(state.manageOffer).toEqual({ status: "error" });
   });
 
   test("a deposit that arrives is reported", () => {
-    const state = acceptorScreenReducer(ACCEPTOR_SCREEN_INITIAL, {
+    const state = webAcceptorScreenReducer(WEB_ACCEPTOR_SCREEN_INITIAL, {
       type: "manage-offer-deposited",
     });
     expect(state.manageOffer).toEqual({ status: "deposited" });
@@ -1009,10 +1092,10 @@ describe("the sample partner file", () => {
   });
 
   function acceptedWith(
-    state: AcceptorScreenState,
+    state: WebAcceptorScreenState,
     file: File,
-  ): AcceptorScreenState {
-    return acceptorScreenReducer(state, {
+  ): WebAcceptorScreenState {
+    return webAcceptorScreenReducer(state, {
       type: "file-accepted",
       name: "Sam Rivera",
       deduplicate: false,
@@ -1025,10 +1108,9 @@ describe("the sample partner file", () => {
 
   test("is offered only where the decode says this browser created the invitation from it", () => {
     const decoded = (sampleOffered?: boolean) =>
-      acceptorScreenReducer(ACCEPTOR_SCREEN_INITIAL, {
+      webAcceptorScreenReducer(WEB_ACCEPTOR_SCREEN_INITIAL, {
         type: "invitation-decoded",
         invitation,
-        rendezvous: { configured: false },
         ...(sampleOffered !== undefined ? { sampleOffered } : {}),
       });
     expect(decoded(true).sampleOffered).toBe(true);
@@ -1037,11 +1119,11 @@ describe("the sample partner file", () => {
   });
 
   test("chosen, it is the chosen file the consent gate admits", () => {
-    const refused = acceptorScreenReducer(ACCEPTOR_SCREEN_INITIAL, {
+    const refused = webAcceptorScreenReducer(WEB_ACCEPTOR_SCREEN_INITIAL, {
       type: "consent-refused",
       errors: { file: true },
     });
-    const state = acceptorScreenReducer(refused, {
+    const state = webAcceptorScreenReducer(refused, {
       type: "file-selected",
       file: sampleFile,
       sample: true,
@@ -1058,12 +1140,12 @@ describe("the sample partner file", () => {
   });
 
   test("a real file chosen in its place clears the sample state", () => {
-    const sample = acceptorScreenReducer(ACCEPTOR_SCREEN_INITIAL, {
+    const sample = webAcceptorScreenReducer(WEB_ACCEPTOR_SCREEN_INITIAL, {
       type: "file-selected",
       file: sampleFile,
       sample: true,
     });
-    const state = acceptorScreenReducer(sample, {
+    const state = webAcceptorScreenReducer(sample, {
       type: "file-selected",
       file: realFile,
     });
@@ -1073,15 +1155,17 @@ describe("the sample partner file", () => {
     expect(acceptedWith(state, realFile).acceptedSample).toBe(false);
   });
 
-  function backToConsent(state: AcceptorScreenState): AcceptorScreenState {
-    return acceptorScreenReducer(state, {
+  function backToConsent(
+    state: WebAcceptorScreenState,
+  ): WebAcceptorScreenState {
+    return webAcceptorScreenReducer(state, {
       type: "step-shown",
       step: "consent",
       columnsSection: "columns",
     });
   }
 
-  function columnsRestorable(state: AcceptorScreenState): boolean {
+  function columnsRestorable(state: WebAcceptorScreenState): boolean {
     return (
       restorablePosition("columns", {
         hasLaunch: state.launched !== undefined,
@@ -1100,7 +1184,7 @@ describe("the sample partner file", () => {
   };
 
   test("a real file dropped after going back from the admitted sample clears the sample rows", () => {
-    const sample = acceptorScreenReducer(ACCEPTOR_SCREEN_INITIAL, {
+    const sample = webAcceptorScreenReducer(WEB_ACCEPTOR_SCREEN_INITIAL, {
       type: "file-selected",
       file: sampleFile,
       sample: true,
@@ -1109,7 +1193,7 @@ describe("the sample partner file", () => {
     expect(acceptorSampleInUse(back)).toBe(true);
     expect(columnsRestorable(back)).toBe(true);
 
-    const swapped = acceptorScreenReducer(back, {
+    const swapped = webAcceptorScreenReducer(back, {
       type: "file-selected",
       file: realFile,
     });
@@ -1120,7 +1204,7 @@ describe("the sample partner file", () => {
     expect(columnsRestorable(swapped)).toBe(false);
     expect(acceptorSampleInUse(swapped)).toBe(false);
 
-    const realAdmitted = acceptorScreenReducer(swapped, {
+    const realAdmitted = webAcceptorScreenReducer(swapped, {
       type: "file-accepted",
       name: "Sam Rivera",
       deduplicate: false,
@@ -1135,14 +1219,14 @@ describe("the sample partner file", () => {
   });
 
   test("the sample chosen after going back from an admitted real file clears the real rows", () => {
-    const real = acceptorScreenReducer(ACCEPTOR_SCREEN_INITIAL, {
+    const real = webAcceptorScreenReducer(WEB_ACCEPTOR_SCREEN_INITIAL, {
       type: "file-selected",
       file: realFile,
     });
     const back = backToConsent(acceptedWith(real, realFile));
     expect(acceptorSampleInUse(back)).toBe(false);
 
-    const swapped = acceptorScreenReducer(back, {
+    const swapped = webAcceptorScreenReducer(back, {
       type: "file-selected",
       file: sampleFile,
       sample: true,
@@ -1159,7 +1243,7 @@ describe("the sample partner file", () => {
 
   test("admitted rows, not the chosen file, decide whether the sample is in use", () => {
     const realAdmitted = acceptedWith(
-      acceptorScreenReducer(ACCEPTOR_SCREEN_INITIAL, {
+      webAcceptorScreenReducer(WEB_ACCEPTOR_SCREEN_INITIAL, {
         type: "file-selected",
         file: realFile,
       }),
@@ -1171,16 +1255,19 @@ describe("the sample partner file", () => {
   });
 
   test("a launched run keeps its rows when another file is chosen", () => {
-    const sample = acceptorScreenReducer(ACCEPTOR_SCREEN_INITIAL, {
+    const sample = webAcceptorScreenReducer(WEB_ACCEPTOR_SCREEN_INITIAL, {
       type: "file-selected",
       file: sampleFile,
       sample: true,
     });
-    const launched = acceptorScreenReducer(acceptedWith(sample, sampleFile), {
-      type: "exchange-launched",
-      edits: { metadata: [], standardization: [] },
-    });
-    const swapped = acceptorScreenReducer(backToConsent(launched), {
+    const launched = webAcceptorScreenReducer(
+      acceptedWith(sample, sampleFile),
+      {
+        type: "exchange-launched",
+        edits: { metadata: [], standardization: [] },
+      },
+    );
+    const swapped = webAcceptorScreenReducer(backToConsent(launched), {
       type: "file-selected",
       file: realFile,
     });
@@ -1189,25 +1276,25 @@ describe("the sample partner file", () => {
   });
 
   test("Clear returns the step to no file chosen", () => {
-    const sample = acceptorScreenReducer(ACCEPTOR_SCREEN_INITIAL, {
+    const sample = webAcceptorScreenReducer(WEB_ACCEPTOR_SCREEN_INITIAL, {
       type: "file-selected",
       file: sampleFile,
       sample: true,
     });
-    const state = acceptorScreenReducer(sample, { type: "sample-cleared" });
+    const state = webAcceptorScreenReducer(sample, { type: "sample-cleared" });
     expect(state.file).toBeUndefined();
     expect(state.chosenSample).toBe(false);
     expect(acceptorSampleInUse(state)).toBe(false);
   });
 
   test("a launched run is a sample run only where the sample rows were admitted", () => {
-    const sample = acceptorScreenReducer(ACCEPTOR_SCREEN_INITIAL, {
+    const sample = webAcceptorScreenReducer(WEB_ACCEPTOR_SCREEN_INITIAL, {
       type: "file-selected",
       file: sampleFile,
       sample: true,
     });
-    const launched = (state: AcceptorScreenState) =>
-      acceptorScreenReducer(state, {
+    const launched = (state: WebAcceptorScreenState) =>
+      webAcceptorScreenReducer(state, {
         type: "exchange-launched",
         edits: { metadata: [], standardization: [] },
       });
@@ -1232,7 +1319,7 @@ describe("what a voided commit can still compose", () => {
    * screen derives no launch source, which is what "Accept and continue" refuses
    * on. */
   function serverJobConfigFor(
-    state: AcceptorScreenState,
+    state: ConsoleAcceptorScreenState,
     csvDelimiter: string,
   ) {
     if (state.consoleSource === undefined || state.columnsState === undefined)
@@ -1253,11 +1340,14 @@ describe("what a voided commit can still compose", () => {
   }
 
   test("nothing until a fresh commit, and then the columns it was read by", () => {
-    const committed = acceptorScreenReducer(ACCEPTOR_SCREEN_INITIAL, {
-      type: "console-file-committed",
-      source: COMMA_PROFILE,
-    });
-    const gatePassed = acceptorScreenReducer(committed, {
+    const committed = consoleAcceptorScreenReducer(
+      CONSOLE_ACCEPTOR_SCREEN_INITIAL,
+      {
+        type: "console-file-committed",
+        source: COMMA_PROFILE,
+      },
+    );
+    const gatePassed = consoleAcceptorScreenReducer(committed, {
       type: "console-accept-committed",
       name: "Sam Rivera",
       csvDelimiter: ",",
@@ -1269,14 +1359,14 @@ describe("what a voided commit can still compose", () => {
       COMMA_PROFILE.columns,
     );
 
-    const voided = acceptorScreenReducer(gatePassed, {
+    const voided = consoleAcceptorScreenReducer(gatePassed, {
       type: "console-file-voided",
     });
     // Cancelling the confirm stage the delimiter change opened leaves the void
     // standing, so the columns the comma read seeded reach no config at all.
     expect(serverJobConfigFor(voided, "\t")).toBeUndefined();
 
-    const reconfirmed = acceptorScreenReducer(voided, {
+    const reconfirmed = consoleAcceptorScreenReducer(voided, {
       type: "console-file-committed",
       source: PROFILE,
     });

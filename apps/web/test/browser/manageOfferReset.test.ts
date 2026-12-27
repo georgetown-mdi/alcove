@@ -15,9 +15,9 @@ import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
 
-import { WebAcceptorScreen as AcceptorScreen } from "@exchange/WebAcceptorScreen";
 import { InviterScreen } from "@exchange/InviterScreen";
 import { MAX_AGE_LABEL } from "@psi/receiptsModel";
+import { WebAcceptorScreen } from "@exchange/WebAcceptorScreen";
 import { stagesFor } from "@exchange/exchangeRun";
 
 import { isolatedColumnName } from "@components/ColumnName";
@@ -128,7 +128,7 @@ async function mintOverOverlongHeader() {
  * gate refuses an oversized name the run would transmit. */
 async function launchOverOverlongHeader() {
   window.location.hash = await encodeAcceptToken();
-  app.render(createElement(AcceptorScreen));
+  app.render(createElement(WebAcceptorScreen));
   await expect
     .element(page.getByText("Invitation from County Health Department"))
     .toBeInTheDocument();
