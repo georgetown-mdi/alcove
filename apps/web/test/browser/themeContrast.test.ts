@@ -24,8 +24,8 @@ import { IconCheck, IconCopy } from "@tabler/icons-react";
 import "@styles/tokens.css";
 import appStyles from "@styles/app.module.css";
 
+import { sweepControlBoundaries, textContrast } from "./contrastSweep";
 import { createAppMount } from "./renderApp";
-import { sweepControlBoundaries } from "./contrastSweep";
 
 import type { ComponentType, ReactNode } from "react";
 
@@ -68,6 +68,7 @@ const StatusAlert = Alert as unknown as ComponentType<{
 }>;
 const PrimaryActionIcon = ActionIcon as unknown as ComponentType<{
   variant?: string;
+  color?: string;
   "aria-label"?: string;
   children?: ReactNode;
 }>;
@@ -307,6 +308,32 @@ describe("rendered filled-primary contrast (WCAG 2.1 AA)", () => {
       expect(contrast(color, backgroundColor)).toBeGreaterThanOrEqual(3);
     });
   }
+
+  // The variants the app's own icon buttons use, each on the work column.
+  for (const scheme of ["light", "dark"] as const)
+    for (const { name, props } of [
+      { name: "default", props: { variant: "default" } },
+      { name: "subtle", props: { variant: "subtle" } },
+      { name: "subtle error", props: { variant: "subtle", color: "error" } },
+    ])
+      test(`${name} action-icon glyph reaches 3:1 (${scheme})`, async () => {
+        app.render(
+          createElement(
+            "div",
+            { className: appStyles.work },
+            createElement(
+              PrimaryActionIcon,
+              { ...props, "aria-label": "move" },
+              createElement(IconCopy),
+            ),
+          ),
+          { forceColorScheme: scheme },
+        );
+        const root = await waitForEl(".mantine-ActionIcon-root");
+        await restingBackground(root);
+        const glyph = await waitForEl(".mantine-ActionIcon-root svg");
+        expect(textContrast(glyph)?.ratio).toBeGreaterThanOrEqual(3);
+      });
 
   // Exercises the de-flake mechanism directly: forces the stale-hover state on
   // the light button, then proves restingBackground moves the pointer off,

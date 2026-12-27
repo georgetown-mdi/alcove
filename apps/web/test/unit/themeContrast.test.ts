@@ -185,6 +185,19 @@ const statusCases: Array<{
     bg: INPUT_SURFACE[scheme],
     floor: 4.5,
   })),
+  // A field, checkbox, or radio at rest, on a page surface or inside an Alert.
+  ...[
+    ...PAGE_SURFACES[scheme],
+    ...Object.keys(STATUS_COLOURS).map((status): [string, string] => [
+      `the ${status} tint`,
+      schemeVar(scheme, `--mantine-color-${status}-light`),
+    ]),
+  ].map(([surface, bg]) => ({
+    name: `field border on ${surface} (${scheme}, non-text)`,
+    fg: tokenHex("--app-field-border", scheme),
+    bg,
+    floor: 3,
+  })),
 ]);
 
 // Resolves Mantine's `--mantine-primary-color-contrast` for a given primary fill,
@@ -270,6 +283,21 @@ describe("theme colour contrast (WCAG 2.1 AA)", () => {
         bg: dark6,
         floor: 3,
       },
+      // The focus ring's two colours (Mantine's, and app.module.css's accent
+      // outlines) on each page surface.
+      ...(["light", "dark"] as const).flatMap((scheme) =>
+        PAGE_SURFACES[scheme].flatMap(([surface, bg]) =>
+          Object.entries({
+            primary: scheme === "light" ? primary : darkPrimary,
+            "--app-accent": tokenHex("--app-accent", scheme),
+          }).map(([ring, fg]) => ({
+            name: `${ring} focus ring on ${surface} (${scheme}, non-text)`,
+            fg,
+            bg,
+            floor: 3,
+          })),
+        ),
+      ),
       ...statusCases,
     ];
 

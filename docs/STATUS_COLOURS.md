@@ -26,6 +26,7 @@ Warning and caution are one status, `warn`: no one sentence separated the two as
 
 `apps/web/src/styles/tokens.css` holds each token's value for the light and the dark scheme.
 A status token is tuned to WCAG 2.1 AA: its text clears 4.5:1 on the app's surfaces and on its own tint in both schemes.
+The field border, `--app-field-border`, clears 3:1 on the same surfaces and on every status tint, so a field can sit inside an Alert.
 
 ### Theme
 
