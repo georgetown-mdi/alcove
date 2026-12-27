@@ -264,12 +264,21 @@ export interface BoundarySweep {
   unresolved: Array<string>;
 }
 
+/** Finishes every CSS transition running under `rootEl`. A page mounted in the
+ * dark scheme fades its controls from their light colours, and a sweep taken
+ * during the fade would measure those. */
+function finishTransitions(rootEl: Element): void {
+  for (const animation of rootEl.getAnimations({ subtree: true }))
+    if (animation instanceof CSSTransition) animation.finish();
+}
+
 /** Measure every painted, enabled control under `rootEl` that a boundary
  * identifies: its border or its fill must reach 3:1 against the background
  * behind it (WCAG 1.4.11). A control whose background cannot be resolved is
  * recorded as unresolved. Where Mantine draws a field's box on a wrapper (a
  * password field), the wrapper is measured. */
 export function sweepControlBoundaries(rootEl: Element): BoundarySweep {
+  finishTransitions(rootEl);
   const failures: Array<BoundaryFailure> = [];
   const unresolved: Array<string> = [];
   for (const control of rootEl.querySelectorAll<HTMLElement>(
@@ -341,6 +350,7 @@ export function textContrast(el: HTMLElement): TextContrast | undefined {
  * against its WCAG AA floor. Returns the below-floor failures and any element
  * whose background could not be resolved -- both fail the surface. */
 export function sweepContrast(rootEl: HTMLElement): SweepResult {
+  finishTransitions(rootEl);
   const failures: Array<Failure> = [];
   const unresolved: Array<string> = [];
   for (const el of rootEl.querySelectorAll<HTMLElement>("*")) {

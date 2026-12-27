@@ -185,6 +185,19 @@ const statusCases: Array<{
     bg: INPUT_SURFACE[scheme],
     floor: 4.5,
   })),
+  // A field, checkbox, or radio at rest, on a page surface or inside an Alert.
+  ...[
+    ...PAGE_SURFACES[scheme],
+    ...Object.keys(STATUS_COLOURS).map((status): [string, string] => [
+      `the ${status} tint`,
+      schemeVar(scheme, `--mantine-color-${status}-light`),
+    ]),
+  ].map(([surface, bg]) => ({
+    name: `field border on ${surface} (${scheme}, non-text)`,
+    fg: tokenHex("--app-field-border", scheme),
+    bg,
+    floor: 3,
+  })),
 ]);
 
 // Resolves Mantine's `--mantine-primary-color-contrast` for a given primary fill,
