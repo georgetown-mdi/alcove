@@ -97,7 +97,6 @@ function launchFor(
     rawRows: [],
     columns: [],
     edits: { metadata: {} },
-    inputSource: { kind: "workFile", name: "input.csv" },
     signer: SIGNER,
   } as unknown as AcceptorLaunch;
 }

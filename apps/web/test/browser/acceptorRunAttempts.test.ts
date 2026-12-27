@@ -66,7 +66,6 @@ function launchOf(
         ROWS,
       ),
     ),
-    inputSource: { kind: "workFile", name: "clients.csv" },
     deduplicate: false,
     allowedRelays: undefined,
     defaultRelayOn: false,
@@ -213,7 +212,7 @@ describe("a run on the console", () => {
         terms: TERMS,
         endpoint,
       },
-      added,
+      { inputSource: { kind: "workFile", name: "clients.csv" }, ...added },
     );
   }
 

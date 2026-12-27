@@ -278,7 +278,6 @@ const LAUNCH = {
   rawRows: [],
   columns: [],
   edits: { metadata: {} },
-  inputSource: { kind: "workFile", name: "input.csv" },
 } as unknown as AcceptorLaunch;
 
 // Both hooks route a run's failure to a dev-gated console.error, and the

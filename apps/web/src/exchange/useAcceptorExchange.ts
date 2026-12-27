@@ -12,6 +12,7 @@ import type { AppExchangeRun, ShownExchangeRun } from "./useExchangeRun";
 import type { AcceptedSignalingServer } from "@console/signalingServerModel";
 import type { CSVRow } from "@alcove/csv/file";
 import type { JobExchangeOptions } from "@alcove/console-job-api/intentSchemas";
+import type { JobInputSource } from "@psi/jobClient/serverJobExchangeDriver";
 import type { OwnRelay } from "@psi/transport/ownRelaySetting";
 import type { ReceiptsIntentFields } from "@psi/receiptsModel";
 import type { RunDiagnosticsIntentFields } from "@psi/runDiagnosticsModel";
@@ -27,17 +28,6 @@ export function acceptorRetryAllowed(
   return expires !== undefined && invitationUsable(expires, now);
 }
 
-/** Where the acceptor's own input comes from on a server-job run. `inline` holds
- * the browser's File; `workFile` holds only a REFERENCE to a file in the
- * console's mounted work-input directory (the console picker's profiled
- * snapshot), so no content transits the browser. The console's run
- * (`consoleAcceptorDriver`) resolves this to the driver's {@link JobInputSource}
- * -- reading `inline`'s text at run time into `{kind:"inline",csv}`, passing
- * `workFile` through. A browser run uses the retained `rawRows`/`columns` and
- * never reads it. */
-export type AcceptorLaunchSource =
-  { kind: "inline"; file: File } | { kind: "workFile"; name: string };
-
 /** The launch the acceptor commits to on "Start exchange": the decoded
  * invitation, the committed name recorded in the exchange record, the acquired
  * CSV, the confirm-columns edits, and the input source. A fresh object per
@@ -49,12 +39,10 @@ export interface AcceptorLaunch {
   rawRows: Array<CSVRow>;
   columns: Array<string>;
   edits: AcceptorDataEdits;
-  /** Where the console reads this party's input from on a server-job run
-   * ({@link AcceptorLaunchSource}): the browser File on the hosted-shaped inline
-   * path, or the console picker's mounted-file reference. The browser (WebRTC) path
-   * uses the retained `rawRows`/`columns` and never reads it. Mirrors the inviter's
-   * `inputSource`. */
-  inputSource: AcceptorLaunchSource;
+  /** The file a console run reads this party's input from, by its name in the
+   * console's mounted work-input directory, so no content transits the browser.
+   * Absent on a web launch, whose run reads `rawRows` and `columns`. */
+  inputSource?: Extract<JobInputSource, { kind: "workFile" }>;
   /** Whether several of THIS party's records may match one of the partner's, as
    * the accepting operator set it at the terms-review seat. Fixed into the
    * launch like every other committed choice, so the run cannot be retuned under

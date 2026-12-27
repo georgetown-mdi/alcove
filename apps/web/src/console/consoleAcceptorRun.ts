@@ -7,16 +7,13 @@ import { createServerJobExchangeDriver } from "@psi/jobClient/serverJobExchangeD
 import { writeAttachment } from "@psi/jobClient/consoleJobAttachment";
 
 import type {
-  AcceptorLaunch,
-  AcceptorLaunchSource,
-} from "@exchange/useAcceptorExchange";
-import type {
   JobInputSource,
   ServerJobAcceptanceDriverConfig,
   ServerJobExchangeTransport,
 } from "@psi/jobClient/serverJobExchangeDriver";
 import type { AcceptedSignalingServer } from "./signalingServerModel";
 import type { AcceptorDataEdits } from "@psi/acceptInvitation";
+import type { AcceptorLaunch } from "@exchange/useAcceptorExchange";
 import type { ExchangeDriver } from "@psi/exchangeDriver";
 import type { RunOutputs } from "@psi/runOutputs";
 import type { ServerJobRunChoices } from "@exchange/inviterServerJob";
@@ -122,18 +119,6 @@ export async function acceptorWebrtcTransport(
   };
 }
 
-/** Resolve an {@link AcceptorLaunchSource} to the driver's {@link JobInputSource}:
- * an `inline` File is read to its text (the hosted path keeps File + text()), a
- * `workFile` reference passes through unchanged (the console path submits no
- * content). */
-async function resolveJobInputSource(
-  source: AcceptorLaunchSource,
-): Promise<JobInputSource> {
-  return source.kind === "inline"
-    ? { kind: "inline", csv: await source.file.text() }
-    : { kind: "workFile", name: source.name };
-}
-
 /** The transport the console runs `launch` over: an SFTP endpoint takes the
  * sftp arm (the console connects to the operator-authored server), a WebRTC
  * endpoint the webrtc arm, every other endpoint the filedrop arm. None holds
@@ -175,11 +160,12 @@ export async function consoleAcceptorDriver({
    * already in the working folder. */
   onFilesKept: (files: ReadonlyArray<WorkingFolderExchangeFileName>) => void;
 }): Promise<ExchangeDriver<RunOutputs>> {
-  const { invitation, acceptorName, edits, deduplicate } = launch;
+  const { invitation, acceptorName, inputSource, edits, deduplicate } = launch;
   const { csvDelimiter, options, runDiagnostics, receipts } = launch;
   if (invitation.source !== "reviewed")
     throw new Error("a console acceptance runs a reviewed invitation");
-  const inputSource = await resolveJobInputSource(launch.inputSource);
+  if (inputSource === undefined)
+    throw new Error("no input source for the server-job exchange");
   const transport = await serverJobTransport(launch);
   const sentIdentity = acceptorSentIdentity(invitation, acceptorName);
   return createServerJobExchangeDriver({

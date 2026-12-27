@@ -315,7 +315,6 @@ function WebInvitationScreen({ encoded }: { encoded: string | undefined }) {
     launched === undefined || acceptedFile === undefined
       ? undefined
       : {
-          inputSource: { kind: "inline", file: acceptedFile },
           defaultRelayOn: launched.defaultRelayOn,
           ...(launched.ownRelay !== undefined
             ? { ownRelay: launched.ownRelay }

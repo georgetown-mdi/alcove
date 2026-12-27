@@ -78,7 +78,7 @@ export function useConsoleAcceptorExchange(
             return;
           }
           state.raiseFailure(category, error, {
-            ...(inputSource.kind === "workFile" && { inputSource }),
+            inputSource,
             channel,
             sweepExchangeFiles: runDiagnostics?.sweepExchangeFiles === true,
             ...configuration,
