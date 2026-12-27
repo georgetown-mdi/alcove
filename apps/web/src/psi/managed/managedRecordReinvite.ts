@@ -297,8 +297,8 @@ export function applyManagedExchangeAcceptedReinvite(
 /**
  * `record` rotated to a fresh setup secret ({@link withRotatedSecret}), with
  * what that secret ends dropped: the previous secret, `lastRun`, and the
- * standing condition. A dropped `lastRun` stays in `recentRuns`, where a record
- * imported from a backup, which holds no list, has none of its own.
+ * standing condition. Where the record has no run list, as after an import
+ * from a backup, the list is started from `lastRun` before it is deleted.
  */
 function withFreshSetupSecret(
   record: RunnableManagedExchangeRecord,

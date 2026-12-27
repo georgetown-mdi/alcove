@@ -66,7 +66,7 @@ import {
 import { partnerStorageReach, storageReach } from "./managedFailureTiers";
 import { MANAGED_INPUT_FILE_NAME } from "./managedInputHandle";
 import { managedExchangeLapsed } from "./managedExpiry";
-import { managedRunHold } from "./managedRunHold";
+import { managedWindowReadiness } from "./managedWindowReadiness";
 import { meetingPointFromSecret } from "./managedMeetingPoint";
 import { partnerCertificateTrust } from "./managedRecordPartnerCertificate";
 
@@ -292,8 +292,9 @@ export function partnerRefusedCertificateText(
   };
 }
 
-/** Whether `record`'s schedule has a run to come: it is on, no setting holds
- * the runs, and the secret does not expire before the next window. */
+/** Whether `record`'s schedule has a run to come: it is on, the scheduled
+ * runner would run its window ({@link managedWindowReadiness}, which also needs
+ * a working folder), and the secret does not expire before the next window. */
 export function scheduledRunFollows(
   record: ManagedExchangeRecord,
   now: number,
@@ -302,7 +303,7 @@ export function scheduledRunFollows(
   const opensAtMs = parseStoredInstant(record.schedule.nextWindow);
   return (
     !managedExchangeLapsed(record, Math.max(opensAtMs, now)) &&
-    managedRunHold(record) === undefined
+    managedWindowReadiness(record).blocker === undefined
   );
 }
 

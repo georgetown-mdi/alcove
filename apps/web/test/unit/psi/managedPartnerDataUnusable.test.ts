@@ -45,6 +45,11 @@ const WEEKLY = {
   consecutiveMisses: 0,
 };
 
+const SCHEDULED = {
+  schedule: WEEKLY,
+  workingDirectoryHandle: {} as FileSystemDirectoryHandle,
+};
+
 const label = (instant: string) => dateTimeLabel(new Date(instant));
 
 /** The result build's refusal of a payload with no row for a matched record. */
@@ -119,7 +124,7 @@ describe("a saved exchange that completed with unusable partner data", () => {
   });
 
   const never = record({ lastRun: stamped });
-  const on = record({ lastRun: stamped, schedule: WEEKLY });
+  const on = record({ lastRun: stamped, ...SCHEDULED });
   const off = applyManagedExchangeLocalEdits(on, { schedule: null }, NOW);
   const CONTACT =
     "Contact your partner: the usual cause is their software or settings.";
@@ -200,6 +205,10 @@ describe("a saved exchange that completed with unusable partner data", () => {
       "opens while a setting holds the runs",
       { ownRelay: { turn: ["turns:relay.example.org:99999"], stun: [] } },
     ],
+    [
+      "opens with no working folder to read the input from",
+      { workingDirectoryHandle: undefined },
+    ],
   ])("names no scheduled run where the next window %s", (_when, fields) => {
     const stored = record({ ...on, ...fields });
     const ending = `${CONTACT} The next run sends your records again.`;
@@ -234,7 +243,7 @@ describe("the warning that partner data could not be used, after later runs", ()
   const scheduled = record({
     lastRun: stamped,
     recentRuns: [stamped],
-    schedule: WEEKLY,
+    ...SCHEDULED,
   });
   const afterRun = (
     lastRun: ManagedExchangeLastRun,
