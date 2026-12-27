@@ -371,7 +371,8 @@ export interface OfferedDeposit {
 /**
  * Deposit a managed-exchange record for a finished exchange, reporting its
  * progress as it goes. Never rejects: a failure is reported as
- * `manage-offer-failed`, and its log holds only the error's name.
+ * `manage-offer-failed`, and outside diagnostic mode its log holds only the
+ * error's name.
  */
 export async function depositOffer(
   offered: OfferedDeposit,
