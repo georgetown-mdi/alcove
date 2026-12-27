@@ -201,13 +201,16 @@ function workingFolderHandoff(
  * credential `@path` placeholdered, or filedrop's `file://` locator at the
  * fixed mount point), the run's tuning flags, its identity, linkage-strategy,
  * deduplicate, and field-delimiter selectors when set, and the input/output
- * positionals.
+ * positionals. That is `argv`. `localArgv`, composed only where
+ * `localConnectionArgs` is given, takes those as its connection portion
+ * instead, so it names this computer's own paths, credential files included.
  *
  * The sftp arm reuses {@link zeroSetupSftpArgv} against a
  * placeholder-credential entry, so the URL, username, and mandatory
- * fingerprint pin are exactly what ran while no credential `@path` is
- * emitted. The tuning flags come from {@link zeroSetupOptionsArgv} -- the
- * same builder the live run's argv uses -- and name no path or credential.
+ * fingerprint pin are exactly what ran while `argv` names no credential file
+ * of this console's. The tuning flags come from {@link zeroSetupOptionsArgv}
+ * -- the same builder the live run's argv uses -- and name no path or
+ * credential.
  */
 function buildZeroSetupHandoffTemplate(
   intent: JobZeroSetupIntent,
