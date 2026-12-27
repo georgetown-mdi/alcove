@@ -644,8 +644,9 @@ export const PARTNER_DATA_UNUSABLE_REMEDY =
  * update Alcove: nothing a run receives says which the partner runs. */
 const HOW_EACH_PARTY_UPDATES =
   "In a browser, reloading the page updates it; on the command line, " +
-  "updating to the latest Alcove image does, and a console also needs a " +
-  "restart.";
+  "updating to the latest version does (in a container, by pulling the " +
+  "latest image or moving a pinned version to it), and a console also " +
+  "needs a restart.";
 
 const OLDER_VERSION_REMEDY: Record<OlderVersionSide, string> = {
   partner:
@@ -657,11 +658,12 @@ const OLDER_VERSION_REMEDY: Record<OlderVersionSide, string> = {
     HOW_EACH_PARTY_UPDATES,
 };
 
-/** A console runs from a container image, so reloading its page does not
- * update it. */
+/** A console's page comes from the installed Alcove or its container image,
+ * so reloading the page does not update it. */
 const CONSOLE_OLDER_VERSION_REMEDY =
-  "This console runs the older version: update to the latest Alcove image " +
-  "and start the console again.";
+  "This console runs the older version: update Alcove to the latest version " +
+  "(in a container, pull the latest image, or move a pinned version to it), " +
+  "then start the console again.";
 
 function olderVersionRemedy(olderVersion: OlderVersionSide): string {
   return olderVersion === "this-party" && isConsoleBuild()

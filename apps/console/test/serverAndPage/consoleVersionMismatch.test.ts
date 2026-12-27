@@ -34,8 +34,9 @@ const FILE_SYNC_REPORT =
   "this party runs the older version and must update";
 
 const CLI_NEXT_STEP =
-  "You run the older version of Alcove: update to the latest Alcove image " +
-  "(pull it, or move a pinned version to it), then run the exchange again.";
+  "You run the older version of Alcove: update it to the latest version " +
+  "(in a container, pull the latest image, or move a pinned version to " +
+  "it), then run the exchange again.";
 
 const LEAD =
   "The exchange stopped because you and your partner run different " +
@@ -43,13 +44,15 @@ const LEAD =
 
 const HOW_EACH_PARTY_UPDATES =
   "In a browser, reloading the page updates it; on the command line, " +
-  "updating to the latest Alcove image does, and a console also needs a " +
-  "restart.";
+  "updating to the latest version does (in a container, by pulling the " +
+  "latest image or moving a pinned version to it), and a console also " +
+  "needs a restart.";
 
 const REMEDY: Record<OlderVersionSide, string> = {
   "this-party":
-    "This console runs the older version: update to the latest Alcove image " +
-    "and start the console again.",
+    "This console runs the older version: update Alcove to the latest " +
+    "version (in a container, pull the latest image, or move a pinned " +
+    "version to it), then start the console again.",
   partner:
     "Your partner runs the older version: ask them to update Alcove. " +
     HOW_EACH_PARTY_UPDATES,

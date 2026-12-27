@@ -72,24 +72,25 @@ function expectVersionMismatchStep(
 }
 
 describe("a refusal over a version mismatch", () => {
-  test("at the key exchange, names the older side on each and tells it to pull the image", async () => {
+  test("at the key exchange, names the older side on each and tells it to update", async () => {
     const [older, newer] = await kexRefusals([1], [2]);
     expectVersionMismatchStep(older, "this-party");
     expectVersionMismatchStep(newer, "partner");
     expect(renderFailureForOperator(older)).toBe(
       "the partner runs a version of Alcove this party cannot exchange " +
         "with; this party runs the older version and must update\n" +
-        "You run the older version of Alcove: update to the latest Alcove " +
-        "image (pull it, or move a pinned version to it), then run the " +
-        "exchange again.",
+        "You run the older version of Alcove: update it to the latest " +
+        "version (in a container, pull the latest image, or move a pinned " +
+        "version to it), then run the exchange again.",
     );
     expect(renderFailureForOperator(newer)).toBe(
       "the partner runs a version of Alcove this party cannot exchange " +
         "with; the partner runs the older version and must update\n" +
         "Your partner runs the older version of Alcove: ask them to update " +
         "it, then run the exchange again. In a browser, reloading the page " +
-        "updates it; on the command line, updating to the latest Alcove " +
-        "image does, and a console also needs a restart.",
+        "updates it; on the command line, updating to the latest version " +
+        "does (in a container, by pulling the latest image or moving a " +
+        "pinned version to it), and a console also needs a restart.",
     );
   });
 
