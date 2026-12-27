@@ -4,6 +4,7 @@ import {
   fetchRecurringHandoff,
   handoffCaveats,
 } from "@psi/managed/recurringHandoff";
+import { fetchWorkingFolder } from "@psi/jobClient/workingFolderClient";
 import { readJobRendezvous } from "@psi/jobClient/workInputClient";
 import { signingFolderKeyPlace } from "@psi/receiptsModel";
 
@@ -32,11 +33,14 @@ import {
 import { PodmanLines } from "@recurring/PodmanLines";
 import { RunCommandLines } from "@recurring/RunCommandLines";
 
+import { NativeRecurringHandoff } from "./NativeRecurringHandoff";
+
 import type { ImageRegistry } from "@alcove/printed-run-commands/alcoveImage";
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
 import type { JobRendezvousConfig } from "@psi/jobClient/workInputClient";
 import type { ScheduledRunSource } from "@alcove/printed-run-commands/dockerRunCommand";
 import type { ShownRunLines } from "@recurring/scheduledRunCommand";
+import type { WorkingFolderReport } from "@alcove/console-job-api/workingFolder";
 
 /** The full CLI reference the panel points at for the recurring-run details. */
 const RECURRING_EXCHANGE_DOC_URL = `${PROJECT_SITE_URL}/docs/CLI#recurring-exchange`;
@@ -50,7 +54,9 @@ const RECURRING_EXCHANGE_DOC_URL = `${PROJECT_SITE_URL}/docs/CLI#recurring-excha
  * what the operator takes from this prototyped run to a scheduled `alcove`
  * command line: the exchange files to copy, or a quick exchange's command (the
  * portable values from this run filled in, machine-specific paths shown as
- * placeholders), cron and Windows Task Scheduler examples, and the caveats.
+ * placeholders), cron and Windows Task Scheduler examples, and the caveats. A
+ * console of the native Windows install, which alone reports its working
+ * folder, shows {@link NativeRecurringHandoff} in their place.
  *
  * It is purely informational and never blocks anything: while the fetch is in
  * flight, or if the hand-off is unavailable (a browser run, a forgotten job, any
@@ -69,6 +75,10 @@ export function RecurringHandoff({
   const [handoff, setHandoff] = useState<JobHandoff | null | undefined>(
     undefined,
   );
+  // undefined = still loading.
+  const [native, setNative] = useState<{
+    workingFolder: WorkingFolderReport | undefined;
+  }>();
   const [defaultKeyPlace, setDefaultKeyPlace] = useState<string>();
   const [open, setOpen] = useState(false);
 
@@ -76,6 +86,16 @@ export function RecurringHandoff({
     let cancelled = false;
     void fetchRecurringHandoff(jobId).then((data) => {
       if (!cancelled) setHandoff(data);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [jobId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchWorkingFolder().then((workingFolder) => {
+      if (!cancelled) setNative({ workingFolder });
     });
     return () => {
       cancelled = true;
@@ -101,16 +121,27 @@ export function RecurringHandoff({
   // scheduling machine's network is known to allow.
   const consoleImage = useConsoleImage();
 
-  if (handoff === undefined || handoff === null || consoleImage === undefined)
+  if (
+    handoff === undefined ||
+    handoff === null ||
+    native === undefined ||
+    consoleImage === undefined
+  )
     return null;
 
-  const body = (
-    <HandoffBody
-      handoff={handoff}
-      registry={consoleImage.registry}
-      defaultKeyPlace={defaultKeyPlace}
-    />
-  );
+  const body =
+    native.workingFolder !== undefined ? (
+      <NativeRecurringHandoff
+        handoff={handoff}
+        workingFolder={native.workingFolder.folder}
+      />
+    ) : (
+      <HandoffBody
+        handoff={handoff}
+        registry={consoleImage.registry}
+        defaultKeyPlace={defaultKeyPlace}
+      />
+    );
 
   if (collapsible)
     return (

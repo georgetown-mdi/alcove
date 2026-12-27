@@ -91,9 +91,10 @@ function signingFields(
  * `problem` is why a filedrop exchange cannot run as provisioned. It rides a
  * `configured: false` body, because the console cannot run one: it is what turns
  * "no shared directory is mounted" into the variable the operator must set. The
- * resolved shared-folder paths themselves are not in the body: nothing in the
- * browser needs them, and leaving them out keeps them on the server side of the
- * API rather than relying on every consumer to reduce them before minting.
+ * resolved shared-folder paths themselves are not in the body: the browser needs
+ * them only for a native console's quick exchange, whose hand-off names them, and
+ * leaving them out here keeps them out of an invitation rather than relying on
+ * every consumer to reduce them before minting.
  */
 export const route = defineJobRoute({
   path: "/api/jobs/rendezvous",

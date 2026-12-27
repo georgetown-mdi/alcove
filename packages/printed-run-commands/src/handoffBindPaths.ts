@@ -92,8 +92,8 @@ export function bindPathHostSource(
     : HANDOFF_SHARED_DIRECTORY_PLACEHOLDER;
 }
 
-/** A shared folder placeholder as a Windows line names it. */
-function windowsPlaceholder(placeholder: string): string {
+/** A path placeholder as a Windows line names it. */
+export function windowsPlaceholder(placeholder: string): string {
   return `C:${placeholder.replaceAll("/", "\\")}`;
 }
 

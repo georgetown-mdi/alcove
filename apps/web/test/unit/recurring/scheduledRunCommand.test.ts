@@ -35,6 +35,7 @@ import {
   dockerRunArgv,
   unmountableBindPaths,
 } from "@alcove/printed-run-commands/dockerRunCommand";
+import { nativeRunLines } from "@recurring/nativeRunLines";
 import { parseHandoff } from "@psi/managed/recurringHandoff";
 import { runScheduleFor } from "@recurring/scheduleTemplates";
 
@@ -450,6 +451,7 @@ describe("the console hand-off's command lines", () => {
     ["a direction override", "/srv/a\u202eb"],
     ["a direction isolate", "/srv/a\u2066b"],
     ["a delete", "/srv/a\u007fb"],
+    ["a C1 control", "/srv/a\u0085b"],
   ])("a path with %s is refused", (_name, path) => {
     const source = sourceBinding(path);
     expect(unmountableBindPaths(source.bindPaths)).toEqual([
@@ -687,6 +689,8 @@ describe("the Task Scheduler lines the Windows CI suite registers", () => {
     bindPaths?: ScheduledRunSource["bindPaths"];
     /** Whether the line has the mount the caveat has an operator add. */
     addedMount?: true;
+    /** Whether the line is the native install's, which runs alcove. */
+    native?: true;
     intervalDays?: number;
     trigger: string;
   }> = [
@@ -721,6 +725,11 @@ describe("the Task Scheduler lines the Windows CI suite registers", () => {
       intervalDays: 2,
       trigger: "interval=2 time=14:30 weekday=- start=2026-10-06",
     },
+    {
+      args: ["--log-file=exchange.log", "--identity=O'Brien & $HOME `t"],
+      native: true,
+      trigger: "interval=1 time=02:00 weekday=- start=-",
+    },
     // A quoted token ending in a backslash, which would escape its closing
     // quote unless the line doubles it.
     {
@@ -734,6 +743,7 @@ describe("the Task Scheduler lines the Windows CI suite registers", () => {
     args,
     bindPaths = [],
     addedMount,
+    native,
     intervalDays,
     trigger,
   }: (typeof FIXTURES)[number]): string {
@@ -742,6 +752,15 @@ describe("the Task Scheduler lines the Windows CI suite registers", () => {
       bindPaths,
       image: IMAGE,
     };
+    if (native === true) {
+      const lines = nativeRunLines(source.argv, WINDOWS_FOLDER);
+      return [
+        "shell: PowerShell",
+        `trigger: ${trigger}`,
+        lines.kind === "shown" && "line" in lines.task ? lines.task.line : "",
+        ...source.argv.slice(1).map((token) => `  [${token}]`),
+      ].join("\n");
+    }
     const schedule =
       intervalDays === undefined
         ? undefined

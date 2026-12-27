@@ -14,7 +14,11 @@ import {
   consoleSigningIdentityPaths,
   defaultSigningIdentity,
 } from "./signingIdentity";
-import { endNaming, recordNaming } from "./keptCredentials";
+import {
+  endNaming,
+  namedInWorkingFolder,
+  recordNaming,
+} from "./keptCredentials";
 import { pastedCredentialPlace, sweepPastedCredentials } from "./sftpScratch";
 import {
   validateAuthoredSftpServer,
@@ -462,6 +466,14 @@ export class AuthoredResources {
       return undefined;
     const place = this.pastedCredentialPlace();
     return place === "container" ? undefined : place;
+  }
+
+  /** Those of the pasted credentials at `filePaths` whose files the console
+   * deletes, since the working folder's `alcove.yaml` does not name them. */
+  unkeptPastedCredentials(filePaths: ReadonlyArray<string>): Array<string> {
+    return filePaths.filter(
+      (filePath) => !namedInWorkingFolder(filePath, this.dataRoot),
+    );
   }
 
   /** The credential and signing-identity files the authored connection and

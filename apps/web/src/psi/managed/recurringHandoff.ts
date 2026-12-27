@@ -242,10 +242,15 @@ export function handoffCaveats(
 function parseTemplate(value: unknown): JobHandoffTemplate | null {
   if (value === null || typeof value !== "object" || Array.isArray(value))
     return null;
-  const { kind, argv } = value as { kind?: unknown; argv?: unknown };
+  const { kind, argv, localArgv } = value as Record<string, unknown>;
   if (!isCommandArgv(argv)) return null;
   if (kind === "workingFolder") return { kind: "workingFolder", argv };
-  if (kind === "command") return { kind: "command", argv };
+  if (kind === "command") {
+    if (localArgv === undefined) return { kind: "command", argv };
+    return isCommandArgv(localArgv)
+      ? { kind: "command", argv, localArgv }
+      : null;
+  }
   return null;
 }
 

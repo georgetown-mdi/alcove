@@ -589,7 +589,11 @@ The command-line export's cron and Task Scheduler lines state the record's
 - **`intervalDays` of 1 or 7.** A daily line, or a weekly line on `anchor`'s
   UTC weekday, in both cron and Task Scheduler.
 - **The Task Scheduler line.** A PowerShell `Register-ScheduledTask` command
-  whose action runs the command under `cmd.exe`. A daily or weekly line
+  whose action runs the command under `cmd.exe`. The action first sets
+  `NoDefaultCurrentDirectoryInExePath`, which has `cmd.exe` look for the
+  program on the `PATH` only, not in the folder the task changes to. No space
+  stands between its value, `1`, and the `&&`, since it would become part of
+  the value. A daily or weekly line
   starts at `anchor`'s UTC time on the day it is registered
   (`[datetime]::Today` plus the hour and minute), since its start date does
   not change which days it runs. Any other interval starts at `anchor`'s UTC
@@ -612,16 +616,18 @@ The command-line export's cron and Task Scheduler lines state the record's
   `windowSeconds`, as `--peer-timeout` in the largest unit that states it
   exactly.
 - **No schedule.** Both lines run daily at 02:00 and the command has no
-  `--peer-timeout`.
+  `--peer-timeout`. The console's native step uses the same Task Scheduler
+  line with its working folder filled in
+  ([The lines on a native install](SERVER_JOB_HANDOFF.md#the-lines-on-a-native-install)).
 
 A path the configuration names outside the folder is mounted at its own path
-only when it holds no control character (U+0000-U+001F, U+007F) and no
+only when it holds no control character (U+0000-U+001F, U+007F-U+009F) and no
 bidirectional override or isolate character (U+202A-U+202E,
 U+2066-U+2069). For such a path no docker command, cron line or Task
 Scheduler line is composed and the panel tells the operator to move the
 folder; the installed-alcove cron line is still shown, since that line names
 no path. The characters it does not refuse are the direction marks U+200E,
-U+200F and U+061C, the C1 controls U+0080-U+009F, and U+2028 and U+2029.
+U+200F and U+061C, and U+2028 and U+2029.
 None of them is a line break to cron, so none can split a crontab entry; the
 limit is that such a character can still appear in the mount text the
 operator copies.

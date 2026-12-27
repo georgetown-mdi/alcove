@@ -150,16 +150,21 @@ function powerShellTrigger(schedule: RunSchedule | undefined): string {
 
 /**
  * The PowerShell command that registers a Windows Task Scheduler task running
- * `command` under cmd on `schedule` (daily at 2am without one), from the
- * folder holding the exchange's files. `command` is already quoted for cmd.
+ * `command` under cmd on `schedule` (daily at 2am without one), from `folder`,
+ * the one holding the exchange's files, which is a placeholder unless given.
+ * `command` is already quoted for cmd. The variable set first has cmd look for
+ * the program on the PATH alone, not in `folder`.
  * Not a schtasks line, for the reasons docs/spec/MANAGED_EXCHANGE_SCHEDULE.md
  * gives under "The Task Scheduler line".
  */
 export function taskSchedulerLine(
   command: string,
   schedule?: RunSchedule,
+  folder: string = WINDOWS_FOLDER_PLACEHOLDER,
 ): string {
-  const inFolder = `cd /d "${WINDOWS_FOLDER_PLACEHOLDER}" && ${command}`;
+  const inFolder =
+    "set NoDefaultCurrentDirectoryInExePath=1&& " +
+    `cd /d "${folder}" && ${command}`;
   return (
     "Register-ScheduledTask -TaskName 'alcove exchange' -Trigger " +
     `(New-ScheduledTaskTrigger ${powerShellTrigger(schedule)}) ` +

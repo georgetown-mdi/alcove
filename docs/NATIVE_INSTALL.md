@@ -143,7 +143,7 @@ To set up a first exchange, follow [Your first recurring exchange](CLI.md#your-f
 ## Run it on a schedule
 
 1. Run the exchange once by hand.
-2. Create the task with the command in [Windows Task Scheduler](CLI.md#windows-task-scheduler). The commands the console shows for a Windows schedule run the container image, so do not use them here.
+2. Create the task. If you ran the exchange in the console, paste the line its last step, **Run this exchange on a schedule**, shows. It names your working folder already. Otherwise use the command in [Windows Task Scheduler](CLI.md#windows-task-scheduler).
 3. Have the task run as the Windows account that set up the exchange. Your keys are readable by that account only.
 4. That command makes a task that runs only while the account is signed in. To have it run at other times too, open the task's properties in Task Scheduler, choose **Run whether user is logged on or not**, and type the account's password when Windows asks. An account that is not an administrator then also needs [the right to log on as a batch job](#if-the-task-never-starts).
 5. At a time agreed with your partner, run the task once in Task Scheduler and check its **Last Run Result**. `0x0` is success.

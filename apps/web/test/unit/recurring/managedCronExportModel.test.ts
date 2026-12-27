@@ -161,7 +161,7 @@ describe("what the panel gets to render", () => {
       "New-ScheduledTaskTrigger -Daily -At ([datetime]::Today.AddHours(2))",
     );
     expect(lines.dockerTaskSchedulerLine).toContain(
-      '"/c cd /d ""C:\\path\\to\\your\\exchange-folder"" && docker run ' +
+      '"/c set NoDefaultCurrentDirectoryInExePath=1&& cd /d ""C:\\path\\to\\your\\exchange-folder"" && docker run ' +
         '--rm --mount ""type=bind,src=C:\\path\\to\\your\\exchange-folder,' +
         `dst=/work"" ${IMAGE} exchange --log-file=exchange.log input.csv ./"`,
     );

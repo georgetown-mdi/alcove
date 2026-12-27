@@ -18,6 +18,7 @@ import { InviterScreen } from "@exchange/InviterScreen";
 import { Lobby } from "@exchange/Lobby";
 import { NotFound } from "@components/NotFound";
 import { RecoveredExchangePanel } from "@exchange/RecoveredExchangePanel";
+import { RecurringHandoff } from "@console/RecurringHandoff";
 
 import {
   invitationReviewAnswer,
@@ -37,6 +38,7 @@ import type {
   ConnectionEndpoint,
   InvitationToken,
 } from "@alcove/core/config/invitation";
+import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ReactNode } from "react";
 import type { RouteState } from "./routeStates";
@@ -468,6 +470,35 @@ export const CONSOLE_ROUTE_STATES: ReadonlyArray<ConsoleState> = [
   ERROR_PAGE_STATE,
 ];
 
+/** A quick exchange's hand-off, whose native step has every part it can. */
+const QUICK_SFTP_HANDOFF: JobHandoff = {
+  mode: "zeroSetup",
+  channel: "sftp",
+  usedKeyFile: false,
+  credentialPasted: true,
+  usedSigningIdentity: false,
+  bindPaths: [{ path: "/path/to/your/credential-file", readOnly: true }],
+  template: {
+    kind: "command",
+    argv: [
+      "alcove",
+      "sftp://sftp.example.gov/exchange",
+      "--server-password=@/path/to/your/credential-file",
+      "--log-file=exchange.log",
+      "input.csv",
+      "./",
+    ],
+    localArgv: [
+      "alcove",
+      "sftp://sftp.example.gov/exchange",
+      "--server-password=@/path/to/your/credential-file",
+      "--log-file=exchange.log",
+      "input.csv",
+      "./",
+    ],
+  },
+};
+
 function inviterScreen(): Promise<ReactNode> {
   return Promise.resolve(createElement(InviterScreen));
 }
@@ -566,5 +597,30 @@ export const CONSOLE_CARD_STATES: ReadonlyArray<ConsoleState> = [
       window.location.hash = await sftpAcceptToken();
       return createElement(AcceptorScreen);
     },
+  },
+  {
+    route: "/direct",
+    state: "the schedule step of a native Windows install",
+    heading: "Exchange complete",
+    jobApi: {
+      routes: {
+        [`GET /api/jobs/${CREATED_JOB_ID}/handoff`]: {
+          body: QUICK_SFTP_HANDOFF,
+        },
+        "GET /api/jobs/working-folder": {
+          body: { folder: "C:\\Users\\analyst\\Alcove" },
+        },
+      },
+    },
+    settled: "Before you schedule it",
+    node: () =>
+      Promise.resolve(
+        createElement(
+          "main",
+          null,
+          createElement("h1", null, "Exchange complete"),
+          createElement(RecurringHandoff, { jobId: CREATED_JOB_ID }),
+        ),
+      ),
   },
 ];

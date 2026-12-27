@@ -73,10 +73,12 @@ function isPlainBindPath(bindPath: string): boolean {
     .every((segment) => segment !== "" && segment !== "." && segment !== "..");
 }
 
-/** A control character, or a bidirectional override or isolate character. */
+/** A control character, or a bidirectional override or isolate character: the
+ * class `NAME_CONTROL_CHAR_PATTERN` in `@alcove/untrusted-text/nameControls`
+ * matches. */
 export const CONTROL_OR_DIRECTION_CHARACTER =
   // eslint-disable-next-line no-control-regex
-  /[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/;
+  /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/;
 
 /** Why a bind path cannot be mounted at its own path by a `--mount` option. */
 export type UnmountableReason =

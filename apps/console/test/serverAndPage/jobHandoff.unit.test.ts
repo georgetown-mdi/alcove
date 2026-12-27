@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { fileURLToPath, pathToFileURL } from "node:url";
+
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
@@ -17,6 +19,7 @@ import {
 } from "@recurring/scheduledRunCommand";
 import { handoffCaveats, parseHandoff } from "@psi/managed/recurringHandoff";
 import { JobManager } from "@jobs/jobManager";
+import { NATIVE_LAUNCHER_ENV } from "@jobs/jobEnv";
 import { shellJoinCommand } from "@alcove/printed-run-commands/commandLineQuoting";
 import { unmountableBindPaths } from "@alcove/printed-run-commands/dockerRunCommand";
 
@@ -40,6 +43,7 @@ import {
 } from "../utils/jobFixtures";
 
 import type * as NodeUrlModule from "node:url";
+import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
 import type { JobManager as JobManagerType } from "@jobs/jobManager";
 
 type Handlers = Record<
@@ -562,7 +566,9 @@ afterEach(() => {
 
 /** Enable the API and seed a manager pointed at the stub CLI (a long delay keeps
  * the child running so the record -- and its hand-off -- exists to query). */
-function seedManager(): { manager: JobManager; root: string } {
+function seedManager(
+  options: Partial<ConstructorParameters<typeof JobManager>[0]> = {},
+): { manager: JobManager; root: string } {
   const root = tempDataRoot("handoff-data");
   roots.push(root);
   vi.stubEnv("JOB_DATA_ROOT", root);
@@ -571,6 +577,7 @@ function seedManager(): { manager: JobManager; root: string } {
     binaryPath: STUB_CLI_PATH,
     jobRendezvousDir: scratchDir("handoff-rvz"),
     childEnv: { STUB_FD3_EVENTS: JSON.stringify([]), STUB_DELAY_MS: "5000" },
+    ...options,
   });
   (globalThis as { jobManagerInstance?: JobManager }).jobManagerInstance =
     manager;
@@ -710,6 +717,139 @@ describe("GET /api/jobs/:jobId/handoff", () => {
     const argv =
       parsed?.template.kind === "command" ? parsed.template.argv : [];
     expect(argv).toContain("file:///rendezvous");
+  });
+});
+
+describe("a native console's quick exchange names this computer's paths", () => {
+  /** The hand-off of the run `intent` starts, and the run's own hand-off from
+   * a console no native launcher started. */
+  async function handoffs(manager: JobManager, intent: unknown) {
+    const bodyOfARun = async () => {
+      const id = await createJob(intent);
+      const text = await (await getHandoff(id)).text();
+      await manager.deleteJob(id);
+      return text;
+    };
+    const container = await bodyOfARun();
+    vi.stubEnv(NATIVE_LAUNCHER_ENV, "1");
+    const native = await bodyOfARun();
+    return { container, native };
+  }
+
+  /** Check that `native` is `container` with `localArgv` alone added, and
+   * return that command's connection arguments. */
+  function localConnection(container: string, native: string) {
+    const { template, ...rest } = JSON.parse(native) as JobHandoff;
+    if (template.kind !== "command" || template.localArgv === undefined)
+      throw new Error("the hand-off holds no command of this computer's own");
+    const { localArgv, ...fixed } = template;
+    expect(container).not.toContain("localArgv");
+    expect({ ...rest, template: fixed }).toEqual(JSON.parse(container));
+    expect(parseHandoff(JSON.parse(native))?.template).toEqual(template);
+    expect(localArgv[0]).toBe("alcove");
+    return localArgv.slice(1, localArgv.indexOf("--log-file=exchange.log"));
+  }
+
+  test("a separate folder, as a URL that leads back to it", async () => {
+    const shared = path.join(scratchDir("handoff-native"), "Agency #2 50% x?");
+    fs.mkdirSync(shared);
+    const { manager } = seedManager({ jobRendezvousDir: shared });
+    const { container, native } = await handoffs(
+      manager,
+      validZeroSetupIntent(),
+    );
+    const [url, ...others] = localConnection(container, native);
+    expect(others).toEqual([]);
+    expect(url).toMatch(/\/Agency%20%232%2050%25%20x%3F$/);
+    expect(fileURLToPath(url)).toBe(shared);
+  });
+
+  test("a pair, the outbound folder as a plain path", async () => {
+    const [inbound, outbound] = [scratchDir("in"), scratchDir("out")];
+    const { manager } = seedManager({
+      jobRendezvousDir: inbound,
+      jobRendezvousOutboundDir: outbound,
+    });
+    const { container, native } = await handoffs(manager, {
+      ...validZeroSetupIntent(),
+      options: {
+        retainFiles: true,
+        locklessRendezvous: true,
+        timestampInFilename: true,
+      },
+    });
+    expect(localConnection(container, native).slice(0, 2)).toEqual([
+      pathToFileURL(inbound).href,
+      `--outbound-path=${outbound}`,
+    ]);
+  });
+
+  test("an SFTP credential's own file, never its value", async () => {
+    const { manager } = seedManager();
+    const reference = armSftp(manager);
+    const { container, native } = await handoffs(
+      manager,
+      validZeroSetupSftpIntent(),
+    );
+    expect(localConnection(container, native)).toContain(
+      `--server-password=${reference}`,
+    );
+    expect(container).not.toContain(reference.slice(1));
+    expect(native).not.toContain("s3cret");
+  });
+
+  test("a pasted credential's file only while alcove.yaml names it", async () => {
+    const credentialScratchDir = scratchDir("handoff-pasted");
+    const { manager, root } = seedManager({ credentialScratchDir });
+    manager.authorSftpServer({
+      host: "sftp.example.org",
+      hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
+      credential: { kind: "raw", value: "s3cret", credType: "password" },
+    });
+    const [name] = fs.readdirSync(credentialScratchDir);
+    const file = path.join(credentialScratchDir, name);
+    const passwordFlag = async () => {
+      vi.stubEnv(NATIVE_LAUNCHER_ENV, "");
+      const { container, native } = await handoffs(
+        manager,
+        validZeroSetupSftpIntent(),
+      );
+      expect(native).not.toContain("s3cret");
+      expect(container).not.toContain(name);
+      return localConnection(container, native).filter((token) =>
+        token.startsWith("--server-password="),
+      );
+    };
+    expect(await passwordFlag()).toEqual([
+      `--server-password=${HANDOFF_CREDENTIAL_PATH_PLACEHOLDER}`,
+    ]);
+    fs.writeFileSync(
+      path.join(root, "alcove.yaml"),
+      JSON.stringify({
+        connection: { channel: "sftp", server: { password: `@${file}` } },
+      }),
+    );
+    expect(await passwordFlag()).toEqual([`--server-password=@${file}`]);
+  });
+
+  test("a pasted credential replaced while the run is created is a placeholder", async () => {
+    vi.stubEnv(NATIVE_LAUNCHER_ENV, "1");
+    const credentialScratchDir = scratchDir("handoff-replaced");
+    const { manager } = seedManager({ credentialScratchDir });
+    const paste = (value: string) =>
+      manager.authorSftpServer({
+        host: "sftp.example.org",
+        hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
+        credential: { kind: "raw", value, credType: "password" },
+      });
+    paste("first");
+    const [replaced] = fs.readdirSync(credentialScratchDir);
+    const creating = manager.createJob(validZeroSetupSftpIntent());
+    paste("second");
+    const body = await (await getHandoff(await creating)).text();
+    expect(body).toContain("localArgv");
+    expect(fs.readdirSync(credentialScratchDir)).not.toContain(replaced);
+    expect(body).not.toContain(credentialScratchDir);
   });
 });
 
