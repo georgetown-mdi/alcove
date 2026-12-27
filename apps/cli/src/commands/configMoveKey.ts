@@ -134,8 +134,9 @@ function keyFileRewrittenByNewer(keyFilePath: string, location: string): Error {
     UsageError,
     `a newer version of Alcove changed the key file while this command copied it to ${location}`,
     keyFilePath,
-    "The key in Vault may be out of date. Make sure no exchange runs with " +
-      "this key file, then run this command again with that newer version.",
+    "The key in Vault may be out of date. Run this command again with that " +
+      "newer version, and until it succeeds, make sure no exchange runs with " +
+      "this configuration or this key file.",
   );
 }
 

@@ -362,9 +362,9 @@ describe("alcove config move-key", () => {
           ? "a newer version of Alcove changed the key file while this " +
               `command copied it to the Vault secret secret/${vault.path} at ` +
               `${vault.address}, and the key file at ${keyFile} was left in ` +
-              "place. The key in Vault may be out of date. Make sure no " +
-              "exchange runs with this key file, then run this command again " +
-              "with that newer version."
+              "place. The key in Vault may be out of date. Run this command " +
+              "again with that newer version, and until it succeeds, make " +
+              "sure no exchange runs with this configuration or this key file."
           : `the key is stored in the Vault secret secret/${vault.path} at ` +
               `${vault.address}, but the key file at ${keyFile} could not be ` +
               "read again, so this command did not remove it. Do not delete " +

@@ -1883,7 +1883,7 @@ A key file passes through four stages:
 
 1. **Creation** - `alcove invite` or `alcove accept` writes a fresh `.alcove.key`, owner-only, with a short-lived invitation token ([CREDENTIAL_STORAGE.md](spec/CREDENTIAL_STORAGE.md)).
 2. **Rotation** - `alcove exchange` replaces the token at the terms exchange that follows each successful authentication handshake, before the data exchange. If the write fails, the error is immediate and states whether running the same command again can recover or both parties must re-invite ([Out-of-sync tokens](#out-of-sync-tokens)).
-3. **Loss** - both parties re-invite. A backup may be restored instead if the partner confirms out of band that it reflects the exchange they last completed; if in doubt, re-invite.
+3. **Loss** - both parties re-invite. A backup may be restored instead if it was made after the last exchange both parties completed, whose date the partner can confirm out of band; if in doubt, re-invite.
 4. **Compromise** - follow [Compromise response](SECURITY_DESIGN.md#compromise-response).
 
 With [`authentication.token_max_age_days`](EXCHANGE_REFERENCE.md#authenticationtoken_max_age_days) set, each rotated token is stamped with an expiry that many days out; without it, rotated tokens do not expire. Any token holding an `expires`, invitation tokens included, is checked at load: an expired one aborts the run, naming the time and directing both parties to re-invite. A stamped `expires` is honored even after the field is removed. The expiring-soon warning and its effect on a schedule: [Cadence and the token's expiry](#cadence-and-the-tokens-expiry).
@@ -1927,7 +1927,7 @@ Before its key exchange starts, `alcove exchange` records in the key file that a
 
 ### Token loss
 
-If a key file is lost, and you have no backup that your partner confirms is from the exchange you last completed, reset as in [Out-of-sync tokens](#out-of-sync-tokens).
+If a key file is lost, restore a backup only if it was made after the last exchange you completed; ask your partner when that was. Without one, reset as in [Out-of-sync tokens](#out-of-sync-tokens).
 
 ### Token compromise
 
