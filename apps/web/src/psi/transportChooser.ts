@@ -112,7 +112,7 @@ interface TransportOption {
 /** The chooser's single source of truth for which transport cards are offered,
  * which render disabled, and which is the default. The capability note and the
  * card copy are regenerated from these facts so copy cannot drift from behavior. */
-interface AvailableTransports {
+export interface AvailableTransports {
   options: ReadonlyArray<TransportOption>;
   defaultTransport: Transport;
 }
@@ -319,7 +319,7 @@ function openedChannelOnlyReason(openedChannel: OpenedChannel): string {
  * configuration from the folder is open, every card but its channel's states
  * why it is disabled. Both the SFTP copy and the capability note derive from
  * {@link availableTransports}. */
-interface TransportChooserCopy {
+export interface TransportChooserCopy {
   browserLabel: string;
   browserDescription: string;
   filedropLabel: string;

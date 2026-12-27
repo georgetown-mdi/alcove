@@ -155,6 +155,7 @@ import {
   RunBehindReviewContext,
 } from "@console/ReopenConfigurationButton";
 import { ConfigurationCheckNotice } from "@console/ConfigurationCheckNotice";
+import { ConsoleReviewCreateSection } from "@console/ConsoleReviewCreateSection";
 import { MountedConfigurationCard } from "@console/MountedConfigurationCard";
 import { OpenedCoordinationServer } from "@console/OpenedCoordinationServer";
 import { OpenedCredentialCard } from "@console/OpenedCredentialCard";
@@ -220,10 +221,10 @@ import { ManageExchangeOffer } from "./ManageExchangeOffer";
 import { MatchingSharingSection } from "./MatchingSharingSection";
 import { Problems } from "./Problems";
 import { RecoveredExchangePanel } from "./RecoveredExchangePanel";
-import { ReviewCreateSection } from "./ReviewCreateSection";
 import { SamplePartnerFileStatus } from "./SamplePartnerFileStatus";
 import { SaveExchangeSection } from "./SaveExchangeSection";
 import { TopBar } from "./TopBar";
+import { WebReviewCreateSection } from "./WebReviewCreateSection";
 import { YourFileSection } from "./YourFileSection";
 import { isSection } from "./stepRestore";
 import { mintPlanFor } from "./mintPlan";
@@ -249,17 +250,7 @@ import {
   arrivedForRecurringSetup,
 } from "./recurringSetup";
 
-import {
-  ResumeInvitationDropped,
-  ResumeInvitationElsewhere,
-  ResumeInvitationOffer,
-  ResumedInvitationRun,
-} from "./ResumeInvitation";
-import {
-  clearPendingInvitation,
-  offerPendingInvitation,
-  usePendingInvitationRecord,
-} from "./pendingInvitation";
+import { useResumableInvitation } from "./useResumableInvitation";
 import { useStepHistory } from "./useStepHistory";
 import { useSupersedingCsvRead } from "./useSupersedingCsvRead";
 
@@ -293,12 +284,11 @@ import type {
   DepositedConnection,
   ManageOfferChoices,
 } from "./manageOfferModel";
-import type { BrowserSigningIdentity } from "@psi/signingIdentityStore";
 import type { DisclosureChoice } from "@psi/metadataEditing";
 import type { InviterSpineStep } from "./inviterScreenModel";
 import type { MintedConsoleInvitation } from "@alcove/console-job-api/consoleInvitation";
 import type { PageMint } from "./keptConfigurationSettingsModel";
-import type { PendingInvitation } from "./pendingInvitation";
+import type { ReviewCreateStep } from "./ReviewCreateSection";
 import type { Section } from "./stepRestore";
 import type { SftpConnectionProjection } from "@alcove/console-job-api/sftpConnection";
 import type { SignalingServerProjection } from "@alcove/console-job-api/signalingServer";
@@ -980,47 +970,6 @@ export function InviterScreen() {
     outputs === undefined && failure === undefined ? "file" : "results",
   );
 
-  // A hosted browser run keeps its invitation in this tab's session storage
-  // while it can still be waited on, so a reload offers to wait on it again
-  // rather than leave the partner holding a link nothing answers.
-  const [pending, setPending] = useState<PendingInvitation>();
-  const [pendingElsewhere, setPendingElsewhere] = useState(false);
-  const [pendingDropped, setPendingDropped] = useState(false);
-  const [resumed, setResumed] = useState<{
-    invitation: GeneratedInvitation;
-    pending: PendingInvitation;
-    signer: BrowserSigningIdentity | undefined;
-  }>();
-  // The API token of the TURN key a kept invitation names, typed again: the
-  // kept entry holds the key id alone.
-  const [resumeTurnToken, setResumeTurnToken] = useState("");
-  useEffect(() => {
-    if (isConsoleBuild()) return;
-    let cancelled = false;
-    void offerPendingInvitation(new Date()).then((offer) => {
-      if (cancelled || offer === undefined) return;
-      if (offer.kind === "offer") setPending(offer.pending);
-      else if (offer.kind === "dropped-relay-url") setPendingDropped(true);
-      else setPendingElsewhere(true);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-  async function checkPendingInvitationAgain() {
-    const offer = await offerPendingInvitation(new Date());
-    if (offer?.kind === "open-elsewhere") return;
-    setPendingElsewhere(false);
-    if (offer?.kind === "offer") setPending(offer.pending);
-    else if (offer?.kind === "dropped-relay-url") setPendingDropped(true);
-  }
-  useEffect(() => {
-    if (invitation === undefined) return;
-    setPending(undefined);
-    setPendingElsewhere(false);
-    setPendingDropped(false);
-    setResumeTurnToken("");
-  }, [invitation]);
   // A WebRTC invitation alone: a hosted SFTP run's password is not kept, so a
   // reload has nothing to sign in with.
   const keepsPendingInvitation =
@@ -1029,16 +978,20 @@ export function InviterScreen() {
     transport === "browser"
       ? browserSigningFingerprint(browserSigning)
       : undefined;
-  usePendingInvitationRecord({
-    invitation: keepsPendingInvitation ? invitationMinted : undefined,
-    context: {
-      inviterName: editor?.draft.identity ?? "",
-      fileName: acquired?.fileName ?? "",
-      ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
-      ...(signingFingerprint !== undefined ? { signingFingerprint } : {}),
+  const { resumeNotices, resumedRun } = useResumableInvitation({
+    offered: !isConsoleBuild(),
+    invitation,
+    record: {
+      invitation: keepsPendingInvitation ? invitationMinted : undefined,
+      context: {
+        inviterName: editor?.draft.identity ?? "",
+        fileName: acquired?.fileName ?? "",
+        ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
+        ...(signingFingerprint !== undefined ? { signingFingerprint } : {}),
+      },
+      outputs,
+      failure,
     },
-    outputs,
-    failure,
   });
 
   // A hosted invitation minted from the sample is noted in this browser, so
@@ -1823,26 +1776,32 @@ export function InviterScreen() {
     onSelect: () => goTo(problem.target),
   }));
 
-  if (resumed !== undefined)
-    return (
-      <ResumedInvitationRun
-        invitation={resumed.invitation}
-        inviterName={resumed.pending.inviterName}
-        fileName={resumed.pending.fileName}
-        {...(resumed.pending.csvDelimiter !== undefined
-          ? { csvDelimiter: resumed.pending.csvDelimiter }
-          : {})}
-        {...(resumed.signer !== undefined ? { signer: resumed.signer } : {})}
-        turnToken={resumeTurnToken}
-        onTurnTokenChange={setResumeTurnToken}
-        onLeave={() => {
-          clearPendingInvitation();
-          setPending(undefined);
-          setResumed(undefined);
-          setResumeTurnToken("");
-        }}
-      />
-    );
+  const reviewStep: ReviewCreateStep | undefined =
+    editor === undefined || acquired === undefined
+      ? undefined
+      : {
+          editor,
+          csv: acquired,
+          problems: openProblems,
+          minting,
+          onLifetime: (seconds) =>
+            applyEditor(editorWithLifetime(editor, seconds)),
+          onTransport: (next) =>
+            dispatch({
+              type: "transport-chosen",
+              editor: editorWithTransport(editor, next),
+            }),
+          onReset: () =>
+            dispatch({
+              type: "editor-replaced",
+              editor: resetToRecommended(editor, acquired),
+              announcement: "Reset to the default settings.",
+            }),
+          onCreate: () => void runStart(mintOrStart),
+          onNavigate: goTo,
+        };
+
+  if (resumedRun !== undefined) return resumedRun;
 
   return (
     <WorkShell
@@ -1942,31 +1901,7 @@ export function InviterScreen() {
             onClose={closeConfiguration}
           />
         )}
-        {section === "file" &&
-          invitation === undefined &&
-          pending !== undefined && (
-            <ResumeInvitationOffer
-              pending={pending}
-              turnToken={resumeTurnToken}
-              onTurnTokenChange={setResumeTurnToken}
-              onResume={(resumedOne, signer) =>
-                setResumed({ invitation: resumedOne, pending, signer })
-              }
-              onDiscard={() => {
-                clearPendingInvitation();
-                setPending(undefined);
-                setResumeTurnToken("");
-              }}
-            />
-          )}
-        {section === "file" && invitation === undefined && pendingElsewhere && (
-          <ResumeInvitationElsewhere
-            onCheckAgain={checkPendingInvitationAgain}
-          />
-        )}
-        {section === "file" && invitation === undefined && pendingDropped && (
-          <ResumeInvitationDropped />
-        )}
+        {section === "file" && resumeNotices}
         {section === "file" && (
           <YourFileSection
             name={name}
@@ -2078,30 +2013,26 @@ export function InviterScreen() {
               onContinue={() => goTo("review")}
             />
           )}
-        {section === "review" &&
-          editor !== undefined &&
-          acquired !== undefined && (
-            <RunBehindReviewContext
-              value={
-                sealed
-                  ? {
-                      held:
-                        failure === undefined ||
-                        (ownRunStopped && failure.category === "output"),
-                      discardedJob: ownRunStopped ? jobId : undefined,
-                      leaveAndReopen: leaveRunAndOpenConfiguration,
-                    }
-                  : undefined
-              }
-            >
-              <ReviewCreateSection
-                editor={editor}
+        {section === "review" && reviewStep !== undefined && (
+          <RunBehindReviewContext
+            value={
+              sealed
+                ? {
+                    held:
+                      failure === undefined ||
+                      (ownRunStopped && failure.category === "output"),
+                    discardedJob: ownRunStopped ? jobId : undefined,
+                    leaveAndReopen: leaveRunAndOpenConfiguration,
+                  }
+                : undefined
+            }
+          >
+            {isConsoleBuild() ? (
+              <ConsoleReviewCreateSection
+                {...reviewStep}
                 {...(openedTermsShown !== undefined
                   ? { openedTerms: openedTermsShown }
                   : {})}
-                csv={acquired}
-                problems={openProblems}
-                minting={minting}
                 sftpConnection={sftpConnection}
                 signalingServer={signalingServer}
                 onSignalingServer={setSignalingServer}
@@ -2143,7 +2074,6 @@ export function InviterScreen() {
                     }
                   : {})}
                 loadedSftpForm={loadedSftpForm}
-                sftpSaveFilePreferred={sftpSaveFilePreferred}
                 runWithheld={
                   writeHeldReason ??
                   runWithheldReason(mountedConfiguration) ??
@@ -2244,22 +2174,23 @@ export function InviterScreen() {
                 onReceipts={(draft) =>
                   dispatch({ type: "receipts-chosen", draft })
                 }
+                onAuthorConnection={authorSftpConnection}
+                onClearConnection={clearSftpConnection}
+              />
+            ) : (
+              <WebReviewCreateSection
+                {...reviewStep}
+                sftpSaveFilePreferred={sftpSaveFilePreferred}
+                exchangeFiles={exchangeFiles}
+                separateFolders={separateFolders}
+                onExchangeFiles={(draft) =>
+                  dispatch({ type: "exchange-files-chosen", draft })
+                }
                 browserSigning={browserSigning}
                 browserSigningFixed={minting || invitation !== undefined}
                 onBrowserSigning={(choice) =>
                   dispatch({ type: "browser-signing-chosen", choice })
                 }
-                onLifetime={(seconds) =>
-                  applyEditor(editorWithLifetime(editor, seconds))
-                }
-                onTransport={(next) =>
-                  dispatch({
-                    type: "transport-chosen",
-                    editor: editorWithTransport(editor, next),
-                  })
-                }
-                onAuthorConnection={authorSftpConnection}
-                onClearConnection={clearSftpConnection}
                 onUseCliForSftp={() => {
                   dispatch({
                     type: "save-fields-changed",
@@ -2300,15 +2231,6 @@ export function InviterScreen() {
                       },
                     }
                   : {})}
-                onReset={() =>
-                  dispatch({
-                    type: "editor-replaced",
-                    editor: resetToRecommended(editor, acquired),
-                    announcement: "Reset to the default settings.",
-                  })
-                }
-                onCreate={() => void runStart(mintOrStart)}
-                onNavigate={goTo}
                 {...(connectionSettingsOffered
                   ? {
                       connectionSettings: {
@@ -2353,34 +2275,35 @@ export function InviterScreen() {
                     }
                   : {})}
               />
-              {createAlert !== undefined && (
-                <Alert
-                  role="alert"
-                  color="error"
-                  title={createAlert.title}
-                  icon={<IconAlertCircle />}
-                  mt="md"
-                >
-                  <span style={{ whiteSpace: "pre-line" }}>
-                    {createAlert.message}
-                  </span>
-                  {notReopenedReason !== undefined && (
-                    <Text size="sm" mt="xs" className={styles.wrapLongText}>
-                      {notReopenedReason}
-                    </Text>
-                  )}
-                  {createAlert.reopensConfiguration === true && (
-                    <Group mt="sm">
-                      <ReopenConfigurationButton
-                        loading={reopening}
-                        onReopen={openConfiguration}
-                      />
-                    </Group>
-                  )}
-                </Alert>
-              )}
-            </RunBehindReviewContext>
-          )}
+            )}
+            {createAlert !== undefined && (
+              <Alert
+                role="alert"
+                color="error"
+                title={createAlert.title}
+                icon={<IconAlertCircle />}
+                mt="md"
+              >
+                <span style={{ whiteSpace: "pre-line" }}>
+                  {createAlert.message}
+                </span>
+                {notReopenedReason !== undefined && (
+                  <Text size="sm" mt="xs" className={styles.wrapLongText}>
+                    {notReopenedReason}
+                  </Text>
+                )}
+                {createAlert.reopensConfiguration === true && (
+                  <Group mt="sm">
+                    <ReopenConfigurationButton
+                      loading={reopening}
+                      onReopen={openConfiguration}
+                    />
+                  </Group>
+                )}
+              </Alert>
+            )}
+          </RunBehindReviewContext>
+        )}
         {section === "cleaning" &&
           editor !== undefined &&
           acquired !== undefined &&

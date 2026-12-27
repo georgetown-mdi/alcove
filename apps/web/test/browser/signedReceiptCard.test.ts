@@ -30,12 +30,9 @@ import {
   deleteSigningIdentity,
   listSigningIdentities,
 } from "@psi/signingIdentityStore";
-import { CONNECTION_TUNING_DEFAULT } from "@console/connectionTuningModel";
 import { EXCHANGE_FILES_DEFAULT } from "@console/exchangeFilesModel";
-import { RECEIPTS_DEFAULT } from "@psi/receiptsModel";
-import { RUN_DIAGNOSTICS_DEFAULT } from "@psi/runDiagnosticsModel";
-import { ReviewCreateSection } from "@exchange/ReviewCreateSection";
 import { SignedReceiptCard } from "@exchange/SignedReceiptCard";
+import { WebReviewCreateSection } from "@exchange/WebReviewCreateSection";
 import { editorFromCsv } from "@psi/inviterEditor";
 
 import certVectorsRaw from "../../../../packages/testkit/vectors/signing-cert-vectors.json?raw";
@@ -183,30 +180,20 @@ function Harness() {
       { "aria-label": "Signer in the run" },
       browserSigningFingerprint(state.browserSigning) ?? "none",
     ),
-    createElement(ReviewCreateSection, {
+    createElement(WebReviewCreateSection, {
       editor: state.editor,
       csv,
       problems: [],
       minting: false,
-      sftpConnection: null,
       sftpSaveFilePreferred: false,
-      rendezvous: undefined,
       exchangeFiles: EXCHANGE_FILES_DEFAULT,
       onExchangeFiles: () => undefined,
-      connectionTuning: CONNECTION_TUNING_DEFAULT,
-      onConnectionTuning: () => undefined,
-      runDiagnostics: RUN_DIAGNOSTICS_DEFAULT,
-      onRunDiagnostics: () => undefined,
-      receipts: RECEIPTS_DEFAULT,
-      onReceipts: () => undefined,
       browserSigning: state.browserSigning,
       browserSigningFixed: minted,
       onBrowserSigning: (choice) =>
         dispatch({ type: "browser-signing-chosen", choice }),
       onLifetime: () => undefined,
       onTransport: () => undefined,
-      onAuthorConnection: () => undefined,
-      onClearConnection: () => undefined,
       onUseCliForSftp: () => undefined,
       onRunHereForSftp: () => undefined,
       onReset: () => undefined,
