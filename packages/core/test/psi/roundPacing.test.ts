@@ -9,9 +9,9 @@ import {
 import {
   buildRoundSet,
   groupDuplicatesAndRemoveUndefineds,
-  linkViaPSI,
   removeDuplicatesAndUndefineds,
-} from "../../src/psi/link.ts";
+} from "../../src/psi/roundSet.ts";
+import { linkViaPSI } from "../../src/psi/cascadeLink.ts";
 import { PSIParticipant } from "../../src/psi/participant.ts";
 import {
   resolveRoundCandidatePairs,

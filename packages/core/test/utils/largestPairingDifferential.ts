@@ -2,7 +2,7 @@ import { expect } from "vitest";
 
 import PSI from "@openmined/psi.js";
 
-import { linkViaSinglePassPSI } from "../../src/psi/link.ts";
+import { linkViaSinglePassPSI } from "../../src/psi/singlePassLink.ts";
 import {
   createMessagePipe,
   type MessageConnection,

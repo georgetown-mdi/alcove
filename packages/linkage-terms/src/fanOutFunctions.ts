@@ -312,7 +312,7 @@ export type KeyCandidates = string | ReadonlySet<string> | undefined;
  * (`countOnlyRoundElements`), `linkViaPSI` under a strategy off the
  * candidate-set allowlist, and the single-pass table build for a party that declared no
  * fan-out (a fixed-width column holds one value per key, record). A party that
- * DID declare one builds a ragged table instead and refuses in `link.ts`'s own
+ * DID declare one builds a ragged table instead and refuses in `singlePassIndexTable.ts`'s own
  * width checks, a different refusal on the same fault: an expansion the
  * declared factors do not account for.
  *

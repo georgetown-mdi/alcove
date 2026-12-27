@@ -4605,7 +4605,7 @@ describe("the refusal a candidate set earns at a single-valued round", () => {
 
   test("names no cardinality, none of which decides the refusal", () => {
     // No cardinality reaches the sites that raise it (requireSingleCandidate,
-    // psi/link.ts), and both strategies match a candidate set under the
+    // psi/roundSet.ts), and both strategies match a candidate set under the
     // both-sided one, so naming a cardinality would tell an operator a run
     // they can configure matches a single value per record where it matches
     // the whole set. A strategy added off either table turns this red beside

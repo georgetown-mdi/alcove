@@ -8,11 +8,11 @@ import {
   runExchange,
   type ExchangeResult,
 } from "../src/exchange.ts";
+import { decodeRaggedIndexTable } from "../src/psi/singlePassIndexTable.ts";
 import {
-  decodeRaggedIndexTable,
   linkViaSinglePassPSI,
   type SinglePassSessionBounds,
-} from "../src/psi/link.ts";
+} from "../src/psi/singlePassLink.ts";
 import type { LinkageCardinality } from "@alcove/linkage-terms/linkageTermsPolicy";
 import {
   declaredEffectiveKeyCount,

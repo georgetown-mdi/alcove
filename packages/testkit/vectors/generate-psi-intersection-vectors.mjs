@@ -32,7 +32,7 @@ import { fileURLToPath } from "node:url";
 import PSI from "@openmined/psi.js";
 
 import { createMessagePipe } from "@alcove/connection/messageConnection";
-import { linkViaPSI } from "@alcove/core/psi/link";
+import { linkViaPSI } from "@alcove/core/psi/cascadeLink";
 import { PSIParticipant } from "@alcove/core/psi/participant";
 import {
   buildStandardizedDataset,

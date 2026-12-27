@@ -774,8 +774,9 @@ describe("scanFrameStructure on a frame of bin/raw values", () => {
  * what `pack` puts on the WebRTC wire: the kex handshake frames, the protocol-setup
  * exchange, the PSI engine's binary frames, the association/iteration tables, the
  * payload and receipt messages, and the CLI leg's AEAD envelope. Shapes taken from
- * the send sites in kex.ts, protocolSetup.ts, participant.ts, link.ts,
- * payloadExchange.ts, signedReceipt.ts, and connection/encryptedMessageConnection.ts.
+ * the send sites in kex.ts, protocolSetup.ts, participant.ts, cascadeLink.ts,
+ * singlePassLink.ts, payloadExchange.ts, signedReceipt.ts, and
+ * connection/encryptedMessageConnection.ts.
  * Field values are representative rather than real; only the SHAPES bind the key
  * rule, since a JS object's own keys are strings whatever they hold. */
 function webrtcSendSiteValues(): Array<{ label: string; value: Packable }> {

@@ -526,8 +526,8 @@ export function servePsiEngine(
           // Relieves the per-element JS<->native marshalling churn this op left
           // on the worker's heap (the dominant term in the single-pass
           // receiver's peak, per frameSize.ts) -- the worker-side counterpart
-          // to relieveTransientMemory (link.ts), since that churn no longer
-          // reaches the host. A no-op unless the worker was launched with
+          // to relieveTransientMemory (singlePassLink.ts), since that churn
+          // no longer reaches the host. A no-op unless the worker was launched with
           // --expose-gc (the CLI does); called once per op here, never per
           // element.
           relievePsiWorkerMemory();
@@ -585,8 +585,8 @@ function rebuildWorkerFailure(response: {
   return failure;
 }
 
-// Worker-side sibling of relieveTransientMemory (link.ts): force a collection of the
-// transient marshalling garbage a completed crypto op leaves on the worker heap. A
+// Worker-side sibling of relieveTransientMemory (singlePassLink.ts): force a
+// collection of the transient marshalling garbage a completed crypto op leaves on the worker heap. A
 // no-op unless the runtime exposes a global gc (the CLI launches its PSI worker with
 // --expose-gc; a browser Web Worker never exposes gc, exactly as the browser main
 // thread does not today).

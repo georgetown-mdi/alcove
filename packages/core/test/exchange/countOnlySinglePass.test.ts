@@ -9,7 +9,7 @@ import {
   type PreparedExchange,
 } from "../../src/exchange.ts";
 import { assertFirstRoundWithinSetMaximum } from "../../src/exchange/firstRoundCapacity.ts";
-import { linkViaSinglePassPSI } from "../../src/psi/link.ts";
+import { linkViaSinglePassPSI } from "../../src/psi/singlePassLink.ts";
 import { phaseResult, runPsiPhasePair } from "../utils/psiPhasePair.ts";
 
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
@@ -28,8 +28,9 @@ vi.mock("@alcove/failure-causes/singlePassSize", async (importOriginal) => ({
   >()),
   singlePassCeilingBreach: () => "both",
 }));
-vi.mock("../../src/psi/link.ts", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../src/psi/link.ts")>();
+vi.mock("../../src/psi/singlePassLink.ts", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../../src/psi/singlePassLink.ts")>();
   return {
     ...actual,
     linkViaSinglePassPSI: vi.fn(actual.linkViaSinglePassPSI),

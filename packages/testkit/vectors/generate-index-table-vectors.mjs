@@ -47,15 +47,17 @@
 import { FAN_OUT_CANDIDATES_PER_ELEMENT } from "@alcove/linkage-terms/fanOutFunctions";
 import {
   decodeFixedWidthIndexTable,
-  decodeInt32LE,
   decodeRaggedIndexTable,
+  getSortedDistinctValueIndices,
+} from "@alcove/core/psi/singlePassIndexTable";
+import {
+  decodeInt32LE,
   decodeSinglePassReply,
   encodeInt32LE,
   encodeSinglePassReply,
   encodeSinglePassReplyTail,
-  getSortedDistinctValueIndices,
   singlePassReplyParts,
-} from "@alcove/core/psi/link";
+} from "@alcove/core/psi/singlePassReplyCodec";
 
 const hex = (bytes) => Buffer.from(bytes).toString("hex");
 const fromHex = (text) => Uint8Array.from(Buffer.from(text, "hex"));

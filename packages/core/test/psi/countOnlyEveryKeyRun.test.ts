@@ -20,10 +20,10 @@ import { HeldPermutation } from "../../src/internal/psi/countOnlyPermutation.ts"
 import {
   CountOnlyDummies,
   countOnlyRoundElements,
+  linkViaCountOnlyPSI,
   runCountOnlyRounds,
   type CountOnlyDeclaredCounts,
 } from "../../src/internal/psi/countOnlyRounds.ts";
-import { linkViaCountOnlyPSI } from "../../src/psi/link.ts";
 import { PSIParticipant } from "../../src/psi/participant.ts";
 import { InProcessPsiEngine, type PsiEngine } from "../../src/psi/psiEngine.ts";
 import {

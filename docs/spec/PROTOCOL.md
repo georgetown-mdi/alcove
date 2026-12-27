@@ -120,7 +120,7 @@ A helper that does disclose payload still receives the full table (it reads its 
 
 **Exceeding the ceiling aborts cleanly.** The abort mechanics are specified under [The single-pass dataset ceiling](SINGLE_PASS_CEILING.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute). The pre-flight gate (`prepareForExchange`) is a coarse one-party shadow of that check, run locally from this party's own row count alone, before any credential, terms, or data are sent; the authoritative two-party check runs in `linkViaSinglePassPSI` once both counts are exchanged. Both apply where a browser is a party; between two command-line parties, over WebRTC or file-sync, neither does, and the memory check at the terms exchange warns instead. Choose single-pass when the round-trip saving outweighs the ceiling and the additional disclosure; otherwise cascade.
 
-The reference implementation is `linkViaSinglePassPSI` (`packages/core/src/psi/link.ts`); the four PSI base-function operations it composes are on `PSIParticipant` (`packages/core/src/psi/participant.ts`).
+The reference implementation is `linkViaSinglePassPSI` (`packages/core/src/psi/singlePassLink.ts`); the four PSI base-function operations it composes are on `PSIParticipant` (`packages/core/src/psi/participant.ts`).
 
 The checks on an index table or list a partner supplies, an abort arriving where a round awaits a byte frame, and how a PSI set, a single-pass message and a list of matched records are sent in parts are specified in [LINKAGE_MESSAGES.md](LINKAGE_MESSAGES.md).
 

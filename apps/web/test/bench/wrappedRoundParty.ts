@@ -3,7 +3,7 @@ import Peer from "peerjs";
 import { EncryptedMessageConnection } from "@alcove/core/connection/encryptedMessageConnection";
 import { PSIParticipant } from "@alcove/core/psi/participant";
 import { deriveRendezvousPeerId } from "@alcove/core/rendezvous";
-import { linkViaSinglePassPSI } from "@alcove/core/psi/link";
+import { linkViaSinglePassPSI } from "@alcove/core/psi/singlePassLink";
 
 import { openPeerMessageConnection } from "../../src/psi/transport/peerMessageConnection";
 

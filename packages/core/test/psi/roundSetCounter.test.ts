@@ -4,7 +4,7 @@ import {
   groupDuplicatesAndRemoveUndefineds,
   removeDuplicatesAndUndefineds,
   RoundSetCounter,
-} from "../../src/psi/link.ts";
+} from "../../src/psi/roundSet.ts";
 
 import type { KeyCandidates } from "@alcove/linkage-terms/fanOutFunctions";
 

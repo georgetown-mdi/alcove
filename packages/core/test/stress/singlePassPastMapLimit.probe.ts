@@ -9,11 +9,13 @@ import { performance } from "node:perf_hooks";
 
 import {
   getDistinctValuesAndIndices,
+  type KeyCells,
+} from "../../src/psi/singlePassIndexTable.ts";
+import {
   MatchedValues,
   replaySinglePassCascade,
   roundValueFirstRows,
-  type KeyCells,
-} from "../../src/psi/link.ts";
+} from "../../src/psi/singlePassReplay.ts";
 import { MAX_SINGLE_PASS_SET_ELEMENTS } from "@alcove/connection/frameSize";
 
 export const PROBE_CASES = [

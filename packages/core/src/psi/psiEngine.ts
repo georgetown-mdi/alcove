@@ -720,8 +720,8 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
   // The setup is the masked points sorted ascending by their bytes, and the
   // permutation maps each sorted position to its input index. The engine's
   // sort is not stable, so which input index a repeated value's position
-  // takes is not fixed; the protocol masks distinct values (link.ts masks
-  // distinctValues).
+  // takes is not fixed; the protocol masks distinct values
+  // (singlePassLink.ts masks distinctValues).
   private maskSetup(
     server: PackedKey,
     values: ReadonlyArray<string>,

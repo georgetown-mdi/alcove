@@ -26,7 +26,7 @@ import type { PackedEngine } from "@openmined/psi.js/packed";
 // across engines built from the same key and reassembling the shard outputs
 // yields the bytes, the sorting permutation and the association-table pair order
 // a single engine produces for the whole set. The starter masks distinct values
-// (link.ts), which is the condition the setup permutation needs; the joiner-side
+// (singlePassLink.ts), which is the condition the setup permutation needs; the joiner-side
 // fixture keeps repeated values, because the association merge does have to
 // reproduce their pair order. The measurement driver that uses these merges runs
 // its own identity check on every configuration; this pins the rules without

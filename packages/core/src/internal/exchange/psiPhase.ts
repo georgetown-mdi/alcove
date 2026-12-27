@@ -1,14 +1,14 @@
 // The PSI phase of an exchange: the crypto engine and participant, the link
 // run the agreed terms select, and the teardown that disposes the engine.
-import { countOnlyWidthsOfRounds } from "../psi/countOnlyRounds.ts";
+import {
+  countOnlyWidthsOfRounds,
+  linkViaCountOnlyPSI,
+} from "../psi/countOnlyRounds.ts";
 import { PSIParticipant } from "../../psi/participant.ts";
 import { InProcessPsiEngine } from "../../psi/psiEngine.ts";
 import { reportsCountToSender } from "../psi/countReport.ts";
-import {
-  linkViaCountOnlyPSI,
-  linkViaPSI,
-  linkViaSinglePassPSI,
-} from "../../psi/link.ts";
+import { linkViaPSI } from "../../psi/cascadeLink.ts";
+import { linkViaSinglePassPSI } from "../../psi/singlePassLink.ts";
 import { connectionEndReader } from "@alcove/connection/messageConnection";
 import {
   abortSentOn,
@@ -32,7 +32,7 @@ import type { PsiElementBounds } from "../psi/singlePassSizing.ts";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { RunExchangeOptions } from "../../exchange.ts";
 import type { EntityClusterSummary } from "../../psi/entityClosure.ts";
-import type { SinglePassSessionBounds } from "../../psi/link.ts";
+import type { SinglePassSessionBounds } from "../../psi/singlePassLink.ts";
 import type { LinkageCardinality } from "@alcove/linkage-terms/linkageTermsPolicy";
 import type {
   PackedEngine,

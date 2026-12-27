@@ -2564,8 +2564,8 @@ test("a single-pass run's stages event names every stage id it emits", async () 
     "@alcove/core/exchange",
   );
   const { SINGLE_PASS_STAGE_IDS } = await vi.importActual<
-    typeof import("@alcove/core/psi/link")
-  >("@alcove/core/psi/link");
+    typeof import("@alcove/core/psi/singlePassLink")
+  >("@alcove/core/psi/singlePassLink");
   vi.mocked(describeExchangeStages).mockImplementation(
     actualDescribeExchangeStages,
   );
@@ -2630,8 +2630,8 @@ test("a count-only run declaring single-pass lists the cascade's stages and no s
       "@alcove/core/exchange",
     );
   const { SINGLE_PASS_STAGE_IDS } = await vi.importActual<
-    typeof import("@alcove/core/psi/link")
-  >("@alcove/core/psi/link");
+    typeof import("@alcove/core/psi/singlePassLink")
+  >("@alcove/core/psi/singlePassLink");
   vi.mocked(describeExchangeStages).mockImplementation(
     actualDescribeExchangeStages,
   );

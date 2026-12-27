@@ -44,7 +44,8 @@ async function withRelabeledRounds<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
-import { linkViaPSI, linkViaSinglePassPSI } from "../../src/psi/link.ts";
+import { linkViaPSI } from "../../src/psi/cascadeLink.ts";
+import { linkViaSinglePassPSI } from "../../src/psi/singlePassLink.ts";
 import { fanOutFreeBounds } from "../utils/singlePassBounds.ts";
 import {
   createMessagePipe,

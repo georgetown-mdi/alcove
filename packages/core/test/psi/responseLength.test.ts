@@ -19,9 +19,9 @@ import {
 import {
   encodeSinglePassReply,
   encodeSinglePassReplyTail,
-  linkViaSinglePassPSI,
   singlePassReplyParts,
-} from "../../src/psi/link.ts";
+} from "../../src/psi/singlePassReplyCodec.ts";
+import { linkViaSinglePassPSI } from "../../src/psi/singlePassLink.ts";
 import { PSIParticipant } from "../../src/psi/participant.ts";
 import { InProcessPsiEngine } from "../../src/psi/psiEngine.ts";
 import { PSI_SET_PART_HEADER_BYTES } from "../../src/psi/psiSetParts.ts";

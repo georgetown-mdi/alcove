@@ -8,7 +8,8 @@
 import { Buffer } from "node:buffer";
 
 import { createMessagePipe } from "@alcove/connection/messageConnection";
-import { linkViaPSI, linkViaSinglePassPSI } from "../../src/psi/link.ts";
+import { linkViaPSI } from "../../src/psi/cascadeLink.ts";
+import { linkViaSinglePassPSI } from "../../src/psi/singlePassLink.ts";
 import { psiElementBounds } from "../../src/internal/psi/singlePassSizing.ts";
 import {
   declaredKeyWidths,
@@ -300,7 +301,13 @@ function exchangeTarget(
   return {
     name,
     sources: [
-      "packages/core/src/psi/link.ts",
+      "packages/core/src/psi/cascadeLink.ts",
+      "packages/core/src/psi/linkageCardinality.ts",
+      "packages/core/src/psi/roundSet.ts",
+      "packages/core/src/psi/singlePassIndexTable.ts",
+      "packages/core/src/psi/singlePassLink.ts",
+      "packages/core/src/psi/singlePassReplay.ts",
+      "packages/core/src/psi/singlePassReplyCodec.ts",
       "packages/core/src/psi/participant.ts",
       "packages/core/src/internal/psi/roundTableParts.ts",
     ],

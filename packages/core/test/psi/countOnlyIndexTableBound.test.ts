@@ -25,7 +25,7 @@ import {
 import { RoundCapacityError, RoundSetLimitError } from "@alcove/errors/errors";
 import { assertFirstRoundWithinSetMaximum } from "../../src/exchange/firstRoundCapacity.ts";
 import { encodeIndexTable } from "../../src/internal/psi/countOnlyPermutation.ts";
-import { linkViaCountOnlyPSI } from "../../src/psi/link.ts";
+import { linkViaCountOnlyPSI } from "../../src/internal/psi/countOnlyRounds.ts";
 import {
   PSIParticipant,
   type PsiSetCeilings,
