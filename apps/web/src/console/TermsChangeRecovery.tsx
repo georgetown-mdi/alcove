@@ -80,7 +80,8 @@ export function TermsChangeRecovery({
   /** Told of an apply the console did not confirm, so the page reads
    * alcove.yaml only once the operator opens it. */
   onUnconfirmed?: () => void;
-  /** Reopen the updated configuration; undefined on a page that cannot. */
+  /** Reopen the updated configuration; undefined on a page that cannot, which
+   * offers Discard in place of Start over. */
   onReviewApplied?: () => void;
   /** Why it cannot be reopened yet. */
   reviewHeldReason?: string | undefined;
@@ -113,7 +114,8 @@ export function TermsChangeRecovery({
       return;
     }
     if (termsApplyUnconfirmed(outcome.kind)) onUnconfirmed?.();
-    let message = termsApplyOutcomeMessage(outcome.kind, false);
+    const wayBack = onReviewApplied === undefined ? "discard" : "start over";
+    let message = termsApplyOutcomeMessage(outcome.kind, false, wayBack);
     // Settled before the failure shows, so that the announced sentence and its
     // command do not change once shown.
     if (message.command !== undefined) {
@@ -122,7 +124,7 @@ export function TermsChangeRecovery({
         ON_WINDOWS_ANSWER_TIMEOUT_MS,
         "no answer on whether the console runs on Windows",
       ).catch(() => false);
-      message = termsApplyOutcomeMessage(outcome.kind, onWindows);
+      message = termsApplyOutcomeMessage(outcome.kind, onWindows, wayBack);
     }
     setState({ status: "failed", outcome: message });
   }
