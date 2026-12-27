@@ -81,7 +81,10 @@ test.each<[string, object, LinkageTerms, string]>([
     "a setting the step does not take",
     SFTP,
     withStep({ function: "trim_whitespace", params: { chars: "x" } }),
-    "a setting Alcove does not have in a transform step of linkage key 1",
+    "a setting Alcove does not have (chars) in a transform step of linkage " +
+      "key 1. From linkage_terms in your alcove.yaml, delete each setting " +
+      "named in parentheses and any params line that leaves empty. Have your " +
+      "partner do the same in theirs, then invite again.",
   ],
   [
     "a step that cannot be built",

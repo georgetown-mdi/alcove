@@ -30,11 +30,14 @@ interface UnusableInvitationSetting {
   /** Refused for a character it holds. An exchange may run over such a
    * setting, so the refusal is of the invitation. */
   holdsCharacter?: true;
+  /** A step setting its function does not take, which a run ignores. */
+  ignoredSetting?: true;
 }
 
 /** An invitation refused for a setting no exchange can use, or for a setting
- * holding a character no invitation may. Its message is whole sentences and
- * holds no text of the invitation. */
+ * holding a character no invitation may. Its message is whole sentences and,
+ * where an invitation is opened, holds no text of it; where one is made, it
+ * names the operator's own ignored step settings. */
 export class UnusableInvitationError extends UsageError {
   /** The message's sentences that say what is wrong, without the remedy. */
   readonly stated: string;
@@ -106,11 +109,24 @@ function endpointSettingName(
 
 function unusableStepSettings(
   linkageTerms: LinkageTerms,
+  options?: { nameIgnoredSettings: boolean },
 ): UnusableInvitationSetting[] {
-  return unusableTransformSteps(linkageTerms).map((name) => ({
+  return unusableTransformSteps(linkageTerms, options).map((step) => ({
     kind: "transformStep",
-    name,
+    ...step,
   }));
+}
+
+/** `ignoredSettingRemedy` where an ignored step setting is all that is
+ * refused and the app states one, and `remedy` otherwise. */
+function remedyFor(
+  settings: ReadonlyArray<UnusableInvitationSetting>,
+  remedy: string,
+  ignoredSettingRemedy: string | undefined,
+): string {
+  return settings.every(({ ignoredSetting }) => ignoredSetting)
+    ? (ignoredSettingRemedy ?? remedy)
+    : remedy;
 }
 
 /** The path of each text in `value` that holds a control, text-direction or
@@ -129,14 +145,14 @@ function refusedCharacterPaths(
 
 /** The settings an invitation is refused for, each named once for each reason.
  * A setting refused for a character it holds is named for no other reason. */
-function unusableInvitationSettings({
-  connectionEndpoint: endpoint,
-  linkageTerms,
-}: Pick<
-  InvitationToken,
-  "connectionEndpoint" | "linkageTerms"
->): UnusableInvitationSetting[] {
-  const steps = unusableStepSettings(linkageTerms);
+function unusableInvitationSettings(
+  {
+    connectionEndpoint: endpoint,
+    linkageTerms,
+  }: Pick<InvitationToken, "connectionEndpoint" | "linkageTerms">,
+  options?: { nameIgnoredSettings: boolean },
+): UnusableInvitationSetting[] {
+  const steps = unusableStepSettings(linkageTerms, options);
   if (endpoint === undefined) return steps;
   const connection = endpointConnection(endpoint);
   const characterPaths = refusedCharacterPaths(connection, ["connection"]);
@@ -211,11 +227,14 @@ function statedRefusal(
  * Refuse an invitation being opened that holds a setting no exchange can use,
  * or a character no invitation's endpoint may hold.
  *
+ * @param ignoredSettingRemedy - the app's next step where all that is refused
+ *   is a step setting Alcove ignores.
  * @throws {UnusableInvitationError} naming the settings and saying to ask the
  *   partner for a new invitation.
  */
 export function refuseUnusableInvitation(
   token: Pick<InvitationToken, "connectionEndpoint" | "linkageTerms">,
+  ignoredSettingRemedy?: string,
 ): void {
   const settings = unusableInvitationSettings(token);
   if (settings.length === 0) return;
@@ -226,12 +245,17 @@ export function refuseUnusableInvitation(
       holds: "This invitation holds",
       alsoHolds: "It also holds",
     },
-    "Ask your partner for a new invitation.",
+    remedyFor(
+      settings,
+      "Ask your partner for a new invitation.",
+      ignoredSettingRemedy,
+    ),
   );
 }
 
 function mintRefusal(
   settings: ReadonlyArray<UnusableInvitationSetting>,
+  ignoredSettingRemedy?: string,
 ): UnusableInvitationError {
   return new UnusableInvitationError(
     settings,
@@ -240,8 +264,12 @@ function mintRefusal(
       holds: "The invitation would hold",
       alsoHolds: "It would also hold",
     },
-    "Your partner's Alcove would refuse it. Correct this, then make the " +
-      "invitation again.",
+    remedyFor(
+      settings,
+      "Your partner's Alcove would refuse it. Correct this, then make the " +
+        "invitation again.",
+      ignoredSettingRemedy,
+    ),
   );
 }
 
@@ -249,11 +277,18 @@ function mintRefusal(
  * Refuse linkage terms no new invitation may hold, before anything is made for
  * one.
  *
+ * @param ignoredSettingRemedy - the app's next step where all that is refused
+ *   is a step setting Alcove ignores.
  * @throws {UnusableInvitationError} naming the settings to correct.
  */
-export function assertInvitationTermsUsable(linkageTerms: LinkageTerms): void {
-  const settings = unusableStepSettings(linkageTerms);
-  if (settings.length > 0) throw mintRefusal(settings);
+export function assertInvitationTermsUsable(
+  linkageTerms: LinkageTerms,
+  ignoredSettingRemedy?: string,
+): void {
+  const settings = unusableStepSettings(linkageTerms, {
+    nameIgnoredSettings: true,
+  });
+  if (settings.length > 0) throw mintRefusal(settings, ignoredSettingRemedy);
 }
 
 /**
@@ -267,7 +302,9 @@ export function assertInvitationTermsUsable(linkageTerms: LinkageTerms): void {
 export async function encodeUsableInvitation(
   token: InvitationToken,
 ): Promise<string> {
-  const settings = unusableInvitationSettings(token);
+  const settings = unusableInvitationSettings(token, {
+    nameIgnoredSettings: true,
+  });
   if (settings.length > 0) throw mintRefusal(settings);
   return encodeInvitation(token);
 }

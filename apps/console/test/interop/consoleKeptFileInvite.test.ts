@@ -202,7 +202,7 @@ test("over a kept file whose terms no exchange can use, it is refused naming the
   const error: unknown = await mint().catch((thrown: unknown) => thrown);
   expect(error).toBeInstanceOf(InvitationRefusedError);
   expect((error as InvitationRefusedError).cliMessage).toContain(
-    "a setting Alcove does not have in a transform step of linkage key 1",
+    "a setting Alcove does not have (chars) in a transform step of linkage key 1",
   );
   expect(fs.readdirSync(dataRoot)).toEqual([JOB_FILE_NAMES.config]);
   expect(fs.readFileSync(configPath)).toEqual(before);

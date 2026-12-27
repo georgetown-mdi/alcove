@@ -28,6 +28,10 @@ import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
+/** The next step where an invitation holds a step setting Alcove ignores. */
+export const IGNORED_SETTING_IN_INVITATION_REMEDY =
+  "Ask your partner to set up a new exchange and send you its invitation.";
+
 /** The column metadata and standardization the acceptor authored in its
  * confirm-columns step; both are local to this party and never cross-checked
  * with the partner. */
@@ -125,7 +129,7 @@ export async function prepareAcceptedInvitation(
 
   if (isInvitationExpired(token.expires, now))
     throw new Error(INVITATION_EXPIRED_REFUSAL);
-  refuseUnusableInvitation(token);
+  refuseUnusableInvitation(token, IGNORED_SETTING_IN_INVITATION_REMEDY);
 
   const endpoint = token.connectionEndpoint;
   if (endpoint === undefined || !endpointDrivableHere(endpoint, profile))

@@ -1,5 +1,6 @@
 import { CHANGE_SAVED_SERVER_REMEDY } from "@psi/managed/managedFailureCopy";
 import { managedTermsUpdateRefusal } from "@psi/managed/managedTermsUpdate";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { managedRunReinvites } from "./managedRunLaunchModel";
 
@@ -122,7 +123,8 @@ function reinviteFailureAlert(
     return {
       title: "Could not create a fresh invitation",
       message:
-        `${failure.stated} Your partner's Alcove would refuse it. ` +
+        `${sanitizeForDisplay(failure.stated)} Your partner's Alcove would ` +
+        "refuse it. " +
         unusableSettingRemedy(failure.kinds),
     };
   if (failure.cause !== "terms-refused")

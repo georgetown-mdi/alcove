@@ -100,9 +100,13 @@ const STEPS: Array<[string, Step]> = [
   ],
 ];
 
-const refusalOf = (named: string) =>
-  `This invitation holds a setting no exchange can use: ${named}. Ask your ` +
-  "partner for a new invitation.";
+const refusalOf = (
+  named: string,
+  remedy = "Ask your partner for a new invitation.",
+) => `This invitation holds a setting no exchange can use: ${named}. ${remedy}`;
+
+const SET_UP_AGAIN =
+  "Ask your partner to set up a new exchange and send you its invitation.";
 
 const characterIn = (named: string) =>
   `cannot be used: ${named} holds a control, text-direction, or zero-width ` +
@@ -114,7 +118,12 @@ const CASES: Array<[string, () => Promise<string>]> = [
     () => opened(endpoint),
   ]),
   ...STEPS.map(([named, step]): [string, () => Promise<string>] => [
-    refusalOf(named),
+    refusalOf(
+      named,
+      step.params !== undefined && "chars" in step.params
+        ? SET_UP_AGAIN
+        : undefined,
+    ),
     () => opened(WEBRTC, withStep(step)),
   ]),
   [
@@ -203,15 +212,18 @@ describe("an invitation its partner would refuse is not made", () => {
       await expect(make(withStep(step)), named).rejects.toThrow();
   });
 
-  test.each([STEPS[1], STEPS[2]])(
-    "holding %s, which the refusal names",
-    async (named, step) => {
-      await expect(make(withStep(step))).rejects.toThrow(
-        `The invitation would hold a setting no exchange can use: ${named}. ` +
-          "Your partner's Alcove would refuse it.",
-      );
-    },
-  );
+  test.each([
+    STEPS[1]!,
+    [
+      `a setting Alcove does not have (chars) ${OF_KEY_1}`,
+      STEPS[2]![1],
+    ] as const,
+  ])("holding %s, which the refusal names", async (named, step) => {
+    await expect(make(withStep(step))).rejects.toThrow(
+      `The invitation would hold a setting no exchange can use: ${named}. ` +
+        "Your partner's Alcove would refuse it.",
+    );
+  });
 
   test("holding an SFTP server's address no exchange can use", async () => {
     await expect(

@@ -22,6 +22,7 @@ import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { defaultStepsForType } from "@alcove/standardization/builtInStandardization";
 import { matchedFieldColumns } from "@alcove/standardization/standardization";
+import { withoutIgnoredTransformSettings } from "@alcove/standardization/unusableSteps";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import {
   keepOperatorSuppliedText,
@@ -3031,6 +3032,35 @@ function keptOutputRemedy(takesInvitation: boolean, retryWith: string): string {
 }
 
 /**
+ * The step settings Alcove ignores in `existing`'s linkage terms, where
+ * deleting them leaves no difference from `accepted`; otherwise none.
+ */
+function ignoredSettingsAloneDiffer(
+  existing: ExchangeSpec,
+  accepted: LinkageTerms,
+): string[] {
+  const { terms, settings } = withoutIgnoredTransformSettings(
+    existing.linkageTerms,
+  );
+  if (settings.length === 0) return [];
+  const left = diffKeptLinkageTerms({
+    existing: { ...existing, linkageTerms: terms },
+    accepted,
+    log: { info: () => {} },
+  });
+  return left.length === 0 ? settings : [];
+}
+
+function ignoredSettingRemedy(settings: string[], retryWith: string): string {
+  const named = new Intl.ListFormat("en-US").format(settings);
+  return (
+    `Alcove ignores ${named}: delete ${settings.length === 1 ? "it" : "them"} ` +
+    "from linkage_terms in this file, with any params line left empty. " +
+    `Then retry with ${retryWith}.`
+  );
+}
+
+/**
  * Reconcile a pre-existing configuration file against an acceptance, which
  * keeps it where it agrees with the invitation (and, online, the URL).
  *
@@ -3103,6 +3133,10 @@ function reconcileAcceptConfig(params: {
           takenInvitation.linkageTerms,
         )),
   ];
+  const ignored =
+    conn.conflicts.length === 0 && conflicts.length > 0
+      ? ignoredSettingsAloneDiffer(existing, myTerms)
+      : [];
   // The invitation's own refusal goes first: the other remedies are edits to
   // the file, which do not change it.
   if (conflicts.length + conn.conflicts.length > 0)
@@ -3113,15 +3147,17 @@ function reconcileAcceptConfig(params: {
         against,
         retryWith,
         diffs: [...listed, ...conn.conflicts],
-        ...(takenInvitation !== undefined && conn.conflicts.length === 0
-          ? {
-              remedy: conflicts.some(({ step }) => step !== undefined)
-                ? `${KEPT_TERMS_DIFFER_REMEDY} To take it into this file ` +
-                  `instead, resolve the differences below, then retry with ` +
-                  `${retryWith}.`
-                : KEPT_TERMS_DIFFER_REMEDY,
-            }
-          : {}),
+        ...(ignored.length > 0
+          ? { remedy: ignoredSettingRemedy(ignored, retryWith) }
+          : takenInvitation !== undefined && conn.conflicts.length === 0
+            ? {
+                remedy: conflicts.some(({ step }) => step !== undefined)
+                  ? `${KEPT_TERMS_DIFFER_REMEDY} To take it into this file ` +
+                    `instead, resolve the differences below, then retry with ` +
+                    `${retryWith}.`
+                  : KEPT_TERMS_DIFFER_REMEDY,
+              }
+            : {}),
       })
     );
   // After the comparisons above, which name the difference where there is one,

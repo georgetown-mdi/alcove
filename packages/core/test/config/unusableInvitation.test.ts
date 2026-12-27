@@ -132,11 +132,6 @@ const UNUSABLE: Array<[string, InvitationToken, string]> = [
         `the output date format ${OF_KEY_2}`,
       ],
       [
-        "a setting the step does not take",
-        { function: "trim_whitespace", params: { [AUTHORED]: 1 } },
-        `a setting Alcove does not have ${OF_KEY_2}`,
-      ],
-      [
         "a substring that reads nothing",
         { function: "substring", params: { start: 0, length: 4 } },
         `the start and length of the text to keep ${OF_KEY_2}`,
@@ -348,6 +343,54 @@ test.each<[string, InvitationToken, string, string | undefined]>([
     });
   },
 );
+
+const IGNORED = { function: "trim_whitespace", params: { fillChar: "x" } };
+
+describe("a step setting Alcove ignores", () => {
+  const opened = `This invitation holds a setting no exchange can use: a setting Alcove does not have ${OF_KEY_2}.`;
+  const made =
+    "The invitation would hold a setting no exchange can use: " +
+    `a setting Alcove does not have (fill_char) ${OF_KEY_2}.`;
+
+  test("is named as the file spells it only where the invitation is made", async () => {
+    await expectRefusals(token(undefined, termsWithSteps(IGNORED)), {
+      opening: opened,
+      making: made,
+    });
+  });
+
+  test("takes the app's next step where it is all that is refused", () => {
+    const terms = termsWithSteps(IGNORED);
+    expect(() =>
+      refuseUnusableInvitation(token(undefined, terms), "Go on."),
+    ).toThrow(`${opened} Go on.`);
+    expect(() => assertInvitationTermsUsable(terms, "Go on.")).toThrow(
+      `${made} Go on.`,
+    );
+  });
+
+  test("keeps the usual next step beside any other refusal", () => {
+    const terms = termsWithSteps(IGNORED, { function: "pad_left" });
+    const both = termsWithSteps(IGNORED, {
+      function: "substring",
+      params: { start: 0, length: 4 },
+    });
+    expect(() => assertInvitationTermsUsable(both, "Go on.")).toThrow(CORRECT);
+    expect(() =>
+      refuseUnusableInvitation(token(sftp({ host: "a/b" }), terms), "Go on."),
+    ).toThrow(ASK);
+  });
+
+  test("names three settings of a step, then how many more", () => {
+    const terms = termsWithSteps({
+      function: "trim_whitespace",
+      params: { a: 1, b: 2, c: 3, d: 4, e: 5 },
+    });
+    expect(() => assertInvitationTermsUsable(terms)).toThrow(
+      "(a, b, c and 2 more)",
+    );
+  });
+});
 
 describe("an invitation holding a setting no exchange can use", () => {
   test.each(UNUSABLE)(

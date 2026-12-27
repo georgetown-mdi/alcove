@@ -74,7 +74,7 @@ const characterIn = (named: string) =>
   `This invitation cannot be used: ${named} holds a control, ` +
   "text-direction, or zero-width character.";
 
-const UNUSABLE: Array<[string, () => InvitationToken]> = [
+const UNUSABLE: Array<[string, () => InvitationToken, string?]> = [
   [
     unusable("the SFTP server's address"),
     () => withEndpoint({ channel: "sftp", host: "sftp://sftp.example.org" }),
@@ -123,6 +123,8 @@ const UNUSABLE: Array<[string, () => InvitationToken]> = [
       "a setting Alcove does not have in a transform step of linkage key 1",
     ),
     () => withStep({ function: "trim_whitespace", params: { chars: "x" } }),
+    "Ask your partner to delete each such setting and invite again. If your " +
+      "alcove.yaml has it too, delete it there.",
   ],
   [
     unusable(
@@ -176,7 +178,11 @@ const FORMS: Array<[string, (invitation: string) => Record<string, unknown>]> =
 describe.each(FORMS)("alcove %s", (_form, argsFor) => {
   test.each(UNUSABLE)(
     "writes nothing where it states: %s",
-    async (stated, token) => {
+    async (
+      stated,
+      token,
+      remedy = "Ask your partner for a new invitation.",
+    ) => {
       const reviews = "review-only" in argsFor("");
       const argv = {
         _: [],
@@ -200,9 +206,7 @@ describe.each(FORMS)("alcove %s", (_form, argsFor) => {
       }
 
       expect(exits).toEqual([64]);
-      expect(stdio.stderrWrites.join("")).toContain(
-        `${stated} Ask your partner for a new invitation.`,
-      );
+      expect(stdio.stderrWrites.join("")).toContain(`${stated} ${remedy}`);
       const stdout = stdio.stdoutWrites.join("");
       if (reviews)
         expect(JSON.parse(stdout)).toMatchObject({

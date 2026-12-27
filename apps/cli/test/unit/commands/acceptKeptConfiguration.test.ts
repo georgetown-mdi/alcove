@@ -461,6 +461,51 @@ describe("alcove accept over a kept configuration and its key file", () => {
     expectUnchanged(files);
   });
 
+  /** {@link sampleTerms} with a setting Alcove ignores on its first
+   * `substring` step. */
+  function termsWithIgnoredSetting(): LinkageTerms {
+    const terms = structuredClone(sampleTerms("Agency B"));
+    const step = terms.linkageKeys
+      .flatMap(({ elements }) => elements)
+      .flatMap(({ transform = [] }) => transform)
+      .find((candidate) => candidate.function === "substring");
+    step!.params = { ...step!.params, fillChar: "x" };
+    return terms;
+  }
+
+  const DELETE_IGNORED =
+    "Alcove ignores fill_char: delete it from linkage_terms in this file, " +
+    "with any params line left empty. Then retry with the same invitation.";
+
+  test.each([
+    ["beside its key file", true],
+    ["with no key file", false],
+  ])(
+    "a configuration %s that differs only in an ignored step setting is told to delete it",
+    async (_label, keyFile) => {
+      const files = keptFiles({
+        extra: { linkageTerms: termsWithIgnoredSetting() },
+        keyFile,
+      });
+      const { exitCalls, stderr } = await accept(files, takeToken());
+      expect(exitCalls).toEqual([[64]]);
+      expect(stderr).toContain(DELETE_IGNORED);
+      expect(stderr).not.toContain("is not taken into it");
+      expect(fs.readFileSync(files.configFile, "utf8")).toBe(files.config);
+    },
+  );
+
+  test("an ignored step setting beside another difference keeps the usual next step", async () => {
+    const terms = termsWithIgnoredSetting();
+    terms.algorithm = "psi-c";
+    const files = keptFiles({ extra: { linkageTerms: terms } });
+    const { exitCalls, stderr } = await accept(files, takeToken());
+    expect(exitCalls).toEqual([[64]]);
+    expect(stderr).not.toContain("Alcove ignores");
+    expect(stderr).toContain("This invitation is not taken into it");
+    expectUnchanged(files);
+  });
+
   test("an invitation the configuration's runs would meet as a terms change is refused and writes nothing", async () => {
     // The configuration records the partner's deduplicate as true; the
     // invitation declares false.
