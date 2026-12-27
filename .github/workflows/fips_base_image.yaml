@@ -98,7 +98,7 @@ jobs:
 
       # Read from the image's exported file system, so it needs no tool of the
       # base's. image_smoke.yaml holds the published images to the same empty set.
-      - name: Assert the image on UBI 9 has no setuid or setgid file
+      - name: Assert the image on Red Hat's minimal Node 26 base has no setuid or setgid file
         run: |
           set -euo pipefail
           container=$(docker create "$UBI9_IMAGE")
@@ -106,7 +106,7 @@ jobs:
           docker rm "$container" >/dev/null
           found=$(awk '$1 ~ /^[^d].*[sS]/' "$RUNNER_TEMP/ubi9-files.txt")
           if [ -n "$found" ]; then
-            echo "the image on UBI 9 has setuid or setgid files, which support/fips-base/clear-setuid.mjs clears:" >&2
+            echo "the image on Red Hat's minimal Node 26 base has setuid or setgid files, which support/fips-base/clear-setuid.mjs clears:" >&2
             printf '%s\n' "$found" >&2
             exit 1
           fi

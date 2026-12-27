@@ -733,7 +733,7 @@ For a fix answering a privately reported vulnerability, this section is the mech
 
 ### Container image
 
-Both container image digests for each release are recorded in the GitHub Release notes. Each digest is the same on Docker Hub and on ghcr.io, and each registry holds the image's Cosign signature ([The Docker Hub copy](#the-docker-hub-copy)). Read the digest of the image you pulled with:
+The digest of each container image of a release is recorded in the GitHub Release notes. Each digest is the same on Docker Hub and on ghcr.io, and each registry holds the image's Cosign signature ([The Docker Hub copy](#the-docker-hub-copy)). Read the digest of the image you pulled with:
 
 ```sh
 docker pull docker.io/gumdi/alcove:X.Y.Z

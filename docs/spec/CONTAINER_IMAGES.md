@@ -1056,8 +1056,9 @@ license -- under a commented header stating the image, the base pin in force at
 generation, the query the rows came from, and the architectures compared.
 `NOTICE` covers this repository's npm tree by construction and `npm sbom`
 reaches no OS package, so these files are where an image's OS layer is
-attributed. The default and FIPS images carry them, with `NOTICE` and
-`NOTICE-os-packages.md`, in `/app/`; the SFTP relay image carries none of them.
+attributed. The default and FIPS images carry those two images' lists, with
+`NOTICE` and `NOTICE-os-packages.md`, in `/app/`; the SFTP relay image carries
+none of them.
 
 The relay image `infra/relay/Dockerfile` pins has a list of its own,
 [`NOTICE-os-packages-relay.tsv`](../../NOTICE-os-packages-relay.tsv): package,
@@ -1073,7 +1074,7 @@ Beside them,
 [`NOTICE-os-packages.md`](../../NOTICE-os-packages.md) states where the
 corresponding source for the listed binaries is published -- Alpine's aports
 for the default image, Amazon Linux source RPMs for the variant -- with the
-retrieval path for a row's own version, the reading of both Dockerfiles that
+retrieval path for a row's own version, the reading of the Dockerfiles that
 makes the packages unmodified distribution packages, and the position that the
 project makes no separate offer of source.
 
