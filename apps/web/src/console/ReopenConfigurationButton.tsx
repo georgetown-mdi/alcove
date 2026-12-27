@@ -10,10 +10,11 @@ import {
 import { useDiscardFolder } from "@exchange/discardFolder";
 import { useJobExchangeRecordOffer } from "@exchange/useJobExchangeRecordOffer";
 
+import { START_UNDER_WAY_HOLD } from "@psi/inviterModel";
+
 import {
   REOPEN_CONFIGURATION_LABEL,
   RUN_GOING_OR_FINISHED_HOLD,
-  START_UNDER_WAY_HOLD,
 } from "./mountedConfiguration";
 
 /** The run that holds the review step's terms, or undefined for none:

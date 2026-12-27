@@ -20,14 +20,14 @@ import {
   readHeldConsoleInvitation,
   reviewConsoleInvitationPaste,
 } from "@psi/jobClient/invitationFileClient";
-import { INVITATION_NOT_HELD_REMEDY } from "@console/consoleInvitationModel";
 import { isInvitationExpired } from "@alcove/core/config/invitation";
 
 import {
   INVITATION_PASTE_NOT_READ_TEXT,
   heldInvitationReferenceOf,
   invitationRefusedByCliText,
-} from "./invitationFile";
+} from "@exchange/invitationFile";
+import { INVITATION_NOT_HELD_REMEDY } from "./consoleInvitationModel";
 
 import type {
   HeldInvitationLookup,
@@ -35,7 +35,7 @@ import type {
 } from "@psi/jobClient/invitationFileClient";
 import type { AcceptableInvitation } from "@psi/acceptInvitation";
 
-import type { InvitationDecodeRefusal } from "./invitationDecodeRefusal";
+import type { InvitationDecodeRefusal } from "@exchange/invitationDecodeRefusal";
 
 /** What the console's accept page does with its CLI's review: open the
  * `invitation`, or show the `refusal`. `incomplete` marks a review that found

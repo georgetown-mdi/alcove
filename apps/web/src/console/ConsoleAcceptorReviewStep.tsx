@@ -19,8 +19,8 @@ import {
 import { AcceptorReviewStep } from "@exchange/AcceptorReviewStep";
 import { CONSOLE_ALLOWED_RELAYS_GUIDE_URL } from "@exchange/userGuide";
 import { KeptConfigurationReview } from "@exchange/KeptConfigurationReview";
-import { RefusedRunsWarning } from "@exchange/RefusedRunsWarning";
-import { refusedRunsOf } from "@exchange/refusedRunsModel";
+import { RefusedRunsWarning } from "./RefusedRunsWarning";
+import { refusedRunsOf } from "./refusedRunsModel";
 
 import { AcceptorSignalingServerNotice } from "./AcceptorSignalingServerNotice";
 import { KeptConfigurationSigning } from "./KeptConfigurationSigning";

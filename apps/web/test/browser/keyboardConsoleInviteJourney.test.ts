@@ -23,9 +23,11 @@ import {
 } from "@console/mountedConfiguration";
 import {
   RELAY_CHECK_AGAIN_LABEL,
+  RELAY_CHECK_START_LABEL,
+} from "@exchange/exchangeRelayCheckModel";
+import {
   RELAY_CHECK_OPEN_LABEL,
   RELAY_CHECK_RUNNING,
-  RELAY_CHECK_START_LABEL,
   RELAY_CHECK_UNREADABLE,
   relayCheckOutcomeText,
   relayCheckUnavailableText,

@@ -15,7 +15,7 @@ import {
   keptTermsLines,
 } from "@exchange/keptConfigurationReviewModel";
 import { acceptorKeptLaunchBlockedReason } from "@exchange/acceptorColumnsModel";
-import { consoleAcceptReview } from "@exchange/consoleAcceptReview";
+import { consoleAcceptReview } from "@console/consoleAcceptReview";
 
 import { REVIEWED_TERMS } from "@alcove/testkit/reviewedInvitation";
 

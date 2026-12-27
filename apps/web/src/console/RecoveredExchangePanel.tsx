@@ -21,10 +21,6 @@ import {
 import { appendSanitizedRunWarning } from "@psi/runWarnings";
 import { fetchJobFolder } from "@psi/jobClient/jobFolder";
 
-import { PartnerCertificateTrust } from "@console/PartnerCertificateTrust";
-import { RecurringHandoff } from "@console/RecurringHandoff";
-import { TermsChangeRecovery } from "@console/TermsChangeRecovery";
-import { foundRunTrustAnsweredStep } from "@console/partnerCertificateRefusal";
 import styles from "@styles/app.module.css";
 
 import {
@@ -33,37 +29,42 @@ import {
   runWithFailure,
   runWithStage,
   runWithStages,
-} from "./exchangeRun";
-import { failureFor } from "./runFailure";
+} from "@exchange/exchangeRun";
+import { failureFor } from "@exchange/runFailure";
 
 import {
   DISCARD_KEEPS_EXCHANGE_FILES,
   DiscardFolderList,
   discardFolderFor,
   useDiscardFolder,
-} from "./discardFolder";
+} from "@exchange/discardFolder";
 import {
   FailureBody,
   RunDownloads,
   RunWarningsAlert,
   recoveredExchangeHeading,
   untakenRecordConfirm,
-} from "./RunSurface";
-import { DiagnosticLogPanel } from "./DiagnosticLogPanel";
-import { ReceiptDownload } from "./ReceiptDownload";
-import { RecordDownload } from "./RecordDownload";
-import { StatusPanel } from "./StatusPanel";
-import { reattachedRunState } from "./reattachedRunState";
-import { useJobExchangeRecordOffer } from "./useJobExchangeRecordOffer";
+} from "@exchange/RunSurface";
+import { DiagnosticLogPanel } from "@exchange/DiagnosticLogPanel";
+import { ReceiptDownload } from "@exchange/ReceiptDownload";
+import { RecordDownload } from "@exchange/RecordDownload";
+import { StatusPanel } from "@exchange/StatusPanel";
+import { reattachedRunState } from "@exchange/reattachedRunState";
+import { useJobExchangeRecordOffer } from "@exchange/useJobExchangeRecordOffer";
 
-import type { ConfigurationRewrites } from "@console/ConfigurationRewriteButton";
+import { PartnerCertificateTrust } from "./PartnerCertificateTrust";
+import { RecurringHandoff } from "./RecurringHandoff";
+import { TermsChangeRecovery } from "./TermsChangeRecovery";
+import { foundRunTrustAnsweredStep } from "./partnerCertificateRefusal";
+
+import type { ConfigurationRewrites } from "./ConfigurationRewriteButton";
 import type { ConsoleJobSeat } from "@psi/jobClient/consoleJobAttachment";
-import type { DiscardFolder } from "./discardFolder";
-import type { ExchangeRun } from "./exchangeRun";
+import type { DiscardFolder } from "@exchange/discardFolder";
+import type { ExchangeRun } from "@exchange/exchangeRun";
 import type { JobRunStatus } from "@psi/jobClient/serverJobExchangeDriver";
 import type { PartnerCertificateTrustEnding } from "@psi/jobClient/partnerCertificateTrustClient";
-import type { ReattachedRunState } from "./RunSurface";
-import type { RunFailure } from "./runFailure";
+import type { ReattachedRunState } from "@exchange/RunSurface";
+import type { RunFailure } from "@exchange/runFailure";
 import type { RunOutputs } from "@psi/runOutputs";
 
 /**

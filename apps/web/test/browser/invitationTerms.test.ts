@@ -45,7 +45,7 @@ import {
   LESS_CERTAIN_TERMS_LINE,
   ONE_FIELD_KEY_MARK,
 } from "@components/InvitationTerms";
-import { DIRECT_LESS_CERTAIN_REMEDY } from "@exchange/directExchangeModel";
+import { DIRECT_LESS_CERTAIN_REMEDY } from "@console/directExchangeModel";
 import { lessCertainInfoLabel } from "@components/LessCertainInfo";
 
 import {

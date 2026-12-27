@@ -19,7 +19,7 @@ import {
 } from "@psi/receiptsModel";
 import { CONNECTION_TUNING_DEFAULT } from "@console/connectionTuningModel";
 import { ConsoleReviewCreateSection } from "@console/ConsoleReviewCreateSection";
-import { EXCHANGE_FILES_DEFAULT } from "@console/exchangeFilesModel";
+import { EXCHANGE_FILES_DEFAULT } from "@exchange/exchangeFilesModel";
 import { RUN_DIAGNOSTICS_DEFAULT } from "@psi/runDiagnosticsModel";
 
 import { createAppMount } from "./renderApp";

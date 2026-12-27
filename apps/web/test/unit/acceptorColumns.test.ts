@@ -47,7 +47,7 @@ import {
 import {
   EXCHANGE_FILES_DEFAULT,
   exchangeFilesProblems,
-} from "@console/exchangeFilesModel";
+} from "@exchange/exchangeFilesModel";
 
 import {
   RECEIPTS_DEFAULT,

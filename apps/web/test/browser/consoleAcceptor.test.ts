@@ -43,7 +43,7 @@ import {
 import {
   RETAIN_MODE_BILATERAL_NOTICE,
   SPLIT_PAIR_RETAIN_LOCKED_REASON,
-} from "@console/exchangeFilesModel";
+} from "@exchange/exchangeFilesModel";
 import {
   SERVER_JOB_KEEP_OPEN_BODY,
   UNDESCRIBABLE_RECORD_CONFIRM_BODY,

@@ -44,7 +44,7 @@ import { BROWSER_HOST_KEY_MISMATCH_GUIDANCE } from "@psi/transport/browserSsh/br
 import { BrowserHostKeyFirstUseRefusedError } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import { BrowserSftpPasswordMissingError } from "@psi/transport/browserSsh/browserSftpSignInRefusal";
 import { CHANGE_SFTP_CONNECTION_LABEL } from "@exchange/RunSurface";
-import { START_UNDER_WAY_HOLD } from "@console/mountedConfiguration";
+import { START_UNDER_WAY_HOLD } from "@psi/inviterModel";
 import { initialRun } from "@exchange/exchangeRun";
 import { runPasswordError } from "@exchange/hostedSftpConnection";
 

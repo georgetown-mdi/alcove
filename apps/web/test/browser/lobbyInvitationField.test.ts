@@ -12,7 +12,7 @@ import { encodeInvitation } from "@alcove/core/config/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import { PASTE_INVITATION_FIELD_ID, deepLinkFor } from "@psi/invitation";
-import { DirectExchangeScreen } from "@exchange/DirectExchangeScreen";
+import { DirectExchangeScreen } from "@console/DirectExchangeScreen";
 import { Lobby } from "@exchange/Lobby";
 
 import { createAppMount } from "./renderApp";

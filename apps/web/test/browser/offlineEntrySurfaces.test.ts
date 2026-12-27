@@ -19,8 +19,8 @@ import { Lobby } from "@exchange/Lobby";
 import {
   DIRECT_DEDUPLICATE_DEFAULT,
   DIRECT_LINKAGE_STRATEGY_DEFAULT,
-} from "@exchange/directExchangeModel";
-import { DirectConfirmSection } from "@exchange/DirectConfirmSection";
+} from "@console/directExchangeModel";
+import { DirectConfirmSection } from "@console/DirectConfirmSection";
 import { WebInviterScreen as InviterScreen } from "@exchange/WebInviterScreen";
 import { OFFLINE_EXCHANGE_REASON } from "@psi/offlineExchangeGate";
 import styles from "@styles/app.module.css";

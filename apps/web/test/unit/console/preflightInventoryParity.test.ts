@@ -24,7 +24,7 @@ import {
   SPLIT_PAIR_RETAIN_LOCKED_REASON,
   exchangeFilesOptions,
   withRequiredRetain,
-} from "@console/exchangeFilesModel";
+} from "@exchange/exchangeFilesModel";
 import { StandardizationPreview } from "@components/StandardizationPreview";
 import { acceptorPayloadDeclarationConflict } from "@exchange/acceptorColumnsModel";
 import { linkageRefusalFor } from "@psi/linkageRefusal";

@@ -70,7 +70,6 @@ import { APPLIANCE_FILE_ASSURANCE } from "@exchange/fileAssurance";
 import { CreateAlertNotice } from "@exchange/CreateAlertNotice";
 import { InviterExchangeSection } from "@exchange/InviterExchangeSection";
 import { InviterSteps } from "@exchange/InviterSteps";
-import { RecoveredExchangePanel } from "@exchange/RecoveredExchangePanel";
 import { YourFileSection } from "@exchange/YourFileSection";
 import { mintPlanFor } from "@exchange/mintPlan";
 
@@ -80,6 +79,10 @@ import {
 } from "@exchange/inviterServerJob";
 import { useInviterExchange } from "@exchange/useInviterExchange";
 
+import {
+  exchangeFilesOptions,
+  withRequiredRetain,
+} from "@exchange/exchangeFilesModel";
 import { useInviterSteps } from "@exchange/useInviterSteps";
 
 import {
@@ -90,11 +93,11 @@ import {
   connectionTuningCapabilitiesFor,
   withConnectionTuning,
 } from "./connectionTuningModel";
-import { exchangeFilesOptions, withRequiredRetain } from "./exchangeFilesModel";
 import {
   mintedAcceptKitExchange,
   mintedOverKeptConfiguration,
 } from "./keptConfigurationAcceptKit";
+import { RecoveredExchangePanel } from "./RecoveredExchangePanel";
 import { consoleAcquiredCsv } from "./consoleAcquiredCsv";
 import { keptFilesMintNotice } from "./consoleInvitationModel";
 import { usesSeparateFolders } from "./sftpConnectionChoice";

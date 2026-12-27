@@ -2,17 +2,18 @@ import { useEffect, useState } from "react";
 
 import { Button, Group, Stack, Text } from "@mantine/core";
 
-import { RELAY_CHECK_AGAIN_LABEL } from "@console/relayCheckModel";
-
 import {
   EXCHANGE_RELAY_CHECK_OPEN_LABEL,
   ExchangeRelayCheckReport,
 } from "./ExchangeRelayCheck";
 import {
+  EXCHANGE_RELAY_CHECK_RUNNING,
+  RELAY_CHECK_AGAIN_LABEL,
+} from "./exchangeRelayCheckModel";
+import {
   INVITER_RELAY_CHECK_INTRO,
   inviterRelayCheckAt,
 } from "./inviterRelayCheckModel";
-import { EXCHANGE_RELAY_CHECK_RUNNING } from "./exchangeRelayCheckModel";
 
 import type { RunRelayWatch } from "@psi/transport/runRelayWatch";
 

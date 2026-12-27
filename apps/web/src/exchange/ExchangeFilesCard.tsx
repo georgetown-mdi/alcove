@@ -13,7 +13,7 @@ import { IconAlertTriangle, IconInfoCircle } from "@tabler/icons-react";
 import { MAX_PEER_ID_LENGTH } from "@alcove/console-job-api/intentSchemas";
 import styles from "@styles/app.module.css";
 
-import { DisclosureSection } from "../components/DisclosureSection";
+import { DisclosureSection } from "@components/DisclosureSection";
 
 import {
   EXCHANGE_FILES_HEADING,
@@ -54,7 +54,7 @@ function draftSummary(draft: ExchangeFilesDraft): string {
 }
 
 /**
- * The console's "How files are handled" card: retain mode and the file-sync
+ * The "How files are handled" card: retain mode and the file-sync
  * toggles that travel with it, and writing without a rename for a server that
  * refuses renames, for an SFTP or shared-directory exchange. Offered
  * as a closed disclosure, since the defaults are right for a first run and these

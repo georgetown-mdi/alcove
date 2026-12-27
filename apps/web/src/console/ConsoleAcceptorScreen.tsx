@@ -14,6 +14,14 @@ import {
 } from "@exchange/keptConfigurationReviewModel";
 import { emptyColumnPositions, unnameableColumnsAlert } from "@psi/columnNames";
 import {
+  exchangeFilesOptions,
+  withRequiredRetain,
+} from "@exchange/exchangeFilesModel";
+import {
+  forgetAcceptedInvitation,
+  useAcceptedInvitation,
+} from "@exchange/acceptedInvitation";
+import {
   heldKeysAfterReceipts,
   readHeldSigningKeys,
 } from "@exchange/heldSigningKeys";
@@ -29,9 +37,7 @@ import {
   useAcceptorLaunch,
 } from "@exchange/useAcceptorDraft";
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
-import { RecoveredExchangePanel } from "@exchange/RecoveredExchangePanel";
 import { acceptOffersAllowedRelays } from "@exchange/acceptorScreenModel";
-import { consoleAcceptPageReview } from "@exchange/consoleAcceptReview";
 import { deleteSftpConnection } from "@psi/jobClient/sftpAuthoringClient";
 import { fetchJobRendezvous } from "@psi/jobClient/workInputClient";
 import { fetchSignalingServer } from "@psi/jobClient/signalingServerClient";
@@ -41,12 +47,10 @@ import { runDiagnosticsIntentFields } from "@psi/runDiagnosticsModel";
 import { useAcceptorExchange } from "@exchange/useAcceptorExchange";
 import { useInvitationRead } from "@exchange/useInvitationRead";
 import { useRequestGeneration } from "@utils/requestGeneration";
-import { useWorkingFolderSettings } from "@exchange/useWorkingFolderSettings";
 
-import {
-  forgetAcceptedInvitation,
-  useAcceptedInvitation,
-} from "@exchange/acceptedInvitation";
+import { RecoveredExchangePanel } from "./RecoveredExchangePanel";
+import { consoleAcceptPageReview } from "./consoleAcceptReview";
+import { useWorkingFolderSettings } from "./useWorkingFolderSettings";
 
 import {
   CONSOLE_ACCEPTOR_SCREEN_INITIAL,
@@ -58,7 +62,6 @@ import {
   WEBRTC_CONNECTION_TUNING,
   withConnectionTuning,
 } from "./connectionTuningModel";
-import { exchangeFilesOptions, withRequiredRetain } from "./exchangeFilesModel";
 import { ConsoleAcceptorColumnsStep } from "./ConsoleAcceptorColumnsStep";
 import { ConsoleAcceptorConsentStep } from "./ConsoleAcceptorConsentStep";
 import { ConsoleAcceptorReviewStep } from "./ConsoleAcceptorReviewStep";

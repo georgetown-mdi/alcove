@@ -48,13 +48,13 @@ import {
   stepsTermsText,
 } from "@console/loadedConfig";
 import { CONNECTION_TUNING_DEFAULT } from "@console/connectionTuningModel";
-import { EXCHANGE_FILES_DEFAULT } from "@console/exchangeFilesModel";
 import { matchingKeyField } from "@psi/matchingKeyModel";
 import { normalizeLinkageTermsText } from "@psi/linkageTermsText";
 import { openedOwnSettings } from "@console/configurationHandBack";
 import { ownColumnsField } from "@psi/ownColumnsModel";
 
 import { EMPTY_SAVE_FIELDS } from "./saveExchangeModel";
+import { EXCHANGE_FILES_DEFAULT } from "./exchangeFilesModel";
 import { MANAGE_OFFER_IDLE } from "./manageOfferModel";
 import { restorableSection } from "./stepRestore";
 
@@ -83,7 +83,7 @@ import type {
 import type { ConfigurationCheck } from "@psi/jobClient/configurationCheckClient";
 import type { ConnectionTuningDraft } from "@console/connectionTuningModel";
 import type { CsvDelimiterChoice } from "@components/csvDelimiterChoice";
-import type { ExchangeFilesDraft } from "@console/exchangeFilesModel";
+import type { ExchangeFilesDraft } from "./exchangeFilesModel";
 
 import type {
   ConfigurationTerms,

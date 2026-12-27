@@ -20,9 +20,16 @@ import {
   useTermsIdentity,
 } from "@exchange/ReviewCreateSection";
 import {
+  SPLIT_PAIR_RETAIN_LOCKED_REASON,
+  exchangeFilesProblems,
+  withRequiredRetain,
+} from "@exchange/exchangeFilesModel";
+import {
   invitationTransport,
   reviewCreateKeptControls,
 } from "@exchange/keptConfigurationSettingsModel";
+import { CREATE_INVITATION_LABEL } from "@psi/inviterModel";
+import { ExchangeFilesCard } from "@exchange/ExchangeFilesCard";
 
 import styles from "@styles/app.module.css";
 
@@ -31,7 +38,10 @@ import {
   COORDINATION_SERVER_MISSING,
 } from "./signalingServerModel";
 import {
-  CREATE_INVITATION_LABEL,
+  ConfigurationSaveWarnings,
+  EditedTermsNotice,
+} from "./MountedConfigurationCard";
+import {
   OPENED_EXCHANGE_CONTINUES,
   OPENED_EXCHANGE_RUNS_IN_PLACE,
   OPENED_SIGNALING_SERVER_UNREADABLE,
@@ -41,24 +51,14 @@ import {
   configurationSavedLine,
 } from "./mountedConfiguration";
 import {
-  ConfigurationSaveWarnings,
-  EditedTermsNotice,
-} from "./MountedConfigurationCard";
-import {
   OpenedSharedFolderExposureNotice,
   SharedFolderExposureNotice,
 } from "./SharedFolderExposureNotice";
-import {
-  SPLIT_PAIR_RETAIN_LOCKED_REASON,
-  exchangeFilesProblems,
-  withRequiredRetain,
-} from "./exchangeFilesModel";
 import {
   connectionTuningCapabilitiesFor,
   connectionTuningProblems,
 } from "./connectionTuningModel";
 import { ConnectionTuningCard } from "./ConnectionTuningCard";
-import { ExchangeFilesCard } from "./ExchangeFilesCard";
 import { KeptConfigurationSettings } from "./KeptConfigurationSettings";
 import { OpenedSftpConnection } from "./OpenedSftpConnection";
 import { ReceiptsCard } from "./ReceiptsCard";
@@ -88,7 +88,7 @@ import type {
 import type { AskSharedSigningKeys } from "./SharedSigningKeyWarning";
 import type { ConfigurationSaveAction } from "./useOpenedConfiguration";
 import type { ConnectionTuningDraft } from "./connectionTuningModel";
-import type { ExchangeFilesDraft } from "./exchangeFilesModel";
+import type { ExchangeFilesDraft } from "@exchange/exchangeFilesModel";
 import type { JobRendezvousConfig } from "@psi/jobClient/workInputClient";
 import type { KeptConfigurationView } from "@exchange/keptConfigurationSettingsModel";
 import type { OpenedSftpEditing } from "./OpenedSftpConnection";

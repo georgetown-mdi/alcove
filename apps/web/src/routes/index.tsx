@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { Lobby } from "@exchange/Lobby";
-import { RecoveredExchangePanel } from "@exchange/RecoveredExchangePanel";
+import { RecoveredExchangePanel } from "@console/RecoveredExchangePanel";
 import { SavedExchangesHome } from "@recurring/SavedExchanges";
 import { isConsoleBuild } from "@utils/clientConfig";
 import { seo } from "@utils/seo";

@@ -11,16 +11,16 @@ import {
 } from "@psi/transportChooser";
 import { browserSigningProblem } from "@psi/browserSigning";
 
-import { CREATE_INVITATION_LABEL } from "@console/mountedConfiguration";
-import { ExchangeFilesCard } from "@console/ExchangeFilesCard";
-import { SPLIT_PAIR_RETAIN_LOCKED_REASON } from "@console/exchangeFilesModel";
+import { CREATE_INVITATION_LABEL } from "@psi/inviterModel";
 import styles from "@styles/app.module.css";
 
 import { ReviewCreateSection, useTermsIdentity } from "./ReviewCreateSection";
 import { ALLOWED_RELAYS_GUIDE_URL } from "./userGuide";
 import { DefaultRelayNotice } from "./DefaultRelayNotice";
 import { ExchangeConnectionSettings } from "./ExchangeConnectionSettings";
+import { ExchangeFilesCard } from "./ExchangeFilesCard";
 import { HostedSftpConnectionFields } from "./HostedSftpConnectionFields";
+import { SPLIT_PAIR_RETAIN_LOCKED_REASON } from "./exchangeFilesModel";
 import { SftpRelaySetting } from "./SftpRelaySetting";
 import { SignedReceiptCard } from "./SignedReceiptCard";
 
@@ -37,7 +37,7 @@ import type {
   ReviewCreateStep,
 } from "./ReviewCreateSection";
 import type { BrowserSigningChoice } from "@psi/browserSigning";
-import type { ExchangeFilesDraft } from "@console/exchangeFilesModel";
+import type { ExchangeFilesDraft } from "./exchangeFilesModel";
 import type { OwnRelay } from "@psi/transport/ownRelaySetting";
 import type { SftpRelayRead } from "@psi/transport/sftpRelaySetting";
 import type { TurnKeyEntry } from "./ExchangeConnectionSettings";

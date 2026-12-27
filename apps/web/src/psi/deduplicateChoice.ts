@@ -2,7 +2,7 @@
  * The one copy for a control over THIS party's own `deduplicate`, shared by
  * the two seats that offer it: the accept screen's terms review
  * ({@link ../components/InvitationTerms}) and the console's Direct-exchange
- * confirm screen ({@link ../exchange/DirectConfirmSection}).
+ * confirm screen ({@link ../console/DirectConfirmSection}).
  *
  * The label and description name no party role, so the one wording reads at a
  * seat holding an invitation and at one holding neither party's. What the

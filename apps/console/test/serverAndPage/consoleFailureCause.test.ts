@@ -54,7 +54,7 @@ import {
   EXCHANGE_FILES_HEADING,
   LOCKLESS_RENDEZVOUS_LABEL,
   RETAIN_FILES_LABEL,
-} from "@console/exchangeFilesModel";
+} from "@exchange/exchangeFilesModel";
 import {
   RELAY_PROXY_STEPS_CAP,
   validateAndSanitizeEvent,

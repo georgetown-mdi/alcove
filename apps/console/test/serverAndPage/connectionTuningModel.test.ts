@@ -43,7 +43,7 @@ import {
 import {
   EXCHANGE_FILES_DEFAULT,
   exchangeFilesOptions,
-} from "@console/exchangeFilesModel";
+} from "@exchange/exchangeFilesModel";
 import { zeroSetupOptionsArgv } from "@jobs/intentArgv";
 
 import {
@@ -58,7 +58,7 @@ import {
 } from "../utils/jobFixtures";
 
 import type { ConnectionTuningDraft } from "@console/connectionTuningModel";
-import type { ExchangeFilesDraft } from "@console/exchangeFilesModel";
+import type { ExchangeFilesDraft } from "@exchange/exchangeFilesModel";
 
 const draft = (
   overrides: Partial<ConnectionTuningDraft> = {},

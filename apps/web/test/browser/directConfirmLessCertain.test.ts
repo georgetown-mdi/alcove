@@ -12,8 +12,8 @@ import {
   DIRECT_DEDUPLICATE_DEFAULT,
   DIRECT_LESS_CERTAIN_REMEDY,
   DIRECT_LINKAGE_STRATEGY_DEFAULT,
-} from "@exchange/directExchangeModel";
-import { DirectConfirmSection } from "@exchange/DirectConfirmSection";
+} from "@console/directExchangeModel";
+import { DirectConfirmSection } from "@console/DirectConfirmSection";
 import { LESS_CERTAIN_TERMS_LINE } from "@components/InvitationTerms";
 import { lessCertainInfoLabel } from "@components/LessCertainInfo";
 

@@ -2,11 +2,6 @@ import { useEffect, useRef, useState } from "react";
 
 import { Button, Group, Stack, Text } from "@mantine/core";
 
-import {
-  RELAY_CHECK_AGAIN_LABEL,
-  RELAY_CHECK_CANCEL_LABEL,
-  RELAY_CHECK_START_LABEL,
-} from "@console/relayCheckModel";
 import { runExchangeRelayCheck } from "@psi/transport/exchangeRelayCheck";
 import styles from "@styles/app.module.css";
 
@@ -14,6 +9,9 @@ import {
   EXCHANGE_RELAY_CHECK_ERROR,
   EXCHANGE_RELAY_CHECK_INTRO,
   EXCHANGE_RELAY_CHECK_RUNNING,
+  RELAY_CHECK_AGAIN_LABEL,
+  RELAY_CHECK_CANCEL_LABEL,
+  RELAY_CHECK_START_LABEL,
   exchangeRelayCheckLineShown,
   exchangeRelayCheckOffered,
   exchangeRelayCheckStatement,

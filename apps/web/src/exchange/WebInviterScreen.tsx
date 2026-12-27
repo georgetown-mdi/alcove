@@ -22,8 +22,12 @@ import styles from "@styles/app.module.css";
 
 import { editorFromCsv } from "@psi/inviterEditor";
 
+import {
+  START_UNDER_WAY_HOLD,
+  reviewValidation,
+  spineProblems,
+} from "@psi/inviterModel";
 import { browserSigner, browserSigningFingerprint } from "@psi/browserSigning";
-import { reviewValidation, spineProblems } from "@psi/inviterModel";
 import { buildAdvancedInvite } from "@psi/authoring/advancedInvite";
 
 import {
@@ -46,12 +50,7 @@ import {
   transportRunMode,
 } from "@psi/transportChooser";
 
-import {
-  exchangeFilesOptions,
-  withRequiredRetain,
-} from "@console/exchangeFilesModel";
-
-import { START_UNDER_WAY_HOLD } from "@console/mountedConfiguration";
+import { exchangeFilesOptions, withRequiredRetain } from "./exchangeFilesModel";
 
 import {
   INVITER_SCREEN_INITIAL,

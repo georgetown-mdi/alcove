@@ -1,5 +1,6 @@
 import { resolveCsvDelimiter } from "@components/csvDelimiterChoice";
 import { reviewValidation } from "@psi/inviterModel";
+import { withRequiredRetain } from "@exchange/exchangeFilesModel";
 
 import {
   changedOwnSettings,
@@ -10,7 +11,6 @@ import {
 import { openedChannel, openedSftpServer } from "./mountedConfiguration";
 import { editedSftpServer } from "./sftpConnectionForm";
 import { usesSeparateFolders } from "./sftpConnectionChoice";
-import { withRequiredRetain } from "./exchangeFilesModel";
 
 import type {
   InviterScreenState,

@@ -30,7 +30,7 @@ import {
   deleteSigningIdentity,
   listSigningIdentities,
 } from "@psi/signingIdentityStore";
-import { EXCHANGE_FILES_DEFAULT } from "@console/exchangeFilesModel";
+import { EXCHANGE_FILES_DEFAULT } from "@exchange/exchangeFilesModel";
 import { SignedReceiptCard } from "@exchange/SignedReceiptCard";
 import { WebReviewCreateSection } from "@exchange/WebReviewCreateSection";
 import { editorFromCsv } from "@psi/inviterEditor";

@@ -11,8 +11,9 @@ import { RECEIPTS_DEFAULT } from "@psi/receiptsModel";
 import { acceptorInitialColumnsState } from "@exchange/acceptorColumnsModel";
 import { parseExchangeAllowedRelayLines } from "@psi/transport/relayRestriction";
 
+import { EXCHANGE_FILES_DEFAULT } from "@exchange/exchangeFilesModel";
+
 import { CONNECTION_TUNING_DEFAULT } from "./connectionTuningModel";
-import { EXCHANGE_FILES_DEFAULT } from "./exchangeFilesModel";
 
 import type {
   AcceptorLaunchAction,
@@ -26,7 +27,7 @@ import type {
 import type { AcceptableInvitation } from "@psi/acceptInvitation";
 import type { AcceptorAcquiredCsv } from "@exchange/acceptorColumnsModel";
 import type { ConnectionTuningDraft } from "./connectionTuningModel";
-import type { ExchangeFilesDraft } from "./exchangeFilesModel";
+import type { ExchangeFilesDraft } from "@exchange/exchangeFilesModel";
 import type { ReceiptsDraft } from "@psi/receiptsModel";
 import type { RunDiagnosticsDraft } from "@psi/runDiagnosticsModel";
 import type { SftpConnectionInfo } from "@psi/jobClient/serverJobExchangeDriver";

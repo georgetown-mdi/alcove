@@ -37,13 +37,13 @@ import { overlongColumnsAlert, sanitizedColumnsAlert } from "@psi/columnNames";
 
 import { OFFLINE_EXCHANGE_REASON } from "@psi/offlineExchangeGate";
 
-import { FileProfileSummary } from "@console/ServerFilePicker";
 import styles from "@styles/app.module.css";
 
 import {
   DEDUPLICATE_CONTROL_DESCRIPTION,
   DEDUPLICATE_CONTROL_LABEL,
 } from "@psi/deduplicateChoice";
+import { FileProfileSummary } from "./ServerFilePicker";
 
 import {
   DEFAULT_PREVIEW_IDENTITY,

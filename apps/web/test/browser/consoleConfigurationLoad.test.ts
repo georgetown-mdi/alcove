@@ -25,7 +25,6 @@ import {
   CONFIGURATION_BUSY_HOLD,
   CONFIGURATION_SAVED,
   CONFIGURATION_SAVE_WARNED_TITLE,
-  CREATE_INVITATION_LABEL,
   CREDENTIAL_SUPPLIED_FOR_RUN,
   EDITED_TERMS_TITLE,
   IN_PLACE_IDENTITY_FILE_NOTICE,
@@ -50,7 +49,6 @@ import {
   SHARED_FOLDER_KEY_STOP,
   SHARED_FOLDER_UNCHECKED_STOP,
   START_OPENED_EXCHANGE_LABEL,
-  START_UNDER_WAY_HOLD,
   UNCONFIRMED_WRITE_ALERTS,
   UNCONFIRMED_WRITE_HOLD,
   UNSAVED_CHANGES_HOLD,
@@ -66,6 +64,10 @@ import {
   configurationProblemsTitle,
 } from "@console/configurationCheck";
 import {
+  CREATE_INVITATION_LABEL,
+  START_UNDER_WAY_HOLD,
+} from "@psi/inviterModel";
+import {
   OPENED_NO_OWN_RELAY,
   RELAY_ACCOUNT_KEPT,
 } from "@console/openedRelayModel";
@@ -77,7 +79,7 @@ import { OWN_FOLDER_LABEL, PARTNER_FOLDER_LABEL } from "@psi/sftpServerFields";
 import {
   RETAIN_FILES_LABEL,
   SPLIT_PAIR_RETAIN_LOCKED_REASON,
-} from "@console/exchangeFilesModel";
+} from "@exchange/exchangeFilesModel";
 import {
   SHARED_SIGNING_KEY_TITLE,
   SHARED_SIGNING_KEY_UNANSWERED,

@@ -13,15 +13,6 @@ import type {
 /** The control that shows the hosts a check contacts, before any is contacted. */
 export const RELAY_CHECK_OPEN_LABEL = "Check relays";
 
-/** The control that starts the check. */
-export const RELAY_CHECK_START_LABEL = "Start check";
-
-/** The control that closes the hosts without a check. */
-export const RELAY_CHECK_CANCEL_LABEL = "Cancel";
-
-/** The control that shows the hosts again after a check. */
-export const RELAY_CHECK_AGAIN_LABEL = "Check again";
-
 /** What the check does, beside the control that opens it. */
 export const RELAY_CHECK_INTRO =
   "This console can check the relays a run uses, with the files in your " +

@@ -95,7 +95,7 @@ const SEAT_FILE_FIRST_PARSE = resolve(
 // reporting zero.
 const APP_SEAT_FILES = [
   "apps/web/src/exchange/runEvents.ts",
-  "apps/web/src/exchange/RecoveredExchangePanel.tsx",
+  "apps/web/src/console/RecoveredExchangePanel.tsx",
 ].map((seat) => resolve(repoRoot, seat));
 
 // Linting those from disk is a second real pass over the app's sources, so it

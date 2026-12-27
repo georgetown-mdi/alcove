@@ -159,7 +159,7 @@ describe("failure display-sink check", () => {
     );
     expect(
       failureBindingNames(
-        parseFile("apps/web/src/exchange/RecoveredExchangePanel.tsx"),
+        parseFile("apps/web/src/console/RecoveredExchangePanel.tsx"),
       ),
     ).toContain("failure");
   });

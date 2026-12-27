@@ -14,7 +14,7 @@ import {
   REPLACE_INVITATION_BODY,
   REPLACE_INVITATION_LABEL,
 } from "@exchange/InviterExchangeSection";
-import { START_UNDER_WAY_HOLD } from "@console/mountedConfiguration";
+import { START_UNDER_WAY_HOLD } from "@psi/inviterModel";
 import { initialRun } from "@exchange/exchangeRun";
 
 import {

@@ -19,11 +19,13 @@ import {
   ExchangeRelayCheck,
 } from "@exchange/ExchangeRelayCheck";
 import {
+  RELAY_CHECK_START_LABEL,
+  exchangeRelayCheckVerdict,
+} from "@exchange/exchangeRelayCheckModel";
+import {
   exchangeRelayCheckSubject,
   runExchangeRelayCheck,
 } from "@psi/transport/exchangeRelayCheck";
-import { RELAY_CHECK_START_LABEL } from "@console/relayCheckModel";
-import { exchangeRelayCheckVerdict } from "@exchange/exchangeRelayCheckModel";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 

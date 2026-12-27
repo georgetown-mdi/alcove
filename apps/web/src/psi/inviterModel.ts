@@ -414,6 +414,18 @@ export function spineProblems(
   return problems;
 }
 
+/** The review step's action where it leads to an invitation. In the console it
+ * runs `alcove invite`, then `alcove exchange`, over the working folder's
+ * `alcove.yaml` as written. */
+export const CREATE_INVITATION_LABEL = "Create invitation";
+
+/** Why another try of a stopped run, and what closes, opens again, or rewrites
+ * the opened configuration, are held while an exchange is being started or an
+ * invitation created. */
+export const START_UNDER_WAY_HOLD =
+  "Wait until the exchange has started or the invitation is created. If " +
+  "neither happens, the review step says why.";
+
 /** What the review step's action does: create the invitation
  * (`CREATE_INVITATION_LABEL`), or start an opened configuration's exchange
  * (`START_OPENED_EXCHANGE_LABEL`). */

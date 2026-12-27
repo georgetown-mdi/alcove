@@ -35,7 +35,7 @@ import type { AcquiredCsv, InviterEditor } from "@psi/inviterEditor";
 import type { AdvancedInviteDraft } from "@psi/authoring/advancedInvite";
 import type { ConnectionTuningDraft } from "@console/connectionTuningModel";
 import type { DisclosedExchangeDocument } from "@alcove/console-job-api/disclosedConfiguration";
-import type { ExchangeFilesDraft } from "@console/exchangeFilesModel";
+import type { ExchangeFilesDraft } from "@exchange/exchangeFilesModel";
 import type { InviterScreenState } from "@exchange/inviterScreenModel";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { ReceiptsDraft } from "@psi/receiptsModel";

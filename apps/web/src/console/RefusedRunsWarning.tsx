@@ -2,12 +2,13 @@ import { Alert, List, Text } from "@mantine/core";
 
 import { IconAlertCircle } from "@tabler/icons-react";
 
+import { ReviewLine } from "@exchange/KeptConfigurationReview";
+
 import {
   REFUSED_RUNS_SETTINGS_INTRO,
   REFUSED_RUNS_TITLE,
   refusedRunsWarning,
 } from "./refusedRunsModel";
-import { ReviewLine } from "./KeptConfigurationReview";
 
 import type { ReviewedRefusedRuns } from "@alcove/cli-contract";
 
