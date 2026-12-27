@@ -76,8 +76,9 @@ export type MintPlan =
 
 /**
  * The plan for an invitation over `inputs.transport`, or `undefined` where it
- * would name nowhere to meet. The create gate holds each of those cases, and
- * each is refused here again because what follows is sent to the partner.
+ * would name nowhere to meet or this party's run could not start. The create
+ * gate holds each of those cases, and each is refused here again because what
+ * follows is sent to the partner.
  *
  * The accept kit prints the locator minted into the token, taken from the one
  * place it is built, so the sheet shows only what the partner's own invitation
