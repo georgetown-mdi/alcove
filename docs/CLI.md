@@ -282,6 +282,8 @@ The URL scheme determines the transport channel:
 | `ws://` or `wss://` | `webrtc` | WebRTC via a PeerJS coordination server (not available in a quick exchange -- see below) |
 | `file://` | `filedrop` | Locally-mounted shared folder (e.g. NFS or SMB share) |
 
+On Windows, a folder on a drive is `file:///C:/share/drop`, and the network folder `\\server\share\drop` is `file://server/share/drop`; a URL naming a server and no share is refused (exit 64). On Linux and macOS, a URL naming a server is refused (exit 64): write three slashes, as in `file:///mnt/share/drop`.
+
 A `ws://` or `wss://` URL is refused here (exit 64). WebRTC parties meet at signaling ids derived from a shared secret, which a quick exchange does not have. Run [`alcove invite --identity NAME wss://SERVER INPUT_FILE`](#inviting-over-webrtc) instead; your partner runs [`alcove accept`](#accepting-and-running-a-webrtc-exchange). An `http://` or `https://` address is refused as an unsupported URL scheme (exit 64), with a pointer to `alcove invite` with the web app's address.
 
 For SFTP, SSH credentials must be supplied in the URL or as command-line arguments. Embedding credentials in the URL is not recommended as URLs may appear in shell history and process listings; use the `@path` convention instead - see [Configuration](#configuration).

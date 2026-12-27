@@ -1,4 +1,5 @@
 import {
+  describe,
   expect,
   test,
   vi,
@@ -44,6 +45,7 @@ import {
   resolvePositionals,
 } from "../../../src/commands/zeroSetup";
 import { BARE_INVOCATION_SUMMARY } from "../../../src/usageHints";
+import { isNetworkFolderPath } from "../../../src/networkFolder";
 import { channelForScheme } from "../../../src/connectionFromUrl";
 import type { ConnectionOverrideOptions } from "../../../src/optionDefinitions";
 import {
@@ -75,6 +77,7 @@ import {
   platformFileUrl,
   platformLocalhostFileUrl,
 } from "../../platformPaths";
+import { setPlatform } from "../../stubPlatform";
 
 // The handler hands the resolved connection to runProtocol; mock it so the
 // happy path can be driven to that hand-off without opening a transport.
@@ -318,7 +321,8 @@ test.each(["C:/share/drop", "C:\\share\\drop", "d:/drop"])(
     existsSyncSpy.mockReturnValue(false);
     expect(() => resolvePositionals([drivePath, "input.csv"])).toThrow(
       "the first argument is a Windows path, not a server URL; name a " +
-        "folder as a file:// URL, e.g. file:///C:/share/drop",
+        "folder as a file:// URL, e.g. file:///C:/share/drop or " +
+        "file://server/share/drop",
     );
   },
 );
@@ -417,26 +421,61 @@ test("createConnection filedrop: channel and path are set", () => {
   expect(result.path).toBe(platformAbsolutePath("/mnt/share/drop"));
 });
 
-test("createConnection filedrop: non-localhost authority throws a UsageError", () => {
-  expect(() =>
-    createConnection(new URL("file://host/mnt/share"), baseOptions),
-  ).toThrow(UsageError);
-  expect(() =>
-    createConnection(new URL("file://host/mnt/share"), baseOptions),
-  ).toThrow("three slashes");
-});
+describe("createConnection filedrop: a URL naming a server", () => {
+  let restore = (): void => {};
+  afterEach(() => restore());
 
-test("createConnection filedrop: the non-localhost error echoes the redacted URL", () => {
-  // The rejection echoes the URL through redactUrlCredentials, mirroring
-  // connectionFromURL's twin branch. A file:// URL cannot hold userinfo (the
-  // WHATWG parser rejects `file://user:pass@host`), so here
-  // redactUrlCredentials(server) always equals server.href and this assertion
-  // cannot distinguish redacted from unredacted -- it only pins the message to
-  // the credential-free redacted form and documents the convention.
-  const server = new URL("file://host/mnt/share");
-  expect(() => createConnection(server, baseOptions)).toThrow(
-    `got: ${redactUrlCredentials(server)}`,
+  test.each(["linux", "darwin"] as const)(
+    "on %s is refused, naming the three-slash form and the redacted URL",
+    (platform) => {
+      restore = setPlatform(platform);
+      // The WHATWG parser rejects `file://user:pass@host`, so the redacted URL
+      // is the URL itself; this pins the echoed form, not the redaction.
+      const server = new URL("file://host/mnt/share");
+      expect(() => createConnection(server, baseOptions)).toThrow(UsageError);
+      expect(() => createConnection(server, baseOptions)).toThrow(
+        "three slashes",
+      );
+      expect(() => createConnection(server, baseOptions)).toThrow(
+        `got: ${redactUrlCredentials(server)}`,
+      );
+    },
   );
+
+  test.each([
+    ["file://server/share/drop", "\\\\server\\share\\drop"],
+    ["file://Server/Share/My%20Drop", "\\\\server\\Share\\My Drop"],
+    ["file://server/share", "\\\\server\\share"],
+  ])("on Windows %s is the network path %s", (url, folder) => {
+    restore = setPlatform("win32");
+    const { server } = resolvePositionals([url, "input.csv"]);
+    const result = createConnection(server, baseOptions);
+    expect(result).toMatchObject({ channel: "filedrop", path: folder });
+    expect(isNetworkFolderPath(folder)).toBe(true);
+  });
+
+  test.each([
+    "file://server",
+    "file://server/",
+    "file://server///",
+    "file://server/share/..",
+  ])("on Windows %s, which names no share, is refused", (url) => {
+    restore = setPlatform("win32");
+    expect(() => createConnection(new URL(url), baseOptions)).toThrow(
+      UsageError,
+    );
+    expect(() => createConnection(new URL(url), baseOptions)).toThrow(
+      "a file:// URL that names a server must also name a share, e.g. " +
+        "file://server/share/drop",
+    );
+  });
+
+  test("on Windows a URL naming no drive or server is refused naming both forms", () => {
+    restore = setPlatform("win32");
+    expect(() =>
+      createConnection(new URL("file:///mnt/share"), baseOptions),
+    ).toThrow("e.g. file:///C:/share/drop or file://server/share/drop");
+  });
 });
 
 test("createConnection refuses a webrtc URL, naming what does run one", () => {

@@ -421,7 +421,8 @@ export function resolvePositionals(positionals: Array<unknown>): {
   if (isWindowsDrivePath(arg0))
     throw new UsageError(
       "the first argument is a Windows path, not a server URL; name a " +
-        "folder as a file:// URL, e.g. file:///C:/share/drop",
+        "folder as a file:// URL, e.g. file:///C:/share/drop or " +
+        "file://server/share/drop",
     );
 
   const server = tryParseURL(
