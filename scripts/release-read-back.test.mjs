@@ -19,6 +19,7 @@ import { WORKFLOW_DIR, workflowDocument } from "./lib/workflows.mjs";
 import {
   CERTIFICATE_OIDC_ISSUER,
   IMAGES_ONLY_RELEASES,
+  NOT_FETCHED,
   PROVENANCE_PREDICATE_TYPE,
   PULL_LIMIT,
   RELEASES_WITHOUT_RECORDED_DIGESTS,
@@ -450,10 +451,35 @@ describe("the comparison with the release's record", () => {
       );
       const missing = await from(join(directory, "none.md"));
       expect(missing.exitCode).toBe(1);
-      expect(missing.results[0].detail).toContain("ENOENT");
+      expect(missing.results[0]).toMatchObject({
+        passed: false,
+        incomplete: NOT_FETCHED,
+        detail: expect.stringContaining("ENOENT"),
+      });
+      expect(missing.lines.some((line) => line.startsWith("FAIL"))).toBe(false);
+      expect(missing.lines[1]).toContain(
+        "not compared with its recorded digest, which was not read",
+      );
+      expect(missing.errors).toEqual([
+        "1 of 23 checks did not complete for release 1.2.3, which says nothing about the release. Each INCOMPLETE line names the reference and why. Run the verification again later.",
+      ]);
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }
+  });
+
+  it("fails a release that left no record, and still makes every other check", async () => {
+    const outcome = await verifyCommand(["--version", "1.2.3", "--no-record"], {
+      ...registry(),
+      readRecord: async () => {
+        throw new Error("read the published notes");
+      },
+    });
+    expect(outcome.exitCode).toBe(1);
+    expect(outcome.results).toHaveLength(23);
+    expect(outcome.lines.filter((line) => !line.startsWith("PASS"))).toEqual([
+      `FAIL  record      ${releasePage("1.2.3")}: the release left no record of its digests`,
+    ]);
   });
 });
 
@@ -563,7 +589,31 @@ describe("the release's record", () => {
     expect(absent.incomplete).toBeUndefined();
     const refused = await refusalOf(answer(403));
     expect(refused.message).toContain("GitHub answered 403");
-    expect(refused.incomplete).toBeUndefined();
+    expect(refused.incomplete).toBe(NOT_FETCHED);
+    const unreachable = await refusalOf(async () => {
+      throw new TypeError("fetch failed", {
+        cause: Object.assign(new Error(""), { code: "EHOSTUNREACH" }),
+      });
+    });
+    expect(unreachable.message).toContain("EHOSTUNREACH");
+    expect(unreachable.incomplete).toBe(NOT_FETCHED);
+    const readingBody = (error) =>
+      refusalOf(async () => ({
+        ok: true,
+        status: 200,
+        headers: new Headers(),
+        json: async () => {
+          throw error;
+        },
+      }));
+    const stalled = await readingBody(
+      new DOMException("The operation timed out", "TimeoutError"),
+    );
+    expect(stalled.message).toContain("timed out after 30 seconds");
+    expect(stalled.incomplete).toBe(TIMED_OUT);
+    expect((await readingBody(new SyntaxError("cut"))).incomplete).toBe(
+      NOT_FETCHED,
+    );
     for (const limited of [
       answer(429),
       answer(403, { "x-ratelimit-remaining": "0" }),
@@ -704,6 +754,10 @@ describe("the arguments", () => {
     expect(
       parseArguments(["--version", "1.2.3", "--record", "record.md"]),
     ).toEqual({ version: "1.2.3", recordFile: "record.md" });
+    expect(parseArguments(["--version", "1.2.3", "--no-record"])).toEqual({
+      version: "1.2.3",
+      noRecord: true,
+    });
   });
 
   it("exits 1 with the usage on a refused argument, running no check", async () => {
@@ -1003,13 +1057,33 @@ describe("verify-release.yaml", () => {
     expect(step).toEqual({
       name: "Verify every artifact of the release",
       id: "verify",
-      if: "${{ !cancelled() }}",
+      if: "${{ !cancelled() && steps.cosign.outcome == 'success' }}",
       env: {
         RELEASE_VERSION:
           "${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || inputs.version }}",
+        RECORD: "${{ steps.record.outputs.record }}",
       },
-      run: 'node scripts/release-read-back.mjs --version "${RELEASE_VERSION}" --record "${RUNNER_TEMP}/release-digests.md"',
+      run: [
+        "set -euo pipefail",
+        'record=(--record "${RUNNER_TEMP}/release-digests.md")',
+        'if [ "${RECORD}" = "none" ]; then',
+        "  record=(--no-record)",
+        "fi",
+        'node scripts/release-read-back.mjs --version "${RELEASE_VERSION}" "${record[@]}"',
+        "",
+      ].join("\n"),
     });
+    // The condition covers a failed checkout or Node setup too: Cosign's step,
+    // after both and with no condition of its own, is then skipped.
+    const at = (find) => verify.steps.findIndex(find);
+    const cosign = at(({ id }) => id === "cosign");
+    expect(verify.steps[cosign].uses).toContain("sigstore/cosign-installer@");
+    expect(verify.steps[cosign].if).toBeUndefined();
+    for (const action of ["actions/checkout@", "actions/setup-node@"]) {
+      const index = at(({ uses }) => (uses ?? "").startsWith(action));
+      expect(index).toBeGreaterThan(-1);
+      expect(index).toBeLessThan(cosign);
+    }
     expect(verify.outputs).toEqual({
       failed: "${{ steps.verify.outputs.failed }}",
       incomplete: "${{ steps.verify.outputs.incomplete }}",
@@ -1019,8 +1093,16 @@ describe("verify-release.yaml", () => {
   const fetchStep = verify.steps.at(-2);
 
   // The fetch step run with a `gh` that answers from `answers`, keyed by its
-  // subcommand, and logs each call: the record it left, if any, and the calls.
-  function fetchedRecord({ version = "1.2.3", runId = "", answers }) {
+  // subcommand, and logs each call: the record it left, if any, its output and
+  // the calls. An answer left out is an error from GitHub, except the notes',
+  // which `viewError` words.
+  function fetchedRecord({
+    version = "1.2.3",
+    runId = "",
+    answers,
+    viewError = "release not found",
+    badZip = false,
+  }) {
     const directory = mkdtempSync(join(tmpdir(), "fetch-record-"));
     try {
       const say = (text) =>
@@ -1031,7 +1113,7 @@ describe("verify-release.yaml", () => {
           "#!/bin/sh",
           'echo "$*" >>"$RUNNER_TEMP/calls"',
           'case "$1 $2" in',
-          `"release view") ${say(answers.notes)} ;;`,
+          `"release view") ${answers.notes === undefined ? `echo '${viewError}' >&2; exit 1` : say(answers.notes)} ;;`,
           `"run list") ${say(answers.runId)} ;;`,
           `"api "*zip) ${answers.zip === undefined ? "exit 1" : "echo zip"} ;;`,
           `"api "*) ${say(answers.artifactId)} ;;`,
@@ -1041,7 +1123,9 @@ describe("verify-release.yaml", () => {
       );
       writeFileSync(
         join(directory, "unzip"),
-        `#!/bin/sh\n[ "$1 $3" = "-p release-digests.md" ] && ${say(answers.zip)}\n`,
+        badZip
+          ? "#!/bin/sh\nexit 9\n"
+          : `#!/bin/sh\n[ "$1 $3" = "-p release-digests.md" ] && ${say(answers.zip)}\n`,
       );
       for (const name of ["gh", "unzip"]) {
         chmodSync(join(directory, name), 0o755);
@@ -1054,6 +1138,7 @@ describe("verify-release.yaml", () => {
           RELEASE_VERSION: version,
           RELEASE_RUN_ID: runId,
           RUNNER_TEMP: directory,
+          GITHUB_OUTPUT: join(directory, "output"),
         },
       });
       const text = (name) => {
@@ -1067,6 +1152,7 @@ describe("verify-release.yaml", () => {
         status: result.status,
         stderr: result.stderr,
         record: text("release-digests.md"),
+        output: text("output"),
         calls: (text("calls") ?? "").split("\n").filter(Boolean),
       };
     } finally {
@@ -1113,17 +1199,60 @@ describe("verify-release.yaml", () => {
     expect(draft.calls[2]).toContain("actions/runs/88/artifacts");
   });
 
-  it("fails, leaving no record, when the release left none", () => {
+  it("reports that the release left no record, and writes no file, when GitHub lists none", () => {
     const noRun = fetchedRecord({ answers: { runId: "" } });
-    expect(noRun.status).toBe(1);
     expect(noRun.stderr).toContain("no published release and no release run");
     const noArtifact = fetchedRecord({
       runId: "77",
       answers: { artifactId: "" },
     });
-    expect(noArtifact.status).toBe(1);
-    expect(noArtifact.stderr).toContain("kept no record of v1.2.3's digests");
-    expect([noRun.record, noArtifact.record]).toEqual([undefined, undefined]);
+    expect(noArtifact.stderr).toContain("holds no record of v1.2.3's digests");
+    for (const { status, record, output } of [noRun, noArtifact]) {
+      expect([status, record, output]).toEqual([0, undefined, "record=none\n"]);
+    }
+  });
+
+  it.each([
+    ["the notes", { answers: { runId: "" }, viewError: "HTTP 502" }],
+    ["the release runs", { answers: {} }],
+    ["the run's artifacts", { runId: "77", answers: {} }],
+    ["the artifact", { runId: "77", answers: { artifactId: "5" } }],
+    [
+      "a whole archive",
+      { runId: "77", answers: { artifactId: "5", zip: "" }, badZip: true },
+    ],
+  ])(
+    "fails, writing no file and no output, when it cannot fetch %s",
+    (_what, given) => {
+      const { status, record, output } = fetchedRecord(given);
+      expect(status).not.toBe(0);
+      expect([record, output]).toEqual([undefined, undefined]);
+    },
+  );
+
+  // The verify step run with a `node` that prints its arguments.
+  it("tells the read-back of a release that left no record apart from a record that was not fetched", () => {
+    const step = verify.steps.at(-1);
+    const passed = (record) =>
+      spawnSync(
+        "bash",
+        ["-c", `node() { printf '%s\\n' "$@"; }\n${step.run}`],
+        {
+          encoding: "utf8",
+          env: {
+            PATH: process.env.PATH,
+            RELEASE_VERSION: "v1.2.3",
+            RUNNER_TEMP: "/runner",
+            RECORD: record,
+          },
+        },
+      )
+        .stdout.trim()
+        .split("\n")
+        .slice(3);
+    expect(fetchStep.id).toBe("record");
+    expect(passed("none")).toEqual(["--no-record"]);
+    expect(passed("")).toEqual(["--record", "/runner/release-digests.md"]);
   });
 
   it("names an incomplete check in the release-time issue, alone or beside a failed one", () => {
@@ -1140,17 +1269,29 @@ describe("verify-release.yaml", () => {
       `The run did not complete these checks, which says nothing about the release:\n\n\`\`\`\n${incomplete}\n\`\`\``,
     );
     expect(alone).not.toContain("Each failed check and its reference");
-    expect(alone).not.toContain("The run names no failed reference");
+    expect(alone).toContain(
+      "The post-release verification of v1.2.3 did not complete, so the run failed. It named no failed check: https://example.test/run/1",
+    );
+    expect(alone).not.toContain("The run stopped before it finished");
 
     const [[, mixed]] = run("signature ghcr.io/a@sha256:0", incomplete);
     expect(mixed).toContain(
       "Each failed check and its reference:\n\n```\nsignature ghcr.io/a@sha256:0\n```",
     );
     expect(mixed).toContain(incomplete);
-    expect(mixed).not.toContain("The run names no failed reference");
+    expect(mixed).toContain(
+      "The post-release verification of v1.2.3 failed: https://example.test/run/1",
+    );
+    expect(mixed).not.toContain("The run stopped before it finished");
 
-    const [[, neither]] = run("", "");
-    expect(neither).toContain("The run names no failed reference");
+    const [[neitherTitle, neither]] = run("", "");
+    expect(neitherTitle).toBe(title);
+    expect(neither).toContain(
+      "The post-release verification of v1.2.3 did not complete, so the run failed.",
+    );
+    expect(neither).toContain(
+      "The run stopped before it finished the verification, so it did not show the release to pass or fail. Its log says where it stopped.",
+    );
   });
 
   it("checks out the default branch's commit, not the release's, and installs the release's cosign", () => {

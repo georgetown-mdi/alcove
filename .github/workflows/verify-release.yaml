@@ -69,6 +69,7 @@ jobs:
           node-version: "26"
 
       - name: Install Cosign
+        id: cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
           cosign-release: v3.1.7
@@ -77,7 +78,12 @@ jobs:
       # the published release, or the record of the tag's release run while the
       # release is unpublished. The newest of the run's artifacts of that name is
       # read, since each attempt of a run can leave one.
+      #
+      # A record that was read is a file. A release that left none is the
+      # output `record=none`, from an answer GitHub gave. Anything else fails
+      # this step and leaves neither: the record could not be fetched.
       - name: Fetch the digests the release recorded
+        id: record
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -88,33 +94,53 @@ jobs:
           tag="v${RELEASE_VERSION#v}"
           record="${RUNNER_TEMP}/release-digests.md"
           run_id="${RELEASE_RUN_ID}"
+          no_record() {
+            echo "::error::$1" >&2
+            echo "record=none" >>"$GITHUB_OUTPUT"
+            exit 0
+          }
           if [ -z "${run_id}" ]; then
-            if notes="$(gh release view "${tag}" --json body --jq .body)"; then
+            if notes="$(gh release view "${tag}" --json body --jq .body 2>"${RUNNER_TEMP}/release-view.err")"; then
               printf '%s\n' "${notes}" >"${record}"
               exit 0
             fi
+            if ! grep -qx 'release not found' "${RUNNER_TEMP}/release-view.err"; then
+              cat "${RUNNER_TEMP}/release-view.err" >&2
+              echo "::error::The notes of ${tag} could not be fetched, so its record was not read. Run the verification again later." >&2
+              exit 1
+            fi
             run_id="$(gh run list --workflow release.yaml --event push --branch "${tag}" --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
             if [ -z "${run_id}" ]; then
-              echo "::error::${tag} has no published release and no release run, so there is no record of its digests." >&2
-              exit 1
+              no_record "${tag} has no published release and no release run, so there is no record of its digests."
             fi
           fi
           artifact_id="$(gh api "repos/${GH_REPO}/actions/runs/${run_id}/artifacts?name=release-digests" --jq '[.artifacts[] | select(.expired | not)] | max_by(.created_at) | .id // empty')"
           if [ -z "${artifact_id}" ]; then
-            echo "::error::Release run ${run_id} kept no record of ${tag}'s digests. Its setup-scripts job writes one: see docs/RELEASES.md, step 8." >&2
-            exit 1
+            no_record "Release run ${run_id} holds no record of ${tag}'s digests, or one that has expired. Its setup-scripts job writes one: see docs/RELEASES.md, step 8."
           fi
           gh api "repos/${GH_REPO}/actions/artifacts/${artifact_id}/zip" >"${RUNNER_TEMP}/release-digests.zip"
-          unzip -p "${RUNNER_TEMP}/release-digests.zip" release-digests.md >"${record}"
+          unzip -p "${RUNNER_TEMP}/release-digests.zip" release-digests.md >"${record}.partial"
+          mv "${record}.partial" "${record}"
 
-      # Runs without a record too, which it reports as a failed check beside the
-      # ones it can still make.
+      # Runs without a record too, and makes every check that needs none. It
+      # reports a release that left no record as a failed check, and a record
+      # that could not be fetched, whose file is missing, as a check that did
+      # not complete. It needs Cosign, whose step runs only after the checkout
+      # and Node: when any of the three fails, nothing is verified, the job
+      # fails, and the report job says the run did not complete.
       - name: Verify every artifact of the release
         id: verify
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.cosign.outcome == 'success' }}
         env:
           RELEASE_VERSION: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || inputs.version }}
-        run: node scripts/release-read-back.mjs --version "${RELEASE_VERSION}" --record "${RUNNER_TEMP}/release-digests.md"
+          RECORD: ${{ steps.record.outputs.record }}
+        run: |
+          set -euo pipefail
+          record=(--record "${RUNNER_TEMP}/release-digests.md")
+          if [ "${RECORD}" = "none" ]; then
+            record=(--no-record)
+          fi
+          node scripts/release-read-back.mjs --version "${RELEASE_VERSION}" "${record[@]}"
 
   # A failure after a release has published needs a person to act, so it
   # opens an issue rather than leaving a red run nobody is watching. A
@@ -141,15 +167,17 @@ jobs:
           title="Release ${RELEASE_TAG} failed its post-release verification"
           body="$(mktemp)"
           {
-            printf 'The post-release verification of %s failed: %s\n\n' "${RELEASE_TAG}" "${RUN_URL}"
             if [ -n "${FAILED}" ]; then
+              printf 'The post-release verification of %s failed: %s\n\n' "${RELEASE_TAG}" "${RUN_URL}"
               printf 'Each failed check and its reference:\n\n```\n%s\n```\n\n' "${FAILED}"
+            else
+              printf 'The post-release verification of %s did not complete, so the run failed. It named no failed check: %s\n\n' "${RELEASE_TAG}" "${RUN_URL}"
             fi
             if [ -n "${INCOMPLETE}" ]; then
               printf 'The run did not complete these checks, which says nothing about the release:\n\n```\n%s\n```\n\n' "${INCOMPLETE}"
             fi
             if [ -z "${FAILED}" ] && [ -z "${INCOMPLETE}" ]; then
-              printf 'The run names no failed reference. Its log says where it stopped.\n\n'
+              printf 'The run stopped before it finished the verification, so it did not show the release to pass or fail. Its log says where it stopped.\n\n'
             fi
             printf 'What to do: docs/RELEASES.md, The post-release checks.\n'
           } >"${body}"

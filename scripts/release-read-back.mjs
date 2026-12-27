@@ -13,7 +13,9 @@
 // Release, written by release.yaml's setup-scripts job (recordedDigests reads
 // it). `--record <file>` reads those lines from a file instead: the workflow
 // passes the release run's own copy, since the GitHub Release is still a
-// draft, and the daily re-check passes the notes it listed.
+// draft, and the daily re-check passes the notes it listed. A file that cannot
+// be read is a check that did not complete. `--no-record` says that the release
+// left no record, which is a failed check.
 //
 //   - record: the record names exactly one digest for each artifact. The
 //     releases in RELEASES_WITHOUT_RECORDED_DIGESTS may lack the ones listed
@@ -124,7 +126,7 @@ const VERSION = /^v?([0-9]+\.[0-9]+\.[0-9]+(?:-(?:beta|rc)\.[0-9]+)?)$/;
 const DIGEST = /^sha256:[0-9a-f]{64}$/;
 
 const USAGE =
-  "Usage: node scripts/release-read-back.mjs --version X.Y.Z [--record <file>]";
+  "Usage: node scripts/release-read-back.mjs --version X.Y.Z [--record <file> | --no-record]";
 
 const REPOSITORY = "georgetown-mdi/alcove";
 
@@ -137,18 +139,22 @@ export const certificateIdentity = (version) =>
   `${SIGNER_WORKFLOW}@refs/tags/v${version}`;
 
 /**
- * The version the command line names, without a leading `v`, and the file
- * `--record` names, if any, as `{version, recordFile}`, or an Error naming the
- * argument refused.
+ * The version the command line names, without a leading `v`, with the file
+ * `--record` names as `recordFile`, or `noRecord` for `--no-record`, or an
+ * Error naming the argument refused.
  */
 export function parseArguments(argv) {
   const recordGiven =
     argv.length === 4 && argv[2] === "--record" && argv[3] !== "";
-  if (argv[0] !== "--version" || !(argv.length === 2 || recordGiven)) {
+  const noRecord = argv.length === 3 && argv[2] === "--no-record";
+  if (
+    argv[0] !== "--version" ||
+    !(argv.length === 2 || recordGiven || noRecord)
+  ) {
     throw new Error(
       argv.length === 0
         ? "--version is required."
-        : `The arguments are --version, then optionally --record and a file; got \`${argv.join(" ")}\`.`,
+        : `The arguments are --version, then optionally --record and a file, or --no-record; got \`${argv.join(" ")}\`.`,
     );
   }
   const match = VERSION.exec(argv[1]);
@@ -160,6 +166,7 @@ export function parseArguments(argv) {
   return {
     version: match[1],
     ...(recordGiven && { recordFile: argv[3] }),
+    ...(noRecord && { noRecord }),
   };
 }
 
@@ -239,6 +246,7 @@ const COMMAND = { attestation: "verify-attestation", signature: "verify" };
 export const TIMED_OUT = "timed out";
 export const PULL_LIMIT = "refused under the registry's pull limit";
 export const REQUEST_LIMIT = "refused under GitHub's request limit";
+export const NOT_FETCHED = "could not be fetched";
 
 const PULL_LIMIT_OUTPUT = /toomanyrequests|too many requests/i;
 
@@ -290,12 +298,12 @@ async function checkRecord(version, readRecord) {
 /**
  * Every check of `version`, run in order, as `{kind, reference, passed,
  * detail}`. A check that did not pass because a request timed out, a registry
- * refused it under its pull limit or GitHub under its request limit, which
- * says nothing about the release, also has `incomplete`, TIMED_OUT, PULL_LIMIT
- * or REQUEST_LIMIT. `readRecord(version)` returns the text recordedDigests
- * reads and `resolveDigest(tagReference)` the digest a tag names; each throws,
- * the error's `incomplete` set for one of those three. `runCosign(args)`
- * returns `{status, output}`, `incomplete` set for a timeout.
+ * refused it under its pull limit or GitHub under its request limit, or the
+ * record could not be fetched, which says nothing about the release, also has
+ * `incomplete`, TIMED_OUT, PULL_LIMIT, REQUEST_LIMIT or NOT_FETCHED.
+ * `readRecord(version)` returns the text recordedDigests reads and
+ * `resolveDigest(tagReference)` the digest a tag names; each throws, the
+ * error's `incomplete` set for one of those four. `runCosign(args)` returns `{status, output}`, `incomplete` set for a timeout.
  */
 export async function verifyRelease(
   version,
@@ -361,7 +369,11 @@ export async function verifyRelease(
             ? []
             : [`but ${other.reference} names ${other.digest}`]),
           ...(expected === undefined
-            ? ["with no recorded digest to compare it with"]
+            ? [
+                recordResult.incomplete
+                  ? "not compared with its recorded digest, which was not read"
+                  : "with no recorded digest to compare it with",
+              ]
             : []),
         ].join(", "),
       });
@@ -506,12 +518,23 @@ export async function registryDigest(reference, fetchImpl = fetch) {
 
 const RELEASES_API = `https://api.github.com/repos/${REPOSITORY}/releases/tags`;
 
+const notesNotFetched = (error) =>
+  isTimeout(error)
+    ? refusal(
+        `the request to api.github.com for the release's notes timed out after ${REQUEST_TIMEOUT_MS / 1000} seconds`,
+        TIMED_OUT,
+      )
+    : refusal(
+        `could not fetch the release's notes from api.github.com: ${[error.cause?.code, error.cause?.message].filter(Boolean).join(" ") || error.message}`,
+        NOT_FETCHED,
+      );
+
 /**
  * The notes of `version`'s published GitHub Release, which hold its digest
  * record, read with GH_TOKEN when it is set and without a login otherwise.
  * Throws a message naming what GitHub answered, with `incomplete` set to
- * TIMED_OUT or REQUEST_LIMIT when the request timed out or was refused under
- * GitHub's request limit.
+ * TIMED_OUT, REQUEST_LIMIT or NOT_FETCHED unless GitHub answered that there is
+ * no such release.
  */
 export async function publishedRecord(
   version,
@@ -528,15 +551,7 @@ export async function publishedRecord(
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
   } catch (error) {
-    if (isTimeout(error)) {
-      throw refusal(
-        `the request to api.github.com for the release's notes timed out after ${REQUEST_TIMEOUT_MS / 1000} seconds`,
-        TIMED_OUT,
-      );
-    }
-    throw new Error(
-      `could not reach api.github.com for the release's notes: ${[error.cause?.code, error.cause?.message].filter(Boolean).join(" ") || error.message}`,
-    );
+    throw notesNotFetched(error);
   }
   if (
     response.status === 429 ||
@@ -555,20 +570,29 @@ export async function publishedRecord(
     );
   }
   if (!response.ok) {
-    throw new Error(
+    throw refusal(
       `GitHub answered ${response.status} to the read of the release's notes`,
+      NOT_FETCHED,
     );
   }
-  return (await response.json()).body ?? "";
+  try {
+    return (await response.json()).body ?? "";
+  } catch (error) {
+    throw notesNotFetched(error);
+  }
 }
 
-/** The record in `file`, or an Error saying it could not be read. */
+/**
+ * The record in `file`, or an Error, its `incomplete` NOT_FETCHED, saying that
+ * it could not be read.
+ */
 export function recordFromFile(file) {
   try {
     return readFileSync(file, "utf8");
   } catch (error) {
-    throw new Error(
+    throw refusal(
       `the release's record could not be read from ${file}: ${error.code ?? error.message}`,
+      NOT_FETCHED,
     );
   }
 }
@@ -616,7 +640,7 @@ export function unrecordedNotes(version, results) {
  * The whole command over `argv`: `{exitCode, version, results, lines,
  * errors}`, where `lines` go to stdout and `errors` to stderr. The GitHub,
  * registry and cosign calls default to the real ones; a file `--record` names
- * is read in place of `readRecord`.
+ * is read in place of `readRecord`, and `--no-record` reads nothing.
  */
 export async function verifyCommand(
   argv,
@@ -628,8 +652,9 @@ export async function verifyCommand(
 ) {
   let version;
   let recordFile;
+  let noRecord;
   try {
-    ({ version, recordFile } = parseArguments(argv));
+    ({ version, recordFile, noRecord } = parseArguments(argv));
   } catch (error) {
     return {
       exitCode: 1,
@@ -639,10 +664,14 @@ export async function verifyCommand(
     };
   }
   const results = await verifyRelease(version, {
-    readRecord:
-      recordFile === undefined
-        ? (asked) => readRecord(asked)
-        : () => recordFromFile(recordFile),
+    readRecord: (asked) => {
+      if (noRecord) {
+        throw new Error("the release left no record of its digests");
+      }
+      return recordFile === undefined
+        ? readRecord(asked)
+        : recordFromFile(recordFile);
+    },
     resolveDigest,
     runCosign: cosign,
   });
