@@ -724,7 +724,6 @@ a version the two builds negotiate over.
 entry but the written one, whose rows are in the granted folder instead. See
 [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#results-of-a-scheduled-run-at-rest),
 which states the reach and the bounds, and claims no at-rest protection.
-Every other store beside the record holds presence, shape, and aggregate counts.
 
 Removing a managed exchange erases its parked results in the same one-step
 removal (see [Removing a managed
