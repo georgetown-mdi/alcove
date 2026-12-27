@@ -110,7 +110,7 @@ import {
 import { classifyKeyPath } from "../keyPathClassification";
 import { fileKeyStore } from "../keyStore";
 import { keyFileStep, sentenceStart } from "../keyStoreWords";
-import { missingDrive, noDriveFact, NO_DRIVE_STEP } from "../missingDrive";
+import { missingDrive, noDriveFact, noDriveStep } from "../missingDrive";
 import {
   askRelays,
   RELAY_CHECK_ROLE_REQUIRED,
@@ -1289,6 +1289,21 @@ function commandOverGivenFiles(
   return `${command}${words.join("") || "."}`;
 }
 
+/**
+ * The drive this session does not have that holds the folder `remedy` would
+ * mount. A cause a check's time limit can give is not asked about: the drive
+ * test is synchronous, and what did not answer would block it.
+ */
+function missingDriveToMount(
+  remedy: CheckRemedy,
+  cause: CheckCauseKind,
+): string | undefined {
+  if (remedy.kind !== "mountFolder") return undefined;
+  if (cause === "folderUnreachable" || cause === "fileUnreadable")
+    return undefined;
+  return missingDrive(remedy.folder);
+}
+
 /** The path, url, reason, or refusal a problem's cause is shown with. */
 function shownCause(
   cause: CheckProblem["cause"],
@@ -1503,10 +1518,7 @@ export function problemsReport(
   );
   for (const found of problems) {
     const { setting, cause, remedy } = found;
-    const drive =
-      cause.kind === "folderMissing" && "path" in cause
-        ? missingDrive(cause.path)
-        : undefined;
+    const drive = missingDriveToMount(remedy, cause.kind);
     const happened = causeText(setting, cause.kind)(shownCause(cause, relays));
     lines.push(
       `  ${sanitizeForDisplay(setting)}: ${happened}` +
@@ -1522,7 +1534,7 @@ export function problemsReport(
               relays?.otherKeyHeld?.has(found) === true,
               newInvitation,
             )
-          : NO_DRIVE_STEP
+          : noDriveStep(cause.kind === "folderMissing" ? "folder" : "file")
       }`,
     );
     if (replacesIdentity(remedy, cause.kind))

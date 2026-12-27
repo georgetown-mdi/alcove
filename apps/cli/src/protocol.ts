@@ -112,6 +112,7 @@ import {
   markKeyFileSavedConfigNotWritten,
   markInactivityLimitRun,
   markKeyStoreKind,
+  markOnlineUrlFolder,
   markSigningKey,
   missingReceiptWarning,
   remedyAboveSetupStep,
@@ -2841,6 +2842,8 @@ export async function runProtocol(
         connection.channel === "webrtc" && connection.role === "acceptor",
     });
     if (auth !== null) markKeyStoreKind(err, auth.keyStore.kind, onlineSetup);
+    if (onlineSetup !== undefined && connection.channel === "filedrop")
+      markOnlineUrlFolder(err, connection);
     if (signing !== null)
       markSigningKey(err, signingKeyArgument(signing.identityFilePath));
     markInactivityLimitRun(err, {

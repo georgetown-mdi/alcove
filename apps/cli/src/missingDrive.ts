@@ -29,13 +29,30 @@ export function missingDrive(folderPath: string): string | undefined {
   return drive;
 }
 
-/** What happened to a folder on `drive`, to follow a capital or a colon. */
+/** What happened to a path on `drive`: a sentence starting in lower case, for
+ * use after a label or through `sentenceStart`. */
 export function noDriveFact(drive: string): string {
   return `this session has no drive ${drive}.`;
 }
 
-/** What to do about {@link noDriveFact}. */
-export const NO_DRIVE_STEP =
-  "use the folder's network path, such as \\\\server\\share\\folder, since a " +
-  "scheduled task does not have the drives you connected; or reconnect the " +
-  "drive.";
+// How a path in a network folder is written, by what the operator changes: a
+// folder, a file in one, or the folder's file:// URL.
+const NETWORK_PATHS = {
+  folder: ["a network folder", "\\\\server\\share\\folder"],
+  file: ["a file in a network folder", "\\\\server\\share\\folder\\file"],
+  url: ["a network folder", "file://server/share/folder"],
+} as const;
+
+/** What to do about {@link noDriveFact}, for a `named` path written in
+ * `source` where the caller knows what wrote it. */
+export function noDriveStep(
+  named: keyof typeof NETWORK_PATHS,
+  source?: string,
+): string {
+  const [what, example] = NETWORK_PATHS[named];
+  const within = source === undefined ? "" : ` in ${source}`;
+  return (
+    `check the drive letter${within}. For ${what}, use its network path, ` +
+    `such as ${example}, which also works in a scheduled task.`
+  );
+}

@@ -15,6 +15,7 @@ import {
   WRITE_WITHOUT_RENAMING_KEY,
 } from "@alcove/connection-settings/connection";
 import { TURN_PROVIDER_NAMES } from "@alcove/connection-settings/turnProviders";
+import { normalizeFiledropPath } from "@alcove/core/connection/fileSyncConnection";
 import {
   markStatesItsOwnNextStep,
   statesItsOwnNextStep,
@@ -70,7 +71,11 @@ import {
 import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { shownPath } from "@alcove/party-files/commandLine";
 
-import { folderSourceOf } from "./connection/folderSources";
+import {
+  FILE_URL_SOURCE,
+  folderSourceOf,
+  folderSourcesFromUrl,
+} from "./connection/folderSources";
 import { PEER_ANSWER_READ_MAX_BYTES } from "./connection/sftpPeerIdentification";
 import {
   lengthenInactivityWait,
@@ -93,7 +98,7 @@ import {
   vaultSecretForNewKeyStep,
   type KeyStoreKind,
 } from "./keyStoreWords";
-import { missingDrive, noDriveFact, NO_DRIVE_STEP } from "./missingDrive";
+import { missingDrive, noDriveFact, noDriveStep } from "./missingDrive";
 import { TRUST_THE_NETWORK_CA } from "./outboundAccess";
 
 /**
@@ -141,6 +146,11 @@ export interface RemedyContext {
    * or the URL ({@link folderSourceOf}).
    */
   readonly folderSource?: string;
+  /**
+   * The folder is the one an online `alcove invite` or `alcove accept` took
+   * from its file:// URL, which `folderSource` does not record for those runs.
+   */
+  readonly folderFromOnlineUrl?: boolean;
   /**
    * The run's channel and where its inactivity limit came from, which a step
    * for a wait that ran out depends on.
@@ -596,13 +606,23 @@ export const CLI_FAILURE_REMEDIES: {
     | undefined;
 } = {
   "partner-never-arrived": partnerNeverArrived,
-  "folder-missing": ({ path: folder, code }, { folderSource }) => {
+  "folder-missing": (
+    { path: folder, code },
+    { folderSource, folderFromOnlineUrl },
+  ) => {
     if (code !== "ENOENT")
       return `Correct ${folderSource ?? "the path"} so it names a folder, then run again.`;
     const drive = missingDrive(folder);
-    return drive === undefined
-      ? `Create or mount the folder, or correct ${folderSource ?? "its path"}, then run again.`
-      : `${sentenceStart(noDriveFact(drive))} ${sentenceStart(NO_DRIVE_STEP)} Then run again.`;
+    if (drive === undefined)
+      return `Create or mount the folder, or correct ${folderSource ?? "its path"}, then run again.`;
+    const source =
+      folderSource ??
+      (folderFromOnlineUrl === true ? FILE_URL_SOURCE : undefined);
+    const step = noDriveStep(
+      source === FILE_URL_SOURCE ? "url" : "folder",
+      source ?? "its path",
+    );
+    return `${sentenceStart(noDriveFact(drive))} ${sentenceStart(step)} Then run again.`;
   },
   "relay-registrar-unreachable": (cause) => {
     switch (cause.failure) {
@@ -785,6 +805,32 @@ function arrivalWaitOf(err: unknown): ArrivalWait {
   return annotationOf(err, ARRIVAL_WAIT) ?? "exchange";
 }
 
+const FOLDER_FROM_ONLINE_URL = annotationKey<true>(
+  "online run's shared folder given as a file:// URL",
+);
+
+/**
+ * Record on `err`, from an online invite or accept of the shared folder
+ * `connection`, that the folder it reports missing is the file:// URL's
+ * ({@link RemedyContext.folderFromOnlineUrl}). Any other error is returned
+ * unchanged.
+ */
+export function markOnlineUrlFolder<E>(
+  err: E,
+  connection: Parameters<typeof folderSourcesFromUrl>[0],
+): E {
+  if (typeof err !== "object" || err === null) return err;
+  const cause = failureCauseOf(err);
+  if (
+    cause?.kind === "folder-missing" &&
+    folderSourcesFromUrl(connection, undefined).has(
+      normalizeFiledropPath(cause.path),
+    )
+  )
+    annotate(err, FOLDER_FROM_ONLINE_URL, true);
+  return err;
+}
+
 const KEY_STORE_KIND = annotationKey<KeyStoreKind>("run's key store kind");
 const NO_CONFIGURATION = annotationKey<true>(
   "online setup that kept no configuration",
@@ -870,6 +916,7 @@ export function failureRemedy(err: unknown): string | undefined {
         termsApplyCommand: annotationOf(err, TERMS_APPLY_COMMAND),
         ownKeyArgument: annotationOf(err, SIGNING_KEY_ARGUMENT),
         folderSource: folderSourceOf(err),
+        folderFromOnlineUrl: annotationOf(err, FOLDER_FROM_ONLINE_URL) === true,
         inactivityRun: annotationOf(err, INACTIVITY_LIMIT_RUN),
       });
 }

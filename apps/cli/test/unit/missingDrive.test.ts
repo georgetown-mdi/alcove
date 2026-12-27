@@ -5,38 +5,57 @@ import {
 } from "@alcove/failure-causes/failureCause";
 
 import { problemsReport } from "../../src/commands/check";
+import {
+  FILE_URL_SOURCE,
+  markFolderSource,
+} from "../../src/connection/folderSources";
 import { runMountChecks } from "../../src/doctor/mount";
+import { markOnlineUrlFolder } from "../../src/failureRemedy";
 import { driveRoots, missingDrive } from "../../src/missingDrive";
 import { renderFailureForOperator } from "../../src/util/exit";
 import { setPlatform } from "../stubPlatform";
 
 const FOLDER = "V:\\folder";
 const UNC_FOLDER = "\\\\server\\share\\folder";
-const STEP =
-  "use the folder's network path, such as \\\\server\\share\\folder, since a " +
-  "scheduled task does not have the drives you connected; or reconnect the " +
-  "drive.";
+const stepFor = (what: string, example: string, within = "") =>
+  `check the drive letter${within}. For ${what}, use its network path, such ` +
+  `as ${example}, which also works in a scheduled task.`;
+const FOLDER_EXAMPLE = "\\\\server\\share\\folder";
+const URL_EXAMPLE = "file://server/share/folder";
+const STEP = stepFor("a network folder", FOLDER_EXAMPLE);
 
-/** What `doctor mount`, the exchange, and `alcove check` say of `folder`. */
-function reports(folder: string) {
-  const mount = runMountChecks(folder, { marker: "", token: "" }).checks[0];
+const sentence = (text: string) => text[0].toUpperCase() + text.slice(1);
+
+function missingFolder(folder: string): Error {
   const cause = {
     kind: "folder-missing",
     path: folder,
     code: "ENOENT",
   } as const;
+  return markFailureCause(new Error(failureCauseSentence(cause)), cause);
+}
+
+/** What `alcove check` prints for a problem remedied by mounting `folder`. */
+function checkReport(
+  kind: "folderMissing" | "fileMissing" | "folderUnreachable",
+  path: string,
+  folder = path,
+): string {
+  return problemsReport("alcove.yaml", [
+    {
+      setting: "connection.path",
+      cause: { kind, path },
+      remedy: { kind: "mountFolder", folder },
+    },
+  ]);
+}
+
+/** What `doctor mount`, the exchange, and `alcove check` say of `folder`. */
+function reports(folder: string) {
   return {
-    mount,
-    exchange: renderFailureForOperator(
-      markFailureCause(new Error(failureCauseSentence(cause)), cause),
-    ),
-    check: problemsReport("alcove.yaml", [
-      {
-        setting: "connection.path",
-        cause: { kind: "folderMissing", path: folder },
-        remedy: { kind: "mountFolder", folder },
-      },
-    ]),
+    mount: runMountChecks(folder, { marker: "", token: "" }).checks[0],
+    exchange: renderFailureForOperator(missingFolder(folder)),
+    check: checkReport("folderMissing", folder),
   };
 }
 
@@ -67,9 +86,36 @@ describe("a folder on a drive Windows does not have", () => {
     expect(mount.action).toBe(STEP);
   });
 
-  test("the exchange says the same", () => {
-    expect(reports(FOLDER).exchange).toContain(
-      "This session has no drive V:. " + `U${STEP.slice(1)} Then run again.`,
+  test.each([
+    ["no recorded source", undefined, "its path", FOLDER_EXAMPLE],
+    ["a setting", "connection.path", "connection.path", FOLDER_EXAMPLE],
+    ["--outbound-path", "--outbound-path", "--outbound-path", FOLDER_EXAMPLE],
+    ["a file:// URL", FILE_URL_SOURCE, "the file:// URL", URL_EXAMPLE],
+  ])("the exchange names what to check: %s", (_name, source, named, path) => {
+    const err = missingFolder(FOLDER);
+    if (source !== undefined) markFolderSource(err, source);
+    expect(renderFailureForOperator(err)).toContain(
+      "This session has no drive V:. " +
+        `${sentence(stepFor("a network folder", path, ` in ${named}`))} ` +
+        "Then run again.",
+    );
+  });
+
+  test("an online run's folder is asked for as a URL, its other one not", () => {
+    const connection = {
+      channel: "filedrop",
+      inboundPath: "V:/from-partner",
+      outboundPath: "V:/to-partner",
+    } as const;
+    const said = (folder: string) =>
+      renderFailureForOperator(
+        markOnlineUrlFolder(missingFolder(folder), connection),
+      );
+    expect(said("V:/from-partner")).toContain(
+      sentence(stepFor("a network folder", URL_EXAMPLE, " in the file:// URL")),
+    );
+    expect(said("V:/to-partner")).toContain(
+      sentence(stepFor("a network folder", FOLDER_EXAMPLE, " in its path")),
     );
   });
 
@@ -77,6 +123,24 @@ describe("a folder on a drive Windows does not have", () => {
     const { check } = reports(FOLDER);
     expect(check).toContain(" This session has no drive V:.\n");
     expect(check).toContain(`To fix, ${STEP}`);
+  });
+
+  test("a file on the drive is asked for by a file's network path", () => {
+    const check = checkReport(
+      "fileMissing",
+      "V:/secrets/sftp-password.txt",
+      "V:/secrets",
+    );
+    expect(check).toContain(" This session has no drive V:.\n");
+    expect(check).toContain(
+      `To fix, ${stepFor("a file in a network folder", `${FOLDER_EXAMPLE}\\file`)}`,
+    );
+    expect(check).not.toContain("mount");
+  });
+
+  test("a drive that did not answer in time is not asked about", () => {
+    expect(checkReport("folderUnreachable", FOLDER)).not.toContain("no drive");
+    expect(exists).not.toHaveBeenCalled();
   });
 
   test("the drive letter is read in either case and with either slash", () => {

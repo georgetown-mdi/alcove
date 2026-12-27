@@ -32,6 +32,7 @@ import {
   restoreDirectoryWrites,
 } from "../directoryWriteAccess";
 import { pathAsDisplayed } from "../platformPaths";
+import { setPlatform } from "../stubPlatform";
 import { loadCliPsiBackend } from "../../src/psiBackend";
 
 // Shared state readable inside the vi.mock factory despite ESM hoisting.
@@ -604,6 +605,7 @@ import {
 } from "../../src/recordFile";
 import { receiptFilePathIn } from "../../src/receiptFile";
 import { resultFilePath } from "../../src/resultFile";
+import { driveRoots } from "../../src/missingDrive";
 import { resetStdoutErrorGuard } from "../../src/util/dataIo";
 import { configureLogFile, normalizeLogFilePath } from "../../src/util/logging";
 import { openEventStreamWithFdWired } from "../eventStreamTestSupport";
@@ -926,6 +928,31 @@ test("rejects before opening a connection when onlineSetup is passed on an unaut
       }),
     }),
   ).rejects.toThrow("only valid on an authenticated exchange");
+});
+
+test("an online run asks for a URL where its folder is on no drive", async () => {
+  const failed: unknown = await runProtocol({
+    connection: { channel: "filedrop", path: "V:/alcove-no-such-folder" },
+    auth: {
+      sharedSecret: TOKEN_A,
+      keyStore: fileKeyStore(path.join(tmpDir, "k.key")),
+    },
+    prepared: minimalPrepared,
+    output: undefined,
+    verbosity: -1,
+    loggerName: "test",
+    onlineSetup: freshOnlineSetup(() => {}),
+  }).catch((err: unknown) => err);
+  const restore = setPlatform("win32");
+  vi.spyOn(driveRoots, "exists").mockReturnValue(false);
+  try {
+    expect(renderFailureForOperator(failed)).toContain(
+      "Check the drive letter in the file:// URL.",
+    );
+  } finally {
+    restore();
+    vi.mocked(driveRoots.exists).mockRestore();
+  }
 });
 
 test.skipIf(process.getuid?.() === 0)(

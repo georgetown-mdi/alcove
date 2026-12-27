@@ -11,7 +11,7 @@ import {
   NATIVE_SHARE_CHECK_DOC_URL,
   windowsTroubleshootingSection,
 } from "../docLinks";
-import { missingDrive, noDriveFact, NO_DRIVE_STEP } from "../missingDrive";
+import { missingDrive, noDriveFact, noDriveStep } from "../missingDrive";
 import { isUnnamedNetworkFolderError } from "../networkFolder";
 import type { SmbMountInput } from "./smbEnvironment";
 import type { DoctorCheckRecord, DoctorReport } from "./verdict";
@@ -199,7 +199,7 @@ function unreadableWording(
   const drive =
     errorCode(err) === "ENOENT" ? missingDrive(directory) : undefined;
   if (drive !== undefined)
-    return { meaning: noDriveFact(drive), action: NO_DRIVE_STEP };
+    return { meaning: noDriveFact(drive), action: noDriveStep("folder") };
   if (!isUnnamedNetworkFolderError(directory, err))
     return {
       meaning: wording.unreadableMeaning,
