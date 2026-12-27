@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useReducer, useRef, useState } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 
 import { Alert, Group, Text, VisuallyHidden } from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
@@ -2140,24 +2140,7 @@ export function InviterScreen() {
             savedExchange?.invitation.expires ?? invitationMinted?.expires,
             outputs === undefined ? undefined : ledgerOutcomeOf(outputs),
             openedTermsShown?.linkageTerms ?? shareStatements.ledgerTerms,
-          ).map((row) => ({
-            label: row.label,
-            reference: row.reference,
-            muted: row.muted,
-            shareBar: row.shareBar,
-            value: Array.isArray(row.value) ? (
-              <>
-                {row.value.map((line, index) => (
-                  <Fragment key={line}>
-                    {index > 0 && <br />}
-                    {line}
-                  </Fragment>
-                ))}
-              </>
-            ) : (
-              row.value
-            ),
-          }))}
+          )}
           footer={
             section === "save" && isCliTransport(transport)
               ? PRE_RUN_TRUST_FOOTER

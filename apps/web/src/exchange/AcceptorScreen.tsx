@@ -1,11 +1,4 @@
-import {
-  Fragment,
-  useEffect,
-  useMemo,
-  useReducer,
-  useRef,
-  useState,
-} from "react";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 
 import {
   Alert,
@@ -1499,35 +1492,20 @@ function AcceptorInvitationScreen({
             : undefined
         }
         customize={step === "launched" ? undefined : customizeFacts}
-        rows={(settled && launched !== undefined
-          ? acceptorDoneLedgerRows(
-              terms,
-              ledgerOutcomeOf(outputs),
-              launched.edits.metadata,
-              howItRuns,
-            )
-          : // From the confirm-columns step onward the live metadata governs what
-            // leaves this browser, so the send row names exactly that; before a
-            // file exists (`editorState` undefined) the row forward-references the
-            // confirm-columns step.
-            acceptorLedgerRows(terms, howItRuns, editorState?.metadata)
-        ).map((row) => ({
-          label: row.label,
-          muted: row.muted,
-          shareBar: row.shareBar,
-          value: Array.isArray(row.value) ? (
-            <>
-              {row.value.map((line, index) => (
-                <Fragment key={line}>
-                  {index > 0 && <br />}
-                  {line}
-                </Fragment>
-              ))}
-            </>
-          ) : (
-            row.value
-          ),
-        }))}
+        rows={
+          settled && launched !== undefined
+            ? acceptorDoneLedgerRows(
+                terms,
+                ledgerOutcomeOf(outputs),
+                launched.edits.metadata,
+                howItRuns,
+              )
+            : // From the confirm-columns step onward the live metadata governs what
+              // leaves this browser, so the send row names exactly that; before a
+              // file exists (`editorState` undefined) the row forward-references the
+              // confirm-columns step.
+              acceptorLedgerRows(terms, howItRuns, editorState?.metadata)
+        }
         footer={
           settled
             ? settledTrustFooter(acceptServerJob, acceptorPartnerResult(terms))
