@@ -1,11 +1,6 @@
 import { useEffect, useReducer, useState } from "react";
 
 import {
-  ACCEPTOR_SCREEN_INITIAL,
-  acceptOffersAllowedRelays,
-  acceptorScreenReducer,
-} from "@exchange/acceptorScreenModel";
-import {
   acceptFoldersMismatch,
   acceptUnsupported,
 } from "@exchange/acceptorModel";
@@ -25,6 +20,7 @@ import {
 } from "@exchange/useAcceptorDraft";
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
 import { RecoveredExchangePanel } from "@exchange/RecoveredExchangePanel";
+import { acceptOffersAllowedRelays } from "@exchange/acceptorScreenModel";
 import { consoleAcceptPageReview } from "@exchange/consoleAcceptReview";
 import { deleteSftpConnection } from "@psi/jobClient/sftpAuthoringClient";
 import { fetchJobRendezvous } from "@psi/jobClient/workInputClient";
@@ -44,6 +40,10 @@ import {
 } from "@exchange/acceptedInvitation";
 
 import {
+  CONSOLE_ACCEPTOR_SCREEN_INITIAL,
+  consoleAcceptorScreenReducer,
+} from "./consoleAcceptorScreenModel";
+import {
   FILEDROP_CONNECTION_TUNING,
   SFTP_CONNECTION_TUNING,
   WEBRTC_CONNECTION_TUNING,
@@ -55,6 +55,7 @@ import { ConsoleAcceptorConsentStep } from "./ConsoleAcceptorConsentStep";
 import { ConsoleAcceptorReviewStep } from "./ConsoleAcceptorReviewStep";
 import { acceptedSignalingServer } from "./signalingServerModel";
 import { acceptorSftpLocator } from "./sftpConnectionForm";
+import { allowedRelaysCoveredKinds } from "./acceptRelayModel";
 import { consoleAcquiredCsv } from "./consoleAcquiredCsv";
 import { usesSeparateFolders } from "./sftpConnectionChoice";
 
@@ -83,8 +84,8 @@ export function ConsoleAcceptorScreen() {
  */
 function ConsoleInvitationScreen({ encoded }: { encoded: string | undefined }) {
   const [state, dispatch] = useReducer(
-    acceptorScreenReducer,
-    ACCEPTOR_SCREEN_INITIAL,
+    consoleAcceptorScreenReducer,
+    CONSOLE_ACCEPTOR_SCREEN_INITIAL,
   );
   const {
     committedName,
@@ -151,7 +152,6 @@ function ConsoleInvitationScreen({ encoded }: { encoded: string | undefined }) {
           invitation,
           rendezvous: mounted,
           heldSignalingServer: held,
-          sampleOffered: false,
         });
       };
     },
@@ -451,9 +451,8 @@ function ConsoleInvitationScreen({ encoded }: { encoded: string | undefined }) {
         endpoint !== undefined &&
         acceptOffersAllowedRelays(
           endpoint,
-          true,
           draft.allowedRelays.kept,
-          () => false,
+          (relay) => allowedRelaysCoveredKinds(relay).length > 0,
         )
       }
       onReviewContinued={commitReview}

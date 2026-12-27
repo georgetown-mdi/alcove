@@ -19,13 +19,12 @@ import { sftpRelayForExchange } from "@psi/transport/sftpRelaySetting";
 import { unnameableColumnsAlert } from "@psi/columnNames";
 
 import {
-  ACCEPTOR_SCREEN_INITIAL,
-  acceptOffersAllowedRelays,
+  WEB_ACCEPTOR_SCREEN_INITIAL,
   acceptorConnectionRead,
   acceptorSampleInUse,
-  acceptorScreenReducer,
   launchedDefaultRelayOn,
-} from "./acceptorScreenModel";
+  webAcceptorScreenReducer,
+} from "./webAcceptorScreenModel";
 import {
   acceptedHostedSftpConnection,
   hostedSftpStartHeld,
@@ -35,11 +34,13 @@ import {
   useAcceptorExchange,
 } from "./useAcceptorExchange";
 import { useAcceptorDraft, useAcceptorLaunch } from "./useAcceptorDraft";
+import { AcceptorSaveOffer } from "./AcceptorSaveOffer";
 import { AcceptorScreen } from "./AcceptorScreen";
 import { TURN_TOKEN_CLEARED_SINCE_CONTINUE } from "./TurnProviderFields";
 import { WebAcceptorColumnsStep } from "./WebAcceptorColumnsStep";
 import { WebAcceptorConsentStep } from "./WebAcceptorConsentStep";
 import { WebAcceptorReviewStep } from "./WebAcceptorReviewStep";
+import { acceptOffersAllowedRelays } from "./acceptorScreenModel";
 import { acceptorHostedSftpValues } from "./AcceptorHostedSftpCard";
 import { createdFromSampleInThisBrowser } from "./sampleInvitationRecord";
 import { offersSignedReceipts } from "./partnerSignsOfferModel";
@@ -81,8 +82,8 @@ export function WebAcceptorScreen() {
  */
 function WebInvitationScreen({ encoded }: { encoded: string | undefined }) {
   const [state, dispatch] = useReducer(
-    acceptorScreenReducer,
-    ACCEPTOR_SCREEN_INITIAL,
+    webAcceptorScreenReducer,
+    WEB_ACCEPTOR_SCREEN_INITIAL,
   );
   const {
     acceptedFile,
@@ -165,7 +166,6 @@ function WebInvitationScreen({ encoded }: { encoded: string | undefined }) {
         dispatch({
           type: "invitation-decoded",
           invitation,
-          rendezvous: { configured: false },
           sampleOffered,
         });
       };
@@ -422,7 +422,6 @@ function WebInvitationScreen({ encoded }: { encoded: string | undefined }) {
         decode.status === "ready" &&
         acceptOffersAllowedRelays(
           decode.invitation.endpoint,
-          false,
           allowedRelays.kept || turnKeyText.keyId.trim() !== "",
           (invitationRelay) =>
             runListsRelay(invitationRelay, {
@@ -519,8 +518,15 @@ function WebInvitationScreen({ encoded }: { encoded: string | undefined }) {
           dispatch({ type: "default-relay-turned-on-for-retry" });
       }}
       serverRefusalNotice={hostedSftp.serverRefusalNotice}
-      hostedSftp={hostedSftp}
-      turnToken={turnKeyText.token}
+      saveOffer={
+        <AcceptorSaveOffer
+          state={state}
+          dispatch={dispatch}
+          exchange={exchange}
+          hostedSftp={hostedSftp}
+          turnToken={turnKeyText.token}
+        />
+      }
       dialog={hostedSftp.hostKeyDialog}
     />
   );

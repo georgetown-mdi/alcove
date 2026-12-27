@@ -858,7 +858,7 @@ a file. The code is `apps/web/src/psi/managed/managedSftpClientKey.ts`.
   Chromium; other browsers not measured). The overview is in
   [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#the-sftp-client-key-at-rest).
 - **Where it is made.** The exchange pages' manage offer (`manageExchange` in
-  `apps/web/src/exchange/InviterScreen.tsx` and `AcceptorScreen.tsx`) saves a
+  `apps/web/src/exchange/InviterScreen.tsx` and `AcceptorSaveOffer.tsx`) saves a
   completed SFTP run through `depositManagedExchange`, which calls
   `createManagedSftpExchange` where a WebRTC exchange's save calls
   `createManagedExchange`, and shows the `authorized_keys` line it returns.

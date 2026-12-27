@@ -572,7 +572,7 @@ relay, attended or on a schedule. Three routes write one:
 
 - **The save** an exchange page offers once its own SFTP run has completed
   (`manageExchange` in `apps/web/src/exchange/InviterScreen.tsx` and
-  `AcceptorScreen.tsx`), offered only after that run signed in. It writes the
+  `AcceptorSaveOffer.tsx`), offered only after that run signed in. It writes the
   connection the run signed in over with no credential:
   `sftpConnectionWithoutCredential` keeps `server.host`, `server.port`,
   `server.path` or the `server.inbound_path` and `server.outbound_path`
