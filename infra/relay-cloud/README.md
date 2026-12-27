@@ -178,8 +178,11 @@ Against the live account and zone on 2026-12-14, through the workflows:
 - The first apply imported the four records and changed one, `signal`: it dropped the record's comment and set its TTL from 300 to automatic. The other three matched the root.
 - The runs completed under the plan and relay apply roles' credentials with no authorization error, so neither role needs `iam:GetUser`.
 
+Against the live account and zones on 2026-12-26, through the workflows:
+
+- An apply added the second zone's four records and changed nothing else.
+- Applies created the demo box's network, then its instance. On the box, the instance metadata service named the role `alcove-demo-instance`.
+
 Not yet known:
 
-- **The second zone's records.** No apply has created them in the live zone.
-- **The demo box.** No apply has created it or its network in the live account, and no instance has taken the role `alcove-demo-instance`.
 - **`ec2:DetachNetworkInterface`.** The relay apply role does not grant it, and the AWS provider called it, against the emulator, while destroying the network interface. Only a change that destroys the interface needs it.
