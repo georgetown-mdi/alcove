@@ -416,6 +416,7 @@ export function InviterScreen() {
     startHeldReason,
     startSaveWarnings,
     supplyCredential,
+    supplyHeldReason,
     termsApplyHeldReason,
     termsSaveAndMake,
     termsUpdate,
@@ -1775,6 +1776,7 @@ export function InviterScreen() {
                         supplied={unreadableCredentials.supplied}
                         onWindows={rendezvous?.onWindows === true}
                         onSupply={supplyCredential}
+                        heldReason={supplyHeldReason}
                       />
                     ),
                   }

@@ -5178,6 +5178,44 @@ describe("the open configuration over the files it is derived across", () => {
     },
   );
 
+  test("a credential for a run waits while a save runs, which can change the server it is for", async () => {
+    const setting = "connection.server.password";
+    const host = "sftp2.partner.example";
+    await editOpenedHost(
+      host,
+      { unreadableCredentials: [setting] },
+      {
+        written: true,
+        connection: {
+          server: { ...PINNED_SERVER, host },
+          warnings: [],
+          unreadableCredentials: [setting],
+        },
+      },
+    );
+    await page.getByLabelText("File reference").fill("@/secrets/password.txt");
+    const use = page.getByRole("button", {
+      name: USE_CREDENTIAL_FOR_RUN_LABEL,
+    });
+    await expect.element(use).toBeEnabled();
+    const release = holdSave();
+    await page.getByRole("button", { name: SAVE_CONFIGURATION_LABEL }).click();
+    await expect.element(use).toBeDisabled();
+    await expect
+      .element(use)
+      .toHaveAccessibleDescription(CONFIGURATION_BUSY_HOLD);
+    expect(credentialSupplyHold.requests).toBe(0);
+
+    release();
+    await expect.element(use).toBeEnabled();
+    await expect.element(startButton()).toBeDisabled();
+    await use.click();
+    await expect
+      .element(page.getByText(CREDENTIAL_SUPPLIED_FOR_RUN))
+      .toBeInTheDocument();
+    await expect.element(startButton()).toBeEnabled();
+  });
+
   test("separate folders on an opened file's connection keep every file, locked until it names one folder again", async () => {
     await reviewOpenedRun("sftp", undefined, undefined, {
       document: {

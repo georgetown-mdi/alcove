@@ -706,11 +706,42 @@ export function withSavedConnection(
   return { ...rest, ...credentials, sftpServer: server };
 }
 
+/** Those of `settings`, credential fields of the file open with `sftpServer`,
+ * for which the console keeps a credential it held for the run once a save has
+ * written `edit`: none where the file then names another server
+ * ({@link sftpServerIdentity}), and none for a field the save replaced. */
+function credentialsHeldAfterSave(
+  sftpServer: DisclosedSftpServer | undefined,
+  edit: SftpConnectionFormValues,
+  settings: ReadonlyArray<string> | undefined,
+): Array<string> {
+  const namesAnotherServer =
+    sftpServer !== undefined &&
+    sftpServerIdentity(sftpServer) !==
+      sftpServerIdentity(editedSftpServer(sftpServer, edit));
+  return namesAnotherServer ? [] : credentialsNotReplaced(settings, edit);
+}
+
+/** Whether the console drops a credential it can hold for a run of the opened
+ * state once a save has written `edit` of its SFTP connection
+ * ({@link credentialsHeldAfterSave}). */
+export function saveDropsCredentials(
+  state: MountedConfigurationState,
+  edit: SftpConnectionFormValues,
+): boolean {
+  if (state.status !== "opened") return false;
+  const { sftpServer, unreadableCredentials = [] } = state;
+  return (
+    credentialsHeldAfterSave(sftpServer, edit, unreadableCredentials).length <
+    unreadableCredentials.length
+  );
+}
+
 /** The opened state once a save wrote `edit` of its SFTP connection into a
  * file the console could not open again, so that no answer states the
- * connection, the credentials to warn of, or those the console still holds:
- * none for another server ({@link sftpServerIdentity}), and none for a field
- * the save replaced. Any other state is returned unchanged. */
+ * connection, the credentials to warn of, or those the console still holds
+ * ({@link credentialsHeldAfterSave}). Any other state is returned
+ * unchanged. */
 export function withWrittenSftpEdit(
   state: MountedConfigurationState,
   edit: SftpConnectionFormValues,
@@ -718,11 +749,6 @@ export function withWrittenSftpEdit(
   const written = withPendingCredentials(state, edit);
   if (written.status !== "opened") return written;
   const { sftpServer, inlineCredentials, consoleOwnedCredentials } = written;
-  const savedServer = sftpServer && editedSftpServer(sftpServer, edit);
-  const namesAnotherServer =
-    sftpServer !== undefined &&
-    savedServer !== undefined &&
-    sftpServerIdentity(sftpServer) !== sftpServerIdentity(savedServer);
   return withSuppliedCredentials(
     {
       ...written,
@@ -732,11 +758,11 @@ export function withWrittenSftpEdit(
         consoleOwnedCredentials,
         edit,
       ),
-      ...(savedServer !== undefined ? { sftpServer: savedServer } : {}),
+      ...(sftpServer !== undefined
+        ? { sftpServer: editedSftpServer(sftpServer, edit) }
+        : {}),
     },
-    namesAnotherServer
-      ? []
-      : credentialsNotReplaced(written.suppliedCredentials, edit),
+    credentialsHeldAfterSave(sftpServer, edit, written.suppliedCredentials),
   );
 }
 

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import { Alert, Button, Group, Stack, Text } from "@mantine/core";
 import { IconAlertTriangle } from "@tabler/icons-react";
@@ -35,19 +35,22 @@ const CREDENTIAL_SUPPLY_UNAVAILABLE =
  * holds it for the run without writing it to alcove.yaml. A field the run can
  * read is never listed. `supplied` names the fields the console holds one for.
  * `onSupply` is called as a credential is sent, and what it returns with the
- * fields the console then holds one for.
+ * fields the console then holds one for; where it returns nothing, none is
+ * sent. `heldReason` is why none can be sent yet.
  */
 export function OpenedCredentialCard({
   settings,
   supplied,
   onWindows,
   onSupply,
+  heldReason,
 }: {
   settings: ReadonlyArray<string>;
   supplied: ReadonlyArray<string>;
   /** Whether the console runs on Windows. */
   onWindows: boolean;
-  onSupply: () => (supplied: Array<string>) => void;
+  onSupply: () => ((supplied: Array<string>) => void) | undefined;
+  heldReason: string | undefined;
 }) {
   return (
     <Stack gap="sm" mt="xs">
@@ -58,6 +61,7 @@ export function OpenedCredentialCard({
           held={supplied.includes(setting)}
           onWindows={onWindows}
           onSupply={onSupply}
+          heldReason={heldReason}
         />
       ))}
     </Stack>
@@ -69,11 +73,13 @@ function OpenedCredentialPrompt({
   held,
   onWindows,
   onSupply,
+  heldReason,
 }: {
   setting: string;
   held: boolean;
   onWindows: boolean;
-  onSupply: () => (supplied: Array<string>) => void;
+  onSupply: () => ((supplied: Array<string>) => void) | undefined;
+  heldReason: string | undefined;
 }) {
   const [source, setSource] = useState<SftpCredentialSource | undefined>();
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -83,14 +89,16 @@ function OpenedCredentialPrompt({
   const [warnings, setWarnings] = useState<Array<string>>([]);
   const [changing, setChanging] = useState(false);
   const choosing = !held || changing;
+  const heldReasonId = useId();
 
   async function use(): Promise<void> {
     const sourceError = credentialSourceError(source);
     setError(sourceError);
     setRefusal(undefined);
     if (sourceError !== undefined || source === undefined) return;
-    setSending(true);
     const onSupplied = onSupply();
+    if (onSupplied === undefined) return;
+    setSending(true);
     const answer = await supplyOpenedCredential(
       setting,
       fieldCredential(source),
@@ -157,7 +165,15 @@ function OpenedCredentialPrompt({
             </Text>
           )}
           <Group gap="xs">
-            <Button size="xs" loading={sending} onClick={() => void use()}>
+            <Button
+              size="xs"
+              loading={sending}
+              disabled={heldReason !== undefined}
+              aria-describedby={
+                heldReason === undefined ? undefined : heldReasonId
+              }
+              onClick={() => void use()}
+            >
               {USE_CREDENTIAL_FOR_RUN_LABEL}
             </Button>
             {held && (
@@ -175,6 +191,11 @@ function OpenedCredentialPrompt({
               </Button>
             )}
           </Group>
+          {heldReason !== undefined && (
+            <Text size="sm" id={heldReasonId}>
+              {heldReason}
+            </Text>
+          )}
         </>
       )}
       <SftpCredentialWarnings warnings={held ? warnings : []} />

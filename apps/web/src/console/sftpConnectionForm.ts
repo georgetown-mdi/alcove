@@ -735,26 +735,6 @@ export function openedServerChange(
   return Object.keys(change).length === 0 ? undefined : change;
 }
 
-/**
- * Whether the console drops a credential it holds for the run once a save has
- * written `change`: one is held for a server and login, in place of a
- * credential line of the file.
- */
-export function dropsSuppliedCredentials(
-  change: OpenedSftpServerChange | undefined,
-): boolean {
-  return (
-    change !== undefined &&
-    [
-      change.host,
-      change.port,
-      change.username,
-      change.credential,
-      change.privateKeyPassphrase,
-    ].some((setting) => setting !== undefined)
-  );
-}
-
 /** The server a run connects to once `edited` is saved over `opened`. */
 export function editedSftpServer(
   opened: DisclosedSftpServer,

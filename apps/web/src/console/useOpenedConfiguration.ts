@@ -305,7 +305,11 @@ export function useOpenedConfiguration({
   // A credential is given for the file open as it is sent. A later open,
   // close or save can drop it, and each read says which the console holds, so
   // an answer that arrives after a read, a close or such a save is ignored.
-  function supplyCredential(): (supplied: Array<string>) => void {
+  // None is sent while one of them is under way: the console could take it
+  // for the server the save is writing.
+  function supplyCredential(): ((supplied: Array<string>) => void) | undefined {
+    if (startUnderWay.current || configurationActions.current > 0)
+      return undefined;
     const started = opening.current;
     const drops = credentialDrops.current;
     return (supplied) => {
@@ -602,6 +606,9 @@ export function useOpenedConfiguration({
 
   const writeHeldReason = writeUnconfirmed ? UNCONFIRMED_WRITE_HOLD : undefined;
   const startHeldReason = minting ? START_UNDER_WAY_HOLD : undefined;
+  const busyHeldReason = configurationBusy
+    ? CONFIGURATION_BUSY_HOLD
+    : undefined;
   const unsavedHeldReason = changesUnsaved ? UNSAVED_CHANGES_HOLD : undefined;
   return {
     askSharedSigningKeys,
@@ -631,10 +638,7 @@ export function useOpenedConfiguration({
     rereadAfterOwnRun,
     rereadConfiguration,
     retryHeldReason:
-      writeHeldReason ??
-      startHeldReason ??
-      (configurationBusy ? CONFIGURATION_BUSY_HOLD : undefined) ??
-      unsavedHeldReason,
+      writeHeldReason ?? startHeldReason ?? busyHeldReason ?? unsavedHeldReason,
     retryRun,
     runRewrites: {
       run: rewriteForRun,
@@ -647,6 +651,7 @@ export function useOpenedConfiguration({
     startHeldReason,
     startSaveWarnings,
     supplyCredential,
+    supplyHeldReason: startHeldReason ?? busyHeldReason,
     termsApplyHeldReason: changesUnsaved
       ? applyOverUnsavedChangesHold({
           terms: save.unsavedTerms,

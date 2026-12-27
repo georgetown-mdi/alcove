@@ -25,14 +25,12 @@ import {
   openedChannel,
   opensInPlace,
   runWithheldReason,
+  saveDropsCredentials,
   unsuppliedCredentialWithheldReason,
   withSavedConnection,
 } from "./mountedConfiguration";
-import {
-  dropsSuppliedCredentials,
-  openedServerChange,
-} from "./sftpConnectionForm";
 import { openedStepsSettings, unsavedSteps } from "./unsavedSteps";
+import { openedServerChange } from "./sftpConnectionForm";
 
 import type {
   ConfigurationSaveState,
@@ -307,16 +305,14 @@ export function useConfigurationSave({
       includeOwnColumns: choices.includeOwnColumns,
       includeMatchingKey: choices.includeMatchingKey,
     });
-    const serverChange =
-      openedSftpEdit !== undefined && loadedSftpForm !== undefined
-        ? openedServerChange(loadedSftpForm, openedSftpEdit)
-        : undefined;
     const changes = ownSettingsSave(
       openedOwnSettings,
       sent,
       sentTerms,
       receipts,
-      serverChange,
+      openedSftpEdit !== undefined && loadedSftpForm !== undefined
+        ? openedServerChange(loadedSftpForm, openedSftpEdit)
+        : undefined,
     );
     return {
       send: (others) =>
@@ -324,7 +320,9 @@ export function useConfigurationSave({
       sendsTerms: sentTerms !== undefined,
       savedTerms: saved,
       ownSettings: sent,
-      dropsCredentials: dropsSuppliedCredentials(serverChange),
+      dropsCredentials:
+        openedSftpEdit !== undefined &&
+        saveDropsCredentials(mountedConfiguration, openedSftpEdit),
     };
   }
 
