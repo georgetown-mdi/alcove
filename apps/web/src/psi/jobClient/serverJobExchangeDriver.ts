@@ -1830,7 +1830,7 @@ export function createServerJobZeroSetupDriver(
  * still be going. */
 export type WatchedRunReading = "stopped" | "gone" | "lost";
 
-/** Read an error {@link createServerJobReattachDriver} raised. */
+/** Read an error a run raised once its job existed. */
 export function readWatchedRunError(error: unknown): WatchedRunReading {
   if (error instanceof RelayedTerminalError) return "stopped";
   return error instanceof JobApiRequestError && error.status === 404

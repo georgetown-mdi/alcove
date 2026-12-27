@@ -3753,7 +3753,7 @@ export class JobManager {
    * neither the fingerprint the run was refused against nor the presented
    * one, or pins the refused one again after a trust, so a pin set since is
    * never replaced. Where it already pins the presented fingerprint, nothing
-   * runs and the answer is `trusted`. Every request reads the file. Once
+   * runs and the answer is that of a write. Every request reads the file. Once
    * trusted, the configuration is opened again where it was the opened one,
    * and a held pair takes the new bytes as its latest, so the next run of
    * either holds the presented fingerprint. A held pair whose file changed
