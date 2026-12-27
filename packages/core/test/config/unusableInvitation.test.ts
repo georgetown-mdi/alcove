@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
+import { camelizeKeys } from "@alcove/document-schema/camelizeKeys";
 import type {
   LinkageTerms,
   TransformStep,
@@ -393,16 +394,19 @@ describe("a step setting Alcove ignores", () => {
   });
 
   test.each([
-    ["Length", "Length"],
-    ["LENGTH", "LENGTH"],
-    ["Output_Format", "Output_Format"],
-    ["fillChar", "fill_char"],
-  ])("shows the loaded name %s as %s", (loaded, shown) => {
+    "Length",
+    "LENGTH",
+    "Output_Format",
+    "fill_char",
+    "use_a_prefix",
+    "a_b_c",
+    "fill__char",
+  ])("shows the setting %s as the file writes it", (written) => {
     const terms = termsWithSteps({
       function: "trim_whitespace",
-      params: { [loaded]: 1 },
+      params: camelizeKeys({ [written]: 1 }) as Record<string, number>,
     });
-    expect(() => assertInvitationTermsUsable(terms)).toThrow(`(${shown})`);
+    expect(() => assertInvitationTermsUsable(terms)).toThrow(`(${written})`);
   });
 
   test.each([

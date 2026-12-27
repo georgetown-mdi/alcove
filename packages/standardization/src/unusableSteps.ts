@@ -7,13 +7,12 @@
  * still open.
  */
 
-import {
-  freeKeyForDisplay,
-  snakeizeKeyForDisplay,
-} from "@alcove/document-schema/camelizeKeys";
+import { snakeizeKeyForDisplay } from "@alcove/document-schema/camelizeKeys";
 import { UsageError } from "@alcove/errors/errors";
 import { patternConformsToDialect } from "@alcove/linkage-terms/linearRegex";
+import { keyNameForMessage } from "@alcove/untrusted-text/describeDecodeError";
 import { clipToRenderedCost } from "@alcove/untrusted-text/sanitizeForDisplay";
+import { redactPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type {
   Standardization,
@@ -212,7 +211,11 @@ function spelledParams(names: string[]): string {
       .slice(0, MAX_NAMED_PARAMS)
       .map((name) =>
         clipToRenderedCost(
-          freeKeyForDisplay(name),
+          // A leading capital is shown as loaded, so a miscased `Length` can
+          // be found in the file.
+          /^[A-Z]/.test(name)
+            ? redactPrivateKeyMaterial(keyNameForMessage(name))
+            : snakeizeKeyForDisplay(name),
           MAX_NAMED_PARAM_DISPLAY_COST,
         ),
       )

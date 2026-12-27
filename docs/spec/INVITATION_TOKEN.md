@@ -378,7 +378,7 @@ The refusal names each setting in words, a step by the position of its linkage k
 It first names every setting refused for a character, saying that the invitation cannot be used, then the settings no exchange can use, up to three and then their number.
 On opening, it holds no text of the token.
 Where an invitation is made, a setting a transform step's function does not take, which a run ignores, is also named, up to three for a step and then their number, each cut to 40 characters as displayed.
-A capital after a lowercase letter or digit, with no capital after it, is shown as `_` and the lowercase letter, since loading does not keep which of the two the file wrote; any other capital is shown as written.
+A name starting with a capital is shown as loaded, any other in snake case. So `fillChar` shows as `fill_char`, and `_fill` as `Fill`.
 Where such settings are all that is refused, the next step is the app's own: `alcove invite` says to delete each from `linkage_terms` in its own `alcove.yaml`, then invite again, and that a partner with an `alcove.yaml` for the exchange deletes the same there; `alcove accept` and `alcove exchange --invitation` say to ask the partner to delete each and invite again, and to delete it from their own `alcove.yaml` too; the web application, opening an invitation, says to ask the partner to set up a new exchange.
 The CLI applies it with the expiry check, and the web application in `prepareAcceptedInvitation` and where a saved exchange takes a new invitation from the partner (`apps/web/src/psi/managed/managedReinviteAcceptDriver.ts`).
 `alcove exchange --invitation` applies it only where it writes the key, so a run over a key an earlier invitation provided is not refused for it.

@@ -150,23 +150,6 @@ export function snakeizeKeyForDisplay(key: string): string {
 }
 
 /**
- * {@link snakeizeKeyForDisplay} for a key an operator wrote freely and has to
- * find again. Loading folds `fill_char` to `fillChar`, so only a capital after
- * a lowercase letter or digit, with no capital after it, takes its underscore
- * back: a miscased `Length` or `LENGTH` is shown as written.
- */
-export function freeKeyForDisplay(key: string): string {
-  const named = keyNameForMessage(key);
-  const redacted = redactPrivateKeyMaterial(named);
-  return redacted === named
-    ? named.replace(
-        /(?<=[a-z0-9])[A-Z](?![A-Z])/g,
-        (c) => `_${c.toLowerCase()}`,
-      )
-    : redacted;
-}
-
-/**
  * Width bounds keyed by camelCase key name. A number is the most keys that
  * name's object value may hold before it is left verbatim, at any depth. A
  * nested map is a scope: it applies only to a member of the object the
