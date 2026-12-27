@@ -51,7 +51,7 @@ import {
   UNDESCRIBABLE_RECORD_LEAD,
 } from "@exchange/RecordDownload";
 import { ACCEPTED_INVITATION_STORAGE_KEY } from "@exchange/acceptedInvitation";
-import { AcceptorScreen } from "@exchange/AcceptorScreen";
+import { ConsoleAcceptorScreen as AcceptorScreen } from "@console/ConsoleAcceptorScreen";
 import { COORDINATION_SERVER_CHANGED_REFUSAL } from "@alcove/console-job-api/jobCreateRefusal";
 import { DISCARD_KEEPS_EXCHANGE_FILES } from "@exchange/discardFolder";
 import { INVITATION_REFERENCE_PATTERN } from "@alcove/console-job-api/invitationFile";

@@ -34,7 +34,7 @@ import { encodeInvitation } from "@alcove/core/config/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
-import { AcceptorScreen } from "@exchange/AcceptorScreen";
+import { WebAcceptorScreen as AcceptorScreen } from "@exchange/WebAcceptorScreen";
 import { DefaultCatchBoundary } from "@components/DefaultCatchBoundary";
 import { DirectExchangeScreen } from "@exchange/DirectExchangeScreen";
 import { InviterScreen } from "@exchange/InviterScreen";

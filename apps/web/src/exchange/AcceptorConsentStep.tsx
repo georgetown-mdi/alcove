@@ -25,8 +25,6 @@ export interface AcceptorConsentStepProps {
   onName: (name: string) => void;
   delimiterChoice: CsvDelimiterChoice;
   onDelimiterChoice: (choice: CsvDelimiterChoice) => void;
-  /** Whether the chosen file is being read. */
-  parsing: boolean;
   /** Whether a submit found no file chosen. */
   fileMissing: boolean;
   parseAlert: AlertContent | undefined;
@@ -54,7 +52,6 @@ export function AcceptorConsentStep({
   onName,
   delimiterChoice,
   onDelimiterChoice,
-  parsing,
   fileMissing,
   parseAlert,
   sanitizedNotice,
@@ -65,6 +62,7 @@ export function AcceptorConsentStep({
   consentLabel = "I have reviewed the terms my partner proposed and I consent to this exchange",
   statedName,
   intake,
+  parsing = false,
   sharedFolder,
   fileAssurance,
   fileMissingText,
@@ -76,10 +74,12 @@ export function AcceptorConsentStep({
   statedName?: ReactNode;
   /** How this app takes the file. */
   intake: ReactNode;
+  /** Whether the chosen file is being read. */
+  parsing?: boolean;
   /** The shared folder to confirm with the partner. */
   sharedFolder?: ReactNode;
-  /** Where the file goes; undefined where the app makes no claim. */
-  fileAssurance: string | undefined;
+  /** Where the file goes. */
+  fileAssurance: string;
   /** What to do where a submit found no file chosen. */
   fileMissingText: string;
 }) {
@@ -122,9 +122,7 @@ export function AcceptorConsentStep({
       />
       {intake}
       {sharedFolder}
-      {fileAssurance !== undefined && (
-        <p className={`${styles.small} ${styles.sub}`}>{fileAssurance}</p>
-      )}
+      <p className={`${styles.small} ${styles.sub}`}>{fileAssurance}</p>
       {fileMissing && (
         <Alert
           role="alert"

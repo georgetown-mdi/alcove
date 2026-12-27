@@ -17,7 +17,7 @@ import {
   recordRelaysLeftOut,
   withPeerRelaysLeftOut,
 } from "@psi/transport/iceGathering";
-import { AcceptorScreen } from "@exchange/AcceptorScreen";
+import { WebAcceptorScreen as AcceptorScreen } from "@exchange/WebAcceptorScreen";
 import { DEFAULT_RELAY_SWITCH_HELP } from "@exchange/ExchangeConnectionSettings";
 import { DEFAULT_RELAY_SWITCH_LABEL } from "@psi/transport/defaultRelaySwitch";
 import { dialAsAcceptor } from "@psi/transport/rendezvous";

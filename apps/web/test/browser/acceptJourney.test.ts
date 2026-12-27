@@ -19,7 +19,7 @@ import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTe
 import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
 
 import { WAITING_STAGE_ID, stagesFor } from "@exchange/exchangeRun";
-import { AcceptorScreen } from "@exchange/AcceptorScreen";
+import { WebAcceptorScreen as AcceptorScreen } from "@exchange/WebAcceptorScreen";
 
 import { acceptorTerms } from "./acceptFixtures";
 import { createAppMount } from "./renderApp";

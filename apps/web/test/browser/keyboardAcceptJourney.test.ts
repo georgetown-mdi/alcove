@@ -19,7 +19,7 @@ import {
   clearManagedExchanges,
   listManagedExchanges,
 } from "@psi/managed/managedExchangeStore";
-import { AcceptorScreen } from "@exchange/AcceptorScreen";
+import { WebAcceptorScreen as AcceptorScreen } from "@exchange/WebAcceptorScreen";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
 
 import {

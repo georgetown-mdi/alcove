@@ -15,7 +15,7 @@ import {
 } from "@alcove/core/config/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
-import { AcceptorScreen } from "@exchange/AcceptorScreen";
+import { ConsoleAcceptorScreen as AcceptorScreen } from "@console/ConsoleAcceptorScreen";
 import { INVITATION_REFERENCE_PATTERN } from "@alcove/console-job-api/invitationFile";
 import { SERVER_JOB_KEEP_OPEN_BODY } from "@exchange/RunSurface";
 import { SFTP_DIRECTORIES_MISMATCH_TITLE } from "@console/SftpAuthoringForm";

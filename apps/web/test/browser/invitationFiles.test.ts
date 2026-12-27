@@ -22,11 +22,12 @@ import {
   INVITATION_FILE_SECRET_NOTE,
   heldInvitationFragment,
 } from "@exchange/invitationFile";
-import { AcceptorScreen } from "@exchange/AcceptorScreen";
+import { ConsoleAcceptorScreen } from "@console/ConsoleAcceptorScreen";
 import { INVITATION_BROWSE_PURPOSE } from "@alcove/console-job-api/mountBrowsePurpose";
 import { InviterExchangeSection } from "@exchange/InviterExchangeSection";
 import { Lobby } from "@exchange/Lobby";
 import { ReinvitePanel } from "@recurring/ManagedRunRecovery";
+import { WebAcceptorScreen } from "@exchange/WebAcceptorScreen";
 import { deepLinkFor } from "@psi/invitation";
 import { initialRun } from "@exchange/exchangeRun";
 
@@ -194,7 +195,9 @@ async function expectReviewOf(fragment: string): Promise<void> {
   );
   app.unmount();
   window.location.hash = fragment;
-  app.render(createElement(AcceptorScreen));
+  app.render(
+    createElement(build.console ? ConsoleAcceptorScreen : WebAcceptorScreen),
+  );
   await expect
     .element(page.getByText(`Invitation from ${INVITER}`))
     .toBeInTheDocument();

@@ -11,7 +11,7 @@ import "@mantine/core/styles.css";
 import { encodeInvitation } from "@alcove/core/config/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
-import { AcceptorScreen } from "@exchange/AcceptorScreen";
+import { WebAcceptorScreen as AcceptorScreen } from "@exchange/WebAcceptorScreen";
 import { HOST_KEY_CONFIRM_TITLE } from "@exchange/HostKeyConfirmDialog";
 import { InviterScreen } from "@exchange/InviterScreen";
 import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";

@@ -11,7 +11,7 @@ import { byteSizeLabel } from "@psi/formatting";
 import styles from "@styles/app.module.css";
 
 import { AcceptorConsentStep } from "./AcceptorConsentStep";
-import { FILE_ASSURANCE_LINE } from "./fileAssurance";
+import { HOSTED_FILE_ASSURANCE } from "./fileAssurance";
 
 import type { AcceptorConsentStepProps } from "./AcceptorConsentStep";
 import type { CsvDelimiterResolution } from "@components/csvDelimiterChoice";
@@ -25,6 +25,7 @@ export function WebAcceptorConsentStep({
   file,
   onFile,
   onReject,
+  parsing,
   maxMb,
   rejectionMessage,
   sampleOffered,
@@ -35,6 +36,8 @@ export function WebAcceptorConsentStep({
   file: File | undefined;
   onFile: (file: File) => void;
   onReject: (rejections: Array<FileRejection>) => void;
+  /** Whether the chosen file is being read. */
+  parsing: boolean;
   /** The largest file taken, in megabytes. */
   maxMb: number;
   /** Why the dropzone turned a file away. */
@@ -44,7 +47,6 @@ export function WebAcceptorConsentStep({
   onChooseSample: () => void;
   delimiter: CsvDelimiterResolution;
 }) {
-  const { parsing } = step;
   const csvDelimiter = delimiter.ok ? delimiter.delimiter : undefined;
   // Opens the dropzone's file picker from the filecard's "Choose a different
   // file" button.
@@ -52,7 +54,8 @@ export function WebAcceptorConsentStep({
   return (
     <AcceptorConsentStep
       {...step}
-      fileAssurance={FILE_ASSURANCE_LINE}
+      parsing={parsing}
+      fileAssurance={HOSTED_FILE_ASSURANCE}
       fileMissingText="A file is needed before the exchange can be set up. Drag one into the box above, or select it to browse."
       intake={
         <>

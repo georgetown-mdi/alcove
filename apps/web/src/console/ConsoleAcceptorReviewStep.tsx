@@ -50,6 +50,7 @@ export function ConsoleAcceptorReviewStep({
   signedReceiptsOn,
   heldKeys,
   receipts,
+  keyFilePicked,
   signingFixed,
   onSignedReceipts,
   ...step
@@ -71,6 +72,9 @@ export function ConsoleAcceptorReviewStep({
   /** The signing key the step names in place of that offer. */
   heldKeys: HeldSigningKeys;
   receipts: ReceiptsDraft;
+  /** Whether a key file was picked in the receipts settings, which signs
+   * whether or not a key is at the default place. */
+  keyFilePicked: boolean;
   /** Whether a launch took the signing choice, which then no longer changes. */
   signingFixed: boolean;
   onSignedReceipts: (on: boolean) => void;
@@ -79,9 +83,6 @@ export function ConsoleAcceptorReviewStep({
   const keptConfiguration = keptConfigurationOf(invitation);
   const refusedRuns = refusedRunsOf(invitation);
   const runSyncsSharedFolder = invitation.endpoint.channel === "filedrop";
-  // A file picked in the receipts settings signs whether or not a key is at the
-  // default place.
-  const keyFilePicked = receipts.identityLocation !== undefined;
   // Whether accepting turns signing on in the kept alcove.yaml with a key the
   // CLI found, which the page then says beside its fingerprint.
   const keptSigningTurnsOn =

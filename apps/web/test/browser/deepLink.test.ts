@@ -17,7 +17,7 @@ import {
 } from "@alcove/core/config/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
-import { AcceptorScreen } from "@exchange/AcceptorScreen";
+import { WebAcceptorScreen as AcceptorScreen } from "@exchange/WebAcceptorScreen";
 import { deepLinkFor } from "@psi/invitation";
 import { dialAsAcceptor } from "@psi/transport/rendezvous";
 
