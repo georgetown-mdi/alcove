@@ -792,9 +792,12 @@ const ONE_OFF_EXCHANGE_SURFACES = [
 describe("the question about an SFTP server's key", () => {
   test("is asked only on a page a person has open, so a scheduled run with no pinned key is refused", () => {
     expect(appSymbolSites("useHostKeyConfirmation")).toEqual([
+      "exchange/hostedSftpRun.ts: useHostedSftpRun",
+      "recurring/ManagedRunSurface.tsx: ManagedRunSurface",
+    ]);
+    expect(appSymbolSites("useHostedSftpRun")).toEqual([
       "exchange/AcceptorScreen.tsx: AcceptorInvitationScreen",
       "exchange/InviterScreen.tsx: InviterScreen",
-      "recurring/ManagedRunSurface.tsx: ManagedRunSurface",
     ]);
   });
 });
