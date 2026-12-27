@@ -1227,9 +1227,10 @@ describe("what a voided commit can still compose", () => {
   };
 
   /** The server-job config the console composes from this state and the operator's
-   * current delimiter: the mounted-file reference AcceptorScreen derives from
-   * `consoleSource`, over the columns the commit seeded. Undefined where the screen
-   * derives no launch source, which is what "Accept and continue" refuses on. */
+   * current delimiter: the mounted-file reference ConsoleAcceptorScreen derives
+   * from `consoleSource`, over the columns the commit seeded. Undefined where the
+   * screen derives no launch source, which is what "Accept and continue" refuses
+   * on. */
   function serverJobConfigFor(
     state: AcceptorScreenState,
     csvDelimiter: string,

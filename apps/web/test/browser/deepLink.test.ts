@@ -27,15 +27,15 @@ import { lifecycleCalls } from "./moduleMocks";
 import type { InvitationToken } from "@alcove/core/config/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
-// AcceptorScreen reads the token from window.location.hash and links home, so a
-// plain-anchor Link is all this test exercises of the router boundary.
+// WebAcceptorScreen reads the token from window.location.hash and links home, so
+// a plain-anchor Link is all this test exercises of the router boundary.
 vi.mock("@tanstack/react-router", async () =>
   (await import("./moduleMocks")).reactRouterMock(),
 );
 
-// AcceptorScreen transitively imports the rendezvous and lifecycle modules, and
-// this test never launches an exchange (it stops at the decoded review screen),
-// so both are stubbed.
+// WebAcceptorScreen transitively imports the rendezvous and lifecycle modules,
+// and this test never launches an exchange (it stops at the decoded review
+// screen), so both are stubbed.
 vi.mock("@psi/transport/rendezvous", async () =>
   (await import("./moduleMocks")).rendezvousMock(),
 );
@@ -87,9 +87,9 @@ afterEach(() => {
 // The acceptor lives on the primary /accept route,
 // the path the inviter's deep link points at (ACCEPT_ROUTE_PATH). This pins the
 // end-to-end landing: a real minted deep link's fragment, extracted the way a
-// pasted link is (readInvitationText), decodes on the AcceptorScreen the /accept route
-// mounts. The fragment is the only carrier of the token, so this also proves the
-// fragment survives from the minted link to the acceptor's decode.
+// pasted link is (readInvitationText), decodes on the WebAcceptorScreen the
+// /accept route mounts. The fragment is the only carrier of the token, so this
+// also proves the fragment survives from the minted link to the acceptor's decode.
 describe("deep-link landing on the acceptor screen", () => {
   test("a minted deep link's fragment decodes on the acceptor screen", async () => {
     const encoded = await mintInvitation();
@@ -104,8 +104,8 @@ describe("deep-link landing on the acceptor screen", () => {
       linkOrigin: "https://example.test",
     });
 
-    // The /accept route runs client-side and mounts AcceptorScreen, which reads the
-    // token from the fragment. Set the fragment and mount the same component.
+    // The /accept route runs client-side and mounts WebAcceptorScreen, which reads
+    // the token from the fragment. Set the fragment and mount the same component.
     window.location.hash = encoded;
     app.render(createElement(AcceptorScreen));
 
