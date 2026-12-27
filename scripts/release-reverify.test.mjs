@@ -1,9 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   lowestSupportedMajor,
   outputLines,
+  publishedNotes,
   reverify,
+  runReadBack,
   supportedReleases,
 } from "./release-reverify.mjs";
 
@@ -76,6 +80,39 @@ describe("the releases the re-check reads", () => {
         release("v1.0.0", { draft: true }),
       ]),
     ).toEqual(["0.9.0"]);
+  });
+});
+
+describe("the record each release is compared with", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("is the notes of the published release on that version's tag", () => {
+    const releases = [
+      { ...release("v0.9.0", { draft: true }), body: "a draft" },
+      { ...release("v0.9.0"), body: "the notes" },
+      { ...release("v0.9.1"), body: null },
+    ];
+    expect(publishedNotes(releases, "0.9.0")).toBe("the notes");
+    expect(publishedNotes(releases, "0.9.1")).toBe("");
+    expect(publishedNotes(releases, "0.9.2")).toBe("");
+  });
+
+  it("reaches the read-back in a file, without the token that listed the releases", () => {
+    vi.stubEnv("GH_TOKEN", "t0k");
+    vi.stubEnv("GITHUB_TOKEN", "t0k");
+    const runs = [];
+    const outcome = runReadBack(
+      "0.9.0",
+      "the notes",
+      (_node, args, { env }) => {
+        runs.push([args.slice(1, 4), readFileSync(args[4], "utf8")]);
+        expect(env.GH_TOKEN).toBeUndefined();
+        expect(env.GITHUB_TOKEN).toBeUndefined();
+        return { status: 0 };
+      },
+    );
+    expect(runs).toEqual([[["--version", "0.9.0", "--record"], "the notes"]]);
+    expect(outcome).toEqual({ status: 0, failed: [], incomplete: [] });
   });
 });
 

@@ -814,17 +814,19 @@ jobs:
   # manifest signed above. Filling that digest in is what this job does to them;
   # each is a file from this checkout with its placeholder lines rewritten, or
   # copied as it stands. It also attaches the SBOM the sbom job wrote, once it
-  # matches the digest that job reported.
+  # matches the digest that job reported, and writes the release's digest record
+  # into the draft's notes, which is why it waits on the chart job. It holds no
+  # registry write.
   setup-scripts:
     name: Publish the stamped setup scripts
-    needs: [publish, release-line, sbom]
+    needs: [publish, chart, release-line, sbom]
     if: ${{ github.event_name == 'push' }}
     # Held on Ubuntu 24.04 with the publish job: it needs that job's image
     # digest, so it moves when that job does.
     runs-on: ubuntu-24.04
     # One of the two jobs in this workflow holding contents: write, with
-    # hosted-manifest-publish, and what each writes under it is release assets
-    # alone.
+    # hosted-manifest-publish. What each writes under it is release assets, and
+    # here the draft release and its first notes too.
     permissions:
       contents: write
     steps:
@@ -908,6 +910,50 @@ jobs:
             grep -F -- "${ALCOVE_DIGEST}" "setup-script-assets/$stamped_file" >/dev/null
           done
 
+      # The digests scripts/release-read-back.mjs compares each version tag
+      # with, one line per artifact in the form its recordedDigests reads. Each
+      # comes from the job that pushed the artifact, never from a tag. The file
+      # is the draft's first notes, and a run artifact for the verification that
+      # runs before the draft is published. scripts/release-read-back.test.mjs
+      # runs this step and reads its record.
+      - name: Record the release's digests
+        env:
+          ALCOVE_TAG: ${{ github.ref_name }}
+          DEFAULT_DIGEST: ${{ needs.publish.outputs.digest }}
+          FIPS_DIGEST: ${{ needs.publish.outputs.fips_digest }}
+          SFTP_RELAY_DIGEST: ${{ needs.publish.outputs.sftp_relay_digest }}
+          CHART_DIGEST: ${{ needs.chart.outputs.digest }}
+        run: |
+          set -euo pipefail
+          for digest in "${DEFAULT_DIGEST}" "${FIPS_DIGEST}" "${SFTP_RELAY_DIGEST}" "${CHART_DIGEST}"; do
+            if ! [[ "${digest}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+              echo "::error::a digest output of the publish or chart job is empty or not sha256: followed by 64 lowercase hex characters, so no digest was recorded" >&2
+              exit 1
+            fi
+          done
+          version="${ALCOVE_TAG#v}"
+          {
+            echo "### Container images and Helm chart"
+            echo
+            echo 'Each digest names the same artifact on both registries: the two Alcove images at `ghcr.io/georgetown-mdi/alcove` and `docker.io/gumdi/alcove`, the SFTP relay image at `ghcr.io/georgetown-mdi/alcove-sftp-relay` and `docker.io/gumdi/alcove-sftp-relay`, and the Helm chart at `ghcr.io/georgetown-mdi/alcove-chart` and `docker.io/gumdi/alcove-chart`.'
+            echo
+            echo "- \`${version}\`: \`${DEFAULT_DIGEST}\`"
+            echo "- \`${version}-fips\`: \`${FIPS_DIGEST}\`"
+            echo "- SFTP relay \`${version}\`: \`${SFTP_RELAY_DIGEST}\`"
+            echo "- Helm chart \`${version}\`: \`${CHART_DIGEST}\`"
+            echo
+            echo 'To verify a signature, the build provenance of an image, or the hosted app manifest, see `docs/RELEASES.md`, Verifying a Release.'
+          } >"${RUNNER_TEMP}/release-digests.md"
+          cat "${RUNNER_TEMP}/release-digests.md" >>"$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the record for the release verification
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-digests
+          path: ${{ runner.temp }}/release-digests.md
+          if-no-files-found: error
+          retention-days: 90
+
       - name: Fetch the SBOM
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -936,7 +982,9 @@ jobs:
           fi
 
       # A draft rather than a published release: the maintainer's own checklist
-      # steps still check the SBOM and write the notes (docs/RELEASES.md).
+      # steps still check the SBOM and add the changelog to the notes, which
+      # start as the digest record (docs/RELEASES.md). A release that exists
+      # keeps its notes.
       # A tag on an older release line is created with --latest=false, and a
       # prerelease with --prerelease as well.
       - name: Attach the setup scripts and the SBOM to the release
@@ -956,7 +1004,7 @@ jobs:
           fi
           if ! gh release view "$ALCOVE_TAG" >/dev/null 2>&1; then
             gh release create "$ALCOVE_TAG" "${create_flags[@]}" \
-              --title "Alcove $ALCOVE_TAG" --notes ''
+              --title "Alcove $ALCOVE_TAG" --notes-file "${RUNNER_TEMP}/release-digests.md"
           fi
           gh release upload "$ALCOVE_TAG" setup-script-assets/* "${RUNNER_TEMP}/sbom/alcove-${ALCOVE_TAG#v}.cdx.json" --clobber
 

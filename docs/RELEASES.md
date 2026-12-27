@@ -206,7 +206,7 @@ An organisation that allows only one registry sets `ALCOVE_IMAGE_REGISTRY` to `d
 
 **How a setup script is updated.** A setup script runs the image of its own release and no other. To run a newer Alcove, download the setup script from the newer release; there is no in-place update.
 
-**What a release publishes.** The `setup-scripts` job attaches the two stamped files, `cmd_alcove-credcheck.sh`, which the Command Prompt script pipes into the image to check the password and name the volume, and the release's [SBOM](#software-bill-of-materials-sbom), as assets on the release for this tag, creating it as a draft if the tag has none yet. That job and the `hosted-manifest-publish` job, which attaches the [hosted web application's manifest](#hosted-web-application) to the same draft after it, are the only two in the workflow holding `contents: write`.
+**What a release publishes.** The `setup-scripts` job attaches the two stamped files, `cmd_alcove-credcheck.sh`, which the Command Prompt script pipes into the image to check the password and name the volume, and the release's [SBOM](#software-bill-of-materials-sbom), as assets on the release for this tag, creating it as a draft if the tag has none yet, with the [digest record](#the-digest-record) as its first notes. That job and the `hosted-manifest-publish` job, which attaches the [hosted web application's manifest](#hosted-web-application) to the same draft after it, are the only two in the workflow holding `contents: write`.
 
 **How an organisation verifies a copy.** Read the digest out of the setup script (`ALCOVE_IMAGE_DIGEST` in the Command Prompt script, `$SetupImageDigest` in the PowerShell one) and verify the signature over that exact reference:
 
@@ -426,14 +426,14 @@ The `vX.Y.Z` tag push in step 7 triggers `.github/workflows/release.yaml`, which
 2. It pushes the package to `ghcr.io/georgetown-mdi/alcove-chart` with `helm push`, under the same `GITHUB_TOKEN` as the images.
 3. It signs the pushed chart by the digest `helm push` reports, keylessly under the same release identity as the images, and verifies the signature with the command under [Helm chart](#helm-chart).
 
-The `dockerhub` job then pushes the same package to `docker.io/gumdi/alcove-chart`, checks that Docker Hub reports the digest signed on ghcr.io, and signs and verifies it there ([The Docker Hub copy](#the-docker-hub-copy)). The chart has no build provenance attestation, and `helm install` does not check the signature: verify it before installing. A failure in the `chart` job leaves the images published and signed, and the `dockerhub` job, which needs it, does not run. Re-run the failed jobs once the cause is fixed: the chart job pushes the same version again.
+The `dockerhub` job then pushes the same package to `docker.io/gumdi/alcove-chart`, checks that Docker Hub reports the digest signed on ghcr.io, and signs and verifies it there ([The Docker Hub copy](#the-docker-hub-copy)). The chart has no build provenance attestation, and `helm install` does not check the signature: verify it before installing. A failure in the `chart` job leaves the images published and signed, and the `dockerhub` and `setup-scripts` jobs, which need it, do not run, nor do the jobs after `setup-scripts`: the hosted application's manifest is not attached and its production deployment does not run. Re-run the failed jobs once the cause is fixed: the chart job pushes the same version again.
 
 **The SBOM.** The `sbom` job waits on no other job, and the `publish` job waits on it. It writes the [SBOM](#software-bill-of-materials-sbom) from a production install of the tag's lockfile and reports its SHA-256, and the `setup-scripts` job attaches the file only when it matches.
 
 - A failure in the `sbom` job stops `publish` and every job that waits on it, so no image is signed or tagged, no chart is pushed, no draft release is created, and the hosted application is not deployed. The `build` and `scan` jobs do not wait on `sbom`, so they still run.
 - If `setup-scripts` reports that the file does not match the digest, or that the artifact holds no file of that name, it attached nothing. Re-run the failed jobs, which downloads the file again. If it still fails, find what replaced the run's `sbom` artifact, then re-run the `sbom` job alone (the re-run icon beside the job, or `gh run rerun --job <job id>`): that writes the file again and then runs `publish` and the jobs after it, which sign and tag the same images again and rebuild none. The artifact is kept for seven days, so a later re-run of `setup-scripts` starts from the `sbom` job in the same way. Do not re-run `sbom` once a newer release has moved the floating tags (`X.Y`, `latest`): `publish` would move them back to this release.
 - If the `sbom` job reports that `npm sbom` left packages out, it wrote no file, so nothing was signed or tagged. A re-run with the same npm does the same: fix `scripts/release-sbom.mjs` and release a new version, whose tag holds the fix.
-- A re-run of `setup-scripts` replaces the assets already attached.
+- A re-run of `setup-scripts` replaces the assets already attached, and leaves the notes of a release that exists as they are. After "Re-run all jobs", which builds new images, replace the digest section of the draft's notes with the one on the run's summary page.
 
 The default image's base and the builder image come from Docker Hub, which limits anonymous pulls per source IP. The release jobs, like every CI job that pulls from the Hub, log in first with a read-only Docker Hub access token held in the `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` secrets (in both the Actions and the Dependabot secret stores). Without the secrets the jobs pull anonymously and can fail with `429 Too Many Requests`. The token has an expiry: once it lapses, the "Log in to Docker Hub" step fails in every job that has it, a release included, until a new token replaces the `DOCKERHUB_TOKEN` value in both stores. The release jobs pull from Docker Hub itself; most other CI jobs ask a mirror first (`.github/actions/docker-hub-mirror`).
 
@@ -481,6 +481,22 @@ What only a release shows: that ghcr.io and Docker Hub accept the push and the s
 `scripts/release-dry-run.test.mjs` also checks the SFTP relay image's part of the release: it is built for both platforms from `packages/sftp-relay/Dockerfile`, whose every base is pinned by digest, scanned, signed by its digest, verified and attested before it is tagged, then copied to Docker Hub by that digest and signed, attested and verified there, under the default image's tag rules on both. It also checks that this document's verification commands name its package on both registries.
 
 If you must build and push by hand -- for a workflow outage or a local test -- follow the multi-platform buildx instructions in `apps/cli/README.md` (creating `multiarch-builder` and running `docker buildx build --push` from the repository root; the variant adds `-f Dockerfile.fips` and the `-fips` tags). A hand-built push bypasses the [image vulnerability scan](#image-vulnerability-scan) and Cosign: scan the image yourself before pushing it, at the threshold the workflow sets, and expect a hand-pushed tag to fail the verification commands below.
+
+#### The digest record
+
+The `setup-scripts` job writes the digest of each artifact the release publishes, the default image, the FIPS variant, the SFTP relay image, and the Helm chart, one line each:
+
+```
+- `X.Y.Z`: `sha256:...`
+- `X.Y.Z-fips`: `sha256:...`
+- SFTP relay `X.Y.Z`: `sha256:...`
+- Helm chart `X.Y.Z`: `sha256:...`
+```
+
+- **Where each digest comes from.** The `publish` job reports the images' digests and the `chart` job the chart's, each for what it pushed. None is read from a tag. The job stops, and creates no draft, if one is missing or malformed.
+- **Where it is kept.** It is the first text of the draft release's notes, a section titled "Container images and Helm chart". The run keeps the same text as its `release-digests` artifact, for 90 days, and shows it on its summary page.
+- **What reads it.** The [release verification](#the-release-verification) compares each version tag with its line, from the run's artifact before the release is published, and from the published notes after that.
+- **Who can write it.** The notes take `contents: write` on this repository, and the artifact only a job of the release run can write. The `setup-scripts` job holds no registry write.
 
 #### The test suites
 
@@ -568,11 +584,11 @@ Do not publish the release until the file is right. If it is missing, re-run as 
 
 ### 10. Publish the GitHub Release
 
-While step 8's run builds, draft the release body: the CHANGELOG section for this version, and the tag of each of the three images -- the default image, the FIPS variant and the SFTP relay image -- with room for its digest.
+While step 8's run builds, draft the CHANGELOG section for this version.
 
-Step 8 leaves a draft release for tag `vX.Y.Z` with the stamped setup scripts and the SBOM. Publish it only once the `dockerhub` job and the [release verification](#the-release-verification) have passed.
+Step 8 leaves a draft release for tag `vX.Y.Z` with the stamped setup scripts and the SBOM, whose notes hold the [digest record](#the-digest-record). Publish it only once the `dockerhub` job and the [release verification](#the-release-verification) have passed.
 
-Fill in the three digests from the `dockerhub` job's summary, set the body on the draft release, and publish. Each image's digest is the same on both registries, so it is recorded once and names the image on both: at `ghcr.io/georgetown-mdi/alcove` and `docker.io/gumdi/alcove` for the two Alcove images, and at `ghcr.io/georgetown-mdi/alcove-sftp-relay` and `docker.io/gumdi/alcove-sftp-relay` for the SFTP relay image. Leave the setup-script assets in place: they are the copy an operator downloads. A hotfix on an older release line is published with "Set as the latest release" unticked. A prerelease's draft is created marked "Set as a pre-release" and not as the latest release; publish it with both left as they are. Where this release leaves an earlier finished release unsupported, mark that one as [How long a release stays published](#how-long-a-release-stays-published) says.
+Add the CHANGELOG section above the digest record in the draft's notes, and publish. Keep the record's four lines exactly as the release wrote them: the [daily re-check](#the-daily-re-check) reads them from the published notes, and a release whose notes lack one, or name another digest, fails it. Each digest is the same on both registries, so it is recorded once and names the artifact on both. Leave the setup-script assets in place: they are the copy an operator downloads. A hotfix on an older release line is published with "Set as the latest release" unticked. A prerelease's draft is created marked "Set as a pre-release" and not as the latest release; publish it with both left as they are. Where this release leaves an earlier finished release unsupported, mark that one as [How long a release stays published](#how-long-a-release-stays-published) says.
 
 ### 11. Publish the project site
 
@@ -647,7 +663,7 @@ These checks verify, from where a partner or a cluster reads them, the artifacts
 | Each image's signature, before any image is tagged, on ghcr.io | `publish` in `release.yaml` | stops the release before any tag moves |
 | Each Docker Hub tag names the signed digest, and each Docker Hub copy's signature verifies | `dockerhub` in `release.yaml` | fails the copy, which a re-run repeats |
 | The chart's signature on ghcr.io, and Docker Hub receiving the chart under the same digest | `chart`, `dockerhub` in `release.yaml` | fails that job |
-| Each artifact's version tag on both registries, the two naming one digest; each image's build provenance attestation and signature, the FIPS variant and the SFTP relay image included, and the chart's signature, on both registries, under the exact identity of that release | `verify` in `verify-release.yaml`, once the release run completes ([The release verification](#the-release-verification)) | opens an issue naming the version and each failed reference |
+| Each artifact's version tag on both registries, naming the digest the release [recorded](#the-digest-record) for that artifact; each image's build provenance attestation and signature, the FIPS variant and the SFTP relay image included, and the chart's signature, on both registries, under the exact identity of that release | `verify` in `verify-release.yaml`, once the release run completes ([The release verification](#the-release-verification)) | opens an issue naming the version and each failed reference |
 | The same checks of every published release in the supported majors, for a tag moved or a signature removed after its release | `reverify` in `verify-release.yaml`, daily ([The daily re-check](#the-daily-re-check)) | opens or comments on the issue of each failed release, naming each failed reference, and each run that did not complete apart from them |
 | The served `security.txt` of the production deployment | `check-security-txt` in `release.yaml` | turns the run red |
 
@@ -659,7 +675,12 @@ These checks verify, from where a partner or a cluster reads them, the artifacts
   gh workflow run verify-release.yaml --ref main -f version=X.Y.Z
   ```
 
-  The same check runs anywhere with Cosign and access to both registries, a partner's machine included, from a checkout of this repository: `node scripts/release-read-back.mjs --version X.Y.Z`.
+  The same check runs anywhere with Cosign and access to both registries, a partner's machine included, from a checkout of this repository: `node scripts/release-read-back.mjs --version X.Y.Z`. It reads the digest record from the notes of the published GitHub Release, with no login; with `GH_TOKEN` set it sends that token, for an address GitHub's request limit refuses. For a release not yet published, download the release run's record and pass it:
+
+  ```sh
+  gh run download <release run id> --name release-digests
+  node scripts/release-read-back.mjs --version X.Y.Z --record release-digests.md
+  ```
 - **A cluster admission run.** Each release, once it is published, in a cluster running Kyverno; CI's kind job applies the Kubernetes manifests without it.
   - **One policy at a time.** Apply each policy under [Admitting only the released image](DEPLOYMENT.md#admitting-only-the-released-image) on its own, so that one policy's refusal does not hide the other's failure.
   - **The release image.** Run it by its digest from each registry. Both must be admitted, and both refused once the policy's identity names a branch instead of a release tag.
@@ -674,24 +695,28 @@ A scope a pull request adds or widens in any workflow's token, the release workf
 
 ### The release verification
 
-`.github/workflows/verify-release.yaml` runs `scripts/release-read-back.mjs --version X.Y.Z`, which takes the version and nothing else from the release:
+`.github/workflows/verify-release.yaml` runs `scripts/release-read-back.mjs` with the version and the [digest record](#the-digest-record), and takes nothing else from the release:
 
 - **When it runs.** When a run of `release.yaml` started by a version tag push completes, whatever its result, with the version taken from the tag; a dry-run dispatch of `release.yaml` publishes nothing, and the verification skips it. It also runs on a dispatch naming a version (above), and daily on every published release in the supported majors ([The daily re-check](#the-daily-re-check)).
 - **Which copy runs.** A `workflow_run` workflow runs the default branch's copy, checked out at the default branch's last commit, and GitHub starts one only if the file exists there ([GitHub's documentation of the event](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run)). The default branch is `main`, so a change to the workflow or the script applies to releases from the time it is promoted to `main`, and neither the tag nor the release workflow it runs can change the verification it is held to.
 - **What it checks.** For the default image, the FIPS variant, the SFTP relay image, and the Helm chart, on ghcr.io and on Docker Hub:
-  - the version tag, `X.Y.Z` or the FIPS variant's `X.Y.Z-fips`, resolves on each registry, and both registries name one digest;
+  - the release's record names exactly one digest for the artifact, on the line of its own tag;
+  - the version tag, `X.Y.Z` or the FIPS variant's `X.Y.Z-fips`, resolves on each registry to that recorded digest, and a failure names both digests;
   - for each image, `cosign verify-attestation` of the SLSA build provenance by that digest;
   - `cosign verify` by that digest.
+- **Where it reads the record.** After a release run, from the `release-digests` artifact of that run, since the draft's notes are not readable with a read-only token. On a dispatch, from the published release's notes, or, while the release is unpublished, from the artifact of the tag's latest release run. With no record to read, the run fails and still makes every other check.
 - **Which signer it pins.** Both `cosign` calls pin the exact certificate identity `https://github.com/georgetown-mdi/alcove/.github/workflows/release.yaml@refs/tags/vX.Y.Z`, not a pattern, and the GitHub Actions issuer. The commands published under [Verifying a Release](#verifying-a-release) pin a pattern instead, which accepts a signature from any release, so a tag moved to an older signed image still verifies under them. The verifier knows the version it checks, so the exact identity of that version's tag catches the moved tag. Partners keep the published commands, which verify any release with one command.
 - **Releases with fewer artifacts.** Releases up to and including v0.9.0-beta.1 published the two Alcove images alone, signed, with their build provenance in GitHub's store only. The script holds them to their tags and signatures, from the list `IMAGES_ONLY_RELEASES` in the script, and every other version to every artifact above.
+- **A release with no recorded digest for an artifact.** v0.9.0-beta.2 recorded none for its Helm chart. The list `RELEASES_WITHOUT_RECORDED_DIGESTS` in the script names it: the check compares that chart's two tags with each other alone, passes, and states in its report, the run's summary, and a notice that no digest was recorded. In any other release, a missing line fails the check. Restoring the line in the published notes, from the release run's summary page, clears it.
 - **What it does not read.** The floating `X.Y` and `latest` tags, which the Docker Hub copy compares at copy time and a later release moves.
-- **What it holds.** The `verify` job reads the repository and nothing else: every artifact is public, so it has no registry login, secret, or environment. A repository that is missing or not public fails the check, as it fails a partner's pull. The `report` job holds `issues: write` alone, and runs only after a release whose verification did not pass.
+- **What it holds.** The `verify` job holds `contents: read`, and `actions: read` to download the release run's record. Every published artifact is public, so it has no registry login, secret, or environment. A repository that is missing or not public fails the check, as it fails a partner's pull. The `report` job holds `issues: write` alone, and runs only after a release whose verification did not pass.
 - **If it fails.** The `report` job opens an issue titled with the release's tag, or comments on the open one the workflow's own token opened under that exact title (an issue anyone else opened under it is not taken for the alert), naming each failed check and its reference; the run's log and summary page give the reason for each. Do not publish the release in step 10 until the cause is fixed and the verification passes, by a re-run (`gh run rerun <run-id> --failed`) or a dispatch.
 
 **The verifier's own test.** A pull request that touches the script, `verify-release.yaml`, `scripts/release-read-back-live.mjs`, or this document runs the `self-test` job, which runs `scripts/release-read-back-live.mjs` against the registries with real Cosign calls:
 
-- v0.9.0-beta.2, run as a partner runs it, must pass, each tag naming the digest the test pins;
-- the same release with its default image's tags pointed at one platform's manifest inside its image index, which no release signed or attested, must fail, naming that reference on each registry;
+- v0.9.0-beta.2, run as a partner runs it, must pass, each tag naming the digest the test pins, with its chart reported as having no recorded digest;
+- the same release with its default image's tags pointed at one platform's manifest inside its image index, which no release signed or attested, must fail, naming those tags and that reference on each registry;
+- the same release with its `-fips` tags pointed at its default image's digest must fail those two tags alone, naming both digests;
 - a version other than v0.9.0-beta.2 (the test uses 0.9.0-beta.3), its tags pointed at v0.9.0-beta.2's signed digests, must fail every signature and attestation check, since those name v0.9.0-beta.2's tag. The published pattern would accept them.
 
 v0.9.0-beta.2 is the first release that publishes all four artifacts, with the three images' attestations in the registries, so the passing case covers every check the verification makes.
@@ -703,7 +728,7 @@ v0.9.0-beta.2 is the first release that publishes all four artifacts, with the t
 A registry tag can be moved, or a signature removed, after a release passed its verification, and no other check reads that release again. So `verify-release.yaml` also runs once a day on a schedule:
 
 - **What it reads.** Every published release in the supported majors ([SECURITY.md](../SECURITY.md#supported-versions)): each GitHub Release that is not a draft, on a release tag, in the major of the newest final release or the one before it. A 0.x release is not a previous major: once a 1.x final release is published, 0.x releases are not read. Until then every published release is read, prereleases included. A release still a draft, which step 10 publishes only after its verification passes, is not read.
-- **How it reads them.** The `reverify` job runs `scripts/release-reverify.mjs`, which lists the GitHub Releases and runs `scripts/release-read-back.mjs --version X.Y.Z` on each, oldest first, one after another, with the same checks and exact signer as [the release verification](#the-release-verification). The job's token, `contents: read`, lists the releases; the read-back runs without it.
+- **How it reads them.** The `reverify` job runs `scripts/release-reverify.mjs`, which lists the GitHub Releases and runs `scripts/release-read-back.mjs --version X.Y.Z` on each, oldest first, one after another, with the same checks and exact signer as [the release verification](#the-release-verification). Each release's tags are compared with the digests in its published notes. The job's token, `contents: read`, lists the releases and their notes; the read-back runs without it.
 - **Registry reads.** The releases are read in sequence from one runner, once a day. On Docker Hub a release of all four artifacts takes four tag reads, each a manifest `HEAD` request, and seven Cosign verifications; v0.9.0-beta.1 takes two of each. A request that times out, or that a registry refuses under its anonymous pull limit, is not a failed verification: it says nothing about the release, so the run reports it as a run failure, the run's own, apart from the failed checks.
 - **Which copy runs.** GitHub fires a schedule from the workflow file on `main`, so the schedule follows a change to the workflow or the scripts from the time it is promoted there.
 - **How the alert reaches the maintainer.** On a failure the `reverify-report` job, holding `issues: write` alone, opens or comments on the issue titled with each failed release's tag, the same issue a failure at release time opens, naming each failed check and its reference. A check that timed out or was refused under a pull limit, and a release whose read-back stopped before it named a failed check, get that issue too, each as a line apart from the failed checks saying that the run did not complete and pointing to the run's log; a release with only such lines has no failed check, and its issue says so. A run that names no release at all, such as one that cannot list the releases or lists none, opens or comments on an issue titled "The daily verification of the published releases failed". A failure that persists comments on its open issue each day until the cause is fixed and the issue closed.
@@ -733,7 +758,7 @@ For a fix answering a privately reported vulnerability, this section is the mech
 
 ### Container image
 
-The digest of each container image of a release is recorded in the GitHub Release notes. Each digest is the same on Docker Hub and on ghcr.io, and each registry holds the image's Cosign signature ([The Docker Hub copy](#the-docker-hub-copy)). Read the digest of the image you pulled with:
+The digest of each container image of a release is recorded in the GitHub Release notes, on the line of its own tag ([The digest record](#the-digest-record)). Each digest is the same on Docker Hub and on ghcr.io, and each registry holds the image's Cosign signature ([The Docker Hub copy](#the-docker-hub-copy)). Read the digest of the image you pulled with:
 
 ```sh
 docker pull docker.io/gumdi/alcove:X.Y.Z
@@ -913,7 +938,7 @@ cosign verify \
   docker.io/gumdi/alcove-chart:X.Y.Z
 ```
 
-`helm pull` and `helm install` print the digest of the chart they fetched, as `Digest: sha256:...`; check that it is the digest `cosign verify` reported. To install exactly that chart, name it by the digest in place of `--version`, as in `helm install alcove oci://ghcr.io/georgetown-mdi/alcove-chart@sha256:...`, which Helm 4.3.3 accepts. The chart has no build provenance attestation. The release runs the `cosign verify` command on the digest it just signed on each registry, and the [release verification](#the-release-verification) checks the signature and the version tag on both.
+`helm pull` and `helm install` print the digest of the chart they fetched, as `Digest: sha256:...`; check that it is the digest `cosign verify` reported and the one on the "Helm chart" line of the release notes, which releases up to and including v0.9.0-beta.2 do not have. To install exactly that chart, name it by the digest in place of `--version`, as in `helm install alcove oci://ghcr.io/georgetown-mdi/alcove-chart@sha256:...`, which Helm 4.3.3 accepts. The chart has no build provenance attestation. The release runs the `cosign verify` command on the digest it just signed on each registry, and the [release verification](#the-release-verification) checks the signature on both, and that the version tag on each names the digest the release recorded.
 
 ### Hosted web application
 

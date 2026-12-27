@@ -182,7 +182,7 @@
     "reverify": "contents: read",
     "reverify-report": "issues: write",
     "self-test": "contents: read",
-    "verify": "contents: read"
+    "verify": "actions: read, contents: read"
   },
   "web_build_and_test.yaml": {
     "build-and-test": "contents: read",

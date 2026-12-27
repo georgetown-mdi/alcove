@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // The post-release verification: what a partner or a cluster verifies, read
-// from the registries a release published to, given nothing but the version.
+// from the registries a release published to, given nothing but the version,
+// and compared with the digests the release recorded.
 // .github/workflows/verify-release.yaml runs it after every release, daily on
 // each published release through scripts/release-reverify.mjs, and on demand,
 // and anyone with Cosign can run it the same way (docs/RELEASES.md,
@@ -8,13 +9,24 @@
 //
 //   node scripts/release-read-back.mjs --version X.Y.Z
 //
+// The record is one line per artifact in the notes of the version's GitHub
+// Release, written by release.yaml's setup-scripts job (recordedDigests reads
+// it). `--record <file>` reads those lines from a file instead: the workflow
+// passes the release run's own copy, since the GitHub Release is still a
+// draft, and the daily re-check passes the notes it listed.
+//
+//   - record: the record names exactly one digest for each artifact. The
+//     releases in RELEASES_WITHOUT_RECORDED_DIGESTS may lack the ones listed
+//     there, and the report names each one lacking.
+//
 // For each artifact the release published -- the default image, the `-fips`
 // image, the SFTP relay image and the Helm chart -- on ghcr.io and on Docker
 // Hub:
 //
 //   - tag: the version tag (`X.Y.Z`, the FIPS image's `X.Y.Z-fips`) resolves to
-//     a digest, and the two registries' digests are the same. The floating tags
-//     are not read: a later release moves them.
+//     a digest, that digest is the one recorded for the artifact, and the two
+//     registries' digests are the same. The floating tags are not read: a later
+//     release moves them.
 //   - attestation: `cosign verify-attestation` of the SLSA build provenance, by
 //     that digest, for every image.
 //   - signature: `cosign verify` by that digest.
@@ -25,11 +37,13 @@
 // check runs, each failure names its reference, and the exit code is 1 if any
 // check failed, did not complete (a request timed out, or a registry refused
 // it under its pull limit), or the arguments are refused. Needs `cosign` on
-// the PATH and the network; no login, since every artifact is public.
+// the PATH and the network; no login, since every artifact and every published
+// release's notes are public. GH_TOKEN, when set, is sent with the read of the
+// notes alone, which GitHub limits per address without one.
 
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 /** The workflow whose run on a version tag signs and attests every artifact. */
@@ -44,39 +58,48 @@ export const CERTIFICATE_OIDC_ISSUER =
 export const PROVENANCE_PREDICATE_TYPE = "https://slsa.dev/provenance/v1";
 
 /**
- * What a release publishes: each artifact's name, its repository on each
- * registry, ghcr.io first, the suffix of its version tag, and whether the
- * release attests it.
+ * What a release publishes: each artifact's name, the title a report gives it,
+ * its repository on each registry, ghcr.io first, the suffix of its version
+ * tag, what precedes that tag on its line of the digest record, and whether
+ * the release attests it.
  */
 export const RELEASE_ARTIFACTS = [
   {
     name: "image",
+    title: "default image",
     repositories: ["ghcr.io/georgetown-mdi/alcove", "docker.io/gumdi/alcove"],
     tagSuffix: "",
+    recordPrefix: "",
     attested: true,
   },
   {
     name: "fips",
+    title: "FIPS variant image",
     repositories: ["ghcr.io/georgetown-mdi/alcove", "docker.io/gumdi/alcove"],
     tagSuffix: "-fips",
+    recordPrefix: "",
     attested: true,
   },
   {
     name: "sftp-relay",
+    title: "SFTP relay image",
     repositories: [
       "ghcr.io/georgetown-mdi/alcove-sftp-relay",
       "docker.io/gumdi/alcove-sftp-relay",
     ],
     tagSuffix: "",
+    recordPrefix: "SFTP relay ",
     attested: true,
   },
   {
     name: "chart",
+    title: "Helm chart",
     repositories: [
       "ghcr.io/georgetown-mdi/alcove-chart",
       "docker.io/gumdi/alcove-chart",
     ],
     tagSuffix: "",
+    recordPrefix: "Helm chart ",
     attested: false,
   },
 ];
@@ -88,25 +111,44 @@ export const RELEASE_ARTIFACTS = [
  */
 export const IMAGES_ONLY_RELEASES = ["0.9.0-beta.1"];
 
+/**
+ * The artifacts, by name, a release published without recording a digest for
+ * them. Such a tag is compared with its other registry's alone, and the report
+ * says so. In every other version a missing record is a failure.
+ */
+export const RELEASES_WITHOUT_RECORDED_DIGESTS = {
+  "0.9.0-beta.2": ["chart"],
+};
+
 const VERSION = /^v?([0-9]+\.[0-9]+\.[0-9]+(?:-(?:beta|rc)\.[0-9]+)?)$/;
 const DIGEST = /^sha256:[0-9a-f]{64}$/;
 
-const USAGE = "Usage: node scripts/release-read-back.mjs --version X.Y.Z";
+const USAGE =
+  "Usage: node scripts/release-read-back.mjs --version X.Y.Z [--record <file>]";
+
+const REPOSITORY = "georgetown-mdi/alcove";
+
+/** The page of the GitHub Release whose notes hold `version`'s record. */
+export const releasePage = (version) =>
+  `https://github.com/${REPOSITORY}/releases/tag/v${version}`;
 
 /** The exact certificate identity a release of `version` is signed under. */
 export const certificateIdentity = (version) =>
   `${SIGNER_WORKFLOW}@refs/tags/v${version}`;
 
 /**
- * The version the command line names, without a leading `v`, or an Error
- * naming the argument refused. `--version` is the only argument.
+ * The version the command line names, without a leading `v`, and the file
+ * `--record` names, if any, as `{version, recordFile}`, or an Error naming the
+ * argument refused.
  */
 export function parseArguments(argv) {
-  if (argv.length !== 2 || argv[0] !== "--version") {
+  const recordGiven =
+    argv.length === 4 && argv[2] === "--record" && argv[3] !== "";
+  if (argv[0] !== "--version" || !(argv.length === 2 || recordGiven)) {
     throw new Error(
       argv.length === 0
         ? "--version is required."
-        : `The only argument is --version; got \`${argv.join(" ")}\`.`,
+        : `The arguments are --version, then optionally --record and a file; got \`${argv.join(" ")}\`.`,
     );
   }
   const match = VERSION.exec(argv[1]);
@@ -115,7 +157,10 @@ export function parseArguments(argv) {
       `--version must be a release version such as 1.2.3 or 1.2.3-beta.1; got \`${argv[1]}\`.`,
     );
   }
-  return match[1];
+  return {
+    version: match[1],
+    ...(recordGiven && { recordFile: argv[3] }),
+  };
 }
 
 /** The artifacts a release of `version` published, each as RELEASE_ARTIFACTS holds it. */
@@ -124,6 +169,49 @@ export function releaseContents(version) {
   return RELEASE_ARTIFACTS.filter(({ name }) =>
     ["image", "fips"].includes(name),
   ).map((artifact) => ({ ...artifact, attested: false }));
+}
+
+const RECORDED_DIGEST = /^`(sha256:[0-9a-f]{64})`$/;
+
+/**
+ * What `record`, the text of `version`'s release notes, says of each artifact
+ * of the release, by artifact name: `{digest}`, `{missing: true}` when no line
+ * names it, or `{problem}` when its lines are malformed or name two digests.
+ * An artifact's line is a list item of its record prefix, its own version tag
+ * and its digest, `- <prefix>`X.Y.Z<suffix>`: `sha256:...``, and the prefix and
+ * the whole tag must match, so no artifact's line is read as another's.
+ */
+export function recordedDigests(version, record) {
+  const items = record
+    .split(/\r?\n/)
+    .map((line) => /^\s*[-*+]\s+(.*?)\s*$/.exec(line)?.[1])
+    .filter((item) => item !== undefined);
+  const recorded = new Map();
+  for (const artifact of releaseContents(version)) {
+    const { name, title, recordPrefix, tagSuffix } = artifact;
+    const start = `${recordPrefix}\`${version}${tagSuffix}\`:`;
+    const values = items
+      .filter((item) => item.startsWith(start))
+      .map((item) => item.slice(start.length).trim());
+    const malformed = values.find((value) => !RECORDED_DIGEST.test(value));
+    const digests = [
+      ...new Set(values.map((value) => RECORDED_DIGEST.exec(value)?.[1])),
+    ];
+    if (values.length === 0) {
+      recorded.set(name, { missing: true });
+    } else if (malformed !== undefined) {
+      recorded.set(name, {
+        problem: `gives \`${malformed}\` for the ${title}, not sha256: followed by 64 lowercase hex characters`,
+      });
+    } else if (digests.length > 1) {
+      recorded.set(name, {
+        problem: `names more than one digest for the ${title}, ${digests.join(" and ")}`,
+      });
+    } else {
+      recorded.set(name, { digest: digests[0] });
+    }
+  }
+  return recorded;
 }
 
 /** The arguments of the `cosign` call a check makes against a reference. */
@@ -150,21 +238,76 @@ const COMMAND = { attestation: "verify-attestation", signature: "verify" };
 /** Why a check did not complete, as a result's `incomplete` field names it. */
 export const TIMED_OUT = "timed out";
 export const PULL_LIMIT = "refused under the registry's pull limit";
+export const REQUEST_LIMIT = "refused under GitHub's request limit";
 
 const PULL_LIMIT_OUTPUT = /toomanyrequests|too many requests/i;
 
+// The check of the record itself, as `{result, recorded}`: its row of the
+// report, with the titles of the artifacts it may lack and does in
+// `unrecorded`, and what recordedDigests read, empty when nothing was read.
+async function checkRecord(version, readRecord) {
+  const row = { kind: "record", reference: releasePage(version) };
+  let recorded;
+  try {
+    recorded = recordedDigests(version, await readRecord(version));
+  } catch (error) {
+    return {
+      recorded: new Map(),
+      result: {
+        ...row,
+        passed: false,
+        detail: error.message,
+        ...(error.incomplete && { incomplete: error.incomplete }),
+      },
+    };
+  }
+  const artifacts = releaseContents(version);
+  const mayLack = RELEASES_WITHOUT_RECORDED_DIGESTS[version] ?? [];
+  const problems = artifacts.flatMap(({ name, title }) => {
+    const { missing, problem } = recorded.get(name);
+    if (problem !== undefined) return [problem];
+    return missing && !mayLack.includes(name)
+      ? [`names no digest for the ${title}`]
+      : [];
+  });
+  const unrecorded = artifacts
+    .filter(({ name }) => recorded.get(name).missing && mayLack.includes(name))
+    .map(({ title }) => title);
+  return {
+    recorded,
+    result: {
+      ...row,
+      passed: problems.length === 0,
+      detail:
+        problems.length > 0
+          ? `the release's record ${problems.join("; it ")}`
+          : `names one digest for each of ${artifacts.length - unrecorded.length} artifacts${unrecorded.map((title) => `, and none for the ${title}`).join("")}`,
+      ...(unrecorded.length > 0 && { unrecorded }),
+    },
+  };
+}
+
 /**
  * Every check of `version`, run in order, as `{kind, reference, passed,
- * detail}`. A check that did not pass because a request timed out or a
- * registry refused it under its pull limit, which says nothing about the
- * release, also has `incomplete`, TIMED_OUT or PULL_LIMIT.
- * `resolveDigest(tagReference)` returns the digest a tag names or throws, the
- * error's `incomplete` set for one of those two; `runCosign(args)` returns
- * `{status, output}`, `incomplete` set for a timeout.
+ * detail}`. A check that did not pass because a request timed out, a registry
+ * refused it under its pull limit or GitHub under its request limit, which
+ * says nothing about the release, also has `incomplete`, TIMED_OUT, PULL_LIMIT
+ * or REQUEST_LIMIT. `readRecord(version)` returns the text recordedDigests
+ * reads and `resolveDigest(tagReference)` the digest a tag names; each throws,
+ * the error's `incomplete` set for one of those three. `runCosign(args)`
+ * returns `{status, output}`, `incomplete` set for a timeout.
  */
-export async function verifyRelease(version, { resolveDigest, runCosign }) {
-  const results = [];
+export async function verifyRelease(
+  version,
+  { readRecord, resolveDigest, runCosign },
+) {
+  const { result: recordResult, recorded } = await checkRecord(
+    version,
+    readRecord,
+  );
+  const results = [recordResult];
   for (const artifact of releaseContents(version)) {
+    const expected = recorded.get(artifact.name)?.digest;
     const tag = `${version}${artifact.tagSuffix}`;
     const resolved = [];
     for (const repository of artifact.repositories) {
@@ -201,14 +344,26 @@ export async function verifyRelease(version, { resolveDigest, runCosign }) {
           candidate.digest !== undefined &&
           candidate.digest !== entry.digest,
       );
+      const differsFromRecord =
+        expected !== undefined && entry.digest !== expected;
       results.push({
         kind: "tag",
         reference: entry.reference,
-        passed: other === undefined,
-        detail:
-          other === undefined
-            ? `names ${entry.digest}`
-            : `names ${entry.digest}, but ${other.reference} names ${other.digest}`,
+        passed: other === undefined && !differsFromRecord,
+        detail: [
+          `names ${entry.digest}`,
+          ...(differsFromRecord
+            ? [
+                `not ${expected}, the digest the release recorded for the ${artifact.title}`,
+              ]
+            : []),
+          ...(other === undefined
+            ? []
+            : [`but ${other.reference} names ${other.digest}`]),
+          ...(expected === undefined
+            ? ["with no recorded digest to compare it with"]
+            : []),
+        ].join(", "),
       });
     }
     for (const { repository, digest } of resolved) {
@@ -349,6 +504,75 @@ export async function registryDigest(reference, fetchImpl = fetch) {
   return digest;
 }
 
+const RELEASES_API = `https://api.github.com/repos/${REPOSITORY}/releases/tags`;
+
+/**
+ * The notes of `version`'s published GitHub Release, which hold its digest
+ * record, read with GH_TOKEN when it is set and without a login otherwise.
+ * Throws a message naming what GitHub answered, with `incomplete` set to
+ * TIMED_OUT or REQUEST_LIMIT when the request timed out or was refused under
+ * GitHub's request limit.
+ */
+export async function publishedRecord(
+  version,
+  fetchImpl = fetch,
+  token = process.env.GH_TOKEN,
+) {
+  let response;
+  try {
+    response = await fetchImpl(`${RELEASES_API}/v${version}`, {
+      headers: {
+        accept: "application/vnd.github+json",
+        ...(token && { authorization: `Bearer ${token}` }),
+      },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+  } catch (error) {
+    if (isTimeout(error)) {
+      throw refusal(
+        `the request to api.github.com for the release's notes timed out after ${REQUEST_TIMEOUT_MS / 1000} seconds`,
+        TIMED_OUT,
+      );
+    }
+    throw new Error(
+      `could not reach api.github.com for the release's notes: ${[error.cause?.code, error.cause?.message].filter(Boolean).join(" ") || error.message}`,
+    );
+  }
+  if (
+    response.status === 429 ||
+    (response.status === 403 &&
+      (response.headers.get("x-ratelimit-remaining") === "0" ||
+        response.headers.has("retry-after")))
+  ) {
+    throw refusal(
+      `GitHub answered ${response.status} to the read of the release's notes, under its request limit. Set GH_TOKEN, or try again in an hour`,
+      REQUEST_LIMIT,
+    );
+  }
+  if (response.status === 404) {
+    throw new Error(
+      `GitHub lists no published release v${version}, so there is no record to compare its tags with. Before the release is published, pass the record its release run kept: --record <file>`,
+    );
+  }
+  if (!response.ok) {
+    throw new Error(
+      `GitHub answered ${response.status} to the read of the release's notes`,
+    );
+  }
+  return (await response.json()).body ?? "";
+}
+
+/** The record in `file`, or an Error saying it could not be read. */
+export function recordFromFile(file) {
+  try {
+    return readFileSync(file, "utf8");
+  } catch (error) {
+    throw new Error(
+      `the release's record could not be read from ${file}: ${error.code ?? error.message}`,
+    );
+  }
+}
+
 const COSIGN_TIMEOUT_MS = 180_000;
 
 /**
@@ -378,18 +602,34 @@ export function reportLines(results) {
   );
 }
 
+/** One sentence per artifact the release may lack a digest for and does. */
+export function unrecordedNotes(version, results) {
+  return results
+    .flatMap(({ unrecorded }) => unrecorded ?? [])
+    .map(
+      (title) =>
+        `Release ${version} recorded no digest for the ${title}, so its two tags were compared with each other alone.`,
+    );
+}
+
 /**
  * The whole command over `argv`: `{exitCode, version, results, lines,
- * errors}`, where `lines` go to stdout and `errors` to stderr. The registry and
- * cosign calls default to the real ones.
+ * errors}`, where `lines` go to stdout and `errors` to stderr. The GitHub,
+ * registry and cosign calls default to the real ones; a file `--record` names
+ * is read in place of `readRecord`.
  */
 export async function verifyCommand(
   argv,
-  { resolveDigest = registryDigest, runCosign: cosign = runCosign } = {},
+  {
+    readRecord = publishedRecord,
+    resolveDigest = registryDigest,
+    runCosign: cosign = runCosign,
+  } = {},
 ) {
   let version;
+  let recordFile;
   try {
-    version = parseArguments(argv);
+    ({ version, recordFile } = parseArguments(argv));
   } catch (error) {
     return {
       exitCode: 1,
@@ -399,6 +639,10 @@ export async function verifyCommand(
     };
   }
   const results = await verifyRelease(version, {
+    readRecord:
+      recordFile === undefined
+        ? (asked) => readRecord(asked)
+        : () => recordFromFile(recordFile),
     resolveDigest,
     runCosign: cosign,
   });
@@ -406,15 +650,6 @@ export async function verifyCommand(
   const unpassed = results.filter(({ passed }) => !passed);
   const failed = unpassed.filter(({ incomplete }) => !incomplete);
   const unfinished = unpassed.filter(({ incomplete }) => incomplete);
-  if (results.length === 0) {
-    return {
-      exitCode: 1,
-      version,
-      results,
-      lines,
-      errors: [`No check ran for release ${version}.`],
-    };
-  }
   if (unpassed.length > 0) {
     return {
       exitCode: 1,
@@ -442,13 +677,14 @@ export async function verifyCommand(
     lines: [
       ...lines,
       `All ${results.length} checks passed for release ${version}.`,
+      ...unrecordedNotes(version, results),
     ],
     errors: [],
   };
 }
 
 // Writes the results where a GitHub Actions job reads them: an annotation per
-// failure, the run's summary page, the `failed` step output that
+// failure and per artifact with no recorded digest, the run's summary page, the `failed` step output that
 // verify-release.yaml's issue names the failed references from, and the
 // `incomplete` step output, one `<kind> <reference> <reason>` line per check
 // that did not complete, which scripts/release-reverify.mjs reads.
@@ -460,6 +696,9 @@ function reportToActions({ version, results }) {
     console.log(
       `::error::The ${kind} check of ${reference} ${incomplete ? `did not complete (${incomplete})` : "failed"}: ${detail}`,
     );
+  }
+  for (const note of unrecordedNotes(version, results)) {
+    console.log(`::notice::${note}`);
   }
   if (process.env.GITHUB_STEP_SUMMARY) {
     appendFileSync(

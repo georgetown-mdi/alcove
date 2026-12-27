@@ -3,20 +3,27 @@
 // release published: `node scripts/release-read-back-live.mjs`.
 // verify-release.yaml runs it on a pull request touching the verifier, its
 // workflow or docs/RELEASES.md, so a check removed, loosened or made
-// non-failing fails here rather than after the next release. Three cases:
+// non-failing fails here rather than after the next release. Four cases:
 //
 //   1. GOOD_RELEASE passes, run as a partner runs it, in a process of its own,
-//      every check it makes listed and each tag naming the digest pinned here.
+//      every check it makes listed and each tag naming the digest pinned here,
+//      which is the one its GitHub Release's notes record for every artifact
+//      but the chart, for which they record none.
 //   2. An unsigned reference fails: GOOD_RELEASE with its default image's tags
 //      naming UNSIGNED_DIGEST, one platform's manifest inside that release's
 //      image index, which no release signed or attested.
 //   3. A moved tag fails: MOVED_VERSION's tags naming GOOD_RELEASE's digests,
 //      which are signed, but under GOOD_RELEASE's identity. The regexp
 //      docs/RELEASES.md publishes would accept them.
+//   4. A tag naming another artifact's digest fails: GOOD_RELEASE with its
+//      `-fips` tags naming its default image's digest, whose signature and
+//      attestation verify.
 //
-// Cases 2 and 3 stand in for the registry's tag lookup and nothing else: the
-// cosign calls and the digests they name are real. Needs `cosign` on the PATH
-// and the network. Exit 0 when every case holds, 1 otherwise.
+// Cases 2 to 4 stand in for the registry's tag lookup, and case 3 for the
+// record of a version with no release: the cosign calls and the digests they
+// name are real. Needs `cosign` on the PATH
+// and the network, and sends GH_TOKEN, when set, with the reads of the notes.
+// Exit 0 when every case holds, 1 otherwise.
 
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -24,6 +31,7 @@ import { fileURLToPath } from "node:url";
 import {
   certificateIdentity,
   registryDigest,
+  releasePage,
   runCosign,
   verifyCommand,
 } from "./release-read-back.mjs";
@@ -33,7 +41,8 @@ export const GOOD_RELEASE = "0.9.0-beta.2";
 
 /**
  * What GOOD_RELEASE published: the digest each artifact's version tag names on
- * both registries, and whether the release attested it. Written out rather than
+ * both registries, whether the release attested it, the prefix of its line in
+ * the digest record, and whether GOOD_RELEASE's notes have that line. Written out rather than
  * read from RELEASE_ARTIFACTS, so an artifact dropped there fails case 1.
  */
 export const GOOD_ARTIFACTS = [
@@ -43,6 +52,8 @@ export const GOOD_ARTIFACTS = [
     digest:
       "sha256:b3f194da9ec181d491875fa76828334535d58acd142eda9d568592dfe4e0e5f4",
     attested: true,
+    recordPrefix: "",
+    recorded: true,
   },
   {
     repositories: ["ghcr.io/georgetown-mdi/alcove", "docker.io/gumdi/alcove"],
@@ -50,6 +61,8 @@ export const GOOD_ARTIFACTS = [
     digest:
       "sha256:be73001f8542f7ea099fe0138972a4ddd5cb17f33f4d6b9727cfbdf1c9b39522",
     attested: true,
+    recordPrefix: "",
+    recorded: true,
   },
   {
     repositories: [
@@ -60,6 +73,8 @@ export const GOOD_ARTIFACTS = [
     digest:
       "sha256:a0688ed35e0fb999626f76a4bc41e59d7d891586597c7f84a9a0b10878701be8",
     attested: true,
+    recordPrefix: "SFTP relay ",
+    recorded: true,
   },
   {
     repositories: [
@@ -70,6 +85,8 @@ export const GOOD_ARTIFACTS = [
     digest:
       "sha256:a11f80cf7160dbd5bb679e0d391dc3594b113af21e583cb86ff7e2735837c145",
     attested: false,
+    recordPrefix: "Helm chart ",
+    recorded: false,
   },
 ];
 
@@ -104,9 +121,9 @@ export function goodReleaseProblems() {
     problems.push(`it exited ${run.status}, not 0:\n${output}`);
   }
   const expected = GOOD_ARTIFACTS.flatMap(
-    ({ repositories, tag, digest, attested }) =>
+    ({ repositories, tag, digest, attested, recorded }) =>
       repositories.flatMap((repository) => [
-        `PASS  tag         ${repository}:${tag}: names ${digest}`,
+        `PASS  tag         ${repository}:${tag}: names ${digest}${recorded ? "" : ", with no recorded digest to compare it with"}`,
         ...(attested
           ? [
               `PASS  attestation ${repository}@${digest}: cosign verify-attestation passed`,
@@ -114,6 +131,9 @@ export function goodReleaseProblems() {
           : []),
         `PASS  signature   ${repository}@${digest}: cosign verify passed`,
       ]),
+  );
+  expected.push(
+    `PASS  record      ${releasePage(GOOD_RELEASE)}: names one digest for each of 3 artifacts, and none for the Helm chart`,
   );
   const reported = run.stdout
     .split("\n")
@@ -132,9 +152,9 @@ const lookingUp = (rewrite) => async (reference) => {
   return answer.startsWith("sha256:") ? answer : registryDigest(answer);
 };
 
-const failedReferences = (outcome, kinds) =>
+const failedReferences = (outcome) =>
   outcome.results
-    .filter(({ passed, kind }) => !passed && kinds.includes(kind))
+    .filter(({ passed }) => !passed)
     .map(({ kind, reference }) => `${kind} ${reference}`);
 
 const namedInFailLines = (outcome) =>
@@ -163,8 +183,9 @@ export async function unsignedReferenceProblems() {
   if (outcome.exitCode !== 1) {
     problems.push(`it exited ${outcome.exitCode}, not 1`);
   }
-  const failed = failedReferences(outcome, ["tag", "signature", "attestation"]);
+  const failed = failedReferences(outcome);
   const expected = IMAGE_REPOSITORIES.flatMap((repository) => [
+    `tag ${repository}:${GOOD_RELEASE}`,
     `attestation ${repository}@${UNSIGNED_DIGEST}`,
     `signature ${repository}@${UNSIGNED_DIGEST}`,
   ]);
@@ -180,6 +201,11 @@ export async function unsignedReferenceProblems() {
 export async function movedTagProblems() {
   const calls = [];
   const outcome = await verifyCommand(["--version", MOVED_VERSION], {
+    readRecord: async () =>
+      GOOD_ARTIFACTS.map(
+        ({ recordPrefix, tag, digest }) =>
+          `- ${recordPrefix}\`${tag.replace(GOOD_RELEASE, MOVED_VERSION)}\`: \`${digest}\``,
+      ).join("\n"),
     resolveDigest: lookingUp((reference) =>
       reference.replace(`:${MOVED_VERSION}`, `:${GOOD_RELEASE}`),
     ),
@@ -192,7 +218,7 @@ export async function movedTagProblems() {
   if (outcome.exitCode !== 1) {
     problems.push(`it exited ${outcome.exitCode}, not 1`);
   }
-  const failed = failedReferences(outcome, ["tag", "signature", "attestation"]);
+  const failed = failedReferences(outcome);
   const expected = GOOD_ARTIFACTS.flatMap(
     ({ repositories, digest, attested }) =>
       repositories.flatMap((repository) => [
@@ -219,6 +245,37 @@ export async function movedTagProblems() {
   return [...problems, ...namedInFailLines(outcome)];
 }
 
+/** Case 4: every problem with the run whose `-fips` tags name the default image, empty when it failed as it should. */
+export async function otherArtifactProblems() {
+  const [image, fips] = GOOD_ARTIFACTS;
+  const outcome = await verifyCommand(["--version", GOOD_RELEASE], {
+    resolveDigest: lookingUp((reference) =>
+      reference.endsWith(`:${fips.tag}`) ? image.digest : reference,
+    ),
+    runCosign,
+  });
+  const problems = [];
+  if (outcome.exitCode !== 1) {
+    problems.push(`it exited ${outcome.exitCode}, not 1`);
+  }
+  const failed = failedReferences(outcome);
+  const expected = fips.repositories.map(
+    (repository) => `tag ${repository}:${fips.tag}`,
+  );
+  if (!same(failed, expected)) {
+    problems.push(
+      `it failed\n  ${failed.join("\n  ")}\nnot\n  ${expected.join("\n  ")}`,
+    );
+  }
+  for (const { passed, detail, reference } of outcome.results) {
+    if (passed) continue;
+    if (!detail.includes(image.digest) || !detail.includes(fips.digest)) {
+      problems.push(`the failure of ${reference} does not name both digests`);
+    }
+  }
+  return [...problems, ...namedInFailLines(outcome)];
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const cases = [
     [`${GOOD_RELEASE} passes`, async () => goodReleaseProblems()],
@@ -229,6 +286,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     [
       `${MOVED_VERSION}'s tags moved to ${GOOD_RELEASE}'s digests fail`,
       movedTagProblems,
+    ],
+    [
+      `${GOOD_RELEASE}'s -fips tags naming its default image's digest fail`,
+      otherArtifactProblems,
     ],
   ];
   let failures = 0;

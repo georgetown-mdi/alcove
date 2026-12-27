@@ -2,10 +2,11 @@ name: Verify Release
 run-name: ${{ github.event_name == 'schedule' && 'Verify the published releases in the supported majors' || github.event_name == 'workflow_dispatch' && format('Verify release {0}', inputs.version) || github.event_name == 'pull_request' && format('Verify the release verifier on {0}', github.head_ref) || github.event.workflow_run.event == 'push' && format('Verify release {0}', github.event.workflow_run.head_branch) || format('No release to verify from {0}', github.event.workflow_run.head_branch) }}
 
 # Verifies what a release published, from the registries a partner reads,
-# with scripts/release-read-back.mjs given the version alone: each artifact's
-# version tag on ghcr.io and Docker Hub, the two digests agreeing, and its
-# signature and attestation under the exact identity of release.yaml at that
-# version's tag (docs/RELEASES.md, The post-release checks).
+# with scripts/release-read-back.mjs given the version and the digests the
+# release recorded: each artifact's version tag on ghcr.io and Docker Hub naming
+# its recorded digest, and its signature and attestation under the exact
+# identity of release.yaml at that version's tag (docs/RELEASES.md, The
+# post-release checks).
 #
 # A workflow_run workflow runs the default branch's copy of this file, checked
 # out at the default branch's last commit, so the release workflow, or the tag
@@ -46,7 +47,11 @@ jobs:
     if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    # actions: read downloads the digest record the release run kept: until the
+    # release is published, the notes that hold it are a draft's, which a
+    # read-only token cannot read.
     permissions:
+      actions: read
       contents: read
     outputs:
       failed: ${{ steps.verify.outputs.failed }}
@@ -68,11 +73,48 @@ jobs:
         with:
           cosign-release: v3.1.7
 
+      # After a release run, that run's own record. For a dispatch, the notes of
+      # the published release, or the record of the tag's release run while the
+      # release is unpublished. The newest of the run's artifacts of that name is
+      # read, since each attempt of a run can leave one.
+      - name: Fetch the digests the release recorded
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_VERSION: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || inputs.version }}
+          RELEASE_RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          tag="v${RELEASE_VERSION#v}"
+          record="${RUNNER_TEMP}/release-digests.md"
+          run_id="${RELEASE_RUN_ID}"
+          if [ -z "${run_id}" ]; then
+            if notes="$(gh release view "${tag}" --json body --jq .body)"; then
+              printf '%s\n' "${notes}" >"${record}"
+              exit 0
+            fi
+            run_id="$(gh run list --workflow release.yaml --event push --branch "${tag}" --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
+            if [ -z "${run_id}" ]; then
+              echo "::error::${tag} has no published release and no release run, so there is no record of its digests." >&2
+              exit 1
+            fi
+          fi
+          artifact_id="$(gh api "repos/${GH_REPO}/actions/runs/${run_id}/artifacts?name=release-digests" --jq '[.artifacts[] | select(.expired | not)] | max_by(.created_at) | .id // empty')"
+          if [ -z "${artifact_id}" ]; then
+            echo "::error::Release run ${run_id} kept no record of ${tag}'s digests. Its setup-scripts job writes one: see docs/RELEASES.md, step 8." >&2
+            exit 1
+          fi
+          gh api "repos/${GH_REPO}/actions/artifacts/${artifact_id}/zip" >"${RUNNER_TEMP}/release-digests.zip"
+          unzip -p "${RUNNER_TEMP}/release-digests.zip" release-digests.md >"${record}"
+
+      # Runs without a record too, which it reports as a failed check beside the
+      # ones it can still make.
       - name: Verify every artifact of the release
         id: verify
+        if: ${{ !cancelled() }}
         env:
           RELEASE_VERSION: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || inputs.version }}
-        run: node scripts/release-read-back.mjs --version "${RELEASE_VERSION}"
+        run: node scripts/release-read-back.mjs --version "${RELEASE_VERSION}" --record "${RUNNER_TEMP}/release-digests.md"
 
   # A failure after a release has published needs a person to act, so it
   # opens an issue rather than leaving a red run nobody is watching. A
@@ -121,8 +163,8 @@ jobs:
 
   # The daily re-check: scripts/release-reverify.mjs lists the published
   # releases in the supported majors (SECURITY.md, Supported Versions) and runs
-  # the same read-back on each in turn. The token lists the releases; the
-  # read-back runs without it.
+  # the same read-back on each in turn, against the digests its notes record.
+  # The token lists the releases and their notes; the read-back runs without it.
   reverify:
     name: Verify every published release in the supported majors
     if: ${{ github.event_name == 'schedule' }}
@@ -157,7 +199,7 @@ jobs:
   # through the issue titled with each failed release's tag, opened or
   # commented on. The `failed` output holds one line per failed check,
   # `vX.Y.Z <kind> <reference>`, and one line per release whose run could not
-  # complete, `vX.Y.Z run <text>`, which a timeout, a registry's pull-limit
+  # complete, `vX.Y.Z run <text>`, which a timeout, a pull-limit
   # refusal, or a read-back that stopped writes. The issue lists the checks
   # under "Each failed check and its reference" and a run line apart from them,
   # since it names no check that failed; a release with run lines alone gets
@@ -224,8 +266,10 @@ jobs:
           exit "${status}"
 
   # The verifier run against a past release, on a pull request that could
-  # change what it checks: a good release must pass, and an unsigned reference
-  # and a moved tag must fail, naming the reference.
+  # change what it checks: a good release must pass, and an unsigned reference,
+  # a moved tag and a tag naming another artifact must fail, naming the
+  # reference. The token reads the release's notes, which GitHub limits per
+  # address without one.
   self-test:
     name: Run the release verifier against a past release
     if: ${{ github.event_name == 'pull_request' }}
@@ -248,5 +292,7 @@ jobs:
         with:
           cosign-release: v3.1.7
 
-      - name: Verify a good release, an unsigned reference and a moved tag
+      - name: Verify a good release, an unsigned reference and moved tags
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: node scripts/release-read-back-live.mjs
