@@ -1360,17 +1360,27 @@ export function StartPageLink() {
 /** Where the files of a run the console no longer has are, where the console
  * says it left any. The next run started here takes the place of the only
  * pointer the start page has to that folder, so the alert names it. */
-export function LeftRunFolder({
-  folder,
-}: {
-  folder: DiscardFolder | undefined;
-}) {
+function LeftRunFolder({ folder }: { folder: DiscardFolder | undefined }) {
   if (folder === undefined) return null;
   return (
     <p>
       Its files are still in the folder <code>{folder.name}</code> in the
       console&apos;s working directory.
     </p>
+  );
+}
+
+/** Where to find the files of a run started on this screen that the console no
+ * longer has: their folder, or the start page where no folder is known. */
+export function GoneRunFiles({
+  folder,
+}: {
+  folder: DiscardFolder | undefined;
+}) {
+  return folder === undefined ? (
+    <p>The start page shows any files it left.</p>
+  ) : (
+    <LeftRunFolder folder={folder} />
   );
 }
 

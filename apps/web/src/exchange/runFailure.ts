@@ -520,8 +520,7 @@ export function goneRunFailure(): RunFailure {
     title: "The console no longer has this exchange",
     message:
       `${RUN_GONE_CAUSE} It may have sent your data to your partner, so ` +
-      "check with them before you try again. The start page shows any files " +
-      "it left.",
+      "check with them before you try again.",
     runGone: true,
     retry: "offered",
   };

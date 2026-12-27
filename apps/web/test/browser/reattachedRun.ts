@@ -312,12 +312,11 @@ export async function expectOwnRunGone(
     .toHaveTextContent(
       "The console no longer has this exchange" +
         "It was discarded, or the console restarted. It may have sent your " +
-        "data to your partner, so check with them before you try again. The " +
-        "start page shows any files it left." +
+        "data to your partner, so check with them before you try again." +
         (folderLeft
           ? "Its files are still in the folder job-7 in the console's " +
             "working directory."
-          : "") +
+          : "The start page shows any files it left.") +
         START_PAGE_LINK +
         "Try again",
     );

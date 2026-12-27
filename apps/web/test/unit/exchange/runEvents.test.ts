@@ -370,8 +370,7 @@ describe("buildRunEvents", () => {
       title: "The console no longer has this exchange",
       message:
         "It was discarded, or the console restarted. It may have sent your " +
-        "data to your partner, so check with them before you try again. The " +
-        "start page shows any files it left.",
+        "data to your partner, so check with them before you try again.",
       runGone: true,
       retry: "offered",
     });
