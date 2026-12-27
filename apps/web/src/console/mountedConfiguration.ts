@@ -1067,11 +1067,12 @@ export const UNCONFIRMED_WRITE_ALERTS: Readonly<
   },
 };
 
-/** Why the review step withholds the start and the applying of an update
- * after a write the console did not confirm. */
+/** Why the review step withholds the start and the applying of an update,
+ * and the run screen another try of a stopped run, after a write the console
+ * did not confirm. */
 export const UNCONFIRMED_WRITE_HOLD =
   "The console did not confirm a change to alcove.yaml. Open alcove.yaml " +
-  "again before you go on.";
+  "again on the review step before you go on.";
 
 /** Why what closes, opens again, or rewrites the opened configuration is held
  * while an exchange is being started or an invitation created. */
@@ -1079,11 +1080,12 @@ export const START_UNDER_WAY_HOLD =
   "Wait until the exchange has started or the invitation is created. If " +
   "neither happens, the review step says why.";
 
-/** Why the review step does not open the configuration again over a run that
- * is not known to have stopped, or that finished. */
-export const RUN_NOT_STOPPED_HOLD =
-  "The exchange you started here may still be running, or has finished. You " +
-  "can open alcove.yaml again after it stops, or in a new exchange.";
+/** Why the review step does not open the configuration again over a run the
+ * page still watches, or one that finished. */
+export const RUN_GOING_OR_FINISHED_HOLD =
+  "An exchange started from this console is still running or has finished, " +
+  "so alcove.yaml cannot be opened again here. The start page shows where " +
+  "that exchange stands.";
 
 /** Why the start is held while the console opens, closes, saves, or updates
  * the configuration. */

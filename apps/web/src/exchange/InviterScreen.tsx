@@ -885,7 +885,7 @@ export function InviterScreen() {
     outputs,
     rotatedSecret,
     failure,
-    runStopped,
+    ownRunStopped,
     runRecord,
     warnings,
     notices,
@@ -897,6 +897,7 @@ export function InviterScreen() {
     tryAgain,
     partnerCertificateAnswered,
     abandonRun,
+    releaseRun,
   } = useInviterExchange({
     invitation: runsLive ? invitation : undefined,
     inviterName: editor?.draft.identity ?? "",
@@ -1024,6 +1025,15 @@ export function InviterScreen() {
   function reopenConfiguration() {
     leaveRun();
     rereadConfiguration();
+  }
+
+  // The same from the review step, which opens the file as its other buttons
+  // do. Only this screen's own stopped run is discarded: one the page lost may
+  // still be going, and one a busy create re-attached to is another exchange's.
+  function leaveRunAndOpenConfiguration() {
+    if (!ownRunStopped) releaseRun();
+    leaveRun();
+    openConfiguration();
   }
 
   function leaveRun() {
@@ -2429,9 +2439,11 @@ export function InviterScreen() {
               value={
                 sealed
                   ? {
-                      stopped: runStopped,
-                      jobId: failure?.runGone === true ? undefined : jobId,
-                      leaveAndReopen: reopenConfiguration,
+                      held:
+                        failure === undefined ||
+                        (ownRunStopped && failure.category === "output"),
+                      discardedJob: ownRunStopped ? jobId : undefined,
+                      leaveAndReopen: leaveRunAndOpenConfiguration,
                     }
                   : undefined
               }

@@ -41,7 +41,7 @@ import {
   OPEN_CONFIGURATION_LABEL,
   RELAY_ENROLLMENT_NOTICE,
   REOPEN_CONFIGURATION_LABEL,
-  RUN_NOT_STOPPED_HOLD,
+  RUN_GOING_OR_FINISHED_HOLD,
   SETTINGS_ALREADY_SAVED,
   SETTINGS_SAVED,
   SETTINGS_SAVED_REOPEN_REFUSED,
@@ -247,8 +247,11 @@ const failingRead: {
   answer?: { status: number; body: unknown };
 } = { on: false };
 
-/** The jobs the page deleted. */
-const deletedJobs: Array<string> = [];
+/** The jobs the page cancelled or deleted. */
+const discardedJobs: Array<string> = [];
+
+/** How many times the page asked the console to drop supplied credentials. */
+const credentialDrops = { requests: 0 };
 
 /** The refusal the next saves of `/api/jobs/config` answer, where a test sets
  * one after the screen opened. */
@@ -504,8 +507,9 @@ function stubConfigRoute(
     jobId?: string;
     /** Whether the run's event stream cannot be opened. */
     runLost?: boolean;
-    /** Whether the create answers that the job holds the console's slot. */
-    slotTaken?: boolean;
+    /** The create, counted from 1, from which the console answers that the
+     * job holds its slot. */
+    busyFrom?: number;
     /** The status the job answers, `running` by default. */
     jobStatus?: "failed";
     /** When the run's exchange record was made; it left none by default. */
@@ -682,10 +686,12 @@ function stubConfigRoute(
       if (
         url === "/api/jobs/config/sftp-credential" &&
         init?.method === "DELETE"
-      )
+      ) {
+        credentialDrops.requests += 1;
         return (credentialDropHold.gate ?? Promise.resolve()).then(() =>
           json({}),
         );
+      }
       if (url === "/api/jobs/signing/shared") {
         sharedKeyRequests.push(JSON.parse(String(init?.body)) as unknown);
         const sharedKeys = folder?.sharedKeys ?? mount.sharedKeys ?? [];
@@ -738,7 +744,8 @@ function stubConfigRoute(
         writes.push("create");
         if (mount.createRefusal !== undefined)
           return json({ reason: mount.createRefusal }, 400);
-        if (mount.slotTaken === true) return json({ id: jobId }, 409);
+        if (createdBodies.length >= (mount.busyFrom ?? Infinity))
+          return json({ id: jobId }, 409);
         return json({ id: jobId, ...mount.runConfiguration }, 201);
       }
       if (url === `${jobRoute}/events`)
@@ -763,8 +770,11 @@ function stubConfigRoute(
           trusted = true;
           return json({ status: "trusted" });
         });
-      if (url === jobRoute && init?.method === "DELETE") {
-        deletedJobs.push(jobId);
+      if (
+        url === `${jobRoute}/cancel` ||
+        (url === jobRoute && init?.method === "DELETE")
+      ) {
+        discardedJobs.push(jobId);
         return Promise.resolve(new Response(null, { status: 204 }));
       }
       if (url === jobRoute)
@@ -819,7 +829,8 @@ afterEach(() => {
   failingRead.on = false;
   failingRead.answer = undefined;
   laterSaveRefusal.body = undefined;
-  deletedJobs.splice(0);
+  discardedJobs.splice(0);
+  credentialDrops.requests = 0;
   proposalApplyAnswer.status = 200;
   proposalApplyHold.gate = undefined;
   certificateTrustHold.gate = undefined;
@@ -1532,7 +1543,7 @@ describe("the open configuration over the files it is derived across", () => {
       jobStatus?: "failed";
       jobId?: string;
       runLost?: boolean;
-      slotTaken?: boolean;
+      busyFrom?: number;
       recordCreatedAt?: string;
       runConfiguration?: RunConfiguration;
       afterTrust?: unknown;
@@ -2051,6 +2062,8 @@ describe("the open configuration over the files it is derived across", () => {
 
   const tryAgainButton = () => page.getByRole("button", { name: "Try again" });
 
+  const RECORD_CREATED_AT = "2026-01-02T03:04:05.000Z";
+
   const DROPPED_RUN = {
     jobId: "job-8",
     runConfiguration: OPENED_RUN,
@@ -2105,10 +2118,12 @@ describe("the open configuration over the files it is derived across", () => {
 
     window.history.back();
     const reads = configReads.length;
+    const drops = credentialDrops.requests;
     await reopenButton().click();
     await expect.element(unconfirmedApply()).not.toBeInTheDocument();
-    expect(deletedJobs).toEqual(["job-8"]);
+    expect(discardedJobs).toEqual(["job-8"]);
     expect(configReads).toHaveLength(reads + 1);
+    expect(credentialDrops.requests).toBe(drops + 1);
     expect(createdBodies).toHaveLength(1);
     await expect.element(startOpened()).toBeEnabled();
     expectConsole("error", "RelayedTerminalError: the connection dropped");
@@ -2126,12 +2141,12 @@ describe("the open configuration over the files it is derived across", () => {
     const reads = configReads.length;
     await reopenButton().click();
     await expect.element(startOpened()).toBeEnabled();
-    expect(deletedJobs).toEqual(["job-8"]);
+    expect(discardedJobs).toEqual(["job-8"]);
     expect(configReads).toHaveLength(reads + 1);
   });
 
   test("opening the file again over a stopped run that left an exchange record asks first", async () => {
-    await updateTermsBehindStoppedRun("2026-01-02T03:04:05.000Z");
+    await updateTermsBehindStoppedRun(RECORD_CREATED_AT);
     await loseTermsApply();
     const reads = configReads.length;
     await expect
@@ -2142,33 +2157,35 @@ describe("the open configuration over the files it is derived across", () => {
     await expect
       .element(dialog.getByText(RECORD_NOT_OFFERED_CONFIRM.body))
       .toBeInTheDocument();
-    expect(deletedJobs).toEqual([]);
+    expect(discardedJobs).toEqual([]);
     expect(configReads).toHaveLength(reads);
     await dialog
       .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
       .click();
     await expect.element(unconfirmedApply()).not.toBeInTheDocument();
-    expect(deletedJobs).toEqual(["job-8"]);
+    expect(discardedJobs).toEqual(["job-8"]);
   });
 
+  const BUSY_CREATE =
+    "JobApiRequestError: POST /api/jobs failed with status 409";
+  const LOST_EVENTS =
+    "JobApiRequestError: GET /api/jobs/job-8/events failed with status 500";
+  const FINISHED_WITHOUT_RESULTS = {
+    v: 1,
+    type: "error",
+    category: "output",
+    message: "the results were not written",
+  };
+
   test.each([
-    ["is still going", {}],
-    ["this page lost contact with", { runLost: true }],
+    ["is still going", {}, []],
     [
-      "held the console before it, and this page lost contact with",
-      { runLost: true, slotTaken: true },
+      "finished without its results written",
+      { jobStatus: "failed" as const, runError: FINISHED_WITHOUT_RESULTS },
+      ["RelayedTerminalError: the results were not written"],
     ],
-  ])("the review step does not leave a run that %s", async (_, run) => {
-    if ("slotTaken" in run)
-      expectConsole(
-        "error",
-        "JobApiRequestError: POST /api/jobs failed with status 409",
-      );
-    if ("runLost" in run)
-      expectConsole(
-        "error",
-        "JobApiRequestError: GET /api/jobs/job-8/events failed with status 500",
-      );
+  ])("the review step does not leave a run that %s", async (_, run, logged) => {
+    expectConsole("error", ...logged);
     await reviewInPlaceRun({
       jobId: "job-8",
       runConfiguration: OPENED_RUN,
@@ -2176,7 +2193,7 @@ describe("the open configuration over the files it is derived across", () => {
     });
     await startOpened().click();
     await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
-    if ("runLost" in run)
+    if (logged.length > 0)
       await expect.element(page.getByRole("alert").first()).toBeInTheDocument();
     window.history.back();
     await page.getByLabelText(TERMS_APPLY_INPUT_LABEL).fill("update");
@@ -2184,9 +2201,66 @@ describe("the open configuration over the files it is derived across", () => {
     await expect.element(reopenButton()).toBeDisabled();
     await expect
       .element(reopenButton())
-      .toHaveAccessibleDescription(RUN_NOT_STOPPED_HOLD);
-    expect(deletedJobs).toEqual([]);
+      .toHaveAccessibleDescription(RUN_GOING_OR_FINISHED_HOLD);
+    expect(discardedJobs).toEqual([]);
   });
+
+  test.each([
+    [
+      "of its own that this page lost contact with",
+      { runLost: true, busyFrom: 2, recordCreatedAt: RECORD_CREATED_AT },
+      [LOST_EVENTS],
+    ],
+    [
+      "it re-attached to, which stopped",
+      {
+        ...DROPPED_RUN,
+        busyFrom: 1,
+        recordCreatedAt: RECORD_CREATED_AT,
+      },
+      [BUSY_CREATE, "RelayedTerminalError: the connection dropped"],
+    ],
+    [
+      "it re-attached to, which this page then lost contact with",
+      { runLost: true, busyFrom: 1 },
+      [BUSY_CREATE, LOST_EVENTS],
+    ],
+  ])(
+    "opening the file again leaves a run %s on the console, and the next start is shown it",
+    async (_, run, logged) => {
+      expectConsole("error", ...logged);
+      await reviewInPlaceRun({
+        jobId: "job-8",
+        runConfiguration: OPENED_RUN,
+        ...run,
+      });
+      await startOpened().click();
+      await expect.element(page.getByRole("alert").first()).toBeInTheDocument();
+      window.history.back();
+      await page.getByLabelText(TERMS_APPLY_INPUT_LABEL).fill("update");
+      await loseTermsApply();
+      const reads = configReads.length;
+      const drops = credentialDrops.requests;
+      await expect.element(reopenButton()).not.toHaveAttribute("aria-haspopup");
+      await reopenButton().click();
+      await expect.element(unconfirmedApply()).not.toBeInTheDocument();
+      expect(configReads).toHaveLength(reads + 1);
+      expect(credentialDrops.requests).toBe(drops + 1);
+
+      expectConsole("error", BUSY_CREATE);
+      await expect.element(startOpened()).toBeEnabled();
+      await startOpened().click();
+      await expect
+        .element(
+          page.getByRole("heading", {
+            name: "This console already held another exchange",
+          }),
+        )
+        .toBeInTheDocument();
+      expect(createdBodies).toHaveLength(2);
+      expect(discardedJobs).toEqual([]);
+    },
+  );
 
   test.each([
     ["fails", undefined, "The console could not read your working folder."],
@@ -2204,7 +2278,7 @@ describe("the open configuration over the files it is derived across", () => {
       if (answer !== undefined) failingRead.answer = answer;
       await reopenButton().click();
       await expect.element(page.getByText(reason)).toBeInTheDocument();
-      expect(deletedJobs).toEqual(["job-8"]);
+      expect(discardedJobs).toEqual(["job-8"]);
       await expect.element(unconfirmedApply()).toBeInTheDocument();
       await expect.element(startOpened()).toBeDisabled();
       expect(createdBodies).toHaveLength(1);
@@ -2213,7 +2287,7 @@ describe("the open configuration over the files it is derived across", () => {
       await reopenButton().click();
       await expect.element(unconfirmedApply()).not.toBeInTheDocument();
       await expect.element(startOpened()).toBeEnabled();
-      expect(deletedJobs).toEqual(["job-8"]);
+      expect(discardedJobs).toEqual(["job-8"]);
     },
   );
 

@@ -12,22 +12,26 @@ import { useJobExchangeRecordOffer } from "@exchange/useJobExchangeRecordOffer";
 
 import {
   REOPEN_CONFIGURATION_LABEL,
-  RUN_NOT_STOPPED_HOLD,
+  RUN_GOING_OR_FINISHED_HOLD,
   START_UNDER_WAY_HOLD,
 } from "./mountedConfiguration";
 
 /** The run that holds the review step's terms, or undefined for none:
- * `stopped` where it is known to have stopped unfinished, and `jobId` the
- * console job that leaving it deletes. */
+ * `held` where it is still going or has finished, and `discardedJob` the
+ * console job that leaving it deletes, undefined where it stays there. */
 export const RunBehindReviewContext = createContext<
-  | { stopped: boolean; jobId: string | undefined; leaveAndReopen: () => void }
+  | {
+      held: boolean;
+      discardedJob: string | undefined;
+      leaveAndReopen: () => void;
+    }
   | undefined
 >(undefined);
 
 /**
  * The review step's control that opens the configuration again. The steps
  * cannot take the file while a run holds their terms, so it then leaves that
- * run first, as the share step's does, and only where the run has stopped.
+ * run first, and asks before it deletes one that may hold a record.
  */
 export function ReopenConfigurationButton({
   onReopen,
@@ -39,16 +43,16 @@ export function ReopenConfigurationButton({
   loading?: boolean;
 }) {
   const run = useContext(RunBehindReviewContext);
-  const stopped = run?.stopped === true;
-  const recordOffer = useJobExchangeRecordOffer(run?.jobId, stopped);
-  const folder = useDiscardFolder(run?.jobId, stopped);
-  if (run === undefined)
+  const job = run?.discardedJob;
+  const recordOffer = useJobExchangeRecordOffer(job, true);
+  const folder = useDiscardFolder(job, true);
+  if (run === undefined || (!run.held && job === undefined))
     return (
       <Button
         variant="default"
         disabled={held}
         loading={loading}
-        onClick={onReopen}
+        onClick={run?.leaveAndReopen ?? onReopen}
       >
         {REOPEN_CONFIGURATION_LABEL}
       </Button>
@@ -58,7 +62,7 @@ export function ReopenConfigurationButton({
     <FailureRecoveryButton
       label={REOPEN_CONFIGURATION_LABEL}
       onAct={run.leaveAndReopen}
-      heldReason={stopped ? startHold : RUN_NOT_STOPPED_HOLD}
+      heldReason={run.held ? RUN_GOING_OR_FINISHED_HOLD : startHold}
       recordConfirm={
         untakenRecordConfirm(recordOffer) && RECORD_NOT_OFFERED_CONFIRM
       }

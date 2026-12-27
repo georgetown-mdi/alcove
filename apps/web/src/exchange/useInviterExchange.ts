@@ -9,7 +9,6 @@ import { loadPsiBackend } from "@alcove/core/psi/psiBackend";
 import { prepareForExchange } from "@alcove/core/exchange";
 
 import {
-  JobApiRequestError,
   createFetchJobApiClient,
   createServerJobExchangeDriver,
   readWatchedRunError,
@@ -227,9 +226,9 @@ export function useInviterExchange({
    * completes and on a console-conducted run. */
   rotatedSecret: string | undefined;
   failure: RunFailure | undefined;
-  /** Whether the failed run is known to have stopped without finishing: false
-   * where the page lost contact with it, since it may still be going. */
-  runStopped: boolean;
+  /** Whether the failure is this screen's own console run reporting that it
+   * stopped, rather than a run re-attached to or one the page lost. */
+  ownRunStopped: boolean;
   /** The exchange record a failed in-browser run holds, offered for download
    * beside the failure; undefined on every other run. */
   runRecord: AvailableRecordOffer | undefined;
@@ -262,6 +261,7 @@ export function useInviterExchange({
    * certificate, which decides whether the retry is offered. */
   partnerCertificateAnswered: (outcome: PartnerCertificateTrustEnding) => void;
   abandonRun: () => void;
+  releaseRun: () => void;
 } {
   const [run, setRun] = useState<ExchangeRun>(initialRun);
   const [outputs, setOutputs] = useState<RunOutputs>();
@@ -629,13 +629,7 @@ export function useInviterExchange({
           ...configuration,
         }),
       );
-      // With no job, only a create the console answered, or one refused
-      // before it was sent, is known to have started none.
-      setOwnRunStopped(
-        currentJobIdRef.current === undefined
-          ? category === "config" || error instanceof JobApiRequestError
-          : readWatchedRunError(error) !== "lost",
-      );
+      setOwnRunStopped(readWatchedRunError(error) === "stopped");
       setRun((current) => runWithFailure(current));
       dropRunSecrets();
     };
@@ -672,7 +666,6 @@ export function useInviterExchange({
         if (controller.signal.aborted) return;
         whenDiagnostic(() => console.error(error));
         setFailure(failureFor("exchange", error));
-        setOwnRunStopped(true);
         setRun((current) => runWithFailure(current));
         dropRunSecrets();
         return;
@@ -747,11 +740,15 @@ export function useInviterExchange({
   // slot for the next exchange.
   function abandonRun() {
     retryGeneration.invalidate();
-    if (failure?.runGone === true) currentJobIdRef.current = undefined;
     const jobId = currentJobIdRef.current;
     if (jobId === undefined) return;
     currentJobIdRef.current = undefined;
     void discardServerJob(jobApiClient, jobId);
+  }
+
+  // Leave the job on the console, so that no later leave or retry deletes it.
+  function releaseRun() {
+    currentJobIdRef.current = undefined;
   }
 
   return {
@@ -759,11 +756,7 @@ export function useInviterExchange({
     outputs,
     rotatedSecret,
     failure,
-    runStopped:
-      failure !== undefined &&
-      outputs === undefined &&
-      failure.category !== "output" &&
-      (reattached === undefined ? ownRunStopped : failure.retry === "offered"),
+    ownRunStopped,
     runRecord,
     warnings,
     notices,
@@ -776,5 +769,6 @@ export function useInviterExchange({
     partnerCertificateAnswered: (outcome) =>
       setFailure((current) => withPartnerCertificateAnswered(current, outcome)),
     abandonRun,
+    releaseRun,
   };
 }
