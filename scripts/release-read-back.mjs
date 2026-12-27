@@ -45,11 +45,12 @@
 // tag `vX.Y.Z`, and GitHub Actions' issuer, rather than the regexp
 // docs/RELEASES.md publishes, which any release's signature satisfies. Every
 // check runs, each failure names its reference, and the exit code is 1 if any
-// check failed, did not complete (a request timed out, or a registry refused
-// it under its pull limit), or the arguments are refused. Needs `cosign` on
-// the PATH and the network; no login, since every artifact and every published
-// release's notes and files are public. GH_TOKEN, when set, is sent with the
-// read of the notes alone, which GitHub limits per address without one.
+// check failed, did not complete (a request timed out, a registry or GitHub
+// refused it under a limit, or what it reads could not be fetched), or the
+// arguments are refused. Needs `cosign` on the PATH and the network; no
+// login, since every artifact and every published release's notes and files
+// are public. GH_TOKEN, when set, is sent with the read of the notes alone,
+// which GitHub limits per address without one.
 
 import { spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
@@ -340,8 +341,8 @@ async function checkRecord(version, readRecord) {
 /**
  * Every check of `version`, run in order, as `{kind, reference, passed,
  * detail}`. A check that did not pass because a request timed out, a registry
- * refused it under its pull limit or GitHub under its request limit, or the
- * record could not be fetched, which says nothing about the release, also has
+ * refused it under its pull limit or GitHub under its request limit, or what it
+ * reads could not be fetched, which says nothing about the release, also has
  * `incomplete`, TIMED_OUT, PULL_LIMIT, REQUEST_LIMIT or NOT_FETCHED.
  * `readRecord(version)` returns the text recordedDigests reads and
  * `resolveDigest(tagReference)` the digest a tag names, and
@@ -508,8 +509,9 @@ const isTimeout = (error) =>
  * The digest a `host/repository:tag` reference names on its registry, read
  * with an anonymous pull token from the registry's own challenge. Throws a
  * message naming what the registry answered, with `incomplete` set to
- * TIMED_OUT or PULL_LIMIT when the request timed out or the registry answered
- * 429.
+ * TIMED_OUT when a request timed out, PULL_LIMIT on a 429, and NOT_FETCHED
+ * when the registry or its token service could not be reached or answered with
+ * a server error, or the token answer could not be read.
  */
 export async function registryDigest(reference, fetchImpl = fetch) {
   const match = /^([^/]+)\/(.+):([^:/]+)$/.exec(reference);
@@ -518,6 +520,11 @@ export async function registryDigest(reference, fetchImpl = fetch) {
   const apiHost = API_HOSTS[host] ?? host;
   const url = `https://${apiHost}/v2/${path}/manifests/${tag}`;
   const headers = { accept: MANIFEST_TYPES };
+  const timedOut = (target) =>
+    refusal(
+      `the request to ${new URL(target).host} timed out after ${REQUEST_TIMEOUT_MS / 1000} seconds`,
+      TIMED_OUT,
+    );
   const request = async (target, init = {}) => {
     try {
       return await fetchImpl(target, {
@@ -525,14 +532,10 @@ export async function registryDigest(reference, fetchImpl = fetch) {
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
     } catch (error) {
-      if (isTimeout(error)) {
-        throw refusal(
-          `the request to ${new URL(target).host} timed out after ${REQUEST_TIMEOUT_MS / 1000} seconds`,
-          TIMED_OUT,
-        );
-      }
-      throw new Error(
+      if (isTimeout(error)) throw timedOut(target);
+      throw refusal(
         `could not reach ${new URL(target).host}: ${[error.cause?.code, error.cause?.message].filter(Boolean).join(" ") || error.message}`,
+        NOT_FETCHED,
       );
     }
   };
@@ -561,11 +564,18 @@ export async function registryDigest(reference, fetchImpl = fetch) {
       throw refusal("the registry's token service answered 429", PULL_LIMIT);
     }
     if (!tokenResponse.ok) {
-      throw new Error(
+      throw refusal(
         `the registry's token service answered ${tokenResponse.status}${NOT_PUBLIC.includes(tokenResponse.status) ? ", so the repository does not exist or is not public" : ""}`,
+        tokenResponse.status >= 500 ? NOT_FETCHED : undefined,
       );
     }
-    const body = await tokenResponse.json();
+    const body = await tokenResponse.json().catch((error) => {
+      if (isTimeout(error)) throw timedOut(tokenUrl.href);
+      throw refusal(
+        "could not read the answer of the registry's token service",
+        NOT_FETCHED,
+      );
+    });
     headers.authorization = `Bearer ${body.token ?? body.access_token}`;
     response = await request(url, { method: "HEAD", headers });
   }
@@ -573,10 +583,11 @@ export async function registryDigest(reference, fetchImpl = fetch) {
     throw refusal("the registry answered 429", PULL_LIMIT);
   }
   if (!response.ok) {
-    throw new Error(
+    throw refusal(
       response.status === 404
         ? "the registry has no such tag"
         : `the registry answered ${response.status}${NOT_PUBLIC.includes(response.status) ? ", so the repository does not exist or is not public" : ""}`,
+      response.status >= 500 ? NOT_FETCHED : undefined,
     );
   }
   const digest = response.headers.get("docker-content-digest");
