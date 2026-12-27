@@ -17,7 +17,7 @@ import {
 import {
   EXCHANGE_FILES_DEFAULT,
   exchangeFilesOptions,
-} from "@console/exchangeFilesModel";
+} from "@exchange/exchangeFilesModel";
 import {
   outputFolderArgument,
   resolveCliBinaryPath,

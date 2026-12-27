@@ -8,15 +8,16 @@ import { ownColumnsField } from "@psi/ownColumnsModel";
 import { resolveCsvDelimiter } from "@components/csvDelimiterChoice";
 
 import {
+  exchangeFilesOptions,
+  exchangeFilesProblems,
+} from "@exchange/exchangeFilesModel";
+
+import {
   FILEDROP_CONNECTION_TUNING,
   SFTP_CONNECTION_TUNING,
   connectionTuningProblems,
   withConnectionTuning,
 } from "./connectionTuningModel";
-import {
-  exchangeFilesOptions,
-  exchangeFilesProblems,
-} from "./exchangeFilesModel";
 
 import type {
   JobConfigurationHandBack,
@@ -35,7 +36,7 @@ import type { ReceiptsDraft } from "@psi/receiptsModel";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 import type { ConnectionTuningDraft } from "./connectionTuningModel";
-import type { ExchangeFilesDraft } from "./exchangeFilesModel";
+import type { ExchangeFilesDraft } from "@exchange/exchangeFilesModel";
 import type { LoadedAuthoringState } from "./loadedConfig";
 
 /**

@@ -1,4 +1,9 @@
 import {
+  SPLIT_PAIR_RETAIN_LOCKED_REASON,
+  exchangeFilesProblems,
+  withRequiredRetain,
+} from "@exchange/exchangeFilesModel";
+import {
   acceptorOfferedControls,
   keptConfigurationOf,
 } from "@exchange/keptConfigurationReviewModel";
@@ -7,16 +12,11 @@ import {
   signingKeyInUse,
 } from "@psi/receiptsModel";
 import { AcceptorColumnsStep } from "@exchange/AcceptorColumnsStep";
+import { ExchangeFilesCard } from "@exchange/ExchangeFilesCard";
 import { runDiagnosticsProblems } from "@psi/runDiagnosticsModel";
 
-import {
-  SPLIT_PAIR_RETAIN_LOCKED_REASON,
-  exchangeFilesProblems,
-  withRequiredRetain,
-} from "./exchangeFilesModel";
 import { AcceptorSftpConnectionCard } from "./AcceptorSftpConnectionCard";
 import { ConnectionTuningCard } from "./ConnectionTuningCard";
-import { ExchangeFilesCard } from "./ExchangeFilesCard";
 import { ReceiptsCard } from "./ReceiptsCard";
 import { RunDiagnosticsCard } from "./RunDiagnosticsCard";
 import { SharedSigningKeyWarning } from "./SharedSigningKeyWarning";
@@ -28,7 +28,7 @@ import type {
 } from "./connectionTuningModel";
 import type { AcceptableInvitation } from "@psi/acceptInvitation";
 import type { AcceptorColumnsStepProps } from "@exchange/AcceptorColumnsStep";
-import type { ExchangeFilesDraft } from "./exchangeFilesModel";
+import type { ExchangeFilesDraft } from "@exchange/exchangeFilesModel";
 import type { JobRendezvousConfig } from "@psi/jobClient/workInputClient";
 import type { ReceiptsDraft } from "@psi/receiptsModel";
 import type { RunDiagnosticsDraft } from "@psi/runDiagnosticsModel";

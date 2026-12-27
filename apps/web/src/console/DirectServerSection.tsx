@@ -4,9 +4,15 @@ import { Alert, Button, Group, Radio, Stack, Text } from "@mantine/core";
 import { IconAlertCircle, IconAlertTriangle } from "@tabler/icons-react";
 
 import {
+  SPLIT_PAIR_RETAIN_LOCKED_REASON,
+  exchangeFilesProblems,
+  withRequiredRetain,
+} from "@exchange/exchangeFilesModel";
+import {
   consoleSharedFolder,
   consoleSharedFolderPair,
 } from "@psi/sharedFolderWords";
+import { ExchangeFilesCard } from "@exchange/ExchangeFilesCard";
 import { runDiagnosticsProblems } from "@psi/runDiagnosticsModel";
 
 import styles from "@styles/app.module.css";
@@ -17,16 +23,10 @@ import {
   connectionTuningProblems,
 } from "./connectionTuningModel";
 import {
-  SPLIT_PAIR_RETAIN_LOCKED_REASON,
-  exchangeFilesProblems,
-  withRequiredRetain,
-} from "./exchangeFilesModel";
-import {
   SPLIT_RETAIN_REQUIRED_TITLE,
   splitRendezvousRetainProblem,
 } from "./filedropRendezvousChoice";
 import { ConnectionTuningCard } from "./ConnectionTuningCard";
-import { ExchangeFilesCard } from "./ExchangeFilesCard";
 import { RunDiagnosticsCard } from "./RunDiagnosticsCard";
 import { SftpConnectionCard } from "./SftpConnectionCard";
 import { SharedFolderExposureNotice } from "./SharedFolderExposureNotice";
@@ -35,7 +35,7 @@ import { quickExchangeSftpRefusal } from "./quickExchangeSftpRefusal";
 
 import type { ConnectionTuningDraft } from "./connectionTuningModel";
 import type { DirectTransport } from "./directExchangeModel";
-import type { ExchangeFilesDraft } from "./exchangeFilesModel";
+import type { ExchangeFilesDraft } from "@exchange/exchangeFilesModel";
 import type { JobRendezvousConfig } from "@psi/jobClient/workInputClient";
 import type { RunDiagnosticsDraft } from "@psi/runDiagnosticsModel";
 import type { SftpConnectionProjection } from "@alcove/console-job-api/sftpConnection";

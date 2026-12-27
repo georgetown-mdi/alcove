@@ -13,7 +13,7 @@ import {
 import type { JobExchangeOptions } from "@alcove/console-job-api/intentSchemas";
 
 /**
- * The pure model behind the console's "Exchange files" authoring card: how the
+ * The pure model behind the "Exchange files" authoring card: how the
  * operator's retain-mode and file-sync choices become the tuning `options` a
  * server job takes, and what the card refuses before the run starts.
  *
@@ -25,7 +25,7 @@ import type { JobExchangeOptions } from "@alcove/console-job-api/intentSchemas";
  * rule of its own.
  */
 
-/** The heading of the console's "Exchange files" authoring card. */
+/** The heading of the "Exchange files" authoring card. */
 export const EXCHANGE_FILES_HEADING = "How files are handled";
 
 /** The label of the card's control that sets this party's `peer_id`. */

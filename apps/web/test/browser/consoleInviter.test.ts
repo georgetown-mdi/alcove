@@ -38,7 +38,7 @@ import {
   RETAIN_MODE_BILATERAL_NOTICE,
   SPLIT_PAIR_RETAIN_LOCKED_REASON,
   WRITE_WITHOUT_RENAMING_NOTICE,
-} from "@console/exchangeFilesModel";
+} from "@exchange/exchangeFilesModel";
 import {
   SHARED_FOLDER_EXPOSURE_NOTICE,
   SPLIT_RENDEZVOUS_RETAIN_REQUIREMENT,

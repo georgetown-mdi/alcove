@@ -47,8 +47,9 @@ import {
 } from "@psi/transport/ownRelaySetting";
 import { DEFAULT_RELAY_SWITCH_LABEL } from "@psi/transport/defaultRelaySwitch";
 import { FINAL_MESSAGE_UNCONFIRMED_WEB_REMEDY } from "@psi/runWarnings";
-import { RETAIN_FILES_LABEL } from "@console/exchangeFilesModel";
 import { turnKeyFailureText } from "@psi/transport/providerTurn";
+
+import { RETAIN_FILES_LABEL } from "./exchangeFilesModel";
 
 import type {
   FailureCause,

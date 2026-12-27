@@ -557,11 +557,6 @@ export const START_OPENED_EXCHANGE_LABEL = "Start exchange";
 /** The review step's save of the opened configuration on its own. */
 export const SAVE_CONFIGURATION_LABEL = "Save changes to alcove.yaml";
 
-/** The review step's action where it leads to an invitation. In the console it
- * runs `alcove invite`, then `alcove exchange`, over the working folder's
- * `alcove.yaml` as written. */
-export const CREATE_INVITATION_LABEL = "Create invitation";
-
 /** The label of the control that closes an open configuration. */
 export const CLOSE_CONFIGURATION_LABEL = "Close this configuration";
 
@@ -1278,13 +1273,6 @@ export function applyOverUnsavedChangesHold({
       : `Choose ${SAVE_CONFIGURATION_LABEL} first, or undo them.`)
   );
 }
-
-/** Why another try of a stopped run, and what closes, opens again, or rewrites
- * the opened configuration, are held while an exchange is being started or an
- * invitation created. */
-export const START_UNDER_WAY_HOLD =
-  "Wait until the exchange has started or the invitation is created. If " +
-  "neither happens, the review step says why.";
 
 /** Why the review step does not open the configuration again over a run the
  * page still watches, or one that finished, except one re-attached to that

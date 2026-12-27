@@ -15,6 +15,15 @@ import type { ExchangeRelayCheckLine } from "@psi/transport/exchangeRelayCheck";
 import type { RelayUrls } from "@psi/transport/ownRelaySetting";
 import type { RunRelayHosts } from "@psi/transport/runRelayPlan";
 
+/** The control that starts the check. */
+export const RELAY_CHECK_START_LABEL = "Start check";
+
+/** The control that closes the hosts without a check. */
+export const RELAY_CHECK_CANCEL_LABEL = "Cancel";
+
+/** The control that shows the hosts again after a check. */
+export const RELAY_CHECK_AGAIN_LABEL = "Check again";
+
 /** What the check does, beside the control that shows its hosts. */
 export const EXCHANGE_RELAY_CHECK_INTRO =
   "Check whether each relay this exchange lists works for it. Nothing is " +

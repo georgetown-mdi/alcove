@@ -79,6 +79,10 @@ import {
 } from "@exchange/inviterServerJob";
 import { useInviterExchange } from "@exchange/useInviterExchange";
 
+import {
+  exchangeFilesOptions,
+  withRequiredRetain,
+} from "@exchange/exchangeFilesModel";
 import { useInviterSteps } from "@exchange/useInviterSteps";
 
 import {
@@ -89,7 +93,6 @@ import {
   connectionTuningCapabilitiesFor,
   withConnectionTuning,
 } from "./connectionTuningModel";
-import { exchangeFilesOptions, withRequiredRetain } from "./exchangeFilesModel";
 import {
   mintedAcceptKitExchange,
   mintedOverKeptConfiguration,

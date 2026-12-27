@@ -15,7 +15,7 @@ import {
   TERMS_APPLIED_TEXT,
   TERMS_APPLIED_WARNED_TEXT,
 } from "@console/termsChangeRecoveryModel";
-import { START_UNDER_WAY_HOLD } from "@console/mountedConfiguration";
+import { START_UNDER_WAY_HOLD } from "@psi/inviterModel";
 import { TermsChangeRecovery } from "@console/TermsChangeRecovery";
 
 import { createAppMount } from "./renderApp";

@@ -13,15 +13,14 @@ import {
 import { fetchConfigurationCheck } from "@psi/jobClient/configurationCheckClient";
 import { fetchSharedSigningKeys } from "@psi/jobClient/signingIdentityClient";
 
+import { START_UNDER_WAY_HOLD } from "@psi/inviterModel";
 import { unconfirmedWriteAlert } from "@exchange/inviterScreenModel";
-import { useWorkingFolderSettings } from "./useWorkingFolderSettings";
 
 import {
   CONFIGURATION_BUSY_HOLD,
   OPENED_SAVED_NOT_STARTED_TITLE,
   OPENED_SETTINGS_UNREADY,
   OPENED_SIGNALING_SERVER_UNREADABLE,
-  START_UNDER_WAY_HOLD,
   UNCONFIRMED_WRITE_HOLD,
   UNSAVED_CHANGES_HOLD,
   applyOverUnsavedChangesHold,
@@ -45,6 +44,7 @@ import { useOpenedRelay } from "./useOpenedRelay";
 import { useOpenedTerms } from "./useOpenedTerms";
 import { useOtherSettings } from "./useOtherSettings";
 import { useTermsUpdate } from "./useTermsUpdate";
+import { useWorkingFolderSettings } from "./useWorkingFolderSettings";
 
 import type {
   ConfigurationSaveState,

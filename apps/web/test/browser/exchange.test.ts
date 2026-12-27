@@ -52,7 +52,7 @@ import { BrowserHostKeyFirstUseRefusedError } from "@psi/transport/browserSsh/br
 import { BrowserSshPasswordRefusedError } from "@psi/transport/browserSsh/browserSshErrors";
 import { RETRY_PASSWORD_LABEL } from "@exchange/useRunSecretRetry";
 import { SFTP_SIGN_IN_REFUSED_TITLE } from "@exchange/runFailure";
-import { SPLIT_PAIR_RETAIN_LOCKED_REASON } from "@console/exchangeFilesModel";
+import { SPLIT_PAIR_RETAIN_LOCKED_REASON } from "@exchange/exchangeFilesModel";
 import { runPasswordError } from "@exchange/hostedSftpConnection";
 import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 

@@ -20,8 +20,9 @@ import { invitationReach } from "@exchange/invitationReach";
 import { ownRelayInvitationLocator } from "@alcove/console-job-api/signalingServer";
 import { refusedSignalingEndpointField } from "@psi/transport/signalingAddress";
 
+import { CREATE_INVITATION_LABEL } from "@psi/inviterModel";
+
 import {
-  CREATE_INVITATION_LABEL,
   ENROLL_RELAY_TOKEN_STEP,
   RELAY_OWNER_ENROLLMENT_NOTICE,
 } from "./mountedConfiguration";

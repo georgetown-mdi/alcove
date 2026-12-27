@@ -13,8 +13,9 @@ import {
 } from "@alcove/console-job-api/jobCreateRefusal";
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 
+import { CREATE_INVITATION_LABEL } from "@psi/inviterModel";
+
 import {
-  CREATE_INVITATION_LABEL,
   OPEN_CONFIGURATION_LABEL,
   REOPEN_CONFIGURATION_LABEL,
 } from "./mountedConfiguration";

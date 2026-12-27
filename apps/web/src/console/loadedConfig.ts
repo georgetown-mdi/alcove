@@ -55,6 +55,7 @@ import {
   editorWithConfigurationCleaning,
   editorWithImportedTerms,
 } from "@psi/inviterEditor";
+import { EXCHANGE_FILES_DEFAULT } from "@exchange/exchangeFilesModel";
 
 import {
   CONNECTION_TUNING_DEFAULT,
@@ -63,7 +64,6 @@ import {
   durationFieldForMs,
 } from "./connectionTuningModel";
 import { EMPTY_SFTP_FORM } from "./sftpConnectionForm";
-import { EXCHANGE_FILES_DEFAULT } from "./exchangeFilesModel";
 
 import type { AcquiredCsv, InviterEditor } from "@psi/inviterEditor";
 import type { ColumnMetadata, Metadata } from "@alcove/linkage-terms/metadata";
@@ -87,7 +87,10 @@ import type {
   DurationField,
   DurationFieldName,
 } from "./connectionTuningModel";
-import type { ExchangeFilesDraft, FileSyncToggle } from "./exchangeFilesModel";
+import type {
+  ExchangeFilesDraft,
+  FileSyncToggle,
+} from "@exchange/exchangeFilesModel";
 import type { SftpConnectionFormValues } from "./sftpConnectionForm";
 
 /**

@@ -41,7 +41,7 @@ import {
   RETAIN_MODE_BILATERAL_NOTICE,
   SPLIT_PAIR_RETAIN_LOCKED_REASON,
   WRITE_WITHOUT_RENAMING_NOTICE,
-} from "@console/exchangeFilesModel";
+} from "@exchange/exchangeFilesModel";
 import { DirectExchangeScreen } from "@console/DirectExchangeScreen";
 import { SHARED_SIGNING_KEY_TITLE } from "@console/sharedSigningKeyModel";
 import { SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT } from "@psi/sftpServerFields";

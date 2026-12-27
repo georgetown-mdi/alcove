@@ -6,7 +6,7 @@ import {
   EXCHANGE_FILES_DEFAULT,
   exchangeFilesOptions,
   exchangeFilesProblems,
-} from "@console/exchangeFilesModel";
+} from "@exchange/exchangeFilesModel";
 import { zeroSetupOptionsArgv } from "@jobs/intentArgv";
 
 import { composeConfigDocument } from "@jobs/intentConfig";
@@ -19,7 +19,7 @@ import {
 
 import { validIntent, validZeroSetupSftpIntent } from "../utils/jobFixtures";
 
-import type { ExchangeFilesDraft } from "@console/exchangeFilesModel";
+import type { ExchangeFilesDraft } from "@exchange/exchangeFilesModel";
 
 const draft = (
   overrides: Partial<ExchangeFilesDraft> = {},

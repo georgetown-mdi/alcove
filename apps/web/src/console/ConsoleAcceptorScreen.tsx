@@ -14,6 +14,14 @@ import {
 } from "@exchange/keptConfigurationReviewModel";
 import { emptyColumnPositions, unnameableColumnsAlert } from "@psi/columnNames";
 import {
+  exchangeFilesOptions,
+  withRequiredRetain,
+} from "@exchange/exchangeFilesModel";
+import {
+  forgetAcceptedInvitation,
+  useAcceptedInvitation,
+} from "@exchange/acceptedInvitation";
+import {
   heldKeysAfterReceipts,
   readHeldSigningKeys,
 } from "@exchange/heldSigningKeys";
@@ -40,10 +48,6 @@ import { useAcceptorExchange } from "@exchange/useAcceptorExchange";
 import { useInvitationRead } from "@exchange/useInvitationRead";
 import { useRequestGeneration } from "@utils/requestGeneration";
 
-import {
-  forgetAcceptedInvitation,
-  useAcceptedInvitation,
-} from "@exchange/acceptedInvitation";
 import { RecoveredExchangePanel } from "./RecoveredExchangePanel";
 import { consoleAcceptPageReview } from "./consoleAcceptReview";
 import { useWorkingFolderSettings } from "./useWorkingFolderSettings";
@@ -58,7 +62,6 @@ import {
   WEBRTC_CONNECTION_TUNING,
   withConnectionTuning,
 } from "./connectionTuningModel";
-import { exchangeFilesOptions, withRequiredRetain } from "./exchangeFilesModel";
 import { ConsoleAcceptorColumnsStep } from "./ConsoleAcceptorColumnsStep";
 import { ConsoleAcceptorConsentStep } from "./ConsoleAcceptorConsentStep";
 import { ConsoleAcceptorReviewStep } from "./ConsoleAcceptorReviewStep";

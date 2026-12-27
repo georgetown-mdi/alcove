@@ -43,7 +43,7 @@ import {
 import {
   EXCHANGE_FILES_DEFAULT,
   exchangeFilesProblems,
-} from "@console/exchangeFilesModel";
+} from "@exchange/exchangeFilesModel";
 
 import { CONTROLS_ONLY_HEADER_PROFILE } from "../../utils/unnamedColumnProfiles";
 

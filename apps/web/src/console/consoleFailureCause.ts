@@ -48,6 +48,13 @@ import {
 import { SFTP_FILE_HANDLING_MISMATCH_TITLE } from "@psi/transport/browserSftpFileHandlingMismatch";
 
 import {
+  EXCHANGE_FILES_HEADING,
+  LOCKLESS_RENDEZVOUS_LABEL,
+  PEER_ID_LABEL,
+  RETAIN_FILES_LABEL,
+  WRITE_WITHOUT_RENAMING_LABEL,
+} from "@exchange/exchangeFilesModel";
+import {
   OWN_LEFTOVER_FILES_STEP,
   PARTNER_STOPPED_RESPONDING_TITLE,
   PARTNER_STOP_AT_MATCHING_START_TITLE,
@@ -76,13 +83,6 @@ import {
   EDIT_CONNECTION_LABEL,
   READ_FINGERPRINT_LABEL,
 } from "./sftpConnectionForm";
-import {
-  EXCHANGE_FILES_HEADING,
-  LOCKLESS_RENDEZVOUS_LABEL,
-  PEER_ID_LABEL,
-  RETAIN_FILES_LABEL,
-  WRITE_WITHOUT_RENAMING_LABEL,
-} from "./exchangeFilesModel";
 import { RUN_SIGNED, consoleStartOverStep } from "./partnerCertificateRefusal";
 import {
   moveOutOfWorkingFolderStep,

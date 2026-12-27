@@ -23,6 +23,11 @@ import {
   CsvDelimiterField,
 } from "@components/CsvDelimiterField";
 import {
+  EXCHANGE_FILES_DEFAULT,
+  exchangeFilesOptions,
+  withRequiredRetain,
+} from "@exchange/exchangeFilesModel";
+import {
   INITIAL_CSV_DELIMITER_CHOICE,
   resolveCsvDelimiter,
 } from "@components/csvDelimiterChoice";
@@ -53,11 +58,6 @@ import {
   directFileSanitizedNotice,
   directLinkageStrategyIntentFields,
 } from "./directExchangeModel";
-import {
-  EXCHANGE_FILES_DEFAULT,
-  exchangeFilesOptions,
-  withRequiredRetain,
-} from "./exchangeFilesModel";
 import { ServerFilePicker } from "./ServerFilePicker";
 import { SharedSigningKeyWarning } from "./SharedSigningKeyWarning";
 import { usesSeparateFolders } from "./sftpConnectionChoice";
@@ -79,7 +79,7 @@ import type {
 } from "@psi/jobClient/workInputClient";
 import type { ConnectionTuningDraft } from "./connectionTuningModel";
 import type { CsvDelimiterChoice } from "@components/csvDelimiterChoice";
-import type { ExchangeFilesDraft } from "./exchangeFilesModel";
+import type { ExchangeFilesDraft } from "@exchange/exchangeFilesModel";
 import type { LinkageStrategy } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { RailStep } from "@psi/rail";
 import type { RunDiagnosticsDraft } from "@psi/runDiagnosticsModel";
