@@ -5,7 +5,7 @@ title: "Managed Exchange Runs"
 # Managed exchange runs
 
 This document specifies what a run of a [managed exchange](MANAGED_EXCHANGE_RECORD.md) stores and what the operator does about it: the outcome entry a run or a missed window records, with its outcomes, failure kinds and other members, where a failure is shown, the trust of a refused certificate, entries of another version, what drops an entry, and which entry the store keeps; a partner's terms change met at a run, and a terms update made or applied between runs; the standing condition, the suspected-compromise answer, and a record an earlier build put on hold; a re-invite while a run is in flight; and the results and signed receipt a scheduled run writes to its working folder or parks in the browser.
-It does not cover the record's fields, its versioning, the partner's pin, or what is supplied at each run (see [MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md)), the custody of the stored secret, the export artifact, or the backup and import markers (see [MANAGED_EXCHANGE_CUSTODY.md](MANAGED_EXCHANGE_CUSTODY.md)), the run schedule and catch-up on wake (see [MANAGED_EXCHANGE_SCHEDULE.md](MANAGED_EXCHANGE_SCHEDULE.md)), or the accounting of disclosures (see [MANAGED_DISCLOSURE_ACCOUNTING.md](MANAGED_DISCLOSURE_ACCOUNTING.md)).
+It does not cover the record's fields, its versioning, the partner's pin, or what is supplied at each run (see [MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md)), the custody of the stored secret, the export artifact, or the backup and import markers (see [MANAGED_EXCHANGE_CUSTODY.md](MANAGED_EXCHANGE_CUSTODY.md)), the run schedule and catch-up on wake (see [MANAGED_EXCHANGE_SCHEDULE.md](MANAGED_EXCHANGE_SCHEDULE.md)), the accounting of disclosures (see [MANAGED_DISCLOSURE_ACCOUNTING.md](MANAGED_DISCLOSURE_ACCOUNTING.md)), the guide to running a recurring exchange (see [MANAGED_EXCHANGE.md](../MANAGED_EXCHANGE.md)), or the browser at-rest threat model (see [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#hosted-at-rest-threat-model-for-managed-exchanges)).
 Intended readers are security auditors and implementors.
 
 ## Recording a run outcome
@@ -720,12 +720,11 @@ is the continuous-deployment policy -- reject, re-invite, re-create (see
 [EXCHANGE_FILE.md](EXCHANGE_FILE.md#versioning-and-compatibility-policy)) -- not
 a version the two builds negotiate over.
 
-**What it discloses at rest** is not what [MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md) describes.
-Every other store there holds presence, shape, and aggregate counts; this one
-holds matched identifiers and disclosed payload values, unencrypted -- for every
+**What it discloses at rest.** This store holds matched identifiers and disclosed payload values, unencrypted -- for every
 entry but the written one, whose rows are in the granted folder instead. See
 [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#results-of-a-scheduled-run-at-rest),
 which states the reach and the bounds, and claims no at-rest protection.
+Every other store beside the record holds presence, shape, and aggregate counts.
 
 Removing a managed exchange erases its parked results in the same one-step
 removal (see [Removing a managed

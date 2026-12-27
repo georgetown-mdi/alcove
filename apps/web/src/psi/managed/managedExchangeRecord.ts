@@ -548,9 +548,9 @@ export type ManagedStandingConditionKind =
  * it because `lastRun` holds one run: the next run's stamp replaces it, so a
  * no-show or a later success would otherwise carry the evidence off with the
  * entry that held it. No free text, like every other bookkeeping field -- two
- * instants and two closed enums at most. Its normative shape, and what clears
- * it, are in
- * docs/spec/MANAGED_EXCHANGE_RECORD.md, the `standingCondition` row. */
+ * instants and two closed enums at most. Its normative shape is in
+ * docs/spec/MANAGED_EXCHANGE_RECORD.md, the `standingCondition` row, and what
+ * clears it in docs/spec/MANAGED_EXCHANGE_RUNS.md, "The standing condition". */
 export interface ManagedStandingCondition {
   /** ISO 8601 UTC instant of the run whose failure raised it. */
   since: string;

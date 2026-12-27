@@ -937,7 +937,7 @@ the step that moves the version before it.
 
 A step carries the standing condition over,
 since a migration that dropped it would be a fourth way to clear a
-condition, and only the three clearers may. After the steps, the read drops the
+condition, and only the [three clearers](MANAGED_EXCHANGE_RUNS.md#the-standing-condition) may. After the steps, the read drops the
 answer [an earlier build's hold](MANAGED_EXCHANGE_RUNS.md#a-record-an-earlier-build-put-on-hold) stored
 on it. A version no step can carry the condition
 from has no step, so its record is refused whole, no surface renders an
