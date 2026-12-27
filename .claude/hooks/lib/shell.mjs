@@ -214,8 +214,10 @@ export function statementsOf(command) {
  * character it escapes. The quotes inside a `$(...)` in double quotes are its
  * own, so `"$(echo '$x')"` holds no `$x`; those inside backticks, or after a
  * `case` pattern's lone `)` there, are read as the outer string's. The `\'` in
- * `$'it\'s'` is read as closing the span. A heredoc body is read as code: peel
- * it first.
+ * `$'it\'s'` is read as closing the span. A `#` after `(` or a space inside an
+ * expansion or a glob (`${x/ #/}`, `*(#qN)`) is read as opening a comment, so
+ * the rest of that line is dropped. A heredoc body is read as code: peel it
+ * first.
  */
 export function expandableText(command) {
   let kept = "";

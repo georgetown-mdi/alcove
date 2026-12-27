@@ -667,7 +667,7 @@ It changes no permission rule, and a real removal is still the built-in check's 
 
 ### Why only these forms
 
-The other zsh-only forms in those calls, `$#x`, `print -l`, `*(N)`, `${x:t}` and `<<<`, were too few or did not stand out from the rest.
+The other zsh-only forms in those calls, `$#x`, `print -l`, `*(N)` and `${x:t}`, were too few or did not stand out from the rest.
 
 ### What it refuses in practice
 
@@ -680,6 +680,8 @@ It admitted 37 calls that held one of the forms as text, such as a JavaScript te
 - Text for another shell in single quotes is not read, `zsh -c '...'` included, nor is a script file.
 - In backticks inside double quotes, a single-quoted form is refused though the shell would not expand it. So is one after a `case` pattern's lone `)` in a `"$(...)"`.
 - An escaped quote in `$'it\'s'` is read as the closing one, so the quoting of the rest of the line is read inverted.
+- A heredoc with an unquoted delimiter inside a single-quoted script, or whose opener is in a comment, is read as the outer shell's, so a form in its body is refused. So is one in single quotes inside a `$(...)` in an unquoted body.
+- A `#` after `(` or a space inside an expansion or a glob, as in `*(#qN)` or `${x/ #/}`, is read as opening a comment, so the rest of that line is not read. The sleep-poll hook uses the same reader, so it misses a substitution there too.
 - Of two heredocs opened on one line, the second's body is read as code.
 
 ## Pull-request check timing

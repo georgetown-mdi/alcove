@@ -16,9 +16,12 @@
 //
 // Allows the same text where the shell expands nothing: in single quotes (a
 // `sh -c '...'` script included), in a comment, after a backslash, and in the
-// body of a heredoc whose delimiter is quoted. Every other zsh-only form
-// passes, among them `$#x`, `${x:t}`, `*(N)`, `print -l` and `${$(...)...}`:
-// too few were measured to show that they prompt.
+// body of a heredoc whose delimiter is quoted. Heredocs are taken out before
+// quotes and comments are read, so one inside a single-quoted script or opened
+// in a comment is read as the outer shell's: the note below, Stated limits.
+//
+// Every other zsh-only form passes, among them `$#x`, `${x:t}`, `*(N)`,
+// `print -l` and `${$(...)...}`: too few were measured to show that they prompt.
 //
 // Not a shell parser: what lib/shell.mjs, `expandableText` and `peelHeredocs`,
 // state they misread is misread here. Exit 0 allows the call; exit 2 blocks it
