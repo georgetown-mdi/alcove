@@ -395,6 +395,11 @@ the earlier advice. An attempt that a relay enrollment or a re-invite stopped
 drops the entry too, since enrolling again at the stored registrar leaves all of
 those equal. An attempt whose failure ends the occupancy keeps its own entry.
 
+Two cases are not told apart. Enrolling again at the stored registrar between
+attempts, or after the last one, stops no attempt and leaves those settings
+equal, so the earlier entry is written again. An enrollment or a re-invite that
+stops an attempt and then fails drops an entry whose advice still holds.
+
 `"unattempted"` is the one disposition that is not an outcome the record can
 hold. For a window closed under the lock, another context was running this very
 record across it, so the window is that context's to account for rather than this runner's, and the
