@@ -102,7 +102,7 @@ import {
 } from "@console/partnerCertificateRefusal";
 import { APPLY_TERMS_LABEL } from "@console/termsChangeRecoveryModel";
 import { CONSOLE_ALGORITHM_GUIDE_URL } from "@exchange/userGuide";
-import { InviterScreen } from "@exchange/InviterScreen";
+import { ConsoleInviterScreen } from "@console/ConsoleInviterScreen";
 import { LEFT_OUT_BY_ALLOWED_RELAYS } from "@exchange/keptConfigurationReviewModel";
 import { RECORD_NOT_OFFERED_CONFIRM } from "@exchange/RunSurface";
 import { SHARED_SIGNING_KEYS_TIMEOUT_MS } from "@psi/jobClient/signingIdentityClient";
@@ -935,7 +935,7 @@ describe("the load offer on the file step", () => {
       });
     const answer = { status: 200, body: named("Second Read") };
     stubConfigRoute(answer, { files: [CLIENTS_FILE] });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     const releaseDrops = holdAnswers(credentialDropHold);
     const open = page.getByRole("button", { name: OPEN_CONFIGURATION_LABEL });
     await open.click();
@@ -979,7 +979,7 @@ describe("the load offer on the file step", () => {
         warnings: [],
       },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await page.getByRole("button", { name: OPEN_CONFIGURATION_LABEL }).click();
     await expect
       .element(page.getByText(NO_CONFIGURATION_IN_FOLDER).first())
@@ -997,7 +997,7 @@ describe("the load offer on the file step", () => {
         warnings: ["connection.server.password"],
       },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await page.getByRole("button", { name: OPEN_CONFIGURATION_LABEL }).click();
     await expect
       .element(page.getByText("Configuration opened").first())
@@ -1024,7 +1024,7 @@ describe("the load offer on the file step", () => {
         warnings: [],
       },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await page.getByRole("button", { name: OPEN_CONFIGURATION_LABEL }).click();
     await expect
       .element(page.getByText("Configuration opened").first())
@@ -1039,7 +1039,7 @@ describe("the load offer on the file step", () => {
       "The alcove.yaml in your working folder is not an Alcove exchange " +
       "configuration. Check the file, then open it again.";
     stubConfigRoute({ status: 400, body: { error } });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await page.getByRole("button", { name: OPEN_CONFIGURATION_LABEL }).click();
     await expect
       .element(page.getByText("This configuration cannot be opened").first())
@@ -1091,7 +1091,7 @@ describe("what alcove check finds in the opened configuration", () => {
       { status: 200, body: BODY },
       { check: checkBody([SHARED_FOLDER_MISSING]), files: [CLIENTS_FILE] },
     );
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await openConfiguration();
     await expect.element(page.getByText(FOUND)).toBeInTheDocument();
     await expect
@@ -1134,7 +1134,7 @@ describe("what alcove check finds in the opened configuration", () => {
           files: [CLIENTS_FILE],
         },
       );
-      app.render(createElement(InviterScreen));
+      app.render(createElement(ConsoleInviterScreen));
       await openConfiguration();
       await expect.element(page.getByText(NOTE)).toBeInTheDocument();
       await expect.element(page.getByText(beside).last()).toBeInTheDocument();
@@ -1162,7 +1162,7 @@ describe("what alcove check finds in the opened configuration", () => {
         files: [CLIENTS_FILE],
       },
     );
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await openConfiguration();
     for (const message of MESSAGES)
       await expect.element(page.getByText(message)).toBeInTheDocument();
@@ -1199,7 +1199,7 @@ describe("what alcove check finds in the opened configuration", () => {
           check: checkBody([], { mode: "certificate" }),
         },
       );
-      app.render(createElement(InviterScreen));
+      app.render(createElement(ConsoleInviterScreen));
       await openConfiguration();
       await expect
         .element(page.getByText(CONFIGURATION_CHECK_CLEAN))
@@ -1230,7 +1230,7 @@ describe("what alcove check finds in the opened configuration", () => {
           ),
         },
       );
-      app.render(createElement(InviterScreen));
+      app.render(createElement(ConsoleInviterScreen));
       await openConfiguration();
       await expect.element(page.getByText(KEY_MISSING)).toBeInTheDocument();
       await toReview();
@@ -1241,7 +1241,7 @@ describe("what alcove check finds in the opened configuration", () => {
   test("the settings show before the check answers", async () => {
     stubConfigRoute({ status: 200, body: BODY });
     const release = heldAnswer(checkBody());
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await openConfiguration();
     await expect
       .element(page.getByText(CONFIGURATION_CHECK_RUNNING))
@@ -1258,7 +1258,7 @@ describe("what alcove check finds in the opened configuration", () => {
       { files: [CLIENTS_FILE], createRefusal: "mounted-key-file-absent" },
     );
     heldAnswer(KEYLESS_CHECK);
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await openConfiguration();
     await toReview();
     await start().click();
@@ -1270,7 +1270,7 @@ describe("what alcove check finds in the opened configuration", () => {
     checkRoute.answers.push(() =>
       Promise.resolve(new Response(null, { status: 500 })),
     );
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await openConfiguration();
     await expect
       .element(page.getByText(CONFIGURATION_CHECK_NOT_RUN).last())
@@ -1285,7 +1285,7 @@ describe("what alcove check finds in the opened configuration", () => {
   test("a late answer for an earlier open is dropped, and its request given up", async () => {
     stubConfigRoute({ status: 200, body: BODY });
     const release = heldAnswer(checkBody([SHARED_FOLDER_MISSING]));
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await openConfiguration();
     await vi.waitFor(() => expect(checkRoute.signals).toHaveLength(1));
     await page.getByRole("button", { name: CLOSE_CONFIGURATION_LABEL }).click();
@@ -1309,7 +1309,7 @@ describe("what alcove check finds in the opened configuration", () => {
     "after a %s, a clean check is not repeated before the file's new check answers",
     async (_write, label) => {
       stubConfigRoute({ status: 200, body: BODY }, { files: [CLIENTS_FILE] });
-      app.render(createElement(InviterScreen));
+      app.render(createElement(ConsoleInviterScreen));
       await openConfiguration();
       await expect
         .element(page.getByText(CONFIGURATION_CHECK_CLEAN))
@@ -1340,7 +1340,7 @@ describe("what alcove check finds in the opened configuration", () => {
         new Response(JSON.stringify(checkBody([SHARED_FOLDER_MISSING]))),
       ),
     );
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await openConfiguration();
     await toReview();
     await expect.element(page.getByText(FOUND)).toBeInTheDocument();
@@ -1384,7 +1384,7 @@ async function reviewKeylessWebrtcRun(): Promise<void> {
       },
     },
   );
-  app.render(createElement(InviterScreen));
+  app.render(createElement(ConsoleInviterScreen));
   await openConfiguration();
   await expect
     .element(
@@ -1439,7 +1439,7 @@ describe("the open configuration over the files it is derived across", () => {
       },
       { files: [CLIENTS_FILE] },
     );
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await openConfiguration();
     await commitFile();
 
@@ -1512,7 +1512,7 @@ describe("the open configuration over the files it is derived across", () => {
       },
       { check: KEYLESS_CHECK, files: [CLIENTS_FILE] },
     );
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await openConfiguration();
     await commitFile();
     await page
@@ -1580,7 +1580,7 @@ describe("the open configuration over the files it is derived across", () => {
         saveRefusal: { error: refusal },
       },
     );
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await openConfiguration();
     await commitFile();
     await page
@@ -1687,7 +1687,7 @@ describe("the open configuration over the files it is derived across", () => {
           : {}),
       },
     );
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await openConfiguration();
     if (relay.relayRegistrarNamed === true)
       await expect
@@ -1752,7 +1752,7 @@ describe("the open configuration over the files it is derived across", () => {
         },
       },
     );
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await openConfiguration();
     await commitFile();
     await page
@@ -2258,7 +2258,7 @@ describe("the open configuration over the files it is derived across", () => {
         afterApply,
       },
     );
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await openConfiguration();
     const release = holdAnswers(hold);
     const act = page.getByRole("button", { name: control });
@@ -2316,7 +2316,7 @@ describe("the open configuration over the files it is derived across", () => {
       { status: 200, body: inPlaceBody() },
       { runConfiguration: OPENED_RUN, runError: TERMS_CHANGED },
     );
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await openConfiguration();
     proposalApplyAnswer.status = 500;
     await page.getByRole("button", { name: APPLY_TERMS_LABEL }).click();
@@ -2354,7 +2354,7 @@ describe("the open configuration over the files it is derived across", () => {
         { status, body },
         { runConfiguration: OPENED_RUN, runError: TERMS_CHANGED },
       );
-      app.render(createElement(InviterScreen));
+      app.render(createElement(ConsoleInviterScreen));
       await page
         .getByRole("button", { name: OPEN_CONFIGURATION_LABEL })
         .click();
@@ -3464,7 +3464,7 @@ describe("the open configuration over the files it is derived across", () => {
         ...(saveAnswer !== undefined ? { saveAnswer } : {}),
       },
     );
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await openConfiguration();
     await commitFile();
     await page
@@ -4143,7 +4143,7 @@ describe("the open configuration over the files it is derived across", () => {
         },
       },
     );
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await openConfiguration();
     await commitFile();
     await page
@@ -4292,7 +4292,7 @@ describe("the open configuration over the files it is derived across", () => {
         },
       },
     );
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await openConfiguration();
     await commitFile();
     await page
@@ -5452,7 +5452,7 @@ describe("an opened configuration over an input no built-in key covers", () => {
         ...answers,
       },
     );
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await openConfiguration();
     await commitFile();
   }
@@ -5562,7 +5562,7 @@ describe("an opened configuration over an input no built-in key covers", () => {
         },
       };
       stubConfigRoute({ status: 200, body: openedBody(document) }, mount);
-      app.render(createElement(InviterScreen));
+      app.render(createElement(ConsoleInviterScreen));
       await openConfiguration();
       await commitFile();
       await continueToReview();
@@ -5615,7 +5615,7 @@ describe("an opened configuration over an input no built-in key covers", () => {
           reason: "configuration-changed",
         },
       });
-      app.render(createElement(InviterScreen));
+      app.render(createElement(ConsoleInviterScreen));
       await openConfiguration();
       await commitFile();
       await continueToReview();
@@ -6364,7 +6364,7 @@ describe("the review step of an opened configuration's run", () => {
         ...others,
       },
     );
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await openConfiguration();
     await commitFile();
     await page

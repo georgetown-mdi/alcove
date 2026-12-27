@@ -23,7 +23,6 @@ import {
   invitationTransport,
   reviewCreateKeptControls,
 } from "@exchange/keptConfigurationSettingsModel";
-import { KeptConfigurationSettings } from "@exchange/KeptConfigurationSettings";
 
 import styles from "@styles/app.module.css";
 
@@ -60,6 +59,7 @@ import {
 } from "./connectionTuningModel";
 import { ConnectionTuningCard } from "./ConnectionTuningCard";
 import { ExchangeFilesCard } from "./ExchangeFilesCard";
+import { KeptConfigurationSettings } from "./KeptConfigurationSettings";
 import { OpenedSftpConnection } from "./OpenedSftpConnection";
 import { ReceiptsCard } from "./ReceiptsCard";
 import { ReopenConfigurationButton } from "./ReopenConfigurationButton";

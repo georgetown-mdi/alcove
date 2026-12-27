@@ -20,7 +20,6 @@ import { fetchJobRendezvous } from "@psi/jobClient/workInputClient";
 import { fetchSftpConnection } from "@psi/jobClient/serverJobExchangeDriver";
 import { fetchSignalingServer } from "@psi/jobClient/signalingServerClient";
 import { invitationLocation } from "@psi/invitationLocation";
-import { keptFilesMintNotice } from "@console/consoleInvitationModel";
 import { mintConsoleInvitation } from "@psi/jobClient/consoleInvitationClient";
 
 import { resolveCsvDelimiter } from "@components/csvDelimiterChoice";
@@ -44,19 +43,61 @@ import {
 } from "@psi/transportChooser";
 
 import {
+  INVITER_SCREEN_INITIAL,
+  draftCanBeMatched,
+  inviterScreenReducer,
+  readFileAnnouncement,
+  unmatchableFileAlert,
+} from "@exchange/inviterScreenModel";
+import {
+  invitationTransport,
+  keptConfiguration,
+  keptTermsShown,
+} from "@exchange/keptConfigurationSettingsModel";
+import {
+  shareStepStatements,
+  sharesInvitationLink,
+} from "@exchange/keptConfigurationShareStep";
+import { createFailureAlert } from "@exchange/mintFailure";
+
+import {
+  downloadAcceptKit,
+  partnerFileHandling,
+  stepsSettings,
+  termsHoldCreate,
+} from "@exchange/createFromSteps";
+import { APPLIANCE_FILE_ASSURANCE } from "@exchange/fileAssurance";
+import { CreateAlertNotice } from "@exchange/CreateAlertNotice";
+import { InviterExchangeSection } from "@exchange/InviterExchangeSection";
+import { InviterSteps } from "@exchange/InviterSteps";
+import { RecoveredExchangePanel } from "@exchange/RecoveredExchangePanel";
+import { YourFileSection } from "@exchange/YourFileSection";
+import { mintPlanFor } from "@exchange/mintPlan";
+
+import {
+  consoleInvitationRequest,
+  inviterServerJobTransport,
+} from "@exchange/inviterServerJob";
+import { useInviterExchange } from "@exchange/useInviterExchange";
+
+import { useInviterSteps } from "@exchange/useInviterSteps";
+
+import {
   SIGNALING_SERVER_CHANGED_ALERT,
   sameSignalingServer,
-} from "@console/signalingServerModel";
+} from "./signalingServerModel";
 import {
   connectionTuningCapabilitiesFor,
   withConnectionTuning,
-} from "@console/connectionTuningModel";
+} from "./connectionTuningModel";
+import { exchangeFilesOptions, withRequiredRetain } from "./exchangeFilesModel";
 import {
-  exchangeFilesOptions,
-  withRequiredRetain,
-} from "@console/exchangeFilesModel";
-import { consoleAcquiredCsv } from "@console/consoleAcquiredCsv";
-import { usesSeparateFolders } from "@console/sftpConnectionChoice";
+  mintedAcceptKitExchange,
+  mintedOverKeptConfiguration,
+} from "./keptConfigurationAcceptKit";
+import { consoleAcquiredCsv } from "./consoleAcquiredCsv";
+import { keptFilesMintNotice } from "./consoleInvitationModel";
+import { usesSeparateFolders } from "./sftpConnectionChoice";
 
 import {
   CONFIGURATION_BUSY_HOLD,
@@ -75,70 +116,26 @@ import {
   runsOpenedConfiguration,
   unsuppliedCredentialWithheldReason,
   withPendingCredentials,
-} from "@console/mountedConfiguration";
+} from "./mountedConfiguration";
 import {
   ReopenConfigurationButton,
   RunBehindReviewContext,
-} from "@console/ReopenConfigurationButton";
-import { ConfigurationCheckNotice } from "@console/ConfigurationCheckNotice";
-import { ConsoleReviewCreateSection } from "@console/ConsoleReviewCreateSection";
-import { MountedConfigurationCard } from "@console/MountedConfigurationCard";
-import { MountedFileIntake } from "@console/MountedFileIntake";
-import { OpenedCoordinationServer } from "@console/OpenedCoordinationServer";
-import { OpenedCredentialCard } from "@console/OpenedCredentialCard";
-import { OtherSettingsCard } from "@console/OtherSettingsCard";
-import { TermsUpdateSteps } from "@console/TermsUpdateSteps";
-import { openedExchangeRun } from "@console/configurationHandBack";
-import { termsSettingsStatedBy } from "@console/loadedConfig";
-import { termsUpdateOffered } from "@console/termsUpdateModel";
-import { useOpenedConfiguration } from "@console/useOpenedConfiguration";
-
-import {
-  INVITER_SCREEN_INITIAL,
-  draftCanBeMatched,
-  inviterScreenReducer,
-  readFileAnnouncement,
-  unmatchableFileAlert,
-} from "./inviterScreenModel";
-import {
-  invitationTransport,
-  keptConfiguration,
-  keptTermsShown,
-} from "./keptConfigurationSettingsModel";
-import {
-  mintedAcceptKitExchange,
-  mintedOverKeptConfiguration,
-} from "./keptConfigurationAcceptKit";
-import {
-  shareStepStatements,
-  sharesInvitationLink,
-} from "./keptConfigurationShareStep";
-import { createFailureAlert } from "./mintFailure";
-
-import {
-  downloadAcceptKit,
-  partnerFileHandling,
-  stepsSettings,
-  termsHoldCreate,
-} from "./createFromSteps";
-import { APPLIANCE_FILE_ASSURANCE } from "./fileAssurance";
-import { CreateAlertNotice } from "./CreateAlertNotice";
-import { InviterExchangeSection } from "./InviterExchangeSection";
-import { InviterSteps } from "./InviterSteps";
+} from "./ReopenConfigurationButton";
+import { ConfigurationCheckNotice } from "./ConfigurationCheckNotice";
+import { ConsoleReviewCreateSection } from "./ConsoleReviewCreateSection";
 import { KeptConfigurationTermsStep } from "./KeptConfigurationSettings";
-import { RecoveredExchangePanel } from "./RecoveredExchangePanel";
-import { YourFileSection } from "./YourFileSection";
-import { mintPlanFor } from "./mintPlan";
+import { MountedConfigurationCard } from "./MountedConfigurationCard";
+import { MountedFileIntake } from "./MountedFileIntake";
+import { OpenedCoordinationServer } from "./OpenedCoordinationServer";
+import { OpenedCredentialCard } from "./OpenedCredentialCard";
+import { OtherSettingsCard } from "./OtherSettingsCard";
+import { TermsUpdateSteps } from "./TermsUpdateSteps";
+import { openedExchangeRun } from "./configurationHandBack";
+import { termsSettingsStatedBy } from "./loadedConfig";
+import { termsUpdateOffered } from "./termsUpdateModel";
+import { useOpenedConfiguration } from "./useOpenedConfiguration";
 
-import {
-  consoleInvitationRequest,
-  inviterServerJobTransport,
-} from "./inviterServerJob";
-import { useInviterExchange } from "./useInviterExchange";
-
-import { useInviterSteps } from "./useInviterSteps";
-
-import type { AcceptKitEndpoint } from "./acceptKit";
+import type { AcceptKitEndpoint } from "@exchange/acceptKit";
 
 import type {
   CheckedInviterSettings,
@@ -154,9 +151,9 @@ import type { JobInputSource } from "@psi/jobClient/serverJobExchangeDriver";
 import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
 import type { Transport } from "@psi/transportChooser";
 
-import type { InvitationFile } from "./createFromSteps";
+import type { InvitationFile } from "@exchange/createFromSteps";
 import type { MintedConsoleInvitation } from "@alcove/console-job-api/consoleInvitation";
-import type { PageMint } from "./keptConfigurationSettingsModel";
+import type { PageMint } from "@exchange/keptConfigurationSettingsModel";
 import type { SftpConnectionProjection } from "@alcove/console-job-api/sftpConnection";
 import type { SignalingServerProjection } from "@alcove/console-job-api/signalingServer";
 
@@ -171,7 +168,7 @@ import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
  * holds the I/O -- the fetches from the console, the mint and the start -- and
  * reports each outcome to it as an action.
  */
-export function InviterScreen() {
+export function ConsoleInviterScreen() {
   const [screenState, dispatch] = useReducer(
     inviterScreenReducer,
     INVITER_SCREEN_INITIAL,

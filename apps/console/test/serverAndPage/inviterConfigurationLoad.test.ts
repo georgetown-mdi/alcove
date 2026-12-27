@@ -477,7 +477,7 @@ describe("every step the document covers is filled in", () => {
 });
 
 /** The partner line the receipts card renders for this screen state, derived
- * as `InviterScreen` derives it. */
+ * as `ConsoleInviterScreen` derives it. */
 function partnerLine(state: InviterScreenState): string | undefined {
   return partnerFingerprintStatement(
     state.receipts,

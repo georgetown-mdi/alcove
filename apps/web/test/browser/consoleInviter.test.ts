@@ -53,9 +53,9 @@ import {
   writePendingInvitation,
 } from "@exchange/pendingInvitation";
 import { COMMON_ID_NEEDS_KEY_MESSAGE } from "@psi/authoring/advancedInviteValidation";
+import { ConsoleInviterScreen } from "@console/ConsoleInviterScreen";
 import { DISCARD_KEEPS_EXCHANGE_FILES } from "@exchange/discardFolder";
 import { INVITATION_REFUSED_REASON } from "@alcove/console-job-api/consoleInvitation";
-import { InviterScreen } from "@exchange/InviterScreen";
 import { KEPT_SHARED_FOLDER_UNMOUNTED } from "@exchange/keptConfigurationSettingsModel";
 import { RECEIPT_MISSING_LEAD } from "@exchange/ReceiptDownload";
 import { SHARED_SIGNING_KEY_TITLE } from "@console/sharedSigningKeyModel";
@@ -671,7 +671,7 @@ async function awaitStraightThroughRecovery(label: string): Promise<void> {
 describe("console inviter file picker states", () => {
   test("Help opens the instructions for starting the console", async () => {
     stubJobApi({ listing: { configured: true, files: [] } });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     const help = page.getByRole("link", { name: "Help (opens in a new tab)" });
     await expect
       .element(help)
@@ -681,7 +681,7 @@ describe("console inviter file picker states", () => {
 
   test("an empty listing shows the no-usable-files state", async () => {
     stubJobApi({ listing: { configured: true, files: [] } });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await expect
       .element(
         page.getByText("No usable files in your folder", {
@@ -693,7 +693,7 @@ describe("console inviter file picker states", () => {
 
   test("an unconfigured input folder names the mount point", async () => {
     stubJobApi({ listing: { configured: false, files: [] } });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     // An unconfigured input folder is a deployment-config gap, distinct from an
     // empty-but-mounted directory: name the mount point, do not tell the operator
     // to place a file in a directory that is not configured.
@@ -710,7 +710,7 @@ describe("console inviter file picker states", () => {
 
   test("a populated listing shows the file rows", async () => {
     stubJobApi({ listing: { configured: true, files: [CLIENTS_FILE] } });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
   });
 
@@ -722,7 +722,7 @@ describe("console inviter file picker states", () => {
         separateFromWorkingFolder: true,
       },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await expect
       .element(page.getByText("Choose a file from your input folder"))
       .toBeInTheDocument();
@@ -735,7 +735,7 @@ describe("console inviter file picker states", () => {
     stubJobApi({
       listing: { configured: true, readable: false, files: [] },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     // A mounted-but-unreadable directory tells the operator to check the mount, not
     // to place a file that may already be there (the empty-directory copy).
     await expect
@@ -748,7 +748,7 @@ describe("console inviter file picker states", () => {
 
   test("a profile fault names its reason instead of a generic message", async () => {
     stubJobApi({ profileErrorCode: "too_large" });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
     await page.getByRole("button", { name: "Select clients.csv" }).click();
     await expect
@@ -762,7 +762,7 @@ describe("console inviter file picker states", () => {
 describe("console inviter two-stage pick", () => {
   test("selecting a file shows a pre-commit confirm panel with columns, rows, and the first rows on request", async () => {
     const { captured } = stubJobApi();
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
     await page.getByRole("button", { name: "Select clients.csv" }).click();
 
@@ -801,7 +801,7 @@ describe("console inviter two-stage pick", () => {
 describe("console inviter transports and sample data", () => {
   test("the Browser card is disabled and the sample seed is hidden", async () => {
     stubJobApi();
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     // The in-place sample seed is gone; the download stays.
     await expect
       .element(
@@ -830,7 +830,7 @@ describe("console inviter transports and sample data", () => {
     stubJobApi({
       sftp: { configured: true, host: "sftp.example.gov", port: 2222 },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     // SFTP is selected by default and shows the run-here copy plus the single
     // connection's locator as static text (no picker).
@@ -854,7 +854,7 @@ describe("console inviter transports and sample data", () => {
     stubJobApi({
       sftp: { configured: true, host, port: 2222, inboundPath, outboundPath },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     const label = sanitizeForDisplay(
       `${host}:2222 in ${inboundPath} out ${outboundPath}`,
@@ -875,7 +875,7 @@ describe("console inviter transports and sample data", () => {
         folderName: "rendezvous-folder",
       },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await expect
       .element(page.getByLabelText("Over a shared folder, run here"))
@@ -893,7 +893,7 @@ describe("console inviter transports and sample data", () => {
         sharesDataRootUncertain: false,
       },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     const notice = page
       .getByRole("group", { name: "How will this exchange run?" })
@@ -929,7 +929,7 @@ describe("console inviter transports and sample data", () => {
         onWindows: true,
       },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     const notice = page.getByRole("note").filter({
       hasText: "The shared folder holds your own files",
@@ -960,7 +960,7 @@ describe("console inviter transports and sample data", () => {
         sharesDataRootUncertain: false,
       },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await expect
       .element(page.getByLabelText("Over a shared folder, run here"))
@@ -975,7 +975,7 @@ describe("console inviter transports and sample data", () => {
       sftp: { configured: false },
       rendezvous: { configured: false },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await expect
       .element(
@@ -1020,7 +1020,7 @@ describe("console inviter browser signing identity", () => {
         folderName: "rendezvous-folder",
       },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await expect
       .element(
@@ -1063,7 +1063,7 @@ describe("console inviter browser signing identity", () => {
     expect(await readPendingInvitation(new Date())).toBeDefined();
 
     stubJobApi({ listing: { configured: true, files: [CLIENTS_FILE] } });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await expect
       .element(page.getByRole("button", { name: "Select clients.csv" }))
       .toBeInTheDocument();
@@ -1102,7 +1102,7 @@ describe("console inviter signed receipt where the shared folder holds the worki
 
   /** Choose `transport` on the review step, then the signed receipt. */
   async function chooseSignedReceipt(transport: string): Promise<void> {
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await page.getByLabelText(transport).click();
     await expect.element(page.getByLabelText(transport)).toBeChecked();
@@ -1268,7 +1268,7 @@ describe("console inviter file-handling gate", () => {
 
   test("states the bilateral agreement as soon as retain mode goes on", async () => {
     stubJobApi({ sftp: RUN_HERE_SFTP });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await openExchangeFiles();
     expect(app.container.textContent).not.toContain(
@@ -1289,7 +1289,7 @@ describe("console inviter file-handling gate", () => {
 
   test("writing without renaming states its caveat, summarizes the closed card and reaches the run", async () => {
     const api = stubJobApi({ sftp: RUN_HERE_SFTP });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await openExchangeFiles();
     expect(app.container.textContent).not.toContain(
@@ -1338,7 +1338,7 @@ describe("console inviter file-handling gate", () => {
 
   test("a connection over separate folders turns keeping every file on for the invitation and the run", async () => {
     const api = stubJobApi({ sftp: SEPARATE_FOLDERS_SFTP });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await expect.element(page.getByText("Ready to try")).toBeInTheDocument();
     await openExchangeFiles();
@@ -1382,7 +1382,7 @@ describe("console inviter file-handling gate", () => {
         sftp: { configured: false },
         sftpSet: SEPARATE_FOLDERS_SFTP,
       });
-      app.render(createElement(InviterScreen));
+      app.render(createElement(ConsoleInviterScreen));
       await reachReviewCreate();
       await page.getByLabelText("Over SFTP, run here").click();
       await openExchangeFiles();
@@ -1428,7 +1428,7 @@ describe("console inviter file-handling gate", () => {
 
   test("an inadmissible draft blocks the mint and says why", async () => {
     stubJobApi({ sftp: RUN_HERE_SFTP });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await turnRetainModeOn();
 
@@ -1494,7 +1494,7 @@ describe("console inviter diagnostics gate", () => {
 
   test("an unconfirmed sweep blocks the mint and names the card in both places", async () => {
     stubJobApi({ sftp: RUN_HERE_SFTP });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await openDisclosure(/Diagnostics and recovery/);
 
@@ -1550,7 +1550,7 @@ describe("console inviter split-rendezvous retain gate", () => {
 
   test("a split console blocks Create until retain mode is on", async () => {
     stubJobApi({ sftp: { configured: false }, rendezvous: SPLIT_RENDEZVOUS });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     // The two mounts make filedrop the default transport, and retain mode starts
     // off -- the state the console's provisioning and the operator's own choice
@@ -1582,7 +1582,7 @@ describe("console inviter split-rendezvous retain gate", () => {
     // the endpoint nor the accept kit's disclosure -- for a rendezvous the run
     // would refuse.
     stubJobApi({ sftp: { configured: false }, rendezvous: SPLIT_RENDEZVOUS });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await turnRetainModeOn();
     await expect
@@ -1643,7 +1643,7 @@ describe("console inviter over WebRTC", () => {
         warnings: [],
       },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
 
     await page.getByLabelText("Over WebRTC, run here").click();
@@ -1735,7 +1735,7 @@ describe("console inviter over WebRTC", () => {
         warnings: [],
       },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
 
     await page.getByLabelText("Over WebRTC, run here").click();
@@ -1823,7 +1823,7 @@ describe("console inviter over WebRTC", () => {
         warnings: [],
       },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
 
     await page.getByLabelText("Over WebRTC, run here").click();
@@ -1876,7 +1876,7 @@ describe("console inviter over WebRTC", () => {
         warnings: [],
       },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
 
     await page.getByLabelText("Over WebRTC, run here").click();
@@ -1984,7 +1984,7 @@ describe("console inviter over WebRTC", () => {
         warnings: [],
       },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
 
     await page.getByLabelText("Over WebRTC, run here").click();
@@ -2099,7 +2099,7 @@ describe("console inviter over WebRTC", () => {
         warnings: [],
       },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
 
     await page.getByLabelText("Over WebRTC, run here").click();
@@ -2124,7 +2124,7 @@ describe("console inviter over WebRTC", () => {
       "The relay is refused: the relay names more than 8 turn urls. " +
       "Correct it and set it again.";
     stubJobApi({ webrtcRefusal: refusal });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
 
     await page.getByLabelText("Over WebRTC, run here").click();
@@ -2152,7 +2152,7 @@ describe("console inviter over WebRTC", () => {
 
   test("holds the create without asking for a server while the console has not answered", async () => {
     const api = stubJobApi({ holdWebrtc: true });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
 
     await page.getByLabelText("Over WebRTC, run here").click();
@@ -2185,7 +2185,7 @@ describe("console inviter over WebRTC", () => {
       warnings: [],
     };
     const api = stubJobApi({ webrtc: shown });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await page.getByLabelText("Over WebRTC, run here").click();
     await expect
@@ -2228,7 +2228,7 @@ describe("console inviter mint and run", () => {
         path: "/drops/alcove",
       },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
 
     // The ledger/answers seeded from the profile: the file and its row count.
@@ -2388,7 +2388,7 @@ describe("console inviter mint and run", () => {
         folderName: "alcove",
       },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     // Filedrop is the default (a rendezvous mount, no sftp server) and runs here.
     await expect
@@ -2418,7 +2418,7 @@ describe("console inviter mint and run", () => {
 
   test("the coverage sweep posts the mounted-file name only", async () => {
     const api = stubJobApi();
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
     await page.getByRole("button", { name: "Select clients.csv" }).click();
     await page.getByRole("button", { name: "Use this file" }).click();
@@ -2492,7 +2492,7 @@ describe("console inviter names its transport in How it runs", () => {
   for (const { transport, api, card, label, topBarNote } of CASES)
     test(`${transport} invitation states its transport from review through the ready page`, async () => {
       stubJobApi(api);
-      app.render(createElement(InviterScreen));
+      app.render(createElement(ConsoleInviterScreen));
       await reachReviewCreate();
       // The default card, never picked: the rows follow what the chooser shows.
       await expect.element(page.getByLabelText(card)).toBeChecked();
@@ -2514,7 +2514,7 @@ describe("console inviter names its transport in How it runs", () => {
 
 describe("console inviter never renders the recurring-save offer", () => {
   // The offer's only inviter render site is gated on the browser transport
-  // (InviterScreen: `transport === "browser"` on the share surface). A console build
+  // (WebInviterScreen: `transport === "browser"` on the share surface). A console build
   // disables the Browser card and never defaults to it, so the offer -- whose
   // "recurring exchanges" link targets the /saved route gated out of the console
   // build -- must never mount. Pin the mount precondition unreachable, and the panel
@@ -2524,7 +2524,7 @@ describe("console inviter never renders the recurring-save offer", () => {
     const api = stubJobApi({
       sftp: { configured: true, host: "dr.example.gov", port: 2222 },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
 
     // The offer's mount precondition is unreachable: SFTP is the default and the
@@ -2592,7 +2592,7 @@ describe("console inviter run teardown and abandonment", () => {
     const api = stubJobApi({
       sftp: { configured: true, host: "dr.example.gov", port: 2222 },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachRunningRun(api);
 
     // Unmount stands in for a navigation / reload / tab close. It must NOT POST a
@@ -2610,7 +2610,7 @@ describe("console inviter run teardown and abandonment", () => {
       sftp: { configured: true, host: "dr.example.gov", port: 2222 },
     });
     loseOwnRunEvents();
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await page
       .getByRole("button", { name: "Create invitation", exact: true })
@@ -2626,7 +2626,7 @@ describe("console inviter run teardown and abandonment", () => {
       sftp: { configured: true, host: "dr.example.gov", port: 2222 },
     });
     forgetOwnRun();
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await page
       .getByRole("button", { name: "Create invitation", exact: true })
@@ -2639,7 +2639,7 @@ describe("console inviter run teardown and abandonment", () => {
       sftp: { configured: true, host: "dr.example.gov", port: 2222 },
     });
     forgetOwnRun({ invitationLapses: true });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await page
       .getByRole("button", { name: "Create invitation", exact: true })
@@ -2657,7 +2657,7 @@ describe("console inviter run teardown and abandonment", () => {
       sftp: { configured: true, host: "dr.example.gov", port: 2222 },
     });
     stubChangedPartnerPin();
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachRunningRun(api);
     api.setJobStatus("failed");
     api.emitEvent(CERTIFICATE_REFUSED);
@@ -2672,7 +2672,7 @@ describe("console inviter run teardown and abandonment", () => {
       sftp: { configured: true, host: "dr.example.gov", port: 2222 },
     });
     stubChangedPartnerPin("trusted-file-changed");
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachRunningRun(api);
     api.setJobStatus("failed");
     api.emitEvent(CERTIFICATE_REFUSED);
@@ -2688,7 +2688,7 @@ describe("console inviter run teardown and abandonment", () => {
     const api = stubJobApi({
       sftp: { configured: true, host: "dr.example.gov", port: 2222 },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachRunningRun(api);
 
     // A non-retryable (security) failure offers start-over; mark the job terminal
@@ -2732,7 +2732,7 @@ describe("console inviter run teardown and abandonment", () => {
       const api = stubJobApi({
         sftp: { configured: true, host: "dr.example.gov", port: 2222 },
       });
-      app.render(createElement(InviterScreen));
+      app.render(createElement(ConsoleInviterScreen));
       await reachRunningRun(api);
       api.setJobStatus("failed");
       api.emitEvent(terminal);
@@ -2758,7 +2758,7 @@ describe("console inviter run teardown and abandonment", () => {
     const api = stubJobApi({
       sftp: { configured: true, host: "dr.example.gov", port: 2222 },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachRunningRun(api);
 
     // A retryable (exchange) failure offers Try again; mark the job terminal on the
@@ -2807,7 +2807,7 @@ describe("console inviter run teardown and abandonment", () => {
       sftp: { configured: true, host: "dr.example.gov", port: 2222 },
       holdDeletes: true,
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachRunningRun(api);
     api.setJobStatus("failed");
     api.emitEvent({
@@ -2842,7 +2842,7 @@ describe("console inviter run teardown and abandonment", () => {
 describe("console inviter picker accessibility", () => {
   test("the picker stages are real h2 headings", async () => {
     stubJobApi();
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await expect
       .element(
         page.getByRole("heading", {
@@ -2861,7 +2861,7 @@ describe("console inviter picker accessibility", () => {
 
   test("a polite status region announces the loaded listing", async () => {
     stubJobApi();
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await vi.waitFor(() => {
       // The file step mounts more than one polite region -- the load offer's is
       // above the file card -- so the listing's announcement is looked for
@@ -2876,7 +2876,7 @@ describe("console inviter picker accessibility", () => {
 
   test("selecting a file moves focus to the confirm stage", async () => {
     stubJobApi();
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await page.getByRole("button", { name: "Select clients.csv" }).click();
     // The stage swap sends focus to the confirm panel so a screen-reader user is not
     // stranded on the row button that just unmounted.
@@ -2903,7 +2903,7 @@ describe("console inviter picker accessibility", () => {
         ],
       },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await expect
       .element(page.getByRole("button", { name: "Select clients.csv" }))
       .toBeInTheDocument();
@@ -2916,7 +2916,7 @@ describe("console inviter picker accessibility", () => {
 describe("console inviter picker re-profile", () => {
   test("re-profiling with unchanged columns keeps the draft; changed columns reset it", async () => {
     const api = stubJobApi();
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
     await page.getByRole("button", { name: "Select clients.csv" }).click();
     await page.getByRole("button", { name: "Use this file" }).click();
@@ -2954,7 +2954,7 @@ describe("console inviter picker re-profile", () => {
     stubJobApi({
       profile: { ...CLIENTS_PROFILE, ...BLANK_HEADER_CELL_PROFILE },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
     await page.getByRole("button", { name: "Select clients.csv" }).click();
     await page.getByRole("button", { name: "Use this file" }).click();
@@ -2982,7 +2982,7 @@ describe("console inviter picker re-profile", () => {
     stubJobApi({
       profile: { ...CLIENTS_PROFILE, sanitizedColumnPositions: [2, 4] },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
     await page.getByRole("button", { name: "Select clients.csv" }).click();
     await page.getByRole("button", { name: "Use this file" }).click();
@@ -3011,7 +3011,7 @@ describe("console inviter picker re-profile", () => {
     stubJobApi({
       profile: { ...CLIENTS_PROFILE, ...CONTROLS_ONLY_HEADER_PROFILE },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
     await page.getByRole("button", { name: "Select clients.csv" }).click();
     await page.getByRole("button", { name: "Use this file" }).click();
@@ -3037,7 +3037,7 @@ describe("console inviter picker re-profile", () => {
 describe("console inviter sample data", () => {
   test("adds the sample files to the folder, and the picker lists them", async () => {
     const api = stubJobApi();
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await page
       .getByRole("button", { name: "Add sample files to my folder" })
       .click();
@@ -3082,7 +3082,7 @@ describe("console inviter re-attaches on a busy create", () => {
       conflict: { jobId: "job-live", status: "running" },
       handoff: REATTACH_HANDOFF,
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await page
       .getByRole("button", { name: "Create invitation", exact: true })
@@ -3186,7 +3186,7 @@ describe("console inviter re-attaches on a busy create", () => {
       sftp: { configured: true, host: "dr.example.gov", port: 2222 },
       conflict: { jobId: "job-live", ...run },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await page
       .getByRole("button", { name: "Create invitation", exact: true })
@@ -3239,7 +3239,7 @@ describe("console inviter re-attaches on a busy create", () => {
       sftp: { configured: true, host: "dr.example.gov", port: 2222 },
       conflict: { jobId: "job-live", status: "running", holdProbe: true },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await page
       .getByRole("button", { name: "Create invitation", exact: true })
@@ -3319,7 +3319,7 @@ describe("console inviter partner accept kit", () => {
           path: "/drops/alcove",
         },
       });
-      app.render(createElement(InviterScreen));
+      app.render(createElement(ConsoleInviterScreen));
       await reachReviewCreate();
       await page
         .getByRole("button", { name: "Create invitation", exact: true })
@@ -3371,7 +3371,7 @@ describe("console inviter partner accept kit", () => {
           path: "/drops/alcove",
         },
       });
-      app.render(createElement(InviterScreen));
+      app.render(createElement(ConsoleInviterScreen));
       await reachReviewCreate();
       await turnRetainModeOn();
       await page
@@ -3407,7 +3407,7 @@ describe("console inviter partner accept kit", () => {
           path: "/drops/alcove",
         },
       });
-      app.render(createElement(InviterScreen));
+      app.render(createElement(ConsoleInviterScreen));
       await reachReviewCreate();
       await turnLocklessRendezvousOn();
       await page
@@ -3444,7 +3444,7 @@ describe("console inviter partner accept kit", () => {
           folderName: "alcove",
         },
       });
-      app.render(createElement(InviterScreen));
+      app.render(createElement(ConsoleInviterScreen));
       await reachReviewCreate();
       await page
         .getByRole("button", { name: "Create invitation", exact: true })
@@ -3481,7 +3481,7 @@ describe("console inviter partner accept kit", () => {
         sftp: { configured: false },
         rendezvous: { configured: true, locator: "rendezvous" },
       });
-      app.render(createElement(InviterScreen));
+      app.render(createElement(ConsoleInviterScreen));
       await reachReviewCreate();
       await page
         .getByRole("button", { name: "Create invitation", exact: true })
@@ -3521,7 +3521,7 @@ describe("console inviter recurring hand-off availability", () => {
       sftp: { configured: true, host: "dr.example.gov", port: 2222 },
       handoff: SHARE_HANDOFF,
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await page
       .getByRole("button", { name: "Create invitation", exact: true })
@@ -3607,7 +3607,7 @@ describe("console inviter receipt on a failed run", () => {
       sftp: { configured: true, host: "dr.example.gov", port: 2222 },
       receipt: { requested: true, available: true },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await runToOutputFailure(api);
 
     // No record built on this run, so the download name falls back to the job
@@ -3632,7 +3632,7 @@ describe("console inviter receipt on a failed run", () => {
       sftp: { configured: true, host: "dr.example.gov", port: 2222 },
       receipt: { requested: true, available: false },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await runToOutputFailure(api);
 
     await expect
@@ -3691,7 +3691,7 @@ describe("console inviter exchange record on a terminated run", () => {
       sftp: { configured: true, host: "dr.example.gov", port: 2222 },
       record: { createdAt: CREATED_AT, outcome: "receipt-swap-terminated" },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await runToExchangeFailure(api);
 
     await expect
@@ -3727,7 +3727,7 @@ describe("console inviter exchange record on a terminated run", () => {
       sftp: { configured: true, host: "dr.example.gov", port: 2222 },
       record: { createdAt: CREATED_AT, outcome: "receipt-swap-terminated" },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await runToExchangeFailure(api);
     // Wait for the ask to land, so the press below is the confirming form.
     await expect
@@ -3764,7 +3764,7 @@ describe("console inviter exchange record on a terminated run", () => {
       sftp: { configured: true, host: "dr.example.gov", port: 2222 },
       statusFault: true,
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await runToExchangeFailure(api);
     // The ask paces its bounded re-asks over several seconds; this lead is the
     // seat saying it has given up on them, which is the state under test.
@@ -3803,7 +3803,7 @@ describe("console inviter exchange record on a terminated run", () => {
       sftp: { configured: true, host: "dr.example.gov", port: 2222 },
       holdStatus: true,
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await runToExchangeFailure(api);
 
     // The recovery advertises the dialog it opens, which is how this test presses
@@ -3840,7 +3840,7 @@ describe("console inviter exchange record on a terminated run", () => {
       sftp: { configured: true, host: "dr.example.gov", port: 2222 },
       recordUnavailable: "undescribable-record",
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await runToExchangeFailure(api);
 
     await expect
@@ -3886,7 +3886,7 @@ describe("console inviter exchange record on a terminated run", () => {
       sftp: { configured: true, host: "dr.example.gov", port: 2222 },
       holdStatus: true,
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await runToExchangeFailure(api);
 
     await expect
@@ -3927,7 +3927,7 @@ describe("console inviter exchange record on a terminated run", () => {
     const api = stubJobApi({
       sftp: { configured: true, host: "dr.example.gov", port: 2222 },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await runToExchangeFailure(api);
     // Wait for the ask to have LANDED, not merely to have been sent: an ask still
     // in flight confirms, so a press before the answer would be exercising that
@@ -3964,7 +3964,7 @@ describe("console inviter reads the working folder's alcove.yaml again on return
     const api = stubJobApi({
       sftp: { configured: true, host: "sftp.example.gov", port: 2222 },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     expect(page.getByText(KEPT_LINE).query()).toBeNull();
     const create = page.getByRole("button", {
@@ -4003,7 +4003,7 @@ describe("console inviter reads the working folder's alcove.yaml again on return
         ],
       },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
     await page.getByRole("button", { name: "Select clients.csv" }).click();
     await page.getByRole("button", { name: "Use this file" }).click();
@@ -4037,7 +4037,7 @@ describe("console inviter reads the working folder's alcove.yaml again on return
         ],
       },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await expect.element(page.getByText(KEPT_LINE)).toBeInTheDocument();
     await expect
@@ -4055,7 +4055,7 @@ describe("console inviter reads the working folder's alcove.yaml again on return
 
   test("problems on the steps a kept file replaces neither list nor hold Run, which creates the invitation over the file", async () => {
     const api = stubJobApi({ silentEmptyCoverage: true });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     const run = page.getByRole("button", {
       name: "Create invitation",
@@ -4113,7 +4113,7 @@ describe("console inviter reads the working folder's alcove.yaml again on return
 
   test("with no kept file an input no default key covers is stopped on the file step", async () => {
     stubJobApi({ profile: UNCOVERED_PROFILE });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
     await page.getByRole("button", { name: "Select clients.csv" }).click();
     await page.getByRole("button", { name: "Use this file" }).click();
@@ -4139,7 +4139,7 @@ describe("console inviter reads the working folder's alcove.yaml again on return
         ],
       },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
     await page.getByRole("button", { name: "Select clients.csv" }).click();
     await page.getByRole("button", { name: "Use this file" }).click();
@@ -4178,7 +4178,7 @@ describe("console inviter reads the working folder's alcove.yaml again on return
         columnSamples: columns.map((column) => ({ column, values: ["1"] })),
       },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachRunOverUncoveredInput();
     expect(page.getByText(COMMON_ID_NEEDS_KEY_MESSAGE).query()).toBeNull();
     await page
@@ -4202,7 +4202,7 @@ describe("console inviter reads the working folder's alcove.yaml again on return
       profile: UNCOVERED_PROFILE,
       configShow: KEPT_FILE,
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachRunOverUncoveredInput();
     expect(page.getByText("This file cannot be matched").query()).toBeNull();
     await run().click();
@@ -4222,7 +4222,7 @@ describe("console inviter reads the working folder's alcove.yaml again on return
 
   test("Back to the file step after creating over a kept file raises no refusal of the input", async () => {
     stubJobApi({ profile: UNCOVERED_PROFILE, configShow: KEPT_FILE });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachRunOverUncoveredInput();
     await run().click();
     await expect
@@ -4258,7 +4258,7 @@ describe("console inviter reads the working folder's alcove.yaml again on return
         ],
       },
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await run().click();
     await expect
@@ -4297,7 +4297,7 @@ describe("console inviter reads the working folder's alcove.yaml again on return
       configShow: KEPT_FILE,
       invitationRefusal: "this CSV has no column member_id",
     });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachRunOverUncoveredInput();
     await run().click();
 
@@ -4312,7 +4312,7 @@ describe("console inviter reads the working folder's alcove.yaml again on return
 
   test("a read that does not answer keeps what the step shows", async () => {
     const api = stubJobApi({ configShow: KEPT_FILE });
-    app.render(createElement(InviterScreen));
+    app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await expect.element(page.getByText(KEPT_LINE)).toBeInTheDocument();
     const readsBefore = showReads(api);

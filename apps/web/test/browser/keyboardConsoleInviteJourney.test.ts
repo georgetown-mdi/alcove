@@ -30,7 +30,7 @@ import {
   relayCheckOutcomeText,
   relayCheckUnavailableText,
 } from "@console/relayCheckModel";
-import { InviterScreen } from "@exchange/InviterScreen";
+import { ConsoleInviterScreen } from "@console/ConsoleInviterScreen";
 import { Lobby } from "@exchange/Lobby";
 import { SAMPLE_FILES_ADDED } from "@console/ConsoleSampleData";
 import { SIGNING_IDENTITY_BROWSE_PURPOSE } from "@alcove/console-job-api/mountBrowsePurpose";
@@ -242,7 +242,7 @@ async function expectReceiptNotices(warning: string): Promise<void> {
 
 /** Renders the invite screen and waits for the working folder's listing. */
 async function renderFileStep(): Promise<void> {
-  app.render(createElement(InviterScreen));
+  app.render(createElement(ConsoleInviterScreen));
   await expect
     .element(page.getByText("Choose a file from your folder"))
     .toBeInTheDocument();
@@ -290,7 +290,7 @@ async function reachReviewByKeyboard({
   openConfiguration?: boolean;
 } = {}): Promise<void> {
   app.render(
-    createElement(InviterScreen),
+    createElement(ConsoleInviterScreen),
     scheme === undefined ? undefined : { forceColorScheme: scheme },
   );
   await expect
@@ -894,7 +894,7 @@ test("console invite: the working folder's configuration, opened with its notice
       warnings: ["connection.server.password"],
     },
   });
-  app.render(createElement(InviterScreen));
+  app.render(createElement(ConsoleInviterScreen));
   await expect
     .element(page.getByText("Choose a file from your folder"))
     .toBeInTheDocument();
@@ -916,7 +916,7 @@ test("console invite: a configuration the console refuses, from the keyboard", a
     },
     configStatus: 400,
   });
-  app.render(createElement(InviterScreen));
+  app.render(createElement(ConsoleInviterScreen));
   await expect
     .element(page.getByText("Choose a file from your folder"))
     .toBeInTheDocument();

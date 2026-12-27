@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import {
   mintedAcceptKitExchange,
   mintedOverKeptConfiguration,
-} from "@exchange/keptConfigurationAcceptKit";
+} from "@console/keptConfigurationAcceptKit";
 import { buildAcceptKit } from "@exchange/acceptKit";
 
 import type { AcceptKitExchange } from "@exchange/acceptKit";
