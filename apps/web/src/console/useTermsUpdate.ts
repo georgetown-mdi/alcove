@@ -177,7 +177,14 @@ export function useTermsUpdate({
   );
   useEffect(() => {
     setSaveAndMake(TERMS_SAVE_AND_MAKE_IDLE);
-  }, [mountedConfiguration.status, terms.edited]);
+  }, [mountedConfiguration.status]);
+  // A save of this opening still unanswered keeps the action held, whatever
+  // the steps' terms become meanwhile.
+  useEffect(() => {
+    setSaveAndMake((held) =>
+      held.status === "saving" ? held : TERMS_SAVE_AND_MAKE_IDLE,
+    );
+  }, [terms.edited]);
   async function saveAndMakeUpdate(): Promise<void> {
     const offered = termsUpdateOffered(mountedConfiguration, {
       termsEdited: false,

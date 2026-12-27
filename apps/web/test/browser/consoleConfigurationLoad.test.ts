@@ -5407,6 +5407,42 @@ describe("the review step of an opened configuration's run", () => {
     expect(termsUpdateAnswer.requests).toBe(0);
   });
 
+  test("save and make: an edit undone and made again while it saves leaves the action waiting, and sends no second save", async () => {
+    await goToReview();
+    const direction = page.getByLabelText("Who receives the matched results");
+    const stepsOn = page.getByRole("button", {
+      name: "Continue to review & create",
+    });
+    const change = page.getByRole("button", { name: "Change results go to" });
+    await change.click();
+    const opened = (direction.element() as HTMLSelectElement).value;
+    await stepsOn.click();
+    await editTerms();
+    const release = holdSave();
+    await saveAndMakeButton().click();
+    await expect.poll(() => savedBodies.length).toBe(1);
+
+    await change.click();
+    await userEvent.selectOptions(direction, opened);
+    await stepsOn.click();
+    await expect.element(startButton()).toBeInTheDocument();
+    await expect
+      .element(page.getByText(EDITED_TERMS_TITLE).first())
+      .not.toBeInTheDocument();
+    await editTerms();
+    await expect.element(saveAndMakeButton()).toHaveAttribute("data-loading");
+    await saveAndMakeButton().click({ force: true });
+    await flushPendingUpdates();
+    expect(savedBodies).toHaveLength(1);
+    // The steps hold the terms that save wrote, so the update is made of them.
+    release();
+    await expect
+      .element(page.getByRole("button", { name: "Show full update" }))
+      .toBeInTheDocument();
+    expect(saveAndMakeButton().query()).toBeNull();
+    expect(savedBodies).toHaveLength(1);
+  });
+
   /** A file the terms update browse lists. */
   const UPDATE_FILE = "terms-update-20261209T183307Z.txt";
 
