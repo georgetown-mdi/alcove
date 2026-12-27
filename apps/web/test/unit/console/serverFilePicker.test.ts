@@ -192,6 +192,7 @@ function renderPicker(options: {
 }): unknown {
   return reactHarness.render(() =>
     ServerFilePicker({
+      onWindows: false,
       committed: options.committed,
       delimiter: options.delimiter,
       onUse: () => {},

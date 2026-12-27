@@ -446,6 +446,13 @@ describe("the console's Run over a kept alcove.yaml", () => {
 
   test.each<[string, JobRendezvousConfig | undefined, string]>([
     ["none mounted", { configured: false }, KEPT_SHARED_FOLDER_UNMOUNTED],
+    [
+      "none set on Windows",
+      { configured: false, onWindows: true },
+      "Your alcove.yaml runs over a shared folder, and this console has none. " +
+        "Start the console again with JOB_RENDEZVOUS_DIR set to a folder " +
+        "both parties can reach, then create the invitation.",
+    ],
     ["no answer yet", undefined, KEPT_SHARED_FOLDER_LOADING],
     [
       "unusable mounts",

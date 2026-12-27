@@ -6,6 +6,11 @@
 
 import { CONSOLE_MOUNT_POINTS } from "@alcove/printed-run-commands/containerMountPoints";
 
+import {
+  WINDOWS_SHARED_FOLDER_SETTING,
+  consoleSharedFolder,
+  consoleSharedFolderPair,
+} from "./sharedFolderWords";
 import { selectExchangeDriver } from "./exchangeDriverSelection";
 
 import type { DeploymentProfile } from "@utils/clientConfig";
@@ -329,16 +334,18 @@ interface TransportChooserCopy {
 
 /**
  * What the console's rendezvous mounts add to the filedrop card's copy: whether
- * they are a split inbound/outbound pair, and why a configured pair still cannot
- * run. Both are absent off a console build.
+ * they are a split inbound/outbound pair, why a configured pair still cannot
+ * run, and whether the console runs on Windows, where no folder is mounted. All
+ * are absent off a console build.
  *
- * Kept separate from `rendezvousConfigured`: neither changes which cards are
+ * Kept separate from `rendezvousConfigured`: none changes which cards are
  * OFFERED (an incoherent pair reports itself unconfigured, disabling the card
  * by that alone) -- they change only what the card SAYS.
  */
 interface RendezvousShape {
   split?: boolean;
   problem?: string;
+  onWindows?: boolean;
 }
 
 export function transportChooserCopy(
@@ -362,6 +369,7 @@ export function transportChooserCopy(
   const sftpRunsHere = sftpOption?.runMode === "server-job";
   const sftpRunsInBrowser = sftpOption?.runMode === "browser";
   const sftpAuthoringRequired = sftpOption?.authoringRequired === true;
+  const onWindows = rendezvousShape.onWindows === true;
   const openedFiledropRunsHere = consoleBuild && openedChannel === "filedrop";
   const filedropRunsHere =
     consoleBuild && (rendezvousConfigured || openedFiledropRunsHere);
@@ -386,15 +394,17 @@ export function transportChooserCopy(
       : (openedChannelDisables("filedrop") ??
         (filedropRunsHere
           ? rendezvousShape.split === true
-            ? 'Runs the exchange here against the two shared folders mounted on this console: it reads your partner\'s files out of one and writes yours into the other. That needs "Keep every exchange file" turned on in the settings below. Your file is read on this console, not uploaded from your browser. Your partner accepts with the same invitation and runs their half against the same two folders.'
-            : "Runs the exchange here against the shared folder mounted on this console. Your file is read on this console, not uploaded from your browser. Your partner accepts with the same invitation and runs their half against the same shared folder."
+            ? `Runs the exchange here against ${consoleSharedFolderPair(onWindows)}: it reads your partner's files out of one and writes yours into the other. That needs "Keep every exchange file" turned on in the settings below. Your file is read on this console, not uploaded from your browser. Your partner accepts with the same invitation and runs their half against the same two folders.`
+            : `Runs the exchange here against ${consoleSharedFolder(onWindows)}. Your file is read on this console, not uploaded from your browser. Your partner accepts with the same invitation and runs their half against the same shared folder.`
           : consoleBuild
             ? // The console's own reason wins where it has one: an incoherent pair
               // reports itself unconfigured, and the generic mount-a-directory
               // message would otherwise tell an operator who already mounted two
               // to add a third.
               (rendezvousShape.problem ??
-              `Unavailable: mount a shared folder at ${CONSOLE_MOUNT_POINTS.sharedFolder} and start the console again to run a shared-folder exchange here.`)
+              (onWindows
+                ? `Unavailable: this console has no shared folder. To run a shared-folder exchange here, start the console again with ${WINDOWS_SHARED_FOLDER_SETTING}.`
+                : `Unavailable: mount a shared folder at ${CONSOLE_MOUNT_POINTS.sharedFolder} and start the console again to run a shared-folder exchange here.`))
             : "Saves an exchange file the command-line tool runs against a folder both parties can reach.")),
     sftpLabel: sftpRunsHere
       ? "Over SFTP, run here"

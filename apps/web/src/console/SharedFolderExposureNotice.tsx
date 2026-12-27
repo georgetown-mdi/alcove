@@ -10,6 +10,7 @@ import {
   SHARED_FOLDER_MOUNT_FLAGS,
   SHARED_FOLDER_MOUNT_HINT,
   sharedFolderExposure,
+  windowsSharedFolderExposureNotice,
 } from "./filedropRendezvousChoice";
 
 import type { JobRendezvousConfig } from "@psi/jobClient/workInputClient";
@@ -34,7 +35,8 @@ function ExposureAlert({ children }: { children: ReactNode }) {
 /**
  * The warning shown beside the shared-directory transport on a console whose
  * shared folder is also its working folder ({@link sharedFolderExposure}): what
- * the partner's sync copies out, and the docker flags for a separate mount.
+ * the partner's sync copies out, and the docker flags for a separate mount or,
+ * on Windows, the setting that names a separate folder.
  * Where this seat mints an invitation it also states the folder name that
  * invitation gives the partner. Nothing renders on any other layout.
  */
@@ -49,12 +51,20 @@ export function SharedFolderExposureNotice({
   if (exposure === undefined) return null;
   return (
     <ExposureAlert>
-      <Text size="sm">{SHARED_FOLDER_EXPOSURE_NOTICE}</Text>
-      <CopyableCode
-        code={SHARED_FOLDER_MOUNT_FLAGS}
-        ariaLabel="the shared-folder mount flags"
-      />
-      <Text size="sm">{SHARED_FOLDER_MOUNT_HINT}</Text>
+      {rendezvous?.onWindows === true ? (
+        <Text size="sm">
+          {windowsSharedFolderExposureNotice(rendezvous.split === true)}
+        </Text>
+      ) : (
+        <>
+          <Text size="sm">{SHARED_FOLDER_EXPOSURE_NOTICE}</Text>
+          <CopyableCode
+            code={SHARED_FOLDER_MOUNT_FLAGS}
+            ariaLabel="the shared-folder mount flags"
+          />
+          <Text size="sm">{SHARED_FOLDER_MOUNT_HINT}</Text>
+        </>
+      )}
       {mintsInvitation && exposure.folderName !== undefined && (
         <Text size="sm">
           As this console is started now, it calls the shared folder{" "}

@@ -317,7 +317,8 @@ function describeUnresolvedLegs(
 ): string | undefined {
   if (inbound.canonicalized && outbound.canonicalized) return undefined;
   const recovery =
-    "Give the console read access to every folder on the way to the mount " +
+    "Give the console read access to every folder on the way to " +
+    `${process.platform === "win32" ? "each shared folder" : "the mount"} ` +
     "and start the console again.";
   if (!inbound.canonicalized && !outbound.canonicalized)
     return (
@@ -927,9 +928,15 @@ function sharedFolderExposureNotice(
         ? "input files"
         : "configuration and results";
   const exposure =
-    ` holds your ${contents}, so whoever syncs it gets them. Give the shared ` +
-    `folder its own mount at ${CONSOLE_MOUNT_POINTS.sharedFolder} and start ` +
-    "the console again." +
+    ` holds your ${contents}, so whoever syncs it gets them. ` +
+    (process.platform === "win32"
+      ? `Set ${
+          leg === "outbound"
+            ? JOB_RENDEZVOUS_OUTBOUND_DIR_ENV
+            : JOB_RENDEZVOUS_DIR_ENV
+        } to a separate folder`
+      : `Give the shared folder its own mount at ${CONSOLE_MOUNT_POINTS.sharedFolder}`) +
+    " and start the console again." +
     (nestedIn.size > 0
       ? ` It is also inside ${containerLabels(nestedIn)}.`
       : "");

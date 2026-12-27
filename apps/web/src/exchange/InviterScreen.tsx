@@ -3175,6 +3175,7 @@ export function InviterScreen() {
         )}
         {section === "file" && (
           <YourFileSection
+            onWindows={rendezvous?.onWindows === true}
             name={name}
             onNameChange={updateName}
             onFile={(file) => void readFile(file, csvDelimiter)}

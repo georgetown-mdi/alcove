@@ -139,6 +139,20 @@ export const SHARED_FOLDER_EXPOSURE_NOTICE =
   "folder its own mount: add these flags to your docker run command, just " +
   "before the image name, and start the console again.";
 
+/** {@link SHARED_FOLDER_EXPOSURE_NOTICE} on a console running on Windows,
+ * which takes its shared folder, or the `split` pair, from settings. */
+export function windowsSharedFolderExposureNotice(split: boolean): string {
+  return (
+    "This console's shared folder is the folder holding your files. Whoever " +
+    "syncs it gets your input, configuration, and results. Start the console " +
+    "again with " +
+    (split
+      ? "JOB_RENDEZVOUS_DIR and JOB_RENDEZVOUS_OUTBOUND_DIR set to two " +
+        "folders outside your working folder."
+      : "JOB_RENDEZVOUS_DIR set to a folder outside your working folder.")
+  );
+}
+
 /**
  * What the review step says before Start where a shared folder an opened
  * alcove.yaml names is or holds the working folder. The run uses the file's

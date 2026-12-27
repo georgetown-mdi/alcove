@@ -575,6 +575,7 @@ describe("the agreed-server step's continue gate", () => {
   ): DirectServerGates => ({
     transport: "sftp",
     transportReady: true,
+    onWindows: false,
     exchangeFilesBlocked: false,
     connectionTuningBlocked: false,
     runDiagnosticsBlocked: false,
@@ -596,7 +597,21 @@ describe("the agreed-server step's continue gate", () => {
       directServerBlockedReason(
         gates({ transport: "filedrop", transportReady: false }),
       ),
-    ).toContain("shared folder");
+    ).toBe(
+      "Mount a shared folder on this console, or choose SFTP, to continue.",
+    );
+    expect(
+      directServerBlockedReason(
+        gates({
+          transport: "filedrop",
+          transportReady: false,
+          onWindows: true,
+        }),
+      ),
+    ).toBe(
+      "Start the console again with JOB_RENDEZVOUS_DIR set to a folder both " +
+        "parties can reach, or choose SFTP, to continue.",
+    );
   });
 
   test("a refused connection-tuning value names that card rather than the file-handling one", () => {

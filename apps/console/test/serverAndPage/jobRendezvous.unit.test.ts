@@ -505,6 +505,55 @@ describe("the split rendezvous a second mount provisions", () => {
     expect(problem).not.toContain("/rendezvous");
   });
 
+  test.each<[RendezvousLeg, string]>([
+    ["shared", "JOB_RENDEZVOUS_DIR"],
+    ["inbound", "JOB_RENDEZVOUS_DIR"],
+    ["outbound", "JOB_RENDEZVOUS_OUTBOUND_DIR"],
+  ])(
+    "on Windows, the notice for a %s folder holding the working folder names %s",
+    (leg, setting) => {
+      stubPlatform("win32");
+      const folder = tempDir("held");
+      const notice = rendezvousStartupWarnings(
+        folder,
+        leg,
+        undefined,
+        folder,
+        path.join(folder, "current-job"),
+        false,
+      ).find((warning) => warning.includes("whoever syncs it"));
+      expect(
+        notice?.endsWith(
+          " holds your configuration and results, so whoever syncs it gets " +
+            `them. Set ${setting} to a separate folder and start the console ` +
+            "again.",
+        ),
+      ).toBe(true);
+      expect(notice).not.toMatch(/\/rendezvous|mount|docker/i);
+    },
+  );
+
+  test("on Windows, the notice for a folder holding every folder of the operator's fits its budget", () => {
+    stubPlatform("win32");
+    const outer = tempDir("outer");
+    const folder = subDir(outer, "shared");
+    const [notice] = rendezvousStartupWarnings(
+      folder,
+      "outbound",
+      subDir(folder, "input"),
+      outer,
+      path.join(outer, "current-job"),
+      false,
+    ).filter((warning) => warning.includes("whoever syncs it"));
+    expect(notice).toContain("Set JOB_RENDEZVOUS_OUTBOUND_DIR to");
+    expect(notice.endsWith("It is also inside your working folder.")).toBe(
+      true,
+    );
+    expect(renderedDisplayCost(notice)).toBeLessThanOrEqual(
+      RENDEZVOUS_NOTICE_BUDGET,
+    );
+  });
+
   test("an outbound leg NESTED in the inbound one is refused too", () => {
     // Core's own distinctness refine is textual same-directory only, so nesting --
     // which would have this party read its own writes as the partner's just the
@@ -630,6 +679,23 @@ describe("the split rendezvous a second mount provisions", () => {
     );
     expect(provisioning.unresolvedLegWarning).toContain(
       "only a symlink on the outbound side would go uncaught",
+    );
+  });
+
+  test.each<[NodeJS.Platform, string]>([
+    ["win32", "each shared folder"],
+    ["linux", "the mount"],
+  ])("on %s, an unreadable leg's remedy names %s", (platform, place) => {
+    stubPlatform(platform);
+    const warning = withUnreadableRealpath(path.resolve("/mnt"), () =>
+      resolveJobRendezvousProvisioning({
+        JOB_RENDEZVOUS_DIR: "/mnt/in",
+        JOB_RENDEZVOUS_OUTBOUND_DIR: "/mnt/out",
+      }),
+    ).unresolvedLegWarning;
+    expect(warning).toContain(
+      `Give the console read access to every folder on the way to ${place} ` +
+        "and start the console again.",
     );
   });
 

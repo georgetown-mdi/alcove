@@ -904,6 +904,9 @@ const NO_MOUNT = { configured: false };
 const SHARED_MOUNT = { configured: true };
 const SPLIT_MOUNT = { configured: true, split: true };
 
+/** What only a container's operator can do. */
+const CONTAINER_WORDS = /\/rendezvous|\/input|mount|docker/i;
+
 describe("acceptUnsupported (runnability by endpoint shape)", () => {
   test("a WebRTC endpoint runs on the console, whatever its mounts", () => {
     expect(acceptUnsupported(WEBRTC_ENDPOINT, SHARED_MOUNT)).toBeUndefined();
@@ -956,6 +959,32 @@ describe("acceptUnsupported (runnability by endpoint shape)", () => {
         "one you write into at /rendezvous-out.",
     );
   });
+
+  test.each([
+    [
+      "one shared folder",
+      SINGLE_DIR_FILEDROP,
+      "This invitation runs over a shared folder, but this console has no " +
+        "shared folder. Start the console again with JOB_RENDEZVOUS_DIR set " +
+        "to a folder both parties can reach.",
+    ],
+    [
+      "separate folders",
+      SPLIT_FILEDROP,
+      "This invitation runs over separate inbound and outbound folders, but " +
+        "this console has no shared folders. Start the console again with " +
+        "JOB_RENDEZVOUS_DIR set to the folder your partner writes into and " +
+        "JOB_RENDEZVOUS_OUTBOUND_DIR set to the one you write into.",
+    ],
+  ] as const)(
+    "on Windows, an invitation over %s names the settings",
+    (_folders, endpoint, message) => {
+      expect(
+        acceptUnsupported(endpoint, { ...NO_MOUNT, onWindows: true })?.message,
+      ).toBe(message);
+      expect(message).not.toMatch(CONTAINER_WORDS);
+    },
+  );
 
   test("a filedrop accept relays the console's own reason for an unusable pair", () => {
     // An incoherent pair reports itself unconfigured with a reason; relaying it is
@@ -1043,6 +1072,38 @@ describe("acceptFoldersMismatch (a warning, not a refusal)", () => {
           "without the outbound folder (/rendezvous-out) to use one shared " +
           "folder, or ask your partner for an invitation over separate folders.",
       );
+    },
+  );
+
+  test.each([
+    [
+      "a split endpoint on one shared folder",
+      SPLIT_FILEDROP,
+      SHARED_MOUNT,
+      "Your partner reads from one folder and writes to another, and this " +
+        "console has one shared folder. Start the console again with " +
+        "JOB_RENDEZVOUS_DIR set to the folder your partner writes into and " +
+        "JOB_RENDEZVOUS_OUTBOUND_DIR set to the one you write into, or ask " +
+        "your partner for an invitation over one shared folder.",
+    ],
+    [
+      "a single-directory endpoint on separate folders",
+      SINGLE_DIR_FILEDROP,
+      SPLIT_MOUNT,
+      "Your partner uses one folder for both directions and does not keep " +
+        "its exchange files, so starting on this console's separate inbound " +
+        "and outbound folders will be refused. Start the console again " +
+        "without JOB_RENDEZVOUS_OUTBOUND_DIR set to use one shared folder, " +
+        "or ask your partner for an invitation over separate folders.",
+    ],
+  ] as const)(
+    "on Windows, %s names the settings",
+    (_case, endpoint, mount, message) => {
+      expect(
+        acceptFoldersMismatch(endpoint, { ...mount, onWindows: true }, false)
+          ?.message,
+      ).toBe(message);
+      expect(message).not.toMatch(CONTAINER_WORDS);
     },
   );
 
