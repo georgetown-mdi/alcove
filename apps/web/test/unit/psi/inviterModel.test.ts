@@ -886,6 +886,7 @@ describe("the create gate and the two sentences that state it", () => {
     runDiagnosticsBlocked: false,
     receiptsBlocked: false,
     otherSettingsBlocked: false,
+    openedRelayBlocked: false,
     signingIdentityDivergence: undefined,
     problemCount: 0,
   };
@@ -995,6 +996,12 @@ describe("the create gate and the two sentences that state it", () => {
         "Resolve the receipts-and-record-keeping settings above to continue.",
       announcement:
         "Resolve the receipts-and-record-keeping settings above before you can create.",
+    },
+    {
+      gate: "openedRelayBlocked",
+      gates: { ...clearGates, openedRelayBlocked: true },
+      statusLine: "Correct the relay settings above to continue.",
+      announcement: "Correct the relay settings above before you can create.",
     },
     {
       gate: "otherSettingsBlocked",

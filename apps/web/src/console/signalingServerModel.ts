@@ -151,14 +151,65 @@ export type OwnRelayDraftResult =
       exchangeIdProblems: Array<string>;
     };
 
+/** The problems of each relay field, empty where it has none. */
+export interface OwnRelayProblems {
+  turn: Array<string>;
+  websocket: Array<string>;
+  registrarUrl: Array<string>;
+  exchangeId: Array<string>;
+}
+
+export const NO_RELAY_PROBLEMS: OwnRelayProblems = {
+  turn: [],
+  websocket: [],
+  registrarUrl: [],
+  exchangeId: [],
+};
+
+export function relayProblemsOf(
+  read: Extract<OwnRelayDraftResult, { ok: false }>,
+): OwnRelayProblems {
+  return {
+    turn: read.turnProblems,
+    websocket: read.websocketProblems,
+    registrarUrl: read.registrarUrlProblems,
+    exchangeId: read.exchangeIdProblems,
+  };
+}
+
+/** What the relay fields set a relay for: an invitation still to be made,
+ * which names it for the partner, or an exchange already set up. */
+export type OwnRelayFieldsFor = "invitation" | "openedConfiguration";
+
+/** The TURN field's description. */
+export function ownTurnRelayFieldDescription(use: OwnRelayFieldsFor): string {
+  return (
+    "The run connects through it when a direct connection fails" +
+    (use === "invitation"
+      ? ", and the invitation names it for your partner. "
+      : ". ") +
+    "No username or password goes here: each run presents a credential " +
+    "derived from the exchange's shared secret. One turns: or turn: url per " +
+    "line, for example turns:relay.example.org:443?transport=tcp"
+  );
+}
+
 /** The WebSocket relay field's description: what the relay is for, and what
  * its operator learns, since the run connects to it as it starts. */
-export const OWN_WEBSOCKET_RELAY_FIELD_DESCRIPTION =
-  "A relay for networks that block connections through a TURN relay. The " +
-  "run connects to it as it starts, so its operator learns your network " +
-  "address, and the exchange passes through it, encrypted, only when no " +
-  "other connection opens. The invitation names it for your partner. One " +
-  "wss:// url, for example wss://relay.example.org/relay";
+export function ownWebSocketRelayFieldDescription(
+  use: OwnRelayFieldsFor,
+): string {
+  return (
+    "A relay for networks that block connections through a TURN relay. The " +
+    "run connects to it as it starts, so its operator learns your network " +
+    "address, and the exchange passes through it, encrypted, only when no " +
+    "other connection opens. " +
+    (use === "invitation"
+      ? "The invitation names it for your partner. "
+      : "It works only where your partner's side names the same relay. ") +
+    "One wss:// url, for example wss://relay.example.org/relay"
+  );
+}
 
 /** The problem of a registrar set with no TURN url to register for. The schema's
  * `relay_registrar` rule holds a registrar to a `turn` entry, a WebSocket
@@ -276,10 +327,12 @@ export function ownRelaySummary(relay: JobOwnRelay): string {
  * `alcove relay enroll` in the working folder once the console wrote the
  * exchange's files; with none, the relay's owner registers the key, and a
  * relay with a TURN url is offered the registrar, which needs one.
- * Undefined where no relay is set.
+ * `opened` is an exchange already set up, whose file the relay may not be
+ * saved to yet. Undefined where no relay is set.
  */
 export function ownRelayEnrollmentNotice(
   relay: JobOwnRelay | undefined,
+  opened?: { unsaved: boolean },
 ): string | undefined {
   if (relay === undefined) return undefined;
   const accepts =
@@ -290,6 +343,14 @@ export function ownRelayEnrollmentNotice(
       ? RELAY_OWNER_ENROLLMENT_NOTICE
       : `${RELAY_OWNER_ENROLLMENT_NOTICE} Or set your relay's registrar here ` +
           "so that you can enroll the exchange and each run registers its new key.";
+  if (opened !== undefined)
+    return (
+      `${accepts} If the exchange is not yet enrolled there, ` +
+      (opened.unsaved ? "choose Save changes to alcove.yaml, then " : "") +
+      "run alcove relay enroll in your working folder before your partner " +
+      `connects. ${ENROLL_RELAY_TOKEN_STEP} Each run after that registers ` +
+      "its new key without the token."
+    );
   return (
     `${accepts} When you choose ${CREATE_INVITATION_LABEL}, the console writes ` +
     "alcove.yaml and .alcove.key into your working folder. Before your " +

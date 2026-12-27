@@ -178,10 +178,8 @@ import {
   editedTermsWarning,
   inPlaceSigningIdentityShown,
   inPlaceSigningIdentityWithheldReason,
-  openedAllowedRelays,
   openedChannel,
   openedPartnerFingerprint,
-  openedRelayTurnUrls,
   openedSharedFolderHoldsKeyFolder,
   openedSharedFolderHoldsWorkingFolder,
   openedSignalingServer,
@@ -197,6 +195,7 @@ import {
 } from "@console/ReopenConfigurationButton";
 import { ConfigurationCheckNotice } from "@console/ConfigurationCheckNotice";
 import { MountedConfigurationCard } from "@console/MountedConfigurationCard";
+import { OpenedCoordinationServer } from "@console/OpenedCoordinationServer";
 import { OpenedCredentialCard } from "@console/OpenedCredentialCard";
 import { OtherSettingsCard } from "@console/OtherSettingsCard";
 import { TermsUpdateSteps } from "@console/TermsUpdateSteps";
@@ -620,6 +619,8 @@ export function InviterScreen() {
     configurationSave,
     holdUnconfirmedWrite,
     openConfiguration,
+    openedRelay,
+    openedRelayBlocked,
     openedRunsInPlace,
     openedServer,
     openedTermsEdited,
@@ -2487,11 +2488,19 @@ export function InviterScreen() {
                 configurationGeneration={configurationGeneration}
                 askSharedSigningKeys={askSharedSigningKeys}
                 sharedFolderStops={sharedFolderStops}
-                openedSignalingServer={openedSignalingServer(
-                  mountedConfiguration,
-                )}
-                openedRelayTurnUrls={openedRelayTurnUrls(mountedConfiguration)}
-                openedAllowedRelays={openedAllowedRelays(mountedConfiguration)}
+                {...(openedSignalingServer(mountedConfiguration) !== undefined
+                  ? {
+                      openedCoordinationServer: (
+                        <OpenedCoordinationServer
+                          configuration={mountedConfiguration}
+                          relay={openedRelay}
+                          otherSettings={otherSettings}
+                          configurationGeneration={configurationGeneration}
+                        />
+                      ),
+                      openedRelayBlocked,
+                    }
+                  : {})}
                 loadedSftpForm={loadedSftpForm}
                 sftpSaveFilePreferred={sftpSaveFilePreferred}
                 runWithheld={

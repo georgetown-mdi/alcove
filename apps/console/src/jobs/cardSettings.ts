@@ -39,3 +39,13 @@ export const WEBRTC_CARD_SETTINGS = [
   "retentionDisposition",
   "signingMode",
 ] as const satisfies ReadonlyArray<keyof JobConfigurationSettings>;
+
+/** The settings the relay fields under an opened webrtc file's coordination
+ * server edit. */
+export const RELAY_FIELD_SETTINGS: ReadonlyArray<string> = [
+  "connection.turn",
+  "connection.websocket_relay",
+  "connection.relay_registrar",
+  "connection.relay_registrar.url",
+  "connection.relay_registrar.exchange_id",
+];

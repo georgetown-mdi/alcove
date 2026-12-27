@@ -232,7 +232,9 @@ export interface RunFailure {
   /** Set when a setting a fresh invitation changes may be the cause: the
    * coordination server the invitation names did not answer, or the connection
    * did not open with this site's relay server off. The inviter's seat offers
-   * the fresh invitation beside its retry. */
+   * the fresh invitation beside its retry. For a run of an opened
+   * configuration, which has no invitation, set where the remedy is on the
+   * review step Start over returns to. */
   freshInvitationBesideRetry?: true;
   /** Set when the fix for a browser SFTP run's failure is in this party's
    * SFTP connection: a server key matching none of the exchange's pins, or, on

@@ -53,9 +53,10 @@ function HostList({ hosts }: { hosts: ReadonlyArray<RelayCheckHost> }) {
  * working folder's `alcove.yaml` and `.alcove.key`, read from the console
  * before any is contacted, then the check itself, run by the console's CLI
  * only when the operator starts it, and its verdict in the CLI's words.
- * Shows nothing where the files name no relay to check.
+ * Shows nothing where the files name no relay to check. `note` is said above
+ * whatever it shows.
  */
-export function RelayCheckPanel() {
+export function RelayCheckPanel({ note }: { note?: string | undefined }) {
   const [state, setState] = useState<RelayCheckPanelState>({ step: "reading" });
 
   useEffect(() => {
@@ -79,6 +80,7 @@ export function RelayCheckPanel() {
     setState({ step: "done", outcome });
   }
 
+  const beside = note === undefined ? null : <Text size="sm">{note}</Text>;
   switch (state.step) {
     case "reading":
     case "hidden":
@@ -87,6 +89,7 @@ export function RelayCheckPanel() {
     case "opening":
       return (
         <Stack gap="xs" mt="xs" className={styles.wrapLongText}>
+          {beside}
           <Text size="sm">{RELAY_CHECK_INTRO}</Text>
           <Group>
             <Button
@@ -108,6 +111,7 @@ export function RelayCheckPanel() {
     case "unavailable":
       return (
         <Stack gap="xs" mt="xs" className={styles.wrapLongText}>
+          {beside}
           <Text size="sm">{relayCheckUnavailableText(state.offer.reason)}</Text>
           <Group>
             <Button
@@ -127,6 +131,7 @@ export function RelayCheckPanel() {
       const checking = state.step === "checking";
       return (
         <Stack gap="xs" mt="xs" className={styles.wrapLongText}>
+          {beside}
           <Text size="sm">{statement.contactedHeading}</Text>
           <HostList hosts={statement.contacted} />
           {statement.notContacted !== undefined && (
@@ -166,6 +171,7 @@ export function RelayCheckPanel() {
       const { outcome } = state;
       return (
         <Stack gap="xs" mt="xs" className={styles.wrapLongText}>
+          {beside}
           <div role="status">
             {outcome.kind === "verdict" ? (
               <>

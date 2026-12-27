@@ -879,6 +879,7 @@ describe("a webrtc configuration stating a relay opens to run in place", () => {
       runDiagnosticsBlocked: false,
       receiptsBlocked: false,
       otherSettingsBlocked: false,
+      openedRelayBlocked: false,
       signingIdentityDivergence: undefined,
       problemCount: 0,
     });
@@ -3187,6 +3188,7 @@ describe("an opened configuration that leaves payload.receive unset", () => {
       runDiagnosticsBlocked: false,
       receiptsBlocked: false,
       otherSettingsBlocked: false,
+      openedRelayBlocked: false,
       signingIdentityDivergence: undefined,
       problemCount: 0,
     });

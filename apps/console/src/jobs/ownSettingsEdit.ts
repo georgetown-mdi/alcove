@@ -22,6 +22,7 @@ import {
 import {
   changeOwnSettings,
   ownSetting,
+  settingToChange,
   warnOfIdentityChange,
 } from "@alcove/party-files/ownSettings";
 import {
@@ -54,8 +55,10 @@ import type { KeyStoreConfig } from "@alcove/core/config/keyStore";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { OtherSettingValues } from "@alcove/console-job-api/otherSettings";
+import type { RelayRegistrar } from "@alcove/connection-settings/connection";
 import type { SettingValue } from "@alcove/party-files/settingsEdit";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
+import type { TurnEntriesEdit } from "@alcove/party-files/turnEntriesEdit";
 
 /**
  * The settings one edit writes: those a save request carries, the webrtc
@@ -156,6 +159,44 @@ export interface OwnTermsBlocks {
   standardization?: Standardization | null;
 }
 
+/** The relays of a webrtc file an edit changes, an absent part left as the
+ * file states it. */
+export interface OwnRelayEdit {
+  turn?: TurnEntriesEdit;
+  websocket?: string | null;
+  relayRegistrar?: Partial<RelayRegistrar> | null;
+}
+
+/** What `relay` asks for beside its `turn` entries. */
+function relayRequests({
+  websocket,
+  relayRegistrar,
+}: OwnRelayEdit): Array<OwnSettingRequest> {
+  const asked: Array<[string, string | null | undefined]> = [
+    ["connection.websocket_relay", websocket],
+    ...(relayRegistrar === null
+      ? [["connection.relay_registrar", null] as [string, null]]
+      : ([
+          ["connection.relay_registrar.url", relayRegistrar?.url],
+          [
+            "connection.relay_registrar.exchange_id",
+            relayRegistrar?.exchangeId,
+          ],
+        ] as Array<[string, string | undefined]>)),
+  ];
+  return asked.flatMap(([name, value]) =>
+    value === undefined
+      ? []
+      : [
+          {
+            setting: settingToChange(name),
+            label: name,
+            value: value ?? undefined,
+          },
+        ],
+  );
+}
+
 /** What one edit writes. */
 export interface OwnSettingsEdit {
   settings: OwnSettingValues;
@@ -165,6 +206,7 @@ export interface OwnSettingsEdit {
   identityFile?: string;
   /** The settings no card edits, by name ({@link otherSettingRequests}). */
   otherSettings?: OtherSettingValues;
+  relay?: OwnRelayEdit;
 }
 
 /** Whether `edit` asks for any change at all. */
@@ -174,8 +216,11 @@ export function changesAnything({
   terms,
   identityFile,
   otherSettings = {},
+  relay = {},
 }: OwnSettingsEdit): boolean {
   return (
+    relay.turn !== undefined ||
+    relayRequests(relay).length > 0 ||
     Object.keys(otherSettings).length > 0 ||
     terms !== undefined ||
     identityFile !== undefined ||
@@ -282,6 +327,7 @@ export async function editOwnSettings(
     terms,
     identityFile,
     otherSettings = {},
+    relay = {},
   }: OwnSettingsEdit,
   beforeRead?: () => void,
 ): Promise<OwnSettingsEditResult> {
@@ -297,7 +343,9 @@ export async function editOwnSettings(
           ? [request("signing.identity_file", identityFile)]
           : []),
         ...otherSettingRequests(configPath, otherSettings),
+        ...relayRequests(relay),
       ],
+      turn: relay.turn,
       ...(terms !== undefined ? { blocks: termsBlocks(terms) } : {}),
       words: CONSOLE_EDIT_WORDS,
       log,

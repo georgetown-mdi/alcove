@@ -16,7 +16,11 @@ import { changeableSettings } from "@alcove/party-files/changeableSettings";
 import { settingNames } from "@alcove/core/config/settingKinds";
 import { settingToChange } from "@alcove/party-files/ownSettings";
 
-import { CARD_SETTING_KEYS, WEBRTC_CARD_SETTINGS } from "./cardSettings";
+import {
+  CARD_SETTING_KEYS,
+  RELAY_FIELD_SETTINGS,
+  WEBRTC_CARD_SETTINGS,
+} from "./cardSettings";
 
 import type {
   OtherSetting,
@@ -53,7 +57,10 @@ const CARD_SETTINGS: Readonly<Record<OpenedChannel, ReadonlySet<string>>> = {
     ),
   ]),
   filedrop: new Set(Object.values<string>(CARD_SETTING_KEYS)),
-  webrtc: new Set(WEBRTC_CARD_SETTINGS.map((name) => CARD_SETTING_KEYS[name])),
+  webrtc: new Set<string>([
+    ...WEBRTC_CARD_SETTINGS.map((name) => CARD_SETTING_KEYS[name]),
+    ...RELAY_FIELD_SETTINGS,
+  ]),
 };
 
 /** The terms blocks, each edited on the page's own steps. The page names the

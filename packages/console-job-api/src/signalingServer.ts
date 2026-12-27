@@ -37,6 +37,12 @@ export interface JobOwnRelay {
  * browser shows it on the relay fields rather than on the address. */
 export const OWN_RELAY_REFUSED_PREFIX = "The relay is refused: ";
 
+const turnUrls = z
+  .array(TurnUrlSchema.check(maxCodeUnits(MAX_RELAY_LOCATOR_URL_LENGTH)))
+  .max(MAX_RELAY_LOCATOR_URLS, {
+    message: `the relay names more than ${MAX_RELAY_LOCATOR_URLS} turn urls`,
+  });
+
 /** {@link JobOwnRelay}'s validator: @alcove/connection-settings's `turn` url rule under the bounds
  * of an invitation's relay, its `websocket_relay` rule, and its
  * registrar rule, which also holds a registrar to a `turn` url. An entry is a
@@ -44,12 +50,8 @@ export const OWN_RELAY_REFUSED_PREFIX = "The relay is refused: ";
 export const jobOwnRelaySchema: z.ZodType<JobOwnRelay> = z
   .strictObject(
     {
-      turn: z
-        .array(TurnUrlSchema.check(maxCodeUnits(MAX_RELAY_LOCATOR_URL_LENGTH)))
+      turn: turnUrls
         .min(1, { message: "the relay names no turn url" })
-        .max(MAX_RELAY_LOCATOR_URLS, {
-          message: `the relay names more than ${MAX_RELAY_LOCATOR_URLS} turn urls`,
-        })
         .optional(),
       websocket: webSocketRelayUrlSchema(
         "the relay's websocket url",
@@ -77,6 +79,42 @@ export const jobOwnRelaySchema: z.ZodType<JobOwnRelay> = z
         "credential from, so it requires a turn url",
     },
   );
+
+/**
+ * The change of an opened webrtc configuration's own relays a save writes
+ * into it. A part is present only where the operator changed it, and `null`
+ * removes its setting. No part of it can hold a credential. Contract:
+ * docs/spec/SERVER_JOB_CONFIGURATION.md, "The relays of an opened
+ * configuration".
+ */
+export interface JobOpenedRelayEdit {
+  turn?: {
+    /** The url of each `connection.turn` entry with no account, in order. */
+    urls: Array<string>;
+    /** The entries with an account to remove, each by its place among those
+     * entries of the projection's `ownRelay.turn`, counted from 0. */
+    removedAccounts: Array<number>;
+  };
+  websocket?: string | null;
+  relayRegistrar?: RelayRegistrar | null;
+}
+
+/** {@link JobOpenedRelayEdit}'s validator, each value under the rule
+ * {@link jobOwnRelaySchema} holds it to. The save refuses a registrar the file
+ * would hold beside no url-only `turn` entry. */
+export const jobOpenedRelayEditSchema: z.ZodType<JobOpenedRelayEdit> =
+  z.strictObject({
+    turn: z
+      .strictObject({
+        urls: turnUrls,
+        removedAccounts: z.array(z.number().int().nonnegative()),
+      })
+      .optional(),
+    websocket: webSocketRelayUrlSchema("the relay's websocket url")
+      .nullable()
+      .optional(),
+    relayRegistrar: RelayRegistrarSchema.nullable().optional(),
+  });
 
 /**
  * The relay locator an invitation the console creates names for `relay`, as

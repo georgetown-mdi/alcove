@@ -34,6 +34,7 @@ import {
   OPENED_ALLOWED_RELAYS_ONLY,
   OPENED_EXCHANGE_RUNS_IN_PLACE,
   OPENED_NO_ALLOWED_RELAYS,
+  OPENED_RELAY_EDITED_NOTE,
   OPENED_SAVED_NOT_STARTED_TITLE,
   OPENED_SFTP_SERVER_EDITED_NOTE,
   OPENED_SFTP_SERVER_NOTE,
@@ -59,6 +60,10 @@ import {
   CONFIGURATION_CHECK_RUNNING,
   configurationProblemsTitle,
 } from "@console/configurationCheck";
+import {
+  OPENED_NO_OWN_RELAY,
+  RELAY_ACCOUNT_KEPT,
+} from "@console/openedRelayModel";
 import {
   OPENED_SHARED_FOLDER_EXPOSURE,
   OPENED_SHARED_FOLDER_EXPOSURE_NOTICE,
@@ -93,6 +98,7 @@ import {
 import { APPLY_TERMS_LABEL } from "@console/termsChangeRecoveryModel";
 import { CONSOLE_ALGORITHM_GUIDE_URL } from "@exchange/userGuide";
 import { InviterScreen } from "@exchange/InviterScreen";
+import { LEFT_OUT_BY_ALLOWED_RELAYS } from "@exchange/keptConfigurationReviewModel";
 import { RECORD_NOT_OFFERED_CONFIRM } from "@exchange/RunSurface";
 import { SHARED_SIGNING_KEYS_TIMEOUT_MS } from "@psi/jobClient/signingIdentityClient";
 import { TERMS_UPDATE_BROWSE_PURPOSE } from "@alcove/console-job-api/mountBrowsePurpose";
@@ -117,6 +123,7 @@ import { expectConsole } from "./expectedConsole";
 import { mintedInvitationResponse } from "./consoleMint";
 
 import type { CheckProblem } from "@alcove/cli-contract";
+import type { DisclosedOwnRelay } from "@alcove/console-job-api/disclosedConfiguration";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { OtherSetting } from "@alcove/console-job-api/otherSettings";
 import type { RunConfiguration } from "@alcove/console-job-api/runConfiguration";
@@ -1549,6 +1556,7 @@ describe("the open configuration over the files it is derived across", () => {
     relayTurnUrls: Array<string>;
     relayRegistrarNamed?: true;
     allowedRelays?: Array<string>;
+    ownRelay?: DisclosedOwnRelay;
   }
 
   /** The body the console answers a read of the in-place webrtc configuration
@@ -1571,6 +1579,7 @@ describe("the open configuration over the files it is derived across", () => {
         ...(relay.allowedRelays !== undefined
           ? { allowedRelays: relay.allowedRelays }
           : {}),
+        ...(relay.ownRelay !== undefined ? { ownRelay: relay.ownRelay } : {}),
         linkageTerms: CONFIG_DOCUMENT.linkageTerms,
         metadata: STATED_COLUMNS,
         ...(signing !== undefined
@@ -1599,6 +1608,7 @@ describe("the open configuration over the files it is derived across", () => {
   async function reviewInPlaceRun(
     refusals: {
       saveRefusal?: { error: string; reason?: string; detail?: string };
+      saveAnswer?: { written: true; reopened: Record<string, unknown> };
       createRefusal?: string;
       secretsEntries?: Array<{ name: string; kind: "dir" | "file" }>;
       rendezvous?: unknown;
@@ -2883,6 +2893,188 @@ describe("the open configuration over the files it is derived across", () => {
       channel: "webrtc",
       mountedConfigurationOpened: true,
     });
+  });
+
+  const OWN_TURN = "turns:relay.example.org:443?transport=tcp";
+  const ACCOUNT_TURN = "turn:paid.example.net:3478";
+  const TURN_FIELD = "Relay (TURN) servers, optional";
+
+  const pageText = (): string => app.container.textContent;
+
+  /** Open a webrtc configuration naming `own` relays, on its review step;
+   * a save answers the file opened again naming `saved`. */
+  async function reviewOwnRelay(
+    own: DisclosedOwnRelay | undefined,
+    saved: DisclosedOwnRelay | undefined,
+    others: { allowedRelays?: Array<string> } = {},
+  ): Promise<void> {
+    await reviewInPlaceRun(
+      {
+        saveAnswer: {
+          written: true,
+          reopened: inPlaceBody(undefined, {
+            relayTurnUrls: [],
+            ...others,
+            ownRelay: saved,
+          }),
+        },
+      },
+      undefined,
+      undefined,
+      { relayTurnUrls: [], ...others, ownRelay: own },
+    );
+  }
+
+  const saveChanges = () =>
+    page.getByRole("button", { name: "Save changes to alcove.yaml" });
+
+  test("a relay is set on an opened webrtc configuration, and saved on its own", async () => {
+    await reviewOwnRelay(undefined, { turn: [{ url: OWN_TURN }] });
+    await expect.element(page.getByText(OPENED_NO_OWN_RELAY)).toBeVisible();
+    await expect.element(saveChanges()).not.toBeInTheDocument();
+    await page.getByRole("button", { name: "Set a relay" }).click();
+    await page.getByLabelText(TURN_FIELD).fill("https://relay.example.org");
+    await expect.element(saveChanges()).toBeDisabled();
+    await expect
+      .element(page.getByRole("button", { name: START_OPENED_EXCHANGE_LABEL }))
+      .toBeDisabled();
+    await expect
+      .element(page.getByText("Correct the relay settings above to continue."))
+      .toBeInTheDocument();
+    await page.getByLabelText(TURN_FIELD).fill(OWN_TURN);
+    await page.getByRole("button", { name: "Done" }).click();
+    await expect
+      .element(page.getByText(OPENED_RELAY_EDITED_NOTE))
+      .toBeVisible();
+    await expect
+      .element(page.getByText("Enroll this exchange at your relay"))
+      .toBeVisible();
+    await saveChanges().click();
+    await expect.element(page.getByText(SETTINGS_SAVED)).toBeInTheDocument();
+    expect(savedBodies).toHaveLength(1);
+    expect(savedBodies[0]).toMatchObject({
+      relay: { turn: { urls: [OWN_TURN], removedAccounts: [] } },
+    });
+    expect(createdBodies).toEqual([]);
+    await expect
+      .element(page.getByText(OPENED_RELAY_EDITED_NOTE))
+      .not.toBeInTheDocument();
+    expect(pageText()).toContain(`Relay: ${OWN_TURN}.`);
+    expect(pageText()).toContain("Enroll this exchange at your relay");
+  });
+
+  test("a relay changed on an opened webrtc configuration is saved by the start, and its account entry is kept", async () => {
+    const own: DisclosedOwnRelay = {
+      turn: [{ url: ACCOUNT_TURN, account: true }, { url: OWN_TURN }],
+    };
+    await reviewOwnRelay(own, own);
+    await expect
+      .element(page.getByText(ACCOUNT_TURN, { exact: true }))
+      .toBeVisible();
+    expect(pageText()).toContain(RELAY_ACCOUNT_KEPT);
+    await page.getByRole("button", { name: "Change relay" }).click();
+    await expect.element(page.getByLabelText(TURN_FIELD)).toHaveValue(OWN_TURN);
+    await page
+      .getByLabelText("WebSocket relay url, optional")
+      .fill("wss://wsrelay.example.org/relay");
+    await page.getByRole("button", { name: "Done" }).click();
+    await page
+      .getByRole("button", { name: START_OPENED_EXCHANGE_LABEL })
+      .click();
+    await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
+    expect(writes).toEqual(["save", "create"]);
+    expect((savedBodies[0] as { relay: unknown }).relay).toEqual({
+      websocket: "wss://wsrelay.example.org/relay",
+    });
+  });
+
+  test("an account entry is removed on its own, and Keep takes the removal back", async () => {
+    await reviewOwnRelay(
+      { turn: [{ url: ACCOUNT_TURN, account: true }, { url: OWN_TURN }] },
+      { turn: [{ url: OWN_TURN }] },
+    );
+    const remove = page.getByRole("button", {
+      name: `Remove relay ${ACCOUNT_TURN}`,
+    });
+    await remove.click();
+    await expect.element(saveChanges()).toBeEnabled();
+    await page
+      .getByRole("button", { name: `Keep relay ${ACCOUNT_TURN}` })
+      .click();
+    await expect.element(saveChanges()).not.toBeInTheDocument();
+    await remove.click();
+    await saveChanges().click();
+    await expect.element(page.getByText(SETTINGS_SAVED)).toBeInTheDocument();
+    expect((savedBodies[0] as { relay: unknown }).relay).toEqual({
+      turn: { urls: [OWN_TURN], removedAccounts: [0] },
+    });
+    expect(page.getByText(ACCOUNT_TURN).query()).toBeNull();
+  });
+
+  test("a relay and its registrar are removed from an opened webrtc configuration together", async () => {
+    await reviewOwnRelay(
+      {
+        turn: [{ url: OWN_TURN }],
+        relayRegistrar: {
+          url: "https://registrar.example.org",
+          exchangeId: "q3-linkage-7f2c",
+        },
+      },
+      undefined,
+    );
+    await expect
+      .element(page.getByText(/run alcove relay enroll in your working folder/))
+      .toBeVisible();
+    await page.getByRole("button", { name: "Remove relay" }).click();
+    await expect.element(page.getByText(OPENED_NO_OWN_RELAY)).toBeVisible();
+    await saveChanges().click();
+    await expect.element(page.getByText(SETTINGS_SAVED)).toBeInTheDocument();
+    expect((savedBodies[0] as { relay: unknown }).relay).toEqual({
+      turn: { urls: [], removedAccounts: [] },
+      relayRegistrar: null,
+    });
+  });
+
+  test("a relay the allowed relays leave out is named beside them, and is still saved", async () => {
+    await reviewOwnRelay(
+      undefined,
+      { turn: [{ url: OWN_TURN }] },
+      { allowedRelays: ["other.example.net"] },
+    );
+    await page.getByRole("button", { name: "Set a relay" }).click();
+    await page.getByLabelText(TURN_FIELD).fill(OWN_TURN);
+    await page.getByRole("button", { name: "Done" }).click();
+    expect(pageText()).toContain(
+      `Your relay ${OWN_TURN}${LEFT_OUT_BY_ALLOWED_RELAYS}`,
+    );
+    await expect.element(saveChanges()).toBeEnabled();
+  });
+
+  test("a run of an opened configuration that finds no direct connection leads back to the relay fields", async () => {
+    expectConsole("error", "RelayedTerminalError: no direct connection");
+    await reviewInPlaceRun({
+      runConfiguration: { openedConfiguration: { keyStoreNamed: false } },
+      runError: {
+        v: 1,
+        type: "error",
+        category: "exchange",
+        message: "no direct connection",
+        cause: { kind: "no-direct-connection", relay: "none" },
+      },
+    });
+    await page
+      .getByRole("button", { name: START_OPENED_EXCHANGE_LABEL })
+      .click();
+    await expect
+      .element(page.getByText(/and choose "Set a relay"/))
+      .toBeInTheDocument();
+    expect(pageText()).not.toContain("connection.turn");
+    await expect
+      .element(page.getByRole("button", { name: "Try again" }))
+      .toBeInTheDocument();
+    await page.getByRole("button", { name: "Start over" }).click();
+    await page.getByRole("button", { name: "Set a relay" }).click();
+    await expect.element(page.getByLabelText(TURN_FIELD)).toBeVisible();
   });
 
   test("a webrtc configuration stating allowed relays shows them beside its relay, not as a field, and its run sends none", async () => {

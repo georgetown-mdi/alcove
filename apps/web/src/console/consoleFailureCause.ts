@@ -67,6 +67,10 @@ import {
   PEER_TIMEOUT_LABEL,
 } from "./connectionTuningModel";
 import {
+  DISCARD_AND_OPEN_THE_CONFIGURATION,
+  START_OPENED_EXCHANGE_LABEL,
+} from "./mountedConfiguration";
+import {
   EDIT_CONNECTION_LABEL,
   READ_FINGERPRINT_LABEL,
 } from "./sftpConnectionForm";
@@ -82,7 +86,6 @@ import {
   moveOutOfWorkingFolderStep,
   upperFirst,
 } from "./consoleInvitationModel";
-import { DISCARD_AND_OPEN_THE_CONFIGURATION } from "./mountedConfiguration";
 import { RELAY_CHECK_OPEN_LABEL } from "./relayCheckModel";
 
 import type {
@@ -99,6 +102,9 @@ import type { ExchangeSeat } from "@exchange/exchangeRun";
 interface ConsoleFailureRemedy {
   title: string;
   remedy: string;
+  /** Set where the remedy names Start over beside a failure that offers Try
+   * again (`FailureContent.freshInvitationBesideRetry`). */
+  freshInvitationBesideRetry?: true;
 }
 
 /** What a remedy needs to know about the run beyond the cause's own facts. Try
@@ -299,6 +305,17 @@ const CONSOLE_RELAY_KEY_REFUSED_REMEDIES = {
     "partner, ask your partner for a new invitation.",
 } as const;
 
+// The review step of an opened configuration edits the relays its file names.
+// Only the inviter's screens have that step.
+const OPEN_THE_RELAY_FIELDS =
+  'choose "Start over", go to the Review & create step, and';
+
+const editsRelaysOnThePage = ({
+  seat,
+  openedConfiguration,
+}: ConsoleRunContext): boolean =>
+  openedConfiguration !== undefined && seat !== "acceptor";
+
 const REPLACE_REGISTRAR_KEY_STEP =
   "run alcove relay enroll --replace-relay-key in the working folder, enter " +
   "the relay-owner token when asked, then";
@@ -315,6 +332,12 @@ const relayKeyNotRegisteredRemedy = (
         `refuses your runs: ${REPLACE_REGISTRAR_KEY_STEP} try again.`
       );
     case "request-refused":
+      if (editsRelaysOnThePage(context))
+        return (
+          `${upperFirst(OPEN_THE_RELAY_FIELDS)} check the relay registrar. ` +
+          "Once it is corrected and saved to alcove.yaml, " +
+          `${REPLACE_REGISTRAR_KEY_STEP} choose "${START_OPENED_EXCHANGE_LABEL}".`
+        );
       return (
         `Check connection.relay_registrar ${IN_WORKING_FOLDER_CONFIGURATION}. ` +
         `Once it is corrected, ${REPLACE_REGISTRAR_KEY_STEP} ` +
@@ -346,14 +369,35 @@ const OWN_RELAY_SETTINGS = {
   websocket: "connection.websocket_relay",
 } as const;
 
+const noDirectConnectionOpened = (
+  relay: Exclude<
+    FailureCauseOfKind<"no-direct-connection">["relay"],
+    "left-out"
+  >,
+): string =>
+  relay === "none"
+    ? `${RELAY_GETS_ROUND_IT} Ask your partner to turn one on, then try ` +
+      `again. If they cannot, ${OPEN_THE_RELAY_FIELDS} choose "Set a relay". ` +
+      "They need no new invitation."
+    : `Choose "${RELAY_CHECK_OPEN_LABEL}". If it fails, ` +
+      `${OPEN_THE_RELAY_FIELDS} correct the relay. Otherwise, ask your ` +
+      "partner to use a relay, then try again.";
+
 // The relay check has a control on the inviter's screens alone. The accepting
 // side turns on a relay first, as in the other apps, and the CLI takes a new
 // invitation into the same alcove.yaml, relay included.
 const noDirectConnection = (
   { relay }: FailureCauseOfKind<"no-direct-connection">,
-  { seat, openedConfiguration }: ConsoleRunContext,
+  context: ConsoleRunContext,
 ): ConsoleFailureRemedy => {
+  const { seat, openedConfiguration } = context;
   const title = NO_DIRECT_CONNECTION_TITLE;
+  if (relay !== "left-out" && editsRelaysOnThePage(context))
+    return {
+      title,
+      remedy: noDirectConnectionOpened(relay),
+      freshInvitationBesideRetry: true,
+    };
   // Follows the edit of alcove.yaml, after a comma.
   const useTheEdit =
     openedConfiguration !== undefined
@@ -486,6 +530,9 @@ const CONSOLE_FAILURE_REMEDIES: {
   "relay-key-not-registered": (cause, context) => ({
     title: RELAY_KEY_NOT_REGISTERED_TITLE,
     remedy: relayKeyNotRegisteredRemedy(cause, context),
+    ...(cause.failure === "request-refused" && editsRelaysOnThePage(context)
+      ? { freshInvitationBesideRetry: true as const }
+      : {}),
   }),
   "partner-stopped-responding": () => ({
     title: PARTNER_STOPPED_RESPONDING_TITLE,
@@ -739,14 +786,15 @@ export function consoleFailureForCause(
   | {
       title: string;
       message: string;
+      freshInvitationBesideRetry?: true;
     }
   | undefined {
   const remedyFor = CONSOLE_FAILURE_REMEDIES[cause.kind] as
     | ((c: FailureCause, ctx: ConsoleRunContext) => ConsoleFailureRemedy)
     | undefined;
   if (remedyFor === undefined) return undefined;
-  const { title, remedy } = remedyFor(cause, context);
-  return { title, message: `${failureCauseSentence(cause)} ${remedy}` };
+  const { remedy, ...copy } = remedyFor(cause, context);
+  return { ...copy, message: `${failureCauseSentence(cause)} ${remedy}` };
 }
 
 /**

@@ -200,6 +200,10 @@ import type {
   JobSigningIdentityLocation,
   JobWebrtcExchangeIntent,
 } from "@alcove/console-job-api/intentSchemas";
+import type {
+  JobOpenedRelayEdit,
+  SignalingServerProjection,
+} from "@alcove/console-job-api/signalingServer";
 
 import type {
   InvitationReviewSource,
@@ -211,7 +215,11 @@ import type {
   TermsUpdatePreview,
   TermsUpdateSource,
 } from "@alcove/console-job-api/termsUpdate";
-import type { OwnSettingsEdit, OwnSettingsEditResult } from "./ownSettingsEdit";
+import type {
+  OwnRelayEdit,
+  OwnSettingsEdit,
+  OwnSettingsEditResult,
+} from "./ownSettingsEdit";
 import type {
   PastedTermsApplyChildResult,
   PastedTermsPreviewChildResult,
@@ -273,7 +281,6 @@ import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
 import type { RendezvousLeg } from "./jobRendezvous";
 import type { RunArtifactPaths } from "./runArtifacts";
 import type { SftpProbeResult } from "./sftpProbe";
-import type { SignalingServerProjection } from "@alcove/console-job-api/signalingServer";
 import type { VerifyChildResult } from "./verifyChild";
 
 /**
@@ -423,6 +430,27 @@ export function handBackSettings(
   return settings;
 }
 
+/** `relay`, its registrar cut to what it states otherwise than `document`,
+ * the opened webrtc configuration: a part the file spells in another form that
+ * loads alike is left as written. */
+function handBackRelay(
+  { relayRegistrar, ...others }: JobOpenedRelayEdit,
+  { connection }: ExchangeSpec,
+): OwnRelayEdit {
+  if (relayRegistrar === undefined || relayRegistrar === null)
+    return { ...others, relayRegistrar };
+  const stated =
+    connection.channel === "webrtc" ? connection.relayRegistrar : undefined;
+  const { url, exchangeId } = relayRegistrar;
+  return {
+    ...others,
+    relayRegistrar: {
+      ...(url !== stated?.url ? { url } : {}),
+      ...(exchangeId !== stated?.exchangeId ? { exchangeId } : {}),
+    },
+  };
+}
+
 /**
  * How a settings save of the opened configuration ended
  * ({@link JobManager.saveOpenedConfigurationSettings}):
@@ -430,7 +458,8 @@ export function handBackSettings(
  *   and `reopenRefusal`, where the console could not open what it wrote, the
  *   refusal's own words. `connection` is the SFTP connection the reopened
  *   file names, where the save changed it, and `reopened` the reopened file
- *   whole, as a `GET` states it, where the save changed a setting no card edits.
+ *   whole, as a `GET` states it, where the save changed a relay or a setting
+ *   no card edits.
  * - `unchanged`: there was nothing to change, or the file already stated it.
  * - `busy`: another save is running.
  * - `refused`: the console refused before editing anything; `message` says
@@ -3100,6 +3129,9 @@ export class JobManager {
           ...(handBack.otherSettings !== undefined
             ? { otherSettings: handBack.otherSettings }
             : {}),
+          ...(handBack.relay !== undefined
+            ? { relay: handBackRelay(handBack.relay, document) }
+            : {}),
         },
       };
     });
@@ -3273,7 +3305,10 @@ export class JobManager {
         kind: "saved",
         warnings,
         ...(connection !== undefined ? { connection } : {}),
-        ...(save.edit.otherSettings !== undefined ? { reopened } : {}),
+        ...(save.edit.otherSettings !== undefined ||
+        save.edit.relay !== undefined
+          ? { reopened }
+          : {}),
       };
     });
   }

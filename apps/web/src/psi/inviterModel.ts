@@ -495,6 +495,9 @@ export interface InviterCreateGates {
   /** Whether the browser exchange's Allowed relays hold a line the field
    * refuses. */
   allowedRelaysBlocked: boolean;
+  /** Whether the opened configuration's relay fields hold a value a save
+   * cannot send. */
+  openedRelayBlocked: boolean;
   /** Why the split rendezvous and the retain choice disagree, `undefined` when
    * they do not. Already a complete, remedy-naming sentence, used as-is. */
   splitDirectoryProblem: string | undefined;
@@ -591,6 +594,11 @@ export function inviterCreateStatus(
     return heldCreate(
       "Resolve the allowed relays above to continue.",
       `Resolve the allowed relays above ${before}`,
+    );
+  if (gates.openedRelayBlocked)
+    return heldCreate(
+      "Correct the relay settings above to continue.",
+      `Correct the relay settings above ${before}`,
     );
   if (gates.splitDirectoryProblem !== undefined)
     return heldCreate(gates.splitDirectoryProblem, gates.splitDirectoryProblem);

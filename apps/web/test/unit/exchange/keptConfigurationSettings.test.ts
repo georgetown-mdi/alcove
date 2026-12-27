@@ -304,6 +304,7 @@ describe("the create step", () => {
         runDiagnosticsBlocked: false,
         receiptsBlocked: false,
         otherSettingsBlocked: false,
+        openedRelayBlocked: false,
         signingIdentityDivergence: undefined,
         problemCount,
       });
@@ -411,6 +412,7 @@ describe("the console's Run over a kept alcove.yaml", () => {
       runDiagnosticsBlocked: false,
       receiptsBlocked: false,
       otherSettingsBlocked: false,
+      openedRelayBlocked: false,
       signingIdentityDivergence: undefined,
       problemCount: 0,
     });

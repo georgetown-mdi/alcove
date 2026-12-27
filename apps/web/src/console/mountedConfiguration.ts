@@ -30,6 +30,7 @@ import type {
   MountedConfigurationAnswer,
 } from "@psi/jobClient/mountedConfigClient";
 import type {
+  DisclosedOwnRelay,
   DisclosedSftpServer,
   InPlaceSigningIdentity,
   OpenedChannel,
@@ -86,7 +87,8 @@ export type MountedConfigurationState =
    * ({@link OPENED_EXCHANGE_RUNS_IN_PLACE}), `sftpServer` the SFTP server an
    * sftp one names, `signalingServer` the
    * coordination server address a webrtc one names, `relayTurnUrls` the TURN urls
-   * its run relays through and `allowedRelays` its
+   * its run relays through, `ownRelay` the relays it names of its own, which
+   * the review step edits, and `allowedRelays` its
    * `connection.allowed_relays`, which the review step shows and
    * `OtherSettingsCard` edits, `relayCredentialMinted` that the run mints a
    * credential for its own `turn` entries ({@link RELAY_OWNER_ENROLLMENT_NOTICE}), and
@@ -128,6 +130,7 @@ export type MountedConfigurationState =
       sftpServer?: DisclosedSftpServer;
       signalingServer?: string;
       relayTurnUrls?: Array<string>;
+      ownRelay?: DisclosedOwnRelay;
       allowedRelays?: Array<string>;
       relayCredentialMinted?: true;
       inPlaceSigningIdentity?: InPlaceSigningIdentity;
@@ -207,9 +210,9 @@ export const OPENED_EXCHANGE_RUNS_IN_PLACE =
 export const OPENED_SIGNALING_SERVER_NOTE =
   "From your alcove.yaml: the run connects through the coordination server " +
   "and any relay the file names. To change the server or the allowed relays, " +
-  `open ${OTHER_SETTINGS_HEADING} below. To change a relay, edit ` +
-  "connection.invitation_relay where the file has one, else " +
-  "connection.turn, in alcove.yaml, then open the configuration again.";
+  `open ${OTHER_SETTINGS_HEADING} below. To change a relay an accepted ` +
+  "invitation named, edit connection.invitation_relay in alcove.yaml, then " +
+  "open the configuration again.";
 
 /** What the review step says under the SFTP server of an opened sftp
  * configuration it runs in place. */
@@ -222,6 +225,12 @@ export const OPENED_SFTP_SERVER_NOTE =
 export const OPENED_SFTP_SERVER_EDITED_NOTE =
   "Your changes to this connection are not in alcove.yaml yet. Starting the " +
   "exchange saves them, or choose Save changes to alcove.yaml.";
+
+/** What the review step says under the relays of an opened webrtc
+ * configuration while the operator's edit of them is not yet saved. */
+export const OPENED_RELAY_EDITED_NOTE =
+  "Your relay changes are not in alcove.yaml yet. Starting the exchange " +
+  "saves them, or choose Save changes to alcove.yaml.";
 
 /** What the review step says of an opened configuration run in place whose
  * `connection.allowed_relays` lists no relay. */
@@ -299,6 +308,16 @@ export function openedRelayTurnUrls(
   return state.status === "opened" && state.runsInPlace === true
     ? (state.relayTurnUrls ?? [])
     : [];
+}
+
+/** The relays the opened configuration run in place names of its own, or
+ * undefined where it names none or for any other state. */
+export function openedOwnRelay(
+  state: MountedConfigurationState,
+): DisclosedOwnRelay | undefined {
+  return state.status === "opened" && state.runsInPlace === true
+    ? state.ownRelay
+    : undefined;
 }
 
 /** The `connection.allowed_relays` of the opened configuration run in place,
@@ -1608,6 +1627,9 @@ export function mountedConfigurationRead(answer: MountedConfigurationAnswer): {
             ? { signalingServer: answer.document.signalingServer }
             : {}),
           ...(inPlace && relayTurnUrls.length > 0 ? { relayTurnUrls } : {}),
+          ...(inPlace && answer.document.ownRelay !== undefined
+            ? { ownRelay: answer.document.ownRelay }
+            : {}),
           ...(inPlace && answer.document.allowedRelays !== undefined
             ? { allowedRelays: answer.document.allowedRelays }
             : {}),

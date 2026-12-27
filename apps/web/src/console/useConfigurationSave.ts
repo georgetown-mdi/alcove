@@ -45,6 +45,8 @@ import type {
 import type { ConfigurationHandBackAnswer } from "@psi/jobClient/mountedConfigClient";
 import type { Dispatch } from "react";
 import type { InviterEditor } from "@psi/inviterEditor";
+import type { JobOpenedRelayEdit } from "@alcove/console-job-api/signalingServer";
+import type { OpenedRelay } from "./useOpenedRelay";
 import type { OpenedTerms } from "./useOpenedTerms";
 import type { OtherSettingValues } from "@alcove/console-job-api/otherSettings";
 import type { OtherSettings } from "./useOtherSettings";
@@ -85,6 +87,7 @@ export interface WrittenSave {
 interface SaveRequest {
   send: (others: {
     otherSettings?: OtherSettingValues;
+    relay?: JobOpenedRelayEdit;
   }) => Promise<ConfigurationHandBackAnswer>;
   /** What of the steps the save covers, compared to say whether it still
    * holds. */
@@ -136,6 +139,7 @@ export function useConfigurationSave({
   csvDelimiter,
   terms,
   otherSettings,
+  relay,
   writes,
 }: {
   state: InviterScreenState;
@@ -143,6 +147,7 @@ export function useConfigurationSave({
   csvDelimiter: string | undefined;
   terms: OpenedTerms;
   otherSettings: OtherSettings;
+  relay: OpenedRelay;
   writes: ConfigurationWrites;
 }): ConfigurationSave {
   const {
@@ -231,18 +236,22 @@ export function useConfigurationSave({
     ownSettingsDrafts !== undefined &&
     (ownSettingsHeld(ownSettingsDrafts) || settingsTerms === undefined);
 
-  // An edit of the other settings still to be saved, as a written save is
-  // compared against what the steps hold.
-  const otherSettingsEdited =
-    otherSettings.toSave === undefined ? {} : { otherSettingsEdited: true };
+  // An edit of the other settings or the relays still to be saved, as a
+  // written save is compared against what the steps hold.
+  const unsavedEdits = {
+    ...(otherSettings.toSave === undefined
+      ? {}
+      : { otherSettingsEdited: true }),
+    ...(relay.edited ? { relayEdited: true } : {}),
+  };
   const currentSettings =
     ownSettingsDrafts !== undefined
       ? {
           ...ownSettings(ownSettingsDrafts),
           ...(openedSftpEdit !== undefined ? { connectionEdited: true } : {}),
-          ...otherSettingsEdited,
+          ...unsavedEdits,
         }
-      : currentHandBack && { ...currentHandBack, ...otherSettingsEdited };
+      : currentHandBack && { ...currentHandBack, ...unsavedEdits };
 
   // The terms a save writes into the opened configuration, where it is made to
   // write them (`savesTerms`): the steps' where the operator changed a term, a
@@ -326,10 +335,10 @@ export function useConfigurationSave({
   }
 
   // Write the settings the steps hold into the opened configuration's file,
-  // with any edit of the other settings, and the terms {@link termsToSave}
-  // gives. Undefined where nothing was sent. An answer that arrives after the
-  // configuration was opened again or closed is no state of the file open now,
-  // which is read again where the save wrote it.
+  // with any edit of the other settings and of the relays, and the terms
+  // {@link termsToSave} gives. Undefined where nothing was sent. An answer
+  // that arrives after the configuration was opened again or closed is no
+  // state of the file open now, which is read again where the save wrote it.
   async function write({
     savesTerms,
   }: {
@@ -344,9 +353,11 @@ export function useConfigurationSave({
     const generation = writes.generationNow();
     const opening = writes.openingNow();
     const others = otherSettings.toSave;
-    const answer = await request.send(
-      others !== undefined ? { otherSettings: others.values } : {},
-    );
+    const relaySent = relay.toSave;
+    const answer = await request.send({
+      ...(others !== undefined ? { otherSettings: others.values } : {}),
+      ...(relaySent !== undefined ? { relay: relaySent.change } : {}),
+    });
     if (answer.kind === "unavailable") {
       writes.onUnconfirmed("save");
       return { save: { status: "idle" }, termsTaken: undefined };
@@ -358,8 +369,12 @@ export function useConfigurationSave({
       }
       return { save: { status: "idle" }, termsTaken: undefined };
     }
-    if (answer.kind === "written" && others !== undefined) {
-      otherSettings.onSaved(others);
+    if (answer.kind === "written") {
+      if (others !== undefined) otherSettings.onSaved(others);
+      // A file the console could not open again is not shown as written, so
+      // the relay edit stands beside the relays the page still shows.
+      if (relaySent !== undefined && answer.reopenRefusal === undefined)
+        relay.onSaved(relaySent);
       // What the page shows of the file as the console opened it again.
       if (answer.reopened !== undefined)
         dispatch({
@@ -441,12 +456,15 @@ export function useConfigurationSave({
     shown: configurationSaveShown(save, currentSettings),
     saving: save.status === "saving",
     // A webrtc configuration's steps are saved at the start; an edit of its
-    // other settings can also be saved on its own, as its run may need one.
+    // other settings or its relays can also be saved on its own, as its run,
+    // or an enrollment before it, may need one.
     offered:
       saveBackOffered ||
       ownSettingsDrafts !== undefined ||
       (handsBackInPlace &&
-        (otherSettings.toSave !== undefined || save.status !== "idle")),
+        (otherSettings.toSave !== undefined ||
+          relay.edited ||
+          save.status !== "idle")),
     leavesTermsOut: saveBackOffered && terms.edited,
     savesOwnSettings: ownSettingsDrafts !== undefined,
     ownSettingsHeld: ownSettingsSaveHeld,

@@ -27,6 +27,7 @@ import {
   configurationNotReopenedReason,
   configurationNotSavedLine,
   openedChannel,
+  openedOwnRelay,
   openedSignalingServer,
   openedWebrtcEndpoint,
   opensInPlace,
@@ -36,6 +37,7 @@ import {
 import { changesSharedFolder } from "./otherSettingsModel";
 import { editorWithLoadedTerms } from "./loadedConfig";
 import { useConfigurationSave } from "./useConfigurationSave";
+import { useOpenedRelay } from "./useOpenedRelay";
 import { useOpenedTerms } from "./useOpenedTerms";
 import { useOtherSettings } from "./useOtherSettings";
 import { useTermsUpdate } from "./useTermsUpdate";
@@ -201,6 +203,9 @@ export function useOpenedConfiguration({
     workingFolderSettings,
   );
   const otherSettingsBlocked = Object.keys(otherSettings.problems).length > 0;
+  // The relays it names of its own, which the transport choice edits.
+  const openedRelay = useOpenedRelay(openedOwnRelay(mountedConfiguration));
+  const openedRelayBlocked = openedRelay.problems !== undefined;
 
   // A write of the opened configuration whose answer did not say whether it
   // was made: until the operator opens the file again, no step's action writes
@@ -247,6 +252,7 @@ export function useOpenedConfiguration({
     opening.current += 1;
     const started = opening.current;
     otherSettings.reset();
+    openedRelay.reset();
     dispatch({ type: "mounted-configuration-reading" });
     for (;;) {
       const asked = generation.current;
@@ -303,6 +309,7 @@ export function useOpenedConfiguration({
     csvDelimiter,
     terms,
     otherSettings,
+    relay: openedRelay,
     writes,
   });
   // What the save a start of the opened configuration makes first warned of,
@@ -389,6 +396,7 @@ export function useOpenedConfiguration({
     const dropped = isConsoleBuild() ? dropSuppliedCredentials() : undefined;
     termsUpdate.drop();
     otherSettings.reset();
+    openedRelay.reset();
     dispatch({
       type: "loaded-configuration-discarded",
       ...(acquired !== undefined
@@ -508,7 +516,7 @@ export function useOpenedConfiguration({
 
   // The review step offers a save on its own where the run is withheld, for an
   // sftp or filedrop configuration, and for an edit of a webrtc one's other
-  // settings. It leaves out terms the steps changed, which it says only where
+  // settings or relays. It leaves out terms the steps changed, which it says only where
   // the run is withheld: elsewhere the start saves them.
   const configurationSave: ConfigurationSaveAction | undefined = save.offered
     ? {
@@ -520,6 +528,7 @@ export function useOpenedConfiguration({
           writeUnconfirmed ||
           save.ownSettingsHeld ||
           otherSettingsBlocked ||
+          openedRelayBlocked ||
           termsUpdate.saveAndMake.status === "saving",
         onSave: () => void changeConfiguration(save.saveSettings),
         onReopen: openConfiguration,
@@ -531,6 +540,7 @@ export function useOpenedConfiguration({
       minting ||
       writeUnconfirmed ||
       otherSettingsBlocked ||
+      openedRelayBlocked ||
       save.saving ||
       termsUpdate.made.status === "making" ||
       !save.sendable,
@@ -552,6 +562,8 @@ export function useOpenedConfiguration({
     configurationSave,
     holdUnconfirmedWrite,
     openConfiguration,
+    openedRelay,
+    openedRelayBlocked,
     openedRunsInPlace,
     openedServer: save.openedServer,
     openedTermsEdited: terms.edited,

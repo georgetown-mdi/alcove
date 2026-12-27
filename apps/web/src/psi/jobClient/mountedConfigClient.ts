@@ -83,6 +83,27 @@ function namesOf(value: unknown): Array<string> | null {
   return value.every((entry) => typeof entry === "string") ? value : null;
 }
 
+/** Whether `value` is a document's own relays, as the console states them. */
+function isOwnRelay(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  const { turn, websocket, relayRegistrar } = value;
+  return (
+    (turn === undefined ||
+      (Array.isArray(turn) &&
+        turn.every(
+          (entry) =>
+            isRecord(entry) &&
+            (typeof entry.url === "string" ||
+              (typeof entry.provider === "string" && entry.account === true)),
+        ))) &&
+    (websocket === undefined || typeof websocket === "string") &&
+    (relayRegistrar === undefined ||
+      (isRecord(relayRegistrar) &&
+        typeof relayRegistrar.url === "string" &&
+        typeof relayRegistrar.exchangeId === "string"))
+  );
+}
+
 /** The disclosed document off a body, or null when it is not one this console
  * can read into authoring state. Checks the fields the mapping requires and
  * takes the rest as the route composed them: the answer is this console's own
@@ -106,6 +127,7 @@ function documentOf(value: unknown): DisclosedExchangeDocument | null {
     namesOf(value.relayTurnUrls) === null
   )
     return null;
+  if (value.ownRelay !== undefined && !isOwnRelay(value.ownRelay)) return null;
   if (
     value.allowedRelays !== undefined &&
     namesOf(value.allowedRelays) === null

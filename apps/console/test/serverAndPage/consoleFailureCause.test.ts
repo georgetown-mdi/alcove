@@ -650,10 +650,11 @@ describe("a console run that failed on a catalog cause", () => {
     {
       cause: SAMPLES["relay-key-not-registered"][1],
       opened:
-        "Check connection.relay_registrar in your working folder's " +
-        "alcove.yaml. Once it is corrected, run alcove relay enroll " +
-        "--replace-relay-key in the working folder, enter the relay-owner " +
-        "token when asked, then try again.",
+        'Choose "Start over", go to the Review & create step, and check the ' +
+        "relay registrar. Once it is corrected and saved to alcove.yaml, " +
+        "run alcove relay enroll --replace-relay-key in the working folder, " +
+        "enter the relay-owner token when asked, then choose " +
+        '"Start exchange".',
       created:
         "Check connection.relay_registrar in your working folder's " +
         "alcove.yaml. Once it is corrected, run alcove relay enroll " +
@@ -875,10 +876,13 @@ describe("a console run that failed on a catalog cause", () => {
   const NOT_CONNECTED =
     "neither a direct connection nor this side's relay connected you. ";
   const LEFT_OUT = `${BLOCKED}, and this side's allowed relays left out its relay. `;
+  // `opened` is unset where a run of an opened alcove.yaml takes the same
+  // advice, with Try again in place of opening the file.
   test.each<{
     seat: ExchangeSeat;
     relay: NoDirectConnectionRelay;
     message: string;
+    opened?: string;
   }>([
     {
       seat: "inviter",
@@ -888,6 +892,11 @@ describe("a console run that failed on a catalog cause", () => {
         "turn one on, then try again. If they cannot, set " +
         `connection.turn in your working folder's alcove.yaml, ${OPEN_IT}` +
         "They need no new invitation.",
+      opened:
+        `${BLOCKED}. A relay usually gets round this. Ask your partner to ` +
+        'turn one on, then try again. If they cannot, choose "Start over", ' +
+        'go to the Review & create step, and choose "Set a relay". They ' +
+        "need no new invitation.",
     },
     {
       seat: "inviter",
@@ -906,6 +915,10 @@ describe("a console run that failed on a catalog cause", () => {
         `connection.${relay === "turn" ? "turn" : "websocket_relay"} in ` +
         `alcove.yaml, ${OPEN_IT}Otherwise, ask your partner to use a ` +
         "relay, then try again.",
+      opened:
+        `${NOT_CONNECTED}Choose "Check relays". If it fails, choose "Start ` +
+        'over", go to the Review & create step, and correct the relay. ' +
+        "Otherwise, ask your partner to use a relay, then try again.",
     })),
     {
       seat: "acceptor",
@@ -935,19 +948,25 @@ describe("a console run that failed on a catalog cause", () => {
     })),
   ])(
     "no direct connection with relay $relay on the $seat seat reads as expected, agrees with the partner's, and shows the CLI's detail beside it",
-    ({ seat, relay, message }) => {
+    ({ seat, relay, message, opened }) => {
       const cause = { kind: "no-direct-connection", relay } as const;
       const detail =
         "the data channel did not open within 30s after the exchange " +
         "partner's session description arrived\ncaused by: local " +
         "candidates gathered: no relay candidate gathered; 1 (host)";
-      const shown = `You and your partner were both online, but ${message}`;
+      const online = "You and your partner were both online, but ";
+      const shown = `${online}${message}`;
       // Try again reads an opened alcove.yaml again, so that run discards and
       // opens nothing.
       for (const [configuration, expected] of [
         [{}, shown],
         [{ keptConfiguration: true as const }, shown],
-        [OPENED, shown.replace(OPEN_IT, "then try again. ")],
+        [
+          OPENED,
+          opened === undefined
+            ? shown.replace(OPEN_IT, "then try again. ")
+            : `${online}${opened}`,
+        ],
       ] as const) {
         const failure = failureFor(
           "exchange",
@@ -965,6 +984,9 @@ describe("a console run that failed on a catalog cause", () => {
           retry: "offered",
           reportedCause: detail,
         });
+        expect(failure.freshInvitationBesideRetry).toBe(
+          configuration === OPENED && opened !== undefined ? true : undefined,
+        );
         const step = failure.message.slice(
           failureCauseSentence(cause).length + 1,
         );
