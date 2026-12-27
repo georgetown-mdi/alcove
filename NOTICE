@@ -25,7 +25,7 @@ Source: https://github.com/OpenMined/PSI
 Fork: https://github.com/georgetown-mdi/OpenMinedPSI
 
 The OpenMined PSI module is vendored in this repository at
-lib/openmined-psi.js-2.0.6-alcove.6.tgz, built from engine/ by this
+lib/openmined-psi.js-2.0.6-alcove.7.tgz, built from engine/ by this
 repository's engine release workflow. It is a private set intersection engine
 for JavaScript, shipping a WebAssembly build alongside native N-API prebuilds.
 
@@ -55,7 +55,7 @@ Source: https://boringssl.googlesource.com/boringssl/
 BoringSSL is Google's fork of OpenSSL, compiled into both the OpenMined PSI
 WebAssembly module and its native prebuilds. The version is pinned in
 engine/MODULE.bazel, and the patches applied to it are in engine/patches/. The
-openmined-psi.js-2.0.6-alcove.6.tgz package ships no NOTICE file of its own.
+openmined-psi.js-2.0.6-alcove.7.tgz package ships no NOTICE file of its own.
 
 ---
 
@@ -263,15 +263,3 @@ NOTICE-os-packages-default.tsv, NOTICE-os-packages-fips.tsv and
 NOTICE-os-packages-sftp-relay.tsv;
 NOTICE-os-packages.md states where the corresponding source for them is
 published, and that the project makes no separate offer of source.
-
----
-
-Microsoft Visual C++ Runtime
-Copyright (c) Microsoft Corporation. All rights reserved.
-Licensed under the Microsoft Visual Studio license terms, as distributable code
-Source: https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files
-
-The native Windows installer, and no container image, includes three files of
-this runtime, unmodified, beside the OpenMined PSI module's Windows prebuild:
-msvcp140.dll, vcruntime140.dll and vcruntime140_1.dll. They are not open-source
-software, and Alcove's own license does not cover them.

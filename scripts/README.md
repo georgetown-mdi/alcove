@@ -67,8 +67,8 @@ check off it. Beside them:
 - `list-app-layout.mjs`, the `/app` layout lister `image_smoke.yaml` runs
   over each built image and compares with `.github/image-app-layout/`;
 - `assemble-native-windows-tree.mjs`, the assembly of the native Windows
-  install's tree from the staged runtime, the pinned Node.js release, the
-  Visual C++ runtime files and the launcher, which `native_package.yaml` runs;
+  install's tree from the staged runtime, the pinned Node.js release and the
+  launcher, which `native_package.yaml` runs;
 - `build-native-windows-msi.mjs`, the build of the native Windows install's
   MSI from that tree with the pinned WiX Toolset, which `native_package.yaml`
   runs on the tree it assembled;

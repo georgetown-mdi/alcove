@@ -4,7 +4,8 @@
 // minimal install of just the tarball is enough. The vitest native suites run on
 // the glibc CI host and select the glibc build, so they cannot exercise the musl
 // build; the native_alpine.yaml workflow runs this under node:26-alpine (the
-// shipped CLI base image) to close that gap.
+// shipped CLI base image) to close that gap. native_package.yaml runs it with
+// the installed node.exe against the addon the Windows MSI installs.
 //
 // Local (dev machine, uses the workspace install), from the repo root:
 //
@@ -30,9 +31,11 @@ const toHex = (bytes) => Buffer.from(bytes).toString("hex");
 const keyBytes = (hex) => Uint8Array.from(Buffer.from(hex, "hex"));
 
 const glibc = process.report?.getReport?.().header?.glibcVersionRuntime;
-console.log(
-  `runtime libc: ${glibc ? `glibc ${glibc}` : "musl (no glibc runtime)"}`,
-);
+const noGlibc =
+  process.platform === "linux"
+    ? "musl (no glibc runtime)"
+    : `not applicable (${process.platform})`;
+console.log(`runtime libc: ${glibc ? `glibc ${glibc}` : noGlibc}`);
 
 const SUITE = 0;
 const POINT_BYTES = fixture.pointBytes;

@@ -152,7 +152,7 @@ export const VERIFIERS = [
   {
     script: "verify-native-wire-vectors.mjs",
     reason:
-      "replays psi-engine-wire-vectors.json through the vendored NATIVE addon selected for the runtime, proving native/WASM interop rather than the file's provenance (which generate-psi-engine-wire-vectors.mjs above supplies). Run against the musl build by native_alpine.yaml; packages/core/test/psi/psiEngineWireVectorsNative.test.ts reimplements the same comparison in-process rather than running this script.",
+      "replays psi-engine-wire-vectors.json through the vendored NATIVE addon selected for the runtime, proving native/WASM interop rather than the file's provenance (which generate-psi-engine-wire-vectors.mjs above supplies). Run against the musl build by native_alpine.yaml and the installed Windows build by native_package.yaml; packages/core/test/psi/psiEngineWireVectorsNative.test.ts reimplements the same comparison in-process rather than running this script.",
   },
 ];
 

@@ -1,9 +1,9 @@
 {
   "attestation_expected": true,
-  "artifact": "openmined-psi.js-2.0.6-alcove.6.tgz",
-  "sha256": "af50b37b885d899fc99aceb9dcc9c3b769685e3837934ca69b7354d93dfa6152",
+  "artifact": "openmined-psi.js-2.0.6-alcove.7.tgz",
+  "sha256": "88c3ab9ae84c56869e6cbcd96deef223133303cd67d05254c6a377de46f8fa32",
   "producer_repository": "georgetown-mdi/alcove",
   "signer_workflow": "georgetown-mdi/alcove/.github/workflows/psi_engine_release.yaml",
   "source_ref": "refs/heads/staging",
-  "source_digest": "49071e619b0a198fbc8c2a933eb380c2317a95ad"
+  "source_digest": "5bc84a42bba5ed397b3d3fecaf1ae0eb78f1b334"
 }

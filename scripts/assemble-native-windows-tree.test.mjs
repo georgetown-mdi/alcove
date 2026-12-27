@@ -14,18 +14,13 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import {
   ADDON_FILE,
-  isVcRuntimeFile,
-  vcRuntimeFiles,
-} from "../native/windows/vc-runtime/loaded-modules.mjs";
-import {
   ATTRIBUTION_FILES,
   ENGINE_PREBUILDS,
   NODE_RUNTIME_PIN_PATH,
   NODE_ZIP_MEMBERS,
   WINDOWS_PREBUILD,
-  checkVcRuntimeFolder,
   downloadNodeZip,
-  finishEngineForWindows,
+  keepWindowsPrebuild,
   nodeZipUrl,
   readNodeRuntimePin,
 } from "./assemble-native-windows-tree.mjs";
@@ -202,53 +197,22 @@ describe("the engine in the tree", () => {
     return appDir;
   }
 
-  function runtimeFolder(names) {
-    const folder = scratch();
-    for (const name of names) writeFileSync(join(folder, name), name);
-    return folder;
-  }
-
-  it("is the Windows prebuild alone, with the runtime files beside it", () => {
+  it("is the Windows prebuild alone", () => {
     const appDir = stagedApp(["darwin-arm64", "linux-x64", WINDOWS_PREBUILD]);
-    const vcRuntimeDir = runtimeFolder([...vcRuntimeFiles(), "other.dll"]);
-    finishEngineForWindows({ appDir, vcRuntimeDir });
+    keepWindowsPrebuild(appDir);
     const prebuilds = join(appDir, ENGINE_PREBUILDS);
     expect(readdirSync(prebuilds)).toEqual([WINDOWS_PREBUILD]);
-    expect(readdirSync(join(prebuilds, WINDOWS_PREBUILD)).sort()).toEqual(
-      [ADDON_FILE, ...vcRuntimeFiles()].sort(),
-    );
+    expect(readdirSync(join(prebuilds, WINDOWS_PREBUILD))).toEqual([
+      ADDON_FILE,
+    ]);
   });
 
   it("is refused without a Windows prebuild, with the others left", () => {
     const appDir = stagedApp(["linux-x64"]);
-    const vcRuntimeDir = runtimeFolder(vcRuntimeFiles());
-    expect(() => finishEngineForWindows({ appDir, vcRuntimeDir })).toThrow(
+    expect(() => keepWindowsPrebuild(appDir)).toThrow(
       `the staged engine has no ${ENGINE_PREBUILDS}/${WINDOWS_PREBUILD}/${ADDON_FILE}.`,
     );
     expect(readdirSync(join(appDir, ENGINE_PREBUILDS))).toEqual(["linux-x64"]);
-  });
-
-  it("is refused a runtime folder that lacks a file", () => {
-    const [first, ...rest] = vcRuntimeFiles();
-    expect(() => checkVcRuntimeFolder(runtimeFolder(rest))).toThrow(
-      `does not hold ${first}.`,
-    );
-    expect(() =>
-      checkVcRuntimeFolder(runtimeFolder(vcRuntimeFiles())),
-    ).not.toThrow();
-  });
-
-  it("names in files.json the runtime files the vendored addon loads", () => {
-    const addon = readFileSync(
-      join(repoRoot, ENGINE_PREBUILDS, WINDOWS_PREBUILD, ADDON_FILE),
-      "latin1",
-    );
-    const named = new Set(
-      [...addon.matchAll(/[\w.-]+\.dll/gi)].map(([name]) => name.toLowerCase()),
-    );
-    expect([...named].filter(isVcRuntimeFile).sort()).toEqual(
-      [...vcRuntimeFiles()].sort(),
-    );
   });
 });
 
