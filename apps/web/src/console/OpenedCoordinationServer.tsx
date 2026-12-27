@@ -81,8 +81,8 @@ function RelayAccount({
  * The coordination server an opened webrtc configuration run in place names,
  * and its relays, under the WebRTC transport choice. The relays it names of
  * its own are edited in the fields a new invitation has
- * ({@link OwnRelayFields}), except the ones with an account, which are kept as
- * the file has them or removed. A save writes the edit into the file.
+ * ({@link OwnRelayFields}), except the ones with an account, which are kept or
+ * removed. A save writes the edit into the file.
  */
 export function OpenedCoordinationServer({
   configuration,
@@ -165,7 +165,7 @@ export function OpenedCoordinationServer({
         }}
         onDone={() => {
           setChecked(true);
-          setOpen(false);
+          setOpen(!read.ok);
         }}
         onRemove={relay.onRemove}
       />

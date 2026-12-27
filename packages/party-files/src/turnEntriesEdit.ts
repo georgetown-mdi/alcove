@@ -17,7 +17,8 @@ import {
 import type { SettingChange } from "./settingsEdit.ts";
 
 // Changing the relays `connection.turn` lists one entry at a time, so an entry
-// that states a credential is kept as written while the others change.
+// that states a credential keeps its values and comments while the others
+// change.
 
 const TURN = ["connection", "turn"];
 const TURN_LABEL = TURN.join(".");
@@ -75,9 +76,9 @@ function placedUrls(
 /**
  * Change the `connection.turn` list of `doc` as `edit` asks. `loaded` is that
  * list as the configuration loads, where an entry joining several urls with
- * commas reads as one for each. An entry that keeps its urls is not touched, a
- * changed one has its `url` alone rewritten, and the list is removed with its
- * last entry. Undefined where nothing changes.
+ * commas reads as one for each. An entry that keeps its urls keeps its values
+ * and comments, a changed one has its `url` alone rewritten, and the list is
+ * removed with its last entry. Undefined where nothing changes.
  *
  * @throws {UsageError} where the list, or an entry to change, holds a YAML
  *   anchor, alias, or merge key, or `edit` names an account the list has not.
