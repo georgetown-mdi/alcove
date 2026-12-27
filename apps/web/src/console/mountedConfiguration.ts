@@ -11,6 +11,7 @@ import {
 import { commonIdColumnNotStated } from "@psi/authoring/advancedInvite";
 import { receiptsWithField } from "@psi/receiptsModel";
 import { runsInPlace } from "@alcove/console-job-api/intentSchemas";
+import { sftpServerIdentity } from "@alcove/console-job-api/jobCreateRefusal";
 
 import {
   HELD_TERMS_SETTINGS,
@@ -707,8 +708,9 @@ export function withSavedConnection(
 
 /** The opened state once a save wrote `edit` of its SFTP connection into a
  * file the console could not open again, so that no answer states the
- * connection or the credentials to warn of. Any other state is returned
- * unchanged. */
+ * connection, the credentials to warn of, or those the console still holds:
+ * none for another server ({@link sftpServerIdentity}), and none for a field
+ * the save replaced. Any other state is returned unchanged. */
 export function withWrittenSftpEdit(
   state: MountedConfigurationState,
   edit: SftpConnectionFormValues,
@@ -716,18 +718,26 @@ export function withWrittenSftpEdit(
   const written = withPendingCredentials(state, edit);
   if (written.status !== "opened") return written;
   const { sftpServer, inlineCredentials, consoleOwnedCredentials } = written;
-  return {
-    ...written,
-    warnings: credentialsNotReplaced(written.warnings, edit),
-    inlineCredentials: credentialsNotReplaced(inlineCredentials, edit),
-    consoleOwnedCredentials: credentialsNotReplaced(
-      consoleOwnedCredentials,
-      edit,
-    ),
-    ...(sftpServer !== undefined
-      ? { sftpServer: editedSftpServer(sftpServer, edit) }
-      : {}),
-  };
+  const savedServer = sftpServer && editedSftpServer(sftpServer, edit);
+  const namesAnotherServer =
+    sftpServer !== undefined &&
+    savedServer !== undefined &&
+    sftpServerIdentity(sftpServer) !== sftpServerIdentity(savedServer);
+  return withSuppliedCredentials(
+    {
+      ...written,
+      warnings: credentialsNotReplaced(written.warnings, edit),
+      inlineCredentials: credentialsNotReplaced(inlineCredentials, edit),
+      consoleOwnedCredentials: credentialsNotReplaced(
+        consoleOwnedCredentials,
+        edit,
+      ),
+      ...(savedServer !== undefined ? { sftpServer: savedServer } : {}),
+    },
+    namesAnotherServer
+      ? []
+      : credentialsNotReplaced(written.suppliedCredentials, edit),
+  );
 }
 
 /** What the review step says beside a credential field whose file the run

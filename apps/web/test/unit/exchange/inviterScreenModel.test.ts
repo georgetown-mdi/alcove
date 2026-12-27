@@ -17,6 +17,8 @@ import {
   configurationNotReopenedReason,
   mountedConfigurationNotices,
   openedSftpServer,
+  openedUnreadableCredentials,
+  unsuppliedCredentialWithheldReason,
 } from "@console/mountedConfiguration";
 import { RUN_DIAGNOSTICS_DEFAULT } from "@psi/runDiagnosticsModel";
 
@@ -739,6 +741,7 @@ describe("a save of the opened configuration's SFTP connection", () => {
       | "inlineCredentials"
       | "consoleOwnedCredentials"
       | "unreadableCredentials"
+      | "suppliedCredentials"
     > = { warnings: [], unreadableCredentials: [SETTING] },
   ): InviterScreenState {
     const opened = withFile("Dana Okafor", {
@@ -790,6 +793,33 @@ describe("a save of the opened configuration's SFTP connection", () => {
     );
   });
 
+  test.each([
+    { changed: "host", edit: { host: "new.example.org" }, held: [] },
+    { changed: "port", edit: { port: "2222" }, held: [] },
+    { changed: "username", edit: { username: "county" }, held: [] },
+    {
+      changed: "directory alone",
+      edit: { remoteDirectory: "/other" },
+      held: [SETTING],
+    },
+  ])(
+    "a save that changed the $changed keeps a credential held for the run only for the same server",
+    ({ edit, held }) => {
+      const { mountedConfiguration } = saved(edit, {
+        warnings: [],
+        unreadableCredentials: [SETTING],
+        suppliedCredentials: [SETTING],
+      });
+      expect(openedUnreadableCredentials(mountedConfiguration)).toEqual({
+        settings: [SETTING],
+        supplied: held,
+      });
+      expect(
+        unsuppliedCredentialWithheldReason(mountedConfiguration) === undefined,
+      ).toBe(held.length > 0);
+    },
+  );
+
   const chosen = { kind: "path", ref: "@/secrets/chosen.txt" } as const;
   test.each([
     { chose: "a credential", edit: { source: chosen }, left: [] },
@@ -826,6 +856,21 @@ describe("a save of the opened configuration's SFTP connection", () => {
       }
     },
   );
+
+  test("a save that chose a key passphrase alone keeps only the key held for the run", () => {
+    const { mountedConfiguration } = saved(
+      { passphrase: chosen },
+      {
+        warnings: [],
+        unreadableCredentials: [KEY, PASSPHRASE],
+        suppliedCredentials: [KEY, PASSPHRASE],
+      },
+    );
+    expect(openedUnreadableCredentials(mountedConfiguration)).toEqual({
+      settings: [KEY],
+      supplied: [KEY],
+    });
+  });
 });
 
 describe("a write of the opened configuration whose answer is lost", () => {

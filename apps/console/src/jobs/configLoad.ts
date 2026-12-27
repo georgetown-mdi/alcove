@@ -82,6 +82,7 @@ import {
   runsInPlace,
 } from "@alcove/console-job-api/intentSchemas";
 import { HANDOFF_SIGNING_IDENTITY_PLACEHOLDER } from "@alcove/printed-run-commands/handoffBindPaths";
+import { sftpServerIdentity } from "@alcove/console-job-api/jobCreateRefusal";
 
 import {
   MAX_CONFIGURATION_FILE_BYTES,
@@ -987,15 +988,6 @@ function sftpServerOf(document: ExchangeSpec): RefusedSftpServer | undefined {
     ...(port !== undefined ? { port } : {}),
     ...(username !== undefined ? { username } : {}),
   };
-}
-
-/** `server` as one comparable string of its host, port, and username. */
-function sftpServerIdentity({
-  host,
-  port,
-  username,
-}: RefusedSftpServer): string {
-  return JSON.stringify([host, port ?? null, username ?? null]);
 }
 
 /** The credential fields an sftp document's server block states; empty for

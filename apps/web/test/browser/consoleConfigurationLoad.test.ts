@@ -26,6 +26,7 @@ import {
   CONFIGURATION_SAVED,
   CONFIGURATION_SAVE_WARNED_TITLE,
   CREATE_INVITATION_LABEL,
+  CREDENTIAL_SUPPLIED_FOR_RUN,
   EDITED_TERMS_TITLE,
   IN_PLACE_IDENTITY_FILE_NOTICE,
   IN_PLACE_IDENTITY_WRITTEN_NOTICE,
@@ -5003,6 +5004,28 @@ describe("the open configuration over the files it is derived across", () => {
       .not.toBeInTheDocument();
     expect(app.container.textContent).toContain("new-server.example.org");
     expect(app.container.textContent).not.toContain(PINNED_SERVER.host);
+  });
+
+  test("a saved SFTP server whose file did not open again asks again for the credential chosen for the old one", async () => {
+    const setting = "connection.server.password";
+    await editOpenedHost(
+      "new-server.example.org",
+      { unreadableCredentials: [setting], suppliedCredentials: [setting] },
+      {
+        written: true,
+        reopenRefusal: "Set metadata[0].type to ssn.",
+      },
+    );
+    const held = page.getByText(CREDENTIAL_SUPPLIED_FOR_RUN);
+    await expect.element(held).toBeInTheDocument();
+    await page.getByRole("button", { name: SAVE_CONFIGURATION_LABEL }).click();
+    await expect
+      .element(page.getByText(unreadableCredentialPrompt(setting)))
+      .toBeInTheDocument();
+    await expect.element(held).not.toBeInTheDocument();
+    await expect
+      .element(page.getByRole("button", { name: START_OPENED_EXCHANGE_LABEL }))
+      .toBeDisabled();
   });
 
   test("separate folders on an opened file's connection keep every file, locked until it names one folder again", async () => {
