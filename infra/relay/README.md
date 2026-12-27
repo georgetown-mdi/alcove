@@ -1652,8 +1652,8 @@ How each threshold is derived:
   month after that default reached production, since it changes the relay's
   normal traffic and spend.
 - **The spend baseline.** November 2026, 7.91 USD, which gives a threshold of
-  8.18 USD, rounded up to the cent, set on 2026-12-27. A month whose bill
-  comes near the threshold can fire the alarm with nothing wrong.
+  8.18 USD, rounded up to the cent, set on 2026-12-27. A month slightly
+  dearer than November can exceed it and fire the alarm with nothing wrong.
 
 #### Starting the server after a shutoff
 

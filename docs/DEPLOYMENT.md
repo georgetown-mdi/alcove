@@ -80,6 +80,14 @@ An exchange that uses the project's own services reaches them at these names, al
 
 **On a network that allows hosts by name, allow the earlier names too.** `signal.data-bridge.org`, `turn.data-bridge.org`, `relay.data-bridge.org` and `registrar.data-bridge.org` lead to the same host on the same ports. They still answer for invitations, saved exchanges and `alcove.yaml` files made earlier, and will be withdrawn 90 days after 0.9.0 is published. Allow both sets until then.
 
+**Before then, change what names the earlier addresses.** Both sets of names reach the same services, so you and your partner need not change at the same time.
+
+- **An `alcove.yaml`:** in its `connection:` block, change `data-bridge.org` to `alcoveproject.org` wherever it appears. It can be in `server.host`, `stun`, `turn`, `websocket_relay`, `relay_registrar`, `invitation_relay` and `allowed_relays`.
+- **A saved exchange in the web application:** it keeps the coordination server it was made with. On the exchange's page, change **Coordination server** under **Connection settings**, any earlier relay address entered there, and any earlier name in its Allowed relays. A relay address that came from your partner's invitation changes only when you accept a new invitation. **Use this site's relay server** needs no change: it follows the site.
+- **An invitation:** it keeps the addresses it was made with. For the new ones, the inviter makes the changes above and then creates a new invitation.
+
+**If a browser exchange that names the earlier relay cannot connect,** turn on **Use this site's relay server** in its Connection settings, or accept a new invitation that names the new addresses. With that setting off, the browser does not register the exchange at a relay named by its earlier address, so the relay admits it only if the partner's side registered it.
+
 ### Coordination-server operator
 
 | Endpoint | Protocol and default port | Direction | What crosses it | Where configured |
