@@ -100,7 +100,8 @@ export const UNUSABLE_PARTNER_DATA_NEXT_STEP =
  * update Alcove: this party cannot tell which its partner runs. */
 const HOW_EACH_PARTY_UPDATES =
   "In a browser, reloading the page updates it; on the command line, " +
-  "updating to the latest Alcove image does, and a console also needs a " +
+  "updating to the latest version does (in a container, pull the latest " +
+  "image, or move a pinned version to it), and a console also needs a " +
   "restart.";
 
 /**
@@ -111,9 +112,9 @@ export const VERSION_MISMATCH_NEXT_STEP: Readonly<
   Record<OlderVersionSide, string>
 > = {
   "this-party":
-    "You run the older version of Alcove: update to the latest Alcove " +
-    "image (pull it, or move a pinned version to it), then run the exchange " +
-    "again.",
+    "You run the older version of Alcove: update it to the latest version " +
+    "(in a container, pull the latest image, or move a pinned version to " +
+    "it), then run the exchange again.",
   partner:
     "Your partner runs the older version of Alcove: ask them to update it, " +
     `then run the exchange again. ${HOW_EACH_PARTY_UPDATES}`,
