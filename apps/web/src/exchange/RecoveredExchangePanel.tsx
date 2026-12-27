@@ -545,6 +545,7 @@ export function RecoveredExchangePanel() {
                 refused={failure.partnerCertificate}
                 trusted={false}
                 pinChanged={false}
+                openedRun={openedConfiguration}
                 onAnswered={setTrustAnswer}
               />
             ))}

@@ -148,6 +148,14 @@ export const MOUNTED_CONFIGURATION_UNREAD: MountedConfigurationState = {
  * never shown one inside the container. */
 export const OPEN_CONFIGURATION_LABEL = "Open configuration in my folder";
 
+/** How a stopped run of an invitation the console created or accepted takes an
+ * edited `alcove.yaml`, which its retry is refused over. The run holds the
+ * console's one exchange until it is discarded, so a start before that returns
+ * to it. The discard leaves `alcove.yaml` and `.alcove.key` in place. */
+export const DISCARD_AND_OPEN_THE_CONFIGURATION =
+  "discard this run on the start page, choose Create an invitation there, " +
+  `and choose "${OPEN_CONFIGURATION_LABEL}"`;
+
 /** What the control says while nothing has been read. */
 export const OPEN_CONFIGURATION_INVITATION =
   "If you already run this exchange with Alcove on the command line, open " +

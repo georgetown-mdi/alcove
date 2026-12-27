@@ -555,6 +555,70 @@ describe("before the handshake", () => {
     expect(fs.readFileSync(keyPathIn(dataRoot), "utf8")).toBe(ORIGINAL_KEY);
   });
 
+  const PRESENTED_FINGERPRINT = `${"B".repeat(42)}E`;
+
+  /** A discardable run over an accepted pair that refused a certificate other
+   * than the pin the pair holds. */
+  async function certificateRefusedRun() {
+    const argvFile = path.join(scratchDir("webrtc-argv"), "argv.json");
+    const acceptRecord = path.join(scratchDir("webrtc-accept"), "accept.json");
+    const { manager, dataRoot, env } = await managerFor({
+      STUB_PARTNER_PIN: ADOPTED_FINGERPRINT,
+      STUB_FD3_EVENTS: JSON.stringify([
+        {
+          v: 1,
+          type: "error",
+          category: "security",
+          message: "your partner's signing certificate is not the one pinned.",
+          recoveryHint: true,
+          exitCode: 76,
+          partnerCertificate: {
+            pinned: ADOPTED_FINGERPRINT,
+            presented: PRESENTED_FINGERPRINT,
+          },
+        },
+      ]),
+      STUB_EXIT_CODE: "76",
+    });
+    const id = await manager.createJob(validWebrtcAcceptanceIntent());
+    await exited(manager, id);
+    delete env.STUB_PARTNER_PIN;
+    env.STUB_ARGV_FILE = argvFile;
+    env.STUB_ACCEPT_RECORD_FILE = acceptRecord;
+    return { manager, dataRoot, id, argvFile, acceptRecord };
+  }
+
+  test("trusting a refused partner certificate keeps the retry over the accepted pair, which holds the new pin", async () => {
+    const { manager, dataRoot, id, argvFile, acceptRecord } =
+      await certificateRefusedRun();
+    expect(await manager.trustPresentedPartnerCertificate(id)).toEqual({
+      kind: "trusted",
+    });
+    await discard(manager, id);
+    const retry = await manager.createJob(validWebrtcAcceptanceIntent());
+    await exited(manager, retry);
+    expect(argvFlag(argvFile, "--config-file")).toBe(configPathIn(dataRoot));
+    expect(fs.existsSync(acceptRecord)).toBe(false);
+    expect(configurationIn(dataRoot).signing).toMatchObject({
+      partner_fingerprint: PRESENTED_FINGERPRINT,
+    });
+  });
+
+  test("a pin changed since the run is not written over, and the accepted pair's retry is refused", async () => {
+    const { manager, dataRoot, id } = await certificateRefusedRun();
+    fs.writeFileSync(
+      configPathIn(dataRoot),
+      fs
+        .readFileSync(configPathIn(dataRoot), "utf8")
+        .replace(ADOPTED_FINGERPRINT, `${"D".repeat(42)}A`),
+    );
+    expect(await manager.trustPresentedPartnerCertificate(id)).toEqual({
+      kind: "pin-changed",
+    });
+    await discard(manager, id);
+    expect(await refusalOf(manager)).toBeInstanceOf(InvitationNotHeldError);
+  });
+
   test("a retry runs over the pair the run changed without rotating the key", async () => {
     const argvFile = path.join(scratchDir("webrtc-argv"), "argv.json");
     const { manager, dataRoot } = await managerFor({

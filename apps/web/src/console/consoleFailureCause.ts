@@ -82,7 +82,7 @@ import {
   moveOutOfWorkingFolderStep,
   upperFirst,
 } from "./consoleInvitationModel";
-import { OPEN_CONFIGURATION_LABEL } from "./mountedConfiguration";
+import { DISCARD_AND_OPEN_THE_CONFIGURATION } from "./mountedConfiguration";
 import { RELAY_CHECK_OPEN_LABEL } from "./relayCheckModel";
 
 import type {
@@ -230,13 +230,6 @@ const NEW_INVITATION_STEP =
   "accept.";
 
 const IN_WORKING_FOLDER_CONFIGURATION = "in your working folder's alcove.yaml";
-
-// The stopped run holds the console's one exchange until it is discarded, so a
-// start before that returns to it. The discard leaves alcove.yaml and
-// .alcove.key in place.
-const DISCARD_AND_OPEN_THE_CONFIGURATION =
-  "discard this run on the start page, choose Create an invitation there, " +
-  `and choose "${OPEN_CONFIGURATION_LABEL}"`;
 
 // A retry of a run the console set up is refused once alcove.yaml changes, so
 // that run takes the edited file by opening it.

@@ -182,7 +182,7 @@ describe("trusting the partner certificate a console run refused", () => {
     expect(runConfiguration).not.toContain(PINNED);
   });
 
-  test("refuses, writing nothing, once the working folder pins another fingerprint", async () => {
+  test("refuses, writing nothing, once the working folder pins another fingerprint, and the opened file runs again", async () => {
     const root = mountedRoot();
     const manager = managerFor(root);
     const { id, record } = await refusedRun(manager);
@@ -194,6 +194,16 @@ describe("trusting the partner certificate a console run refused", () => {
       configText(NEWER),
     );
     expect(record.partnerCertificateRefusal?.trusted).toBe(false);
+
+    await manager.deleteJob(id);
+    await waitFor(() => manager.occupiedSlotId() === null, {
+      timeoutMs: 5000,
+      message: "the slot was not freed",
+    });
+    const next = await manager.createJob(openedSignedIntent());
+    expect(manager.getJob(next)!.exchangeFiles?.configPath).toBe(
+      path.join(root, "alcove.yaml"),
+    );
   });
 
   test("answers trusted, writing nothing, once the working folder already pins the presented fingerprint", async () => {

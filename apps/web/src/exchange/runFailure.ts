@@ -203,8 +203,11 @@ export interface RunFailure {
    * {@link partnerCertificate}, which offers the retry. */
   partnerCertificateTrusted?: true;
   /** Set once the console found neither fingerprint of
-   * {@link partnerCertificate} pinned, which offers the retry. */
+   * {@link partnerCertificate} pinned. */
   partnerCertificatePinChanged?: true;
+  /** Set beside {@link partnerCertificate} on a run of the `alcove.yaml` the
+   * operator opened, the one kind of run retried over a changed file. */
+  openedConfigurationRun?: true;
   /** Set on a `config` failure that no change to this party's exchange
    * settings resolves: the partner's refusal, a set over a size ceiling, or
    * the coordination server's refusal of this browser's key. A
@@ -455,21 +458,23 @@ export function reattachedRunFailure(
 
 /** `failure` after the console answered a trust of the presented fingerprint
  * of its {@link RunFailure.partnerCertificate}: the working folder pins it
- * (`trusted`), or pins neither fingerprint (`pin-changed`). The next run reads
- * the file again, so the retry is offered. Any other failure is returned as it
- * is. */
+ * (`trusted`), or pins neither fingerprint (`pin-changed`). A trust offers the
+ * retry. A changed pin offers it to a run of the opened file alone: the console
+ * retries the pair of an invitation it created or accepted only over the file
+ * as that run left it. Any other failure is returned as it is. */
 export function withPartnerCertificateAnswered(
   failure: RunFailure | undefined,
   outcome: "trusted" | "pin-changed",
 ): RunFailure | undefined {
   if (failure?.partnerCertificate === undefined) return failure;
-  return {
-    ...failure,
-    ...(outcome === "trusted"
-      ? { partnerCertificateTrusted: true }
-      : { partnerCertificatePinChanged: true }),
-    retry: "offered",
-  };
+  return outcome === "trusted"
+    ? { ...failure, partnerCertificateTrusted: true, retry: "offered" }
+    : {
+        ...failure,
+        partnerCertificatePinChanged: true,
+        retry:
+          failure.openedConfigurationRun === true ? "offered" : failure.retry,
+      };
 }
 
 /** The alert a job create refused with `reason` shows: fixed copy the token
@@ -1323,7 +1328,7 @@ function ownConfigurationContent(
 function securityContent(
   category: ExchangeErrorCategory,
   error: unknown,
-  { seat }: ResolvedFailureContext,
+  { seat, openedConfiguration }: ResolvedFailureContext,
 ): FailureContent | undefined {
   if (category !== "security") return undefined;
   // A refusal the console relayed whose own message states the cause and the
@@ -1350,6 +1355,9 @@ function securityContent(
         title: DIVERGENT_CERTIFICATE_TITLE,
         message: copy,
         partnerCertificate: divergence,
+        ...(openedConfiguration !== undefined && {
+          openedConfigurationRun: true,
+        }),
       };
     return {
       category,

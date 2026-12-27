@@ -89,6 +89,12 @@ import {
 } from "@psi/termsUpdateLabels";
 
 import { checkBody, keyFileProblem } from "../utils/configurationCheckFixtures";
+
+import {
+  CERTIFICATE_REFUSED,
+  expectChangedPartnerPin,
+  stubChangedPartnerPin,
+} from "./changedPartnerPin";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { disclosureToggle, openDisclosure } from "./collapsePanels";
 import { expectConsole } from "./expectedConsole";
@@ -1587,6 +1593,18 @@ describe("the open configuration over the files it is derived across", () => {
       ).toBe(named);
     },
   );
+
+  test("a pin changed since a run of the opened configuration ends in Try again", async () => {
+    await reviewInPlaceRun({
+      runConfiguration: { openedConfiguration: { keyStoreNamed: false } },
+      runError: CERTIFICATE_REFUSED,
+    });
+    stubChangedPartnerPin();
+    await page
+      .getByRole("button", { name: START_OPENED_EXCHANGE_LABEL })
+      .click();
+    await expectChangedPartnerPin("opened", ["Try again", "Check relays"]);
+  });
 
   test("a webrtc configuration whose terms changed on the steps is saved with them before its run", async () => {
     await reviewInPlaceRun();

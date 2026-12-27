@@ -69,6 +69,11 @@ import {
   CONTROLS_ONLY_HEADER_PROFILE,
 } from "../utils/unnamedColumnProfiles";
 import {
+  CERTIFICATE_REFUSED,
+  expectChangedPartnerPin,
+  stubChangedPartnerPin,
+} from "./changedPartnerPin";
+import {
   LEFT_FOR_START_PAGE,
   conflictHeld,
   expectGoneRunLeavesOwnExchange,
@@ -2556,6 +2561,21 @@ describe("console inviter run teardown and abandonment", () => {
     expect(api.captured.some((r) => r.url === "/api/jobs/job-7/cancel")).toBe(
       false,
     );
+  });
+
+  test("a pin changed since a run of an invitation created here ends in opening the file, with no Try again", async () => {
+    const api = stubJobApi({
+      sftp: { configured: true, host: "dr.example.gov", port: 2222 },
+    });
+    stubChangedPartnerPin();
+    app.render(createElement(InviterScreen));
+    await reachRunningRun(api);
+    api.setJobStatus("failed");
+    api.emitEvent(CERTIFICATE_REFUSED);
+    api.closeEvents();
+    await expectChangedPartnerPin("held", [
+      "Start over with a fresh invitation",
+    ]);
   });
 
   test("start over from a failed run discards it, freeing the slot", async () => {

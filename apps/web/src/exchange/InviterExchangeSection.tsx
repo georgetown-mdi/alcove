@@ -394,6 +394,7 @@ export function InviterExchangeSection({
                 refused={failure.partnerCertificate}
                 trusted={failure.partnerCertificateTrusted === true}
                 pinChanged={failure.partnerCertificatePinChanged === true}
+                openedRun={failure.openedConfigurationRun === true}
                 onAnswered={onPartnerCertificateAnswered}
               />
             )}

@@ -73,6 +73,11 @@ import {
 import { CONTROLS_ONLY_HEADER_PROFILE } from "../utils/unnamedColumnProfiles";
 
 import {
+  CERTIFICATE_REFUSED,
+  expectChangedPartnerPin,
+  stubChangedPartnerPin,
+} from "./changedPartnerPin";
+import {
   LEFT_FOR_START_PAGE,
   conflictHeld,
   expectReattachedRunDiscardedForOwnExchange,
@@ -3129,6 +3134,20 @@ describe("console acceptor recoveries against the run's exchange record", () => 
       .element(page.getByRole("button", { name: "Try again" }))
       .toBeInTheDocument();
   }
+
+  test("a pin changed since a run of an invitation accepted here ends in opening the file, with no Try again", async () => {
+    const api = stubServerJobAccept({ jobStatus: "failed" });
+    stubChangedPartnerPin();
+    window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
+    app.render(createElement(AcceptorScreen));
+    await reachAcceptStart();
+    await vi.waitFor(() => expect(api.hasEventStream()).toBe(true));
+    api.emitEvent(CERTIFICATE_REFUSED);
+    api.closeEvents();
+    await expectChangedPartnerPin("held", [
+      "Start over with a fresh invitation",
+    ]);
+  });
 
   test.each(RETRY_CASES)(
     "$failure offers Try again: $offersRetry",

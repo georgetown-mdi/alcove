@@ -3,6 +3,7 @@ import {
   PINNED_PARTNER_CERTIFICATE_CHECK_FAILURE_STEPS,
 } from "@alcove/core/exchange/signingChecks";
 
+import { DISCARD_AND_OPEN_THE_CONFIGURATION } from "./mountedConfiguration";
 import { moveOutOfWorkingFolderStep } from "./consoleInvitationModel";
 
 import type {
@@ -112,10 +113,16 @@ export const FOUND_RUN_TRUST_ANSWERED_STEP: Record<
   "pin-changed": `${PIN_ON_FILE_CHANGED} discard this run and run the exchange again.`,
 };
 
+/** What the console says on a run's own screen once it found neither
+ * fingerprint pinned. Only a run of the `alcove.yaml` the operator opened is
+ * retried over a file that changed since. */
+export const pinChangedStep = (openedRun: boolean): string =>
+  `${PIN_ON_FILE_CHANGED} ${openedRun ? "choose Try again" : DISCARD_AND_OPEN_THE_CONFIGURATION}.`;
+
 /** Why a trust of the presented fingerprint changed nothing, by the console's
- * answer. */
+ * answer, where the control stays. */
 export const PARTNER_CERTIFICATE_TRUST_FAILURE: Record<
-  Exclude<PartnerCertificateTrustOutcome, "trusted">,
+  Exclude<PartnerCertificateTrustOutcome, "trusted" | "pin-changed">,
   string
 > = {
   refused:
@@ -123,7 +130,6 @@ export const PARTNER_CERTIFICATE_TRUST_FAILURE: Record<
     "working folder was not changed. To trust it, set " +
     "signing.partner_fingerprint in that file to the presented fingerprint " +
     "shown above.",
-  "pin-changed": `${PIN_ON_FILE_CHANGED} choose Try again.`,
   busy:
     "The console is changing the files in your working folder. Choose " +
     `'${TRUST_PRESENTED_FINGERPRINT_LABEL}' again in a moment.`,

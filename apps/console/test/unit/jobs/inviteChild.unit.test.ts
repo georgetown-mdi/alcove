@@ -791,6 +791,72 @@ describe("an sftp inviter's run", () => {
     }
   });
 
+  const PINNED = `${"E".repeat(42)}A`;
+  const PRESENTED = `${"B".repeat(42)}E`;
+
+  /** A run over a minted pair that refused a certificate other than the pin
+   * the pair holds. */
+  async function certificateRefusedRun() {
+    const childEnv: Record<string, string> = {
+      ...(await inviteStubEnv()),
+      STUB_PARTNER_PIN: PINNED,
+      STUB_FD3_EVENTS: JSON.stringify([
+        {
+          v: 1,
+          type: "error",
+          category: "security",
+          message: "your partner's signing certificate is not the one pinned.",
+          recoveryHint: true,
+          exitCode: 76,
+          partnerCertificate: { pinned: PINNED, presented: PRESENTED },
+        },
+      ]),
+      STUB_EXIT_CODE: "0",
+    };
+    const { manager, dataRoot } = await mintingManager(childEnv);
+    authorSftp(manager);
+    await manager.mintInvitation(sftpInvitationRequest());
+    childEnv.STUB_EXIT_CODE = "76";
+    const id = await manager.createJob(runIntent());
+    await exited(manager, id);
+    delete childEnv.STUB_PARTNER_PIN;
+    return {
+      manager,
+      id,
+      configPath: path.join(dataRoot, JOB_FILE_NAMES.config),
+    };
+  }
+
+  test("is retried over its minted pair once a refused partner certificate is trusted, on the new pin", async () => {
+    const { manager, id, configPath } = await certificateRefusedRun();
+    expect(await manager.trustPresentedPartnerCertificate(id)).toEqual({
+      kind: "trusted",
+    });
+    await discard(manager, id);
+    const retry = await manager.createJob(runIntent());
+    await exited(manager, retry);
+    const config = fs.readFileSync(configPath, "utf8");
+    expect(config).toContain(`partner_fingerprint: ${PRESENTED}`);
+    expect(config).not.toContain(PINNED);
+  });
+
+  test("is refused over its minted pair once the pin on file changed since the run", async () => {
+    const { manager, id, configPath } = await certificateRefusedRun();
+    fs.writeFileSync(
+      configPath,
+      fs.readFileSync(configPath, "utf8").replace(PINNED, `${"D".repeat(42)}A`),
+    );
+    expect(await manager.trustPresentedPartnerCertificate(id)).toEqual({
+      kind: "pin-changed",
+    });
+    await discard(manager, id);
+    const refused = await manager
+      .createJob(runIntent())
+      .catch((error: unknown) => error);
+    expect(refused).toBeInstanceOf(WorkingFolderFilesRefusedError);
+    expect((refused as WorkingFolderFilesRefusedError).fault).toBe("present");
+  });
+
   test("is refused before any child where no invitation was minted", async () => {
     const argvFile = path.join(scratchDir("run-argv"), "argv.json");
     const { manager } = await mintingManager({ STUB_ARGV_FILE: argvFile });
