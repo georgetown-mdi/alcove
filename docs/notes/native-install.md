@@ -66,7 +66,7 @@ The MSI installs the Windows prebuild alone.
 
 The MSI ships no Microsoft Visual C++ runtime file, and nothing in it needs one: `node.exe`, `alcove.exe` and, from engine version `2.0.6-alcove.7`, the addon each hold the runtime they use.
 Earlier addons loaded `MSVCP140.dll`, `VCRUNTIME140.dll` and `VCRUNTIME140_1.dll`. On a Windows 11 desktop without those files, on 2026-12-26, the addon did not load and every exchange ran on WebAssembly.
-The engine's build fails on an addon that names a runtime file ([THIRD_PARTY_CODE.md](../spec/THIRD_PARTY_CODE.md#the-vendored-openminedpsijs-addon)), and `native_package.yaml` fails when the shipped `node.exe`, with the addon loaded, has taken one from the runner.
+The engine's build fails on an addon that names a runtime file ([THIRD_PARTY_CODE.md](../spec/THIRD_PARTY_CODE.md#the-vendored-openminedpsijs-addon)), and `native/windows/installer/load-engine.mjs` fails when the shipped `node.exe`, with the addon loaded, has taken one from the machine. `native_package.yaml` runs it on the tree and on the installed MSI.
 
 The CLI loads the native addon where a prebuild resolves and falls back to WebAssembly where none does, and reports an addon that fails to load rather than dropping it (`apps/cli/src/psiBackend.ts`).
 WebAssembly is "roughly an order of magnitude" slower ([THIRD_PARTY_CODE.md](../spec/THIRD_PARTY_CODE.md#the-vendored-openminedpsijs-addon)).
@@ -416,6 +416,7 @@ It covers all three channels the CLI conducts, as the owner chose on 2026-12-21 
 It:
 
 - installs the MSI silently for the current user, finds `alcove` by the PATH entry the MSI wrote, and runs `alcove check` for each party of each exchange;
+- loads the engine addon with the installed `node.exe`, and checks that no Visual C++ runtime file was loaded, since an exchange falls back to WebAssembly without the addon;
 - runs a two-party shared-folder exchange between two installed `alcove` processes on `test_data/`;
 - runs a two-party SFTP exchange between two installed `alcove` processes through an SFTP server the job starts on the runner, the in-process one the CLI's integration tests use (`apps/cli/test/sftpServer/inProcessServer.ts`);
 - runs a two-party WebRTC exchange between two installed `alcove` processes through a coordination server it starts from `packages/peerjs-broker`, with no relay;

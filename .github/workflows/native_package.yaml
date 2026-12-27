@@ -145,10 +145,8 @@ jobs:
       - name: Assemble the tree
         shell: pwsh
         run: node scripts\assemble-native-windows-tree.mjs "$env:RUNNER_TEMP\Alcove tree" native\windows\launcher\dist\alcove.exe
-      # No CLI command loads the PSI engine's addon without a partner, and an
-      # exchange runs without it, so the shipped node.exe loads it from the tree
-      # directly. The tree ships no Visual C++ runtime file and the runner has
-      # its own, so the load also fails if node.exe or the addon took one.
+      # Loads the PSI engine here as well as from the install below: a pull
+      # request that re-vendors the engine does not run the exchange job.
       - name: Run the CLI from the tree
         shell: pwsh
         run: |
@@ -165,17 +163,7 @@ jobs:
               throw "The tree holds $native, output of the optional native build of ssh2. Keep the ssh2 install script disallowed in the root package.json allowScripts, and cpu-features omitted from the install."
             }
           }
-          $load = @'
-          const { createRequire } = require('node:module');
-          createRequire(process.argv[1])('@openmined/psi.js/psi_native_node.js')().then(() => {
-            process.report.excludeNetwork = true;
-            const modules = process.report.getReport().sharedObjects;
-            console.log(modules.join('\n'));
-            const runtime = modules.filter((path) => /[\\/](concrt|msvcp|vccorlib|vcomp|vcruntime)\d[^\\/]*$/i.test(path));
-            if (runtime.length > 0) throw new Error('Loaded Visual C++ runtime files, which the tree does not ship: ' + runtime.join(', '));
-          });
-          '@
-          & $node -e $load (Join-Path $install 'app\package.json')
+          & $node native\windows\installer\load-engine.mjs $install
           if ($LASTEXITCODE -ne 0) { throw "The PSI engine addon did not load from the tree, or needs a Visual C++ runtime file (exit code $LASTEXITCODE)." }
       - name: Build the MSI
         shell: pwsh
@@ -243,6 +231,12 @@ jobs:
       - name: Install the MSI
         shell: pwsh
         run: native\windows\installer\smoke.ps1 install "$env:RUNNER_TEMP\download\alcove-windows-x64.msi"
+      - name: Load the installed PSI engine
+        shell: pwsh
+        run: |
+          $install = Join-Path $env:LOCALAPPDATA 'Programs\Alcove'
+          & (Join-Path $install 'node\node.exe') native\windows\installer\load-engine.mjs $install
+          if ($LASTEXITCODE -ne 0) { throw "The installed PSI engine addon did not load, or needs a Visual C++ runtime file (exit code $LASTEXITCODE)." }
       # A step's PATH is the runner's own, so this adds what the MSI wrote, as a
       # terminal opened after the install has it.
       - name: Exchange over a shared folder, SFTP and WebRTC

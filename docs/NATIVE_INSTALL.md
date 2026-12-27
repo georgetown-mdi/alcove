@@ -77,9 +77,6 @@ The output of the exchange then has a line that starts with this and ends with t
 Matching will be slower in this run
 ```
 
-If the reason is `The specified module could not be found.`, a file is missing from the install.
-Uninstall Alcove and install it again.
-
 If the reason is `An Application Control policy has blocked this file.`, see [If your computer restricts which programs run](#if-your-computer-restricts-which-programs-run).
 
 ### If your computer restricts which programs run
