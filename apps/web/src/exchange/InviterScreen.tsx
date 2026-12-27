@@ -174,11 +174,13 @@ import {
 import { consoleAcquiredCsv } from "@console/consoleAcquiredCsv";
 
 import {
+  CONFIGURATION_CHANGED_DURING_CHECK_STOP,
   OPENED_SAVED_NOT_STARTED_TITLE,
   OPENED_SETTINGS_UNREADY,
   OPENED_SIGNALING_SERVER_UNREADABLE,
   REOPEN_CONFIGURATION_LABEL,
-  SHARED_FOLDER_CHANGED_STOP,
+  SHARED_FOLDER_KEY_STOP,
+  SHARED_FOLDER_UNCHECKED_STOP,
   UNCONFIRMED_WRITE_HOLD,
   configurationNotReopenedReason,
   configurationNotSavedLine,
@@ -236,6 +238,7 @@ import { OpenedCredentialCard } from "@console/OpenedCredentialCard";
 import { OtherSettingsCard } from "@console/OtherSettingsCard";
 import { changesSharedFolder } from "@console/otherSettingsModel";
 import { fetchConfigurationCheck } from "@psi/jobClient/configurationCheckClient";
+import { fetchSharedSigningKeys } from "@psi/jobClient/signingIdentityClient";
 import { useOtherSettings } from "@console/useOtherSettings";
 
 import {
@@ -409,6 +412,7 @@ import type {
   ManageOfferChoices,
   ManagedDepositInputs,
 } from "./manageOfferModel";
+import type { AskSharedSigningKeys } from "@console/SharedSigningKeyWarning";
 import type { BrowserSigningIdentity } from "@psi/signingIdentityStore";
 import type { ColumnSamples } from "@psi/columnSamples";
 import type { ConfigurationHandBackAnswer } from "@psi/jobClient/mountedConfigClient";
@@ -420,6 +424,7 @@ import type { PageMint } from "./keptConfigurationSettingsModel";
 import type { PendingInvitation } from "./pendingInvitation";
 import type { Section } from "./stepRestore";
 import type { SftpConnectionProjection } from "@alcove/console-job-api/sftpConnection";
+import type { SharedSigningKeysAnswer } from "@psi/jobClient/signingIdentityClient";
 import type { SignalingServerProjection } from "@alcove/console-job-api/signalingServer";
 
 import type {
@@ -810,9 +815,65 @@ export function InviterScreen() {
       answer: await fetchMountedConfiguration(),
     });
   }
-  // Counts the starts stopped for a changed shared folder, each of which opens
-  // the receipts card.
+  // Counts the starts stopped over the signing key check of a changed shared
+  // folder, each of which opens the receipts card.
   const [sharedFolderStops, setSharedFolderStops] = useState(0);
+  // The last signing key check, which a start and the warning on the review
+  // step share: each takes the one the other made of the same generation, so
+  // the stop and the warning show one answer. The same asker asks afresh.
+  const lastKeyCheck = useRef<{
+    by: "start" | "warning";
+    question: string;
+    answer: Promise<SharedSigningKeysAnswer>;
+  }>(undefined);
+  function askSharedSigningKeys(
+    by: "start" | "warning",
+    ...[sharedFolders, identityLocation]: Parameters<AskSharedSigningKeys>
+  ): Promise<SharedSigningKeysAnswer> {
+    const question = JSON.stringify([
+      configurationGeneration.current,
+      sharedFolders,
+      identityLocation ?? null,
+    ]);
+    const last = lastKeyCheck.current;
+    lastKeyCheck.current = undefined;
+    if (last !== undefined && last.by !== by && last.question === question)
+      return last.answer;
+    const answer = fetchSharedSigningKeys(sharedFolders, identityLocation);
+    lastKeyCheck.current = { by, question, answer };
+    return answer;
+  }
+  // Whether a start that just saved a changed shared folder goes on, and what
+  // it says where it does not. The answer is about the file as saved, so a file
+  // changed since is not started on it. One closed since leaves nothing to
+  // start and nothing to say.
+  async function checkChangedSharedFolder(): Promise<
+    { starts: true } | { starts: false; reason?: string }
+  > {
+    const generation = configurationGeneration.current;
+    const answered = await askSharedSigningKeys(
+      "start",
+      "configuration",
+      receipts.identityLocation,
+    );
+    if (
+      generation !== configurationGeneration.current ||
+      writeUnconfirmedNow.current
+    )
+      return mountedConfigurationStatus.current === "unread"
+        ? { starts: false }
+        : { starts: false, reason: CONFIGURATION_CHANGED_DURING_CHECK_STOP };
+    if (answered.kind === "answered" && answered.sharedKeys.length === 0)
+      return { starts: true };
+    setSharedFolderStops((stops) => stops + 1);
+    return {
+      starts: false,
+      reason:
+        answered.kind === "answered"
+          ? SHARED_FOLDER_KEY_STOP
+          : SHARED_FOLDER_UNCHECKED_STOP,
+    };
+  }
   // A write of the opened configuration whose answer did not say whether it
   // was made: until the operator opens the file again, no step's action writes
   // it or runs it. The ref is what a handler closed over an earlier render
@@ -2633,30 +2694,34 @@ export function InviterScreen() {
         return;
       }
       setStartSaveWarnings(written.save.warnings ?? []);
-      // The save's own answer updates the step's warnings about the folder, so
-      // this stops before the file is read again. A file the console could not
-      // open again is shown as a plain save shows it, in place of the stop's
-      // own message.
+      // A file the console could not open again is shown as a plain save shows
+      // it.
       if (
         written.save.unchanged !== true &&
         changesSharedFolder(otherSettings.toSave?.values)
       ) {
-        if (written.save.reopenRefusal !== undefined)
+        if (written.save.reopenRefusal !== undefined) {
           setConfigurationSave(written.save);
-        else {
-          setSharedFolderStops((stops) => stops + 1);
-          dispatch({
-            type: "mint-failed",
-            alert: {
-              title: OPENED_SAVED_NOT_STARTED_TITLE,
-              message: SHARED_FOLDER_CHANGED_STOP,
-            },
-          });
+          dispatch({ type: "mint-finished" });
+          return;
         }
-        dispatch({ type: "mint-finished" });
-        return;
-      }
-      if (written.save.unchanged !== true) await rereadMountedConfiguration();
+        const checked = await checkChangedSharedFolder();
+        if (!checked.starts) {
+          if (checked.reason !== undefined)
+            dispatch({
+              type: "mint-failed",
+              alert: {
+                title: OPENED_SAVED_NOT_STARTED_TITLE,
+                message: checked.reason,
+              },
+            });
+          dispatch({ type: "mint-finished" });
+          return;
+        }
+        // The save's own answer already shows the file as it is, so the start
+        // goes on with no further read between the check and the run.
+      } else if (written.save.unchanged !== true)
+        await rereadMountedConfiguration();
       if (written.credentialMissing !== undefined) {
         dispatch({
           type: "mint-failed",
@@ -3321,6 +3386,9 @@ export function InviterScreen() {
                   mountedConfiguration,
                 )}
                 configurationGeneration={shownConfigurationGeneration}
+                askSharedSigningKeys={(...asked) =>
+                  askSharedSigningKeys("warning", ...asked)
+                }
                 sharedFolderStops={sharedFolderStops}
                 openedSignalingServer={openedSignalingServer(
                   mountedConfiguration,
@@ -3407,6 +3475,7 @@ export function InviterScreen() {
                 termsSaveAndMake={{
                   state: termsSaveAndMake,
                   disabled:
+                    minting ||
                     writeUnconfirmed ||
                     openProblems.length > 0 ||
                     otherSettingsBlocked ||
@@ -3441,6 +3510,7 @@ export function InviterScreen() {
                   ? {
                       termsNotSaved: saveBackOffered && openedTermsEdited,
                       configurationSaveHeld:
+                        minting ||
                         writeUnconfirmed ||
                         otherSettingsBlocked ||
                         termsSaveAndMake.status === "saving",
@@ -3456,6 +3526,7 @@ export function InviterScreen() {
                         void openMountedConfiguration(),
                       savesOwnSettings: true,
                       configurationSaveHeld:
+                        minting ||
                         writeUnconfirmed ||
                         ownSettingsSaveHeld ||
                         otherSettingsBlocked ||

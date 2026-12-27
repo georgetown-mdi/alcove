@@ -124,6 +124,7 @@ import type {
   ReceiptsDraft,
   ReceiptsPartnerFingerprint,
 } from "@psi/receiptsModel";
+import type { AskSharedSigningKeys } from "@console/SharedSigningKeyWarning";
 import type { ConnectionTuningDraft } from "@console/connectionTuningModel";
 import type { ExchangeFilesDraft } from "@console/exchangeFilesModel";
 import type { JobRendezvousConfig } from "@psi/jobClient/workInputClient";
@@ -172,6 +173,7 @@ export function ReviewCreateSection({
   openedSharedFolderHoldsWorkingFolder = false,
   openedSharedFolderHoldsKeyFolder = false,
   configurationGeneration,
+  askSharedSigningKeys,
   sharedFolderStops,
   openedSignalingServer,
   openedRelayTurnUrls = [],
@@ -260,8 +262,10 @@ export function ReviewCreateSection({
   /** Passed to {@link SharedSigningKeyWarning}, which asks again when it
    * changes. */
   configurationGeneration?: number;
-  /** Counts the starts stopped for a changed shared folder, each of which
-   * opens {@link ReceiptsCard}. */
+  /** Passed to it too: how it asks. */
+  askSharedSigningKeys?: AskSharedSigningKeys;
+  /** Counts the starts stopped over the signing key check of a changed shared
+   * folder, each of which opens {@link ReceiptsCard}. */
   sharedFolderStops?: number;
   /** The coordination server address that configuration names, shown in
    * place of the console's own server, which its run does not use. */
@@ -1147,6 +1151,7 @@ export function ReviewCreateSection({
           signingKey={signingKeyInUse(receipts, rendezvous)}
           fingerprint={receipts.ownFingerprint}
           configurationGeneration={configurationGeneration}
+          ask={askSharedSigningKeys}
         />
       )}
       <div className={styles.workFoot}>
