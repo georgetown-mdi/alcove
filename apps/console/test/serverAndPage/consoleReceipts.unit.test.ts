@@ -1632,15 +1632,12 @@ describe("the receipts card's model", () => {
         `The console signs with the key in the file you picked. ${other}`,
       ],
       [
-        { mount: "signingFolder", subPath: ["agency.json"] },
-        "The console signs with the key in the file your alcove.yaml names. " +
-          other,
-      ],
-      [
-        { mount: "workingFolder" },
-        "The console signs with .alcove-signing-identity.json in your working " +
-          "folder, because your alcove.yaml names it. Another signing key " +
-          `file, ${accountPlace}, does not sign this exchange.`,
+        { mount: "configuration", identityFile: "keys/agency.json" },
+        "The console signs with keys/agency.json, the file your alcove.yaml " +
+          "names. Your signing folder and your working folder each hold a " +
+          `signing key file, ${accountPlace} and ` +
+          ".alcove-signing-identity.json in your working folder. Any other " +
+          "than the file named does not sign this exchange.",
       ],
     ] as const) {
       const key = {
@@ -1654,9 +1651,10 @@ describe("the receipts card's model", () => {
         message: statement,
         severity: "info",
       });
-      expect(JSON.stringify(notices(key.location, ACCOUNT_KEY))).not.toContain(
-        "Another signing key file",
-      );
+      expect(notices(key.location, ACCOUNT_KEY)).not.toContainEqual({
+        message: statement,
+        severity: "info",
+      });
     }
   });
 
@@ -2120,7 +2118,10 @@ describe("the receipts card's model", () => {
     expect(
       fingerprintCommand({
         ...mountedKey,
-        location: { mount: "signingFolder", subPath: ["agency.json"] },
+        location: {
+          mount: "configuration",
+          identityFile: "/run/signing/agency.json",
+        },
       }),
     ).toEqual(
       Object.fromEntries(
@@ -2171,27 +2172,6 @@ describe("the receipts card's model", () => {
     );
     expect(picked.command).toEqual(
       withArgs(PICKED_IDENTITY_COMMAND, '--force --identity "NAME"'),
-    );
-  });
-
-  test("the picked-location notice attributes the write the spec accepts", () => {
-    // SERVER_JOB_CONNECTIONS.md accepts one write into the secrets mount, and it
-    // is the fingerprint request's: the presence check and the child's load are
-    // two steps, so a file removed between them is created by that child. The
-    // exchange run creates nothing anywhere -- resolveSigningPersist refuses when
-    // nothing is at the identity file -- so copy attributing the write to the run
-    // names a write that cannot happen while leaving the control that can write
-    // unqualified. The read-only mount that closes the case is what the sentence
-    // has to keep, since it is the recommended layout.
-    expect(IDENTITY_PICKED_LOCATION_NOTICE).not.toMatch(/never writes/);
-    expect(IDENTITY_PICKED_LOCATION_NOTICE).not.toMatch(
-      /by the run|run's read/,
-    );
-    expect(IDENTITY_PICKED_LOCATION_NOTICE).toMatch(
-      /showing your fingerprint checks that the file is there and then reads it, so a file removed between those two steps is created again at that path/,
-    );
-    expect(IDENTITY_PICKED_LOCATION_NOTICE).toMatch(
-      /mount the folder read-only afterwards/,
     );
   });
 

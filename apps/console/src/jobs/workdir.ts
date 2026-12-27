@@ -185,14 +185,14 @@ export function jobPathPresent(filePath: string): boolean {
  *
  * The question a read asks: a link with nothing at its end is nothing to read,
  * while {@link jobPathPresent} counts it so a refusal cannot be evaded by one. A
- * path this process cannot stat at all counts as nothing too, since a read of it
- * would find nothing either.
+ * path this process cannot stat, such as one in a folder it may not enter,
+ * counts as something, so the read says why it failed.
  */
 export function jobTargetPresent(filePath: string): boolean {
   try {
     return fs.statSync(filePath, { throwIfNoEntry: false }) !== undefined;
   } catch {
-    return false;
+    return true;
   }
 }
 

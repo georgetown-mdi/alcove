@@ -10,7 +10,7 @@ import { gateJobRoute } from "@jobs/routeSupport";
 import { isConsoleOwnedFolderName } from "@jobs/consoleOwnedFiles";
 import { listMountEntries } from "@jobs/mountBrowse";
 import { resolveWorkingFolderFileChoice } from "@jobs/workingFolderFileChoice";
-import { signingFolderIdentityEntryTest } from "@jobs/signingIdentity";
+import { signingIdentityEntryTest } from "@jobs/signingIdentity";
 
 import { defineJobRoute } from "../../../jobRoute";
 
@@ -28,8 +28,9 @@ import { defineJobRoute } from "../../../jobRoute";
  * bytes are read. The console's own top-level files -- the key file, the
  * configuration and its saved copy, the signing identity and its certificate,
  * and the job working directories -- are left out, so the picker never offers
- * one of them as a credential, and so, at any level, is the signing folder's
- * identity ({@link signingFolderIdentityEntryTest}). A listing
+ * one of them as a credential, and so, at any level, are the signing folder's
+ * identity and the one `alcove.yaml` names
+ * ({@link signingIdentityEntryTest}). A listing
  * asked with `purpose=verify`
  * ({@link VERIFY_BROWSE_PURPOSE}) keeps them: a run's exchange record is in
  * its job working directory. One asked with `purpose=terms-update`
@@ -59,14 +60,18 @@ export const route = defineJobRoute({
             entries: [],
           });
         const listing = listMountEntries(dataRoot, []);
+        const isSigningIdentity = signingIdentityEntryTest(dataRoot, dataRoot);
         return jobJsonResponse({
           configured: true,
           readable: listing.readable,
           entries: listing.entries.filter(
             (entry) =>
               entry.kind === "file" &&
-              resolveWorkingFolderFileChoice(dataRoot, entry.name).kind !==
-                "file-unavailable",
+              resolveWorkingFolderFileChoice(
+                dataRoot,
+                entry.name,
+                isSigningIdentity,
+              ).kind !== "file-unavailable",
           ),
         });
       }
@@ -77,7 +82,7 @@ export const route = defineJobRoute({
           readable: listing.readable,
           entries: listing.entries,
         });
-      const isSigningFolderIdentity = signingFolderIdentityEntryTest(
+      const isSigningIdentity = signingIdentityEntryTest(
         dataRoot,
         path.join(dataRoot, ...subPath),
       );
@@ -86,7 +91,7 @@ export const route = defineJobRoute({
         readable: listing.readable,
         entries: listing.entries.filter(
           ({ name }) =>
-            !isSigningFolderIdentity(name) &&
+            !isSigningIdentity(name) &&
             (subPath.length > 0 || !isConsoleOwnedFolderName(name)),
         ),
       });

@@ -14,11 +14,13 @@ import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
 import { writeFileOwnerOnly } from "@alcove/party-files/fileUtils";
 
 import {
+  MAX_CONFIGURATION_FILE_BYTES,
+  readBoundedMountedFile,
+} from "./boundedMountedFile";
+import {
   credentialReferencePath,
   realpathOrResolved,
 } from "./consoleOwnedFiles";
-import { MAX_CONFIGURATION_FILE_BYTES } from "./configLoad";
-import { readBoundedMountedFile } from "./boundedMountedFile";
 
 const log = getLogger("job-api");
 

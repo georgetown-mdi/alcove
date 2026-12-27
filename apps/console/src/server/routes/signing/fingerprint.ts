@@ -13,7 +13,6 @@ import {
   IDENTITY_DIRECTION_CHAR_PATTERN,
   IDENTITY_PRIVATE_KEY_MESSAGE,
   MAX_IDENTITY_LENGTH,
-  SIGNING_IDENTITY_FILE_NAME,
   jobSharedFoldersSchema,
   jobSigningIdentityLocationSchema,
 } from "@alcove/console-job-api/intentSchemas";
@@ -37,6 +36,7 @@ import {
   readJobApiConfig,
 } from "@jobs/gate";
 import { formatFirstIssue } from "@jobs/schemaIssueMessage";
+import { refusalCliMessage } from "@jobs/consoleRelayRewrite";
 
 import { defineJobRoute } from "../../jobRoute";
 
@@ -47,8 +47,9 @@ import type { SigningFingerprintResult } from "@jobs/signingIdentity";
  * The strict fingerprint body: an identity label to bind to a NEW identity,
  * which location holds the identity, and, for a shared-folder exchange, whose
  * folders it uses, so no key is made in one of them. `.strictObject` rejects any
- * unmodeled key, and `identityLocation` is a mount id plus path segments the
- * SERVER resolves, so the request still cannot name a path to read or write. A
+ * unmodeled key, and `identityLocation` is path segments the SERVER resolves in
+ * the secrets mount or the setting it compares with `alcove.yaml`'s own, so the
+ * request still cannot name a path to read or write. A
  * blank label is refused by the test the CLI reads `--identity` with, since the CLI takes a blank one as absent and would bind the working
  * folder's `alcove.yaml` name instead. The label is otherwise held to the
  * shared label contract (`@alcove/console-job-api/intentSchemas`): bounded by
@@ -89,6 +90,8 @@ const fingerprintBodySchema = z.strictObject({
  * bound to, as the CLI states it. Anything else
  * is a category (`refused` / `sharedFolder` / `openExchange` / `absent` /
  * `timeout` / `error`), so the client reads the outcome from the body rather than from the status.
+ * A read the CLI refused has its message too (`cliMessage`), which names the
+ * file and the reason.
  *
  * The bound name is the operator's own label out of their own mount, and it is
  * what lets the console state a divergence from the run's agreed terms before
@@ -104,6 +107,14 @@ function fingerprintEnvelope(
   result: SigningFingerprintResult,
   place: IdentityPlace,
 ): Record<string, unknown> {
+  if (result.kind === "refused" && result.stderrTail !== undefined)
+    return {
+      status: "refused",
+      cliMessage: refusalCliMessage(
+        "alcove signing fingerprint could not read the signing key",
+        result.stderrTail,
+      ),
+    };
   if (result.kind !== "ok") return { status: result.kind };
   return {
     status: "ok",
@@ -116,28 +127,24 @@ function fingerprintEnvelope(
 
 /** Where the envelope says the identity is. */
 interface IdentityPlace {
-  identityFileName: string;
+  identityFileName?: string;
   identityFolder?: string;
 }
 
 /**
  * The place the envelope reports: the default identity's file name, with its
  * folder on Windows and where that is the signing folder
- * ({@link defaultSigningIdentity}), and at a configured location the fixed name
- * in the working folder or the locator's LAST SEGMENT, echoed rather than
- * composed. The body schema holds `subPath` to at least one segment, so an
- * empty locator never reaches here.
+ * ({@link defaultSigningIdentity}), and at a location in the secrets mount the
+ * locator's LAST SEGMENT, echoed rather than composed. The body schema holds
+ * `subPath` to at least one segment, so an empty locator never reaches here.
+ * Nothing for the file `alcove.yaml` names, which the page showed already.
  */
 function identityPlace(
   location: JobSigningIdentityLocation | undefined,
 ): IdentityPlace {
+  if (location?.mount === "configuration") return {};
   if (location !== undefined)
-    return {
-      identityFileName:
-        location.mount === "workingFolder"
-          ? SIGNING_IDENTITY_FILE_NAME
-          : location.subPath[location.subPath.length - 1],
-    };
+    return { identityFileName: location.subPath[location.subPath.length - 1] };
   const identity = defaultSigningIdentity(readJobApiConfig().dataRoot);
   return {
     identityFileName: path.basename(identity.path),
@@ -153,18 +160,19 @@ function identityPlace(
  * so they can send it to their partner before a signed exchange.
  * Create-or-reuse at the console's default location
  * ({@link defaultSigningIdentity}); READ ONLY at
- * a location of the operator's own, where nothing there is answered `absent`.
+ * a file the operator picked or `alcove.yaml` names, where nothing there is
+ * answered `absent`.
  *
  * It is the console's whole signing-identity surface, narrow by design: it can
  * create-or-reuse, but cannot regenerate --
  * re-keying invalidates every partner-pinned fingerprint, so that coordinated
  * action stays on the command line (`alcove signing fingerprint --force`).
  *
- * The request contains an identity label, a mount locator, and a word
+ * The request contains an identity label, a location, and a word
  * for the shared folders ONLY; the response contains a fingerprint, a created
  * flag, a file name, the default identity's folder ({@link identityPlace}), and
- * the bound party name ONLY (child stderr is discarded before it reaches this
- * layer). `gateJobRoute` 404s a hosted build or an unset
+ * the bound party name ONLY, or the CLI's message for a read it refused.
+ * `gateJobRoute` 404s a hosted build or an unset
  * `JOB_DATA_ROOT`; the body is capped at
  * {@link MAX_SIGNING_FINGERPRINT_BODY_BYTES} (413 over, 400 unparseable).
  *
@@ -220,9 +228,9 @@ export const route = defineJobRoute({
         });
       } catch (error) {
         // A request already in flight is a 409 (the busy convention), and a
-        // console shutting down a 503. A location that names nothing in its
-        // folder is a 400 whose message holds a field path and a
-        // reason, the shape every authoring rejection takes. Anything else
+        // console shutting down a 503. A location that names nothing in the
+        // secrets mount, or a file alcove.yaml does not name, is a 400 whose
+        // message holds the reason and no path. Anything else
         // is an unexpected internal fault -- no detail crosses the boundary.
         if (error instanceof SigningFingerprintBusyError)
           return jobEmptyResponse(409);

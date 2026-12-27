@@ -402,36 +402,28 @@ describe("the signing identity and the folders a shared-folder file names", () =
     expect(fs.existsSync(signingIdentityPath(dataRoot))).toBe(false);
   });
 
-  test("a file naming the working folder's key, or a file in the mounted signing folder, starts signed with it", async () => {
+  test("a file naming any signing key starts signed with it", async () => {
     const signingFolder = scratchDir("mounted-signing");
     vi.stubEnv("ALCOVE_SIGNING_DIR", signingFolder);
     writeIdentity(signingFolder);
     for (const name of ["alcove-signing-identity.json", "second.json"])
       fs.writeFileSync(path.join(signingFolder, name), `{"${name}":1}`);
+    const defaultFile = path.join(
+      signingFolder,
+      "alcove-signing-identity.json",
+    );
     try {
-      for (const { identityFile, consoleLocation, identityLocation } of [
-        {
-          identityFile: path.join(
-            signingFolder,
-            "alcove-signing-identity.json",
-          ),
-          consoleLocation: { mount: "folder" },
-          identityLocation: undefined,
-        },
-        {
-          identityFile: path.join(signingFolder, "second.json"),
-          consoleLocation: { mount: "signingFolder", subPath: ["second.json"] },
-          identityLocation: {
-            mount: "signingFolder" as const,
-            subPath: ["second.json"],
-          },
-        },
-        {
-          identityFile: `./${SIGNING_IDENTITY_FILE_NAME}`,
-          consoleLocation: { mount: "workingFolder" },
-          identityLocation: { mount: "workingFolder" as const },
-        },
+      for (const identityFile of [
+        defaultFile,
+        path.join(signingFolder, "second.json"),
+        `./${SIGNING_IDENTITY_FILE_NAME}`,
+        "agency.json",
+        "keys/agency.json",
       ]) {
+        const identityLocation =
+          identityFile === defaultFile
+            ? undefined
+            : { mount: "configuration" as const, identityFile };
         const argvFile = path.join(scratchDir("filedrop-argv"), "argv.json");
         const dataRoot = scratchDir("filedrop-folder");
         writeIdentity(dataRoot);
@@ -445,7 +437,10 @@ describe("the signing identity and the folders a shared-folder file names", () =
         );
         expect(
           manager.openMountedConfiguration().inPlaceSigningIdentity,
-        ).toEqual({ identityFile, consoleLocation });
+        ).toEqual({
+          identityFile,
+          consoleLocation: identityLocation ?? { mount: "folder" },
+        });
         const before = fs.readFileSync(configPathIn(dataRoot), "utf8");
         await exited(
           manager,
@@ -465,6 +460,29 @@ describe("the signing identity and the folders a shared-folder file names", () =
     } finally {
       vi.unstubAllEnvs();
     }
+  });
+
+  test("a signed run is refused once the file names another key than the one the page read", async () => {
+    const dataRoot = scratchDir("filedrop-folder");
+    const named = (identityFile: string) =>
+      operatorConfiguration(
+        { path: scratchDir("partner-drop") },
+        { signing: { mode: "certificate", identity_file: identityFile } },
+      );
+    const { manager } = opened({}, named("second.json"), { dataRoot });
+    await expect(
+      manager.createJob({
+        ...openedRun,
+        signing: {
+          mode: "certificate",
+          identityLocation: {
+            mount: "configuration",
+            identityFile: "first.json",
+          },
+        },
+      }),
+    ).rejects.toBeInstanceOf(MountedSigningIdentityMismatchError);
+    expect(manager.occupiedSlotId()).toBeNull();
   });
 
   test("a signed run of a file signing with another identity is refused", async () => {
@@ -506,9 +524,10 @@ describe("opening and saving a shared-folder file", () => {
     );
     const response = manager.openMountedConfiguration();
     expect(JSON.stringify(response)).not.toContain(folder);
-    // Shown so the operator sees why a signed run is withheld, as for SFTP.
+    const identityFile = "/home/operator/.alcove/identity.json";
     expect(response.inPlaceSigningIdentity).toEqual({
-      identityFile: "/home/operator/.alcove/identity.json",
+      identityFile,
+      consoleLocation: { mount: "configuration", identityFile },
     });
   });
 

@@ -88,38 +88,28 @@ export interface ConfigurationCheckContext {
   onReviewStep: boolean;
 }
 
-/** Where the signing key file the configuration names is: `default`, where the
- * card makes a key and which a file naming none stands for; `readOnly`, where
- * the card only reads one; or `elsewhere`, which the card cannot reach. */
-type SigningKeyPlace = "default" | "readOnly" | "elsewhere";
-
-function signingKeyPlace(
+/** Whether the signing key file the configuration names is at the default place,
+ * where the card makes a key and which a file naming none stands for. The card
+ * only reads one anywhere else. */
+function cardMakesSigningKey(
   state: Extract<MountedConfigurationState, { status: "opened" }>,
-): SigningKeyPlace {
+): boolean {
   const named = state.inPlaceSigningIdentity;
-  if (named === undefined || named.consoleLocation?.mount === "folder")
-    return "default";
-  return named.consoleLocation === undefined ? "elsewhere" : "readOnly";
-}
-
-/** The step for a signing key file to put at, or replace at, the path `shown`,
- * where the card cannot. */
-function signingKeyFileStep(verb: "put" | "replace", shown: string): string {
-  return `${verb} your signing key file at ${shown}, then open the configuration again.`;
+  return named === undefined || named.consoleLocation.mount === "folder";
 }
 
 function remedyStep(
   { setting, found }: Required<ConfigurationProblem>,
   newInvitation: boolean,
   credentialAsked: boolean,
-  keyPlace: SigningKeyPlace,
+  cardMakesKey: boolean,
 ): string {
   const { cause, remedy } = found;
   if (credentialAsked) return CHOOSE_CREDENTIAL_STEP;
   if (setting === IDENTITY_SETTING && cause === "fileMissing") {
-    if (keyPlace === "default") return MAKE_SIGNING_KEY_STEP;
+    if (cardMakesKey) return MAKE_SIGNING_KEY_STEP;
     if (remedy.kind !== "mountFolder")
-      return signingKeyFileStep("put", shownPath(found.subject));
+      return `put your signing key file at ${shownPath(found.subject)}, then open the configuration again.`;
   }
   switch (remedy.kind) {
     case "changeSetting":
@@ -150,9 +140,7 @@ function remedyStep(
       return cause === "keyExpired" ? EXPIRED_KEY_STEP : NEW_SHARED_SECRET_STEP;
     case "runCommand":
     case "nameIdentity":
-      return keyPlace === "elsewhere"
-        ? signingKeyFileStep("replace", shownPath(found.subject))
-        : REPLACE_SIGNING_KEY_STEP;
+      return REPLACE_SIGNING_KEY_STEP;
   }
 }
 
@@ -233,7 +221,7 @@ export function shownConfigurationProblems(
           { setting, found },
           newInvitation,
           unreadable.includes(setting),
-          signingKeyPlace(state),
+          cardMakesSigningKey(state),
         )}`,
       };
     });

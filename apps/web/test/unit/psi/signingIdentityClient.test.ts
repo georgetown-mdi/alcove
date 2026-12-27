@@ -182,7 +182,6 @@ describe("the ok body is re-validated field by field", () => {
     ["an empty name", ""],
     ["a name past 255 characters", "a".repeat(256)],
     ["a value that is not a string", 7],
-    ["an absent value", undefined],
   ])(
     "an identity file name holding %s is a malformed body, not a location to render",
     async (_label, identityFileName) => {
@@ -198,6 +197,25 @@ describe("the ok body is re-validated field by field", () => {
       ).toEqual({ kind: "error" });
     },
   );
+
+  test("an answer without a file name is admitted, for a file alcove.yaml names", async () => {
+    const answer = await resolveSigningFingerprint(
+      "Agency A",
+      {
+        identityLocation: {
+          mount: "configuration",
+          identityFile: "keys/id.json",
+        },
+      },
+      answering(okBody({ identityFileName: undefined, created: false })),
+    );
+    expect(answer).toEqual({
+      kind: "ok",
+      fingerprint: FINGERPRINT,
+      created: false,
+      boundIdentity: BOUND_NAME,
+    });
+  });
 
   test("a 255-character name is admitted, so the bound is the limit and not a rounding", async () => {
     const identityFileName = "a".repeat(255);
@@ -275,6 +293,7 @@ describe("which signing keys an exchange shares", () => {
     const sharedKeys = [
       { place: "workingFolder" },
       { place: "signingFolder" },
+      { place: "configuration" },
       { place: "picked" },
     ];
     const sent: Array<{ url: unknown; body: unknown }> = [];
@@ -325,6 +344,19 @@ describe("the outcome is read from the body's status, not from the HTTP status",
     expect(
       await resolveSigningFingerprint("Agency A", {}, answering({ status })),
     ).toEqual(expected);
+  });
+
+  test.each([
+    ["the CLI's reason", "signing key file at /work/id.json is malformed"],
+    ["that the CLI gave none", null],
+  ])("a refused read states %s", async (_name, cliMessage) => {
+    expect(
+      await resolveSigningFingerprint(
+        "Agency A",
+        {},
+        answering({ status: "refused", cliMessage }),
+      ),
+    ).toEqual({ kind: "refused", cliMessage });
   });
 
   test.each([

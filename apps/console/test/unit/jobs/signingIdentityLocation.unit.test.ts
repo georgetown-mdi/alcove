@@ -22,6 +22,11 @@ import {
 import { JobManager } from "@jobs/jobManager";
 import { credentialReferencePath } from "@jobs/consoleOwnedFiles";
 
+import {
+  computeCertificateFingerprint,
+  generateSigningIdentity,
+  serializeSigningIdentity,
+} from "@alcove/core/records/signingIdentity";
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
 import { route as FingerprintRoute } from "../../../src/server/routes/signing/fingerprint";
@@ -83,6 +88,16 @@ afterEach(() => {
  * document the real command writes. */
 function writeIdentity(filePath: string): void {
   fs.writeFileSync(filePath, "{}\n", "utf8");
+}
+
+/** Put a signing key bound to "Agency A" at a path, and return its fingerprint:
+ * what a read, which gives the stub CLI no name, answers from. */
+async function writeSigningKey(filePath: string): Promise<string> {
+  const identity = await generateSigningIdentity("Agency A");
+  fs.writeFileSync(filePath, serializeSigningIdentity(identity), {
+    mode: 0o600,
+  });
+  return computeCertificateFingerprint(identity.certificate);
 }
 
 /** Make a scratch directory read-only (owner may still read and traverse); the
@@ -653,7 +668,9 @@ describe("a picked location is read, never created", () => {
   test("an identity already there is read and its fingerprint returned", async () => {
     const root = scratchDir("read-present");
     const secrets = scratchDir("read-present-secrets");
-    writeIdentity(path.join(secrets, PICKED_IDENTITY_NAME));
+    const fingerprint = await writeSigningKey(
+      path.join(secrets, PICKED_IDENTITY_NAME),
+    );
     const manager = makeManager({ dataRoot: root, jobSecretsDir: secrets });
     await expect(
       manager.resolveSigningFingerprint({
@@ -662,7 +679,7 @@ describe("a picked location is read, never created", () => {
       }),
     ).resolves.toEqual({
       kind: "ok",
-      fingerprint: OWN_FINGERPRINT,
+      fingerprint,
       boundIdentity: "Agency A",
       created: false,
     });
@@ -673,7 +690,7 @@ describe("a picked location is read, never created", () => {
     // picked location is never created -- so the gate has nothing to hold.
     const root = scratchDir("read-live-run");
     const secrets = scratchDir("read-live-run-secrets");
-    writeIdentity(path.join(secrets, PICKED_IDENTITY_NAME));
+    await writeSigningKey(path.join(secrets, PICKED_IDENTITY_NAME));
     const manager = makeManager({
       dataRoot: root,
       jobSecretsDir: secrets,
@@ -693,7 +710,7 @@ describe("the console creates nothing at a picked path on the paths these cases 
   test("the fingerprint request, the mint, and the run leave a read-only mount untouched", async () => {
     const root = scratchDir("readonly-mount");
     const secrets = scratchDir("readonly-mount-secrets");
-    writeIdentity(path.join(secrets, PICKED_IDENTITY_NAME));
+    await writeSigningKey(path.join(secrets, PICKED_IDENTITY_NAME));
     const before = treeOf(secrets);
     makeReadOnly(secrets);
     // The mount's mode is the second witness, not the first: the assertions
@@ -797,7 +814,10 @@ describe("the boundary shows no container path", () => {
   }
 
   test("a resolved read answers with the picked file's name and no path", async () => {
-    const { root, secrets } = seed({ identityIn: "secrets" });
+    const { root, secrets } = seed({ identityIn: "none" });
+    const fingerprint = await writeSigningKey(
+      path.join(secrets, PICKED_IDENTITY_NAME),
+    );
     const response = (await handlersOf(FingerprintRoute).POST({
       request: jobRequest("http://localhost/api/jobs/signing/fingerprint", {
         identity: "Agency A",
@@ -809,7 +829,7 @@ describe("the boundary shows no container path", () => {
     const text = await response.text();
     expect(JSON.parse(text)).toEqual({
       status: "ok",
-      fingerprint: OWN_FINGERPRINT,
+      fingerprint,
       boundIdentity: "Agency A",
       created: false,
       identityFileName: PICKED_IDENTITY_NAME,
@@ -1063,7 +1083,7 @@ describe("whether a configuration's identity file names the console's", () => {
     );
   });
 
-  test("is placed among the console's own locations", () => {
+  test("is held as the default, a pick in the secrets mount, or the setting itself", () => {
     const dataRoot = scratchDir("data");
     const secrets = scratchDir("secrets");
     fs.mkdirSync(path.join(secrets, "keys"));
@@ -1083,12 +1103,14 @@ describe("whether a configuration's identity file names the console's", () => {
         mount: "secrets",
         subPath: ["keys", PICKED_IDENTITY_NAME],
       });
-    expect(
-      consoleSigningIdentityLocation("/home/operator/identity.json", mounts),
-    ).toBeUndefined();
-    expect(
-      consoleSigningIdentityLocation(PICKED_IDENTITY_NAME, mounts),
-    ).toBeUndefined();
+    for (const identityFile of [
+      "/home/operator/identity.json",
+      PICKED_IDENTITY_NAME,
+    ])
+      expect(consoleSigningIdentityLocation(identityFile, mounts)).toEqual({
+        mount: "configuration",
+        identityFile,
+      });
     expect(
       consoleSigningIdentityLocation(SIGNING_IDENTITY_FILE_NAME, mounts),
     ).toEqual({ mount: "folder" });
@@ -1097,6 +1119,6 @@ describe("whether a configuration's identity file names the console's", () => {
         dataRoot,
         secretsDir: undefined,
       }),
-    ).toBeUndefined();
+    ).toEqual({ mount: "configuration", identityFile: picked });
   });
 });

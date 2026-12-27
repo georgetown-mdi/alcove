@@ -87,12 +87,11 @@ const REFUSED_DEFAULT =
   "Your signing key could not be created or read in your working folder. Check that the folder is writable,";
 
 /** The same refusal where the operator picked a location: the console reads
- * that file and creates nothing at it, apart from a file removed between the
- * check and the read, so the copy names the file rather than the folder's
- * mode -- the folder is the one the deployment guide has them mount
- * read-only. */
+ * that file and creates nothing at it, so the copy names the file and the CLI's
+ * reason rather than the folder's mode -- the folder is the one the deployment
+ * guide has them mount read-only. */
 const REFUSED_PICKED =
-  "Your signing key could not be read from the file you picked. It may be unreadable, or not a signing key file.";
+  "Your signing key could not be read from the file you picked. Signing key file at /secrets/id.json is malformed.";
 
 interface StubbedResponse {
   status?: number;
@@ -599,7 +598,7 @@ describe("ReceiptsCard: asking the console for this party's fingerprint", () => 
       .element(page.getByText("There is no signing key at the file"))
       .toBeInTheDocument();
     expect(app.container.textContent).toContain(
-      "create the key yourself at the command line with the command " +
+      "Create the key yourself at the command line with the command " +
         "below for your system",
     );
     expectWorkingFolderCommandPerShell(app.container, createArgs);
@@ -1858,7 +1857,12 @@ describe("ReceiptsCard: a failed request", () => {
     stubSigningApi({
       secretsEntries: [{ name: PICKED_IDENTITY, kind: "file" }],
       responses: [
-        { body: { status: "refused" } },
+        {
+          body: {
+            status: "refused",
+            cliMessage: "signing key file at /secrets/id.json is malformed",
+          },
+        },
         { body: { status: "timeout" } },
         { status: 500 },
       ],
@@ -1874,11 +1878,11 @@ describe("ReceiptsCard: a failed request", () => {
       .element(page.getByText(REFUSED_PICKED, { exact: false }))
       .toBeInTheDocument();
     expect(app.container.textContent).toContain(
-      "Check that file, or pick another one.",
+      "Fix that file, or pick another one, then show the fingerprint again.",
     );
     expect(app.container.textContent).toContain(
       "The command below for your system, with FILE the file you picked, " +
-        "prints the reason.",
+        "reads the same file at the command line.",
     );
     const read = expectWorkingFolderCommandPerShell(
       app.container,
@@ -1893,12 +1897,8 @@ describe("ReceiptsCard: a failed request", () => {
         'dst=/path/to/your/secrets-folder,readonly" ',
     );
     expect(app.container.textContent).not.toContain("writable");
-    // The alcove.yaml half stays: the child's working directory is the data
-    // root whatever the identity's location, so that file is still the one it
-    // can read.
-    expect(app.container.textContent).toContain(
-      "any alcove.yaml in your working folder is valid YAML",
-    );
+    // The read runs in an empty folder, so no alcove.yaml can be its cause.
+    expect(app.container.textContent).not.toContain("is valid YAML");
 
     await showButton.click();
     await expect
@@ -1975,11 +1975,75 @@ describe("ReceiptsCard: the identity a configuration run in place signs with", (
     );
   });
 
+  test("the file named is read, shown, and named where there is no key or none can be read", async () => {
+    const identityLocation = {
+      mount: "configuration" as const,
+      identityFile: "keys/agency.json",
+    };
+    const named = "keys/agency.json, the file your alcove.yaml names";
+    const stub = stubSigningApi({
+      responses: [
+        { body: { status: "absent" } },
+        {
+          body: {
+            status: "refused",
+            cliMessage:
+              "signing key file at /work/keys/agency.json could not be read: EACCES",
+          },
+        },
+        { body: okBody({ created: false, identityFileName: undefined }) },
+      ],
+    });
+    await renderCard(
+      IDENTITY,
+      { kind: "console" },
+      { ...SIGNED_DRAFT, identityLocation },
+    );
+    await expect.element(inUse()).toHaveTextContent("keys/agency.json");
+    const show = page.getByRole("button", { name: "Show my fingerprint" });
+
+    await show.click();
+    await expect
+      .element(page.getByRole("alert").first())
+      .toMatchTextContent(
+        `There is no signing key at ${named}. The console makes no key there, and signs with no other key in its place.`,
+      );
+    expectWorkingFolderCommandPerShell(
+      app.container,
+      " signing fingerprint --identity-file keys/agency.json --identity NAME",
+    );
+
+    await show.click();
+    await expect
+      .element(page.getByRole("alert").first())
+      .toMatchTextContent(
+        `Your signing key could not be read from ${named}. Signing key file at /work/keys/agency.json could not be read: EACCES. The console signs with no other key in its place.`,
+      );
+    expect(latestDraft.ownFingerprint).toBeUndefined();
+
+    await show.click();
+    await expect
+      .element(page.getByText("Your signing key was already set up"))
+      .toMatchTextContent(`Your signing key was already set up (${named}).`);
+    expect(latestDraft.ownFingerprint).toBe(FINGERPRINT);
+    expect(stub.bodies.map((body) => JSON.parse(body) as unknown)).toEqual(
+      Array(3).fill({
+        identity: IDENTITY,
+        identityLocation,
+        sharedFolders: "console",
+      }),
+    );
+  });
+
   test("a file naming another identity shows its path in place of the console's, escaped", async () => {
     const stub = stubSigningApi();
     await renderCard(IDENTITY, {
       kind: "file",
       identityFile: "/home/operator/\u202eid.json",
+      consoleLocation: {
+        mount: "configuration",
+        identityFile: "/home/operator/\u202eid.json",
+      },
     });
     await chooseCertificateMode();
     await expect

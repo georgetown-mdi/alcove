@@ -60,8 +60,8 @@ import type { WorkingFolderCommandLines } from "@alcove/printed-run-commands/doc
  * Regenerating the signing identity is a command-line action, not offered
  * here ({@link identityRegenerationNotice}). The identity is at the console's
  * default place, in the working folder or, where the console reports one, the
- * signing folder ({@link SigningFolderIdentity}); in a file the opened
- * `alcove.yaml` names in either; or in a file the operator picked in the
+ * signing folder ({@link SigningFolderIdentity}); in the file the opened
+ * `alcove.yaml` names; or in a file the operator picked in the
  * secrets mount. A signing identity bound to a
  * party name other than the one the agreed terms state is refused before the
  * launch, at the control that starts the exchange
@@ -96,9 +96,9 @@ export interface ReceiptsDraft {
    * {@link maxAgeEnabled} is on. */
   maxAgeDays: number | string;
   /**
-   * Where this party's signing identity is kept, as a locator picked in the
-   * console's secrets browse or taken from the opened `alcove.yaml`. Absent is
-   * the console's default, created there on demand. A locator, never a path.
+   * Where this party's signing identity is kept: a locator picked in the
+   * console's secrets browse, or the file the opened `alcove.yaml` names.
+   * Absent is the console's default, created there on demand.
    */
   identityLocation?: JobSigningIdentityLocation;
 }
@@ -188,9 +188,8 @@ export const SIGNING_IDENTITY_LOCATION_HEADING =
 
 /**
  * The signing identity's location as the console names it to the operator: the
- * mount id and the segments they picked, joined for display, or the default
- * folder's own words. Never a container path -- the browser holds a locator and
- * shows exactly that.
+ * mount id and the segments they picked, joined for display, the file as
+ * `alcove.yaml` spells it, or the default folder's own words.
  */
 export const IDENTITY_DEFAULT_LOCATION_LABEL = "Your working folder (default)";
 
@@ -226,12 +225,8 @@ export function identityLocationLabel(
     return account === undefined
       ? IDENTITY_DEFAULT_LOCATION_LABEL
       : `${signingFolderKeyPlace(account)} (default)`;
-  if (location.mount === "workingFolder") return WORKING_FOLDER_KEY_PLACE;
-  if (location.mount === "signingFolder")
-    return signingFolderKeyPlace({
-      folder: account?.folder ?? SIGNING_FOLDER_MOUNT_POINT,
-      fileName: location.subPath.join("/"),
-    });
+  if (location.mount === "configuration")
+    return sanitizeForDisplay(location.identityFile);
   return [location.mount, ...location.subPath]
     .map((segment) => sanitizeForDisplay(segment))
     .join(" / ");
@@ -426,34 +421,31 @@ function pickedFingerprintCommand(
  * `alcove signing fingerprint` with `args` on `key`, naming its file and
  * mounting its folder where the command runs from the image. A file picked in
  * the secrets folder is named by FILE, which the sentence naming the command
- * says is that file.
+ * says is that file. The file `alcove.yaml` names is named as it is there, since
+ * each command runs from the working folder.
  */
 export function fingerprintCommand(
   { location, account, onWindows }: SigningKeyInUse,
   args: ReadonlyArray<string> = [],
 ): IdentityCommand {
   if (location?.mount === "secrets") return pickedFingerprintCommand(args);
-  const inSigningFolder =
-    location === undefined
-      ? account !== undefined
-      : location.mount === "signingFolder";
-  if (!inSigningFolder)
-    return onWindows
-      ? installedFingerprintCommand(SIGNING_IDENTITY_FILE_NAME, args, true)
-      : workingFolderCommand(
-          fingerprintArgs(SIGNING_IDENTITY_FILE_NAME, args),
-          { image: buildImageReference(alcoveVersion()) },
-        );
   const folder = account?.folder ?? SIGNING_FOLDER_MOUNT_POINT;
   const separator = onWindows ? "\\" : "/";
-  const identityFile = [
-    folder.endsWith(separator) ? folder.slice(0, -1) : folder,
-    ...(location?.mount === "signingFolder"
-      ? location.subPath
-      : [account?.fileName ?? ""]),
-  ].join(separator);
+  const folderPrefix = folder.endsWith(separator)
+    ? folder
+    : `${folder}${separator}`;
+  const identityFile =
+    location !== undefined
+      ? location.identityFile
+      : account !== undefined
+        ? `${folderPrefix}${account.fileName}`
+        : SIGNING_IDENTITY_FILE_NAME;
   if (onWindows || (account !== undefined && account.mountedInImage !== true))
     return installedFingerprintCommand(identityFile, args, onWindows);
+  if (!identityFile.startsWith(folderPrefix))
+    return workingFolderCommand(fingerprintArgs(identityFile, args), {
+      image: buildImageReference(alcoveVersion()),
+    });
   return mountedFingerprintCommand(identityFile, args, {
     path: folder,
     hostPath: SIGNING_FOLDER_PLACEHOLDER,
@@ -474,7 +466,7 @@ export function commandBelow(key: SigningKeyInUse): string {
 export function readKeyFile(location: JobSigningIdentityLocation): string {
   return location.mount === "secrets"
     ? "the file you picked"
-    : "the file your alcove.yaml names";
+    : `${identityLocationLabel(location)}, the file your alcove.yaml names`;
 }
 
 /** A sentence about the signing identity, and the command it points to. */
@@ -816,34 +808,15 @@ export function signingFolderIdentityAtRestNotice(
 /**
  * What the console says once the operator picked a location of their own: the
  * console reads that file rather than creating one, so the identity is theirs
- * to create and to look after. The one write the spec accepts there is the
- * fingerprint request's -- its presence check and the child's load are two
- * steps, so a file removed between them is created by that child at the picked
- * path (`docs/spec/SERVER_JOB_CONNECTIONS.md`) -- and it is stated with the
- * read-only mount that closes it. The exchange run creates nothing anywhere: it
+ * to create and to look after. The exchange run creates none either: it
  * refuses when nothing is at the identity file (`resolveSigningPersist` in
  * `apps/cli`).
  */
-const IDENTITY_PICKED_LOCATION_READ_NOTICE = pickedLocationReadNotice(
-  ", and mount the folder read-only afterwards, which closes that case too",
-);
-
-/** {@link IDENTITY_PICKED_LOCATION_READ_NOTICE} for a console on Windows. */
-const WINDOWS_IDENTITY_PICKED_LOCATION_READ_NOTICE =
-  pickedLocationReadNotice("");
-
-/** The picked-location notice, with what follows creating the key. */
-function pickedLocationReadNotice(afterwards: string): string {
-  return (
-    "Your signing key is read from the file in use in your secrets folder, " +
-    "and the console creates no key there, with one exception: showing your " +
-    "fingerprint checks that the file is there and then reads it, so a file " +
-    "removed between those two steps is created again at that path. Create it " +
-    "once at the command line with the command below for your system, with " +
-    `NAME your name and FILE the file you picked${afterwards}. Keep it out of ` +
-    "every folder your partner syncs."
-  );
-}
+const IDENTITY_PICKED_LOCATION_READ_NOTICE =
+  "Your signing key is read from the file in use in your secrets folder, and " +
+  "the console creates no key there. Create it once at the command line with " +
+  "the command below for your system, with NAME your name and FILE the file " +
+  "you picked. Keep it out of every folder your partner syncs.";
 
 /** The command the picked-location notice names, creating the identity at the
  * picked file ({@link IDENTITY_PICKED_LOCATION_READ_NOTICE}). */
@@ -957,24 +930,27 @@ export function sharedKeyFolderAdvisory(
 
 const PARTNER_SIGNS_AS_YOU = "your partner can read the key and sign as you";
 
-/** What the console says of a signing key file the opened `alcove.yaml` names
- * in the signing folder or the working folder, where that is not the default. */
+/** What the console says of a signing key file the opened `alcove.yaml` names,
+ * where that is not the default. */
 export const IDENTITY_NAMED_IN_FILE_NOTICE =
   "Your alcove.yaml names this signing key file, so it signs. The console " +
   "reads it and creates no key there.";
 
 /** What the console says where both the signing folder and the working folder
- * hold a signing key: which signs, and that the other is there. */
+ * hold a signing key: which signs, and that the other is there. The page cannot
+ * tell whether a file `alcove.yaml` names is one of the two, so it states which
+ * signs and names both. */
 export function otherSigningKeyNotice({
   location,
   account,
 }: Pick<SigningKeyInUse, "location" | "account">): string | undefined {
   if (account?.alsoInWorkingFolder !== true) return undefined;
-  if (location?.mount === "workingFolder")
+  if (location?.mount === "configuration")
     return (
-      `The console signs with ${WORKING_FOLDER_KEY_PLACE}, because your ` +
-      `alcove.yaml names it. Another signing key file, ` +
-      `${signingFolderKeyPlace(account)}, does not sign this exchange.`
+      `The console signs with ${readKeyFile(location)}. Your signing folder ` +
+      "and your working folder each hold a signing key file, " +
+      `${signingFolderKeyPlace(account)} and ${WORKING_FOLDER_KEY_PLACE}. ` +
+      "Any other than the file named does not sign this exchange."
     );
   const signs =
     location === undefined
@@ -1252,7 +1228,7 @@ export function receiptsAdvisories(
 ): Array<ReceiptsAdvisory> {
   if (draft.mode !== "certificate") return [];
   const key = signingKeyInUse(draft, consoleRendezvous);
-  const { location, account, onWindows } = key;
+  const { location, account } = key;
   const sharing = defaultKeySharing(
     consoleRendezvous,
     openedFolderHoldsKeyFolder,
@@ -1265,7 +1241,7 @@ export function receiptsAdvisories(
       : []),
     { message: RECEIPT_LOCATION_NOTICE, severity: "info" as const },
   ];
-  if (location !== undefined && location.mount !== "secrets")
+  if (location?.mount === "configuration")
     return [
       { message: IDENTITY_NAMED_IN_FILE_NOTICE, severity: "info" },
       ...alwaysSaid,
@@ -1278,17 +1254,14 @@ export function receiptsAdvisories(
         ? IDENTITY_DEFAULT_PATH_LEFTOVER_CAVEAT
         : signingFolderIdentityLeftoverCaveat(account);
     const leftoverApartFromSync = !sharedFoldersFromFile && sharing === "apart";
-    const readNotice = onWindows
-      ? WINDOWS_IDENTITY_PICKED_LOCATION_READ_NOTICE
-      : IDENTITY_PICKED_LOCATION_READ_NOTICE;
     return [
       ...(leftoverApartFromSync
         ? []
         : [{ message: leftoverCaveat, severity: "warning" as const }]),
       {
         message: leftoverApartFromSync
-          ? `${readNotice} ${leftoverCaveat}`
-          : readNotice,
+          ? `${IDENTITY_PICKED_LOCATION_READ_NOTICE} ${leftoverCaveat}`
+          : IDENTITY_PICKED_LOCATION_READ_NOTICE,
         severity: "info",
         command: PICKED_IDENTITY_CREATE_COMMAND,
       },
@@ -1318,7 +1291,7 @@ export function receiptsAdvisories(
       message:
         account !== undefined
           ? signingFolderIdentityAtRestNotice(account)
-          : onWindows
+          : key.onWindows
             ? WINDOWS_IDENTITY_AT_REST_NOTICE
             : IDENTITY_AT_REST_NOTICE,
       severity: "info",

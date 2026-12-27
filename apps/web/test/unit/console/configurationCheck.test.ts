@@ -29,6 +29,14 @@ const SIGNING: ConfigurationCheckContext["receipts"] = {
 
 const NAMED = { mode: "certificate", identityFile: "./id.json" } as const;
 
+const NAMED_ELSEWHERE = {
+  identityFile: "/home/operator/id.json",
+  consoleLocation: {
+    mount: "configuration" as const,
+    identityFile: "/home/operator/id.json",
+  },
+};
+
 const PLACEHOLDER = {
   mode: "certificate",
   identityFile: HANDOFF_SIGNING_IDENTITY_PLACEHOLDER,
@@ -117,10 +125,10 @@ describe("a signing key problem", () => {
     expect(lines(IDENTITY_MISSING, { receipts: HELD }, own, NAMED)).toEqual([]);
   });
 
-  test("a missing key at a path of the file's own stays, whatever key the console has", () => {
+  test("a missing key at a path of the file's own stays, whatever other key the console has", () => {
     const elsewhere = {
       runsInPlace: true as const,
-      inPlaceSigningIdentity: { identityFile: "/home/operator/id.json" },
+      inPlaceSigningIdentity: NAMED_ELSEWHERE,
     };
     for (const receipts of [SIGNING, HELD])
       expect(lines(NAMED_MISSING, { receipts }, elsewhere, NAMED)).toEqual([
@@ -160,7 +168,7 @@ describe("a signing key problem", () => {
     ).toEqual([]);
   });
 
-  test("a key to replace points at the card's own note, or at its path where the card cannot reach it", () => {
+  test("a key to replace points at the card's own note, wherever the file names it", () => {
     const problem: ConfigurationProblem = {
       setting: "signing.identity_file",
       found: {
@@ -171,21 +179,9 @@ describe("a signing key problem", () => {
     };
     expect(lines(problem)[0].remedy).toContain("About your signing key");
     expect(
-      lines(
-        problem,
-        {},
-        {
-          inPlaceSigningIdentity: {
-            identityFile: "/work/.alcove-signing-identity.json",
-          },
-        },
-        NAMED,
-      )[0].remedy,
-    ).toBe(
-      "To fix, replace your signing key file at " +
-        "/work/.alcove-signing-identity.json, then open the configuration " +
-        "again.",
-    );
+      lines(problem, {}, { inPlaceSigningIdentity: NAMED_ELSEWHERE }, NAMED)[0]
+        .remedy,
+    ).toContain("About your signing key");
   });
 
   describe("where the file names none", () => {
@@ -303,7 +299,7 @@ describe("whether the page says the check found no problem", () => {
   test("not for an unsigned file naming a key other than the card's", () => {
     const state = opened(
       { ...CLEAN, signing: { ...NAMED, mode: "none" } },
-      { inPlaceSigningIdentity: { identityFile: "/home/operator/id.json" } },
+      { inPlaceSigningIdentity: NAMED_ELSEWHERE },
     );
     for (const receipts of [SIGNING, HELD])
       expect(clean({ receipts }, state)).toBe(false);

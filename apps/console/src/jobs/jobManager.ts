@@ -147,6 +147,20 @@ import {
 } from "./configLoad";
 import { buildJobHandoff, withCredentialPlaceholders } from "./handoff";
 import {
+  NamedSigningIdentityChangedError,
+  consoleSigningIdentityPaths,
+  defaultSigningIdentity,
+  namesSigningIdentity,
+  ownerOnlySigningFolder,
+  presentSigningIdentities,
+  readSigningKey,
+  readSigningKeyAt,
+  resolveSigningIdentityPath,
+  runSigningFingerprint,
+  signingIdentityDirectories,
+  signingIdentityExists,
+} from "./signingIdentity";
+import {
   buildSynthesizedWarningEvent,
   exitAfterCancel,
   resolveCliBinaryPath,
@@ -154,19 +168,6 @@ import {
   spawnZeroSetupJob,
 } from "./cliDriver";
 import { changesAnything, editOwnSettings } from "./ownSettingsEdit";
-import {
-  consoleSigningIdentityPaths,
-  defaultSigningIdentity,
-  namesSigningIdentity,
-  ownerOnlySigningFolder,
-  presentSigningIdentities,
-  readSigningKey,
-  resolveSigningIdentityPath,
-  runSigningFingerprint,
-  signingIdentityDirectories,
-  signingIdentityExists,
-  signingIdentityTargetExists,
-} from "./signingIdentity";
 import { openedServerEdit, savedSftpConnection } from "./openedSftpConnection";
 import { relayCheckOffer, runRelayCheck } from "./relayCheck";
 import { resolveVerifyFiles, runVerifyChild } from "./verifyChild";
@@ -1436,21 +1437,29 @@ export class JobManager {
   }
 
   /**
-   * The absolute path of the signing identity a request or an intent names: the
-   * operator's configured location, or the console's default when it names none.
+   * The absolute path of the signing identity an intent names: its location, or
+   * the console's default when it names none.
    *
+   * @throws {MountedSigningIdentityMismatchError} when the location is the file
+   *   the page read out of `alcove.yaml` and that file names another one now.
    * @throws {SigningIdentityLocationError} when the location does not resolve in
    *   the secrets mount; the routes map it to a 400 naming the field.
    */
   private identityPathFor(intent: JobCreateIntent): string {
-    return resolveSigningIdentityPath({
-      dataRoot: this.dataRoot,
-      secretsDir: this.jobSecretsDir,
-      location:
-        intent.mode !== "zeroSetup"
-          ? intent.signing?.identityLocation
-          : undefined,
-    });
+    try {
+      return resolveSigningIdentityPath({
+        dataRoot: this.dataRoot,
+        secretsDir: this.jobSecretsDir,
+        location:
+          intent.mode !== "zeroSetup"
+            ? intent.signing?.identityLocation
+            : undefined,
+      });
+    } catch (error) {
+      if (error instanceof NamedSigningIdentityChangedError)
+        throw new MountedSigningIdentityMismatchError();
+      throw error;
+    }
   }
 
   /** The folders a shared-folder exchange over `sharedFolders` shares with the
@@ -1476,9 +1485,8 @@ export class JobManager {
    * WebRTC), or by the filedrop run in the slot. The first is answered where
    * both hold, since closing the open exchange would not change it.
    *
-   * Asked of the default alone: a configured location is read and never
-   * created ({@link resolveSigningFingerprint}, apart from the file-removed
-   * exception it documents).
+   * Asked of the default alone: a location is read and never created
+   * ({@link resolveSigningFingerprint}).
    */
   private sharedFolderRefusal(
     identityPath: string,
@@ -1504,8 +1512,8 @@ export class JobManager {
    * ({@link sharedFoldersHoldIdentityDirectory}). Which of them the run
    * signs with is not told: the partner reads the file either way.
    *
-   * @throws {SigningIdentityLocationError} when `identityLocation` does not
-   *   resolve in its folder.
+   * @throws {SigningIdentityLocationError} when `identityLocation` is a pick
+   *   that does not resolve in the secrets mount.
    */
   signingKeysInSharedFolders(args: {
     sharedFolders: JobSharedFolders;
@@ -2589,22 +2597,14 @@ export class JobManager {
    * `sharedFolders` states that the request is for a shared-folder exchange,
    * and whose folders it uses.
    *
-   * `identityLocation` is the operator's own location, or absent for the
-   * console's default. Creation happens at the DEFAULT only: a location the
-   * operator picked is one the console reads, so nothing there is answered
-   * `absent` rather than minted. The console writes nothing at a picked
-   * location except through the window below, and the operator's own mount is
-   * where they keep a key they minted themselves, read-only if they chose.
-   *
-   * Whether anything is there is asked of what the picked path names at its END
-   * ({@link signingIdentityTargetExists}): a link with nothing at its end is a
-   * name the child would create THROUGH, so it is answered `absent` and no child
-   * runs. That check and the child's load are two steps, so a file removed
-   * between them is created by the child at the picked path -- the one write
-   * into the operator's own mount, closed by mounting it read-only.
+   * `identityLocation` is a file the operator picked or `alcove.yaml` names, or
+   * absent for the console's default. Creation happens at the DEFAULT only: any
+   * other is read, with no name to bind a new key to
+   * ({@link readSigningKeyAt}), so nothing there is answered `absent` rather
+   * than minted.
    *
    * @throws {SigningIdentityLocationError} when `identityLocation` does not
-   *   resolve in its folder.
+   *   resolve ({@link resolveSigningIdentityPath}).
    */
   async resolveSigningFingerprint(args: {
     identityLabel: string;
@@ -2620,27 +2620,29 @@ export class JobManager {
       secretsDir: this.jobSecretsDir,
       location: identityLocation,
     });
-    if (identityLocation !== undefined) {
-      if (!signingIdentityTargetExists(identityPath)) return { kind: "absent" };
-    } else if (!signingIdentityExists(identityPath)) {
+    const child = {
+      binaryPath: this.binaryPath,
+      identityPath,
+      ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
+    };
+    if (identityLocation !== undefined)
+      return this.runSingleFlight("signingFingerprint", (stop) =>
+        readSigningKeyAt({ ...child, stop }),
+      );
+    if (!signingIdentityExists(identityPath)) {
       const refusal = this.sharedFolderRefusal(
         identityPath,
         args.sharedFolders,
       );
       if (refusal !== undefined) return { kind: refusal };
     }
-    const ownerOnlyFolder =
-      identityLocation === undefined
-        ? ownerOnlySigningFolder(this.dataRoot)
-        : undefined;
+    const ownerOnlyFolder = ownerOnlySigningFolder(this.dataRoot);
     return this.runSingleFlight("signingFingerprint", (stop) =>
       runSigningFingerprint({
-        binaryPath: this.binaryPath,
+        ...child,
         dataRoot: this.dataRoot,
-        identityPath,
         identityLabel: args.identityLabel,
         ...(ownerOnlyFolder !== undefined ? { ownerOnlyFolder } : {}),
-        ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
         stop,
       }),
     );

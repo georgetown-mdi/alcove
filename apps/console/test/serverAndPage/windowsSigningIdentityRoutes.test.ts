@@ -196,7 +196,10 @@ describe("the fingerprint answer", () => {
 
   test("names the picked file alone on Windows", async () => {
     const secrets = scratchDir("windows-secrets");
-    fs.writeFileSync(path.join(secrets, "mine.json"), "PRIVATE");
+    fs.writeFileSync(
+      path.join(secrets, "mine.json"),
+      serializeSigningIdentity(await generateSigningIdentity("Agency A")),
+    );
     state.jobManagerInstance?.shutdown();
     state.jobManagerInstance = new JobManager({
       dataRoot,

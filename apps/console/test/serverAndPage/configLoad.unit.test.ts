@@ -812,13 +812,16 @@ describe("a webrtc configuration", () => {
       identityFile: signingIdentityPath(own),
       consoleLocation: { mount: "folder" },
     });
-    const other = { mode: "none", identity_file: "/home/operator/id.json" };
-    expect(loadedSigning(other)).toStrictEqual({
-      identityFile: "/home/operator/id.json",
-    });
-    expect(loadedSigning(other, scratchDir("configload"), true)).toStrictEqual({
-      identityFile: "/home/operator/id.json",
-    });
+    const identityFile = "/home/operator/id.json";
+    const other = { mode: "none", identity_file: identityFile };
+    const named = {
+      identityFile,
+      consoleLocation: { mount: "configuration", identityFile },
+    };
+    expect(loadedSigning(other)).toStrictEqual(named);
+    expect(loadedSigning(other, scratchDir("configload"), true)).toStrictEqual(
+      named,
+    );
   });
 
   test("connection.ice_provision, refused as any unread key of the block is", () => {

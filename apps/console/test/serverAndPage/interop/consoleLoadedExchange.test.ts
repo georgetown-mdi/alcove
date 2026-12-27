@@ -37,6 +37,7 @@ import { TERMS_PROPOSAL_FILE_NAME } from "@alcove/console-job-api/intentSchemas"
 import { TERMS_PROPOSAL_REFUSAL } from "@jobs/consoleRelayRewrite";
 import { applyJobTermsProposal } from "@psi/jobClient/termsProposalClient";
 import { authoringStateFromDocument } from "@console/loadedConfig";
+import { computeCertificateFingerprint } from "@alcove/core/records/signingIdentity";
 import { connectionTuningOptions } from "@console/connectionTuningModel";
 import { openMountedConfiguration } from "@jobs/configLoad";
 import { payloadReceiveTakenConsoleNotice } from "@jobs/payloadReceiveTakenNotice";
@@ -62,6 +63,7 @@ import type { CliRun } from "@alcove/testkit/cliParty";
 import type { JobFiledropExchangeIntent } from "@alcove/console-job-api/intentSchemas";
 import type { JobRecord } from "@jobs/jobManager";
 import type { JobTermsApplyRequest } from "@alcove/console-job-api/termsUpdate";
+import type { SigningCertificate } from "@alcove/core/records/signingIdentity";
 import type { TermsProposalApplyOutcome } from "@psi/jobClient/termsProposalClient";
 
 /**
@@ -399,6 +401,131 @@ describe("the artifacts one console run leaves in its folder", () => {
     expect(recordFileStamp(view.recordCreatedAt)).toBe(stamp);
     expect(view.resultFileName).toBe(runArtifactNames(stamp).result);
     expect(view.receiptAvailable).toBe(true);
+  });
+});
+
+/** Has the console's `alcove.yaml` sign with the key file `identityFile`
+ * names, made on the command line where `make` is set. */
+async function consoleNamesKey(
+  identityFile: string,
+  make: boolean,
+): Promise<void> {
+  if (make)
+    expectCliSucceeded(
+      await startCli({
+        args: [
+          "signing",
+          "fingerprint",
+          `--identity=${CONSOLE_IDENTITY}`,
+          `--identity-file=${identityFile}`,
+        ],
+        cwd: workspace.mount,
+        timeoutMs: CLI_DEADLINE_MS,
+      }),
+      "fingerprint",
+    );
+  const config = parseSensitiveYaml(
+    readFileSync(workspace.mountedConfig, "utf8"),
+    "mounted configuration",
+  ) as Record<string, unknown>;
+  config.signing = { mode: "certificate", identity_file: identityFile };
+  writeFileSync(workspace.mountedConfig, stringifyYaml(config));
+}
+
+/** The fingerprints of both certificates in the one receipt `folder` holds. */
+async function receiptFingerprints(folder: string): Promise<Array<string>> {
+  const receipts = readdirSync(folder).filter(
+    (name) => parseRunArtifactName(name)?.kind === "receipt",
+  );
+  expect(receipts).toHaveLength(1);
+  const { initiator, responder } = JSON.parse(
+    readFileSync(path.join(folder, receipts[0]), "utf8"),
+  ) as Record<"initiator" | "responder", { certificate: SigningCertificate }>;
+  return Promise.all(
+    [initiator, responder].map(({ certificate }) =>
+      computeCertificateFingerprint(certificate),
+    ),
+  );
+}
+
+describe("the signing key file alcove.yaml names", () => {
+  test.each(["agency-b.json", "keys/agency-b.json"])(
+    "the console's run signs with %s, as the command line's does",
+    async (identityFile) => {
+      await establishPartnership();
+      await partnerSignsReceipts();
+      await consoleNamesKey(identityFile, true);
+      const manager = consoleManager();
+      const location = { mount: "configuration", identityFile } as const;
+      const read = await manager.resolveSigningFingerprint({
+        identityLabel: CONSOLE_IDENTITY,
+        identityLocation: location,
+      });
+      if (read.kind !== "ok") throw new Error(`the read ended ${read.kind}`);
+
+      const { record, partner } = await runAgainstPartner(manager, {
+        ...intentFromOpen(manager),
+        signing: { mode: "certificate", identityLocation: location },
+      });
+      expectRunSucceeded(record);
+      expectCliSucceeded(partner, "exchange");
+      const byConsole = await receiptFingerprints(record.workdir);
+      expect(byConsole).toContain(read.fingerprint);
+
+      const [own, theirs] = await Promise.all(
+        [workspace.mount, workspace.partnerDir].map((cwd) =>
+          startCli({
+            args: ["exchange", "input.csv", "again/"],
+            cwd,
+            timeoutMs: CLI_DEADLINE_MS,
+          }),
+        ),
+      );
+      expectCliSucceeded(own, "exchange");
+      expectCliSucceeded(theirs, "exchange");
+      expect(
+        (
+          await receiptFingerprints(path.join(workspace.mount, "again"))
+        ).toSorted(),
+      ).toEqual(byConsole.toSorted());
+      expect(
+        existsSync(path.join(workspace.mount, ".alcove-signing-identity.json")),
+      ).toBe(false);
+    },
+  );
+
+  test("a missing one stops the run, naming it, and signs with no other key", async () => {
+    await establishPartnership();
+    const manager = consoleManager();
+    await manager.resolveSigningFingerprint({
+      identityLabel: CONSOLE_IDENTITY,
+    });
+    await consoleNamesKey("agency-b.json", false);
+    const location = {
+      mount: "configuration",
+      identityFile: "agency-b.json",
+    } as const;
+    expect(
+      await manager.resolveSigningFingerprint({
+        identityLabel: CONSOLE_IDENTITY,
+        identityLocation: location,
+      }),
+    ).toEqual({ kind: "absent" });
+
+    const id = await manager.createJob({
+      ...intentFromOpen(manager),
+      signing: { mode: "certificate", identityLocation: location },
+    });
+    await waitFor(() => manager.getJob(id)?.terminal !== null, {
+      timeoutMs: JOB_DEADLINE_MS,
+      intervalMs: 25,
+      message: "the console run reached no terminal state",
+    });
+    const record = manager.getJob(id);
+    expect(record?.terminal?.outcome).toBe("failed");
+    expect(JSON.stringify(record?.events)).toContain("agency-b.json");
+    expect(existsSync(path.join(workspace.mount, "agency-b.json"))).toBe(false);
+    expect(readdirSync(workspace.dropDir)).toEqual([]);
   });
 });
 

@@ -2,6 +2,7 @@ import { FINGERPRINT_REGEX } from "@alcove/core/config/signing";
 import { MAX_TEXT_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import {
+  MAX_CLI_MESSAGE_RESPONSE_BYTES,
   MAX_JOB_STATUS_RESPONSE_BYTES,
   isRecord,
   readJsonOrNull,
@@ -29,29 +30,29 @@ import type {
  *   client-side, defense in depth over the server check). `created` says whether
  *   this call minted it, so the card can distinguish "here is your fingerprint"
  *   from "your signing identity was just created". The file name is the mount's,
- *   for copy that tells the operator what to look for.
+ *   for copy that tells the operator what to look for, absent for the file
+ *   `alcove.yaml` names, whose location states it.
  *   `identityFolder` is the path of the folder the key is in, which the console
  *   states where that can be outside the working folder.
  *   `boundIdentity` is the party name the identity is bound to, which a reused
  *   identity holds from when it was created rather than from this request's
  *   label: it is what the console compares with the run's agreed terms.
  * - `refused`: the console's own `signing fingerprint` run refused the
- *   request (the CLI's exit 64). Every cause reachable through this endpoint lives in the
- *   operator's mounted folder and none is distinguishable from the console
- *   (`SigningFingerprintResult` states which and why), so it is named apart from a
- *   generic error to hold copy that points at that folder.
+ *   request (the CLI's exit 64). A read of a key at a location has the CLI's
+ *   reason in `cliMessage`, null where it gave none. At the default place none
+ *   of the causes, all in the operator's mounted folder, is distinguishable
+ *   from the console (`SigningFingerprintResult` states which and why), so
+ *   `cliMessage` is absent and the copy points at that folder.
  * - `sharedFolder`: the identity was not created, because the new key would
  *   be in a folder this exchange shares. Distinct from
  *   `refused` because the operator's answer is to give the key a folder of its
  *   own, not to go looking at the folder's contents.
  * - `openExchange`: the same, for a folder shared by another exchange, the one
  *   open on this console. The operator's answer is to close that exchange.
- * - `absent`: the operator picked a location of their own and no identity is at
- *   it. The console reads a picked location and never creates there, apart
- *   from a file removed between the check and the read (closed by a
- *   read-only mount), so this is an answer rather than a failure: the remedy
- *   is to create the identity with `alcove signing fingerprint` at that path,
- *   or to pick the file that holds one.
+ * - `absent`: no identity is at the location the request names. The console
+ *   reads a location and never creates there, so this is an answer rather than
+ *   a failure: the remedy is to create the identity with `alcove signing
+ *   fingerprint` at that path, or to put or pick the file that holds one.
  * - `invalid`: a `400` -- the label was malformed; `message` is the server's
  *   field-path-only reason, safe to show.
  * - `busy`: a `409` -- a request is already running; the operator can retry.
@@ -64,11 +65,11 @@ export type SigningFingerprintOutcome =
       kind: "ok";
       fingerprint: string;
       created: boolean;
-      identityFileName: string;
+      identityFileName?: string;
       identityFolder?: string;
       boundIdentity: string;
     }
-  | { kind: "refused" }
+  | { kind: "refused"; cliMessage?: string | null }
   | { kind: "sharedFolder" }
   | { kind: "openExchange" }
   | { kind: "absent" }
@@ -79,14 +80,19 @@ export type SigningFingerprintOutcome =
   | { kind: "error" };
 
 /** Read the fingerprint body defensively: re-check the digest against the
- * canonical regex client-side, require the file name to be a non-empty single
+ * canonical regex client-side, require a file name to be a non-empty single
  * segment -- it is rendered as a name the operator goes looking for, so a
  * separator-bearing value is a malformed body rather than something to show --
  * and require the bound party name, no longer than a terms document admits. */
 function fingerprintOutcomeOf(body: unknown): SigningFingerprintOutcome {
   if (!isRecord(body)) return { kind: "error" };
   const { status } = body;
-  if (status === "refused") return { kind: "refused" };
+  if (status === "refused") {
+    const { cliMessage } = body;
+    return typeof cliMessage === "string" || cliMessage === null
+      ? { kind: "refused", cliMessage }
+      : { kind: "refused" };
+  }
   if (status === "sharedFolder") return { kind: "sharedFolder" };
   if (status === "openExchange") return { kind: "openExchange" };
   if (status === "absent") return { kind: "absent" };
@@ -102,7 +108,8 @@ function fingerprintOutcomeOf(body: unknown): SigningFingerprintOutcome {
   if (typeof fingerprint !== "string" || !FINGERPRINT_REGEX.test(fingerprint))
     return { kind: "error" };
   if (typeof created !== "boolean") return { kind: "error" };
-  if (!isPlainFileName(identityFileName)) return { kind: "error" };
+  if (identityFileName !== undefined && !isPlainFileName(identityFileName))
+    return { kind: "error" };
   if (
     identityFolder !== undefined &&
     (typeof identityFolder !== "string" || identityFolder.length === 0)
@@ -113,7 +120,7 @@ function fingerprintOutcomeOf(body: unknown): SigningFingerprintOutcome {
     kind: "ok",
     fingerprint,
     created,
-    identityFileName,
+    ...(identityFileName !== undefined ? { identityFileName } : {}),
     ...(identityFolder !== undefined ? { identityFolder } : {}),
     boundIdentity,
   };
@@ -161,12 +168,13 @@ function validationMessage(body: unknown): string {
 /**
  * Create-or-reuse this party's signing identity on the console and read its
  * fingerprint, through `POST /api/jobs/signing/fingerprint`. Sends the
- * operator's identity label and -- when they configured a
- * location of their own -- the mount locator they picked, never a path: the
- * server resolves it against its own secrets mount.
+ * operator's identity label and, where the key is not the default one, its
+ * location: the segments they picked, which the server resolves against its own
+ * secrets mount, or the file the opened `alcove.yaml` names, which the server
+ * takes from that file itself.
  *
- * A configured location is READ. Nothing there answers `absent` rather than
- * minting a key in a directory the operator keeps their own way.
+ * A location is READ. Nothing there answers `absent` rather than minting a key
+ * in a directory the operator keeps their own way.
  *
  * There is no regenerate call, here or on the server: re-keying invalidates every
  * fingerprint a partner has pinned, so it stays a command-line action.
@@ -174,7 +182,7 @@ function validationMessage(body: unknown): string {
 export async function resolveSigningFingerprint(
   identity: string,
   options: {
-    /** The operator's own identity location; omitted for the console default. */
+    /** Where the identity is; omitted for the console default. */
     identityLocation?: JobSigningIdentityLocation;
     /** For a shared-folder exchange, whose folders it shares. */
     sharedFolders?: JobSharedFolders;
@@ -222,10 +230,10 @@ export async function fetchHeldSigningKey(
 }
 
 /** A signing key of this party as `POST /api/jobs/signing/shared` names it: the
- * working folder's, the signing folder's, or the one at the location asked
- * about. */
+ * working folder's, the signing folder's, the one `alcove.yaml` names, or the
+ * one picked in the secrets folder. */
 export interface SharedSigningKey {
-  place: "workingFolder" | "signingFolder" | "picked";
+  place: "workingFolder" | "signingFolder" | "configuration" | "picked";
 }
 
 /** Which signing keys a shared-folder exchange shares with the partner, or
@@ -238,6 +246,7 @@ const isSharedSigningKey = (value: unknown): value is SharedSigningKey =>
   isRecord(value) &&
   (value.place === "workingFolder" ||
     value.place === "signingFolder" ||
+    value.place === "configuration" ||
     value.place === "picked");
 
 /** Ask the console which signing keys an exchange over `sharedFolders`, signing
@@ -298,6 +307,6 @@ async function postFingerprintRequest(
     };
   if (!response.ok) return { kind: "error" };
   return fingerprintOutcomeOf(
-    await readJsonOrNull(response, MAX_JOB_STATUS_RESPONSE_BYTES),
+    await readJsonOrNull(response, MAX_CLI_MESSAGE_RESPONSE_BYTES),
   );
 }

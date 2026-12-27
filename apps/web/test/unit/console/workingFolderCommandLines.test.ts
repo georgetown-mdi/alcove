@@ -122,10 +122,30 @@ describe("a command on the signing key names the folder in use", () => {
   test("a key the file names in the signing folder is named there", () => {
     expect(
       imageCommand({
-        location: { mount: "signingFolder", subPath: ["ours", "id.json"] },
+        location: {
+          mount: "configuration",
+          identityFile: "/run/signing/ours/id.json",
+        },
         onWindows: false,
       }).runCommand,
-    ).toContain("--identity-file /run/signing/ours/id.json");
+    ).toMatch(
+      /dst=\/run\/signing.*--identity-file \/run\/signing\/ours\/id.json/s,
+    );
+  });
+
+  test("a key the file names in the working folder is named as it is there", () => {
+    const location = {
+      mount: "configuration" as const,
+      identityFile: "keys/our id.json",
+    };
+    const { runCommand } = imageCommand({ ...MOUNTED, location });
+    expect(runCommand).toContain("--identity-file 'keys/our id.json'");
+    expect(runCommand).not.toContain("/run/signing");
+    expect(fingerprintCommand({ location, onWindows: true })).toEqual({
+      installedCommand:
+        'alcove signing fingerprint --identity-file "keys/our id.json"',
+      powerShell: true,
+    });
   });
 
   test("an installed Alcove takes the file's own path", () => {
