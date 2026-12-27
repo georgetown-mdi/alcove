@@ -20,15 +20,6 @@ function termsApplyOutcomeText(
   return termsApplyOutcomeMessage(...args).message;
 }
 
-/** A run id, the name of its folder in the working folder. */
-const JOB_ID = "3f2b8c1e-0d4a-4c6e-9a51-7e2f0b9c4d13";
-
-/** The proposal a run composed in its own folder left there. */
-const RUN_FOLDER = { jobId: JOB_ID };
-
-/** The proposal a run of the working folder's own alcove.yaml left beside it. */
-const WORKING_FOLDER = { inWorkingFolder: true } as const;
-
 const RELAYED_EVENT: RelayEvent = {
   v: 1,
   type: "error",
@@ -176,58 +167,52 @@ describe("applying the proposal from the run step", () => {
       "unavailable",
       "error",
     ] as const)
-      expect(termsApplyOutcomeText(outcome, RUN_FOLDER)).toMatch(/\.$/);
-    expect(
-      termsApplyOutcomeText("configuration-changed", RUN_FOLDER),
-    ).toContain("nothing was applied");
+      expect(termsApplyOutcomeText(outcome)).toMatch(/\.$/);
+    expect(termsApplyOutcomeText("configuration-changed")).toBe(
+      "The alcove.yaml in your working folder changed after this run " +
+        "started, so nothing was applied. Start over, and open it again if " +
+        "the step asks you to.",
+    );
   });
 
   test("says alcove.yaml was not changed only where the console's answer says so", () => {
-    for (const proposal of [RUN_FOLDER, WORKING_FOLDER]) {
-      expect(termsApplyOutcomeText("refused", proposal)).toContain(
-        "alcove.yaml was not changed",
-      );
-      for (const outcome of ["unavailable", "error"] as const) {
-        const text = termsApplyOutcomeText(outcome, proposal);
-        expect(text).toContain("did not confirm");
-        expect(text).not.toMatch(/not changed|nothing was applied/);
-      }
+    expect(termsApplyOutcomeText("refused")).toContain(
+      "alcove.yaml was not changed",
+    );
+    for (const outcome of ["unavailable", "error"] as const) {
+      const text = termsApplyOutcomeText(outcome);
+      expect(text).toContain("did not confirm");
+      expect(text).not.toMatch(/not changed|nothing was applied/);
     }
   });
 
-  test("says the partner's proposed terms changed, the same for either proposal location", () => {
-    const expected =
-      "Your partner's proposed terms changed after this run showed them, " +
-      "so nothing was applied. Start over and run the exchange again to " +
-      "see the change.";
-    for (const proposal of [RUN_FOLDER, WORKING_FOLDER]) {
-      expect(termsApplyOutcomeMessage("proposal-changed", proposal)).toEqual({
-        message: expected,
-      });
-      expect(termsApplyOutcomeText("proposal-changed", proposal)).toBe(
-        expected,
-      );
-    }
+  test("says the partner's proposed terms changed, and names no command", () => {
+    expect(termsApplyOutcomeMessage("proposal-changed")).toEqual({
+      message:
+        "Your partner's proposed terms changed after this run showed them, " +
+        "so nothing was applied. Start over and run the exchange again to " +
+        "see the change.",
+    });
   });
 
-  test("names the apply as the command over the working folder for each system, on this run's proposal", () => {
+  test("names the apply as the command over the working folder for each system, on the proposal beside alcove.yaml", () => {
     const image = buildImageReference(alcoveVersion());
     for (const outcome of ["unavailable", "error"] as const) {
-      const message = termsApplyOutcomeMessage(outcome, RUN_FOLDER);
+      const message = termsApplyOutcomeMessage(outcome);
       expect(message.message).toContain("the command below for your system");
       expect(message.command).toEqual({
         runCommand:
           'docker run --rm -it --user "$(id -u):$(id -g)" --mount ' +
           '"type=bind,src=/path/to/your/working-folder,dst=/work" ' +
-          `${image} terms apply @${JOB_ID}/alcove.proposed-terms`,
+          `${image} terms apply alcove.proposed-terms`,
         windowsRunCommand:
           "docker run --rm -it --mount " +
           '"type=bind,src=C:\\path\\to\\your\\working-folder,dst=/work" ' +
-          `${image} terms apply "@${JOB_ID}/alcove.proposed-terms"`,
+          `${image} terms apply alcove.proposed-terms`,
         podmanRunCommand:
           "podman run --rm -it --userns=keep-id:uid=1000,gid=1000 --mount " +
           '"type=bind,src=/path/to/your/working-folder,dst=/work" ' +
-          `${image} terms apply @${JOB_ID}/alcove.proposed-terms`,
+          `${image} terms apply alcove.proposed-terms`,
       });
     }
     for (const outcome of [
@@ -236,30 +221,9 @@ describe("applying the proposal from the run step", () => {
       "proposal-changed",
       "refused",
     ] as const) {
-      const message = termsApplyOutcomeMessage(outcome, RUN_FOLDER);
+      const message = termsApplyOutcomeMessage(outcome);
       expect(message.command).toBeUndefined();
       expect(message.message).not.toContain("command below");
     }
-  });
-
-  test("names the proposal beside the working folder's alcove.yaml for a run of that file", () => {
-    const image = buildImageReference(alcoveVersion());
-    for (const outcome of ["unavailable", "error"] as const) {
-      const { command } = termsApplyOutcomeMessage(outcome, WORKING_FOLDER);
-      expect(command?.runCommand).toBe(
-        'docker run --rm -it --user "$(id -u):$(id -g)" --mount ' +
-          '"type=bind,src=/path/to/your/working-folder,dst=/work" ' +
-          `${image} terms apply alcove.proposed-terms`,
-      );
-      expect(command?.windowsRunCommand).toBe(
-        "docker run --rm -it --mount " +
-          '"type=bind,src=C:\\path\\to\\your\\working-folder,dst=/work" ' +
-          `${image} terms apply alcove.proposed-terms`,
-      );
-      expect(Object.values(command ?? {}).join(" ")).not.toContain("@");
-    }
-    expect(
-      termsApplyOutcomeText("configuration-changed", WORKING_FOLDER),
-    ).toContain("after this run started");
   });
 });

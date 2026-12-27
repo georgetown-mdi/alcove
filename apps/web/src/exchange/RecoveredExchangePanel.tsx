@@ -533,7 +533,6 @@ export function RecoveredExchangePanel() {
               termsChange={failure.termsChange}
               jobId={attachment.jobId}
               canApply={openedConfiguration}
-              inWorkingFolder={openedConfiguration}
             />
           )}
           {failure.partnerCertificate !== undefined &&

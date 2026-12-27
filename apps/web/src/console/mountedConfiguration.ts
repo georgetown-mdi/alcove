@@ -993,9 +993,11 @@ export const CONFIGURATION_SAVE_BUSY =
 export const REOPEN_CONFIGURATION_LABEL = "Open alcove.yaml again";
 
 /** A request that can write the opened configuration's `alcove.yaml`: a save
- * of the steps, a terms update made from the file, and a partner's terms
- * update applied to it. */
-export type ConfigurationWrite = "save" | "terms-update" | "terms-apply";
+ * of the steps, a terms update made from the file, a partner's terms update
+ * applied to it, and a partner's changed terms a run stopped on applied to
+ * it. */
+export type ConfigurationWrite =
+  "save" | "terms-update" | "terms-apply" | "terms-proposal";
 
 /** What the review step says of a write whose answer did not say whether it
  * was made. The file is opened again only when the operator chooses to, since
@@ -1023,6 +1025,14 @@ export const UNCONFIRMED_WRITE_ALERTS: Readonly<
       "The console did not confirm that the update was applied. Open " +
       "alcove.yaml again, check its terms, and apply the update again if " +
       "they do not show it.",
+  },
+  "terms-proposal": {
+    title: "Your partner's terms may not have been applied",
+    message:
+      "The console did not confirm that your partner's terms were written to " +
+      "alcove.yaml. Open alcove.yaml again and check its terms. If they do " +
+      "not show the change, start the exchange, which stops on it again, and " +
+      "apply it there.",
   },
 };
 

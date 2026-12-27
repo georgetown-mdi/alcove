@@ -142,10 +142,10 @@ export function isInviterSpineStep(
  * `unconfirmedWrite` marks the second kind. While it stands, nothing is
  * started, saved, made or applied from these steps, the steps stay as they
  * are, and no other alert replaces it. It ends once a read begun after the
- * write opens the file, and with the configuration closed or the run started
- * over. `read` is where opening the file again stands, unread until the
- * operator asks for it; `beforeWrite` marks a read begun before the answer
- * was lost, which can hold the file as it was.
+ * write opens the file, and with the configuration closed. `read` is where
+ * opening the file again stands, unread until the operator asks for it;
+ * `beforeWrite` marks a read begun before the answer was lost, which can hold
+ * the file as it was.
  */
 export interface CreateAlert extends AlertContent {
   reopensConfiguration?: true;
@@ -1133,7 +1133,6 @@ function applyAction(
         mintedOverKeptConfiguration: false,
         savedExchange: undefined,
         manageOffer: MANAGE_OFFER_IDLE,
-        createAlert: withoutUnconfirmedWrite(state),
       };
     case "save-fields-changed":
       return { ...state, saveFields: action.fields };

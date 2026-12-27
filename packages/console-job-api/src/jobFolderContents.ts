@@ -10,7 +10,9 @@ export interface JobFolderContents {
   results: boolean;
   /** Either half of an exchange-record pair, or its agreed-terms file. */
   record: boolean;
-  /** The key file holding the shared secret, `JOB_FILE_NAMES.key`. */
+  /** The key file holding the shared secret, `JOB_FILE_NAMES.key`. No run
+   * writes one here, but a folder a 0.9.0 beta left can hold its exchange's
+   * only copy, which a discard deletes and so has to name. */
   sharedSecret: boolean;
   /** A signed receipt, `alcove-receipt-<time>.json`. */
   receipt: boolean;

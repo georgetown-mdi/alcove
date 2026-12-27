@@ -15,12 +15,15 @@ import {
 } from "@alcove/console-job-api/relayErrorChain";
 
 import {
+  JOB_FILE_NAMES,
+  TERMS_PROPOSAL_FILE_NAME,
+} from "@alcove/console-job-api/intentSchemas";
+import {
   TERMS_CHANGE_REFUSAL,
   TERMS_PROPOSAL_REFUSAL,
 } from "@jobs/consoleRelayRewrite";
 import { termsApplyArgv, termsProposalDigest } from "@jobs/termsProposal";
 import { JobManager } from "@jobs/jobManager";
-import { TERMS_PROPOSAL_FILE_NAME } from "@alcove/console-job-api/intentSchemas";
 import { validateAndSanitizeEvent } from "@jobs/cliDriver";
 
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
@@ -137,6 +140,10 @@ describe("applying the terms proposal a run of the opened configuration stopped 
     const record = await settledRun(manager, id);
     expect(record.termsProposal).toBe("available");
     expect(fs.existsSync(proposalPathIn(root))).toBe(true);
+    expect(fs.readdirSync(record.workdir)).not.toContain(
+      TERMS_PROPOSAL_FILE_NAME,
+    );
+    expect(fs.readdirSync(record.workdir)).not.toContain(JOB_FILE_NAMES.key);
 
     const before = fs.readFileSync(path.join(root, "alcove.yaml"), "utf8");
     expect(await manager.applyTermsProposal(id)).toEqual({
@@ -160,7 +167,7 @@ describe("applying the terms proposal a run of the opened configuration stopped 
         binaryPath: "/app/cli.js",
         configPath: "/data/alcove.yaml",
         keyPath: "/data/.alcove.key",
-        proposalPath: "/data/job/alcove.proposed-terms",
+        proposalPath: "/data/alcove.proposed-terms",
       }),
     ).toEqual([
       "/app/cli.js",
@@ -170,7 +177,7 @@ describe("applying the terms proposal a run of the opened configuration stopped 
       "--consent-to-terms",
       "--config-file=/data/alcove.yaml",
       "--key-file=/data/.alcove.key",
-      "@/data/job/alcove.proposed-terms",
+      "@/data/alcove.proposed-terms",
     ]);
   });
 

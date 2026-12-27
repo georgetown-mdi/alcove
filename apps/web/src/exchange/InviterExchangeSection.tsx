@@ -114,7 +114,6 @@ export function InviterExchangeSection({
   startSaveWarnings = [],
   serverJob,
   continuesOpenedExchange = false,
-  runsInWorkingFolder = false,
   relayCheckOffered = false,
   jobId,
   reattached,
@@ -129,6 +128,7 @@ export function InviterExchangeSection({
   onStartOver,
   onReplaceInvitation,
   onReopenConfiguration,
+  onTermsApplyUnconfirmed,
   onPartnerCertificateAnswered,
   onAbandon,
   serverRefusalNotice,
@@ -183,9 +183,6 @@ export function InviterExchangeSection({
    * under the key file beside it. The screen then holds no invitation: the
    * share block gives way to a line saying so. */
   continuesOpenedExchange?: boolean;
-  /** Whether that run uses the working folder's own alcove.yaml, where a
-   * partner terms change it stops on leaves its proposal. */
-  runsInWorkingFolder?: boolean;
   /** Whether a failed attempt offers the console's relay check beside the
    * retry: a console WebRTC run, whose files stay in the working folder. */
   relayCheckOffered?: boolean;
@@ -234,6 +231,9 @@ export function InviterExchangeSection({
    * server, for Review & create, with that configuration opened again so the
    * next run is composed from what it now holds. */
   onReopenConfiguration: () => void;
+  /** Hold the opened configuration's steps: the console did not confirm
+   * whether it applied the partner's changed terms to the file. */
+  onTermsApplyUnconfirmed?: () => void;
   /** Record the console's answer to trusting the presented partner certificate of a
    * refused run: it pinned it, or found another pin, and the retry is offered. */
   onPartnerCertificateAnswered: (outcome: "trusted" | "pin-changed") => void;
@@ -387,8 +387,8 @@ export function InviterExchangeSection({
               termsChange={failure.termsChange}
               jobId={jobId}
               canApply={serverJob && continuesOpenedExchange}
-              inWorkingFolder={runsInWorkingFolder}
               onApplied={() => setTermsApplied(true)}
+              onUnconfirmed={onTermsApplyUnconfirmed}
               onReviewApplied={onReopenConfiguration}
             />
           )}

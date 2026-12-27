@@ -1803,8 +1803,10 @@ export function InviterScreen() {
     leaveRun();
     // A run of the opened configuration in place may have changed its file,
     // recording a partner's pin, so the steps are read from the file again
-    // and the next save is over the bytes the run left.
-    if (openedRunsInPlace) void rereadMountedConfiguration();
+    // and the next save is over the bytes the run left. After a write the
+    // console did not confirm, that read waits for the operator to open it.
+    if (openedRunsInPlace && !writeUnconfirmedNow.current)
+      void rereadMountedConfiguration();
   }
 
   // After the partner's changed terms were applied to the mounted
@@ -3794,11 +3796,6 @@ export function InviterScreen() {
               startSaveWarnings={startSaveWarnings}
               serverJob={chosenRunMode === "server-job"}
               continuesOpenedExchange={continuesOpenedExchange}
-              runsInWorkingFolder={
-                continuesOpenedExchange &&
-                openedRunsInPlace &&
-                transport !== "browser"
-              }
               relayCheckOffered={
                 chosenRunMode === "server-job" &&
                 shareStatements.transport === "webrtc"
@@ -3832,6 +3829,9 @@ export function InviterScreen() {
               onStartOver={startOver}
               onReplaceInvitation={startOver}
               onReopenConfiguration={reopenConfiguration}
+              onTermsApplyUnconfirmed={() =>
+                holdUnconfirmedWrite("terms-proposal")
+              }
               onPartnerCertificateAnswered={partnerCertificateAnswered}
               onAbandon={abandonRun}
               serverRefusalNotice={serverRefusalNotice}
