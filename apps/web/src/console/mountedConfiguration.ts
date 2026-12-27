@@ -17,6 +17,7 @@ import {
   authoringStateFromDocument,
   termsSettingsWithNoControl,
 } from "./loadedConfig";
+import { OPENED_SHARED_FOLDER_EXPOSURE } from "./filedropRendezvousChoice";
 import { OTHER_SETTINGS_HEADING } from "./otherSettingsModel";
 import { passphraseChosen } from "./sftpConnectionForm";
 
@@ -42,6 +43,7 @@ import type { CheckWarning } from "@alcove/cli-contract";
 import type { LoadedAuthoringState } from "./loadedConfig";
 import type { RefusedSftpServer } from "@alcove/console-job-api/jobCreateRefusal";
 import type { SftpConnectionFormValues } from "./sftpConnectionForm";
+import type { SharedSigningKeysAnswer } from "@psi/jobClient/signingIdentityClient";
 import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
 
 /**
@@ -720,22 +722,41 @@ export function sftpServerChangedMessage(
 export const USE_CREDENTIAL_FOR_RUN_LABEL = "Use for this run";
 
 /** The title of a start that saved the changes and then stopped: for a
- * credential to be chosen, over what the check of a changed shared folder
- * answered, or because the saved file did not open again. */
+ * credential to be chosen, over what was found of a changed shared folder, or because the saved file did not open again. */
 export const OPENED_SAVED_NOT_STARTED_TITLE =
   "Your changes were saved, but the exchange did not start";
+
+const READ_WARNING_THEN_START =
+  `Read the warning above ${START_OPENED_EXCHANGE_LABEL}, then choose ` +
+  `${START_OPENED_EXCHANGE_LABEL} again if you still want to start.`;
 
 /** What a start says under that title where its save changed a shared folder
  * and a folder the exchange shares holds a signing key. */
 export const SHARED_FOLDER_KEY_STOP =
   "Your signing key is in a folder this exchange shares with your partner. " +
-  `Read the warning above ${START_OPENED_EXCHANGE_LABEL}, then choose ` +
-  `${START_OPENED_EXCHANGE_LABEL} again if you still want to start.`;
+  READ_WARNING_THEN_START;
 
 /** What it says there where the console did not answer whether one does. */
 export const SHARED_FOLDER_UNCHECKED_STOP =
   "The console could not check the shared folder for your signing key. Make " +
   `sure your key is not in it, then choose ${START_OPENED_EXCHANGE_LABEL} again.`;
+
+/** Why a start whose save changed a shared folder stops once, or undefined
+ * where nothing found of the folder stops it. */
+export function sharedFolderStop(
+  holdsWorkingFolder: boolean,
+  keys: SharedSigningKeysAnswer,
+): string | undefined {
+  const keyStop =
+    keys.kind !== "answered"
+      ? SHARED_FOLDER_UNCHECKED_STOP
+      : keys.sharedKeys.length > 0
+        ? SHARED_FOLDER_KEY_STOP
+        : undefined;
+  return holdsWorkingFolder
+    ? `${OPENED_SHARED_FOLDER_EXPOSURE} ${keyStop ?? READ_WARNING_THEN_START}`
+    : keyStop;
+}
 
 /** Why a run of the opened configuration is withheld while a credential it
  * cannot read is not chosen, or undefined where none is missing. */

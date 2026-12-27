@@ -59,6 +59,10 @@ import {
   CONFIGURATION_CHECK_RUNNING,
   configurationProblemsTitle,
 } from "@console/configurationCheck";
+import {
+  OPENED_SHARED_FOLDER_EXPOSURE,
+  OPENED_SHARED_FOLDER_EXPOSURE_NOTICE,
+} from "@console/filedropRendezvousChoice";
 import { OWN_FOLDER_LABEL, PARTNER_FOLDER_LABEL } from "@psi/sftpServerFields";
 import {
   RETAIN_FILES_LABEL,
@@ -85,7 +89,6 @@ import {
 import { APPLY_TERMS_LABEL } from "@console/termsChangeRecoveryModel";
 import { CONSOLE_ALGORITHM_GUIDE_URL } from "@exchange/userGuide";
 import { InviterScreen } from "@exchange/InviterScreen";
-import { OPENED_SHARED_FOLDER_EXPOSURE_NOTICE } from "@console/filedropRendezvousChoice";
 import { RECORD_NOT_OFFERED_CONFIRM } from "@exchange/RunSurface";
 import { SHARED_SIGNING_KEYS_TIMEOUT_MS } from "@psi/jobClient/signingIdentityClient";
 import { TERMS_UPDATE_BROWSE_PURPOSE } from "@alcove/console-job-api/mountBrowsePurpose";
@@ -2860,9 +2863,13 @@ describe("the open configuration over the files it is derived across", () => {
     expect(
       notice.getByText("--env JOB_RENDEZVOUS_NAME", { exact: false }).query(),
     ).toBeNull();
-    await expect
-      .element(page.getByRole("button", { name: START_OPENED_EXCHANGE_LABEL }))
-      .toBeEnabled();
+    const start = page.getByRole("button", {
+      name: START_OPENED_EXCHANGE_LABEL,
+    });
+    await expect.element(start).toBeEnabled();
+    start.element().scrollIntoView({ block: "end" });
+    await expect.element(start).toBeInViewport();
+    await expect.element(notice).toBeInViewport();
   });
 
   test("a shared-folder file whose folder is apart from the working folder is not warned of", async () => {
@@ -3334,10 +3341,6 @@ describe("the open configuration over the files it is derived across", () => {
       opened: openedFolder(),
       readFails: true,
     },
-    {
-      name: "a shared folder that holds the working folder",
-      opened: openedFolder({ sharedFolderHoldsWorkingFolder: true }),
-    },
   ])(
     "a start that saves $name runs in one click once the signing key check finds nothing",
     async ({ opened, readFails }) => {
@@ -3356,9 +3359,33 @@ describe("the open configuration over the files it is derived across", () => {
     name: string;
     sharedKeys: SharedFolderAnswers["sharedKeys"];
     readFails?: true;
+    holdsWorkingFolder?: true;
     stop: string;
     shown: string;
   }>([
+    {
+      name: "holds the working folder",
+      sharedKeys: [],
+      holdsWorkingFolder: true,
+      stop:
+        `${OPENED_SHARED_FOLDER_EXPOSURE} Read the warning above Start ` +
+        "exchange, then choose Start exchange again if you still want to start.",
+      shown: OPENED_SHARED_FOLDER_EXPOSURE_NOTICE,
+    },
+    {
+      name: "holds the working folder and a signing key",
+      sharedKeys: [{ place: "workingFolder" }],
+      holdsWorkingFolder: true,
+      stop: `${OPENED_SHARED_FOLDER_EXPOSURE} ${SHARED_FOLDER_KEY_STOP}`,
+      shown: OPENED_SHARED_FOLDER_EXPOSURE_NOTICE,
+    },
+    {
+      name: "holds the working folder and cannot be checked for a signing key",
+      sharedKeys: "unanswered",
+      holdsWorkingFolder: true,
+      stop: `${OPENED_SHARED_FOLDER_EXPOSURE} ${SHARED_FOLDER_UNCHECKED_STOP}`,
+      shown: OPENED_SHARED_FOLDER_EXPOSURE_NOTICE,
+    },
     {
       name: "holds a signing key",
       sharedKeys: [{ place: "workingFolder" }],
@@ -3380,9 +3407,16 @@ describe("the open configuration over the files it is derived across", () => {
     },
   ])(
     "a start that saves a shared folder that $name stops once, and the next one runs",
-    async ({ sharedKeys, readFails, stop, shown }) => {
+    async ({ sharedKeys, readFails, holdsWorkingFolder, stop, shown }) => {
       await reviewSharedFolder({
-        "/new": { opened: openedFolder(), sharedKeys },
+        "/new": {
+          opened: openedFolder(
+            holdsWorkingFolder === true
+              ? { sharedFolderHoldsWorkingFolder: true }
+              : {},
+          ),
+          sharedKeys,
+        },
       });
       await changeFolder("/new");
       if (readFails === true) failingRead.on = true;
@@ -3392,6 +3426,7 @@ describe("the open configuration over the files it is derived across", () => {
       expect(sharedKeyRequests.slice(asked)).toEqual([
         { sharedFolders: "configuration" },
       ]);
+      expect(configReads).toHaveLength(1);
       await startRuns();
       expect(writes).toEqual(["save", "save", "create"]);
     },

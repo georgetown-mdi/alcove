@@ -259,7 +259,7 @@ export function ReviewCreateSection({
   configurationGeneration?: number;
   /** Passed to it too: how it asks. */
   askSharedSigningKeys?: AskSharedSigningKeys;
-  /** Counts the starts stopped over the signing key check of a changed shared
+  /** Counts the starts stopped over what was found of a changed shared
    * folder, each of which opens {@link ReceiptsCard}. */
   sharedFolderStops?: number;
   /** The coordination server address that configuration names, shown in
@@ -825,16 +825,12 @@ export function ReviewCreateSection({
             />
             {transport === "filedrop" &&
               consoleRun &&
-              (runsOpenedSharedFolders ? (
-                <OpenedSharedFolderExposureNotice
-                  holdsWorkingFolder={openedSharedFolderHoldsWorkingFolder}
-                />
-              ) : (
+              !runsOpenedSharedFolders && (
                 <SharedFolderExposureNotice
                   rendezvous={rendezvous}
                   mintsInvitation
                 />
-              ))}
+              )}
           </div>
           {webrtcOffered && (
             <div
@@ -1114,6 +1110,11 @@ export function ReviewCreateSection({
             ? OPENED_EXCHANGE_RUNS_IN_PLACE
             : OPENED_EXCHANGE_CONTINUES}
         </p>
+      )}
+      {consoleRun && transport === "filedrop" && runsOpenedSharedFolders && (
+        <OpenedSharedFolderExposureNotice
+          holdsWorkingFolder={openedSharedFolderHoldsWorkingFolder}
+        />
       )}
       {consoleRun && transport === "filedrop" && (
         <SharedSigningKeyWarning

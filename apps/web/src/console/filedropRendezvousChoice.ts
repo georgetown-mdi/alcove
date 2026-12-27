@@ -153,6 +153,13 @@ export function windowsSharedFolderExposureNotice(split: boolean): string {
   );
 }
 
+/** What a shared folder an opened alcove.yaml names gives whoever syncs it,
+ * where it is or holds the working folder. */
+export const OPENED_SHARED_FOLDER_EXPOSURE =
+  "The shared folder your alcove.yaml names is or contains the folder " +
+  "holding your files. Whoever syncs it gets your input, configuration, and " +
+  "results.";
+
 /**
  * What the review step says before Start where a shared folder an opened
  * alcove.yaml names is or holds the working folder. The run uses the file's
@@ -160,10 +167,8 @@ export function windowsSharedFolderExposureNotice(split: boolean): string {
  * and guide: Start stays available.
  */
 export const OPENED_SHARED_FOLDER_EXPOSURE_NOTICE =
-  "The shared folder your alcove.yaml names is or contains the folder " +
-  "holding your files. Whoever syncs it gets your input, configuration, and " +
-  "results. Set the shared folder in alcove.yaml to a folder outside your " +
-  "working folder, then open the file again.";
+  `${OPENED_SHARED_FOLDER_EXPOSURE} Set the shared folder in alcove.yaml to a ` +
+  "folder outside your working folder, then open the file again.";
 
 /** The placeholder name {@link SHARED_FOLDER_MOUNT_FLAGS} gives the shared folder,
  * which {@link SHARED_FOLDER_MOUNT_HINT} tells the operator to replace. */

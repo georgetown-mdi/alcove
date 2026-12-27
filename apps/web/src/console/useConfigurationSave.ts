@@ -76,6 +76,9 @@ export interface WrittenSave {
   /** Why no run may start after the save: it changed the SFTP server, and the
    * credential the console held for this run was for the one before. */
   credentialMissing?: string;
+  /** The file it wrote names a shared folder that is or holds the working
+   * folder, as the console opened it again. */
+  sharedFolderHoldsWorkingFolder?: true;
 }
 
 /** One save as the opened channel takes it. */
@@ -372,6 +375,10 @@ export function useConfigurationSave({
       save: configurationSaveState(answer, request.covers),
       termsTaken: afterWrite(answer, request.savedTerms, generation),
       ...(credentialMissing !== undefined ? { credentialMissing } : {}),
+      ...(answer.kind === "written" &&
+      answer.reopened?.sharedFolderHoldsWorkingFolder === true
+        ? { sharedFolderHoldsWorkingFolder: true as const }
+        : {}),
     };
   }
 

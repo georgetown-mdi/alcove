@@ -22,8 +22,6 @@ import {
   OPENED_SAVED_NOT_STARTED_TITLE,
   OPENED_SETTINGS_UNREADY,
   OPENED_SIGNALING_SERVER_UNREADABLE,
-  SHARED_FOLDER_KEY_STOP,
-  SHARED_FOLDER_UNCHECKED_STOP,
   START_UNDER_WAY_HOLD,
   UNCONFIRMED_WRITE_HOLD,
   configurationNotReopenedReason,
@@ -33,6 +31,7 @@ import {
   openedWebrtcEndpoint,
   opensInPlace,
   savedFileNotOpenedLine,
+  sharedFolderStop,
 } from "./mountedConfiguration";
 import { changesSharedFolder } from "./otherSettingsModel";
 import { editorWithLoadedTerms } from "./loadedConfig";
@@ -390,8 +389,8 @@ export function useOpenedConfiguration({
     await dropped;
   }
 
-  // Counts the starts stopped over the signing key check of a changed shared
-  // folder, each of which opens the receipts card.
+  // Counts the starts stopped over what was found of a changed shared folder,
+  // each of which opens the receipts card.
   const [sharedFolderStops, setSharedFolderStops] = useState(0);
   // The signing key check made during a start, which the start and each showing
   // of the review step's warning share, whichever asks first, so the stop and
@@ -468,14 +467,15 @@ export function useOpenedConfiguration({
         "configuration",
         receipts.identityLocation,
       );
-      if (answered.kind !== "answered" || answered.sharedKeys.length > 0) {
+      const stop = sharedFolderStop(
+        written.sharedFolderHoldsWorkingFolder === true,
+        answered,
+      );
+      if (stop !== undefined) {
         setSharedFolderStops((stops) => stops + 1);
         return stopStart({
           title: OPENED_SAVED_NOT_STARTED_TITLE,
-          message:
-            answered.kind === "answered"
-              ? SHARED_FOLDER_KEY_STOP
-              : SHARED_FOLDER_UNCHECKED_STOP,
+          message: stop,
         });
       }
       // The save's own answer already shows the file as it is, so the start

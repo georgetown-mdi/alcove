@@ -892,9 +892,10 @@ describe("console inviter transports and sample data", () => {
     });
     app.render(createElement(InviterScreen));
     await reachReviewCreate();
-    const notice = page.getByRole("note").filter({
-      hasText: "The shared folder holds your own files",
-    });
+    const notice = page
+      .getByRole("group", { name: "How will this exchange run?" })
+      .getByRole("note")
+      .filter({ hasText: "The shared folder holds your own files" });
     await expect
       .element(notice.getByText(SHARED_FOLDER_EXPOSURE_NOTICE))
       .toBeInTheDocument();
