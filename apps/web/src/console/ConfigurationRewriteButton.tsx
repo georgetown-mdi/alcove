@@ -7,12 +7,13 @@ import styles from "@styles/app.module.css";
 /** How a page that holds an opened alcove.yaml makes the writes to it that a
  * stopped run's step offers. */
 export interface ConfigurationRewrites {
-  /** Makes `write`, or nothing during a start or while another write is not
-   * confirmed. Nothing starts from the opened configuration until it is
-   * answered, also once the step is left. */
+  /** Makes `write`, or nothing while {@link heldReason} holds it. Nothing
+   * starts from the opened configuration until it is answered, also once the
+   * step is left. */
   run: (write: () => Promise<void>) => Promise<void>;
-  /** Why no write may be made, during a start or while another write is not
-   * confirmed. */
+  /** Why no write may be made: during a start, while another write is not
+   * confirmed, or while the steps hold a change the file does not, which the
+   * read after the write would drop. */
   heldReason: string | undefined;
 }
 

@@ -551,6 +551,9 @@ export function openedPartnerFingerprint(
 /** The review step's start action for a run of the opened configuration. */
 export const START_OPENED_EXCHANGE_LABEL = "Start exchange";
 
+/** The review step's save of the opened configuration on its own. */
+export const SAVE_CONFIGURATION_LABEL = "Save changes to alcove.yaml";
+
 /** The review step's action where it leads to an invitation. In the console it
  * runs `alcove invite`, then `alcove exchange`, over the working folder's
  * `alcove.yaml` as written. */
@@ -1127,10 +1130,30 @@ export const UNCONFIRMED_WRITE_HOLD =
   "again on the review step before you go on.";
 
 /** Why another try of a stopped run of the opened configuration, which runs its
- * file, is held while the steps hold a change the file does not. */
+ * file, is held while the steps hold a change the file does not, and so is what
+ * the run's step writes into the file, which is then read again. It names the
+ * start alone: once a save on its own changes the file, the console refuses to
+ * apply the stopped run's terms to it. */
 export const UNSAVED_CHANGES_HOLD =
   "Your changes are not in alcove.yaml yet. Go to the review step and choose " +
-  `${START_OPENED_EXCHANGE_LABEL}, which saves them first.`;
+  `${START_OPENED_EXCHANGE_LABEL}, which saves them first, or undo them there.`;
+
+/** Why the review step does not apply a terms update while the steps hold a
+ * change the file does not: the file is read again after it. A webrtc file's
+ * save on its own is offered for some changes only (`saveOffered`). */
+export function applyOverUnsavedChangesHold({
+  saveOffered,
+}: {
+  saveOffered: boolean;
+}): string {
+  return (
+    "Your changes are not in alcove.yaml yet, and applying this update would " +
+    "drop them. " +
+    (saveOffered
+      ? `Choose ${SAVE_CONFIGURATION_LABEL} first, or undo them.`
+      : `Choose ${START_OPENED_EXCHANGE_LABEL}, which saves them first, or undo them.`)
+  );
+}
 
 /** Why another try of a stopped run, and what closes, opens again, or rewrites
  * the opened configuration, are held while an exchange is being started or an

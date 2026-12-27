@@ -40,6 +40,7 @@ import {
   OPENED_EXCHANGE_CONTINUES,
   OPENED_EXCHANGE_RUNS_IN_PLACE,
   OPENED_SIGNALING_SERVER_UNREADABLE,
+  SAVE_CONFIGURATION_LABEL,
   START_OPENED_EXCHANGE_LABEL,
   configurationNotSavedLine,
   configurationSavedLine,
@@ -1016,7 +1017,7 @@ export function ReviewCreateSection({
             loading={saveState?.status === "saving"}
             onClick={configurationSave.onSave}
           >
-            Save changes to alcove.yaml
+            {SAVE_CONFIGURATION_LABEL}
           </Button>
           <p
             role="status"

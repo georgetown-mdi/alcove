@@ -43,6 +43,7 @@ import {
   RELAY_ENROLLMENT_NOTICE,
   REOPEN_CONFIGURATION_LABEL,
   RUN_GOING_OR_FINISHED_HOLD,
+  SAVE_CONFIGURATION_LABEL,
   SETTINGS_ALREADY_SAVED,
   SETTINGS_SAVED,
   SETTINGS_SAVED_REOPEN_REFUSED,
@@ -53,6 +54,7 @@ import {
   UNCONFIRMED_WRITE_ALERTS,
   UNCONFIRMED_WRITE_HOLD,
   UNSAVED_CHANGES_HOLD,
+  applyOverUnsavedChangesHold,
   unreadableCredentialPrompt,
 } from "@console/mountedConfiguration";
 import {
@@ -3701,6 +3703,202 @@ describe("the open configuration over the files it is derived across", () => {
     expect(savedBodies).toEqual([]);
   }
 
+  const applyUpdate = () =>
+    page.getByRole("button", { name: APPLY_TERMS_LABEL, exact: true });
+  const retentionNote = async (note: string): Promise<void> => {
+    const toggle = disclosureToggle(/Receipts and record keeping/);
+    await expect.element(toggle).toBeInTheDocument();
+    if (toggle.element().getAttribute("aria-expanded") !== "true")
+      await openDisclosure(/Receipts and record keeping/);
+    await page.getByLabelText("Retention note", { exact: true }).fill(note);
+  };
+  const ownColumns = async (choice: "all" | "none"): Promise<void> => {
+    window.history.back();
+    await userEvent.selectOptions(
+      page.getByLabelText(
+        "What your result file holds beside your partner's values",
+      ),
+      choice,
+    );
+    window.history.forward();
+    await expect.element(startOpened()).toBeInTheDocument();
+  };
+  const editServer = async (): Promise<void> => {
+    await page.getByRole("button", { name: "Edit connection" }).click();
+    await page.getByLabelText("SFTP server address").fill("other.example.org");
+    await page.getByRole("button", { name: "Use this connection" }).click();
+  };
+  const signalingHost = (host: string) =>
+    page.getByLabelText("connection.server.host", { exact: true }).fill(host);
+
+  test.each<{
+    name: string;
+    open: () => Promise<void>;
+    change: () => Promise<void>;
+    undo: () => Promise<void>;
+    savedBy?: "start";
+  }>([
+    {
+      name: "the removal of a webrtc file's relay account",
+      open: () =>
+        reviewOwnRelay(
+          { turn: [{ url: ACCOUNT_TURN, account: true }, { url: OWN_TURN }] },
+          { turn: [{ url: OWN_TURN }] },
+        ),
+      change: () =>
+        page
+          .getByRole("button", { name: `Remove relay ${ACCOUNT_TURN}` })
+          .click(),
+      undo: () =>
+        page
+          .getByRole("button", { name: `Keep relay ${ACCOUNT_TURN}` })
+          .click(),
+    },
+    {
+      name: "a webrtc file's other setting",
+      open: async () => {
+        await editOtherHost("signal2.example.org");
+        await signalingHost("signal.example.org");
+      },
+      change: () => signalingHost("signal2.example.org"),
+      undo: () => signalingHost("signal.example.org"),
+    },
+    {
+      name: "a webrtc file's retention note",
+      open: () => reviewInPlaceRun(),
+      change: () => retentionNote("binder 4"),
+      undo: () => retentionNote(""),
+      savedBy: "start",
+    },
+    {
+      name: "a webrtc file's own-column choice",
+      open: () => reviewInPlaceRun(),
+      change: () => ownColumns("all"),
+      undo: () => ownColumns("none"),
+      savedBy: "start",
+    },
+    {
+      name: "an sftp file's server",
+      open: () =>
+        reviewOpenedRun("sftp", undefined, undefined, {
+          document: {
+            ...CONFIG_DOCUMENT,
+            server: PINNED_SERVER,
+            metadata: STATED_COLUMNS,
+          },
+        }),
+      change: editServer,
+      undo: () =>
+        page.getByRole("button", { name: "Undo connection changes" }).click(),
+    },
+    {
+      name: "an sftp file's own-column choice",
+      open: () => reviewOpenedRun("sftp"),
+      change: () => ownColumns("all"),
+      undo: () => ownColumns("none"),
+    },
+    {
+      name: "a shared-folder file's retention note",
+      open: () => reviewOpenedRun("filedrop"),
+      change: () => retentionNote("binder 4"),
+      undo: () => retentionNote(""),
+    },
+  ])(
+    "a terms update is not applied over $name changed and not saved",
+    async ({ open, change, undo, savedBy }) => {
+      await open();
+      await page.getByLabelText(TERMS_APPLY_INPUT_LABEL).fill("update");
+      await expect.element(applyUpdate()).toBeEnabled();
+      await change();
+      await expect
+        .element(applyUpdate())
+        .toHaveAccessibleDescription(
+          applyOverUnsavedChangesHold({ saveOffered: savedBy !== "start" }),
+        );
+      await expect.element(applyUpdate()).toBeDisabled();
+      await applyUpdate().click({ force: true });
+      await flushPendingUpdates();
+      expect(applyTermsRoute.requests).toBe(0);
+      await expect.element(startOpened()).toBeEnabled();
+
+      await undo();
+      await expect.element(applyUpdate()).toBeEnabled();
+      await change();
+      await expect.element(applyUpdate()).toBeDisabled();
+      if (savedBy === "start") {
+        await expect.element(saveChanges()).not.toBeInTheDocument();
+        return;
+      }
+      await saveChanges().click();
+      await expect.element(applyUpdate()).toBeEnabled();
+      expect(savedBodies).toHaveLength(1);
+      await applyUpdate().click();
+      await expect.poll(() => applyTermsRoute.requests).toBe(1);
+      await expect
+        .element(page.getByText(TERMS_APPLY_APPLIED_TEXT))
+        .toBeInTheDocument();
+    },
+  );
+
+  test.each<{ name: string; runError: object; label: string }>([
+    {
+      name: "its partner's terms",
+      runError: TERMS_CHANGED,
+      label: APPLY_TERMS_LABEL,
+    },
+    {
+      name: "the certificate it refused",
+      runError: CERTIFICATE_REFUSED,
+      label: TRUST_PRESENTED_FINGERPRINT_LABEL,
+    },
+  ])(
+    "a stopped run does not write $name over a change not saved, until it is undone",
+    async ({ runError, label }) => {
+      const start = await stopRun(runError);
+      const rewrite = page.getByRole("button", { name: label });
+      await expect.element(rewrite).toBeEnabled();
+      window.history.back();
+      await retentionNote("binder 4");
+      window.history.forward();
+      // The review step has an Apply of the same name.
+      await expect.element(start).not.toBeInTheDocument();
+      await expect.element(rewrite).toBeDisabled();
+      await expect
+        .element(rewrite)
+        .toHaveAccessibleDescription(UNSAVED_CHANGES_HOLD);
+      await rewrite.click({ force: true });
+      await flushPendingUpdates();
+      expect(runRewriteRequests).toEqual([]);
+
+      window.history.back();
+      await expect.element(start).toBeEnabled();
+      await retentionNote("");
+      window.history.forward();
+      await expect.element(start).not.toBeInTheDocument();
+      await rewrite.click();
+      await expect.poll(() => runRewriteRequests).toHaveLength(1);
+    },
+  );
+
+  test("settings the file states anew once it is opened again are no change to it", async () => {
+    await reviewOpenedRun("filedrop");
+    await retentionNote("binder 4");
+    await saveChanges().click();
+    await expect.element(saveChanges()).toBeEnabled();
+    await page.getByLabelText(TERMS_APPLY_INPUT_LABEL).fill("update");
+    await expect.element(applyUpdate()).toBeEnabled();
+    await applyUpdate().click();
+    await expect
+      .element(page.getByText(TERMS_APPLY_APPLIED_TEXT))
+      .toBeInTheDocument();
+    // The stubbed read answers the file without the note.
+    await expect
+      .element(page.getByLabelText("Retention note", { exact: true }))
+      .toHaveValue("");
+    await page.getByLabelText(TERMS_APPLY_INPUT_LABEL).fill("another update");
+    await expect.element(applyUpdate()).toBeEnabled();
+  });
+
   test("an sftp file's other settings save with the steps', and none a card edits is among them", async () => {
     stubConfigRoute(
       {
@@ -5679,8 +5877,6 @@ describe("the review step of an opened configuration's run", () => {
     await expect.element(applyButton()).toBeEnabled();
   });
 
-  const SAVE_CONFIGURATION_LABEL = "Save changes to alcove.yaml";
-
   /** Paste `PASTED-UPDATE` and wait for its list and Apply, which the review
    * step then holds. */
   async function showPastedPreview(): Promise<void> {
@@ -6379,11 +6575,13 @@ describe("the review step of an opened configuration's run", () => {
       .getByRole("button", { name: /Receipts and record keeping/ })
       .click();
     const days = page.getByLabelText("Days of inactivity");
-    await userEvent.fill(days, "45");
     const reads = configReads.length;
     const checks = checkRoute.signals.length;
     applyTermsRoute.answers.push({ status: "timeout" });
+    const releaseApply = holdApplyTerms();
     await applyPasted("PASTED-UPDATE");
+    await userEvent.fill(days, "45");
+    await releaseApply();
     const { title } = UNCONFIRMED_WRITE_ALERTS["terms-apply"];
     await expect.element(page.getByText(title)).toBeInTheDocument();
     await expect.element(startButton()).toBeDisabled();
@@ -6651,10 +6849,12 @@ describe("the review step of an opened configuration's run", () => {
       .getByRole("button", { name: /Receipts and record keeping/ })
       .click();
     const days = page.getByLabelText("Days of inactivity");
-    await userEvent.fill(days, "45");
     const reads = configReads.length;
     applyTermsRoute.answers.push({ status: "refused", cliMessage: "expired" });
+    const releaseApply = holdApplyTerms();
     await applyPasted("PASTED-UPDATE");
+    await userEvent.fill(days, "45");
+    await releaseApply();
     await expect
       .element(page.getByText(/did not apply the terms update/))
       .toBeInTheDocument();

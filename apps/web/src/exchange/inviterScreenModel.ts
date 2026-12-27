@@ -416,9 +416,9 @@ export interface InviterScreenState {
    * it is kept through a read of the configuration until the read's terms
    * reach the file, and dropped with the configuration. */
   openedConfigurationKeys: string | undefined;
-  /** The own settings the open of an sftp or filedrop configuration filled
-   * in, or its last settings save wrote (`openedOwnSettings`): what a save
-   * compares the steps against. Undefined while none such is open. */
+  /** The own settings the open of a configuration filled in, or its last
+   * save wrote (`openedOwnSettings`): what the steps are compared against, by
+   * an sftp or filedrop save too. Undefined while none is open. */
   openedOwnSettings: OwnSettings | undefined;
 }
 

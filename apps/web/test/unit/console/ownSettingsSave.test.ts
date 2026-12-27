@@ -119,7 +119,7 @@ function saveThenOpen(
   const opened = authoringStateFromDocument(document);
   const edited = edit(draftsOf(opened));
   const sent = changedOwnSettings(
-    openedOwnSettings(opened)!,
+    openedOwnSettings(opened),
     ownSettings(edited),
   );
   expect(jobConfigurationSettingsSchema.safeParse(sent).success).toBe(true);
@@ -284,7 +284,7 @@ describe("the settings a save sends", () => {
       includeOwnColumns: "all",
     }),
   );
-  const baseline = openedOwnSettings(opened)!;
+  const baseline = openedOwnSettings(opened);
 
   test("an open the operator left alone sends nothing", () => {
     expect(changedOwnSettings(baseline, ownSettings(draftsOf(opened)))).toEqual(
@@ -329,12 +329,26 @@ describe("the settings a save sends", () => {
     ).toEqual({});
   });
 
-  test("no settings for another channel", () => {
+  test("a webrtc file's settings hold no connection tuning or file handling of the steps", () => {
+    const file = filedropDocument({ options: {} });
+    const filled = openedOwnSettings(
+      authoringStateFromDocument({ ...file, channel: "webrtc" }),
+    );
+    const drafts = {
+      ...draftsOf(authoringStateFromDocument(file)),
+      channel: "webrtc" as const,
+    };
+    expect(ownSettings(drafts)).toEqual(filled);
     expect(
-      openedOwnSettings(
-        authoringStateFromDocument(filedropDocument({ channel: "webrtc" })),
-      ),
-    ).toBeUndefined();
+      ownSettings({
+        ...drafts,
+        exchangeFiles: { ...drafts.exchangeFiles, retainFiles: true },
+        connectionTuning: {
+          ...drafts.connectionTuning,
+          maxReconnectAttempts: "7",
+        },
+      }),
+    ).toEqual(filled);
   });
 });
 
@@ -380,7 +394,7 @@ describe("a save narrows the choices to the terms the file holds after it", () =
       fileTerms: opened.linkageTerms,
     });
     return changedOwnSettings(
-      openedOwnSettings(opened)!,
+      openedOwnSettings(opened),
       ownSettings({
         ...draftsOf(opened),
         includeOwnColumns: fields?.includeOwnColumns,
@@ -427,7 +441,7 @@ describe("what the review step says of a written save", () => {
   const opened = authoringStateFromDocument(
     filedropDocument({ includeOwnColumns: "all" }),
   );
-  const baseline = openedOwnSettings(opened)!;
+  const baseline = openedOwnSettings(opened);
   const current = ownSettings({
     ...draftsOf(opened),
     csvDelimiter: "|",

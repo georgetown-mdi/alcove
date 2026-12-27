@@ -70,6 +70,7 @@ export function useTermsUpdate({
   mountedConfiguration,
   terms,
   save,
+  changesUnsaved,
   writes,
   writeUnconfirmed,
   shownGeneration,
@@ -82,6 +83,9 @@ export function useTermsUpdate({
   mountedConfiguration: MountedConfigurationState;
   terms: OpenedTerms;
   save: Pick<ConfigurationSave, "write" | "show">;
+  /** Whether the steps hold a change the file does not, which the read after
+   * an applied update would drop, so none is applied. */
+  changesUnsaved: boolean;
   writes: ConfigurationWrites;
   writeUnconfirmed: boolean;
   shownGeneration: number;
@@ -296,7 +300,8 @@ export function useTermsUpdate({
   // applied stays given, to be checked against the file once it is opened
   // again.
   async function apply(): Promise<void> {
-    if (applyInFlight.current || writes.unconfirmedNow()) return;
+    if (applyInFlight.current || writes.unconfirmedNow() || changesUnsaved)
+      return;
     const request = termsApplyUpdate(preview);
     if (source === undefined || request === undefined) return;
     applyInFlight.current = true;

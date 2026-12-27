@@ -26,6 +26,7 @@ import {
   START_UNDER_WAY_HOLD,
   UNCONFIRMED_WRITE_HOLD,
   UNSAVED_CHANGES_HOLD,
+  applyOverUnsavedChangesHold,
   configurationNotReopenedReason,
   configurationNotSavedLine,
   openedChannel,
@@ -184,9 +185,11 @@ export function useOpenedConfiguration({
       retry();
   }
   // What a stopped run's step writes into the file waits for a write that is
-  // not confirmed, as every step's action does.
+  // not confirmed, as every step's action does, and for a change on the steps
+  // the file does not hold, which the read after it would drop.
   async function rewriteForRun(write: () => Promise<void>): Promise<void> {
-    if (!writeUnconfirmedNow.current) await changeConfiguration(write);
+    if (!writeUnconfirmedNow.current && !changesUnsaved)
+      await changeConfiguration(write);
   }
 
   // The settings of an alcove.yaml in the working folder, which an invitation
@@ -321,6 +324,7 @@ export function useOpenedConfiguration({
     relay: openedRelay,
     writes,
   });
+  const changesUnsaved = openedRunsInPlace && save.unsavedChanges;
   // What the save a start of the opened configuration makes first warned of,
   // shown with the run, or on the review step where the start then failed.
   const [startSaveWarnings, setStartSaveWarnings] = useState<Array<string>>([]);
@@ -363,6 +367,7 @@ export function useOpenedConfiguration({
     mountedConfiguration,
     terms,
     save,
+    changesUnsaved,
     writes,
     writeUnconfirmed,
     shownGeneration,
@@ -562,7 +567,7 @@ export function useOpenedConfiguration({
 
   const writeHeldReason = writeUnconfirmed ? UNCONFIRMED_WRITE_HOLD : undefined;
   const startHeldReason = minting ? START_UNDER_WAY_HOLD : undefined;
-  const changesUnsaved = openedRunsInPlace && save.changedSinceSave;
+  const unsavedHeldReason = changesUnsaved ? UNSAVED_CHANGES_HOLD : undefined;
   return {
     askSharedSigningKeys,
     changeConfiguration,
@@ -594,11 +599,11 @@ export function useOpenedConfiguration({
       writeHeldReason ??
       startHeldReason ??
       (configurationBusy ? CONFIGURATION_BUSY_HOLD : undefined) ??
-      (changesUnsaved ? UNSAVED_CHANGES_HOLD : undefined),
+      unsavedHeldReason,
     retryRun,
     runRewrites: {
       run: rewriteForRun,
-      heldReason: writeHeldReason ?? startHeldReason,
+      heldReason: writeHeldReason ?? startHeldReason ?? unsavedHeldReason,
     },
     runStart,
     saveBeforeStart,
@@ -606,6 +611,9 @@ export function useOpenedConfiguration({
     shownOpenedServer: save.shownOpenedServer,
     startHeldReason,
     startSaveWarnings,
+    termsApplyHeldReason: changesUnsaved
+      ? applyOverUnsavedChangesHold({ saveOffered: save.offered })
+      : undefined,
     termsSaveAndMake,
     termsUpdate,
     workingFolderSettings,

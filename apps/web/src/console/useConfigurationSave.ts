@@ -11,6 +11,7 @@ import {
 import { openedTermsSaved } from "@exchange/inviterScreenModel";
 
 import {
+  changedOwnSettings,
   configurationHandBack,
   handBackWithoutTerms,
   ownChoiceFields,
@@ -94,8 +95,8 @@ interface SaveRequest {
   covers: object;
   /** What the terms it writes leave the steps compared against. */
   savedTerms: ReturnType<typeof openedTermsSaved>;
-  /** The own settings it writes, on an sftp or filedrop configuration. */
-  ownSettings?: OwnSettings;
+  /** The own settings it writes. */
+  ownSettings: OwnSettings | undefined;
 }
 
 /** Saving the open configuration's settings back into its file. */
@@ -115,9 +116,10 @@ export interface ConfigurationSave {
   ownSettingsHeld: boolean;
   /** Whether the steps hold settings that can be sent. */
   sendable: boolean;
-  /** Whether the steps hold a change of the settings since the last save
-   * written, the terms aside: a run made from the steps seals those. */
-  changedSinceSave: boolean;
+  /** Whether the steps hold a change of the settings that the file does not,
+   * the terms aside: a changed term withholds the terms updates, and a run
+   * made from the steps seals the terms. */
+  unsavedChanges: boolean;
   /** The server an opened sftp file names, and the same with the change made
    * to it here. */
   openedServer: ReturnType<typeof openedSftpServer>;
@@ -130,23 +132,12 @@ export interface ConfigurationSave {
   clear: () => void;
 }
 
-/** The fields a comparison with the last save leaves out: the terms and the
- * choices narrowed to them, and the signing key's location, which opening the
- * file fills in. */
-const NOT_COMPARED: ReadonlySet<string> = new Set([
-  "linkageTerms",
-  "metadata",
-  "standardization",
+/** The own settings narrowed to the terms, so compared with the file's only
+ * while the steps hold the file's terms. */
+const NARROWED_TO_TERMS: ReadonlySet<string> = new Set([
   "includeOwnColumns",
   "includeMatchingKey",
-  "identityLocation",
-]);
-
-function comparedSettings(settings: object): string {
-  return JSON.stringify(settings, (name, value: unknown) =>
-    NOT_COMPARED.has(name) ? undefined : value,
-  );
-}
+] satisfies Array<keyof OwnSettings>);
 
 /**
  * The settings the steps edit of the configuration open in `state`, and the
@@ -193,9 +184,6 @@ export function useConfigurationSave({
     setSave({ status: "idle" });
   }, [mountedConfiguration.status]);
 
-  // The settings the last written save covered ({@link comparedSettings}).
-  const [lastWritten, setLastWritten] = useState<string>();
-
   // The hand-back the steps hold now, where the opened configuration is a
   // webrtc one, which the console saves before it runs it in place, or saves
   // back where its run is withheld: what a save sends, and what a written
@@ -239,10 +227,8 @@ export function useConfigurationSave({
     openedServer !== undefined && openedSftpEdit !== undefined
       ? editedSftpServer(openedServer, openedSftpEdit)
       : openedServer;
-  const ownSettingsDrafts =
-    openedOwnSettings !== undefined &&
-    editor !== undefined &&
-    (channel === "sftp" || channel === "filedrop")
+  const openedDrafts =
+    openedOwnSettings !== undefined && channel !== undefined
       ? {
           channel,
           connectionTuning,
@@ -256,6 +242,8 @@ export function useConfigurationSave({
           receipts,
         }
       : undefined;
+  const ownSettingsDrafts =
+    editor !== undefined && channel !== "webrtc" ? openedDrafts : undefined;
   const ownSettingsSaveHeld =
     ownSettingsDrafts !== undefined &&
     (ownSettingsHeld(ownSettingsDrafts) || settingsTerms === undefined);
@@ -316,6 +304,14 @@ export function useConfigurationSave({
       send: (others) => saveOpenedConfiguration({ ...handBack, ...others }),
       covers: currentHandBack,
       savedTerms: saved,
+      ownSettings:
+        openedDrafts === undefined
+          ? undefined
+          : ownSettings({
+              ...openedDrafts,
+              includeOwnColumns: handBack.includeOwnColumns,
+              includeMatchingKey: handBack.includeMatchingKey,
+            }),
     };
   }
 
@@ -394,7 +390,6 @@ export function useConfigurationSave({
       return { save: { status: "idle" }, termsTaken: undefined };
     }
     if (answer.kind === "written") {
-      setLastWritten(comparedSettings(request.covers));
       if (others !== undefined) otherSettings.onSaved(others);
       // A file the console could not open again is not shown as written, so
       // the relay edit stands beside the relays the page still shows.
@@ -477,18 +472,20 @@ export function useConfigurationSave({
     );
   }
 
-  const stepsSettings =
-    ownSettingsDrafts !== undefined
-      ? ownSettings(ownSettingsDrafts)
-      : currentHandBack;
+  const holdsFileTerms =
+    terms.standing !== undefined && editor?.sealed !== true;
+  const ownSettingsUnsaved =
+    openedDrafts !== undefined &&
+    openedOwnSettings !== undefined &&
+    (ownSettingsHeld(openedDrafts) ||
+      Object.keys(
+        changedOwnSettings(openedOwnSettings, ownSettings(openedDrafts)),
+      ).some((name) => holdsFileTerms || !NARROWED_TO_TERMS.has(name)));
   return {
-    changedSinceSave:
+    unsavedChanges:
       openedSftpEdit !== undefined ||
       Object.keys(unsavedEdits).length > 0 ||
-      (ownSettingsDrafts !== undefined && ownSettingsHeld(ownSettingsDrafts)) ||
-      (lastWritten !== undefined &&
-        stepsSettings !== undefined &&
-        comparedSettings(stepsSettings) !== lastWritten),
+      ownSettingsUnsaved,
     shown: configurationSaveShown(save, currentSettings),
     saving: save.status === "saving",
     // A webrtc configuration's steps are saved at the start; an edit of its

@@ -1,6 +1,9 @@
+import {
+  termsApplyOffered,
+  termsUpdateFileTermsNote,
+} from "./termsUpdateModel";
 import { TermsUpdateApply } from "./TermsUpdateApply";
 import { TermsUpdateOffer } from "./TermsUpdateOffer";
-import { termsUpdateFileTermsNote } from "./termsUpdateModel";
 
 import type { MountedConfigurationState } from "./mountedConfiguration";
 import type { TermsUpdate } from "./useTermsUpdate";
@@ -12,6 +15,7 @@ export function TermsUpdateSteps({
   configuration,
   writeHeldReason,
   startHeldReason,
+  applyHeldReason,
   changeConfiguration,
   onReopen,
 }: {
@@ -21,6 +25,9 @@ export function TermsUpdateSteps({
   writeHeldReason: string | undefined;
   /** Why none may be made while a start is under way. */
   startHeldReason: string | undefined;
+  /** Why the partner's update is not applied over the steps as they are, shown
+   * once its changes are listed. */
+  applyHeldReason: string | undefined;
   /** Runs a change of the configuration, refused during a start. */
   changeConfiguration: (action: () => Promise<void>) => Promise<void>;
   onReopen: () => void;
@@ -38,7 +45,11 @@ export function TermsUpdateSteps({
       />
       <TermsUpdateApply
         state={update.applied}
-        heldReason={writeHeldReason ?? startHeldReason}
+        heldReason={
+          writeHeldReason ??
+          startHeldReason ??
+          (termsApplyOffered(update.preview) ? applyHeldReason : undefined)
+        }
         starting={starting}
         writeUnconfirmed={writeHeldReason !== undefined}
         preview={update.preview}

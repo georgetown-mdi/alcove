@@ -643,6 +643,7 @@ export function InviterScreen() {
     shownOpenedServer,
     startHeldReason,
     startSaveWarnings,
+    termsApplyHeldReason,
     termsSaveAndMake,
     termsUpdate,
     workingFolderSettings,
@@ -2553,6 +2554,7 @@ export function InviterScreen() {
                           configuration={mountedConfiguration}
                           writeHeldReason={writeHeldReason}
                           startHeldReason={startHeldReason}
+                          applyHeldReason={termsApplyHeldReason}
                           changeConfiguration={changeConfiguration}
                           onReopen={openConfiguration}
                         />
