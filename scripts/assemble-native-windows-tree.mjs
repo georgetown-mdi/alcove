@@ -2,7 +2,7 @@
 // Assembles the native Windows install's tree, as native_package.yaml runs it
 // on a Windows runner, from a checkout holding the CLI and console builds:
 //
-//   node scripts/assemble-native-windows-tree.mjs <out-dir> <alcove.exe>
+//   node scripts/assemble-native-windows-tree.mjs <out-dir> <alcove.exe> <vc-runtime-dir>
 //
 // The tree is the layout native/windows/launcher/alcove.c expects:
 //
@@ -15,7 +15,11 @@
 //                             the image stages its /app, its production install
 //                             run by the node.exe and npm of that same verified
 //                             zip, and the NOTICE files the image copies beside
-//                             it
+//                             it. Of the PSI engine's prebuilds it holds the
+//                             Windows one alone, with the Visual C++ runtime
+//                             files that one loads beside it, copied from
+//                             <vc-runtime-dir>, which
+//                             native/windows/vc-runtime/stage.ps1 fills
 //
 // What the tree leaves out of the image, and why: docs/notes/native-install.md,
 // How the Windows tree is assembled.
@@ -30,6 +34,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   realpathSync,
   rmSync,
 } from "node:fs";
@@ -37,6 +42,10 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import {
+  ADDON_FILE,
+  vcRuntimeFiles,
+} from "../native/windows/vc-runtime/loaded-modules.mjs";
 import { downloadPinned } from "./lib/pinnedDownload.mjs";
 import { stageRuntime } from "./stage-runtime.mjs";
 
@@ -54,6 +63,12 @@ export const ATTRIBUTION_FILES = [
   "NOTICE-os-packages-default.tsv",
   "NOTICE-os-packages-fips.tsv",
 ];
+
+/** The folder of the engine's prebuilds, relative to the tree's app folder. */
+export const ENGINE_PREBUILDS = "node_modules/@openmined/psi.js/prebuilds";
+
+/** The one platform whose prebuild the tree holds. */
+export const WINDOWS_PREBUILD = "win32-x64";
 
 /** The files the tree takes from the Node.js release zip, into node\. */
 export const NODE_RUNTIME_FILES = ["node.exe", "LICENSE"];
@@ -145,7 +160,42 @@ export function extractNodeRuntime({ zipPath, version, scratch, nodeDir }) {
   return join(scratch, folder);
 }
 
-async function main(outDir, launcher) {
+/** Throws unless `folder` holds every Visual C++ runtime file the tree ships. */
+export function checkVcRuntimeFolder(folder) {
+  const missing = vcRuntimeFiles().filter(
+    (name) => !existsSync(join(folder, name)),
+  );
+  if (missing.length > 0) {
+    throw new Error(
+      `${folder} does not hold ${missing.join(", ")}. Fill a new folder with native/windows/vc-runtime/stage.ps1.`,
+    );
+  }
+}
+
+/**
+ * Removes every prebuild of the engine staged in `appDir` but the Windows one,
+ * and copies the Visual C++ runtime files in `vcRuntimeDir` beside it, where
+ * Windows looks for them when node.exe loads the addon.
+ */
+export function finishEngineForWindows({ appDir, vcRuntimeDir }) {
+  const prebuilds = join(appDir, ENGINE_PREBUILDS);
+  const windows = join(prebuilds, WINDOWS_PREBUILD);
+  if (!existsSync(join(windows, ADDON_FILE))) {
+    throw new Error(
+      `the staged engine has no ${ENGINE_PREBUILDS}/${WINDOWS_PREBUILD}/${ADDON_FILE}. Vendor an engine that has it, or correct the path in scripts/assemble-native-windows-tree.mjs.`,
+    );
+  }
+  for (const platform of readdirSync(prebuilds)) {
+    if (platform !== WINDOWS_PREBUILD) {
+      rmSync(join(prebuilds, platform), { recursive: true });
+    }
+  }
+  for (const name of vcRuntimeFiles()) {
+    copyFileSync(join(vcRuntimeDir, name), join(windows, name));
+  }
+}
+
+async function main(outDir, launcher, vcRuntimeDir) {
   const repoRoot = realpathSync(
     join(dirname(fileURLToPath(import.meta.url)), ".."),
   );
@@ -159,6 +209,7 @@ async function main(outDir, launcher) {
       `${launcher} does not exist. Build the launcher first: native/windows/launcher/build.ps1`,
     );
   }
+  checkVcRuntimeFolder(vcRuntimeDir);
   const pin = readNodeRuntimePin(repoRoot);
   const scratch = mkdtempSync(join(tmpdir(), "alcove-node-runtime-"));
   try {
@@ -176,6 +227,7 @@ async function main(outDir, launcher) {
     });
     const appDir = join(outDir, "app");
     stageRuntime({ checkout: repoRoot, outDir: appDir, nodeDir: releaseDir });
+    finishEngineForWindows({ appDir, vcRuntimeDir });
     for (const name of ATTRIBUTION_FILES) {
       copyFileSync(join(repoRoot, name), join(appDir, name));
     }
@@ -187,15 +239,15 @@ async function main(outDir, launcher) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const [outDir, launcher] = process.argv.slice(2);
-  if (outDir === undefined || launcher === undefined) {
+  const [outDir, launcher, vcRuntimeDir] = process.argv.slice(2);
+  if (vcRuntimeDir === undefined) {
     console.error(
-      "Usage: node scripts/assemble-native-windows-tree.mjs <out-dir> <alcove.exe>",
+      "Usage: node scripts/assemble-native-windows-tree.mjs <out-dir> <alcove.exe> <vc-runtime-dir>",
     );
     process.exit(1);
   }
   try {
-    await main(outDir, launcher);
+    await main(outDir, launcher, vcRuntimeDir);
   } catch (error) {
     console.error(
       `assemble-native-windows-tree: ${error instanceof Error ? error.message : String(error)}`,

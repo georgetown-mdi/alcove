@@ -36,7 +36,7 @@ Nothing in the tree is specific to Alpine Linux.
 | What the image does | Where | Native equivalent |
 | --- | --- | --- |
 | Runs Node 26 (`node:26-alpine`, pinned by digest) | `Dockerfile` | A pinned official Node 26 runtime for the platform (`node.exe` on Windows) |
-| Installs the production tree from the committed lockfile, dev and optional dependencies left out | `scripts/stage-runtime.mjs`, run by the `Dockerfile` | The same tree. It is JavaScript plus the PSI engine tarball, which holds every platform's prebuild |
+| Installs the production tree from the committed lockfile, dev and optional dependencies left out | `scripts/stage-runtime.mjs`, run by the `Dockerfile` | The same tree. It is JavaScript plus the PSI engine tarball, of whose prebuilds it keeps the Windows one |
 | Ships the CLI bundle and the PSI worker file beside it | `scripts/stage-runtime.mjs`; `apps/cli/src/psiWorkerHost.ts` | The same files |
 | Ships the console's client build and its server bundle, which serves the client from the folder beside it | `scripts/stage-runtime.mjs`; `apps/console/src/server/main.ts` | The same files |
 | Dispatches in `docker-entrypoint.sh`: `serve` runs the console server, any other argument vector runs the CLI with `--expose-gc`, both under a heap ceiling set through `NODE_OPTIONS` | `docker-entrypoint.sh` | A launcher doing the same dispatch |
@@ -62,11 +62,11 @@ The vendored engine tarball under `lib/` holds N-API prebuilds for:
 
 It also holds WebAssembly builds for Node, the web and a worker, with the module embedded in the JavaScript.
 There is no `win32-arm64` prebuild.
-The MSI installs the prebuilds of every platform, not the Windows one alone.
+The MSI installs the Windows prebuild alone.
 
-The Windows addon needs the Microsoft Visual C++ runtime: it loads `MSVCP140.dll`, `VCRUNTIME140.dll` and `VCRUNTIME140_1.dll`, which the MSI does not include.
-On a Windows 11 desktop without them, on 2026-12-26, the addon failed to load and every exchange ran on WebAssembly.
-That installing the runtime there makes the addon load was not measured.
+The Windows addon needs the Microsoft Visual C++ runtime: it loads `MSVCP140.dll`, `VCRUNTIME140.dll` and `VCRUNTIME140_1.dll`.
+On a Windows 11 desktop without them, on 2026-12-26, an MSI that did not include them left the addon unable to load, and every exchange ran on WebAssembly.
+The MSI therefore includes them ([The Visual C++ runtime](#the-visual-c-runtime)).
 
 The CLI loads the native addon where a prebuild resolves and falls back to WebAssembly where none does, and reports an addon that fails to load rather than dropping it (`apps/cli/src/psiBackend.ts`).
 WebAssembly is "roughly an order of magnitude" slower ([THIRD_PARTY_CODE.md](../spec/THIRD_PARTY_CODE.md#the-vendored-openminedpsijs-addon)).
@@ -102,7 +102,7 @@ Not measured:
 - Windows on ARM;
 - an exchange through a network folder that is scheduled or run by the console;
 - the hardening recipe's firewall allow rule ([The native page](#the-native-page));
-- whether installing the Visual C++ runtime makes the addon load;
+- the installed MSI with [its own Visual C++ runtime](#the-visual-c-runtime), on a desktop without one. The addon was loaded with those files in a Windows container without one, not from an install;
 - a completed SFTP exchange with a server on another computer. The one tried, through an SSH tunnel, took about 26 seconds a linkage key against about 2 on a local folder, and was stopped at 10 minutes. The cause is not known.
 
 ## The packaging route
@@ -176,7 +176,7 @@ The runtime is defined once, in `scripts/stage-runtime.mjs`, and each platform r
 
 The `Dockerfile` and `Dockerfile.fips` builder stages run it into `/runtime`, and their runtime stages copy that folder to `/app`. `scripts/dockerfile-freeze.test.mjs` holds the builder's install inputs equal to the script's, and `image_smoke.yaml` compares each built image's `/app` with the layout committed under `.github/image-app-layout/`.
 
-`scripts/assemble-native-windows-tree.mjs` (item 2) runs it on the Windows runner into the tree's `app` folder, with the `node.exe` and npm of the verified Node.js zip the tree ships, adds the `NOTICE` files the images copy beside `/app`, and adds `node.exe` and `alcove.exe`. The root `package.json` disallows ssh2's install script, so neither the tree nor the image holds ssh2's optional native add-on, and the job's smoke step and `image_smoke.yaml` fail when either does.
+`scripts/assemble-native-windows-tree.mjs` (item 2) runs it on the Windows runner into the tree's `app` folder, with the `node.exe` and npm of the verified Node.js zip the tree ships, removes the engine's prebuilds for other platforms, adds [the Visual C++ runtime](#the-visual-c-runtime), the `NOTICE` files the images copy beside `/app`, `node.exe` and `alcove.exe`. The root `package.json` disallows ssh2's install script, so neither the tree nor the image holds ssh2's optional native add-on, and the job's smoke step and `image_smoke.yaml` fail when either does.
 
 How `node.exe` is pinned:
 
@@ -186,7 +186,7 @@ How `node.exe` is pinned:
 - From the verified zip the script takes `node.exe` and the release's `LICENSE` into the tree's `node` folder, with Windows' own `tar.exe`.
 - The version and the hash move together, by hand.
 
-`native_package.yaml` builds the CLI and console bundles on Linux, as the `Dockerfile` does, since the console's build scripts set a variable in a form npm's Windows script shell does not run. The job "Assemble the native Windows tree and build its MSI" then builds `alcove.exe`, assembles the tree in a folder whose name holds a space, runs `alcove.exe --help`, loads the engine addon with the shipped `node.exe`, builds the MSI, and uploads it as the artifact `alcove-windows-x64.msi`. No CLI command loads the addon without a partner, so the job loads it directly.
+`native_package.yaml` builds the CLI and console bundles on Linux, as the `Dockerfile` does, since the console's build scripts set a variable in a form npm's Windows script shell does not run. The job "Assemble the native Windows tree and build its MSI" then builds `alcove.exe`, collects the Visual C++ runtime, assembles the tree in a folder whose name holds a space, runs `alcove.exe --help`, loads the engine addon with the shipped `node.exe` and checks which Visual C++ runtime it used, builds the MSI, and uploads it as the artifact `alcove-windows-x64.msi`. No CLI command loads the addon without a partner, so the job loads it directly.
 
 What the image has that the tree leaves out:
 
@@ -195,6 +195,33 @@ What the image has that the tree leaves out:
 - The image's environment settings and its writable folders `/work` and `/run/alcove`, which the console items take over ([What the native install must do itself](#what-the-native-install-must-do-itself)).
 
 The tree ships the image's `NOTICE` files unchanged, the OS-package lists among them, though they describe the images' Linux packages rather than anything in the tree.
+
+#### The Visual C++ runtime
+
+The tree holds the three runtime files the addon loads, which `native/windows/vc-runtime/files.json` names, in the addon's own folder.
+
+- **Their source.** `native/windows/vc-runtime/stage.ps1` copies them from the redistributable folder of the runner's Visual Studio, never from `System32` or a download. It takes the newest version there, and refuses a file whose Authenticode signature is not valid or not Microsoft Corporation's. The job's log states each file's version, SHA-256 and signer.
+- **Their place.** Windows finds them beside the addon, and not beside `node.exe` ([measured below](#where-windows-finds-the-runtime-measured)).
+- **The check.** The runner has the runtime in `System32`, so an addon that loads there shows nothing. `native/windows/vc-runtime/loaded-modules.mjs` runs in the shipped `node.exe`, loads the addon, and reads the process's own list of loaded modules. It fails when one of the three did not come from the addon's folder, or when any other Visual C++ runtime file came from elsewhere. The workflow runs it on the tree and on the installed MSI.
+- **A new engine.** A unit test fails when the vendored addon names a runtime file that `files.json` does not.
+- **Updates.** Windows Update does not replace a copy in a program's own folder (advisory), so a fix to the runtime reaches a user with a newer Alcove.
+
+Not measured: an upgrade to an MSI whose runtime files are older than the installed ones. Windows Installer can leave out a file when a newer version of it is installed (advisory).
+
+#### Where Windows finds the runtime (measured)
+
+On 2026-12-26 the tree's `node.exe` loaded the addon from three copies of the engine, on GitHub's `windows-latest` runner and in a Nano Server container (`ltsc2025`) whose `System32` has no Visual C++ runtime file:
+
+| The three files | On the runner, with the runtime in `System32` | In the container, without it |
+| --- | --- | --- |
+| In neither folder | Loads with `System32`'s | Does not load |
+| Beside `node.exe` | Loads with `System32`'s | Does not load |
+| Beside the addon | Loads with these | Loads with these |
+
+- The failure is `ERR_DLOPEN_FAILED`, "The specified module could not be found.", as on the Windows 11 desktop.
+- The addon loaded no other Visual C++ runtime file, so the three are enough.
+- The files were version 14.52.37029.0, from the newest of the three runtime versions in the runner's Visual Studio.
+- The addon loaded from the installed MSI on the runner too, with the install folder's files.
 
 ### How the MSI is built
 
@@ -355,7 +382,7 @@ Measured in part ([What a Windows 11 desktop showed](#what-a-windows-11-desktop-
 - [COMPLIANCE.md](../COMPLIANCE.md): the plan table's "A native Windows artifact" row and the FIPS answers say that the native install has no validated module. The row's FIPS deferral and its triggers are unchanged. SI-7 adds the installer's attestation and signature once each exists.
 - [RELEASES.md](../RELEASES.md), once the installer is published: the artifact table, and verifying and updating the native install.
 - [SECURITY_DESIGN.md](../SECURITY_DESIGN.md): the console's trust boundary on a native install, including that other users of a shared host can reach it.
-- [THIRD_PARTY_CODE.md](../spec/THIRD_PARTY_CODE.md) and [DEPENDENCY_PINS.md](../spec/DEPENDENCY_PINS.md): the shipped Windows addon and the pinned Node runtime.
+- [THIRD_PARTY_CODE.md](../spec/THIRD_PARTY_CODE.md) and [DEPENDENCY_PINS.md](../spec/DEPENDENCY_PINS.md): the shipped Windows addon, the Visual C++ runtime beside it, and the pinned Node runtime.
 - [DESIGN.md](../DESIGN.md), Architecture, and the opening of [CONSOLE.md](../CONSOLE.md), which call the CLI containerized.
 - `CHANGELOG.md`: an entry under Unreleased, as a new capability ([CONTRIBUTING.md](../../CONTRIBUTING.md#changelog)). It says the installer is not in a release yet, and its words are updated when a release first includes the installer, as are the pointers to the page that say the same (`grep -rn 'not in a release yet' README.md docs`).
 
@@ -414,6 +441,7 @@ It covers all three channels the CLI conducts, as the owner chose on 2026-12-21 
 It:
 
 - installs the MSI silently for the current user, finds `alcove` by the PATH entry the MSI wrote, and runs `alcove check` for each party of each exchange;
+- loads the engine addon with the installed `node.exe`, and checks that the Visual C++ runtime came from the install folder ([The Visual C++ runtime](#the-visual-c-runtime));
 - runs a two-party shared-folder exchange between two installed `alcove` processes on `test_data/`;
 - runs a two-party SFTP exchange between two installed `alcove` processes through an SFTP server the job starts on the runner, the in-process one the CLI's integration tests use (`apps/cli/test/sftpServer/inProcessServer.ts`);
 - runs a two-party WebRTC exchange between two installed `alcove` processes through a coordination server it starts from `packages/peerjs-broker`, with no relay;

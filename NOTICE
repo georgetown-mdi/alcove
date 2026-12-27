@@ -270,3 +270,15 @@ FIPS images. That license governs the base image and its packages, and no other
 image this repository publishes.
 Red Hat does not support, endorse or certify Alcove's image. Red Hat is a
 trademark of Red Hat, LLC, registered in the United States and other countries.
+
+---
+
+Microsoft Visual C++ Runtime
+Copyright (c) Microsoft Corporation. All rights reserved.
+Licensed under the Microsoft Visual Studio license terms, as distributable code
+Source: https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files
+
+The native Windows installer, and no container image, includes three files of
+this runtime, unmodified, beside the OpenMined PSI module's Windows prebuild:
+msvcp140.dll, vcruntime140.dll and vcruntime140_1.dll. They are not open-source
+software, and Alcove's own license does not cover them.
