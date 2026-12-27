@@ -39,7 +39,12 @@ describe("readPastedSftpAddress", () => {
   test.each([
     ["ana@sftp.example.org", "ana", "sftp.example.org"],
     ["  ana@sftp.example.org\n", "ana", "sftp.example.org"],
-    ["ana@10.0.0.5", "ana", "10.0.0.5"],
+    ["partner@sftp.example.org", "partner", "sftp.example.org"],
+    ["partner@10.0.0.5", "partner", "10.0.0.5"],
+    ["ana@0.0.0.0", "ana", "0.0.0.0"],
+    ["ana@255.249.199.99", "ana", "255.249.199.99"],
+    ["ana@sftp--a.my-agency.example", "ana", "sftp--a.my-agency.example"],
+    ["ana@1.2.3.4.example.org", "ana", "1.2.3.4.example.org"],
     [
       "ana.lee_2+drop-x@sftp-1.example.org",
       "ana.lee_2+drop-x",
@@ -53,6 +58,13 @@ describe("readPastedSftpAddress", () => {
     ["jos\u00e9@sftp.example.org", "jos\u00e9", "sftp.example.org"],
   ])("splits %j into the username and server", (pasted, username, host) => {
     expect(readPastedSftpAddress(pasted)).toEqual({ username, host });
+  });
+
+  test("known limit: splits a password shaped like user@host", () => {
+    expect(readPastedSftpAddress("P@ss.word")).toEqual({
+      username: "P",
+      host: "ss.word",
+    });
   });
 
   test.each([
@@ -83,6 +95,23 @@ describe("readPastedSftpAddress", () => {
     "ana@[2001:db8::1]",
     "ana@2001:db8::1",
     "P@ssw0rd",
+    "P@ss.w0rd",
+    "Summer@2024.Q1",
+    "p@55.99-Blue",
+    "a@1.2",
+    "a@-.-",
+    "a@999.1.1.1",
+    "a@256.1.1.1",
+    "a@1.1.1.256",
+    "a@10.0.0.05",
+    "a@10.0.0",
+    "a@10.0.0.5.",
+    "a@10.0.0.5.6",
+    "ana@-sftp.example.org",
+    "ana@sftp-.example.org",
+    "ana@sftp..example.org",
+    "ana@sftp.example.o",
+    "ana@sftp.example.xn--p1ai",
     "ana@sftp",
     "ana@.example.org",
     "ana@sftp.example.org.",

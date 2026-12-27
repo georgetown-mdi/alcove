@@ -37,12 +37,33 @@ const SFTP_URL_SCHEME = /^(sftp|ssh):\/\//i;
 
 const AT_SIGN_AFTER_ADDRESS = /^[^/]*\/\/[^/]*\/.*@/s;
 
-/** A bare `user@host`. The username is letters, digits and `.`, `_`, `+` or
- * `-`, so nothing before the `@` can set a password apart from it. The host is
- * a dotted name or IPv4 address, so a password holding one `@` ("P@ssw0rd") is
- * not read as a server. */
+/** An IPv4 address: four numbers, each 0 to 255. */
+const IPV4_ADDRESS =
+  /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?!$)|$)){4}$/;
+
+/** A dotted name. Each label starts and ends with a letter or digit, and the
+ * last is two or more letters. */
+const DOTTED_HOST_NAME =
+  /^(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,}$/;
+
+/** A bare `user@host`, its host still to be checked. The username is letters,
+ * digits and `.`, `_`, `+` or `-`, so `user:password@host` does not match. */
 const USER_AT_HOST =
-  /^(?<username>[\p{L}\p{N}._+-]+)@(?<host>(?:[A-Za-z0-9-]+\.)+[A-Za-z0-9-]+)$/u;
+  /^(?<username>[\p{L}\p{N}._+-]+)@(?<host>[A-Za-z0-9.-]+)$/u;
+
+/** The username and server a bare `user@host` states, or undefined for other
+ * text. A password of that same shape ("P@ss.word") cannot be told from a login
+ * and is read as one. */
+function userAtHostFieldsOf(
+  input: string,
+): { host: string; username: string } | undefined {
+  const login = USER_AT_HOST.exec(input)?.groups;
+  if (login === undefined) return undefined;
+  const { host, username } = login;
+  return IPV4_ADDRESS.test(host) || DOTTED_HOST_NAME.test(host)
+    ? { host, username }
+    : undefined;
+}
 
 const LINE_BREAK_OR_CONTROL = /[\p{Cc}\p{Zl}\p{Zp}]/u;
 
@@ -75,17 +96,16 @@ export interface PastedSftpAddress {
 /**
  * Read text pasted into the server field. A full `sftp://` or `ssh://` address
  * is split into its fields, without any password in it, and a bare `user@host`
- * ({@link USER_AT_HOST}) into the two it states. Such an address that cannot be
- * read, or any other text with login details (`@`) or a further line, is
- * refused, since it may hold a password. Undefined for other text, which the
- * input takes as pasted.
+ * into the two it states, as is a password shaped like one ("P@ss.word"). A full
+ * address that cannot be read, or any other text with login details (`@`) or a
+ * further line, is refused, since it may hold a password. Undefined for other
+ * text, which the input takes as pasted.
  */
 export function readPastedSftpAddress(
   pasted: string,
 ): PastedSftpAddress | "refused" | undefined {
-  const login = USER_AT_HOST.exec(pasted.trim())?.groups;
-  if (login !== undefined)
-    return { host: login["host"], username: login["username"] };
+  const login = userAtHostFieldsOf(pasted.trim());
+  if (login !== undefined) return login;
   const parsed = sftpUrlFieldsOf(pasted);
   if (parsed === null)
     return SFTP_URL_SCHEME.test(pasted.trim()) ||
