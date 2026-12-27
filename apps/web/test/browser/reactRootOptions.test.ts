@@ -188,7 +188,16 @@ describe("a production build", () => {
   );
 });
 
-test("a development build keeps React's own handlers", () => {
-  vi.stubEnv("DEV", true);
-  expect(reactRootOptions()).toEqual({});
+describe("a development build", () => {
+  test.each(caught)(
+    "logs the whole error $boundary catches once",
+    async ({ node, shows }) => {
+      vi.stubEnv("DEV", true);
+      render(node());
+
+      await expect.element(page.getByText(shows)).toBeInTheDocument();
+      expect(logged).toHaveLength(1);
+      expect(logged[0]).toContain(PAGE_ERROR);
+    },
+  );
 });

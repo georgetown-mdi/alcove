@@ -3,14 +3,13 @@ import { Component, createRef } from "react";
 import { Alert, Button, Stack, Text } from "@mantine/core";
 import { IconAlertTriangle } from "@tabler/icons-react";
 
-import type { ErrorInfo, ReactNode, RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 
 type FallbackRef = RefObject<HTMLDivElement | null>;
 
 type BoundaryProps = {
   children: ReactNode;
   fallback: (reset: () => void, ref: FallbackRef) => ReactNode;
-  onCatch: (error: unknown) => void;
   resetKey: string;
 };
 
@@ -36,10 +35,6 @@ class Boundary extends Component<BoundaryProps, { errored: boolean }> {
 
   static getDerivedStateFromError(): { errored: boolean } {
     return { errored: true };
-  }
-
-  componentDidCatch(error: unknown, _info: ErrorInfo): void {
-    this.props.onCatch(error);
   }
 
   componentDidMount(): void {
@@ -91,8 +86,8 @@ class Boundary extends Component<BoundaryProps, { errored: boolean }> {
  * operator's consent and parsed file.
  *
  * {@link resetKey} is the field input binding signature: changing it auto-clears
- * the boundary, and the reset button also resets directly. The `onCatch` log is
- * for development only, as in DefaultCatchBoundary.
+ * the boundary, and the reset button also resets directly. The React root
+ * logs the caught error (@utils/reactRootOptions).
  */
 export function CleaningErrorBoundary({
   children,
@@ -109,10 +104,6 @@ export function CleaningErrorBoundary({
   return (
     <Boundary
       resetKey={resetKey}
-      onCatch={(error) => {
-        if (import.meta.env.DEV)
-          console.error("Cleaning section boundary caught:", error);
-      }}
       fallback={(reset, ref) => (
         <Alert
           role="alert"

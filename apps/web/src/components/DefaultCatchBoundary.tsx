@@ -17,7 +17,8 @@ import type { ErrorComponentProps } from "@tanstack/react-router";
 
 const HEADING = "This page could not be shown";
 
-/** The page shown in place of one that failed with an unexpected error. */
+/** The page shown in place of one that failed with an unexpected error, which
+ * the React root logs (@utils/reactRootOptions). */
 export function DefaultCatchBoundary({
   error,
 }: Pick<ErrorComponentProps, "error">) {
@@ -31,11 +32,6 @@ export function DefaultCatchBoundary({
   useEffect(() => {
     headingRef.current?.focus();
   }, []);
-
-  // Development only: the raw error can hold partner- or server-controlled
-  // text. In production the React root reports it, under the diagnostics toggle
-  // (@utils/reactRootOptions).
-  if (import.meta.env.DEV) console.error("DefaultCatchBoundary Error:", error);
 
   // Rendered outside any route layout, so it supplies its own <main> landmark
   // and padding, and the document title.

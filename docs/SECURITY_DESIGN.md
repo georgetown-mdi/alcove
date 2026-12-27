@@ -357,7 +357,7 @@ The display boundary does not cover partner cell values written to the result CS
 - **What is replaced.** In every header and cell, the characters that drive a terminal, break a line, or force text direction are shown as printable codes, so a partner's value cannot move the cursor or start a bidirectional override. One line on stderr counts the cells changed.
 - **What is not.** Letters, names, and backslashes are shown as sent, so look-alike letters and invisible characters outside that set are not marked, and right-to-left letters can still reorder nearby digits on some terminals. The set and its limits: [DISPLAY_ESCAPE.md](spec/DISPLAY_ESCAPE.md#result-cells-on-a-terminal).
 
-First-party web console sinks that can expose raw partner bytes are gated behind the per-session diagnostic flag, so a production console has none. The byte-level escape format is in [DISPLAY_ESCAPE.md](spec/DISPLAY_ESCAPE.md#display-sanitization-escape-format).
+First-party web console sinks that can expose raw partner bytes are gated behind the per-session diagnostic flag, so a production console has none. The errors React reports while rendering are withheld the same way; an exception thrown in an event handler is reported by the browser itself, with its text. The byte-level escape format is in [DISPLAY_ESCAPE.md](spec/DISPLAY_ESCAPE.md#display-sanitization-escape-format).
 
 ## Hosted at-rest threat model for managed exchanges
 

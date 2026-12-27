@@ -1,6 +1,6 @@
 /// <reference types="@vitest/browser-playwright/context" />
 
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { page, userEvent } from "vitest/browser";
 
@@ -55,19 +55,12 @@ function paintedAt(text: string): { first: DOMRect; last: DOMRect } {
   return { first: boxOf(start), last: boxOf(start + text.length - 1) };
 }
 
-// Keeps the boundary's own development line out of the run output. What a
-// production page logs is test/browser/reactRootOptions.test.ts.
-beforeEach(() => {
-  vi.spyOn(console, "error").mockImplementation(() => undefined);
-});
-
 afterEach(() => {
   app.unmount();
   restoreConnectivity();
   build.console = false;
   vi.restoreAllMocks();
   routerMock.invalidate.mockReset();
-  vi.unstubAllEnvs();
 });
 
 describe("DefaultCatchBoundary", () => {
@@ -155,25 +148,6 @@ describe("DefaultCatchBoundary", () => {
     await expect
       .element(page.getByTestId("error-message"))
       .toMatchTextContent("raw\\x1bstring");
-  });
-
-  test("logs the whole error in a development build", async () => {
-    const rawError = new Error("boom");
-    mountBoundary(rawError);
-
-    await expect.element(page.getByTestId("error-message")).toBeInTheDocument();
-    expect(console.error).toHaveBeenCalledWith(
-      "DefaultCatchBoundary Error:",
-      rawError,
-    );
-  });
-
-  test("logs nothing itself in a production build", async () => {
-    vi.stubEnv("DEV", false);
-    mountBoundary(new Error("boom"));
-
-    await expectHeadingFocused("This page could not be shown");
-    expect(console.error).not.toHaveBeenCalled();
   });
 
   test("'Try again' invalidates the router", async () => {
