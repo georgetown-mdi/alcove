@@ -1234,11 +1234,13 @@ function applyAction(
       const read = mountedConfigurationRead(action.answer);
       const loaded = read.loaded;
       const unconfirmed = unconfirmedWriteAlert(state);
+      const receipts = receiptsNamingOpenedIdentity(state.receipts, read.state);
       if (loaded === undefined)
         return unconfirmed !== undefined &&
           state.mountedConfiguration.status === "opened"
           ? {
               ...state,
+              receipts,
               createAlert: {
                 ...unconfirmed,
                 unconfirmedWrite: { read: read.state },
@@ -1246,6 +1248,7 @@ function applyAction(
             }
           : {
               ...state,
+              receipts,
               mountedConfiguration: read.state,
               createAlert: withoutUnconfirmedWrite(state),
             };
@@ -1281,7 +1284,7 @@ function applyAction(
         connectionTuning: loaded.connectionTuning,
         exchangeFiles: loaded.exchangeFiles,
         receipts: {
-          ...receiptsNamingOpenedIdentity(state.receipts, read.state),
+          ...receipts,
           mode: loaded.receipts.mode,
           retentionDisposition: loaded.receipts.retentionDisposition,
           maxAgeEnabled: loaded.receipts.maxAgeEnabled,

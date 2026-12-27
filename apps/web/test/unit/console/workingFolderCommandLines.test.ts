@@ -14,6 +14,7 @@ import {
 import {
   PICKED_IDENTITY_CREATE_COMMAND,
   fingerprintCommand,
+  identityRegenerationNotice,
 } from "@psi/receiptsModel";
 import { PASTED_TEXT_ESCAPING_NOTE } from "@recurring/scheduledRunCommand";
 import { alcoveVersion } from "@utils/clientConfig";
@@ -47,7 +48,7 @@ function imageCommand(
   args: ReadonlyArray<string> = [],
 ): WorkingFolderCommandLines {
   const command = fingerprintCommand(key, args);
-  if ("installedCommand" in command)
+  if (command === undefined || "installedCommand" in command)
     throw new Error("expected the image's command");
   return command;
 }
@@ -144,6 +145,79 @@ describe("a command on the signing key names the folder in use", () => {
     expect(fingerprintCommand({ location, onWindows: true })).toEqual({
       installedCommand:
         'alcove signing fingerprint --identity-file "keys/our id.json"',
+      powerShell: true,
+    });
+  });
+
+  test.each([
+    ["/keys/agency.json", "/keys"],
+    ["/run/secrets/ours/id.json", "/run/secrets/ours"],
+  ])(
+    "a key the file names at %s has its folder mounted there, writable only for a command that writes",
+    (identityFile, folder) => {
+      const key: SigningKeyInUse = {
+        ...MOUNTED,
+        location: { mount: "configuration", identityFile },
+      };
+      const shown = imageCommand(key);
+      for (const line of [shown.runCommand, shown.podmanRunCommand])
+        expect(line).toContain(
+          `--mount "type=bind,src=/path/to/your/signing-folder,dst=${folder},readonly"`,
+        );
+      expect(shown.windowsRunCommand).toContain(
+        `src=C:\\path\\to\\your\\signing-folder,dst=${folder},readonly`,
+      );
+      for (const line of Object.values(shown)) {
+        expect(line).toContain(`--identity-file ${identityFile}`);
+        expect(line).not.toContain("dst=/run/signing");
+      }
+      expect(imageCommand(key, REPLACE).runCommand).toContain(
+        `src=/path/to/your/signing-folder,dst=${folder}"`,
+      );
+    },
+  );
+
+  test("a key the file names by its full path in the working folder needs no other mount", () => {
+    const { runCommand } = imageCommand({
+      ...MOUNTED,
+      location: { mount: "configuration", identityFile: "/work/keys/id.json" },
+    });
+    expect(runCommand).toContain("--identity-file /work/keys/id.json");
+    expect(runCommand.match(/--mount/g)).toHaveLength(1);
+  });
+
+  test.each([
+    "~/keys/id.json",
+    "../keys/id.json",
+    "keys/../../id.json",
+    "/work/../keys/id.json",
+    "/run/signing/../keys/id.json",
+    "/keys,old/id.json",
+    "/id.json",
+  ])("a key the file names at %s has no container command", (identityFile) => {
+    const key = {
+      ...MOUNTED,
+      location: { mount: "configuration" as const, identityFile },
+    };
+    expect(fingerprintCommand(key)).toBeUndefined();
+    const { message, command } = identityRegenerationNotice(key);
+    expect(command).toBeUndefined();
+    expect(message).not.toMatch(/below|NAME/);
+    expect(message).toContain(
+      "change signing.identity_file in your alcove.yaml to a full path in " +
+        "the container, such as /keys/my-key.json",
+    );
+  });
+
+  test("a home path is named as it is to an installed Alcove", () => {
+    expect(
+      fingerprintCommand({
+        location: { mount: "configuration", identityFile: "~/keys/id.json" },
+        onWindows: true,
+      }),
+    ).toEqual({
+      installedCommand:
+        'alcove signing fingerprint --identity-file "~/keys/id.json"',
       powerShell: true,
     });
   });

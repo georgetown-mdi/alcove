@@ -91,7 +91,7 @@ const MODE_CHOICES: Array<{ value: SigningMode; label: string }> = [
  * can write when the mount is also the synced folder, so the copy sends the
  * operator to read that file too. At any other location the messages name the
  * file, and the CLI's own reason where it refused it: the console only reads
- * there, and signs with no other key in its place. */
+ * there. */
 function fingerprintFailureMessage(
   outcome: Exclude<SigningFingerprintOutcome, { kind: "ok" }>,
   key: SigningKeyInUse,
@@ -101,53 +101,61 @@ function fingerprintFailureMessage(
   const file = location === undefined ? "" : readKeyFile(location);
   const folder = defaultKeyFolderPlace(account);
   switch (outcome.kind) {
-    case "absent":
+    case "absent": {
+      const command = fingerprintCommand(key, NEW_IDENTITY_ARGS);
+      const none = `There is no signing key at ${file}.`;
+      if (command === undefined)
+        return {
+          message:
+            `${none} Copy your signing key file there, then show the ` +
+            "fingerprint again. Or, to have the console make a key, take " +
+            "signing.identity_file out of your alcove.yaml and open the " +
+            "configuration again.",
+        };
       return {
         message:
-          `There is no signing key at ${file}. The console makes no key ` +
-          "there, and signs with no other key in its place. Create the key " +
-          "yourself at the command line with the " +
-          `${commandBelow(key)}, with NAME your name` +
+          `${none} Create the key at the command line with the ` +
+          `${commandBelow(command)}, with NAME your name` +
           (picked ? " and FILE the file you picked" : "") +
-          ", then show the fingerprint again. Or " +
-          (picked ? "pick" : "copy there") +
-          " the file that already holds your key.",
-        command: fingerprintCommand(key, NEW_IDENTITY_ARGS),
+          `, or ${picked ? "pick" : "copy there"} the file that already ` +
+          "holds your key. Then show the fingerprint again.",
+        command,
       };
-    case "refused":
-      return location !== undefined
-        ? {
-            message:
-              `Your signing key could not be read from ${file}. ` +
-              `${cliMessageSentence(outcome.cliMessage ?? null)} The ` +
-              "console signs with no other key in its place. Fix that file, " +
-              `or ${picked ? "pick another one" : "put your signing key file there"}, ` +
-              `then show the fingerprint again. The ${commandBelow(key)}` +
-              (picked ? ", with FILE the file you picked," : "") +
-              " reads the same file at the command line.",
-            command: fingerprintCommand(key),
-          }
-        : {
-            message:
-              (account === undefined
-                ? "Your signing key could not be created or read in your " +
-                  "working folder. Check that the folder is writable, that any " +
-                  "signing key already in it is intact, and that any " +
-                  "alcove.yaml there is valid YAML. If that folder"
-                : "Your signing key could not be created or read in " +
-                  `${folder}. Check that the ` +
-                  "folder is writable, that any signing key already in it is " +
-                  "intact, and that any alcove.yaml in your working folder is " +
-                  "valid YAML. If your working folder") +
-              " is also the " +
-              "one your partner syncs into, the alcove.yaml may be theirs, so " +
-              "read it before changing your own setup. An alcove.yaml your " +
-              "partner wrote cannot move where your key is written or change " +
-              "whose name it binds, because both are passed explicitly here. " +
-              "Fix what you find and try again. " +
-              `The ${commandBelow(key)} prints the reason.`,
-            command: fingerprintCommand(key),
-          };
+    }
+    case "refused": {
+      if (location !== undefined)
+        return {
+          message:
+            `Your signing key could not be read from ${file}. ` +
+            `${cliMessageSentence(outcome.cliMessage ?? null)} Fix that ` +
+            `file, or ${picked ? "pick another one" : "put your signing key file there"}, ` +
+            "then show the fingerprint again.",
+        };
+      const command = fingerprintCommand(key);
+      return {
+        message:
+          (account === undefined
+            ? "Your signing key could not be created or read in your " +
+              "working folder. Check that the folder is writable, that any " +
+              "signing key already in it is intact, and that any " +
+              "alcove.yaml there is valid YAML. If that folder"
+            : "Your signing key could not be created or read in " +
+              `${folder}. Check that the ` +
+              "folder is writable, that any signing key already in it is " +
+              "intact, and that any alcove.yaml in your working folder is " +
+              "valid YAML. If your working folder") +
+          " is also the " +
+          "one your partner syncs into, the alcove.yaml may be theirs, so " +
+          "read it before changing your own setup. An alcove.yaml your " +
+          "partner wrote cannot move where your key is written or change " +
+          "whose name it binds, because both are passed explicitly here. " +
+          "Fix what you find and try again." +
+          (command !== undefined
+            ? ` The ${commandBelow(command)} prints the reason.`
+            : ""),
+        ...(command !== undefined ? { command } : {}),
+      };
+    }
     case "sharedFolder":
       return {
         message:
@@ -679,10 +687,12 @@ export function ReceiptsCard({
               classNames={{ body: styles.wrapLongText }}
             >
               <Text size="sm">{regenerationNotice.message}</Text>
-              <IdentityCommandLines
-                command={regenerationNotice.command}
-                ariaLabel="command replacing your signing key"
-              />
+              {regenerationNotice.command !== undefined && (
+                <IdentityCommandLines
+                  command={regenerationNotice.command}
+                  ariaLabel="command replacing your signing key"
+                />
+              )}
             </Alert>
           </>
         )}

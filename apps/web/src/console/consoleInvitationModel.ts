@@ -261,6 +261,11 @@ export function consoleInvitationMintAlert(refusal: ConsoleInvitationRefusal): {
           `working folder. ${fileRefusalSentence(refusal.detail)} Fix ` +
           `${JOB_FILE_NAMES.config}, ${RUN_AGAIN}`,
       };
+    case "stated":
+      return {
+        title: "The invitation was not created",
+        message: fileRefusalSentence(refusal.error),
+      };
     case "busy":
       return {
         title: "The console is busy",

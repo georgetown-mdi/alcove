@@ -45,10 +45,13 @@ import {
   gateJobRoute,
   readJobRequestBody,
 } from "@jobs/routeSupport";
+import {
+  NamedSigningIdentityChangedError,
+  SigningIdentityLocationError,
+} from "@jobs/signingIdentity";
 import { jobEmptyResponse, jobJsonResponse } from "@jobs/gate";
 import { JobInputNotFoundError } from "@jobs/workInputs";
 import { MountedKeyFileRefusedError } from "@jobs/mountedKeyFile";
-import { SigningIdentityLocationError } from "@jobs/signingIdentity";
 import { WorkingFolderFilesRefusedError } from "@jobs/workingFolderExchangeFiles";
 import { ZeroSetupRemoteDirectoryError } from "@jobs/intentArgv";
 import { jobCreateIntentSchema } from "@alcove/console-job-api/intentSchemas";
@@ -215,6 +218,11 @@ const CREATE_ERROR_RESPONSES: ReadonlyArray<CreateErrorResponse> = [
   // states why.
   answering(JobIntentUncomposableError, (error) =>
     answerJson({ error: error.detail }, 400),
+  ),
+  // A mint's identity location is a file alcove.yaml does not name now: the
+  // body says so and what to do. A job's is the mismatch above.
+  answering(NamedSigningIdentityChangedError, (error) =>
+    answerJson({ error: error.message }, 400),
   ),
   // A mounted input that names no regular file, a filedrop intent with no
   // rendezvous directory configured, an sftp intent with no connection

@@ -296,6 +296,12 @@ describe("mintConsoleInvitation", () => {
       { kind: "kept-file-refused", detail: "bad key" },
     ],
     [
+      "a refusal that says why",
+      400,
+      { error: "alcove.yaml changed" },
+      { kind: "stated", error: "alcove.yaml changed" },
+    ],
+    [
       "a refusal about the console's state",
       400,
       { reason: "coordination-server-changed" },
@@ -339,6 +345,18 @@ describe("mintConsoleInvitation", () => {
 });
 
 describe("consoleInvitationMintAlert", () => {
+  test("a refusal that says why is shown as the console states it, escaped", () => {
+    expect(
+      consoleInvitationMintAlert({
+        kind: "stated",
+        error: "The alcove.yaml changed. Open it\u202e again.",
+      }),
+    ).toEqual({
+      title: "The invitation was not created",
+      message: "The alcove.yaml changed. Open it\\u202e again.",
+    });
+  });
+
   test("states the CLI's refusal, its message once as a sentence, and what to check", () => {
     expect(
       consoleInvitationMintAlert({

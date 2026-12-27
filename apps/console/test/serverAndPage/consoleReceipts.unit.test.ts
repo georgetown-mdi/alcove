@@ -290,8 +290,8 @@ function withArgs(
 
 /** Where a divergence statement sends the operator for the re-key command. */
 const REKEY_POINTER =
-  "with the command under 'About your signing key' in Receipts and " +
-  "record keeping, NAME being that name";
+  "as 'About your signing key' in Receipts and record keeping describes, " +
+  "NAME being that name";
 
 describe("the intent boundary admits only a mode an exchange honors", () => {
   test("certificate mode with a retention note parses", () => {
@@ -1634,10 +1634,8 @@ describe("the receipts card's model", () => {
       [
         { mount: "configuration", identityFile: "keys/agency.json" },
         "The console signs with keys/agency.json, the file your alcove.yaml " +
-          "names. Your signing folder and your working folder each hold a " +
-          `signing key file, ${accountPlace} and ` +
-          ".alcove-signing-identity.json in your working folder. Any other " +
-          "than the file named does not sign this exchange.",
+          "names. No other signing key file, in your signing folder or your " +
+          "working folder, signs this exchange.",
       ],
     ] as const) {
       const key = {

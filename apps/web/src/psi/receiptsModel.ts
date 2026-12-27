@@ -17,6 +17,7 @@ import {
   WINDOWS_SECRETS_FOLDER_PLACEHOLDER,
   WINDOWS_SIGNING_FOLDER_PLACEHOLDER,
   buildImageReference,
+  unmountableBindPaths,
   workingFolderCommand,
 } from "@alcove/printed-run-commands/dockerRunCommand";
 import {
@@ -25,10 +26,13 @@ import {
 } from "@alcove/console-job-api/intentSchemas";
 
 import {
+  CONTAINER_WORK_FOLDER,
+  SIGNING_FOLDER_MOUNT_POINT,
+} from "@alcove/printed-run-commands/containerMountPoints";
+import {
   powerShellJoinCommand,
   shellJoinCommand,
 } from "@alcove/printed-run-commands/commandLineQuoting";
-import { SIGNING_FOLDER_MOUNT_POINT } from "@alcove/printed-run-commands/containerMountPoints";
 
 import { alcoveVersion } from "@utils/clientConfig";
 
@@ -417,17 +421,70 @@ function pickedFingerprintCommand(
   });
 }
 
+/** Whether the relative `path` leads out of its folder, by its `..` names. */
+function leavesItsFolder(path: string): boolean {
+  let depth = 0;
+  return path.split("/").some((name) => {
+    if (name === "..") depth -= 1;
+    else if (name !== "" && name !== ".") depth += 1;
+    return depth < 0;
+  });
+}
+
+/** `path` as a relative path from the absolute `folder`, or undefined where it
+ * is not in it. */
+function pathWithin(folder: string, path: string): string | undefined {
+  const prefix = folder.endsWith("/") ? folder : `${folder}/`;
+  if (!path.startsWith(prefix)) return undefined;
+  const rest = path.slice(prefix.length);
+  return leavesItsFolder(rest) ? undefined : rest;
+}
+
+/** The image's command on `identityFile`, a path the console in the container
+ * reads: under the working folder's own mount, or under the signing folder's or
+ * its own folder's, each named by a placeholder on the host. Undefined where no
+ * mount of the command holds it: a `~` path, a relative path out of the working
+ * folder, and a folder {@link unmountableBindPaths} refuses. */
+function imageFingerprintCommand(
+  identityFile: string,
+  args: ReadonlyArray<string>,
+  signingFolder: string,
+): WorkingFolderCommandLines | undefined {
+  const absolute = identityFile.startsWith("/");
+  if (
+    absolute
+      ? pathWithin(CONTAINER_WORK_FOLDER, identityFile) !== undefined
+      : !/^~(\/|$)/.test(identityFile) && !leavesItsFolder(identityFile)
+  )
+    return workingFolderCommand(fingerprintArgs(identityFile, args), {
+      image: buildImageReference(alcoveVersion()),
+    });
+  if (!absolute) return undefined;
+  const path =
+    pathWithin(signingFolder, identityFile) !== undefined
+      ? signingFolder
+      : identityFile.slice(0, identityFile.lastIndexOf("/")) || "/";
+  if (unmountableBindPaths([{ path, readOnly: true }]).length > 0)
+    return undefined;
+  return mountedFingerprintCommand(identityFile, args, {
+    path,
+    hostPath: SIGNING_FOLDER_PLACEHOLDER,
+    windowsPath: WINDOWS_SIGNING_FOLDER_PLACEHOLDER,
+  });
+}
+
 /**
  * `alcove signing fingerprint` with `args` on `key`, naming its file and
  * mounting its folder where the command runs from the image. A file picked in
  * the secrets folder is named by FILE, which the sentence naming the command
  * says is that file. The file `alcove.yaml` names is named as it is there, since
- * each command runs from the working folder.
+ * each command runs from the working folder. Undefined where the image's command
+ * cannot reach the file ({@link imageFingerprintCommand}).
  */
 export function fingerprintCommand(
   { location, account, onWindows }: SigningKeyInUse,
   args: ReadonlyArray<string> = [],
-): IdentityCommand {
+): IdentityCommand | undefined {
   if (location?.mount === "secrets") return pickedFingerprintCommand(args);
   const folder = account?.folder ?? SIGNING_FOLDER_MOUNT_POINT;
   const separator = onWindows ? "\\" : "/";
@@ -442,21 +499,13 @@ export function fingerprintCommand(
         : SIGNING_IDENTITY_FILE_NAME;
   if (onWindows || (account !== undefined && account.mountedInImage !== true))
     return installedFingerprintCommand(identityFile, args, onWindows);
-  if (!identityFile.startsWith(folderPrefix))
-    return workingFolderCommand(fingerprintArgs(identityFile, args), {
-      image: buildImageReference(alcoveVersion()),
-    });
-  return mountedFingerprintCommand(identityFile, args, {
-    path: folder,
-    hostPath: SIGNING_FOLDER_PLACEHOLDER,
-    windowsPath: WINDOWS_SIGNING_FOLDER_PLACEHOLDER,
-  });
+  return imageFingerprintCommand(identityFile, args, folder);
 }
 
-/** How a sentence names the {@link fingerprintCommand} under it, which differs
- * by system only where it runs from the image. */
-export function commandBelow(key: SigningKeyInUse): string {
-  return "installedCommand" in fingerprintCommand(key)
+/** How a sentence names `command` under it, which differs by system only where
+ * it runs from the image. */
+export function commandBelow(command: IdentityCommand): string {
+  return "installedCommand" in command
     ? "command below"
     : "command below for your system";
 }
@@ -469,10 +518,11 @@ export function readKeyFile(location: JobSigningIdentityLocation): string {
     : `${identityLocationLabel(location)}, the file your alcove.yaml names`;
 }
 
-/** A sentence about the signing identity, and the command it points to. */
+/** A sentence about the signing identity, and the command it points to, where
+ * there is one ({@link fingerprintCommand}). */
 export interface IdentityCommandNotice {
   message: string;
-  command: IdentityCommand;
+  command?: IdentityCommand;
 }
 
 /** The arguments that make a new identity under the name NAME stands for. */
@@ -481,12 +531,12 @@ export const NEW_IDENTITY_ARGS = ["--identity", IDENTITY_NAME_PLACEHOLDER];
 /**
  * Where a divergence statement finds the re-key command: the card's note on
  * the signing identity ({@link identityRegenerationNotice}), which shows it for
- * each system. The statement sits beside the start control, where a block of
- * commands has no room.
+ * each system, or says how to have it shown. The statement sits beside the
+ * start control, where a block of commands has no room.
  */
 const REKEY_COMMAND_POINTER =
-  "with the command under 'About your signing key' in Receipts and " +
-  "record keeping, NAME being that name";
+  "as 'About your signing key' in Receipts and record keeping describes, " +
+  "NAME being that name";
 
 /** What a new identity costs: each partner who pinned the old one trusts the
  * new fingerprint on their side. */
@@ -937,9 +987,9 @@ export const IDENTITY_NAMED_IN_FILE_NOTICE =
   "reads it and creates no key there.";
 
 /** What the console says where both the signing folder and the working folder
- * hold a signing key: which signs, and that the other is there. The page cannot
- * tell whether a file `alcove.yaml` names is one of the two, so it states which
- * signs and names both. */
+ * hold a signing key: which signs, and that the other does not. The page cannot
+ * tell whether a file `alcove.yaml` names is one of the two, so what it says of
+ * the others holds either way. */
 export function otherSigningKeyNotice({
   location,
   account,
@@ -947,10 +997,9 @@ export function otherSigningKeyNotice({
   if (account?.alsoInWorkingFolder !== true) return undefined;
   if (location?.mount === "configuration")
     return (
-      `The console signs with ${readKeyFile(location)}. Your signing folder ` +
-      "and your working folder each hold a signing key file, " +
-      `${signingFolderKeyPlace(account)} and ${WORKING_FOLDER_KEY_PLACE}. ` +
-      "Any other than the file named does not sign this exchange."
+      `The console signs with ${readKeyFile(location)}. No other signing key ` +
+      "file, in your signing folder or your working folder, signs this " +
+      "exchange."
     );
   const signs =
     location === undefined
@@ -963,6 +1012,12 @@ export function otherSigningKeyNotice({
   );
 }
 
+/** What to do for a command on a file `alcove.yaml` names where the image's
+ * command cannot reach it ({@link fingerprintCommand}). */
+const NAME_KEY_BY_FULL_PATH_STEP =
+  "change signing.identity_file in your alcove.yaml to a full path in the " +
+  "container, such as /keys/my-key.json, and open the configuration again";
+
 /**
  * What the console says about re-keying, so the operator learns it before a
  * partner's verification starts failing. Named, not offered: the console
@@ -973,19 +1028,25 @@ export function otherSigningKeyNotice({
 export function identityRegenerationNotice(
   key: SigningKeyInUse,
 ): IdentityCommandNotice {
-  return {
-    message:
-      "Your signing key is long-lived: the same key signs every " +
-      "exchange with every partner. Replacing it is a command-line action, " +
-      `with the ${commandBelow(key)} and NAME your name` +
-      (key.location?.mount === "secrets"
-        ? " and FILE the file you picked"
-        : "") +
-      ", because the new key has a new fingerprint, and " +
-      `${PARTNERS_REFUSE_UNTIL_REPINNED}. Note your fingerprint first: ` +
-      "receipts signed with this key verify only with it.",
-    command: fingerprintCommand(key, ["--force", ...NEW_IDENTITY_ARGS]),
-  };
+  const command = fingerprintCommand(key, ["--force", ...NEW_IDENTITY_ARGS]);
+  const withCommand =
+    command === undefined
+      ? ""
+      : `, with the ${commandBelow(command)} and NAME your name` +
+        (key.location?.mount === "secrets"
+          ? " and FILE the file you picked"
+          : "");
+  const message =
+    "Your signing key is long-lived: the same key signs every " +
+    "exchange with every partner. Replacing it is a command-line action" +
+    `${withCommand}, because the new key has a new fingerprint, and ` +
+    `${PARTNERS_REFUSE_UNTIL_REPINNED}. Note your fingerprint first: ` +
+    "receipts signed with this key verify only with it.";
+  return command === undefined
+    ? {
+        message: `${message} To see the command, ${NAME_KEY_BY_FULL_PATH_STEP}.`,
+      }
+    : { message, command };
 }
 
 /**
