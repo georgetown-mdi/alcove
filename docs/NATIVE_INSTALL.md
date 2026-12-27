@@ -134,6 +134,7 @@ Alcove writes exchange files and results into the working folder, so a credentia
 
 4. In the connection form, select **Choose credential file** and pick the file.
 
+The setting lasts until you close that PowerShell window, and a console you open from the Start menu does not have it.
 Without the setting, you can type the file's path under **File reference** instead, as in `@C:\Secrets\sftp-password.txt`.
 A scheduled run reads the file from the same place, so leave it there.
 
