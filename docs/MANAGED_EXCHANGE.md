@@ -564,8 +564,7 @@ fires for each of these:
   misses reach the escalation threshold, it becomes the coordination prompt, and
   further misses are not notified while that state stands. Where a run made
   after the missed window failed and needs you, the notification is that
-  failure's instead. The same holds, below the threshold, after a failure to
-  verify your partner that you have not yet answered on the exchange's page.
+  failure's instead.
 - **A window was missed, probably from a desync.** Over WebRTC, after a key
   exchange that never saved its rotated secret, or a restore from a backup, it
   names the cause and the re-invite, once (see [A missed window is neither

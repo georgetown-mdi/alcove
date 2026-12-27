@@ -58,6 +58,7 @@ import { applyManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalE
 import { applyManagedExchangeReinviteRotation } from "@psi/managed/managedRecordReinvite";
 import { applyManagedExchangeScheduleAdvance } from "@psi/managed/managedRecordSchedule";
 import { betweenVisitNotice } from "@psi/managed/betweenVisitNotice";
+import { dateTimeLabel } from "@psi/formatting";
 import { managedFailureNotified } from "@psi/managed/managedFailureNotice";
 import { managedScheduleWindow } from "@psi/managed/managedSchedule";
 import { rerunFailureLastRun } from "@psi/managed/managedRun";
@@ -1865,6 +1866,7 @@ describe("catch-up on wake", () => {
     ): Promise<{
       stored: ManagedExchangeRecord;
       kind?: string;
+      title?: string;
       body?: string;
     }> => {
       const runner = harness({ records: [record], startAt });
@@ -1878,7 +1880,12 @@ describe("catch-up on wake", () => {
         caughtUpMisses: entry.caughtUpMisses,
         now: runner.nowMs(),
       });
-      return { stored, kind: notice?.kind, body: notice?.body };
+      return {
+        stored,
+        kind: notice?.kind,
+        title: notice?.title,
+        body: notice?.body,
+      };
     };
     const missedThenFailed = (
       failureKind: "partner-data-unusable" | "other-run-files",
@@ -1971,7 +1978,7 @@ describe("catch-up on wake", () => {
       expect(next.kind).toBe("repeated-misses");
     });
 
-    test("an unexplained failure still standing is notified over a miss, until the misses reach the threshold", async () => {
+    test("a window missed over an unexplained failure still standing is the plain miss, then the coordination prompt", async () => {
       const first = await wake(
         recordWith({
           schedule: { ...weekly, nextWindow: "2026-07-28T14:00:00.000Z" },
@@ -1988,8 +1995,15 @@ describe("catch-up on wake", () => {
         "2026-07-29T12:00:00.000Z",
       );
       expect(first.stored.lastRun?.outcome).toBe("missed");
-      expect(first.kind).toBe("unexplained");
-      expect(first.body).not.toMatch(/no action is needed/i);
+      expect(first.kind).toBe("missed");
+      expect(first.title).toBe("A scheduled run did not happen");
+      expect(first.body).toBe(
+        "Riverbend quarterly missed a scheduled run window. The next window " +
+          `opens ${dateTimeLabel(new Date("2026-08-04T14:00:00.000Z"))}. If ` +
+          "you ran this exchange elsewhere, import it again here to make it " +
+          "runnable. Otherwise no action is needed; the next window runs as " +
+          "scheduled.",
+      );
       const next = await wake(first.stored, "2026-08-05T12:00:00.000Z");
       expect(next.stored.schedule?.consecutiveMisses).toBe(2);
       expect(next.stored.standingCondition.kind).toBe("auth");
