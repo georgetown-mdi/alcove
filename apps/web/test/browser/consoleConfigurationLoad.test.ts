@@ -470,6 +470,9 @@ function stubConfigRoute(
     /** The body `GET /api/jobs/config` answers once an apply was applied, or
      * its answer was lost. */
     afterApply?: unknown;
+    /** The body `GET /api/jobs/config` answers once a run's refused
+     * certificate was trusted. */
+    afterTrust?: unknown;
     secretsEntries?: Array<{ name: string; kind: "dir" | "file" }>;
     /** The body `GET /api/jobs/config/values` answers, no file by default. */
     configShow?: unknown;
@@ -490,6 +493,7 @@ function stubConfigRoute(
   let signalingServerSet = false;
   let saved = false;
   let applied = false;
+  let trusted = false;
   let folder: SharedFolderAnswers | undefined;
   let folderShown: unknown;
   vi.stubGlobal(
@@ -618,6 +622,8 @@ function stubConfigRoute(
         if (failingRead.on) return json({}, 500);
         if (applied && mount.afterApply !== undefined)
           return json(mount.afterApply);
+        if (trusted && mount.afterTrust !== undefined)
+          return json(mount.afterTrust);
         if (folder !== undefined) return json(folder.opened);
         return saved && mount.afterSave !== undefined
           ? json(mount.afterSave)
@@ -720,9 +726,10 @@ function stubConfigRoute(
           json({ status: "applied" }, proposalApplyAnswer.status),
         );
       if (url === "/api/jobs/job-7/trust-partner-certificate")
-        return (certificateTrustHold.gate ?? Promise.resolve()).then(() =>
-          json({ status: "trusted" }),
-        );
+        return (certificateTrustHold.gate ?? Promise.resolve()).then(() => {
+          trusted = true;
+          return json({ status: "trusted" });
+        });
       if (url === "/api/jobs/job-7")
         return json({
           status: "running",
@@ -1371,6 +1378,7 @@ describe("the open configuration over the files it is derived across", () => {
     signing?: {
       mode?: "certificate" | "none";
       inPlaceSigningIdentity?: unknown;
+      partnerFingerprint?: string;
     },
     relay: InPlaceRelay = { relayTurnUrls: [] },
   ): Record<string, unknown> {
@@ -1387,7 +1395,14 @@ describe("the open configuration over the files it is derived across", () => {
         linkageTerms: CONFIG_DOCUMENT.linkageTerms,
         metadata: STATED_COLUMNS,
         ...(signing !== undefined
-          ? { signing: { mode: signing.mode ?? "certificate" } }
+          ? {
+              signing: {
+                mode: signing.mode ?? "certificate",
+                ...(signing.partnerFingerprint !== undefined
+                  ? { partnerFingerprint: signing.partnerFingerprint }
+                  : {}),
+              },
+            }
           : {}),
       }) as Record<string, unknown>),
       ...(relay.relayRegistrarNamed === true
@@ -1410,8 +1425,9 @@ describe("the open configuration over the files it is derived across", () => {
       rendezvous?: unknown;
       runError?: object;
       runConfiguration?: RunConfiguration;
+      afterTrust?: unknown;
     } = {},
-    signing?: { inPlaceSigningIdentity?: unknown },
+    signing?: Parameters<typeof inPlaceBody>[0],
     afterSave?: Parameters<typeof inPlaceBody>[0],
     relay: InPlaceRelay = { relayTurnUrls: [] },
   ): Promise<void> {
@@ -1679,6 +1695,30 @@ describe("the open configuration over the files it is derived across", () => {
     },
   };
 
+  const { pinned, presented } = CERTIFICATE_REFUSED.partnerCertificate;
+  /** A signed file that pins the key the run refused another for, and what it
+   * reads as once that other is trusted. */
+  const PINNED = { partnerFingerprint: pinned };
+  const afterTrust = inPlaceBody({ partnerFingerprint: presented });
+
+  /** Create this party's signing key, which a signed run waits for. */
+  async function createSigningKey(): Promise<void> {
+    await openDisclosure(/Receipts and record keeping/);
+    await page
+      .getByRole("button", { name: "Create or show my fingerprint" })
+      .click();
+    await expect
+      .element(page.getByLabelText("Your signing key fingerprint"))
+      .toBeInTheDocument();
+  }
+
+  /** Expect the receipts card to name `fingerprint` as the pin on file. */
+  async function expectPinShown(fingerprint: string): Promise<void> {
+    await expect
+      .element(page.getByText(`(signing.partner_fingerprint): ${fingerprint}.`))
+      .toBeInTheDocument();
+  }
+
   /** Start a run of the opened configuration, which stops on a change to the
    * partner's terms, or on `runError`; the start's button. */
   async function stopRun(runError: object = TERMS_CHANGED) {
@@ -1688,7 +1728,11 @@ describe("the open configuration over the files it is derived across", () => {
         ? `RelayedTerminalError: ${TERMS_CHANGED.message}`
         : `RelayedSelfExplainingError: ${CERTIFICATE_REFUSED.message}`,
     );
-    await reviewInPlaceRun({ runConfiguration: OPENED_RUN, runError });
+    await reviewInPlaceRun(
+      { runConfiguration: OPENED_RUN, runError, afterTrust },
+      runError === CERTIFICATE_REFUSED ? PINNED : undefined,
+    );
+    if (runError === CERTIFICATE_REFUSED) await createSigningKey();
     const start = page.getByRole("button", {
       name: START_OPENED_EXCHANGE_LABEL,
     });
@@ -1746,7 +1790,7 @@ describe("the open configuration over the files it is derived across", () => {
     expect(configReads.length).toBe(reads + 1);
   });
 
-  test("starting over while the trust of a run's refused certificate is unanswered holds the start until it is", async () => {
+  test("starting over while the trust of a run's refused certificate is unanswered holds the start until it is, then shows the new pin", async () => {
     const start = await stopRun(CERTIFICATE_REFUSED);
     const release = holdAnswers(certificateTrustHold);
     await page
@@ -1756,60 +1800,136 @@ describe("the open configuration over the files it is derived across", () => {
     const busy = page.getByText(CONFIGURATION_BUSY_HOLD).last();
     await expect.element(busy).toBeInTheDocument();
     await expect.element(start).toBeDisabled();
+    await expectPinShown(pinned);
 
     release();
+    await expectPinShown(presented);
     await expect.element(start).toBeEnabled();
     await expect.element(busy).not.toBeInTheDocument();
     expect(createdBodies).toHaveLength(1);
   });
 
-  test.each([
-    {
-      action: "applying its partner's terms",
-      runError: TERMS_CHANGED,
-      control: APPLY_TERMS_LABEL,
-      hold: proposalApplyHold,
-    },
-    {
-      action: "trusting the certificate it refused",
-      runError: CERTIFICATE_REFUSED,
-      control: TRUST_PRESENTED_FINGERPRINT_LABEL,
-      hold: certificateTrustHold,
-    },
-  ])(
-    "leaving a run found on the file step while $action is unanswered holds the start until it is",
-    async ({ runError, control, hold }) => {
-      writeAttachment({ jobId: "job-7", seat: "inviter", channel: "webrtc" });
-      stubConfigRoute(
-        { status: 200, body: inPlaceBody(undefined, { relayTurnUrls: [] }) },
-        { files: [CLIENTS_FILE], runConfiguration: OPENED_RUN, runError },
-      );
-      app.render(createElement(InviterScreen));
-      await openConfiguration();
-      const release = holdAnswers(hold);
-      const act = page.getByRole("button", { name: control });
-      await act.click();
-      await commitFile();
-      await expect.element(act).not.toBeInTheDocument();
-      await page
-        .getByRole("button", { name: "Continue to matching & sharing" })
-        .click();
-      await page
-        .getByRole("button", { name: "Continue to review & create" })
-        .click();
-      const start = page.getByRole("button", {
-        name: START_OPENED_EXCHANGE_LABEL,
-      });
-      const busy = page.getByText(CONFIGURATION_BUSY_HOLD).last();
-      await expect.element(busy).toBeInTheDocument();
-      await expect.element(start).toBeDisabled();
+  /** Open a configuration on the file step, press `control` of the run found
+   * there, and go on to the review step while `hold` holds its answer; what
+   * releases it. */
+  async function leaveFoundRun(
+    runError: object,
+    control: string,
+    hold: { gate?: Promise<void> },
+  ): Promise<() => void> {
+    writeAttachment({ jobId: "job-7", seat: "inviter", channel: "webrtc" });
+    stubConfigRoute(
+      {
+        status: 200,
+        body: inPlaceBody(
+          runError === CERTIFICATE_REFUSED ? PINNED : undefined,
+        ),
+      },
+      {
+        files: [CLIENTS_FILE],
+        runConfiguration: OPENED_RUN,
+        runError,
+        afterTrust,
+      },
+    );
+    app.render(createElement(InviterScreen));
+    await openConfiguration();
+    const release = holdAnswers(hold);
+    const act = page.getByRole("button", { name: control });
+    await act.click();
+    await commitFile();
+    await expect.element(act).not.toBeInTheDocument();
+    await page
+      .getByRole("button", { name: "Continue to matching & sharing" })
+      .click();
+    await page
+      .getByRole("button", { name: "Continue to review & create" })
+      .click();
+    await expect
+      .element(page.getByText(CONFIGURATION_BUSY_HOLD).last())
+      .toBeInTheDocument();
+    await expect.element(startOpened()).toBeDisabled();
+    return release;
+  }
+  const startOpened = () =>
+    page.getByRole("button", { name: START_OPENED_EXCHANGE_LABEL });
 
-      release();
-      await expect.element(start).toBeEnabled();
-      await expect.element(busy).not.toBeInTheDocument();
-      expect(createdBodies).toEqual([]);
-    },
-  );
+  test("leaving a run found on the file step while applying its partner's terms is unanswered holds the start until it is", async () => {
+    const release = await leaveFoundRun(
+      TERMS_CHANGED,
+      APPLY_TERMS_LABEL,
+      proposalApplyHold,
+    );
+    release();
+    await expect.element(startOpened()).toBeEnabled();
+    expect(createdBodies).toEqual([]);
+  });
+
+  test("an unconfirmed terms apply of a run found on the file step holds the start until the file is opened again", async () => {
+    proposalApplyAnswer.status = 500;
+    const release = await leaveFoundRun(
+      TERMS_CHANGED,
+      APPLY_TERMS_LABEL,
+      proposalApplyHold,
+    );
+    release();
+    const { title } = UNCONFIRMED_WRITE_ALERTS["terms-proposal"];
+    await expect.element(page.getByText(title)).toBeInTheDocument();
+    await expect.element(startOpened()).toBeDisabled();
+    expect(configReads).toHaveLength(1);
+
+    await page
+      .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
+      .click();
+    await expect.element(startOpened()).toBeEnabled();
+    expect(configReads).toHaveLength(2);
+  });
+
+  test("leaving a run found on the file step while trusting the certificate it refused is unanswered holds the start until it is, then shows the new pin", async () => {
+    const release = await leaveFoundRun(
+      CERTIFICATE_REFUSED,
+      TRUST_PRESENTED_FINGERPRINT_LABEL,
+      certificateTrustHold,
+    );
+    await expectPinShown(pinned);
+    release();
+    await expectPinShown(presented);
+    await createSigningKey();
+    await expect.element(startOpened()).toBeEnabled();
+    expect(createdBodies).toEqual([]);
+  });
+
+  test("a trust answered on its run's own step reads the file no further", async () => {
+    await stopRun(CERTIFICATE_REFUSED);
+    const trust = page.getByRole("button", {
+      name: TRUST_PRESENTED_FINGERPRINT_LABEL,
+    });
+    await expect.element(trust).toBeInTheDocument();
+    const reads = configReads.length;
+    await trust.click();
+    await expect.element(trust).not.toBeInTheDocument();
+    await flushPendingUpdates();
+    expect(configReads).toHaveLength(reads);
+  });
+
+  test("a trust answered once the file is closed does not open it again", async () => {
+    const release = holdAnswers(certificateTrustHold);
+    await stopRun(CERTIFICATE_REFUSED);
+    await page
+      .getByRole("button", { name: TRUST_PRESENTED_FINGERPRINT_LABEL })
+      .click();
+    await page.getByRole("button", { name: "Start over" }).click();
+    await expectPinShown(pinned);
+    await page.getByRole("button", { name: /Your file/ }).click();
+    await page.getByRole("button", { name: CLOSE_CONFIGURATION_LABEL }).click();
+    const open = page.getByRole("button", { name: OPEN_CONFIGURATION_LABEL });
+    await expect.element(open).toBeEnabled();
+    const reads = configReads.length;
+    release();
+    await flushPendingUpdates();
+    await expect.element(open).toBeEnabled();
+    expect(configReads).toHaveLength(reads);
+  });
 
   test("a pin changed since a run of the opened configuration ends in Try again", async () => {
     await reviewInPlaceRun({

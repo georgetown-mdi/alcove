@@ -284,10 +284,16 @@ function LeftoverFolderNotice({
  */
 export function RecoveredExchangePanel({
   changeConfiguration,
+  onTermsApplyUnconfirmed,
+  onTrusted,
 }: {
   /** Runs what can rewrite the opened configuration, whose steps start
    * nothing until it is answered, also once this panel is left. */
   changeConfiguration?: (action: () => Promise<void>) => Promise<void>;
+  /** Told of an apply the console did not confirm. */
+  onTermsApplyUnconfirmed?: () => void;
+  /** Told of a trust that pinned the presented fingerprint. */
+  onTrusted?: () => void;
 }) {
   // undefined = probing (render nothing); null = nothing to recover (render
   // nothing); a target = a live re-attachment to render.
@@ -540,6 +546,7 @@ export function RecoveredExchangePanel({
               jobId={attachment.jobId}
               canApply={openedConfiguration}
               changeConfiguration={changeConfiguration}
+              onUnconfirmed={onTermsApplyUnconfirmed}
             />
           )}
           {failure.partnerCertificate !== undefined &&
@@ -555,7 +562,10 @@ export function RecoveredExchangePanel({
                 pinChanged={false}
                 openedRun={openedConfiguration}
                 changeConfiguration={changeConfiguration}
-                onAnswered={setTrustAnswer}
+                onAnswered={(outcome) => {
+                  setTrustAnswer(outcome);
+                  if (outcome !== "pin-changed") onTrusted?.();
+                }}
               />
             ))}
         </Alert>

@@ -837,6 +837,12 @@ export function InviterScreen() {
       answer: await fetchMountedConfiguration(),
     });
   }
+  // The console pinned another certificate in alcove.yaml for a run this page
+  // has left, or found on the file step, so an open file is read again.
+  function readAfterTrust(): void {
+    if (configurationOpenNow() && !writeUnconfirmedNow.current)
+      void changeConfiguration(rereadMountedConfiguration);
+  }
   // Counts the starts stopped over the signing key check of a changed shared
   // folder, each of which opens the receipts card.
   const [sharedFolderStops, setSharedFolderStops] = useState(0);
@@ -1363,6 +1369,9 @@ export function InviterScreen() {
   useEffect(() => {
     mountedConfigurationStatus.current = mountedConfiguration.status;
   }, [mountedConfiguration.status]);
+  const configurationOpenNow = (): boolean =>
+    mountedConfigurationStatus.current === "opened" ||
+    mountedConfigurationStatus.current === "reading";
   const termsApplyShown: ConsoleTermsApplyState = termsApplying
     ? { status: "applying" }
     : termsApply.generation === shownConfigurationGeneration
@@ -1486,10 +1495,7 @@ export function InviterScreen() {
       setChosenTermsUpdateFile((held) =>
         held?.choice === source.choice ? undefined : held,
       );
-    const configurationOpen =
-      mountedConfigurationStatus.current === "opened" ||
-      mountedConfigurationStatus.current === "reading";
-    if (!onTime && !configurationOpen) return;
+    if (!onTime && !configurationOpenNow()) return;
     setTermsApply({
       state: { status: "done", outcome },
       generation: nextConfigurationGeneration(),
@@ -3206,7 +3212,13 @@ export function InviterScreen() {
           section === "file" &&
           acquired === undefined &&
           !minting && (
-            <RecoveredExchangePanel changeConfiguration={changeConfiguration} />
+            <RecoveredExchangePanel
+              changeConfiguration={changeConfiguration}
+              onTermsApplyUnconfirmed={() =>
+                holdUnconfirmedWrite("terms-proposal")
+              }
+              onTrusted={readAfterTrust}
+            />
           )}
         {isConsoleBuild() && section === "file" && (
           <MountedConfigurationCard
@@ -3920,7 +3932,13 @@ export function InviterScreen() {
               onTermsApplyUnconfirmed={() =>
                 holdUnconfirmedWrite("terms-proposal")
               }
-              onPartnerCertificateAnswered={partnerCertificateAnswered}
+              onPartnerCertificateAnswered={(outcome) => {
+                partnerCertificateAnswered(outcome);
+                const runLeft =
+                  shownConfigurationGeneration !==
+                  configurationGeneration.current;
+                if (runLeft && outcome !== "pin-changed") readAfterTrust();
+              }}
               onAbandon={abandonRun}
               serverRefusalNotice={serverRefusalNotice}
             />
