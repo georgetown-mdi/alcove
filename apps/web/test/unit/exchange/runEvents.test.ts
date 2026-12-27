@@ -351,6 +351,7 @@ describe("buildRunEvents", () => {
       "line from writeWithoutRenaming",
       "line from invitationRelayEnrollment",
       "line from networkProxy",
+      "line from slowerMatching",
     ]);
     expect(state.warnings).toEqual([
       ...WARNING_SOURCES.filter(

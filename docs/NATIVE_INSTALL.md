@@ -71,14 +71,16 @@ To install with no window, as a deployment tool does, add `/qn` to either comman
 ### If matching is slow
 
 When Windows does not load Alcove's fast matching engine, exchanges still complete, but with a slower one.
-To tell, look in the output of an exchange for a line that contains this, followed by the reason:
+The output of the exchange then has a line that starts with this and ends with the reason:
 
 ```text
-native PSI addon failed to load, using WASM:
+Matching will be slower in this run
 ```
 
 If the reason is `The specified module could not be found.`, a file is missing from the install.
 Uninstall Alcove and install it again.
+
+If the reason is `An Application Control policy has blocked this file.`, see [If your computer restricts which programs run](#if-your-computer-restricts-which-programs-run).
 
 ### If your computer restricts which programs run
 
@@ -86,7 +88,7 @@ Show this to whoever manages the restriction:
 
 - **AppLocker's default rules** allow `alcove.exe` and `node.exe` when Alcove is installed [for every user](#for-every-user), and refuse them in a user's own folder. They do not cover the matching engine's file, `node.napi.node`.
 - **Windows' example App Control policy**, `DefaultWindows`, would block all three files. It was tried in audit mode, which reports and does not block.
-- **A policy that blocks only `node.napi.node`** leaves exchanges working, with slower matching. The line above then contains `An Application Control policy has blocked this file.`
+- **A policy that blocks only `node.napi.node`** leaves exchanges working, with slower matching. The reason in [that line](#if-matching-is-slow) is then `An Application Control policy has blocked this file.`
 - **The matching engine also loads** `msvcp140.dll`, `vcruntime140.dll` and `vcruntime140_1.dll`, from the folder that holds `node.napi.node`. A policy must allow them too. The AppLocker and App Control results above were measured before the install included these files.
 
 ## Start the console
@@ -173,6 +175,7 @@ Run it as the account that will run the exchange.
 That account needs its own sign-in to the share: yours does not count for a separate account that runs a scheduled task.
 Without one, the check says that the folder `could not be read (UNKNOWN)`, even though the folder opens for you in File Explorer.
 Ask whoever runs the file server to give the account a sign-in.
+Windows errors with other causes show as `UNKNOWN` too, so if the account has a sign-in, check the path, and that this computer can reach the file server.
 
 `alcove doctor probe` needs a program that only the container image includes, so it does not finish here.
 What the checks mean: [Checking a network shared folder](CLI.md#checking-a-network-shared-folder).

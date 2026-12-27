@@ -38,6 +38,7 @@ export const WARNING_SOURCES = [
   "coordinationIdHeld",
   "networkProxy",
   "networkProxyUnusable",
+  "slowerMatching",
 ] as const;
 
 /** One {@link WARNING_SOURCES} value; see that list. */

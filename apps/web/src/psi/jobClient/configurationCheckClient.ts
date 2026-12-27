@@ -23,7 +23,7 @@ import type { LocalCheckCauseKind } from "@alcove/failure-causes/checkProblem";
 export type ConfigurationRemedy =
   | { kind: "changeSetting"; setting: string }
   | { kind: "mountFolder"; folder: string; mountPoint?: string }
-  | { kind: "grantAccess"; path: string }
+  | { kind: "grantAccess" | "signInToShare"; path: string }
   | { kind: "updateAlcove" | "runCommand" | "nameIdentity" | "newInvitation" };
 
 /** One problem, by the setting it is in. `found` holds its cause, the path or
@@ -79,6 +79,7 @@ function remedyOf(value: unknown): ConfigurationRemedy | undefined {
         ? { kind, folder, mountPoint }
         : { kind, folder };
     case "grantAccess":
+    case "signInToShare":
       return typeof path === "string" ? { kind, path } : undefined;
     case "updateAlcove":
     case "runCommand":

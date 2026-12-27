@@ -16,6 +16,7 @@ import {
   verdictLines,
 } from "../../../src/doctor/verdict";
 import type { DoctorReport } from "../../../src/doctor/verdict";
+import { setPlatform } from "../../stubPlatform";
 
 const MARKER = "alcove-check.txt";
 const TOKEN = "abc123";
@@ -115,6 +116,58 @@ describe("a folder that is not there", () => {
     expect(report.checks.map((entry) => entry.id)).toEqual([
       ...MOUNT_CHECK_IDS,
     ]);
+  });
+});
+
+describe("a network folder Windows gives an unnamed error for", () => {
+  const SHARE = "//host/share/folder";
+  let restore = (): void => {};
+  afterEach(() => {
+    restore();
+    vi.unstubAllEnvs();
+  });
+
+  function reportOf(directory: string, code: string): DoctorReport {
+    vi.stubEnv(SIGNING_FOLDER_VARIABLE, "");
+    restore = setPlatform("win32");
+    return runMountChecks(directory, INPUT, {
+      ...nodeMountFs,
+      readDirectory: () => {
+        throw Object.assign(new Error(code), { code });
+      },
+    });
+  }
+
+  test("names a missing sign-in as a possible cause, and the account to check", () => {
+    const report = reportOf(SHARE, "UNKNOWN");
+    const check = checkById(report, "mount_readable");
+    expect(check.summary).toBe(`${SHARE} could not be read (UNKNOWN).`);
+    expect(check.meaning).toBe(
+      "nothing about the share itself has been established. The account " +
+        "running Alcove may have no sign-in to the share. Windows gave an " +
+        "error that Alcove has no name for, so the cause may be something " +
+        "else.",
+    );
+    expect(check.action).toBe(
+      "run this check as the account that will run the exchange. That " +
+        "account needs its own sign-in to the share, even if the folder " +
+        "opens for you in File Explorer. If it has none, ask whoever runs " +
+        "the file server to give it one. If it has one, check the path, and " +
+        "that this computer can reach the file server. See " +
+        "https://alcoveproject.org/docs/NATIVE_INSTALL#check-a-network-shared-folder",
+    );
+    expect(overallOf(report)).toBe("fatal");
+  });
+
+  test.each([
+    [SHARE, "ENOENT"],
+    ["C:/share", "UNKNOWN"],
+  ])("%s failing with %s keeps the general words", (directory, code) => {
+    const report = reportOf(directory, code);
+    expect(checkById(report, "mount_readable").action).toMatch(
+      /^check the path, and that this folder opens on this computer/,
+    );
+    expect(overallOf(report)).toBe("fatal");
   });
 });
 

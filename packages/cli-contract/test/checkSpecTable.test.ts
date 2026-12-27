@@ -106,6 +106,7 @@ const REMEDY_MEMBERS: {
   askPartner: ["setting"],
   mountFolder: ["folder", "mountPoint"],
   grantAccess: ["path"],
+  signInToShare: ["path"],
   updateAlcove: [],
   openOutboundAccess: ["host", "port", "protocol"],
   nameIdentity: [],

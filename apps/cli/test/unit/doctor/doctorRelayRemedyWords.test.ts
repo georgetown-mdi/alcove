@@ -116,6 +116,7 @@ const KIND_WORDS: Readonly<
   trustCertificateAuthority: () => ["NODE_EXTRA_CA_CERTS"],
   mountFolder: null,
   grantAccess: null,
+  signInToShare: null,
   updateAlcove: null,
   nameIdentity: null,
   newInvitation: null,

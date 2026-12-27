@@ -8,7 +8,9 @@ import {
   OUT_OF_SYNC_TOKENS_DOC_URL,
   OWN_SETTINGS_DOC_URL,
   RELAY_CHECK_DOC_URL,
+  NATIVE_SHARE_CHECK_DOC_URL,
   SHARED_FOLDER_CHECK_DOC_URL,
+  SLOWER_MATCHING_DOC_URL,
   TERMS_CHANGE_DOC_URL,
   TURN_RELAY_DOC_URL,
   WINDOWS_TROUBLESHOOTING_URL,
@@ -59,19 +61,34 @@ describe("the CLI's documentation links are full URLs", () => {
       "https://alcoveproject.org/docs/CLI#declaring-a-columns-type",
       "Declaring a column's type",
     ],
+    [
+      SLOWER_MATCHING_DOC_URL,
+      "https://alcoveproject.org/docs/CLI#when-the-faster-matching-engine-does-not-load",
+      "When the faster matching engine does not load",
+    ],
   ])("%s names a section docs/CLI.md has", (url, expected, heading) => {
     expect(url).toBe(expected);
     expect(headingsOf("docs/CLI.md")).toContain(heading);
   });
 
-  test("the file-server link names a section docs/NATIVE_INSTALL.md has", () => {
-    expect(NATIVE_FILE_SERVER_DOC_URL).toBe(
+  test.each([
+    [
+      NATIVE_FILE_SERVER_DOC_URL,
       "https://alcoveproject.org/docs/NATIVE_INSTALL#when-the-file-server-cannot-be-reached",
-    );
-    expect(headingsOf("docs/NATIVE_INSTALL.md")).toContain(
       "When the file server cannot be reached",
-    );
-  });
+    ],
+    [
+      NATIVE_SHARE_CHECK_DOC_URL,
+      "https://alcoveproject.org/docs/NATIVE_INSTALL#check-a-network-shared-folder",
+      "Check a network shared folder",
+    ],
+  ])(
+    "%s names a section docs/NATIVE_INSTALL.md has",
+    (url, expected, heading) => {
+      expect(url).toBe(expected);
+      expect(headingsOf("docs/NATIVE_INSTALL.md")).toContain(heading);
+    },
+  );
 
   test("the troubleshooting page is linked where the repository holds it", () => {
     expect(WINDOWS_TROUBLESHOOTING_URL).toBe(

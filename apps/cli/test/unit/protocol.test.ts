@@ -5,6 +5,7 @@ import path from "node:path";
 
 import {
   vi,
+  describe,
   test,
   expect,
   beforeEach,
@@ -12,6 +13,7 @@ import {
   onTestFinished,
 } from "vitest";
 import YAML from "yaml";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { PreparedExchange } from "@alcove/core/exchange";
 import type {
@@ -30,6 +32,7 @@ import {
   restoreDirectoryWrites,
 } from "../directoryWriteAccess";
 import { pathAsDisplayed } from "../platformPaths";
+import { loadCliPsiBackend } from "../../src/psiBackend";
 
 // Shared state readable inside the vi.mock factory despite ESM hoisting.
 const mockState = vi.hoisted(() => ({
@@ -219,6 +222,14 @@ async function waitForFirstPartyHello(dropDir: string): Promise<void> {
     await new Promise<void>((r) => setTimeout(r, 1));
   }
 }
+
+vi.mock("../../src/psiBackend", async (importActual) => {
+  const actual = await importActual<typeof import("../../src/psiBackend")>();
+  return {
+    ...actual,
+    loadCliPsiBackend: vi.fn(actual.loadCliPsiBackend),
+  };
+});
 
 vi.mock("../../src/psiMemoryBudget", async (importActual) => {
   const actual =
@@ -1353,6 +1364,88 @@ test("names a deduplicating cardinality and warns on an over-bound projection", 
   expect(lines[1].source).toBe("resolvedCardinality");
   expect(lines[2].source).toBe("pairTableAdvisory");
 }, 20_000);
+
+describe("a run whose native matching engine does not load", () => {
+  afterEach(() => {
+    vi.mocked(loadCliPsiBackend).mockReset();
+  });
+
+  /** One exchange in which each party's native load ends in `info`; party a
+   * writes the event stream, whose warning lines are returned. */
+  async function runWithout(info: {
+    error?: unknown;
+  }): Promise<Array<Record<string, unknown>>> {
+    vi.mocked(loadCliPsiBackend).mockImplementation((options) => {
+      options?.onNativeUnavailable?.(info);
+      return Promise.resolve({ library: {} as PackedEngine, backend: "wasm" });
+    });
+    vi.mocked(runExchange).mockImplementation(runExchangeWithAudit as never);
+    mockFd3Open();
+    const party = (loggerName: string, eventStream: boolean) =>
+      runProtocol({
+        connection: {
+          channel: "filedrop",
+          path: dropDir,
+          options: TWO_PARTY_OPTIONS,
+        },
+        auth: null,
+        prepared: minimalPrepared,
+        output: undefined,
+        verbosity: -1,
+        loggerName,
+        fileSyncRuntime: { eventStream },
+      });
+    try {
+      await Promise.all([party("test-a", true), party("test-b", false)]);
+    } finally {
+      vi.mocked(fs.fstatSync).mockRestore();
+    }
+    return takeFd3Lines().filter((line) => line.type === "warning");
+  }
+
+  const WORDS =
+    "Matching will be slower in this run, because Alcove's faster matching " +
+    "engine did not load. The slower engine gives the same result. See " +
+    "https://alcoveproject.org/docs/CLI" +
+    "#when-the-faster-matching-engine-does-not-load for what to do. Reason: ";
+
+  test("says so once for each run as information, with the reason on one line, and on the event stream", async () => {
+    const events = await runWithout({
+      error: Object.assign(
+        new Error(
+          "The specified module could not be found.\r\nC:\\a\\node.napi.node",
+        ),
+        { code: "ERR_DLOPEN_FAILED" },
+      ),
+    });
+    const slower = mockState.infos.filter((line) =>
+      line.startsWith("Matching will be slower"),
+    );
+    expect(mockState.warnings.join("\n")).not.toContain("slower");
+    expect(slower).toEqual(
+      Array(2).fill(
+        `${WORDS}The specified module could not be found. C:\\\\a\\\\node.napi.node`,
+      ),
+    );
+    expect(events).toEqual([
+      expect.objectContaining({
+        source: "slowerMatching",
+        message: slower[0],
+        unescapedMessage: `${WORDS}The specified module could not be found. C:\\a\\node.napi.node`,
+      }),
+    ]);
+  }, 20_000);
+
+  test("says nothing on a platform with no prebuilt engine", async () => {
+    expect(await runWithout({})).toEqual([]);
+    expect(
+      [...mockState.warnings, ...mockState.infos].join("\n"),
+    ).not.toContain("slower");
+    expect(mockState.debugs).toContain(
+      "native PSI addon unavailable (no prebuild for this platform), using WASM",
+    );
+  }, 20_000);
+});
 
 /** Both parties' warning for the stubbed empty result table. */
 const ZERO_MATCH_WARNINGS = [

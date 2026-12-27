@@ -7,9 +7,12 @@ import {
   configurationCheckUnfinishedRun,
   shownConfigurationProblems,
 } from "@console/configurationCheck";
+import {
+  signInToShareStep,
+  unfinishedRunSentences,
+} from "@alcove/failure-causes/checkProblem";
 import { HANDOFF_SIGNING_IDENTITY_PLACEHOLDER } from "@alcove/printed-run-commands/handoffBindPaths";
 import { RECEIPTS_DEFAULT } from "@psi/receiptsModel";
-import { unfinishedRunSentences } from "@alcove/failure-causes/checkProblem";
 
 import type {
   ConfigurationCheck,
@@ -363,6 +366,18 @@ test("a missing shared folder is offered the mount point the check names", () =>
       "connection.path to /rendezvous in the config file.",
   );
   expect(lines(problem())[0].remedy).not.toContain("/rendezvous");
+});
+
+test("a share the account may have no sign-in to is worded as the CLI words it", () => {
+  const [{ remedy }] = lines({
+    setting: "connection.path",
+    found: {
+      cause: "folderUnreachable",
+      subject: "//host/share",
+      remedy: { kind: "signInToShare", path: "//host/share" },
+    },
+  });
+  expect(remedy).toBe(`To fix, ${signInToShareStep("//host/share")}`);
 });
 
 test("paths, settings and reasons are escaped", () => {

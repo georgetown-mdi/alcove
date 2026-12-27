@@ -372,6 +372,33 @@ describe("alcove check on Windows, a folder's write access", () => {
     );
   });
 
+  test("a network folder that fails with an unnamed error is remedied by the account's sign-in", async () => {
+    const share = "//host/share/folder";
+    const realAccess = fsPromises.access.bind(fsPromises);
+    const access = vi
+      .spyOn(fsPromises, "access")
+      .mockImplementation((target, mode) =>
+        target === share
+          ? Promise.reject(refusedWith("UNKNOWN"))
+          : realAccess(target, mode),
+      );
+    try {
+      const report = await reportOnWindows(filedropConfig({ path: share }));
+      expect(report).toContain(
+        "  connection.path: This process could not read and write in the folder //host/share/folder.",
+      );
+      expect(report).toContain(
+        "    To fix, run 'alcove doctor mount' on //host/share/folder as the account that will run the exchange. That account needs its own sign-in to the share, even if the folder opens for you in File Explorer. If it has none, ask whoever runs the file server to give it one. If it has one, check the path, and that this computer can reach the file server.",
+      );
+      expect((await onlyProblem()).remedy).toEqual({
+        kind: "signInToShare",
+        path: share,
+      });
+    } finally {
+      access.mockRestore();
+    }
+  });
+
   test("ends the report of a configuration with no shared folder the same way", async () => {
     const report = await reportOnWindows({
       connection: { channel: "sftp", server: { host: "sftp.example.org" } },

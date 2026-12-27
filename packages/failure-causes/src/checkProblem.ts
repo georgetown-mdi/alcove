@@ -140,6 +140,28 @@ export function grantAccessStep(cause: string, shown: string): string {
   );
 }
 
+/** What may be wrong with a network folder Windows gave an unnamed error for. */
+export const SHARE_SIGN_IN_POSSIBLE_CAUSE =
+  "The account running Alcove may have no sign-in to the share. Windows gave " +
+  "an error that Alcove has no name for, so the cause may be something else.";
+
+/** What to do about {@link SHARE_SIGN_IN_POSSIBLE_CAUSE}. "That account" is
+ * the one that runs the exchange, so the text before this names it. */
+export const SHARE_SIGN_IN_STEP =
+  "That account needs its own sign-in to the share, even if the folder opens " +
+  "for you in File Explorer. If it has none, ask whoever runs the file server " +
+  "to give it one. If it has one, check the path, and that this computer can " +
+  "reach the file server.";
+
+/** The step for a network folder `shown` that may refuse the sign-in of the
+ * account that runs the exchange. */
+export function signInToShareStep(shown: string): string {
+  return (
+    `run 'alcove doctor mount' on ${shown} as the account that will run the ` +
+    `exchange. ${SHARE_SIGN_IN_STEP}`
+  );
+}
+
 /** The step for a file a newer version of Alcove wrote. */
 export const UPDATE_ALCOVE_STEP =
   "run the newer version of Alcove that wrote it.";

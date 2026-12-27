@@ -7,6 +7,8 @@ import { redactPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorFo
 import type { PreparedExchange } from "@alcove/core/exchange";
 import type { PinnedCertificateSelfSignature } from "@alcove/core/exchange/signingChecks";
 
+import { SLOWER_MATCHING_DOC_URL } from "../docLinks";
+
 /**
  * The notice a run writing without renaming logs before it connects, naming
  * the assumption the operator vouches for:
@@ -16,6 +18,23 @@ export const WRITE_WITHOUT_RENAMING_NOTICE =
   "Writing without renaming is only safe if the shared folder never passes " +
   "a file to your partner while it is still being written. Alcove cannot " +
   "check this.";
+
+/**
+ * The notice of a run whose native PSI addon is there for this platform and
+ * did not load, with the loader's `error` as the reason. The loader's text can
+ * span lines (Windows adds the file's path on its own), so it is put on one.
+ * Composed raw: escaped once at each sink.
+ */
+export function slowerMatchingNotice(error: unknown): string {
+  const reason = (error instanceof Error ? error.message : String(error))
+    .replace(/\s*[\r\n]+\s*/g, " ")
+    .trim();
+  return (
+    "Matching will be slower in this run, because Alcove's faster matching " +
+    "engine did not load. The slower engine gives the same result. See " +
+    `${SLOWER_MATCHING_DOC_URL} for what to do. Reason: ${reason}`
+  );
+}
 
 /**
  * Warning for a run with a signing identity and `--no-record`: its receipt can
