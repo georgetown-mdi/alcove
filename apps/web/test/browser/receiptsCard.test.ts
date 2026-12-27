@@ -310,7 +310,10 @@ function expectInstalledPickedCommands(endings: ReadonlyArray<string>): void {
     ),
   );
   expect(
-    textContent.split(`Put your secrets folder's path in place of ${folder}.`),
+    textContent.split(
+      `Put your secrets folder's path in place of ${folder}. In the path or ` +
+        "name, write a ` before each $, `, \u201C, \u201D, or \u201E.",
+    ),
   ).toHaveLength(endings.length + 1);
   expect(textContent).not.toMatch(/docker|podman/i);
 }

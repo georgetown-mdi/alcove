@@ -30,26 +30,29 @@ afterEach(() => {
 });
 
 /** The console's apply endpoint, answering `body`, on a console that reports
- * `rendezvous`. */
+ * `rendezvous` once `rendezvousHeld` settles. */
 function stubApply(
   body: object,
   rendezvous: object = { configured: false },
+  rendezvousHeld: Promise<void> = Promise.resolve(),
 ): void {
   const answers: Record<string, object | undefined> = {
     [`/api/jobs/${JOB_ID}/apply-terms`]: body,
     "/api/jobs/rendezvous": rendezvous,
   };
-  vi.stubGlobal("fetch", (input: RequestInfo | URL): Promise<Response> => {
-    const answer = answers[String(input)];
-    if (answer === undefined)
-      return Promise.reject(new Error(`unexpected request ${String(input)}`));
-    return Promise.resolve(
-      new Response(JSON.stringify(answer), {
+  vi.stubGlobal(
+    "fetch",
+    async (input: RequestInfo | URL): Promise<Response> => {
+      const url = String(input);
+      const answer = answers[url];
+      if (answer === undefined) throw new Error(`unexpected request ${url}`);
+      if (url === "/api/jobs/rendezvous") await rendezvousHeld;
+      return new Response(JSON.stringify(answer), {
         status: 200,
         headers: { "Content-Type": "application/json" },
-      }),
-    );
-  });
+      });
+    },
+  );
 }
 
 /** Render the recovery over a proposal the console can apply, and apply it. */
@@ -168,6 +171,41 @@ describe("TermsChangeRecovery: an apply not answered as applied", () => {
       "with the command below. Then",
     );
     expect(app.container.textContent).not.toMatch(/docker|podman/i);
+  });
+
+  test("shows the failure once, after the console says it runs on Windows", async () => {
+    let answerRendezvous = (): void => undefined;
+    stubApply(
+      { status: "error" },
+      { configured: false, onWindows: true },
+      new Promise((resolve) => {
+        answerRendezvous = resolve;
+      }),
+    );
+    const shown = new Set<string>();
+    const observer = new MutationObserver(() => {
+      for (const block of document.querySelectorAll("pre"))
+        shown.add(block.textContent);
+    });
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+    try {
+      await applyProposal();
+      // Time for the apply's answer, which is not held, to be handled.
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(page.getByRole("status").query()).toBeNull();
+
+      answerRendezvous();
+      await expect
+        .element(page.getByRole("status"))
+        .toMatchTextContent("with the command below. Then");
+    } finally {
+      observer.disconnect();
+    }
+    expect([...shown]).toEqual(['alcove terms apply "@alcove.proposed-terms"']);
   });
 
   test.each([

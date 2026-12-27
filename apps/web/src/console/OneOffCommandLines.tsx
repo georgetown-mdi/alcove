@@ -38,7 +38,7 @@ export function OneOffCommandLines({
           <span className={styles.mono}>
             {WINDOWS_SECRETS_FOLDER_PLACEHOLDER}
           </span>
-          . In the path, write a ` before each $, `,{" "}
+          . In the path or name, write a ` before each $, `,{" "}
           {"\u201C, \u201D, or \u201E"}.
         </p>
       )}

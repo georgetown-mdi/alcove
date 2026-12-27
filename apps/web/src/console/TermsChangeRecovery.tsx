@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { Button, Group, Text } from "@mantine/core";
 
@@ -48,7 +48,11 @@ type ApplyState =
   | { status: "idle" }
   | { status: "applying" }
   | { status: "applied"; warningNotice: string | undefined }
-  | { status: "failed"; outcome: TermsProposalApplyFailure };
+  | {
+      status: "failed";
+      outcome: TermsProposalApplyFailure;
+      onWindows: boolean;
+    };
 
 /**
  * The run step's account of a partner terms change a console run stopped on:
@@ -88,19 +92,15 @@ export function TermsChangeRecovery({
   const [state, setState] = useState<ApplyState>({ status: "idle" });
   const offersApply =
     canApply && termsChange.proposalWritten && jobId !== undefined;
-  const [onWindows, setOnWindows] = useState(false);
+  const onWindowsAnswer = useRef(Promise.resolve(false));
 
   // Asked before an apply fails, since a console that did not answer the apply
   // may not answer this either.
   useEffect(() => {
     if (!offersApply) return;
-    let cancelled = false;
-    void readJobRendezvous().then((rendezvous) => {
-      if (!cancelled) setOnWindows(rendezvous?.onWindows === true);
-    });
-    return () => {
-      cancelled = true;
-    };
+    onWindowsAnswer.current = readJobRendezvous().then(
+      (rendezvous) => rendezvous?.onWindows === true,
+    );
   }, [offersApply]);
 
   async function apply(): Promise<void> {
@@ -115,7 +115,10 @@ export function TermsChangeRecovery({
       onApplied?.();
       return;
     }
-    setState({ status: "failed", outcome: outcome.kind });
+    // Awaited so that the announced sentence and its command do not change once
+    // shown.
+    const onWindows = await onWindowsAnswer.current;
+    setState({ status: "failed", outcome: outcome.kind, onWindows });
     if (termsApplyUnconfirmed(outcome.kind)) onUnconfirmed?.();
   }
 
@@ -132,7 +135,7 @@ export function TermsChangeRecovery({
       )}
       {state.status === "failed" && (
         <ApplyFailure
-          outcome={termsApplyOutcomeMessage(state.outcome, onWindows)}
+          outcome={termsApplyOutcomeMessage(state.outcome, state.onWindows)}
         />
       )}
       {state.status === "applied" && (
