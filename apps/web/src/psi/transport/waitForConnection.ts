@@ -130,13 +130,16 @@ const SIGNALING_ENDED_DURING_WAIT: FailureCause = {
  *                 pending until the timer fires; `onPathFailed` takes the
  *                 coordination server's socket failing or closing as a path
  *                 failure, before the wait rejects. A refusal from the server
- *                 ends the wait with no path failure.
+ *                 ends the wait with no path failure. `onPartnerReached` is
+ *                 called as the wait takes the partner's connection, whose
+ *                 channel has not opened yet.
  */
 export function waitForIncomingConnection(
   peer: Peer,
   options?: {
     signal?: AbortSignal;
     onPathFailed?: (failure: WebRtcPathFailure) => void;
+    onPartnerReached?: () => void;
   } & (
     { timeoutMs?: number; until?: never } | { until: Date; timeoutMs?: never }
   ),
@@ -164,7 +167,10 @@ export function waitForIncomingConnection(
     // (see ./iceGathering.ts).
     const onConnection = (conn: DataConnection) => {
       watchIceGathering(conn);
-      settle(() => resolve(conn));
+      settle(() => {
+        resolve(conn);
+        options?.onPartnerReached?.();
+      });
     };
     // Only the type of the last error the peer emitted before `disconnected`
     // is read: PeerJS builds a server-error from the server's ERROR frame,

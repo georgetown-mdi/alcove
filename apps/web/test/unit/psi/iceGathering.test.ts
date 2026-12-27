@@ -14,6 +14,7 @@ import {
   recordRelaysLeftOut,
   relayFailureMessage,
   watchIceGathering,
+  watchPartnerAnswer,
 } from "../../../src/psi/transport/iceGathering.js";
 import { ALLOWED_RELAYS_REMEDY } from "../../../src/psi/transport/relayRestriction.js";
 import { DEFAULT_RELAY_SWITCH_LABEL } from "../../../src/psi/transport/defaultRelaySwitch.js";
@@ -44,6 +45,7 @@ class FakePeerConnection extends EventTarget {
   /** The partner's session description arrives. */
   partnerAnswers(): void {
     this.remoteDescription = { type: "answer" };
+    this.dispatchEvent(new Event("signalingstatechange"));
   }
   finishGathering(): void {
     this.iceGatheringState = "complete";
@@ -85,6 +87,28 @@ function relayConn(
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+describe("watchPartnerAnswer", () => {
+  test("reports the partner's answer once, and not this party's own offer", () => {
+    const { pc, conn } = relayConn();
+    const onDescribed = vi.fn();
+    watchPartnerAnswer(conn, onDescribed);
+    pc.dispatchEvent(new Event("signalingstatechange"));
+    expect(onDescribed).not.toHaveBeenCalled();
+    pc.partnerAnswers();
+    pc.partnerAnswers();
+    expect(onDescribed).toHaveBeenCalledTimes(1);
+  });
+
+  test("reports nothing once stopped, or for a connection with no peer connection", () => {
+    const { pc, conn } = relayConn();
+    const onDescribed = vi.fn();
+    watchPartnerAnswer(conn, onDescribed)();
+    pc.partnerAnswers();
+    watchPartnerAnswer({} as DataConnection, onDescribed)();
+    expect(onDescribed).not.toHaveBeenCalled();
+  });
 });
 
 describe("waitForConnectionOpen with a relay configured", () => {

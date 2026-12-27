@@ -431,6 +431,7 @@ export function useManagedRunSurface(
             const [escapedNotice] = appendSanitizedRunWarning([], message);
             dispatchSurface({ type: "notice-raised", escapedNotice });
           },
+          onPartnerReached: () => dispatchSurface({ type: "partner-reached" }),
           onResolvedMatching: (resolved) =>
             dispatchSurface({ type: "matching-resolved", matching: resolved }),
           ...(confirmPresentedKey !== undefined && { confirmPresentedKey }),

@@ -118,6 +118,31 @@ describe("waitForIncomingConnection", () => {
     expect(conn.close).not.toHaveBeenCalled();
   });
 
+  test("reports the partner once, as the wait takes its connection and not for one it closes", async () => {
+    const { fake, peer } = makePeer();
+    const onPartnerReached = vi.fn();
+    const promise = waitForIncomingConnection(peer, {
+      timeoutMs: 1000,
+      onPartnerReached,
+    });
+
+    fake.emit("connection", offered({ peer: "someone-else" }));
+    expect(onPartnerReached).not.toHaveBeenCalled();
+    fake.emit("connection", offered());
+    fake.emit("connection", offered());
+    await promise;
+    expect(onPartnerReached).toHaveBeenCalledTimes(1);
+  });
+
+  test("a wait nobody answers reports no partner", async () => {
+    const { peer } = makePeer();
+    const onPartnerReached = vi.fn();
+    await expect(
+      waitForIncomingConnection(peer, { timeoutMs: 5, onPartnerReached }),
+    ).rejects.toBeInstanceOf(PartnerNoShowError);
+    expect(onPartnerReached).not.toHaveBeenCalled();
+  });
+
   test.each([
     ["from another remote id", { peer: "someone-else" }],
     ["offered with json serialization", { serialization: "json" }],

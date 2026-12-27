@@ -140,6 +140,37 @@ function isConfiguredTurnUrl(
   );
 }
 
+/** Whether the partner's session description was applied to `pc`. A test
+ * double may lack the property. */
+function hasRemoteDescription(pc: RTCPeerConnection): boolean {
+  const description = pc.remoteDescription as
+    RTCSessionDescription | null | undefined;
+  return description !== null && description !== undefined;
+}
+
+/**
+ * Call `onDescribed` once, when the partner's answer to the offer `conn`
+ * dialed with arrives: the partner is online, and the channel has not opened
+ * yet. Returns the function that stops the watch. Does nothing for a
+ * connection with no peer connection.
+ */
+export function watchPartnerAnswer(
+  conn: DataConnection,
+  onDescribed: () => void,
+): () => void {
+  const pc = conn.peerConnection as RTCPeerConnection | null | undefined;
+  if (pc === null || pc === undefined) return () => undefined;
+  const onSignalingState = () => {
+    if (!hasRemoteDescription(pc)) return;
+    stop();
+    onDescribed();
+  };
+  const stop = () =>
+    pc.removeEventListener("signalingstatechange", onSignalingState);
+  pc.addEventListener("signalingstatechange", onSignalingState);
+  return stop;
+}
+
 /**
  * Start recording what `conn`'s peer connection gathers. Idempotent, and a
  * no-op for a connection with no peer connection.
@@ -155,10 +186,8 @@ export function watchIceGathering(conn: DataConnection): void {
     gatheringComplete: pc.iceGatheringState === "complete",
     turnErrors: [],
     // Read off the peer connection held here, since PeerJS drops its own
-    // before a failed open is reported. A test double may lack the property.
-    partnerDescribed: () =>
-      ((pc.remoteDescription as RTCSessionDescription | null | undefined) ??
-        null) !== null,
+    // before a failed open is reported.
+    partnerDescribed: () => hasRemoteDescription(pc),
     ...relaysLeftOutOf(conn),
   };
   records.set(conn, record);

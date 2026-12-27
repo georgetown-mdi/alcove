@@ -6,6 +6,11 @@ import { PARTNER_SILENCE_BOUND_MS } from "@alcove/connection-settings/waitDefaul
 import type { PsiOperation, PsiProgress } from "../psi/participant.ts";
 import type { PartnerWaitReporter } from "./stillWorking.ts";
 
+/** What a party is told once its partner is online over WebRTC and no
+ * connection to them has opened yet. */
+export const PARTNER_REACHED_TEXT =
+  "Reached your partner. Trying to connect to them";
+
 /** What a party waiting on a partner that sends no progress is told. */
 export const WAITING_FOR_PARTNER_TEXT = "Waiting for your partner";
 

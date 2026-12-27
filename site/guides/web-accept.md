@@ -79,7 +79,7 @@ For an SFTP invitation, this step also shows **Connect to your partner's SFTP se
 
 ### 5. Start the exchange
 
-Choose **Start exchange**. The status panel shows **Connecting to your partner**, then **Checking settings match**, then **Matching records** with a count of keys.
+Choose **Start exchange**. The status panel shows **Connecting to your partner**, over WebRTC **Reached your partner. Trying to connect to them** once your partner is reached, then **Checking settings match**, then **Matching records** with a count of keys.
 
 > [!WARNING]
 > Keep this tab open until the exchange completes: closing or reloading either tab stops it for both of you.

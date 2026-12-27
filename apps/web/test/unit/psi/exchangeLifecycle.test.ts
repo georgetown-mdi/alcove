@@ -696,6 +696,32 @@ describe("runExchangeLifecycle", () => {
     expect(s.onWarning).not.toHaveBeenCalled();
   });
 
+  test.each([
+    { run: "live", cancelled: false, calls: 1 },
+    { run: "cancelled", cancelled: true, calls: 0 },
+  ])(
+    "a partner acquire reaches is reported $calls times to the owner of a $run run",
+    async ({ cancelled, calls }) => {
+      const controller = new AbortController();
+      const acquire: Acquire = ({ onPartnerReached }) => {
+        if (cancelled) controller.abort();
+        onPartnerReached();
+        return Promise.reject(new Error("dial failed"));
+      };
+      const onPartnerReached = vi.fn();
+
+      await runExchangeLifecycle({
+        acquire,
+        exchangeRole: "initiator",
+        signal: controller.signal,
+        ...seams(),
+        onPartnerReached,
+      });
+
+      expect(onPartnerReached).toHaveBeenCalledTimes(calls);
+    },
+  );
+
   test("an acquire failure is category 'exchange' and needs no owner teardown", async () => {
     const acquire: Acquire = () => Promise.reject(new Error("CSV load failed"));
     const s = seams();

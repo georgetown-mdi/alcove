@@ -218,6 +218,7 @@ describe("a wait for an id the coordination server still holds", () => {
           onRunNotice: (message) => run.onWarning?.(message),
           onRunNoticeWithdrawn: (message) => run.onWarningWithdrawn?.(message),
           onExchangePath: () => undefined,
+          onPartnerReached: () => undefined,
         })
         .catch((error: unknown) => error);
 
@@ -253,6 +254,7 @@ describe("the inviting seat's wait for its partner", () => {
         onPsiProgress: () => undefined,
         onRunNotice: () => undefined,
         onExchangePath: () => undefined,
+        onPartnerReached: () => undefined,
       })
       .catch(() => undefined);
     await vi.waitFor(() =>

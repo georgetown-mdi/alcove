@@ -317,6 +317,7 @@ async function acquire(
       onPsiProgress: () => undefined,
       onRunNotice: (notice) => logged.push(notice),
       onExchangePath: () => {},
+      onPartnerReached: () => {},
     })
     .catch((error: unknown) => error);
 }

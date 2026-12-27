@@ -298,6 +298,7 @@ describe("what a scheduled attempt hands the run driver", () => {
     expect(config.record).toBe(RECORD);
     expect(config.source).toBe(SOURCE);
     expect(config.signal).toBe(controller.signal);
+    expect(config).not.toHaveProperty("onPartnerReached");
     expect(config.peerWaitTimeoutMs).toBe(42_000);
     // Fail-fast, exactly as the attended surface: a run already in progress in
     // another tab is a window this runner defers to rather than queues behind.

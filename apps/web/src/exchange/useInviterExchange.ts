@@ -428,7 +428,7 @@ export function useInviterExchange({
 
     const acquire: Acquire = async (context) => {
       const { signal, onCloseOutcome, onStage, onRunNotice } = context;
-      const { onRunNoticeWithdrawn } = context;
+      const { onPartnerReached, onRunNoticeWithdrawn } = context;
       const token = browserRunInvitation(minted);
       const { psi, prepared } = await prepareRun(context);
 
@@ -487,6 +487,7 @@ export function useInviterExchange({
               signal: webRtcSignal,
               until: waitUntil,
               onPathFailed,
+              onPartnerReached,
             });
           } catch (error) {
             peer.destroy();

@@ -735,6 +735,81 @@ test("a partner figure of 0 reads as a calculation that has started", () => {
   display.close();
 });
 
+describe("a partner reached with no connection open yet", () => {
+  const REACHED = "Reached your partner. Trying to connect to them";
+
+  test("is stated once however many attempts reach it, and cleared as the connection settles", () => {
+    const { line, draws, clears } = recordingStatusLine();
+    const milestones: Array<string> = [];
+    const display = createPsiProgressDisplay({
+      milestone: (text) => milestones.push(text),
+      statusLine: line,
+    });
+    display.partnerReached();
+    display.partnerReached();
+    expect(draws).toStrictEqual([REACHED]);
+    expect(clears.count).toBe(0);
+
+    display.connectionSettled();
+    expect(clears.count).toBe(1);
+
+    display.partnerReached();
+    expect(draws).toStrictEqual([REACHED]);
+    expect(milestones).toStrictEqual([]);
+    display.close();
+  });
+
+  test("a connection that settles with no partner reached touches no line", () => {
+    const { line, draws, clears } = recordingStatusLine();
+    const display = createPsiProgressDisplay({
+      milestone: () => {},
+      statusLine: line,
+    });
+    display.connectionSettled();
+    expect(draws).toStrictEqual([]);
+    expect(clears.count).toBe(0);
+    display.close();
+  });
+
+  test("is drawn again after a log line cleared it, and not past the close", () => {
+    vi.useFakeTimers();
+    try {
+      const { line, draws } = recordingStatusLine();
+      let beforeLogLine = () => {};
+      const display = createPsiProgressDisplay({
+        milestone: () => {},
+        statusLine: line,
+        tickMs: 1000,
+        clearBeforeLogLine: (clear) => {
+          beforeLogLine = clear;
+          return () => {};
+        },
+      });
+      display.partnerReached();
+      beforeLogLine();
+      vi.advanceTimersByTime(1000);
+      expect(draws).toStrictEqual([REACHED, REACHED]);
+
+      display.close();
+      vi.advanceTimersByTime(5000);
+      expect(draws).toStrictEqual([REACHED, REACHED]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("a display with no status line logs nothing for it", () => {
+    const milestones: Array<string> = [];
+    const display = createPsiProgressDisplay({
+      milestone: (text) => milestones.push(text),
+    });
+    display.partnerReached();
+    display.connectionSettled();
+    display.close();
+    expect(milestones).toStrictEqual([]);
+  });
+});
+
 test("a partner figure after close draws nothing", () => {
   vi.useFakeTimers();
   try {

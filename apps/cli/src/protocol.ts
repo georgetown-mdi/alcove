@@ -902,6 +902,7 @@ async function openRunTransport(params: {
   log: ReturnType<typeof getLogger>;
   emit: (fn: (e: EventStreamEmitter) => void) => void;
   onSignalingRegistered?: () => void;
+  psiProgress: PsiProgressDisplay;
 }): Promise<HandshakeRole> {
   const {
     build,
@@ -912,6 +913,7 @@ async function openRunTransport(params: {
     log,
     emit,
     onSignalingRegistered,
+    psiProgress,
   } = params;
   let role: HandshakeRole;
   if (connection.channel === "webrtc") {
@@ -1034,7 +1036,10 @@ async function openRunTransport(params: {
         ...build.webRtcDial.options,
         signal: interrupted.signal,
         onRegistered: onSignalingRegistered,
-        onPartnerReached: () => emit((e) => e.partnerReached()),
+        onPartnerReached: () => {
+          psiProgress.partnerReached();
+          emit((e) => e.partnerReached());
+        },
         onIdHeld: (notice) => {
           log.warn(notice);
           emit((e) => e.warning("coordinationIdHeld", notice));
@@ -1050,7 +1055,7 @@ async function openRunTransport(params: {
       ).map((dial) =>
         afterCutRotation === true ? { ...dial, afterCutRotation } : dial,
       ),
-    );
+    ).finally(() => psiProgress.connectionSettled());
     build.transport = dialed;
     run.opened = true;
 
@@ -2341,6 +2346,7 @@ export async function runProtocol(
 
   // The PSI phase's progress display: a live line on the terminal while one
   // crypto operation runs, and one logged line per operation that completes.
+  // The same live line states, before that phase, that the partner is online.
   // Closed by doCleanup -- an interrupt included -- so no half-drawn line is
   // left on the terminal the run's last message goes to.
   const psiProgress = createPsiProgressDisplay({
@@ -2592,6 +2598,7 @@ export async function runProtocol(
       log,
       emit,
       onSignalingRegistered,
+      psiProgress,
     });
 
     // Set by the prepare block on the file-sync channels and by the rendezvous

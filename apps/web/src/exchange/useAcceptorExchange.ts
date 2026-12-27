@@ -572,7 +572,7 @@ export function useAcceptorExchange({
       (token: InvitationToken): Acquire =>
       async (context) => {
         const { signal, onCloseOutcome, onStage, onRunNotice } = context;
-        const { onRunNoticeWithdrawn } = context;
+        const { onPartnerReached, onRunNoticeWithdrawn } = context;
         if (endpoint.channel !== "webrtc")
           throw new InternalConsistencyError(
             "a WebRTC accept reached the browser with another endpoint",
@@ -607,6 +607,7 @@ export function useAcceptorExchange({
                 onIdHeld: () => onRunNotice(HELD_ID_RUN_NOTICE),
                 onIdFreed: () => onRunNoticeWithdrawn?.(HELD_ID_RUN_NOTICE),
                 onPathFailed,
+                onPartnerReached,
               },
             );
             return openOneShotPeerConnection(peer, conn, {
