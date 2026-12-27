@@ -254,7 +254,7 @@ export async function runManagedRerun<TInput, THandshake, TExchange>(
   // Stamped before the first check this run makes, and stated by every
   // bookkeeping write below and inside runManagedExchange, so a success another
   // context stamps while this run is in flight is not overwritten by this run's
-  // failure (docs/spec/MANAGED_EXCHANGE_RECORD.md, "Recording a run outcome").
+  // failure (docs/spec/MANAGED_EXCHANGE_RUNS.md, "Recording a run outcome").
   const runStartedAtMs = now();
 
   // Whether the data exchange began before the failure, captured at the phase
@@ -580,7 +580,7 @@ export class ManagedPartnerDataUnusableError extends Error {
  *   falls through to `transport`.
  *
  * Everything else is this run's to stamp, as
- * docs/spec/MANAGED_EXCHANGE_RECORD.md, "The failure kinds", sets out for
+ * docs/spec/MANAGED_EXCHANGE_RUNS.md, "The failure kinds", sets out for
  * each kind; a no-show records the `missed` outcome ({@link missedRun}). Among
  * the constraints on the order and the guards:
  *
@@ -710,7 +710,7 @@ export function rerunFailureLastRun(
 }
 
 /** The benign outcomes a surface classifies without attack framing. When each
- * one that is a recorded kind is met: docs/spec/MANAGED_EXCHANGE_RECORD.md,
+ * one that is a recorded kind is met: docs/spec/MANAGED_EXCHANGE_RUNS.md,
  * "The failure kinds". `"relay-registration"` is met before connecting, once
  * the registrar did not confirm a pending registration, and `"stopped"` before
  * the rotation-in-flight marker, once this window's re-invite or relay
@@ -757,7 +757,7 @@ export type BenignRerunOutcome =
  * tier -- offering a retry for a permanent local problem.
  *
  * `"input"` and `"terms-shortfall"` are split by remedy (see
- * docs/spec/MANAGED_EXCHANGE_RECORD.md, "The failure kinds"): putting the file
+ * docs/spec/MANAGED_EXCHANGE_RUNS.md, "The failure kinds"): putting the file
  * back clears `"input"`;
  * `"terms-shortfall"` refuses identically until the file or the standing terms
  * change. Both read their kind from {@link managedInputFailureKind}, matching

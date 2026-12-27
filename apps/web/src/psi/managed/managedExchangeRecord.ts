@@ -444,7 +444,7 @@ const MANAGED_EXCHANGE_FAILURE_KINDS = [
 ] as const;
 
 /** For a non-succeeded outcome, the kind of failure. When each is recorded,
- * what the run sent, and its remedy: docs/spec/MANAGED_EXCHANGE_RECORD.md,
+ * what the run sent, and its remedy: docs/spec/MANAGED_EXCHANGE_RUNS.md,
  * "The failure kinds". */
 export type ManagedExchangeFailureKind =
   (typeof MANAGED_EXCHANGE_FAILURE_KINDS)[number];
@@ -462,7 +462,7 @@ type TooLargeBound = (typeof TOO_LARGE_BOUNDS)[number];
  * signing certificate fingerprint -- no free-text field, so the record
  * structurally cannot hold a match result, a count, or a row value. What each
  * optional member changes in what is shown:
- * docs/spec/MANAGED_EXCHANGE_RECORD.md, "The other members of an entry". */
+ * docs/spec/MANAGED_EXCHANGE_RUNS.md, "The other members of an entry". */
 export interface ManagedExchangeLastRun {
   /** ISO 8601 UTC instant of the run. */
   at: string;

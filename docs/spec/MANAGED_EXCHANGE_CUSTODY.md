@@ -5,7 +5,7 @@ title: "Managed Exchange Custody"
 # Managed exchange custody
 
 This document specifies the **custody of a managed exchange's shared secret** and the exports that take the exchange out of the browser: the single-owner invariant and the lock and compares that hold it, the persist-before-success ordering, the rotation-in-flight marker, the pending relay registration, the export artifact's contents, format and rollback caveats, the backup and import markers stored beside the record, and how an import is reconciled with the exchanges already stored or replaces one of them.
-It does not cover the rest of the record's fields, its versioning, or the import of a command-line configuration and key file (see [MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md)), the accounting of disclosures (see [MANAGED_DISCLOSURE_ACCOUNTING.md](MANAGED_DISCLOSURE_ACCOUNTING.md)), the run schedule or the command-line export's scheduled lines (see [MANAGED_EXCHANGE_SCHEDULE.md](MANAGED_EXCHANGE_SCHEDULE.md)), the shared-secret rotation construction (see [SHARED_SECRET_ROTATION.md](SHARED_SECRET_ROTATION.md)), the browser at-rest threat model (see [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#hosted-at-rest-threat-model-for-managed-exchanges)), or the design rationale (see [managed-exchange-design.md](../notes/managed-exchange-design.md)).
+It does not cover the rest of the record's fields, its versioning, or the import of a command-line configuration and key file (see [MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md)), what a run stores in the record (see [MANAGED_EXCHANGE_RUNS.md](MANAGED_EXCHANGE_RUNS.md)), the accounting of disclosures (see [MANAGED_DISCLOSURE_ACCOUNTING.md](MANAGED_DISCLOSURE_ACCOUNTING.md)), the run schedule or the command-line export's scheduled lines (see [MANAGED_EXCHANGE_SCHEDULE.md](MANAGED_EXCHANGE_SCHEDULE.md)), the shared-secret rotation construction (see [SHARED_SECRET_ROTATION.md](SHARED_SECRET_ROTATION.md)), the browser at-rest threat model (see [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#hosted-at-rest-threat-model-for-managed-exchanges)), or the design rationale (see [managed-exchange-design.md](../notes/managed-exchange-design.md)).
 Intended readers are security auditors and implementors.
 
 ## The secret is a linear resource
@@ -37,7 +37,7 @@ terms, and max-age policy -- rather than one its surface or its scheduled window
 read earlier, so each run, attended or scheduled, authenticates with and rotates
 the secret stored when it takes the lock.
 
-A run, attended or scheduled, a [re-invite](MANAGED_EXCHANGE_RECORD.md#a-re-invite-while-a-run-is-in-flight), a
+A run, attended or scheduled, a [re-invite](MANAGED_EXCHANGE_RUNS.md#a-re-invite-while-a-run-is-in-flight), a
 partner's invitation [taken in place](MANAGED_EXCHANGE_RECORD.md#a-record-that-runs-over-sftp), a
 relay enrollment and stopping registration ([The pending relay
 registration](#the-pending-relay-registration)), an import's [replace of
@@ -143,7 +143,7 @@ and counts no miss; the window waits for a queued turn of the lock, asked
 only once the stopped attempt has unwound, so its next attempt follows the
 operation, reads the record afresh, and runs on the secret the re-invite
 stored. A stopped attended run records nothing. The [suspected-compromise
-answer](MANAGED_EXCHANGE_RECORD.md#the-suspected-compromise-answer) makes the
+answer](MANAGED_EXCHANGE_RUNS.md#the-suspected-compromise-answer) makes the
 same stop with no operation to queue. No signal crosses windows: a
 run another window or tab, or the installed app, holds is only described.
 
@@ -467,14 +467,14 @@ refuses the file on the strict `local` schema with the same newer-version
 refusal it gives a later tag, so a tag of its own would not change what that
 build shows. The artifact holds no client key, and a restore makes a new one.
 The [standing
-condition](MANAGED_EXCHANGE_RECORD.md#the-standing-condition) travels,
+condition](MANAGED_EXCHANGE_RUNS.md#the-standing-condition) travels,
 because an export that dropped it would be a fourth way to clear
 one, and only the operator's acknowledgement, a re-invite, and a delete may. The
 artifact's field is optional and omitted where none stands, so an import holding
 none installs a record whose condition is the `"none"` form. An artifact whose
 condition holds a `response`, written by an earlier build for an exchange on
 hold, imports with its schedule off, on the same rule as [a stored
-record](MANAGED_EXCHANGE_RECORD.md#a-record-an-earlier-build-put-on-hold). The artifact's own
+record](MANAGED_EXCHANGE_RUNS.md#a-record-an-earlier-build-put-on-hold). The artifact's own
   JSON keys are `camelCase`, by design: the `.alcove.key` file the CLI reads is
   itself `camelCase` JSON (`sharedSecret`, `expires`), parsed without a
   `snake_case` conversion, so a `camelCase` `key` block is what maps onto a valid
@@ -514,7 +514,7 @@ record](MANAGED_EXCHANGE_RECORD.md#a-record-an-earlier-build-put-on-hold). The a
 - **What a reconstructed `lastRun` can and cannot assert.** The `local.lastRun`
   block is validated against the record's own `lastRun` schema rather than a
   narrower one, so an artifact is accepted with every outcome and
-  `failureKind` the [record's specification](MANAGED_EXCHANGE_RECORD.md#recording-a-run-outcome) names, and an
+  `failureKind` the [record's specification](MANAGED_EXCHANGE_RUNS.md#recording-a-run-outcome) names, and an
   import copies what it read onto the reconstructed record verbatim. That
   widens what the surfaces display: an artifact asserting a kind misdescribes
   the tier shown for a record that is in the operator's own custody.
@@ -709,7 +709,7 @@ decision on a partner's changed terms. The three:
   where it differs). It holds the partner's column names, descriptions, and
   diagnostics raw, as the run received them, and the run surface escapes them
   where it shows them. It is written and removed as [A refused terms
-  change](MANAGED_EXCHANGE_RECORD.md#a-refused-terms-change) states.
+  change](MANAGED_EXCHANGE_RUNS.md#a-refused-terms-change) states.
 
   Its members are strict like the entry's others, but it is validated on its
   own: a stored proposal that does not validate -- corrupted, or holding terms
@@ -717,7 +717,7 @@ decision on a partner's changed terms. The three:
   without it, so it never takes the two markers above down with it. A write
   validates the proposal before storing it. A dropped proposal is the
   no-proposal state the surfaces show ([A refused terms
-  change](MANAGED_EXCHANGE_RECORD.md#a-refused-terms-change)).
+  change](MANAGED_EXCHANGE_RUNS.md#a-refused-terms-change)).
 
 All three are **local siblings by design**. The marker's currency input, this
 device's restore history, and this device's pending decision must not travel in
@@ -882,7 +882,7 @@ a configuration-only one instead; a backup replaces either, and one holding a
 configuration only runs here afterwards. The `id` is kept, so everything keyed
 by it stays with
 the exchange: the [accounting of disclosures](MANAGED_DISCLOSURE_ACCOUNTING.md#the-accounting-of-disclosures),
-the [parked results](MANAGED_EXCHANGE_RECORD.md#the-parked-results-of-a-scheduled-run), and the
+the [parked results](MANAGED_EXCHANGE_RUNS.md#the-parked-results-of-a-scheduled-run), and the
 [unfiled-record note](MANAGED_DISCLOSURE_ACCOUNTING.md#a-run-whose-record-was-not-filed). The list holds one
 entry for the exchange afterwards. The code:
 `replaceManagedExchangeFromImport` (`managedExchangeStore.ts`) and
@@ -912,7 +912,7 @@ The replaced record holds:
   alone, so the replaced record parses on either channel.
 - **The standing condition**: the stored record's where one stands, else the
   import's. A replace is none of the [three acts that clear
-  it](MANAGED_EXCHANGE_RECORD.md#the-standing-condition).
+  it](MANAGED_EXCHANGE_RUNS.md#the-standing-condition).
 - **No rotation-in-flight marker and no previous secret**: a stored marker
   belongs to the replaced secret's key exchange, and the stored
   `previousSharedSecret` and `previousExpires` are dropped with that secret.
@@ -974,7 +974,8 @@ Stated limit: the replaced record takes the import's document and signing identi
 
 ## See also
 
-- [MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md) - the record the secret is stored in: its fields, its versioning, and the run bookkeeping
+- [MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md) - the record the secret is stored in: its fields and its versioning
+- [MANAGED_EXCHANGE_RUNS.md](MANAGED_EXCHANGE_RUNS.md) - what a run stores in the record: its outcome entry, the standing condition, and the parked results
 - [MANAGED_DISCLOSURE_ACCOUNTING.md](MANAGED_DISCLOSURE_ACCOUNTING.md) - the accounting of disclosures: the exchange records each run files, and the note of a run whose record was not filed
 - [EXCHANGE_FILE.md](EXCHANGE_FILE.md) - the configuration and key file the command-line export writes and the artifact stays separable into
 - [MANAGED_EXCHANGE.md](../MANAGED_EXCHANGE.md) - the guide to backing up, moving, and recovering a recurring exchange

@@ -2,7 +2,7 @@
  * What a managed run states of a previous secret: the notice of one it could
  * not remove, and the note of a key exchange that completed under one,
  * healing a run cut between the two saves of a rotation
- * (docs/spec/MANAGED_EXCHANGE_RECORD.md, "The other members of an entry",
+ * (docs/spec/MANAGED_EXCHANGE_RUNS.md, "The other members of an entry",
  * `healedCutRotation`). Both sides state the note, so that a heal cannot hide
  * a copy of the exchange running elsewhere.
  */
