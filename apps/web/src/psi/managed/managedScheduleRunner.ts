@@ -549,8 +549,9 @@ interface WindowOccupancy {
  * window where a later attempt of the window ended otherwise and could be
  * retried: the two sides' last attempts rarely end together, so one side often
  * ends on a no-show, whose stamp would hide that a relay is needed. The entry
- * is left out where the record no longer holds the secret and the connection
- * settings that attempt ran with ({@link sameConnectionSetup}).
+ * is left out where a later attempt was stopped, or where the record no longer
+ * holds the secret and the connection settings that attempt ran with
+ * ({@link sameConnectionSetup}).
  */
 async function occupyWindow(
   id: string,
@@ -619,6 +620,10 @@ async function occupyWindow(
         // suspected-compromise answer queues nothing; the loop head's read
         // finds its schedule off.
         disposition ??= "unattempted";
+        // Enrolling again at the stored registrar replaces the relay's key and
+        // leaves every setting equal, which sameConnectionSetup cannot see.
+        noDirectConnection = undefined;
+        replacedAtMs = undefined;
         await seams.awaitLockTurn(id);
         continue;
       }

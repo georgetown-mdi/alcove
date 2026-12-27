@@ -1633,6 +1633,29 @@ describe("a window whose networks let no direct connection open", () => {
     expect(stored.lastRun?.outcome).toBe("missed");
   });
 
+  test("an attempt stopped to enroll again at the stored registrar drops the entry", async () => {
+    const enroll = (held: ManagedExchangeRecord) =>
+      applyManagedExchangeRelayRegistrar(
+        runnableManagedExchangeOrRefuse(held),
+        { url: "https://relay.example.org", exchangeId: "riverbend" },
+        held.sharedSecret,
+      );
+    const enrolled = enroll(recordWith());
+    const { runner, stored } = await tickStamped(
+      [
+        blocked(),
+        { kind: "fail", error: new ManagedRunStoppedError(enrolled.id) },
+        ...noShowScript(),
+      ],
+      { 2: enroll },
+      enrolled,
+    );
+    expect(stored.relayRegistrar).toEqual(enrolled.relayRegistrar);
+    expect(stored.sharedSecret).toBe(enrolled.sharedSecret);
+    expect(runner.advances[0].advance).not.toHaveProperty("lastRun");
+    expect(stored.lastRun?.outcome).toBe("missed");
+  });
+
   test("an edit that leaves the connection settings as they were keeps the cause", async () => {
     const { stored } = await tickStamped(
       [blocked(), ...noShowScript()],

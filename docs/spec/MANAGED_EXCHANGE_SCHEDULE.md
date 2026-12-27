@@ -391,8 +391,9 @@ stamped as the last attempt ended, so the run history lists it once more. It
 does so only where the record, read again as the window ends, holds the secret,
 connection, `ownRelay`, `defaultRelayOn`, and `relayRegistrar` that attempt ran
 with, so a relay turned on or a re-invite during the window is not answered with
-the earlier advice. An attempt whose failure ends the occupancy keeps its own
-entry.
+the earlier advice. An attempt that a relay enrollment or a re-invite stopped
+drops the entry too, since enrolling again at the stored registrar leaves all of
+those equal. An attempt whose failure ends the occupancy keeps its own entry.
 
 `"unattempted"` is the one disposition that is not an outcome the record can
 hold. For a window closed under the lock, another context was running this very
