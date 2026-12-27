@@ -102,3 +102,6 @@ finally {
     Pop-Location
     Remove-Item -LiteralPath $folder -Recurse -Force -ErrorAction Continue
 }
+# Actions ends the step with the last program's exit code, which doctor probe's
+# is, unless the script sets its own.
+exit 0
