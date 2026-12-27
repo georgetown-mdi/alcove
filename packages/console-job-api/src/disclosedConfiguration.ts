@@ -98,8 +98,8 @@ export type DisclosedTurnEntry =
   | { url: string; account?: true }
   | { provider: TurnProviderEntry["provider"]; account: true };
 
-/** The relays an opened webrtc file names of its own, in place of the ones an
- * accepted invitation named. */
+/** The relays an opened webrtc file names of its own, not including the ones
+ * an accepted invitation named. */
 export interface DisclosedOwnRelay {
   turn?: Array<DisclosedTurnEntry>;
   websocket?: string;
