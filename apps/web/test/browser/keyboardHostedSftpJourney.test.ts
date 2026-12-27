@@ -30,6 +30,7 @@ import {
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { acceptorTerms } from "./acceptFixtures";
 import { captureDownloads } from "./captureDownloads";
+import { expectLayoutHolds } from "./reflowChecks";
 import { expectNoAccessibilityViolations } from "./accessibilityRules";
 import { expectNoAxeViolations } from "./axeScan";
 import { expectStepAccessible } from "./stepChecks";
@@ -135,6 +136,7 @@ async function keyQuestionByKeyboard(): Promise<void> {
     .toBe(true);
   expectNoAccessibilityViolations(dialog.element());
   await expectNoAxeViolations(dialog.element());
+  await expectLayoutHolds(dialog.element());
 }
 
 async function expectQuestionClosed(): Promise<void> {

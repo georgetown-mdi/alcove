@@ -18,7 +18,7 @@ Alcove, in the version this report is published with. The first release to inclu
 
 ## Report Date
 
-December 26, 2026
+December 27, 2026
 
 ## Product Description
 
@@ -45,7 +45,11 @@ This is a self-assessment, and no screen reader has been used for it yet.
 
 ## Evaluation Methods Used
 
-- **Automated tests in a real browser (Chromium).** They run the axe-core accessibility rules and the project's own checks of names, structure, contrast, reflow, and text spacing on the screens of the web application and the console. They run again on changes to those applications.
+- **Automated tests in a real browser (Chromium).** They run the axe-core accessibility rules and the project's own checks of names, structure, contrast, reflow, and text spacing on the screens of the web application and the console. They run again on changes to those applications. The checks of contrast, reflow, and text spacing do not reach these parts:
+  - the optional matching, data cleaning, and legal agreement screens;
+  - resuming an open invitation;
+  - a saved recurring exchange while it runs and after a run ends;
+  - open menus, most dialogs, and sections that start closed and that no test opens, such as the web application's signed receipt settings.
 - **Keyboard-only tests.** Without a pointer, they create and accept an invitation, directly between browsers and over SFTP, verify a record, save a recurring exchange, and run the console's exchanges, and they check that focus is visible at every stop. No keyboard test reaches these parts of the web application:
   - the home and start pages, the list of recurring exchanges with the signing keys kept there, and the pages shown for a quick exchange, an unknown address, and an invitation that cannot be read;
   - running a saved recurring exchange, its question about an SFTP server's key included, and its schedule and settings;
@@ -131,17 +135,17 @@ Notes: This table answers for the web application and the console only.
 | 1.3.4 Orientation (Level AA 2.1 and 2.2) | Supports | The pages work in portrait and landscape and lock neither. |
 | 1.3.5 Identify Input Purpose (Level AA 2.1 and 2.2) | Supports | Every field that asks for the user's own account name on an SFTP server identifies its purpose to the browser, so the browser can fill it in. The other fields about the user, such as the name or agency, match no purpose on the WCAG list. |
 | 1.4.3 Contrast (Minimum) (Level AA) | Supports | Text meets the 4.5:1 contrast ratio (3:1 for large text) in the light and dark color schemes on the screens and states the project measures. Some later steps of both applications were measured in the light scheme only, and their dark colors were judged from the same colors measured on other screens. |
-| 1.4.4 Resize text (Level AA) | Supports | The browser's zoom is left on, and the pages were checked at a width equal to 400% zoom on a 1280-pixel-wide window without loss of content. |
+| 1.4.4 Resize text (Level AA) | Supports | The browser's zoom is left on, and the pages were checked at a width equal to 400% zoom on a 1280-pixel-wide window without loss of content. The screens Evaluation Methods Used lists as not reached by the reflow check were not checked. |
 | 1.4.5 Images of Text (Level AA) | Supports | The applications show no images of text. |
-| 1.4.10 Reflow (Level AA 2.1 and 2.2) | Supports | At a width of 320 CSS pixels the pages need no sideways scrolling, apart from data tables and blocks of commands, which scroll on their own. |
-| 1.4.11 Non-text Contrast (Level AA 2.1 and 2.2) | Supports | The borders of fields, checkboxes, radio buttons, and switches, the focus indicator, and icon buttons meet the 3:1 contrast ratio in the light and dark color schemes. |
-| 1.4.12 Text Spacing (Level AA 2.1 and 2.2) | Supports | Content stays readable and unclipped with the line, paragraph, letter, and word spacing the criterion sets. |
-| 1.4.13 Content on Hover or Focus (Level AA 2.1 and 2.2) | Supports | Tooltips open on hover and on keyboard focus, close with Escape, and stay open while the pointer moves onto them. |
+| 1.4.10 Reflow (Level AA 2.1 and 2.2) | Supports | On the screens measured, at a width of 320 CSS pixels, the pages need no sideways scrolling, apart from data tables, blocks of commands, and the box that shows an invitation's link or code, which scroll on their own. Some screens were not measured, such as the optional matching and data cleaning screens and a saved recurring exchange while it runs; Evaluation Methods Used lists them. |
+| 1.4.11 Non-text Contrast (Level AA 2.1 and 2.2) | Supports | On the screens measured, the borders of fields, checkboxes, radio buttons, and switches meet the 3:1 contrast ratio in the light and dark color schemes, with one exception: in the dark scheme, the border of the field in a failure message that asks for a password again measures 2.9:1. The colors of the focus indicator and of icon buttons were measured on samples, where they meet the ratio, and not on each screen. Other graphics, such as the step indicators and the progress bar, and the screens Evaluation Methods Used lists were not measured. |
+| 1.4.12 Text Spacing (Level AA 2.1 and 2.2) | Supports | On the screens measured, content stays readable and unclipped with the line, paragraph, letter, and word spacing the criterion sets. This was measured in a window 1280 pixels wide. Content inside areas that scroll on their own, such as data tables, and the screens Evaluation Methods Used lists were not measured. |
+| 1.4.13 Content on Hover or Focus (Level AA 2.1 and 2.2) | Supports | Tooltips open on hover and on keyboard focus, close with Escape, and stay open while the pointer moves onto them. This was tested on a sample tooltip with the applications' settings and, for keyboard focus, on the data cleaning preview. The other tooltips use the same settings and were not tested one by one. |
 | 2.4.5 Multiple Ways (Level AA) | Supports | Each page outside the steps of an exchange can be reached in more than one way. The other pages are steps in a process, which the criterion excepts. |
 | 2.4.6 Headings and Labels (Level AA) | Supports | Each page has one main heading, and headings and field labels say what they are for. |
 | 2.4.7 Focus Visible (Level AA) | Supports | Every control the tests reached with the keyboard shows a visible focus indicator. |
 | 3.1.2 Language of Parts (Level AA) | Supports | The interface is in English throughout. Text a partner supplies, such as an agency or column name, is shown as the partner wrote it, and its language is not known to the application. |
-| 3.2.3 Consistent Navigation (Level AA) | Supports | The top bar and the footer have the same contents in the same order on every screen of an exchange. |
+| 3.2.3 Consistent Navigation (Level AA) | Supports | The footer has the same links in the same order on every page. On the screens that create or accept an invitation, and in the console's quick exchange, the top bar shows the product name, the steps, how the exchange connects once that is set, and Help, in that order; in a narrow window, Help moves below the bar. The other pages have no top bar, among them the recurring exchange pages, the page that verifies a record, and the page for an invitation that cannot be read. |
 | 3.2.4 Consistent Identification (Level AA) | Supports | Controls that do the same thing, such as copying a command, have the same name and look across screens. |
 | 3.3.3 Error Suggestion (Level AA) | Supports | An error message says what happened and what to do about it. |
 | 3.3.4 Error Prevention (Legal, Financial, Data) (Level AA) | Supports | Data goes to a partner only after a review step, and an accepting party must also give consent. Removing a saved exchange asks for confirmation first. |

@@ -270,6 +270,21 @@ describe("theme colour contrast (WCAG 2.1 AA)", () => {
         bg: dark6,
         floor: 3,
       },
+      // The focus ring's two colours (Mantine's, and app.module.css's accent
+      // outlines) on each page surface.
+      ...(["light", "dark"] as const).flatMap((scheme) =>
+        PAGE_SURFACES[scheme].flatMap(([surface, bg]) =>
+          Object.entries({
+            primary: scheme === "light" ? primary : darkPrimary,
+            "--app-accent": tokenHex("--app-accent", scheme),
+          }).map(([ring, fg]) => ({
+            name: `${ring} focus ring on ${surface} (${scheme}, non-text)`,
+            fg,
+            bg,
+            floor: 3,
+          })),
+        ),
+      ),
       ...statusCases,
     ];
 

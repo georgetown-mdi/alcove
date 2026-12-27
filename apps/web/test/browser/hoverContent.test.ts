@@ -103,6 +103,14 @@ test("Escape dismisses a tooltip its trigger's focus opened", async () => {
   await expect.element(page.getByRole("tooltip")).not.toBeInTheDocument();
 });
 
+test("Escape dismisses a tooltip the pointer opened", async () => {
+  await mountTooltip();
+  await userEvent.hover(page.getByRole("button", { name: "Info" }));
+  await expect.element(page.getByRole("tooltip")).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(page.getByRole("tooltip")).not.toBeInTheDocument();
+});
+
 /** Well past the time a tooltip the pointer has left takes to close: Mantine
  * gives it no close delay and a 100 ms exit transition. */
 const TOOLTIP_CLOSE_WAIT_MS = 500;

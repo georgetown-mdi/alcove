@@ -18,7 +18,7 @@ Alcove, in the version this report is published with. The first release to inclu
 
 ## Report Date
 
-December 26, 2026
+December 27, 2026
 
 ## Product Description
 
@@ -47,7 +47,11 @@ This is a self-assessment, and no screen reader has been used for it yet.
 
 ## Evaluation Methods Used
 
-- **Automated tests in a real browser (Chromium).** They run the axe-core accessibility rules and the project's own checks of names, structure, contrast, reflow, and text spacing on the screens of the web application and the console. They run again on changes to those applications.
+- **Automated tests in a real browser (Chromium).** They run the axe-core accessibility rules and the project's own checks of names, structure, contrast, reflow, and text spacing on the screens of the web application and the console. They run again on changes to those applications. The checks of contrast, reflow, and text spacing do not reach these parts:
+  - the optional matching, data cleaning, and legal agreement screens;
+  - resuming an open invitation;
+  - a saved recurring exchange while it runs and after a run ends;
+  - open menus, most dialogs, and sections that start closed and that no test opens, such as the web application's signed receipt settings.
 - **Keyboard-only tests.** Without a pointer, they create and accept an invitation, directly between browsers and over SFTP, verify a record, save a recurring exchange, and run the console's exchanges, and they check that focus is visible at every stop. No keyboard test reaches these parts of the web application:
   - the home and start pages, the list of recurring exchanges with the signing keys kept there, and the pages shown for a quick exchange, an unknown address, and an invitation that cannot be read;
   - running a saved recurring exchange, its question about an SFTP server's key included, and its schedule and settings;
@@ -129,13 +133,13 @@ Notes: Tables 1 and 2 answer for the web application and the console only.
 | 1.2.4 Captions (Live) (Level AA) | Not Applicable | The applications contain no audio or video. |
 | 1.2.5 Audio Description (Prerecorded) (Level AA) | Not Applicable | The applications contain no audio or video. |
 | 1.4.3 Contrast (Minimum) (Level AA) | Supports | Text meets the 4.5:1 contrast ratio (3:1 for large text) in the light and dark color schemes on the screens and states the project measures. Some later steps of both applications were measured in the light scheme only, and their dark colors were judged from the same colors measured on other screens. |
-| 1.4.4 Resize text (Level AA) | Supports | The browser's zoom is left on, and the pages were checked at a width equal to 400% zoom on a 1280-pixel-wide window without loss of content. |
+| 1.4.4 Resize text (Level AA) | Supports | The browser's zoom is left on, and the pages were checked at a width equal to 400% zoom on a 1280-pixel-wide window without loss of content. The screens Evaluation Methods Used lists as not reached by the reflow check were not checked. |
 | 1.4.5 Images of Text (Level AA) | Supports | The applications show no images of text. |
 | 2.4.5 Multiple Ways (Level AA) | Supports | Each page outside the steps of an exchange can be reached in more than one way. The other pages are steps in a process, which the criterion excepts. |
 | 2.4.6 Headings and Labels (Level AA) | Supports | Each page has one main heading, and headings and field labels say what they are for. |
 | 2.4.7 Focus Visible (Level AA) | Supports | Every control the tests reached with the keyboard shows a visible focus indicator. |
 | 3.1.2 Language of Parts (Level AA) | Supports | The interface is in English throughout. Text a partner supplies, such as an agency or column name, is shown as the partner wrote it, and its language is not known to the application. |
-| 3.2.3 Consistent Navigation (Level AA) | Supports | The top bar and the footer have the same contents in the same order on every screen of an exchange. |
+| 3.2.3 Consistent Navigation (Level AA) | Supports | The footer has the same links in the same order on every page. On the screens that create or accept an invitation, and in the console's quick exchange, the top bar shows the product name, the steps, how the exchange connects once that is set, and Help, in that order; in a narrow window, Help moves below the bar. The other pages have no top bar, among them the recurring exchange pages, the page that verifies a record, and the page for an invitation that cannot be read. |
 | 3.2.4 Consistent Identification (Level AA) | Supports | Controls that do the same thing, such as copying a command, have the same name and look across screens. |
 | 3.3.3 Error Suggestion (Level AA) | Supports | An error message says what happened and what to do about it. |
 | 3.3.4 Error Prevention (Legal, Financial, Data) (Level AA) | Supports | Data goes to a partner only after a review step, and an accepting party must also give consent. Removing a saved exchange asks for confirmation first. |
@@ -149,7 +153,7 @@ Notes: Each row answers for the web application, the console, and the command li
 | Criteria | Conformance Level | Remarks and Explanations |
 | --- | --- | --- |
 | 302.1 Without Vision | Partially Supports | The main tasks of the web application and the console were completed in tests with the keyboard alone, and their controls and messages have the names and roles a screen reader needs. The command line application reads and writes plain text; its one line that redraws itself during a long run can be turned off. No screen-reader pass has been run on any of them, so use without vision is not confirmed. |
-| 302.2 With Limited Vision | Supports | Text and controls meet the minimum contrast ratios, the pages work at 400% zoom and with wider text spacing, and they follow the operating system's light or dark setting. The command line application's text takes the terminal's size and colors. Screen magnifiers and high contrast modes have not been tried. |
+| 302.2 With Limited Vision | Supports | On the screens measured, text and controls meet the minimum contrast ratios, with one exception, and the pages work at a width equal to 400% zoom and with wider text spacing. The exception is in the dark color scheme: the border of the field in a failure message that asks for a password again measures 2.9:1, and the minimum is 3:1. Evaluation Methods Used lists the screens that were not measured. The pages follow the operating system's light or dark setting. The command line application's text takes the terminal's size and colors. Screen magnifiers and high contrast modes have not been tried. |
 | 302.3 Without Perception of Color | Supports | No information is given by color alone. The command line application prints no color. |
 | 302.4 Without Hearing | Not Applicable | Alcove has no audible mode of operation. Everything it reports is text. |
 | 302.5 With Limited Hearing | Not Applicable | Alcove has no audible mode of operation. |

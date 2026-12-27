@@ -11,6 +11,7 @@ import { ConfirmedActionButton } from "@components/ConfirmedActionButton";
 
 import { activate, control } from "./keyboardOnly";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
+import { expectLayoutHolds } from "./reflowChecks";
 import { expectNoAccessibilityViolations } from "./accessibilityRules";
 import { expectNoAxeViolations } from "./axeScan";
 
@@ -47,6 +48,7 @@ test("Escape closes a confirm the keyboard opened and returns focus to its trigg
     .toBe(true);
   expectNoAccessibilityViolations(dialog.element());
   await expectNoAxeViolations(dialog.element());
+  await expectLayoutHolds(dialog.element());
 
   await userEvent.keyboard("{Escape}");
   await expect.element(dialog).not.toBeInTheDocument();
