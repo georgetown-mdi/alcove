@@ -537,7 +537,7 @@ For the key you sign with, moving it is enough only where it was never in a fold
 What the check reads:
 
 - The console's own shared folders, for an exchange you set up here; the folders the file names, for an `alcove.yaml` you opened; and both, for an invitation created or accepted over an `alcove.yaml` you kept in your folder.
-- The key files the console knows: the one in your working folder, the one in your signing folder, and the one you picked. A file a kept `alcove.yaml` names somewhere else is not among them; `alcove exchange` warns of that one once the run starts.
+- The key files the console knows: the one in your working folder, the one in your signing folder, the one the `alcove.yaml` in your working folder names, and the one you picked.
 - The mount paths, their resolved real paths, and folder identity. One folder mounted twice under two names, a copy of the key under another name, or a folder the console cannot read is not seen. A separate mount is what removes the risk.
 
 ## Graduating to a scheduled run
