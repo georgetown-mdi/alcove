@@ -93,10 +93,10 @@ jobs:
   mutation-cli:
     name: CLI accept command mutants (${{ matrix.shard }} of ${{ strategy.job-total }})
     runs-on: ubuntu-26.04
-    # Upper bound on a hung run, over twice the largest part's expected time.
-    # When a part nears it, add a shard number to add a job. The times are in
-    # docs/notes/repo-check-scripts.md, "Why the CLI leg is split".
-    timeout-minutes: 150
+    # Upper bound on a hung run, over twice the largest part's time, measured
+    # at 107 minutes. When a part nears it, add a shard number to add a job. The
+    # times are in docs/notes/repo-check-scripts.md, "Why the CLI leg is split".
+    timeout-minutes: 240
     strategy:
       # The floors need every part, so one failure leaves the others running for
       # their reports.

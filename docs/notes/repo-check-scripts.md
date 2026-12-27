@@ -723,14 +723,15 @@ The CLI floors are the scores of 2026-12-27 rounded down: 81.78% for `accept.ts`
 The CLI leg's time grows with the accept command's mutants and with the test files whose imports reach it,
 since each mutant runs the tests that reach it until one fails:
 
-| Date | Mutants | Tests | Time in one job |
+| Date | Mutants | Tests | Time |
 | --- | --- | --- | --- |
-| 2026-12-23 | 2379 | 1316 | 89 minutes |
-| 2026-12-25 | 2732 | 1525 | 138 minutes |
-| 2026-12-26 | 3007 | 1668 | 147 minutes |
-| 2026-12-27 | 3121 | 2790 | cancelled at 180 with 1990 tested, about 270 for all |
+| 2026-12-23 | 2379 | 1316 | 89 minutes in one job |
+| 2026-12-25 | 2732 | 1525 | 138 minutes in one job |
+| 2026-12-26 | 3007 | 1668 | 147 minutes in one job |
+| 2026-12-27 | 3121 | 2790 | one job, cancelled at 180 minutes with 1990 tested, about 270 for all |
+| 2026-12-27 | 3141 | 3137 to 3146 a part | 395 minutes over eight jobs, all completed |
 
-The largest of the eight parts has under a quarter of the work, about 65 minutes at the last rate, against a limit of 150.
+In the completed run of 2026-12-27, parts 1 to 8 took 22, 28, 107, 59, 55, 91, 20 and 13 minutes, against a limit of 240 for each.
 `--shard <k>/<n>` runs one of n parts, and `--merge <directory>` checks the per-file floors over every part's report, failing when a part is missing.
 A Stryker line range drops a mutant that reaches outside it, so a cut inside a function loses the mutants spanning the cut:
 measured on `accept.ts` on 2026-12-27 with Stryker 10.0.0, halves cut at line 1700 made 2736 of the file's 2738 mutants.

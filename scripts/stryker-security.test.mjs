@@ -433,6 +433,18 @@ describe("the command line", () => {
     }
   });
 
+  it("reports a merge directory that does not exist as having no report", () => {
+    const directory = mkdtempSync(join(tmpdir(), "stryker-merge-"));
+    try {
+      const result = run("cli", "--merge", join(directory, "absent"));
+      expect(result.stderr).toContain("no shard report was found");
+      expect(result.stderr).not.toContain("ENOENT");
+      expect(result.status).toBe(1);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
   it.each([
     ["--shard", "9/8"],
     ["--shard", "0/8"],

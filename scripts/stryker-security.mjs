@@ -370,7 +370,11 @@ async function runCheck({ legName, shard, mergeDir }) {
 
   if (mergeDir !== undefined) {
     const reports = {};
-    for (const path of readdirSync(mergeDir, { recursive: true }))
+    // The download step creates no directory when no part uploaded a report.
+    const found = existsSync(mergeDir)
+      ? readdirSync(mergeDir, { recursive: true })
+      : [];
+    for (const path of found)
       if (path.endsWith(".json"))
         reports[basename(path)] = readReport(join(mergeDir, path));
     let merged;
