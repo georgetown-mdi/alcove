@@ -33,11 +33,12 @@ import {
   termsUpdateNextStep,
 } from "@console/termsUpdateModel";
 import { CONNECTION_TUNING_DEFAULT } from "@console/connectionTuningModel";
+import { ConsoleReviewCreateSection } from "@console/ConsoleReviewCreateSection";
 import { EXCHANGE_FILES_DEFAULT } from "@console/exchangeFilesModel";
 import { RECEIPTS_DEFAULT } from "@psi/receiptsModel";
 import { RUN_DIAGNOSTICS_DEFAULT } from "@psi/runDiagnosticsModel";
-import { ReviewCreateSection } from "@exchange/ReviewCreateSection";
 import { TermsUpdateOffer } from "@console/TermsUpdateOffer";
+import { WebReviewCreateSection } from "@exchange/WebReviewCreateSection";
 
 import { alertStatus } from "./alertStatus";
 import { createAppMount } from "./renderApp";
@@ -89,7 +90,43 @@ function saveAndMake(
   };
 }
 
+/** What both apps' sections take from the screen. */
+function step(editor: InviterEditor) {
+  return {
+    editor,
+    csv,
+    problems: [],
+    minting: false,
+    exchangeFiles: EXCHANGE_FILES_DEFAULT,
+    onExchangeFiles: () => undefined,
+    onLifetime: () => undefined,
+    onTransport: () => undefined,
+    onReset: () => undefined,
+    onCreate: () => undefined,
+    onNavigate: () => undefined,
+  };
+}
+
 function render(
+  editor: InviterEditor,
+  opened: Pick<
+    Parameters<typeof WebReviewCreateSection>[0],
+    "connectionSettings"
+  > = {},
+) {
+  app.render(
+    createElement(WebReviewCreateSection, {
+      ...opened,
+      ...step(editor),
+      sftpSaveFilePreferred: false,
+      onUseCliForSftp: () => undefined,
+      onRunHereForSftp: () => undefined,
+    }),
+  );
+}
+
+/** The console's section, its SFTP connection set up. */
+function renderConsole(
   editor: InviterEditor,
   opened: {
     continuesOpenedExchange?: boolean;
@@ -97,38 +134,22 @@ function render(
     editedTermsWarning?: EditedTermsWarning;
     termsSaveAndMake?: TermsSaveAndMakeAction;
     termsUpdateOffer?: ReactNode;
-    connectionSettings?: Parameters<
-      typeof ReviewCreateSection
-    >[0]["connectionSettings"];
-  } = {},
+  },
 ) {
   app.render(
-    createElement(ReviewCreateSection, {
+    createElement(ConsoleReviewCreateSection, {
       ...opened,
-      editor,
-      csv,
-      problems: [],
-      minting: false,
-      sftpConnection: null,
-      sftpSaveFilePreferred: false,
+      ...step(editor),
+      sftpConnection: { host: "sftp.example.org" },
       rendezvous: undefined,
-      exchangeFiles: EXCHANGE_FILES_DEFAULT,
-      onExchangeFiles: () => undefined,
       connectionTuning: CONNECTION_TUNING_DEFAULT,
       onConnectionTuning: () => undefined,
       runDiagnostics: RUN_DIAGNOSTICS_DEFAULT,
       onRunDiagnostics: () => undefined,
       receipts: RECEIPTS_DEFAULT,
       onReceipts: () => undefined,
-      onLifetime: () => undefined,
-      onTransport: () => undefined,
       onAuthorConnection: () => undefined,
       onClearConnection: () => undefined,
-      onUseCliForSftp: () => undefined,
-      onRunHereForSftp: () => undefined,
-      onReset: () => undefined,
-      onCreate: () => undefined,
-      onNavigate: () => undefined,
     }),
   );
 }
@@ -354,7 +375,7 @@ describe("ReviewCreateSection: a run of an opened configuration", () => {
   });
 
   test("a run that makes no invitation offers no duration", async () => {
-    render(editorFromCsv("Dana Okafor", csv), {
+    renderConsole(editorFromCsv("Dana Okafor", csv), {
       continuesOpenedExchange: true,
     });
 
@@ -380,7 +401,7 @@ describe("ReviewCreateSection: a run of an opened configuration", () => {
   });
 
   test("a configuration saved back rather than run offers no duration", async () => {
-    render(editorFromCsv("Dana Okafor", csv), {
+    renderConsole(editorFromCsv("Dana Okafor", csv), {
       runWithheld: "The console cannot run this webrtc configuration.",
     });
 
@@ -411,7 +432,7 @@ describe("ReviewCreateSection: a run of an opened configuration", () => {
   });
 
   test("changed terms are warned of, and the run can still start", async () => {
-    render(editorFromCsv("Dana Okafor", csv), {
+    renderConsole(editorFromCsv("Dana Okafor", csv), {
       continuesOpenedExchange: true,
       editedTermsWarning: { message: WARNING, savesAndMakesUpdate: false },
       termsSaveAndMake: saveAndMake(),
@@ -433,7 +454,7 @@ describe("ReviewCreateSection: a run of an opened configuration", () => {
 
   test("the warning offers to save the terms and make an update", async () => {
     let chosen = 0;
-    render(editorFromCsv("Dana Okafor", csv), {
+    renderConsole(editorFromCsv("Dana Okafor", csv), {
       continuesOpenedExchange: true,
       editedTermsWarning: { message: WARNING, savesAndMakesUpdate: true },
       termsSaveAndMake: saveAndMake({
@@ -455,7 +476,7 @@ describe("ReviewCreateSection: a run of an opened configuration", () => {
     let reopened = 0;
     const message =
       "alcove.yaml changed after you opened it, so nothing was saved.";
-    render(editorFromCsv("Dana Okafor", csv), {
+    renderConsole(editorFromCsv("Dana Okafor", csv), {
       continuesOpenedExchange: true,
       editedTermsWarning: { message: WARNING, savesAndMakesUpdate: true },
       termsSaveAndMake: saveAndMake({
@@ -478,7 +499,7 @@ describe("ReviewCreateSection: a run of an opened configuration", () => {
     expect(reopened).toBe(1);
     app.unmount();
 
-    render(editorFromCsv("Dana Okafor", csv), {
+    renderConsole(editorFromCsv("Dana Okafor", csv), {
       continuesOpenedExchange: true,
       editedTermsWarning: { message: WARNING, savesAndMakesUpdate: true },
       termsSaveAndMake: saveAndMake({
@@ -495,7 +516,7 @@ describe("ReviewCreateSection: a run of an opened configuration", () => {
   });
 
   test("unchanged terms draw no warning", async () => {
-    render(editorFromCsv("Dana Okafor", csv), {
+    renderConsole(editorFromCsv("Dana Okafor", csv), {
       continuesOpenedExchange: true,
     });
 
@@ -506,7 +527,7 @@ describe("ReviewCreateSection: a run of an opened configuration", () => {
   });
 
   test("a made terms update is shown to copy, with the next step", async () => {
-    render(editorFromCsv("Dana Okafor", csv), {
+    renderConsole(editorFromCsv("Dana Okafor", csv), {
       continuesOpenedExchange: true,
       termsUpdateOffer: createElement(TermsUpdateOffer, {
         state: {
@@ -546,7 +567,7 @@ describe("ReviewCreateSection: a run of an opened configuration", () => {
 
   test("a made terms update the command line could not save to a file still shows the text to copy", async () => {
     const file = { written: false } as const;
-    render(editorFromCsv("Dana Okafor", csv), {
+    renderConsole(editorFromCsv("Dana Okafor", csv), {
       continuesOpenedExchange: true,
       termsUpdateOffer: createElement(TermsUpdateOffer, {
         state: {
@@ -576,7 +597,7 @@ describe("ReviewCreateSection: a run of an opened configuration", () => {
   });
 
   test("a made terms update the command line warned about shows its warning beside the update", async () => {
-    render(editorFromCsv("Dana Okafor", csv), {
+    renderConsole(editorFromCsv("Dana Okafor", csv), {
       continuesOpenedExchange: true,
       termsUpdateOffer: createElement(TermsUpdateOffer, {
         state: {
@@ -608,7 +629,7 @@ describe("ReviewCreateSection: a run of an opened configuration", () => {
   });
 
   test("a refused terms update shows the command line's reason and offers no update", async () => {
-    render(editorFromCsv("Dana Okafor", csv), {
+    renderConsole(editorFromCsv("Dana Okafor", csv), {
       continuesOpenedExchange: true,
       termsUpdateOffer: createElement(TermsUpdateOffer, {
         state: {

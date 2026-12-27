@@ -18,9 +18,9 @@ import {
   receiptsWithResolvedIdentity,
 } from "@psi/receiptsModel";
 import { CONNECTION_TUNING_DEFAULT } from "@console/connectionTuningModel";
+import { ConsoleReviewCreateSection } from "@console/ConsoleReviewCreateSection";
 import { EXCHANGE_FILES_DEFAULT } from "@console/exchangeFilesModel";
 import { RUN_DIAGNOSTICS_DEFAULT } from "@psi/runDiagnosticsModel";
-import { ReviewCreateSection } from "@exchange/ReviewCreateSection";
 
 import { createAppMount } from "./renderApp";
 
@@ -89,13 +89,12 @@ function render(typedName: string, receipts: ReceiptsDraft): void {
     "filedrop",
   );
   app.render(
-    createElement(ReviewCreateSection, {
+    createElement(ConsoleReviewCreateSection, {
       editor,
       csv,
       problems: [],
       minting: false,
       sftpConnection: null,
-      sftpSaveFilePreferred: false,
       rendezvous: RENDEZVOUS,
       exchangeFiles: EXCHANGE_FILES_DEFAULT,
       onExchangeFiles: () => undefined,
@@ -109,8 +108,6 @@ function render(typedName: string, receipts: ReceiptsDraft): void {
       onTransport: () => undefined,
       onAuthorConnection: () => undefined,
       onClearConnection: () => undefined,
-      onUseCliForSftp: () => undefined,
-      onRunHereForSftp: () => undefined,
       onReset: () => undefined,
       onCreate: () => undefined,
       onNavigate: () => undefined,

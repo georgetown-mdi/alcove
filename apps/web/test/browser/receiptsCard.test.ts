@@ -248,7 +248,7 @@ function recordMakingKey(making: boolean): void {
 
 /**
  * The card wired the way both screens wire it -- `AcceptorScreen` directly and
- * `InviterScreen` through `ReviewCreateSection` -- with a `useState` setter as
+ * `InviterScreen` through `ConsoleReviewCreateSection` -- with a `useState` setter as
  * `onChange`. That is the contract the concurrent-edit tests turn on: the setter
  * REPLACES the whole draft, so whatever the card passes is the whole of what
  * survives. The only thing wrapped around it is the record of that draft in
