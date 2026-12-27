@@ -4,7 +4,7 @@ import { OperatorConfigError } from "@alcove/errors/errors";
 import { certificateAuthorizesIdentity } from "@alcove/core/records/signingIdentity";
 import type { CertificateBody } from "@alcove/core/records/signingIdentity";
 
-import { configFileArgument } from "./commandLine.ts";
+import { configFileArgument, shownWholePath } from "./commandLine.ts";
 import { CONFIG_SET_WORDS, type EditWords } from "./editWords.ts";
 
 // Compares the identity a signing certificate is bound to against
@@ -85,19 +85,25 @@ export function warnOnIdentityDivergence(
  * {@link warnOnIdentityDivergence} for a key just made for the name
  * `--identity` gave: it says when a run signs with the key, and prints no
  * command, since the one that makes a key for `termsIdentity` would replace the
- * key just made.
+ * key just made. `fileToName` is the key's file where a run of the
+ * configuration loads another.
  */
 export function warnOnNewKeyForAnotherName(
   certificate: CertificateBody,
   termsIdentity: string | undefined,
   log: { warn: (message: string) => void },
+  fileToName?: string,
 ): void {
   if (!divergesFromAgreedTerms(certificate, termsIdentity)) return;
   const keyName = CONFIG_SET_WORDS.shownName(certificate.identity);
   log.warn(
     `the new signing key is for "${keyName}", but linkage_terms.identity in ` +
-      `the config is "${CONFIG_SET_WORDS.shownName(termsIdentity)}". Give ` +
-      `each 'alcove exchange' --identity with the key's name, or set ` +
+      `the config is "${CONFIG_SET_WORDS.shownName(termsIdentity)}". ` +
+      (fileToName === undefined
+        ? ""
+        : `Set signing.identity_file to ${shownWholePath(fileToName)}, so ` +
+          "that a run uses this key. ") +
+      "Give each 'alcove exchange' --identity with the key's name, or set " +
       "linkage_terms.identity to it. A run that does neither is refused.",
   );
 }

@@ -20,7 +20,7 @@ import {
 import type { SigningIdentityLocation } from "@alcove/party-files/signingIdentityLocation";
 import {
   configFileArgument,
-  shownCommandArgument,
+  wholeCommandArgument,
 } from "@alcove/party-files/commandLine";
 import { withCommandsToCopy } from "@alcove/errors/commandsToCopy";
 
@@ -122,7 +122,7 @@ export function suppliedNameCheck(
             (newPathIn === undefined
               ? `${configFileArgument(configPath)} --force`
               : " --identity-file PATH") +
-            ` --identity ${shownCommandArgument(supplied)}`,
+            ` --identity=${wholeCommandArgument(supplied)}`,
         ]);
   };
 }

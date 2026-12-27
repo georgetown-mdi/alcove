@@ -2689,12 +2689,16 @@ test("readConfigHints reads a relative identity_file the working directory holds
   const cwd = process.cwd();
   try {
     process.chdir(elsewhere);
-    expect(readConfigHints(cfg, true, true)).toEqual({ configFile: cfg });
+    expect(readConfigHints(cfg, true, true)).toEqual({
+      configFile: cfg,
+      configuredIdentityFile: "id.json",
+    });
     expect(warnings).toEqual([]);
     expect(readConfigHints(cfg, true)).toEqual({
       configFile: cfg,
       identityFile: path.join(folder, "id.json"),
       identityFileAsWritten: "id.json",
+      configuredIdentityFile: "id.json",
     });
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain(
@@ -2726,6 +2730,7 @@ test("readConfigHints reads identity and identity_file from YAML", () => {
     identity: "Party From Config",
     identityFile,
     identityFileAsWritten: identityFile,
+    configuredIdentityFile: identityFile,
   });
 });
 

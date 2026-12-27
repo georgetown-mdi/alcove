@@ -1643,7 +1643,7 @@ describe("handler", () => {
     );
     expect(warning).toBeGreaterThanOrEqual(0);
     expect(lines[warning + 1]).toBe(
-      `  alcove signing fingerprint --identity-file=${pathAsShellWord(identityPath)} --force --identity NAME`,
+      `  alcove signing fingerprint --identity-file=${pathAsShellWord(identityPath)} --force --identity=NAME`,
     );
   });
 
@@ -3315,7 +3315,7 @@ describe("handler", () => {
       );
       expect(warning).toBeGreaterThanOrEqual(0);
       expect(lines[warning + 1]).toBe(
-        `  alcove signing fingerprint --identity-file=${pathAsShellWord(beside)} --force --identity NAME`,
+        `  alcove signing fingerprint --identity-file=${pathAsShellWord(beside)} --force --identity=NAME`,
       );
     });
 

@@ -17,7 +17,10 @@ import type {
   SigningCertificate,
   SigningIdentity,
 } from "@alcove/core/records/signingIdentity";
-import { resolveConfigFilePath } from "@alcove/party-files/configFilePaths";
+import {
+  pathsNameOneFile,
+  resolveConfigFilePath,
+} from "@alcove/party-files/configFilePaths";
 import { expandTilde } from "@alcove/party-files/fileUtils";
 import {
   isDefaultLocation,
@@ -122,6 +125,9 @@ interface ConfigHints {
   identityFile?: string;
   /** `identityFile` as the config writes it. */
   identityFileAsWritten?: string;
+  /** What the config writes at `signing.identity_file`, also where a flag
+   * replaces it. */
+  configuredIdentityFile?: string;
   identity?: string;
   /** The config's `connection` channel and the folders it shares. */
   connection?: SharedFolderConnection;
@@ -183,8 +189,25 @@ export function readConfigHints(
       ? resolveConfigFilePath(target, "signing.identity_file", identityFile)
       : undefined,
     ...(read && { identityFileAsWritten: identityFile }),
+    ...(typeof identityFile === "string" && {
+      configuredIdentityFile: identityFile,
+    }),
     identity: typeof identity === "string" ? identity : undefined,
   };
+}
+
+/** Whether a run of the configuration `hints` was read from signs with the key
+ * at `identityPath`. */
+function runLoadsKey(identityPath: string, hints: ConfigHints): boolean {
+  const { configFile, configuredIdentityFile } = hints;
+  if (configFile === undefined) return false;
+  if (configuredIdentityFile !== undefined)
+    return pathsNameOneFile(configuredIdentityFile, configFile, identityPath);
+  const location = locateOwnSigningIdentity({ configFile });
+  return (
+    location.kind === "located" &&
+    pathsNameOneFile(location.path, configFile, identityPath)
+  );
 }
 
 /**
@@ -321,9 +344,9 @@ export async function handler(
       const { identity, action, newKeyWarned, previousFingerprint } =
         await resolveSigningIdentity({
           identityPath,
-          ...(identityFileArg === undefined && {
-            configFile: hints.configFile,
-          }),
+          ...(identityFileArg === undefined
+            ? { configFile: hints.configFile }
+            : { runLoadsKey: () => runLoadsKey(identityPath, hints) }),
           ...(identityFileAsWritten !== undefined && { identityFileAsWritten }),
           identityArg,
           configIdentity: hints.identity,

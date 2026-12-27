@@ -45,7 +45,7 @@ test.each([
       refusal = error;
     }
     expect(commandsToCopyBeneath(refusal)).toBe(
-      `  ${command} ${pathAsShellWord(name)}`,
+      `  ${command}=${pathAsShellWord(name)}`,
     );
     const own = await generateSigningIdentity(name);
     expect(() => check(own.certificate, undefined)).not.toThrow();

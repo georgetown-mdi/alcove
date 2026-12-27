@@ -20,11 +20,7 @@ import {
 } from "@alcove/core/records/signingIdentity";
 import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import {
-  DEFAULT_MAX_DISPLAY_LENGTH,
-  DISPLAY_TRUNCATION_MARKER,
-  sanitizeForDisplay,
-} from "@alcove/untrusted-text/sanitizeForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 import type {
@@ -2161,7 +2157,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       "the command below, with PATH replaced by that path, has made the key " +
       "there.";
     const makeKeyCommand =
-      "  alcove signing fingerprint --identity-file PATH --identity " +
+      "  alcove signing fingerprint --identity-file PATH --identity=" +
       pathAsShellWord("Agency B");
 
     /** A shared folder of its own, and the flags that keep the files in it. */
@@ -3992,7 +3988,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
           `signing key for "Agency B" at another path with the command below, ` +
           "with PATH replaced by that path, and name that path in " +
           "--identity-file.\n" +
-          "  alcove signing fingerprint --identity-file PATH --identity " +
+          "  alcove signing fingerprint --identity-file PATH --identity=" +
           `${pathAsShellWord("Agency B")}\n`,
       );
       expect(stderr).not.toContain("signs receipts");
@@ -4106,15 +4102,6 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
           .map((call) => call.split("\n").slice(0, -1));
       }
 
-      /** `raw` as a command printed for copying shows it: whole up to the
-       * per-value display length, cut there and marked past it. */
-      function shown(raw: string): string {
-        return raw.length <= DEFAULT_MAX_DISPLAY_LENGTH
-          ? raw
-          : raw.slice(0, DEFAULT_MAX_DISPLAY_LENGTH) +
-              DISPLAY_TRUNCATION_MARKER;
-      }
-
       /** A folder under `dir`, created, whose path opens with SUBSTITUTIONS
        * and is `length` characters long. */
       function folderOfLength(length: number): string {
@@ -4225,8 +4212,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
               "signing",
               "fingerprint",
               `--identity-file=${identityPath}`,
-              "--identity",
-              awkward,
+              `--identity=${awkward}`,
             ],
           ]);
         },
@@ -4283,13 +4269,13 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
               [
                 "config",
                 "set",
-                `--config-file=${shown(configFile)}`,
+                `--config-file=${configFile}`,
                 "signing.mode=certificate",
               ],
               [
                 "exchange",
-                `--config-file=${shown(configFile)}`,
-                `--key-file=${shown(keyFile)}`,
+                `--config-file=${configFile}`,
+                `--key-file=${keyFile}`,
                 "INPUT_FILE",
               ],
             ]);
@@ -4339,10 +4325,10 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
               [
                 "config",
                 "set",
-                `--config-file=${shown(configFile)}`,
+                `--config-file=${configFile}`,
                 ...(form === "kept URL"
                   ? []
-                  : [`signing.identity_file=${shown(identityPath)}`]),
+                  : [`signing.identity_file=${identityPath}`]),
                 "signing.mode=certificate",
               ],
             ]);
@@ -4379,9 +4365,8 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
               [
                 "signing",
                 "fingerprint",
-                `--identity-file=${shown(identityPath)}`,
-                "--identity",
-                AWKWARD_NAME,
+                `--identity-file=${identityPath}`,
+                `--identity=${AWKWARD_NAME}`,
               ],
             ]);
           },
@@ -4430,8 +4415,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
                 "fingerprint",
                 "--identity-file",
                 "PATH",
-                "--identity",
-                AWKWARD_NAME,
+                `--identity=${AWKWARD_NAME}`,
               ],
             ]);
           },

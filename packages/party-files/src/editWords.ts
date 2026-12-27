@@ -9,7 +9,6 @@ import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSup
 
 import {
   configFileArgument,
-  shownCommandArgument,
   shownPath,
   wholeCommandArgument,
 } from "./commandLine.ts";
@@ -108,7 +107,7 @@ export const CONFIG_SET_WORDS: Required<EditWords> = {
     return withCommandsToCopy(
       keepOperatorSuppliedText(new UsageError(message.text), message),
       [
-        `alcove signing fingerprint --identity-file=${shownCommandArgument(
+        `alcove signing fingerprint --identity-file=${wholeCommandArgument(
           given,
         )}${configFileArgument(configPath)}`,
       ],

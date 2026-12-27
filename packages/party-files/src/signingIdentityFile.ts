@@ -33,7 +33,7 @@ import {
   writeFileOwnerOnly,
 } from "./fileUtils.ts";
 import { parseSensitiveJson } from "@alcove/document-schema/sensitiveFile";
-import { shownCommandArgument } from "./commandLine.ts";
+import { wholeCommandArgument } from "./commandLine.ts";
 
 // File custody for the long-lived signing identity (private key + self-signed
 // certificate), kept separate from the rotating key file (`.alcove.key`):
@@ -253,7 +253,7 @@ function identityFormatVersionError(
 
 /** The command that replaces the identity at `identityPath`, to copy. */
 function replaceIdentityCommand(identityPath: string): string {
-  return `alcove signing fingerprint --identity-file=${shownCommandArgument(identityPath)} --force --identity NAME`;
+  return `alcove signing fingerprint --identity-file=${wholeCommandArgument(identityPath)} --force --identity=NAME`;
 }
 
 function replaceIdentityStep(): string {

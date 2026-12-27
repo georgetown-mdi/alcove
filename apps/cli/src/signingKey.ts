@@ -398,6 +398,9 @@ interface ResolveSigningIdentityInput {
   configFile?: string | undefined;
   /** `identityPath` as the config's `signing.identity_file` writes it. */
   identityFileAsWritten?: string;
+  /** Whether a run of the configuration loads the key at `identityPath`, asked
+   * once a new one is written; absent where the configuration named the path. */
+  runLoadsKey?: () => boolean;
   /** `--identity`; binds a new identity, or (with no existing file) names it. */
   identityArg?: string;
   /** `linkage_terms.identity` from the config, used when no `--identity`, and
@@ -466,6 +469,7 @@ export async function resolveSigningIdentity(
         identity.certificate,
         configIdentity,
         input.log,
+        input.runLoadsKey?.() === false ? input.identityPath : undefined,
       );
   };
 
