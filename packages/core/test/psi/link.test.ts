@@ -1597,7 +1597,7 @@ test("a run whose own declared size is over the ceiling keeps the local diagnosi
   void peer;
 });
 
-// --- Single-pass over file-sync: no budget, and frames held to one message ---
+// --- Single-pass over file-sync: a stated budget, frames held to one message --
 
 // A pipe end stating what an encrypted file-sync connection states, with
 // `frameCeiling` for the AEAD's limit on one frame. The pipe itself states
@@ -1612,7 +1612,26 @@ function asFileSync(
   });
 }
 
-test("a file-sync receiver past a browser party's ceiling passes the gate and sends its request", async () => {
+test("a file-sync receiver past a browser party's ceiling is refused before it sends a frame", async () => {
+  const [conn, peer] = createMessagePipe();
+  const send = vi.spyOn(conn, "send");
+  const run = linkViaSinglePassPSI(
+    { cardinality: "one-to-one" },
+    makeParticipant(psiLibrary, "joiner"),
+    asFileSync(conn),
+    [["a", "b"]],
+    inBrowser(fanOutFreeBounds(1, CEILING + 1)),
+    false,
+    -1,
+  );
+  expect(await singlePassRefusal(run)).toMatch(
+    /too large for single-pass linkage/,
+  );
+  expect(send).not.toHaveBeenCalled();
+  await peer.close();
+});
+
+test("a file-sync receiver whose parties state no ceiling passes the gate at the same size and sends its request", async () => {
   const [conn, peer] = createMessagePipe();
   const run = linkViaSinglePassPSI(
     { cardinality: "one-to-one" },

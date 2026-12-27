@@ -2053,14 +2053,13 @@ export async function runExchange(
     const fileSync = conn.outboundFileSyncFrameBound?.() !== undefined;
     // A run over the ceiling can never fit, so it is refused before any
     // memory check that would ask for more memory.
-    if (!fileSync)
-      refuseSinglePassOverCeiling(
-        keyCount,
-        localSize,
-        partyFansOut(keyCount, { effectiveKeyCount }) || localFactor > 1,
-        partnerSize,
-        valueSlotCeiling,
-      );
+    refuseSinglePassOverCeiling(
+      keyCount,
+      localSize,
+      partyFansOut(keyCount, { effectiveKeyCount }) || localFactor > 1,
+      partnerSize,
+      valueSlotCeiling,
+    );
     await options.checkSinglePassPartnerSize?.({
       partnerValueSlots: valueSlots(partnerSize),
       localValueSlots: valueSlots(localSize),

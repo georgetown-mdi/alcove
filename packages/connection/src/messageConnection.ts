@@ -1111,6 +1111,10 @@ export class QueuedMessageConnection
  * deadline by (a config key), quoted in the send timeout message when the
  * connection's own limit set the wait. The receive timeout's cause states that
  * limit only where this is given.
+ *
+ * `inboundPsiSetElementCeiling` is the most values this party accepts in one
+ * PSI set ({@link MessageConnection.inboundPsiSetElementCeiling}), which a
+ * browser party gives.
  */
 export function fromEventConnection(
   conn: Connection,
@@ -1120,6 +1124,7 @@ export function fromEventConnection(
     inactivityTimeoutMs?: number;
     inactivityTimeoutIsDefault?: boolean;
     inactivityTimeoutSetting?: string;
+    inboundPsiSetElementCeiling?: number;
   },
 ): MessageConnection {
   return new QueuedMessageConnection(
@@ -1152,6 +1157,7 @@ export function fromEventConnection(
       return {
         ...forwarded,
         unconfirmedEntryPeerHello: () => conn.unconfirmedEntryPeerHello,
+        inboundPsiSetElementCeiling: () => options?.inboundPsiSetElementCeiling,
         send: (data) => conn.send(data),
         close: () => {
           conn.removeListener("data", onData);
