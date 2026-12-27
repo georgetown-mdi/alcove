@@ -8,7 +8,7 @@ Conventions:
 
 ## Summary
 
-<!-- Changing CLAUDE.md or .claude/? Open with one line: the words asking for it, quoted; "Nobody asked for this."; or that it fixes a plain fault. -->
+<!-- Changing CLAUDE.md or .claude/? Open with one line: the owner's words asking for it, quoted; "Nobody asked for this."; or that it fixes a plain fault. -->
 
 One short paragraph, outcome first: what this PR delivers and why it matters. The "how" goes in Changes.
 
