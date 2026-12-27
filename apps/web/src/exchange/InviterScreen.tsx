@@ -1,6 +1,6 @@
 import { useEffect, useReducer, useRef, useState } from "react";
 
-import { Alert, Group, Text, VisuallyHidden } from "@mantine/core";
+import { Alert, Group, Text } from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
 
 import { FIRST_ROWS_LIMIT } from "@alcove/console-job-api/workInputResponses";
@@ -8,7 +8,6 @@ import { decodeInvitation } from "@alcove/core/config/invitation";
 import { firstRowsOf } from "@alcove/csv/file";
 import { mintExchangeFile } from "@alcove/core/config/exchangeFile";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
   checkInviterSettings,
@@ -37,65 +36,24 @@ import {
   INITIAL_CSV_DELIMITER_CHOICE,
   resolveCsvDelimiter,
 } from "@components/csvDelimiterChoice";
-import { CONSOLE_COVERAGE_PENDING_LABEL } from "@components/FieldCoverage";
 import { triggerBlobDownload } from "@components/blobDownload";
 
 import styles from "@styles/app.module.css";
 
-import {
-  columnEditKeysAnnouncement,
-  demotionNotice,
-  editorFromCsv,
-  editorReprofiled,
-  editorWithAlgorithm,
-  editorWithAuthoredDraft,
-  editorWithBuiltInKeys,
-  editorWithColumnDisclosure,
-  editorWithColumnType,
-  editorWithCommonIdName,
-  editorWithDeduplicate,
-  editorWithFieldAdded,
-  editorWithFieldCleaningSettings,
-  editorWithFieldInput,
-  editorWithFieldRemoved,
-  editorWithFieldSteps,
-  editorWithIncludeMatchingKey,
-  editorWithIncludeOwnColumns,
-  editorWithKeyEnabled,
-  editorWithKeyMoved,
-  editorWithLegalAgreement,
-  editorWithLifetime,
-  editorWithLinkageStrategy,
-  editorWithOutputDirection,
-  editorWithPrecisionFloorSelection,
-  editorWithRecommendedCleaning,
-  editorWithTransport,
-  guidedKeysAnnouncement,
-  metadataLabelingRows,
-  resetToRecommended,
-  unusedCommonIds,
-} from "@psi/inviterEditor";
+import { editorFromCsv, editorReprofiled } from "@psi/inviterEditor";
 import { receiptsIntentFields } from "@psi/receiptsModel";
 import { runDiagnosticsIntentFields } from "@psi/runDiagnosticsModel";
 
 import { browserSigner, browserSigningFingerprint } from "@psi/browserSigning";
 import {
   buildAdvancedInvite,
-  commonIdFields,
   commonIdsToBind,
-  outputForDirection,
 } from "@psi/authoring/advancedInvite";
 import {
   cleaningCoverageProblems,
-  inviterCleaningAttention,
-  inviterRailFacts,
-  methodChangeAnnouncement,
   reviewValidation,
   spineProblems,
 } from "@psi/inviterModel";
-import { inviterLedgerRows, ledgerOutcomeOf } from "@psi/ledger";
-import { matchingKeyWithheldReason } from "@psi/matchingKeyModel";
-import { ownColumnsActionable } from "@psi/ownColumnsModel";
 
 import {
   NO_TURN_KEY_TEXT,
@@ -112,7 +70,6 @@ import { runListsRelay } from "@psi/transport/runRelayPlan";
 import { runNeedsTurnToken } from "@psi/transport/providerTurn";
 
 import {
-  TRANSPORT_RAIL_NOTES,
   availableTransports,
   isCliTransport,
   transportRunMode,
@@ -141,6 +98,7 @@ import {
   inPlaceSigningIdentityWithheldReason,
   openedChannel,
   openedPartnerFingerprint,
+  openedSftpServer,
   openedSharedFolderHoldsKeyFolder,
   openedSharedFolderHoldsWorkingFolder,
   openedSignalingServer,
@@ -168,11 +126,8 @@ import { useOpenedConfiguration } from "@console/useOpenedConfiguration";
 
 import {
   INVITER_SCREEN_INITIAL,
-  INVITER_SPINE_ORDER,
   draftCanBeMatched,
   inviterScreenReducer,
-  isInviterSpineStep,
-  keysFromOpenedConfiguration,
   readFileAnnouncement,
   sectionToRestore,
   unmatchableFileAlert,
@@ -189,7 +144,6 @@ import {
   endpointRequestFor,
   exchangeFileInputFor,
   exchangeFileName,
-  liveRunLedgerFooter,
   saveExchangeError,
   saveFieldsFromSftpStep,
   saveRetainsFiles,
@@ -205,30 +159,21 @@ import {
 } from "./keptConfigurationAcceptKit";
 import { sampleInviterFile } from "./sampleData";
 
-import { PRE_RUN_TRUST_FOOTER, partnerResultOf } from "./trustFooter";
 import { recordSampleInvitation } from "./sampleInvitationRecord";
 
 import { useBeforeUnloadPrompt, useUnloadGuard } from "./useUnloadGuard";
-import { AgreementTab } from "./AgreementTab";
-import { WorkShell } from "./WorkShell";
 
-import { CleaningTab } from "./CleaningTab";
 import { InviterExchangeSection } from "./InviterExchangeSection";
+import { InviterSteps } from "./InviterSteps";
 import { KeptConfigurationTermsStep } from "./KeptConfigurationSettings";
-import { KeysTab } from "./KeysTab";
-import { Ledger } from "./Ledger";
 import { ManageExchangeOffer } from "./ManageExchangeOffer";
-import { MatchingSharingSection } from "./MatchingSharingSection";
-import { Problems } from "./Problems";
 import { RecoveredExchangePanel } from "./RecoveredExchangePanel";
 import { SamplePartnerFileStatus } from "./SamplePartnerFileStatus";
 import { SaveExchangeSection } from "./SaveExchangeSection";
-import { TopBar } from "./TopBar";
 import { WebReviewCreateSection } from "./WebReviewCreateSection";
 import { YourFileSection } from "./YourFileSection";
 import { isSection } from "./stepRestore";
 import { mintPlanFor } from "./mintPlan";
-import { timelineSteps } from "./exchangeRun";
 import { turnTokenSave } from "./oneOffTurnKey";
 import { useHostedSftpRun } from "./hostedSftpRun";
 
@@ -261,7 +206,6 @@ import type {
   TurnProviderText,
 } from "@recurring/managedConnectionSettingsModel";
 import type { AcceptKitEndpoint } from "./acceptKit";
-import type { RailStep } from "@psi/rail";
 
 import type {
   CheckedInviterSettings,
@@ -284,11 +228,8 @@ import type {
   DepositedConnection,
   ManageOfferChoices,
 } from "./manageOfferModel";
-import type { DisclosureChoice } from "@psi/metadataEditing";
-import type { InviterSpineStep } from "./inviterScreenModel";
 import type { MintedConsoleInvitation } from "@alcove/console-job-api/consoleInvitation";
 import type { PageMint } from "./keptConfigurationSettingsModel";
-import type { ReviewCreateStep } from "./ReviewCreateSection";
 import type { Section } from "./stepRestore";
 import type { SftpConnectionProjection } from "@alcove/console-job-api/sftpConnection";
 import type { SignalingServerProjection } from "@alcove/console-job-api/signalingServer";
@@ -299,7 +240,6 @@ import type {
 } from "./hostedSftpConnection";
 
 import type { CSVFirstRows } from "@alcove/csv/file";
-import type { SemanticType } from "@alcove/linkage-terms/semanticType";
 import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
 
 /** The Connection settings and Allowed relays an invitation took at the
@@ -310,12 +250,6 @@ interface CommittedConnectionSettings {
   read: Extract<ExchangeConnectionRead, { ok: true }>;
   allowedRelays: ReadonlyArray<string> | undefined;
 }
-
-const SPINE_LABELS: Record<InviterSpineStep, string> = {
-  file: "Your file",
-  columns: "Matching & sharing",
-  review: "Review & create",
-};
 
 /** The notice for a browser read whose column-name sanitation changed any
  * header position; undefined when it changed none. */
@@ -348,12 +282,8 @@ function typedFieldErrors(
 const SAMPLE_INVITER_NAME = "Sample County Agency";
 
 /**
- * The inviter's working surface: one console whose top bar walks the three-step
- * required spine while the work column swaps sections in place. The draft
- * seeds from the file the moment it is read (step 1) and every step-2 edit
- * flows through the shared draft model, so the Customize facts and the
- * disclosure ledger track live. Step 3 is the review-and-create step,
- * `ReviewCreateSection`.
+ * The create screen: {@link InviterSteps} with the steps that differ between
+ * the two apps.
  *
  * Its whole state lives in one reducer ({@link inviterScreenReducer}); this
  * component holds the I/O -- the parse, the mint, the save, and the console's
@@ -369,21 +299,17 @@ export function InviterScreen() {
     keptFilesNotice,
     mintedOverKeptConfiguration: mintedOverKeptConfigurationState,
     acquired,
-    announcement,
     connectionTuning,
     consoleSource,
     createAlert,
     delimiterChoice,
     demoActive,
     editor,
-    editorAnnouncement,
     exchangeFiles,
-    expertMode,
     intakeAlert,
     invitation,
     inviterAllowedRelays,
     allowedRelaysEdited,
-    lastSpineStep,
     loadedConfiguration,
     loadedSftpForm,
     loadedTermsFile,
@@ -490,6 +416,8 @@ export function InviterScreen() {
     shownOpenedServer,
     startHeldReason,
     startSaveWarnings,
+    supplyCredential,
+    supplyHeldReason,
     termsApplyHeldReason,
     termsSaveAndMake,
     termsUpdate,
@@ -632,7 +560,6 @@ export function InviterScreen() {
     kept: keptConfigurationShown,
     continuesOpenedExchange,
   });
-  const openedConfigurationKeysShown = keysFromOpenedConfiguration(screenState);
   // A signed console run in place whose file signs with another identity
   // than the card's is withheld.
   const signingWithheld =
@@ -770,24 +697,13 @@ export function InviterScreen() {
   // One sweep for the Cleaning tab, the Customize menu's Cleaning-attention
   // value, and the coverage Problems entry, so the fact and the create gate
   // render regardless of the active section.
-  const {
-    columnSamples,
-    rates,
-    ratesPending,
-    ratesUnavailable,
-    coverageRefusedColumns,
-  } = useFileCoverage({
+  const coverage = useFileCoverage({
     acquired,
     consoleSource,
     csvDelimiter,
     standardization: editor?.draft.standardization,
   });
-  const cleaningAttention = inviterCleaningAttention(
-    editor,
-    rates,
-    ratesUnavailable,
-  );
-  const coverageProblems = cleaningCoverageProblems(editor, rates);
+  const coverageProblems = cleaningCoverageProblems(editor, coverage.rates);
 
   // The operator authored an SFTP connection in-console (its credential-free
   // projection): hold it. The connection lives in console memory until it is cleared;
@@ -1025,10 +941,6 @@ export function InviterScreen() {
     pushStep(next);
   }
 
-  function applyEditor(next: InviterEditor) {
-    dispatch({ type: "editor-applied", editor: next });
-  }
-
   const csvRead = useSupersedingCsvRead();
 
   // A console build saves no recurring exchange, so it never shows the note.
@@ -1062,17 +974,6 @@ export function InviterScreen() {
     );
     loadSample();
   }, []);
-
-  // Moving between sections replaces the whole work column, so focus is sent
-  // to the incoming h1 (they have tabIndex -1) or a screen-reader user is
-  // left on a control that no longer exists. Skipped on mount: initial focus
-  // stays at the top of the document.
-  const headingRef = useRef<HTMLDivElement>(null);
-  const mounted = useRef(false);
-  useEffect(() => {
-    if (mounted.current) headingRef.current?.querySelector("h1")?.focus();
-    mounted.current = true;
-  }, [section]);
 
   // The delimiter is a parameter rather than read off state inside: a re-read
   // fired from the control itself runs with the choice that fired it, not with
@@ -1245,38 +1146,6 @@ export function InviterScreen() {
 
   function updateName(next: string) {
     dispatch({ type: "name-changed", name: next });
-  }
-
-  function applyColumnEdit(
-    before: InviterEditor,
-    result: {
-      editor: InviterEditor;
-      demotedIdentifiers: Array<string>;
-    },
-  ) {
-    dispatch({
-      type: "column-edited",
-      editor: result.editor,
-      announcement: demotionNotice(result.demotedIdentifiers),
-      editorAnnouncement: columnEditKeysAnnouncement(before, result.editor),
-    });
-  }
-
-  function applyAlgorithm(
-    before: InviterEditor,
-    algorithm: InviterEditor["draft"]["algorithm"],
-  ) {
-    const next = editorWithAlgorithm(before, algorithm);
-    dispatch({
-      type: "column-edited",
-      editor: next,
-      announcement: methodChangeAnnouncement(
-        before,
-        next,
-        coverageProblems.length,
-      ),
-      editorAnnouncement: "",
-    });
   }
 
   // The mint's input source, build-aware: the retained browser File on the hosted
@@ -1712,54 +1581,6 @@ export function InviterScreen() {
           }
         : {};
 
-  // Inside a Customize tab no spine step is current; the step the operator
-  // came from stays navigable like any completed step. The share and save
-  // sections have their own rails, so neither is a Customize tab.
-  const inTab =
-    !isInviterSpineStep(section) && section !== "share" && section !== "save";
-  const currentPosition = INVITER_SPINE_ORDER.indexOf(
-    isInviterSpineStep(section) ? section : lastSpineStep,
-  );
-  const steps: Array<RailStep> =
-    section === "share"
-      ? timelineSteps(run, chosenRunMode === "server-job")
-      : INVITER_SPINE_ORDER.map((step, position) => {
-          const state =
-            !inTab && step === section
-              ? "current"
-              : position < currentPosition || (inTab && step === lastSpineStep)
-                ? "done"
-                : "pending";
-          return {
-            label: SPINE_LABELS[step],
-            state,
-            onSelect: state === "done" ? () => goTo(step) : undefined,
-          };
-        });
-
-  // The save surface's static timeline: Save file is current before the save
-  // and done after it; the browser never observes the later steps, so Partner
-  // accepts, CLI runs, and Results stay pending throughout.
-  const saveSteps: Array<RailStep> = [
-    {
-      label: "Save file",
-      state: savedExchange === undefined ? "current" : "done",
-    },
-    { label: "Partner accepts", state: "pending" },
-    { label: "CLI runs", state: "pending" },
-    { label: "Results", state: "pending" },
-  ];
-
-  const facts = inviterRailFacts(
-    editor,
-    openedTermsShown === undefined ? cleaningAttention : undefined,
-    openedTermsShown,
-  ).map((fact) => ({
-    ...fact,
-    onSelect: editor !== undefined ? () => goTo(fact.target) : undefined,
-    current: section === fact.target,
-  }));
-
   // The coverage problem is file-dependent (the full-CSV sweep), so it lives
   // beside the draft-validation spineProblems rather than inside it; merged here
   // so the work-column Problems block, the create gate, and its status line all
@@ -1770,113 +1591,53 @@ export function InviterScreen() {
     sealed || keptTerms !== undefined || openedTermsUnedited !== undefined
       ? []
       : [...spineProblems(editor), ...coverageProblems];
-  const problems = openProblems.map((problem) => ({
-    label: problem.message,
-    key: problem.key,
-    onSelect: () => goTo(problem.target),
-  }));
-
-  const reviewStep: ReviewCreateStep | undefined =
-    editor === undefined || acquired === undefined
-      ? undefined
-      : {
-          editor,
-          csv: acquired,
-          problems: openProblems,
-          minting,
-          onLifetime: (seconds) =>
-            applyEditor(editorWithLifetime(editor, seconds)),
-          onTransport: (next) =>
-            dispatch({
-              type: "transport-chosen",
-              editor: editorWithTransport(editor, next),
-            }),
-          onReset: () =>
-            dispatch({
-              type: "editor-replaced",
-              editor: resetToRecommended(editor, acquired),
-              announcement: "Reset to the default settings.",
-            }),
-          onCreate: () => void runStart(mintOrStart),
-          onNavigate: goTo,
-        };
-
   if (resumedRun !== undefined) return resumedRun;
 
   return (
-    <WorkShell
-      topBar={
-        section === "share" ? (
-          <TopBar
-            navLabel="Exchange progress"
-            steps={steps}
-            transportNote={TRANSPORT_RAIL_NOTES[shareStatements.transport]}
+    <InviterSteps
+      state={screenState}
+      dispatch={dispatch}
+      goTo={goTo}
+      runMode={chosenRunMode}
+      run={run}
+      outputs={outputs}
+      coverage={coverage}
+      coverageProblems={coverageProblems}
+      openProblems={openProblems}
+      shareStatements={shareStatements}
+      openedTermsShown={openedTermsShown}
+      openedTermsUnedited={openedTermsUnedited !== undefined}
+      keptTermsStep={
+        keptTerms !== undefined ? (
+          <KeptConfigurationTermsStep
+            view={keptTerms}
+            onContinue={() => goTo("review")}
           />
-        ) : section === "save" && isCliTransport(transport) ? (
-          <TopBar
-            navLabel="Exchange progress"
-            steps={saveSteps}
-            transportNote={TRANSPORT_RAIL_NOTES[shareStatements.transport]}
-          />
-        ) : (
-          <TopBar navLabel="Exchange setup" steps={steps} />
-        )
+        ) : undefined
       }
-      ledger={
-        <Ledger
-          tag={sealed ? "Terms finalized" : undefined}
-          demoNotice={
-            demoActive
-              ? {
-                  label: "Sample data (synthetic records)",
-                  ...(sealed
-                    ? {}
-                    : {
-                        onClear: clearSample,
-                        detail: <SamplePartnerFileStatus />,
-                      }),
-                }
-              : undefined
-          }
-          customize={sealed || keptTerms !== undefined ? undefined : facts}
-          rows={inviterLedgerRows(
-            keptTerms !== undefined && !sealed ? undefined : editor,
-            shareStatements.transport,
-            chosenRunMode,
-            savedExchange?.invitation.expires ?? invitationMinted?.expires,
-            outputs === undefined ? undefined : ledgerOutcomeOf(outputs),
-            openedTermsShown?.linkageTerms ?? shareStatements.ledgerTerms,
+      demoNotice={
+        demoActive
+          ? {
+              label: "Sample data (synthetic records)",
+              ...(sealed
+                ? {}
+                : {
+                    onClear: clearSample,
+                    detail: <SamplePartnerFileStatus />,
+                  }),
+            }
+          : undefined
+      }
+      fileStep={
+        <>
+          {forRecurringSetup && (
+            <p className={styles.sub}>{RECURRING_SETUP_NOTE}</p>
           )}
-          footer={
-            section === "save" && isCliTransport(transport)
-              ? PRE_RUN_TRUST_FOOTER
-              : liveRunLedgerFooter(
-                  chosenRunMode === "server-job",
-                  outputs !== undefined,
-                  shareStatements.partnerResult ??
-                    partnerResultOf({
-                      partnerReceives:
-                        editor?.draft.outputDirection !== "inviter",
-                      countOnly: editor?.draft.algorithm === "psi-c",
-                    }),
-                )
-          }
-        />
-      }
-    >
-      <div ref={headingRef}>
-        <Problems problems={problems} />
-        {section === "file" && forRecurringSetup && (
-          <p className={styles.sub}>{RECURRING_SETUP_NOTE}</p>
-        )}
-        {/* The console's idle entry state (no file acquired): a way back to an
+          {/* The console's idle entry state (no file acquired): a way back to an
             exchange still running from a prior visit. Renders nothing when there
             is none to recover, and nothing during a start, since it can apply
             a partner's terms to alcove.yaml. */}
-        {isConsoleBuild() &&
-          section === "file" &&
-          acquired === undefined &&
-          !minting && (
+          {isConsoleBuild() && acquired === undefined && !minting && (
             <RecoveredExchangePanel
               rewrites={runRewrites}
               onTermsApplyUnconfirmed={() =>
@@ -1888,21 +1649,20 @@ export function InviterScreen() {
               onConfigurationWritten={readAfterRunWrite}
             />
           )}
-        {isConsoleBuild() && section === "file" && (
-          <MountedConfigurationCard
-            state={mountedConfiguration}
-            onWindows={rendezvous?.onWindows === true}
-            writeUnconfirmed={writeUnconfirmed}
-            sealed={sealed}
-            disclosure={runDisclosure}
-            heldReason={startHeldReason}
-            receipts={receipts}
-            onOpen={openConfiguration}
-            onClose={closeConfiguration}
-          />
-        )}
-        {section === "file" && resumeNotices}
-        {section === "file" && (
+          {isConsoleBuild() && (
+            <MountedConfigurationCard
+              state={mountedConfiguration}
+              onWindows={rendezvous?.onWindows === true}
+              writeUnconfirmed={writeUnconfirmed}
+              sealed={sealed}
+              disclosure={runDisclosure}
+              heldReason={startHeldReason}
+              receipts={receipts}
+              onOpen={openConfiguration}
+              onClose={closeConfiguration}
+            />
+          )}
+          {resumeNotices}
           <YourFileSection
             name={name}
             onNameChange={updateName}
@@ -1936,514 +1696,297 @@ export function InviterScreen() {
             }}
             onLoadSample={loadSample}
           />
-        )}
-        {section === "columns" &&
-          editor !== undefined &&
-          acquired !== undefined &&
-          keptTerms !== undefined && (
-            <KeptConfigurationTermsStep
-              view={keptTerms}
-              onContinue={() => goTo("review")}
-            />
-          )}
-        {section === "columns" &&
-          editor !== undefined &&
-          acquired !== undefined &&
-          keptTerms === undefined && (
-            <MatchingSharingSection
-              algorithm={editor.draft.algorithm}
-              onAlgorithm={(algorithm) => applyAlgorithm(editor, algorithm)}
-              direction={editor.draft.outputDirection}
-              onDirection={(direction) =>
-                applyEditor(editorWithOutputDirection(editor, direction))
-              }
-              metadata={editor.draft.metadata}
+        </>
+      }
+      reviewStep={(step) => (
+        <RunBehindReviewContext
+          value={
+            sealed
+              ? {
+                  held:
+                    failure === undefined ||
+                    (ownRunStopped && failure.category === "output"),
+                  discardedJob: ownRunStopped ? jobId : undefined,
+                  leaveAndReopen: leaveRunAndOpenConfiguration,
+                }
+              : undefined
+          }
+        >
+          {isConsoleBuild() ? (
+            <ConsoleReviewCreateSection
+              {...step}
+              onCreate={() => void runStart(mintOrStart)}
               {...(openedTermsShown !== undefined
                 ? { openedTerms: openedTermsShown }
                 : {})}
-              onColumnType={(columnName: string, type: SemanticType) =>
-                applyColumnEdit(
-                  editor,
-                  editorWithColumnType(editor, acquired, columnName, type),
-                )
-              }
-              onColumnDisclosure={(
-                columnName: string,
-                choice: DisclosureChoice,
-              ) =>
-                applyColumnEdit(
-                  editor,
-                  editorWithColumnDisclosure(
-                    editor,
-                    acquired,
-                    columnName,
-                    choice,
-                  ),
-                )
-              }
-              commonIds={commonIdFields(editor.draft)}
-              unusedCommonIds={unusedCommonIds(editor.draft)}
-              onCommonIdName={(fieldName, typed) =>
-                applyEditor(editorWithCommonIdName(editor, fieldName, typed))
-              }
-              ownColumns={
-                ownColumnsActionable({
-                  algorithm: editor.draft.algorithm,
-                  output: outputForDirection(editor.draft.outputDirection),
-                })
-                  ? (editor.draft.includeOwnColumns ?? "none")
-                  : undefined
-              }
-              ownColumnsMetadata={metadataLabelingRows(editor.draft)}
-              onOwnColumns={(choice) =>
-                applyEditor(editorWithIncludeOwnColumns(editor, choice))
-              }
-              matchingKey={{
-                chosen: editor.draft.includeMatchingKey === true,
-                withheld: matchingKeyWithheldReason({
-                  algorithm: editor.draft.algorithm,
-                  linkageStrategy: editor.draft.linkageStrategy,
-                  output: outputForDirection(editor.draft.outputDirection),
-                }),
-              }}
-              onMatchingKey={(chosen) =>
-                applyEditor(editorWithIncludeMatchingKey(editor, chosen))
-              }
-              announcement={announcement}
-              onContinue={() => goTo("review")}
-            />
-          )}
-        {section === "review" && reviewStep !== undefined && (
-          <RunBehindReviewContext
-            value={
-              sealed
+              sftpConnection={sftpConnection}
+              signalingServer={signalingServer}
+              onSignalingServer={setSignalingServer}
+              openedChannel={configurationChannel}
+              openedSftpServer={shownOpenedServer}
+              {...(openedServer !== undefined &&
+              loadedSftpForm !== undefined &&
+              configurationSave?.savesOwnSettings === true
                 ? {
-                    held:
-                      failure === undefined ||
-                      (ownRunStopped && failure.category === "output"),
-                    discardedJob: ownRunStopped ? jobId : undefined,
-                    leaveAndReopen: leaveRunAndOpenConfiguration,
+                    openedSftpEditing: {
+                      opened: loadedSftpForm,
+                      edited: openedSftpEdit,
+                      fileMethod: openedServer.credentialMethod,
+                      onEdit: (edited) =>
+                        dispatch({ type: "opened-sftp-edited", edited }),
+                    },
                   }
-                : undefined
-            }
-          >
-            {isConsoleBuild() ? (
-              <ConsoleReviewCreateSection
-                {...reviewStep}
-                {...(openedTermsShown !== undefined
-                  ? { openedTerms: openedTermsShown }
-                  : {})}
-                sftpConnection={sftpConnection}
-                signalingServer={signalingServer}
-                onSignalingServer={setSignalingServer}
-                openedChannel={configurationChannel}
-                openedSftpServer={shownOpenedServer}
-                {...(openedServer !== undefined &&
-                loadedSftpForm !== undefined &&
-                configurationSave?.savesOwnSettings === true
-                  ? {
-                      openedSftpEditing: {
-                        opened: loadedSftpForm,
-                        edited: openedSftpEdit,
-                        fileMethod: openedServer.credentialMethod,
-                        onEdit: (edited) =>
-                          dispatch({ type: "opened-sftp-edited", edited }),
-                      },
-                    }
-                  : {})}
-                openedSharedFolderHoldsWorkingFolder={openedSharedFolderHoldsWorkingFolder(
-                  mountedConfiguration,
-                )}
-                openedSharedFolderHoldsKeyFolder={openedSharedFolderHoldsKeyFolder(
-                  mountedConfiguration,
-                )}
-                configurationGeneration={configurationGeneration}
-                askSharedSigningKeys={askSharedSigningKeys}
-                sharedFolderStops={sharedFolderStops}
-                {...(openedSignalingServer(mountedConfiguration) !== undefined
-                  ? {
-                      openedCoordinationServer: (
-                        <OpenedCoordinationServer
-                          configuration={mountedConfiguration}
-                          relay={openedRelay}
-                          otherSettings={otherSettings}
-                          configurationGeneration={configurationGeneration}
-                        />
-                      ),
-                      openedRelayBlocked,
-                    }
-                  : {})}
-                loadedSftpForm={loadedSftpForm}
-                runWithheld={
-                  writeHeldReason ??
-                  runWithheldReason(mountedConfiguration) ??
-                  signingWithheld ??
-                  unsuppliedCredentialWithheldReason(standingConfiguration)
-                }
-                configurationBusy={
-                  configurationBusy ? CONFIGURATION_BUSY_HOLD : undefined
-                }
-                {...(unreadableCredentials !== undefined
-                  ? {
-                      openedCredentials: (
-                        <OpenedCredentialCard
-                          settings={unreadableCredentials.settings}
-                          supplied={unreadableCredentials.supplied}
-                          onWindows={rendezvous?.onWindows === true}
-                          onSupplied={(supplied) =>
-                            dispatch({
-                              type: "opened-credentials-supplied",
-                              supplied,
-                            })
-                          }
-                        />
-                      ),
-                    }
-                  : {})}
-                configurationCheck={
-                  <ConfigurationCheckNotice
-                    state={mountedConfiguration}
-                    context={{
-                      receipts,
-                      onReviewStep: true,
-                    }}
-                  />
-                }
-                continuesOpenedExchange={continuesOpenedExchange}
-                editedTermsWarning={editedTermsWarning(mountedConfiguration, {
-                  termsEdited: openedTermsEdited,
-                  continuesOpenedExchange,
-                })}
-                {...(termsUpdateOffered(mountedConfiguration, {
-                  termsEdited: openedTermsEdited,
-                })
-                  ? {
-                      termsUpdateOffer: (
-                        <TermsUpdateSteps
-                          update={termsUpdate}
-                          configuration={mountedConfiguration}
-                          writeHeldReason={writeHeldReason}
-                          startHeldReason={startHeldReason}
-                          applyHeldReason={termsApplyHeldReason}
-                          changeConfiguration={changeConfiguration}
-                          onReopen={openConfiguration}
-                        />
-                      ),
-                    }
-                  : {})}
-                connectionSettingsHeld={connectionSettingsHeldNotice(
-                  mountedConfiguration,
-                )}
-                termsSaveAndMake={{
-                  ...termsSaveAndMake,
-                  disabled:
-                    openProblems.length > 0 || termsSaveAndMake.disabled,
-                }}
-                {...(createAlert !== undefined ? { startSaveWarnings } : {})}
-                configurationSave={configurationSave}
-                {...(openedRunsInPlace
-                  ? {
-                      otherSettings: (
-                        <OtherSettingsCard otherSettings={otherSettings} />
-                      ),
-                      otherSettingsBlocked,
-                    }
-                  : {})}
-                rendezvous={rendezvous}
-                {...(keptConfigurationShown !== undefined
-                  ? { keptConfiguration: keptConfigurationShown }
-                  : {})}
-                exchangeFiles={exchangeFiles}
-                separateFolders={separateFolders}
-                onExchangeFiles={(draft) =>
-                  dispatch({ type: "exchange-files-chosen", draft })
-                }
-                connectionTuning={connectionTuning}
-                onConnectionTuning={(draft) =>
-                  dispatch({ type: "connection-tuning-chosen", draft })
-                }
-                runDiagnostics={runDiagnostics}
-                onRunDiagnostics={(draft) =>
-                  dispatch({ type: "run-diagnostics-chosen", draft })
-                }
-                receipts={receipts}
-                inPlaceSigningIdentity={inPlaceSigningIdentity}
-                partnerFingerprint={openedPartnerFingerprint(
-                  mountedConfiguration,
-                )}
-                onReceipts={(draft) =>
-                  dispatch({ type: "receipts-chosen", draft })
-                }
-                onAuthorConnection={authorSftpConnection}
-                onClearConnection={clearSftpConnection}
-              />
-            ) : (
-              <WebReviewCreateSection
-                {...reviewStep}
-                sftpSaveFilePreferred={sftpSaveFilePreferred}
-                exchangeFiles={exchangeFiles}
-                separateFolders={separateFolders}
-                onExchangeFiles={(draft) =>
-                  dispatch({ type: "exchange-files-chosen", draft })
-                }
-                browserSigning={browserSigning}
-                browserSigningFixed={minting || invitation !== undefined}
-                onBrowserSigning={(choice) =>
-                  dispatch({ type: "browser-signing-chosen", choice })
-                }
-                onUseCliForSftp={() => {
-                  dispatch({
-                    type: "save-fields-changed",
-                    fields: saveFieldsFromSftpStep(
-                      saveFields,
-                      hostedSftpValues,
-                      runExchangeFiles.retainFiles,
+                : {})}
+              openedSharedFolderHoldsWorkingFolder={openedSharedFolderHoldsWorkingFolder(
+                mountedConfiguration,
+              )}
+              openedSharedFolderHoldsKeyFolder={openedSharedFolderHoldsKeyFolder(
+                mountedConfiguration,
+              )}
+              configurationGeneration={configurationGeneration}
+              askSharedSigningKeys={askSharedSigningKeys}
+              sharedFolderStops={sharedFolderStops}
+              {...(openedSignalingServer(mountedConfiguration) !== undefined
+                ? {
+                    openedCoordinationServer: (
+                      <OpenedCoordinationServer
+                        configuration={mountedConfiguration}
+                        relay={openedRelay}
+                        otherSettings={otherSettings}
+                        configurationGeneration={configurationGeneration}
+                      />
                     ),
-                  });
-                  dispatch({
-                    type: "sftp-save-file-preferred",
-                    preferred: true,
-                  });
-                }}
-                onRunHereForSftp={() =>
-                  dispatch({
-                    type: "sftp-save-file-preferred",
-                    preferred: false,
-                  })
-                }
-                {...(hostedSftpOffered
-                  ? {
-                      hostedSftp: {
-                        values: hostedSftpValues,
-                        errors: typedFieldErrors(hostedSftpValues),
-                        password: sftpPassword,
-                        held: hostedSftpHeld,
-                        fixed: minting || invitation !== undefined,
-                        onChange: (
-                          change: Partial<HostedSftpConnectionValues>,
-                        ) =>
-                          setHostedSftpValues((values) => ({
-                            ...values,
-                            ...change,
-                          })),
-                        onPasswordChange: setSftpPassword,
-                        onRelayChange: setOwnSftpRelay,
-                      },
-                    }
-                  : {})}
-                {...(connectionSettingsOffered
-                  ? {
-                      connectionSettings: {
-                        values: connectionShown,
-                        errors:
-                          connectionCommitted !== undefined || connectionRead.ok
-                            ? {}
-                            : connectionRead.errors,
-                        ownRelay: ownRelayShown,
-                        fixed: connectionCommitted !== undefined,
-                        onChange: (change: Partial<ConnectionSettingsText>) =>
-                          setConnectionText((text) => ({ ...text, ...change })),
-                        turnKey: {
-                          values: turnKeyText,
-                          onChange: changeTurnKey,
-                        },
-                      },
-                    }
-                  : {})}
-                {...(allowedRelaysOffered
-                  ? {
-                      allowedRelays:
-                        connectionCommitted !== undefined
-                          ? {
-                              value: allowedRelaysText(
-                                connectionCommitted.allowedRelays,
-                              ),
-                              error: undefined,
-                              fixed: true,
-                              onChange: () => undefined,
-                            }
-                          : {
-                              value: inviterAllowedRelays,
-                              error: allowedRelayLinesError(allowedRelayLines),
-                              fixed: false,
-                              onChange: (value: string) =>
-                                dispatch({
-                                  type: "allowed-relays-changed",
-                                  value,
-                                }),
-                            },
-                    }
-                  : {})}
-              />
-            )}
-            {createAlert !== undefined && (
-              <Alert
-                role="alert"
-                color="error"
-                title={createAlert.title}
-                icon={<IconAlertCircle />}
-                mt="md"
-              >
-                <span style={{ whiteSpace: "pre-line" }}>
-                  {createAlert.message}
-                </span>
-                {notReopenedReason !== undefined && (
-                  <Text size="sm" mt="xs" className={styles.wrapLongText}>
-                    {notReopenedReason}
-                  </Text>
-                )}
-                {createAlert.reopensConfiguration === true && (
-                  <Group mt="sm">
-                    <ReopenConfigurationButton
-                      loading={reopening}
-                      onReopen={openConfiguration}
-                    />
-                  </Group>
-                )}
-              </Alert>
-            )}
-          </RunBehindReviewContext>
-        )}
-        {section === "cleaning" &&
-          editor !== undefined &&
-          acquired !== undefined &&
-          keptTerms === undefined && (
-            <CleaningTab
-              editor={editor}
-              columnSamples={columnSamples}
-              expertMode={expertMode}
-              rates={rates}
-              pending={ratesPending}
-              coverageUnavailable={ratesUnavailable}
-              coverageRefusedColumns={coverageRefusedColumns}
-              onFieldSteps={(output, fieldSteps) =>
-                applyEditor(editorWithFieldSteps(editor, output, fieldSteps))
+                    openedRelayBlocked,
+                  }
+                : {})}
+              loadedSftpForm={loadedSftpForm}
+              runWithheld={
+                writeHeldReason ??
+                runWithheldReason(mountedConfiguration) ??
+                signingWithheld ??
+                unsuppliedCredentialWithheldReason(standingConfiguration)
               }
-              onFieldCleaningSettings={(output, settings) =>
-                applyEditor(
-                  editorWithFieldCleaningSettings(editor, output, settings),
-                )
+              configurationBusy={
+                configurationBusy ? CONFIGURATION_BUSY_HOLD : undefined
               }
-              onFieldInput={(output, input) =>
-                applyEditor(editorWithFieldInput(editor, output, input))
+              {...(unreadableCredentials !== undefined
+                ? {
+                    openedCredentials: (
+                      <OpenedCredentialCard
+                        server={openedSftpServer(mountedConfiguration)}
+                        settings={unreadableCredentials.settings}
+                        supplied={unreadableCredentials.supplied}
+                        onWindows={rendezvous?.onWindows === true}
+                        onSupply={supplyCredential}
+                        heldReason={supplyHeldReason}
+                      />
+                    ),
+                  }
+                : {})}
+              configurationCheck={
+                <ConfigurationCheckNotice
+                  state={mountedConfiguration}
+                  context={{
+                    receipts,
+                    onReviewStep: true,
+                  }}
+                />
               }
-              onFieldAdded={(type) =>
-                applyEditor(editorWithFieldAdded(editor, type))
+              continuesOpenedExchange={continuesOpenedExchange}
+              editedTermsWarning={editedTermsWarning(mountedConfiguration, {
+                termsEdited: openedTermsEdited,
+                continuesOpenedExchange,
+              })}
+              {...(termsUpdateOffered(mountedConfiguration, {
+                termsEdited: openedTermsEdited,
+              })
+                ? {
+                    termsUpdateOffer: (
+                      <TermsUpdateSteps
+                        update={termsUpdate}
+                        configuration={mountedConfiguration}
+                        writeHeldReason={writeHeldReason}
+                        startHeldReason={startHeldReason}
+                        applyHeldReason={termsApplyHeldReason}
+                        changeConfiguration={changeConfiguration}
+                        onReopen={openConfiguration}
+                      />
+                    ),
+                  }
+                : {})}
+              connectionSettingsHeld={connectionSettingsHeldNotice(
+                mountedConfiguration,
+              )}
+              termsSaveAndMake={{
+                ...termsSaveAndMake,
+                disabled: openProblems.length > 0 || termsSaveAndMake.disabled,
+              }}
+              {...(createAlert !== undefined ? { startSaveWarnings } : {})}
+              configurationSave={configurationSave}
+              {...(openedRunsInPlace
+                ? {
+                    otherSettings: (
+                      <OtherSettingsCard otherSettings={otherSettings} />
+                    ),
+                    otherSettingsBlocked,
+                  }
+                : {})}
+              rendezvous={rendezvous}
+              {...(keptConfigurationShown !== undefined
+                ? { keptConfiguration: keptConfigurationShown }
+                : {})}
+              exchangeFiles={exchangeFiles}
+              separateFolders={separateFolders}
+              onExchangeFiles={(draft) =>
+                dispatch({ type: "exchange-files-chosen", draft })
               }
-              onFieldRemoved={(output) =>
-                applyEditor(editorWithFieldRemoved(editor, output))
+              connectionTuning={connectionTuning}
+              onConnectionTuning={(draft) =>
+                dispatch({ type: "connection-tuning-chosen", draft })
               }
-              onResetCleaning={() =>
+              runDiagnostics={runDiagnostics}
+              onRunDiagnostics={(draft) =>
+                dispatch({ type: "run-diagnostics-chosen", draft })
+              }
+              receipts={receipts}
+              inPlaceSigningIdentity={inPlaceSigningIdentity}
+              partnerFingerprint={openedPartnerFingerprint(
+                mountedConfiguration,
+              )}
+              onReceipts={(draft) =>
+                dispatch({ type: "receipts-chosen", draft })
+              }
+              onAuthorConnection={authorSftpConnection}
+              onClearConnection={clearSftpConnection}
+            />
+          ) : (
+            <WebReviewCreateSection
+              {...step}
+              onCreate={() => void runStart(mintOrStart)}
+              sftpSaveFilePreferred={sftpSaveFilePreferred}
+              exchangeFiles={exchangeFiles}
+              separateFolders={separateFolders}
+              onExchangeFiles={(draft) =>
+                dispatch({ type: "exchange-files-chosen", draft })
+              }
+              browserSigning={browserSigning}
+              browserSigningFixed={minting || invitation !== undefined}
+              onBrowserSigning={(choice) =>
+                dispatch({ type: "browser-signing-chosen", choice })
+              }
+              onUseCliForSftp={() => {
                 dispatch({
-                  type: "editor-replaced",
-                  editor: editorWithRecommendedCleaning(editor, acquired),
-                  announcement: "Cleaning reset to the default steps.",
+                  type: "save-fields-changed",
+                  fields: saveFieldsFromSftpStep(
+                    saveFields,
+                    hostedSftpValues,
+                    runExchangeFiles.retainFiles,
+                  ),
+                });
+                dispatch({
+                  type: "sftp-save-file-preferred",
+                  preferred: true,
+                });
+              }}
+              onRunHereForSftp={() =>
+                dispatch({
+                  type: "sftp-save-file-preferred",
+                  preferred: false,
                 })
               }
-              cleaningError={
-                openedTermsUnedited === undefined
-                  ? reviewValidation(editor).errors.standardization
-                  : undefined
-              }
-              coveragePendingLabel={
-                consoleSource !== undefined
-                  ? CONSOLE_COVERAGE_PENDING_LABEL
-                  : undefined
-              }
-              onBack={() => goTo("review")}
+              {...(hostedSftpOffered
+                ? {
+                    hostedSftp: {
+                      values: hostedSftpValues,
+                      errors: typedFieldErrors(hostedSftpValues),
+                      password: sftpPassword,
+                      held: hostedSftpHeld,
+                      fixed: minting || invitation !== undefined,
+                      onChange: (change: Partial<HostedSftpConnectionValues>) =>
+                        setHostedSftpValues((values) => ({
+                          ...values,
+                          ...change,
+                        })),
+                      onPasswordChange: setSftpPassword,
+                      onRelayChange: setOwnSftpRelay,
+                    },
+                  }
+                : {})}
+              {...(connectionSettingsOffered
+                ? {
+                    connectionSettings: {
+                      values: connectionShown,
+                      errors:
+                        connectionCommitted !== undefined || connectionRead.ok
+                          ? {}
+                          : connectionRead.errors,
+                      ownRelay: ownRelayShown,
+                      fixed: connectionCommitted !== undefined,
+                      onChange: (change: Partial<ConnectionSettingsText>) =>
+                        setConnectionText((text) => ({ ...text, ...change })),
+                      turnKey: {
+                        values: turnKeyText,
+                        onChange: changeTurnKey,
+                      },
+                    },
+                  }
+                : {})}
+              {...(allowedRelaysOffered
+                ? {
+                    allowedRelays:
+                      connectionCommitted !== undefined
+                        ? {
+                            value: allowedRelaysText(
+                              connectionCommitted.allowedRelays,
+                            ),
+                            error: undefined,
+                            fixed: true,
+                            onChange: () => undefined,
+                          }
+                        : {
+                            value: inviterAllowedRelays,
+                            error: allowedRelayLinesError(allowedRelayLines),
+                            fixed: false,
+                            onChange: (value: string) =>
+                              dispatch({
+                                type: "allowed-relays-changed",
+                                value,
+                              }),
+                          },
+                  }
+                : {})}
             />
           )}
-        {section === "keys" &&
-          editor !== undefined &&
-          acquired !== undefined &&
-          keptTerms === undefined && (
-            <KeysTab
-              editor={editor}
-              keysFromOpenedConfiguration={openedConfigurationKeysShown}
-              csv={acquired}
-              expertMode={expertMode}
-              onExpertMode={(on) =>
-                dispatch({ type: "expert-mode-chosen", expertMode: on })
-              }
-              onPrecisionFloorSelection={(selection) => {
-                const reseeded = editorWithPrecisionFloorSelection(
-                  editor,
-                  selection,
-                );
-                if (reseeded === editor) return;
-                dispatch({
-                  type: "editor-replaced",
-                  editor: reseeded,
-                  announcement: guidedKeysAnnouncement(reseeded),
-                });
-              }}
-              onUseBuiltInRules={() => {
-                const guided = editorWithBuiltInKeys(editor, acquired);
-                if (guided === editor) return;
-                dispatch({
-                  type: "editor-replaced",
-                  editor: guided,
-                  announcement: guidedKeysAnnouncement(guided),
-                });
-              }}
-              onKeyEnabled={(index, enabled) =>
-                applyEditor(editorWithKeyEnabled(editor, index, enabled))
-              }
-              onKeyMoved={(index, offset) => {
-                const moved = editorWithKeyMoved(editor, index, offset);
-                if (moved === editor) return;
-                const key = moved.draft.keys[index + offset];
-                dispatch({
-                  type: "editor-replaced",
-                  editor: moved,
-                  announcement: `Moved ${sanitizeForDisplay(key.key.name)} to position ${index + offset + 1} of ${moved.draft.keys.length}. Keys earlier in the list match first.`,
-                });
-              }}
-              onAuthoredDraft={(draft) =>
-                applyEditor(editorWithAuthoredDraft(editor, draft))
-              }
-              onStrategy={(strategy) =>
-                applyEditor(editorWithLinkageStrategy(editor, strategy))
-              }
-              onDeduplicate={(deduplicate) =>
-                applyEditor(editorWithDeduplicate(editor, deduplicate))
-              }
-              onImport={(loaded) =>
-                // The import box's own status region announces the outcome.
-                dispatch({
-                  type: "editor-replaced",
-                  editor: loaded,
-                  announcement: "",
-                })
-              }
-              keysError={
-                openedTermsUnedited === undefined
-                  ? reviewValidation(editor).errors.keys
-                  : undefined
-              }
-              announce={(message) =>
-                dispatch({ type: "editor-announced", announcement: message })
-              }
-              onBack={() => goTo("review")}
-            />
+          {createAlert !== undefined && (
+            <Alert
+              role="alert"
+              color="error"
+              title={createAlert.title}
+              icon={<IconAlertCircle />}
+              mt="md"
+            >
+              <span style={{ whiteSpace: "pre-line" }}>
+                {createAlert.message}
+              </span>
+              {notReopenedReason !== undefined && (
+                <Text size="sm" mt="xs" className={styles.wrapLongText}>
+                  {notReopenedReason}
+                </Text>
+              )}
+              {createAlert.reopensConfiguration === true && (
+                <Group mt="sm">
+                  <ReopenConfigurationButton
+                    loading={reopening}
+                    onReopen={openConfiguration}
+                  />
+                </Group>
+              )}
+            </Alert>
           )}
-        {section === "agreement" &&
-          editor !== undefined &&
-          keptTerms === undefined && (
-            <AgreementTab
-              editor={editor}
-              validation={
-                openedTermsUnedited === undefined
-                  ? reviewValidation(editor)
-                  : { ...reviewValidation(editor), errors: {} }
-              }
-              onAgreement={(agreement) =>
-                applyEditor(editorWithLegalAgreement(editor, agreement))
-              }
-              onBack={() => goTo("review")}
-            />
-          )}
-        {section === "share" && invitation !== undefined && (
+        </RunBehindReviewContext>
+      )}
+      shareStep={
+        invitation !== undefined && (
           <>
             <InviterExchangeSection
               invitation={invitation}
@@ -2552,8 +2095,10 @@ export function InviterScreen() {
                 />
               )}
           </>
-        )}
-        {section === "save" && isCliTransport(transport) && (
+        )
+      }
+      saveStep={
+        isCliTransport(transport) ? (
           <SaveExchangeSection
             transport={transport}
             fields={saveFields}
@@ -2566,14 +2111,9 @@ export function InviterScreen() {
             onSave={() => void saveExchangeFile()}
             onBack={() => goTo("review")}
           />
-        )}
-        <VisuallyHidden>
-          <p aria-live="polite" aria-atomic="true">
-            {editorAnnouncement}
-          </p>
-        </VisuallyHidden>
-        {hostKeyDialog}
-      </div>
-    </WorkShell>
+        ) : undefined
+      }
+      dialog={hostKeyDialog}
+    />
   );
 }

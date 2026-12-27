@@ -25,6 +25,7 @@ import {
   openedChannel,
   opensInPlace,
   runWithheldReason,
+  saveDropsCredentials,
   unsuppliedCredentialWithheldReason,
   withSavedConnection,
 } from "./mountedConfiguration";
@@ -62,6 +63,8 @@ export interface ConfigurationWrites {
   onUnconfirmed: (write: ConfigurationWrite) => void;
   /** The console wrote the file, which the page does not read again. */
   onRewritten: () => void;
+  /** A save the console wrote dropped a credential it held for the run. */
+  onCredentialsDropped: () => void;
   /** The opening of the configuration now, which a write leaves as it is. */
   openingNow: () => number;
   /** The console wrote the file for an earlier opening, so a file open now is
@@ -94,6 +97,9 @@ interface SaveRequest {
   savedTerms: ReturnType<typeof openedTermsSaved>;
   /** The own settings it writes. */
   ownSettings: OwnSettings | undefined;
+  /** Whether the console drops a credential held for the run once it is
+   * written. */
+  dropsCredentials: boolean;
 }
 
 /** Saving the open configuration's settings back into its file. */
@@ -274,6 +280,7 @@ export function useConfigurationSave({
               includeOwnColumns: handBack.includeOwnColumns,
               includeMatchingKey: handBack.includeMatchingKey,
             }),
+      dropsCredentials: false,
     };
   }
 
@@ -313,6 +320,9 @@ export function useConfigurationSave({
       sendsTerms: sentTerms !== undefined,
       savedTerms: saved,
       ownSettings: sent,
+      dropsCredentials:
+        openedSftpEdit !== undefined &&
+        saveDropsCredentials(mountedConfiguration, openedSftpEdit),
     };
   }
 
@@ -351,6 +361,8 @@ export function useConfigurationSave({
       }
       return { save: { status: "idle" }, termsTaken: undefined };
     }
+    if (request.dropsCredentials && configurationRewritten(answer))
+      writes.onCredentialsDropped();
     if (answer.kind === "written") {
       if (others !== undefined) otherSettings.onSaved(others);
       if (relaySent !== undefined) relay.onSaved(relaySent);

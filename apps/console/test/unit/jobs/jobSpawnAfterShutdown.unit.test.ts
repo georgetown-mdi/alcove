@@ -182,6 +182,7 @@ describe("spawns and pasted credentials are refused once shutdown has started", 
     expect(() =>
       jobs.supplyServerCredential({
         setting: "connection.server.password",
+        server: { host: "sftp.example.org", username: "linkage" },
         credential: pasted,
       }),
     ).toThrow(ConsoleShuttingDownError);

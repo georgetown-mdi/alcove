@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import { Alert, Button, Group, Stack, Text } from "@mantine/core";
 import { IconAlertTriangle } from "@tabler/icons-react";
@@ -20,6 +20,7 @@ import { credentialSourceError, fieldCredential } from "./sftpConnectionForm";
 import { CredentialSourceField } from "./CredentialSourceField";
 import { SftpCredentialWarnings } from "./SftpCredentialWarnings";
 
+import type { RefusedSftpServer } from "@alcove/console-job-api/jobCreateRefusal";
 import type { SftpCredentialSource } from "./sftpConnectionForm";
 import type { StatusColour } from "@theme";
 
@@ -34,28 +35,38 @@ const CREDENTIAL_SUPPLY_UNAVAILABLE =
  * credential for this run as the authoring form takes one, and the console
  * holds it for the run without writing it to alcove.yaml. A field the run can
  * read is never listed. `supplied` names the fields the console holds one for.
+ * `server` is the one the file names, sent with a credential so the console
+ * holds it for no other. `onSupply` is called as a credential is sent, and what
+ * it returns with the fields the console then holds one for. `heldReason` is
+ * why none can be sent yet.
  */
 export function OpenedCredentialCard({
+  server,
   settings,
   supplied,
   onWindows,
-  onSupplied,
+  onSupply,
+  heldReason,
 }: {
+  server: RefusedSftpServer | undefined;
   settings: ReadonlyArray<string>;
   supplied: ReadonlyArray<string>;
   /** Whether the console runs on Windows. */
   onWindows: boolean;
-  onSupplied: (supplied: Array<string>) => void;
+  onSupply: () => (supplied: Array<string>) => void;
+  heldReason: string | undefined;
 }) {
   return (
     <Stack gap="sm" mt="xs">
       {settings.map((setting) => (
         <OpenedCredentialPrompt
           key={setting}
+          server={server}
           setting={setting}
           held={supplied.includes(setting)}
           onWindows={onWindows}
-          onSupplied={onSupplied}
+          onSupply={onSupply}
+          heldReason={heldReason}
         />
       ))}
     </Stack>
@@ -63,15 +74,19 @@ export function OpenedCredentialCard({
 }
 
 function OpenedCredentialPrompt({
+  server,
   setting,
   held,
   onWindows,
-  onSupplied,
+  onSupply,
+  heldReason,
 }: {
+  server: RefusedSftpServer | undefined;
   setting: string;
   held: boolean;
   onWindows: boolean;
-  onSupplied: (supplied: Array<string>) => void;
+  onSupply: () => (supplied: Array<string>) => void;
+  heldReason: string | undefined;
 }) {
   const [source, setSource] = useState<SftpCredentialSource | undefined>();
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -81,15 +96,18 @@ function OpenedCredentialPrompt({
   const [warnings, setWarnings] = useState<Array<string>>([]);
   const [changing, setChanging] = useState(false);
   const choosing = !held || changing;
+  const heldReasonId = useId();
 
   async function use(): Promise<void> {
     const sourceError = credentialSourceError(source);
     setError(sourceError);
     setRefusal(undefined);
     if (sourceError !== undefined || source === undefined) return;
+    const onSupplied = onSupply();
     setSending(true);
     const answer = await supplyOpenedCredential(
       setting,
+      server,
       fieldCredential(source),
     );
     setSending(false);
@@ -154,7 +172,15 @@ function OpenedCredentialPrompt({
             </Text>
           )}
           <Group gap="xs">
-            <Button size="xs" loading={sending} onClick={() => void use()}>
+            <Button
+              size="xs"
+              loading={sending}
+              disabled={heldReason !== undefined}
+              aria-describedby={
+                heldReason === undefined ? undefined : heldReasonId
+              }
+              onClick={() => void use()}
+            >
               {USE_CREDENTIAL_FOR_RUN_LABEL}
             </Button>
             {held && (
@@ -172,6 +198,11 @@ function OpenedCredentialPrompt({
               </Button>
             )}
           </Group>
+          {heldReason !== undefined && (
+            <Text size="sm" id={heldReasonId}>
+              {heldReason}
+            </Text>
+          )}
         </>
       )}
       <SftpCredentialWarnings warnings={held ? warnings : []} />

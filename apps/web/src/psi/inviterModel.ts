@@ -720,9 +720,8 @@ function answersDisclosures(terms: LinkageTerms): {
  * Customize tab that owns the term. `transport` is the one the chooser shows
  * as selected, and `runMode` how this build runs it. `makesInvitation` false
  * is a run that makes no invitation, which has no duration to restate.
- * `statesTransport` false is a step that offers no transport choice, as over
- * a kept `alcove.yaml`, whose own transport the run takes. `stated` replaces
- * the draft's terms where the run takes an opened configuration's. */
+ * `stated` replaces the draft's terms where the run takes an opened
+ * configuration's. */
 export function answersRows(
   editor: InviterEditor,
   csv: AcquiredCsv,
@@ -730,11 +729,9 @@ export function answersRows(
   runMode: TransportRunMode,
   {
     makesInvitation = true,
-    statesTransport = true,
     stated = draftStatedTerms(editor),
   }: {
     makesInvitation?: boolean;
-    statesTransport?: boolean;
     stated?: StatedTerms;
   } = {},
 ): Array<AnswersRow> {
@@ -812,14 +809,10 @@ export function answersRows(
           },
         ]
       : []),
-    ...(statesTransport
-      ? [
-          {
-            label: "How it runs",
-            value: transportAnswerLabel(transport, runMode),
-            setAbove: true,
-          },
-        ]
-      : []),
+    {
+      label: "How it runs",
+      value: transportAnswerLabel(transport, runMode),
+      setAbove: true,
+    },
   ];
 }

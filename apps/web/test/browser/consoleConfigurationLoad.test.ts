@@ -54,6 +54,7 @@ import {
   UNCONFIRMED_WRITE_ALERTS,
   UNCONFIRMED_WRITE_HOLD,
   UNSAVED_CHANGES_HOLD,
+  USE_CREDENTIAL_FOR_RUN_LABEL,
   applyOverUnsavedChangesHold,
   termsNotSavedLine,
   unreadableCredentialPrompt,
@@ -292,6 +293,19 @@ const sharedKeyHold: { gate?: Promise<void> } = {};
  * the credentials given for a run, until a test releases them. */
 const readHold: { gate?: Promise<void> } = {};
 const credentialDropHold: { gate?: Promise<void> } = {};
+
+/** Holds the answer to a credential given for a run until a test releases it,
+ * counts the credentials given, and lists the server each was given for.
+ * `refusal` refuses each in the console's words. */
+const credentialSupplyHold: {
+  gate?: Promise<void>;
+  refusal?: string;
+  requests: number;
+  servers: Array<unknown>;
+} = {
+  requests: 0,
+  servers: [],
+};
 
 /** Hold the answers behind `hold`; the returned function releases them. */
 function holdAnswers(hold: { gate?: Promise<void> }): () => void {
@@ -725,6 +739,20 @@ function stubConfigRoute(
           json({}),
         );
       }
+      if (url === "/api/jobs/config/sftp-credential") {
+        const { setting, server } = JSON.parse(String(init?.body)) as {
+          setting: string;
+          server?: unknown;
+        };
+        credentialSupplyHold.requests += 1;
+        credentialSupplyHold.servers.push(server);
+        const { refusal } = credentialSupplyHold;
+        return (credentialSupplyHold.gate ?? Promise.resolve()).then(() =>
+          refusal !== undefined
+            ? json({ error: refusal }, 400)
+            : json({ supplied: [setting], warnings: [] }),
+        );
+      }
       if (url === "/api/jobs/signing/shared") {
         sharedKeyRequests.push(JSON.parse(String(init?.body)) as unknown);
         const sharedKeys = folder?.sharedKeys ?? mount.sharedKeys ?? [];
@@ -879,6 +907,10 @@ afterEach(() => {
   sharedKeyHold.gate = undefined;
   readHold.gate = undefined;
   credentialDropHold.gate = undefined;
+  credentialSupplyHold.gate = undefined;
+  credentialSupplyHold.refusal = undefined;
+  credentialSupplyHold.requests = 0;
+  credentialSupplyHold.servers.splice(0);
   applyTermsRoute.answers.splice(0);
   applyTermsRoute.requests = 0;
   applyTermsRoute.given.splice(0);
@@ -5026,6 +5058,235 @@ describe("the open configuration over the files it is derived across", () => {
     await expect
       .element(page.getByRole("button", { name: START_OPENED_EXCHANGE_LABEL }))
       .toBeDisabled();
+  });
+
+  test("the late answer to a credential given for a run is ignored once the configuration was opened again", async () => {
+    const setting = "connection.server.password";
+    await reviewOpenedRun("sftp", undefined, undefined, {
+      unreadableCredentials: [setting],
+    });
+    const giveCredential = async (): Promise<void> => {
+      await page
+        .getByLabelText("File reference")
+        .fill("@/secrets/password.txt");
+      await page
+        .getByRole("button", { name: USE_CREDENTIAL_FOR_RUN_LABEL })
+        .click();
+    };
+    const release = holdAnswers(credentialSupplyHold);
+    await giveCredential();
+    await vi.waitFor(() => expect(credentialSupplyHold.requests).toBe(1));
+    await goToFileStep();
+    await closeButton().click();
+    await openConfiguration();
+    await continueToReviewStep();
+    const prompt = page.getByText(unreadableCredentialPrompt(setting));
+    await expect.element(prompt).toBeInTheDocument();
+
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await expect.element(prompt).toBeInTheDocument();
+    await expect.element(startButton()).toBeDisabled();
+
+    await giveCredential();
+    await expect
+      .element(page.getByText(CREDENTIAL_SUPPLIED_FOR_RUN))
+      .toBeInTheDocument();
+    await expect.element(startButton()).toBeEnabled();
+  });
+
+  test.each<{
+    name: string;
+    label: RegExp;
+    value: string;
+    server: Record<string, string>;
+    taken: boolean;
+    reopenRefusal?: string;
+  }>([
+    {
+      name: "ignored once a new host is saved",
+      label: /^SFTP server address/,
+      value: "sftp2.partner.example",
+      server: { host: "sftp2.partner.example" },
+      taken: false,
+    },
+    {
+      name: "ignored once a new host is saved and not reopened",
+      label: /^SFTP server address/,
+      value: "sftp2.partner.example",
+      server: { host: "sftp2.partner.example" },
+      taken: false,
+      reopenRefusal: "alcove.yaml could not be read",
+    },
+    {
+      name: "taken once a new folder is saved",
+      label: /^Folder$/,
+      value: "/exchange2",
+      server: { path: "/exchange2" },
+      taken: true,
+    },
+  ])(
+    "the late answer to a credential given for a run is $name",
+    async ({ label, value, server, taken, reopenRefusal }) => {
+      const setting = "connection.server.password";
+      await reviewOpenedRun(
+        "sftp",
+        undefined,
+        undefined,
+        {
+          document: {
+            ...CONFIG_DOCUMENT,
+            server: PINNED_SERVER,
+            metadata: STATED_COLUMNS,
+          },
+          unreadableCredentials: [setting],
+        },
+        undefined,
+        {
+          written: true,
+          ...(reopenRefusal !== undefined
+            ? { reopenRefusal }
+            : {
+                connection: {
+                  server: { ...PINNED_SERVER, ...server },
+                  warnings: [],
+                  unreadableCredentials: [setting],
+                },
+              }),
+        },
+      );
+      const release = holdAnswers(credentialSupplyHold);
+      await page
+        .getByLabelText("File reference")
+        .fill("@/secrets/password.txt");
+      await page
+        .getByRole("button", { name: USE_CREDENTIAL_FOR_RUN_LABEL })
+        .click();
+      await vi.waitFor(() => expect(credentialSupplyHold.requests).toBe(1));
+      await page.getByRole("button", { name: "Edit connection" }).click();
+      await page.getByLabelText(label).fill(value);
+      await page.getByRole("button", { name: "Use this connection" }).click();
+      await page
+        .getByRole("button", { name: "Save changes to alcove.yaml" })
+        .click();
+      await vi.waitFor(() => expect(writes).toEqual(["save"]));
+      expect(savedBodies).toEqual([{ server }]);
+      await expect
+        .element(page.getByText(OPENED_SFTP_SERVER_EDITED_NOTE))
+        .not.toBeInTheDocument();
+      const prompt = page.getByText(unreadableCredentialPrompt(setting));
+      await expect.element(prompt).toBeInTheDocument();
+      await expect.element(startButton()).toBeDisabled();
+
+      release();
+      if (taken) {
+        await expect
+          .element(page.getByText(CREDENTIAL_SUPPLIED_FOR_RUN))
+          .toBeInTheDocument();
+        await expect.element(startButton()).toBeEnabled();
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      await expect.element(prompt).toBeInTheDocument();
+      await expect.element(startButton()).toBeDisabled();
+    },
+  );
+
+  test("a credential for a run waits while a save runs, which can change the server it is for", async () => {
+    const setting = "connection.server.password";
+    const host = "sftp2.partner.example";
+    await editOpenedHost(
+      host,
+      { unreadableCredentials: [setting] },
+      {
+        written: true,
+        connection: {
+          server: { ...PINNED_SERVER, host },
+          warnings: [],
+          unreadableCredentials: [setting],
+        },
+      },
+    );
+    await page.getByLabelText("File reference").fill("@/secrets/password.txt");
+    const use = page.getByRole("button", {
+      name: USE_CREDENTIAL_FOR_RUN_LABEL,
+    });
+    await expect.element(use).toBeEnabled();
+    const release = holdSave();
+    await page.getByRole("button", { name: SAVE_CONFIGURATION_LABEL }).click();
+    await expect.element(use).toBeDisabled();
+    await expect
+      .element(use)
+      .toHaveAccessibleDescription(CONFIGURATION_BUSY_HOLD);
+    expect(credentialSupplyHold.requests).toBe(0);
+
+    release();
+    await expect.element(use).toBeEnabled();
+    await expect.element(startButton()).toBeDisabled();
+    await use.click();
+    await expect
+      .element(page.getByText(CREDENTIAL_SUPPLIED_FOR_RUN))
+      .toBeInTheDocument();
+    await expect.element(startButton()).toBeEnabled();
+    expect(credentialSupplyHold.servers).toEqual([
+      { host, username: PINNED_SERVER.username },
+    ]);
+  });
+
+  test("a credential for a run names the server shown, and one the console refuses over another is not shown as given", async () => {
+    const setting = "connection.server.password";
+    await reviewOpenedRun("sftp", undefined, undefined, {
+      document: {
+        ...CONFIG_DOCUMENT,
+        server: { ...PINNED_SERVER, port: 2222 },
+        metadata: STATED_COLUMNS,
+      },
+      unreadableCredentials: [setting],
+    });
+    credentialSupplyHold.refusal = "alcove.yaml names another server.";
+    await page.getByLabelText("File reference").fill("@/secrets/password.txt");
+    await page
+      .getByRole("button", { name: USE_CREDENTIAL_FOR_RUN_LABEL })
+      .click();
+    await expect
+      .element(page.getByText(credentialSupplyHold.refusal))
+      .toBeInTheDocument();
+    expect(credentialSupplyHold.servers).toEqual([
+      {
+        host: PINNED_SERVER.host,
+        port: 2222,
+        username: PINNED_SERVER.username,
+      },
+    ]);
+    await expect
+      .element(page.getByText(unreadableCredentialPrompt(setting)))
+      .toBeInTheDocument();
+    await expect.element(startButton()).toBeDisabled();
+  });
+
+  test("a credential for a run waits after a save the console did not confirm, until the file is opened again", async () => {
+    const setting = "connection.server.password";
+    await editOpenedHost("sftp2.partner.example", {
+      unreadableCredentials: [setting],
+    });
+    await page.getByLabelText("File reference").fill("@/secrets/password.txt");
+    const use = page.getByRole("button", {
+      name: USE_CREDENTIAL_FOR_RUN_LABEL,
+    });
+    await expect.element(use).toBeEnabled();
+    laterSaveAnswer.answer = { status: 500, body: {} };
+    await page.getByRole("button", { name: SAVE_CONFIGURATION_LABEL }).click();
+    await expect
+      .element(page.getByText(UNCONFIRMED_WRITE_ALERTS.save.title))
+      .toBeInTheDocument();
+    await expect.element(use).toBeDisabled();
+    await expect
+      .element(use)
+      .toHaveAccessibleDescription(UNCONFIRMED_WRITE_HOLD);
+    await page
+      .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
+      .click();
+    await expect.element(use).toBeEnabled();
   });
 
   test("separate folders on an opened file's connection keep every file, locked until it names one folder again", async () => {

@@ -14,6 +14,7 @@ import {
   REPLACE_INVITATION_BODY,
   REPLACE_INVITATION_LABEL,
 } from "@exchange/InviterExchangeSection";
+import { START_UNDER_WAY_HOLD } from "@console/mountedConfiguration";
 import { initialRun } from "@exchange/exchangeRun";
 
 import {
@@ -294,6 +295,7 @@ describe("replacing a waiting invitation", () => {
   function renderReplaceable(
     onReplaceInvitation: (() => void) | undefined,
     failure?: RunFailure,
+    reopenHeldReason?: string,
   ): void {
     app.render(
       createElement(InviterExchangeSection, {
@@ -313,6 +315,7 @@ describe("replacing a waiting invitation", () => {
         onStartOver: () => {},
         ...(onReplaceInvitation !== undefined ? { onReplaceInvitation } : {}),
         onReopenConfiguration: () => {},
+        reopenHeldReason,
         onPartnerCertificateAnswered: () => {},
         onAbandon: () => {},
       }),
@@ -330,6 +333,21 @@ describe("replacing a waiting invitation", () => {
       .getByRole("button", { name: REPLACE_INVITATION_LABEL, exact: true })
       .click();
     expect(onReplaceInvitation).toHaveBeenCalledTimes(1);
+  });
+
+  test("waits while a start is under way, and says why", async () => {
+    const onReplaceInvitation = vi.fn();
+    renderReplaceable(onReplaceInvitation, undefined, START_UNDER_WAY_HOLD);
+    const replace = page.getByRole("button", {
+      name: REPLACE_INVITATION_LABEL,
+      exact: true,
+    });
+    await expect.element(replace).toBeDisabled();
+    await expect
+      .element(replace)
+      .toHaveAccessibleDescription(START_UNDER_WAY_HOLD);
+    await replace.click({ force: true });
+    expect(onReplaceInvitation).not.toHaveBeenCalled();
   });
 
   test("is not offered where the page holds no settings to carry over", async () => {

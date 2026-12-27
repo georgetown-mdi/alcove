@@ -3352,7 +3352,7 @@ describe("the reference's fan-out configuration", () => {
 // built-in rule choice.
 describe("keys from an opened configuration", () => {
   /** What Matching keys shows for the screen's session, read through the
-   * functions InviterScreen and KeysTab read. */
+   * functions InviterSteps and KeysTab read. */
   function keysView(state: InviterScreenState) {
     const editor = state.editor;
     if (editor === undefined) throw new Error("expected a seated editor");
@@ -3388,7 +3388,7 @@ describe("keys from an opened configuration", () => {
     return index;
   }
 
-  /** The guided list's reorder control, as InviterScreen applies it, moving
+  /** The guided list's reorder control, as InviterSteps applies it, moving
    * the {@link enabledPair}'s first key later. */
   function guidedMove(state: InviterScreenState) {
     const index = enabledPair(state);
@@ -3420,7 +3420,7 @@ describe("keys from an opened configuration", () => {
     });
   }
 
-  /** Terms pasted into the import box, as InviterScreen loads them. */
+  /** Terms pasted into the import box, as InviterSteps loads them. */
   function pasted(
     state: InviterScreenState,
     terms: LinkageTerms,
@@ -3480,7 +3480,7 @@ describe("keys from an opened configuration", () => {
     });
   }
 
-  /** Review & create's Reset to defaults, as InviterScreen applies it. */
+  /** Review & create's Reset to defaults, as InviterSteps applies it. */
   function reset(state: InviterScreenState): InviterScreenState {
     return replaced(state, ({ editor, csv }) =>
       resetToRecommended(editor, csv),

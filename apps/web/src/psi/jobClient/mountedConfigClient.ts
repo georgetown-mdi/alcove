@@ -18,6 +18,7 @@ import type {
   JobConfigurationSettingsSave,
 } from "@alcove/console-job-api/intentSchemas";
 import type { FieldCredential } from "@alcove/console-job-api/sftpConnection";
+import type { RefusedSftpServer } from "@alcove/console-job-api/jobCreateRefusal";
 
 /**
  * The browser's read of `GET /api/jobs/config`: the command-line configuration
@@ -289,11 +290,13 @@ export type SuppliedCredentialAnswer =
 /**
  * Hold a credential for the next run of the opened sftp configuration, for
  * the field `setting` names, in place of the file's own, which the run cannot
- * read (`PUT /api/jobs/config/sftp-credential`). Nothing is written to
- * `alcove.yaml`.
+ * read (`PUT /api/jobs/config/sftp-credential`). `server` is the SFTP server
+ * the file named when it was last read or saved: the console refuses the
+ * credential where the file names another. Nothing is written to `alcove.yaml`.
  */
 export async function supplyOpenedCredential(
   setting: string,
+  server: RefusedSftpServer | undefined,
   credential: FieldCredential,
   fetchImpl: typeof fetch = fetch,
 ): Promise<SuppliedCredentialAnswer> {
@@ -301,7 +304,15 @@ export async function supplyOpenedCredential(
     const response = await fetchImpl("/api/jobs/config/sftp-credential", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ setting, credential }),
+      body: JSON.stringify({
+        setting,
+        server: server && {
+          host: server.host,
+          port: server.port,
+          username: server.username,
+        },
+        credential,
+      }),
     });
     const body: unknown = await readJsonOrNull(
       response,

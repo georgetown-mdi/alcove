@@ -11,6 +11,7 @@ import { HeldCredentialServerChangedError } from "@jobs/jobErrors";
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { JobApiConfigError } from "@jobs/gate";
 import { JobManager } from "@jobs/jobManager";
+import { SUPPLIED_CREDENTIAL_SERVER_CHANGED_MESSAGE } from "@jobs/authoredResources";
 
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
@@ -33,6 +34,8 @@ const PASSWORD = "connection.server.password";
 const PRIVATE_KEY = "connection.server.private_key";
 const PASSPHRASE = "connection.server.private_key_passphrase";
 const PASTED_VALUE = "pasted-s3cret-value";
+/** The server {@link configuration} names, as the page shows it. */
+const SERVER = { host: "sftp.partner.example", username: "county" };
 
 const { scratchDir, cleanup } = trackScratchDirs();
 const managers: Array<JobManager> = [];
@@ -181,6 +184,7 @@ describe("a credential supplied for an opened sftp configuration", () => {
     expect(() =>
       manager.supplyServerCredential({
         setting: PASSWORD,
+        server: SERVER,
         credential: { kind: "ref", ref: `@${secretFile("other")}` },
       }),
     ).toThrow(JobApiConfigError);
@@ -198,6 +202,7 @@ describe("a credential supplied for an opened sftp configuration", () => {
     const supplied = secretFile();
     const answer = manager.supplyServerCredential({
       setting: PASSWORD,
+      server: SERVER,
       credential: { kind: "ref", ref: `@${supplied}` },
     });
     expect(answer).toEqual({ supplied: [PASSWORD], warnings: [] });
@@ -220,12 +225,14 @@ describe("a credential supplied for an opened sftp configuration", () => {
     expect(() =>
       manager.supplyServerCredential({
         setting: PASSPHRASE,
+        server: SERVER,
         credential: { kind: "ref", ref: `@${secretFile("other")}` },
       }),
     ).toThrow(JobApiConfigError);
     const key = secretFile("id_ed25519", "KEY\n");
     manager.supplyServerCredential({
       setting: PRIVATE_KEY,
+      server: SERVER,
       credential: { kind: "ref", ref: `@${key}` },
     });
     expect(await runCredentialTokens(manager, argvFile)).toEqual([
@@ -238,6 +245,7 @@ describe("a credential supplied for an opened sftp configuration", () => {
     expect(() =>
       manager.supplyServerCredential({
         setting: PRIVATE_KEY,
+        server: SERVER,
         credential: { kind: "ref", ref: `@${secretFile()}` },
       }),
     ).toThrow(`alcove.yaml does not set ${PRIVATE_KEY}`);
@@ -248,6 +256,7 @@ describe("a credential supplied for an opened sftp configuration", () => {
     expect(() =>
       manager.supplyServerCredential({
         setting: PASSWORD,
+        server: SERVER,
         credential: { kind: "ref", ref: `@${secretFile("empty", "")}` },
       }),
     ).toThrow(JobApiConfigError);
@@ -262,6 +271,7 @@ describe("a credential supplied for an opened sftp configuration", () => {
     });
     const answer = manager.supplyServerCredential({
       setting: PASSWORD,
+      server: SERVER,
       credential: { kind: "raw", value: PASTED_VALUE },
     });
     const [written] = fs.readdirSync(credentialScratchDir);
@@ -290,6 +300,7 @@ describe("a credential supplied for an opened sftp configuration", () => {
     try {
       manager.supplyServerCredential({
         setting: PASSWORD,
+        server: SERVER,
         credential: { kind: "ref", ref: "@/also/missing/secret-name" },
       });
     } catch (error) {
@@ -305,6 +316,7 @@ describe("a credential supplied for an opened sftp configuration", () => {
     try {
       manager.supplyServerCredential({
         setting: PRIVATE_KEY,
+        server: SERVER,
         credential: { kind: "ref", ref: "relative/not-absolute" },
       });
     } catch (error) {
@@ -319,6 +331,7 @@ describe("a credential supplied for an opened sftp configuration", () => {
     });
     manager.supplyServerCredential({
       setting: PASSWORD,
+      server: SERVER,
       credential: { kind: "ref", ref: `@${secretFile()}` },
     });
     await manager.shutdown();
@@ -349,6 +362,7 @@ describe("a credential supplied for an opened sftp configuration", () => {
       try {
         manager.supplyServerCredential({
           setting: PASSWORD,
+          server: SERVER,
           credential: { kind: "ref", ref: `@${spell(held)}` },
         });
       } catch (error) {
@@ -374,6 +388,7 @@ describe("a credential supplied for an opened sftp configuration", () => {
     expect(() =>
       manager.supplyServerCredential({
         setting: PASSWORD,
+        server: SERVER,
         credential: { kind: "ref", ref: `@${link}` },
       }),
     ).toThrow("belongs to the console");
@@ -389,6 +404,7 @@ describe("a credential supplied for an opened sftp configuration", () => {
     expect(() =>
       manager.supplyServerCredential({
         setting: PASSWORD,
+        server: SERVER,
         credential: { kind: "raw", value: " \n\t \r\n" },
       }),
     ).toThrow(
@@ -406,6 +422,7 @@ describe("a credential supplied for an opened sftp configuration", () => {
     });
     manager.supplyServerCredential({
       setting: PASSWORD,
+      server: SERVER,
       credential: { kind: "raw", value: PASTED_VALUE },
     });
     const [written] = fs.readdirSync(credentialScratchDir);
@@ -457,6 +474,7 @@ describe("a credential supplied for an opened sftp configuration", () => {
       ).authoredResources.suppliedServerCredentials;
     manager.supplyServerCredential({
       setting: PASSWORD,
+      server: SERVER,
       credential: { kind: "raw", value: PASTED_VALUE },
     });
     expect(fs.readdirSync(credentialScratchDir)).toHaveLength(1);
@@ -479,6 +497,52 @@ describe("a credential supplied for an opened sftp configuration", () => {
     expect(fs.readdirSync(credentialScratchDir)).toEqual([]);
   });
 
+  test.each([
+    ["host", { host: "sftp.elsewhere.example" }],
+    ["port", { port: 2222 }],
+    ["username", { username: "other" }],
+  ])(
+    "given for the server shown, is refused between a new opening's drop and its read once the file's %s was edited",
+    (_label, change) => {
+      const { manager, dataRoot, credentialScratchDir } = opened({
+        password: "@/no/such/sftp-password",
+      });
+      fs.writeFileSync(
+        path.join(dataRoot, JOB_FILE_NAMES.config),
+        configuration({ password: "@/no/such/sftp-password", ...change }),
+      );
+      manager.clearSuppliedServerCredentials();
+      expect(() =>
+        manager.supplyServerCredential({
+          setting: PASSWORD,
+          server: SERVER,
+          credential: { kind: "raw", value: PASTED_VALUE },
+        }),
+      ).toThrow(
+        new JobApiConfigError(SUPPLIED_CREDENTIAL_SERVER_CHANGED_MESSAGE),
+      );
+      expect(fs.readdirSync(credentialScratchDir)).toEqual([]);
+      expect(
+        manager.openMountedConfiguration().suppliedCredentials,
+      ).toBeUndefined();
+    },
+  );
+
+  test.each([
+    ["no server", undefined],
+    ["a server without a host", { username: "county" }],
+    ["a field beside the server's own", { ...SERVER, path: "/exchange" }],
+  ])("is refused where the request names %s", (_label, server) => {
+    const { manager } = opened({ password: "@/no/such/sftp-password" });
+    expect(() =>
+      manager.supplyServerCredential({
+        setting: PASSWORD,
+        server,
+        credential: { kind: "ref", ref: `@${secretFile()}` },
+      }),
+    ).toThrow(/^server/);
+  });
+
   test("a run of a file naming another port or username is refused with that server", async () => {
     for (const [change, server] of [
       [
@@ -495,6 +559,7 @@ describe("a credential supplied for an opened sftp configuration", () => {
       });
       manager.supplyServerCredential({
         setting: PASSWORD,
+        server: SERVER,
         credential: { kind: "ref", ref: `@${secretFile()}` },
       });
       fs.writeFileSync(
@@ -563,6 +628,7 @@ describe("a credential supplied for an opened sftp configuration", () => {
       for (const setting of held)
         manager.supplyServerCredential({
           setting,
+          server: SERVER,
           credential: { kind: "raw", value: PASTED_VALUE },
         });
       const replacement = secretFile("replacement");
@@ -591,6 +657,7 @@ describe("a credential supplied for an opened sftp configuration", () => {
     const { manager, argvFile } = opened({ password: `@${missing}` });
     manager.supplyServerCredential({
       setting: PASSWORD,
+      server: SERVER,
       credential: { kind: "ref", ref: `@${secretFile()}` },
     });
     fs.writeFileSync(missing, "now-here\n");

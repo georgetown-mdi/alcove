@@ -242,6 +242,8 @@ export function useOpenedConfiguration({
     setStartSaveWarnings([]);
     termsUpdate.clearOutcomes();
   }
+  // Counts the saves that dropped a credential held for the run.
+  const credentialDrops = useRef(0);
   const writes: ConfigurationWrites = {
     generationNow: () => generation.current,
     unconfirmedNow: () => writeUnconfirmedNow.current,
@@ -249,6 +251,9 @@ export function useOpenedConfiguration({
     onRewritten: () => {
       nextGeneration();
       dispatch({ type: "opened-configuration-rewritten" });
+    },
+    onCredentialsDropped: () => {
+      credentialDrops.current += 1;
     },
     openingNow: () => opening.current,
     onRewrittenSinceOpened: readAfterRunWrite,
@@ -296,6 +301,17 @@ export function useOpenedConfiguration({
   function rereadAfterOwnRun(): void {
     if (openedRunsInPlace && !writeUnconfirmedNow.current)
       rereadConfiguration();
+  }
+  // A credential is given for the file open as it is sent. A later open,
+  // close or save can drop it, and each read says which the console holds, so
+  // an answer that arrives after a read, a close or such a save is ignored.
+  function supplyCredential(): (supplied: Array<string>) => void {
+    const started = opening.current;
+    const drops = credentialDrops.current;
+    return (supplied) => {
+      if (started === opening.current && drops === credentialDrops.current)
+        dispatch({ type: "opened-credentials-supplied", supplied });
+    };
   }
   const mountedConfigurationStatus = useRef(mountedConfiguration.status);
   useEffect(() => {
@@ -586,6 +602,9 @@ export function useOpenedConfiguration({
 
   const writeHeldReason = writeUnconfirmed ? UNCONFIRMED_WRITE_HOLD : undefined;
   const startHeldReason = minting ? START_UNDER_WAY_HOLD : undefined;
+  const busyHeldReason = configurationBusy
+    ? CONFIGURATION_BUSY_HOLD
+    : undefined;
   const unsavedHeldReason = changesUnsaved ? UNSAVED_CHANGES_HOLD : undefined;
   return {
     askSharedSigningKeys,
@@ -615,10 +634,7 @@ export function useOpenedConfiguration({
     rereadAfterOwnRun,
     rereadConfiguration,
     retryHeldReason:
-      writeHeldReason ??
-      startHeldReason ??
-      (configurationBusy ? CONFIGURATION_BUSY_HOLD : undefined) ??
-      unsavedHeldReason,
+      writeHeldReason ?? startHeldReason ?? busyHeldReason ?? unsavedHeldReason,
     retryRun,
     runRewrites: {
       run: rewriteForRun,
@@ -630,6 +646,8 @@ export function useOpenedConfiguration({
     shownOpenedServer: save.shownOpenedServer,
     startHeldReason,
     startSaveWarnings,
+    supplyCredential,
+    supplyHeldReason: writeHeldReason ?? startHeldReason ?? busyHeldReason,
     termsApplyHeldReason: changesUnsaved
       ? applyOverUnsavedChangesHold({
           terms: save.unsavedTerms,

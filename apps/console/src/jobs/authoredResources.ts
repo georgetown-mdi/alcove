@@ -4,7 +4,10 @@ import {
   CREDENTIAL_FILE_FIELDS,
   CREDENTIAL_FILE_FIELD_SPELLINGS,
 } from "@alcove/printed-run-commands/connectionPathFields";
-import { zeroSetupSftpCheck } from "@alcove/console-job-api/jobCreateRefusal";
+import {
+  sftpServerIdentity,
+  zeroSetupSftpCheck,
+} from "@alcove/console-job-api/jobCreateRefusal";
 
 import {
   HeldCredentialServerChangedError,
@@ -15,11 +18,12 @@ import {
   namedInWorkingFolder,
   recordNaming,
 } from "./keptCredentials";
-import { pastedCredentialPlace, sweepPastedCredentials } from "./sftpScratch";
 import {
+  parseShownServer,
   validateAuthoredSftpServer,
   validateSuppliedCredential,
 } from "./sftpServer";
+import { pastedCredentialPlace, sweepPastedCredentials } from "./sftpScratch";
 import { JobApiConfigError } from "./gate";
 import { consoleSigningIdentityPaths } from "./signingIdentity";
 import { credentialReferencePath } from "./consoleOwnedFiles";
@@ -47,6 +51,13 @@ import type { SuppliedServerCredential } from "./sftpServer";
 const SUPPLIED_CREDENTIAL_NOT_OPEN_MESSAGE =
   "Your working folder holds no SFTP alcove.yaml for this credential. Open " +
   "the configuration again.";
+
+/** The refusal of a credential supplied for another server than the one
+ * `alcove.yaml` names. */
+export const SUPPLIED_CREDENTIAL_SERVER_CHANGED_MESSAGE =
+  "Your credential was not used, because alcove.yaml names another SFTP " +
+  "server now. Open alcove.yaml again, check the SFTP server, then choose " +
+  "the credential again.";
 
 function isRegularFile(filePath: string): boolean {
   try {
@@ -240,7 +251,8 @@ export class AuthoredResources {
    * Hold a credential for the next run in place of the opened sftp
    * configuration, for the credential field `setting` names as the file
    * spells it, replacing any held for it. Refused unless `alcove.yaml` runs
-   * in place over sftp and names that field with a file the run cannot read.
+   * in place over sftp, still names `server`, the file's server as the page
+   * last knew it, and names that field with a file the run cannot read.
    * Returns the fields held, as the file spells them, and the new
    * credential's containment warnings; never a path or a value.
    *
@@ -263,9 +275,12 @@ export class AuthoredResources {
         "setting must name a credential field of connection.server",
       );
     const setting = CREDENTIAL_FILE_FIELD_SPELLINGS[field].yamlPath;
+    const shownServer = parseShownServer(body.server);
     const mounted = mountedInPlaceConfiguration(this.dataRoot, "sftp");
     if (mounted === undefined)
       throw new JobApiConfigError(SUPPLIED_CREDENTIAL_NOT_OPEN_MESSAGE);
+    if (sftpServerIdentity(shownServer) !== mounted.serverIdentity)
+      throw new JobApiConfigError(SUPPLIED_CREDENTIAL_SERVER_CHANGED_MESSAGE);
     if (mounted.serverCredentials[field] === undefined)
       throw new JobApiConfigError(
         `alcove.yaml does not set ${setting}, so the run does not use it.`,

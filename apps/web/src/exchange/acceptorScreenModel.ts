@@ -88,7 +88,7 @@ import type { SignalingServerProjection } from "@alcove/console-job-api/signalin
  */
 
 /** The columns-step sub-section: the main confirm surface, or the Cleaning tab the
- * Customize menu navigates to (mirroring how InviterScreen mounts its CleaningTab).
+ * Customize menu navigates to (mirroring how InviterSteps mounts its CleaningTab).
  * Only meaningful while {@link AcceptorStep} is `columns`. */
 export type AcceptorColumnsSection = "columns" | "cleaning";
 
