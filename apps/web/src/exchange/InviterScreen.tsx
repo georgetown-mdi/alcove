@@ -4,21 +4,13 @@ import { Alert, Group, Text, VisuallyHidden } from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
 
 import { FIRST_ROWS_LIMIT } from "@alcove/console-job-api/workInputResponses";
-import { UnusableInvitationError } from "@alcove/core/config/unusableInvitation";
 import { decodeInvitation } from "@alcove/core/config/invitation";
 import { firstRowsOf } from "@alcove/csv/file";
 import { mintExchangeFile } from "@alcove/core/config/exchangeFile";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
-import { transformRefusalIn } from "@alcove/standardization/linkageSatisfiability";
 
 import {
-  ConsoleInvitationMintError,
-  mintConsoleInvitation,
-} from "@psi/jobClient/consoleInvitationClient";
-import {
-  InvitationFileError,
-  NoSignalingAddressError,
   checkInviterSettings,
   generateInvitation,
   generateInvitationOverKeptConfiguration,
@@ -26,12 +18,7 @@ import {
   mintedInvitation,
 } from "@psi/invitation";
 import {
-  consoleInvitationMintAlert,
-  keptFilesMintNotice,
-} from "@console/consoleInvitationModel";
-import {
   emptyColumnPositions,
-  overlongColumnsAlert,
   sanitizedColumnsAlert,
   unnameableColumnsAlert,
 } from "@psi/columnNames";
@@ -40,10 +27,11 @@ import { fetchJobRendezvous } from "@psi/jobClient/workInputClient";
 import { fetchSftpConnection } from "@psi/jobClient/serverJobExchangeDriver";
 import { fetchSignalingServer } from "@psi/jobClient/signalingServerClient";
 import { invitationLocation } from "@psi/invitationLocation";
+import { keptFilesMintNotice } from "@console/consoleInvitationModel";
+import { mintConsoleInvitation } from "@psi/jobClient/consoleInvitationClient";
 
 import { alcoveVersion, isConsoleBuild } from "@utils/clientConfig";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
-import { whenDiagnostic } from "@utils/diagnostics";
 
 import {
   INITIAL_CSV_DELIMITER_CHOICE,
@@ -51,7 +39,6 @@ import {
 } from "@components/csvDelimiterChoice";
 import { CONSOLE_COVERAGE_PENDING_LABEL } from "@components/FieldCoverage";
 import { triggerBlobDownload } from "@components/blobDownload";
-import { unlinkableFileAlert } from "@components/UnlinkableFileAlert";
 
 import styles from "@styles/app.module.css";
 
@@ -205,6 +192,7 @@ import {
   shareStepStatements,
   sharesInvitationLink,
 } from "./keptConfigurationShareStep";
+import { createFailureAlert, mintFailureAlert } from "./mintFailure";
 import { depositOffer, webrtcLocatorFromEndpoint } from "./manageOfferModel";
 import {
   endpointRequestFor,
@@ -299,7 +287,6 @@ import type {
   ConnectionEndpointRequest,
   ConsoleInvitationMint,
   GeneratedInvitation,
-  InvitationFileFailure,
   InviterRunBasis,
   InviterSettingsInput,
   KeptConfigurationMint,
@@ -312,13 +299,13 @@ import type { JobInputSource } from "@psi/jobClient/serverJobExchangeDriver";
 import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
 import type { Transport } from "@psi/transportChooser";
 
-import type { CreateAlert, InviterSpineStep } from "./inviterScreenModel";
 import type {
   DepositedConnection,
   ManageOfferChoices,
 } from "./manageOfferModel";
 import type { BrowserSigningIdentity } from "@psi/signingIdentityStore";
 import type { DisclosureChoice } from "@psi/metadataEditing";
+import type { InviterSpineStep } from "./inviterScreenModel";
 import type { MintedConsoleInvitation } from "@alcove/console-job-api/consoleInvitation";
 import type { PageMint } from "./keptConfigurationSettingsModel";
 import type { PendingInvitation } from "./pendingInvitation";
@@ -333,7 +320,6 @@ import type {
 
 import type { CSVFirstRows } from "@alcove/csv/file";
 import type { SemanticType } from "@alcove/linkage-terms/semanticType";
-import type { TransformRefusal } from "@alcove/standardization/linkageSatisfiability";
 import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
 
 /** The Connection settings and Allowed relays an invitation took at the
@@ -357,66 +343,6 @@ function sanitizedNoticeFor(
   positions: ReadonlyArray<number>,
 ): AlertContent | undefined {
   return positions.length > 0 ? sanitizedColumnsAlert(positions) : undefined;
-}
-
-/**
- * The alert for a mint that refused this file. The mint re-parses the retained file
- * and re-checks it, so it fails in the same user-actionable ways the file step gates
- * on; both mint surfaces (create and save) render this one composition, so they
- * cannot state the same refusal in different words. Exhaustive over
- * {@link InvitationFileFailure}, so a new refusal reason cannot reach either surface
- * as the generic "something went wrong".
- */
-function invitationFileAlert(failure: InvitationFileFailure): AlertContent {
-  switch (failure.kind) {
-    case "unreadable":
-      return {
-        title: "Could not read your file",
-        message: sanitizeErrorForDisplay(failure.cause),
-      };
-    case "unnameable":
-      return unnameableColumnsAlert(
-        failure.positions,
-        failure.sanitizedPositions,
-      );
-    case "overlong":
-      return overlongColumnsAlert(failure.positions);
-    case "unlinkable":
-      return unlinkableFileAlert(failure.refusal);
-  }
-}
-
-/**
- * The alert for a mint the transform check refused. Both mint surfaces render this
- * one composition, as they do {@link invitationFileAlert}, and it is exhaustive over
- * {@link TransformRefusal}, so a refusal added there cannot reach either
- * surface as the generic "something went wrong".
- *
- * The words are this app's own and interpolate only what core narrowed for it -- a
- * step label that is a build literal, and two counts -- so an imported terms
- * document, which a partner may have authored, cannot echo a byte of itself here.
- */
-function transformRefusalAlert(refusal: TransformRefusal): AlertContent {
-  switch (refusal.reason) {
-    case "uncompilable-step":
-      return {
-        title: "A transform step cannot be built",
-        message:
-          `One transform step (${refusal.stepLabel}) cannot be built from the ` +
-          "settings it declares, so the exchange would stop before it matched " +
-          "anything. Open that step in your linkage keys or cleaning steps and " +
-          "correct its settings, or remove the step.",
-      };
-    case "too-many-steps":
-      return {
-        title: "These terms declare too many transform steps",
-        message:
-          `Your linkage keys and cleaning steps declare ${refusal.declaredSteps} ` +
-          `transform steps together, more than the limit of ${refusal.maxSteps}. ` +
-          "Reduce the number of linkage keys, key elements, or transform steps " +
-          "they declare.",
-      };
-  }
 }
 
 /** The SFTP connection fields' errors, for the fields typed in so far: an
@@ -1509,51 +1435,6 @@ export function InviterScreen() {
     };
   }
 
-  // What the review step says of an invitation, or of the checks of edited
-  // terms, that failed.
-  function createFailureAlert(error: unknown): CreateAlert {
-    // The mint re-parses the retained file, so it can fail in the same
-    // user-actionable ways step 1 gates on (the file changed on disk, or its
-    // satisfiability shifted with the edited terms); show the same shared
-    // alerts rather than a generic failure.
-    if (error instanceof InvitationFileError)
-      return invitationFileAlert(error.failure);
-    if (error instanceof ConsoleInvitationMintError)
-      return consoleInvitationMintAlert(error.refusal);
-    if (
-      error instanceof NoSignalingAddressError ||
-      error instanceof UnusableInvitationError
-    )
-      return {
-        title: "Could not create the invitation",
-        message: error.message,
-      };
-    // The tag is read after the class tests rather than before them: the read
-    // walks `.cause` links, and an accessor that throws there propagates out
-    // of this function, which must not cost a file error its alert.
-    const transformRefusal = transformRefusalIn(error);
-    // A document the transform check refused: the operator holds the terms and
-    // the remedy is an edit, so retrying the same click cannot clear it.
-    if (transformRefusal !== undefined)
-      return transformRefusalAlert(transformRefusal);
-    // Internal and non-user-actionable: a fixed message avoids echoing
-    // internals into a secret-bearing flow, the default log states only the
-    // error type, and the detail reaches the console only under diagnostic
-    // mode.
-    console.error(
-      "invitation creation failed:",
-      error instanceof Error ? error.name : typeof error,
-    );
-    whenDiagnostic(() =>
-      console.error("invitation creation failed (detail):", error),
-    );
-    return {
-      title: "Could not create the invitation",
-      message:
-        "Something went wrong while creating the invitation. Your terms are unchanged - try again.",
-    };
-  }
-
   // Minting binds the invitation to the file's columns through generateInvitation --
   // re-parsing the retained File on the hosted build (the fail-closed parse
   // boundary), or the profiled columns on the console -- so the embedded terms and
@@ -1859,49 +1740,7 @@ export function InviterScreen() {
         saved: { invitation: minted, fileName },
       });
     } catch (error) {
-      if (error instanceof InvitationFileError) {
-        dispatch({
-          type: "save-failed",
-          alert: invitationFileAlert(error.failure),
-        });
-      } else if (error instanceof UnusableInvitationError) {
-        dispatch({
-          type: "save-failed",
-          alert: {
-            title: "Could not save the exchange file",
-            message: error.message,
-          },
-        });
-      } else {
-        // The tag is read after the class test here too, for the reason the
-        // create click's handler states.
-        const transformRefusal = transformRefusalIn(error);
-        if (transformRefusal !== undefined) {
-          dispatch({
-            type: "save-failed",
-            alert: transformRefusalAlert(transformRefusal),
-          });
-        } else {
-          // Internal and non-user-actionable (a schema/encoding fault): a fixed
-          // message keeps internals out of a secret-bearing flow, the default
-          // log states only the error type, and the detail is diagnostic-gated.
-          console.error(
-            "exchange file save failed:",
-            error instanceof Error ? error.name : typeof error,
-          );
-          whenDiagnostic(() =>
-            console.error("exchange file save failed (detail):", error),
-          );
-          dispatch({
-            type: "save-failed",
-            alert: {
-              title: "Could not save the exchange file",
-              message:
-                "Something went wrong while saving. Your terms are unchanged - try again.",
-            },
-          });
-        }
-      }
+      dispatch({ type: "save-failed", alert: mintFailureAlert(error, "save") });
     } finally {
       dispatch({ type: "save-finished" });
     }
