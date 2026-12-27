@@ -13,6 +13,7 @@ import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import {
   ERROR_MESSAGE_CHAIN_FIELD,
   ERROR_NEXT_STEP_FIELD,
+  ERROR_PROXY_STEPS_FIELD,
 } from "@alcove/console-job-api/relayErrorChain";
 
 import {
@@ -230,13 +231,17 @@ function rewrittenTermsProposalRefusal(
 
 /**
  * `event` with `message` as the console's own account in place of the CLI's:
- * the flat field and the chain both, and no CLI next step beneath it.
+ * the flat field and the chain both, and no CLI step beneath it.
  */
 function withConsoleErrorMessage(
   event: RelayEvent,
   message: string,
 ): RelayEvent {
-  const { [ERROR_NEXT_STEP_FIELD]: _nextStep, ...rest } = event;
+  const {
+    [ERROR_NEXT_STEP_FIELD]: _nextStep,
+    [ERROR_PROXY_STEPS_FIELD]: _proxySteps,
+    ...rest
+  } = event;
   return { ...rest, message, [ERROR_MESSAGE_CHAIN_FIELD]: [message] };
 }
 
@@ -357,12 +362,15 @@ function configPathAsRelayed(configPath: string): string {
 
 /** Every string a relayed `error` event puts in front of the operator: the flat
  * message field, the links of the chain the relay derived from it, which is
- * what the seat renders when it holds any text, and the next step. */
+ * what the seat renders when it holds any text, the next step, and the steps
+ * about the proxy. */
 function errorDisplayStrings(event: RelayEvent): Array<string> {
   const chain = event[ERROR_MESSAGE_CHAIN_FIELD];
+  const proxySteps = event[ERROR_PROXY_STEPS_FIELD];
   return [
     event.message,
     ...(Array.isArray(chain) ? chain : []),
     event[ERROR_NEXT_STEP_FIELD],
+    ...(Array.isArray(proxySteps) ? proxySteps : []),
   ].filter((text): text is string => typeof text === "string");
 }

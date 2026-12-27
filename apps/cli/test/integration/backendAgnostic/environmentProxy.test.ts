@@ -175,6 +175,7 @@ test(
       nextStep: expect.stringContaining(
         failed("peers.invalid", 443, "HTTPS_PROXY"),
       ),
+      proxySteps: [failed("peers.invalid", 443, "HTTPS_PROXY")],
     });
   },
   DEADLINE_MS + 10_000,

@@ -12,6 +12,7 @@ import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import {
   ERROR_MESSAGE_CHAIN_FIELD,
   ERROR_NEXT_STEP_FIELD,
+  ERROR_PROXY_STEPS_FIELD,
 } from "@alcove/console-job-api/relayErrorChain";
 
 import {
@@ -60,6 +61,7 @@ const REFUSAL_EVENT = {
     "__CONFIG_FILE__. Review and apply them.\nRun alcove terms apply, then run " +
     "the same command again.",
   nextStep: "Run alcove terms apply, then run the same command again.",
+  proxySteps: ["Check that the proxy allows it."],
   termsChange: {
     proposalWritten: true,
     received: { added: ["county"], removed: [] },
@@ -192,8 +194,9 @@ describe("applying the terms proposal a run of the opened configuration stopped 
     expect(terminal[ERROR_MESSAGE_CHAIN_FIELD]).toEqual([
       TERMS_PROPOSAL_REFUSAL,
     ]);
-    // The CLI's step beneath its refusal goes with it.
+    // The CLI's steps beneath its refusal go with it.
     expect(terminal).not.toHaveProperty(ERROR_NEXT_STEP_FIELD);
+    expect(terminal).not.toHaveProperty(ERROR_PROXY_STEPS_FIELD);
     expect(terminal.termsChange).toEqual(REFUSAL_EVENT.termsChange);
   });
 

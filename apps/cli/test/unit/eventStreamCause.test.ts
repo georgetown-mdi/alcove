@@ -1,6 +1,13 @@
-import { expect, test } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 
-import { ConnectionError } from "@alcove/errors/errors";
+import {
+  PROXY_VARIABLES,
+  startConnectProxy,
+} from "@alcove/testkit/connectProxy";
+import {
+  ConnectionError,
+  InternalConsistencyError,
+} from "@alcove/errors/errors";
 import {
   failureCauseFromUntrusted,
   failureCauseSentence,
@@ -9,6 +16,7 @@ import {
 } from "@alcove/failure-causes/failureCause";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
+import { useEnvironmentProxy } from "@alcove/connection-settings/environmentProxy";
 import type { FailureCause } from "@alcove/failure-causes/failureCause";
 
 import { buildErrorEvent } from "../../src/eventStream";
@@ -74,6 +82,52 @@ test("a failure with no next step has no nextStep field", () => {
   expect(event.nextStep).toBeUndefined();
   expect(event.recoveryHint).toBeUndefined();
   expect("nextStep" in event).toBe(false);
+});
+
+/** A dial of `http://peers.invalid` that failed at a proxy whose address holds
+ * a password; returns the proxy's own address. */
+async function failAtProxy(): Promise<string> {
+  const proxy = await startConnectProxy({ refuse: true });
+  for (const name of PROXY_VARIABLES) vi.stubEnv(name, undefined);
+  vi.stubEnv("HTTP_PROXY", `http://proxyuser:pr0xy-secret@${proxy.address}`);
+  const undo = useEnvironmentProxy();
+  onTestFinished(async () => {
+    undo();
+    vi.unstubAllEnvs();
+    await proxy.close();
+  });
+  const socket = new WebSocket("ws://peers.invalid/");
+  await new Promise((resolve) => socket.addEventListener("error", resolve));
+  return proxy.address;
+}
+
+test("a step about the proxy is its own field, ends the next step, and holds no password", async () => {
+  const cause: FailureCause = {
+    kind: "coordination-server-connection-failed",
+    failure: "no-connection",
+  };
+  const address = await failAtProxy();
+  const event = buildErrorEvent(causeError(cause), "prepare");
+  expect(event.proxySteps).toEqual([
+    `The connection to peers.invalid:80 went through the proxy ${address}, ` +
+      "which HTTP_PROXY names. Check that the proxy allows it. If " +
+      "peers.invalid must be reached directly, list it in NO_PROXY.",
+  ]);
+  expect(event.nextStep).toBe(
+    [remedyForCause(cause), ...event.proxySteps!].join("\n"),
+  );
+  expect(event.message.endsWith(`\n${event.nextStep}`)).toBe(true);
+  expect(JSON.stringify(event)).not.toMatch(/pr0xy-secret|proxyuser/);
+});
+
+test("a failure the proxy had no part in has no proxySteps field", async () => {
+  const unreached = new ConnectionError("read ECONNRESET", "transport");
+  expect(buildErrorEvent(unreached, "run")).not.toHaveProperty("proxySteps");
+  await failAtProxy();
+  expect(buildErrorEvent(unreached, "run")).toHaveProperty("proxySteps");
+  expect(
+    buildErrorEvent(new InternalConsistencyError("a fault in Alcove"), "run"),
+  ).not.toHaveProperty("proxySteps");
 });
 
 test("a no-show with a file of this side's name emits the shared-name fact and the peer_id remedy", () => {

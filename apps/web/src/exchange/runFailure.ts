@@ -174,6 +174,7 @@ import type {
 } from "@psi/jobClient/serverJobExchangeDriver";
 import type { ExchangeErrorCategory } from "@psi/exchangeLifecycle";
 import type { ExchangeSeat } from "./exchangeRun";
+import type { PartnerCertificateTrustEnding } from "@psi/jobClient/partnerCertificateTrustClient";
 
 import type {
   JobCreateRefusalReason,
@@ -205,12 +206,9 @@ export interface RunFailure {
    * partner certificate other than the pin, which the alert's trust control
    * is bound to; absent on every other failure. */
   partnerCertificate?: DivergentPartnerCertificate;
-  /** Set once the console's working folder pins the presented fingerprint of
-   * {@link partnerCertificate}, which offers the retry. */
-  partnerCertificateTrusted?: true;
-  /** Set once the console answered `pin-changed` to a trust of
-   * {@link partnerCertificate}. */
-  partnerCertificatePinChanged?: true;
+  /** The console's answer to a trust of {@link partnerCertificate}, once it
+   * ended the trust step ({@link withPartnerCertificateAnswered}). */
+  partnerCertificateAnswer?: PartnerCertificateTrustEnding;
   /** Set beside {@link partnerCertificate} on a run of the `alcove.yaml` the
    * operator opened, the one kind of run retried over a changed file. */
   openedConfigurationRun?: true;
@@ -278,6 +276,10 @@ export interface RunFailure {
    * ({@link reattachedRunFailure}). The retry discards nothing: a restart may
    * have left the run's folder, which is the operator's to keep. */
   runGone?: true;
+  /** Set where this page lost the events of the console run it started, which
+   * may still be going ({@link lostRunFailure}). The seat offers the start
+   * page alone: its other ways on each discard the run. */
+  connectionLost?: true;
   /** Whether the alert offers "Try again" and the seat's retry runs
    * ({@link retryDispositionFor}). Every retry control reads this rather than
    * {@link category}. */
@@ -377,6 +379,26 @@ function causeChainReport(error: RelayedTerminalError): string {
   return joinErrorCauseChain(chain);
 }
 
+/**
+ * `message`, the console's own copy in place of the CLI's next step, with the
+ * CLI's steps about the network's proxy
+ * ({@link RelayedTerminalError.proxySteps}) beneath it, each escaped on a line
+ * of its own.
+ */
+function withProxyStepsBeneath(
+  message: string,
+  error: RelayedTerminalError,
+): string {
+  return [
+    message,
+    ...error.proxySteps.map((step) =>
+      sanitizeForDisplay(step, {
+        maxLength: COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
+      }),
+    ),
+  ].join("\n");
+}
+
 /** The failure for a quick exchange job create refused over the saved SFTP
  * connection. Classified `config`: a retry refuses identically until the
  * connection is edited, which start-over reaches through the server step. */
@@ -466,25 +488,48 @@ export function reattachedRunFailure(
   }
 }
 
+/**
+ * The failure of a console run started on a setup screen whose events this
+ * page lost ({@link readWatchedRunError} reads `lost`): the run may still be
+ * going, so nothing here says that it stopped.
+ */
+export function lostRunFailure(): RunFailure {
+  return {
+    category: "exchange",
+    title: "This page lost its connection to this exchange",
+    message: "It may still be running. The start page shows where it stands.",
+    connectionLost: true,
+    retry: "withheld",
+  };
+}
+
+/** Whether `failure` ended its run, as any failure does but the loss of a run's
+ * events ({@link RunFailure.connectionLost}). */
+export function endedByFailure(failure: RunFailure | undefined): boolean {
+  return failure !== undefined && failure.connectionLost !== true;
+}
+
 /** `failure` after the console answered a trust of the presented fingerprint
  * of its {@link RunFailure.partnerCertificate}: the working folder pins it
- * (`trusted`), or its pin changed since the run (`pin-changed`). A trust offers the
- * retry. A changed pin offers it to a run of the opened file alone: the console
- * retries the pair of an invitation it created or accepted only over the file
- * as that run left it. Any other failure is returned as it is. */
+ * (`trusted`), it pins it but refuses the run's retry over a file changed since
+ * (`trusted-file-changed`), or its pin changed since the run (`pin-changed`). The
+ * first offers the retry, and the second does not. A changed pin offers it to a
+ * run of the opened file alone: the console retries the pair of an invitation it
+ * created or accepted only over the file as that run left it. Any other failure
+ * is returned as it is. */
 export function withPartnerCertificateAnswered(
   failure: RunFailure | undefined,
-  outcome: "trusted" | "pin-changed",
+  outcome: PartnerCertificateTrustEnding,
 ): RunFailure | undefined {
   if (failure?.partnerCertificate === undefined) return failure;
-  return outcome === "trusted"
-    ? { ...failure, partnerCertificateTrusted: true, retry: "offered" }
-    : {
-        ...failure,
-        partnerCertificatePinChanged: true,
-        retry:
-          failure.openedConfigurationRun === true ? "offered" : failure.retry,
-      };
+  const retried =
+    outcome === "trusted" ||
+    (outcome === "pin-changed" && failure.openedConfigurationRun === true);
+  return {
+    ...failure,
+    partnerCertificateAnswer: outcome,
+    retry: retried ? "offered" : failure.retry,
+  };
 }
 
 /** The alert a job create refused with `reason` shows: fixed copy the token
@@ -1164,11 +1209,19 @@ function relayedTerminalContent(
           deleteModeSweep: sweepExchangeFiles && !retainFiles,
         })
       : undefined;
-  if (sweptHandshakeTimeout !== undefined)
-    return { category, ...sweptHandshakeTimeout };
+  if (
+    sweptHandshakeTimeout !== undefined &&
+    error instanceof RelayedTerminalError
+  )
+    return {
+      category,
+      ...sweptHandshakeTimeout,
+      message: withProxyStepsBeneath(sweptHandshakeTimeout.message, error),
+    };
   // A console run that failed on a cause the failure-cause catalog names: the
-  // catalog's sentence with the console's own remedy. The CLI's report is left
-  // out, since its remedy names a command-line flag this operator does not set.
+  // catalog's sentence with the console's own remedy, and the CLI's steps about
+  // the proxy beneath it. The rest of the CLI's report is left out, since its
+  // remedy names a command-line flag this operator does not set.
   // The one security cause is the coordination server's certificate, which says
   // nothing about the partner.
   const causeCopy =
@@ -1211,6 +1264,7 @@ function relayedTerminalContent(
           ? { category: "exchange" as const }
           : { category }),
       ...causeCopy,
+      message: withProxyStepsBeneath(causeCopy.message, error),
       // A certificate the host does not trust is fixed outside the app, and a
       // fresh invitation names the same server.
       ...(cause.kind === "coordination-certificate-unverified" &&

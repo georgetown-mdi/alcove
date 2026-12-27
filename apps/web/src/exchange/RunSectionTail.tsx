@@ -15,6 +15,7 @@ import { ReceiptDownload } from "./ReceiptDownload";
 import { RecordDownload } from "./RecordDownload";
 import { StatusPanel } from "./StatusPanel";
 import { awaitingPartner } from "./exchangeRun";
+import { endedByFailure } from "./runFailure";
 
 import type { DiscardFolder } from "./discardFolder";
 import type { ExchangeRun } from "./exchangeRun";
@@ -114,7 +115,7 @@ export function RunSectionTail({
 }) {
   // The console-artifact panels key on the run reaching a terminal: each
   // states its artifact's standing once the run is past producing it.
-  const settled = done || failure !== undefined;
+  const settled = done || endedByFailure(failure);
   return (
     <>
       {done && <DonePanel outputs={outputs} finishedAt={run.finishedAt} />}

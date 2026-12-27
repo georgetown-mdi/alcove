@@ -6,6 +6,7 @@ import { createElement } from "react";
 import { RecoveredExchangePanel } from "@exchange/RecoveredExchangePanel";
 
 import { alertStatus } from "./alertStatus";
+import { expectConsole } from "./expectedConsole";
 
 import type { AppMount } from "./renderApp";
 
@@ -210,6 +211,55 @@ export async function expectReattachedRunLeftForStartPage(
     .toBeInTheDocument();
   expect(requested(api, "/api/jobs/job-live", "DELETE")).toHaveLength(0);
   expect(requested(api, "/api/jobs/job-live/cancel", "POST")).toHaveLength(0);
+}
+
+/** Fail every request for the event stream of `job-7`, the run the screen
+ * starts itself, over the screen's own job API stub. */
+export function loseOwnRunEvents(): void {
+  expectConsole("error", "TypeError: Failed to fetch");
+  const answer = window.fetch.bind(window);
+  vi.stubGlobal(
+    "fetch",
+    (input: RequestInfo | URL, init?: RequestInit): Promise<Response> =>
+      String(input) === "/api/jobs/job-7/events"
+        ? Promise.reject(new TypeError("Failed to fetch"))
+        : answer(input, init),
+  );
+}
+
+/**
+ * The page lost the events of the run it started ({@link loseOwnRunEvents}):
+ * the screen, headed `heading`, says that the run may still be going, offers
+ * the start page alone, and has the console stop or discard nothing.
+ */
+export async function expectOwnRunLost(
+  api: Pick<ReattachedJobApi, "captured">,
+  heading: string,
+): Promise<void> {
+  const alert = page.getByRole("alert");
+  await expect
+    .element(alert)
+    .toHaveTextContent(
+      "This page lost its connection to this exchange" +
+        "It may still be running. The start page shows where it stands." +
+        START_PAGE_LINK,
+    );
+  await expect
+    .element(page.getByRole("heading", { level: 1 }))
+    .toHaveTextContent(heading);
+  expect(
+    [...alert.element().querySelectorAll("button, a")].map((control) =>
+      control.getAttribute("href"),
+    ),
+  ).toEqual(["/"]);
+  await expect
+    .element(page.getByText("signed receipt"))
+    .not.toBeInTheDocument();
+  expect(
+    api.captured.filter(
+      ({ url, method }) => method === "DELETE" || url.endsWith("/cancel"),
+    ),
+  ).toEqual([]);
 }
 
 /**

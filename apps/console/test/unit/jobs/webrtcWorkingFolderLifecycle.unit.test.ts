@@ -628,6 +628,21 @@ describe("before the handshake", () => {
     });
   });
 
+  test("a trust after the presented fingerprint was pinned by hand says the accepted pair's retry is refused, which it is", async () => {
+    const { manager, dataRoot, id } = await certificateRefusedRun();
+    fs.writeFileSync(
+      configPathIn(dataRoot),
+      fs
+        .readFileSync(configPathIn(dataRoot), "utf8")
+        .replace(ADOPTED_FINGERPRINT, PRESENTED_FINGERPRINT),
+    );
+    expect(await manager.trustPresentedPartnerCertificate(id)).toEqual({
+      kind: "trusted-file-changed",
+    });
+    await discard(manager, id);
+    expect(await refusalOf(manager)).toBeInstanceOf(InvitationNotHeldError);
+  });
+
   test("a pin changed since the run is not written over, and the accepted pair's retry is refused", async () => {
     const { manager, dataRoot, id } = await certificateRefusedRun();
     fs.writeFileSync(

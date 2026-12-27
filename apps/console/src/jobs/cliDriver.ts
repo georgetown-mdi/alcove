@@ -40,6 +40,7 @@ import {
 import {
   ERROR_MESSAGE_CHAIN_FIELD,
   ERROR_NEXT_STEP_FIELD,
+  ERROR_PROXY_STEPS_FIELD,
 } from "@alcove/console-job-api/relayErrorChain";
 
 import { cliChildStopWiring, signalCliChild } from "./cliChildStop";
@@ -680,7 +681,8 @@ function unknownCliEventNotice(value: unknown): string {
  *
  * Where the event's `nextStep` is the text its `message` ends with after a line
  * break, the chain is split from the report before that break and the step
- * crosses on its own ({@link relayedErrorReport}).
+ * crosses on its own ({@link relayedErrorReport}). Its `proxySteps` cross as a
+ * short list of lines ({@link relayedProxySteps}).
  *
  * A terminal `error` event's `cause` and `termsChange` are rebuilt from their
  * known fields only ({@link relayedFailureCause}, {@link relayedTermsChange}),
@@ -716,6 +718,11 @@ export function validateAndSanitizeEvent(value: unknown): RelayEvent | null {
     // this, since that is the key that would land.
     if (outKey === ERROR_MESSAGE_CHAIN_FIELD) continue;
     if (type === "error" && outKey === ERROR_NEXT_STEP_FIELD) continue;
+    if (type === "error" && outKey === ERROR_PROXY_STEPS_FIELD) {
+      const steps = relayedProxySteps(field);
+      if (steps !== undefined) sanitized[outKey] = steps;
+      continue;
+    }
     if (type === "error" && key === "termsChange") {
       const termsChange = relayedTermsChange(field);
       if (termsChange !== undefined) sanitized[outKey] = termsChange;
@@ -801,6 +808,30 @@ function relayedErrorReport(
       COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
     ),
   };
+}
+
+/**
+ * The most entries a relayed `error` event's `proxySteps` keeps. The CLI sends
+ * one per address a run failed to reach through its proxy; 8 is an arbitrary
+ * working value above the few a run dials.
+ */
+export const RELAY_PROXY_STEPS_CAP = 8;
+
+/**
+ * A relayed `error` event's `proxySteps`: the first {@link RELAY_PROXY_STEPS_CAP}
+ * entries, each escaped at the composed-message cap, or undefined -- the field
+ * dropped -- where the value is not a list of non-empty strings.
+ */
+function relayedProxySteps(value: unknown): Array<string> | undefined {
+  if (!Array.isArray(value) || value.length === 0) return undefined;
+  const kept: Array<unknown> = value.slice(0, RELAY_PROXY_STEPS_CAP);
+  if (!kept.every((entry) => typeof entry === "string" && entry !== ""))
+    return undefined;
+  return kept.map((entry) =>
+    sanitizeForDisplay(entry as string, {
+      maxLength: COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
+    }),
+  );
 }
 
 /**

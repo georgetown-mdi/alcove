@@ -27,6 +27,7 @@ import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { expectConsole } from "./expectedConsole";
 
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
+import type { PartnerCertificateTrustEnding } from "@psi/jobClient/partnerCertificateTrustClient";
 import type { RunConfiguration } from "@alcove/console-job-api/runConfiguration";
 
 // The exchange screens touch the router boundary.
@@ -87,7 +88,7 @@ interface RecoveryStubOptions {
    * closes every connection with no terminal event, and `gone` answers 404. */
   events?: "lost" | "drops" | "gone";
   /** The answer to a trust of the presented fingerprint; absent, `trusted`. */
-  trustAnswer?: "trusted" | "pin-changed";
+  trustAnswer?: PartnerCertificateTrustEnding;
   /** The code the job's DELETE answers with; absent answers 204. */
   deleteStatus?: number;
 }
@@ -557,7 +558,7 @@ describe("console strand recovery panel", () => {
   async function recoverFailedRun(
     event: { category: string; message: string; [field: string]: unknown },
     configuration?: RunConfiguration,
-    trustAnswer?: "trusted" | "pin-changed",
+    trustAnswer?: PartnerCertificateTrustEnding,
   ) {
     expectConsole(
       "error",
@@ -791,6 +792,7 @@ describe("console strand recovery panel", () => {
     async ({ configuration, steps }) => {
       for (const [answer, step] of [
         ["trusted", TRUSTED_LEAD + steps.trusted],
+        ["trusted-file-changed", TRUSTED_LEAD + steps.trusted],
         ["pin-changed", PIN_CHANGED_LEAD + steps.changed],
       ] as const) {
         const api = await recoverFailedRun(

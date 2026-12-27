@@ -75,14 +75,17 @@ import { CONTROLS_ONLY_HEADER_PROFILE } from "../utils/unnamedColumnProfiles";
 import {
   CERTIFICATE_REFUSED,
   expectChangedPartnerPin,
+  expectTrustOverChangedFile,
   stubChangedPartnerPin,
 } from "./changedPartnerPin";
 import {
   LEFT_FOR_START_PAGE,
   conflictHeld,
+  expectOwnRunLost,
   expectReattachedRunDiscardedForOwnExchange,
   expectReattachedRunLeftForStartPage,
   failedEvents,
+  loseOwnRunEvents,
 } from "./reattachedRun";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { expectConsole } from "./expectedConsole";
@@ -3185,6 +3188,19 @@ describe("console acceptor recoveries against the run's exchange record", () => 
       .toBeInTheDocument();
   }
 
+  test("a run whose events this page lost says it may still be going, and leaves the invitation kept", async () => {
+    const api = stubServerJobAccept({ jobStatus: "running" });
+    loseOwnRunEvents();
+    window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
+    app.render(createElement(AcceptorScreen));
+    await reachAcceptStart();
+    await expectOwnRunLost(api, "Exchange may still be running");
+    await flushPendingUpdates();
+    expect(
+      sessionStorage.getItem(ACCEPTED_INVITATION_STORAGE_KEY),
+    ).not.toBeNull();
+  });
+
   test("a pin changed since a run of an invitation accepted here ends in opening the file, with no Try again", async () => {
     const api = stubServerJobAccept({ jobStatus: "failed" });
     stubChangedPartnerPin();
@@ -3197,6 +3213,18 @@ describe("console acceptor recoveries against the run's exchange record", () => 
     await expectChangedPartnerPin("held", [
       "Start over with a fresh invitation",
     ]);
+  });
+
+  test("a trust over a file changed since a run of an invitation accepted here ends in opening the file, with no Try again", async () => {
+    const api = stubServerJobAccept({ jobStatus: "failed" });
+    stubChangedPartnerPin("trusted-file-changed");
+    window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
+    app.render(createElement(AcceptorScreen));
+    await reachAcceptStart();
+    await vi.waitFor(() => expect(api.hasEventStream()).toBe(true));
+    api.emitEvent(CERTIFICATE_REFUSED);
+    api.closeEvents();
+    await expectTrustOverChangedFile(["Start over with a fresh invitation"]);
   });
 
   test.each(RETRY_CASES)(

@@ -65,7 +65,7 @@ describe("a console run that refused a certificate other than the pin", () => {
       expect(failure.message).toContain(TRUST_PRESENTED_FINGERPRINT_LABEL);
       expect(failure.message).not.toMatch(/invitation|signing\.partner_/);
       expect(failure.partnerCertificate).toEqual(DIVERGENCE);
-      expect(failure.partnerCertificateTrusted).toBeUndefined();
+      expect(failure.partnerCertificateAnswer).toBeUndefined();
       expect(failure.retry).toBe("withheld");
     },
   );
@@ -76,8 +76,21 @@ describe("a console run that refused a certificate other than the pin", () => {
     });
     expect(withPartnerCertificateAnswered(failure, "trusted")).toMatchObject({
       partnerCertificate: DIVERGENCE,
-      partnerCertificateTrusted: true,
+      partnerCertificateAnswer: "trusted",
       retry: "offered",
+    });
+  });
+
+  test("a trust over a file changed since the run offers no retry", () => {
+    const failure = failureFor("security", relayedDivergence(DIVERGENCE), {
+      seat: "inviter",
+    });
+    expect(
+      withPartnerCertificateAnswered(failure, "trusted-file-changed"),
+    ).toMatchObject({
+      partnerCertificate: DIVERGENCE,
+      partnerCertificateAnswer: "trusted-file-changed",
+      retry: "withheld",
     });
   });
 
@@ -116,10 +129,9 @@ describe("a console run that refused a certificate other than the pin", () => {
       const answered = withPartnerCertificateAnswered(failure, "pin-changed");
       expect(answered).toMatchObject({
         partnerCertificate: DIVERGENCE,
-        partnerCertificatePinChanged: true,
+        partnerCertificateAnswer: "pin-changed",
         retry,
       });
-      expect(answered?.partnerCertificateTrusted).toBeUndefined();
     },
   );
 

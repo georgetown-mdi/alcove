@@ -11,6 +11,7 @@ import {
 
 import {
   PARTNER_CERTIFICATE_TRUST_FAILURE,
+  TRUSTED_FILE_CHANGED_STEP,
   TRUST_PRESENTED_FINGERPRINT_LABEL,
   consolePartnerCertificateRefusal,
   pinChangedStep,
@@ -348,6 +349,15 @@ describe("why a trust of the presented fingerprint changed nothing", () => {
         "fingerprint was not written. Check that signing.partner_fingerprint " +
         "in the alcove.yaml there is the fingerprint your partner gives you, " +
         "then discard this run on the start page, choose Create an invitation " +
+        'there, and choose "Open configuration in my folder".',
+    );
+  });
+
+  test("a trust over a file changed since the run ends in opening the file, which no retry runs over", () => {
+    expect(TRUSTED_FILE_CHANGED_STEP).toBe(
+      "You trusted the presented fingerprint, and the alcove.yaml in your " +
+        "working folder now pins it. That file changed since this run, so " +
+        "discard this run on the start page, choose Create an invitation " +
         'there, and choose "Open configuration in my folder".',
     );
   });

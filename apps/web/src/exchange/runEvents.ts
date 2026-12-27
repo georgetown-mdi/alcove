@@ -4,8 +4,10 @@ import {
   appendSanitizedRunWarning,
   withdrawRunWarning,
 } from "@psi/runWarnings";
+import { readWatchedRunError } from "@psi/jobClient/serverJobExchangeDriver";
 
 import { isExchangeBusyError, reattachOnBusy } from "./reattachOnBusy";
+import { lostRunFailure, reattachedRunFailure } from "./runFailure";
 import {
   runWithCompletion,
   runWithFailure,
@@ -18,7 +20,6 @@ import {
   runWithStage,
   runWithStages,
 } from "./exchangeRun";
-import { reattachedRunFailure } from "./runFailure";
 
 import type { Dispatch, SetStateAction } from "react";
 import type {
@@ -53,7 +54,8 @@ interface RunEventsConfig {
    * -- the pass-through `scripts/run-failure-passthrough.test.mjs` reads.
    * `configuration` is what the console stated of the run that failed; empty
    * for a run in this browser and one refused before its job existed. A run a
-   * busy create re-attached to takes {@link reattachedRunFailure} instead. */
+   * busy create re-attached to takes {@link reattachedRunFailure} instead, and
+   * a console run whose events this page lost {@link lostRunFailure}. */
   raiseFailure: (
     category: ExchangeErrorCategory,
     error: unknown,
@@ -90,7 +92,8 @@ interface RunEventsConfig {
  * SAME surface: it re-attaches to the exchange holding the console's single slot
  * under recovery-style copy (`reattached`) rather than dead-ending on the
  * "already running" alert. A later failure of that run takes
- * {@link reattachedRunFailure}; every other failure goes to
+ * {@link reattachedRunFailure}, and a console run started here whose events
+ * this page lost takes {@link lostRunFailure}; every other failure goes to
  * {@link RunEventsConfig.raiseFailure}, the terminal path.
  */
 export function buildRunEvents({
@@ -111,11 +114,13 @@ export function buildRunEvents({
   offerRunRecord,
 }: RunEventsConfig): ExchangeDriverEvents<RunOutputs> {
   let configuration: RunConfiguration = {};
+  let jobCreated = false;
   let reattachedRun = false;
   const events: ExchangeDriverEvents<RunOutputs> = {
     signal,
     onRunConfiguration: (stated) => {
       configuration = stated;
+      jobCreated = true;
     },
     onStages: (stages) => setRun((current) => runWithStages(current, stages)),
     onStage: (stageId) =>
@@ -179,6 +184,11 @@ export function buildRunEvents({
       }
       if (reattachedRun) {
         setFailure(reattachedRunFailure(category, error));
+        setRun(runWithFailure);
+        return;
+      }
+      if (jobCreated && readWatchedRunError(error) === "lost") {
+        setFailure(lostRunFailure());
         setRun(runWithFailure);
         return;
       }

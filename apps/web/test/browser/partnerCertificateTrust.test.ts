@@ -10,6 +10,7 @@ import "@mantine/core/styles.css";
 
 import {
   PARTNER_CERTIFICATE_TRUST_FAILURE,
+  TRUSTED_FILE_CHANGED_STEP,
   TRUSTED_PRESENTED_FINGERPRINT_STEP,
   TRUST_PRESENTED_FINGERPRINT_LABEL,
   pinChangedStep,
@@ -17,6 +18,8 @@ import {
 import { PartnerCertificateTrust } from "@console/PartnerCertificateTrust";
 
 import { createAppMount } from "./renderApp";
+
+import type { PartnerCertificateTrustEnding } from "@psi/jobClient/partnerCertificateTrustClient";
 
 const JOB_ID = "job-1";
 
@@ -62,12 +65,11 @@ function stubTrust(
 /** The control as a seat holds it: trusted or found changed once its
  * callback has run. */
 function Seat() {
-  const [answer, setAnswer] = useState<"trusted" | "pin-changed">();
+  const [answer, setAnswer] = useState<PartnerCertificateTrustEnding>();
   return createElement(PartnerCertificateTrust, {
     jobId: JOB_ID,
     refused: REFUSED,
-    trusted: answer === "trusted",
-    pinChanged: answer === "pin-changed",
+    answer,
     openedRun: true,
     onAnswered: setAnswer,
   });
@@ -112,6 +114,21 @@ describe("PartnerCertificateTrust", () => {
       app.container.querySelector("button"),
       "the pin on file is the operator's, so nothing is left to trust",
     ).toBeNull();
+  });
+
+  test("a trust over a file changed since the run says how to run again, with no Try again, and drops the control", async () => {
+    stubTrust("trusted-file-changed");
+    app.render(createElement(Seat));
+
+    await page
+      .getByRole("button", { name: TRUST_PRESENTED_FINGERPRINT_LABEL })
+      .click();
+
+    await expect
+      .element(page.getByRole("status"))
+      .toHaveTextContent(TRUSTED_FILE_CHANGED_STEP);
+    expect(app.container.textContent).not.toContain("Try again");
+    expect(app.container.querySelector("button")).toBeNull();
   });
 
   test("a refused edit says why, escaped, and keeps the control", async () => {

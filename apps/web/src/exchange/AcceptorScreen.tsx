@@ -1447,9 +1447,15 @@ function AcceptorInvitationScreen({
   }, [outputs, watchesOtherRun]);
 
   // A failure no run on this invitation can follow -- no retry, and no return to
-  // the columns step -- leaves nothing for a reload to resume.
+  // the columns step -- leaves nothing for a reload to resume. A run this page
+  // lost has not failed.
   useEffect(() => {
-    if (failure === undefined || watchesOtherRun) return;
+    if (
+      failure === undefined ||
+      failure.connectionLost === true ||
+      watchesOtherRun
+    )
+      return;
     const relaunchable =
       failure.retry === "offered" ||
       failure.changeSftpConnection === true ||

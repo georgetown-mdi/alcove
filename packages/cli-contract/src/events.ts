@@ -288,6 +288,12 @@ export interface ErrorEvent extends EventBase {
    */
   nextStep?: string;
   /**
+   * What to check about the network's proxy: the last lines of
+   * {@link nextStep}, one entry each, for a supervisor that shows its own
+   * copy in place of that step. Never emitted empty.
+   */
+  proxySteps?: string[];
+  /**
    * `true` when {@link message} states its own next step, so a supervisor
    * shows it in place of its own copy. Never emitted `false`.
    */

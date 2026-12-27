@@ -17,8 +17,8 @@ import { defineJobRoute } from "../../jobRoute";
  * that ended on no such refusal; `409` (empty body) while a child holds the
  * working folder's files or the run's child has not exited; `503` once the
  * console is shutting down. A completed attempt is `200 { "status" }`:
- * `trusted`, `refused` with the edit's reason as `detail`, `failed`, or
- * `pin-changed`.
+ * `trusted`, `trusted-file-changed`, `refused` with the edit's reason as
+ * `detail`, `failed`, or `pin-changed`.
  */
 export const route = defineJobRoute({
   path: "/api/jobs/$jobId/trust-partner-certificate",
