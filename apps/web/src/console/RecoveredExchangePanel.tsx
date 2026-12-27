@@ -45,14 +45,14 @@ import {
   recoveredExchangeHeading,
   untakenRecordConfirm,
 } from "@exchange/RunSurface";
-import { DiagnosticLogPanel } from "@exchange/DiagnosticLogPanel";
-import { ReceiptDownload } from "@exchange/ReceiptDownload";
 import { RecordDownload } from "@exchange/RecordDownload";
 import { StatusPanel } from "@exchange/StatusPanel";
 import { reattachedRunState } from "@exchange/reattachedRunState";
 import { useJobExchangeRecordOffer } from "@exchange/useJobExchangeRecordOffer";
 
+import { DiagnosticLogPanel } from "./DiagnosticLogPanel";
 import { PartnerCertificateTrust } from "./PartnerCertificateTrust";
+import { ReceiptDownload } from "./ReceiptDownload";
 import { RecurringHandoff } from "./RecurringHandoff";
 import { TermsChangeRecovery } from "./TermsChangeRecovery";
 import { foundRunTrustAnsweredStep } from "./partnerCertificateRefusal";

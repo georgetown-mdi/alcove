@@ -33,7 +33,7 @@ import {
   RECEIPT_MISSING_NOTICE,
   RECEIPT_UNANSWERED_LEAD,
   RECEIPT_UNANSWERED_NOTICE,
-} from "@exchange/ReceiptDownload";
+} from "@console/ReceiptDownload";
 
 import { EXCHANGE_RECORD_OUTCOMES } from "@alcove/core/records/exchangeRecord";
 import { describeEntityClusters } from "@alcove/core/entityClusterReport";

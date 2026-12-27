@@ -8,7 +8,7 @@ import {
 
 import styles from "@styles/app.module.css";
 
-import { DownloadRow } from "./RunSurface";
+import { DownloadRow } from "@exchange/RunSurface";
 
 /**
  * The lead the seat shows when the console stopped answering about a run's

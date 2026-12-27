@@ -35,7 +35,7 @@ import {
 import {
   CONSOLE_ACCEPT_CHECK_BODY,
   CONSOLE_FRESH_INVITATION_BODY,
-} from "@exchange/AcceptorExchangeSection";
+} from "@console/ConsoleAcceptorExchangeSection";
 import {
   MAKING_SIGNING_KEY,
   PARTNER_SIGNS_RECEIPT_OFF_PROBLEM,
@@ -1272,6 +1272,9 @@ interface AcceptStubOptions {
    * denies availability. The default is the console's definitive denial, which
    * is what a run that owes no record answers. */
   recordUnavailable?: string;
+  /** Whether the status route reports a signed receipt and a diagnostic log the
+   * run asked for and the console holds. Unset, it says nothing of either. */
+  receiptAndLog?: boolean;
   /** When true every `DELETE /api/jobs/job-7` is held open until
    * `releaseDeletes()`, so a test can act while a discard is still in flight. */
   holdDeletes?: boolean;
@@ -1531,6 +1534,14 @@ function stubServerJobAccept(options: AcceptStubOptions = {}): {
                   recordUnavailableReason:
                     options.recordUnavailable ?? "no-record",
                 }),
+            ...(options.receiptAndLog === true
+              ? {
+                  receiptRequested: true,
+                  receiptAvailable: true,
+                  logRequested: true,
+                  logAvailable: true,
+                }
+              : {}),
           }),
         );
       }
@@ -3151,6 +3162,31 @@ describe("console acceptor run warnings", () => {
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Exchange complete");
     await expect.element(page.getByText(NOT_EMPTY_LEAD)).toBeInTheDocument();
+  });
+
+  test("offers a finished run's receipt and log, and says leaving removes its files", async () => {
+    const api = stubServerJobAccept({
+      jobStatus: "completed",
+      receiptAndLog: true,
+    });
+    window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
+    app.render(createElement(ConsoleAcceptorScreen));
+    await reachAcceptStart();
+    await vi.waitFor(() => expect(api.hasEventStream()).toBe(true));
+    api.emitEvent({ v: 1, type: "result", resultWritten: true });
+    api.closeEvents();
+
+    await expect
+      .element(page.getByRole("link", { name: /^Download signed receipt/ }))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByRole("link", { name: /^Download run log/ }))
+      .toBeInTheDocument();
+
+    await page.getByRole("button", { name: "Set up another exchange" }).click();
+    await expect
+      .element(page.getByRole("dialog", { name: "Start another exchange?" }))
+      .toMatchTextContent("removes this one's results from this console");
   });
 
   test("keeps the warning up when the run it preceded then fails", async () => {

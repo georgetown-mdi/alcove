@@ -1025,7 +1025,7 @@ export function identityRegenerationNotice(
  * since by the time an operator misses the file the run is gone.
  *
  * Offered on any settled run, not only a successful one
- * ({@link ./ReceiptDownload}): the receipt is written at the signature swap,
+ * ({@link ../console/ReceiptDownload}): the receipt is written at the signature swap,
  * before this run's own writes, so a failed run may be the only artifact
  * left holding it.
  */

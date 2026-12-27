@@ -783,10 +783,12 @@ const BACKUP_WRITER = "writeBackupToWorkingFolder";
  * grant to write through. */
 const ONE_OFF_EXCHANGE_SURFACES = [
   "exchange/AcceptorExchangeSection.tsx",
+  "console/ConsoleAcceptorExchangeSection.tsx",
   "console/DirectRunSection.tsx",
   "exchange/InviterExchangeSection.tsx",
   "console/RecoveredExchangePanel.tsx",
   "exchange/RunSectionTail.tsx",
+  "exchange/WebAcceptorExchangeSection.tsx",
 ];
 
 describe("the question about an SFTP server's key", () => {

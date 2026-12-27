@@ -34,7 +34,6 @@ import {
   acceptorLaunchPayload,
 } from "./acceptorColumnsModel";
 import { AcceptorCleaningStep } from "./AcceptorCleaningStep";
-import { AcceptorExchangeSection } from "./AcceptorExchangeSection";
 import { Ledger } from "./Ledger";
 import { NEWER_INVITATION_BODY } from "./invitationDecodeRefusal";
 import { TopBar } from "./TopBar";
@@ -59,11 +58,12 @@ import type {
   AcceptorScreenState,
   FieldErrors,
 } from "./acceptorScreenModel";
-import type { ComponentProps, Dispatch, ReactNode } from "react";
+import type { Dispatch, ReactNode } from "react";
 import type { AcceptableInvitation } from "@psi/acceptInvitation";
 import type { AcceptorColumnsStepProps } from "./AcceptorColumnsStep";
 import type { AcceptorConsentStepProps } from "./AcceptorConsentStep";
 import type { AcceptorDraft } from "./useAcceptorDraft";
+import type { AcceptorExchangeSectionProps } from "./AcceptorExchangeSection";
 import type { AcceptorStep } from "./acceptorModel";
 import type { AcceptorUnsatisfiedField } from "./acceptorColumnsModel";
 import type { CleaningSettings } from "@psi/standardizationAuthoring";
@@ -90,7 +90,7 @@ export type AcceptorLaunchPayload = ReturnType<typeof acceptorLaunchPayload>;
  *
  * Each app holds the state in its own reducer over {@link acceptorScreenReducer}
  * and the I/O that is its own -- the decode, the file, the launch -- and passes
- * in what differs: its three steps, how it takes the file, what holds the start,
+ * in what differs: its steps, how it takes the file, what holds the start,
  * and what it offers after the run.
  */
 export function AcceptorScreen({
@@ -117,9 +117,7 @@ export function AcceptorScreen({
   tokenCleared = false,
   onStartReturned,
   onRunLeft,
-  runSecret,
-  onTryAgainWithDefaultRelay,
-  serverRefusalNotice,
+  runStep,
   saveOffer,
   dialog,
 }: {
@@ -182,15 +180,16 @@ export function AcceptorScreen({
   onStartReturned?: (tokenCleared: boolean) => void;
   /** Drop what the app held for the run being left. */
   onRunLeft?: () => void;
-  onTryAgainWithDefaultRelay?: () => void;
+  /** The run, with the way back to the review step's connection settings. */
+  runStep: (
+    step: AcceptorExchangeSectionProps,
+    onChangeConnectionSettings: () => void,
+  ) => ReactNode;
   /** What the app shows under the run, to save a finished exchange. */
   saveOffer?: ReactNode;
   /** What the app asks over whichever step is shown. */
   dialog?: ReactNode;
-} & Pick<
-  ComponentProps<typeof AcceptorExchangeSection>,
-  "runSecret" | "serverRefusalNotice"
->) {
+}) {
   const {
     acceptorDeduplicate,
     acceptorName,
@@ -748,30 +747,20 @@ export function AcceptorScreen({
           )}
         {decode.status === "ready" && step === "launched" && (
           <>
-            <AcceptorExchangeSection
-              invitation={decode.invitation}
-              run={run}
-              outputs={outputs}
-              failure={failure}
-              runRecord={exchange.runRecord}
-              runWarnings={exchange.warnings}
-              runNotices={exchange.notices}
-              serverJob={serverJob}
-              peerTimeoutMs={launch?.options?.peerTimeoutMs}
-              jobId={exchange.jobId}
-              reattached={exchange.reattached}
-              reattaching={exchange.reattaching}
-              {...(runSecret !== undefined ? { runSecret } : {})}
-              onTryAgain={exchange.tryAgain}
-              onTryAgainWithDefaultRelay={
-                onTryAgainWithDefaultRelay ?? exchange.tryAgain
-              }
-              onFixColumns={() => leaveRunFor("columns")}
-              onChangeConnectionSettings={() => leaveRunFor("review")}
-              onPartnerCertificateAnswered={exchange.partnerCertificateAnswered}
-              onAbandon={abandonRun}
-              serverRefusalNotice={serverRefusalNotice}
-            />
+            {runStep(
+              {
+                invitation: decode.invitation,
+                run,
+                outputs,
+                failure,
+                runWarnings: exchange.warnings,
+                runNotices: exchange.notices,
+                onTryAgain: exchange.tryAgain,
+                onFixColumns: () => leaveRunFor("columns"),
+                onAbandon: abandonRun,
+              },
+              () => leaveRunFor("review"),
+            )}
             {saveOffer}
           </>
         )}

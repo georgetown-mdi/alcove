@@ -1,7 +1,5 @@
 import { useEffect, useRef } from "react";
 
-import { RecurringHandoff } from "@console/RecurringHandoff";
-
 import { runWarningsToShow } from "@psi/runWarnings";
 
 import {
@@ -10,19 +8,66 @@ import {
   RunDownloads,
   RunWarningsAlert,
 } from "./RunSurface";
-import { DiagnosticLogPanel } from "./DiagnosticLogPanel";
-import { ReceiptDownload } from "./ReceiptDownload";
-import { RecordDownload } from "./RecordDownload";
 import { StatusPanel } from "./StatusPanel";
 import { awaitingPartner } from "./exchangeRun";
 import { endedByFailure } from "./runFailure";
 
+import type { RunDownloadItem, UntakenRecordConfirm } from "./RunSurface";
 import type { DiscardFolder } from "./discardFolder";
 import type { ExchangeRun } from "./exchangeRun";
-import type { JobExchangeRecordOfferState } from "./useJobExchangeRecordOffer";
-import type { RunDownloadItem } from "./RunSurface";
+import type { ReactNode } from "react";
 import type { RunFailure } from "./runFailure";
 import type { RunOutputs } from "@psi/runOutputs";
+
+/** An exchange the app already held when this section's own was started, which
+ * the section then follows in its place. */
+export interface HeldRun {
+  /** Whether the app is still finding out which exchange it holds. */
+  reattaching: boolean;
+  /** Whether the section follows that exchange. */
+  reattachedRun: boolean;
+  /** The heading in place of a fresh run's. */
+  heading: string | undefined;
+  /** The whole column once that exchange has failed. `onStartOwn` starts the
+   * one set up here, undefined where it cannot be started. */
+  failed: (onStartOwn: (() => void) | undefined) => ReactNode;
+}
+
+/** What each app passes the results tail. */
+interface RunTailParts {
+  /** The exchange record and whatever else the app keeps of the run, under the
+   * downloads. */
+  runFiles: ReactNode;
+  /** Told of each download the operator takes. */
+  onDownload?: (item: RunDownloadItem) => void;
+  /** The confirm shown before leaving for another exchange; undefined where
+   * leaving loses nothing. */
+  leaveConfirm?: { title: string; body: string };
+  /** The run's folder that leaving or retrying deletes. */
+  discardFolder?: DiscardFolder;
+}
+
+/** What each app passes the inviter's and the acceptor's run section alike. */
+export interface RunSectionParts extends RunTailParts {
+  heldRun?: HeldRun;
+  /** Shown under the heading through every phase. */
+  runNotice?: ReactNode;
+  /** The heading of a failed run, "Exchange stopped" where undefined. */
+  stoppedHeading?: string;
+  /** What the callout under "Keep this tab open." says, by paragraph. */
+  keepOpen: ReadonlyArray<string>;
+  /** What the failure alert shows first. */
+  failureLead?: ReactNode;
+  /** Shown above and below the retry, only while it is offered. */
+  beforeRetry?: ReactNode;
+  afterRetry?: ReactNode;
+  /** "Try again" where undefined. */
+  retryLabel?: string;
+  /** What the failure alert shows last. */
+  failureEnd?: ReactNode;
+  /** The confirm a recovery that discards the run shows first. */
+  recordConfirm?: UntakenRecordConfirm;
+}
 
 /**
  * The focus a run section's h1 takes. At completion the heading always takes
@@ -36,14 +81,12 @@ import type { RunOutputs } from "@psi/runOutputs";
 export function useRunHeadingFocus({
   phase,
   failure,
-  reattaching,
-  reattachedRun,
+  heldRun,
   focusOnMount = false,
 }: {
   phase: "share" | "running" | "done";
   failure: RunFailure | undefined;
-  reattaching: boolean;
-  reattachedRun: boolean;
+  heldRun: HeldRun | undefined;
   /** Whether the heading takes focus on mount: true where no host moves focus
    * to the incoming section. */
   focusOnMount?: boolean;
@@ -64,20 +107,15 @@ export function useRunHeadingFocus({
     const active = document.activeElement;
     if (!active || active === document.body) headingRef.current?.focus();
     // `focusOnMount` is read on mount alone, so it is not a dependency.
-  }, [phase, failure, reattaching, reattachedRun]);
+  }, [phase, failure, heldRun?.reattaching, heldRun?.reattachedRun]);
   return headingRef;
 }
 
 /**
  * The results tail every run section ends with: the completion panel, the
- * run's warnings, the status panel, the downloads, the exchange record, the
- * console's receipt and log, the recurring hand-off, and the workfoot out to
- * a new exchange. The status panel keeps one stable mount through every phase
- * so its live region persists.
- *
- * A server-job run's files are on the console, so it offers no per-download
- * tracking and leaves behind the console's own confirm; a browser run passes
- * `onDownload` and the `leaveConfirm` naming the files it would leave behind.
+ * run's warnings, the status panel, the downloads, what the app keeps of the
+ * run, and the workfoot out to a new exchange. The status panel keeps one
+ * stable mount through every phase so its live region persists.
  */
 export function RunSectionTail({
   run,
@@ -85,36 +123,21 @@ export function RunSectionTail({
   failure,
   warnings,
   notices,
-  done,
-  serverJob,
-  jobId,
-  recordOffer,
-  discardFolder,
+  runFiles,
   onDownload,
   leaveConfirm,
+  discardFolder,
   onAbandon,
-}: {
+}: RunTailParts & {
   run: ExchangeRun;
   outputs: RunOutputs | undefined;
   failure: RunFailure | undefined;
   warnings: ReadonlyArray<string>;
   /** The run's information lines, shown beside the warnings. */
   notices: ReadonlyArray<string>;
-  done: boolean;
-  /** Whether the console conducts this run rather than this browser. */
-  serverJob: boolean;
-  /** The console job id of a server-job run, once created. */
-  jobId: string | undefined;
-  recordOffer: JobExchangeRecordOfferState | undefined;
-  discardFolder: DiscardFolder | undefined;
-  /** Counts a browser run's download as taken; unused on a server-job run. */
-  onDownload?: (item: RunDownloadItem) => void;
-  /** The confirm leaving a browser run owes; unused on a server-job run. */
-  leaveConfirm?: { title: string; body: string };
   onAbandon: () => void;
 }) {
-  // The console-artifact panels key on the run reaching a terminal: each
-  // states its artifact's standing once the run is past producing it.
+  const done = outputs !== undefined;
   const settled = done || endedByFailure(failure);
   return (
     <>
@@ -124,36 +147,14 @@ export function RunSectionTail({
         notices={notices}
       />
       <StatusPanel run={run} done={done} halted={failure !== undefined} />
-      {done && outputs !== undefined && (
-        <RunDownloads
-          outputs={outputs}
-          heading="h2"
-          onDownload={serverJob ? undefined : onDownload}
-        />
+      {done && (
+        <RunDownloads outputs={outputs} heading="h2" onDownload={onDownload} />
       )}
-      <RecordDownload
-        offer={recordOffer}
-        heldBy={serverJob ? "console" : "page"}
-      />
-      {serverJob && jobId !== undefined && (
-        <>
-          <ReceiptDownload jobId={jobId} settled={settled} />
-          <DiagnosticLogPanel jobId={jobId} settled={settled} />
-        </>
-      )}
-      {/* The hand-off is composed at job creation and served for the record's
-          lifetime, so the panel stands from the moment the console holds the
-          job: collapsed while the run is still in flight (graduation is not the
-          job at hand yet), expanded once the run completes and it is. It drops
-          on a failure, whose surface offers its own one way forward. */}
-      {serverJob && jobId !== undefined && failure === undefined && (
-        <RecurringHandoff jobId={jobId} collapsible={!done} />
-      )}
+      {runFiles}
       {(done || failure?.category === "output") && (
         <AnotherExchangeFoot
           onNavigate={onAbandon}
-          confirmBeforeLeave={serverJob}
-          leaveConfirm={serverJob ? undefined : leaveConfirm}
+          leaveConfirm={leaveConfirm}
           folder={discardFolder}
         />
       )}

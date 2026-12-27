@@ -14,8 +14,8 @@ import { ConnectionError } from "@alcove/errors/errors";
 
 import "@mantine/core/styles.css";
 
-import { AcceptorExchangeSection } from "@exchange/AcceptorExchangeSection";
 import { InviterExchangeSection } from "@exchange/InviterExchangeSection";
+import { WebAcceptorExchangeSection } from "@exchange/WebAcceptorExchangeSection";
 import { failureFor } from "@exchange/runFailure";
 import { initialRun } from "@exchange/exchangeRun";
 
@@ -126,23 +126,17 @@ function renderAcceptor(failure: RunFailure): void {
     invitationReference: "00000000-0000-4000-8000-000000000001",
   } as unknown as AcceptableInvitation;
   app.render(
-    createElement(AcceptorExchangeSection, {
+    createElement(WebAcceptorExchangeSection, {
       invitation,
       run: initialRun("acceptor"),
       outputs: undefined,
       failure,
       runRecord: undefined,
       runWarnings: [],
-      serverJob: false,
-      peerTimeoutMs: undefined,
-      jobId: undefined,
-      reattached: undefined,
-      reattaching: false,
       onTryAgain: () => {},
       onTryAgainWithDefaultRelay: () => {},
       onFixColumns: () => {},
       onChangeConnectionSettings: () => {},
-      onPartnerCertificateAnswered: () => {},
       onAbandon: () => {},
     }),
   );
