@@ -366,6 +366,7 @@ describe("a cancel after the void commits nothing", () => {
     }): unknown =>
       reactHarness.render(() =>
         ServerFilePicker({
+          onWindows: false,
           committed: options.committed,
           delimiter: options.delimiter,
           onUse,
@@ -410,6 +411,7 @@ describe("the confirm stage's commit is the parent's to withhold", () => {
     const render = (): unknown =>
       reactHarness.render(() =>
         ServerFilePicker({
+          onWindows: false,
           committed: undefined,
           delimiter: COMMA,
           commitWithheld,
