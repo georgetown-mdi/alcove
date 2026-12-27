@@ -1459,13 +1459,11 @@ describe("connect retry and timeout", () => {
           "connection.path): UNKNOWN: unknown error, access. The account " +
           "running Alcove may have no sign-in to the share. Windows gave an " +
           "error that Alcove has no name for, so the cause may be something " +
-          "else. To check, run 'alcove doctor mount' on the folder as the " +
-          "account that will run the exchange. That account needs its own " +
-          "sign-in to the share, even if the folder opens for you in File " +
-          "Explorer. If it has none, ask whoever runs the file server to " +
-          "give it one. If it has one, check the path, and that this " +
-          "computer can reach the file server. See " +
-          "https://alcoveproject.org/docs/NATIVE_INSTALL#check-a-network-shared-folder",
+          "else. That account needs its own sign-in to the share, even if " +
+          "the folder opens for you in File Explorer. If it has none, ask " +
+          "whoever runs the file server to give it one. If it has one, " +
+          "check the path, and that this computer can reach the file " +
+          "server. Then run again.",
       );
       expect(errorStatesItsOwnNextStep(err)).toBe(true);
       expect(exitCodeForError(err)).toBe(69);

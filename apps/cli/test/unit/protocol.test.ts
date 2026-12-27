@@ -1405,11 +1405,11 @@ describe("a run whose native matching engine does not load", () => {
 
   const WORDS =
     "Matching will be slower in this run, because Alcove's faster matching " +
-    "engine did not load. The exchange still completes, with the same " +
-    "result. See https://alcoveproject.org/docs/CLI" +
+    "engine did not load. The slower engine gives the same result. See " +
+    "https://alcoveproject.org/docs/CLI" +
     "#when-the-faster-matching-engine-does-not-load for what to do. Reason: ";
 
-  test("warns once for each run, with the reason on one line, and on the event stream", async () => {
+  test("says so once for each run as information, with the reason on one line, and on the event stream", async () => {
     const events = await runWithout({
       error: Object.assign(
         new Error(
@@ -1418,9 +1418,10 @@ describe("a run whose native matching engine does not load", () => {
         { code: "ERR_DLOPEN_FAILED" },
       ),
     });
-    const slower = mockState.warnings.filter((line) =>
+    const slower = mockState.infos.filter((line) =>
       line.startsWith("Matching will be slower"),
     );
+    expect(mockState.warnings.join("\n")).not.toContain("slower");
     expect(slower).toEqual(
       Array(2).fill(
         `${WORDS}The specified module could not be found. C:\\\\a\\\\node.napi.node`,
@@ -1435,9 +1436,11 @@ describe("a run whose native matching engine does not load", () => {
     ]);
   }, 20_000);
 
-  test("does not warn on a platform with no prebuilt engine", async () => {
+  test("says nothing on a platform with no prebuilt engine", async () => {
     expect(await runWithout({})).toEqual([]);
-    expect(mockState.warnings.join("\n")).not.toContain("slower");
+    expect(
+      [...mockState.warnings, ...mockState.infos].join("\n"),
+    ).not.toContain("slower");
     expect(mockState.debugs).toContain(
       "native PSI addon unavailable (no prebuild for this platform), using WASM",
     );

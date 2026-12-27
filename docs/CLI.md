@@ -1999,13 +1999,13 @@ Under `psi-c`, a completion line's figure is the values the round masks, not the
 
 Alcove has two matching engines, a faster one and a slower one that runs everywhere. They give the same result, and your partner can use either.
 
-When the faster engine is there for your system and does not load, the run uses the slower one and warns once: `Matching will be slower in this run`, ending with the reason the system gave. What to do depends on the reason:
+When the faster engine is there for your system and does not load, the run uses the slower one and says so once, in a line that starts `Matching will be slower in this run` and ends with the reason the system gave. What to do depends on the reason:
 
 - **On Windows without a container**, see [If matching is slow](NATIVE_INSTALL.md#if-matching-is-slow).
 - **In a container image you built on another base**, a reason that names `GLIBC` means that the base's C library is older than the engine needs. Build on a newer base.
-- **Anywhere else**, install Alcove or pull its image again. If the warning comes back, [report it](https://github.com/georgetown-mdi/alcove/issues) with the reason.
+- **Anywhere else**, install Alcove or pull its image again. If the line comes back, [report it](https://github.com/georgetown-mdi/alcove/issues) with the reason.
 
-On a system the faster engine is not made for, the run uses the slower one with no warning. `--log-level debug` logs which engine a run uses, as `PSI crypto backend: native` for the faster one and `wasm` for the slower one.
+On a system the faster engine is not made for, the run uses the slower one and does not say so. `--log-level debug` logs which engine a run uses, as `PSI crypto backend: native` for the faster one and `wasm` for the slower one.
 
 ### Machine-readable event stream
 

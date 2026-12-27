@@ -71,7 +71,7 @@ To install with no window, as a deployment tool does, add `/qn` to either comman
 ### If matching is slow
 
 When Windows does not load Alcove's fast matching engine, exchanges still complete, but with a slower one.
-The output of the exchange then has a warning that starts with this and ends with the reason:
+The output of the exchange then has a line that starts with this and ends with the reason:
 
 ```text
 Matching will be slower in this run
@@ -80,13 +80,15 @@ Matching will be slower in this run
 If the reason is `The specified module could not be found.`, a file is missing from the install.
 Uninstall Alcove and install it again.
 
+If the reason is `An Application Control policy has blocked this file.`, see [If your computer restricts which programs run](#if-your-computer-restricts-which-programs-run).
+
 ### If your computer restricts which programs run
 
 Show this to whoever manages the restriction:
 
 - **AppLocker's default rules** allow `alcove.exe` and `node.exe` when Alcove is installed [for every user](#for-every-user), and refuse them in a user's own folder. They do not cover the matching engine's file, `node.napi.node`.
 - **Windows' example App Control policy**, `DefaultWindows`, would block all three files. It was tried in audit mode, which reports and does not block.
-- **A policy that blocks only `node.napi.node`** leaves exchanges working, with slower matching. The reason in [that warning](#if-matching-is-slow) is then `An Application Control policy has blocked this file.`
+- **A policy that blocks only `node.napi.node`** leaves exchanges working, with slower matching. The reason in [that line](#if-matching-is-slow) is then `An Application Control policy has blocked this file.`
 - **The matching engine also loads** `msvcp140.dll`, `vcruntime140.dll` and `vcruntime140_1.dll`, from the folder that holds `node.napi.node`. A policy must allow them too. The AppLocker and App Control results above were measured before the install included these files.
 
 ## Start the console

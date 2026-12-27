@@ -34,7 +34,6 @@ import type {
 import type { FolderMissingCode } from "@alcove/failure-causes/failureCause";
 import { pathForSystem } from "@alcove/party-files/realPath";
 
-import { NATIVE_SHARE_CHECK_DOC_URL } from "../docLinks";
 import { isUnnamedNetworkFolderError } from "../networkFolder";
 import { InputNotFoundError } from "../util/exit";
 import { markFolderSource } from "./folderSources";
@@ -167,10 +166,8 @@ export async function checkFiledropDirectory(
           ? "Mount the folder writable (in a container, drop :ro from its " +
             "mount), then run again."
           : isUnnamedNetworkFolderError(dirPath, err)
-            ? `${SHARE_SIGN_IN_POSSIBLE_CAUSE} To check, run 'alcove doctor ` +
-              "mount' on the folder as the account that will run the " +
-              `exchange. ${SHARE_SIGN_IN_STEP} See ` +
-              NATIVE_SHARE_CHECK_DOC_URL
+            ? `${SHARE_SIGN_IN_POSSIBLE_CAUSE} ${SHARE_SIGN_IN_STEP} ` +
+              "Then run again."
             : "Mount the folder so this process can reach it (in a container, " +
               "mount it at that path), then run again.";
     throw markStatesItsOwnNextStep(

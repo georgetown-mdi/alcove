@@ -23,9 +23,9 @@ Line numbers are as of staging `9c5213f3d` and move with any edit above them.
 
 | Disposition | Rows |
 | --- | --- |
-| keep | 60 |
+| keep | 59 |
 | shorten or reword, stays a warning | 12 |
-| information | 40 |
+| information | 41 |
 | shorten or reword, becomes information | 10 |
 | debug | 3 |
 | warns with L89's text (L114) | 1 |
@@ -34,9 +34,9 @@ Line numbers are as of staging `9c5213f3d` and move with any edit above them.
 - L64 is split by its two variants, each counted under its own disposition, so the table counts 126 for 125 rows.
 - Four rows are held as warnings by the acceptance criteria, whatever the test says: L2 and L34 (checking the SFTP host-key fingerprint against an independent source), L35 (a quick exchange has no shared secret), and L33 (a credential file inside a folder the partner syncs).
   L2 is counted under shorten, stays a warning; the rest under keep.
-- 72 still raise a warning after the dispositions: the 60 kept and the 12 shortened or reworded that stay warnings, both variants of L64 among them.
+- 71 still raise a warning after the dispositions: the 59 kept and the 12 shortened or reworded that stay warnings, both variants of L64 among them.
 - **Rows the console relays.** A console run raises 23 rows as fd-3 `warning` events, which the console shows in its run view: L1, L2, L3, L4, L5, L6, L8, L9, L10, L11, L13, L14, L15, L16, L17, L20, L21, L22, L30, L116, L120, L121 and L124.
-  Of these, 16 stay warnings (L2, L4, L9, L11, L13, L15, L16, L17, L20, L21, L22, L30, L116, L120, L121 and L124) and 7 become information (L1, L3, L5, L6, L8, L10 and L14).
+  Of these, 15 stay warnings (L2, L4, L9, L11, L13, L15, L16, L17, L20, L21, L22, L116, L120, L121 and L124) and 8 become information (L1, L3, L5, L6, L8, L10, L14 and L30).
   One more, L7, is an fd-3 warning the relay would pass through, but no console run sets the flag that raises it.
   L109 shows in the console's relay check, not in the run view.
 - **Rows the console shows from a child's stderr.** L76, L77 and L78 show in the console's verify view, and L60, L65, L112 and L113 in its terms update notice, from `alcove record verify` and `alcove terms update` ([How the sites were found](#how-the-sites-were-found)).
@@ -65,8 +65,8 @@ The 18 rows the owner ruled are in effect as their cells state:
 
 The rows left over from the earlier changes, applied as proposed:
 
-- Information: L1, L3, L5, L6, L8, L14, L26, L27, L29, L40, L43, L45, L48, L49, L50, L53, L55, L56, L57 and L70.
-  L1, L3, L5, L6, L8 and L14 are relayed rows: the CLI logs each at info and still emits its fd-3 `warning` event, as for L10.
+- Information: L1, L3, L5, L6, L8, L14, L26, L27, L29, L30, L40, L43, L45, L48, L49, L50, L53, L55, L56, L57 and L70.
+  L1, L3, L5, L6, L8, L14 and L30 are relayed rows: the CLI logs each at info and still emits its fd-3 `warning` event, as for L10.
 - Shortened, now information: L37, L38, L46 and L47.
   L47's server variant ends "Set it/them in the written configuration's connection block before 'alcove exchange'."; its options variant ends "Set it/them under connection.options in the written configuration before 'alcove exchange'.", keeping the options block's name where the inventory's one text named the connection block.
 - Shortened, still warnings: L2, which drops the leading "WARNING:", L21, which drops "the exit code does not reflect this", and L71, which reads as its cell states.
@@ -76,11 +76,11 @@ The rows left over from the earlier changes, applied as proposed:
 - L110 to L129, listed under [Sites added after the first sweep](#sites-added-after-the-first-sweep), with the dispositions their cells state.
   L114 was ruled after the 2026-12-11 review: a run whose ICE list holds no `stun` url asks its first TURN url's host where that url runs over UDP, and gives L89's line where it does not.
 - The CLI's folder-path refusal: the remedy now reads "Run again with your own folders: <template>, or mount the shared folder at that path and run again." (plural for two folders), and "<template>." alone where a path names something other than a folder. Under `--no-run` the text is unchanged.
-- The console's display of the relayed rows that became information: L1, L3, L5, L6, L8, L10 and L14 show in the information notice beside the warning frame ([The split, as applied](#the-split-as-applied)).
+- The console's display of the relayed rows that became information: L1, L3, L5, L6, L8, L10, L14 and L30 show in the information notice beside the warning frame ([The split, as applied](#the-split-as-applied)).
 
 A later owner ruling replaced L68: a `--force` run over a file it cannot load is refused up front where no name is available to bind the new key to, and otherwise warns once before it replaces the file, naming why the file did not load and that partners who saved the old fingerprint must trust the new key. That warning takes the place of L71 on that path ([CLI.md](../CLI.md#signing-key-fingerprint)).
 
-L30 was information that named nothing to do, and is a warning, on fd 3 too: a run on Windows without a container can lose the faster engine to a missing file or an application control policy, which the operator can correct ([CLI.md](../CLI.md#when-the-faster-matching-engine-does-not-load)).
+L30 named nothing to do and showed on the terminal only. It stays information, names a page that says what to do for each reason, and is a relayed row: a run on Windows without a container can lose the faster engine to a missing file or an application control policy, which the operator can correct ([CLI.md](../CLI.md#when-the-faster-matching-engine-does-not-load)).
 
 L64's `expires` variant and L87 were information, and are warnings since a run warns of every setting it does not use ([Settings a run does not use](../spec/EXCHANGE_FILE.md#settings-a-run-does-not-use)), which also added L127 and L128.
 
@@ -220,7 +220,7 @@ Recorded for the CLI rewording stage; nothing here changes in this inventory:
 | L27 | `protocol.ts:2572`; `exchangeOutcome.ts:99` | "no records matched. If you expected matches, confirm with your partner ..." | Zero matches | Check keys and input files, if matches were expected | Nothing | terminal | information: a result, with a step only for an operator who expected matches |
 | L28 | `protocol.ts:1700`; `connection/webrtc/webrtcMessageConnection.ts:150` | "the exchange partner did not confirm receiving this side's last message ... Check with your partner that their exchange finished ..." | A completed webrtc run's last message unconfirmed | Check with the partner | The partner's copy may be incomplete | terminal | keep: the partner's run may have ended without the last message |
 | L29 | `protocol.ts:1067` | "the key file at ... still records this key exchange as in flight, because removing that record failed: ..." | Clearing the in-flight mark failed | Nothing named | The next run reports a key exchange in flight (L41) | terminal | information (close call): the text names no step |
-| L30 | `protocol.ts`; `run/notices.ts` | `slowerMatchingWarning`: "Matching will be slower in this run, because Alcove's faster matching engine did not load. The exchange still completes, with the same result. See ... for what to do. Reason: ..." | The native addon is there for this platform and did not load | Install the missing file, or have the policy that blocks it changed | Every run is slower | both (`slowerMatching`) | was information; a warning, since the operator can fix the cause |
+| L30 | `protocol.ts`; `run/notices.ts` | `slowerMatchingNotice`: "Matching will be slower in this run, because Alcove's faster matching engine did not load. The slower engine gives the same result. See ... for what to do. Reason: ..." | The native addon is there for this platform and did not load | Install the missing file, or have the policy that blocks it changed | Every run is slower | both (`slowerMatching`) | information: not acting changes only how long the run takes |
 | L31 | `protocol.ts:1739` | "failed to close connection during cleanup: ..." | Transport close failed after the run | Nothing | Nothing | terminal | debug |
 | L32 | `commands/exchange.ts:1032`, `:386` | `tokenExpiringAdvisory`: "the shared secret in ... is expiring soon (expires ...)" or "... expired at ... during this exchange and was not refreshed. Ask your partner for a new invitation, ..." | Secret near or past expiry after the run | Ask for a new invitation | Later runs are refused | terminal | keep: later runs are refused (as the web's R15) |
 | L33 | `run/prepare.ts:798`; `resultFile.ts:74` | `runFilesInSharedFolderWarnings`: the output folder, working directory, key file, signing identity file, or log file "is inside the shared folder ..., so anyone who can read that folder, your partner included, can read ..." | A run file inside a filedrop shared folder | Move it out, and pass the new path | The partner can read it | terminal | keep (held: a credential in a folder the partner syncs) |
@@ -370,7 +370,7 @@ Found by diffing `apps/cli/src` against the sweep's date; the table's columns ar
 ### Against the test
 
 - **The colour failed for information rows, and is fixed.** The frame painted every line `warn`, whatever its source.
-  7 of the 22 relayed rows became information (L1, L3, L5, L6, L8, L10 and L14), and each now shows in the information notice instead ([The split, as applied](#the-split-as-applied)).
+  8 of the 23 relayed rows became information (L1, L3, L5, L6, L8, L10, L14 and L30), and each now shows in the information notice instead ([The split, as applied](#the-split-as-applied)).
   The warning frame passes the test while every line in it is a kept row.
 - **The title passes as a heading for kept rows only.** It names no condition or step, which the lines state; it adds nothing for an information line.
   It also says "the exchange" reported a notice the console composed before the exchange started (`relayRendezvousPreflight`) or a degradation of the relay itself.
@@ -390,7 +390,7 @@ Neither is row E5a:
 
 ### The split, as applied
 
-- The frame is split by `source`: the relayed sources whose rows stay warnings keep the `warn` frame, and the eight sources whose rows are information (`termsExchange`, `partnerCertificatePinned`, `resolvedCardinality`, `pairTableAdvisory`, `undeclaredColumns`, `writeWithoutRenaming`, `invitationRelayEnrollment` and `networkProxy`, rows L1, L3, L5, L6, L8, L10, L14 and L125) show in an `info` notice of their own beside it (`RunWarningsAlert`, `packages/console-job-api/src/relayedNoticeSources.ts`).
+- The frame is split by `source`: the relayed sources whose rows stay warnings keep the `warn` frame, and the nine sources whose rows are information (`termsExchange`, `partnerCertificatePinned`, `resolvedCardinality`, `pairTableAdvisory`, `undeclaredColumns`, `writeWithoutRenaming`, `invitationRelayEnrollment`, `networkProxy` and `slowerMatching`, rows L1, L3, L5, L6, L8, L10, L14, L125 and L30) show in an `info` notice of their own beside it (`RunWarningsAlert`, `packages/console-job-api/src/relayedNoticeSources.ts`).
   The `source` set is closed and none of it is partner-derived, so the split needs no parsing of `message`.
 - No copy is added: the information notice has no title, so it is shorter than the warning frame's, which keeps its title, and its lines do not count toward the warnings the polite region announces.
 - The relay's degradations and the console's own notices are web rows (E5b and E5c) and keep the dispositions ruled there.

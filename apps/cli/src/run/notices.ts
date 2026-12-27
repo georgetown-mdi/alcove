@@ -20,19 +20,19 @@ export const WRITE_WITHOUT_RENAMING_NOTICE =
   "check this.";
 
 /**
- * Warning for a run whose native PSI addon is there for this platform and did
- * not load, with the loader's `error` as the reason. The loader's text can
+ * The notice of a run whose native PSI addon is there for this platform and
+ * did not load, with the loader's `error` as the reason. The loader's text can
  * span lines (Windows adds the file's path on its own), so it is put on one.
  * Composed raw: escaped once at each sink.
  */
-export function slowerMatchingWarning(error: unknown): string {
+export function slowerMatchingNotice(error: unknown): string {
   const reason = (error instanceof Error ? error.message : String(error))
     .replace(/\s*[\r\n]+\s*/g, " ")
     .trim();
   return (
     "Matching will be slower in this run, because Alcove's faster matching " +
-    "engine did not load. The exchange still completes, with the same " +
-    `result. See ${SLOWER_MATCHING_DOC_URL} for what to do. Reason: ${reason}`
+    "engine did not load. The slower engine gives the same result. See " +
+    `${SLOWER_MATCHING_DOC_URL} for what to do. Reason: ${reason}`
   );
 }
 

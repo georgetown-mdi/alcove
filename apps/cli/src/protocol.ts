@@ -198,7 +198,7 @@ import {
 import {
   PARTNER_ML_DSA_87_NOT_CHECKED_WARNING,
   partnerCertificatePinnedNotice,
-  slowerMatchingWarning,
+  slowerMatchingNotice,
   TERMINATED_RECORD_UNBUILT_WARNING,
   UNNAMED_PARTNER_ACCOUNTING_NOTE,
 } from "./run/notices";
@@ -2626,8 +2626,8 @@ export async function runProtocol(
             // library, a policy that blocks it, or a libc older than it needs.
             // The ordinary "no prebuild ships for this platform" case stays at
             // debug, since nothing is broken there.
-            const notice = slowerMatchingWarning(error);
-            log.warn(
+            const notice = slowerMatchingNotice(error);
+            log.info(
               redactAndSanitizeForDisplay(notice, {
                 maxLength: WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
               }),

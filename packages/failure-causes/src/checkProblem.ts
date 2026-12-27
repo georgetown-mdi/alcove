@@ -145,8 +145,8 @@ export const SHARE_SIGN_IN_POSSIBLE_CAUSE =
   "The account running Alcove may have no sign-in to the share. Windows gave " +
   "an error that Alcove has no name for, so the cause may be something else.";
 
-/** What to do about {@link SHARE_SIGN_IN_POSSIBLE_CAUSE}, after the step that
- * runs `alcove doctor mount` as the account that will run the exchange. */
+/** What to do about {@link SHARE_SIGN_IN_POSSIBLE_CAUSE}. "That account" is
+ * the one that runs the exchange, so the text before this names it. */
 export const SHARE_SIGN_IN_STEP =
   "That account needs its own sign-in to the share, even if the folder opens " +
   "for you in File Explorer. If it has none, ask whoever runs the file server " +
