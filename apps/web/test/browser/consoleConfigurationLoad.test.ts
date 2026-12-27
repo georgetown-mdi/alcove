@@ -22,7 +22,7 @@ import { sharedKeyFolderAdvisory } from "@psi/receiptsModel";
 
 import {
   CLOSE_CONFIGURATION_LABEL,
-  CONFIGURATION_CHANGED_DURING_CHECK_STOP,
+  CONFIGURATION_REPLACED_STOP,
   CONFIGURATION_SAVED,
   CONFIGURATION_SAVE_WARNED_TITLE,
   CONFIGURATION_TERMS_NOT_SAVED,
@@ -2703,7 +2703,7 @@ describe("the open configuration over the files it is derived across", () => {
     await flushPendingUpdates();
     release();
     await expect
-      .element(page.getByText(CONFIGURATION_CHANGED_DURING_CHECK_STOP))
+      .element(page.getByText(CONFIGURATION_REPLACED_STOP))
       .toBeVisible();
     expect(writes).toEqual(["save"]);
     await startRuns();
@@ -2725,6 +2725,71 @@ describe("the open configuration over the files it is derived across", () => {
       .toBeInTheDocument();
     expect(writes).toEqual(["save"]);
   });
+
+  /** Edits made before a start whose save is held: a changed shared folder,
+   * another setting, or none. */
+  const EDITS_BEFORE_START: Array<[string, () => Promise<void>]> = [
+    ["a changed shared folder", () => changeFolder("/new")],
+    [
+      "another setting",
+      async () => {
+        await openDisclosure(/^Everything else/);
+        await page.getByLabelText("about", { exact: true }).fill("a note");
+      },
+    ],
+    ["no change", () => Promise.resolve()],
+  ];
+
+  /** Make `edit`, start with the save held, and close the configuration while
+   * it is. The returned function releases the save. */
+  async function closeDuringStartSave(
+    edit: () => Promise<void>,
+  ): Promise<() => void> {
+    await reviewSharedFolder({ "/new": { opened: openedFolder() } });
+    await edit();
+    const release = holdSave();
+    await startButton().click();
+    await vi.waitFor(() => expect(savedBodies).toHaveLength(1));
+    await page.getByRole("button", { name: /Your file/ }).click();
+    await page.getByRole("button", { name: CLOSE_CONFIGURATION_LABEL }).click();
+    return release;
+  }
+
+  test.each(EDITS_BEFORE_START)(
+    "a configuration closed while a start saves %s stays closed and starts nothing",
+    async (_edit, edit) => {
+      const release = await closeDuringStartSave(edit);
+      release();
+      await vi.waitFor(() => expect(writes).toContain("save"));
+      await flushPendingUpdates();
+      await expect
+        .element(page.getByRole("button", { name: OPEN_CONFIGURATION_LABEL }))
+        .toBeEnabled();
+      expect(writes).toEqual(["save"]);
+      expect(configReads).toHaveLength(1);
+    },
+  );
+
+  test.each(EDITS_BEFORE_START)(
+    "a configuration closed and opened again while a start saves %s starts nothing and says so",
+    async (_edit, edit) => {
+      const release = await closeDuringStartSave(edit);
+      await openConfiguration();
+      release();
+      await vi.waitFor(() => expect(writes).toContain("save"));
+      await flushPendingUpdates();
+      await page
+        .getByRole("button", { name: "Continue to matching & sharing" })
+        .click();
+      await page
+        .getByRole("button", { name: "Continue to review & create" })
+        .click();
+      await expect
+        .element(page.getByText(CONFIGURATION_REPLACED_STOP))
+        .toBeVisible();
+      expect(writes).toEqual(["save"]);
+    },
+  );
 
   test("a start stopped over the signing key check opens the receipts card, whose warning the old folder drew too", async () => {
     const signedOver = {

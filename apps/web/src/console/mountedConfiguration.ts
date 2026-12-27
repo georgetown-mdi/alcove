@@ -714,11 +714,15 @@ export const SHARED_FOLDER_UNCHECKED_STOP =
   "The console could not check the shared folder for your signing key. Make " +
   `sure your key is not in it, then choose ${START_OPENED_EXCHANGE_LABEL} again.`;
 
-/** What it says there where the configuration was changed while the shared
- * folder was checked. */
-export const CONFIGURATION_CHANGED_DURING_CHECK_STOP =
-  "alcove.yaml was changed again while the console checked the shared folder. " +
-  `Check this step, then choose ${START_OPENED_EXCHANGE_LABEL} again.`;
+/** The title of a start that ended because the configuration it started on is
+ * not the one open ({@link CONFIGURATION_REPLACED_STOP}). */
+export const OPENED_NOT_STARTED_TITLE = "The exchange did not start";
+
+/** What that start says. */
+export const CONFIGURATION_REPLACED_STOP =
+  "alcove.yaml was changed or opened again after you chose " +
+  `${START_OPENED_EXCHANGE_LABEL}. Check this step, then choose ` +
+  `${START_OPENED_EXCHANGE_LABEL} again.`;
 
 /** Why a run of the opened configuration is withheld while a credential it
  * cannot read is not chosen, or undefined where none is missing. */

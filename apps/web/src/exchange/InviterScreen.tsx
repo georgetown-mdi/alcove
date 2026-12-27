@@ -174,7 +174,8 @@ import {
 import { consoleAcquiredCsv } from "@console/consoleAcquiredCsv";
 
 import {
-  CONFIGURATION_CHANGED_DURING_CHECK_STOP,
+  CONFIGURATION_REPLACED_STOP,
+  OPENED_NOT_STARTED_TITLE,
   OPENED_SAVED_NOT_STARTED_TITLE,
   OPENED_SETTINGS_UNREADY,
   OPENED_SIGNALING_SERVER_UNREADABLE,
@@ -715,6 +716,11 @@ export function InviterScreen() {
     setShownConfigurationGeneration(configurationGeneration.current);
     return configurationGeneration.current;
   }
+  // Counts what puts another configuration, or none, in place of the open one:
+  // opening it again, closing it, and a terms update made from it or applied to
+  // it. A start's own save and read are not counted, so a start whose count
+  // moved is of a configuration no longer open.
+  const configurationReplacements = useRef(0);
   // The console wrote the open configuration's file, which the screen does
   // not read again: a new generation, whose check has yet to answer.
   function markConfigurationRewritten(): void {
@@ -798,6 +804,7 @@ export function InviterScreen() {
   // minted while this fetch is in flight leaves every field the document states
   // where the sealed terms had it.
   async function openMountedConfiguration(): Promise<void> {
+    configurationReplacements.current += 1;
     if (isConsoleBuild()) await dropSuppliedCredentials();
     await rereadMountedConfiguration();
   }
@@ -842,37 +849,6 @@ export function InviterScreen() {
     const answer = fetchSharedSigningKeys(sharedFolders, identityLocation);
     lastKeyCheck.current = { by, question, answer };
     return answer;
-  }
-  // Whether a start that just saved a changed shared folder goes on, and what
-  // it says where it does not. The answer is about the file as saved, so a file
-  // changed since is not started on it. One closed since leaves nothing to
-  // start and nothing to say.
-  async function checkChangedSharedFolder(): Promise<
-    { starts: true } | { starts: false; reason?: string }
-  > {
-    const generation = configurationGeneration.current;
-    const answered = await askSharedSigningKeys(
-      "start",
-      "configuration",
-      receipts.identityLocation,
-    );
-    if (
-      generation !== configurationGeneration.current ||
-      writeUnconfirmedNow.current
-    )
-      return mountedConfigurationStatus.current === "unread"
-        ? { starts: false }
-        : { starts: false, reason: CONFIGURATION_CHANGED_DURING_CHECK_STOP };
-    if (answered.kind === "answered" && answered.sharedKeys.length === 0)
-      return { starts: true };
-    setSharedFolderStops((stops) => stops + 1);
-    return {
-      starts: false,
-      reason:
-        answered.kind === "answered"
-          ? SHARED_FOLDER_KEY_STOP
-          : SHARED_FOLDER_UNCHECKED_STOP,
-    };
   }
   // A write of the opened configuration whose answer did not say whether it
   // was made: until the operator opens the file again, no step's action writes
@@ -1074,6 +1050,7 @@ export function InviterScreen() {
   // falls back to what the file's own headers infer and the reducer drops
   // everything else the load filled, a pasted or chosen terms update included.
   function closeMountedConfiguration() {
+    configurationReplacements.current += 1;
     nextConfigurationGeneration();
     if (isConsoleBuild()) void dropSuppliedCredentials();
     setPastedTermsUpdate("");
@@ -1297,7 +1274,10 @@ export function InviterScreen() {
     const outcome = await makeConsoleTermsUpdate();
     if (outcome.kind === "unconfirmed")
       return holdUnconfirmedWrite("terms-update");
-    if (outcome.kind === "made") markConfigurationRewritten();
+    if (outcome.kind === "made") {
+      configurationReplacements.current += 1;
+      markConfigurationRewritten();
+    }
     if (outcome.kind === "made" && outcome.file.written)
       setTermsUpdateFilesListed((listed) => listed + 1);
     if (generation !== termsUpdateGeneration.current) return;
@@ -1499,6 +1479,7 @@ export function InviterScreen() {
       mountedConfigurationStatus.current === "opened" ||
       mountedConfigurationStatus.current === "reading";
     if (!onTime && !configurationOpen) return;
+    configurationReplacements.current += 1;
     setTermsApply({
       state: { status: "done", outcome },
       generation: nextConfigurationGeneration(),
@@ -2549,6 +2530,27 @@ export function InviterScreen() {
   // the satisfiability re-check bind to one view of the file.
   async function createInvitation() {
     if (writeUnconfirmedNow.current) return;
+    const replacements = configurationReplacements.current;
+    // Ends a start of the opened configuration where that is not the one open,
+    // or a write of it is not confirmed, and returns whether it did. A closed
+    // one leaves nothing to say.
+    const endedByReplacement = (): boolean => {
+      if (
+        replacements === configurationReplacements.current &&
+        !writeUnconfirmedNow.current
+      )
+        return false;
+      if (mountedConfigurationStatus.current !== "unread")
+        dispatch({
+          type: "mint-failed",
+          alert: {
+            title: OPENED_NOT_STARTED_TITLE,
+            message: CONFIGURATION_REPLACED_STOP,
+          },
+        });
+      dispatch({ type: "mint-finished" });
+      return true;
+    };
     const source = mintSource();
     if (editor === undefined || source === undefined) return;
     setStartSaveWarnings([]);
@@ -2612,7 +2614,7 @@ export function InviterScreen() {
       });
     else if (continuesOpenedExchange) {
       const checked = await checkEditedTerms(settings);
-      if (checked === undefined) return;
+      if (checked === undefined || endedByReplacement()) return;
       openedRun = { ...checked, continuesOpenedExchange: true };
     }
     // An invitation made over a kept alcove.yaml takes the file's transport
@@ -2694,6 +2696,7 @@ export function InviterScreen() {
         return;
       }
       setStartSaveWarnings(written.save.warnings ?? []);
+      if (endedByReplacement()) return;
       // A file the console could not open again is shown as a plain save shows
       // it.
       if (
@@ -2705,23 +2708,33 @@ export function InviterScreen() {
           dispatch({ type: "mint-finished" });
           return;
         }
-        const checked = await checkChangedSharedFolder();
-        if (!checked.starts) {
-          if (checked.reason !== undefined)
-            dispatch({
-              type: "mint-failed",
-              alert: {
-                title: OPENED_SAVED_NOT_STARTED_TITLE,
-                message: checked.reason,
-              },
-            });
+        const answered = await askSharedSigningKeys(
+          "start",
+          "configuration",
+          receipts.identityLocation,
+        );
+        if (endedByReplacement()) return;
+        if (answered.kind !== "answered" || answered.sharedKeys.length > 0) {
+          setSharedFolderStops((stops) => stops + 1);
+          dispatch({
+            type: "mint-failed",
+            alert: {
+              title: OPENED_SAVED_NOT_STARTED_TITLE,
+              message:
+                answered.kind === "answered"
+                  ? SHARED_FOLDER_KEY_STOP
+                  : SHARED_FOLDER_UNCHECKED_STOP,
+            },
+          });
           dispatch({ type: "mint-finished" });
           return;
         }
         // The save's own answer already shows the file as it is, so the start
         // goes on with no further read between the check and the run.
-      } else if (written.save.unchanged !== true)
+      } else if (written.save.unchanged !== true) {
         await rereadMountedConfiguration();
+        if (endedByReplacement()) return;
+      }
       if (written.credentialMissing !== undefined) {
         dispatch({
           type: "mint-failed",
