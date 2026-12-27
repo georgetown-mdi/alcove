@@ -57,12 +57,12 @@ export function shownCommandArgument(raw: string): string {
 }
 
 /**
- * {@link shownCommandArgument} of one word of a command, where the value of a
+ * {@link wholeCommandArgument} of one word of a command, where the value of a
  * `--flag=value` word is rendered on its own, so only the value is quoted.
  */
 export function shownCommandWord(raw: string): string {
   const [, flag = "", value = raw] = /^(--[a-z-]+=)(.*)$/s.exec(raw) ?? [];
-  return `${flag}${shownCommandArgument(value)}`;
+  return `${flag}${wholeCommandArgument(value)}`;
 }
 
 /**
@@ -80,5 +80,5 @@ export function wholeCommandArgument(raw: string): string {
 export function configFileArgument(configPath: string): string {
   return configPath === DEFAULT_CONFIG_PATH
     ? ""
-    : ` --config-file=${shownCommandArgument(configPath)}`;
+    : ` --config-file=${wholeCommandArgument(configPath)}`;
 }

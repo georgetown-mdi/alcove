@@ -69,7 +69,6 @@ import {
 import {
   locateOwnSigningIdentity,
   signingIdentitySourceWords,
-  signingKeyArgument,
 } from "@alcove/party-files/signingIdentityLocation";
 import type { SigningIdentityLocation } from "@alcove/party-files/signingIdentityLocation";
 import {
@@ -148,7 +147,7 @@ import {
   outboundAccessStep,
   TRUST_THE_NETWORK_CA,
 } from "../outboundAccess";
-import { assertIdentityMatchesAgreedTerms } from "@alcove/party-files/signingIdentityDivergence";
+import { divergesFromAgreedTerms } from "@alcove/party-files/signingIdentityDivergence";
 import {
   readUnfinishedRunNote,
   unfinishedRunNoteBesideKeyFile,
@@ -466,32 +465,24 @@ function identityCommand(
 
 /** A certificate bound to a name other than the terms identity. */
 class NameDiffers extends Error {
-  constructor(
-    readonly termsCannotStateIt: boolean,
-    options: ErrorOptions,
-  ) {
-    super("the signing certificate is bound to another name", options);
+  constructor(readonly termsCannotStateIt: boolean) {
+    super("the signing certificate is bound to another name");
   }
 }
 
 /**
- * The run's refusal of a certificate bound to a name other than
- * `termsIdentity` ({@link assertIdentityMatchesAgreedTerms}), as a
+ * Refuse, as a run does, a certificate bound to a name other than
+ * `termsIdentity` ({@link divergesFromAgreedTerms}), with a
  * {@link NameDiffers} naming whether the terms can hold the certificate's name.
  */
 function refuseNameDiffering(
   certificate: CertificateBody,
   termsIdentity: string | undefined,
-  keyArgument: string,
 ): void {
-  try {
-    assertIdentityMatchesAgreedTerms(certificate, termsIdentity, keyArgument);
-  } catch (err) {
+  if (divergesFromAgreedTerms(certificate, termsIdentity))
     throw new NameDiffers(
       reasonTermsCannotStateIdentity(certificate.identity) !== undefined,
-      { cause: err },
     );
-  }
 }
 
 /**
@@ -521,12 +512,7 @@ async function identityLoadProblem(
       identityPath,
       spec.linkageTerms?.identity,
       asWritten,
-      (certificate, termsIdentity) =>
-        refuseNameDiffering(
-          certificate,
-          termsIdentity,
-          signingKeyArgument(identityPath, configFile),
-        ),
+      refuseNameDiffering,
     );
     return identity === undefined
       ? found("fileMissing", changeSetting)

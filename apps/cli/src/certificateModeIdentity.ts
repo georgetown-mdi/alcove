@@ -16,7 +16,6 @@ import {
   isDefaultLocation,
   makeSigningKeyCommand,
   missingDefaultIdentityError,
-  signingKeyArgument,
 } from "@alcove/party-files/signingIdentityLocation";
 import type { SigningIdentityLocation } from "@alcove/party-files/signingIdentityLocation";
 import {
@@ -151,11 +150,7 @@ export async function loadCertificateModeIdentity(
   configPath: string,
   asWritten?: string,
   assertMatchesTerms: NameCheck = (certificate, identity) =>
-    assertIdentityMatchesAgreedTerms(
-      certificate,
-      identity,
-      signingKeyArgument(location.path, configPath),
-    ),
+    assertIdentityMatchesAgreedTerms(certificate, identity, configPath),
   suppliedIdentity?: string,
 ): Promise<SigningIdentity> {
   const identityPath = location.path;

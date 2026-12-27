@@ -122,22 +122,17 @@ export function locateOwnSigningIdentity(params: {
 }
 
 /**
- * The flag that has `alcove signing fingerprint` act on the key at `keyPath`,
- * for a command line a message prints: empty where the command, run from this
- * folder, uses that key with no flag, else `--config-file` for `configPath`,
- * the configuration whose key it is, or `--identity-file` where none is given.
+ * ` --identity-file=PATH` for an `alcove signing fingerprint` command a message
+ * prints for the key at `keyPath`, where no configuration is known; empty where
+ * the command, run from this folder, uses that key with no flag. Where the
+ * key's configuration is known, `configFileArgument` selects it.
  */
-export function signingKeyArgument(
-  keyPath: string,
-  configPath?: string,
-): string {
+export function signingKeyArgument(keyPath: string): string {
   if (!existsSync(DEFAULT_CONFIG_PATH)) {
     const unflagged = locateOwnSigningIdentity({});
     if (unflagged.kind === "located" && unflagged.path === keyPath) return "";
   }
-  return configPath === undefined
-    ? ` --identity-file=${wholeCommandArgument(keyPath)}`
-    : configFileArgument(configPath);
+  return ` --identity-file=${wholeCommandArgument(keyPath)}`;
 }
 
 /** The signing identity files of a party, for a run of a configuration. */

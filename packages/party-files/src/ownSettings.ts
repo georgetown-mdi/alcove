@@ -14,7 +14,7 @@ import {
   takesPathReference,
 } from "./configFilePaths.ts";
 import { configFileRefusal } from "./configInPlaceEdit.ts";
-import { expandTilde } from "./fileUtils.ts";
+import { configFileArgument } from "./commandLine.ts";
 import {
   identityFileChangeNotice,
   readGivenIdentity,
@@ -22,10 +22,6 @@ import {
 } from "./identityReplacement.ts";
 import { persistOwnSettings } from "./settingsEdit.ts";
 import { warnOnIdentityDivergence } from "./signingIdentityDivergence.ts";
-import {
-  resolveNamedFile,
-  signingKeyArgument,
-} from "./signingIdentityLocation.ts";
 import type { GivenIdentityRead } from "./identityReplacement.ts";
 import type {
   OwnSettingsWrite,
@@ -360,10 +356,7 @@ export async function warnOfIdentityChange(
       givenIdentity.read.certificate,
       spec.linkageTerms.identity,
       log,
-      signingKeyArgument(
-        resolveNamedFile(expandTilde(givenIdentity.file)),
-        configPath,
-      ),
+      configFileArgument(configPath),
       words,
     );
 }

@@ -914,15 +914,12 @@ test("warns when the bound identity diverges from the config identity", async ()
   expect(identity.certificate.identity).toBe("Party A");
   expect(warn).toHaveBeenCalledOnce();
   const message = warn.mock.calls[0]?.[0] as string;
-  // both values are named, along with the downstream consequence
-  expect(message).toContain('"Party A"');
-  expect(message).toContain('"Party A, Agency A, a@agency-a.gov"');
-  expect(message).toContain("linkage_terms.identity");
-  expect(message).toContain("reject");
-  // `alcove signing fingerprint` sends nothing, so it reports and prints the
-  // fingerprint. What it must not leave unsaid is that the exchange command
-  // disposes of the same divergence differently: it refuses the run.
-  expect(message).toContain("refused before it runs");
+  expect(message).toBe(
+    'the new signing key is for "Party A", but linkage_terms.identity in ' +
+      'the config is "Party A, Agency A, a@agency-a.gov". Give each ' +
+      "'alcove exchange' --identity with the key's name, or set " +
+      "linkage_terms.identity to it. A run that does neither is refused.",
+  );
 });
 
 test("a non-ASCII label is escaped where the warning is logged", async () => {
@@ -933,24 +930,29 @@ test("a non-ASCII label is escaped where the warning is logged", async () => {
   // character takes the re-key branch below, which quotes no label at all, so
   // this branch is where the bound value still reaches the sink.
   const idPath = path.join(dir, "id.json");
-  const warn = vi.fn();
-  const info = vi.fn();
-  await resolveSigningIdentity({
-    identityPath: idPath,
-    identityArg: "Sant\u00e9 Publique",
-    configIdentity: `Agency\nA`,
-    force: false,
-    log: { warn, info },
-  });
-  const message = warn.mock.calls[0]?.[0] as string;
-  expect(message).toContain("Sant\\xe9 Publique");
-  // Escaped once: a second pass would double the backslash the first wrote.
-  expect(message).not.toContain("\\\\xe9");
-  expect(message).toContain("Agency\\x0aA");
-  // The command stands on the one line beneath the warning.
-  const [warning, ...beneath] = message.split("\n");
-  expect(beneath).toHaveLength(1);
-  expect(/[^\t\x20-\x7e]/.test(warning ?? "")).toBe(false);
+  // The key as it is made, then as a later command loads it, whose warning has
+  // a command on a line beneath it.
+  for (const [identityArg, linesBeneath] of [
+    ["Sant\u00e9 Publique", 0],
+    [undefined, 1],
+  ] as const) {
+    const warn = vi.fn();
+    await resolveSigningIdentity({
+      identityPath: idPath,
+      ...(identityArg !== undefined && { identityArg }),
+      configIdentity: `Agency\nA`,
+      force: false,
+      log: { warn, info: vi.fn() },
+    });
+    const message = warn.mock.calls[0]?.[0] as string;
+    expect(message).toContain("Sant\\xe9 Publique");
+    // Escaped once: a second pass would double the backslash the first wrote.
+    expect(message).not.toContain("\\\\xe9");
+    expect(message).toContain("Agency\\x0aA");
+    const [warning, ...beneath] = message.split("\n");
+    expect(beneath).toHaveLength(linesBeneath);
+    expect(/[^\t\x20-\x7e]/.test(warning ?? "")).toBe(false);
+  }
 });
 
 test("a bound label the terms cannot state warns with the re-key exit", async () => {

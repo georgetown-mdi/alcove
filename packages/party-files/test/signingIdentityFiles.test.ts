@@ -135,22 +135,14 @@ test.skipIf(process.platform === "win32")(
 test("the default key needs no flag, unless a configuration in this folder would be read", () => {
   const key = put("signing", "alcove-signing-identity.json");
   process.chdir(dir);
-  expect(signingKeyArgument(key, configFile)).toBe("");
   expect(signingKeyArgument(key)).toBe("");
   fs.writeFileSync(path.join(dir, "alcove.yaml"), "");
-  expect(signingKeyArgument(key, configFile)).toBe(
-    ` --config-file=${shellWord(configFile)}`,
-  );
   expect(signingKeyArgument(key)).toBe(` --identity-file=${shellWord(key)}`);
 });
 
-test("any other key is selected by its configuration, else by its file", () => {
+test("any other key is selected by its file", () => {
   put("signing", "alcove-signing-identity.json");
   const key = path.join(dir, "a key.json");
   process.chdir(dir);
-  expect(signingKeyArgument(key, configFile)).toBe(
-    ` --config-file=${shellWord(configFile)}`,
-  );
   expect(signingKeyArgument(key)).toBe(` --identity-file=${shellWord(key)}`);
-  expect(signingKeyArgument(key, "./alcove.yaml")).toBe("");
 });

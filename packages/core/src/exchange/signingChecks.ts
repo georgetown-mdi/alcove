@@ -180,9 +180,11 @@ export function assertLocalCertificateAuthorizesAgreedIdentity(
   if (unstatable !== undefined)
     throw new OperatorConfigError(
       "your signing certificate is bound to a name linkage terms cannot " +
-        `hold (${unstatable}), so your partner cannot accept it. Create a ` +
-        "new signing key for the name in the agreed terms, then have every " +
-        "partner pin the new fingerprint. The agreed terms name " +
+        `hold (${unstatable}), so your partner cannot accept it. Replace ` +
+        "your signing key with a new one for the name in the agreed terms " +
+        "(making a key keeps one already there unless you choose to replace " +
+        "it), then have every partner pin the new fingerprint. The agreed " +
+        "terms name " +
         `"${agreedIdentity}".`,
     );
   throw new OperatorConfigError(
@@ -216,8 +218,9 @@ export function assertPartnerReadsLocalCertificate(
     "your signing certificate is one your partner's run cannot read, so " +
       "this run stopped before sending your linkage terms or any data. Its " +
       "identity is longer than linkage terms admit, or the certificate is " +
-      "damaged. Make a new signing key, then have every partner pin the new " +
-      "fingerprint.",
+      "damaged. Replace your signing key with a new one for the name in your " +
+      "linkage terms (making a key keeps one already there unless you choose " +
+      "to replace it), then have every partner pin the new fingerprint.",
   );
 }
 

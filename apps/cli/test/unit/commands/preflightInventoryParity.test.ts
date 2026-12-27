@@ -123,7 +123,12 @@ const CLI_ANCHORS: Record<PreflightId, CliAnchor> = {
   identityDivergence: {
     kind: "export",
     module: "signingIdentityDivergence",
-    names: ["assertIdentityMatchesAgreedTerms", "warnOnIdentityDivergence"],
+    names: [
+      "assertIdentityMatchesAgreedTerms",
+      "divergesFromAgreedTerms",
+      "warnOnIdentityDivergence",
+      "warnOnNewKeyForAnotherName",
+    ],
   },
   splitDirectoryRequiresRetain: {
     kind: "inline",

@@ -81,8 +81,8 @@ export interface EditWords {
    * new identity helps. */
   rekeyIdentity: string;
   /** The command {@link reconcileIdentity} and {@link rekeyIdentity} call the
-   * command below: it replaces the key `keyArgument` selects
-   * (`signingKeyArgument`) with one for `termsIdentity`. Absent where neither
+   * command below: it replaces the key the flag `keyArgument` selects
+   * with one for `termsIdentity`. Absent where neither
    * step names a command. */
   replaceIdentityCommand?: (
     keyArgument: string,

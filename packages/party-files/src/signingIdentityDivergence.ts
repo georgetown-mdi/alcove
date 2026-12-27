@@ -4,6 +4,7 @@ import { OperatorConfigError } from "@alcove/errors/errors";
 import { certificateAuthorizesIdentity } from "@alcove/core/records/signingIdentity";
 import type { CertificateBody } from "@alcove/core/records/signingIdentity";
 
+import { configFileArgument } from "./commandLine.ts";
 import { CONFIG_SET_WORDS, type EditWords } from "./editWords.ts";
 
 // Compares the identity a signing certificate is bound to against
@@ -21,7 +22,7 @@ const DIVERGENCE_CONSEQUENCE =
  * Whether `certificate` is bound to an identity other than `termsIdentity`;
  * false when `termsIdentity` is absent or empty.
  */
-function divergesFromAgreedTerms(
+export function divergesFromAgreedTerms(
   certificate: CertificateBody,
   termsIdentity: string | undefined,
 ): termsIdentity is string {
@@ -33,9 +34,9 @@ function divergesFromAgreedTerms(
  * `alcove signing fingerprint`'s disposition, and an edit's of the
  * configuration: warn when {@link divergesFromAgreedTerms}, naming both values
  * and the remedy, with the command of `words` on a line of its own for the key
- * `keyArgument` selects (`signingKeyArgument`). A label the terms cannot state
- * is not named. Both values are shown as `words` shows a name, since neither
- * becomes an `Error`.
+ * the flag `keyArgument` selects. A label the terms cannot state is not named.
+ * Both values are shown as `words` shows a name, since neither becomes an
+ * `Error`.
  */
 export function warnOnIdentityDivergence(
   certificate: CertificateBody,
@@ -81,13 +82,33 @@ export function warnOnIdentityDivergence(
 }
 
 /**
+ * {@link warnOnIdentityDivergence} for a key just made for the name
+ * `--identity` gave: it says when a run signs with the key, and prints no
+ * command, since the one that makes a key for `termsIdentity` would replace the
+ * key just made.
+ */
+export function warnOnNewKeyForAnotherName(
+  certificate: CertificateBody,
+  termsIdentity: string | undefined,
+  log: { warn: (message: string) => void },
+): void {
+  if (!divergesFromAgreedTerms(certificate, termsIdentity)) return;
+  const keyName = CONFIG_SET_WORDS.shownName(certificate.identity);
+  log.warn(
+    `the new signing key is for "${keyName}", but linkage_terms.identity in ` +
+      `the config is "${CONFIG_SET_WORDS.shownName(termsIdentity)}". Give ` +
+      `each 'alcove exchange' --identity with the key's name, or set ` +
+      "linkage_terms.identity to it. A run that does neither is refused.",
+  );
+}
+
+/**
  * `alcove exchange`'s disposition: refuse when {@link divergesFromAgreedTerms},
  * as soon as the certificate is loaded and before anything is sent. Both values
  * are the operator's own, composed raw and last so the fixed text survives the
  * renderer's per-link budget
  * (docs/spec/DISPLAY_REDACTION.md#message-display-budgets). The command that
- * replaces the key, which `keyArgument` selects (`signingKeyArgument`), is on a
- * line of its own.
+ * replaces the key of the configuration `configPath` is on a line of its own.
  *
  * @throws {OperatorConfigError} when the certificate is bound to a different
  *   identity than the run's agreed terms hold.
@@ -95,7 +116,7 @@ export function warnOnIdentityDivergence(
 export function assertIdentityMatchesAgreedTerms(
   certificate: CertificateBody,
   termsIdentity: string | undefined,
-  keyArgument: string,
+  configPath: string,
 ): void {
   if (!divergesFromAgreedTerms(certificate, termsIdentity)) return;
   const unstatable = reasonTermsCannotStateIdentity(certificate.identity);
@@ -117,6 +138,9 @@ export function assertIdentityMatchesAgreedTerms(
             `linkage_terms.identity is "${termsIdentity}".`,
         );
   throw withCommandsToCopy(refusal, [
-    CONFIG_SET_WORDS.replaceIdentityCommand(keyArgument, termsIdentity),
+    CONFIG_SET_WORDS.replaceIdentityCommand(
+      configFileArgument(configPath),
+      termsIdentity,
+    ),
   ]);
 }
