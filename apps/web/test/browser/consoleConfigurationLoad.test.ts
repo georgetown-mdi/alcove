@@ -247,7 +247,8 @@ const failingRead: {
   answer?: { status: number; body: unknown };
 } = { on: false };
 
-/** The jobs the page cancelled or deleted. */
+/** The jobs the page cancelled or deleted, where the test names its job: an
+ * earlier test's discard of the default one can still be under way. */
 const discardedJobs: Array<string> = [];
 
 /** How many times the page asked the console to drop supplied credentials. */
@@ -502,8 +503,7 @@ function stubConfigRoute(
     check?: unknown;
     /** The `error` event the run ends on; the run stays open by default. */
     runError?: object;
-    /** The created run's job, `job-7` by default. An earlier test's discard
-     * can still be polling that one. */
+    /** The created run's job, `job-7` by default. */
     jobId?: string;
     /** Whether the run's event stream cannot be opened. */
     runLost?: boolean;
@@ -774,7 +774,7 @@ function stubConfigRoute(
         url === `${jobRoute}/cancel` ||
         (url === jobRoute && init?.method === "DELETE")
       ) {
-        discardedJobs.push(jobId);
+        if (mount.jobId !== undefined) discardedJobs.push(jobId);
         return Promise.resolve(new Response(null, { status: 204 }));
       }
       if (url === jobRoute)
