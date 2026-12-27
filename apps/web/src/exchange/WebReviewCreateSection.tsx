@@ -62,8 +62,8 @@ export function WebReviewCreateSection({
   connectionSettings,
   ...step
 }: ReviewCreateStep & {
-  /** Whether the operator chose, on the hosted build, to run SFTP through
-   * their own command-line tool (save-a-file) instead of in this tab. */
+  /** Whether the operator chose to run SFTP through their own command-line
+   * tool (save-a-file) instead of in this tab. */
   sftpSaveFilePreferred: boolean;
   /** The operator's file-handling choices, of which an SFTP run in this tab
    * takes keeping the files alone. */
@@ -74,19 +74,19 @@ export function WebReviewCreateSection({
   separateFolders?: boolean;
   onExchangeFiles: (draft: ExchangeFilesDraft) => void;
   /** Whether a browser run signs a receipt, and with which identity: the
-   * hosted build's signed-receipt card, on the browser transport. */
+   * signed-receipt card, on the browser transport. */
   browserSigning?: BrowserSigningChoice;
   /** Whether the identity is fixed on what a minted invitation states, so the
    * card shows it and offers no change. */
   browserSigningFixed?: boolean;
   onBrowserSigning?: (choice: BrowserSigningChoice) => void;
-  /** The operator chose the hosted build's save-a-file alternative for SFTP. */
+  /** The operator chose the save-a-file alternative for SFTP. */
   onUseCliForSftp: () => void;
   /** The operator undid that choice to run SFTP in this tab. */
   onRunHereForSftp: () => void;
-  /** The hosted build's SFTP run in this tab, shown in the SFTP card: the
-   * connection fields, the password, and this browser's SFTP relay. Absent
-   * where SFTP does not run in this tab. */
+  /** The SFTP run in this tab, shown in the SFTP card: the connection
+   * fields, the password, and this browser's SFTP relay. Absent where SFTP
+   * does not run in this tab. */
   hostedSftp?: {
     values: HostedSftpConnectionValues;
     errors: HostedSftpConnectionErrors;
@@ -99,17 +99,17 @@ export function WebReviewCreateSection({
     onPasswordChange: (password: string) => void;
     onRelayChange: (setting: SftpRelayRead) => void;
   };
-  /** The hosted browser exchange's Allowed relays, shown in the browser
-   * transport card: the text the field shows, its error, and whether it is
-   * fixed on the list the press of Create took. A line the field refuses
-   * holds the create. Absent where the field is not offered. */
+  /** The browser exchange's Allowed relays, shown in the browser transport
+   * card: the text the field shows, its error, and whether it is fixed on the
+   * list the press of Create took. A line the field refuses holds the create.
+   * Absent where the field is not offered. */
   allowedRelays?: {
     value: string;
     error: string | undefined;
     fixed: boolean;
     onChange: (text: string) => void;
   };
-  /** The hosted browser exchange's Connection settings, shown in the browser
+  /** The browser exchange's Connection settings, shown in the browser
    * transport card: the values the fields show, their errors, and whether they
    * are fixed on what a created invitation took. A value a field refuses
    * holds the create. Absent where they are not offered. */

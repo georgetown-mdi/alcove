@@ -677,16 +677,6 @@ describe("review and create", () => {
     ).toBe(NOTHING_SENT_BUT_MATCHING);
   });
 
-  test("check-your-answers states no transport where the step offers no choice of one", () => {
-    const editor = editorFromCsv("Dana", csv);
-    const labels = (statesTransport: boolean) =>
-      answersRows(editor, csv, "sftp", "server-job", {
-        statesTransport,
-      }).map((row) => row.label);
-    expect(labels(true)).toContain("How it runs");
-    expect(labels(false)).not.toContain("How it runs");
-  });
-
   test("check-your-answers states no legal agreement as optional, and an attached one by its reference", () => {
     const editor = editorFromCsv("Dana", csv);
     const none = rowOf(

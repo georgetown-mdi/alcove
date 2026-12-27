@@ -111,8 +111,8 @@ export function ReviewCreateSection({
   beforeCreate?: ReactNode;
   gates: ReviewCreateGates;
   createLabel: string;
-  /** False where a configuration is opened, whether this step runs it or
-   * withholds the run, so the step offers no invitation duration. */
+  /** False offers no invitation duration and says nothing of creating an
+   * invitation. */
   makesInvitation?: boolean;
   /** Whether the run continues the exchange the opened configuration set up,
    * under the key file beside it, so the start action makes no invitation. */
