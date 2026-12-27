@@ -81,10 +81,12 @@ import {
 import {
   LEFT_FOR_START_PAGE,
   conflictHeld,
+  expectOwnRunGone,
   expectOwnRunLost,
   expectReattachedRunDiscardedForOwnExchange,
   expectReattachedRunLeftForStartPage,
   failedEvents,
+  forgetOwnRun,
   loseOwnRunEvents,
 } from "./reattachedRun";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
@@ -3199,6 +3201,15 @@ describe("console acceptor recoveries against the run's exchange record", () => 
     expect(
       sessionStorage.getItem(ACCEPTED_INVITATION_STORAGE_KEY),
     ).not.toBeNull();
+  });
+
+  test("a run the console no longer has says that it may have sent data, and deletes nothing to try again", async () => {
+    const api = stubServerJobAccept();
+    forgetOwnRun();
+    window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
+    app.render(createElement(AcceptorScreen));
+    await reachAcceptStart();
+    await expectOwnRunGone(api);
   });
 
   test("a pin changed since a run of an invitation accepted here ends in opening the file, with no Try again", async () => {

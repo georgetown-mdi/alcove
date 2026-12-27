@@ -54,9 +54,11 @@ import { CONTROLS_ONLY_HEADER_PROFILE } from "../utils/unnamedColumnProfiles";
 import {
   LEFT_FOR_START_PAGE,
   conflictHeld,
+  expectOwnRunGone,
   expectOwnRunLost,
   expectReattachedRunDiscardedForOwnExchange,
   expectReattachedRunLeftForStartPage,
+  forgetOwnRun,
   loseOwnRunEvents,
 } from "./reattachedRun";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
@@ -1399,6 +1401,16 @@ describe("console direct re-attaches on a busy create", () => {
     await trustAffirmation().click();
     await page.getByRole("button", { name: "Start exchange" }).click();
     await expectOwnRunLost(api, "Exchange may still be running");
+  });
+
+  test("a run the console no longer has says that it may have sent data, and deletes nothing to try again", async () => {
+    const api = stubJobApi({ sftp: CONFIGURED_SFTP });
+    forgetOwnRun();
+    app.render(createElement(DirectExchangeScreen));
+    await reachConfirm();
+    await trustAffirmation().click();
+    await page.getByRole("button", { name: "Start exchange" }).click();
+    await expectOwnRunGone(api);
   });
 
   test("a re-attached run that failed is discarded for the exchange set up here", async () => {

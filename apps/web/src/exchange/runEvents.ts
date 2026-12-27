@@ -6,8 +6,12 @@ import {
 } from "@psi/runWarnings";
 import { readWatchedRunError } from "@psi/jobClient/serverJobExchangeDriver";
 
+import {
+  goneRunFailure,
+  lostRunFailure,
+  reattachedRunFailure,
+} from "./runFailure";
 import { isExchangeBusyError, reattachOnBusy } from "./reattachOnBusy";
-import { lostRunFailure, reattachedRunFailure } from "./runFailure";
 import {
   runWithCompletion,
   runWithFailure,
@@ -54,8 +58,9 @@ interface RunEventsConfig {
    * -- the pass-through `scripts/run-failure-passthrough.test.mjs` reads.
    * `configuration` is what the console stated of the run that failed; empty
    * for a run in this browser and one refused before its job existed. A run a
-   * busy create re-attached to takes {@link reattachedRunFailure} instead, and
-   * a console run whose events this page lost {@link lostRunFailure}. */
+   * busy create re-attached to takes {@link reattachedRunFailure} instead, a
+   * console run whose events this page lost {@link lostRunFailure}, and one the
+   * console no longer has {@link goneRunFailure}. */
   raiseFailure: (
     category: ExchangeErrorCategory,
     error: unknown,
@@ -92,8 +97,9 @@ interface RunEventsConfig {
  * SAME surface: it re-attaches to the exchange holding the console's single slot
  * under recovery-style copy (`reattached`) rather than dead-ending on the
  * "already running" alert. A later failure of that run takes
- * {@link reattachedRunFailure}, and a console run started here whose events
- * this page lost takes {@link lostRunFailure}; every other failure goes to
+ * {@link reattachedRunFailure}, a console run started here whose events this
+ * page lost {@link lostRunFailure}, and one the console no longer has
+ * {@link goneRunFailure}; every other failure goes to
  * {@link RunEventsConfig.raiseFailure}, the terminal path.
  */
 export function buildRunEvents({
@@ -187,8 +193,9 @@ export function buildRunEvents({
         setRun(runWithFailure);
         return;
       }
-      if (jobCreated && readWatchedRunError(error) === "lost") {
-        setFailure(lostRunFailure());
+      const reading = readWatchedRunError(error);
+      if (jobCreated && reading !== "stopped") {
+        setFailure(reading === "gone" ? goneRunFailure() : lostRunFailure());
         setRun(runWithFailure);
         return;
       }

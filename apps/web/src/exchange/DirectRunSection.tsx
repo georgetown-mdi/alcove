@@ -84,6 +84,7 @@ export function DirectRunSection({
 }) {
   const done = outputs !== undefined;
   const connectionLost = failure?.connectionLost === true;
+  const runGone = failure?.runGone === true;
   const settled = done || endedByFailure(failure);
   // Where this run's exchange record stands on the console -- the one ask that
   // both offers the record and decides whether the failure recoveries, each of
@@ -155,12 +156,12 @@ export function DirectRunSection({
       />
       {failure !== undefined && (
         <FailureAlert failure={failure}>
-          {connectionLost && <StartPageLink />}
+          {(connectionLost || runGone) && <StartPageLink />}
           {retryable && (
             <FailureRecoveryButton
               label="Try again"
               onAct={onTryAgain}
-              recordConfirm={recordConfirm}
+              recordConfirm={runGone ? undefined : recordConfirm}
               folder={discardFolder}
             />
           )}

@@ -277,6 +277,7 @@ export function InviterExchangeSection({
   const phase =
     outputs !== undefined ? "done" : awaitingPartner(run) ? "share" : "running";
   const connectionLost = failure?.connectionLost === true;
+  const runGone = failure?.runGone === true;
   const settled = phase === "done" || endedByFailure(failure);
 
   // Where this run's exchange record stands on the console. Asked only once the
@@ -415,7 +416,7 @@ export function InviterExchangeSection({
       {serverRefusalNotice}
       {failure !== undefined && (
         <FailureAlert failure={failure}>
-          {connectionLost && <StartPageLink />}
+          {(connectionLost || runGone) && <StartPageLink />}
           {failure.termsChange !== undefined && (
             <TermsChangeRecovery
               termsChange={failure.termsChange}
@@ -468,7 +469,7 @@ export function InviterExchangeSection({
               }
               onAct={secretRetry.retry}
               heldReason={tryAgainHeldReason}
-              recordConfirm={recordConfirm}
+              recordConfirm={runGone ? undefined : recordConfirm}
               folder={discardFolder}
             />
           )}

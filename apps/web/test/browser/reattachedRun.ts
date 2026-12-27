@@ -262,6 +262,52 @@ export async function expectOwnRunLost(
   ).toEqual([]);
 }
 
+/** Answer as a console restarted under `job-7`, the run the screen starts
+ * itself, over the screen's own job API stub: 404 for the run until the screen
+ * starts another. */
+export function forgetOwnRun(): void {
+  expectConsole("error", /^JobApiRequestError: .*404/);
+  const answer = window.fetch.bind(window);
+  let starts = 0;
+  vi.stubGlobal(
+    "fetch",
+    (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      const url = String(input);
+      if (url === "/api/jobs" && init?.method === "POST") starts += 1;
+      return starts < 2 && url.startsWith("/api/jobs/job-7")
+        ? Promise.resolve(new Response(null, { status: 404 }))
+        : answer(input, init);
+    },
+  );
+}
+
+/**
+ * The console no longer has the run the screen started ({@link forgetOwnRun}):
+ * the screen says so and that data may have been sent, and trying again
+ * deletes nothing, so it asks nothing first.
+ */
+export async function expectOwnRunGone(api: ReattachedJobApi): Promise<void> {
+  const alert = page.getByRole("alert");
+  await expect
+    .element(alert)
+    .toHaveTextContent(
+      "The console no longer has this exchange" +
+        "It was discarded, or the console restarted. It may have sent your " +
+        "data to your partner, so check with them before you try again. The " +
+        "start page shows any files it left." +
+        START_PAGE_LINK +
+        "Try again",
+    );
+  await expect
+    .element(page.getByRole("link", { name: START_PAGE_LINK }))
+    .toHaveAttribute("href", "/");
+  const retry = page.getByRole("button", { name: "Try again" });
+  await expect.element(retry).not.toHaveAttribute("aria-haspopup");
+  await retry.click();
+  await expectOwnExchangeStarted(api);
+  expect(api.captured.filter((r) => r.method === "DELETE")).toEqual([]);
+}
+
 /**
  * The re-attached run's event stream was lost with the run still going: the
  * screen offers no discard, and the start page shows the run as running.

@@ -628,6 +628,7 @@ The public web app's verify page checks the files in the browser tab instead. Co
 
 Job state is memory-only, so restarting the server, or changing its folder on a native Windows install, cancels an exchange still running -- rerun it; the protocol cannot resume mid-run -- and forgets it. Its folder stays on disk. Nothing is deleted without you choosing it:
 
+- A page still open on the exchange says that the console no longer has it, and that it may have sent your data to your partner: check with them before you run it again. **Try again** there deletes nothing.
 - Reopening the console from the browser that started the exchange shows the folder left behind, by name, with **Keep folder** and **Discard folder**.
 - **Keep folder** leaves it for you to copy files out of, and the console stops offering it.
 - **Discard folder** deletes it, after a confirm listing what it holds. If the console cannot delete it, it says so.

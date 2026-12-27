@@ -180,6 +180,7 @@ export function AcceptorExchangeSection({
 }) {
   const phase = outputs !== undefined ? "done" : "running";
   const connectionLost = failure?.connectionLost === true;
+  const runGone = failure?.runGone === true;
   const settled = phase === "done" || endedByFailure(failure);
 
   // Where this run's exchange record stands on the console -- the one ask that
@@ -308,7 +309,7 @@ export function AcceptorExchangeSection({
       {serverRefusalNotice}
       {failure !== undefined && (
         <FailureAlert failure={failure}>
-          {connectionLost && <StartPageLink />}
+          {(connectionLost || runGone) && <StartPageLink />}
           {serverJob &&
             jobId !== undefined &&
             failure.partnerCertificate !== undefined && (
@@ -352,7 +353,7 @@ export function AcceptorExchangeSection({
                 failure.partnerNoShow === true ? "Keep waiting" : "Try again"
               }
               onAct={secretRetry.retry}
-              recordConfirm={recordConfirm}
+              recordConfirm={runGone ? undefined : recordConfirm}
               folder={discardFolder}
             />
           )}

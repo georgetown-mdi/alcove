@@ -274,7 +274,8 @@ export interface RunFailure {
   /** Set on a refusal whose way on is opening alcove.yaml again, which the
    * inviter's seat offers in place of its retry and start-over. */
   reopensConfiguration?: true;
-  /** Set where the console no longer has the run a busy create re-attached to
+  /** Set where the console no longer has the run, one started here
+   * ({@link goneRunFailure}) or one a busy create re-attached to
    * ({@link reattachedRunFailure}). The retry discards nothing: a restart may
    * have left the run's folder, which is the operator's to keep. */
   runGone?: true;
@@ -450,6 +451,9 @@ export function failureFor(
   };
 }
 
+/** Why the console no longer has a run it was asked for. */
+const RUN_GONE_CAUSE = "It was discarded, or the console restarted.";
+
 /**
  * The failure of a run a busy create re-attached a setup screen to. The start
  * page words it from the job's own facts, so this states none beyond how
@@ -474,7 +478,7 @@ export function reattachedRunFailure(
       return {
         category: "exchange",
         title: "The console no longer has that exchange",
-        message: "It was discarded, or the console restarted.",
+        message: RUN_GONE_CAUSE,
         runGone: true,
         retry: "offered",
       };
@@ -502,6 +506,24 @@ export function lostRunFailure(): RunFailure {
     message: "It may still be running. The start page shows where it stands.",
     connectionLost: true,
     retry: "withheld",
+  };
+}
+
+/**
+ * The failure of a console run started on a setup screen that the console no
+ * longer has ({@link readWatchedRunError} reads `gone`). Nothing says how far
+ * the run came, so its data may have been sent.
+ */
+export function goneRunFailure(): RunFailure {
+  return {
+    category: "exchange",
+    title: "The console no longer has this exchange",
+    message:
+      `${RUN_GONE_CAUSE} It may have sent your data to your partner, so ` +
+      "check with them before you try again. The start page shows any files " +
+      "it left.",
+    runGone: true,
+    retry: "offered",
   };
 }
 
