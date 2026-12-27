@@ -1,0 +1,538 @@
+import { useEffect, useRef, useState } from "react";
+
+import {
+  editorFromCsv,
+  editorWithIncludeMatchingKey,
+  editorWithIncludeOwnColumns,
+} from "@psi/inviterEditor";
+
+import {
+  dropSuppliedCredentials,
+  fetchMountedConfiguration,
+} from "@psi/jobClient/mountedConfigClient";
+import { fetchConfigurationCheck } from "@psi/jobClient/configurationCheckClient";
+import { fetchSharedSigningKeys } from "@psi/jobClient/signingIdentityClient";
+
+import { isConsoleBuild } from "@utils/clientConfig";
+
+import { unconfirmedWriteAlert } from "@exchange/inviterScreenModel";
+import { useWorkingFolderSettings } from "@exchange/useWorkingFolderSettings";
+
+import {
+  OPENED_SAVED_NOT_STARTED_TITLE,
+  OPENED_SETTINGS_UNREADY,
+  OPENED_SIGNALING_SERVER_UNREADABLE,
+  SHARED_FOLDER_KEY_STOP,
+  SHARED_FOLDER_UNCHECKED_STOP,
+  START_UNDER_WAY_HOLD,
+  UNCONFIRMED_WRITE_HOLD,
+  configurationNotReopenedReason,
+  configurationNotSavedLine,
+  openedChannel,
+  openedSignalingServer,
+  openedWebrtcEndpoint,
+  opensInPlace,
+} from "./mountedConfiguration";
+import { changesSharedFolder } from "./otherSettingsModel";
+import { editorWithLoadedTerms } from "./loadedConfig";
+import { useConfigurationSave } from "./useConfigurationSave";
+import { useOpenedTerms } from "./useOpenedTerms";
+import { useOtherSettings } from "./useOtherSettings";
+import { useTermsUpdate } from "./useTermsUpdate";
+
+import type {
+  ConfigurationSaveState,
+  ConfigurationWrite,
+} from "./mountedConfiguration";
+import type {
+  CreateAlert,
+  InviterScreenAction,
+  InviterScreenState,
+} from "@exchange/inviterScreenModel";
+import type { AskSharedSigningKeys } from "./SharedSigningKeyWarning";
+import type { ConfigurationWrites } from "./useConfigurationSave";
+import type { Dispatch } from "react";
+import type { SharedSigningKeysAnswer } from "@psi/jobClient/signingIdentityClient";
+import type { TermsSaveAndMakeAction } from "./MountedConfigurationCard";
+import type { Transport } from "@psi/transportChooser";
+
+/** The review step's save of the open configuration on its own. */
+export interface ConfigurationSaveAction {
+  /** Where it stands. */
+  state: ConfigurationSaveState;
+  /** The save writes an sftp or filedrop configuration's own settings through
+   * its settings save, which its saved copy states. */
+  savesOwnSettings: boolean;
+  /** The steps hold terms the opened file does not, and the save leaves them
+   * out: a written save says so after its saved line. */
+  termsNotSaved: boolean;
+  /** The save cannot be sent yet: the steps hold a setting it cannot write,
+   * which its card reports as a problem, or a start, an unconfirmed write or
+   * the edited-terms warning's own save holds it. */
+  held: boolean;
+  onSave: () => void;
+  /** Open the configuration again, offered beside a save refused over a file
+   * that changed since it was opened. */
+  onReopen: () => void;
+}
+
+/**
+ * The `alcove.yaml` open in the create screen whose state is `state`: opening,
+ * reading, checking and saving it, and its terms updates. It holds what
+ * changes the file and a start of its run apart ({@link runStart}).
+ */
+export function useOpenedConfiguration({
+  state,
+  dispatch,
+  csvDelimiter,
+  editedTermsCheck,
+}: {
+  state: InviterScreenState;
+  dispatch: Dispatch<InviterScreenAction>;
+  csvDelimiter: string | undefined;
+  /** The check of the steps' edited terms a save of them waits for, which shows
+   * its own refusal; undefined where the steps hold no input to check them
+   * against. */
+  editedTermsCheck: () => (() => Promise<boolean>) | undefined;
+}) {
+  const {
+    acquired,
+    editor,
+    loadedConfiguration,
+    loadedTermsFile,
+    minting,
+    mountedConfiguration,
+    name,
+    receipts,
+    section,
+  } = state;
+  const channel = openedChannel(mountedConfiguration);
+  const configurationOpened = mountedConfiguration.status === "opened";
+  const openedRunsInPlace = opensInPlace(mountedConfiguration);
+
+  // Each open and each close of the mounted configuration starts a generation,
+  // and so does each answer that says the console wrote it and opened it
+  // again: a written save, a made update and an applied one. What an action
+  // on the opened configuration reached is shown only under the generation it
+  // started in; the ref is the one an answer arriving later compares against.
+  const generation = useRef(0);
+  const [shownGeneration, setShownGeneration] = useState(0);
+  function nextGeneration(): number {
+    generation.current += 1;
+    setShownGeneration(generation.current);
+    return generation.current;
+  }
+  // A start runs the configuration it was chosen on, so it and whatever opens,
+  // closes, or rewrites the configuration exclude each other: each is refused
+  // while the other is under way. The refs decide, for a handler closed over an
+  // earlier render; `minting` and `configurationBusy` hold the controls.
+  const startUnderWay = useRef(false);
+  const configurationActions = useRef(0);
+  const [configurationBusy, setConfigurationBusy] = useState(false);
+  async function changeConfiguration(
+    action: () => Promise<void>,
+  ): Promise<void> {
+    if (startUnderWay.current) return;
+    configurationActions.current += 1;
+    setConfigurationBusy(true);
+    try {
+      await action();
+    } finally {
+      configurationActions.current -= 1;
+      setConfigurationBusy(configurationActions.current > 0);
+    }
+  }
+  // The start holds what changes the open configuration from the click until
+  // the run begins or the start ends, whatever it awaits in between.
+  async function runStart(start: () => Promise<void>): Promise<void> {
+    if (
+      startUnderWay.current ||
+      configurationActions.current > 0 ||
+      writeUnconfirmedNow.current
+    )
+      return;
+    startUnderWay.current = true;
+    dispatch({ type: "mint-started" });
+    try {
+      await start();
+    } finally {
+      startKeyCheck.current = undefined;
+      startUnderWay.current = false;
+      dispatch({ type: "mint-finished" });
+    }
+  }
+
+  // The settings of an alcove.yaml in the working folder, which an invitation
+  // made here takes in place of these steps', read each time the operator
+  // reaches a step before the run, each time an open configuration's file is
+  // opened or written, and when the tab regains focus. A read started on
+  // return does not overlap one in flight, and keeps the held answer where it
+  // fails.
+  const workingFolderSettings = useWorkingFolderSettings(
+    isConsoleBuild() && section !== "share",
+    section,
+    shownGeneration,
+  );
+  // The settings of the open configuration none of the steps' cards edit.
+  const otherSettings = useOtherSettings(
+    isConsoleBuild() && section === "review" && configurationOpened,
+    channel,
+    workingFolderSettings,
+  );
+  const otherSettingsBlocked = Object.keys(otherSettings.problems).length > 0;
+
+  // A write of the opened configuration whose answer did not say whether it
+  // was made: until the operator opens the file again, no step's action writes
+  // it or runs it. The ref is what a handler closed over an earlier render
+  // reads.
+  const unconfirmedWrite = unconfirmedWriteAlert(state)?.unconfirmedWrite;
+  const writeUnconfirmed = unconfirmedWrite !== undefined;
+  const writeUnconfirmedNow = useRef(writeUnconfirmed);
+  useEffect(() => {
+    writeUnconfirmedNow.current = writeUnconfirmed;
+  }, [writeUnconfirmed]);
+  // What the review step shows of the actions on the file goes with it, since
+  // the file can hold something else.
+  function holdUnconfirmedWrite(write: ConfigurationWrite): void {
+    dispatch({ type: "configuration-write-unconfirmed", write });
+    save.clear();
+    setStartSaveWarnings([]);
+    termsUpdate.clearOutcomes();
+  }
+  const writes: ConfigurationWrites = {
+    generationNow: () => generation.current,
+    unconfirmedNow: () => writeUnconfirmedNow.current,
+    onUnconfirmed: holdUnconfirmedWrite,
+    onRewritten: () => {
+      nextGeneration();
+      dispatch({ type: "opened-configuration-rewritten" });
+    },
+  };
+
+  // Read the configuration again after the console wrote it, keeping any
+  // credential held for the run that follows. The read answers here and the
+  // reducer decides what it may change, the delimiter included.
+  async function reread(): Promise<void> {
+    nextGeneration();
+    await readConfiguration();
+  }
+  async function readConfiguration(): Promise<void> {
+    otherSettings.reset();
+    dispatch({ type: "mounted-configuration-reading" });
+    dispatch({
+      type: "mounted-configuration-read",
+      answer: await fetchMountedConfiguration(),
+    });
+  }
+  function openConfiguration(): void {
+    void changeConfiguration(async () => {
+      if (isConsoleBuild()) await dropSuppliedCredentials();
+      await reread();
+    });
+  }
+  // The file as a run left it: the partner's changed terms were applied to it,
+  // or a run was refused over it.
+  function rereadConfiguration(): void {
+    void changeConfiguration(reread);
+  }
+  // A run of the opened configuration in place may have changed its file,
+  // recording a partner's pin, so the steps are read from the file again
+  // and the next save is over the bytes the run left. After a write the
+  // console did not confirm, that read waits for the operator to open it.
+  function rereadAfterOwnRun(): void {
+    if (openedRunsInPlace && !writeUnconfirmedNow.current)
+      rereadConfiguration();
+  }
+  const mountedConfigurationStatus = useRef(mountedConfiguration.status);
+  useEffect(() => {
+    mountedConfigurationStatus.current = mountedConfiguration.status;
+  }, [mountedConfiguration.status]);
+  const configurationOpenNow = (): boolean =>
+    mountedConfigurationStatus.current === "opened" ||
+    mountedConfigurationStatus.current === "reading";
+  // The console applied terms to alcove.yaml, or pinned another certificate in
+  // it, for a run this page has left, or found on the file step, so an open
+  // file is read again.
+  function readAfterRunWrite(): void {
+    if (configurationOpenNow() && !writeUnconfirmedNow.current)
+      rereadConfiguration();
+  }
+  // For a run shown when this render's handlers were made: leaving it reads
+  // the file, which moves the generation on.
+  function readAfterLeftRunWrite(): void {
+    if (shownGeneration !== generation.current) readAfterRunWrite();
+  }
+
+  const terms = useOpenedTerms(state);
+  const save = useConfigurationSave({
+    state,
+    dispatch,
+    csvDelimiter,
+    terms,
+    otherSettings,
+    writes,
+  });
+  // What the save a start of the opened configuration makes first warned of,
+  // shown with the run, or on the review step where the start then failed.
+  const [startSaveWarnings, setStartSaveWarnings] = useState<Array<string>>([]);
+
+  // The open configuration's terms over the file the file step holds: the
+  // import rebuilds each field's binding against the operator's own columns, so
+  // it runs once the file is read and again for the next file read while the
+  // configuration is open -- a draft seeded from a file's headers alone would
+  // disclose a column the configuration states is kept back. The own-column
+  // and matched-key choices go on first, because the import reads them off the
+  // draft it rebuilds from. The transport the file's channel selects goes on in
+  // the reducer, which holds it.
+  useEffect(() => {
+    if (
+      loadedConfiguration === undefined ||
+      editor === undefined ||
+      acquired === undefined ||
+      loadedTermsFile === acquired
+    )
+      return;
+    const applied = editorWithLoadedTerms(
+      editorWithIncludeMatchingKey(
+        editorWithIncludeOwnColumns(editor, loadedConfiguration.ownColumns),
+        loadedConfiguration.matchingKey,
+      ),
+      acquired,
+      loadedConfiguration,
+    );
+    dispatch({
+      type: "loaded-terms-applied",
+      file: acquired,
+      editor: applied.editor,
+      notApplied: applied.notApplied,
+      notCovered: applied.notCovered,
+      keysNotSupplied: applied.keysNotSupplied,
+    });
+  }, [acquired, dispatch, editor, loadedConfiguration, loadedTermsFile]);
+
+  const termsUpdate = useTermsUpdate({
+    mountedConfiguration,
+    terms,
+    save,
+    writes,
+    writeUnconfirmed,
+    shownGeneration,
+    nextGeneration,
+    configurationOpenNow,
+    readConfiguration,
+    editedTermsCheck,
+    onSaveStarted: () => {
+      setStartSaveWarnings([]);
+      dispatch({ type: "terms-check-started" });
+    },
+  });
+
+  // What `alcove check` finds in the opened configuration, asked for once it
+  // is open and again in each generation of it. The settings show without
+  // waiting for the answer, and one for an earlier generation is dropped, also
+  // where it arrives after a write and before the screen renders again.
+  const checksConfiguration =
+    isConsoleBuild() &&
+    configurationOpened &&
+    !writeUnconfirmed &&
+    !minting &&
+    section !== "share";
+  useEffect(() => {
+    if (!checksConfiguration) return;
+    const request = new AbortController();
+    void fetchConfigurationCheck(request.signal).then((check) => {
+      if (!request.signal.aborted && shownGeneration === generation.current)
+        dispatch({ type: "opened-configuration-checked", check });
+    });
+    return () => request.abort();
+  }, [checksConfiguration, dispatch, shownGeneration]);
+
+  // Close the open configuration: it stops being an input here, so the draft
+  // falls back to what the file's own headers infer and the reducer drops
+  // everything else the load filled, a pasted or chosen terms update included.
+  async function close(): Promise<void> {
+    nextGeneration();
+    const dropped = isConsoleBuild() ? dropSuppliedCredentials() : undefined;
+    termsUpdate.drop();
+    otherSettings.reset();
+    dispatch({
+      type: "loaded-configuration-discarded",
+      ...(acquired !== undefined
+        ? { editor: editorFromCsv(name, acquired) }
+        : {}),
+    });
+    await dropped;
+  }
+
+  // Counts the starts stopped over the signing key check of a changed shared
+  // folder, each of which opens the receipts card.
+  const [sharedFolderStops, setSharedFolderStops] = useState(0);
+  // The signing key check made during a start, which the start and each showing
+  // of the review step's warning share, whichever asks first, so the stop and
+  // the warning show one answer. The end of the start drops it: a key can be
+  // moved at any time, so a later warning asks afresh.
+  const startKeyCheck = useRef<{
+    question: string;
+    answer: Promise<SharedSigningKeysAnswer>;
+  }>(undefined);
+  function askSharedSigningKeys(
+    ...[sharedFolders, identityLocation]: Parameters<AskSharedSigningKeys>
+  ): Promise<SharedSigningKeysAnswer> {
+    const question = JSON.stringify([
+      generation.current,
+      sharedFolders,
+      identityLocation ?? null,
+    ]);
+    if (startKeyCheck.current?.question === question)
+      return startKeyCheck.current.answer;
+    const answer = fetchSharedSigningKeys(sharedFolders, identityLocation);
+    if (startUnderWay.current) startKeyCheck.current = { question, answer };
+    return answer;
+  }
+
+  function stopStart(alert: CreateAlert): false {
+    dispatch({ type: "mint-failed", alert });
+    return false;
+  }
+  // A run of the opened configuration runs its file in place, over the
+  // server or shared folders the file names, so the settings on these
+  // steps are saved into it first, as an operator edits alcove.yaml before
+  // running alcove exchange. Answers whether the start may go on; where it may
+  // not, the review step shows why.
+  async function saveBeforeStart(transport: Transport): Promise<boolean> {
+    if (
+      transport === "webrtc" &&
+      openedWebrtcEndpoint(openedSignalingServer(mountedConfiguration)) ===
+        undefined
+    )
+      return stopStart({
+        ...OPENED_SIGNALING_SERVER_UNREADABLE,
+        reopensConfiguration: true,
+      });
+    const written =
+      transport === channel
+        ? await save.write({ savesTerms: true })
+        : undefined;
+    if (written === undefined)
+      return stopStart({
+        ...OPENED_SETTINGS_UNREADY,
+        reopensConfiguration: true,
+      });
+    if (written.save.status === "failed")
+      return stopStart({
+        title: "Your changes were not saved to alcove.yaml",
+        message: configurationNotSavedLine(written.save),
+        ...(written.save.reopens === true
+          ? { reopensConfiguration: true as const }
+          : {}),
+      });
+    if (written.save.status !== "saved") return false;
+    setStartSaveWarnings(written.save.warnings ?? []);
+    // A file the console could not open again is shown as a plain save shows
+    // it.
+    if (
+      written.save.unchanged !== true &&
+      changesSharedFolder(otherSettings.toSave?.values)
+    ) {
+      if (written.save.reopenRefusal !== undefined) {
+        save.show(written.save);
+        return false;
+      }
+      const answered = await askSharedSigningKeys(
+        "configuration",
+        receipts.identityLocation,
+      );
+      if (answered.kind !== "answered" || answered.sharedKeys.length > 0) {
+        setSharedFolderStops((stops) => stops + 1);
+        return stopStart({
+          title: OPENED_SAVED_NOT_STARTED_TITLE,
+          message:
+            answered.kind === "answered"
+              ? SHARED_FOLDER_KEY_STOP
+              : SHARED_FOLDER_UNCHECKED_STOP,
+        });
+      }
+      // The save's own answer already shows the file as it is, so the start
+      // goes on with no further read between the check and the run.
+    } else if (written.save.unchanged !== true) await reread();
+    if (written.credentialMissing !== undefined)
+      return stopStart({
+        title: OPENED_SAVED_NOT_STARTED_TITLE,
+        message: written.credentialMissing,
+      });
+    return true;
+  }
+
+  // The review step offers a save on its own where the run is withheld, for an
+  // sftp or filedrop configuration, and for an edit of a webrtc one's other
+  // settings. It leaves out terms the steps changed, which it says only where
+  // the run is withheld: elsewhere the start saves them.
+  const configurationSave: ConfigurationSaveAction | undefined = save.offered
+    ? {
+        state: save.shown,
+        savesOwnSettings: save.savesOwnSettings,
+        termsNotSaved: save.leavesTermsOut,
+        held:
+          minting ||
+          writeUnconfirmed ||
+          save.ownSettingsHeld ||
+          otherSettingsBlocked ||
+          termsUpdate.saveAndMake.status === "saving",
+        onSave: () => void changeConfiguration(save.saveSettings),
+        onReopen: openConfiguration,
+      }
+    : undefined;
+  const termsSaveAndMake: TermsSaveAndMakeAction = {
+    state: termsUpdate.saveAndMake,
+    disabled:
+      minting ||
+      writeUnconfirmed ||
+      otherSettingsBlocked ||
+      save.saving ||
+      termsUpdate.made.status === "making" ||
+      !save.sendable,
+    savesOwnSettings: save.savesOwnSettings,
+    onSaveAndMake: () =>
+      void changeConfiguration(termsUpdate.saveAndMakeUpdate),
+    onReopen: openConfiguration,
+    reopenHeld: minting,
+  };
+
+  return {
+    askSharedSigningKeys,
+    changeConfiguration,
+    closeConfiguration: () => void changeConfiguration(close),
+    configurationBusy,
+    configurationGeneration: shownGeneration,
+    configurationSave,
+    holdUnconfirmedWrite,
+    openConfiguration,
+    openedRunsInPlace,
+    openedServer: save.openedServer,
+    openedTermsEdited: terms.edited,
+    openedTermsShown: terms.shown,
+    openedTermsUnedited: terms.standing?.terms,
+    otherSettings,
+    otherSettingsBlocked,
+    readAfterLeftRunWrite,
+    readAfterRunWrite,
+    reopening: unconfirmedWrite?.read.status === "reading",
+    notReopenedReason:
+      unconfirmedWrite === undefined
+        ? undefined
+        : configurationNotReopenedReason(unconfirmedWrite.read),
+    rereadAfterOwnRun,
+    rereadConfiguration,
+    runStart,
+    saveBeforeStart,
+    sharedFolderStops,
+    shownOpenedServer: save.shownOpenedServer,
+    startHeldReason: minting ? START_UNDER_WAY_HOLD : undefined,
+    startSaveWarnings,
+    termsSaveAndMake,
+    termsUpdate,
+    workingFolderSettings,
+    writeHeldReason: writeUnconfirmed ? UNCONFIRMED_WRITE_HOLD : undefined,
+    writeUnconfirmed,
+  };
+}
