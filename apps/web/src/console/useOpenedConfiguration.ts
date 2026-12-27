@@ -204,10 +204,11 @@ export function useOpenedConfiguration({
   );
   const otherSettingsBlocked = Object.keys(otherSettings.problems).length > 0;
   // The relays it names of its own, which the transport choice edits, except
-  // while a start saves and reads the file.
+  // while the file is saved or read, or a start does either: an edit is of the
+  // relays shown, which the answer can change.
   const openedRelay = useOpenedRelay(
     openedOwnRelay(mountedConfiguration),
-    minting,
+    minting || configurationBusy,
   );
   const openedRelayBlocked = openedRelay.problems !== undefined;
 

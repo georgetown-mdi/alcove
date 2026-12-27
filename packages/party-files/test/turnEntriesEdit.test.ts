@@ -6,7 +6,10 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { UsageError } from "@alcove/errors/errors";
 
 import { changeOwnSettings, settingToChange } from "../src/ownSettings.ts";
-import type { TurnEntriesEdit } from "../src/turnEntriesEdit.ts";
+import type {
+  RemovedTurnAccount,
+  TurnEntriesEdit,
+} from "../src/turnEntriesEdit.ts";
 
 const HEAD = `# Agency A's exchange with Agency B
 connection:
@@ -40,6 +43,9 @@ const ACCOUNT = `    # the county's paid relay
       credential: "@./turn-credential.txt"
       credential_type: password
 `;
+
+/** The removal of {@link ACCOUNT}, first of its list's accounts. */
+const PAID = { place: 0, url: "turn:account.example.org:3478" };
 
 const PROVIDER = `    - provider: cloudflare
       key_id:   0123456789abcdef
@@ -196,7 +202,7 @@ describe("the url-only entries", () => {
       expect(
         await edited(`  turn: # our relays\n${ACCOUNT}${a}`, {
           urls: ["turn:a.example.org"],
-          removedAccounts: [0],
+          removedAccounts: [PAID],
         }),
       ).toBe(`  turn: # our relays\n${a}`);
     });
@@ -213,38 +219,47 @@ describe("the entries with an account", () => {
     const own = entry("turn:a.example.org");
     const list = `  turn:\n${own}${ACCOUNT}${PROVIDER}`;
     const urls = ["turn:a.example.org"];
-    expect(await edited(list, { urls, removedAccounts: [0] })).toBe(
+    const provider = { place: 1, provider: "cloudflare" } as const;
+    expect(await edited(list, { urls, removedAccounts: [PAID] })).toBe(
       `  turn:\n${own}${PROVIDER}`,
     );
-    expect(await edited(list, { urls, removedAccounts: [1] })).toBe(
+    expect(await edited(list, { urls, removedAccounts: [provider] })).toBe(
       `  turn:\n${own}${ACCOUNT}`,
     );
-    expect(await edited(list, { removedAccounts: [0, 1] })).toBe("");
+    expect(await edited(list, { removedAccounts: [PAID, provider] })).toBe("");
   });
 
   test("removing one url of an entry that joins several keeps its credential", async () => {
     expect(
       await edited(
         '  turn:\n    - url: "turn:a.example.org,turn:b.example.org"\n      username: county\n      credential: "@./turn.txt"\n',
-        { removedAccounts: [0] },
+        { removedAccounts: [{ place: 0, url: "turn:a.example.org" }] },
       ),
     ).toBe(
       '  turn:\n    - url: "turn:b.example.org"\n      username: county\n      credential: "@./turn.txt"\n',
     );
   });
 
-  test("one the list has not is refused, with the file unchanged", async () => {
-    write(`  turn:\n${ACCOUNT}`);
-    const before = fs.readFileSync(configPath, "utf8");
-    await expect(
-      changeOwnSettings({
-        configPath,
-        requests: [],
-        turn: { urls: [], removedAccounts: [1] },
-      }),
-    ).rejects.toThrow(/the relay account to remove is not in it/);
-    expect(fs.readFileSync(configPath, "utf8")).toBe(before);
-  });
+  test.each([
+    { is: "past the last", place: 2, url: "turn:account.example.org:3478" },
+    { is: "another relay's", place: 0, url: "turn:other.example.org" },
+    { is: "a provider's", place: 1, url: "turn:account.example.org:3478" },
+    { is: "a relay's", place: 0, provider: "cloudflare" },
+  ])(
+    "one whose place is $is is refused, with the file unchanged",
+    async ({ is: _is, ...removed }) => {
+      write(`  turn:\n${ACCOUNT}${PROVIDER}`);
+      const before = fs.readFileSync(configPath, "utf8");
+      await expect(
+        changeOwnSettings({
+          configPath,
+          requests: [],
+          turn: { urls: [], removedAccounts: [removed as RemovedTurnAccount] },
+        }),
+      ).rejects.toThrow(/its relays with an account are not the ones shown/);
+      expect(fs.readFileSync(configPath, "utf8")).toBe(before);
+    },
+  );
 });
 
 describe("a YAML anchor, alias, or merge key", () => {

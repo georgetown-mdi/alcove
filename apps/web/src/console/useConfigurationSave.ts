@@ -356,7 +356,7 @@ export function useConfigurationSave({
     const relaySent = relay.toSave;
     const answer = await request.send({
       ...(others !== undefined ? { otherSettings: others.values } : {}),
-      ...(relaySent !== undefined ? { relay: relaySent.change } : {}),
+      ...(relaySent !== undefined ? { relay: relaySent } : {}),
     });
     if (answer.kind === "unavailable") {
       writes.onUnconfirmed("save");
@@ -374,7 +374,7 @@ export function useConfigurationSave({
       // A file the console could not open again is not shown as written, so
       // the relay edit stands beside the relays the page still shows.
       if (relaySent !== undefined && answer.reopenRefusal === undefined)
-        relay.onSaved(relaySent);
+        relay.reset();
       // What the page shows of the file as the console opened it again.
       if (answer.reopened !== undefined)
         dispatch({

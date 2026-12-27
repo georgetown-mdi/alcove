@@ -22,6 +22,7 @@ import type {
 import type {
   JobOpenedRelayEdit,
   JobOwnRelay,
+  JobRemovedRelayAccount,
 } from "@alcove/console-job-api/signalingServer";
 import type { OwnRelayDraft, OwnRelayProblems } from "./signalingServerModel";
 import type { OtherSettingValue } from "@alcove/console-job-api/otherSettings";
@@ -53,10 +54,10 @@ export const RELAY_CHECK_READS_SAVED_FILE =
   "changes above.";
 
 /** The operator's edit of the relays: the fields as typed, and the entries
- * with an account to remove, by their place among those. */
+ * with an account to remove, as the page showed them. */
 export interface OpenedRelayEdit {
   draft: OwnRelayDraft;
-  removedAccounts: ReadonlyArray<number>;
+  removedAccounts: ReadonlyArray<JobRemovedRelayAccount>;
 }
 
 /** What an edit comes to: the change a save writes, or each field's
@@ -76,6 +77,15 @@ export function relayAccounts(
   file: DisclosedOwnRelay | undefined,
 ): Array<DisclosedTurnEntry> {
   return (file?.turn ?? []).filter((entry) => entry.account === true);
+}
+
+/** The removal of the entry at `place` among {@link relayAccounts}. */
+export function removedRelayAccount(
+  file: DisclosedOwnRelay | undefined,
+  place: number,
+): JobRemovedRelayAccount {
+  const { account: _account, ...shown } = relayAccounts(file)[place];
+  return { place, ...shown };
 }
 
 /** The relay fields as `file` fills them in. */
@@ -133,23 +143,6 @@ export function openedRelayChange(
         ? { relayRegistrar: relayRegistrar ?? null }
         : {}),
     },
-  };
-}
-
-/** `held`, an edit changed while the save of `sent` ran, over the file that
- * save wrote. */
-export function relayEditAfterSave(
-  held: OpenedRelayEdit,
-  sent: OpenedRelayEdit,
-): OpenedRelayEdit {
-  return {
-    draft: held.draft,
-    removedAccounts: held.removedAccounts
-      .filter((place) => !sent.removedAccounts.includes(place))
-      .map(
-        (place) =>
-          place - sent.removedAccounts.filter((gone) => gone < place).length,
-      ),
   };
 }
 

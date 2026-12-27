@@ -4,7 +4,10 @@ import {
   isTurnProviderEntry,
   turnEntryWrittenIndexes,
 } from "@alcove/connection-settings/connection";
-import type { TurnEntry } from "@alcove/connection-settings/connection";
+import type {
+  TurnEntry,
+  TurnProviderEntry,
+} from "@alcove/connection-settings/connection";
 
 import { isMap, isNode, isSeq } from "yaml";
 import type { Document, YAMLSeq } from "yaml";
@@ -23,13 +26,18 @@ import type { SettingChange } from "./settingsEdit.ts";
 const TURN = ["connection", "turn"];
 const TURN_LABEL = TURN.join(".");
 
+/** An entry that states an account to remove: its place among those entries of
+ * the loaded list, counted from 0, and the url or provider the operator saw
+ * there. */
+export type RemovedTurnAccount = { place: number } & (
+  { url: string } | { provider: TurnProviderEntry["provider"] }
+);
+
 /** The change of a file's `connection.turn` list. */
 export interface TurnEntriesEdit {
   /** The urls of the entries that state no account, in order. */
   urls: readonly string[];
-  /** The entries that state an account to remove, each by its place among
-   * those entries of the loaded list, counted from 0. */
-  removedAccounts: readonly number[];
+  removedAccounts: readonly RemovedTurnAccount[];
 }
 
 /** Whether `entry` states a credential of its own: a username and credential,
@@ -129,7 +137,8 @@ function giveFirstEntryItsComment(
  * removed with its last entry. Undefined where nothing changes.
  *
  * @throws {UsageError} where the list, or an entry to change, holds a YAML
- *   anchor, alias, or merge key, or `edit` names an account the list has not.
+ *   anchor, alias, or merge key, or `edit` removes an account that is not at
+ *   its place in the list.
  */
 export function applyTurnEntriesEdit(
   configPath: string,
@@ -146,22 +155,34 @@ export function applyTurnEntriesEdit(
     ? turnEntryWrittenIndexes(list.toJS(doc) as unknown[])
     : [];
   const own: WrittenUrl[] = [];
-  const accounts: Array<{ url: string | undefined; item: number }> = [];
+  const accounts: Array<{ url?: string; provider?: string; item: number }> = [];
   loaded.forEach((entry, index) => {
     const item = itemOf[index];
-    if (isTurnProviderEntry(entry)) accounts.push({ url: undefined, item });
+    if (isTurnProviderEntry(entry))
+      accounts.push({ provider: entry.provider, item });
     else
       (turnEntryHasAccount(entry) ? accounts : own).push({
         url: entry.url,
         item,
       });
   });
-  if (edit.removedAccounts.some((account) => accounts[account] === undefined))
-    throw configFileRefusal(
-      configPath,
-      "was left unchanged: the relay account to remove is not in it. Open " +
-        "the file again, then try again.",
-    );
+  const removed = new Set<number>();
+  for (const { place, ...shown } of edit.removedAccounts) {
+    const account = accounts.at(place);
+    if (
+      account === undefined ||
+      ("url" in shown
+        ? account.url !== shown.url
+        : account.provider !== shown.provider)
+    )
+      throw configFileRefusal(
+        configPath,
+        "was left unchanged: its relays with an account are not the ones " +
+          "shown when you chose which to remove. Open the file again, then " +
+          "try again.",
+      );
+    removed.add(place);
+  }
 
   // What each entry of the file is to hold, a provider entry naming no url.
   const before = items.map((): Array<string | undefined> => []);
@@ -169,7 +190,7 @@ export function applyTurnEntriesEdit(
   const added = new Map<number, string[]>();
   for (const { url, item } of [...own, ...accounts]) before[item].push(url);
   accounts.forEach(({ url, item }, account) => {
-    if (!edit.removedAccounts.includes(account)) after[item].push(url);
+    if (!removed.has(account)) after[item].push(url);
   });
   const placed = placedUrls(own, edit.urls);
   let at = own.length > 0 ? own[0].item - 1 : items.length - 1;

@@ -6,12 +6,13 @@ import {
   openedRelayChange,
   openedRelayDraft,
   relayAccounts,
-  relayEditAfterSave,
   relaysLeftOut,
+  removedRelayAccount,
 } from "@console/openedRelayModel";
 import { EMPTY_OWN_RELAY_DRAFT } from "@console/signalingServerModel";
 
 import type { DisclosedOwnRelay } from "@alcove/console-job-api/disclosedConfiguration";
+import type { JobRemovedRelayAccount } from "@alcove/console-job-api/signalingServer";
 
 const OWN = "turns:relay.example.org:443?transport=tcp";
 const SECOND = "turn:relay2.example.org:3478";
@@ -34,7 +35,7 @@ const FILE: DisclosedOwnRelay = {
 
 const edited = (
   change: Partial<typeof EMPTY_OWN_RELAY_DRAFT>,
-  removedAccounts: Array<number> = [],
+  removedAccounts: Array<JobRemovedRelayAccount> = [],
 ) => ({ draft: { ...openedRelayDraft(FILE), ...change }, removedAccounts });
 
 describe("the relays an opened configuration names of its own", () => {
@@ -55,7 +56,17 @@ describe("the relays an opened configuration names of its own", () => {
   test("are unedited once a change is undone", () => {
     expect(isUneditedRelay(FILE, edited({}))).toBe(true);
     expect(isUneditedRelay(FILE, edited({ turn: OWN }))).toBe(false);
-    expect(isUneditedRelay(FILE, edited({}, [0]))).toBe(false);
+    expect(
+      isUneditedRelay(FILE, edited({}, [removedRelayAccount(FILE, 0)])),
+    ).toBe(false);
+  });
+
+  test("name an account to remove by its place and what the page shows of it", () => {
+    expect(removedRelayAccount(FILE, 0)).toEqual({ place: 0, url: ACCOUNT });
+    expect(removedRelayAccount(FILE, 1)).toEqual({
+      place: 1,
+      provider: "cloudflare",
+    });
   });
 
   test.each([
@@ -66,8 +77,13 @@ describe("the relays an opened configuration names of its own", () => {
     },
     {
       part: "an account's removal",
-      edit: edited({}, [1]),
-      change: { turn: { urls: [OWN, SECOND], removedAccounts: [1] } },
+      edit: edited({}, [removedRelayAccount(FILE, 1)]),
+      change: {
+        turn: {
+          urls: [OWN, SECOND],
+          removedAccounts: [{ place: 1, provider: "cloudflare" }],
+        },
+      },
     },
     {
       part: "the WebSocket relay",
@@ -103,12 +119,6 @@ describe("the relays an opened configuration names of its own", () => {
     if (refused.ok) throw new Error("expected problems");
     expect(refused.problems.turn).toHaveLength(1);
     expect(refused.problems.websocket).toEqual([]);
-  });
-
-  test("keep an account removed during a save, counted over the file it wrote", () => {
-    expect(
-      relayEditAfterSave(edited({}, [0, 2]), edited({}, [0])).removedAccounts,
-    ).toEqual([1]);
   });
 
   test("are judged by the allowed relays the next save writes", () => {

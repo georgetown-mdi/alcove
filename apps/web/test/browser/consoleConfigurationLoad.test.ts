@@ -1609,6 +1609,7 @@ describe("the open configuration over the files it is derived across", () => {
     refusals: {
       saveRefusal?: { error: string; reason?: string; detail?: string };
       saveAnswer?: { written: true; reopened: Record<string, unknown> };
+      saveAnswerLost?: true;
       createRefusal?: string;
       secretsEntries?: Array<{ name: string; kind: "dir" | "file" }>;
       rendezvous?: unknown;
@@ -3070,9 +3071,37 @@ describe("the open configuration over the files it is derived across", () => {
     await saveChanges().click();
     await expect.element(page.getByText(SETTINGS_SAVED)).toBeInTheDocument();
     expect((savedBodies[0] as { relay: unknown }).relay).toEqual({
-      turn: { urls: [OWN_TURN], removedAccounts: [0] },
+      turn: {
+        urls: [OWN_TURN],
+        removedAccounts: [{ place: 0, url: ACCOUNT_TURN }],
+      },
     });
     expect(page.getByText(ACCOUNT_TURN).query()).toBeNull();
+  });
+
+  test("no relay is changed or removed while the file is read again", async () => {
+    await reviewInPlaceRun({ saveAnswerLost: true }, undefined, undefined, {
+      relayTurnUrls: [],
+      ownRelay: { turn: [{ url: ACCOUNT_TURN, account: true }] },
+    });
+    const remove = page.getByRole("button", {
+      name: `Remove relay ${ACCOUNT_TURN}`,
+    });
+    await remove.click();
+    await saveChanges().click();
+    await expect
+      .element(page.getByText(UNCONFIRMED_WRITE_ALERTS.save.title))
+      .toBeInTheDocument();
+    const release = holdAnswers(readHold);
+    await reopenButton().click();
+    await expect.element(remove).toBeDisabled();
+    await expect
+      .element(page.getByRole("button", { name: "Set a relay" }))
+      .not.toBeInTheDocument();
+    readHold.gate = undefined;
+    release();
+    await expect.element(remove).toBeEnabled();
+    expect(pageText()).toContain(RELAY_ACCOUNT_KEPT);
   });
 
   test("a relay and its registrar are removed from an opened webrtc configuration together", async () => {

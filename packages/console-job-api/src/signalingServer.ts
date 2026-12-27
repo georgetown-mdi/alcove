@@ -7,12 +7,14 @@ import {
   TurnUrlSchema,
   webSocketRelayUrlSchema,
 } from "@alcove/connection-settings/connection";
+import { TURN_PROVIDERS } from "@alcove/connection-settings/turnProviders";
 import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
 import { relayLocatorFromOwnRelay } from "@alcove/core/config/invitation";
 
 import type {
   RelayLocator,
   RelayRegistrar,
+  TurnProviderEntry,
 } from "@alcove/connection-settings/connection";
 
 /**
@@ -80,6 +82,19 @@ export const jobOwnRelaySchema: z.ZodType<JobOwnRelay> = z
     },
   );
 
+/** An entry with an account to remove: its place among those entries of the
+ * projection's `ownRelay.turn`, counted from 0, and the url or provider the
+ * projection states there, which the save holds the file to. */
+export type JobRemovedRelayAccount = { place: number } & (
+  { url: string } | { provider: TurnProviderEntry["provider"] }
+);
+
+const accountPlace = z.number().int().nonnegative();
+const removedRelayAccountSchema: z.ZodType<JobRemovedRelayAccount> = z.union([
+  z.strictObject({ place: accountPlace, url: TurnUrlSchema }),
+  z.strictObject({ place: accountPlace, provider: z.enum(TURN_PROVIDERS) }),
+]);
+
 /**
  * The change of an opened webrtc configuration's own relays a save writes
  * into it. A part is present only where the operator changed it, and `null`
@@ -91,9 +106,7 @@ export interface JobOpenedRelayEdit {
   turn?: {
     /** The url of each `connection.turn` entry with no account, in order. */
     urls: Array<string>;
-    /** The entries with an account to remove, each by its place among those
-     * entries of the projection's `ownRelay.turn`, counted from 0. */
-    removedAccounts: Array<number>;
+    removedAccounts: Array<JobRemovedRelayAccount>;
   };
   websocket?: string | null;
   relayRegistrar?: RelayRegistrar | null;
@@ -107,7 +120,7 @@ export const jobOpenedRelayEditSchema: z.ZodType<JobOpenedRelayEdit> =
     turn: z
       .strictObject({
         urls: turnUrls,
-        removedAccounts: z.array(z.number().int().nonnegative()),
+        removedAccounts: z.array(removedRelayAccountSchema),
       })
       .optional(),
     websocket: webSocketRelayUrlSchema("the relay's websocket url")

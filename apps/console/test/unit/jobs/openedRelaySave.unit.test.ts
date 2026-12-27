@@ -162,6 +162,32 @@ test("a registrar left beside only an account is refused, with nothing written",
   expect(text).toBe(fileHolding(relays));
 });
 
+test("an account removed from a page that shows the file as it was before another tab opened it is refused, with nothing written", async () => {
+  const account = (name: string) =>
+    ACCOUNT.replace("paid.example.org", `${name}.example.org`);
+  // The page read first and second; the console last opened second and third.
+  const relays = `  turn:\n${account("second")}${account("third")}`;
+  const { result, text } = await saved(relays, {
+    turn: {
+      urls: [],
+      removedAccounts: [{ place: 0, url: "turn:first.example.org" }],
+    },
+  });
+  expect(result).toMatchObject({
+    kind: "edit-refused",
+    detail: expect.stringContaining("not the ones shown"),
+  });
+  expect(text).toBe(fileHolding(relays));
+  const removed = await saved(relays, {
+    turn: {
+      urls: [],
+      removedAccounts: [{ place: 0, url: "turn:second.example.org" }],
+    },
+  });
+  expect(removed.result.kind).toBe("saved");
+  expect(removed.text).toBe(fileHolding(`  turn:\n${account("third")}`));
+});
+
 test("the request takes no credential beside a url", () => {
   const read = (relay: unknown) =>
     jobConfigurationHandBackSchema.safeParse({
@@ -174,4 +200,15 @@ test("the request takes no credential beside a url", () => {
     [{ url: "turn:a.example.org", credential: "secret" }],
   ])
     expect(read({ turn: { urls, removedAccounts: [] } })).toBe(false);
+  for (const [account, taken] of [
+    [{ place: 0, url: "turn:a.example.org" }, true],
+    [{ place: 0, provider: "cloudflare" }, true],
+    [0, false],
+    [{ place: 0 }, false],
+    [{ place: 0, url: "turn:user:secret@a.example.org" }, false],
+    [{ place: 0, url: "turn:a.example.org", username: "user" }, false],
+  ] as const)
+    expect(read({ turn: { urls: [], removedAccounts: [account] } })).toBe(
+      taken,
+    );
 });
