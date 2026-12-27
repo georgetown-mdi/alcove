@@ -440,91 +440,9 @@ const MANAGED_EXCHANGE_FAILURE_KINDS = [
   "cancelled",
 ] as const;
 
-/** For a non-succeeded outcome, the kind of failure. What each kind says about
- * disclosure is `FAILURE_DISCLOSURE_POSITIONS`
- * ({@link ../../recurring/managedDetailModel.ts}). Closed enum: the three benign
- * pre-run problems -- an `"input"` problem (the file missing from the working
- * folder, or unreadable), a `"terms-shortfall"` refusal (the file cannot satisfy
- * every linkage key the standing terms declare), and a `"custody-unreadable"`
- * refusal (the record the run read inside its lock is gone, does not validate,
- * or holds a configuration only) -- are detected before any connection and never routed through
- * desync/attack framing. A `"too-large"` refusal (a set this run had to send
- * was over the most values the partner can receive, or could not be counted
- * to check it) is benign the same way, but a round past the first can meet it
- * too. A `"terms-change"`
- * refusal (the partner's linkage terms changed and this run did not take them
- * on) is met at the terms exchange, after the handshake, and is benign too: its
- * remedy is the operator's decision on the change. A `"partner-set-too-large"` stop (the partner's set for a
- * linkage key holds more values than this browser can match) is met after the
- * terms exchange, when the partner refuses to send the set or this browser
- * refuses its first part, and is benign the same way: its remedy is the command-line application or a
- * smaller input on the partner's side. A `"partner-refused-set"` stop (the
- * partner's run refused to send its first set for a cause other than its size)
- * is met at the same point and is benign the same way: its remedy is the
- * partner's, whose own run reported the cause. A `"partner-storage"` stop
- * (the partner's abort stated that it could not save the next secret this side
- * had stored) is met after the terms exchange and leaves the two parties on
- * different secrets: its remedy is
- * a re-invite, never a retry, and it raises a standing condition, since no run
- * after it can reach the partner. A `"partner-refused-terms"`
- * stop (the partner's abort named linkage terms that differ from its own) is
- * met at the terms exchange and is
- * benign too: its remedy is terms agreed on with the partner through a terms
- * update. A `"partner-protocol-refusal"` stop (this party refused what the
- * partner sent as not following the exchange protocol) can be met at any point
- * from the version hello on and is
- * benign too; a version refusal comes before the key exchange authenticates
- * anything, so whoever passes frames between the parties can cause it. A
- * `"partner-data-unusable"` failure (the exchange completed, and this party
- * then refused the partner's data as it built the result) is met only after
- * this party's records were sent, and is not retryable: a new run sends them
- * again. A
- * `"partner-refused-certificate"` stop (the partner's run signs receipts and
- * stopped this one, which presents no signing certificate) is met after the
- * terms exchange and is benign
- * too: its remedy is the partner's stopping signing for this exchange, or a
- * signed exchange set up again; on an exchange that signs, it means the
- * partner holds another fingerprint for this party. A
- * `"partner-channel-not-reliable"` stop (this run refused the data channel its
- * partner opened, which can lose or reorder a message) is met when the channel
- * opens, before any frame is read, and is not retryable: the partner's software
- * opens the channel the same way at every run. A
- * `"refused-partner-certificate"` stop (this run refused the certificate the
- * partner presented: unreadable, not its own, not for the partner's name, or
- * not the fingerprint the exchange pinned) is met at the terms exchange and
- * is not retryable: the same
- * certificate refuses identically until the pin or the partner's signing
- * changes. A `"partner-stopped-signing"` stop is the same refusal of a
- * partner that presented no certificate at all, held apart because a
- * re-invite does not answer it: the partner signs again, or this exchange
- * stops signing. A `"signing-identity-missing"` stop (this browser holds no
- * usable identity under the fingerprint the exchange signs with) is met
- * before connecting and refuses identically until the
- * identity is loaded or the exchange's signing changes. A
- * `"turn-provider-credential"` stop (this browser holds no API token for the
- * own relay's provider TURN key, or the provider refused the token or key id)
- * is met before connecting and refuses identically until the key id or token
- * changes under Connection settings. A
- * `"partner-stop-at-matching-start"` stop (the partner's first message of
- * matching was its local-fault abort) is met at the start of matching; its
- * remedy is the two parties running
- * the current version, then running the exchange again. A
- * `"partner-stopped-responding"` stop (nothing arrived from the partner during
- * matching for as long as the run waits: the partner-silence bound on WebRTC,
- * the wait set from the record counts over SFTP) is a connection failure with
- * a known cause, retried as `"transport"` is, and so is a `"shard-stalled"` stop (a
- * PSI worker of this browser reported no progress for its timeout). A
- * `"shared-name"` stop (an SFTP run found a file with this side's own name in
- * the exchange folder, as it started or while it waited) is met
- * before the partner is and recurs until the two sides' names differ. A
- * `"message-write-unconfirmed"` stop (an SFTP run could not confirm a message
- * it wrote to that folder) can be met at any message, and the next run needs
- * the exchange's files removed from that folder. A
- * `"sftp-connections-refused"` stop (the SFTP server is refusing connections
- * from the SFTP relay's address for a short time) is met as the run connects,
- * and is retried as `"transport"` is. An `"other-run-files"` stop (the exchange
- * folder held files of another run) is met as an SFTP run enters that folder,
- * and is retried as `"transport"` is. */
+/** For a non-succeeded outcome, the kind of failure. When each is recorded,
+ * what the run sent, and its remedy: docs/spec/MANAGED_EXCHANGE_RECORD.md,
+ * "The failure kinds". */
 export type ManagedExchangeFailureKind =
   (typeof MANAGED_EXCHANGE_FAILURE_KINDS)[number];
 
@@ -536,10 +454,12 @@ const TOO_LARGE_BOUNDS = ["partner-ceiling", "webrtc-message"] as const;
  * records hold it; the record schema test pins that it still parses. */
 type TooLargeBound = (typeof TOO_LARGE_BOUNDS)[number];
 
-/** Run bookkeeping the backup state and the desync UX read. Every field is a
+/** Run bookkeeping the failure tiers and the run history read. Every field is a
  * timestamp, a duration, a closed enum, a marker present only as `true`, or a
  * signing certificate fingerprint -- no free-text field, so the record
- * structurally cannot hold a match result, a count, or a row value. */
+ * structurally cannot hold a match result, a count, or a row value. What each
+ * optional member changes in what is shown:
+ * docs/spec/MANAGED_EXCHANGE_RECORD.md, "The other members of an entry". */
 export interface ManagedExchangeLastRun {
   /** ISO 8601 UTC instant of the run. */
   at: string;
@@ -549,32 +469,21 @@ export interface ManagedExchangeLastRun {
   failureKind?: ManagedExchangeFailureKind;
   /** Present only on a `"terms-shortfall"` failure whose input file read as ONE
    * column -- the shape a file separated by something other than the delimiter
-   * this record reads it by comes out as. The next visit's summary and the
-   * between-visit notice state the delimiter remedy where it is set and the
-   * agreed-keys copy where it is absent. */
+   * this record reads it by comes out as. */
   singleColumnInput?: true;
   /** Present only on an `"input"` failure whose input file was over the size
-   * the app reads. Where it is set, the saved-exchanges list, the run history,
-   * and the between-visit notification name that limit. Where it is absent,
-   * the list and the history say only that the input file could not be used,
-   * and the notification says it is missing, unreadable, or lacks the
-   * columns. */
+   * the app reads. */
   oversizedInput?: true;
-  /** Present only on a `"too-large"` failure: which bound the set was over.
-   * The next visit's summary and the between-visit notice name that bound and
-   * its figure, and name no bound where it is absent. */
+  /** Present only on a `"too-large"` failure: which bound the set was over. */
   tooLargeBound?: TooLargeBound;
   /** Present only on a `"too-large"` failure whose run could not count the
-   * set it had to send, so no bound was found crossed. The next visit's
-   * summary and the between-visit notice say the set could not be counted
-   * and name no bound, even beside a `tooLargeBound`. */
+   * set it had to send, so no bound was found crossed. */
   setUncounted?: true;
   /** Present on a `"partner-refused-set"` failure, and on a
    * `"partner-set-too-large"` one -- the partner's abort in place of its set,
    * or this browser's refusal of the set's first part -- where sets of this
-   * party's may have been sent. The run history then states the uncertain
-   * disclosure line rather than that no linkage key or payload was sent. An
-   * entry stored without it stopped at the terms exchange. */
+   * party's may have been sent. An entry stored without it stopped at the
+   * terms exchange. */
   refusedInRound?: true;
   /** Present only on a `"succeeded"` run whose key exchange completed under
    * a previous secret, this side's or its partner's: the run healed one cut
@@ -584,25 +493,20 @@ export interface ManagedExchangeLastRun {
   /** Present only on a `"storage"` failure whose partner saved the next
    * secret first and completed the key exchange under its previous secret,
    * which shows that it keeps one: the next run can still reach the partner
-   * under the secret this run used. The standing condition and the list read
-   * it at later visits; where it is absent they say the next run may reach
-   * the partner. */
+   * under the secret this run used. */
   nextRunHeals?: true;
   /** Present on a `"turn-provider-credential"` failure: which provider's TURN
-   * key stopped the run, and why. Every later report of the run states it; an
-   * entry stored without it gets wording covering every reason. */
+   * key stopped the run, and why. */
   turnKeyFailure?: TurnKeyFailure;
   /** Present only on a `"refused-partner-certificate"` failure where the
    * partner presented a certificate other than the pin: the pin the run
    * checked and the fingerprint presented, both digests this browser holds or
-   * derived. The page shows both and offers to trust the presented one while
-   * the pin is still `pinned` (`trustablePartnerCertificate`,
+   * derived (`trustablePartnerCertificate`,
    * {@link ./managedRecordPartnerCertificate.ts}). */
   partnerCertificate?: DivergentPartnerCertificate;
   /** Present only on an `"other-run-files"` failure where the run stated the
    * age, in milliseconds, past which a run ignores the files that stopped it.
-   * The next visit's summary and the between-visit notification state it, and
-   * no wait where it is absent. No field holds a file's or a folder's name. */
+   * No field holds a file's or a folder's name. */
   filesIgnoredPastAgeMs?: number;
 }
 

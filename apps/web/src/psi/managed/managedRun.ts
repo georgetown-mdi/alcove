@@ -578,70 +578,21 @@ export class ManagedPartnerDataUnusableError extends Error {
  *   stops the same way until the setting changes. Any other mint failure
  *   falls through to `transport`.
  *
- * Everything else is this run's to stamp. Read before the `aborted` check,
- * since it is a deterministic local state an abort cannot produce:
- * a partner who never arrived, over either channel ({@link isPartnerNoShow}),
- * before the data exchange began records the benign `missed` outcome
- * ({@link missedRun}), and a run that found a file with this side's own name in
- * the exchange folder ({@link isSharedNameFailure}) records `shared-name` under
- * the same bound, as a run refused over another run's files
- * ({@link OtherRunFilesAtEntryError}) records `other-run-files`, with the age
- * past which a run ignores them where the refusal states one and no name. A
- * set too large to send
- * ({@link isSetTooLargeError}) records `too-large`, with what it found
- * ({@link tooLargeReadingOf}), on either side of the data exchange boundary: the
- * same files refuse identically at every window. A
- * {@link TermsChangeRefusedError} records `terms-change`: it is raised at the
- * terms exchange, inside the data exchange, and the same partner terms refuse
- * identically until the operator decides on them. A
- * {@link RoundCapacityError}, raised at the first part of a partner's set over
- * this browser's ceiling, and the partner's abort in place of a set of its own
- * over that ceiling record `partner-set-too-large` with `refusedInRound`. The
- * partner's abort in place of its first set refused for any other cause records
- * `partner-refused-set` with `refusedInRound`. The same partner input refuses identically at every window. The partner's abort
- * stating that it could not save the next secret this side stored
- * ({@link PartnerSecretNotSavedError}) records `partner-storage`: the two hold
- * different secrets until a re-invite. The partner's refusal of
- * this exchange's terms at the terms exchange ({@link termsDifferenceRefusedBy}
- * `"partner"`) records `partner-refused-terms`: the same terms refuse
- * identically until the two parties agree on them. The partner's abort over
- * this party's signing certificate (the catalog's `partner-refused-certificate`
- * cause) records `partner-refused-certificate`: the partner refuses the same
- * way until one side changes how it signs. A failure holding the
- * catalog's `partner-channel-not-reliable` cause (this run refused the data
- * channel the partner opened) records `partner-channel-not-reliable` whether or
- * not the data exchange began: the refusal is made when the channel opens, and
- * the partner opens it the same way at every run. This run's own refusal of the
- * certificate the partner presented ({@link isRefusedPartnerCertificate})
- * records `refused-partner-certificate`: it is raised at the terms exchange
- * and refuses identically until the pin
- * or the partner's signing changes. Where that certificate is not the pin, it
- * also records both fingerprints ({@link divergentPartnerCertificate}), which
- * the operator's trust of the presented one is bound to. Where the partner
- * presented no certificate at all ({@link isPartnerStoppedSigning}) it records
- * `partner-stopped-signing` instead. `aborted` then records
- * `cancelled`, before this party's refusal of what the partner sent
- * ({@link isPartnerProtocolRefusal}): a stopped run's teardown can cut a frame
- * short and raise that refusal. The refusal of a partner's local-fault abort
- * as matching started ({@link isPartnerStopAtMatchingStart}) records
- * `partner-stop-at-matching-start`, and any other refusal records
- * `partner-protocol-refusal`. A trust-boundary failure
- * ({@link isTrustBoundaryFailure} of {@link classifyFailure}) before the data
- * exchange began records `auth`. A failure holding the
- * catalog's `partner-stopped-responding` cause records
- * `partner-stopped-responding`, and a stalled PSI worker ({@link isShardStalled})
- * records `shard-stalled`. A failure holding the catalog's
- * `message-write-unconfirmed` cause records `message-write-unconfirmed`, on
- * either side of the data exchange boundary. A failure holding the catalog's
- * `sftp-connections-refused` cause before the data exchange began records
- * `sftp-connections-refused`. Everything else -- including the six kinds
- * below once the data exchange began -- records `transport`.
+ * Everything else is this run's to stamp, as
+ * docs/spec/MANAGED_EXCHANGE_RECORD.md, "The failure kinds", sets out for
+ * each kind; a no-show records the `missed` outcome ({@link missedRun}). Three
+ * constraints on the order and the guards:
  *
- * `terms-shortfall`, `auth`, `missed`, `shared-name`, `other-run-files`, and
- * `sftp-connections-refused` require `!dataExchangeStarted`: each tells the
- * operator nothing left this device.
- * Every outcome here is `failed` apart from `missed`; `desynced` is stamped
- * elsewhere.
+ * - The refusals read before the `aborted` check are ones a teardown cannot
+ *   raise. {@link isPartnerProtocolRefusal} is read after it, since a stopped
+ *   run's teardown can cut a frame short and raise that refusal.
+ * - {@link isPartnerStopAtMatchingStart} is read before
+ *   {@link isPartnerProtocolRefusal}, which holds for it too.
+ * - `terms-shortfall`, `auth`, `missed`, `shared-name`, `other-run-files`, and
+ *   `sftp-connections-refused` require `!dataExchangeStarted`: each tells the
+ *   operator nothing left this device. Past it, each records `transport`.
+ *
+ * Every outcome here is `failed` apart from `missed`.
  */
 export function rerunFailureLastRun(
   error: unknown,
@@ -745,25 +696,11 @@ export function rerunFailureLastRun(
   return failedRun(at, "failed", "transport");
 }
 
-/** The benign outcomes a surface classifies without attack framing. The first
- * five, and `"signing-identity-missing"`, are read before any connection is
- * attempted; `"missed"` and `"shared-name"` are read after a
- * connection attempt met no partner, `"too-large"` before connecting or
- * after the terms exchange, `"partner-set-too-large"`,
- * `"partner-refused-set"` and `"partner-storage"` after the terms exchange,
- * `"partner-refused-terms"`
- * at the terms exchange, `"partner-refused-certificate"` after it,
- * `"partner-channel-not-reliable"` once the partner's data channel opens, before
- * any frame is read,
- * `"refused-partner-certificate"` and `"partner-stopped-signing"` at the terms
- * exchange,
- * `"partner-protocol-refusal"` at any point from the
- * version hello on (a version refusal is unauthenticated, so whoever passes
- * frames between the parties can cause it), `"partner-data-unusable"` once the
- * exchange completed, `"relay-registration"` before
- * connecting, once the registrar
- * did not confirm a pending registration, and `"stopped"` before the
- * rotation-in-flight marker, once this window's re-invite or relay
+/** The benign outcomes a surface classifies without attack framing. When each
+ * one that is a recorded kind is met: docs/spec/MANAGED_EXCHANGE_RECORD.md,
+ * "The failure kinds". `"relay-registration"` is met before connecting, once
+ * the registrar did not confirm a pending registration, and `"stopped"` before
+ * the rotation-in-flight marker, once this window's re-invite or relay
  * enrollment stopped the run. */
 export type BenignRerunOutcome =
   | "expired"
@@ -807,7 +744,8 @@ export type BenignRerunOutcome =
  * tier -- offering a retry for a permanent local problem.
  *
  * `"input"` and `"terms-shortfall"` are split by remedy (see
- * docs/spec/MANAGED_EXCHANGE_RECORD.md): putting the file back clears `"input"`;
+ * docs/spec/MANAGED_EXCHANGE_RECORD.md, "The failure kinds"): putting the file
+ * back clears `"input"`;
  * `"terms-shortfall"` refuses identically until the file or the standing terms
  * change. Both read their kind from {@link managedInputFailureKind}, matching
  * the stamp {@link rerunFailureLastRun} records for the same failure.

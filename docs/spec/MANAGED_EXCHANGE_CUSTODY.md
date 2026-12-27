@@ -514,7 +514,7 @@ record](MANAGED_EXCHANGE_RECORD.md#a-record-an-earlier-build-put-on-hold). The a
 - **What a reconstructed `lastRun` can and cannot assert.** The `local.lastRun`
   block is validated against the record's own `lastRun` schema rather than a
   narrower one, so an artifact is accepted with every outcome and
-  `failureKind` the [record shape](MANAGED_EXCHANGE_RECORD.md#persisted-across-runs) names, and an
+  `failureKind` the [record's specification](MANAGED_EXCHANGE_RECORD.md#recording-a-run-outcome) names, and an
   import copies what it read onto the reconstructed record verbatim. That
   widens what the surfaces display: an artifact asserting a kind misdescribes
   the tier shown for a record that is in the operator's own custody.
