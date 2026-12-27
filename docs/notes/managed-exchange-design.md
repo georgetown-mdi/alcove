@@ -375,6 +375,23 @@ The answer's rules are in [MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_
 A run in flight withholds the controls that create an invitation: a fresh one would replace the secret the run is connecting on.
 The screen's reading of a run in flight is polled and can be stale, so nothing rests on it: creating the invitation takes the run's lock before it reads the record, and a run in the same window still waiting for its partner can be stopped from the control ([Cross-tab single-writer locking](#cross-tab-single-writer-locking-web-locks)).
 
+### Why some failures have a kind of their own
+
+A failure takes a `failureKind` of its own where its remedy is not that of the kind it would otherwise share, because a later visit has only the stored entry to choose its advice by.
+For the same reason an entry keeps a reading, such as `singleColumnInput`, that only the launch error held: it tells two remedies of one kind apart, and the error is gone by the next visit.
+The kinds are in [MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md#the-failure-kinds).
+
+- **A no-show is neither `"transport"` nor `"cancelled"`.**
+  Nobody arrived, where the first is a connection that was made and broke, and the second is the operator's own stop.
+- **`"terms-shortfall"` is not `"input"`.**
+  The file is there and falls short, so putting it back answers nothing.
+- **`"custody-unreadable"` is not `"storage"`.**
+  The first comes before the handshake and rotates nothing, so it is no desync, and a fresh secret would replace one nothing moved.
+  The second rotated a secret it could not save, which can leave the two parties holding different ones.
+
+A re-invite removes the entry because it answers the failure the entry recorded.
+Left in place, the entry would show that failure again at the next visit, and, once the import marker is cleared with it, a stale `"auth"` failure would take the attack tier in place of the benign import one.
+
 ### Recovery: fast re-invite
 
 "Fast" means the managed exchange keeps everything a re-invite needs that is **not** the secret: the exchange-file document, with its terms.

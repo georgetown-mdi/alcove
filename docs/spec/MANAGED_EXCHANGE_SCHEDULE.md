@@ -307,9 +307,8 @@ Two boundaries the occupancy holds:
 - **The window's close is reached as a no-show, never as an abort.** The last
   attempt's wait is clamped to the close, so a window nobody arrived in ends as
   the partner absence it is. Signalling the close through the run's abort instead
-  would record the operator's own cancellation (see the `lastRun` `failureKind`
-  row in [Persisted across
-  runs](MANAGED_EXCHANGE_RECORD.md#persisted-across-runs)), which is a different
+  would record the operator's own cancellation (see the `"cancelled"` row in
+  [The failure kinds](MANAGED_EXCHANGE_RECORD.md#the-failure-kinds)), which is a different
   fact.
 - **Nothing is re-attempted once the data exchange began.** Past that phase
   boundary this run's payload could already have reached the partner, so a

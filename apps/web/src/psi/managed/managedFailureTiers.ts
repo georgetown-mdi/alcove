@@ -27,62 +27,14 @@ import type { ManagedLocalState } from "./managedLocalStateShape";
 /**
  * The failure tier a record's bookkeeping resolves to: a recorded failure kind
  * under its own name, except `"auth"` and `"cancelled"`, or a state read from
- * the rest of the record. Each benign tier names a recovery; only
- * `"unexplained"` has the out-of-band confirmation. A tier whose cause recurs
- * identically at the next window offers no retry.
+ * the rest of the record. What each kind means and its remedy:
+ * docs/spec/MANAGED_EXCHANGE_RECORD.md, "The failure kinds". Each benign
+ * tier names a recovery; only `"unexplained"` has the out-of-band
+ * confirmation. The tiers that are not one kind's own:
  *
  * - `"expired"` -- the secret's age bound lapsed (re-invite).
- * - `"input"` -- the file was missing or unreadable (put it back and retry).
- * - `"terms-shortfall"` -- the file cannot supply every agreed linkage key (a
- *   covering file, or terms re-agreed with the partner).
- * - `"too-large"` -- this run's set exceeds what the partner can receive (split
- *   the input).
- * - `"terms-change"` -- the partner's changed terms were not taken on (apply or
- *   decline the change).
- * - `"partner-set-too-large"` -- the partner's set exceeds what this browser can
- *   match (the command-line application, or the partner splits their input).
- * - `"partner-refused-set"` -- the partner's run refused to send its set for a
- *   cause other than size (ask the partner).
- * - `"partner-storage"` -- the partner could not save the next secret this
- *   device saved, so the two hold different secrets (re-invite).
- * - `"partner-refused-terms"` -- the partner's run refused this exchange's
- *   linkage terms as differing from its own (terms agreed on with the partner
- *   through a terms update).
- * - `"partner-refused-certificate"` -- the partner's run signs receipts and
- *   stopped this one, which signs none or signs with an identity the partner
- *   did not pin (the partner stops signing for this exchange or replaces its
- *   pin, or a signing exchange is set up).
- * - `"partner-channel-not-reliable"` -- this run refused the data channel the
- *   partner opened, which can lose or reorder a message (the partner connects
- *   with the Alcove web app or command-line application).
- * - `"refused-partner-certificate"` -- this exchange signs and refused the
- *   certificate the partner presented (the operator trusts the presented
- *   fingerprint, or the partner signs as pinned).
- * - `"partner-stopped-signing"` -- this exchange signs and the partner
- *   presented no certificate (the partner signs again, or this exchange stops
- *   signing).
- * - `"signing-identity-missing"` -- this browser holds no usable identity
- *   under the fingerprint the exchange signs with, so the run stopped before
- *   connecting (load the identity from its file).
- * - `"turn-provider-credential"` -- this browser holds no API token for the
- *   own relay's provider TURN key, or the provider refused the token or key
- *   id, so the run stopped before connecting (fix them under Connection
- *   settings).
- * - `"partner-protocol-refusal"` -- this party refused what the partner sent
- *   as not following the exchange protocol (the two parties compare their
- *   versions of Alcove).
- * - `"partner-data-unusable"` -- the exchange completed, and the partner's
- *   data could not be used for a result (the two parties find the cause
- *   before another run, which sends this party's records again).
- * - `"partner-stop-at-matching-start"` -- the partner's first message of
- *   matching was its local-fault abort (both run the current version, then
- *   run again).
  * - `"missed"` -- the partner never arrived within the wait (the next window, or
  *   run again once the partner is ready).
- * - `"custody-unreadable"` -- the stored record could not be
- *   read, before anything rotated (none here).
- * - `"storage"` -- a rotation could not be persisted and may have desynced the
- *   parties (re-invite, or the next run where {@link storageReach} says so).
  * - `"partial-rotation"` -- a rotation never saved and a later run met no partner,
  *   who probably saved a secret this device lacks (re-invite). Read only beside
  *   that no-show, over WebRTC, so it cannot stand in for an unexplained
@@ -90,22 +42,7 @@ import type { ManagedLocalState } from "./managedLocalStateShape";
  * - `"imported"` -- an import since the last success, read beside a
  *   failed-closed handshake or, over WebRTC, a no-show after the import (the
  *   newest copy, or re-invite).
- * - `"partner-stopped-responding"` -- nothing arrived from the partner during
- *   matching for as long as the run waits (ask the partner, then retry).
- * - `"shard-stalled"` -- a PSI worker of this browser reported no
- *   progress for its timeout (retry).
- * - `"shared-name"` -- an SFTP run found a file with this side's own name in
- *   the exchange folder (the partner changes its name, or this side removes its
- *   leftover file).
- * - `"message-write-unconfirmed"` -- an SFTP run could not confirm that a
- *   message it wrote reached the exchange folder (remove the exchange's files
- *   from it, then both parties start again).
- * - `"sftp-connections-refused"` -- the SFTP server is refusing connections
- *   from the SFTP relay's address for a short time (wait, then retry).
- * - `"other-run-files"` -- an SFTP run found files of another run in the
- *   exchange folder as it started (retry, where the page names the files).
- * - `"transport"` -- a connection drop that is not a failed-closed handshake, or a
- *   cancelled run (retry).
+ * - `"transport"` -- that kind, or a cancelled run (retry).
  * - `"unexplained"` -- a failed-closed (`auth`) handshake with no benign
  *   explanation, or a failed run with no recorded kind.
  * - `"none"` -- no failure recorded.
