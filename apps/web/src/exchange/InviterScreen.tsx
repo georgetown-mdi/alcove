@@ -840,16 +840,15 @@ export function InviterScreen() {
   // Counts the starts stopped over the signing key check of a changed shared
   // folder, each of which opens the receipts card.
   const [sharedFolderStops, setSharedFolderStops] = useState(0);
-  // The last signing key check, which a start and the warning on the review
-  // step share: each takes the one the other made of the same generation, so
-  // the stop and the warning show one answer. The same asker asks afresh.
-  const lastKeyCheck = useRef<{
-    by: "start" | "warning";
+  // The signing key check made during a start, which the start and each showing
+  // of the review step's warning share, whichever asks first, so the stop and
+  // the warning show one answer. The end of the start drops it: a key can be
+  // moved at any time, so a later warning asks afresh.
+  const startKeyCheck = useRef<{
     question: string;
     answer: Promise<SharedSigningKeysAnswer>;
   }>(undefined);
   function askSharedSigningKeys(
-    by: "start" | "warning",
     ...[sharedFolders, identityLocation]: Parameters<AskSharedSigningKeys>
   ): Promise<SharedSigningKeysAnswer> {
     const question = JSON.stringify([
@@ -857,12 +856,10 @@ export function InviterScreen() {
       sharedFolders,
       identityLocation ?? null,
     ]);
-    const last = lastKeyCheck.current;
-    lastKeyCheck.current = undefined;
-    if (last !== undefined && last.by !== by && last.question === question)
-      return last.answer;
+    if (startKeyCheck.current?.question === question)
+      return startKeyCheck.current.answer;
     const answer = fetchSharedSigningKeys(sharedFolders, identityLocation);
-    lastKeyCheck.current = { by, question, answer };
+    if (startUnderWay.current) startKeyCheck.current = { question, answer };
     return answer;
   }
   // A write of the opened configuration whose answer did not say whether it
@@ -2548,6 +2545,7 @@ export function InviterScreen() {
     try {
       await mintOrStart();
     } finally {
+      startKeyCheck.current = undefined;
       startUnderWay.current = false;
       dispatch({ type: "mint-finished" });
     }
@@ -2711,7 +2709,6 @@ export function InviterScreen() {
           return;
         }
         const answered = await askSharedSigningKeys(
-          "start",
           "configuration",
           receipts.identityLocation,
         );
@@ -3208,7 +3205,9 @@ export function InviterScreen() {
         {isConsoleBuild() &&
           section === "file" &&
           acquired === undefined &&
-          !minting && <RecoveredExchangePanel />}
+          !minting && (
+            <RecoveredExchangePanel changeConfiguration={changeConfiguration} />
+          )}
         {isConsoleBuild() && section === "file" && (
           <MountedConfigurationCard
             state={mountedConfiguration}
@@ -3394,9 +3393,7 @@ export function InviterScreen() {
                   mountedConfiguration,
                 )}
                 configurationGeneration={shownConfigurationGeneration}
-                askSharedSigningKeys={(...asked) =>
-                  askSharedSigningKeys("warning", ...asked)
-                }
+                askSharedSigningKeys={askSharedSigningKeys}
                 sharedFolderStops={sharedFolderStops}
                 openedSignalingServer={openedSignalingServer(
                   mountedConfiguration,

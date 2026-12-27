@@ -282,7 +282,13 @@ function LeftoverFolderNotice({
  * cancel or delete. The re-attached outputs are console ENDPOINT hrefs, so the
  * panel creates no object URLs and there is nothing to revoke.
  */
-export function RecoveredExchangePanel() {
+export function RecoveredExchangePanel({
+  changeConfiguration,
+}: {
+  /** Runs what can rewrite the opened configuration, whose steps start
+   * nothing until it is answered, also once this panel is left. */
+  changeConfiguration?: (action: () => Promise<void>) => Promise<void>;
+}) {
   // undefined = probing (render nothing); null = nothing to recover (render
   // nothing); a target = a live re-attachment to render.
   const [attachment, setAttachment] = useState<RecoveryTarget | null>();
@@ -533,6 +539,7 @@ export function RecoveredExchangePanel() {
               termsChange={failure.termsChange}
               jobId={attachment.jobId}
               canApply={openedConfiguration}
+              changeConfiguration={changeConfiguration}
             />
           )}
           {failure.partnerCertificate !== undefined &&
@@ -547,6 +554,7 @@ export function RecoveredExchangePanel() {
                 trusted={false}
                 pinChanged={false}
                 openedRun={openedConfiguration}
+                changeConfiguration={changeConfiguration}
                 onAnswered={setTrustAnswer}
               />
             ))}

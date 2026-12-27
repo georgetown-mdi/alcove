@@ -43,6 +43,7 @@ export function PartnerCertificateTrust({
   trusted,
   pinChanged,
   openedRun,
+  changeConfiguration = (action) => action(),
   onAnswered,
 }: {
   jobId: string;
@@ -56,6 +57,9 @@ export function PartnerCertificateTrust({
   /** Whether the run was of the `alcove.yaml` the operator opened, whose retry
    * reads the changed file. */
   openedRun: boolean;
+  /** Runs the trust request, on a page that starts nothing from the opened
+   * configuration until it is answered. */
+  changeConfiguration?: (action: () => Promise<void>) => Promise<void>;
   /** Called with the answer that ends the trust step. */
   onAnswered: (outcome: "trusted" | "pin-changed") => void;
 }) {
@@ -94,7 +98,7 @@ export function PartnerCertificateTrust({
             <Button
               className={styles.wrapLabel}
               loading={state.status === "trusting"}
-              onClick={() => void trust()}
+              onClick={() => void changeConfiguration(trust)}
             >
               {TRUST_PRESENTED_FINGERPRINT_LABEL}
             </Button>

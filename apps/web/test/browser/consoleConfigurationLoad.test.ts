@@ -85,7 +85,9 @@ import { InviterScreen } from "@exchange/InviterScreen";
 import { OPENED_SHARED_FOLDER_EXPOSURE_NOTICE } from "@console/filedropRendezvousChoice";
 import { SHARED_SIGNING_KEYS_TIMEOUT_MS } from "@psi/jobClient/signingIdentityClient";
 import { TERMS_UPDATE_BROWSE_PURPOSE } from "@alcove/console-job-api/mountBrowsePurpose";
+import { TRUST_PRESENTED_FINGERPRINT_LABEL } from "@console/partnerCertificateRefusal";
 import { isolatedColumnName } from "@components/ColumnName";
+import { writeAttachment } from "@psi/jobClient/consoleJobAttachment";
 
 import {
   MAKE_TERMS_UPDATE_LABEL,
@@ -322,6 +324,10 @@ const proposalApplyAnswer = { status: 200 };
 
 /** Holds that answer until a test releases it. */
 const proposalApplyHold: { gate?: Promise<void> } = {};
+
+/** Holds the answer to trusting a run's presented certificate until a test
+ * releases it. */
+const certificateTrustHold: { gate?: Promise<void> } = {};
 
 /** Hold the next apply's answer; the returned function releases it and waits
  * for the page to have taken it in. */
@@ -713,8 +719,16 @@ function stubConfigRoute(
         return (proposalApplyHold.gate ?? Promise.resolve()).then(() =>
           json({ status: "applied" }, proposalApplyAnswer.status),
         );
+      if (url === "/api/jobs/job-7/trust-partner-certificate")
+        return (certificateTrustHold.gate ?? Promise.resolve()).then(() =>
+          json({ status: "trusted" }),
+        );
       if (url === "/api/jobs/job-7")
-        return json({ status: "running", recordAvailable: false });
+        return json({
+          status: "running",
+          recordAvailable: false,
+          ...mount.runConfiguration,
+        });
       return json({ configured: false });
     },
   );
@@ -760,6 +774,7 @@ afterEach(() => {
   failingRead.on = false;
   proposalApplyAnswer.status = 200;
   proposalApplyHold.gate = undefined;
+  certificateTrustHold.gate = undefined;
   saveHold.gate = undefined;
   saveHold.release = undefined;
   sharedKeyHold.gate = undefined;
@@ -1649,24 +1664,31 @@ describe("the open configuration over the files it is derived across", () => {
     },
   );
 
+  const OPENED_RUN: RunConfiguration = {
+    openedConfiguration: { keyStoreNamed: false },
+  };
+  const TERMS_CHANGED = {
+    v: 1,
+    type: "error",
+    category: "config",
+    message: "the terms changed",
+    termsChange: {
+      proposalWritten: true,
+      received: { added: ["enrollment_date"], removed: [] },
+      otherTerms: [],
+    },
+  };
+
   /** Start a run of the opened configuration, which stops on a change to the
-   * partner's terms; the start's button. */
-  async function stopOnTermsChange() {
-    expectConsole("error", "RelayedTerminalError: the terms changed");
-    await reviewInPlaceRun({
-      runConfiguration: { openedConfiguration: { keyStoreNamed: false } },
-      runError: {
-        v: 1,
-        type: "error",
-        category: "config",
-        message: "the terms changed",
-        termsChange: {
-          proposalWritten: true,
-          received: { added: ["enrollment_date"], removed: [] },
-          otherTerms: [],
-        },
-      },
-    });
+   * partner's terms, or on `runError`; the start's button. */
+  async function stopRun(runError: object = TERMS_CHANGED) {
+    expectConsole(
+      "error",
+      runError === TERMS_CHANGED
+        ? `RelayedTerminalError: ${TERMS_CHANGED.message}`
+        : `RelayedSelfExplainingError: ${CERTIFICATE_REFUSED.message}`,
+    );
+    await reviewInPlaceRun({ runConfiguration: OPENED_RUN, runError });
     const start = page.getByRole("button", {
       name: START_OPENED_EXCHANGE_LABEL,
     });
@@ -1675,7 +1697,7 @@ describe("the open configuration over the files it is derived across", () => {
   }
 
   test("starting over while a run's terms apply is unanswered holds the start, and the lost answer keeps it held", async () => {
-    const start = await stopOnTermsChange();
+    const start = await stopRun();
     const release = holdAnswers(proposalApplyHold);
     proposalApplyAnswer.status = 500;
     await page.getByRole("button", { name: APPLY_TERMS_LABEL }).click();
@@ -1702,7 +1724,7 @@ describe("the open configuration over the files it is derived across", () => {
   });
 
   test("starting over from a run whose terms apply was not confirmed reads the file only once the operator opens it", async () => {
-    const start = await stopOnTermsChange();
+    const start = await stopRun();
     proposalApplyAnswer.status = 500;
     await page.getByRole("button", { name: APPLY_TERMS_LABEL }).click();
     await expect
@@ -1723,6 +1745,71 @@ describe("the open configuration over the files it is derived across", () => {
     await expect.element(start).toBeEnabled();
     expect(configReads.length).toBe(reads + 1);
   });
+
+  test("starting over while the trust of a run's refused certificate is unanswered holds the start until it is", async () => {
+    const start = await stopRun(CERTIFICATE_REFUSED);
+    const release = holdAnswers(certificateTrustHold);
+    await page
+      .getByRole("button", { name: TRUST_PRESENTED_FINGERPRINT_LABEL })
+      .click();
+    await page.getByRole("button", { name: "Start over" }).click();
+    const busy = page.getByText(CONFIGURATION_BUSY_HOLD).last();
+    await expect.element(busy).toBeInTheDocument();
+    await expect.element(start).toBeDisabled();
+
+    release();
+    await expect.element(start).toBeEnabled();
+    await expect.element(busy).not.toBeInTheDocument();
+    expect(createdBodies).toHaveLength(1);
+  });
+
+  test.each([
+    {
+      action: "applying its partner's terms",
+      runError: TERMS_CHANGED,
+      control: APPLY_TERMS_LABEL,
+      hold: proposalApplyHold,
+    },
+    {
+      action: "trusting the certificate it refused",
+      runError: CERTIFICATE_REFUSED,
+      control: TRUST_PRESENTED_FINGERPRINT_LABEL,
+      hold: certificateTrustHold,
+    },
+  ])(
+    "leaving a run found on the file step while $action is unanswered holds the start until it is",
+    async ({ runError, control, hold }) => {
+      writeAttachment({ jobId: "job-7", seat: "inviter", channel: "webrtc" });
+      stubConfigRoute(
+        { status: 200, body: inPlaceBody(undefined, { relayTurnUrls: [] }) },
+        { files: [CLIENTS_FILE], runConfiguration: OPENED_RUN, runError },
+      );
+      app.render(createElement(InviterScreen));
+      await openConfiguration();
+      const release = holdAnswers(hold);
+      const act = page.getByRole("button", { name: control });
+      await act.click();
+      await commitFile();
+      await expect.element(act).not.toBeInTheDocument();
+      await page
+        .getByRole("button", { name: "Continue to matching & sharing" })
+        .click();
+      await page
+        .getByRole("button", { name: "Continue to review & create" })
+        .click();
+      const start = page.getByRole("button", {
+        name: START_OPENED_EXCHANGE_LABEL,
+      });
+      const busy = page.getByText(CONFIGURATION_BUSY_HOLD).last();
+      await expect.element(busy).toBeInTheDocument();
+      await expect.element(start).toBeDisabled();
+
+      release();
+      await expect.element(start).toBeEnabled();
+      await expect.element(busy).not.toBeInTheDocument();
+      expect(createdBodies).toEqual([]);
+    },
+  );
 
   test("a pin changed since a run of the opened configuration ends in Try again", async () => {
     await reviewInPlaceRun({
@@ -2912,6 +2999,57 @@ describe("the open configuration over the files it is derived across", () => {
     await offerReopening();
     await startStopsOnce(SHARED_FOLDER_KEY_STOP);
     await expectOfferedAgain();
+  });
+
+  /** Start with a new folder that holds a signing key; the folder's
+   * answers. */
+  async function startOnKeyFolder(): Promise<SharedFolderAnswers> {
+    const folder: SharedFolderAnswers = {
+      opened: openedFolder(),
+      sharedKeys: [{ place: "workingFolder" }],
+    };
+    await reviewSharedFolder({ "/new": folder });
+    await changeFolder("/new");
+    await startButton().click();
+    return folder;
+  }
+
+  test("a review step returned to during a start's signing key check shows the answer the start stops on", async () => {
+    const release = holdAnswers(sharedKeyHold);
+    await startOnKeyFolder();
+    await vi.waitFor(() => expect(sharedKeyRequests).toHaveLength(2));
+    await goToFileStep();
+    await expect.element(startButton()).not.toBeInTheDocument();
+    await continueToReviewStep();
+    await expect.element(startButton()).toBeDisabled();
+    release();
+    await expect
+      .element(
+        page.getByRole("alert").filter({ hasText: SHARED_FOLDER_KEY_STOP }),
+      )
+      .toBeVisible();
+    await expect
+      .element(page.getByText(SHARED_SIGNING_KEY_TITLE))
+      .toBeInTheDocument();
+    await flushPendingUpdates();
+    expect(sharedKeyRequests).toHaveLength(2);
+  });
+
+  test("a review step returned to after a start stopped on a signing key asks again whether the folder holds one", async () => {
+    const release = holdSave();
+    const folder = await startOnKeyFolder();
+    await goToFileStep();
+    await expect
+      .element(closeButton())
+      .toHaveAttribute("aria-disabled", "true");
+    release();
+    await expect.element(closeButton()).not.toHaveAttribute("aria-disabled");
+    folder.sharedKeys = [];
+    const asked = sharedKeyRequests.length;
+    await continueToReviewStep();
+    await vi.waitFor(() => expect(sharedKeyRequests).toHaveLength(asked + 1));
+    await flushPendingUpdates();
+    expect(page.getByText(SHARED_SIGNING_KEY_TITLE).query()).toBeNull();
   });
 
   test("a start whose save fails offers again what it held", async () => {

@@ -1051,10 +1051,10 @@ export const UNCONFIRMED_WRITE_HOLD =
   "again before you go on.";
 
 /** Why what closes, opens again, or rewrites the opened configuration is held
- * while a start is under way. */
+ * while an exchange is being started or an invitation created. */
 export const START_UNDER_WAY_HOLD =
-  "An exchange is being started. Wait until it starts, or until the review " +
-  "step says why it did not.";
+  "Wait until the exchange has started or the invitation is created. If " +
+  "neither happens, the review step says why.";
 
 /** Why the start is held while the console opens, closes, saves, or updates
  * the configuration. */
