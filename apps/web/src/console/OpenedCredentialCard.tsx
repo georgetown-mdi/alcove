@@ -34,18 +34,20 @@ const CREDENTIAL_SUPPLY_UNAVAILABLE =
  * credential for this run as the authoring form takes one, and the console
  * holds it for the run without writing it to alcove.yaml. A field the run can
  * read is never listed. `supplied` names the fields the console holds one for.
+ * `onSupply` is called as a credential is sent, and what it returns with the
+ * fields the console then holds one for.
  */
 export function OpenedCredentialCard({
   settings,
   supplied,
   onWindows,
-  onSupplied,
+  onSupply,
 }: {
   settings: ReadonlyArray<string>;
   supplied: ReadonlyArray<string>;
   /** Whether the console runs on Windows. */
   onWindows: boolean;
-  onSupplied: (supplied: Array<string>) => void;
+  onSupply: () => (supplied: Array<string>) => void;
 }) {
   return (
     <Stack gap="sm" mt="xs">
@@ -55,7 +57,7 @@ export function OpenedCredentialCard({
           setting={setting}
           held={supplied.includes(setting)}
           onWindows={onWindows}
-          onSupplied={onSupplied}
+          onSupply={onSupply}
         />
       ))}
     </Stack>
@@ -66,12 +68,12 @@ function OpenedCredentialPrompt({
   setting,
   held,
   onWindows,
-  onSupplied,
+  onSupply,
 }: {
   setting: string;
   held: boolean;
   onWindows: boolean;
-  onSupplied: (supplied: Array<string>) => void;
+  onSupply: () => (supplied: Array<string>) => void;
 }) {
   const [source, setSource] = useState<SftpCredentialSource | undefined>();
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -88,6 +90,7 @@ function OpenedCredentialPrompt({
     setRefusal(undefined);
     if (sourceError !== undefined || source === undefined) return;
     setSending(true);
+    const onSupplied = onSupply();
     const answer = await supplyOpenedCredential(
       setting,
       fieldCredential(source),

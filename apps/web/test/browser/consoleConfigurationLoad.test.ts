@@ -54,6 +54,7 @@ import {
   UNCONFIRMED_WRITE_ALERTS,
   UNCONFIRMED_WRITE_HOLD,
   UNSAVED_CHANGES_HOLD,
+  USE_CREDENTIAL_FOR_RUN_LABEL,
   applyOverUnsavedChangesHold,
   termsNotSavedLine,
   unreadableCredentialPrompt,
@@ -292,6 +293,12 @@ const sharedKeyHold: { gate?: Promise<void> } = {};
  * the credentials given for a run, until a test releases them. */
 const readHold: { gate?: Promise<void> } = {};
 const credentialDropHold: { gate?: Promise<void> } = {};
+
+/** Holds the answer to a credential given for a run until a test releases it,
+ * and counts the credentials given. */
+const credentialSupplyHold: { gate?: Promise<void>; requests: number } = {
+  requests: 0,
+};
 
 /** Hold the answers behind `hold`; the returned function releases them. */
 function holdAnswers(hold: { gate?: Promise<void> }): () => void {
@@ -725,6 +732,15 @@ function stubConfigRoute(
           json({}),
         );
       }
+      if (url === "/api/jobs/config/sftp-credential") {
+        const { setting } = JSON.parse(String(init?.body)) as {
+          setting: string;
+        };
+        credentialSupplyHold.requests += 1;
+        return (credentialSupplyHold.gate ?? Promise.resolve()).then(() =>
+          json({ supplied: [setting], warnings: [] }),
+        );
+      }
       if (url === "/api/jobs/signing/shared") {
         sharedKeyRequests.push(JSON.parse(String(init?.body)) as unknown);
         const sharedKeys = folder?.sharedKeys ?? mount.sharedKeys ?? [];
@@ -879,6 +895,8 @@ afterEach(() => {
   sharedKeyHold.gate = undefined;
   readHold.gate = undefined;
   credentialDropHold.gate = undefined;
+  credentialSupplyHold.gate = undefined;
+  credentialSupplyHold.requests = 0;
   applyTermsRoute.answers.splice(0);
   applyTermsRoute.requests = 0;
   applyTermsRoute.given.splice(0);
@@ -5026,6 +5044,41 @@ describe("the open configuration over the files it is derived across", () => {
     await expect
       .element(page.getByRole("button", { name: START_OPENED_EXCHANGE_LABEL }))
       .toBeDisabled();
+  });
+
+  test("the late answer to a credential given for a run is ignored once the configuration was opened again", async () => {
+    const setting = "connection.server.password";
+    await reviewOpenedRun("sftp", undefined, undefined, {
+      unreadableCredentials: [setting],
+    });
+    const giveCredential = async (): Promise<void> => {
+      await page
+        .getByLabelText("File reference")
+        .fill("@/secrets/password.txt");
+      await page
+        .getByRole("button", { name: USE_CREDENTIAL_FOR_RUN_LABEL })
+        .click();
+    };
+    const release = holdAnswers(credentialSupplyHold);
+    await giveCredential();
+    await vi.waitFor(() => expect(credentialSupplyHold.requests).toBe(1));
+    await goToFileStep();
+    await closeButton().click();
+    await openConfiguration();
+    await continueToReviewStep();
+    const prompt = page.getByText(unreadableCredentialPrompt(setting));
+    await expect.element(prompt).toBeInTheDocument();
+
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await expect.element(prompt).toBeInTheDocument();
+    await expect.element(startButton()).toBeDisabled();
+
+    await giveCredential();
+    await expect
+      .element(page.getByText(CREDENTIAL_SUPPLIED_FOR_RUN))
+      .toBeInTheDocument();
+    await expect.element(startButton()).toBeEnabled();
   });
 
   test("separate folders on an opened file's connection keep every file, locked until it names one folder again", async () => {

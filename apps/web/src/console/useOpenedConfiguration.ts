@@ -297,6 +297,16 @@ export function useOpenedConfiguration({
     if (openedRunsInPlace && !writeUnconfirmedNow.current)
       rereadConfiguration();
   }
+  // A credential is given for the file open as it is sent. A later open or
+  // close drops it, and each read says which the console holds, so an answer
+  // that arrives after one of them is ignored.
+  function supplyCredential(): (supplied: Array<string>) => void {
+    const started = opening.current;
+    return (supplied) => {
+      if (started === opening.current)
+        dispatch({ type: "opened-credentials-supplied", supplied });
+    };
+  }
   const mountedConfigurationStatus = useRef(mountedConfiguration.status);
   useEffect(() => {
     mountedConfigurationStatus.current = mountedConfiguration.status;
@@ -630,6 +640,7 @@ export function useOpenedConfiguration({
     shownOpenedServer: save.shownOpenedServer,
     startHeldReason,
     startSaveWarnings,
+    supplyCredential,
     termsApplyHeldReason: changesUnsaved
       ? applyOverUnsavedChangesHold({
           terms: save.unsavedTerms,

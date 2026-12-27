@@ -490,6 +490,7 @@ export function InviterScreen() {
     shownOpenedServer,
     startHeldReason,
     startSaveWarnings,
+    supplyCredential,
     termsApplyHeldReason,
     termsSaveAndMake,
     termsUpdate,
@@ -2090,12 +2091,7 @@ export function InviterScreen() {
                           settings={unreadableCredentials.settings}
                           supplied={unreadableCredentials.supplied}
                           onWindows={rendezvous?.onWindows === true}
-                          onSupplied={(supplied) =>
-                            dispatch({
-                              type: "opened-credentials-supplied",
-                              supplied,
-                            })
-                          }
+                          onSupply={supplyCredential}
                         />
                       ),
                     }
