@@ -14,6 +14,7 @@ import {
   takesPathReference,
 } from "./configFilePaths.ts";
 import { configFileRefusal } from "./configInPlaceEdit.ts";
+import { configFileArgument } from "./commandLine.ts";
 import {
   identityFileChangeNotice,
   readGivenIdentity,
@@ -355,6 +356,7 @@ export async function warnOfIdentityChange(
       givenIdentity.read.certificate,
       spec.linkageTerms.identity,
       log,
+      configFileArgument(configPath),
       words,
     );
 }

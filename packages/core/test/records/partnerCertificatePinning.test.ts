@@ -590,7 +590,7 @@ describe("a certificate this party's partner could not read is refused before it
       (reason: unknown) => reason,
     );
     expect((raised as Error).message).toMatch(
-      /your signing certificate is one your partner's run cannot read/,
+      /your signing certificate is one your partner's run cannot read.*Replace your signing key with a new one/,
     );
     expect(refusingSide.sent).toEqual([]);
     await rawRefusing.close();

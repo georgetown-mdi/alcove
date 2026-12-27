@@ -4641,7 +4641,7 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
     );
     expect(refused.stderr).toContain(
       `alcove signing fingerprint --config-file=${pathAsShellWord(files.configFile)} ` +
-        `--force --identity ${pathAsShellWord("Agency Y")}`,
+        `--force --identity=${pathAsShellWord("Agency Y")}`,
     );
     const print = vi.spyOn(console, "log").mockImplementation(() => {});
     await fingerprintHandler({
@@ -5120,7 +5120,7 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
         // Without --config-file the command would replace the default key.
         expect(refused.stderr.split("\n")).toContain(
           `  alcove signing fingerprint --config-file=${pathAsShellWord(first.files.configFile)} ` +
-            `--force --identity ${pathAsShellWord("Agency Y")}`,
+            `--force --identity=${pathAsShellWord("Agency Y")}`,
         );
         expect(refused.stderr).toContain(
           "a new key changes your fingerprint, so your partner must pin",
@@ -5139,7 +5139,7 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
         });
       } else {
         const [, word = ""] =
-          /^\s*alcove signing fingerprint --identity-file PATH --identity (.+)$/m.exec(
+          /^\s*alcove signing fingerprint --identity-file PATH --identity=(.+)$/m.exec(
             refused.stderr,
           ) ?? [];
         // Every name here holds a space, so the printed argument is quoted.
@@ -5220,7 +5220,7 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
       expect(refused.exitCalls, refused.stderr).toEqual([[64]]);
       expect(refused.stderr).toContain("name that path in --identity-file");
       expect(refused.stderr).toContain(
-        `alcove signing fingerprint --identity-file PATH --identity ${pathAsShellWord("Agency Y")}`,
+        `alcove signing fingerprint --identity-file PATH --identity=${pathAsShellWord("Agency Y")}`,
       );
       const another = path.join(dir, "another.json");
       await makeKey({ "identity-file": another });

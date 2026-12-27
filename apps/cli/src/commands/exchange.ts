@@ -597,7 +597,8 @@ export function certificateModeIdentityLocation(
  *
  * `identityFileAsWritten` is the path as the configuration file writes it,
  * which a refusal names beside the absolute path read. `assertMatchesTerms` is
- * the {@link suppliedNameCheck} of a run whose name came from `--identity`.
+ * the {@link suppliedNameCheck} of a run whose name came from `--identity`,
+ * and `suppliedIdentity` that name.
  *
  * @throws {UsageError} when `mode: certificate` is set but no signing identity
  *   exists at the location, or the file is malformed/unreadable.
@@ -611,6 +612,7 @@ export async function resolveSigningPersist(
   identityFileAsWritten: string | undefined,
   location: SigningIdentityLocation | undefined,
   assertMatchesTerms?: ReturnType<typeof suppliedNameCheck>,
+  suppliedIdentity?: string,
 ): Promise<SigningPersist | null> {
   if (signing?.mode !== "certificate") return null;
   if (location === undefined)
@@ -624,6 +626,7 @@ export async function resolveSigningPersist(
     configPath,
     identityFileAsWritten,
     assertMatchesTerms,
+    suppliedIdentity,
   );
   return signingPersistFor({
     identity,
@@ -941,6 +944,7 @@ export async function runExchangeFromConfiguration(
     identityFileAsWritten,
     signingLocation,
     suppliedNameCheck(flagIdentity, configuredIdentity, options.configFile),
+    flagIdentity,
   );
   if (signing !== null && signingLocation !== undefined)
     log.info(signingWithLine(signingLocation));

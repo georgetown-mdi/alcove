@@ -1163,6 +1163,9 @@ describe("signing.identity_file", () => {
           "linkage_terms.identity to the name the key is bound to, or " +
           "create a new key",
       );
+      expect(stderr).toMatch(
+        /\n {2}alcove signing fingerprint --config-file=.* --force --identity=.*Test Party/,
+      );
     });
 
     test("an identity named before that is not there is replaced with the notice", async () => {

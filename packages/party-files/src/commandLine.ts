@@ -46,28 +46,20 @@ export function shellWord(
 }
 
 /**
- * An operator's own argument -- a path or an identity name -- in a command line
- * printed for copying: rendered as any operator text is (markers, redaction,
- * the length cap), then quoted ({@link shellWord}), so a cut or marked
- * argument pastes back whole as the text shown. Every such command stands on
- * a line of its own that nothing renders or cuts again.
- */
-export function shownCommandArgument(raw: string): string {
-  return shellWord(shownPath(raw));
-}
-
-/**
- * {@link shownCommandArgument} of one word of a command, where the value of a
+ * {@link wholeCommandArgument} of one word of a command, where the value of a
  * `--flag=value` word is rendered on its own, so only the value is quoted.
  */
 export function shownCommandWord(raw: string): string {
   const [, flag = "", value = raw] = /^(--[a-z-]+=)(.*)$/s.exec(raw) ?? [];
-  return `${flag}${shownCommandArgument(value)}`;
+  return `${flag}${wholeCommandArgument(value)}`;
 }
 
 /**
- * {@link shownCommandArgument} with no length cut, so a long path pastes back
- * whole.
+ * An operator's own argument -- a path or an identity name -- in a command line
+ * printed for copying: rendered as operator text is (markers, redaction) with
+ * no length cut, then quoted ({@link shellWord}), so a long path pastes back
+ * whole. Every such command stands on a line of its own that nothing renders or
+ * cuts again.
  */
 export function wholeCommandArgument(raw: string): string {
   return shellWord(shownWholePath(raw));
@@ -80,5 +72,5 @@ export function wholeCommandArgument(raw: string): string {
 export function configFileArgument(configPath: string): string {
   return configPath === DEFAULT_CONFIG_PATH
     ? ""
-    : ` --config-file=${shownCommandArgument(configPath)}`;
+    : ` --config-file=${wholeCommandArgument(configPath)}`;
 }

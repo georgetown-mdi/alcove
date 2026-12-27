@@ -514,12 +514,14 @@ test("a bound label the terms cannot state is refused with the re-key exit", asy
       configPath(),
     );
     await expect(rejection).rejects.toThrow(OperatorConfigError);
-    const rendered = await rejection.then(
-      () => "",
-      (err: unknown) => sanitizeErrorForDisplay(err),
-    );
+    const refusal: unknown = await rejection.catch((err: unknown) => err);
+    const rendered = sanitizeErrorForDisplay(refusal);
     expect(rendered).toContain("a name linkage terms cannot hold");
-    expect(rendered).toContain("alcove signing fingerprint --force --identity");
+    expect(nextStepBeneathFailure(refusal)).toBe(
+      "  alcove signing fingerprint " +
+        `--config-file=${pathAsShellWord(configPath())} --force ` +
+        `--identity=${pathAsShellWord("Agency A, a@agency-a.gov")}`,
+    );
     expect(rendered).toContain("pin the new fingerprint");
     // The config edit the terms make impossible is not among the remedies.
     expect(rendered).not.toContain("Set linkage_terms.identity to the name");

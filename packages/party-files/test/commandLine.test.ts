@@ -1,6 +1,10 @@
 import { describe, expect, test } from "vitest";
 
-import { shellWord } from "../src/commandLine.ts";
+import {
+  configFileArgument,
+  shellWord,
+  shownCommandWord,
+} from "../src/commandLine.ts";
 
 describe("one argument of a printed command", () => {
   test.each([
@@ -21,4 +25,15 @@ describe("one argument of a printed command", () => {
   ])("on Linux and macOS, %s", (shown, printed) => {
     expect(shellWord(shown, "linux")).toBe(printed);
   });
+});
+
+test("a configuration path over 256 characters is whole, with control characters escaped", () => {
+  const long = `/srv/${"d".repeat(300)}/alcove.yaml`;
+  expect(configFileArgument(long)).toBe(` --config-file=${shellWord(long)}`);
+  expect(shownCommandWord(`--config-file=${long}`)).toBe(
+    `--config-file=${shellWord(long)}`,
+  );
+  expect(configFileArgument(`${long}\u001b`)).toBe(
+    ` --config-file=${shellWord(`${long}<1b>`)}`,
+  );
 });

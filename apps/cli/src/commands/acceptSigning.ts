@@ -45,7 +45,7 @@ import {
 import type { SigningIdentityLocation } from "@alcove/party-files/signingIdentityLocation";
 import {
   configFileArgument,
-  shownCommandArgument,
+  wholeCommandArgument,
   shownPath,
 } from "@alcove/party-files/commandLine";
 import {
@@ -230,8 +230,8 @@ function acceptWrongNameRefusal(params: {
   return withCommandsToCopy(
     keepOperatorSuppliedText(new UsageError(message.text), message),
     [
-      "alcove signing fingerprint --identity-file PATH --identity " +
-        shownCommandArgument(termsIdentity),
+      "alcove signing fingerprint --identity-file PATH --identity=" +
+        wholeCommandArgument(termsIdentity),
     ],
   );
 }
@@ -314,7 +314,7 @@ export async function acceptSigningIdentity(params: {
   if (inviterSigningFingerprint === undefined) {
     const identityArgument =
       keptIdentityFile === undefined
-        ? ` signing.identity_file=${shownCommandArgument(identityFile)}`
+        ? ` signing.identity_file=${wholeCommandArgument(identityFile)}`
         : "";
     log.info(
       "--identity-file has no effect on this acceptance: the invitation " +
@@ -336,7 +336,7 @@ export async function acceptSigningIdentity(params: {
   ) {
     const switchCommand =
       `  alcove config set${configFileArgument(configPath)} ` +
-      `signing.identity_file=${shownCommandArgument(identityFile)}`;
+      `signing.identity_file=${wholeCommandArgument(identityFile)}`;
     const keeps =
       "--identity-file has no effect on this acceptance: the existing " +
       `configuration at ${shownPath(configPath)} names another signing ` +
@@ -498,8 +498,8 @@ function acceptKeyWriteRefusal(
     return (
       refusal &&
       withCommandsToCopy(refusal, [
-        "alcove signing fingerprint --identity-file PATH --identity " +
-          shownCommandArgument(termsIdentity),
+        "alcove signing fingerprint --identity-file PATH --identity=" +
+          wholeCommandArgument(termsIdentity),
       ])
     );
   };
@@ -841,9 +841,9 @@ async function loadAcceptSigningIdentity(
     keepOperatorSuppliedText(new UsageError(message.text), message),
     [
       namedBy === "flag"
-        ? `alcove signing fingerprint --identity-file=${shownCommandArgument(
+        ? `alcove signing fingerprint --identity-file=${wholeCommandArgument(
             shownFile,
-          )} --identity ${shownCommandArgument(termsIdentity)}`
+          )} --identity=${wholeCommandArgument(termsIdentity)}`
         : `alcove signing fingerprint${configFileArgument(configPath)}`,
     ],
   );
@@ -960,7 +960,7 @@ export function partnerSignsNote(params: {
     params.keyPath === undefined ||
     params.keyPath === defaultKeyFileFor(params.configPath)
       ? ""
-      : ` --key-file=${shownCommandArgument(params.keyPath)}`;
+      : ` --key-file=${wholeCommandArgument(params.keyPath)}`;
   return (
     (params.stoppedForThem
       ? "this acceptance did not run the exchange: "

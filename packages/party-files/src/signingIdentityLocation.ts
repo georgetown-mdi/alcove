@@ -28,7 +28,12 @@ import {
 import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 
 import { expandTilde } from "./fileUtils.ts";
-import { configFileArgument, shownPath } from "./commandLine.ts";
+import {
+  configFileArgument,
+  DEFAULT_CONFIG_PATH,
+  shownPath,
+  wholeCommandArgument,
+} from "./commandLine.ts";
 import { pathForSystem, systemRealPath } from "./realPath.ts";
 
 const PATH_SEPARATORS = path.sep === "\\" ? /[\\/]+/ : /\/+/;
@@ -114,6 +119,20 @@ export function locateOwnSigningIdentity(params: {
   return resolved === located.path
     ? located
     : { ...located, path: resolved, namedAs: located.path };
+}
+
+/**
+ * ` --identity-file=PATH` for an `alcove signing fingerprint` command a message
+ * prints for the key at `keyPath`, where no configuration is known; empty where
+ * the command, run from this folder, uses that key with no flag. Where the
+ * key's configuration is known, `configFileArgument` selects it.
+ */
+export function signingKeyArgument(keyPath: string): string {
+  if (!existsSync(DEFAULT_CONFIG_PATH)) {
+    const unflagged = locateOwnSigningIdentity({});
+    if (unflagged.kind === "located" && unflagged.path === keyPath) return "";
+  }
+  return ` --identity-file=${wholeCommandArgument(keyPath)}`;
 }
 
 /** The signing identity files of a party, for a run of a configuration. */
@@ -403,19 +422,38 @@ export function identityInUnmountedFolderError(
 }
 
 /**
+ * The command that makes the key a run of the configuration `configPath` signs
+ * with, for the name `suppliedIdentity`, or without it the configuration's.
+ */
+export function makeSigningKeyCommand(
+  configPath: string,
+  suppliedIdentity: string | undefined,
+): string {
+  return (
+    `alcove signing fingerprint${configFileArgument(configPath)}` +
+    (suppliedIdentity === undefined
+      ? ""
+      : ` --identity=${wholeCommandArgument(suppliedIdentity)}`)
+  );
+}
+
+/**
  * The refusal of a run that signs from a default location with no identity
  * there, with the `alcove signing fingerprint` command that makes one on a
- * line of its own. `configPath` is the configuration the run was given.
+ * line of its own. `configPath` is the configuration the run was given, and
+ * `suppliedIdentity` the `--identity` it was given in place of the
+ * configuration's name, if any.
  */
 export function missingDefaultIdentityError(
   location: SigningIdentityLocation,
   configPath: string,
+  suppliedIdentity?: string,
 ): UsageError {
   const message = messageWithOperatorText`signing is configured (mode: certificate) but no signing key was found at ${operatorSuppliedText(
     location.path,
   )}, ${signingIdentitySourceWords(location.source)}. Create one with the command below, then run this command again. If you lost the file a partner pinned, they must trust your new fingerprint on their side, from their refusal of it. Or set signing.mode to "none" to run unsigned.`;
   return withCommandsToCopy(
     keepOperatorSuppliedText(new UsageError(message.text), message),
-    [`alcove signing fingerprint${configFileArgument(configPath)}`],
+    [makeSigningKeyCommand(configPath, suppliedIdentity)],
   );
 }

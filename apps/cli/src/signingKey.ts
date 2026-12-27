@@ -28,7 +28,7 @@ import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sani
 import type { IdentityRule } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { MlDsa87Support } from "@alcove/core/records/mlDsa87";
 import type { SigningIdentity } from "@alcove/core/records/signingIdentity";
-import { shownPath } from "@alcove/party-files/commandLine";
+import { configFileArgument, shownPath } from "@alcove/party-files/commandLine";
 import { resolveConfigFilePath } from "@alcove/party-files/configFilePaths";
 import {
   FileExistsError,
@@ -43,13 +43,17 @@ import {
   saveSigningIdentity,
   signingIdentityRefusalReason,
 } from "@alcove/party-files/signingIdentityFile";
-import { warnOnIdentityDivergence } from "@alcove/party-files/signingIdentityDivergence";
+import {
+  warnOnIdentityDivergence,
+  warnOnNewKeyForAnotherName,
+} from "@alcove/party-files/signingIdentityDivergence";
 import {
   configurationInSharedFolderError,
   identityInUnmountedFolderError,
   locateOwnSigningIdentity,
   resolveNamedFile,
   signingIdentitySourceWords,
+  signingKeyArgument,
   unavailableSigningIdentityError,
   unmountedSigningFolderHolding,
   warnOfSigningIdentityLocation,
@@ -184,6 +188,7 @@ export async function signingKeyForReceipts(
   warnOfSigningIdentityLocation(location, log);
   const { identity, action } = await resolveSigningIdentity({
     identityPath: location.path,
+    configFile: configPath,
     ...(asWritten !== undefined && { identityFileAsWritten: asWritten }),
     ...(name !== undefined && { configIdentity: name }),
     force: false,
@@ -388,8 +393,14 @@ export type SigningIdentityAction = "Created" | "Regenerated" | "Loaded";
  * resolved from CLI flags and config hints. */
 interface ResolveSigningIdentityInput {
   identityPath: string;
+  /** The configuration whose key is at `identityPath`; absent where a flag
+   * names the file. */
+  configFile?: string | undefined;
   /** `identityPath` as the config's `signing.identity_file` writes it. */
   identityFileAsWritten?: string;
+  /** Whether a run of the configuration loads the key at `identityPath`, asked
+   * once a new one is written; absent where the configuration named the path. */
+  runLoadsKey?: () => boolean;
   /** `--identity`; binds a new identity, or (with no existing file) names it. */
   identityArg?: string;
   /** `linkage_terms.identity` from the config, used when no `--identity`, and
@@ -420,9 +431,9 @@ interface ResolveSigningIdentityInput {
  * that loads returns it as `previousFingerprint`. A label from any source that
  * names no party ({@link unnamedPartyIdentity}) counts as none. Every path warns
  * and proceeds when the identity it resolves differs from `configIdentity`, a
- * created binding and a loaded one alike (see
- * {@link warnOnIdentityDivergence}). Returns the identity and the action
- * taken; never auto-creates at any path other than this one.
+ * created binding and a loaded one alike ({@link warnOnIdentityDivergence}, or
+ * {@link warnOnNewKeyForAnotherName} where `--identity` named the new key).
+ * Returns the identity and the action taken; never auto-creates at any path other than this one.
  *
  * @throws {UsageError} if no identity is available to bind a new key, before
  *   a replacement is announced or a file is written, or if the one available fails
@@ -442,7 +453,24 @@ export async function resolveSigningIdentity(
   const mlDsa87 = input.mlDsa87 ?? RUNTIME_ML_DSA_87_SUPPORT;
   const configIdentity = namingLabel(input.configIdentity);
   const warnIfDivergent = (identity: SigningIdentity): void => {
-    warnOnIdentityDivergence(identity.certificate, configIdentity, input.log);
+    warnOnIdentityDivergence(
+      identity.certificate,
+      configIdentity,
+      input.log,
+      input.configFile === undefined
+        ? signingKeyArgument(input.identityPath)
+        : configFileArgument(input.configFile),
+    );
+  };
+  const warnIfNewKeyDivergent = (identity: SigningIdentity): void => {
+    if (input.identityArg === undefined) warnIfDivergent(identity);
+    else
+      warnOnNewKeyForAnotherName(
+        identity.certificate,
+        configIdentity,
+        input.log,
+        input.runLoadsKey?.() === false ? input.identityPath : undefined,
+      );
   };
 
   // With --force, a file that does not load is replaced rather than refused,
@@ -543,7 +571,7 @@ export async function resolveSigningIdentity(
     for (let attempt = 1; ; attempt++) {
       try {
         saveSigningIdentity(input.identityPath, identity, { exclusive: true });
-        warnIfDivergent(identity);
+        warnIfNewKeyDivergent(identity);
         return { identity, action: "Created" };
       } catch (err) {
         if (!(err instanceof FileExistsError))
@@ -587,7 +615,7 @@ export async function resolveSigningIdentity(
   } catch (err) {
     throw keyWriteFailure(input.identityPath, err);
   }
-  warnIfDivergent(identity);
+  warnIfNewKeyDivergent(identity);
   return {
     identity,
     action: "Regenerated",

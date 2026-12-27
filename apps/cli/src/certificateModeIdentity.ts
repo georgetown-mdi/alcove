@@ -14,12 +14,13 @@ import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSup
 import { loadSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 import {
   isDefaultLocation,
+  makeSigningKeyCommand,
   missingDefaultIdentityError,
 } from "@alcove/party-files/signingIdentityLocation";
 import type { SigningIdentityLocation } from "@alcove/party-files/signingIdentityLocation";
 import {
   configFileArgument,
-  shownCommandArgument,
+  wholeCommandArgument,
 } from "@alcove/party-files/commandLine";
 import { withCommandsToCopy } from "@alcove/errors/commandsToCopy";
 
@@ -121,7 +122,7 @@ export function suppliedNameCheck(
             (newPathIn === undefined
               ? `${configFileArgument(configPath)} --force`
               : " --identity-file PATH") +
-            ` --identity ${shownCommandArgument(supplied)}`,
+            ` --identity=${wholeCommandArgument(supplied)}`,
         ]);
   };
 }
@@ -135,6 +136,8 @@ export function suppliedNameCheck(
  * the `--identity` in its place, with {@link suppliedNameCheck} as
  * `assertMatchesTerms`; `asWritten` is the path as its `signing.identity_file`
  * writes it, and `configPath` the configuration the run was given.
+ * `suppliedIdentity` is the run's `--identity`, if any, which a key made for
+ * the run is bound to.
  *
  * @throws {UsageError} when no file is at the location, or it is malformed
  *   or unreadable ({@link loadSigningIdentity}).
@@ -146,7 +149,9 @@ export async function loadCertificateModeIdentity(
   termsIdentity: string | undefined,
   configPath: string,
   asWritten?: string,
-  assertMatchesTerms?: NameCheck,
+  assertMatchesTerms: NameCheck = (certificate, identity) =>
+    assertIdentityMatchesAgreedTerms(certificate, identity, configPath),
+  suppliedIdentity?: string,
 ): Promise<SigningIdentity> {
   const identityPath = location.path;
   const identity = await loadExistingCertificateModeIdentity(
@@ -157,7 +162,7 @@ export async function loadCertificateModeIdentity(
   );
   if (identity !== undefined) return identity;
   if (isDefaultLocation(location))
-    throw missingDefaultIdentityError(location, configPath);
+    throw missingDefaultIdentityError(location, configPath, suppliedIdentity);
   // The absolute path is named once, and the path as written only where it
   // differs: the field is bounded only by a min(1), and each copy spends the
   // display budget.
@@ -166,7 +171,7 @@ export async function loadCertificateModeIdentity(
   )}${identitySettingNaming(identityPath, asWritten)}${MISSING_SIGNING_IDENTITY_REMEDY}`;
   throw withCommandsToCopy(
     keepOperatorSuppliedText(new UsageError(message.text), message),
-    [`alcove signing fingerprint${configFileArgument(configPath)}`],
+    [makeSigningKeyCommand(configPath, suppliedIdentity)],
   );
 }
 
@@ -174,14 +179,13 @@ export async function loadCertificateModeIdentity(
  * {@link loadCertificateModeIdentity} for a caller that does not need the file
  * yet: `undefined` when no file is at `identityPath`, and the same refusals
  * for a file that is malformed, unreadable, or bound to another name.
- * `assertMatchesTerms` is the check of the bound name, which a caller whose
- * remedy differs from the shared refusal's passes its own.
+ * `assertMatchesTerms` is the check of the bound name.
  */
 export async function loadExistingCertificateModeIdentity(
   identityPath: string,
   termsIdentity: string | undefined,
-  asWritten?: string,
-  assertMatchesTerms: NameCheck = assertIdentityMatchesAgreedTerms,
+  asWritten: string | undefined,
+  assertMatchesTerms: NameCheck,
 ): Promise<SigningIdentity | undefined> {
   const identity = await loadSigningIdentity(identityPath, asWritten);
   if (identity === undefined) return undefined;

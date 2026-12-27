@@ -57,6 +57,12 @@ import { loadInputRows } from "../../../src/inputRows";
 import { runProtocol } from "../../../src/protocol";
 import { preflightRun } from "../../../src/run/prepare";
 import { captureFd3 } from "../../eventStreamTestSupport";
+import { printedCommandWords } from "../../printedCommand";
+import {
+  expectNoSigningFolder,
+  withConfigHome,
+} from "../../signingEnvironment";
+import { buildCli } from "../../../src/cliParser";
 import {
   pathAsDisplayed,
   pathAsShellWord,
@@ -2537,6 +2543,172 @@ test("handler exits 64 on a divergent signing identity, before runProtocol", asy
 });
 
 test.skipIf(process.platform === "win32")(
+  "the commands printed for a missing key under --identity, followed in order, leave a key the run signs with",
+  async () => {
+    const argv = {
+      ...(await signedExchangeRun("Someone Else")),
+      identity: "Run Name",
+    } as Arguments;
+    const identityFile = path.join(dir, "signing-identity.json");
+    fs.rmSync(identityFile);
+    vi.mocked(runProtocol).mockReset();
+    vi.mocked(runProtocol).mockResolvedValueOnce({ outcome: "completed" });
+    const exitSpy = captureProcessExit();
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      await expect(handler(argv)).rejects.toThrow("exit:64");
+      const words = printedCommandWords(mockState.errors.join("\n"));
+      mockState.warnings.length = 0;
+      await buildCli(words).parseAsync();
+      const warned = mockState.warnings.join("\n");
+      expect(warned).toContain(
+        'the new signing key is for "Run Name", but linkage_terms.identity ' +
+          "in the config is \"Test Party\". Give each 'alcove exchange' " +
+          "--identity with the key's name, or set linkage_terms.identity to " +
+          "it. A run that does neither is refused.",
+      );
+      expect(warned).not.toContain("alcove signing fingerprint");
+      await handler(argv);
+    } finally {
+      logSpy.mockRestore();
+      exitSpy.mockRestore();
+    }
+    expect(runProtocol).toHaveBeenCalledOnce();
+    expect(
+      (await loadSigningIdentity(identityFile))?.certificate.identity,
+    ).toBe("Run Name");
+  },
+);
+
+test.skipIf(process.platform === "win32").each([
+  ["a name over 256 characters", `Run Name ${"n".repeat(700)}`],
+  ["a name beginning with a dash", "-Dash Name"],
+])(
+  "the command printed under --identity makes a key for %s, and the next run signs with it",
+  async (_label, identity) => {
+    const argv = {
+      ...(await signedExchangeRun("Someone Else")),
+      identity,
+    } as Arguments;
+    vi.mocked(runProtocol).mockReset();
+    vi.mocked(runProtocol).mockResolvedValueOnce({ outcome: "completed" });
+    const exitSpy = captureProcessExit();
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      await expect(handler(argv)).rejects.toThrow("exit:64");
+      await buildCli(
+        printedCommandWords(mockState.errors.join("\n")),
+      ).parseAsync();
+      await handler(argv);
+    } finally {
+      logSpy.mockRestore();
+      exitSpy.mockRestore();
+    }
+    expect(runProtocol).toHaveBeenCalledOnce();
+    expect(
+      (await loadSigningIdentity(path.join(dir, "signing-identity.json")))
+        ?.certificate.identity,
+    ).toBe(identity);
+  },
+);
+
+test.each([
+  ["names another file", true],
+  ["names none", false],
+])(
+  "a key made for --identity at an --identity-file, where the configuration %s, signs once the warning is followed",
+  async (_label, configurationNamesOne) => {
+    const argv = {
+      ...(await signedExchangeRun("Test Party")),
+      identity: "Run Name",
+    } as Arguments;
+    const configHome = fs.mkdtempSync(path.join(dir, "config-home-"));
+    if (!configurationNamesOne)
+      fs.writeFileSync(
+        configFile,
+        YAML.stringify({
+          ...minimalFiledropConfig,
+          signing: { mode: "certificate" },
+        }),
+      );
+    const made = path.join(dir, "new key.json");
+    const makeKey = (...extra: string[]) =>
+      buildCli([
+        "signing",
+        "fingerprint",
+        `--config-file=${configFile}`,
+        `--identity-file=${made}`,
+        "--identity=Run Name",
+        ...extra,
+      ]).parseAsync();
+    const nameFile = `Set signing.identity_file to ${made}, so that a run uses this key. Give each 'alcove exchange' --identity with the key's name`;
+    vi.mocked(runProtocol).mockReset();
+    vi.mocked(runProtocol).mockResolvedValueOnce({ outcome: "completed" });
+    const exitSpy = captureProcessExit();
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      await withConfigHome(configHome, async () => {
+        await makeKey();
+        expect(mockState.warnings.join("\n")).toContain(nameFile);
+        await buildCli([
+          "config",
+          "set",
+          `--config-file=${configFile}`,
+          `signing.identity_file=${made}`,
+        ]).parseAsync();
+        await handler(argv);
+        mockState.warnings.length = 0;
+        await makeKey("--force");
+        const again = mockState.warnings.join("\n");
+        expect(again).toContain('the new signing key is for "Run Name"');
+        expect(again).not.toContain("Set signing.identity_file");
+      });
+    } finally {
+      logSpy.mockRestore();
+      exitSpy.mockRestore();
+    }
+    expect(runProtocol).toHaveBeenCalledOnce();
+    expect(vi.mocked(runProtocol).mock.calls[0]?.[0].signing).toMatchObject({
+      identityFilePath: made,
+      signer: { certificate: { identity: "Run Name" } },
+    });
+  },
+);
+
+test.skipIf(process.platform === "win32")(
+  "the command printed for a key of another name replaces the key the configuration names, and the next run signs with it",
+  async () => {
+    const argv = await signedExchangeRun("Someone Else");
+    const identityFile = path.join(dir, "signing-identity.json");
+    const configHome = fs.mkdtempSync(path.join(dir, "config home "));
+    vi.mocked(runProtocol).mockReset();
+    vi.mocked(runProtocol).mockResolvedValueOnce({ outcome: "completed" });
+    const exitSpy = captureProcessExit();
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      await withConfigHome(configHome, async () => {
+        await expect(handler(argv)).rejects.toThrow("exit:64");
+        await buildCli(
+          printedCommandWords(mockState.errors.join("\n")),
+        ).parseAsync();
+        await handler(argv);
+      });
+    } finally {
+      logSpy.mockRestore();
+      exitSpy.mockRestore();
+    }
+    const replaced = await loadSigningIdentity(identityFile);
+    expect(replaced?.certificate.identity).toBe("Test Party");
+    expectNoSigningFolder(configHome);
+    expect(runProtocol).toHaveBeenCalledOnce();
+    expect(vi.mocked(runProtocol).mock.calls[0]?.[0].signing).toMatchObject({
+      identityFilePath: identityFile,
+      signer: { certificate: replaced?.certificate },
+    });
+  },
+);
+
+test.skipIf(process.platform === "win32")(
   "handler exits 64 on a Windows @path reference, before any write or connection",
   async () => {
     fs.writeFileSync(
@@ -2635,7 +2807,7 @@ test("handler refuses a signing key for neither name with the steps for --identi
         "command below;",
     );
     expect(reported).toContain(
-      `--force --identity ${pathAsShellWord("Overridden Party")}`,
+      `--force --identity=${pathAsShellWord("Overridden Party")}`,
     );
     expect(vi.mocked(runProtocol)).not.toHaveBeenCalled();
   } finally {

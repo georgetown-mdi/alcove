@@ -5,7 +5,11 @@ import path from "node:path";
 
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import { ownSigningIdentityFiles } from "../src/signingIdentityLocation.ts";
+import { shellWord } from "../src/commandLine.ts";
+import {
+  ownSigningIdentityFiles,
+  signingKeyArgument,
+} from "../src/signingIdentityLocation.ts";
 
 // Every read or open of an identity file is recorded and refused, so a named
 // pipe there fails the test instead of hanging it.
@@ -46,7 +50,10 @@ beforeEach(() => {
   opened.length = 0;
 });
 
+const startFolder = process.cwd();
+
 afterEach(() => {
+  process.chdir(startFolder);
   vi.unstubAllEnvs();
   fs.rmSync(dir, { recursive: true, force: true });
 });
@@ -124,3 +131,18 @@ test.skipIf(process.platform === "win32")(
     expect(opened).toEqual([]);
   },
 );
+
+test("the default key needs no flag, unless a configuration in this folder would be read", () => {
+  const key = put("signing", "alcove-signing-identity.json");
+  process.chdir(dir);
+  expect(signingKeyArgument(key)).toBe("");
+  fs.writeFileSync(path.join(dir, "alcove.yaml"), "");
+  expect(signingKeyArgument(key)).toBe(` --identity-file=${shellWord(key)}`);
+});
+
+test("any other key is selected by its file", () => {
+  put("signing", "alcove-signing-identity.json");
+  const key = path.join(dir, "a key.json");
+  process.chdir(dir);
+  expect(signingKeyArgument(key)).toBe(` --identity-file=${shellWord(key)}`);
+});

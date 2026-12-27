@@ -9,8 +9,8 @@ import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSup
 
 import {
   configFileArgument,
-  shownCommandArgument,
   shownPath,
+  wholeCommandArgument,
 } from "./commandLine.ts";
 import {
   IdentityFormatVersionError,
@@ -79,6 +79,14 @@ export interface EditWords {
    * (`reasonTermsCannotStateIdentity` in @alcove/linkage-terms), where only a
    * new identity helps. */
   rekeyIdentity: string;
+  /** The command {@link reconcileIdentity} and {@link rekeyIdentity} call the
+   * command below: it replaces the key the flag `keyArgument` selects
+   * with one for `termsIdentity`. Absent where neither
+   * step names a command. */
+  replaceIdentityCommand?: (
+    keyArgument: string,
+    termsIdentity: string,
+  ) => string;
   /** What a partner who pinned a replaced identity does once they have
    * checked the new fingerprint. */
   partnerTrusts: string;
@@ -90,7 +98,7 @@ export interface EditWords {
 }
 
 /** The words of `alcove config set`. */
-export const CONFIG_SET_WORDS: EditWords = {
+export const CONFIG_SET_WORDS: Required<EditWords> = {
   editor: "alcove config set",
   again: "run the command again",
   unloadedIdentity: ({ named, given, configPath, read }) => {
@@ -99,7 +107,7 @@ export const CONFIG_SET_WORDS: EditWords = {
     return withCommandsToCopy(
       keepOperatorSuppliedText(new UsageError(message.text), message),
       [
-        `alcove signing fingerprint --identity-file=${shownCommandArgument(
+        `alcove signing fingerprint --identity-file=${wholeCommandArgument(
           given,
         )}${configFileArgument(configPath)}`,
       ],
@@ -107,13 +115,16 @@ export const CONFIG_SET_WORDS: EditWords = {
   },
   reconcileIdentity:
     "Set linkage_terms.identity to the name the key is bound to, or " +
-    "create a new key with 'alcove signing fingerprint --force " +
-    "--identity' under the terms identity; a new key changes your " +
-    "fingerprint, so your partner must pin the new one.",
+    "create a new key for the name in linkage_terms.identity with the " +
+    "command below; a new key changes your fingerprint, so your partner " +
+    "must pin the new one.",
   rekeyIdentity:
-    "Create a new signing key with 'alcove signing fingerprint --force " +
-    "--identity' under a name linkage_terms.identity can hold, then have " +
-    "every partner pin the new fingerprint.",
+    "Create a new signing key for the name in linkage_terms.identity with " +
+    "the command below, then have every partner pin the new fingerprint.",
+  replaceIdentityCommand: (keyArgument, termsIdentity) =>
+    `alcove signing fingerprint${keyArgument} --force --identity=${wholeCommandArgument(
+      termsIdentity,
+    )}`,
   partnerTrusts:
     "trust it on their side with 'alcove config set " +
     "signing.partner_fingerprint=FINGERPRINT', or accept a new invitation " +

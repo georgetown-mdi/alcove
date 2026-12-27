@@ -203,6 +203,7 @@ async function refuseRunSigningOrWrites(params: {
         configPath: configFile,
         suppliedIdentity: flagIdentity,
       }),
+      flagIdentity,
     );
 }
 
