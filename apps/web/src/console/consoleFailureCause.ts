@@ -68,6 +68,8 @@ import {
 } from "./connectionTuningModel";
 import {
   DISCARD_AND_OPEN_THE_CONFIGURATION,
+  NEWER_KEY_FILE_REMEDY,
+  NEWER_KEY_FILE_TITLE,
   START_OPENED_EXCHANGE_LABEL,
 } from "./mountedConfiguration";
 import {
@@ -234,6 +236,72 @@ const NEW_INVITATION_STEP =
   "Ask your partner for a new invitation, or start over, " +
   `${moveOutOfWorkingFolderStep()}, and create one for your partner to ` +
   "accept.";
+
+const keyFileUnusable = (
+  cause: FailureCauseOfKind<"key-file-unusable">,
+  { openedConfiguration }: ConsoleRunContext,
+): ConsoleFailureRemedy => {
+  // An opened configuration's step stays on the command line, as its notice's
+  // does (keyFileNotice); a run the console set up names Start over.
+  // alcove invite refuses to write over whatever is at .alcove.key.
+  const orWhereLost = (
+    step: string,
+    { lost = "you no longer have that key file", occupied = false } = {},
+  ) =>
+    openedConfiguration !== undefined
+      ? {
+          remedy:
+            `${step} If ${lost}, ` +
+            (occupied
+              ? "move .alcove.key out of your working folder and "
+              : "") +
+            "start again with alcove invite.",
+        }
+      : {
+          remedy: `${step} If ${lost}: ${NEW_INVITATION_STEP}`,
+          freshInvitationBesideRetry: true as const,
+        };
+  switch (cause.problem) {
+    case "missing":
+      return {
+        title: "Your working folder has no .alcove.key",
+        ...orWhereLost(
+          "Put this exchange's .alcove.key, not an older copy, back beside " +
+            "alcove.yaml, then try again.",
+        ),
+      };
+    case "not-a-file":
+      return {
+        title: "The .alcove.key in your working folder is not a file",
+        ...orWhereLost(
+          "Put this exchange's key file, not an older copy, in its place, " +
+            "then try again.",
+          { occupied: true },
+        ),
+      };
+    case "malformed":
+      return {
+        title:
+          "The .alcove.key in your working folder is not a usable key file",
+        ...orWhereLost(
+          "Repair it, then try again. Do not put an older copy in its place.",
+          { lost: "you cannot repair it", occupied: true },
+        ),
+      };
+    case "unreadable":
+      return {
+        title: "The .alcove.key in your working folder cannot be read",
+        remedy:
+          cause.accessRefused === true
+            ? "Give the account the console runs as permission to read it, " +
+              "then try again."
+            : "Check that the disk or share holding your working folder is " +
+              "available, then try again.",
+      };
+    case "newer":
+      return { title: NEWER_KEY_FILE_TITLE, remedy: NEWER_KEY_FILE_REMEDY };
+  }
+};
 
 const IN_WORKING_FOLDER_CONFIGURATION = "in your working folder's alcove.yaml";
 
@@ -566,6 +634,7 @@ const CONSOLE_FAILURE_REMEDIES: {
         : "This invitation's shared secret is not valid",
     remedy: NEW_INVITATION_STEP,
   }),
+  "key-file-unusable": keyFileUnusable,
   "partner-stopped-at-matching": () => ({
     title: PARTNER_STOP_AT_MATCHING_START_TITLE,
     remedy: PARTNER_STOPPED_AT_MATCHING_REMEDY,

@@ -8,22 +8,34 @@
 // (keyFileWriteFailure), and the lines the failure site logs beside a failure
 // (bothSweptStep, missingReceiptWarning).
 
+import path from "node:path";
+
 import {
   IGNORE_FILES_OLDER_THAN_KEY,
   WRITE_WITHOUT_RENAMING_KEY,
 } from "@alcove/connection-settings/connection";
 import { TURN_PROVIDER_NAMES } from "@alcove/connection-settings/turnProviders";
-import { markStatesItsOwnNextStep, UsageError } from "@alcove/errors/errors";
+import {
+  markStatesItsOwnNextStep,
+  statesItsOwnNextStep,
+  UsageError,
+} from "@alcove/errors/errors";
 import {
   annotate,
   annotationKey,
   annotationOf,
 } from "@alcove/errors/failureAnnotation";
 import {
+  grantAccessStep,
+  mountFolderStep,
+  UPDATE_ALCOVE_STEP,
+} from "@alcove/failure-causes/checkProblem";
+import {
   CLEAN_DIRECTORY_RESTART_REMEDY,
   COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
   failureCauseOf,
   FINAL_MESSAGE_UNCONFIRMED_REMEDY,
+  markFailureCause,
   MATCHES_OVER_LIMIT_REMEDY,
   OLDER_KEY_FILE_NO_SHOW_REMEDY,
   PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
@@ -56,6 +68,7 @@ import {
   type MessageWithOperatorText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { shownPath } from "@alcove/party-files/commandLine";
 
 import { folderSourceOf } from "./connection/folderSources";
 import { PEER_ANSWER_READ_MAX_BYTES } from "./connection/sftpPeerIdentification";
@@ -67,11 +80,14 @@ import {
 import { OUT_OF_SYNC_TOKENS_DOC_URL, TURN_RELAY_DOC_URL } from "./docLinks";
 import type { KeyStore } from "./keyStore";
 import {
+  keyFileLostStep,
+  keyFileStep,
   keyStoreFailureOf,
   keyStoreFix,
   keyStoreWords,
   newInvitationRemedy,
   newSetupRemedy,
+  REPAIR_KEY_FILE_STEP,
   sentenceStart,
   VAULT_SECRET_FOR_NEW_KEY,
   vaultSecretForNewKeyStep,
@@ -494,6 +510,79 @@ const noDirectConnection = (
         "the exchange again. They need no new invitation.";
 };
 
+// The steps `alcove check` states for the same problems.
+const keyFileUnusable = (
+  cause: FailureCauseOfKind<"key-file-unusable">,
+): string => {
+  switch (cause.problem) {
+    case "missing":
+    case "not-a-file":
+    case "malformed":
+      return sentenceStart(keyFileStep(cause.problem));
+    case "newer":
+      return sentenceStart(UPDATE_ALCOVE_STEP);
+    case "unreadable":
+      return sentenceStart(
+        cause.accessRefused === true
+          ? grantAccessStep("fileUnreadable", shownPath(cause.path))
+          : mountFolderStep(
+              "fileUnreadable",
+              shownPath(path.dirname(cause.path)),
+              true,
+            ),
+      );
+  }
+};
+
+/**
+ * The clause, with no closing period, that makes the key file `err` could not
+ * be loaded from usable again with the key it holds, for a caller whose
+ * message states a step of its own after it; `undefined` where `err` is no
+ * key file's load failure. It never says to remove the file or to use an
+ * older copy: such a caller runs where the partner may already hold the secret
+ * the file keeps, and refuses the one before it.
+ */
+export function keyFileRepairClause(err: unknown): string | undefined {
+  const cause = failureCauseOf(err);
+  return cause?.kind === "key-file-unusable"
+    ? keyFileRepairStep(cause)
+    : undefined;
+}
+
+/** {@link keyFileRepairClause} for the cause itself. */
+export function keyFileRepairStep(
+  cause: FailureCauseOfKind<"key-file-unusable">,
+): string {
+  switch (cause.problem) {
+    case "newer":
+      return "run the newer version of Alcove that wrote the key file";
+    case "unreadable":
+      return cause.accessRefused === true
+        ? "give the user this process runs as permission to read the key file"
+        : "make the folder holding the key file reachable again";
+    case "missing":
+    case "not-a-file":
+      return "put this exchange's key file back in its place (not an older copy)";
+    case "malformed":
+      return REPAIR_KEY_FILE_STEP;
+  }
+}
+
+/**
+ * The step before the next run of a completed one that could not read its key
+ * file again, as sentences; `undefined` where `err` is no key file's load
+ * failure.
+ */
+export function keyFileStepBeforeNextRun(err: unknown): string | undefined {
+  const cause = failureCauseOf(err);
+  if (cause?.kind !== "key-file-unusable") return undefined;
+  const { problem } = cause;
+  const step = `Before the next run, ${keyFileRepairStep(cause)}.`;
+  return problem === "newer" || problem === "unreadable"
+    ? step
+    : `${step} ${keyFileLostStep(problem)}`;
+}
+
 /**
  * The remedy sentence for each cause kind, given the cause and the run;
  * `undefined` binds a kind whose cause chain already ends in its step.
@@ -531,6 +620,7 @@ export const CLI_FAILURE_REMEDIES: {
     noConfiguration === true
       ? newSetupRemedy(keyStoreKind)
       : newInvitationRemedy(keyStoreKind),
+  "key-file-unusable": keyFileUnusable,
   "partner-stopped-at-matching": () => PARTNER_STOPPED_AT_MATCHING_REMEDY,
   "partner-refused-certificate": ({ certificate }, { ownKeyArgument }) =>
     PARTNER_REFUSED_CERTIFICATE_REMEDIES[certificate](ownKeyArgument),
@@ -755,10 +845,13 @@ export function markInactivityLimitRun<E>(err: E, run: InactivityLimitRun): E {
 /**
  * The CLI's remedy for the catalog cause `err` holds anywhere in its cause
  * chain, else `undefined`: also for a tagged kind with no row here, since a
- * cause read off an error's tag is typed rather than checked.
+ * cause read off an error's tag is typed rather than checked, and for a key
+ * file refused by a command whose message states its own step for it.
  */
 export function failureRemedy(err: unknown): string | undefined {
   const cause = failureCauseOf(err);
+  if (cause?.kind === "key-file-unusable" && statesItsOwnNextStep(err))
+    return undefined;
   return cause === undefined || !Object.hasOwn(CLI_FAILURE_REMEDIES, cause.kind)
     ? undefined
     : remedyForCause(cause, {
@@ -1491,7 +1584,11 @@ export function keyFileWriteFailure(
   onlineSetup?: Pick<OnlineSetupConfiguration, "kept">,
 ): Error {
   const { noun, lead } = keyStoreWords(store.kind);
-  const fix = keyStoreFix(store.kind, failure);
+  const repair = keyFileRepairClause(failure);
+  const fix =
+    repair === undefined
+      ? keyStoreFix(store.kind, failure)
+      : sentenceStart(repair);
   const { preamble, step } = KEY_FILE_WRITE_FAILURES[kind]({
     noun,
     lead,
@@ -1511,9 +1608,13 @@ export function keyFileWriteFailure(
   const message = messageWithOperatorText`${preamble}${operatorSuppliedText(
     store.location,
   )}${after}`;
-  return markStatesItsOwnNextStep(
+  const err = markStatesItsOwnNextStep(
     keepOperatorSuppliedText(new Error(message.text), message),
   );
+  const cause = failureCauseOf(failure);
+  return cause?.kind === "key-file-unusable"
+    ? markFailureCause(err, cause)
+    : err;
 }
 
 /**

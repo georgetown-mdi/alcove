@@ -1,6 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { ZodError } from "zod";
+import {
+  failureCauseOf,
+  failureCauseSentence,
+  markFailureCause,
+} from "@alcove/failure-causes/failureCause";
 import { besideFile } from "@alcove/cli-contract/config-paths";
 import { NEW_INVITATION_REMEDY } from "@alcove/core/auth";
 import { SHARED_SECRET_REGEX } from "@alcove/connection-settings/connection";
@@ -11,7 +16,16 @@ import {
   rotatedKeyExpires,
   serializeKeyFile,
 } from "@alcove/core/config/keyFile";
-import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
+import {
+  InternalConsistencyError,
+  markStatesItsOwnNextStep,
+  UsageError,
+} from "@alcove/errors/errors";
+import {
+  annotate,
+  annotationKey,
+  annotationOf,
+} from "@alcove/errors/failureAnnotation";
 import {
   deriveHistoryVerifier,
   isHistoryVerifierOf,
@@ -36,13 +50,19 @@ import type { InvitationToken } from "@alcove/core/config/invitation";
 import type { KeyFile } from "@alcove/core/config/keyFile";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { RotationHistoryEntry } from "@alcove/core/rotationHistory";
+import type {
+  FailureCauseOfKind,
+  KeyFileUnusableFailure,
+} from "@alcove/failure-causes/failureCause";
 import { warnOfDefaultKeyFileConflict } from "@alcove/party-files/configFilePaths";
 import {
+  detectFileConflicts,
   FileExistsError,
   rewriteFileOwnerOnly,
   warnIfFileOverPermissive,
   writeFileOwnerOnly,
 } from "@alcove/party-files/fileUtils";
+import { pathForSystem } from "@alcove/party-files/realPath";
 
 import type { KeyStore } from "./keyStore";
 import { keyStoreWords, sentenceStart } from "./keyStoreWords";
@@ -101,39 +121,150 @@ function warnIfDefaultKeyFileConflicts(
     warnOfDefaultKeyFileConflict(configFile, keyFilePath, operation);
 }
 
+const KEY_FILE_LOAD_FAILURE = annotationKey<Error>("key file load failure");
+
+/** The `key-file-unusable` cause `err` holds, else `undefined`. */
+export function keyFileUnusableCauseOf(
+  err: unknown,
+): FailureCauseOfKind<"key-file-unusable"> | undefined {
+  const cause = failureCauseOf(err);
+  return cause?.kind === "key-file-unusable" ? cause : undefined;
+}
+
+/**
+ * The refusal of the key file at `keyFilePath`: the sentence `alcove check`
+ * states for `failure`, holding the `key-file-unusable` cause, whose step the
+ * command boundary adds. It states nothing read from the file.
+ */
+function keyFileUnusableError(
+  keyFilePath: string,
+  failure: KeyFileUnusableFailure,
+  options?: ErrorOptions,
+): UsageError {
+  const file = pathForSystem(keyFilePath);
+  const cause = { kind: "key-file-unusable", path: file, ...failure } as const;
+  const sentence = failureCauseSentence(cause);
+  const at = sentence.indexOf(file);
+  const message = messageWithOperatorText`${sentence.slice(0, at)}${operatorSuppliedText(
+    file,
+  )}${sentence.slice(at + file.length)}`;
+  return markFailureCause(
+    keepOperatorSuppliedText(new UsageError(message.text, options), message),
+    cause,
+  );
+}
+
+/** Whether something other than a file is at `keyFilePath`, links followed. */
+function isNotAFile(keyFilePath: string): boolean {
+  try {
+    return !fs.statSync(keyFilePath).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/** Whether a link is at `keyFilePath`; `false` where a folder on the way to
+ * it cannot be followed. */
+function isLink(keyFilePath: string): boolean {
+  try {
+    return fs.lstatSync(keyFilePath).isSymbolicLink();
+  } catch {
+    return false;
+  }
+}
+
+/** The refusal of a key file whose read failed with `err`. */
+function keyFileReadError(keyFilePath: string, err: unknown): UsageError {
+  const code = String((err as NodeJS.ErrnoException).code);
+  if (code === "ENOTDIR")
+    return keyFileUnusableError(keyFilePath, { problem: "missing" });
+  if (code === "ELOOP")
+    return keyFileUnusableError(
+      keyFilePath,
+      { problem: isLink(keyFilePath) ? "not-a-file" : "missing" },
+      { cause: err },
+    );
+  if (isNotAFile(keyFilePath))
+    return keyFileUnusableError(keyFilePath, { problem: "not-a-file" });
+  if (OVERSIZED_READ_CODES.has(code))
+    return keyFileUnusableError(keyFilePath, { problem: "malformed" });
+  return keyFileUnusableError(
+    keyFilePath,
+    {
+      problem: "unreadable",
+      ...(PERMISSION_ERROR_CODES.has(code) && { accessRefused: true }),
+    },
+    { cause: err },
+  );
+}
+
+/**
+ * The refusal of a run whose key file {@link loadKeyFile} found absent: a
+ * link to a missing file is something other than a file, not a missing one.
+ */
+export function absentKeyFileError(keyFilePath: string): UsageError {
+  return keyFileUnusableError(keyFilePath, {
+    problem:
+      detectFileConflicts([keyFilePath]).length > 0 ? "not-a-file" : "missing",
+  });
+}
+
 /**
  * Load and parse a `.alcove.key` file; returns `undefined` if absent.
  *
  * `warnOnPermissive` (default `true`) emits the over-permissive-file warning. Set
  * it `false` only when re-reading a file already loaded (and warned about) this
  * run -- e.g. the post-exchange expiry re-check -- so the warning is not doubled.
+ *
+ * @throws {UsageError} (exit 64) holding the `key-file-unusable` cause where
+ *   the file cannot be read or is not a key file this version reads.
  */
 export function loadKeyFile(
   keyFilePath: string,
   opts: { warnOnPermissive?: boolean } = {},
 ): KeyFile | undefined {
   warnIfDefaultKeyFileConflicts(keyFilePath, "read");
-  // Read, then parse through the sensitive-file chokepoint. A read failure (other
-  // than ENOENT) propagates its errno -- a path plus code, no file content. The
-  // JSON parse can echo a span of the source, and this file holds the shared
-  // secret, so it routes through parseSensitiveJson, which reports path-only (see
-  // sensitiveFile.ts). The KeyFileSchema error below names the field and its
-  // format rule, never the value, so it is left to propagate.
   let source: string;
   try {
     source = fs.readFileSync(keyFilePath, "utf8");
   } catch (err: unknown) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") return undefined;
-    throw err;
+    throw annotate(
+      keyFileReadError(keyFilePath, err),
+      KEY_FILE_LOAD_FAILURE,
+      err as NodeJS.ErrnoException,
+    );
   }
-  const raw = parseSensitiveJson(
-    source,
-    messageWithOperatorText`key file at ${operatorSuppliedText(keyFilePath)}`,
-  );
-  const result = KeyFileSchema.parse(raw);
+  const result = parseKeyFile(source, keyFilePath);
   if (opts.warnOnPermissive !== false)
     warnIfFileOverPermissive(keyFilePath, "shared secret");
   return result;
+}
+
+/**
+ * The key file `source`, read from `keyFilePath`. The parse failure and the
+ * schema's issues are left out of the refusal's cause chain, which is shown.
+ */
+function parseKeyFile(source: string, keyFilePath: string): KeyFile {
+  try {
+    // A JSON parse can echo a span of the source, which holds the shared
+    // secret, so it goes through the sensitive-file chokepoint.
+    const raw = parseSensitiveJson(
+      source,
+      messageWithOperatorText`key file at ${operatorSuppliedText(keyFilePath)}`,
+    );
+    return KeyFileSchema.parse(raw);
+  } catch (err) {
+    if (!(err instanceof UsageError || err instanceof ZodError)) throw err;
+    const newer = err instanceof ZodError && keyFileRefusedAsNewer(err);
+    throw annotate(
+      keyFileUnusableError(keyFilePath, {
+        problem: newer ? "newer" : "malformed",
+      }),
+      KEY_FILE_LOAD_FAILURE,
+      err,
+    );
+  }
 }
 
 /**
@@ -537,7 +668,7 @@ export class InvitationKeyRefusalError extends UsageError {
  * saved after the run found the store empty. For an unreadable entry,
  * `detail` states why the run cannot read it (the field and rule that failed,
  * or the error code), never a value, and the refusal then ends with the
- * remedy for an entry to fix or remove, unless the detail states its own.
+ * remedy for an entry to fix or move aside, unless the detail states its own.
  * `cause` is the error the refusal reports.
  */
 export function invitationKeyRefusalError(
@@ -591,7 +722,7 @@ function invitationKeyRefusalText(
 /**
  * Why a key file cannot be read, as {@link invitationKeyRefusalError} states
  * it. `statesRemedy` is set where `text` ends with its own remedy, which a
- * remedy to fix or remove the entry would contradict.
+ * remedy to fix the entry or move it aside would contradict.
  */
 export interface UnreadableEntryDetail {
   readonly text: string;
@@ -599,7 +730,8 @@ export interface UnreadableEntryDetail {
 }
 
 const UNREADABLE_ENTRY_REMEDY =
-  "Fix or remove that entry, then run the same command again.";
+  "Fix that entry or, if no exchange has run with this invitation yet, move " +
+  "it aside. Then run the same command again.";
 
 const RUN_WITH_STORED_KEY = "To run with the key it holds, drop --invitation.";
 const REPLACE_WITH_ACCEPT =
@@ -668,8 +800,12 @@ export async function keyFileFromInvitation(
   const holdsEntry = await keyStore.holdsKey();
   const stored = holdsEntry ? await loadStoredKey(keyStore) : undefined;
   if (stored === undefined) {
-    if (holdsEntry)
-      throw invitationKeyRefusalError(keyStore, "unreadable-entry");
+    if (holdsEntry) {
+      const refusal = invitationKeyRefusalError(keyStore, "unreadable-entry");
+      throw keyStore.kind === "file"
+        ? withKeyFileCause(refusal, absentKeyFileError(keyStore.location))
+        : refusal;
+    }
     refuseUnprovidingInvitation(token);
     return {
       kind: "write",
@@ -693,6 +829,20 @@ export async function keyFileFromInvitation(
   return { kind: "stored" };
 }
 
+/**
+ * `refusal`, which states its own step, holding the `key-file-unusable` cause
+ * of the load's failure `err`, where it has one.
+ */
+function withKeyFileCause(
+  refusal: InvitationKeyRefusalError,
+  err: unknown,
+): InvitationKeyRefusalError {
+  const cause = keyFileUnusableCauseOf(err);
+  return cause === undefined
+    ? refusal
+    : markFailureCause(markStatesItsOwnNextStep(refusal), cause);
+}
+
 const KEY_FILE_PARSE_FAILURE_SUFFIX = "could not be parsed as JSON";
 
 /**
@@ -708,20 +858,26 @@ async function loadStoredKey(keyStore: KeyStore): Promise<KeyFile | undefined> {
   try {
     return await keyStore.load({ warnOnPermissive: false });
   } catch (err) {
+    const failure = annotationOf(err, KEY_FILE_LOAD_FAILURE) ?? err;
     const detail =
-      keyStore.kind === "file" ? unreadableEntryDetail(err) : undefined;
+      keyStore.kind === "file"
+        ? unreadableEntryDetail(failure, keyStore.location)
+        : undefined;
     if (detail === undefined) throw err;
-    throw invitationKeyRefusalError(
-      keyStore,
-      "unreadable-entry",
-      detail,
-      isSystemError(err) ? err : undefined,
+    throw withKeyFileCause(
+      invitationKeyRefusalError(
+        keyStore,
+        "unreadable-entry",
+        detail,
+        isSystemError(failure) ? failure : undefined,
+      ),
+      err,
     );
   }
 }
 
 /** Node's codes for a file too large to read into one string. */
-export const OVERSIZED_READ_CODES: ReadonlySet<string> = new Set([
+const OVERSIZED_READ_CODES: ReadonlySet<string> = new Set([
   "ERR_STRING_TOO_LONG",
   "ERR_FS_FILE_TOO_LARGE",
 ]);
@@ -745,6 +901,10 @@ const PERMISSION_ERROR_CODES: ReadonlySet<string> = new Set([
   "EPERM",
 ]);
 
+const MAKE_KEY_FILE_REACHABLE =
+  "Make the folder holding the key file reachable again, then run the same " +
+  "command again.";
+
 const MAKE_KEY_FILE_READABLE =
   "Make the key file readable by the account this run uses, then run the " +
   "same command again.";
@@ -756,6 +916,7 @@ const MAKE_KEY_FILE_READABLE =
  */
 function unreadableEntryDetail(
   err: unknown,
+  keyFilePath: string,
 ): UnreadableEntryDetail | undefined {
   if (err instanceof InternalConsistencyError) return undefined;
   if (err instanceof UsageError)
@@ -788,7 +949,12 @@ function unreadableEntryDetail(
         text: `It could not be read (${err.code}). ${MAKE_KEY_FILE_READABLE}`,
         statesRemedy: true,
       }
-    : { text: `It could not be read (${err.code}).` };
+    : err.code === "EISDIR" || (err.code === "ELOOP" && isLink(keyFilePath))
+      ? { text: `It could not be read (${err.code}).` }
+      : {
+          text: `It could not be read (${err.code}). ${MAKE_KEY_FILE_REACHABLE}`,
+          statesRemedy: true,
+        };
 }
 
 /** The line a run states where it writes the key an invitation provides. */

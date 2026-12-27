@@ -5,6 +5,7 @@ import {
   statesItsOwnNextStep,
 } from "@alcove/errors/errors";
 
+import { LOCAL_CHECK_CAUSE_SENTENCES } from "../src/checkProblem.ts";
 import {
   CLEAN_DIRECTORY_RESTART_REMEDY,
   FAILURE_CAUSE_KINDS,
@@ -22,6 +23,7 @@ import {
   relayConnectionFailedRemedy,
   relayProofExpiredRemedy,
   relayRegistrarUnreachableRemedy,
+  KEY_FILE_CHECK_CAUSES,
   markFailureCause,
   setOverLimitError,
   setOverLimitRemedy,
@@ -262,6 +264,35 @@ const SAMPLES: {
       expires: "2026-07-08T19:32:00Z",
       stage: "before-next-saved",
     },
+  ],
+  "key-file-unusable": [
+    {
+      kind: "key-file-unusable",
+      path: "/data/.alcove.key",
+      problem: "missing",
+    },
+    {
+      kind: "key-file-unusable",
+      path: "/data/.alcove.key",
+      problem: "not-a-file",
+    },
+    {
+      kind: "key-file-unusable",
+      path: "/data/.alcove.key",
+      problem: "unreadable",
+      accessRefused: true,
+    },
+    {
+      kind: "key-file-unusable",
+      path: "/data/.alcove.key",
+      problem: "unreadable",
+    },
+    {
+      kind: "key-file-unusable",
+      path: "/data/.alcove.key",
+      problem: "malformed",
+    },
+    { kind: "key-file-unusable", path: "/data/.alcove.key", problem: "newer" },
   ],
   "partner-stopped-at-matching": [{ kind: "partner-stopped-at-matching" }],
   "partner-refused-certificate": [
@@ -525,7 +556,12 @@ describe("the failure-cause catalog", () => {
   test.each(allSamples.map((cause) => [JSON.stringify(cause), cause]))(
     "%s has one plain ASCII sentence ending in a period",
     (_, cause) => {
-      const sentence = failureCauseSentence(cause);
+      const stated = failureCauseSentence(cause);
+      // alcove check's sentence for a key file may lead with its path.
+      const sentence =
+        cause.kind === "key-file-unusable"
+          ? stated.replace(cause.path, "The file")
+          : stated;
       expect(sentence).toMatch(/^[A-Z][\x20-\x7e]*\.$/);
       // Exactly one sentence: no period followed by more words.
       expect(sentence).not.toMatch(/\.\s+\S/);
@@ -625,6 +661,13 @@ describe("the failure-cause catalog", () => {
       "The shared secret expired at 2026-07-08T19:32:00.000Z.",
       "The shared secret expired at 2026-07-08T19:32:00Z, before the next one was saved.",
     ]);
+    expect(
+      SAMPLES["key-file-unusable"].map((cause) => failureCauseSentence(cause)),
+    ).toEqual(
+      SAMPLES["key-file-unusable"].map(({ path, problem }) =>
+        LOCAL_CHECK_CAUSE_SENTENCES[KEY_FILE_CHECK_CAUSES[problem]](path),
+      ),
+    );
     expect(
       failureCauseSentence(SAMPLES["partner-stopped-at-matching"][0]),
     ).toBe("Matching could not start because your partner's run stopped.");
@@ -1572,6 +1615,27 @@ describe("failureCauseFromUntrusted", () => {
         kind: "shared-secret-unusable",
         problem: "expired",
         expires: "2026-07-08T19:32:00Z",
+      },
+    ],
+    [
+      "a key file problem off the list",
+      {
+        kind: "key-file-unusable",
+        path: "/data/.alcove.key",
+        problem: "expired",
+      },
+    ],
+    [
+      "a key file problem with an empty path",
+      { kind: "key-file-unusable", path: "", problem: "missing" },
+    ],
+    [
+      "an unreadable key file whose refused access is not a mark",
+      {
+        kind: "key-file-unusable",
+        path: "/data/.alcove.key",
+        problem: "unreadable",
+        accessRefused: "EACCES",
       },
     ],
     [

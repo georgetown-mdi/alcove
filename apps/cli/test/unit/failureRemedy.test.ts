@@ -8,6 +8,7 @@ import {
   ProtocolRefusalError,
   UsageError,
 } from "@alcove/errors/errors";
+import { NEW_SHARED_SECRET_STEP } from "@alcove/failure-causes/checkProblem";
 import {
   COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
   failureCauseError,
@@ -217,6 +218,35 @@ const SAMPLES: {
       expires: "2026-07-08T19:32:00.000Z",
       stage: "before-next-saved",
     },
+  ],
+  "key-file-unusable": [
+    {
+      kind: "key-file-unusable",
+      path: "/data/.alcove.key",
+      problem: "missing",
+    },
+    {
+      kind: "key-file-unusable",
+      path: "/data/.alcove.key",
+      problem: "not-a-file",
+    },
+    {
+      kind: "key-file-unusable",
+      path: "/data/.alcove.key",
+      problem: "unreadable",
+      accessRefused: true,
+    },
+    {
+      kind: "key-file-unusable",
+      path: "/data/.alcove.key",
+      problem: "unreadable",
+    },
+    {
+      kind: "key-file-unusable",
+      path: "/data/.alcove.key",
+      problem: "malformed",
+    },
+    { kind: "key-file-unusable", path: "/data/.alcove.key", problem: "newer" },
   ],
   "partner-stopped-at-matching": [{ kind: "partner-stopped-at-matching" }],
   "partner-refused-certificate": [
@@ -458,9 +488,13 @@ test.each(cases)(
   ({ cause, arrivalWait }) => {
     const remedy = remedyForCause(cause, { arrivalWait });
     expect(remedy).toMatch(/^[A-Z][\x20-\x7e]*\.$/);
-    // Docker's memory flag and the V8 heap flag are no flag of Alcove's.
+    // Docker's memory flag and the V8 heap flag are no flag of Alcove's, and
+    // a flag in a command the step names whole is no flag of this run's.
     const alcoveFlags = remedy
-      ?.replace(/docker run --memory|=--max-old-space-size=\d+/g, "")
+      ?.replace(
+        /docker run --memory|=--max-old-space-size=\d+|alcove exchange --invitation/g,
+        "",
+      )
       .match(/--[a-z-]+/g);
     expect((alcoveFlags ?? []).length).toBeLessThanOrEqual(1);
   },
@@ -660,6 +694,41 @@ test("an unusable shared secret states the catalog's sentence with the new-invit
     "The shared secret expired at 2026-07-08T19:32:00.000Z, before the next " +
       `one was saved.\n${remedy}`,
   );
+});
+
+test("a key file fault states what alcove check states for it, with its step beneath", () => {
+  const elsewhere = "If your key file is elsewhere, name it with --key-file; ";
+  const steps = SAMPLES["key-file-unusable"].map((cause) => {
+    const [sentence, step, ...rest] = rendered(cause).split("\n");
+    expect(sentence).toBe(failureCauseSentence(cause));
+    expect(rest).toEqual([]);
+    return step ?? "";
+  });
+  const [missing, notAFile, refused, unreadable, malformed, newer] = steps;
+  expect(missing).toContain(elsewhere);
+  expect(missing).toContain("run alcove exchange --invitation with it");
+  expect(notAFile).toContain(
+    `${elsewhere}otherwise move what is at that path aside and make`,
+  );
+  expect(malformed).toContain(
+    `${elsewhere}otherwise repair the key file (do not put an older copy in ` +
+      "its place). If you cannot, move it aside and make",
+  );
+  expect(refused).toContain("/data/.alcove.key");
+  expect(unreadable).toContain("/data");
+  expect(unreadable).not.toBe(refused);
+  expect(newer).toBe("Run the newer version of Alcove that wrote it.");
+  for (const step of [missing, notAFile, malformed])
+    expect(step?.endsWith(NEW_SHARED_SECRET_STEP)).toBe(true);
+});
+
+test("a key file fault whose message states its own step takes no second one", () => {
+  const [cause] = SAMPLES["key-file-unusable"];
+  if (cause === undefined) throw new Error("no sample");
+  const err = markStatesItsOwnNextStep(
+    markFailureCause(new Error("Fix it."), cause),
+  );
+  expect(failureRemedy(err)).toBeUndefined();
 });
 
 test("a partner stop at matching and an unconfirmed write state the catalog's remedy beneath", () => {

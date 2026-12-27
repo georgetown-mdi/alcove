@@ -1,4 +1,5 @@
 import { NEW_INVITATION_REMEDY } from "@alcove/core/auth";
+import { NEW_SHARED_SECRET_STEP } from "@alcove/failure-causes/checkProblem";
 import {
   annotate,
   annotationKey,
@@ -138,6 +139,68 @@ export function newSetupRemedy(kind: KeyStoreKind = "file"): string {
         "accept' and the same Vault flags as this run, or create one with " +
         "'alcove invite' and those flags and have your partner accept it."
     : NEW_INVITATION_REMEDY;
+}
+
+/** The clause for a key file that is not at the path the command read. */
+export const KEY_FILE_ELSEWHERE_STEP =
+  "if your key file is elsewhere, name it with --key-file";
+
+/** The start of the step for something at the key file's path that is no key
+ * file: name the one elsewhere, or clear the path. What follows depends on the
+ * command. What is there is kept, since it may hold the only copy of the
+ * shared secret or lead to it. */
+export const NO_KEY_FILE_AT_PATH_STEP = `${KEY_FILE_ELSEWHERE_STEP}; otherwise move what is at that path aside`;
+
+/** The clause that makes a damaged key file usable. The partner refuses the
+ * secret of a copy from before the last run. */
+export const REPAIR_KEY_FILE_STEP =
+  "repair the key file (do not put an older copy in its place)";
+
+/** The key file problems whose step ends in a new shared secret. */
+export type KeyFileWithoutKey = "missing" | "not-a-file" | "malformed";
+
+/**
+ * The step where the key file cannot be made usable, by its `problem`: a new
+ * shared secret, with a damaged file or whatever is at the path moved aside
+ * first, since `alcove invite` writes over neither.
+ */
+export function keyFileLostStep(problem: KeyFileWithoutKey): string {
+  switch (problem) {
+    case "missing":
+      return `If you cannot, ${NEW_SHARED_SECRET_STEP}`;
+    case "not-a-file":
+      return (
+        "If you cannot, move what is at the key file's path aside and " +
+        NEW_SHARED_SECRET_STEP
+      );
+    case "malformed":
+      return `If you cannot, move it aside and ${NEW_SHARED_SECRET_STEP}`;
+  }
+}
+
+/**
+ * The step for a key file path that holds no key a run can use: a key file
+ * elsewhere is named with `--key-file`, a damaged one is repaired, and
+ * anything else at the path is moved aside before the new invitation. Where
+ * nothing is there (`missing`), an invitation the partner already sent is used
+ * with `alcove exchange --invitation`.
+ */
+export function keyFileStep(problem: KeyFileWithoutKey): string {
+  switch (problem) {
+    case "missing":
+      return (
+        `${KEY_FILE_ELSEWHERE_STEP}; if your partner sent you an ` +
+        "invitation, run alcove exchange --invitation with it, which saves " +
+        `the key; otherwise ${NEW_SHARED_SECRET_STEP}`
+      );
+    case "not-a-file":
+      return `${NO_KEY_FILE_AT_PATH_STEP} and ${NEW_SHARED_SECRET_STEP}`;
+    case "malformed":
+      return (
+        `${KEY_FILE_ELSEWHERE_STEP}; otherwise ${REPAIR_KEY_FILE_STEP}. ` +
+        keyFileLostStep(problem)
+      );
+  }
 }
 
 /** The secret a step names in place of one that already holds a key. */

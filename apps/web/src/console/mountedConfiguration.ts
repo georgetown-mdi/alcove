@@ -496,7 +496,7 @@ export const NEWER_KEY_FILE_REMEDY =
 /**
  * What the operator is told on opening a configuration whose `.alcove.key`
  * would refuse its run, or undefined where the key file is usable. Offers the
- * ways on: put the key file back, run the configuration where the key file is,
+ * ways on: put back or repair the key file, run the configuration where it is,
  * or start again with `alcove invite`. A file a newer Alcove wrote is told
  * only to update Alcove.
  */
@@ -509,16 +509,16 @@ export function keyFileNotice(
     return { title: NEWER_KEY_FILE_TITLE, message: NEWER_KEY_FILE_REMEDY };
   const choice =
     "or, if the key file is somewhere else, run the configuration with " +
-    "Alcove on the command line there. If the key file is lost, start " +
-    "again with alcove invite.";
+    "Alcove on the command line there.";
   if (fault === "absent")
     return {
       title: "Your folder has no .alcove.key for this configuration",
       message:
         "A run of this configuration continues the exchange it set up, " +
         "under the .alcove.key beside alcove.yaml, and there is none in your " +
-        "folder. Put that key file back beside alcove.yaml and open the " +
-        `configuration again, ${choice}`,
+        "folder. Put that key file, not an older copy, back beside " +
+        `alcove.yaml and open the configuration again, ${choice} If the key ` +
+        "file is lost, start again with alcove invite.",
     };
   return {
     title: "The .alcove.key in your folder cannot be read",
@@ -526,8 +526,10 @@ export function keyFileNotice(
       "A run of this configuration continues the exchange it set up, under " +
       "the .alcove.key beside alcove.yaml, and that file is not a key file " +
       "Alcove can read. Check that it is a regular file with read " +
-      "permission, holding the key Alcove wrote for this exchange, and open " +
-      `the configuration again, ${choice}`,
+      "permission, and repair it if its contents are damaged. Do not put an " +
+      "older copy in its place. Then open the configuration again, " +
+      `${choice} If you cannot repair it, move .alcove.key out of your ` +
+      "folder and start again with alcove invite.",
   };
 }
 

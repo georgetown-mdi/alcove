@@ -275,7 +275,7 @@ const REFUSALS: readonly SinkCase<RefusalOutcome>[] = [
   },
   {
     name: "exchange: a malformed key file",
-    says: ["is malformed"],
+    says: ["is not a key file this version of Alcove can read."],
     drive: async () => {
       const configFile = backslashedPath("alcove.yaml");
       writeFiledropConfig(configFile);
@@ -291,9 +291,7 @@ const REFUSALS: readonly SinkCase<RefusalOutcome>[] = [
   },
   {
     name: "exchange: a key file that does not exist",
-    says: [
-      "does not exist. If your key file is elsewhere, name it with --key-file",
-    ],
+    says: ["There is no file at "],
     drive: async () => {
       const configFile = backslashedPath("alcove.yaml");
       writeFiledropConfig(configFile);

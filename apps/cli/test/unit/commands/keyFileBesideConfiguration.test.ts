@@ -132,7 +132,7 @@ const READERS: ReadonlyArray<{
     command: "exchange",
     args: () => [input],
     missing: (tried) =>
-      `key file ${tried} does not exist. If your key file is elsewhere, ` +
+      `There is no file at ${tried}.\nIf your key file is elsewhere, ` +
       "name it with --key-file",
   },
   {
@@ -149,14 +149,14 @@ const READERS: ReadonlyArray<{
     command: "relay enroll",
     args: () => [],
     missing: (tried) =>
-      `key file ${tried} does not exist. If your key file is elsewhere, ` +
+      `There is no file at ${tried}.\nIf your key file is elsewhere, ` +
       "name it with --key-file",
   },
   {
     command: "relay check",
     args: () => [],
     missing: (tried) =>
-      `key file ${tried} does not exist. If your key file is elsewhere, ` +
+      `There is no file at ${tried}.\nIf your key file is elsewhere, ` +
       "name it with --key-file",
   },
   {

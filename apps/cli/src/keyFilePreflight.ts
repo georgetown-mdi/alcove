@@ -80,7 +80,7 @@ function notRegularFileError(
       : messageWithOperatorText`, through a link to ${operatorSuppliedText(linkedTo)}`;
   const message = messageWithOperatorText`key file path ${operatorSuppliedText(
     keyFilePath,
-  )} exists but is not a regular file (${kind}${through}). Remove or rename it before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`;
+  )} exists but is not a regular file (${kind}${through}). Move it aside before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`;
   return keepOperatorSuppliedText(new UsageError(message.text), message);
 }
 

@@ -64,6 +64,11 @@ export const REPRESENTATIVE_FAILURE_CAUSES: {
     expires: "2026-07-08T19:32:00.000Z",
     stage: "before-handshake",
   },
+  "key-file-unusable": {
+    kind: "key-file-unusable",
+    path: "/data/.alcove.key",
+    problem: "malformed",
+  },
   "partner-stopped-at-matching": { kind: "partner-stopped-at-matching" },
   "partner-refused-certificate": {
     kind: "partner-refused-certificate",

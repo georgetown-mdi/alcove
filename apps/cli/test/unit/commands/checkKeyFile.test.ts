@@ -207,7 +207,7 @@ describe("alcove check, the key file", () => {
     expect((await reportLines())[1]).toContain("--invitation");
   });
 
-  test("reports a link to a missing file as not a file, with removal in the remedy", async () => {
+  test("reports a link to a missing file as not a file, to be moved aside", async () => {
     writeConfig();
     fs.symlinkSync(path.join(dir, "gone.key"), keyFile);
     expect(await problems()).toEqual([
@@ -217,8 +217,25 @@ describe("alcove check, the key file", () => {
         remedy: { kind: "newInvitation" },
       },
     ]);
-    expect((await reportLines())[1]).toContain("remove what is at that path");
+    expect((await reportLines())[1]).toContain(
+      "move what is at that path aside",
+    );
   });
+
+  test.skipIf(process.platform === "win32")(
+    "reports a link that loops as not a file, as a run does",
+    async () => {
+      writeConfig();
+      fs.symlinkSync(keyFile, keyFile);
+      expect(await problems()).toEqual([
+        {
+          setting: "key_store",
+          cause: { kind: "notAFile", path: keyFile },
+          remedy: { kind: "newInvitation" },
+        },
+      ]);
+    },
+  );
 
   test("reports a missing key file whose folder is not there, with a mount remedy", async () => {
     writeConfig();
@@ -244,9 +261,9 @@ describe("alcove check, the key file", () => {
     ]);
     expect((await reportLines())[1]).toBe(
       "    To fix, if your key file is elsewhere, name it with --key-file; " +
-        "otherwise remove what is at that path and make a new shared secret " +
-        "with your partner: one of you runs alcove invite, and the other " +
-        "runs alcove accept with that invitation.",
+        "otherwise move what is at that path aside and make a new shared " +
+        "secret with your partner: one of you runs alcove invite, and the " +
+        "other runs alcove accept with that invitation.",
     );
   });
 
@@ -306,9 +323,14 @@ describe("alcove check, the key file", () => {
         remedy: { kind: "newInvitation" },
       },
     ]);
-    expect((await reportLines())[0]).toBe(
+    expect(await reportLines()).toEqual([
       `  key_store: ${keyFile} is not a key file this version of Alcove can read.`,
-    );
+      "    To fix, if your key file is elsewhere, name it with --key-file; " +
+        "otherwise repair the key file (do not put an older copy in its " +
+        "place). If you cannot, move it aside and make a new shared secret " +
+        "with your partner: one of you runs alcove invite, and the other " +
+        "runs alcove accept with that invitation.",
+    ]);
   });
 
   test("reports a key file a newer version wrote, with the update remedy and no removal", async () => {

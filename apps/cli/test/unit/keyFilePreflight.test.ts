@@ -124,7 +124,8 @@ test.skipIf(process.platform === "win32")(
     fs.symlinkSync(realDir, linkAtKeyPath);
     expect(() => preflightKeyFilePath(linkAtKeyPath, log)).toThrow(
       `key file path ${linkAtKeyPath} exists but is not a regular file ` +
-        `(directory, through a link to ${fs.realpathSync(realDir)}).`,
+        `(directory, through a link to ${fs.realpathSync(realDir)}). ` +
+        "Move it aside before running the exchange;",
     );
   },
 );

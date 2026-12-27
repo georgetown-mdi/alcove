@@ -12,6 +12,7 @@ import type { InvitationToken } from "@alcove/core/config/invitation";
 import { rotationHistoryPruneFixtures } from "@alcove/core/testing/rotationHistoryPruneFixtures";
 import { OUT_OF_SYNC_TOKENS_DOC_URL } from "../../src/docLinks";
 import {
+  absentKeyFileError,
   buildRotatedKeyFile,
   checkKeyFileExpiry,
   clearRotationInFlight,
@@ -21,6 +22,7 @@ import {
   invitedKeySavedNotice,
   loadKeyFile,
   keyFileFromInvitation,
+  keyFileUnusableCauseOf,
   markRotationInFlight,
   rotationInFlightNotice,
   rotationWriteContents,
@@ -39,6 +41,7 @@ import {
   denyDirectoryWrites,
   restoreDirectoryWrites,
 } from "../directoryWriteAccess";
+import { denyReads, restoreReads } from "../readAccess";
 
 // 43-char base64url token satisfying the sharedSecret format constraint.
 const TOKEN = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
@@ -138,9 +141,115 @@ test("loadKeyFile does not echo file content on an invalid-JSON key file", () =>
   }
   expect(caught).toBeInstanceOf(UsageError);
   expect((caught as Error).message).toContain(keyPath);
-  expect((caught as Error).message).toContain("could not be parsed as JSON");
-  expect((caught as Error).message).not.toContain(MARKER);
+  expect((caught as Error).message).toContain(NOT_A_KEY_FILE);
+  expect(renderFailureForOperator(caught)).not.toContain(MARKER);
 });
+
+const NOT_A_KEY_FILE = "is not a key file this version of Alcove can read.";
+
+/** What loading the key file at `keyPath` throws. */
+function loadFailure(keyPath: string): unknown {
+  try {
+    loadKeyFile(keyPath);
+  } catch (err) {
+    return err;
+  }
+  throw new Error("the key file loaded");
+}
+
+test.each([
+  ["a field off its format", JSON.stringify({ sharedSecret: "short" })],
+  ["cut-off JSON", '{"sharedSecret":"AAAA'],
+])("loadKeyFile names %s as malformed, with no parser text", (_, source) => {
+  const keyPath = path.join(dir, ".alcove.key");
+  fs.writeFileSync(keyPath, source);
+  const err = loadFailure(keyPath);
+  expect(exitCodeForError(err)).toBe(64);
+  expect((err as Error).message).toBe(`${keyPath} ${NOT_A_KEY_FILE}`);
+  expect((err as Error).cause).toBeUndefined();
+  expect(keyFileUnusableCauseOf(err)).toEqual({
+    kind: "key-file-unusable",
+    path: keyPath,
+    problem: "malformed",
+  });
+});
+
+test("loadKeyFile names a key file a newer version wrote", () => {
+  const keyPath = path.join(dir, ".alcove.key");
+  fs.writeFileSync(
+    keyPath,
+    JSON.stringify({ version: 99, sharedSecret: TOKEN }),
+  );
+  const err = loadFailure(keyPath);
+  expect((err as Error).message).toContain("a newer version of Alcove");
+  expect(keyFileUnusableCauseOf(err)?.problem).toBe("newer");
+});
+
+test("loadKeyFile names a file this process may not read as unreadable", () => {
+  const keyPath = path.join(dir, ".alcove.key");
+  saveKeyFile(keyPath, { sharedSecret: TOKEN });
+  denyReads(keyPath);
+  try {
+    const err = loadFailure(keyPath);
+    expect(exitCodeForError(err)).toBe(64);
+    expect(keyFileUnusableCauseOf(err)).toEqual({
+      kind: "key-file-unusable",
+      path: keyPath,
+      problem: "unreadable",
+      accessRefused: true,
+    });
+  } finally {
+    restoreReads(keyPath);
+  }
+});
+
+test("loadKeyFile names a folder at the path as not a file", () => {
+  const keyPath = path.join(dir, ".alcove.key");
+  fs.mkdirSync(keyPath);
+  expect(keyFileUnusableCauseOf(loadFailure(keyPath))?.problem).toBe(
+    "not-a-file",
+  );
+});
+
+test("an absent key file is missing, and a link to nothing is not a file", () => {
+  const keyPath = path.join(dir, ".alcove.key");
+  expect(keyFileUnusableCauseOf(absentKeyFileError(keyPath))?.problem).toBe(
+    "missing",
+  );
+  fs.symlinkSync(path.join(dir, "gone"), keyPath);
+  expect(loadKeyFile(keyPath)).toBeUndefined();
+  expect(keyFileUnusableCauseOf(absentKeyFileError(keyPath))?.problem).toBe(
+    "not-a-file",
+  );
+});
+
+test.skipIf(process.platform === "win32")(
+  "a link that loops is not a file, and one on the way to the key file leaves it missing",
+  async () => {
+    const loop = path.join(dir, "loop");
+    fs.symlinkSync(loop, loop);
+    const err = loadFailure(loop);
+    expect(exitCodeForError(err)).toBe(64);
+    expect(keyFileUnusableCauseOf(err)).toEqual({
+      kind: "key-file-unusable",
+      path: loop,
+      problem: "not-a-file",
+    });
+    const shown = renderFailureForOperator(err);
+    expect(shown).toContain("move what is at that path aside");
+    expect(shown).not.toContain("mount");
+    expect(
+      keyFileUnusableCauseOf(loadFailure(path.join(loop, ".alcove.key")))
+        ?.problem,
+    ).toBe("missing");
+    expect((await refusalOver(loop)).message).toContain(
+      `It could not be read (ELOOP). ${FIX_OR_MOVE_ASIDE}`,
+    );
+    expect(
+      (await refusalOver(path.join(loop, ".alcove.key"))).message,
+    ).toContain("Make the folder holding the key file reachable again");
+  },
+);
 
 // --- saveKeyFile -------------------------------------------------------------
 
@@ -377,13 +486,52 @@ test.skipIf(process.platform === "win32")(
     expect((refusal as Error).message).toBe(
       `--invitation wrote nothing: the key file at ${keyPath} holds an ` +
         "entry that is not a key file this run can read, such as a link to " +
-        "a missing file. Fix or remove that entry, then run the same " +
-        "command again.",
+        "a missing file. Fix that entry or, if no exchange has run with " +
+        "this invitation yet, move it aside. Then run the same command again.",
     );
     expect(fs.lstatSync(keyPath).isSymbolicLink()).toBe(true);
     expect(fs.existsSync(missing)).toBe(false);
   },
 );
+
+test("a Vault secret emptied between the two reads is refused with no key file cause", async () => {
+  const store: KeyStore = {
+    ...fileKeyStore("secret/alcove at https://vault.example.org"),
+    kind: "vault",
+    holdsKey: async () => true,
+    load: async () => undefined,
+  };
+  const refusal = await keyFileFromInvitation(
+    await encodeInvitation(inviteToken()),
+    store,
+  ).catch((err: unknown) => err);
+  expect(refusal).toBeInstanceOf(UsageError);
+  expect(keyFileUnusableCauseOf(refusal)).toBeUndefined();
+});
+
+test("a key file on storage that does not answer is not to be removed", async () => {
+  const keyPath = path.join(dir, ".alcove.key");
+  saveKeyFile(keyPath, { sharedSecret: TOKEN });
+  const store: KeyStore = {
+    ...fileKeyStore(keyPath),
+    load: async () => {
+      throw Object.assign(new Error("EIO: i/o error, read"), {
+        errno: -5,
+        syscall: "read",
+        code: "EIO",
+      });
+    },
+  };
+  const refusal = await keyFileFromInvitation(
+    await encodeInvitation(inviteToken()),
+    store,
+  ).catch((err: unknown) => err);
+  expect((refusal as Error).message).toContain(
+    "It could not be read (EIO). Make the folder holding the key file " +
+      "reachable again, then run the same command again.",
+  );
+  expect((refusal as Error).message).not.toContain("remove");
+});
 
 /** Run `--invitation` over the entry at `keyPath`, returning its refusal. */
 async function refusalOver(keyPath: string): Promise<Error> {
@@ -406,8 +554,9 @@ function snapshot(target: string): Array<[string, string]> {
     .flatMap((name) => snapshot(path.join(target, name)));
 }
 
-const FIX_OR_REMOVE =
-  "Fix or remove that entry, then run the same command again.";
+const FIX_OR_MOVE_ASIDE =
+  "Fix that entry or, if no exchange has run with this invitation yet, move " +
+  "it aside. Then run the same command again.";
 const NEWER_REMEDY =
   "Use the version of Alcove that wrote the key file, or a newer one.";
 
@@ -415,7 +564,7 @@ const UNREADABLE_FILE_CONTENTS: ReadonlyArray<{
   name: string;
   contents: string;
   says: string;
-  /** The refusal's own remedy, where it is not to fix or remove the entry. */
+  /** The refusal's own remedy, where it is not FIX_OR_MOVE_ASIDE. */
   remedy?: string;
 }> = [
   {
@@ -466,7 +615,7 @@ test.each(UNREADABLE_FILE_CONTENTS)(
     expect(refusal.message).not.toContain("[{");
     if (remedy === undefined) {
       expect(refusal.message).toMatch(
-        new RegExp(`${escapeRegExp(FIX_OR_REMOVE)}$`),
+        new RegExp(`${escapeRegExp(FIX_OR_MOVE_ASIDE)}$`),
       );
     } else {
       expect(refusal.message).toMatch(new RegExp(`${escapeRegExp(remedy)}$`));
@@ -553,7 +702,7 @@ test("a key file too large to read is refused as an unreadable entry", async () 
     expect(caught).toBeInstanceOf(UsageError);
     expect(exitCodeForError(caught)).toBe(64);
     expect(String((caught as Error).message)).toContain(
-      "It is too large to be a key file. Fix or remove that entry",
+      "It is too large to be a key file. Fix that entry or, if",
     );
   }
 });
@@ -650,7 +799,7 @@ test.each(UNREADABLE_FILE_CONTENTS)(
   },
 );
 
-test("a malformed secret is refused with the fix-or-remove remedy alone, not core's request for a new invitation", async () => {
+test("a malformed secret is refused with the fix-or-move-aside remedy alone, not core's request for a new invitation", async () => {
   const keyPath = path.join(dir, ".alcove.key");
   fs.writeFileSync(keyPath, JSON.stringify({ sharedSecret: "too-short" }));
   const refusal = await refusalOver(keyPath);
@@ -659,7 +808,7 @@ test("a malformed secret is refused with the fix-or-remove remedy alone, not cor
   expect(refusal.message).toBe(
     `--invitation wrote nothing: the key file at ${keyPath} holds an entry ` +
       "that is not a key file this run can read. " +
-      `${KEY_FILE_SHARED_SECRET_FORMAT_MESSAGE}. ${FIX_OR_REMOVE}`,
+      `${KEY_FILE_SHARED_SECRET_FORMAT_MESSAGE}. ${FIX_OR_MOVE_ASIDE}`,
   );
 });
 
@@ -679,7 +828,7 @@ test("a directory at the key path is refused with exit 64, naming the path and t
   expect(refusal.message).toBe(
     `--invitation wrote nothing: the key file at ${keyPath} holds an entry ` +
       "that is not a key file this run can read. It could not be read " +
-      "(EISDIR). Fix or remove that entry, then run the same command again.",
+      `(EISDIR). ${FIX_OR_MOVE_ASIDE}`,
   );
   expect(snapshot(keyPath)).toEqual(before);
 });
@@ -715,7 +864,7 @@ test("a malformed field is refused naming the field and rule, in one sentence fo
   const refusal = await refusalOver(keyPath);
   expect(refusal.message).toMatch(
     new RegExp(
-      `^--invitation wrote nothing: the key file at ${keyPath.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} holds an entry that is not a key file this run can read\\. expires: .+\\. Fix or remove that entry, then run the same command again\\.$`,
+      `^--invitation wrote nothing: the key file at ${keyPath.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} holds an entry that is not a key file this run can read\\. expires: .+\\. ${escapeRegExp(FIX_OR_MOVE_ASIDE)}$`,
     ),
   );
 });
@@ -1115,7 +1264,7 @@ test("a key file without a version reads, and each write states version 1 first"
   );
 });
 
-test("a field the key file schema does not know is refused by name and the file left as it is", () => {
+test("a field the key file schema does not know is refused as a newer version's and the file left as it is", () => {
   const keyPath = path.join(dir, ".alcove.key");
   const bytes =
     "{\n" +
@@ -1123,14 +1272,10 @@ test("a field the key file schema does not know is refused by name and the file 
     '  "fieldFromALaterBuild": "2026-02-01T00:00:00.000Z"\n' +
     "}\n";
   fs.writeFileSync(keyPath, bytes, { mode: 0o600 });
-  expect(() => loadKeyFile(keyPath)).toThrow(
-    'The key file has the field \\"fieldFromALaterBuild\\", which this ' +
-      "version of Alcove does not read: it was made by a newer version of " +
-      "Alcove.",
-  );
+  expect(keyFileUnusableCauseOf(loadFailure(keyPath))?.problem).toBe("newer");
   expect(() =>
     markRotationInFlight(keyPath, TOKEN, Date.parse("2026-03-01T12:00:00Z")),
-  ).toThrow("fieldFromALaterBuild");
+  ).toThrow("was written by a newer version of Alcove");
   expect(fs.readFileSync(keyPath, "utf8")).toBe(bytes);
 });
 

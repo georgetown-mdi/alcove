@@ -16,11 +16,13 @@ import {
   annotationKey,
   annotationOf,
 } from "@alcove/errors/failureAnnotation";
+import { LOCAL_CHECK_CAUSE_SENTENCES } from "./checkProblem.ts";
 import { formatCount } from "./formatCount.ts";
 import { singlePassCeilingBreach, valueSlots } from "./singlePassSize.ts";
 
 import type { TurnProviderEntry } from "@alcove/connection-settings/connection";
 import type { RoundSetLimitReason } from "@alcove/errors/errors";
+import type { LocalCheckCauseKind } from "./checkProblem.ts";
 import type { SinglePassPartySize } from "./singlePassSize.ts";
 
 /** Every {@link PartnerMeetingChannel}. */
@@ -260,6 +262,34 @@ export type SharedSecretUnusableFailure =
       readonly expires: string;
       readonly stage: (typeof SHARED_SECRET_EXPIRED_STAGES)[number];
     };
+
+/**
+ * Why a run cannot use its key file:
+ *
+ * - `missing`: nothing is at the path;
+ * - `not-a-file`: something other than a file is there, such as a folder or a
+ *   link to a missing file or back to itself;
+ * - `unreadable`: this process cannot read the file. `accessRefused` is set
+ *   where the system refused it access;
+ * - `malformed`: the file is not a key file this version reads;
+ * - `newer`: a newer version of Alcove wrote it.
+ */
+export type KeyFileUnusableFailure =
+  | { readonly problem: "missing" | "not-a-file" | "malformed" | "newer" }
+  | { readonly problem: "unreadable"; readonly accessRefused?: true };
+
+/** The `problem` fact of a `key-file-unusable` cause. */
+export type KeyFileProblem = KeyFileUnusableFailure["problem"];
+
+/** The cause `alcove check` names for each {@link KeyFileProblem}, whose
+ * sentence both state. */
+export const KEY_FILE_CHECK_CAUSES = {
+  missing: "fileMissing",
+  "not-a-file": "notAFile",
+  unreadable: "fileUnreadable",
+  malformed: "keyMalformed",
+  newer: "keyFormatNewer",
+} as const satisfies Record<KeyFileProblem, LocalCheckCauseKind>;
 
 /**
  * What a partner refused in this party's signing certificate: none presented
@@ -649,6 +679,11 @@ export type FailureCause =
       /** This party's shared secret cannot be used for an exchange. */
       readonly kind: "shared-secret-unusable";
     } & SharedSecretUnusableFailure)
+  | ({
+      /** The key file at `path`, which holds the shared secret, is not usable. */
+      readonly kind: "key-file-unusable";
+      readonly path: string;
+    } & KeyFileUnusableFailure)
   | {
       /** The partner's first message of matching was its local-fault abort. */
       readonly kind: "partner-stopped-at-matching";
@@ -919,6 +954,7 @@ export const FAILURE_CAUSE_KINDS = [
   "single-pass-over-limit",
   "matches-over-limit",
   "shared-secret-unusable",
+  "key-file-unusable",
   "partner-stopped-at-matching",
   "partner-refused-certificate",
   "message-write-unconfirmed",
@@ -1264,6 +1300,27 @@ const FROM_UNTRUSTED: {
       oneOf(SHARED_SECRET_EXPIRED_STAGES, stage)
       ? { kind: "shared-secret-unusable", problem, expires, stage }
       : undefined;
+  },
+  "key-file-unusable": ({ path, problem, accessRefused }) => {
+    if (typeof path !== "string" || path.length === 0) return undefined;
+    switch (problem) {
+      case "unreadable":
+        return isAbsentOrTrue(accessRefused)
+          ? {
+              kind: "key-file-unusable",
+              path,
+              problem,
+              ...(accessRefused === true ? { accessRefused } : {}),
+            }
+          : undefined;
+      case "missing":
+      case "not-a-file":
+      case "malformed":
+      case "newer":
+        return { kind: "key-file-unusable", path, problem };
+      default:
+        return undefined;
+    }
   },
   "partner-stopped-at-matching": () => ({
     kind: "partner-stopped-at-matching",
@@ -2024,6 +2081,8 @@ const SENTENCES: {
         (cause.stage === "before-next-saved"
           ? ", before the next one was saved."
           : "."),
+  "key-file-unusable": ({ path, problem }) =>
+    LOCAL_CHECK_CAUSE_SENTENCES[KEY_FILE_CHECK_CAUSES[problem]](path),
   "partner-stopped-at-matching": () =>
     "Matching could not start because your partner's run stopped.",
   "partner-refused-certificate": ({ certificate }) =>

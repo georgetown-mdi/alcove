@@ -27,6 +27,11 @@ import {
   registrationAnswer,
 } from "./relayRegistrarFake";
 import { fileKeyStore } from "../../src/keyStore";
+import {
+  CATALOG_STEP_PARTS,
+  LOADED_KEY_FILE_PROBLEMS,
+  withKeyFileProblem,
+} from "../keyFileFaults";
 
 // Two 43-char base64url secrets: the one a run starts with and the one its key
 // exchange rotates to.
@@ -318,6 +323,90 @@ describe("registerRotatedRelayKey", () => {
     expect(onDisk).not.toContain(await deriveRelayKey(PRE_ROTATION));
   });
 
+  test("a key file that cannot be read back states the enrollment step alone", async () => {
+    fs.writeFileSync(keyFile, "{", { mode: 0o600 });
+    const result = await registerRotatedRelayKey(
+      {
+        registrar: REGISTRAR,
+        preRotationSecret: PRE_ROTATION,
+        rotatedSecret: ROTATED,
+        keyStore: fileKeyStore(keyFile),
+        maxAgeDays: 30,
+      },
+      { fetch: fakeRegistrar([]).fetch },
+    );
+    const rendered = renderFailureForOperator(
+      (result as { error: Error }).error,
+    );
+    expect(rendered).toContain(RELAY_REENROLLMENT_STEP);
+    expect(rendered).not.toMatch(/remove|make a new shared secret/);
+  });
+
+  const REPAIR = {
+    malformed: "repair the key file (do not put an older copy in its place)",
+    newer: "run the newer version of Alcove that wrote the key file",
+    unreadable:
+      "give the user this process runs as permission to read the key file",
+    "not-a-file":
+      "put this exchange's key file back in its place (not an older copy)",
+  } as const;
+
+  test.each(LOADED_KEY_FILE_PROBLEMS)(
+    "a %s key file states its repair, then the enrollment, and no catalog step",
+    async (problem) => {
+      await withKeyFileProblem(problem, keyFile, async () => {
+        const result = await registerRotatedRelayKey(
+          {
+            registrar: REGISTRAR,
+            preRotationSecret: PRE_ROTATION,
+            rotatedSecret: ROTATED,
+            keyStore: fileKeyStore(keyFile),
+            maxAgeDays: 30,
+          },
+          { fetch: fakeRegistrar([]).fetch },
+        );
+        const rendered = renderFailureForOperator(
+          (result as { error: Error }).error,
+        );
+        expect(rendered).toContain(
+          `; ${REPAIR[problem]}, then ${RELAY_REENROLLMENT_STEP}.`,
+        );
+        for (const part of CATALOG_STEP_PARTS)
+          expect(rendered).not.toContain(part);
+      });
+    },
+  );
+
+  test.each(LOADED_KEY_FILE_PROBLEMS)(
+    "a registration confirmed over a %s key file logs its repair before the next run",
+    async (problem) => {
+      await withKeyFileProblem(problem, keyFile, async () => {
+        const clearError = await fileKeyStore(keyFile)
+          .clearRelayRegistrationPending(ROTATED)
+          .catch((err: unknown) => err);
+        const lines: string[] = [];
+        const log = {
+          info: (line: string) => void lines.push(line),
+          error: (line: string) => void lines.push(line),
+        };
+        const failed = logRotatedRelayKey(
+          {
+            kind: "registered",
+            outcome: { kind: "registered", maxAgeDays: 30, lapsesAt: null },
+            clearError,
+            keyStoreKind: "file",
+          },
+          REGISTRAR,
+          log,
+        );
+        expect(failed).toBe(false);
+        expect(
+          lines.at(-1)?.endsWith(`\nBefore that run, ${REPAIR[problem]}.`),
+        ).toBe(true);
+      });
+    },
+  );
+
   test("an unavailable registrar is a transport failure naming the retry before the next run", async () => {
     saveKeyFile(keyFile, { sharedSecret: ROTATED });
     const registrar = fakeRegistrar([
@@ -377,6 +466,38 @@ describe("retryPendingRelayRegistration", () => {
     );
     expect(loadKeyFile(keyFile)).toEqual({ sharedSecret: ROTATED });
   });
+
+  test.each(LOADED_KEY_FILE_PROBLEMS)(
+    "a key file that is %s once the registrar has confirmed is exit 64, with a step that keeps the file",
+    async (problem) => {
+      const failure = await withKeyFileProblem(problem, keyFile, () =>
+        retryPendingRelayRegistration(
+          {
+            registrar: REGISTRAR,
+            keyStore: fileKeyStore(keyFile),
+            sharedSecret: ROTATED,
+            maxAgeDays: 30,
+          },
+          {
+            fetch: fakeRegistrar([registrationAnswer()]).fetch,
+            now: () => NOW,
+          },
+        ).catch((err: unknown) => err),
+      );
+      expect(exitCodeForError(failure)).toBe(64);
+      expect(failureCauseOf(failure)).toMatchObject({
+        kind: "key-file-unusable",
+        problem,
+      });
+      const rendered = renderFailureForOperator(failure);
+      expect(rendered).not.toMatch(/remove|delete/);
+      if (problem === "malformed")
+        expect(rendered).toContain(
+          "otherwise repair the key file (do not put an older copy in its " +
+            "place). If you cannot, move it aside and make a new shared secret",
+        );
+    },
+  );
 
   test("a registrar holding another key is exit 77 naming the relay and re-enrollment, and changes nothing", async () => {
     const pending = {

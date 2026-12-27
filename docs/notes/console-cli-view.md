@@ -98,7 +98,7 @@ The paths are listed in [CONSOLE.md](../CONSOLE.md#running-the-container).
 Among the checks the console keeps are:
 
 - Its refusal to save over an `alcove.yaml` changed on disk since it was opened: no command makes that check for it.
-- Its check of the key file as a run starts and as the relay check is offered. Opening the folder asks `alcove check`, but the file can change after that, or the check can fail to run. The run itself then fails with no named cause, so the page would blame the shared folder or the connection and offer a retry, and over a named pipe it does not end. The relay check would say only that the command line refused the configuration. Removing it would first need `alcove exchange` and `alcove relay check` to name a key-file fault as a cause ([the contract](../spec/SERVER_JOB_CONFIGURATION.md#the-key-file-beside-an-opened-configuration)).
+- Its check of the key file as a run starts and as the relay check is offered. Opening the folder asks `alcove check`, but the file can change after that, or the check can fail to run. The run itself names a key-file fault as its cause (`key-file-unusable`), and the page shows it, but over a named pipe neither `alcove exchange` nor `alcove relay check` ends, tried 2026-12-27. The relay check's page would say only that the command line refused the configuration, since the console drops the command's stderr, which states the fault. The check stays until both are gone ([the contract](../spec/SERVER_JOB_CONFIGURATION.md#the-key-file-beside-an-opened-configuration)).
 
 ## Steps
 

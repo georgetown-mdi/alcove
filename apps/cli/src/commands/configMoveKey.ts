@@ -4,7 +4,7 @@ import type { Argv, Arguments } from "yargs";
 
 import { anchoredPath } from "@alcove/cli-contract/config-paths";
 import { serializeKeyFile } from "@alcove/core/config/keyFile";
-import { UsageError } from "@alcove/errors/errors";
+import { markStatesItsOwnNextStep, UsageError } from "@alcove/errors/errors";
 import { bytesEqual } from "@alcove/crypto-primitives/crypto";
 import {
   keepOperatorSuppliedText,
@@ -21,7 +21,12 @@ import { systemRealPath } from "@alcove/party-files/realPath";
 import { DEFAULT_CONFIG_PATH } from "../config";
 import { loadConfigKeyStore } from "../config/loaders";
 import { KEY_MOVE_DOC_URL } from "../docLinks";
-import { DEFAULT_KEY_FILE_HELP, loadKeyFile, type KeyFile } from "../keyFile";
+import {
+  DEFAULT_KEY_FILE_HELP,
+  keyFileUnusableCauseOf,
+  loadKeyFile,
+  type KeyFile,
+} from "../keyFile";
 import { KeyStoreWriteConflictError } from "../keyStore";
 import { SET_KEY_STORE_COMMAND } from "../keyStoreOptions";
 import {
@@ -120,10 +125,49 @@ function keyFileChanged(keyFilePath: string, location: string): Error {
 }
 
 /**
+ * {@link leftInPlace} for a key file a newer Alcove rewrote after this command
+ * read it. This version cannot tell which copy holds the current key, and that
+ * one compares the two.
+ */
+function keyFileRewrittenByNewer(keyFilePath: string, location: string): Error {
+  return leftInPlace(
+    UsageError,
+    `a newer version of Alcove changed the key file while this command copied it to ${location}`,
+    keyFilePath,
+    "The key in Vault may be out of date. Run this command again with that " +
+      "newer version, and until it succeeds, make sure no exchange runs with " +
+      "this configuration or this key file.",
+  );
+}
+
+/**
+ * The failure where the key file is gone or could not be read once its key was
+ * stored (`cause`, where a read says why): the store's copy was read back, and
+ * nothing shows another good one, so it is kept.
+ */
+function keyFileUnread(
+  keyFilePath: string,
+  location: string,
+  cause?: unknown,
+): Error {
+  const message = messageWithOperatorText`the key is stored in ${operatorSuppliedText(
+    location,
+  )}, but the key file at ${operatorSuppliedText(
+    keyFilePath,
+  )} could not be read again, so this command did not remove it. Do not delete the key in Vault: it may be the only good copy. Once an exchange with this configuration has completed, remove the key file if it is still there.`;
+  return markStatesItsOwnNextStep(
+    keepOperatorSuppliedText(
+      new UsageError(message.text, cause === undefined ? undefined : { cause }),
+      message,
+    ),
+  );
+}
+
+/**
  * The file the key file at `keyFilePath` is: the file a link names, resolved
  * once, where `keyFilePath` is a link, and `keyFilePath` itself otherwise. A
- * link that cannot be resolved is a key file that changed, and nothing is
- * removed.
+ * link that cannot be resolved is a key file that cannot be read, and nothing
+ * is removed.
  */
 function resolveKeyFile(keyFilePath: string, location: string): string {
   let isLink: boolean;
@@ -135,8 +179,8 @@ function resolveKeyFile(keyFilePath: string, location: string): string {
   if (!isLink) return keyFilePath;
   try {
     return systemRealPath(keyFilePath);
-  } catch {
-    throw keyFileChanged(keyFilePath, location);
+  } catch (err) {
+    throw keyFileUnread(keyFilePath, location, err);
   }
 }
 
@@ -236,8 +280,18 @@ export async function moveKeyFileToStore(
         "then run this command again.",
     );
   const target = resolveKeyFile(keyFilePath, store.location);
-  const current = loadKeyFile(target, { warnOnPermissive: false });
-  if (current === undefined || !sameKeyContents(current, keyFile))
+  let current: KeyFile | undefined;
+  try {
+    current = loadKeyFile(target, { warnOnPermissive: false });
+  } catch (err) {
+    const cause = keyFileUnusableCauseOf(err);
+    if (cause === undefined) throw err;
+    if (cause.problem === "newer")
+      throw keyFileRewrittenByNewer(keyFilePath, store.location);
+    throw keyFileUnread(keyFilePath, store.location, err);
+  }
+  if (current === undefined) throw keyFileUnread(keyFilePath, store.location);
+  if (!sameKeyContents(current, keyFile))
     throw keyFileChanged(keyFilePath, store.location);
   const otherNameRemains = warnIfHardLinked(
     target,

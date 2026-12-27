@@ -1065,9 +1065,9 @@ file, and each party provisions its own `.alcove.key` from the code:
 
 `KeyFileSchema` and `serializeKeyFile` (`packages/core/src/config/keyFile.ts`) define the `.alcove.key` fields for every reader and writer: the CLI, the console's check of a mounted key file, and the web application's import and command-line export. The serializer writes the format version first, then the known fields, as pretty-printed JSON with a trailing newline. It writes the lowest version the content needs: `"version": 2` (`KEY_FILE_FORMAT_VERSION`) for a file that holds `invitationVerifier`, and `"version": 1` for any other. Version 1 includes every field this section describes except `invitationVerifier`, which version 2 adds ([The invitation verifier](#the-invitation-verifier)). A reader takes a file without `version` as version 1.
 
-A reader migrates a key file of an earlier version into memory through the steps of `KEY_FILE_MIGRATIONS`, and the file is written at the version its content needs only at its next write: a rotation, or a run's own marker writes. Loading never rewrites it. A failed migration is refused naming the version and its cause, never a value, and the file is unchanged. The step from version 1 to version 2 changes nothing, since the field version 2 adds is optional. A reader also takes `invitationVerifier` in a file stating version 1.
+A reader migrates a key file of an earlier version into memory through the steps of `KEY_FILE_MIGRATIONS`, and the file is written at the version its content needs only at its next write: a rotation, or a run's own marker writes. Loading never rewrites it. A failed migration is refused and the file is unchanged. The refusal of an `--invitation` over a key file already there and the web application's import name the version and its cause, never a value; the CLI's read states that the file is not a key file this version reads (`malformed`) and names neither. The step from version 1 to version 2 changes nothing, since the field version 2 adds is optional. A reader also takes `invitationVerifier` in a file stating version 1.
 
-A reader refuses a `version` above 2, and a field it does not know, as written by a newer Alcove. The CLI's read and the web application's import name the version or the field and never a value, and a field name containing a secret-shaped run of base64url characters is replaced by a placeholder. A field it does not know inside a rotation history entry is named under the same rule. The rule matches an unbroken run of 32 or more base64url characters only, so a field name holding a secret broken up by other characters is shown as the file spells it, cut to the display length. The console's check of a mounted key file states a fixed reason and remedy for either, and nothing read from the file. The parse result holds the fields without `version`. The web application's import keeps some known fields only, and its notice names each known field it did not keep except `invitationVerifier`, under the same naming rule.
+A reader refuses a `version` above 2, and a field it does not know, as written by a newer Alcove. The CLI's read states that a newer version wrote the file and names neither (the `key-file-unusable` cause, [CLI_EVENTS.md](CLI_EVENTS.md#the-failure-cause)). The refusal of an `--invitation` over a key file already there and the web application's import name the version or the field and never a value, and a field name containing a secret-shaped run of base64url characters is replaced by a placeholder. A field it does not know inside a rotation history entry is named under the same rule. The rule matches an unbroken run of 32 or more base64url characters only, so a field name holding a secret broken up by other characters is shown as the file spells it, cut to the display length. The console's check of a mounted key file states a fixed reason and remedy for either, and nothing read from the file. The parse result holds the fields without `version`. The web application's import keeps some known fields only, and its notice names each known field it did not keep except `invitationVerifier`, under the same naming rule.
 
 ### The rotation-in-flight marker
 
@@ -1261,13 +1261,15 @@ are the ordering authority for that path, and it is fail-closed at each step:
    tell, and naming `alcove accept` and a run without `--invitation`. An
    entry at the key path that is not a key file the run can read, such as a
    link to a missing file, is a `UsageError` (exit 64) that says so, and
-   nothing is written. Its remedy follows the state: to fix or remove the
-   entry and run the same command again, for an entry that is not a key file
-   (a directory, a link to a missing file, a file that is not valid JSON or
+   nothing is written. Its remedy follows the state: to fix the entry or, if
+   no exchange has run with the invitation yet, to move it aside, and run the
+   same command again, for an entry that is not a key file (a directory, a
+   link to a missing file or back to itself, a file that is not valid JSON or
    holds a malformed field); the key file's own remedy, to use the Alcove
-   version that wrote it, for a newer format; and to make the key file
-   readable by the account the run uses and run the same command again,
-   never to remove it, for a permission error.
+   version that wrote it, for a newer format; to make the key file readable by
+   the account the run uses and run the same command again, never to remove
+   it, for a permission error; and to make its folder reachable again, for any
+   other failure of the read.
 3. **Check the expiry and the settings before a write.** Where the store holds
    no key, an expired code, or one holding a setting no exchange can use or a
    character its connection endpoint may not hold

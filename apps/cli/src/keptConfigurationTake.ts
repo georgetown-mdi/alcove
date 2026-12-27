@@ -17,8 +17,7 @@ import fs from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 
 import { rotatedKeyExpires } from "@alcove/core/config/keyFile";
-import { UsageError } from "@alcove/errors/errors";
-import { classifyFailure } from "@alcove/core/failureClass";
+import { markStatesItsOwnNextStep, UsageError } from "@alcove/errors/errors";
 import { compareTerms } from "@alcove/core/linkageTermsNegotiation";
 import {
   deriveHistoryVerifier,
@@ -39,6 +38,7 @@ import type {
   InvitationToken,
 } from "@alcove/core/config/invitation";
 import { compatibilityMessage } from "@alcove/linkage-terms/compatibilityMessage";
+import type { FailureCauseOfKind } from "@alcove/failure-causes/failureCause";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import { writeFileInPlace } from "@alcove/party-files/fileUtils";
 
@@ -47,8 +47,15 @@ import {
   registrationPathname,
   signalingDefaultsApplied,
 } from "./connection/webrtc/brokerClient";
+import { keyFileRepairStep } from "./failureRemedy";
 import { fileKeyStore, type KeyStore } from "./keyStore";
-import { loadKeyFile, type KeyFile } from "./keyFile";
+import {
+  KEY_FILE_ELSEWHERE_STEP,
+  NO_KEY_FILE_AT_PATH_STEP,
+  REPAIR_KEY_FILE_STEP,
+  sentenceStart,
+} from "./keyStoreWords";
+import { keyFileUnusableCauseOf, loadKeyFile, type KeyFile } from "./keyFile";
 import { connectionFromEndpoint } from "./invitationEndpoint";
 import { configFileVaultKeyStore } from "./vaultKeyStore";
 
@@ -79,16 +86,49 @@ export async function openKeptKey(
   try {
     current = loadKeyFile(keyPath);
   } catch (err) {
-    if (classifyFailure(err) !== "unavailable") throw err;
-    const message = messageWithOperatorText`the key file at ${operatorSuppliedText(
-      keyPath,
-    )} could not be read, so this invitation cannot be taken into it. Fix or move it, then accept the invitation again.`;
-    throw keepOperatorSuppliedText(
-      new UsageError(message.text, { cause: err }),
-      message,
-    );
+    throw keptKeyFileError(keyPath, err);
   }
   return { store: fileKeyStore(keyPath), current };
+}
+
+/**
+ * The refusal of a take whose key file at `keyPath` failed to load with `err`,
+ * stating the step for its problem: a key a newer Alcove wrote, or one this
+ * process may not read, stays where it is. Any other `err` is returned as is.
+ */
+function keptKeyFileError(keyPath: string, err: unknown): unknown {
+  const cause = keyFileUnusableCauseOf(err);
+  if (cause === undefined) return err;
+  const message = messageWithOperatorText`the key file at ${operatorSuppliedText(
+    keyPath,
+  )} could not be read, so this invitation cannot be taken into it. ${sentenceStart(
+    keptKeyFileStep(cause),
+  )}, then accept the invitation again.`;
+  return markStatesItsOwnNextStep(
+    keepOperatorSuppliedText(
+      new UsageError(message.text, { cause: err }),
+      message,
+    ),
+  );
+}
+
+function keptKeyFileStep(
+  cause: FailureCauseOfKind<"key-file-unusable">,
+): string {
+  switch (cause.problem) {
+    case "missing":
+      return "name the key file with --key-file";
+    case "not-a-file":
+      return NO_KEY_FILE_AT_PATH_STEP;
+    case "malformed":
+      return (
+        `${KEY_FILE_ELSEWHERE_STEP}; otherwise ${REPAIR_KEY_FILE_STEP}, or ` +
+        "move it aside if you cannot"
+      );
+    case "unreadable":
+    case "newer":
+      return keyFileRepairStep(cause);
+  }
 }
 
 /** The step every refusal to take an invitation in place ends with. */
@@ -516,7 +556,11 @@ export async function writeKeptConfigurationTake(params: {
 }): Promise<void> {
   const { configPath, take, writeRecords, saveKey, onRestoreFailure } = params;
   const { store, current } = take.kept;
-  const stored = await store.load({ warnOnPermissive: false });
+  const stored = await store
+    .load({ warnOnPermissive: false })
+    .catch((err: unknown) => {
+      throw keptKeyFileError(store.location, err);
+    });
   if (stored?.sharedSecret !== current.sharedSecret) {
     const message = messageWithOperatorText`${operatorSuppliedText(
       store.location,
