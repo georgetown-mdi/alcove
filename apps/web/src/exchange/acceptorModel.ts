@@ -472,7 +472,7 @@ export function acceptorNameProblem(name: string): string | undefined {
 
 /** The consent-step legal-agreement display: the three sanitized values plus
  * whether sanitization changed how any of them displays. */
-interface AcceptorLegalAgreementDisplay {
+export interface AcceptorLegalAgreementDisplay {
   /** Agreement identifier, sanitized for display. */
   reference: string;
   /** Stated purpose of the disclosure, sanitized for display; undefined when
