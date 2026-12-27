@@ -4640,8 +4640,8 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
         "give each 'alcove exchange' the same --identity.",
     );
     expect(refused.stderr).toContain(
-      `alcove signing fingerprint --config-file=${files.configFile} --force ` +
-        "--identity 'Agency Y'",
+      `alcove signing fingerprint --config-file=${pathAsShellWord(files.configFile)} ` +
+        `--force --identity ${pathAsShellWord("Agency Y")}`,
     );
     const print = vi.spyOn(console, "log").mockImplementation(() => {});
     await fingerprintHandler({
@@ -5118,8 +5118,9 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
       if (forced) {
         expect(byConfiguration).toBe(true);
         // Without --config-file the command would replace the default key.
-        expect(refused.stderr).toMatch(
-          /^\s*alcove signing fingerprint --config-file=\S+ --force --identity 'Agency Y'$/m,
+        expect(refused.stderr.split("\n")).toContain(
+          `  alcove signing fingerprint --config-file=${pathAsShellWord(first.files.configFile)} ` +
+            `--force --identity ${pathAsShellWord("Agency Y")}`,
         );
         expect(refused.stderr).toContain(
           "a new key changes your fingerprint, so your partner must pin",
@@ -5137,15 +5138,17 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
           key: first.identityFile,
         });
       } else {
-        const [, name] =
-          /^\s*alcove signing fingerprint --identity-file PATH --identity '([^']+)'$/m.exec(
+        const [, word = ""] =
+          /^\s*alcove signing fingerprint --identity-file PATH --identity (.+)$/m.exec(
             refused.stderr,
           ) ?? [];
+        // Every name here holds a space, so the printed argument is quoted.
+        const name = word.slice(1, -1);
+        expect(word, refused.stderr).toBe(pathAsShellWord(name));
         const [, namedIn] =
           /name that path in (--identity-file|signing\.identity_file)\b/.exec(
             refused.stderr,
           ) ?? [];
-        expect(name, refused.stderr).toBeDefined();
         const another = path.join(dir, "another.json");
         await makeKey({ "identity-file": another, identity: name });
         if (namedIn === "signing.identity_file")
@@ -5217,7 +5220,7 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
       expect(refused.exitCalls, refused.stderr).toEqual([[64]]);
       expect(refused.stderr).toContain("name that path in --identity-file");
       expect(refused.stderr).toContain(
-        "alcove signing fingerprint --identity-file PATH --identity 'Agency Y'",
+        `alcove signing fingerprint --identity-file PATH --identity ${pathAsShellWord("Agency Y")}`,
       );
       const another = path.join(dir, "another.json");
       await makeKey({ "identity-file": another });

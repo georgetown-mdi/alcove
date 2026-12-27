@@ -57,7 +57,11 @@ import { loadInputRows } from "../../../src/inputRows";
 import { runProtocol } from "../../../src/protocol";
 import { preflightRun } from "../../../src/run/prepare";
 import { captureFd3 } from "../../eventStreamTestSupport";
-import { pathAsDisplayed, platformAbsolutePath } from "../../platformPaths";
+import {
+  pathAsDisplayed,
+  pathAsShellWord,
+  platformAbsolutePath,
+} from "../../platformPaths";
 import {
   assertHostKeyTrustCanBeEstablished,
   establishHostKeyTrust,
@@ -2630,7 +2634,9 @@ test("handler refuses a signing key for neither name with the steps for --identi
         "bound to, or create a key for the name --identity gives with the " +
         "command below;",
     );
-    expect(reported).toContain("--force --identity 'Overridden Party'");
+    expect(reported).toContain(
+      `--force --identity ${pathAsShellWord("Overridden Party")}`,
+    );
     expect(vi.mocked(runProtocol)).not.toHaveBeenCalled();
   } finally {
     exitSpy.mockRestore();
