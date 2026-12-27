@@ -127,7 +127,7 @@ function HeldOwnRelay({ relay }: { relay: JobOwnRelay }) {
  * (`noRelaySummary`), with Set a relay, or the relay the fields set, with
  * Change and Remove. They show while `open`, or while a value is refused or
  * does not read as a relay. Done reads them and, where every value reads,
- * closes them.
+ * closes them. While `fixed` nothing here can be changed.
  */
 export function OwnRelayFields({
   use = "invitation",
@@ -135,6 +135,7 @@ export function OwnRelayFields({
   relay,
   problems,
   open,
+  fixed = false,
   onChange,
   onOpen,
   onDone,
@@ -145,6 +146,7 @@ export function OwnRelayFields({
   relay: OwnRelayDraft;
   problems: OwnRelayProblems;
   open: boolean;
+  fixed?: boolean;
   onChange: (change: Partial<OwnRelayDraft>) => void;
   onOpen: () => void;
   onDone: () => void;
@@ -164,6 +166,7 @@ export function OwnRelayFields({
           autosize
           minRows={2}
           value={relay.turn}
+          readOnly={fixed}
           onChange={(event) => onChange({ turn: event.currentTarget.value })}
           error={problemText(problems.turn)}
           errorProps={{ role: "alert" }}
@@ -172,6 +175,7 @@ export function OwnRelayFields({
           label="WebSocket relay url, optional"
           description={ownWebSocketRelayFieldDescription(use)}
           value={relay.websocket}
+          readOnly={fixed}
           onChange={(event) =>
             onChange({ websocket: event.currentTarget.value })
           }
@@ -182,6 +186,7 @@ export function OwnRelayFields({
           label="Relay registrar address, optional"
           description="Where your relay keeps each exchange's key, if it runs the reference registrar: an https:// address."
           value={relay.registrarUrl}
+          readOnly={fixed}
           onChange={(event) =>
             onChange({ registrarUrl: event.currentTarget.value })
           }
@@ -192,6 +197,7 @@ export function OwnRelayFields({
           label="Exchange id at the registrar"
           description="The id the registrar keeps this exchange's key under. Choose one for this exchange that names neither party."
           value={relay.exchangeId}
+          readOnly={fixed}
           onChange={(event) =>
             onChange({ exchangeId: event.currentTarget.value })
           }
@@ -202,6 +208,7 @@ export function OwnRelayFields({
           size="xs"
           variant="default"
           style={{ alignSelf: "flex-start" }}
+          disabled={fixed}
           onClick={() => {
             focusActionNext();
             onDone();
@@ -223,6 +230,7 @@ export function OwnRelayFields({
       settingName="relay"
       setLabel="Set a relay"
       actionRef={actionRef}
+      actions={!fixed}
       onOpen={() => {
         focusFieldNext();
         onOpen();

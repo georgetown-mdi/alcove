@@ -27,6 +27,8 @@ export interface OpenedRelay {
   /** The fields, any edit included. */
   draft: OwnRelayDraft;
   removedAccounts: ReadonlyArray<number>;
+  /** Nothing of it can be edited for now. */
+  fixed: boolean;
   edited: boolean;
   /** What a save sends, undefined where there is no edit it can send. */
   toSave: OpenedRelaySend | undefined;
@@ -44,15 +46,18 @@ export interface OpenedRelay {
 }
 
 /** The operator's edit of `file`, the open configuration's own relays, held
- * until a save writes it or the file is read again. */
+ * until a save writes it or the file is read again. While `fixed` it takes no
+ * edit. */
 export function useOpenedRelay(
   file: DisclosedOwnRelay | undefined,
+  fixed: boolean,
 ): OpenedRelay {
   const [edit, setEdit] = useState<OpenedRelayEdit | undefined>(undefined);
   const shown = edit ?? { draft: openedRelayDraft(file), removedAccounts: [] };
   const read = edit === undefined ? undefined : openedRelayChange(file, edit);
 
   function change(next: (held: OpenedRelayEdit) => OpenedRelayEdit): void {
+    if (fixed) return;
     setEdit((held) => {
       const changed = next(
         held ?? { draft: openedRelayDraft(file), removedAccounts: [] },
@@ -68,6 +73,7 @@ export function useOpenedRelay(
     file,
     draft: shown.draft,
     removedAccounts: shown.removedAccounts,
+    fixed,
     edited: edit !== undefined,
     toSave:
       edit !== undefined && read?.ok === true

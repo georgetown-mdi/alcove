@@ -51,10 +51,12 @@ function Mono({ children }: { children: string }) {
 function RelayAccount({
   entry,
   removed,
+  fixed,
   onRemove,
 }: {
   entry: DisclosedTurnEntry;
   removed: boolean;
+  fixed: boolean;
   onRemove: (removed: boolean) => void;
 }) {
   const relay =
@@ -68,6 +70,7 @@ function RelayAccount({
       <Button
         size="xs"
         variant="subtle"
+        disabled={fixed}
         aria-label={`${removed ? "Keep" : "Remove"} relay ${sanitizeForDisplay(relay)}`}
         onClick={() => onRemove(!removed)}
       >
@@ -142,6 +145,7 @@ export function OpenedCoordinationServer({
           key={place}
           entry={entry}
           removed={relay.removedAccounts.includes(place)}
+          fixed={relay.fixed}
           onRemove={(removed) => relay.onRemoveAccount(place, removed)}
         />
       ))}
@@ -158,6 +162,7 @@ export function OpenedCoordinationServer({
           (checked && !read.ok ? relayProblemsOf(read) : NO_RELAY_PROBLEMS)
         }
         open={open}
+        fixed={relay.fixed}
         onChange={relay.onDraft}
         onOpen={() => {
           setChecked(false);

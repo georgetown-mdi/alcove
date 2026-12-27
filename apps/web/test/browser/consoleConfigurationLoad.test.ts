@@ -3004,6 +3004,54 @@ describe("the open configuration over the files it is derived across", () => {
     });
   });
 
+  test("the relay fields are read-only while a start saves, and editable again where the save is refused", async () => {
+    const refusal = "The console could not write alcove.yaml.";
+    await reviewInPlaceRun(
+      { saveRefusal: { error: refusal } },
+      undefined,
+      undefined,
+      {
+        relayTurnUrls: [],
+        ownRelay: {
+          turn: [{ url: ACCOUNT_TURN, account: true }, { url: OWN_TURN }],
+        },
+      },
+    );
+    const field = page.getByLabelText(TURN_FIELD);
+    const removeAccount = page.getByRole("button", {
+      name: `Remove relay ${ACCOUNT_TURN}`,
+    });
+    await page.getByRole("button", { name: "Change relay" }).click();
+    await field.fill("turn:relay2.example.org:3478");
+    const release = holdSave();
+    await startOpened().click();
+    await vi.waitFor(() => expect(savedBodies).toHaveLength(1));
+    await expect.element(field).toHaveAttribute("readonly");
+    await expect
+      .element(page.getByLabelText("WebSocket relay url, optional"))
+      .toHaveAttribute("readonly");
+    await expect
+      .element(page.getByRole("button", { name: "Done" }))
+      .toBeDisabled();
+    await expect.element(removeAccount).toBeDisabled();
+    release();
+    await expect.element(page.getByText(refusal)).toBeInTheDocument();
+    await expect.element(field).not.toHaveAttribute("readonly");
+    await expect.element(removeAccount).toBeEnabled();
+    await page.getByRole("button", { name: "Done" }).click();
+    const second = holdSave();
+    await startOpened().click();
+    await vi.waitFor(() => expect(savedBodies).toHaveLength(2));
+    await expect
+      .element(page.getByRole("button", { name: "Change relay" }))
+      .not.toBeInTheDocument();
+    second();
+    await expect
+      .element(page.getByRole("button", { name: "Change relay" }))
+      .toBeInTheDocument();
+    expect(createdBodies).toEqual([]);
+  });
+
   test("an account entry is removed on its own, and Keep takes the removal back", async () => {
     await reviewOwnRelay(
       { turn: [{ url: ACCOUNT_TURN, account: true }, { url: OWN_TURN }] },

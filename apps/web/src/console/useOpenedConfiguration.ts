@@ -203,8 +203,12 @@ export function useOpenedConfiguration({
     workingFolderSettings,
   );
   const otherSettingsBlocked = Object.keys(otherSettings.problems).length > 0;
-  // The relays it names of its own, which the transport choice edits.
-  const openedRelay = useOpenedRelay(openedOwnRelay(mountedConfiguration));
+  // The relays it names of its own, which the transport choice edits, except
+  // while a start saves and reads the file.
+  const openedRelay = useOpenedRelay(
+    openedOwnRelay(mountedConfiguration),
+    minting,
+  );
   const openedRelayBlocked = openedRelay.problems !== undefined;
 
   // A write of the opened configuration whose answer did not say whether it
