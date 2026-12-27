@@ -1994,8 +1994,8 @@ The cells:
 | `connection.provider_options` (sftp) | carried | carried (shown under Other settings, which can remove it) | carried with a notice (a credential in it as an `@path` only; a browser run does not use it) |
 | `connection.provider_options` (webrtc) | not applicable | not applicable | refused |
 | **[Authentication](#authentication)** | | | |
-| `authentication.shared_secret` | not applicable | refused | refused |
-| `authentication.expires` | not applicable | refused | refused |
+| `authentication.shared_secret` | not applicable | carried with a notice (a run does not use it) | refused |
+| `authentication.expires` | not applicable | carried with a notice (a run does not use it) | refused |
 | `authentication.token_max_age_days` | authored (`alcove config set`) | authored | authored |
 | **[Signing](#signing)** | | | |
 | `signing.mode` | authored (`alcove config set`) | authored | carried with a notice (a mode of `none` asks for no receipt and runs; `certificate` runs once imported with its key file and the signing key you choose for it) |
@@ -2019,7 +2019,7 @@ A refused cell has one of these reasons:
 
 - **The web application stores no credential and connects with this browser's own settings**, so a connection setting outside the locator the invitation named is refused on import; which settings and why: [MANAGED_EXCHANGE_RECORD.md](spec/MANAGED_EXCHANGE_RECORD.md#the-connection-block-credential-free-by-composition).
 - **The console runs an opened file in place**, so its connection block runs as the file states it. What it refuses to open: [SERVER_JOB_CONFIGURATION.md](spec/SERVER_JOB_CONFIGURATION.md#what-it-refuses).
-- **It belongs in the key file.** `authentication.shared_secret` and `authentication.expires` belong in the key file beside the configuration, not in the configuration.
+- **It belongs in the key file.** `authentication.shared_secret` and `authentication.expires` belong in the key file beside the configuration, not in the configuration, so the web application refuses a file that states either.
 
 ---
 

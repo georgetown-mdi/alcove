@@ -262,6 +262,23 @@ export function configurationCheckUnfinishedRun(
   );
 }
 
+/** What the page says of each setting of the file a run does not use, in the
+ * CLI's words: as the last check named them, also after the console wrote the
+ * file and until the next check answers. */
+export function configurationCheckWarnings(
+  state: MountedConfigurationState,
+): Array<string> {
+  if (state.status !== "opened") return [];
+  const { check, warningsBeforeWrite } = state;
+  const warnings =
+    check?.status === "checked" ? check.warnings : warningsBeforeWrite;
+  return (warnings ?? []).map(({ message }) =>
+    redactAndSanitizeForDisplay(message, {
+      maxLength: COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
+    }),
+  );
+}
+
 /** The heading over `count` problems. */
 export function configurationProblemsTitle(count: number): string {
   return count === 1

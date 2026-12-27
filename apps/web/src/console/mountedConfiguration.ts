@@ -38,6 +38,7 @@ import type {
   ReceiptsDraft,
   ReceiptsPartnerFingerprint,
 } from "@psi/receiptsModel";
+import type { CheckWarning } from "@alcove/cli-contract";
 import type { LoadedAuthoringState } from "./loadedConfig";
 import type { RefusedSftpServer } from "@alcove/console-job-api/jobCreateRefusal";
 import type { SftpConnectionFormValues } from "./sftpConnectionForm";
@@ -91,7 +92,9 @@ export type MountedConfigurationState =
    * one ({@link inPlaceSigningIdentityShown}). `relayEnrollment` is a file
    * naming `connection.relay_registrar` ({@link RELAY_ENROLLMENT_NOTICE}).
    * `check` is what `alcove check` last found in the file, absent until it
-   * first answers ({@link keyFileFault}, `configurationCheck.ts`).
+   * first answers ({@link keyFileFault}, `configurationCheck.ts`), and
+   * `warningsBeforeWrite` the settings a run does not use as the check before
+   * the console's last write named them ({@link withRewrittenFile}).
    * `sharedFolderHoldsWorkingFolder` is a
    * filedrop file one of whose shared folders is or holds the working folder
    * ({@link openedSharedFolderHoldsWorkingFolder}), and
@@ -116,6 +119,7 @@ export type MountedConfigurationState =
       suppliedCredentials?: Array<string>;
       relayEnrollment?: true;
       check?: ConfigurationCheck;
+      warningsBeforeWrite?: ReadonlyArray<CheckWarning>;
       sharedFolderHoldsWorkingFolder?: true;
       sharedFolderHoldsKeyFolder?: true;
       runsInPlace?: true;
@@ -410,20 +414,26 @@ export function withConfigurationCheck(
   state: MountedConfigurationState,
   check: ConfigurationCheck,
 ): MountedConfigurationState {
-  return state.status === "opened" ? { ...state, check } : state;
+  return state.status === "opened"
+    ? { ...state, check, warningsBeforeWrite: undefined }
+    : state;
 }
 
 /** The opened state once the console may have rewritten its file: a check that
  * found no problem says nothing of the rewritten file, so none has answered.
- * The problems one found stay until the next check answers. Any other state is
- * returned unchanged. */
+ * The problems and the unused settings one found stay until the next check
+ * answers. Any other state is returned unchanged. */
 export function withRewrittenFile(
   state: MountedConfigurationState,
 ): MountedConfigurationState {
   return state.status === "opened" &&
     state.check?.status === "checked" &&
     state.check.problems.length === 0
-    ? { ...state, check: undefined }
+    ? {
+        ...state,
+        check: undefined,
+        warningsBeforeWrite: state.check.warnings,
+      }
     : state;
 }
 
@@ -436,8 +446,21 @@ export function withReopenedFile(
 ): MountedConfigurationState {
   const { state: reopened } = mountedConfigurationRead(answer);
   if (state.status !== "opened" || reopened.status !== "opened") return state;
-  const { check, notApplied, notCovered, keysNotSupplied } = state;
-  return { ...reopened, check, notApplied, notCovered, keysNotSupplied };
+  const {
+    check,
+    warningsBeforeWrite,
+    notApplied,
+    notCovered,
+    keysNotSupplied,
+  } = state;
+  return {
+    ...reopened,
+    check,
+    warningsBeforeWrite,
+    notApplied,
+    notCovered,
+    keysNotSupplied,
+  };
 }
 
 /** The title of the notice of a `.alcove.key` a newer Alcove wrote. */

@@ -36,6 +36,7 @@ import {
 import {
   configurationCheckNotRun,
   configurationCheckUnfinishedRun,
+  configurationCheckWarnings,
   configurationProblemsTitle,
   shownConfigurationProblems,
 } from "./configurationCheck";
@@ -89,6 +90,9 @@ function announcementFor(
           : undefined,
         configurationCheckUnfinishedRun(state) !== undefined
           ? UNFINISHED_RUN_TITLE
+          : undefined,
+        configurationCheckWarnings(state).length > 0
+          ? NOTICES_TITLE
           : undefined,
       ].filter((title) => title !== undefined);
       return titles.length > 0
@@ -411,7 +415,10 @@ export function MountedConfigurationCard({
           )}
         </>
       )}
-      <NoticesAlert notices={notices.warnings} color="warn" />
+      <NoticesAlert
+        notices={[...notices.warnings, ...configurationCheckWarnings(state)]}
+        color="warn"
+      />
       <NoticesAlert notices={notices.information} color="info" />
       {state.status === "refused" && (
         <Alert

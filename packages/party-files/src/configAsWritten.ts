@@ -42,14 +42,19 @@ const INJECTED_AUTH_FORMS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Remove the {@link INJECTED_AUTH_FORMS} fields from a raw top-level
- * `authentication` block, in place, and return them as
- * {@link ConfigAsWritten.injectedAuth}. Every other field is left for the
- * schema to take or refuse.
+ * Remove the {@link INJECTED_AUTH_FORMS} fields from the top-level
+ * `authentication` block of `document`, a configuration as its YAML parses,
+ * in place, and return them as {@link ConfigAsWritten.injectedAuth}. Every
+ * other field is left for the schema to take or refuse.
  */
-function takeInjectedAuth(
-  rawAuth: Record<string, unknown>,
+export function takeInjectedAuth(
+  document: unknown,
 ): ConfigAsWritten["injectedAuth"] {
+  const block = (document as Record<string, unknown> | null)?.[
+    "authentication"
+  ];
+  if (typeof block !== "object" || block === null) return [];
+  const rawAuth = block as Record<string, unknown>;
   const injectedAuth: ConfigAsWritten["injectedAuth"] = [];
   for (const key of Object.keys(rawAuth)) {
     if (!INJECTED_AUTH_FORMS.has(key)) continue;
@@ -174,13 +179,7 @@ export function readConfigAsWritten(
       source === undefined
         ? readConfigDocument(configFile, { whenMissing: "refuse", refusal })
         : parseConfigDocument(configFile, source, refusal);
-    const rawAuth = (document as Record<string, unknown> | null)?.[
-      "authentication"
-    ];
-    const injectedAuth =
-      typeof rawAuth === "object" && rawAuth !== null
-        ? takeInjectedAuth(rawAuth as Record<string, unknown>)
-        : [];
+    const injectedAuth = takeInjectedAuth(document);
     onInjectedAuth?.(injectedAuth);
     let spec: ExchangeSpec;
     try {

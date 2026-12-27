@@ -57,8 +57,8 @@ import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 //
 // Every document here is written as YAML and read through the real
 // readMountedConfiguration, so the sensitive-parse chokepoint, core's own
-// exchange-file schema (the unread-key refusal included), and the console's
-// own refusals are all in the path under test.
+// exchange-file schema, the unread-key refusal included, are both in the path
+// under test.
 
 /** The alcove.yaml v0.9.0-beta.2 left after a partner's key was replaced. */
 const BETA_2_MOVED_PIN_FILE = path.resolve(
@@ -314,32 +314,6 @@ describe("what the load discloses", () => {
     expect(body).not.toContain("@/run/secrets/sftp-password");
     expect(body).not.toContain("@/run/secrets/identity");
     expect(body).not.toMatch(/"@/);
-  });
-
-  test("a shared secret in the key file's own shape never reaches the body", () => {
-    // The key file sits beside the configuration; nothing here opens it, and a
-    // document naming a secret is refused rather than disclosed.
-    const message = refusal(
-      savedSftpDocument({
-        authentication: { shared_secret: "x".repeat(43) },
-      }),
-    );
-    expect(message).toContain("shared_secret");
-    expect(message).not.toContain("x".repeat(43));
-  });
-
-  test("the shared-secret refusal names the remedy and the key file it belongs in", () => {
-    const message = refusal(
-      savedSftpDocument({
-        authentication: {
-          shared_secret: "b".repeat(42) + "A",
-          expires: "2030-01-01T00:00:00.000Z",
-        },
-      }),
-    );
-    expect(message).toContain("shared_secret and expires");
-    expect(message).toContain("remove those lines and open it again");
-    expect(message).toContain(".alcove.key file beside the configuration");
   });
 
   test("an absent file is present: false with no error", () => {
@@ -886,13 +860,6 @@ describe("a webrtc configuration", () => {
     expect(loaded.sftpForm).toBeUndefined();
   });
 
-  test("still refuses a stated shared secret", () => {
-    const message = refusal(
-      webrtcDocument({ authentication: { shared_secret: "x".repeat(43) } }),
-    );
-    expect(message).toContain("shared_secret");
-  });
-
   test("keeps the bytes it opened, and tells them from a changed file", () => {
     const dir = mountHolding(savedSftpDocument());
     const opened = openMountedConfiguration(dir).opened;
@@ -1098,17 +1065,17 @@ describe("what the load refuses", () => {
     expect(JSON.stringify(response)).not.toContain("provisioner-from-file");
   });
 
+  test("a channel the schema does not name", () => {
+    const message = refusal(
+      savedSftpDocument({ connection: { channel: "carrier-pigeon" } }),
+    );
+    expect(message).toContain("connection.channel");
+    expect(message).not.toContain("carrier-pigeon");
+  });
+
   test("a key no schema block reads, spelled as the file wrote it", () => {
     const message = refusal(savedSftpDocument({ retian_disposition: "typo" }));
     expect(message).toContain("retian_disposition");
-  });
-
-  test("an authentication expiry, beside the shared secret", () => {
-    expect(
-      refusal(
-        savedSftpDocument({ authentication: { expires: 1_800_000_000 } }),
-      ),
-    ).toContain("expires");
   });
 
   test("a document nested past the case conversion's bound, as a refusal", () => {
@@ -1194,6 +1161,56 @@ describe("what the load refuses", () => {
         "a duplicate key at line 5, column 5. " +
         "Check the file for a formatting mistake, then open it again.",
     );
+  });
+});
+
+describe("a shared secret or its expiry the file states", () => {
+  const STATED = "stated-secret-".padEnd(42, "s") + "A";
+  const EXPIRES = "2031-02-03T04:05:06.000Z";
+  const CHANNELS = {
+    sftp: savedSftpDocument().connection,
+    filedrop: { channel: "filedrop", path: "/srv/partner-drop" },
+    webrtc: { channel: "webrtc", server: { host: "broker.example" } },
+  };
+
+  describe.each(["sftp", "filedrop", "webrtc"] as const)("over %s", (name) => {
+    test.each([
+      { shared_secret: STATED },
+      { expires: EXPIRES },
+      { shared_secret: STATED, expires: EXPIRES, token_max_age_days: 30 },
+      { sharedSecret: STATED },
+      { shared_secret: "stated-short" },
+      { expires: 20310203 },
+    ])("opens with %j as it does without either", (block) => {
+      const connection = CHANNELS[name];
+      const response = loadDocument(
+        savedSftpDocument({ connection, authentication: block }),
+      );
+      const { token_max_age_days: maxAge } = block as {
+        token_max_age_days?: number;
+      };
+      expect(response).toEqual(
+        loadDocument(
+          savedSftpDocument({
+            connection,
+            ...(maxAge !== undefined
+              ? { authentication: { token_max_age_days: maxAge } }
+              : {}),
+          }),
+        ),
+      );
+      expect(JSON.stringify(response)).not.toMatch(/stated-|2031/);
+    });
+  });
+
+  test("another setting the schema refuses in the block still refuses the file", () => {
+    const message = refusal(
+      savedSftpDocument({
+        authentication: { shared_secret: STATED, max_age: 30 },
+      }),
+    );
+    expect(message).toContain("authentication.max_age");
+    expect(message).not.toContain("stated-secret");
   });
 });
 
@@ -1412,9 +1429,13 @@ describe("the settings the page has no control for", () => {
     return document as unknown as ExchangeSpec;
   }
 
-  // The load refuses a file stating one of these, and on sftp one stating
-  // `certificate` or `known_hosts`, so none of them reaches the page.
-  const REFUSED = ["authentication.expires", "authentication.shared_secret"];
+  // The load takes these two out of the document, and on sftp refuses a file
+  // stating `certificate` or `known_hosts`, so the page is told of none of
+  // them here.
+  const NEVER_LISTED = [
+    "authentication.expires",
+    "authentication.shared_secret",
+  ];
 
   test.each([
     [
@@ -1427,7 +1448,7 @@ describe("the settings the page has no control for", () => {
     "of every setting a %s file can state, are these and no other",
     (channel, own) => {
       expect(settingsWithNoControl(statingEverySetting(channel))).toEqual([
-        ...REFUSED,
+        ...NEVER_LISTED,
         ...own,
         "expected_partner_deduplicate",
       ]);
@@ -1560,6 +1581,8 @@ csv_delimiter: "|"
 retention_disposition: Filed with the 2026 intake.
 authentication:
   token_max_age_days: 30
+  shared_secret: ${"s".repeat(42)}A # copied from the key file
+  expires: 2031-02-03T04:05:06.000Z
 signing:
   mode: none
   partner_fingerprint: ${PARTNER_FINGERPRINT}
