@@ -1381,6 +1381,7 @@ export function ReattachedRunFailed({
   folder: DiscardFolder | undefined;
 }) {
   const gone = failure.runGone === true;
+  const startOwnHeldReasonId = useId();
   return (
     <>
       <h1 tabIndex={-1}>This console already held another exchange</h1>
@@ -1399,11 +1400,18 @@ export function ReattachedRunFailed({
                 className={styles.wrapLabel}
                 mt="sm"
                 disabled={startOwnHeldReason !== undefined}
+                aria-describedby={
+                  startOwnHeldReason === undefined
+                    ? undefined
+                    : startOwnHeldReasonId
+                }
                 onClick={onStartOwn}
               >
                 Start the exchange you set up here
               </Button>
-              {startOwnHeldReason !== undefined && <p>{startOwnHeldReason}</p>}
+              {startOwnHeldReason !== undefined && (
+                <p id={startOwnHeldReasonId}>{startOwnHeldReason}</p>
+              )}
             </>
           ) : (
             <FailureRecoveryButton
