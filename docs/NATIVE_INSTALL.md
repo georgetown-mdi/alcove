@@ -63,6 +63,9 @@ Get-FileHash alcove-windows-x64.msi
 
 What each check shows: [RELEASES.md](RELEASES.md#windows-installer).
 
+`alcove.exe` and the matching engine's file, `node.napi.node`, hold code of Microsoft's, whose terms limit how they are passed on.
+If you package Alcove for others or give them the installer, first read the Microsoft entry in `app\NOTICE`, in the folder where Alcove is installed.
+
 ### For your account
 
 1. Download `alcove-windows-x64.msi` from the release ([What is available today](#what-is-available-today)) and [check it](#check-the-installer).
@@ -247,7 +250,7 @@ What the checks mean: [Checking a network shared folder](CLI.md#checking-a-netwo
 ## Update or remove Alcove
 
 - **Update:** download the newer version, [check it](#check-the-installer), and install it the same way, for your account or for every user, as before. Alcove does not update itself.
-- **Remove:** stop every running console first, because uninstalling does not stop it. To stop one that has no window, end `alcove.exe` in Task Manager, as an administrator if another account runs it. Then uninstall Alcove from Windows' list of installed apps.
+- **Remove:** stop every running console first, because uninstalling does not stop it. To stop one that has no window, end `alcove.exe` on the **Details** tab of Task Manager, as an administrator if another account runs it. Then uninstall Alcove from Windows' list of installed apps.
 
 Removing Alcove leaves your working folders and `%LOCALAPPDATA%\alcove`.
 Keep that folder if you will sign receipts again: a new signing key has a new fingerprint, which your partners must check and trust.

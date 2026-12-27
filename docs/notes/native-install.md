@@ -195,6 +195,8 @@ What the image has that the tree leaves out:
 - The image's environment settings and its writable folders `/work` and `/run/alcove`, which the console items take over ([What the native install must do itself](#what-the-native-install-must-do-itself)).
 
 The tree ships the image's `NOTICE` files unchanged, the OS-package lists among them, though they describe the images' Linux packages rather than anything in the tree.
+`NOTICE` also credits the Microsoft code the linker puts into `alcove.exe` and the addon, and says that whoever passes them on must keep to Microsoft's distribution terms, which linking the runtime does not remove.
+Those terms also ask for the project's own copyright notice on its programs: `alcove.exe` shows it in its version resource (`native/windows/launcher/alcove.rc`), and the addon has none.
 
 ### How the MSI is built
 

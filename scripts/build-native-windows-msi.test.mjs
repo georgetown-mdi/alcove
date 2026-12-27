@@ -97,6 +97,25 @@ describe("the MSI's version", () => {
   });
 });
 
+describe("the launcher's version resource", () => {
+  it("names NOTICE's copyright and the installer's manufacturer", () => {
+    const values = Object.fromEntries(
+      [
+        ...readRepoFile("native/windows/launcher/alcove.rc").matchAll(
+          /VALUE "(\w+)", "([^"]*)"/g,
+        ),
+      ].map(([, name, value]) => [name, value]),
+    );
+    const manufacturer = /Manufacturer="([^"]*)"/.exec(
+      readRepoFile(INSTALLER_DEFINITION_PATH),
+    )?.[1];
+    expect(values.LegalCopyright).toBe(
+      readRepoFile("NOTICE").split(/\r?\n/)[0],
+    );
+    expect(values.CompanyName).toBe(manufacturer);
+  });
+});
+
 describe("the wix arguments", () => {
   it("define each variable the installer definition uses, and no other", () => {
     const used = readRepoFile(INSTALLER_DEFINITION_PATH).matchAll(
