@@ -282,6 +282,7 @@ test.each([
 test("docs/CLI.md's moved commands table lists every old name under its release", () => {
   const section = fs
     .readFileSync(new URL("../../../../docs/CLI.md", import.meta.url), "utf8")
+    .replaceAll("\r\n", "\n")
     .split("\n## Moved commands\n")[1]
     .split("\n## ")[0];
   const rows = section

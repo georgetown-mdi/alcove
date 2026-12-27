@@ -7,6 +7,7 @@ import { configFileArgument } from "@alcove/party-files/commandLine";
 
 import { keptKeyNameCheck } from "../../../src/commands/acceptSigning";
 import { sampleTerms } from "../../invitationDisplayTestSupport";
+import { pathAsShellWord } from "../../platformPaths";
 
 const configPath = path.resolve("alcove.yaml");
 const keyPath = path.resolve("signing-identity.json");
@@ -43,7 +44,9 @@ test.each([
     } catch (error) {
       refusal = error;
     }
-    expect(commandsToCopyBeneath(refusal)).toBe(`  ${command} '${name}'`);
+    expect(commandsToCopyBeneath(refusal)).toBe(
+      `  ${command} ${pathAsShellWord(name)}`,
+    );
     const own = await generateSigningIdentity(name);
     expect(() => check(own.certificate, undefined)).not.toThrow();
   },
