@@ -313,6 +313,67 @@ test("a port that never opens exits 69 at the limit counted from the first call 
   );
 });
 
+/** A start service that answers 2xx with `leftMs` of the limit left. */
+function answerJustBeforeTheLimit(clock: { ms: number }, leftMs: number) {
+  vi.stubGlobal("fetch", async () => {
+    clock.ms = PROVISION_WAIT_LIMIT_MS - leftMs;
+    return new Response(null, { status: 200 });
+  });
+}
+
+test("a 2xx answer just before the limit goes on to the run where the server is up", async () => {
+  const { clock, sleep, options } = fakeWait();
+  answerJustBeforeTheLimit(clock, 5);
+  // A server that takes longer to identify itself than the limit leaves.
+  observeMock.mockImplementationOnce(async (_target, budgetMs) => {
+    clock.ms += Math.min(200, budgetMs);
+    return budgetMs < 200 ? { kind: "unobserved" } : { kind: "identified" };
+  });
+  await wakeProvisionedServer(
+    sftpConnectionWithProvision("wake.example.org"),
+    mockLog(),
+    options,
+  );
+  expect(observeMock).toHaveBeenCalledExactlyOnceWith(
+    { host: "sftp.example.org", port: 22 },
+    30_000,
+  );
+  expect(sleep).not.toHaveBeenCalled();
+});
+
+test("a 2xx answer just before the limit with a refused port exits 69 after one try", async () => {
+  const { clock, sleep, options } = fakeWait();
+  answerJustBeforeTheLimit(clock, PROVISION_ASK_PAUSE_MS - 1);
+  observeMock.mockResolvedValue({ kind: "unobserved", code: "ECONNREFUSED" });
+  const err = await rejectionOf(
+    wakeProvisionedServer(
+      sftpConnectionWithProvision("wake.example.org"),
+      mockLog(),
+      options,
+    ),
+  );
+  expect(exitCodeForError(err)).toBe(69);
+  expect((err as Error).message).toContain("(last try: connection refused)");
+  expect(observeMock).toHaveBeenCalledTimes(1);
+  expect(sleep).not.toHaveBeenCalled();
+});
+
+test("a later try waits no longer than the time left", async () => {
+  const { clock, options } = fakeWait();
+  answerJustBeforeTheLimit(clock, PROVISION_ASK_PAUSE_MS + 1_000);
+  observeMock
+    .mockResolvedValueOnce({ kind: "unobserved", code: "ECONNREFUSED" })
+    .mockResolvedValueOnce({ kind: "identified" });
+  await wakeProvisionedServer(
+    sftpConnectionWithProvision("wake.example.org"),
+    mockLog(),
+    options,
+  );
+  expect(observeMock.mock.calls.map(([, budgetMs]) => budgetMs)).toEqual([
+    30_000, 1_000,
+  ]);
+});
+
 test("one try waits no longer than the connection timeout the run is given", async () => {
   stubProvisionFetch(200);
   observeMock.mockResolvedValueOnce({ kind: "identified" });

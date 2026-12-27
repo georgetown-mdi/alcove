@@ -105,6 +105,8 @@ function metWhileStarting(answer: PeerAnswer): string | undefined {
 /**
  * Try the SFTP port until an SSH server answers on it, or until the time
  * `timeLeft` gives runs out. Each try sends nothing and signs in to nothing.
+ * The first has its full time even past the limit, so that a 2xx answer just
+ * before the limit does not fail a server that is up.
  */
 async function waitForSftpPort(
   connection: SFTPConnectionConfig,
@@ -128,7 +130,7 @@ async function waitForSftpPort(
     const met = metWhileStarting(
       await observePeerAnswer(
         target,
-        Math.max(1, Math.min(tryMs, wait.timeLeft())),
+        firstTry ? tryMs : Math.max(1, Math.min(tryMs, wait.timeLeft())),
       ),
     );
     if (met === undefined) return;
@@ -159,7 +161,8 @@ async function waitForSftpPort(
  * connection to the server, and wait until the server is up, saying for how
  * long at most; a no-op on `undefined`. On `sftp` the wait goes on after the
  * endpoint's 2xx answer until the server's port answers, one limit covering
- * both. The block's auth must
+ * both but for the first try of the port, which may run past it. The block's
+ * auth must
  * already hold values rather than `@path` references. Rejects with the
  * classified failure {@link callProvisionEndpoint} raises, or, where the port
  * never answers, a `transport`-kind {@link ConnectionError}; the caller's

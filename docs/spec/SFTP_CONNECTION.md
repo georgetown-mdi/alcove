@@ -30,11 +30,11 @@ Three constants bound it, independent of every other connection or liveness boun
 
 | Constant | Value | Bounds |
 |----------|-------|--------|
-| `PROVISION_WAIT_LIMIT_MS` | 660,000 (11 min) | The whole wait: every ask, every try of the SFTP port, and every pause |
+| `PROVISION_WAIT_LIMIT_MS` | 660,000 (11 min) | The whole wait: every ask, every try of the SFTP port, and every pause, except that the first try of the port may run past it |
 | `PROVISION_REQUEST_TIMEOUT_MS` | 120,000 (120 s) | One ask, via `AbortSignal.timeout`, or the time left of the whole wait where that is shorter |
 | `PROVISION_ASK_PAUSE_MS` | 15,000 (15 s) | The pause between two asks, or two tries of the port |
 
-The run ends when the time left after an ask, or after a try of the port, is no longer than one pause.
+The run ends when the time left after an ask, or after a try of the port that did not end the wait, is no longer than one pause. So the whole wait ends at most one try of the port past the limit.
 All three are working values.
 The limit is ten minutes for the start and one more for the ask that follows it.
 
@@ -92,7 +92,7 @@ An offline `alcove invite` or `alcove accept` sends no call.
 On `sftp` the run waits for the server's port (`waitForSftpPort`, `apps/cli/src/serverProvision.ts`) before anything else connects to it, so the endpoint may answer `2xx` while the server is still starting.
 Each try opens one TCP connection to `connection.server`'s host and port, writes nothing on it, and reads until the server sends its SSH identification string (`observePeerAnswer`).
 A TCP connection alone does not end the wait: a load balancer or port forwarder in front of the server can accept one while the server is down.
-A try is bounded by `server_connect_timeout_ms` (30 s by default), or by the time left of the whole wait where that is shorter.
+The first try after the `2xx` answer is bounded by `server_connect_timeout_ms` (30 s by default) alone, even where that runs past the limit, so that a `2xx` answer just before the limit does not fail a server that is up; every later try is bounded by the same setting, or by the time left of the whole wait where that is shorter.
 
 | A try meets | What follows |
 |-------------|--------------|

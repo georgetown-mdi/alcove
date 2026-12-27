@@ -38,7 +38,8 @@ export const DEFAULT_PROVISION_PORT = 443;
 
 /**
  * How long the run waits in all for the server to be up: the asks, and on
- * `sftp` the tries of the server's port that follow a 2xx answer. A
+ * `sftp` the tries of the server's port that follow a 2xx answer, the first
+ * of which may run past it. A
  * working value: ten minutes for the start, and one for the ask that follows
  * it. Its sources: docs/spec/SFTP_CONNECTION.md, "How long the run waits".
  */
