@@ -237,25 +237,28 @@ const NEW_INVITATION_STEP =
   `${moveOutOfWorkingFolderStep()}, and create one for your partner to ` +
   "accept.";
 
-const REPLACE_KEY_FILE_STEP =
-  "Replace it with the key file Alcove wrote for this exchange, then try " +
-  "again.";
-
 const keyFileUnusable = (
   cause: FailureCauseOfKind<"key-file-unusable">,
   { openedConfiguration }: ConsoleRunContext,
 ): ConsoleFailureRemedy => {
   // An opened configuration's step stays on the command line, as its notice's
   // does (keyFileNotice); a run the console set up names Start over.
-  const orWhereLost = (step: string) =>
+  // alcove invite refuses to write over whatever is at .alcove.key.
+  const orWhereLost = (
+    step: string,
+    { lost = "you no longer have that key file", occupied = false } = {},
+  ) =>
     openedConfiguration !== undefined
       ? {
           remedy:
-            `${step} If you no longer have that key file, start again with ` +
-            "alcove invite.",
+            `${step} If ${lost}, ` +
+            (occupied
+              ? "move .alcove.key out of your working folder and "
+              : "") +
+            "start again with alcove invite.",
         }
       : {
-          remedy: `${step} If you no longer have that key file: ${NEW_INVITATION_STEP}`,
+          remedy: `${step} If ${lost}: ${NEW_INVITATION_STEP}`,
           freshInvitationBesideRetry: true as const,
         };
   switch (cause.problem) {
@@ -263,20 +266,27 @@ const keyFileUnusable = (
       return {
         title: "Your working folder has no .alcove.key",
         ...orWhereLost(
-          "Put this exchange's .alcove.key back beside alcove.yaml, then try " +
-            "again.",
+          "Put this exchange's .alcove.key, not an older copy, back beside " +
+            "alcove.yaml, then try again.",
         ),
       };
     case "not-a-file":
       return {
         title: "The .alcove.key in your working folder is not a file",
-        ...orWhereLost(REPLACE_KEY_FILE_STEP),
+        ...orWhereLost(
+          "Put this exchange's key file, not an older copy, in its place, " +
+            "then try again.",
+          { occupied: true },
+        ),
       };
     case "malformed":
       return {
         title:
           "The .alcove.key in your working folder is not a usable key file",
-        ...orWhereLost(REPLACE_KEY_FILE_STEP),
+        ...orWhereLost(
+          "Repair it, then try again. Do not put an older copy in its place.",
+          { lost: "you cannot repair it", occupied: true },
+        ),
       };
     case "unreadable":
       return {

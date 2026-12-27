@@ -104,8 +104,8 @@ import {
   configurationStepIncomplete,
   failureRemedy,
   isConfigAppearedLate,
-  keyFileRepairClause,
   keyFileStateStep,
+  keyFileStepBeforeNextRun,
   keyFileWriteFailure,
   markArrivalWait,
   markExchangeCompleted,
@@ -1408,10 +1408,10 @@ export function previousSecretKeptWarning(
       `${kept}, which changed after this run read it, so another copy of ` +
       `this exchange may be running. ${keyStoreFix(kind, failure)}.`
     );
-  const repair = keyFileRepairClause(failure);
-  return repair === undefined
+  const step = keyFileStepBeforeNextRun(failure);
+  return step === undefined
     ? `${kept}. A later run replaces it.`
-    : `${kept}, which it could not read. Before the next run, ${repair}.`;
+    : `${kept}, which it could not read. ${step}`;
 }
 
 /**

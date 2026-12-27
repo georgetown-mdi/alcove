@@ -339,15 +339,16 @@ describe("registerRotatedRelayKey", () => {
       (result as { error: Error }).error,
     );
     expect(rendered).toContain(RELAY_REENROLLMENT_STEP);
-    expect(rendered).not.toContain("remove what is at that path");
+    expect(rendered).not.toMatch(/remove|make a new shared secret/);
   });
 
   const REPAIR = {
-    malformed: "put this exchange's key file back in its place",
+    malformed: "repair the key file (do not put an older copy in its place)",
     newer: "run the newer version of Alcove that wrote the key file",
     unreadable:
       "give the user this process runs as permission to read the key file",
-    "not-a-file": "put this exchange's key file back in its place",
+    "not-a-file":
+      "put this exchange's key file back in its place (not an older copy)",
   } as const;
 
   test.each(LOADED_KEY_FILE_PROBLEMS)(
@@ -465,6 +466,38 @@ describe("retryPendingRelayRegistration", () => {
     );
     expect(loadKeyFile(keyFile)).toEqual({ sharedSecret: ROTATED });
   });
+
+  test.each(LOADED_KEY_FILE_PROBLEMS)(
+    "a key file that is %s once the registrar has confirmed is exit 64, with a step that keeps the file",
+    async (problem) => {
+      const failure = await withKeyFileProblem(problem, keyFile, () =>
+        retryPendingRelayRegistration(
+          {
+            registrar: REGISTRAR,
+            keyStore: fileKeyStore(keyFile),
+            sharedSecret: ROTATED,
+            maxAgeDays: 30,
+          },
+          {
+            fetch: fakeRegistrar([registrationAnswer()]).fetch,
+            now: () => NOW,
+          },
+        ).catch((err: unknown) => err),
+      );
+      expect(exitCodeForError(failure)).toBe(64);
+      expect(failureCauseOf(failure)).toMatchObject({
+        kind: "key-file-unusable",
+        problem,
+      });
+      const rendered = renderFailureForOperator(failure);
+      expect(rendered).not.toMatch(/remove|delete/);
+      if (problem === "malformed")
+        expect(rendered).toContain(
+          "otherwise repair the key file (do not put an older copy in its " +
+            "place). If you cannot, move it aside and make a new shared secret",
+        );
+    },
+  );
 
   test("a registrar holding another key is exit 77 naming the relay and re-enrollment, and changes nothing", async () => {
     const pending = {

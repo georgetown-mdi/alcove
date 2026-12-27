@@ -256,7 +256,7 @@ async function nothingAt(checked: string): Promise<boolean> {
  * The problem with the file `named` names, if any. A missing file whose
  * folder is not there either is remedied by mounting that folder, and one
  * this process is refused access to by granting it. A link to a missing file
- * is something other than a file. The path is opened and
+ * or back to itself is something other than a file. The path is opened and
  * closed with nothing read: on Windows `fs.access` does not read access lists,
  * so only opening a file shows a refusal. The open does not wait for a named
  * pipe's writer (`O_NONBLOCK`, absent on Windows).
@@ -286,7 +286,7 @@ async function fileProblem({
     }
   } catch (err) {
     const code = errnoOf(err);
-    if (code !== "ENOENT" && code !== "ENOTDIR") {
+    if (code !== "ENOENT" && code !== "ENOTDIR" && code !== "ELOOP") {
       const found = await fs.stat(file).catch(() => undefined);
       return found && !found.isFile()
         ? problem(setting, "notAFile", file, changeSetting)
@@ -1386,7 +1386,13 @@ function remedyText(
     case "newInvitation":
       return cause.kind === "keyExpired"
         ? EXPIRED_KEY_STEP
-        : keyFileStep(cause.kind === "fileMissing");
+        : keyFileStep(
+            cause.kind === "fileMissing"
+              ? "missing"
+              : cause.kind === "keyMalformed"
+                ? "malformed"
+                : "not-a-file",
+          );
     case "fixClock":
       return (
         "correct this device's clock, then run the check again. If the " +

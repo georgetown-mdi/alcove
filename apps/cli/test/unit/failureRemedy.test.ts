@@ -705,9 +705,12 @@ test("a key file fault states what alcove check states for it, with its step ben
   expect(missing).toContain(elsewhere);
   expect(missing).toContain("run alcove exchange --invitation with it");
   expect(notAFile).toContain(
-    `${elsewhere}otherwise remove what is at that path`,
+    `${elsewhere}otherwise move what is at that path aside and make`,
   );
-  expect(malformed).toBe(notAFile);
+  expect(malformed).toContain(
+    `${elsewhere}otherwise repair the key file (do not put an older copy in ` +
+      "its place). If you cannot, move it aside and make",
+  );
   expect(refused).toContain("/data/.alcove.key");
   expect(unreadable).toContain("/data");
   expect(unreadable).not.toBe(refused);

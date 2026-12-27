@@ -4,7 +4,7 @@ import type { Argv, Arguments } from "yargs";
 
 import { anchoredPath } from "@alcove/cli-contract/config-paths";
 import { serializeKeyFile } from "@alcove/core/config/keyFile";
-import { UsageError } from "@alcove/errors/errors";
+import { markStatesItsOwnNextStep, UsageError } from "@alcove/errors/errors";
 import { bytesEqual } from "@alcove/crypto-primitives/crypto";
 import {
   keepOperatorSuppliedText,
@@ -125,10 +125,33 @@ function keyFileChanged(keyFilePath: string, location: string): Error {
 }
 
 /**
+ * The failure where the key file is gone or could not be read once its key was
+ * stored (`cause`, where a read says why): the store's copy was read back, and
+ * nothing shows another good one, so it is kept.
+ */
+function keyFileUnread(
+  keyFilePath: string,
+  location: string,
+  cause?: unknown,
+): Error {
+  const message = messageWithOperatorText`the key is stored in ${operatorSuppliedText(
+    location,
+  )}, but the key file at ${operatorSuppliedText(
+    keyFilePath,
+  )} could not be read again, so this command did not remove it. Do not delete the key in Vault: it may be the only good copy. Once an exchange with this configuration has completed, remove the key file if it is still there.`;
+  return markStatesItsOwnNextStep(
+    keepOperatorSuppliedText(
+      new UsageError(message.text, cause === undefined ? undefined : { cause }),
+      message,
+    ),
+  );
+}
+
+/**
  * The file the key file at `keyFilePath` is: the file a link names, resolved
  * once, where `keyFilePath` is a link, and `keyFilePath` itself otherwise. A
- * link that cannot be resolved is a key file that changed, and nothing is
- * removed.
+ * link that cannot be resolved is a key file that cannot be read, and nothing
+ * is removed.
  */
 function resolveKeyFile(keyFilePath: string, location: string): string {
   let isLink: boolean;
@@ -140,8 +163,8 @@ function resolveKeyFile(keyFilePath: string, location: string): string {
   if (!isLink) return keyFilePath;
   try {
     return systemRealPath(keyFilePath);
-  } catch {
-    throw keyFileChanged(keyFilePath, location);
+  } catch (err) {
+    throw keyFileUnread(keyFilePath, location, err);
   }
 }
 
@@ -246,8 +269,10 @@ export async function moveKeyFileToStore(
     current = loadKeyFile(target, { warnOnPermissive: false });
   } catch (err) {
     if (keyFileUnusableCauseOf(err) === undefined) throw err;
+    throw keyFileUnread(keyFilePath, store.location, err);
   }
-  if (current === undefined || !sameKeyContents(current, keyFile))
+  if (current === undefined) throw keyFileUnread(keyFilePath, store.location);
+  if (!sameKeyContents(current, keyFile))
     throw keyFileChanged(keyFilePath, store.location);
   const otherNameRemains = warnIfHardLinked(
     target,

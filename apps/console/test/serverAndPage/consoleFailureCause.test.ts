@@ -880,28 +880,33 @@ describe("a console run that failed on a catalog cause", () => {
   });
 
   test("a key file fault names the fault, and the way on that fits the run", () => {
+    const lost = (problem: string) =>
+      problem === "malformed"
+        ? " If you cannot repair it"
+        : " If you no longer have that key file";
     const createdLost =
-      " If you no longer have that key file: Ask your partner for a new " +
-      "invitation, or start over, move alcove.yaml and .alcove.key out of " +
-      "your working folder, and create one for your partner to accept.";
-    const openedLost =
-      " If you no longer have that key file, start again with alcove invite.";
-    const replace =
-      "Replace it with the key file Alcove wrote for this exchange, then try " +
-      "again.";
+      ": Ask your partner for a new invitation, or start over, move " +
+      "alcove.yaml and .alcove.key out of your working folder, and create " +
+      "one for your partner to accept.";
+    const openedLost = (problem: string) =>
+      problem === "missing"
+        ? ", start again with alcove invite."
+        : ", move .alcove.key out of your working folder and start again " +
+          "with alcove invite.";
     const expected = {
       missing: [
         "Your working folder has no .alcove.key",
-        "Put this exchange's .alcove.key back beside alcove.yaml, then try " +
-          "again.",
+        "Put this exchange's .alcove.key, not an older copy, back beside " +
+          "alcove.yaml, then try again.",
       ],
       "not-a-file": [
         "The .alcove.key in your working folder is not a file",
-        replace,
+        "Put this exchange's key file, not an older copy, in its place, then " +
+          "try again.",
       ],
       malformed: [
         "The .alcove.key in your working folder is not a usable key file",
-        replace,
+        "Repair it, then try again. Do not put an older copy in its place.",
       ],
       refused: [
         "The .alcove.key in your working folder cannot be read",
@@ -928,12 +933,12 @@ describe("a console run that failed on a catalog cause", () => {
       const sentence = failureCauseSentence(cause);
       expect(consoleFailureForCause(cause)).toEqual({
         title,
-        message: `${sentence} ${step}${replaceable ? createdLost : ""}`,
+        message: `${sentence} ${step}${replaceable ? lost(cause.problem) + createdLost : ""}`,
         ...(replaceable ? { freshInvitationBesideRetry: true } : {}),
       });
       expect(consoleFailureForCause(cause, OPENED)).toEqual({
         title,
-        message: `${sentence} ${step}${replaceable ? openedLost : ""}`,
+        message: `${sentence} ${step}${replaceable ? lost(cause.problem) + openedLost(cause.problem) : ""}`,
       });
     }
   });

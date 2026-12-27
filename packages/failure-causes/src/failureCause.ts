@@ -263,7 +263,7 @@ export type SharedSecretUnusableFailure =
  *
  * - `missing`: nothing is at the path;
  * - `not-a-file`: something other than a file is there, such as a folder or a
- *   link to a missing file;
+ *   link to a missing file or back to itself;
  * - `unreadable`: this process cannot read the file. `accessRefused` is set
  *   where the system refused it access;
  * - `malformed`: the file is not a key file this version reads;

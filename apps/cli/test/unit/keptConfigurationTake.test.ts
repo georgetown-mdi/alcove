@@ -53,7 +53,7 @@ describe("a kept key file that does not load", () => {
 
   const REPLACE =
     "If your key file is elsewhere, name it with --key-file; otherwise " +
-    "remove what is at that path, then accept the invitation again.";
+    "move what is at that path aside, then accept the invitation again.";
   const STEPS = {
     malformed: REPLACE,
     "not-a-file": REPLACE,

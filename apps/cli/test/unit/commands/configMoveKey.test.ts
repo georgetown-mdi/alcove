@@ -230,7 +230,7 @@ describe("alcove config move-key", () => {
   );
 
   test.skipIf(process.platform === "win32")(
-    "a link that cannot be resolved leaves the key file in place and says the key file changed",
+    "a link that cannot be resolved leaves the key file in place and keeps the key in Vault",
     async () => {
       const named = path.join(dir, "named-by-link");
       fs.renameSync(keyFile, named);
@@ -251,12 +251,12 @@ describe("alcove config move-key", () => {
       expect(resolving).toHaveBeenCalledWith(keyFile);
       expect(exit).not.toBe("");
       expect(stderr).toContain(
-        "the key file changed while this command copied it to " +
-          `the Vault secret secret/${vault.path} at ${vault.address}, and ` +
-          `the key file at ${keyFile} ` +
-          "was left in place. Make sure no exchange runs with this key file, " +
-          "delete the secret's current version in Vault, then run this " +
-          "command again.",
+        `the key is stored in the Vault secret secret/${vault.path} at ` +
+          `${vault.address}, but the key file at ${keyFile} could not be ` +
+          "read again, so this command did not remove it. Do not delete the " +
+          "key in Vault: it may be the only good copy. Once an exchange with " +
+          "this configuration has completed, remove the key file if it is " +
+          "still there.",
       );
       expect(stderr).not.toContain("could not be removed");
       expect(removing.mock.calls.map(([target]) => target)).not.toContain(
@@ -336,7 +336,7 @@ describe("alcove config move-key", () => {
   });
 
   test.each(LOADED_KEY_FILE_PROBLEMS)(
-    "a key file that became %s after the copy is one that changed, and is left in place",
+    "a key file that became %s after the copy is left in place, and the key in Vault is kept",
     async (problem) => {
       let written = (): void => {};
       const stored = new Promise<void>((resolve) => (written = resolve));
@@ -356,13 +356,32 @@ describe("alcove config move-key", () => {
       expect(fs.existsSync(keyFile)).toBe(true);
       done();
       await faulted;
-      expect(exit).not.toBe("");
-      expect(stderr).toContain("the key file changed while this command");
-      expect(stderr).toContain("delete the secret's current version in Vault");
+      expect(exit).toBe("exit:64");
+      expect(stderr).toContain(
+        `the key is stored in the Vault secret secret/${vault.path} at ` +
+          `${vault.address}, but the key file at ${keyFile} could not be ` +
+          "read again, so this command did not remove it. Do not delete the " +
+          "key in Vault: it may be the only good copy. Once an exchange with " +
+          "this configuration has completed, remove the key file if it is " +
+          "still there.",
+      );
+      expect(stderr).not.toContain("the key file changed");
+      expect(stderr).not.toContain("current version");
       for (const part of CATALOG_STEP_PARTS) expect(stderr).not.toContain(part);
+      expect(vault.stored()).toBe(serializeKeyFile(key));
       expectNoSecret(stderr);
     },
   );
+
+  test("a key file gone after the copy keeps the key in Vault", async () => {
+    stubFetch({ after: () => fs.rmSync(keyFile) });
+    const { exit, stderr } = await moveKey();
+    expect(exit).toBe("exit:64");
+    expect(stderr).toContain("Do not delete the key in Vault");
+    expect(stderr).not.toContain("the key file changed");
+    expect(vault.stored()).toBe(serializeKeyFile(key));
+    expectNoSecret(stderr);
+  });
 
   test("a write conflict leaves the key file in place", async () => {
     stubFetch({ before: () => void vault.seed(otherKey()) });

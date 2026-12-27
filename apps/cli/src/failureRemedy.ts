@@ -80,12 +80,14 @@ import {
 import { OUT_OF_SYNC_TOKENS_DOC_URL, TURN_RELAY_DOC_URL } from "./docLinks";
 import type { KeyStore } from "./keyStore";
 import {
+  keyFileLostStep,
   keyFileStep,
   keyStoreFailureOf,
   keyStoreFix,
   keyStoreWords,
   newInvitationRemedy,
   newSetupRemedy,
+  REPAIR_KEY_FILE_STEP,
   sentenceStart,
   VAULT_SECRET_FOR_NEW_KEY,
   vaultSecretForNewKeyStep,
@@ -514,10 +516,9 @@ const keyFileUnusable = (
 ): string => {
   switch (cause.problem) {
     case "missing":
-      return sentenceStart(keyFileStep(true));
     case "not-a-file":
     case "malformed":
-      return sentenceStart(keyFileStep(false));
+      return sentenceStart(keyFileStep(cause.problem));
     case "newer":
       return sentenceStart(UPDATE_ALCOVE_STEP);
     case "unreadable":
@@ -537,8 +538,9 @@ const keyFileUnusable = (
  * The clause, with no closing period, that makes the key file `err` could not
  * be loaded from usable again with the key it holds, for a caller whose
  * message states a step of its own after it; `undefined` where `err` is no
- * key file's load failure. It never says to remove the file: such a caller
- * runs where the partner may hold the secret it keeps.
+ * key file's load failure. It never says to remove the file or to use an
+ * older copy: such a caller runs where the partner may already hold the secret
+ * the file keeps, and refuses the one before it.
  */
 export function keyFileRepairClause(err: unknown): string | undefined {
   const cause = failureCauseOf(err);
@@ -560,9 +562,25 @@ export function keyFileRepairStep(
         : "make the folder holding the key file reachable again";
     case "missing":
     case "not-a-file":
+      return "put this exchange's key file back in its place (not an older copy)";
     case "malformed":
-      return "put this exchange's key file back in its place";
+      return REPAIR_KEY_FILE_STEP;
   }
+}
+
+/**
+ * The step before the next run of a completed one that could not read its key
+ * file again, as sentences; `undefined` where `err` is no key file's load
+ * failure.
+ */
+export function keyFileStepBeforeNextRun(err: unknown): string | undefined {
+  const cause = failureCauseOf(err);
+  if (cause?.kind !== "key-file-unusable") return undefined;
+  const { problem } = cause;
+  const step = `Before the next run, ${keyFileRepairStep(cause)}.`;
+  return problem === "newer" || problem === "unreadable"
+    ? step
+    : `${step} ${keyFileLostStep(problem)}`;
 }
 
 /**

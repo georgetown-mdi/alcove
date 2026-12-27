@@ -163,11 +163,27 @@ function isNotAFile(keyFilePath: string): boolean {
   }
 }
 
+/** Whether a link is at `keyFilePath`; `false` where a folder on the way to
+ * it cannot be followed. */
+function isLink(keyFilePath: string): boolean {
+  try {
+    return fs.lstatSync(keyFilePath).isSymbolicLink();
+  } catch {
+    return false;
+  }
+}
+
 /** The refusal of a key file whose read failed with `err`. */
 function keyFileReadError(keyFilePath: string, err: unknown): UsageError {
   const code = String((err as NodeJS.ErrnoException).code);
   if (code === "ENOTDIR")
     return keyFileUnusableError(keyFilePath, { problem: "missing" });
+  if (code === "ELOOP")
+    return keyFileUnusableError(
+      keyFilePath,
+      { problem: isLink(keyFilePath) ? "not-a-file" : "missing" },
+      { cause: err },
+    );
   if (isNotAFile(keyFilePath))
     return keyFileUnusableError(keyFilePath, { problem: "not-a-file" });
   if (OVERSIZED_READ_CODES.has(code))
@@ -706,7 +722,7 @@ function invitationKeyRefusalText(
 /**
  * Why a key file cannot be read, as {@link invitationKeyRefusalError} states
  * it. `statesRemedy` is set where `text` ends with its own remedy, which a
- * remedy to fix or remove the entry would contradict.
+ * remedy to fix the entry or move it aside would contradict.
  */
 export interface UnreadableEntryDetail {
   readonly text: string;
@@ -714,7 +730,8 @@ export interface UnreadableEntryDetail {
 }
 
 const UNREADABLE_ENTRY_REMEDY =
-  "Fix or remove that entry, then run the same command again.";
+  "Fix that entry or, if no exchange has run with this invitation yet, move " +
+  "it aside. Then run the same command again.";
 
 const RUN_WITH_STORED_KEY = "To run with the key it holds, drop --invitation.";
 const REPLACE_WITH_ACCEPT =
@@ -929,7 +946,7 @@ function unreadableEntryDetail(
         text: `It could not be read (${err.code}). ${MAKE_KEY_FILE_READABLE}`,
         statesRemedy: true,
       }
-    : err.code === "EISDIR"
+    : err.code === "EISDIR" || err.code === "ELOOP"
       ? { text: `It could not be read (${err.code}).` }
       : {
           text: `It could not be read (${err.code}). ${MAKE_KEY_FILE_REACHABLE}`,

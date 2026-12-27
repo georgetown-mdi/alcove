@@ -223,6 +223,31 @@ test("an absent key file is missing, and a link to nothing is not a file", () =>
   );
 });
 
+test.skipIf(process.platform === "win32")(
+  "a link that loops is not a file, and one on the way to the key file leaves it missing",
+  async () => {
+    const loop = path.join(dir, "loop");
+    fs.symlinkSync(loop, loop);
+    const err = loadFailure(loop);
+    expect(exitCodeForError(err)).toBe(64);
+    expect(keyFileUnusableCauseOf(err)).toEqual({
+      kind: "key-file-unusable",
+      path: loop,
+      problem: "not-a-file",
+    });
+    const shown = renderFailureForOperator(err);
+    expect(shown).toContain("move what is at that path aside");
+    expect(shown).not.toContain("mount");
+    expect(
+      keyFileUnusableCauseOf(loadFailure(path.join(loop, ".alcove.key")))
+        ?.problem,
+    ).toBe("missing");
+    expect((await refusalOver(loop)).message).toContain(
+      `It could not be read (ELOOP). ${FIX_OR_MOVE_ASIDE}`,
+    );
+  },
+);
+
 // --- saveKeyFile -------------------------------------------------------------
 
 test("saveKeyFile writes a file that loadKeyFile can read back", () => {
@@ -458,8 +483,8 @@ test.skipIf(process.platform === "win32")(
     expect((refusal as Error).message).toBe(
       `--invitation wrote nothing: the key file at ${keyPath} holds an ` +
         "entry that is not a key file this run can read, such as a link to " +
-        "a missing file. Fix or remove that entry, then run the same " +
-        "command again.",
+        "a missing file. Fix that entry or, if no exchange has run with " +
+        "this invitation yet, move it aside. Then run the same command again.",
     );
     expect(fs.lstatSync(keyPath).isSymbolicLink()).toBe(true);
     expect(fs.existsSync(missing)).toBe(false);
@@ -526,8 +551,9 @@ function snapshot(target: string): Array<[string, string]> {
     .flatMap((name) => snapshot(path.join(target, name)));
 }
 
-const FIX_OR_REMOVE =
-  "Fix or remove that entry, then run the same command again.";
+const FIX_OR_MOVE_ASIDE =
+  "Fix that entry or, if no exchange has run with this invitation yet, move " +
+  "it aside. Then run the same command again.";
 const NEWER_REMEDY =
   "Use the version of Alcove that wrote the key file, or a newer one.";
 
@@ -586,7 +612,7 @@ test.each(UNREADABLE_FILE_CONTENTS)(
     expect(refusal.message).not.toContain("[{");
     if (remedy === undefined) {
       expect(refusal.message).toMatch(
-        new RegExp(`${escapeRegExp(FIX_OR_REMOVE)}$`),
+        new RegExp(`${escapeRegExp(FIX_OR_MOVE_ASIDE)}$`),
       );
     } else {
       expect(refusal.message).toMatch(new RegExp(`${escapeRegExp(remedy)}$`));
@@ -673,7 +699,7 @@ test("a key file too large to read is refused as an unreadable entry", async () 
     expect(caught).toBeInstanceOf(UsageError);
     expect(exitCodeForError(caught)).toBe(64);
     expect(String((caught as Error).message)).toContain(
-      "It is too large to be a key file. Fix or remove that entry",
+      "It is too large to be a key file. Fix that entry or, if",
     );
   }
 });
@@ -779,7 +805,7 @@ test("a malformed secret is refused with the fix-or-remove remedy alone, not cor
   expect(refusal.message).toBe(
     `--invitation wrote nothing: the key file at ${keyPath} holds an entry ` +
       "that is not a key file this run can read. " +
-      `${KEY_FILE_SHARED_SECRET_FORMAT_MESSAGE}. ${FIX_OR_REMOVE}`,
+      `${KEY_FILE_SHARED_SECRET_FORMAT_MESSAGE}. ${FIX_OR_MOVE_ASIDE}`,
   );
 });
 
@@ -799,7 +825,7 @@ test("a directory at the key path is refused with exit 64, naming the path and t
   expect(refusal.message).toBe(
     `--invitation wrote nothing: the key file at ${keyPath} holds an entry ` +
       "that is not a key file this run can read. It could not be read " +
-      "(EISDIR). Fix or remove that entry, then run the same command again.",
+      `(EISDIR). ${FIX_OR_MOVE_ASIDE}`,
   );
   expect(snapshot(keyPath)).toEqual(before);
 });
@@ -835,7 +861,7 @@ test("a malformed field is refused naming the field and rule, in one sentence fo
   const refusal = await refusalOver(keyPath);
   expect(refusal.message).toMatch(
     new RegExp(
-      `^--invitation wrote nothing: the key file at ${keyPath.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} holds an entry that is not a key file this run can read\\. expires: .+\\. Fix or remove that entry, then run the same command again\\.$`,
+      `^--invitation wrote nothing: the key file at ${keyPath.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} holds an entry that is not a key file this run can read\\. expires: .+\\. ${escapeRegExp(FIX_OR_MOVE_ASIDE)}$`,
     ),
   );
 });

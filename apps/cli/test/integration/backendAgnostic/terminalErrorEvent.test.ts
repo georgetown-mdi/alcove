@@ -283,14 +283,14 @@ const KEY_FILE_FAULTS: ReadonlyArray<{
     }),
     problem: "malformed",
     says: "is not a key file this version of Alcove can read.",
-    step: "remove what is at that path",
+    step: "repair the key file (do not put an older copy in its place)",
   },
   {
     name: "cut off",
     source: `${FAKE_SECRET} ${FAKE_VERIFIER}`,
     problem: "malformed",
     says: "is not a key file this version of Alcove can read.",
-    step: "remove what is at that path",
+    step: "repair the key file (do not put an older copy in its place)",
   },
   {
     name: "newer",

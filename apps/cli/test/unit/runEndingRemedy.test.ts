@@ -198,11 +198,24 @@ describe("a key-file write failure", () => {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-key-fault-"));
       const keyPath = path.join(dir, ".alcove.key");
       const repair = {
-        malformed: "put this exchange's key file back in its place",
+        malformed:
+          "repair the key file (do not put an older copy in its place)",
         newer: "run the newer version of Alcove that wrote the key file",
         unreadable:
           "give the user this process runs as permission to read the key file",
-        "not-a-file": "put this exchange's key file back in its place",
+        "not-a-file":
+          "put this exchange's key file back in its place (not an older copy)",
+      }[problem];
+      const newSecret =
+        "make a new shared secret with your partner: one of you runs alcove " +
+        "invite, and the other runs alcove accept with that invitation.";
+      const lost = {
+        malformed: ` If you cannot, move it aside and ${newSecret}`,
+        newer: "",
+        unreadable: "",
+        "not-a-file":
+          " If you cannot, move what is at the key file's path aside and " +
+          newSecret,
       }[problem];
       try {
         await withKeyFileProblem(problem, keyPath, async () => {
@@ -223,7 +236,7 @@ describe("a key-file write failure", () => {
           expect(previousSecretKeptWarning("file", failure)).toBe(
             "This run finished, but could not remove the previous shared " +
               "secret from the key file, which it could not read. Before the " +
-              `next run, ${repair}.`,
+              `next run, ${repair}.${lost}`,
           );
         });
       } finally {

@@ -1261,13 +1261,15 @@ are the ordering authority for that path, and it is fail-closed at each step:
    tell, and naming `alcove accept` and a run without `--invitation`. An
    entry at the key path that is not a key file the run can read, such as a
    link to a missing file, is a `UsageError` (exit 64) that says so, and
-   nothing is written. Its remedy follows the state: to fix or remove the
-   entry and run the same command again, for an entry that is not a key file
-   (a directory, a link to a missing file, a file that is not valid JSON or
+   nothing is written. Its remedy follows the state: to fix the entry or, if
+   no exchange has run with the invitation yet, to move it aside, and run the
+   same command again, for an entry that is not a key file (a directory, a
+   link to a missing file or back to itself, a file that is not valid JSON or
    holds a malformed field); the key file's own remedy, to use the Alcove
-   version that wrote it, for a newer format; and to make the key file
-   readable by the account the run uses and run the same command again,
-   never to remove it, for a permission error.
+   version that wrote it, for a newer format; to make the key file readable by
+   the account the run uses and run the same command again, never to remove
+   it, for a permission error; and to make its folder reachable again, for any
+   other failure of the read.
 3. **Check the expiry and the settings before a write.** Where the store holds
    no key, an expired code, or one holding a setting no exchange can use or a
    character its connection endpoint may not hold
