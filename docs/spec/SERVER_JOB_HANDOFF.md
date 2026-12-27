@@ -34,6 +34,8 @@ The panel builds the commands it shows from `argv`, `bindPaths`, and this build'
 
 **Limit: `%` and `!` in the Task Scheduler line.** The line's action runs the command under `cmd.exe`, which expands `%NAME%` even inside the double quotes the panel wraps a token in, and `!NAME!` where delayed expansion is on. The panel neither escapes nor refuses either character, so a token the operator chose, such as the identity or the input file's name, that holds `%NAME%` for a variable defined on the scheduling machine reaches Alcove with that variable's value in its place.
 
+The lines of [a native install](#the-lines-on-a-native-install) refuse `%NAME%` instead.
+
 **Limit: a trailing backslash under PowerShell 7.3 or later.** Each PowerShell line Alcove shows is quoted for Windows PowerShell 5.1, which needs the backslashes ending a quoted argument doubled, and is tested only there. PowerShell 7.3 and later quote a program's arguments themselves, which would double such a backslash again, so there an argument holding a space and ending in a backslash would reach the program with it doubled.
 
 A run of a configuration the operator opened off the mount -- the intent's `mountedConfigurationOpened`, which the browser sets from the load's own state (see [Loading a configuration from the mount](SERVER_JOB_CONFIGURATION.md#loading-a-configuration-from-the-mount)) -- runs that file in place on every channel (see [Running an opened configuration in place](SERVER_JOB_CONFIGURATION.md#running-an-opened-configuration-in-place)), so its hand-off runs the file as the run left it.
@@ -44,6 +46,24 @@ Two invariants hold by construction and are pinned by tests:
 - **No container path but the fixed mount points.** The response includes no container-internal path other than `/rendezvous` and `/rendezvous-out`, the same constants on every console, which never state where this console's own folders are mounted. The credential `@path` (sftp) is replaced with the fixed placeholder `@/path/to/your/credential-file` (a private-key passphrase with `@/path/to/your/passphrase-file`), the filedrop rendezvous directory with `/rendezvous`, `file:///rendezvous` in a command (on a split rendezvous, the outbound directory with `/rendezvous-out`, on a command's `--outbound-path`), and the signing identity file with `/path/to/your/signing-identity.json`. A command's portable values -- host, port, username, the remote SFTP working directory, the host-key fingerprint pin, and the run's tuning flags -- are emitted verbatim as they ran; only the machine-specific local paths are replaced.
 
 The settings transfer across in whichever form the mode uses: an exchange's are in the `alcove.yaml` it ran over, and the zero-setup template's flags are built by the same builder the live argv used. A run that kept its exchange files therefore graduates to a scheduled run that keeps them too -- which matters because the trio is a bilateral agreement, so a scheduled run that silently dropped it would stall against a partner still retaining. The same holds for the connection tuning: a run prototyped against a slow peer or a session-capping server graduates to a scheduled run with the same polling, timeouts, retry budget, and session mode, rather than one that quietly reverts to the defaults. An exchange's signing mode and pinned partner fingerprint are in that `alcove.yaml` too. Each scheduled run writes its receipt into its output folder under the run's own time stamp, so a schedule accumulates one receipt per run.
+
+### The lines on a native install
+
+A console the native launcher started reports its working folder (`GET /api/jobs/working-folder`), and the panel then shows two PowerShell lines for that folder in place of every line above: the installed `alcove` command, and a `Register-ScheduledTask` line that changes to the folder and runs it daily at 02:00. The hand-off response is the same on every console. The panel, not the response, puts the working folder in the lines.
+
+The lines name the program `alcove`, which the installer puts on the `PATH`. They are the response's `argv` with its paths replaced:
+
+- `file:///rendezvous` is the working folder as a `file:` URL where the console reports no shared folder of its own (`hasOwnSharedFolder: false`), and otherwise the placeholder `C:\path\to\your\shared-directory`, or the pair's two placeholders.
+- A credential's placeholder is written under `C:\path\to\your\`. The response does not say where the console's own file is, so the operator puts the path in.
+
+The panel withholds a line it cannot write correctly, and says why:
+
+- **Both lines**, where the working folder or a token holds a control or text-direction character, or a token holds a `"`, which Windows PowerShell 5.1 does not pass on.
+- **The task line**, where the working folder or a token other than a URL holds text between two `%` signs, which `cmd.exe` can replace, or where the working folder is a network path, where `cmd.exe` is expected not to start.
+
+**Limit: what has run on Windows.** `support/maintainer-notes/ScheduleLines.Tests.ps1` registers and runs the task line in Windows CI with a stand-in for `alcove`. No test runs `cmd.exe` in a network path.
+
+**Limit: no answer.** Where the working folder's request fails, the panel shows the container's lines.
 
 ## The partner accept kit
 

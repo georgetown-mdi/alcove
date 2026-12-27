@@ -22,7 +22,8 @@
     The task each line registers is read back with Get-ScheduledTask and
     Get-ScheduledTaskInfo and started. docker is a stand-in compiled into the
     folder, which cmd finds in the task's working folder before the runner's
-    own docker; it writes the arguments it received to a file there. A task
+    own docker; it writes the arguments it received to a file there. A copy of
+    it is alcove, which the native Windows install's line runs. A task
     that does not write it within 60 s fails with the task's stored action,
     the processes it left running, and the folder's files.
 
@@ -126,6 +127,7 @@ public static class AlcoveScheduledDockerRecorder {
 }
 '@
     Add-Type -TypeDefinition $recorderSource -OutputAssembly (Join-Path $script:Folder 'docker.exe') -OutputType ConsoleApplication
+    Copy-Item -LiteralPath (Join-Path $script:Folder 'docker.exe') -Destination (Join-Path $script:Folder 'alcove.exe')
     $global:AlcoveRigPremises.schedule.state = 'built'
     $global:AlcoveRigPremises.schedule['folder'] = $script:Folder
 
@@ -236,7 +238,7 @@ Describe 'The Task Scheduler lines, pasted and run' {
         $shells | Should -Be @('shell: PowerShell')
     }
 
-    It 'under <Culture>, the <Shell> line registers <Trigger> and runs docker with its arguments' -ForEach $cases {
+    It 'under <Culture>, the <Shell> line registers <Trigger> and runs its program with its arguments' -ForEach $cases {
         $expected = @{}
         foreach ($pair in $Trigger -split ' ') {
             $name, $value = $pair -split '=', 2

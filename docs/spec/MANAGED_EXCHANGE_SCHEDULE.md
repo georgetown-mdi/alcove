@@ -612,7 +612,9 @@ The command-line export's cron and Task Scheduler lines state the record's
   `windowSeconds`, as `--peer-timeout` in the largest unit that states it
   exactly.
 - **No schedule.** Both lines run daily at 02:00 and the command has no
-  `--peer-timeout`.
+  `--peer-timeout`. The console's native step uses the same Task Scheduler
+  line with its working folder filled in
+  ([The lines on a native install](SERVER_JOB_HANDOFF.md#the-lines-on-a-native-install)).
 
 A path the configuration names outside the folder is mounted at its own path
 only when it holds no control character (U+0000-U+001F, U+007F) and no
