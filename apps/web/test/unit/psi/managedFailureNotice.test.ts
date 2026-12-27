@@ -144,7 +144,7 @@ const TIERS: Record<
   ],
   "partner-data-unusable": [
     ["Your partner's data could not be used", "none"],
-    ["failed"],
+    ["failed", "missed"],
     "The exchange completed, but your partner's data could not be used, " +
       "so there is no result. Do not run this exchange again until you and " +
       "your partner have found the cause: a new run sends your records " +
@@ -192,7 +192,7 @@ const TIERS: Record<
   ],
   "other-run-files": [
     RUN_AGAIN,
-    ["failed"],
+    ["failed", "missed"],
     "Files from another run were in the exchange folder on the server, so " +
       "this run stopped. Open this app and run the exchange from its page: " +
       "if the files are still there, the run stops again, names them, and " +

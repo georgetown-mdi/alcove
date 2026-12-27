@@ -766,7 +766,7 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
   "partner-data-unusable": {
     group: "ask-partner",
     sent: "unstated",
-    notified: "after-failure",
+    notified: "after-either",
     describe: ({ schedule }) => ({
       title: PARTNER_DATA_UNUSABLE_TITLE,
       cause: PARTNER_DATA_UNUSABLE_PROBLEM,
@@ -832,7 +832,7 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
   "other-run-files": {
     group: "run-again",
     sent: "unstated",
-    notified: "after-failure",
+    notified: "after-either",
     describe: ({ lastRun }) =>
       otherRunFilesRecordedText(lastRun?.filesIgnoredPastAgeMs),
   },

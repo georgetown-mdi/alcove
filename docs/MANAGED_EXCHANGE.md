@@ -916,8 +916,9 @@ partner's data, the run screen, the next visit, and the notification say so,
 and say not to run the exchange again until you and your partner have found the
 cause, since a new run sends your records again. No retry is offered. A
 schedule keeps running the exchange, so while it is on they also say to turn
-it off under **Local settings**. The accounting of disclosures holds what the
-run sent.
+it off under **Local settings**. Turn it off when you see the message, since a
+later missed run replaces it, and only the run history then names the cause.
+The accounting of disclosures holds what the run sent.
 
 A partner whose run stopped as matching started is a state of its own: the run
 screen, the next visit, and the notification say that the partner's run stopped,
