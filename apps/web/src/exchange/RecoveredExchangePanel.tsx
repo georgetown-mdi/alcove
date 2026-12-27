@@ -21,10 +21,10 @@ import {
 import { appendSanitizedRunWarning } from "@psi/runWarnings";
 import { fetchJobFolder } from "@psi/jobClient/jobFolder";
 
-import { FOUND_RUN_TRUST_ANSWERED_STEP } from "@console/partnerCertificateRefusal";
 import { PartnerCertificateTrust } from "@console/PartnerCertificateTrust";
 import { RecurringHandoff } from "@console/RecurringHandoff";
 import { TermsChangeRecovery } from "@console/TermsChangeRecovery";
+import { foundRunTrustAnsweredStep } from "@console/partnerCertificateRefusal";
 import styles from "@styles/app.module.css";
 
 import {
@@ -538,14 +538,15 @@ export function RecoveredExchangePanel() {
           )}
           {failure.partnerCertificate !== undefined &&
             (trustAnswer !== undefined ? (
-              <p role="status">{FOUND_RUN_TRUST_ANSWERED_STEP[trustAnswer]}</p>
+              <p role="status">
+                {foundRunTrustAnsweredStep(trustAnswer, openedConfiguration)}
+              </p>
             ) : (
               <PartnerCertificateTrust
                 jobId={attachment.jobId}
                 refused={failure.partnerCertificate}
                 trusted={false}
                 pinChanged={false}
-                openedRun={openedConfiguration}
                 onAnswered={setTrustAnswer}
               />
             ))}

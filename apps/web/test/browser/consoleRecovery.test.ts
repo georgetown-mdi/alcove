@@ -741,51 +741,75 @@ describe("console strand recovery panel", () => {
     ).toBeNull();
   });
 
-  test.each([
+  const TRUSTED_STEP =
+    "You trusted the presented fingerprint, and the alcove.yaml in your " +
+    "working folder now pins it. Discard this run, then run the exchange " +
+    "again.";
+  const PIN_CHANGED_LEAD =
+    "The pin on file in your working folder changed since this run, so the " +
+    "fingerprint was not written. Check that signing.partner_fingerprint in " +
+    "the alcove.yaml there is the fingerprint your partner gives you, then ";
+  const RERUN = "discard this run and run the exchange again.";
+  const OPEN_THE_FILE =
+    "discard this run, choose Create an invitation on the start page, and " +
+    'choose "Open configuration in my folder".';
+
+  test.each<{
+    run: string;
+    configuration: RunConfiguration | undefined;
+    changedStep: string;
+  }>([
     {
-      answer: "trusted",
-      step:
-        "You trusted the presented fingerprint, and the alcove.yaml in your " +
-        "working folder now pins it. Discard this run, then run the exchange " +
-        "again.",
+      run: "the opened file",
+      configuration: { openedConfiguration: { keyStoreNamed: false } },
+      changedStep: RERUN,
     },
     {
-      answer: "pin-changed",
-      step:
-        "The pin on file in your working folder changed since this run, so " +
-        "the fingerprint was not written. Check that " +
-        "signing.partner_fingerprint in the alcove.yaml there is the " +
-        "fingerprint your partner gives you, then discard this run and run " +
-        "the exchange again.",
+      run: "an invitation created here",
+      configuration: undefined,
+      changedStep: OPEN_THE_FILE,
     },
-  ] as const)(
-    "a trust of a refused partner certificate there answered $answer says so and asks for the discard and the next run",
-    async ({ answer, step }) => {
-      const api = await recoverFailedRun(
-        {
-          category: "security",
-          message: PARTNER_CERTIFICATE_REFUSAL_MESSAGES.divergent,
-          recoveryHint: true,
-          partnerCertificate: {
-            pinned: `${"A".repeat(42)}A`,
-            presented: `${"B".repeat(42)}E`,
+    {
+      run: "an invitation created over a kept file",
+      configuration: { keptConfiguration: true },
+      changedStep: OPEN_THE_FILE,
+    },
+    {
+      run: "an invitation accepted here",
+      configuration: { acceptedInvitation: true },
+      changedStep: OPEN_THE_FILE,
+    },
+  ])(
+    "a trust of a certificate refused by a run of $run says what each answer leaves to do",
+    async ({ configuration, changedStep }) => {
+      for (const [answer, step] of [
+        ["trusted", TRUSTED_STEP],
+        ["pin-changed", PIN_CHANGED_LEAD + changedStep],
+      ] as const) {
+        const api = await recoverFailedRun(
+          {
+            category: "security",
+            message: PARTNER_CERTIFICATE_REFUSAL_MESSAGES.divergent,
+            recoveryHint: true,
+            partnerCertificate: {
+              pinned: `${"A".repeat(42)}A`,
+              presented: `${"B".repeat(42)}E`,
+            },
           },
-        },
-        undefined,
-        answer,
-      );
-      await page
-        .getByRole("button", { name: TRUST_PRESENTED_FINGERPRINT_LABEL })
-        .click();
-      await expect
-        .element(page.getByText(step, { exact: true }))
-        .toHaveAttribute("role", "status");
-      expect(
-        page
-          .getByRole("button", { name: TRUST_PRESENTED_FINGERPRINT_LABEL })
-          .query(),
-      ).toBeNull();
-      expect(api.captured.some((r) => r.method === "DELETE")).toBe(false);
+          configuration,
+          answer,
+        );
+        const control = page.getByRole("button", {
+          name: TRUST_PRESENTED_FINGERPRINT_LABEL,
+        });
+        await control.click();
+        await expect
+          .element(page.getByText(step, { exact: true }))
+          .toHaveAttribute("role", "status");
+        expect(control.query()).toBeNull();
+        expect(api.captured.some((r) => r.method === "DELETE")).toBe(false);
+        app.unmount();
+      }
     },
   );
 
