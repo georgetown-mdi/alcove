@@ -72,6 +72,13 @@ export const WEB_TYPE_INPUTS = [
 /** The tsconfig checking every library package as one program. */
 export const ALL_LIBRARIES_TSCONFIG = "tsconfig.all-libraries.json";
 
+// The projects holding files of more than the folder their tsconfig is in.
+// The console's tests that load the page's source compile files of both apps.
+const PROJECT_DIRS = {
+  [ALL_LIBRARIES_TSCONFIG]: libraryPackageDirs(),
+  "apps/console/test/serverAndPage/tsconfig.json": ["apps/console", "apps/web"],
+};
+
 /**
  * The tsc projects `npm run typecheck` runs, in build order. `dirs` is the
  * workspaces whose files the project holds.
@@ -89,10 +96,7 @@ export const TYPECHECK_PROJECTS = [
   ["apps/console/test/serverAndPage/tsconfig.json", "--noEmit"],
 ].map(([tsconfig, ...flags]) => ({
   name: tsconfig,
-  dirs:
-    tsconfig === ALL_LIBRARIES_TSCONFIG
-      ? libraryPackageDirs()
-      : [dirname(tsconfig)],
+  dirs: PROJECT_DIRS[tsconfig] ?? [dirname(tsconfig)],
   command: ["tsc", "-p", tsconfig, ...flags],
 }));
 

@@ -901,6 +901,30 @@ describe("the facts read from this repository", () => {
     ).toContain("scripts/lib/bundleNotices.mjs");
   });
 
+  describe("typechecking the console's tests that load the page's source", () => {
+    const selects = async (path) => {
+      const real = await sharedFacts();
+      expect(real.files, `${path} is gone: name another`).toContain(path);
+      return planChecks({ paths: [path] }, real).typecheck.run.some(
+        (project) =>
+          project.name === "apps/console/test/serverAndPage/tsconfig.json",
+      );
+    };
+
+    it.each([
+      "apps/web/src/console/mountedConfiguration.ts",
+      "apps/console/src/server/app.ts",
+      "apps/console/test/utils/jobFixtures.ts",
+      "packages/console-job-api/src/jobHandoff.ts",
+    ])("selects them for a change to %s", async (path) => {
+      expect(await selects(path)).toBe(true);
+    });
+
+    it("does not select them for a change under apps/cli only", async () => {
+      expect(await selects("apps/cli/src/index.ts")).toBe(false);
+    });
+  });
+
   it("reads each workspace's unit test globs from its vitest config, and skips and names a test outside them", async () => {
     const real = await repositoryFacts(ROOT);
     const unitOf = (dir) =>

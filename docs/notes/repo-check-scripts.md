@@ -1204,6 +1204,7 @@ Each rule is pinned by a test on a fixture diff in `scripts/check-changed.test.m
   A file of it that the diff changes runs, in the `corpus` project.
 - Prettier and eslint run on the changed files, and over the whole tree after a change to their configs (eslint's by its relative imports), a tsconfig for eslint, a `package.json` or the lockfile.
   tsc runs each project of `npm run typecheck` owning a changed file or consuming a changed package, and every project after a tsconfig, `package.json` or lockfile change.
+  The project of the console's tests that load the page's source owns the files of both `apps/console` and `apps/web`.
 - A `check:all` check runs unless its own script exports what it reads (`CHECK_INPUTS` in `scripts/check-changed.mjs`) and the diff touches none of that ([The declared inputs](#the-declared-inputs)).
   One whose script throws as it loads, or whose inputs cannot be computed, runs, as when a folder it lists has been renamed.
   `test:scripts` is replaced by the script-project selection above.
