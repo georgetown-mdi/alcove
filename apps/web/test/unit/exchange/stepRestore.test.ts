@@ -1,6 +1,66 @@
 import { describe, expect, test } from "vitest";
 
-import { restorablePosition, restorableSection } from "@exchange/stepRestore";
+import {
+  formatAcceptorPosition,
+  isSection,
+  parseAcceptorPosition,
+  restorablePosition,
+  restorableSection,
+} from "@exchange/stepRestore";
+
+/** Names no build gave a step: a renamed one, and those every object has. */
+const NO_STEP = [
+  "retired-step",
+  "",
+  "toString",
+  "constructor",
+  "hasOwnProperty",
+  "__proto__",
+];
+
+describe("isSection", () => {
+  test.each([
+    "file",
+    "columns",
+    "review",
+    "cleaning",
+    "keys",
+    "agreement",
+    "share",
+    "save",
+  ])("admits the section %s", (section) => {
+    expect(isSection(section)).toBe(true);
+  });
+
+  test.each(NO_STEP)("refuses %j", (name) => {
+    expect(isSection(name)).toBe(false);
+  });
+});
+
+describe("the acceptor's position token", () => {
+  test.each([
+    ["review", "columns", "review"],
+    ["consent", "columns", "consent"],
+    ["columns", "columns", "columns"],
+    ["columns", "cleaning", "columns:cleaning"],
+    ["launched", "columns", "launched"],
+  ] as const)(
+    "names step %s with sub-section %s as %s, and back",
+    (step, columnsSection, token) => {
+      expect(formatAcceptorPosition(step, columnsSection)).toBe(token);
+      expect(parseAcceptorPosition(token)).toEqual({ step, columnsSection });
+    },
+  );
+
+  // The sub-section means nothing off the columns step.
+  test("leaves the Cleaning tab out of any other step's token", () => {
+    expect(formatAcceptorPosition("consent", "cleaning")).toBe("consent");
+  });
+
+  test.each(NO_STEP)("reads %j as no position", (name) => {
+    expect(parseAcceptorPosition(name)).toBeUndefined();
+  });
+});
 
 describe("restorableSection", () => {
   // A start-over clears the invitation but leaves the loaded file and terms, so

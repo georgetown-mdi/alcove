@@ -55,7 +55,7 @@ import { EMPTY_SAVE_FIELDS } from "./saveExchangeModel";
 import { MANAGE_OFFER_IDLE } from "./manageOfferModel";
 import { restorableSection } from "./stepRestore";
 
-import type { ManageOfferState, TurnTokenSave } from "./manageOfferModel";
+import type { ManageOfferAction, ManageOfferState } from "./manageOfferModel";
 import type { AcceptKitExchange } from "./acceptKit";
 import type { SaveExchangeFields } from "./saveExchangeModel";
 import type { SavedExchange } from "./SaveExchangeSection";
@@ -637,13 +637,7 @@ export type InviterScreenAction =
   /** The keys tab's expert authoring switch moved. */
   | { type: "expert-mode-chosen"; expertMode: boolean }
   /** The managed-exchange deposit began, landed, or failed. */
-  | { type: "manage-offer-started"; turnToken?: TurnTokenSave }
-  | {
-      type: "manage-offer-deposited";
-      turnToken?: TurnTokenSave;
-      authorizedKeysLine?: string;
-    }
-  | { type: "manage-offer-failed"; refusal?: AlertContent }
+  | ManageOfferAction
   /** A read of the mounted configuration is in flight. */
   | { type: "mounted-configuration-reading" }
   /** The read answered. A configuration that opens fills every card the document

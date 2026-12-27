@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 
 import { IconInfoCircle } from "@tabler/icons-react";
 
@@ -42,15 +42,16 @@ function shareBarRows(
 
 /**
  * One row of the disclosure ledger: an uppercase label, the value in the
- * console's monospace data voice, and an optional reference to the spine step
- * that owns the value ("Step 2"). `muted` is the named empty state ("None",
- * "Nothing - matching only"), rendered in the placeholder voice; with neither
- * the row shows the not-set mark. `shareBar` holds the
- * producer's marker for the narrow condensed bar (see {@link shareBarRows}).
+ * console's monospace data voice, a list one entry to a line, and an optional
+ * reference to the spine step that owns the value ("Step 2"). `muted` is the
+ * named empty state ("None", "Nothing - matching only"), rendered in the
+ * placeholder voice; with neither the row shows the not-set mark. `shareBar`
+ * holds the producer's marker for the narrow condensed bar (see
+ * {@link shareBarRows}).
  */
 interface LedgerRow {
   label: string;
-  value?: ReactNode;
+  value?: string | ReadonlyArray<string>;
   muted?: string;
   reference?: string;
   shareBar?: boolean;
@@ -207,6 +208,17 @@ function LedgerStanding({
   );
 }
 
+/** A row's value, a list one entry to a line. */
+function LedgerValue({ value }: { value: string | ReadonlyArray<string> }) {
+  if (typeof value === "string") return value;
+  return value.map((line, index) => (
+    <Fragment key={line}>
+      {index > 0 && <br />}
+      {line}
+    </Fragment>
+  ));
+}
+
 /** The ledger's fact rows as a definition list. */
 function LedgerRows({ rows }: { rows: ReadonlyArray<LedgerRow> }) {
   return (
@@ -227,7 +239,9 @@ function LedgerRows({ rows }: { rows: ReadonlyArray<LedgerRow> }) {
               )}
             </dt>
             <dd>
-              {row.value ?? (
+              {row.value !== undefined ? (
+                <LedgerValue value={row.value} />
+              ) : (
                 <span className={styles.dash}>
                   {row.muted ?? <NotSetMark />}
                 </span>

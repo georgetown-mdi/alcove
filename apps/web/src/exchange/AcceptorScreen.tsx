@@ -1,11 +1,4 @@
-import {
-  Fragment,
-  useEffect,
-  useMemo,
-  useReducer,
-  useRef,
-  useState,
-} from "react";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 
 import {
   Alert,
@@ -37,16 +30,11 @@ import {
 } from "@psi/sharedFolderWords";
 import {
   emptyColumnPositions,
-  overlongCoverageColumns,
-  refusedColumnNames,
   sanitizedColumnsAlert,
-  savedExchangeColumnRefusalAlert,
   unnameableColumnsAlert,
 } from "@psi/columnNames";
 import { cleaningFanOutRefusedUnder } from "@psi/standardizationAuthoring";
-import { columnSamplesFromRows } from "@psi/columnSamples";
 import { deleteSftpConnection } from "@psi/jobClient/sftpAuthoringClient";
-import { depositManagedExchange } from "@psi/managed/managedSftpClientKey";
 import { fetchJobRendezvous } from "@psi/jobClient/workInputClient";
 import { fetchSignalingServer } from "@psi/jobClient/signalingServerClient";
 
@@ -62,12 +50,7 @@ import {
 import { deploymentProfile, isConsoleBuild } from "@utils/clientConfig";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 import { useRequestGeneration } from "@utils/requestGeneration";
-import { whenDiagnostic } from "@utils/diagnostics";
 
-import {
-  coverageProvider,
-  useNonEmptyRates,
-} from "@components/useNonEmptyRates";
 import { AllowedRelaysField } from "@components/AllowedRelaysField";
 import { CONSOLE_COVERAGE_PENDING_LABEL } from "@components/FieldCoverage";
 import { FirstRows } from "@components/FirstRows";
@@ -143,10 +126,7 @@ import {
 } from "@psi/browserSigning";
 import { PASTE_INVITATION_FIELD_ID } from "@psi/invitation";
 
-import {
-  readSftpRelaySetting,
-  sftpRelayForExchange,
-} from "@psi/transport/sftpRelaySetting";
+import { sftpRelayForExchange } from "@psi/transport/sftpRelaySetting";
 
 import {
   ALLOWED_RELAYS_GUIDE_URL,
@@ -224,11 +204,7 @@ import {
   acceptorLaunchPayload,
   acceptorVerdict,
 } from "./acceptorColumnsModel";
-import {
-  buildManagedDeposit,
-  invitationHistoryEntry,
-  webrtcLocatorFromEndpoint,
-} from "./manageOfferModel";
+import { depositOffer, webrtcLocatorFromEndpoint } from "./manageOfferModel";
 import { useBeforeUnloadPrompt, useUnloadGuard } from "./useUnloadGuard";
 
 import {
@@ -241,14 +217,12 @@ import {
   hostedSftpStartHeld,
 } from "./hostedSftpConnection";
 import { heldKeysAfterReceipts, readHeldSigningKeys } from "./heldSigningKeys";
-import { useConfirmedHostKeyMemory } from "./hostedSftpRun";
-import { useHostKeyConfirmation } from "./HostKeyConfirmDialog";
+import { useHostedSftpRun } from "./hostedSftpRun";
 
 import {
   TURN_KEY_UNFINISHED_TEXT,
   TURN_TOKEN_CLEARED_SINCE_CONTINUE,
 } from "./TurnProviderFields";
-import { turnTokenSave, turnTokenToSave } from "./oneOffTurnKey";
 import { AcceptorCleaningStep } from "./AcceptorCleaningStep";
 import { AcceptorColumnsStep } from "./AcceptorColumnsStep";
 import { AcceptorExchangeSection } from "./AcceptorExchangeSection";
@@ -269,14 +243,19 @@ import { SavedExchangeOffer } from "./SavedExchangeOffer";
 import { TopBar } from "./TopBar";
 import { acceptorTimelineSteps } from "./exchangeRun";
 import { refusedRunsOf } from "./refusedRunsModel";
-import { restorablePosition } from "./stepRestore";
+import { turnTokenSave } from "./oneOffTurnKey";
 
 import {
   acceptorRetryAllowed,
   useAcceptorExchange,
 } from "./useAcceptorExchange";
+import {
+  formatAcceptorPosition,
+  parseAcceptorPosition,
+  restorablePosition,
+} from "./stepRestore";
 
-import { useServerRefusalNotice } from "./ServerRefusalNotice";
+import { useFileCoverage } from "./useFileCoverage";
 import { useStepHistory } from "./useStepHistory";
 import { useSupersedingCsvRead } from "./useSupersedingCsvRead";
 import { useWorkingFolderSettings } from "./useWorkingFolderSettings";
@@ -295,26 +274,20 @@ import type {
   AcceptorColumnsSection,
   FieldErrors,
 } from "./acceptorScreenModel";
-import type {
-  Standardization,
-  StandardizationStep,
-} from "@alcove/linkage-terms/standardizationSchema";
 import type { AcceptorLaunchSource } from "./useAcceptorExchange";
 import type { AcceptorStep } from "./acceptorModel";
 import type { AcceptorUnsatisfiedField } from "./acceptorColumnsModel";
-import type { CSVRow } from "@alcove/csv/file";
 import type { CleaningSettings } from "@psi/standardizationAuthoring";
-import type { CoverageInput } from "@components/useNonEmptyRates";
+import type { CommittedHostedSftp } from "./hostedSftpRun";
 import type { CsvDelimiterChoice } from "@components/csvDelimiterChoice";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
-import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
+import type { StandardizationStep } from "@alcove/linkage-terms/standardizationSchema";
 
 import type {
+  DepositedConnection,
   ManageOfferChoices,
-  ManagedDepositInputs,
 } from "./manageOfferModel";
-import type { ColumnSamples } from "@psi/columnSamples";
 import type { FileRejection } from "@mantine/dropzone";
 import type { RailStep } from "@psi/rail";
 import type { SftpConnectionProjection } from "@alcove/console-job-api/sftpConnection";
@@ -322,34 +295,6 @@ import type { SftpEndpointLocator } from "@console/sftpConnectionForm";
 import type { TurnProviderText } from "@recurring/managedConnectionSettingsModel";
 
 const log = getLogger("AcceptorScreen");
-
-/** Stable empty inputs for {@link useNonEmptyRates} before a file is acquired, so the
- * hook's controller is not rebuilt every render on a fresh `[]` identity. */
-const EMPTY_ROWS: ReadonlyArray<CSVRow> = [];
-const EMPTY_STANDARDIZATION: Standardization = [];
-
-/** Stable "no file yet" coverage input and preview samples, so the coverage hook's
- * provider is not rebuilt every render on a fresh identity before a file is acquired.
- * The empty-rows coverage input drives the hosted worker provider over no rows, never
- * a console fetch (mirrors {@link InviterScreen}). */
-const EMPTY_COVERAGE_INPUT: CoverageInput = {
-  kind: "rows",
-  rows: EMPTY_ROWS,
-};
-const EMPTY_COLUMN_SAMPLES: ColumnSamples = new Map();
-
-// Exhaustive over AcceptorStep (the Record keying enforces it): the steps a
-// history entry restored by Back/Forward is allowed to name.
-const ACCEPTOR_STEP_SET: Record<AcceptorStep, true> = {
-  review: true,
-  consent: true,
-  columns: true,
-  launched: true,
-};
-
-function isAcceptorStep(value: string): value is AcceptorStep {
-  return value in ACCEPTOR_STEP_SET;
-}
 
 /**
  * The acceptor's screen for the invitation the address carries
@@ -717,8 +662,7 @@ function AcceptorInvitationScreen({
 
   // A hosted SFTP accept runs in this browser through an SFTP relay: this
   // browser's own where one is set, otherwise the invitation's. The account is
-  // typed on the columns step; the password is held in this page alone and
-  // dropped when a run settles, so a retry asks for it again.
+  // typed on the columns step.
   const hostedSftpEndpoint =
     !consoleBuild &&
     decode.status === "ready" &&
@@ -729,8 +673,17 @@ function AcceptorInvitationScreen({
     username: "",
     hostKeyFingerprint: "",
   });
-  const [sftpPassword, setSftpPassword] = useState("");
-  const [ownSftpRelay, setOwnSftpRelay] = useState(readSftpRelaySetting);
+  const {
+    password: sftpPassword,
+    setPassword: setSftpPassword,
+    ownRelay: ownSftpRelay,
+    setOwnRelay: setOwnSftpRelay,
+    commit: commitHostedSftp,
+    run: hostedSftpRun,
+    signedIn: signedInSftp,
+    hostKeyDialog,
+    serverRefusalNotice,
+  } = useHostedSftpRun();
   const sftpRelay = sftpRelayForExchange(
     hostedSftpEndpoint?.relayUrl,
     () => ownSftpRelay,
@@ -743,20 +696,6 @@ function AcceptorInvitationScreen({
     hostedSftpValues === undefined
       ? undefined
       : hostedSftpStartHeld(hostedSftpValues, sftpPassword, sftpRelay);
-  // The connection and relay as they stood at Start, so an edit after it
-  // cannot redirect a run already going.
-  const [committedHostedSftp, setCommittedHostedSftp] = useState<{
-    connection: SFTPConnectionConfig;
-    relayUrl: string;
-  }>();
-  // The connection the run signed in over, pinned to the key it checked, for
-  // the save to keep.
-  const [signedInSftp, setSignedInSftp] = useState<SFTPConnectionConfig>();
-  const { confirmPresentedKey, dialog: hostKeyDialog } =
-    useHostKeyConfirmation();
-  const { onServerRefusalWait, notice: serverRefusalNotice } =
-    useServerRefusalNotice();
-  const confirmedKeys = useConfirmedHostKeyMemory();
 
   // On the review step, move focus to the terms heading once the decode resolves
   // to ready, to the block when this accept cannot go on from here, to the
@@ -798,17 +737,6 @@ function AcceptorInvitationScreen({
 
   const csvRead = useSupersedingCsvRead();
 
-  // The acceptor's position is a step plus, on the columns step, its
-  // sub-section (confirm vs. the Cleaning tab). Both fold into one opaque token
-  // so a browser Back/Forward restores the exact surface, including the tab.
-  const positionToken = (
-    nextStep: AcceptorStep,
-    nextColumnsSection: AcceptorColumnsSection,
-  ): string =>
-    nextStep === "columns" && nextColumnsSection === "cleaning"
-      ? "columns:cleaning"
-      : nextStep;
-
   // Apply a position arriving from a browser Back/Forward: set the step and its
   // sub-section without pushing a new history entry (the browser already moved
   // the cursor). The console stays mounted, so the loaded file, the confirmed
@@ -826,20 +754,9 @@ function AcceptorInvitationScreen({
       reviewCommitted: committedAllowedRelays !== undefined,
       hasAcquired: acquired !== undefined,
     });
-    if (settled === "columns:cleaning") {
-      dispatch({
-        type: "step-shown",
-        step: "columns",
-        columnsSection: "cleaning",
-      });
-      return settled;
-    }
-    if (!isAcceptorStep(settled)) return;
-    dispatch({
-      type: "step-shown",
-      step: settled,
-      columnsSection: "columns",
-    });
+    const place = parseAcceptorPosition(settled);
+    if (place === undefined) return;
+    dispatch({ type: "step-shown", ...place });
     return settled;
   }
 
@@ -857,7 +774,7 @@ function AcceptorInvitationScreen({
       step: nextStep,
       columnsSection: nextColumnsSection,
     });
-    pushStep(positionToken(nextStep, nextColumnsSection));
+    pushStep(formatAcceptorPosition(nextStep, nextColumnsSection));
   }
 
   // The review step's Continue: commit its Allowed relays and move on, or stay
@@ -1390,17 +1307,7 @@ function AcceptorInvitationScreen({
       saveOffered:
         step === "launched" && !sampleInUse && runNeedsTurnToken(launched),
     },
-    ...(committedHostedSftp !== undefined && {
-      hostedSftp: {
-        ...committedHostedSftp,
-        password: sftpPassword,
-        dropPassword: () => setSftpPassword(""),
-        confirmPresentedKey,
-        onServerRefusalWait,
-        confirmedKeys,
-        onSignedIn: setSignedInSftp,
-      },
-    }),
+    hostedSftp: hostedSftpRun,
   });
 
   // Only the invitation outlives a reload; the review, the consent, the file,
@@ -1467,51 +1374,22 @@ function AcceptorInvitationScreen({
       forgetAcceptedInvitation();
   }, [failure, launch, watchesOtherRun]);
 
-  // The coverage input, unified across builds: the browser's parsed rows on the
-  // hosted build, the mounted-file reference on the console (whose sweep is a fetch
-  // there). Memoized so a standardization edit reuses the provider and
-  // only a new file rebuilds it. The console reads no rows -- `acquired.rawRows` is a
-  // throwing getter there -- so this never touches it on that path. The console
-  // sweeps from "Use this file", before consent, by the live delimiter; once the
-  // file is accepted it sweeps by the committed one, as the run reads the file.
-  const coverageCsvDelimiter =
-    acquired !== undefined ? committedCsvDelimiter : csvDelimiter;
-  const coverageInput = useMemo<CoverageInput>(() => {
-    if (consoleSource !== undefined)
-      return {
-        kind: "workFile",
-        reference: { name: consoleSource.name },
-        ...(coverageCsvDelimiter !== undefined
-          ? { csvDelimiter: coverageCsvDelimiter }
-          : {}),
-      };
-    if (!consoleBuild && acquired !== undefined)
-      return { kind: "rows", rows: acquired.rawRows };
-    return EMPTY_COVERAGE_INPUT;
-  }, [acquired, consoleSource, consoleBuild, coverageCsvDelimiter]);
-
-  // The per-column preview samples the Cleaning tab reads: computed from the browser
-  // rows on the hosted build, read from the server-side profile on the console. Kept
-  // off `acquired.rawRows` on the console for the same reason as the coverage input.
-  const columnSamples = useMemo<ColumnSamples>(() => {
-    if (consoleSource !== undefined) return consoleSource.columnSamples;
-    if (!consoleBuild && acquired !== undefined)
-      return columnSamplesFromRows(acquired.rawRows, acquired.columns);
-    return EMPTY_COLUMN_SAMPLES;
-  }, [acquired, consoleSource, consoleBuild]);
-
-  // Full-CSV coverage for the cleaning tab and the Customize menu's
-  // Cleaning-attention value, one sweep shared by both. The hook must run
-  // every render, so it takes stable empty inputs until a file is acquired.
+  // One sweep for the Cleaning tab and the Customize menu's Cleaning-attention
+  // value. The console sweeps from "Use this file", before consent, by the live
+  // delimiter; once the file is accepted it sweeps by the committed one, as the
+  // run reads the file.
   const {
+    columnSamples,
     rates,
-    pending: ratesPending,
-    unavailable: ratesUnavailable,
-  } = useNonEmptyRates(
-    coverageInput,
-    editorState?.standardization ?? EMPTY_STANDARDIZATION,
-    coverageProvider,
-  );
+    ratesPending,
+    ratesUnavailable,
+    coverageRefusedColumns,
+  } = useFileCoverage({
+    acquired,
+    consoleSource,
+    csvDelimiter: acquired !== undefined ? committedCsvDelimiter : csvDelimiter,
+    standardization: editorState?.standardization,
+  });
   const cleaningAttention =
     editorState !== undefined && verdict !== undefined
       ? acceptorCleaningAttention(
@@ -1520,19 +1398,6 @@ function AcceptorInvitationScreen({
           ratesUnavailable,
         )
       : undefined;
-  // The columns whose header the console's coverage sweep refuses over its length,
-  // so the unavailable notice names what tripped the bound. Empty off the console:
-  // the hosted sweep runs in this browser, under no such bound.
-  const coverageRefusedColumns = useMemo(
-    () =>
-      consoleSource === undefined
-        ? []
-        : overlongCoverageColumns(
-            editorState?.standardization ?? EMPTY_STANDARDIZATION,
-            consoleSource.columns,
-          ),
-    [consoleSource, editorState],
-  );
 
   const spineSteps: Array<RailStep> =
     step === "launched"
@@ -1598,35 +1463,20 @@ function AcceptorInvitationScreen({
             : undefined
         }
         customize={step === "launched" ? undefined : customizeFacts}
-        rows={(settled && launched !== undefined
-          ? acceptorDoneLedgerRows(
-              terms,
-              ledgerOutcomeOf(outputs),
-              launched.edits.metadata,
-              howItRuns,
-            )
-          : // From the confirm-columns step onward the live metadata governs what
-            // leaves this browser, so the send row names exactly that; before a
-            // file exists (`editorState` undefined) the row forward-references the
-            // confirm-columns step.
-            acceptorLedgerRows(terms, howItRuns, editorState?.metadata)
-        ).map((row) => ({
-          label: row.label,
-          muted: row.muted,
-          shareBar: row.shareBar,
-          value: Array.isArray(row.value) ? (
-            <>
-              {row.value.map((line, index) => (
-                <Fragment key={line}>
-                  {index > 0 && <br />}
-                  {line}
-                </Fragment>
-              ))}
-            </>
-          ) : (
-            row.value
-          ),
-        }))}
+        rows={
+          settled && launched !== undefined
+            ? acceptorDoneLedgerRows(
+                terms,
+                ledgerOutcomeOf(outputs),
+                launched.edits.metadata,
+                howItRuns,
+              )
+            : // From the confirm-columns step onward the live metadata governs what
+              // leaves this browser, so the send row names exactly that; before a
+              // file exists (`editorState` undefined) the row forward-references the
+              // confirm-columns step.
+              acceptorLedgerRows(terms, howItRuns, editorState?.metadata)
+        }
         footer={
           settled
             ? settledTrustFooter(acceptServerJob, acceptorPartnerResult(terms))
@@ -1692,7 +1542,7 @@ function AcceptorInvitationScreen({
     if (sftpConnectionMissing) return;
     // The same for a hosted SFTP accept, whose connection and relay are fixed
     // here for the run.
-    let hostedRun: typeof committedHostedSftp;
+    let hostedRun: CommittedHostedSftp | undefined;
     if (hostedSftpValues !== undefined && decode.status === "ready") {
       const connection = acceptedHostedSftpConnection(
         hostedSftpValues,
@@ -1731,7 +1581,7 @@ function AcceptorInvitationScreen({
       goToStep("review");
       return;
     }
-    setCommittedHostedSftp(hostedRun);
+    commitHostedSftp(hostedRun);
     dispatch({
       type: "exchange-launched",
       ...acceptorLaunchPayload(editorState),
@@ -1792,14 +1642,7 @@ function AcceptorInvitationScreen({
     const { token: invitationToken, endpoint } = decode.invitation;
     // An SFTP exchange keeps the connection its run signed in over and the
     // relay it dialed; it uses no relay server and no own relay.
-    let carried: Pick<
-      ManagedDepositInputs,
-      | "connection"
-      | "sftpRelayUrl"
-      | "allowedRelays"
-      | "ownRelay"
-      | "defaultRelayOn"
-    >;
+    let carried: DepositedConnection;
     if (endpoint.channel === "webrtc")
       carried = {
         connection: webrtcLocatorFromEndpoint(endpoint),
@@ -1811,82 +1654,45 @@ function AcceptorInvitationScreen({
       };
     else if (
       endpoint.channel === "sftp" &&
-      committedHostedSftp !== undefined &&
+      hostedSftpRun !== undefined &&
       signedInSftp !== undefined
     )
       carried = {
         connection: signedInSftp,
-        sftpRelayUrl: committedHostedSftp.relayUrl,
+        sftpRelayUrl: hostedSftpRun.relayUrl,
         allowedRelays: undefined,
       };
     else return;
-    const turnToken = turnTokenSave(launched, turnKeyText.token);
-    dispatch({
-      type: "manage-offer-started",
-      ...(turnToken !== undefined && { turnToken }),
-    });
-    try {
-      const retiredInvitationSecret =
-        await invitationHistoryEntry(invitationToken);
-      const { authorizedKeysLine } = await depositManagedExchange(
-        buildManagedDeposit(
-          {
-            documentParts: {
-              side: "acceptor",
-              linkageTerms: deriveAcceptedLinkageTerms(
-                invitationToken.linkageTerms,
-                committedName,
-                launched.deduplicate,
-              ),
-              metadata: launched.edits.metadata,
-              standardization: launched.edits.standardization,
-              expectedPartnerDeduplicate:
-                invitationToken.linkageTerms.deduplicate,
-              ...(committedCsvDelimiter !== undefined
-                ? { csvDelimiter: committedCsvDelimiter }
-                : {}),
-            },
-            ...carried,
-            rotatedSecret,
-            retiredInvitationSecret,
-            choices,
-            ...(outputs?.receipt !== undefined
-              ? {
-                  signing: {
-                    ownFingerprint: outputs.receipt.ownFingerprint,
-                    partnerFingerprint: outputs.receipt.partnerFingerprint,
-                  },
-                }
+    await depositOffer(
+      {
+        runSettings: launched,
+        typedToken: turnKeyText.token,
+        invitation: invitationToken,
+        metadata: launched.edits.metadata,
+        compose: () => ({
+          documentParts: {
+            side: "acceptor",
+            linkageTerms: deriveAcceptedLinkageTerms(
+              invitationToken.linkageTerms,
+              committedName,
+              launched.deduplicate,
+            ),
+            metadata: launched.edits.metadata,
+            standardization: launched.edits.standardization,
+            expectedPartnerDeduplicate:
+              invitationToken.linkageTerms.deduplicate,
+            ...(committedCsvDelimiter !== undefined
+              ? { csvDelimiter: committedCsvDelimiter }
               : {}),
           },
-          Date.now(),
-        ),
-        turnTokenToSave(carried, turnKeyText.token),
-      );
-      dispatch({
-        type: "manage-offer-deposited",
-        ...(turnToken !== undefined && { turnToken }),
-        ...(authorizedKeysLine !== undefined && { authorizedKeysLine }),
-      });
-    } catch (error) {
-      console.error(
-        "managed exchange deposit failed:",
-        error instanceof Error ? error.name : typeof error,
-      );
-      whenDiagnostic(() =>
-        console.error("managed exchange deposit failed (detail):", error),
-      );
-      // The alert names the column out of the document's own metadata, which is
-      // what the refused parse read; a failure no column explains leaves the
-      // generic copy standing.
-      const refused = refusedColumnNames(launched.edits.metadata);
-      dispatch({
-        type: "manage-offer-failed",
-        ...(refused.length > 0
-          ? { refusal: savedExchangeColumnRefusalAlert(refused) }
-          : {}),
-      });
-    }
+          ...carried,
+        }),
+        rotatedSecret,
+        choices,
+        receipt: outputs?.receipt,
+      },
+      dispatch,
+    );
   }
 
   const cleaningResetKey =
@@ -2738,7 +2544,7 @@ function AcceptorInvitationScreen({
               jobId={jobId}
               reattached={reattached}
               reattaching={reattaching}
-              {...(committedHostedSftp !== undefined
+              {...(hostedSftpRun !== undefined
                 ? {
                     runSecret: {
                       kind: "sftp-password",

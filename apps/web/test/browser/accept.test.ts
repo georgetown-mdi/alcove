@@ -721,6 +721,20 @@ describe("acceptor screen: consent gate and parse-behind-consent", () => {
       .toMatchTextContent("Consent & your file");
   }
 
+  test.each(["retired-step", "toString", "constructor", "__proto__"])(
+    "a history entry naming %s, which is no step, is ignored",
+    async (step) => {
+      await reachConsent();
+      window.dispatchEvent(
+        new PopStateEvent("popstate", { state: { [STEP_STATE_KEY]: step } }),
+      );
+      await expect
+        .element(page.getByRole("heading", { level: 1 }))
+        .toMatchTextContent("Consent & your file");
+      await expect.element(page.getByRole("checkbox")).toBeInTheDocument();
+    },
+  );
+
   test("the submit is disabled until both consent and a name are supplied", async () => {
     await reachConsent();
     const accept = page.getByRole("button", { name: "Accept and continue" });

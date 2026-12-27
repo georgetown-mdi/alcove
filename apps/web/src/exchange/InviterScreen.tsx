@@ -1,31 +1,16 @@
-import {
-  Fragment,
-  useEffect,
-  useMemo,
-  useReducer,
-  useRef,
-  useState,
-} from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 
 import { Alert, Group, Text, VisuallyHidden } from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
 
 import { FIRST_ROWS_LIMIT } from "@alcove/console-job-api/workInputResponses";
-import { UnusableInvitationError } from "@alcove/core/config/unusableInvitation";
 import { decodeInvitation } from "@alcove/core/config/invitation";
 import { firstRowsOf } from "@alcove/csv/file";
 import { mintExchangeFile } from "@alcove/core/config/exchangeFile";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
-import { transformRefusalIn } from "@alcove/standardization/linkageSatisfiability";
 
 import {
-  ConsoleInvitationMintError,
-  mintConsoleInvitation,
-} from "@psi/jobClient/consoleInvitationClient";
-import {
-  InvitationFileError,
-  NoSignalingAddressError,
   checkInviterSettings,
   generateInvitation,
   generateInvitationOverKeptConfiguration,
@@ -33,41 +18,27 @@ import {
   mintedInvitation,
 } from "@psi/invitation";
 import {
-  consoleInvitationMintAlert,
-  keptFilesMintNotice,
-} from "@console/consoleInvitationModel";
-import {
   emptyColumnPositions,
-  overlongColumnsAlert,
-  overlongCoverageColumns,
-  refusedColumnNames,
   sanitizedColumnsAlert,
-  savedExchangeColumnRefusalAlert,
   unnameableColumnsAlert,
 } from "@psi/columnNames";
-import { columnSamplesFromRows } from "@psi/columnSamples";
 import { deleteSftpConnection } from "@psi/jobClient/sftpAuthoringClient";
-import { depositManagedExchange } from "@psi/managed/managedSftpClientKey";
 import { fetchJobRendezvous } from "@psi/jobClient/workInputClient";
 import { fetchSftpConnection } from "@psi/jobClient/serverJobExchangeDriver";
 import { fetchSignalingServer } from "@psi/jobClient/signalingServerClient";
 import { invitationLocation } from "@psi/invitationLocation";
+import { keptFilesMintNotice } from "@console/consoleInvitationModel";
+import { mintConsoleInvitation } from "@psi/jobClient/consoleInvitationClient";
 
 import { alcoveVersion, isConsoleBuild } from "@utils/clientConfig";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
-import { whenDiagnostic } from "@utils/diagnostics";
 
 import {
   INITIAL_CSV_DELIMITER_CHOICE,
   resolveCsvDelimiter,
 } from "@components/csvDelimiterChoice";
-import {
-  coverageProvider,
-  useNonEmptyRates,
-} from "@components/useNonEmptyRates";
 import { CONSOLE_COVERAGE_PENDING_LABEL } from "@components/FieldCoverage";
 import { triggerBlobDownload } from "@components/blobDownload";
-import { unlinkableFileAlert } from "@components/UnlinkableFileAlert";
 
 import styles from "@styles/app.module.css";
 
@@ -137,7 +108,6 @@ import {
   parseExchangeAllowedRelayLines,
 } from "@psi/transport/relayRestriction";
 import { ownRelayRead } from "@psi/transport/ownRelaySetting";
-import { readSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 import { runListsRelay } from "@psi/transport/runRelayPlan";
 import { runNeedsTurnToken } from "@psi/transport/providerTurn";
 
@@ -151,13 +121,7 @@ import {
 import {
   SIGNALING_SERVER_CHANGED_ALERT,
   sameSignalingServer,
-  webrtcEndpointForSignalingServer,
 } from "@console/signalingServerModel";
-import {
-  acceptKitEndpointForRendezvous,
-  filedropEndpointForRendezvous,
-  splitRendezvousRetainProblem,
-} from "@console/filedropRendezvousChoice";
 import {
   connectionTuningCapabilitiesFor,
   withConnectionTuning,
@@ -166,11 +130,8 @@ import {
   exchangeFilesOptions,
   withRequiredRetain,
 } from "@console/exchangeFilesModel";
-import {
-  sftpEndpointForConnection,
-  usesSeparateFolders,
-} from "@console/sftpConnectionChoice";
 import { consoleAcquiredCsv } from "@console/consoleAcquiredCsv";
+import { usesSeparateFolders } from "@console/sftpConnectionChoice";
 
 import {
   CONFIGURATION_BUSY_HOLD,
@@ -218,15 +179,12 @@ import {
 } from "./inviterScreenModel";
 import { acceptKitFileName, buildAcceptKit } from "./acceptKit";
 import {
-  buildManagedDeposit,
-  invitationHistoryEntry,
-  webrtcLocatorFromEndpoint,
-} from "./manageOfferModel";
-import {
   committedMint,
   shareStepStatements,
   sharesInvitationLink,
 } from "./keptConfigurationShareStep";
+import { createFailureAlert, mintFailureAlert } from "./mintFailure";
+import { depositOffer, webrtcLocatorFromEndpoint } from "./manageOfferModel";
 import {
   endpointRequestFor,
   exchangeFileInputFor,
@@ -250,7 +208,6 @@ import { sampleInviterFile } from "./sampleData";
 import { PRE_RUN_TRUST_FOOTER, partnerResultOf } from "./trustFooter";
 import { recordSampleInvitation } from "./sampleInvitationRecord";
 
-import { turnTokenSave, turnTokenToSave } from "./oneOffTurnKey";
 import { useBeforeUnloadPrompt, useUnloadGuard } from "./useUnloadGuard";
 import { AgreementTab } from "./AgreementTab";
 import { WorkShell } from "./WorkShell";
@@ -269,21 +226,23 @@ import { SamplePartnerFileStatus } from "./SamplePartnerFileStatus";
 import { SaveExchangeSection } from "./SaveExchangeSection";
 import { TopBar } from "./TopBar";
 import { YourFileSection } from "./YourFileSection";
+import { isSection } from "./stepRestore";
+import { mintPlanFor } from "./mintPlan";
 import { timelineSteps } from "./exchangeRun";
-import { useConfirmedHostKeyMemory } from "./hostedSftpRun";
-import { useHostKeyConfirmation } from "./HostKeyConfirmDialog";
+import { turnTokenSave } from "./oneOffTurnKey";
+import { useHostedSftpRun } from "./hostedSftpRun";
 
 import {
   EMPTY_HOSTED_SFTP_CONNECTION,
   hostedSftpConnectionErrors,
   hostedSftpCreateHeld,
-  invitingHostedSftpConnection,
 } from "./hostedSftpConnection";
 
 import {
   consoleInvitationRequest,
   inviterServerJobTransport,
 } from "./inviterServerJob";
+import { useFileCoverage } from "./useFileCoverage";
 import { useInviterExchange } from "./useInviterExchange";
 
 import {
@@ -302,7 +261,6 @@ import {
   offerPendingInvitation,
   usePendingInvitationRecord,
 } from "./pendingInvitation";
-import { useServerRefusalNotice } from "./ServerRefusalNotice";
 import { useStepHistory } from "./useStepHistory";
 import { useSupersedingCsvRead } from "./useSupersedingCsvRead";
 
@@ -320,7 +278,6 @@ import type {
   ConnectionEndpointRequest,
   ConsoleInvitationMint,
   GeneratedInvitation,
-  InvitationFileFailure,
   InviterRunBasis,
   InviterSettingsInput,
   KeptConfigurationMint,
@@ -328,20 +285,18 @@ import type {
 } from "@psi/invitation";
 import type { AlertContent } from "@components/csvIntake";
 import type { CliTransport } from "./saveExchangeModel";
-import type { CoverageInput } from "@components/useNonEmptyRates";
 import type { CsvDelimiterChoice } from "@components/csvDelimiterChoice";
 import type { JobInputSource } from "@psi/jobClient/serverJobExchangeDriver";
 import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
 import type { Transport } from "@psi/transportChooser";
 
-import type { CreateAlert, InviterSpineStep } from "./inviterScreenModel";
 import type {
+  DepositedConnection,
   ManageOfferChoices,
-  ManagedDepositInputs,
 } from "./manageOfferModel";
 import type { BrowserSigningIdentity } from "@psi/signingIdentityStore";
-import type { ColumnSamples } from "@psi/columnSamples";
 import type { DisclosureChoice } from "@psi/metadataEditing";
+import type { InviterSpineStep } from "./inviterScreenModel";
 import type { MintedConsoleInvitation } from "@alcove/console-job-api/consoleInvitation";
 import type { PageMint } from "./keptConfigurationSettingsModel";
 import type { PendingInvitation } from "./pendingInvitation";
@@ -354,28 +309,9 @@ import type {
   HostedSftpConnectionValues,
 } from "./hostedSftpConnection";
 
-import type { CSVFirstRows, CSVRow } from "@alcove/csv/file";
-import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
+import type { CSVFirstRows } from "@alcove/csv/file";
 import type { SemanticType } from "@alcove/linkage-terms/semanticType";
-import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
-import type { TransformRefusal } from "@alcove/standardization/linkageSatisfiability";
 import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
-
-/** Stable empty inputs for {@link useNonEmptyRates} before a file is acquired,
- * so the hook's controller is not rebuilt every render on a fresh `[]` identity
- * (the AcceptorScreen lift). */
-const EMPTY_ROWS: ReadonlyArray<CSVRow> = [];
-const EMPTY_STANDARDIZATION: Standardization = [];
-
-/** Stable "no file yet" coverage input and preview samples, so the coverage hook's
- * provider is not rebuilt every render on a fresh identity before a file is
- * acquired. The empty-rows coverage input drives the hosted worker provider over no
- * rows (an empty coverage), never a console fetch. */
-const EMPTY_COVERAGE_INPUT: CoverageInput = {
-  kind: "rows",
-  rows: EMPTY_ROWS,
-};
-const EMPTY_COLUMN_SAMPLES: ColumnSamples = new Map();
 
 /** The Connection settings and Allowed relays an invitation took at the
  * press of Create: the text the Connection fields showed and its read, and
@@ -400,66 +336,6 @@ function sanitizedNoticeFor(
   return positions.length > 0 ? sanitizedColumnsAlert(positions) : undefined;
 }
 
-/**
- * The alert for a mint that refused this file. The mint re-parses the retained file
- * and re-checks it, so it fails in the same user-actionable ways the file step gates
- * on; both mint surfaces (create and save) render this one composition, so they
- * cannot state the same refusal in different words. Exhaustive over
- * {@link InvitationFileFailure}, so a new refusal reason cannot reach either surface
- * as the generic "something went wrong".
- */
-function invitationFileAlert(failure: InvitationFileFailure): AlertContent {
-  switch (failure.kind) {
-    case "unreadable":
-      return {
-        title: "Could not read your file",
-        message: sanitizeErrorForDisplay(failure.cause),
-      };
-    case "unnameable":
-      return unnameableColumnsAlert(
-        failure.positions,
-        failure.sanitizedPositions,
-      );
-    case "overlong":
-      return overlongColumnsAlert(failure.positions);
-    case "unlinkable":
-      return unlinkableFileAlert(failure.refusal);
-  }
-}
-
-/**
- * The alert for a mint the transform check refused. Both mint surfaces render this
- * one composition, as they do {@link invitationFileAlert}, and it is exhaustive over
- * {@link TransformRefusal}, so a refusal added there cannot reach either
- * surface as the generic "something went wrong".
- *
- * The words are this app's own and interpolate only what core narrowed for it -- a
- * step label that is a build literal, and two counts -- so an imported terms
- * document, which a partner may have authored, cannot echo a byte of itself here.
- */
-function transformRefusalAlert(refusal: TransformRefusal): AlertContent {
-  switch (refusal.reason) {
-    case "uncompilable-step":
-      return {
-        title: "A transform step cannot be built",
-        message:
-          `One transform step (${refusal.stepLabel}) cannot be built from the ` +
-          "settings it declares, so the exchange would stop before it matched " +
-          "anything. Open that step in your linkage keys or cleaning steps and " +
-          "correct its settings, or remove the step.",
-      };
-    case "too-many-steps":
-      return {
-        title: "These terms declare too many transform steps",
-        message:
-          `Your linkage keys and cleaning steps declare ${refusal.declaredSteps} ` +
-          `transform steps together, more than the limit of ${refusal.maxSteps}. ` +
-          "Reduce the number of linkage keys, key elements, or transform steps " +
-          "they declare.",
-      };
-  }
-}
-
 /** The SFTP connection fields' errors, for the fields typed in so far: an
  * empty required field holds the create without an error under it. The two
  * folders show theirs while blank, since choosing separate folders is what
@@ -476,25 +352,6 @@ function typedFieldErrors(
         values[field as keyof HostedSftpConnectionValues]?.trim() !== "",
     ),
   );
-}
-
-// Exhaustive over Section (the Record keying enforces it), so a history entry
-// restored by Back/Forward is admitted only when it names a live section -- a
-// stale entry from before a deploy renamed a section is ignored rather than
-// rendered as an empty work column.
-const SECTION_SET: Record<Section, true> = {
-  file: true,
-  columns: true,
-  review: true,
-  cleaning: true,
-  keys: true,
-  agreement: true,
-  share: true,
-  save: true,
-};
-
-function isSection(value: string): value is Section {
-  return value in SECTION_SET;
 }
 
 // The inviter name the sample seeds, so step 1 lands complete without the
@@ -819,26 +676,27 @@ export function InviterScreen() {
   // performs it -- so it drives the hook exactly as `browser` does.
   const runsLive = chosenRunMode !== "save-file";
   // A hosted SFTP run in this tab: the connection typed on its card, this
-  // browser's own SFTP relay, and the password, which is kept only in this
-  // state and dropped when the run ends. Create takes the connection and the
-  // relay; the run reads the password each time it starts.
+  // browser's own SFTP relay, and the password. Create takes the connection
+  // and the relay.
   const hostedSftpOffered =
     !isConsoleBuild() && transport === "sftp" && chosenRunMode === "browser";
   const [hostedSftpValues, setHostedSftpValues] =
     useState<HostedSftpConnectionValues>(EMPTY_HOSTED_SFTP_CONNECTION);
-  const [sftpPassword, setSftpPassword] = useState("");
-  const [sftpRelay, setSftpRelay] = useState(readSftpRelaySetting);
-  const [committedHostedSftp, setCommittedHostedSftp] = useState<{
-    connection: SFTPConnectionConfig;
-    relayUrl: string;
-  }>();
-  // The connection the run signed in over, pinned to the key it checked, for
-  // the save to keep.
-  const [signedInSftp, setSignedInSftp] = useState<SFTPConnectionConfig>();
+  const {
+    password: sftpPassword,
+    setPassword: setSftpPassword,
+    ownRelay: ownSftpRelay,
+    setOwnRelay: setOwnSftpRelay,
+    commit: commitHostedSftp,
+    run: hostedSftpRun,
+    signedIn: signedInSftp,
+    hostKeyDialog,
+    serverRefusalNotice,
+  } = useHostedSftpRun();
   const hostedSftpHeld = hostedSftpCreateHeld(
     hostedSftpValues,
     sftpPassword,
-    sftpRelay.kind === "set",
+    ownSftpRelay.kind === "set",
   );
   const hostedSeparateFolders = hostedSftpValues.outboundPath !== undefined;
   // Separate folders turn keeping every exchange file on for the run. The
@@ -851,11 +709,6 @@ export function InviterScreen() {
       : keptConfigurationShown === undefined &&
         usesSeparateFolders(shownOpenedServer ?? sftpConnection));
   const runExchangeFiles = withRequiredRetain(exchangeFiles, separateFolders);
-  const { confirmPresentedKey, dialog: hostKeyDialog } =
-    useHostKeyConfirmation();
-  const { onServerRefusalWait, notice: serverRefusalNotice } =
-    useServerRefusalNotice();
-  const confirmedKeys = useConfirmedHostKeyMemory();
   // Which tuning controls the chosen transport can hold: the SFTP session mode
   // applies only where a session exists.
   const tuningCapabilities = connectionTuningCapabilitiesFor(transport);
@@ -918,78 +771,28 @@ export function InviterScreen() {
         !demoActive &&
         runNeedsTurnToken(invitationMinted),
     },
-    ...(committedHostedSftp !== undefined && {
-      hostedSftp: {
-        ...committedHostedSftp,
-        password: sftpPassword,
-        dropPassword: () => setSftpPassword(""),
-        confirmPresentedKey,
-        onServerRefusalWait,
-        confirmedKeys,
-        onSignedIn: setSignedInSftp,
-      },
-    }),
+    hostedSftp: hostedSftpRun,
   });
 
-  // The coverage input, unified across builds: the browser's parsed rows on the
-  // hosted build, the mounted-file reference on the console (its sweep is a fetch,
-  // not parsed rows). Memoized so a standardization edit reuses the provider and
-  // only a new file rebuilds it. The console reads no rows -- `acquired.rawRows` is a
-  // throwing getter there -- so this never touches it on that path.
-  const coverageInput = useMemo<CoverageInput>(() => {
-    if (consoleSource !== undefined)
-      return {
-        kind: "workFile",
-        reference: { name: consoleSource.name },
-        ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
-      };
-    if (!isConsoleBuild() && acquired !== undefined)
-      return { kind: "rows", rows: acquired.rawRows };
-    return EMPTY_COVERAGE_INPUT;
-  }, [acquired, consoleSource, csvDelimiter]);
-
-  // The per-column preview samples the Cleaning tab's before/after preview reads:
-  // computed from the browser rows on the hosted build, read from the server-side
-  // profile on the console. Kept off `acquired.rawRows` on the console for the same
-  // reason as the coverage input.
-  const columnSamples = useMemo<ColumnSamples>(() => {
-    if (consoleSource !== undefined) return consoleSource.columnSamples;
-    if (!isConsoleBuild() && acquired !== undefined)
-      return columnSamplesFromRows(acquired.rawRows, acquired.columns);
-    return EMPTY_COLUMN_SAMPLES;
-  }, [acquired, consoleSource]);
-
-  // Full-CSV coverage for the Cleaning tab, the Customize menu's Cleaning-attention
-  // value, and the coverage Problems entry -- one sweep shared by all three, lifted
-  // to the console so the fact and the create gate render regardless of the active
-  // section (the AcceptorScreen lift). The hook must run every render, so it takes
-  // stable empty inputs until a file is acquired.
+  // One sweep for the Cleaning tab, the Customize menu's Cleaning-attention
+  // value, and the coverage Problems entry, so the fact and the create gate
+  // render regardless of the active section.
   const {
+    columnSamples,
     rates,
-    pending: ratesPending,
-    unavailable: ratesUnavailable,
-  } = useNonEmptyRates(
-    coverageInput,
-    editor?.draft.standardization ?? EMPTY_STANDARDIZATION,
-    coverageProvider,
-  );
+    ratesPending,
+    ratesUnavailable,
+    coverageRefusedColumns,
+  } = useFileCoverage({
+    acquired,
+    consoleSource,
+    csvDelimiter,
+    standardization: editor?.draft.standardization,
+  });
   const cleaningAttention = inviterCleaningAttention(
     editor,
     rates,
     ratesUnavailable,
-  );
-  // The columns whose header the console's coverage sweep refuses over its length,
-  // so the unavailable notice names what tripped the bound. Empty off the console:
-  // the hosted sweep runs in this browser, under no such bound.
-  const coverageRefusedColumns = useMemo(
-    () =>
-      consoleSource === undefined
-        ? []
-        : overlongCoverageColumns(
-            editor?.draft.standardization ?? EMPTY_STANDARDIZATION,
-            consoleSource.columns,
-          ),
-    [consoleSource, editor],
   );
   const coverageProblems = cleaningCoverageProblems(editor, rates);
 
@@ -1052,6 +855,38 @@ export function InviterScreen() {
     goTo("review");
   }
 
+  // An SFTP exchange keeps the connection its run signed in over and the relay
+  // it dialed; it uses no relay server and no own relay. The relay a WebRTC
+  // invitation names is this party's own, which the record holds among its
+  // relay settings, so the connection leaves it out.
+  function depositedConnection(
+    minted: GeneratedInvitation,
+  ): DepositedConnection {
+    if (transport === "sftp") {
+      if (hostedSftpRun === undefined || signedInSftp === undefined)
+        throw new Error("the run left no SFTP connection to save");
+      return {
+        connection: signedInSftp,
+        sftpRelayUrl: hostedSftpRun.relayUrl,
+        allowedRelays: undefined,
+      };
+    }
+    const endpoint = minted.connectionEndpoint;
+    if (endpoint?.channel !== "webrtc")
+      throw new Error("the invitation names no webrtc endpoint");
+    return {
+      connection: webrtcLocatorFromEndpoint({
+        channel: "webrtc",
+        host: endpoint.host,
+        ...(endpoint.port !== undefined ? { port: endpoint.port } : {}),
+        ...(endpoint.path !== undefined ? { path: endpoint.path } : {}),
+      }),
+      allowedRelays: minted.allowedRelays,
+      ...(minted.ownRelay !== undefined ? { ownRelay: minted.ownRelay } : {}),
+      defaultRelayOn: minted.defaultRelayOn === true,
+    };
+  }
+
   // Deposit a managed-exchange record for this exchange as the inviter: the
   // standing terms plus the secret the completed run rotated to, so the
   // partnership can run again later. The connection block is the signaling
@@ -1066,111 +901,38 @@ export function InviterScreen() {
       rotatedSecret === undefined
     )
       return;
-    const turnToken = turnTokenSave(minted, turnKeyText.token);
-    dispatch({
-      type: "manage-offer-started",
-      ...(turnToken !== undefined && { turnToken }),
-    });
-    try {
-      const endpoint = minted.connectionEndpoint;
-      // An SFTP exchange keeps the connection its run signed in over and the
-      // relay it dialed; it uses no relay server and no own relay.
-      let carried: Pick<
-        ManagedDepositInputs,
-        | "connection"
-        | "sftpRelayUrl"
-        | "allowedRelays"
-        | "ownRelay"
-        | "defaultRelayOn"
-      >;
-      if (transport === "sftp") {
-        if (committedHostedSftp === undefined || signedInSftp === undefined)
-          throw new Error("the run left no SFTP connection to save");
-        carried = {
-          connection: signedInSftp,
-          sftpRelayUrl: committedHostedSftp.relayUrl,
-          allowedRelays: undefined,
-        };
-      } else {
-        if (endpoint?.channel !== "webrtc")
-          throw new Error("the invitation names no webrtc endpoint");
-        carried = {
-          connection: webrtcLocatorFromEndpoint({
-            channel: "webrtc",
-            host: endpoint.host,
-            ...(endpoint.port !== undefined ? { port: endpoint.port } : {}),
-            ...(endpoint.path !== undefined ? { path: endpoint.path } : {}),
-          }),
-          allowedRelays: minted.allowedRelays,
-          ...(minted.ownRelay !== undefined
-            ? { ownRelay: minted.ownRelay }
-            : {}),
-          defaultRelayOn: minted.defaultRelayOn === true,
-        };
-      }
-      const retiredInvitationSecret = await invitationHistoryEntry(minted);
-      const { authorizedKeysLine } = await depositManagedExchange(
-        buildManagedDeposit(
-          {
-            documentParts: {
-              side: "inviter",
-              linkageTerms: minted.linkageTerms,
-              ...(minted.metadata !== undefined
-                ? { metadata: minted.metadata }
-                : {}),
-              ...(minted.standardization !== undefined
-                ? { standardization: minted.standardization }
-                : {}),
-              ...(minted.includeOwnColumns !== undefined
-                ? { includeOwnColumns: minted.includeOwnColumns }
-                : {}),
-              ...(minted.includeMatchingKey !== undefined
-                ? { includeMatchingKey: minted.includeMatchingKey }
-                : {}),
-              ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
-            },
-            ...carried,
-            rotatedSecret,
-            retiredInvitationSecret,
-            choices,
-            ...(outputs?.receipt !== undefined
-              ? {
-                  signing: {
-                    ownFingerprint: outputs.receipt.ownFingerprint,
-                    partnerFingerprint: outputs.receipt.partnerFingerprint,
-                  },
-                }
+    await depositOffer(
+      {
+        runSettings: minted,
+        typedToken: turnKeyText.token,
+        invitation: minted,
+        metadata: minted.metadata,
+        compose: () => ({
+          documentParts: {
+            side: "inviter",
+            linkageTerms: minted.linkageTerms,
+            ...(minted.metadata !== undefined
+              ? { metadata: minted.metadata }
               : {}),
+            ...(minted.standardization !== undefined
+              ? { standardization: minted.standardization }
+              : {}),
+            ...(minted.includeOwnColumns !== undefined
+              ? { includeOwnColumns: minted.includeOwnColumns }
+              : {}),
+            ...(minted.includeMatchingKey !== undefined
+              ? { includeMatchingKey: minted.includeMatchingKey }
+              : {}),
+            ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
           },
-          Date.now(),
-        ),
-        turnTokenToSave(carried, turnKeyText.token),
-      );
-      dispatch({
-        type: "manage-offer-deposited",
-        ...(turnToken !== undefined && { turnToken }),
-        ...(authorizedKeysLine !== undefined && { authorizedKeysLine }),
-      });
-    } catch (error) {
-      console.error(
-        "managed exchange deposit failed:",
-        error instanceof Error ? error.name : typeof error,
-      );
-      whenDiagnostic(() =>
-        console.error("managed exchange deposit failed (detail):", error),
-      );
-      // The alert names the column out of the document's own metadata, which is
-      // what the refused parse read; a failure no column explains leaves the
-      // generic copy standing.
-      const refused = refusedColumnNames(minted.metadata);
-      dispatch({
-        type: "manage-offer-failed",
-        refusal:
-          refused.length > 0
-            ? savedExchangeColumnRefusalAlert(refused)
-            : undefined,
-      });
-    }
+          ...depositedConnection(minted),
+        }),
+        rotatedSecret,
+        choices,
+        receipt: outputs?.receipt,
+      },
+      dispatch,
+    );
   }
 
   // Apply a section arriving from a browser Back/Forward: set the step state
@@ -1664,51 +1426,6 @@ export function InviterScreen() {
     };
   }
 
-  // What the review step says of an invitation, or of the checks of edited
-  // terms, that failed.
-  function createFailureAlert(error: unknown): CreateAlert {
-    // The mint re-parses the retained file, so it can fail in the same
-    // user-actionable ways step 1 gates on (the file changed on disk, or its
-    // satisfiability shifted with the edited terms); show the same shared
-    // alerts rather than a generic failure.
-    if (error instanceof InvitationFileError)
-      return invitationFileAlert(error.failure);
-    if (error instanceof ConsoleInvitationMintError)
-      return consoleInvitationMintAlert(error.refusal);
-    if (
-      error instanceof NoSignalingAddressError ||
-      error instanceof UnusableInvitationError
-    )
-      return {
-        title: "Could not create the invitation",
-        message: error.message,
-      };
-    // The tag is read after the class tests rather than before them: the read
-    // walks `.cause` links, and an accessor that throws there propagates out
-    // of this function, which must not cost a file error its alert.
-    const transformRefusal = transformRefusalIn(error);
-    // A document the transform check refused: the operator holds the terms and
-    // the remedy is an edit, so retrying the same click cannot clear it.
-    if (transformRefusal !== undefined)
-      return transformRefusalAlert(transformRefusal);
-    // Internal and non-user-actionable: a fixed message avoids echoing
-    // internals into a secret-bearing flow, the default log states only the
-    // error type, and the detail reaches the console only under diagnostic
-    // mode.
-    console.error(
-      "invitation creation failed:",
-      error instanceof Error ? error.name : typeof error,
-    );
-    whenDiagnostic(() =>
-      console.error("invitation creation failed (detail):", error),
-    );
-    return {
-      title: "Could not create the invitation",
-      message:
-        "Something went wrong while creating the invitation. Your terms are unchanged - try again.",
-    };
-  }
-
   // Minting binds the invitation to the file's columns through generateInvitation --
   // re-parsing the retained File on the hosted build (the fail-closed parse
   // boundary), or the profiled columns on the console -- so the embedded terms and
@@ -1785,16 +1502,7 @@ export function InviterScreen() {
       isConsoleBuild() &&
       !continuesOpenedExchange &&
       keptConfigurationShown !== undefined;
-    // An sftp server-job run authors the invitation's endpoint from the
-    // authored connection's locator -- the same connectionEndpoint field the
-    // save surface's free-text fields feed -- so the partner's CLI meets the
-    // console where it will actually connect. A missing connection here means
-    // the fetch had not resolved or reported none; refuse rather than mint a
-    // code with no rendezvous.
     let connectionEndpoint: ConnectionEndpointRequest | undefined;
-    // The accept kit's locator is the SAME value minted into the token, taken
-    // from the one place it is built, so the sheet can print back only what the
-    // partner's own invitation already contains.
     let kitEndpoint: AcceptKitEndpoint | undefined;
     let location = invitationLocation(connection?.signaling);
     let consoleMint: ConsoleInvitationMint | undefined;
@@ -1811,67 +1519,56 @@ export function InviterScreen() {
       openedRunsInPlace
     ) {
       if (!(await saveBeforeStart(transport))) return;
-    } else if (transport === "webrtc") {
-      // The endpoint names the coordination server the console run dials and
-      // the relay it uses. The link opens in the web app the server was found
-      // through; with no web app there is no link to share (`shareLink`
-      // below). The server is read again first: another tab or a console
-      // restart may have changed it since this page read it, and the
-      // invitation must name the one the run dials.
-      if (signalingServer == null) return;
-      const current = await fetchSignalingServer();
-      if (current === null || !sameSignalingServer(current, signalingServer)) {
-        setSignalingServer(current);
-        dispatch({
-          type: "mint-failed",
-          alert: SIGNALING_SERVER_CHANGED_ALERT,
-        });
-        return;
+    } else {
+      // The console's invitation must name the coordination server its run
+      // dials. The server is read again first: another tab or a console
+      // restart may have changed it since this page read it.
+      let current = signalingServer;
+      if (transport === "webrtc") {
+        if (signalingServer == null) return;
+        current = await fetchSignalingServer();
+        if (
+          current === null ||
+          !sameSignalingServer(current, signalingServer)
+        ) {
+          setSignalingServer(current);
+          dispatch({
+            type: "mint-failed",
+            alert: SIGNALING_SERVER_CHANGED_ALERT,
+          });
+          return;
+        }
       }
-      const shownEndpoint = webrtcEndpointForSignalingServer(current);
-      connectionEndpoint = shownEndpoint;
-      if (current.webAppOrigin !== undefined)
-        location = { ...location, origin: current.webAppOrigin };
-      consoleMint = consoleInvitationMint("webrtc", recordMint, shownEndpoint);
-    } else if (transport === "sftp" && hostedSftpOffered) {
-      const sftp = invitingHostedSftpConnection(
-        hostedSftpValues,
-        runExchangeFiles.retainFiles,
-      );
-      if (sftp === undefined || sftpRelay.kind !== "set" || sftpPassword === "")
-        return;
-      const located = sftpEndpointForConnection(sftp.server);
-      connectionEndpoint = { ...located, relayUrl: sftpRelay.url };
-      kitEndpoint = located;
-      setCommittedHostedSftp({ connection: sftp, relayUrl: sftpRelay.url });
-    } else if (transport === "sftp") {
-      if (sftpConnection == null) return;
-      const sftpEndpoint = sftpEndpointForConnection(sftpConnection);
-      connectionEndpoint = sftpEndpoint;
-      kitEndpoint = sftpEndpoint;
-    } else if (transport === "filedrop") {
-      // The create gate holds a split rendezvous whose retain mode was turned off
-      // after the transport was chosen; repeated here because everything past this
-      // point is partner-facing -- the minted endpoint and the accept kit's
-      // file-handling disclosure -- for a rendezvous the run would refuse.
-      if (
-        splitRendezvousRetainProblem(rendezvous, exchangeFiles.retainFiles) !==
-        undefined
-      )
-        return;
-      // A console filedrop server-job's invitation contains NAMES as its advisory
-      // locator -- one, or the split pair -- never the console's absolute paths;
-      // the server decides which names those are. The mounts are server-side, so a
-      // missing locator means the rendezvous state changed mid-create: refuse
-      // rather than mint a code with none.
-      const filedropEndpoint = filedropEndpointForRendezvous(rendezvous);
-      if (filedropEndpoint === undefined) return;
-      connectionEndpoint = filedropEndpoint;
-      // The sheet is the one place that CALLS a locator the shared folder's name,
-      // so it gets the names only where the console has them; where a locator is
-      // the mount point it was bound at, the sheet says nothing rather than
-      // asking the partner to match a name that is not the folder's.
-      kitEndpoint = acceptKitEndpointForRendezvous(rendezvous);
+      const plan = mintPlanFor({
+        transport,
+        signalingServer: current,
+        hostedSftp: hostedSftpOffered
+          ? {
+              values: hostedSftpValues,
+              relay: ownSftpRelay,
+              passwordTyped: sftpPassword !== "",
+            }
+          : undefined,
+        sftpConnection,
+        rendezvous,
+        retainFiles: runExchangeFiles.retainFiles,
+      });
+      if (plan === undefined) return;
+      if (plan.transport !== "browser")
+        connectionEndpoint = plan.connectionEndpoint;
+      if (plan.transport === "webrtc") {
+        // The link opens in the web app the server was found through; with no
+        // web app there is no link to share (`shareLink` below).
+        if (plan.linkOrigin !== undefined)
+          location = { ...location, origin: plan.linkOrigin };
+        consoleMint = consoleInvitationMint(
+          "webrtc",
+          recordMint,
+          plan.connectionEndpoint,
+        );
+      } else if (plan.transport !== "browser") kitEndpoint = plan.kitEndpoint;
+      if (plan.transport === "sftp" && plan.hostedSftp !== undefined)
+        commitHostedSftp(plan.hostedSftp);
     }
     // A console SFTP or shared-folder run's invitation is minted by alcove
     // invite over the alcove.yaml the console writes, which names the same
@@ -2010,49 +1707,7 @@ export function InviterScreen() {
         saved: { invitation: minted, fileName },
       });
     } catch (error) {
-      if (error instanceof InvitationFileError) {
-        dispatch({
-          type: "save-failed",
-          alert: invitationFileAlert(error.failure),
-        });
-      } else if (error instanceof UnusableInvitationError) {
-        dispatch({
-          type: "save-failed",
-          alert: {
-            title: "Could not save the exchange file",
-            message: error.message,
-          },
-        });
-      } else {
-        // The tag is read after the class test here too, for the reason the
-        // create click's handler states.
-        const transformRefusal = transformRefusalIn(error);
-        if (transformRefusal !== undefined) {
-          dispatch({
-            type: "save-failed",
-            alert: transformRefusalAlert(transformRefusal),
-          });
-        } else {
-          // Internal and non-user-actionable (a schema/encoding fault): a fixed
-          // message keeps internals out of a secret-bearing flow, the default
-          // log states only the error type, and the detail is diagnostic-gated.
-          console.error(
-            "exchange file save failed:",
-            error instanceof Error ? error.name : typeof error,
-          );
-          whenDiagnostic(() =>
-            console.error("exchange file save failed (detail):", error),
-          );
-          dispatch({
-            type: "save-failed",
-            alert: {
-              title: "Could not save the exchange file",
-              message:
-                "Something went wrong while saving. Your terms are unchanged - try again.",
-            },
-          });
-        }
-      }
+      dispatch({ type: "save-failed", alert: mintFailureAlert(error, "save") });
     } finally {
       dispatch({ type: "save-finished" });
     }
@@ -2229,24 +1884,7 @@ export function InviterScreen() {
             savedExchange?.invitation.expires ?? invitationMinted?.expires,
             outputs === undefined ? undefined : ledgerOutcomeOf(outputs),
             openedTermsShown?.linkageTerms ?? shareStatements.ledgerTerms,
-          ).map((row) => ({
-            label: row.label,
-            reference: row.reference,
-            muted: row.muted,
-            shareBar: row.shareBar,
-            value: Array.isArray(row.value) ? (
-              <>
-                {row.value.map((line, index) => (
-                  <Fragment key={line}>
-                    {index > 0 && <br />}
-                    {line}
-                  </Fragment>
-                ))}
-              </>
-            ) : (
-              row.value
-            ),
-          }))}
+          )}
           footer={
             section === "save" && isCliTransport(transport)
               ? PRE_RUN_TRUST_FOOTER
@@ -2646,7 +2284,7 @@ export function InviterScreen() {
                             ...change,
                           })),
                         onPasswordChange: setSftpPassword,
-                        onRelayChange: setSftpRelay,
+                        onRelayChange: setOwnSftpRelay,
                       },
                     }
                   : {})}
@@ -2911,7 +2549,7 @@ export function InviterScreen() {
               listeningUntil={listeningUntil}
               relayWatch={relayWatch}
               resumableAfterReload={keepsPendingInvitation}
-              {...(committedHostedSftp !== undefined && transport === "sftp"
+              {...(hostedSftpRun !== undefined && transport === "sftp"
                 ? {
                     runSecret: {
                       kind: "sftp-password",

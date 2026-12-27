@@ -1209,42 +1209,48 @@ describe("inviter screen", () => {
     }
   });
 
-  test("a history entry naming no live section is ignored, not rendered blank", async () => {
-    app.render(createElement(InviterScreen));
+  test.each(["retired-section", "toString", "constructor", "__proto__"])(
+    "a history entry naming %s, which is no section, is ignored, not rendered blank",
+    async (step) => {
+      app.render(createElement(InviterScreen));
 
-    await expect.element(page.getByLabelText("Your name")).toBeInTheDocument();
-    await userEvent.fill(page.getByLabelText("Your name"), "Dana");
-    const fileInput = document.querySelector('input[type="file"]');
-    await userEvent.upload(
-      page.elementLocator(fileInput as HTMLElement),
-      new File(["first_name,last_name,dob\nAnn,Lee,01/02/1990\n"], "a.csv", {
-        type: "text/csv",
-      }),
-    );
-    await expect.element(page.getByText("a.csv")).toBeInTheDocument();
-    await page
-      .getByRole("button", { name: "Continue to matching & sharing" })
-      .click();
-    await expect
-      .element(page.getByRole("heading", { level: 1 }))
-      .toMatchTextContent("Matching & sharing");
+      await expect
+        .element(page.getByLabelText("Your name"))
+        .toBeInTheDocument();
+      await userEvent.fill(page.getByLabelText("Your name"), "Dana");
+      const fileInput = document.querySelector('input[type="file"]');
+      await userEvent.upload(
+        page.elementLocator(fileInput as HTMLElement),
+        new File(["first_name,last_name,dob\nAnn,Lee,01/02/1990\n"], "a.csv", {
+          type: "text/csv",
+        }),
+      );
+      await expect.element(page.getByText("a.csv")).toBeInTheDocument();
+      await page
+        .getByRole("button", { name: "Continue to matching & sharing" })
+        .click();
+      await expect
+        .element(page.getByRole("heading", { level: 1 }))
+        .toMatchTextContent("Matching & sharing");
 
-    // A popstate into a step entry whose step no build knows (a tab surviving
-    // a deploy that renamed a section) must not clear the work column: the
-    // restore is refused and the current section keeps rendering.
-    window.dispatchEvent(
-      new PopStateEvent("popstate", {
-        state: { [STEP_STATE_KEY]: "retired-section" },
-      }),
-    );
-    await expect
-      .element(page.getByRole("heading", { level: 1 }))
-      .toMatchTextContent("Matching & sharing");
-    // The section's own controls keep rendering with their edited state intact.
-    await expect
-      .element(page.getByLabelText(usedLabel("first_name")))
-      .toBeInTheDocument();
-  });
+      // A popstate into a step entry whose step no build knows (a tab surviving
+      // a deploy that renamed a section), or one named as a property every
+      // object has, must not clear the work column: the
+      // restore is refused and the current section keeps rendering.
+      window.dispatchEvent(
+        new PopStateEvent("popstate", {
+          state: { [STEP_STATE_KEY]: step },
+        }),
+      );
+      await expect
+        .element(page.getByRole("heading", { level: 1 }))
+        .toMatchTextContent("Matching & sharing");
+      // The section's own controls keep rendering with their edited state intact.
+      await expect
+        .element(page.getByLabelText(usedLabel("first_name")))
+        .toBeInTheDocument();
+    },
+  );
 
   test("Back after a start-over lands on review, not a blank share column", async () => {
     expectConsole("error", "Error: kex failed");

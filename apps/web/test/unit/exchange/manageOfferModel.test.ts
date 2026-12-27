@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { MAX_TEXT_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import { connectionFromLocator } from "@alcove/core/config/exchangeFile";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
@@ -14,6 +14,7 @@ import {
   RETENTION_NOTE_CONTROL_CHARACTER_PROBLEM,
   buildManagedDeposit,
   composeManagedDocument,
+  depositOffer,
   invitationHistoryEntry,
   labelWithinCap,
   maxAgeCadenceNote,
@@ -36,6 +37,7 @@ import type { ColumnMetadata } from "@alcove/linkage-terms/metadata";
 import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
 
 import type {
+  ManageOfferAction,
   ManagedDepositInputs,
   ManagedExchangeDocumentParts,
 } from "@exchange/manageOfferModel";
@@ -93,6 +95,41 @@ function depositInputs(
     ...overrides,
   };
 }
+
+describe("depositOffer", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  test("reports a document that could not be composed as a failed deposit, and logs only the error's name", async () => {
+    vi.stubEnv("DEV", false);
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const reported: Array<ManageOfferAction> = [];
+    await depositOffer(
+      {
+        runSettings: undefined,
+        typedToken: "",
+        invitation: { sharedSecret: generateSharedSecret() },
+        metadata: inviterMetadata,
+        compose: () => {
+          throw new RangeError("port 70000 of inviter.example.net");
+        },
+        rotatedSecret: generateSharedSecret(),
+        choices: { label: "" },
+        receipt: undefined,
+      },
+      (action) => reported.push(action),
+    );
+    expect(reported).toEqual([
+      { type: "manage-offer-started" },
+      { type: "manage-offer-failed" },
+    ]);
+    expect(logged.mock.calls).toEqual([
+      ["managed exchange deposit failed:", "RangeError"],
+    ]);
+  });
+});
 
 describe("webrtcLocatorFromEndpoint", () => {
   test("re-shapes a webrtc endpoint into a credential-free locator", () => {

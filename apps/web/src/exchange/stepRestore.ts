@@ -14,11 +14,33 @@
  * mounting either console.
  */
 
+import type { AcceptorColumnsSection } from "./acceptorScreenModel";
+import type { AcceptorStep } from "./acceptorModel";
 import type { SpineTarget } from "@psi/inviterModel";
 
 /** The inviter console's work-column sections: the required spine, the Customize
  * tabs, and the two terminal surfaces. */
 export type Section = SpineTarget | "share" | "save";
+
+// Exhaustive over Section (the Record keying enforces it), so a history entry
+// restored by Back/Forward is admitted only when it names a live section -- a
+// stale entry from before a deploy renamed a section is ignored rather than
+// rendered as an empty work column.
+const SECTION_SET: Record<Section, true> = {
+  file: true,
+  columns: true,
+  review: true,
+  cleaning: true,
+  keys: true,
+  agreement: true,
+  share: true,
+  save: true,
+};
+
+/** Whether a history entry's step names one of the inviter's sections. */
+export function isSection(value: string): value is Section {
+  return Object.hasOwn(SECTION_SET, value);
+}
 
 /** The backing state the inviter's guarded sections read: every section past
  * `file` renders only with a read file and the draft seeded from it, `share`
@@ -44,20 +66,60 @@ export function restorableSection(
   return requested;
 }
 
+/** The acceptor's position as one token: a step, or on the columns step its
+ * Cleaning tab, so a browser Back/Forward restores the exact surface. */
+export type AcceptorPosition = AcceptorStep | "columns:cleaning";
+
+/** The step and sub-section a position token names. */
+interface AcceptorPlace {
+  step: AcceptorStep;
+  columnsSection: AcceptorColumnsSection;
+}
+
+// Exhaustive over AcceptorPosition (the Record keying enforces it): the
+// positions a history entry restored by Back/Forward is allowed to name.
+const ACCEPTOR_PLACES: Record<AcceptorPosition, AcceptorPlace> = {
+  review: { step: "review", columnsSection: "columns" },
+  consent: { step: "consent", columnsSection: "columns" },
+  columns: { step: "columns", columnsSection: "columns" },
+  "columns:cleaning": { step: "columns", columnsSection: "cleaning" },
+  launched: { step: "launched", columnsSection: "columns" },
+};
+
+/** The position token of a step and its sub-section. */
+export function formatAcceptorPosition(
+  step: AcceptorStep,
+  columnsSection: AcceptorColumnsSection,
+): AcceptorPosition {
+  return step === "columns" && columnsSection === "cleaning"
+    ? "columns:cleaning"
+    : step;
+}
+
+/** The step and sub-section `token` names, or undefined where it names no
+ * live position: a stale entry from before a deploy renamed one. */
+export function parseAcceptorPosition(
+  token: string,
+): AcceptorPlace | undefined {
+  return Object.hasOwn(ACCEPTOR_PLACES, token)
+    ? ACCEPTOR_PLACES[token as AcceptorPosition]
+    : undefined;
+}
+
 /** The acceptor's position tokens past its review step. */
-const PAST_ACCEPTOR_REVIEW = new Set([
+const PAST_ACCEPTOR_REVIEW: ReadonlySet<string> = new Set([
   "consent",
   "columns",
   "columns:cleaning",
   "launched",
-]);
+]) satisfies ReadonlySet<AcceptorPosition>;
 
 /** The acceptor's position tokens that render the admitted rows. */
-const ACCEPTOR_ROWS_STEPS = new Set([
+const ACCEPTOR_ROWS_STEPS: ReadonlySet<string> = new Set([
   "columns",
   "columns:cleaning",
   "launched",
-]);
+]) satisfies ReadonlySet<AcceptorPosition>;
 
 /** The position token to restore for `token`: the token itself when its backing
  * state still exists. `launched` reads the run the launch drives, which a

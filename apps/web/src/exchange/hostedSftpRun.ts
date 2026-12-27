@@ -13,13 +13,19 @@ import { DEFAULT_PEER_TIMEOUT_MS } from "@alcove/connection-settings/waitDefault
 import { PARTNER_FILE_TOO_OLD_RUN_NOTICE } from "@psi/runWarnings";
 import { establishBrowserHostKeyTrust } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import { invitationUsable } from "@psi/formatting";
+import { readSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 import { serverRefusalRetry } from "@psi/transport/serverRefusalRetry";
 import { withRunPeerWait } from "@psi/transport/sftpRunPeerWait";
 
+import { useHostKeyConfirmation } from "./HostKeyConfirmDialog";
+import { useServerRefusalNotice } from "./ServerRefusalNotice";
+
 import type { BrowserHostKeyTrustDeps } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import type { OnServerRefusalWait } from "@psi/transport/serverRefusalRetry";
+import type { ReactElement } from "react";
 import type { RunConnection } from "@psi/transport/runConnection";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
+import type { SftpRelayRead } from "@psi/transport/sftpRelaySetting";
 
 /** What a confirmed server key is kept for. */
 export interface ConfirmedHostKeyScope {
@@ -91,7 +97,7 @@ export class ConfirmedHostKeyMemory {
 }
 
 /** A {@link ConfirmedHostKeyMemory} that lasts as long as the component. */
-export function useConfirmedHostKeyMemory(): ConfirmedHostKeyMemory {
+function useConfirmedHostKeyMemory(): ConfirmedHostKeyMemory {
   const [memory] = useState(() => new ConfirmedHostKeyMemory());
   return memory;
 }
@@ -134,6 +140,69 @@ export interface HostedSftpRun {
   /** Takes the connection a run signed in over, pinned to the server key it
    * checked, which a saved exchange keeps. */
   onSignedIn?: (connection: SFTPConnectionConfig) => void;
+}
+
+/** The connection and relay a run is started on. */
+export type CommittedHostedSftp = Pick<
+  HostedSftpRun,
+  "connection" | "relayUrl"
+>;
+
+/**
+ * A page's hosted SFTP run: the password typed for it, this browser's SFTP
+ * relay setting, and what the run was started on. The password is kept only
+ * in this state and dropped when the run ends, so a retry asks for it again;
+ * the run reads it each time it starts.
+ */
+export function useHostedSftpRun(): {
+  password: string;
+  setPassword: (password: string) => void;
+  /** This browser's own SFTP relay setting, followed as the page changes it. */
+  ownRelay: SftpRelayRead;
+  setOwnRelay: (setting: SftpRelayRead) => void;
+  /** Fixes the connection and relay as they stand, so an edit made later
+   * cannot redirect a run already going. */
+  commit: (committed: CommittedHostedSftp | undefined) => void;
+  /** What the exchange runs on; undefined until a commit. */
+  run: HostedSftpRun | undefined;
+  /** The connection the run signed in over, pinned to the key it checked, for
+   * the save to keep. */
+  signedIn: SFTPConnectionConfig | undefined;
+  hostKeyDialog: ReactElement;
+  serverRefusalNotice: ReactElement;
+} {
+  const [password, setPassword] = useState("");
+  const [ownRelay, setOwnRelay] = useState(readSftpRelaySetting);
+  const [committed, setCommitted] = useState<CommittedHostedSftp>();
+  const [signedIn, setSignedIn] = useState<SFTPConnectionConfig>();
+  const { confirmPresentedKey, dialog: hostKeyDialog } =
+    useHostKeyConfirmation();
+  const { onServerRefusalWait, notice: serverRefusalNotice } =
+    useServerRefusalNotice();
+  const confirmedKeys = useConfirmedHostKeyMemory();
+  const run: HostedSftpRun | undefined =
+    committed === undefined
+      ? undefined
+      : {
+          ...committed,
+          password,
+          dropPassword: () => setPassword(""),
+          confirmPresentedKey,
+          onServerRefusalWait,
+          confirmedKeys,
+          onSignedIn: setSignedIn,
+        };
+  return {
+    password,
+    setPassword,
+    ownRelay,
+    setOwnRelay,
+    commit: setCommitted,
+    run,
+    signedIn,
+    hostKeyDialog,
+    serverRefusalNotice,
+  };
 }
 
 /** What {@link openHostedSftpRun} takes beside the run and its invitation. */
