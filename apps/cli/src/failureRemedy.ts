@@ -55,7 +55,6 @@ import {
   type MessageWithOperatorText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import { signingKeyArgument } from "@alcove/party-files/signingIdentityLocation";
 
 import { folderSourceOf } from "./connection/folderSources";
 import { PEER_ANSWER_READ_MAX_BYTES } from "./connection/sftpPeerIdentification";
@@ -736,15 +735,15 @@ const SIGNING_KEY_ARGUMENT = annotationKey<string>(
 );
 
 /**
- * Record on `err` the key file `keyPath` the run signs with, so the remedy for
- * a partner that pinned another of this party's keys prints this one's
- * fingerprint ({@link RemedyContext.ownKeyArgument}). An error that is not
- * an object is returned unchanged.
+ * Record on `err` the flag `keyArgument` that selects the key the run signs
+ * with, empty where the command needs none, so the remedy for a partner that
+ * pinned another of this party's keys prints this one's fingerprint
+ * ({@link RemedyContext.ownKeyArgument}). An error that is not an object is
+ * returned unchanged.
  */
-export function markSigningKey<E>(err: E, keyPath: string): E {
-  const argument = signingKeyArgument(keyPath);
-  if (argument !== "" && typeof err === "object" && err !== null)
-    annotate(err, SIGNING_KEY_ARGUMENT, argument);
+export function markSigningKey<E>(err: E, keyArgument: string): E {
+  if (keyArgument !== "" && typeof err === "object" && err !== null)
+    annotate(err, SIGNING_KEY_ARGUMENT, keyArgument);
   return err;
 }
 

@@ -37,6 +37,7 @@ import {
 } from "@alcove/cli-contract";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { resolvePartnerCertificateOrAbort } from "@alcove/core/exchange/signingChecks";
+import { signingKeyArgument } from "@alcove/party-files/signingIdentityLocation";
 import { withCommandsToCopy } from "@alcove/errors/commandsToCopy";
 
 import {
@@ -1445,7 +1446,7 @@ test("a partner that pinned another key is answered with the command for the key
       new PeerAbortError(undefined, undefined, "refused"),
       cause,
     ),
-    keyFile,
+    signingKeyArgument(keyFile),
   );
   expect(failureRemedy(refusal)).toBe(
     "If your partner pinned another of your signing keys, set " +
