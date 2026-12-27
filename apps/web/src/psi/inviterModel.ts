@@ -468,6 +468,10 @@ export interface InviterCreateGates {
    * one on a channel the console does not conduct. Already a complete sentence
    * naming the channel and both remedies, used as-is. */
   runWithheld: string | undefined;
+  /** Why the start waits while the console opens, closes, saves, or updates
+   * the configuration, `undefined` while it does none of these. Already a
+   * complete sentence, used as-is. */
+  configurationBusy: string | undefined;
   /** Why the chosen transport's card is disabled, `undefined` where it is not:
    * one chosen before a configuration on another channel was opened. The
    * card's own description, used as-is. */
@@ -560,6 +564,8 @@ export function inviterCreateStatus(
   const before = BEFORE_ACTION[action];
   if (gates.runWithheld !== undefined)
     return heldCreate(gates.runWithheld, gates.runWithheld);
+  if (gates.configurationBusy !== undefined)
+    return heldCreate(gates.configurationBusy, gates.configurationBusy);
   if (gates.transportUnavailable !== undefined)
     return heldCreate(gates.transportUnavailable, gates.transportUnavailable);
   if (gates.offlineBlocked)

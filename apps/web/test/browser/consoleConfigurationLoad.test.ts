@@ -1,6 +1,6 @@
 /// <reference types="@vitest/browser-playwright/context" />
 
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 
 import { page, userEvent } from "vitest/browser";
 
@@ -22,6 +22,7 @@ import { sharedKeyFolderAdvisory } from "@psi/receiptsModel";
 
 import {
   CLOSE_CONFIGURATION_LABEL,
+  CONFIGURATION_BUSY_HOLD,
   CONFIGURATION_SAVED,
   CONFIGURATION_SAVE_WARNED_TITLE,
   CONFIGURATION_TERMS_NOT_SAVED,
@@ -43,8 +44,10 @@ import {
   SETTINGS_ALREADY_SAVED,
   SETTINGS_SAVED,
   SETTINGS_SAVED_REOPEN_REFUSED,
-  SHARED_FOLDER_CHANGED_STOP,
+  SHARED_FOLDER_KEY_STOP,
+  SHARED_FOLDER_UNCHECKED_STOP,
   START_OPENED_EXCHANGE_LABEL,
+  START_UNDER_WAY_HOLD,
   UNCONFIRMED_WRITE_ALERTS,
   unreadableCredentialPrompt,
 } from "@console/mountedConfiguration";
@@ -80,8 +83,11 @@ import { APPLY_TERMS_LABEL } from "@console/termsChangeRecoveryModel";
 import { CONSOLE_ALGORITHM_GUIDE_URL } from "@exchange/userGuide";
 import { InviterScreen } from "@exchange/InviterScreen";
 import { OPENED_SHARED_FOLDER_EXPOSURE_NOTICE } from "@console/filedropRendezvousChoice";
+import { SHARED_SIGNING_KEYS_TIMEOUT_MS } from "@psi/jobClient/signingIdentityClient";
 import { TERMS_UPDATE_BROWSE_PURPOSE } from "@alcove/console-job-api/mountBrowsePurpose";
+import { TRUST_PRESENTED_FINGERPRINT_LABEL } from "@console/partnerCertificateRefusal";
 import { isolatedColumnName } from "@components/ColumnName";
+import { writeAttachment } from "@psi/jobClient/consoleJobAttachment";
 
 import {
   MAKE_TERMS_UPDATE_LABEL,
@@ -238,6 +244,24 @@ const failingRead = { on: false };
  * releases it. */
 const saveHold: { gate?: Promise<void>; release?: () => void } = {};
 
+/** Holds the answer of `POST /api/jobs/signing/shared` until a test releases
+ * it. */
+const sharedKeyHold: { gate?: Promise<void> } = {};
+
+/** Holds the answers of `GET /api/jobs/config`, and of the request that drops
+ * the credentials given for a run, until a test releases them. */
+const readHold: { gate?: Promise<void> } = {};
+const credentialDropHold: { gate?: Promise<void> } = {};
+
+/** Hold the answers behind `hold`; the returned function releases them. */
+function holdAnswers(hold: { gate?: Promise<void> }): () => void {
+  let release = (): void => undefined;
+  hold.gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return () => release();
+}
+
 /** Hold the next save's answer; the returned function releases it. */
 function holdSave(): () => void {
   saveHold.gate = new Promise<void>((resolve) => {
@@ -297,6 +321,13 @@ function textChecked(body: BodyInit | null | undefined): string {
 
 /** The status of the answer to applying a run's terms proposal. */
 const proposalApplyAnswer = { status: 200 };
+
+/** Holds that answer until a test releases it. */
+const proposalApplyHold: { gate?: Promise<void> } = {};
+
+/** Holds the answer to trusting a run's presented certificate until a test
+ * releases it. */
+const certificateTrustHold: { gate?: Promise<void> } = {};
 
 /** Hold the next apply's answer; the returned function releases it and waits
  * for the page to have taken it in. */
@@ -439,6 +470,9 @@ function stubConfigRoute(
     /** The body `GET /api/jobs/config` answers once an apply was applied, or
      * its answer was lost. */
     afterApply?: unknown;
+    /** The body `GET /api/jobs/config` answers once a run's refused
+     * certificate was trusted. */
+    afterTrust?: unknown;
     secretsEntries?: Array<{ name: string; kind: "dir" | "file" }>;
     /** The body `GET /api/jobs/config/values` answers, no file by default. */
     configShow?: unknown;
@@ -459,6 +493,7 @@ function stubConfigRoute(
   let signalingServerSet = false;
   let saved = false;
   let applied = false;
+  let trusted = false;
   let folder: SharedFolderAnswers | undefined;
   let folderShown: unknown;
   vi.stubGlobal(
@@ -582,9 +617,13 @@ function stubConfigRoute(
       }
       if (url === "/api/jobs/config") {
         configReads.push(url);
+        if (readHold.gate !== undefined)
+          return readHold.gate.then(() => json(folder?.opened ?? answer.body));
         if (failingRead.on) return json({}, 500);
         if (applied && mount.afterApply !== undefined)
           return json(mount.afterApply);
+        if (trusted && mount.afterTrust !== undefined)
+          return json(mount.afterTrust);
         if (folder !== undefined) return json(folder.opened);
         return saved && mount.afterSave !== undefined
           ? json(mount.afterSave)
@@ -609,12 +648,28 @@ function stubConfigRoute(
           readable: true,
           entries: mount.secretsEntries ?? [],
         });
+      if (
+        url === "/api/jobs/config/sftp-credential" &&
+        init?.method === "DELETE"
+      )
+        return (credentialDropHold.gate ?? Promise.resolve()).then(() =>
+          json({}),
+        );
       if (url === "/api/jobs/signing/shared") {
         sharedKeyRequests.push(JSON.parse(String(init?.body)) as unknown);
         const sharedKeys = folder?.sharedKeys ?? mount.sharedKeys ?? [];
-        return sharedKeys === "unanswered"
-          ? json({}, 500)
-          : json({ sharedKeys });
+        const limit = init?.signal;
+        const ended = new Promise<never>((_resolve, reject) => {
+          const end = (): void => reject(limit?.reason as Error);
+          if (limit?.aborted === true) end();
+          else limit?.addEventListener("abort", end);
+        });
+        return Promise.race([
+          sharedKeyHold.gate ?? Promise.resolve(),
+          ended,
+        ]).then(() =>
+          sharedKeys === "unanswered" ? json({}, 500) : json({ sharedKeys }),
+        );
       }
       if (url === "/api/jobs/signing/fingerprint") {
         fingerprintRequests.push(url);
@@ -667,9 +722,21 @@ function stubConfigRoute(
           ),
         );
       if (url === "/api/jobs/job-7/apply-terms")
-        return json({ status: "applied" }, proposalApplyAnswer.status);
+        return (proposalApplyHold.gate ?? Promise.resolve()).then(() => {
+          if (proposalApplyAnswer.status === 200) applied = true;
+          return json({ status: "applied" }, proposalApplyAnswer.status);
+        });
+      if (url === "/api/jobs/job-7/trust-partner-certificate")
+        return (certificateTrustHold.gate ?? Promise.resolve()).then(() => {
+          trusted = true;
+          return json({ status: "trusted" });
+        });
       if (url === "/api/jobs/job-7")
-        return json({ status: "running", recordAvailable: false });
+        return json({
+          status: "running",
+          recordAvailable: false,
+          ...mount.runConfiguration,
+        });
       return json({ configured: false });
     },
   );
@@ -714,8 +781,13 @@ afterEach(() => {
   termsUpdateAnswer.requests = 0;
   failingRead.on = false;
   proposalApplyAnswer.status = 200;
+  proposalApplyHold.gate = undefined;
+  certificateTrustHold.gate = undefined;
   saveHold.gate = undefined;
   saveHold.release = undefined;
+  sharedKeyHold.gate = undefined;
+  readHold.gate = undefined;
+  credentialDropHold.gate = undefined;
   applyTermsRoute.answers.splice(0);
   applyTermsRoute.requests = 0;
   applyTermsRoute.given.splice(0);
@@ -1307,6 +1379,7 @@ describe("the open configuration over the files it is derived across", () => {
     signing?: {
       mode?: "certificate" | "none";
       inPlaceSigningIdentity?: unknown;
+      partnerFingerprint?: string;
     },
     relay: InPlaceRelay = { relayTurnUrls: [] },
   ): Record<string, unknown> {
@@ -1323,7 +1396,14 @@ describe("the open configuration over the files it is derived across", () => {
         linkageTerms: CONFIG_DOCUMENT.linkageTerms,
         metadata: STATED_COLUMNS,
         ...(signing !== undefined
-          ? { signing: { mode: signing.mode ?? "certificate" } }
+          ? {
+              signing: {
+                mode: signing.mode ?? "certificate",
+                ...(signing.partnerFingerprint !== undefined
+                  ? { partnerFingerprint: signing.partnerFingerprint }
+                  : {}),
+              },
+            }
           : {}),
       }) as Record<string, unknown>),
       ...(relay.relayRegistrarNamed === true
@@ -1346,8 +1426,10 @@ describe("the open configuration over the files it is derived across", () => {
       rendezvous?: unknown;
       runError?: object;
       runConfiguration?: RunConfiguration;
+      afterTrust?: unknown;
+      afterApply?: unknown;
     } = {},
-    signing?: { inPlaceSigningIdentity?: unknown },
+    signing?: Parameters<typeof inPlaceBody>[0],
     afterSave?: Parameters<typeof inPlaceBody>[0],
     relay: InPlaceRelay = { relayTurnUrls: [] },
   ): Promise<void> {
@@ -1600,26 +1682,125 @@ describe("the open configuration over the files it is derived across", () => {
     },
   );
 
-  test("starting over from a run whose terms apply was not confirmed reads the file only once the operator opens it", async () => {
-    expectConsole("error", "RelayedTerminalError: the terms changed");
-    await reviewInPlaceRun({
-      runConfiguration: { openedConfiguration: { keyStoreNamed: false } },
-      runError: {
-        v: 1,
-        type: "error",
-        category: "config",
-        message: "the terms changed",
-        termsChange: {
-          proposalWritten: true,
-          received: { added: ["enrollment_date"], removed: [] },
-          otherTerms: [],
-        },
+  const OPENED_RUN: RunConfiguration = {
+    openedConfiguration: { keyStoreNamed: false },
+  };
+  const TERMS_CHANGED = {
+    v: 1,
+    type: "error",
+    category: "config",
+    message: "the terms changed",
+    termsChange: {
+      proposalWritten: true,
+      received: { added: ["enrollment_date"], removed: [] },
+      otherTerms: [],
+    },
+  };
+
+  const { pinned, presented } = CERTIFICATE_REFUSED.partnerCertificate;
+  /** A signed file that pins the key the run refused another for, and what it
+   * reads as once that other is trusted. */
+  const PINNED = { partnerFingerprint: pinned };
+  const afterTrust = inPlaceBody({ partnerFingerprint: presented });
+
+  const FILE_KEYS = CONFIG_DOCUMENT.linkageTerms.linkageKeys;
+  /** What the opened file reads as once the partner's terms, which hold one
+   * matching key fewer, are applied to it. */
+  const afterApply = {
+    ...inPlaceBody(),
+    document: {
+      ...(inPlaceBody().document as Record<string, unknown>),
+      linkageTerms: {
+        ...CONFIG_DOCUMENT.linkageTerms,
+        linkageKeys: FILE_KEYS.slice(1),
       },
-    });
+    },
+  };
+  const keyCount = (count: number) =>
+    page.getByText(`${count} keys, tried in order`);
+
+  /** Release a held apply, and expect the new terms on the review step by the
+   * time `start` is offered. */
+  async function expectNewTermsBeforeStart(
+    release: () => void,
+    start: ReturnType<typeof page.getByRole>,
+  ): Promise<void> {
+    await expect.element(keyCount(FILE_KEYS.length)).toBeInTheDocument();
+    await expect.element(start).toBeDisabled();
+    release();
+    await expect.element(start).toBeEnabled();
+    expect(keyCount(FILE_KEYS.length - 1).query()).not.toBeNull();
+    expect(keyCount(FILE_KEYS.length).query()).toBeNull();
+  }
+
+  /** Create this party's signing key, which a signed run waits for. */
+  async function createSigningKey(): Promise<void> {
+    await openDisclosure(/Receipts and record keeping/);
+    await page
+      .getByRole("button", { name: "Create or show my fingerprint" })
+      .click();
+    await expect
+      .element(page.getByLabelText("Your signing key fingerprint"))
+      .toBeInTheDocument();
+  }
+
+  /** Expect the receipts card to name `fingerprint` as the pin on file. */
+  async function expectPinShown(fingerprint: string): Promise<void> {
+    await expect
+      .element(page.getByText(`(signing.partner_fingerprint): ${fingerprint}.`))
+      .toBeInTheDocument();
+  }
+
+  /** Start a run of the opened configuration, which stops on a change to the
+   * partner's terms, or on `runError`; the start's button. */
+  async function stopRun(runError: object = TERMS_CHANGED) {
+    expectConsole(
+      "error",
+      runError === TERMS_CHANGED
+        ? `RelayedTerminalError: ${TERMS_CHANGED.message}`
+        : `RelayedSelfExplainingError: ${CERTIFICATE_REFUSED.message}`,
+    );
+    await reviewInPlaceRun(
+      { runConfiguration: OPENED_RUN, runError, afterTrust, afterApply },
+      runError === CERTIFICATE_REFUSED ? PINNED : undefined,
+    );
+    if (runError === CERTIFICATE_REFUSED) await createSigningKey();
     const start = page.getByRole("button", {
       name: START_OPENED_EXCHANGE_LABEL,
     });
     await start.click();
+    return start;
+  }
+
+  test("starting over while a run's terms apply is unanswered holds the start, and the lost answer keeps it held", async () => {
+    const start = await stopRun();
+    const release = holdAnswers(proposalApplyHold);
+    proposalApplyAnswer.status = 500;
+    await page.getByRole("button", { name: APPLY_TERMS_LABEL }).click();
+    const reads = configReads.length;
+    await page.getByRole("button", { name: "Start over" }).click();
+    await vi.waitFor(() => expect(configReads).toHaveLength(reads + 1));
+    await flushPendingUpdates();
+    const busy = page.getByText(CONFIGURATION_BUSY_HOLD).last();
+    await expect.element(busy).toBeInTheDocument();
+    await expect.element(start).toBeDisabled();
+
+    release();
+    const { title } = UNCONFIRMED_WRITE_ALERTS["terms-proposal"];
+    await expect.element(page.getByText(title)).toBeInTheDocument();
+    await expect.element(busy).not.toBeInTheDocument();
+    await expect.element(start).toBeDisabled();
+    expect(configReads).toHaveLength(reads + 1);
+
+    await page
+      .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
+      .click();
+    await expect.element(start).toBeEnabled();
+    expect(createdBodies).toHaveLength(1);
+  });
+
+  test("starting over from a run whose terms apply was not confirmed reads the file only once the operator opens it", async () => {
+    const start = await stopRun();
     proposalApplyAnswer.status = 500;
     await page.getByRole("button", { name: APPLY_TERMS_LABEL }).click();
     await expect
@@ -1639,6 +1820,156 @@ describe("the open configuration over the files it is derived across", () => {
     await expect.element(page.getByText(title)).not.toBeInTheDocument();
     await expect.element(start).toBeEnabled();
     expect(configReads.length).toBe(reads + 1);
+  });
+
+  test("starting over while a run's terms apply is unanswered shows the new terms before the start is offered", async () => {
+    const start = await stopRun();
+    const release = holdAnswers(proposalApplyHold);
+    await page.getByRole("button", { name: APPLY_TERMS_LABEL }).click();
+    await page.getByRole("button", { name: "Start over" }).click();
+    await expectNewTermsBeforeStart(release, start);
+    expect(createdBodies).toHaveLength(1);
+  });
+
+  test("starting over while the trust of a run's refused certificate is unanswered holds the start until it is, then shows the new pin", async () => {
+    const start = await stopRun(CERTIFICATE_REFUSED);
+    const release = holdAnswers(certificateTrustHold);
+    await page
+      .getByRole("button", { name: TRUST_PRESENTED_FINGERPRINT_LABEL })
+      .click();
+    await page.getByRole("button", { name: "Start over" }).click();
+    const busy = page.getByText(CONFIGURATION_BUSY_HOLD).last();
+    await expect.element(busy).toBeInTheDocument();
+    await expect.element(start).toBeDisabled();
+    await expectPinShown(pinned);
+
+    release();
+    await expectPinShown(presented);
+    await expect.element(start).toBeEnabled();
+    await expect.element(busy).not.toBeInTheDocument();
+    expect(createdBodies).toHaveLength(1);
+  });
+
+  /** Open a configuration on the file step, press `control` of the run found
+   * there, and go on to the review step while `hold` holds its answer; what
+   * releases it. */
+  async function leaveFoundRun(
+    runError: object,
+    control: string,
+    hold: { gate?: Promise<void> },
+  ): Promise<() => void> {
+    writeAttachment({ jobId: "job-7", seat: "inviter", channel: "webrtc" });
+    stubConfigRoute(
+      {
+        status: 200,
+        body: inPlaceBody(
+          runError === CERTIFICATE_REFUSED ? PINNED : undefined,
+        ),
+      },
+      {
+        files: [CLIENTS_FILE],
+        runConfiguration: OPENED_RUN,
+        runError,
+        afterTrust,
+        afterApply,
+      },
+    );
+    app.render(createElement(InviterScreen));
+    await openConfiguration();
+    const release = holdAnswers(hold);
+    const act = page.getByRole("button", { name: control });
+    await act.click();
+    await commitFile();
+    await expect.element(act).not.toBeInTheDocument();
+    await page
+      .getByRole("button", { name: "Continue to matching & sharing" })
+      .click();
+    await page
+      .getByRole("button", { name: "Continue to review & create" })
+      .click();
+    await expect
+      .element(page.getByText(CONFIGURATION_BUSY_HOLD).last())
+      .toBeInTheDocument();
+    await expect.element(startOpened()).toBeDisabled();
+    return release;
+  }
+  const startOpened = () =>
+    page.getByRole("button", { name: START_OPENED_EXCHANGE_LABEL });
+
+  test("leaving a run found on the file step while applying its partner's terms is unanswered shows the new terms before the start is offered", async () => {
+    const release = await leaveFoundRun(
+      TERMS_CHANGED,
+      APPLY_TERMS_LABEL,
+      proposalApplyHold,
+    );
+    await expectNewTermsBeforeStart(release, startOpened());
+    expect(createdBodies).toEqual([]);
+  });
+
+  test("an unconfirmed terms apply of a run found on the file step holds the start until the file is opened again", async () => {
+    proposalApplyAnswer.status = 500;
+    const release = await leaveFoundRun(
+      TERMS_CHANGED,
+      APPLY_TERMS_LABEL,
+      proposalApplyHold,
+    );
+    release();
+    const { title } = UNCONFIRMED_WRITE_ALERTS["terms-proposal"];
+    await expect.element(page.getByText(title)).toBeInTheDocument();
+    await expect.element(startOpened()).toBeDisabled();
+    expect(configReads).toHaveLength(1);
+
+    await page
+      .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
+      .click();
+    await expect.element(startOpened()).toBeEnabled();
+    expect(configReads).toHaveLength(2);
+  });
+
+  test("leaving a run found on the file step while trusting the certificate it refused is unanswered holds the start until it is, then shows the new pin", async () => {
+    const release = await leaveFoundRun(
+      CERTIFICATE_REFUSED,
+      TRUST_PRESENTED_FINGERPRINT_LABEL,
+      certificateTrustHold,
+    );
+    await expectPinShown(pinned);
+    release();
+    await expectPinShown(presented);
+    await createSigningKey();
+    await expect.element(startOpened()).toBeEnabled();
+    expect(createdBodies).toEqual([]);
+  });
+
+  test("a trust answered on its run's own step reads the file no further", async () => {
+    await stopRun(CERTIFICATE_REFUSED);
+    const trust = page.getByRole("button", {
+      name: TRUST_PRESENTED_FINGERPRINT_LABEL,
+    });
+    await expect.element(trust).toBeInTheDocument();
+    const reads = configReads.length;
+    await trust.click();
+    await expect.element(trust).not.toBeInTheDocument();
+    await flushPendingUpdates();
+    expect(configReads).toHaveLength(reads);
+  });
+
+  test("a trust answered once the file is closed does not open it again", async () => {
+    const release = holdAnswers(certificateTrustHold);
+    await stopRun(CERTIFICATE_REFUSED);
+    await page
+      .getByRole("button", { name: TRUST_PRESENTED_FINGERPRINT_LABEL })
+      .click();
+    await page.getByRole("button", { name: "Start over" }).click();
+    await expectPinShown(pinned);
+    await page.getByRole("button", { name: /Your file/ }).click();
+    await page.getByRole("button", { name: CLOSE_CONFIGURATION_LABEL }).click();
+    const open = page.getByRole("button", { name: OPEN_CONFIGURATION_LABEL });
+    await expect.element(open).toBeEnabled();
+    const reads = configReads.length;
+    release();
+    await flushPendingUpdates();
+    await expect.element(open).toBeEnabled();
+    expect(configReads).toHaveLength(reads);
   });
 
   test("a pin changed since a run of the opened configuration ends in Try again", async () => {
@@ -2485,6 +2816,7 @@ describe("the open configuration over the files it is derived across", () => {
   async function reviewSharedFolder(
     folders: Record<string, SharedFolderAnswers>,
     initial: SharedFolderAnswers = { opened: openedFolder() },
+    saveRefusal?: { error: string; reason?: string },
   ): Promise<void> {
     stubConfigRoute(
       { status: 200, body: initial.opened },
@@ -2492,6 +2824,7 @@ describe("the open configuration over the files it is derived across", () => {
         files: [CLIENTS_FILE],
         rendezvous: { configured: true, locator: "rendezvous-folder" },
         folders,
+        ...(saveRefusal !== undefined ? { saveRefusal } : {}),
         otherSettings: [
           {
             name: "connection.path",
@@ -2558,12 +2891,13 @@ describe("the open configuration over the files it is derived across", () => {
     expect(writes).toEqual(["save", "save"]);
   });
 
-  /** Start, and expect the start to save the changed folder and stop. */
-  async function startStopsOnce(): Promise<void> {
+  /** Start, and expect the start to save the changed folder and stop, saying
+   * `stop`. */
+  async function startStopsOnce(stop: string): Promise<void> {
     await startButton().click();
     await expect
-      .element(page.getByText(SHARED_FOLDER_CHANGED_STOP))
-      .toBeInTheDocument();
+      .element(page.getByRole("alert").filter({ hasText: stop }))
+      .toBeVisible();
     await expect.element(startButton()).toBeEnabled();
     await flushPendingUpdates();
     expect(writes).toEqual(["save"]);
@@ -2574,58 +2908,436 @@ describe("the open configuration over the files it is derived across", () => {
     await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
   }
 
+  test.each<{ name: string; opened: unknown; readFails?: true }>([
+    { name: "a shared folder", opened: openedFolder() },
+    {
+      name: "a shared folder, the file no longer read,",
+      opened: openedFolder(),
+      readFails: true,
+    },
+    {
+      name: "a shared folder that holds the working folder",
+      opened: openedFolder({ sharedFolderHoldsWorkingFolder: true }),
+    },
+  ])(
+    "a start that saves $name runs in one click once the signing key check finds nothing",
+    async ({ opened, readFails }) => {
+      await reviewSharedFolder({ "/new": { opened } });
+      await changeFolder("/new");
+      if (readFails === true) failingRead.on = true;
+      await startRuns();
+      expect(writes).toEqual(["save", "create"]);
+      expect(createdBodies).toEqual([
+        expect.objectContaining({ mountedConfigurationOpened: true }),
+      ]);
+    },
+  );
+
   test.each<{
     name: string;
-    folder: SharedFolderAnswers;
+    sharedKeys: SharedFolderAnswers["sharedKeys"];
     readFails?: true;
-    shown?: string;
+    stop: string;
+    shown: string;
   }>([
     {
-      name: "draws no warning",
-      folder: { opened: openedFolder() },
-    },
-    {
-      name: "holds the working folder",
-      folder: {
-        opened: openedFolder({ sharedFolderHoldsWorkingFolder: true }),
-      },
-      shown: OPENED_SHARED_FOLDER_EXPOSURE_NOTICE,
-    },
-    {
-      name: "holds the working folder, the file no longer read,",
-      folder: {
-        opened: openedFolder({ sharedFolderHoldsWorkingFolder: true }),
-      },
-      readFails: true,
-      shown: OPENED_SHARED_FOLDER_EXPOSURE_NOTICE,
-    },
-    {
       name: "holds a signing key",
-      folder: {
-        opened: openedFolder(),
-        sharedKeys: [{ place: "workingFolder" }],
-      },
+      sharedKeys: [{ place: "workingFolder" }],
+      stop: SHARED_FOLDER_KEY_STOP,
+      shown: SHARED_SIGNING_KEY_TITLE,
+    },
+    {
+      name: "holds a signing key, the file no longer read,",
+      sharedKeys: [{ place: "workingFolder" }],
+      readFails: true,
+      stop: SHARED_FOLDER_KEY_STOP,
       shown: SHARED_SIGNING_KEY_TITLE,
     },
     {
       name: "cannot be checked for a signing key",
-      folder: { opened: openedFolder(), sharedKeys: "unanswered" },
+      sharedKeys: "unanswered",
+      stop: SHARED_FOLDER_UNCHECKED_STOP,
       shown: SHARED_SIGNING_KEY_UNANSWERED,
     },
   ])(
     "a start that saves a shared folder that $name stops once, and the next one runs",
-    async ({ folder, readFails, shown }) => {
-      await reviewSharedFolder({ "/new": folder });
+    async ({ sharedKeys, readFails, stop, shown }) => {
+      await reviewSharedFolder({
+        "/new": { opened: openedFolder(), sharedKeys },
+      });
       await changeFolder("/new");
       if (readFails === true) failingRead.on = true;
-      await startStopsOnce();
-      if (shown !== undefined)
-        await expect.element(page.getByText(shown)).toBeVisible();
+      const asked = sharedKeyRequests.length;
+      await startStopsOnce(stop);
+      await expect.element(page.getByText(shown)).toBeInViewport();
+      expect(sharedKeyRequests.slice(asked)).toEqual([
+        { sharedFolders: "configuration" },
+      ]);
       await startRuns();
+      expect(writes).toEqual(["save", "save", "create"]);
     },
   );
 
-  test("a start stopped for a changed shared folder opens the receipts card, whose warning the old folder drew too", async () => {
+  test("while the signing key check runs, nothing starts and nothing else is saved, and an edit made then is not in the run", async () => {
+    await reviewSharedFolder({
+      "/new": { opened: openedFolder() },
+      "/later": { opened: openedFolder() },
+    });
+    await changeFolder("/new");
+    const save = page.getByRole("button", {
+      name: "Save changes to alcove.yaml",
+    });
+    await expect.element(save).toBeEnabled();
+    const release = holdAnswers(sharedKeyHold);
+    const asked = sharedKeyRequests.length;
+    await startButton().click();
+    await vi.waitFor(() => expect(sharedKeyRequests).toHaveLength(asked + 1));
+    await expect.element(startButton()).toBeDisabled();
+    await expect.element(startButton()).toHaveAttribute("data-loading", "true");
+    await changeFolder("/later");
+    await expect.element(save).toBeDisabled();
+    await flushPendingUpdates();
+    expect(writes).toEqual(["save"]);
+    release();
+    await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
+    expect(writes).toEqual(["save", "create"]);
+    expect(savedBodies).toEqual([
+      { otherSettings: { "connection.path": "/new" } },
+    ]);
+  });
+
+  const makeButton = () =>
+    page.getByRole("button", { name: MAKE_TERMS_UPDATE_LABEL, exact: true });
+  const applyTermsButton = () =>
+    page.getByRole("button", { name: APPLY_TERMS_LABEL });
+  const saveButton = () =>
+    page.getByRole("button", { name: "Save changes to alcove.yaml" });
+  const closeButton = () =>
+    page.getByRole("button", { name: CLOSE_CONFIGURATION_LABEL });
+  const goToFileStep = () =>
+    page.getByRole("button", { name: /Your file/ }).click();
+
+  async function continueToReviewStep(): Promise<void> {
+    await page
+      .getByRole("button", { name: "Continue to matching & sharing" })
+      .click();
+    await page
+      .getByRole("button", { name: "Continue to review & create" })
+      .click();
+  }
+
+  async function editNote(): Promise<void> {
+    await openDisclosure(/^Everything else/);
+    await page.getByLabelText("about", { exact: true }).fill("a note");
+  }
+
+  /** Paste an update whose check finds that the file changed, and make one
+   * that answers the same, so both sections offer to open the file again. */
+  async function offerReopening(): Promise<void> {
+    const changed = { status: "configuration-changed" };
+    previewTermsRoute.answers.set("stale", changed);
+    termsUpdateAnswer.body = changed;
+    await page.getByLabelText(TERMS_APPLY_INPUT_LABEL).fill("stale");
+    await makeButton().click();
+    await expect.poll(() => reopenButtons().elements().length).toBe(2);
+  }
+  const reopenButtons = () =>
+    page.getByRole("button", { name: REOPEN_CONFIGURATION_LABEL });
+
+  test.each<{
+    phase: string;
+    edit: () => Promise<void>;
+    hold: () => () => void;
+    requests: Array<unknown>;
+  }>([
+    {
+      phase: "save",
+      edit: () => changeFolder("/new"),
+      hold: holdSave,
+      requests: savedBodies,
+    },
+    {
+      phase: "signing key check",
+      edit: () => changeFolder("/new"),
+      hold: () => holdAnswers(sharedKeyHold),
+      requests: sharedKeyRequests,
+    },
+  ])(
+    "while a start waits for the $phase, nothing closes, opens again, or rewrites the configuration, and the run is of it",
+    async ({ edit, hold, requests }) => {
+      await reviewSharedFolder({ "/new": { opened: openedFolder() } });
+      await edit();
+      await offerReopening();
+      const release = hold();
+      const before = requests.length;
+      await startButton().click();
+      await vi.waitFor(() => expect(requests).toHaveLength(before + 1));
+      await expect.element(startButton()).toBeDisabled();
+      await expect.element(saveButton()).toBeDisabled();
+      await expect.element(makeButton()).toBeDisabled();
+      await expect.element(applyTermsButton()).toBeDisabled();
+      await expect
+        .element(applyTermsButton())
+        .toHaveAccessibleDescription(START_UNDER_WAY_HOLD);
+      for (const reopen of reopenButtons().elements())
+        await expect.element(reopen).toBeDisabled();
+      await goToFileStep();
+      await expect
+        .element(closeButton())
+        .toHaveAccessibleDescription(START_UNDER_WAY_HOLD);
+      await expect
+        .element(closeButton())
+        .toHaveAttribute("aria-disabled", "true");
+      const close = closeButton().element() as HTMLButtonElement;
+      close.focus();
+      expect(document.activeElement).toBe(close);
+      await userEvent.keyboard("{Enter}");
+      close.click();
+      await flushPendingUpdates();
+      await expect.element(closeButton()).toBeInTheDocument();
+      release();
+      await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
+      expect(createdBodies).toEqual([
+        expect.objectContaining({ mountedConfigurationOpened: true }),
+      ]);
+      expect(writes).toEqual(["save", "create"]);
+      expect(configReads).toHaveLength(1);
+      expect(termsUpdateAnswer.requests).toBe(1);
+    },
+  );
+
+  test("while a start reads the file again, nothing opens or closes it, and the run is of it", async () => {
+    await reviewSharedFolder({});
+    await editNote();
+    const release = holdAnswers(readHold);
+    await startButton().click();
+    await vi.waitFor(() => expect(configReads).toHaveLength(2));
+    for (const button of [
+      makeButton(),
+      applyTermsButton(),
+      reopenButtons(),
+      saveButton(),
+    ])
+      expect(button.query()).toBeNull();
+    await goToFileStep();
+    expect(closeButton().query()).toBeNull();
+    await expect
+      .element(page.getByRole("button", { name: OPEN_CONFIGURATION_LABEL }))
+      .toBeDisabled();
+    release();
+    await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
+    expect(createdBodies).toEqual([
+      expect.objectContaining({ mountedConfigurationOpened: true }),
+    ]);
+    expect(configReads).toHaveLength(2);
+  });
+
+  /** What a start held is offered again, and Close closes the file. */
+  async function expectOfferedAgain(): Promise<void> {
+    await expect.element(startButton()).toBeEnabled();
+    await expect.element(makeButton()).toBeEnabled();
+    await expect
+      .element(applyTermsButton())
+      .not.toHaveAccessibleDescription(START_UNDER_WAY_HOLD);
+    for (const reopen of reopenButtons().elements())
+      await expect.element(reopen).toBeEnabled();
+    await goToFileStep();
+    await expect.element(closeButton()).not.toHaveAttribute("aria-disabled");
+    await closeButton().click();
+    await expect
+      .element(page.getByRole("button", { name: OPEN_CONFIGURATION_LABEL }))
+      .toBeEnabled();
+  }
+
+  test("a start that stops offers again what it held", async () => {
+    await reviewSharedFolder({
+      "/new": {
+        opened: openedFolder(),
+        sharedKeys: [{ place: "workingFolder" }],
+      },
+    });
+    await changeFolder("/new");
+    await offerReopening();
+    await startStopsOnce(SHARED_FOLDER_KEY_STOP);
+    await expectOfferedAgain();
+  });
+
+  /** Start with a new folder that holds a signing key; the folder's
+   * answers. */
+  async function startOnKeyFolder(): Promise<SharedFolderAnswers> {
+    const folder: SharedFolderAnswers = {
+      opened: openedFolder(),
+      sharedKeys: [{ place: "workingFolder" }],
+    };
+    await reviewSharedFolder({ "/new": folder });
+    await changeFolder("/new");
+    await startButton().click();
+    return folder;
+  }
+
+  test("a review step returned to during a start's signing key check shows the answer the start stops on", async () => {
+    const release = holdAnswers(sharedKeyHold);
+    await startOnKeyFolder();
+    await vi.waitFor(() => expect(sharedKeyRequests).toHaveLength(2));
+    await goToFileStep();
+    await expect.element(startButton()).not.toBeInTheDocument();
+    await continueToReviewStep();
+    await expect.element(startButton()).toBeDisabled();
+    release();
+    await expect
+      .element(
+        page.getByRole("alert").filter({ hasText: SHARED_FOLDER_KEY_STOP }),
+      )
+      .toBeVisible();
+    await expect
+      .element(page.getByText(SHARED_SIGNING_KEY_TITLE))
+      .toBeInTheDocument();
+    await flushPendingUpdates();
+    expect(sharedKeyRequests).toHaveLength(2);
+  });
+
+  test("a review step returned to after a start stopped on a signing key asks again whether the folder holds one", async () => {
+    const release = holdSave();
+    const folder = await startOnKeyFolder();
+    await goToFileStep();
+    await expect
+      .element(closeButton())
+      .toHaveAttribute("aria-disabled", "true");
+    release();
+    await expect.element(closeButton()).not.toHaveAttribute("aria-disabled");
+    folder.sharedKeys = [];
+    const asked = sharedKeyRequests.length;
+    await continueToReviewStep();
+    await vi.waitFor(() => expect(sharedKeyRequests).toHaveLength(asked + 1));
+    await flushPendingUpdates();
+    expect(page.getByText(SHARED_SIGNING_KEY_TITLE).query()).toBeNull();
+  });
+
+  test("a start whose save fails offers again what it held", async () => {
+    const error = "The console could not write alcove.yaml.";
+    await reviewSharedFolder({}, undefined, { error });
+    await changeFolder("/new");
+    await startButton().click();
+    await expect
+      .element(page.getByRole("alert").filter({ hasText: error }))
+      .toBeVisible();
+    expect(writes).toEqual([]);
+    await expectOfferedAgain();
+  });
+
+  test("a signing key check the console never answers ends in the stop at its time limit", async () => {
+    await reviewSharedFolder({ "/new": { opened: openedFolder() } });
+    await changeFolder("/new");
+    const limit = new AbortController();
+    const timeout = vi
+      .spyOn(AbortSignal, "timeout")
+      .mockReturnValue(limit.signal);
+    onTestFinished(() => timeout.mockRestore());
+    holdAnswers(sharedKeyHold);
+    const asked = sharedKeyRequests.length;
+    await startButton().click();
+    await vi.waitFor(() => expect(sharedKeyRequests).toHaveLength(asked + 1));
+    await flushPendingUpdates();
+    expect(timeout.mock.calls).toEqual([[SHARED_SIGNING_KEYS_TIMEOUT_MS]]);
+    await expect.element(startButton()).toBeDisabled();
+    limit.abort(new DOMException("time limit", "TimeoutError"));
+    await expect
+      .element(
+        page
+          .getByRole("alert")
+          .filter({ hasText: SHARED_FOLDER_UNCHECKED_STOP }),
+      )
+      .toBeVisible();
+    expect(writes).toEqual(["save"]);
+    await expectOfferedAgain();
+  });
+
+  test("a page left during a start's save starts nothing", async () => {
+    await reviewSharedFolder({ "/new": { opened: openedFolder() } });
+    await changeFolder("/new");
+    const release = holdSave();
+    await startButton().click();
+    await vi.waitFor(() => expect(savedBodies).toHaveLength(1));
+    app.unmount();
+    release();
+    await vi.waitFor(() => expect(writes).toContain("save"));
+    await flushPendingUpdates();
+    expect(writes).toEqual(["save"]);
+  });
+
+  test.each<{
+    action: string;
+    hold: () => () => void;
+    begin: () => Promise<void>;
+  }>([
+    {
+      action: "made a terms update",
+      hold: holdTermsUpdate,
+      begin: () => makeButton().click(),
+    },
+    {
+      action: "applied a terms update",
+      hold: holdApplyTerms,
+      begin: async () => {
+        await page.getByLabelText(TERMS_APPLY_INPUT_LABEL).fill("update");
+        await applyTermsButton().click();
+      },
+    },
+    {
+      action: "saved the file",
+      hold: holdSave,
+      begin: async () => {
+        await editNote();
+        await saveButton().click();
+      },
+    },
+    {
+      action: "opened the file again",
+      hold: () => holdAnswers(credentialDropHold),
+      begin: async () => {
+        await offerReopening();
+        await reopenButtons().first().click();
+      },
+    },
+  ])(
+    "a start is not offered until the console has $action",
+    async ({ hold, begin }) => {
+      await reviewSharedFolder({ "/new": { opened: openedFolder() } });
+      await expect.element(startButton()).toBeEnabled();
+      const release = hold();
+      await begin();
+      const held = page.getByText(CONFIGURATION_BUSY_HOLD).last();
+      await expect.element(held).toBeInTheDocument();
+      await expect.element(startButton()).toBeDisabled();
+      release();
+      await expect.element(startButton()).toBeEnabled();
+      await expect.element(held).not.toBeInTheDocument();
+      expect(writes).not.toContain("create");
+    },
+  );
+
+  test("a file being closed or opened on the file step holds the review step's action until it is", async () => {
+    await reviewSharedFolder({});
+    await goToFileStep();
+    const releaseClose = holdAnswers(credentialDropHold);
+    await closeButton().click();
+    await page.getByLabelText("Your name").fill("Dana Okafor");
+    await continueToReviewStep();
+    const held = page.getByText(CONFIGURATION_BUSY_HOLD).last();
+    await expect.element(held).toBeInTheDocument();
+    releaseClose();
+    await expect.element(held).not.toBeInTheDocument();
+    await goToFileStep();
+    const releaseOpen = holdAnswers(credentialDropHold);
+    await page.getByRole("button", { name: OPEN_CONFIGURATION_LABEL }).click();
+    await continueToReviewStep();
+    await expect.element(held).toBeInTheDocument();
+    releaseOpen();
+    await expect.element(startButton()).toBeEnabled();
+    await expect.element(held).not.toBeInTheDocument();
+  });
+
+  test("a start stopped over the signing key check opens the receipts card, whose warning the old folder drew too", async () => {
     const signedOver = {
       opened: {
         ...(openedBody({
@@ -2634,6 +3346,7 @@ describe("the open configuration over the files it is derived across", () => {
         }) as Record<string, unknown>),
         sharedFolderHoldsKeyFolder: true,
       },
+      sharedKeys: [{ place: "workingFolder" as const }],
     };
     await reviewSharedFolder({ "/new": signedOver }, signedOver);
     await openDisclosure(/Receipts and record keeping/);
@@ -2650,7 +3363,7 @@ describe("the open configuration over the files it is derived across", () => {
     );
     await expect.element(warning).not.toBeVisible();
     await changeFolder("/new");
-    await startStopsOnce();
+    await startStopsOnce(SHARED_FOLDER_KEY_STOP);
     await expect.element(warning).toBeVisible();
     await startRuns();
   });
@@ -2668,7 +3381,7 @@ describe("the open configuration over the files it is derived across", () => {
       )
       .toBeVisible();
     await expect.element(startButton()).toBeEnabled();
-    expect(page.getByText(SHARED_FOLDER_CHANGED_STOP).query()).toBeNull();
+    expect(page.getByText(OPENED_SAVED_NOT_STARTED_TITLE).query()).toBeNull();
     expect(writes).toEqual(["save"]);
     await page
       .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
@@ -3982,6 +4695,9 @@ describe("the review step of an opened configuration's run", () => {
     await expect.poll(() => savedBodies.length).toBe(1);
     await expect
       .element(page.getByRole("button", { name: SAVE_CONFIGURATION_LABEL }))
+      .toBeDisabled();
+    await expect
+      .element(page.getByRole("button", { name: START_OPENED_EXCHANGE_LABEL }))
       .toBeDisabled();
     release();
     await page.getByRole("button", { name: "Show full update" }).click();

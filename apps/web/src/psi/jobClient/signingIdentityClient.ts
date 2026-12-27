@@ -249,9 +249,14 @@ const isSharedSigningKey = (value: unknown): value is SharedSigningKey =>
     value.place === "configuration" ||
     value.place === "picked");
 
+/** How long the console has to say which signing keys are shared before it
+ * counts as no answer. An arbitrary working value. */
+export const SHARED_SIGNING_KEYS_TIMEOUT_MS = 30_000;
+
 /** Ask the console which signing keys an exchange over `sharedFolders`, signing
  * with the key at `identityLocation`, shares with the partner. It changes
- * nothing there. */
+ * nothing there, and is `unanswered` where the whole answer has not arrived
+ * within {@link SHARED_SIGNING_KEYS_TIMEOUT_MS}. */
 export async function fetchSharedSigningKeys(
   sharedFolders: JobSharedFolders,
   identityLocation: JobSigningIdentityLocation | undefined,
@@ -265,6 +270,7 @@ export async function fetchSharedSigningKeys(
         sharedFolders,
         ...(identityLocation !== undefined ? { identityLocation } : {}),
       }),
+      signal: AbortSignal.timeout(SHARED_SIGNING_KEYS_TIMEOUT_MS),
     });
     if (!response.ok) return { kind: "unanswered" };
     const body = await readJsonOrNull(response, MAX_JOB_STATUS_RESPONSE_BYTES);

@@ -282,7 +282,20 @@ function LeftoverFolderNotice({
  * cancel or delete. The re-attached outputs are console ENDPOINT hrefs, so the
  * panel creates no object URLs and there is nothing to revoke.
  */
-export function RecoveredExchangePanel() {
+export function RecoveredExchangePanel({
+  changeConfiguration,
+  onTermsApplyUnconfirmed,
+  onConfigurationWritten,
+}: {
+  /** Runs what can rewrite the opened configuration, whose steps start
+   * nothing until it is answered, also once this panel is left. */
+  changeConfiguration?: (action: () => Promise<void>) => Promise<void>;
+  /** Told of an apply the console did not confirm. */
+  onTermsApplyUnconfirmed?: () => void;
+  /** Told that the console applied the run's terms to alcove.yaml, or pinned
+   * the presented fingerprint in it, also once this panel is left. */
+  onConfigurationWritten?: () => void;
+}) {
   // undefined = probing (render nothing); null = nothing to recover (render
   // nothing); a target = a live re-attachment to render.
   const [attachment, setAttachment] = useState<RecoveryTarget | null>();
@@ -533,6 +546,9 @@ export function RecoveredExchangePanel() {
               termsChange={failure.termsChange}
               jobId={attachment.jobId}
               canApply={openedConfiguration}
+              changeConfiguration={changeConfiguration}
+              onApplied={onConfigurationWritten}
+              onUnconfirmed={onTermsApplyUnconfirmed}
             />
           )}
           {failure.partnerCertificate !== undefined &&
@@ -547,7 +563,11 @@ export function RecoveredExchangePanel() {
                 trusted={false}
                 pinChanged={false}
                 openedRun={openedConfiguration}
-                onAnswered={setTrustAnswer}
+                changeConfiguration={changeConfiguration}
+                onAnswered={(outcome) => {
+                  setTrustAnswer(outcome);
+                  if (outcome !== "pin-changed") onConfigurationWritten?.();
+                }}
               />
             ))}
         </Alert>

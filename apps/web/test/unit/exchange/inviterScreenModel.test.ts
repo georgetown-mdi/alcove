@@ -486,6 +486,18 @@ describe("whether the mint may proceed", () => {
       inviterScreenReducer(minting, { type: "mint-finished" }).minting,
     ).toBe(false);
   });
+
+  test("a check of the terms for a save alone clears it too, and is no mint", () => {
+    const refused = withFile("Dana Okafor", {
+      type: "mint-failed",
+      alert: ALERT,
+    });
+    const checking = inviterScreenReducer(refused, {
+      type: "terms-check-started",
+    });
+    expect(checking.createAlert).toBeUndefined();
+    expect(checking.minting).toBe(false);
+  });
 });
 
 describe("the console's mounted-file commit", () => {

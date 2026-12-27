@@ -717,9 +717,9 @@ describe("console strand recovery panel", () => {
       .element(
         page.getByText(
           "Your partner's terms were written to the alcove.yaml in your " +
-            "working folder. Discard this run, then open the configuration " +
-            "again: choose Create an invitation on the start page, then " +
-            '"Open configuration in my folder".',
+            "working folder. Discard this run. If the configuration is not " +
+            "open on this page, open it: choose Create an invitation on the " +
+            'start page, then "Open configuration in my folder".',
         ),
       )
       .toBeInTheDocument();

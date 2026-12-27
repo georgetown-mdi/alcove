@@ -84,6 +84,7 @@ function saveAndMake(
     savesOwnSettings: true,
     onSaveAndMake: () => undefined,
     onReopen: () => undefined,
+    reopenHeld: false,
     ...overrides,
   };
 }
@@ -475,6 +476,22 @@ describe("ReviewCreateSection: a run of an opened configuration", () => {
       .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
       .click();
     expect(reopened).toBe(1);
+    app.unmount();
+
+    render(editorFromCsv("Dana Okafor", csv), {
+      continuesOpenedExchange: true,
+      editedTermsWarning: { message: WARNING, savesAndMakesUpdate: true },
+      termsSaveAndMake: saveAndMake({
+        state: {
+          status: "not-saved",
+          save: { status: "failed", message, reopens: true },
+        },
+        reopenHeld: true,
+      }),
+    });
+    await expect
+      .element(page.getByRole("button", { name: REOPEN_CONFIGURATION_LABEL }))
+      .toBeDisabled();
   });
 
   test("unchanged terms draw no warning", async () => {

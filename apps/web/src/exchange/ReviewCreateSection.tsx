@@ -124,6 +124,7 @@ import type {
   ReceiptsDraft,
   ReceiptsPartnerFingerprint,
 } from "@psi/receiptsModel";
+import type { AskSharedSigningKeys } from "@console/SharedSigningKeyWarning";
 import type { ConnectionTuningDraft } from "@console/connectionTuningModel";
 import type { ExchangeFilesDraft } from "@console/exchangeFilesModel";
 import type { JobRendezvousConfig } from "@psi/jobClient/workInputClient";
@@ -172,6 +173,7 @@ export function ReviewCreateSection({
   openedSharedFolderHoldsWorkingFolder = false,
   openedSharedFolderHoldsKeyFolder = false,
   configurationGeneration,
+  askSharedSigningKeys,
   sharedFolderStops,
   openedSignalingServer,
   openedRelayTurnUrls = [],
@@ -179,6 +181,7 @@ export function ReviewCreateSection({
   loadedSftpForm,
   sftpSaveFilePreferred,
   runWithheld,
+  configurationBusy,
   configurationCheck,
   continuesOpenedExchange = false,
   editedTermsWarning,
@@ -260,8 +263,10 @@ export function ReviewCreateSection({
   /** Passed to {@link SharedSigningKeyWarning}, which asks again when it
    * changes. */
   configurationGeneration?: number;
-  /** Counts the starts stopped for a changed shared folder, each of which
-   * opens {@link ReceiptsCard}. */
+  /** Passed to it too: how it asks. */
+  askSharedSigningKeys?: AskSharedSigningKeys;
+  /** Counts the starts stopped over the signing key check of a changed shared
+   * folder, each of which opens {@link ReceiptsCard}. */
   sharedFolderStops?: number;
   /** The coordination server address that configuration names, shown in
    * place of the console's own server, which its run does not use. */
@@ -281,6 +286,9 @@ export function ReviewCreateSection({
   /** Why the configuration opened from the mounted folder withholds the run,
    * undefined where nothing withholds it (`runWithheldReason`). */
   runWithheld?: string;
+  /** Why the start waits for the console to finish with the configuration,
+   * undefined where it does not. */
+  configurationBusy?: string | undefined;
   /** What `alcove check` found in the opened configuration
    * (`ConfigurationCheckNotice`). */
   configurationCheck?: ReactNode;
@@ -642,6 +650,7 @@ export function ReviewCreateSection({
   const createStatus = inviterCreateStatus(
     {
       runWithheld,
+      configurationBusy,
       transportUnavailable,
       offlineBlocked,
       connectionIncomplete,
@@ -1107,7 +1116,11 @@ export function ReviewCreateSection({
             configurationSave.reopens === true) ||
             saveReopenRefused) &&
             onReopenConfiguration !== undefined && (
-              <Button variant="default" onClick={onReopenConfiguration}>
+              <Button
+                variant="default"
+                disabled={minting}
+                onClick={onReopenConfiguration}
+              >
                 {REOPEN_CONFIGURATION_LABEL}
               </Button>
             )}
@@ -1147,6 +1160,7 @@ export function ReviewCreateSection({
           signingKey={signingKeyInUse(receipts, rendezvous)}
           fingerprint={receipts.ownFingerprint}
           configurationGeneration={configurationGeneration}
+          ask={askSharedSigningKeys}
         />
       )}
       <div className={styles.workFoot}>

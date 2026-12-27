@@ -1,3 +1,5 @@
+import { useId } from "react";
+
 import { Alert, Button, Stack, Text, VisuallyHidden } from "@mantine/core";
 import {
   IconAlertCircle,
@@ -159,6 +161,8 @@ export interface TermsSaveAndMakeAction {
   /** Open the configuration again, offered where the save's state names it
    * as the way on. */
   onReopen: () => void;
+  /** Whether a start is under way, which holds that. */
+  reopenHeld: boolean;
 }
 
 /**
@@ -217,7 +221,11 @@ export function EditedTermsNotice({
                     : termsSaveNotSavedLine(notSaved, action.savesOwnSettings)}
                 </p>
                 {notSaved !== undefined && termsSaveReopens(notSaved) && (
-                  <Button variant="default" onClick={action.onReopen}>
+                  <Button
+                    variant="default"
+                    disabled={action.reopenHeld}
+                    onClick={action.onReopen}
+                  >
                     {REOPEN_CONFIGURATION_LABEL}
                   </Button>
                 )}
@@ -268,6 +276,7 @@ export function MountedConfigurationCard({
   state,
   writeUnconfirmed = false,
   sealed,
+  heldReason,
   disclosure,
   receipts,
   onOpen,
@@ -281,6 +290,8 @@ export function MountedConfigurationCard({
   /** Whether an invitation is already minted from the terms the steps below
    * hold, which withholds the offer. */
   sealed: boolean;
+  /** Why the configuration can be neither opened nor closed, where it cannot. */
+  heldReason?: string | undefined;
   /** What the draft below states, which narrows the held settings the notices
    * name. Absent until a file is read. */
   disclosure?: RunDisclosure;
@@ -301,6 +312,22 @@ export function MountedConfigurationCard({
   const withheld =
     sealed && (state.status === "unread" || state.status === "unavailable");
   const keyFile = keyFileNotice(state);
+  const heldReasonId = useId();
+  // Held with aria-disabled, not disabled, so that the button can still be
+  // reached by keyboard and its reason heard.
+  const held =
+    heldReason === undefined
+      ? {}
+      : {
+          "aria-disabled": true,
+          "data-disabled": true,
+          "aria-describedby": heldReasonId,
+        };
+  const heldLine = heldReason !== undefined && (
+    <Text size="sm" id={heldReasonId}>
+      {heldReason}
+    </Text>
+  );
   return (
     <Stack gap="xs">
       <VisuallyHidden
@@ -322,10 +349,12 @@ export function MountedConfigurationCard({
             size="xs"
             variant="default"
             className={styles.wrapLabel}
-            onClick={onOpen}
+            {...held}
+            onClick={heldReason === undefined ? onOpen : undefined}
           >
             {OPEN_CONFIGURATION_LABEL}
           </Button>
+          {heldLine}
         </>
       )}
       {withheld && <Text size="sm">{CONFIGURATION_LOAD_SEALED}</Text>}
@@ -354,9 +383,17 @@ export function MountedConfigurationCard({
             <Text size="sm">{CONFIGURATION_OPENED}</Text>
           </Alert>
           {!sealed && (
-            <Button size="xs" variant="default" onClick={onClose}>
-              {CLOSE_CONFIGURATION_LABEL}
-            </Button>
+            <>
+              <Button
+                size="xs"
+                variant="default"
+                {...held}
+                onClick={heldReason === undefined ? onClose : undefined}
+              >
+                {CLOSE_CONFIGURATION_LABEL}
+              </Button>
+              {heldLine}
+            </>
           )}
           {keyFile !== undefined && (
             <Alert

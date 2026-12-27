@@ -573,6 +573,9 @@ export type InviterScreenAction =
   | { type: "transport-chosen"; editor: InviterEditor }
   /** The mint began; the refusal a prior attempt left goes with it. */
   | { type: "mint-started" }
+  /** The terms are being checked for a save alone, which drops what an earlier
+   * check or start reported. */
+  | { type: "terms-check-started" }
   /** An invitation was minted: the terms the mint BOUND TO seal beside it --
    * never whatever the draft moved to while the mint was in flight, which the
    * token does not declare -- and the accept kit holds what the mint fixed for a
@@ -1097,6 +1100,8 @@ function applyAction(
         minting: true,
         createAlert: unconfirmedWriteAlert(state),
       };
+    case "terms-check-started":
+      return { ...state, createAlert: unconfirmedWriteAlert(state) };
     case "save-routed":
       return {
         ...state,

@@ -697,14 +697,22 @@ export function sftpServerChangedMessage(
 export const USE_CREDENTIAL_FOR_RUN_LABEL = "Use for this run";
 
 /** The title of a start that saved the changes and then stopped, for a
- * credential to be chosen or a changed shared folder to be checked. */
+ * credential to be chosen or over what the check of a changed shared folder
+ * answered. */
 export const OPENED_SAVED_NOT_STARTED_TITLE =
   "Your changes were saved, but the exchange did not start";
 
-/** What a start says under that title where its save changed a shared folder. */
-export const SHARED_FOLDER_CHANGED_STOP =
-  "Nothing has started because you changed the shared folder. Check this step " +
-  `for any warnings about it, then choose ${START_OPENED_EXCHANGE_LABEL} again.`;
+/** What a start says under that title where its save changed a shared folder
+ * and a folder the exchange shares holds a signing key. */
+export const SHARED_FOLDER_KEY_STOP =
+  "Your signing key is in a folder this exchange shares with your partner. " +
+  `Read the warning above ${START_OPENED_EXCHANGE_LABEL}, then choose ` +
+  `${START_OPENED_EXCHANGE_LABEL} again if you still want to start.`;
+
+/** What it says there where the console did not answer whether one does. */
+export const SHARED_FOLDER_UNCHECKED_STOP =
+  "The console could not check the shared folder for your signing key. Make " +
+  `sure your key is not in it, then choose ${START_OPENED_EXCHANGE_LABEL} again.`;
 
 /** Why a run of the opened configuration is withheld while a credential it
  * cannot read is not chosen, or undefined where none is missing. */
@@ -1041,6 +1049,17 @@ export const UNCONFIRMED_WRITE_ALERTS: Readonly<
 export const UNCONFIRMED_WRITE_HOLD =
   "The console did not confirm a change to alcove.yaml. Open alcove.yaml " +
   "again before you go on.";
+
+/** Why what closes, opens again, or rewrites the opened configuration is held
+ * while an exchange is being started or an invitation created. */
+export const START_UNDER_WAY_HOLD =
+  "Wait until the exchange has started or the invitation is created. If " +
+  "neither happens, the review step says why.";
+
+/** Why the start is held while the console opens, closes, saves, or updates
+ * the configuration. */
+export const CONFIGURATION_BUSY_HOLD =
+  "Wait until the console has finished with alcove.yaml.";
 
 /** What the review step says where opening the configuration again reached
  * `state`; undefined where the file opened, or no read has answered. */

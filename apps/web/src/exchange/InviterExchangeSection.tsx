@@ -128,6 +128,8 @@ export function InviterExchangeSection({
   onStartOver,
   onReplaceInvitation,
   onReopenConfiguration,
+  changeConfiguration,
+  onTermsApplied,
   onTermsApplyUnconfirmed,
   onPartnerCertificateAnswered,
   onAbandon,
@@ -231,6 +233,12 @@ export function InviterExchangeSection({
    * server, for Review & create, with that configuration opened again so the
    * next run is composed from what it now holds. */
   onReopenConfiguration: () => void;
+  /** Runs what can rewrite the opened configuration, whose steps start
+   * nothing until it is answered, also once this section is left. */
+  changeConfiguration?: (action: () => Promise<void>) => Promise<void>;
+  /** Told that the console applied the partner's changed terms to the file,
+   * also once this section is left. */
+  onTermsApplied?: () => void;
   /** Hold the opened configuration's steps: the console did not confirm
    * whether it applied the partner's changed terms to the file. */
   onTermsApplyUnconfirmed?: () => void;
@@ -387,7 +395,11 @@ export function InviterExchangeSection({
               termsChange={failure.termsChange}
               jobId={jobId}
               canApply={serverJob && continuesOpenedExchange}
-              onApplied={() => setTermsApplied(true)}
+              changeConfiguration={changeConfiguration}
+              onApplied={() => {
+                setTermsApplied(true);
+                onTermsApplied?.();
+              }}
               onUnconfirmed={onTermsApplyUnconfirmed}
               onReviewApplied={onReopenConfiguration}
             />
@@ -401,6 +413,7 @@ export function InviterExchangeSection({
                 trusted={failure.partnerCertificateTrusted === true}
                 pinChanged={failure.partnerCertificatePinChanged === true}
                 openedRun={failure.openedConfigurationRun === true}
+                changeConfiguration={changeConfiguration}
                 onAnswered={onPartnerCertificateAnswered}
               />
             )}

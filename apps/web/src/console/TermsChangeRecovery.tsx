@@ -59,6 +59,7 @@ export function TermsChangeRecovery({
   termsChange,
   jobId,
   canApply,
+  changeConfiguration = (action) => action(),
   onApplied,
   onUnconfirmed,
   onReviewApplied,
@@ -68,6 +69,9 @@ export function TermsChangeRecovery({
   /** Whether this run's proposal is one the console can apply: a run of the
    * opened configuration that wrote one. */
   canApply: boolean;
+  /** Runs the apply, on a page that starts nothing from the opened
+   * configuration until it is answered. */
+  changeConfiguration?: (action: () => Promise<void>) => Promise<void>;
   onApplied?: () => void;
   /** Told of an apply the console did not confirm, so the page reads
    * alcove.yaml only once the operator opens it. */
@@ -103,7 +107,7 @@ export function TermsChangeRecovery({
           <Button
             className={styles.wrapLabel}
             loading={state.status === "applying"}
-            onClick={() => void apply()}
+            onClick={() => void changeConfiguration(apply)}
           >
             {APPLY_TERMS_LABEL}
           </Button>

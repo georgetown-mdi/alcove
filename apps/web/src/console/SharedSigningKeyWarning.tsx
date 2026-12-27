@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Alert, Text } from "@mantine/core";
 import { IconAlertTriangle } from "@tabler/icons-react";
@@ -12,9 +12,18 @@ import {
   sharedSigningKeyParagraphs,
 } from "./sharedSigningKeyModel";
 
-import type { JobSharedFolders } from "@alcove/console-job-api/intentSchemas";
+import type {
+  JobSharedFolders,
+  JobSigningIdentityLocation,
+} from "@alcove/console-job-api/intentSchemas";
 import type { SharedSigningKeysAnswer } from "@psi/jobClient/signingIdentityClient";
 import type { SigningKeyInUse } from "@psi/receiptsModel";
+
+/** Asks which signing keys the folders share. */
+export type AskSharedSigningKeys = (
+  sharedFolders: JobSharedFolders,
+  identityLocation: JobSigningIdentityLocation | undefined,
+) => Promise<SharedSigningKeysAnswer>;
 
 /**
  * The warning beside the control that starts a shared-folder exchange, where a
@@ -22,14 +31,14 @@ import type { SigningKeyInUse } from "@psi/receiptsModel";
  * when it is shown and again when the key it is told of changes
  * (`fingerprint`, the location in `signingKey`) or the file naming the folders
  * does (`configurationGeneration`), since a key can be made and a folder
- * changed on the same page. It holds nothing back: the person starts the
- * exchange as before.
+ * changed on the same page. It holds nothing back itself.
  */
 export function SharedSigningKeyWarning({
   sharedFolders,
   signingKey,
   fingerprint,
   configurationGeneration,
+  ask = fetchSharedSigningKeys,
 }: {
   /** Whose shared folders the exchange uses. */
   sharedFolders: JobSharedFolders;
@@ -38,16 +47,18 @@ export function SharedSigningKeyWarning({
   fingerprint?: string | undefined;
   /** Counts the reads and writes of the configuration naming the folders. */
   configurationGeneration?: number;
+  /** Asks the console; read each time it asks, and never a reason to ask. */
+  ask?: AskSharedSigningKeys;
 }) {
   const [answer, setAnswer] = useState<SharedSigningKeysAnswer>();
+  const askNow = useRef(ask);
+  askNow.current = ask;
   const locationKey = JSON.stringify(signingKey.location ?? null);
   useEffect(() => {
     let current = true;
-    void fetchSharedSigningKeys(sharedFolders, signingKey.location).then(
-      (answered) => {
-        if (current) setAnswer(answered);
-      },
-    );
+    void askNow.current(sharedFolders, signingKey.location).then((answered) => {
+      if (current) setAnswer(answered);
+    });
     return () => {
       current = false;
     };

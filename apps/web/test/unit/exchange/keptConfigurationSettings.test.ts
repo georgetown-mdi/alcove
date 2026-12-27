@@ -290,6 +290,7 @@ describe("the create step", () => {
     const status = (problemCount: number, offlineBlocked = false) =>
       inviterCreateStatus({
         runWithheld: undefined,
+        configurationBusy: undefined,
         transportUnavailable: shape.transportUnavailable,
         offlineBlocked,
         connectionIncomplete: shape.connectionIncomplete,
@@ -396,6 +397,7 @@ describe("the console's Run over a kept alcove.yaml", () => {
   const runStatus = (transportUnavailable: string | undefined) =>
     inviterCreateStatus({
       runWithheld: undefined,
+      configurationBusy: undefined,
       transportUnavailable,
       offlineBlocked: false,
       connectionIncomplete: false,
