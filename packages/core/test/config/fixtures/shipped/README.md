@@ -24,7 +24,7 @@ To add a release:
 No check names a missing page directory: a production deploy is a push to `main`, which no file here records.
 When a promotion of `main` changes what the page writes, add a `page-<commit>/` directory for the promoted commit:
 
-1. Export that commit into a scratch folder outside the repository (`git archive`), install it with `npm ci`, and build `packages/core` and `packages/cli-contract`.
+1. Export that commit into a scratch folder outside the repository (`git archive`) and install it with `npm ci`. Every package is read as TypeScript source, so none is built.
 2. In that tree, call the page's own writers from a test file under `apps/web/test/unit/` with the inputs the sections below list, run it with `npx vitest run --project unit` from `apps/web`, and copy the files it writes into `page-<commit>/`.
 3. Write and check the expected files as step 3 above does.
 4. Add a section below naming every served commit the directory covers.
@@ -66,7 +66,7 @@ They were written by the release's own code, exported from the tag and run in No
 
 ## The page's files
 
-Both page directories hold the same six files, written by that commit's own page code run in Node, on the CSVs in its `test_data/`.
+Each page directory holds the same six files, written by that commit's own page code run in Node, on the CSVs in its `test_data/`.
 Each shared secret and fingerprint was passed in as an obviously fake value of its form, so nothing was replaced after the run.
 
 - `inviter-download-sftp.alcove.yaml`, `inviter-download-filedrop.alcove.yaml`: the exchange file the inviter's page downloads for a command-line run.
@@ -83,3 +83,11 @@ Production then served `df99b9e14` and `d6d0dab17`, whose page sources differ fr
 ### page-b88e017e1
 
 The build production served from the push to `main` of 2026-12-07, as that commit's `pages_deploy.yaml` run and its signed manifest name it.
+
+### page-fa83f9ffc
+
+The build production served from the push to `main` of 2026-12-27.
+`buildManagedDeposit` here also takes `retiredInvitationSecret`, the history entry of the invitation's secret.
+Each side passed an obviously fake verifier that expires at `2026-12-10T13:00:00.000Z`, an hour after the deposit's instant, and each key file holds it in `rotationHistory`.
+Between `page-b88e017e1`'s commit and this one, production also served `cdf6531e2`, `31e03189c`, `b7f64e1bd`, `3aa874632`, and `ee235166c`.
+Each of them has writers of these files that differ from both directories', so neither directory covers them.
