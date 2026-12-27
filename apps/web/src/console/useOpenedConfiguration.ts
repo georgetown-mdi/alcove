@@ -51,10 +51,10 @@ import type {
   ConfigurationWrite,
 } from "./mountedConfiguration";
 import type {
-  CreateAlert,
-  InviterScreenAction,
-  InviterScreenState,
-} from "@exchange/inviterScreenModel";
+  ConsoleCreateAlert,
+  ConsoleInviterScreenAction,
+  ConsoleInviterScreenState,
+} from "./consoleInviterScreenModel";
 import type { AskSharedSigningKeys } from "./SharedSigningKeyWarning";
 import type { ConfigurationWrites } from "./useConfigurationSave";
 import type { Dispatch } from "react";
@@ -94,8 +94,8 @@ export function useOpenedConfiguration({
   csvDelimiter,
   editedTermsCheck,
 }: {
-  state: InviterScreenState;
-  dispatch: Dispatch<InviterScreenAction>;
+  state: ConsoleInviterScreenState;
+  dispatch: Dispatch<ConsoleInviterScreenAction>;
   csvDelimiter: string | undefined;
   /** The check of the steps' edited terms a save of them waits for, which shows
    * its own refusal; undefined where the steps hold no input to check them
@@ -463,7 +463,7 @@ export function useOpenedConfiguration({
     return answer;
   }
 
-  function stopStart(alert: CreateAlert): false {
+  function stopStart(alert: ConsoleCreateAlert): false {
     dispatch({ type: "mint-failed", alert });
     return false;
   }

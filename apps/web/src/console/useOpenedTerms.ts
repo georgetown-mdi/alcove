@@ -6,9 +6,11 @@ import { openedTermsStated } from "@psi/inviterModel";
 import { canonicalPartnerBoundTerms } from "./loadedConfig";
 import { openedTermsStanding } from "./consoleInviterScreenModel";
 
+import type {
+  ConsoleInviterScreenState,
+  OpenedTermsStanding,
+} from "./consoleInviterScreenModel";
 import type { ConfigurationTerms } from "./configurationHandBack";
-import type { InviterScreenState } from "@exchange/inviterScreenModel";
-import type { OpenedTermsStanding } from "./consoleInviterScreenModel";
 
 /** The opened configuration's terms beside those the steps hold. */
 export interface OpenedTerms {
@@ -39,7 +41,7 @@ export function useOpenedTerms({
   loadedTermsBaseline,
   loadedTermsFile,
   mountedConfiguration,
-}: InviterScreenState): OpenedTerms {
+}: ConsoleInviterScreenState): OpenedTerms {
   const standing = useMemo(
     () =>
       openedTermsStanding({

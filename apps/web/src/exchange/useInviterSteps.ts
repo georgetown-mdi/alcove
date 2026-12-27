@@ -12,6 +12,7 @@ import type {
   InviterScreenState,
 } from "./inviterScreenModel";
 import type { Dispatch } from "react";
+import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
 import type { Section } from "./stepRestore";
 
 /**
@@ -23,12 +24,15 @@ import type { Section } from "./stepRestore";
 export function useInviterSteps({
   state,
   dispatch,
+  consoleSource,
   csvDelimiter,
   savesFile,
   runEnded,
 }: {
   state: InviterScreenState;
   dispatch: Dispatch<InviterScreenAction>;
+  /** The console's profile of the file, where the console reads it. */
+  consoleSource?: ProfiledJobInput | undefined;
   /** The delimiter the file is read by; undefined detects it. */
   csvDelimiter: string | undefined;
   /** Whether the chosen transport has a step that saves an exchange file, which
@@ -37,15 +41,8 @@ export function useInviterSteps({
   /** Whether the page's run has finished or failed. */
   runEnded: boolean;
 }) {
-  const {
-    acquired,
-    consoleSource,
-    demoActive,
-    editor,
-    invitation,
-    savedExchange,
-    section,
-  } = state;
+  const { acquired, demoActive, editor, invitation, savedExchange, section } =
+    state;
 
   // One sweep for the Cleaning tab, the Customize menu's Cleaning-attention
   // value, and the coverage Problems entry, so the fact and the create gate

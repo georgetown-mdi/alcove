@@ -3,9 +3,11 @@ import { describe, expect, test } from "vitest";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 import {
-  INVITER_SCREEN_INITIAL,
-  inviterScreenReducer,
-} from "@exchange/inviterScreenModel";
+  CONSOLE_INVITER_SCREEN_INITIAL as INVITER_SCREEN_INITIAL,
+  consoleInviterScreenReducer as inviterScreenReducer,
+  openedTermsSaved,
+  openedTermsStanding,
+} from "@console/consoleInviterScreenModel";
 import {
   applyOverUnsavedChangesHold,
   termsNotSavedLine,
@@ -26,10 +28,6 @@ import {
   sealEditor,
 } from "@psi/inviterEditor";
 import { openedStepsSettings, unsavedSteps } from "@console/unsavedSteps";
-import {
-  openedTermsSaved,
-  openedTermsStanding,
-} from "@console/consoleInviterScreenModel";
 import { buildAdvancedInvite } from "@psi/authoring/advancedInvite";
 import { editorWithLoadedTerms } from "@console/loadedConfig";
 
@@ -38,7 +36,7 @@ import type { AdvancedInviteDraft } from "@psi/authoring/advancedInvite";
 import type { ConnectionTuningDraft } from "@console/connectionTuningModel";
 import type { DisclosedExchangeDocument } from "@alcove/console-job-api/disclosedConfiguration";
 import type { ExchangeFilesDraft } from "@exchange/exchangeFilesModel";
-import type { InviterScreenState } from "@exchange/inviterScreenModel";
+import type { ConsoleInviterScreenState as InviterScreenState } from "@console/consoleInviterScreenModel";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { ReceiptsDraft } from "@psi/receiptsModel";
 import type { UnsavedSteps } from "@console/unsavedSteps";

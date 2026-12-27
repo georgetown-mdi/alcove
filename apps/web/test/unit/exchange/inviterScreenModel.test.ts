@@ -23,19 +23,21 @@ import {
 import { RUN_DIAGNOSTICS_DEFAULT } from "@psi/runDiagnosticsModel";
 
 import {
-  INVITER_SCREEN_INITIAL,
+  CONSOLE_INVITER_SCREEN_INITIAL as INVITER_SCREEN_INITIAL,
+  consoleInviterScreenReducer as inviterScreenReducer,
+  unconfirmedWriteAlert,
+} from "@console/consoleInviterScreenModel";
+import {
   draftCanBeMatched,
-  inviterScreenReducer,
   readFileAnnouncement,
   unmatchableFileAlert,
 } from "@exchange/inviterScreenModel";
 import { inviterServerJobConfig } from "@exchange/inviterServerJob";
-import { unconfirmedWriteAlert } from "@console/consoleInviterScreenModel";
 
 import type {
-  InviterScreenAction,
-  InviterScreenState,
-} from "@exchange/inviterScreenModel";
+  ConsoleInviterScreenAction as InviterScreenAction,
+  ConsoleInviterScreenState as InviterScreenState,
+} from "@console/consoleInviterScreenModel";
 import type { AcquiredCsv } from "@psi/inviterEditor";
 import type { AlertContent } from "@components/csvIntake";
 import type { GeneratedInvitation } from "@psi/invitation";
@@ -350,7 +352,7 @@ describe("whether the mint may proceed", () => {
     expect(state.manageOffer.status).toBe("idle");
   });
 
-  test("a mint over a kept alcove.yaml holds its line beside the invitation until the sample is cleared, and a mint over none holds no line", () => {
+  test("a mint over a kept alcove.yaml holds its line beside the invitation until it is started over, and a mint over none holds no line", () => {
     const seeded = withFile();
     if (seeded.editor === undefined)
       throw new Error("the fixture read no file");
@@ -363,7 +365,7 @@ describe("whether the mint may proceed", () => {
     });
     expect(kept.keptFilesNotice).toBe(notice);
     expect(
-      inviterScreenReducer(kept, { type: "sample-cleared" }).keptFilesNotice,
+      inviterScreenReducer(kept, { type: "started-over" }).keptFilesNotice,
     ).toBeUndefined();
     expect(
       inviterScreenReducer(seeded, {

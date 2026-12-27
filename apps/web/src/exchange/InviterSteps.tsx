@@ -4,8 +4,6 @@ import { VisuallyHidden } from "@mantine/core";
 
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
-import { CONSOLE_COVERAGE_PENDING_LABEL } from "@components/FieldCoverage";
-
 import {
   columnEditKeysAnnouncement,
   demotionNotice,
@@ -49,7 +47,6 @@ import {
 } from "@psi/inviterModel";
 import { inviterLedgerRows, ledgerOutcomeOf } from "@psi/ledger";
 import { TRANSPORT_RAIL_NOTES } from "@psi/transportChooser";
-import { keysFromOpenedConfiguration } from "@console/consoleInviterScreenModel";
 import { matchingKeyWithheldReason } from "@psi/matchingKeyModel";
 import { mintedInvitation } from "@psi/invitation";
 import { ownColumnsActionable } from "@psi/ownColumnsModel";
@@ -116,6 +113,8 @@ export function InviterSteps({
   shareStatements,
   openedTermsShown,
   openedTermsUnedited = false,
+  keysFromOpenedConfiguration = false,
+  coveragePendingLabel,
   keptTermsStep,
   demoNotice,
   fileStep,
@@ -145,6 +144,12 @@ export function InviterSteps({
   /** Whether the run takes the terms as that configuration's file states
    * them, so the tabs show no error of the draft's. */
   openedTermsUnedited?: boolean;
+  /** Whether the draft's keys are an opened configuration's, which the partner
+   * agreed to. */
+  keysFromOpenedConfiguration?: boolean;
+  /** What the cleaning step says while the file's coverage is counted, where
+   * the app words it. */
+  coveragePendingLabel?: string;
   /** The step that shows the terms of a kept `alcove.yaml`, which an
    * invitation made here takes, in place of the steps that edit them. */
   keptTermsStep?: ReactNode;
@@ -164,7 +169,6 @@ export function InviterSteps({
   const {
     acquired,
     announcement,
-    consoleSource,
     editor,
     editorAnnouncement,
     expertMode,
@@ -475,11 +479,7 @@ export function InviterSteps({
                   ? undefined
                   : reviewValidation(editor).errors.standardization
               }
-              coveragePendingLabel={
-                consoleSource !== undefined
-                  ? CONSOLE_COVERAGE_PENDING_LABEL
-                  : undefined
-              }
+              coveragePendingLabel={coveragePendingLabel}
               onBack={() => goTo("review")}
             />
           )}
@@ -489,7 +489,7 @@ export function InviterSteps({
           keptTermsStep === undefined && (
             <KeysTab
               editor={editor}
-              keysFromOpenedConfiguration={keysFromOpenedConfiguration(state)}
+              keysFromOpenedConfiguration={keysFromOpenedConfiguration}
               csv={acquired}
               expertMode={expertMode}
               onExpertMode={(on) =>

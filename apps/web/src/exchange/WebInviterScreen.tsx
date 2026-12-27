@@ -747,8 +747,6 @@ export function WebInviterScreen() {
         editor,
         invitation: minted,
         acceptKitExchange: pageAcceptKitExchange,
-        keptFilesNotice: undefined,
-        mintedOverKeptConfiguration: false,
       });
       goTo("share");
     } catch (error) {

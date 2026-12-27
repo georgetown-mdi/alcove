@@ -22,6 +22,7 @@ import { fetchSignalingServer } from "@psi/jobClient/signalingServerClient";
 import { invitationLocation } from "@psi/invitationLocation";
 import { mintConsoleInvitation } from "@psi/jobClient/consoleInvitationClient";
 
+import { CONSOLE_COVERAGE_PENDING_LABEL } from "@components/FieldCoverage";
 import { resolveCsvDelimiter } from "@components/csvDelimiterChoice";
 
 import styles from "@styles/app.module.css";
@@ -43,9 +44,7 @@ import {
 } from "@psi/transportChooser";
 
 import {
-  INVITER_SCREEN_INITIAL,
   draftCanBeMatched,
-  inviterScreenReducer,
   readFileAnnouncement,
   unmatchableFileAlert,
 } from "@exchange/inviterScreenModel";
@@ -83,6 +82,11 @@ import {
 } from "@exchange/exchangeFilesModel";
 import { useInviterSteps } from "@exchange/useInviterSteps";
 
+import {
+  CONSOLE_INVITER_SCREEN_INITIAL,
+  consoleInviterScreenReducer,
+  keysFromOpenedConfiguration,
+} from "./consoleInviterScreenModel";
 import {
   SIGNALING_SERVER_CHANGED_ALERT,
   sameSignalingServer,
@@ -167,14 +171,14 @@ import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
  * exchange the console runs, from the `alcove.yaml` in the working folder or
  * from these steps.
  *
- * Its state lives in one reducer ({@link inviterScreenReducer}); this component
+ * Its state lives in one reducer ({@link consoleInviterScreenReducer}); this component
  * holds the I/O -- the fetches from the console, the mint and the start -- and
  * reports each outcome to it as an action.
  */
 export function ConsoleInviterScreen() {
   const [screenState, dispatch] = useReducer(
-    inviterScreenReducer,
-    INVITER_SCREEN_INITIAL,
+    consoleInviterScreenReducer,
+    CONSOLE_INVITER_SCREEN_INITIAL,
   );
   const {
     acceptKitExchange,
@@ -438,6 +442,7 @@ export function ConsoleInviterScreen() {
   const { coverage, coverageProblems, goTo } = useInviterSteps({
     state: screenState,
     dispatch,
+    consoleSource,
     csvDelimiter,
     savesFile: false,
     runEnded: outputs !== undefined || failure !== undefined,
@@ -876,6 +881,8 @@ export function ConsoleInviterScreen() {
       shareStatements={shareStatements}
       openedTermsShown={openedTermsShown}
       openedTermsUnedited={openedTermsUnedited !== undefined}
+      keysFromOpenedConfiguration={keysFromOpenedConfiguration(screenState)}
+      coveragePendingLabel={CONSOLE_COVERAGE_PENDING_LABEL}
       keptTermsStep={
         keptTerms !== undefined ? (
           <KeptConfigurationTermsStep

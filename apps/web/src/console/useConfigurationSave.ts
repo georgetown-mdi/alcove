@@ -37,9 +37,9 @@ import type {
 } from "./mountedConfiguration";
 import type { ConfigurationTerms, OwnSettings } from "./configurationHandBack";
 import type {
-  InviterScreenAction,
-  InviterScreenState,
-} from "@exchange/inviterScreenModel";
+  ConsoleInviterScreenAction,
+  ConsoleInviterScreenState,
+} from "./consoleInviterScreenModel";
 import type { ConfigurationHandBackAnswer } from "@psi/jobClient/mountedConfigClient";
 import type { Dispatch } from "react";
 import type { InviterEditor } from "@psi/inviterEditor";
@@ -147,8 +147,8 @@ export function useConfigurationSave({
   relay,
   writes,
 }: {
-  state: InviterScreenState;
-  dispatch: Dispatch<InviterScreenAction>;
+  state: ConsoleInviterScreenState;
+  dispatch: Dispatch<ConsoleInviterScreenAction>;
   csvDelimiter: string | undefined;
   terms: OpenedTerms;
   otherSettings: OtherSettings;
