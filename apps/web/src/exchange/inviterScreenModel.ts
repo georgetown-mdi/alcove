@@ -216,7 +216,7 @@ function alertOnceOpened(state: InviterScreenState): CreateAlert | undefined {
 
 /** `state` once `write` was sent for the opened configuration and its answer
  * did not say whether it was made. Unchanged where the configuration was
- * closed since. */
+ * closed since; a read since that opened no file closed nothing. */
 function withUnconfirmedWrite(
   state: InviterScreenState,
   write: ConfigurationWrite,
@@ -229,7 +229,7 @@ function withUnconfirmedWrite(
     mountedConfiguration.status === "reading"
       ? (mountedConfiguration.reopened ?? mountedConfiguration)
       : mountedConfiguration;
-  if (configuration.status !== "opened" && !reading) return state;
+  if (configuration.status === "unread" && !reading) return state;
   return {
     ...state,
     mountedConfiguration: withRewrittenFile(configuration),
@@ -1240,22 +1240,22 @@ function applyAction(
       const unconfirmed = unconfirmedWriteAlert(state);
       const receipts = receiptsNamingOpenedIdentity(state.receipts, read.state);
       if (loaded === undefined)
-        return unconfirmed !== undefined &&
-          state.mountedConfiguration.status === "opened"
-          ? {
-              ...state,
-              receipts,
-              createAlert: {
-                ...unconfirmed,
-                unconfirmedWrite: { read: read.state },
-              },
-            }
-          : {
-              ...state,
-              receipts,
-              mountedConfiguration: read.state,
-              createAlert: withoutUnconfirmedWrite(state),
-            };
+        return {
+          ...state,
+          receipts,
+          ...(unconfirmed === undefined ||
+          state.mountedConfiguration.status !== "opened"
+            ? { mountedConfiguration: read.state }
+            : {}),
+          ...(unconfirmed !== undefined
+            ? {
+                createAlert: {
+                  ...unconfirmed,
+                  unconfirmedWrite: { read: read.state },
+                },
+              }
+            : {}),
+        };
       // The file's own channel against the console's transport matrix -- the
       // build this offer is rendered on (`InviterScreen`). An unresolved mount
       // reads as no mount, the same conservative reading the chooser itself

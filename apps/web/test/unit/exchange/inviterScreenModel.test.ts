@@ -859,6 +859,44 @@ describe("a write of the opened configuration whose answer is lost", () => {
     expect(reduce(closed, LOST)).toBe(closed);
   });
 
+  test.each([
+    { kind: "refused", error: "Not an Alcove file." },
+    { kind: "absent" },
+    { kind: "unavailable" },
+  ] satisfies Array<MountedConfigurationAnswer>)(
+    "an answer lost after a read that opened no file ($kind) holds the steps until one does, or the operator closes",
+    (answer) => {
+      const read = { type: "mounted-configuration-read", answer } as const;
+      const held = reduce(opened(), READING, read, LOST);
+      expect(held.mountedConfiguration.status).toBe(answer.kind);
+      expect(held.createAlert).toMatchObject({
+        ...UNCONFIRMED_WRITE_ALERTS["terms-apply"],
+        reopensConfiguration: true,
+      });
+      const again = reduce(held, READING, read);
+      expect(again.mountedConfiguration.status).toBe(answer.kind);
+      expect(unconfirmedWriteAlert(again)?.unconfirmedWrite.read.status).toBe(
+        answer.kind,
+      );
+      expect(reduce(again, READING, REOPENED).createAlert).toBeUndefined();
+      expect(
+        reduce(again, { type: "loaded-configuration-discarded" }).createAlert,
+      ).toBeUndefined();
+      // Lost while the read was under way.
+      expect(
+        unconfirmedWriteAlert(
+          reduce(
+            opened(),
+            { type: "loaded-configuration-discarded" },
+            READING,
+            LOST,
+            read,
+          ),
+        ),
+      ).toBeDefined();
+    },
+  );
+
   test("a read begun before the answer was lost does not end it", () => {
     const held = reduce(opened(), READING, LOST);
     expect(held.mountedConfiguration.status).toBe("opened");

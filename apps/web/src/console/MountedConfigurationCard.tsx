@@ -329,6 +329,25 @@ export function MountedConfigurationCard({
       {heldReason}
     </Text>
   );
+  const closeOffer = !sealed && (
+    <>
+      <Button
+        size="xs"
+        variant="default"
+        {...held}
+        onClick={heldReason === undefined ? onClose : undefined}
+      >
+        {CLOSE_CONFIGURATION_LABEL}
+      </Button>
+      {heldLine}
+    </>
+  );
+  // Closing ends the hold, so it stays offered where a read opened no file.
+  const closesHold =
+    writeUnconfirmed &&
+    (state.status === "absent" ||
+      state.status === "refused" ||
+      state.status === "unavailable");
   return (
     <Stack gap="xs">
       <VisuallyHidden
@@ -373,6 +392,7 @@ export function MountedConfigurationCard({
       {state.status === "absent" && (
         <Text size="sm">{NO_CONFIGURATION_IN_FOLDER}</Text>
       )}
+      {closesHold && closeOffer}
       {state.status === "opened" && (
         <>
           <Alert
@@ -383,19 +403,7 @@ export function MountedConfigurationCard({
           >
             <Text size="sm">{CONFIGURATION_OPENED}</Text>
           </Alert>
-          {!sealed && (
-            <>
-              <Button
-                size="xs"
-                variant="default"
-                {...held}
-                onClick={heldReason === undefined ? onClose : undefined}
-              >
-                {CLOSE_CONFIGURATION_LABEL}
-              </Button>
-              {heldLine}
-            </>
-          )}
+          {closeOffer}
           {keyFile !== undefined && (
             <Alert
               color="warn"

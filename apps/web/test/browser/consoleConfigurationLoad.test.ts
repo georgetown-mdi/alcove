@@ -5841,6 +5841,72 @@ describe("the review step of an opened configuration's run", () => {
     expect(configReads.length).toBe(reads);
   });
 
+  test.each<{ ends: string; close: boolean }>([
+    { ends: "opened again", close: false },
+    { ends: "closed", close: true },
+  ])(
+    "a save whose answer is lost after a reopen that failed holds everything until the file is $ends",
+    async ({ close }) => {
+      await goToReview({}, undefined, undefined, undefined, {
+        saveAnswerLost: true,
+      });
+      const release = holdSave();
+      await page
+        .getByRole("button", { name: SAVE_CONFIGURATION_LABEL })
+        .click();
+      await expect.poll(() => savedBodies.length).toBe(1);
+      termsUpdateAnswer.body = { status: "configuration-changed" };
+      await page
+        .getByRole("button", { name: MAKE_TERMS_UPDATE_LABEL, exact: true })
+        .click();
+      failingRead.on = true;
+      failingRead.answer = {
+        status: 200,
+        body: { configured: true, present: false },
+      };
+      const reopen = page.getByRole("button", {
+        name: REOPEN_CONFIGURATION_LABEL,
+      });
+      await reopen.click();
+      const create = page.getByRole("button", { name: /^Create invitation/ });
+      await expect.element(create).toBeInTheDocument();
+      release();
+      const alert = page.getByText(UNCONFIRMED_WRITE_ALERTS.save.title);
+      await expect.element(alert).toBeInTheDocument();
+      const main = page.getByRole("button", {
+        name: /^(Create invitation|Start exchange)/,
+      });
+      await expect.element(main).toBeDisabled();
+      await reopen.click();
+      await expect
+        .element(page.getByText(/close the configuration on the file step/))
+        .toBeInTheDocument();
+      await expect.element(alert).toBeInTheDocument();
+
+      if (close) {
+        await closeFromReview();
+        await page
+          .getByRole("textbox", { name: /name/i })
+          .first()
+          .fill("County Health");
+        await commitFile();
+        await page
+          .getByRole("button", { name: "Continue to matching & sharing" })
+          .click();
+        await page
+          .getByRole("button", { name: "Continue to review & create" })
+          .click();
+        await expect.element(main).toBeInTheDocument();
+        await expect.element(main).not.toBeDisabled();
+      } else {
+        failingRead.on = false;
+        await reopen.click();
+        await expect.element(startButton()).toBeEnabled();
+      }
+      await expect.element(alert).not.toBeInTheDocument();
+    },
+  );
+
   test("a refused apply reads nothing again and keeps an unsaved edit", async () => {
     await goToReview({ tokenMaxAgeDays: 30 }, openedBody(appliedTerms()));
     await page

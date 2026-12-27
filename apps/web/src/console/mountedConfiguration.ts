@@ -1101,7 +1101,7 @@ const PUT_CONFIGURATION_BACK =
 
 /** What the review step says where opening the configuration again reached
  * `state`; undefined where the file opened, or no read has answered. The
- * configuration is still open here, so it can also be closed. */
+ * hold it is shown under can also be ended by closing the configuration. */
 export function configurationNotReopenedReason(
   state: MountedConfigurationState,
 ): string | undefined {
