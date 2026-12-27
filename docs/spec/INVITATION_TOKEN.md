@@ -171,7 +171,7 @@ A configuration may name a folder holding such a character, and an exchange runs
 - A folder whose name is spelled with a joiner or a non-joiner (`U+200C`, `U+200D`), as some scripts' names are, or that holds a line break, cannot be named in an invitation.
   The inviter names another folder, or the parties agree the folder outside the invitation and each write it in their own configuration.
 - `alcove exchange --invitation` over a key already stored does not apply this rule, but still decodes the invitation.
-  A token whose `relayUrl` or `websocket` url its grammar refuses stops that run, with a message that can quote the url, percent-encoded.
+  A token whose `relayUrl`, `websocket` or `registrar` url its grammar refuses stops that run; the message can quote a `relayUrl` or `websocket` url, percent-encoded.
 - The implicit marks `U+200E`, `U+200F` and `U+061C`, and other characters with no visible form such as `U+00AD`, are admitted, as they are in a name.
 
 **Held by**: `packages/core/test/config/unusableInvitation.test.ts` ("is refused holding %s, on opening and where it is made", "a character in %s is stated, with any other reason after it"); `packages/core/test/config/invitation.test.ts` ("a zero-width character in %s is refused by that url's own rule"); `packages/core/test/config/unusableSettings.test.ts` ("a zero-width or text-direction character in an sftp folder"); `apps/cli/test/unit/commands/acceptUnusableInvitation.test.ts`; `apps/cli/test/unit/commands/exchangeInvitationProvisioning.test.ts` ("an invitation whose folder holds a zero-width character is refused before the key is written", "a run over the key an invitation with such a folder already provided goes on"); `apps/web/test/unit/psi/unusableInvitation.test.ts`; `apps/console/test/serverAndPage/invitationFileRoute.unit.test.ts` ("an invitation whose folder holds a zero-width character shows the CLI's refusal alone and writes nothing").
@@ -310,7 +310,7 @@ Alcove's inviters compute `expires` with `invitationExpires`: the moment the sha
 The lifetime is `INVITATION_LIFETIME_SECONDS` (**3600**, one hour) unless the inviter sets one, and `assertInvitationLifetimeSeconds` refuses a lifetime that is not a finite positive number of seconds or exceeds `MAX_INVITATION_LIFETIME_SECONDS` (**31,536,000**, 365 days).
 That ceiling binds Alcove's inviters only: `encodeInvitation` checks that `expires` is in the future and nothing more, and `decodeInvitation` does not check the lifetime.
 
-Alcove's inviters encode through `encodeUsableInvitation` (`packages/core/src/config/unusableInvitation.ts`), which first refuses a token the partner's Alcove would refuse for [a setting no exchange can use](#accepting), so that no such invitation is made.
+Alcove's inviters encode through `encodeUsableInvitation` (`packages/core/src/config/unusableInvitation.ts`), which first refuses a token the partner's Alcove would refuse for [a setting no exchange can use](#accepting) or [a character its connection endpoint may not hold](#characters-an-endpoint-may-not-hold), so that no such invitation is made.
 
 Limit: replacing or discarding an invitation from the inviter's screen stops its link connecting at once, with no confirmation step, as the screen says before the click.
 A partner already holding the old link is not told: their app keeps trying to connect until its wait for the inviter runs out, ten minutes by default (`--peer-timeout` sets it on the CLI), and then reports only that the inviter did not connect.
