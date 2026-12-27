@@ -31,6 +31,7 @@ import { route as HandoffRoute } from "../../src/server/routes/$jobId/handoff";
 import {
   STUB_CLI_PATH,
   TEST_HOST_KEY_FINGERPRINT,
+  awaitChildSettled,
   openedConfigurationRun,
   testSftpServerEntry,
   testSplitSftpServerEntry,
@@ -622,6 +623,10 @@ async function createJob(body: unknown): Promise<string> {
     }),
     params: {},
   })) as Response;
+  if (created.status !== 201)
+    throw new Error(
+      `the create was refused: ${created.status} ${await created.text()}`,
+    );
   const { id } = (await created.json()) as { id: string };
   return id;
 }
@@ -723,11 +728,16 @@ describe("GET /api/jobs/:jobId/handoff", () => {
 describe("a native console's quick exchange names this computer's paths", () => {
   /** The hand-off of the run `intent` starts, and the run's own hand-off from
    * a console no native launcher started. */
-  async function handoffs(manager: JobManager, intent: unknown) {
+  async function handoffs(
+    manager: JobManager,
+    intent: unknown,
+    signal: AbortSignal,
+  ) {
     const bodyOfARun = async () => {
       const id = await createJob(intent);
       const text = await (await getHandoff(id)).text();
       await manager.deleteJob(id);
+      await awaitChildSettled(() => manager.occupiedSlotId() === null, signal);
       return text;
     };
     const container = await bodyOfARun();
@@ -750,13 +760,16 @@ describe("a native console's quick exchange names this computer's paths", () => 
     return localArgv.slice(1, localArgv.indexOf("--log-file=exchange.log"));
   }
 
-  test("a separate folder, as a URL that leads back to it", async () => {
+  test("a separate folder, as a URL that leads back to it", async ({
+    signal,
+  }) => {
     const shared = path.join(scratchDir("handoff-native"), "Agency #2 50% x?");
     fs.mkdirSync(shared);
     const { manager } = seedManager({ jobRendezvousDir: shared });
     const { container, native } = await handoffs(
       manager,
       validZeroSetupIntent(),
+      signal,
     );
     const [url, ...others] = localConnection(container, native);
     expect(others).toEqual([]);
@@ -764,32 +777,37 @@ describe("a native console's quick exchange names this computer's paths", () => 
     expect(fileURLToPath(url)).toBe(shared);
   });
 
-  test("a pair, the outbound folder as a plain path", async () => {
+  test("a pair, the outbound folder as a plain path", async ({ signal }) => {
     const [inbound, outbound] = [scratchDir("in"), scratchDir("out")];
     const { manager } = seedManager({
       jobRendezvousDir: inbound,
       jobRendezvousOutboundDir: outbound,
     });
-    const { container, native } = await handoffs(manager, {
-      ...validZeroSetupIntent(),
-      options: {
-        retainFiles: true,
-        locklessRendezvous: true,
-        timestampInFilename: true,
+    const { container, native } = await handoffs(
+      manager,
+      {
+        ...validZeroSetupIntent(),
+        options: {
+          retainFiles: true,
+          locklessRendezvous: true,
+          timestampInFilename: true,
+        },
       },
-    });
+      signal,
+    );
     expect(localConnection(container, native).slice(0, 2)).toEqual([
       pathToFileURL(inbound).href,
       `--outbound-path=${outbound}`,
     ]);
   });
 
-  test("an SFTP credential's own file, never its value", async () => {
+  test("an SFTP credential's own file, never its value", async ({ signal }) => {
     const { manager } = seedManager();
     const reference = armSftp(manager);
     const { container, native } = await handoffs(
       manager,
       validZeroSetupSftpIntent(),
+      signal,
     );
     expect(localConnection(container, native)).toContain(
       `--server-password=${reference}`,
@@ -798,7 +816,9 @@ describe("a native console's quick exchange names this computer's paths", () => 
     expect(native).not.toContain("s3cret");
   });
 
-  test("a pasted credential's file only while alcove.yaml names it", async () => {
+  test("a pasted credential's file only while alcove.yaml names it", async ({
+    signal,
+  }) => {
     const credentialScratchDir = scratchDir("handoff-pasted");
     const { manager, root } = seedManager({ credentialScratchDir });
     manager.authorSftpServer({
@@ -813,6 +833,7 @@ describe("a native console's quick exchange names this computer's paths", () => 
       const { container, native } = await handoffs(
         manager,
         validZeroSetupSftpIntent(),
+        signal,
       );
       expect(native).not.toContain("s3cret");
       expect(container).not.toContain(name);
