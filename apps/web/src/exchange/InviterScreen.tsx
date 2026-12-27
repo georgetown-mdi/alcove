@@ -121,13 +121,7 @@ import {
 import {
   SIGNALING_SERVER_CHANGED_ALERT,
   sameSignalingServer,
-  webrtcEndpointForSignalingServer,
 } from "@console/signalingServerModel";
-import {
-  acceptKitEndpointForRendezvous,
-  filedropEndpointForRendezvous,
-  splitRendezvousRetainProblem,
-} from "@console/filedropRendezvousChoice";
 import {
   connectionTuningCapabilitiesFor,
   withConnectionTuning,
@@ -136,11 +130,8 @@ import {
   exchangeFilesOptions,
   withRequiredRetain,
 } from "@console/exchangeFilesModel";
-import {
-  sftpEndpointForConnection,
-  usesSeparateFolders,
-} from "@console/sftpConnectionChoice";
 import { consoleAcquiredCsv } from "@console/consoleAcquiredCsv";
+import { usesSeparateFolders } from "@console/sftpConnectionChoice";
 
 import {
   CONFIGURATION_BUSY_HOLD,
@@ -236,6 +227,7 @@ import { SaveExchangeSection } from "./SaveExchangeSection";
 import { TopBar } from "./TopBar";
 import { YourFileSection } from "./YourFileSection";
 import { isSection } from "./stepRestore";
+import { mintPlanFor } from "./mintPlan";
 import { timelineSteps } from "./exchangeRun";
 import { turnTokenSave } from "./oneOffTurnKey";
 import { useHostedSftpRun } from "./hostedSftpRun";
@@ -244,7 +236,6 @@ import {
   EMPTY_HOSTED_SFTP_CONNECTION,
   hostedSftpConnectionErrors,
   hostedSftpCreateHeld,
-  invitingHostedSftpConnection,
 } from "./hostedSftpConnection";
 
 import {
@@ -1511,16 +1502,7 @@ export function InviterScreen() {
       isConsoleBuild() &&
       !continuesOpenedExchange &&
       keptConfigurationShown !== undefined;
-    // An sftp server-job run authors the invitation's endpoint from the
-    // authored connection's locator -- the same connectionEndpoint field the
-    // save surface's free-text fields feed -- so the partner's CLI meets the
-    // console where it will actually connect. A missing connection here means
-    // the fetch had not resolved or reported none; refuse rather than mint a
-    // code with no rendezvous.
     let connectionEndpoint: ConnectionEndpointRequest | undefined;
-    // The accept kit's locator is the SAME value minted into the token, taken
-    // from the one place it is built, so the sheet can print back only what the
-    // partner's own invitation already contains.
     let kitEndpoint: AcceptKitEndpoint | undefined;
     let location = invitationLocation(connection?.signaling);
     let consoleMint: ConsoleInvitationMint | undefined;
@@ -1537,71 +1519,56 @@ export function InviterScreen() {
       openedRunsInPlace
     ) {
       if (!(await saveBeforeStart(transport))) return;
-    } else if (transport === "webrtc") {
-      // The endpoint names the coordination server the console run dials and
-      // the relay it uses. The link opens in the web app the server was found
-      // through; with no web app there is no link to share (`shareLink`
-      // below). The server is read again first: another tab or a console
-      // restart may have changed it since this page read it, and the
-      // invitation must name the one the run dials.
-      if (signalingServer == null) return;
-      const current = await fetchSignalingServer();
-      if (current === null || !sameSignalingServer(current, signalingServer)) {
-        setSignalingServer(current);
-        dispatch({
-          type: "mint-failed",
-          alert: SIGNALING_SERVER_CHANGED_ALERT,
-        });
-        return;
+    } else {
+      // The console's invitation must name the coordination server its run
+      // dials. The server is read again first: another tab or a console
+      // restart may have changed it since this page read it.
+      let current = signalingServer;
+      if (transport === "webrtc") {
+        if (signalingServer == null) return;
+        current = await fetchSignalingServer();
+        if (
+          current === null ||
+          !sameSignalingServer(current, signalingServer)
+        ) {
+          setSignalingServer(current);
+          dispatch({
+            type: "mint-failed",
+            alert: SIGNALING_SERVER_CHANGED_ALERT,
+          });
+          return;
+        }
       }
-      const shownEndpoint = webrtcEndpointForSignalingServer(current);
-      connectionEndpoint = shownEndpoint;
-      if (current.webAppOrigin !== undefined)
-        location = { ...location, origin: current.webAppOrigin };
-      consoleMint = consoleInvitationMint("webrtc", recordMint, shownEndpoint);
-    } else if (transport === "sftp" && hostedSftpOffered) {
-      const sftp = invitingHostedSftpConnection(
-        hostedSftpValues,
-        runExchangeFiles.retainFiles,
-      );
-      if (
-        sftp === undefined ||
-        ownSftpRelay.kind !== "set" ||
-        sftpPassword === ""
-      )
-        return;
-      const located = sftpEndpointForConnection(sftp.server);
-      connectionEndpoint = { ...located, relayUrl: ownSftpRelay.url };
-      kitEndpoint = located;
-      commitHostedSftp({ connection: sftp, relayUrl: ownSftpRelay.url });
-    } else if (transport === "sftp") {
-      if (sftpConnection == null) return;
-      const sftpEndpoint = sftpEndpointForConnection(sftpConnection);
-      connectionEndpoint = sftpEndpoint;
-      kitEndpoint = sftpEndpoint;
-    } else if (transport === "filedrop") {
-      // The create gate holds a split rendezvous whose retain mode was turned off
-      // after the transport was chosen; repeated here because everything past this
-      // point is partner-facing -- the minted endpoint and the accept kit's
-      // file-handling disclosure -- for a rendezvous the run would refuse.
-      if (
-        splitRendezvousRetainProblem(rendezvous, exchangeFiles.retainFiles) !==
-        undefined
-      )
-        return;
-      // A console filedrop server-job's invitation contains NAMES as its advisory
-      // locator -- one, or the split pair -- never the console's absolute paths;
-      // the server decides which names those are. The mounts are server-side, so a
-      // missing locator means the rendezvous state changed mid-create: refuse
-      // rather than mint a code with none.
-      const filedropEndpoint = filedropEndpointForRendezvous(rendezvous);
-      if (filedropEndpoint === undefined) return;
-      connectionEndpoint = filedropEndpoint;
-      // The sheet is the one place that CALLS a locator the shared folder's name,
-      // so it gets the names only where the console has them; where a locator is
-      // the mount point it was bound at, the sheet says nothing rather than
-      // asking the partner to match a name that is not the folder's.
-      kitEndpoint = acceptKitEndpointForRendezvous(rendezvous);
+      const plan = mintPlanFor({
+        transport,
+        signalingServer: current,
+        hostedSftp: hostedSftpOffered
+          ? {
+              values: hostedSftpValues,
+              relay: ownSftpRelay,
+              passwordTyped: sftpPassword !== "",
+            }
+          : undefined,
+        sftpConnection,
+        rendezvous,
+        retainFiles: runExchangeFiles.retainFiles,
+      });
+      if (plan === undefined) return;
+      if (plan.transport !== "browser")
+        connectionEndpoint = plan.connectionEndpoint;
+      if (plan.transport === "webrtc") {
+        // The link opens in the web app the server was found through; with no
+        // web app there is no link to share (`shareLink` below).
+        if (plan.linkOrigin !== undefined)
+          location = { ...location, origin: plan.linkOrigin };
+        consoleMint = consoleInvitationMint(
+          "webrtc",
+          recordMint,
+          plan.connectionEndpoint,
+        );
+      } else if (plan.transport !== "browser") kitEndpoint = plan.kitEndpoint;
+      if (plan.transport === "sftp" && plan.hostedSftp !== undefined)
+        commitHostedSftp(plan.hostedSftp);
     }
     // A console SFTP or shared-folder run's invitation is minted by alcove
     // invite over the alcove.yaml the console writes, which names the same
