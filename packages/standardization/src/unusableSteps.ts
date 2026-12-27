@@ -203,19 +203,14 @@ function spelledParams(names: string[]): string {
   const more = names.length - MAX_NAMED_PARAMS;
   return (
     names.slice(0, MAX_NAMED_PARAMS).map(snakeizeKeyForDisplay).join(", ") +
-    (more > 0 ? ` and ${more} more` : "")
+    (more > 0 ? `, and ${more} more` : "")
   );
 }
 
-/**
- * `terms` without the transform step settings their functions do not take,
- * and the names of those settings as the file spells them, each once.
- */
-export function withoutIgnoredTransformSettings(terms: LinkageTerms): {
-  terms: LinkageTerms;
-  settings: string[];
-} {
-  const settings = new Set<string>();
+/** `terms` without the transform step settings their functions do not take. */
+export function withoutIgnoredTransformSettings(
+  terms: LinkageTerms,
+): LinkageTerms {
   const linkageKeys = terms.linkageKeys.map((key) => ({
     ...key,
     elements: key.elements.map((element) => {
@@ -224,7 +219,6 @@ export function withoutIgnoredTransformSettings(terms: LinkageTerms): {
         const ignored =
           descriptorFor(step.function) === undefined ? [] : unknownParams(step);
         if (ignored.length === 0) return step;
-        for (const name of ignored) settings.add(snakeizeKeyForDisplay(name));
         const params = Object.fromEntries(
           Object.entries(step.params ?? {}).filter(
             ([name]) => !ignored.includes(name),
@@ -237,7 +231,7 @@ export function withoutIgnoredTransformSettings(terms: LinkageTerms): {
       return { ...element, transform };
     }),
   }));
-  return { terms: { ...terms, linkageKeys }, settings: [...settings] };
+  return { ...terms, linkageKeys };
 }
 
 const FAULT_NAMES: Record<StepFault, string> = {

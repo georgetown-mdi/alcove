@@ -326,7 +326,7 @@ The same commands refuse, in the same way, an invitation whose server address, c
 
 `alcove invite` refuses to make an invitation of either kind, naming the setting for you to correct ([the full rule](spec/INVITATION_TOKEN.md#accepting)).
 
-An exchange you already run may have a linkage key step with a setting Alcove ignores. It keeps running, but `alcove invite` makes no new invitation for it and names the setting. Both of you delete it from `linkage_terms` in your own `alcove.yaml`, along with a `params:` line left empty; then the inviting party invites again and the partner accepts. If your partner invites before you have deleted yours, `alcove accept` says to delete it.
+An exchange you already run may have a linkage key step with a setting Alcove ignores. It keeps running, but `alcove invite` makes no new invitation for it and names the setting. Delete it from `linkage_terms` in your `alcove.yaml`, along with a `params:` line left empty, then invite again. A partner who has an `alcove.yaml` for this exchange deletes it there too. If your partner invites before you have deleted yours, `alcove accept` says to delete it.
 
 ## Offline invitation
 

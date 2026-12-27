@@ -1218,9 +1218,9 @@ async function validateOnlineInvite(
 }
 
 const IGNORED_SETTING_IN_CONFIG_REMEDY =
-  "From linkage_terms in your alcove.yaml, delete each setting named in " +
-  "parentheses and any params line that leaves empty. Have your partner do " +
-  "the same in theirs, then invite again.";
+  "Delete every such setting, and any params line left empty, from " +
+  "linkage_terms in your alcove.yaml, then invite again. If your partner " +
+  "has an alcove.yaml for this exchange, they delete the same there.";
 
 /**
  * {@link validateInvite} for an offline invitation whose linkage terms come from

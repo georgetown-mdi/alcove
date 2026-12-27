@@ -461,21 +461,36 @@ describe("alcove accept over a kept configuration and its key file", () => {
     expectUnchanged(files);
   });
 
-  /** {@link sampleTerms} with a setting Alcove ignores on its first
-   * `substring` step. */
+  /** {@link sampleTerms} with a setting Alcove ignores on the `substring`
+   * step of its second linkage key, and on no other. */
   function termsWithIgnoredSetting(): LinkageTerms {
-    const terms = structuredClone(sampleTerms("Agency B"));
-    const step = terms.linkageKeys
-      .flatMap(({ elements }) => elements)
-      .flatMap(({ transform = [] }) => transform)
-      .find((candidate) => candidate.function === "substring");
-    step!.params = { ...step!.params, fillChar: "x" };
-    return terms;
+    const terms = sampleTerms("Agency B");
+    const linkageKeys = terms.linkageKeys.map((key, index) =>
+      index !== 1
+        ? key
+        : {
+            ...key,
+            elements: key.elements.map((element) =>
+              element.transform === undefined
+                ? element
+                : {
+                    ...element,
+                    transform: element.transform.map((step) => ({
+                      ...step,
+                      params: { ...step.params, fillChar: "x" },
+                    })),
+                  },
+            ),
+          },
+    );
+    return { ...terms, linkageKeys };
   }
 
   const DELETE_IGNORED =
-    "Alcove ignores fill_char: delete it from linkage_terms in this file, " +
-    "with any params line left empty. Then retry with the same invitation.";
+    "The file holds a setting Alcove does not have (fill_char) in a " +
+    "transform step of linkage key 2. Delete every such setting, and any " +
+    "params line left empty, from linkage_terms there, then retry with the " +
+    "same invitation.";
 
   test.each([
     ["beside its key file", true],
@@ -501,7 +516,24 @@ describe("alcove accept over a kept configuration and its key file", () => {
     const files = keptFiles({ extra: { linkageTerms: terms } });
     const { exitCalls, stderr } = await accept(files, takeToken());
     expect(exitCalls).toEqual([[64]]);
-    expect(stderr).not.toContain("Alcove ignores");
+    expect(stderr).not.toContain("Delete every such setting");
+    expect(stderr).toContain("This invitation is not taken into it");
+    expectUnchanged(files);
+  });
+
+  test("an ignored step setting beside a difference only the run refuses keeps the usual next step", async () => {
+    // The configuration records the partner's deduplicate as true; the
+    // invitation declares false.
+    const files = keptFiles({
+      extra: {
+        linkageTerms: termsWithIgnoredSetting(),
+        expectedPartnerDeduplicate: true,
+      },
+    });
+    const { exitCalls, stderr } = await accept(files, takeToken());
+    expect(exitCalls).toEqual([[64]]);
+    expect(stderr).toContain("expected_partner_deduplicate: existing true");
+    expect(stderr).not.toContain("Delete every such setting");
     expect(stderr).toContain("This invitation is not taken into it");
     expectUnchanged(files);
   });

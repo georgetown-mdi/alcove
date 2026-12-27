@@ -22,7 +22,10 @@ import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { defaultStepsForType } from "@alcove/standardization/builtInStandardization";
 import { matchedFieldColumns } from "@alcove/standardization/standardization";
-import { withoutIgnoredTransformSettings } from "@alcove/standardization/unusableSteps";
+import {
+  unusableTransformSteps,
+  withoutIgnoredTransformSettings,
+} from "@alcove/standardization/unusableSteps";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import {
   keepOperatorSuppliedText,
@@ -3032,31 +3035,36 @@ function keptOutputRemedy(takesInvitation: boolean, retryWith: string): string {
 }
 
 /**
- * The step settings Alcove ignores in `existing`'s linkage terms, where
- * deleting them leaves no difference from `accepted`; otherwise none.
+ * The step settings Alcove ignores in `existing`'s linkage terms, each named
+ * with its linkage key, where deleting them leaves no difference from
+ * `accepted`; otherwise none.
  */
 function ignoredSettingsAloneDiffer(
   existing: ExchangeSpec,
   accepted: LinkageTerms,
 ): string[] {
-  const { terms, settings } = withoutIgnoredTransformSettings(
-    existing.linkageTerms,
-  );
-  if (settings.length === 0) return [];
+  const named = unusableTransformSteps(existing.linkageTerms, {
+    nameIgnoredSettings: true,
+  })
+    .filter(({ ignoredSetting }) => ignoredSetting)
+    .map(({ name }) => name);
+  if (named.length === 0) return [];
   const left = diffKeptLinkageTerms({
-    existing: { ...existing, linkageTerms: terms },
+    existing: {
+      ...existing,
+      linkageTerms: withoutIgnoredTransformSettings(existing.linkageTerms),
+    },
     accepted,
     log: { info: () => {} },
   });
-  return left.length === 0 ? settings : [];
+  return left.length === 0 ? named : [];
 }
 
-function ignoredSettingRemedy(settings: string[], retryWith: string): string {
-  const named = new Intl.ListFormat("en-US").format(settings);
+function ignoredSettingRemedy(named: string[], retryWith: string): string {
   return (
-    `Alcove ignores ${named}: delete ${settings.length === 1 ? "it" : "them"} ` +
-    "from linkage_terms in this file, with any params line left empty. " +
-    `Then retry with ${retryWith}.`
+    `The file holds ${named.join("; ")}. Delete every such setting, and any ` +
+    "params line left empty, from linkage_terms there, then retry with " +
+    `${retryWith}.`
   );
 }
 
@@ -3134,7 +3142,9 @@ function reconcileAcceptConfig(params: {
         )),
   ];
   const ignored =
-    conn.conflicts.length === 0 && conflicts.length > 0
+    conn.conflicts.length === 0 &&
+    conflicts.length > 0 &&
+    listed.length === conflicts.length
       ? ignoredSettingsAloneDiffer(existing, myTerms)
       : [];
   // The invitation's own refusal goes first: the other remedies are edits to
