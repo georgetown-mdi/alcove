@@ -4,7 +4,7 @@ title: "The console as a view over the CLI"
 
 # The console as a view over the CLI
 
-_Status: decided on 2026-12-18, partly built: the console becomes a view over a JSON command line, built in the four steps under [Steps](#steps). The first step is built. Of the second, opening a configuration runs `alcove check`, and the console reads and edits `alcove.yaml` in its own process. The settings it lists and its edits go through the code the command line uses; the read that fills in the steps of an opened configuration still applies the console's own checks.
+_Status: decided on 2026-12-18, partly built: the console becomes a view over a JSON command line, built in the four steps under [Steps](#steps). The first three steps are built. Opening a configuration runs `alcove check`, and the console reads and edits `alcove.yaml` in its own process. The settings it lists and its edits go through the code the command line uses.
 This note records why the console changes shape, the shape it takes, what it removes, and what the change costs.
 The design was drafted by an agent; the decision is the owner's, quoted under [Decision](#decision).
 See [docs/notes/README.md](README.md)._
@@ -93,14 +93,17 @@ The paths are listed in [CONSOLE.md](../CONSOLE.md#running-the-container).
 - Folder substitution. Done.
 - Console reads of the signing-identity file. Done: `alcove signing fingerprint --json` states what the console shows of a key. Two reads stay, which keep a key from the partner and show nothing of it: `signingKeysInSharedFolders`, which looks for a key file in a shared folder, and `consoleOwnedCredentialField`, which tells whether a credential file is a signing key.
 - The console's own rules for reading a kept `alcove.yaml` before a mint and after an acceptance. Done: both reads use the code `alcove config show` uses.
-- Piecemeal withholding of web-app features.
+- Piecemeal withholding of web-app features. Partly done: what the console's page still leaves out are the run in the browser, with its connection, signing and resume settings, and the recurring exchanges, since the console's browser runs no exchange and stores none. What is left is how: the shared screens leave these out by testing for the console build themselves, where [the shape](#3-an-interface-that-holds-the-last-answer) has the app pass the difference in. Step 4 moves those screens.
 
-The console keeps its refusal to save over an `alcove.yaml` changed on disk since it was opened: no command makes that check for it.
+Among the checks the console keeps are:
+
+- Its refusal to save over an `alcove.yaml` changed on disk since it was opened: no command makes that check for it.
+- Its check of the key file as a run starts and as the relay check is offered. Opening the folder asks `alcove check`, but the file can change after that, or the check can fail to run. The run itself then fails with no named cause, so the page would blame the shared folder or the connection and offer a retry, and over a named pipe it does not end. The relay check would say only that the command line refused the configuration. Removing it would first need `alcove exchange` and `alcove relay check` to name a key-file fault as a cause ([the contract](../spec/SERVER_JOB_CONFIGURATION.md#the-key-file-beside-an-opened-configuration)).
 
 ## Steps
 
 1. `alcove config show` and `alcove check`. This step stands alone: the CLI gains a check of a configuration, useful without the console. Whether the check is its own command or an `alcove doctor` subcommand on doctor's verdict contract ([CLI_DOCTOR.md](../spec/CLI_DOCTOR.md)) is settled when this step is built.
-2. Give the console's open and review screens the answers they give, and delete the console's own checks one small pull request at a time.
+2. Give the console's open and review screens the answers they give, and delete the console's own checks one small pull request at a time. Done: the open and the review step show what `alcove check` found, and the key-file check stays ([What is removed](#what-is-removed)).
 3. Draw the less-used settings forms from the shared list of settings, and keep the hand-built create and accept forms. Done: the review step of an opened configuration shows them under **Other settings in alcove.yaml** ([CONSOLE.md](../CONSOLE.md#opening-a-configuration-from-your-folder)).
 4. Move the console's page into `apps/console`, beside its server, and the screens both apps show into a shared package.
 

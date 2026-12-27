@@ -27,6 +27,7 @@ import {
 import {
   MAX_MOUNTED_KEY_FILE_BYTES,
   MountedKeyFileRefusedError,
+  mountedKeyFileFault,
 } from "@jobs/mountedKeyFile";
 import {
   PREVIOUS_CONFIGURATION_FILE_NAME,
@@ -36,11 +37,13 @@ import {
 import { generateJobId, writeJobFile } from "@jobs/workdir";
 import { JobInputNotFoundError } from "@jobs/workInputs";
 import { JobManager } from "@jobs/jobManager";
+import { ROTATION_HISTORY_MAX_ENTRIES } from "@alcove/core/rotationHistory";
 import { SFTP_URL_DIRECTORY_REFUSAL } from "@alcove/console-job-api/jobCreateRefusal";
 import { ZeroSetupRemoteDirectoryError } from "@jobs/intentArgv";
 import { createServerJobExchangeDriver } from "@psi/jobClient/serverJobExchangeDriver";
 import { failureFor } from "@exchange/runFailure";
 import { runArtifactNames } from "@alcove/console-job-api/runArtifactNames";
+import { serializeKeyFile } from "@alcove/core/config/keyFile";
 
 import { tempDataRoot, trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
@@ -77,6 +80,7 @@ import type {
 } from "@alcove/console-job-api/intentSchemas";
 import type { ExchangeErrorCategory } from "@psi/exchangeLifecycle";
 import type { JobApiClient } from "@psi/jobClient/serverJobExchangeDriver";
+import type { KeyFile } from "@alcove/core/config/keyFile";
 import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
 
 vi.mock("@jobs/workdir", { spy: true });
@@ -3353,6 +3357,25 @@ describe("the key file beside the opened configuration", () => {
       fault: "invalid",
     });
     expect(spawned).toHaveLength(0);
+  });
+
+  test("the largest key file Alcove writes is under the size cap", () => {
+    const at = "2026-01-01T00:00:00.000Z";
+    const largest: Required<KeyFile> = {
+      sharedSecret: MOUNTED_SHARED_SECRET,
+      expires: at,
+      rotationInFlightSince: at,
+      relayRegistrationPendingSince: at,
+      previousSharedSecret: MOUNTED_SHARED_SECRET,
+      previousExpires: at,
+      rotationHistory: Array.from(
+        { length: ROTATION_HISTORY_MAX_ENTRIES },
+        () => ({ verifier: MOUNTED_SHARED_SECRET, expires: at }),
+      ),
+      invitationVerifier: MOUNTED_SHARED_SECRET,
+    };
+    const root = mountWith(serializeKeyFile(largest));
+    expect(mountedKeyFileFault(root, false)).toBeUndefined();
   });
 
   test("a well-formed key file padded past the size cap is refused as invalid", async () => {
