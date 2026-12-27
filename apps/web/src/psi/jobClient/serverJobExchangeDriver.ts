@@ -1818,6 +1818,20 @@ export function createServerJobZeroSetupDriver(
   };
 }
 
+/** What an error on a watched run's event stream says of the run: `stopped`,
+ * its own terminal, relayed; `gone`, the console no longer has it, restarted
+ * or asked to delete it; `lost`, this page no longer hears from it, and it may
+ * still be going. */
+export type WatchedRunReading = "stopped" | "gone" | "lost";
+
+/** Read an error {@link createServerJobReattachDriver} raised. */
+export function readWatchedRunError(error: unknown): WatchedRunReading {
+  if (error instanceof RelayedTerminalError) return "stopped";
+  return error instanceof JobApiRequestError && error.status === 404
+    ? "gone"
+    : "lost";
+}
+
 /**
  * Re-attach to an already-created job by id: `run` skips creation and
  * consumes `GET /api/jobs/:id/events` from offset 0. The SSE full-history

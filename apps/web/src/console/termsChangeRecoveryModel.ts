@@ -5,6 +5,8 @@ import {
 import { TERMS_PROPOSAL_FILE_NAME } from "@alcove/console-job-api/intentSchemas";
 import { alcoveVersion } from "@utils/clientConfig";
 
+import { OPEN_CONFIGURATION_LABEL } from "./mountedConfiguration";
+
 import type { TermsProposalApplyFailure } from "@psi/jobClient/termsProposalClient";
 import type { WorkingFolderCommandLines } from "@alcove/printed-run-commands/dockerRunCommand";
 
@@ -25,6 +27,13 @@ export const TERMS_APPLIED_WARNED_TEXT =
   "Your partner's terms were written to the alcove.yaml in your working " +
   "folder. Review the updated terms and read the warning below before you " +
   "start the exchange again.";
+
+/** What a page that cannot reopen the configuration says in place of
+ * {@link TERMS_APPLIED_TEXT}. A warning of the apply shows beneath it. */
+export const TERMS_APPLIED_ELSEWHERE_TEXT =
+  "Your partner's terms were written to the alcove.yaml in your working " +
+  "folder. Discard this run, then open the configuration again: choose Create " +
+  `an invitation on the start page, then "${OPEN_CONFIGURATION_LABEL}".`;
 
 /** Where a run's proposal is: in the run's own folder, `jobId`, or beside the
  * alcove.yaml in the working folder, for a run that used that file. */

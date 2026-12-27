@@ -71,9 +71,11 @@ import {
 import {
   LEFT_FOR_START_PAGE,
   conflictHeld,
+  expectGoneRunLeavesOwnExchange,
   expectLostRunLeftForStartPage,
   expectReattachedRunDiscardedForOwnExchange,
   expectReattachedRunLeftForStartPage,
+  failedEvents,
 } from "./reattachedRun";
 import { clickSettled, openDisclosure } from "./collapsePanels";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
@@ -84,6 +86,7 @@ import { mintedInvitationResponse } from "./consoleMint";
 import { reachReviewCreate as reachSharedReviewCreate } from "./acceptFixtures";
 
 import type { CapturedDownload } from "./captureDownloads";
+import type { ConflictingRun } from "./reattachedRun";
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
 import type { SharedSigningKey } from "@psi/jobClient/signingIdentityClient";
 
@@ -180,14 +183,8 @@ interface StubOptions {
    * occupied), and the id's status/events routes are served so the client can
    * re-attach to it. `holdProbe` withholds the FIRST status GET (the liveness
    * probe) until `resolveProbe()` is called, so a test can observe the reconnecting
-   * interim before the recovery view lands. `loseEvents` fails the first
-   * request for its event stream. */
-  conflict?: {
-    jobId: string;
-    status?: string;
-    holdProbe?: boolean;
-    loseEvents?: boolean;
-  };
+   * interim before the recovery view lands. */
+  conflict?: ConflictingRun & { holdProbe?: boolean };
   /** The body `GET /api/jobs/:id/handoff` serves (the recurring-run hand-off); a
    * 404 when unset, so the panel renders nothing. */
   handoff?: unknown;
@@ -440,12 +437,8 @@ function stubJobApi(options: StubOptions = {}): {
         );
       if (options.conflict !== undefined) {
         const cid = options.conflict.jobId;
-        if (
-          url === `/api/jobs/${cid}/events` &&
-          options.conflict.loseEvents === true &&
-          captured.filter((r) => r.url === url).length === 1
-        )
-          return Promise.reject(new TypeError("Failed to fetch"));
+        const failed = failedEvents(options.conflict, url, captured);
+        if (failed !== undefined) return failed;
         if (url === `/api/jobs/${cid}/events`)
           return Promise.resolve(
             new Response(
@@ -3062,7 +3055,7 @@ describe("console inviter re-attaches on a busy create", () => {
       .toBeInTheDocument();
   });
 
-  async function reattach(run: { status: string; loseEvents?: boolean }) {
+  async function reattach(run: Omit<ConflictingRun, "jobId">) {
     expectConsole(
       "error",
       "JobApiRequestError: POST /api/jobs failed with status 409",
@@ -3102,7 +3095,15 @@ describe("console inviter re-attaches on a busy create", () => {
     expectConsole("error", "TypeError: Failed to fetch");
     await expectLostRunLeftForStartPage(
       app,
-      await reattach({ status: "running", loseEvents: true }),
+      await reattach({ status: "running", events: "lost" }),
+    );
+  });
+
+  test("a re-attached run the console no longer has leaves the exchange set up here to start", async () => {
+    expectConsole("error", /^JobApiRequestError: .*404/);
+    await expectGoneRunLeavesOwnExchange(
+      app,
+      await reattach({ status: "running", events: "gone" }),
     );
   });
 

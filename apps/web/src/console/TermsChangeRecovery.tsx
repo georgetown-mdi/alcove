@@ -9,6 +9,7 @@ import styles from "@styles/app.module.css";
 import {
   APPLY_TERMS_LABEL,
   REVIEW_APPLIED_TERMS_LABEL,
+  TERMS_APPLIED_ELSEWHERE_TEXT,
   TERMS_APPLIED_TEXT,
   TERMS_APPLIED_WARNED_TEXT,
   termsApplyOutcomeMessage,
@@ -115,9 +116,11 @@ export function TermsChangeRecovery({
       {state.status === "applied" && (
         <>
           <Text size="sm" mt="xs" role="status">
-            {state.warningNotice === undefined
-              ? TERMS_APPLIED_TEXT
-              : TERMS_APPLIED_WARNED_TEXT}
+            {onReviewApplied === undefined
+              ? TERMS_APPLIED_ELSEWHERE_TEXT
+              : state.warningNotice === undefined
+                ? TERMS_APPLIED_TEXT
+                : TERMS_APPLIED_WARNED_TEXT}
           </Text>
           {state.warningNotice !== undefined && (
             <CliWarningAlert notice={state.warningNotice} />

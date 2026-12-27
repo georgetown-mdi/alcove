@@ -1323,10 +1323,12 @@ const REATTACHED_RECORD_CONFIRM: UntakenRecordConfirm = {
 };
 
 /**
- * The run column once the run a busy create re-attached it to has failed, or
- * the page has lost that run's events: a fixed account, the way to the start
- * page, which leaves the run on the console, and, with `onStartOwn`, the start
- * of the exchange set up on the screen, which discards the run.
+ * The run column once the run a busy create re-attached it to has failed, the
+ * page has lost that run's events, or the console no longer has it: a fixed
+ * account, the way to the start page, which leaves the run on the console, and,
+ * with `onStartOwn`, the start of the exchange set up on the screen, which
+ * discards the run. A run that is gone leaves nothing to go to the start page
+ * for but its folder, which the alert names.
  */
 export function ReattachedRunFailed({
   failure,
@@ -1340,23 +1342,37 @@ export function ReattachedRunFailed({
   recordConfirm: UntakenRecordConfirm | undefined;
   folder: DiscardFolder | undefined;
 }) {
+  const gone = failure.runGone === true;
   return (
     <>
       <h1 tabIndex={-1}>This console already held another exchange</h1>
       <FailureAlert failure={failure}>
-        <div>
-          <Button component={Link} to="/" variant="default" mt="sm">
-            Go to start page
-          </Button>
-        </div>
-        {onStartOwn !== undefined && (
-          <FailureRecoveryButton
-            label="Discard this run and start the one you set up here"
-            onAct={onStartOwn}
-            recordConfirm={recordConfirm && REATTACHED_RECORD_CONFIRM}
-            folder={folder}
-          />
+        {gone && folder !== undefined && (
+          <p>
+            Its files are still in the folder <code>{folder.name}</code> in the
+            console&apos;s working directory.
+          </p>
         )}
+        {(!gone || onStartOwn === undefined) && (
+          <div>
+            <Button component={Link} to="/" variant="default" mt="sm">
+              Go to start page
+            </Button>
+          </div>
+        )}
+        {onStartOwn !== undefined &&
+          (gone ? (
+            <Button className={styles.wrapLabel} mt="sm" onClick={onStartOwn}>
+              Start the exchange you set up here
+            </Button>
+          ) : (
+            <FailureRecoveryButton
+              label="Discard this run and start the one you set up here"
+              onAct={onStartOwn}
+              recordConfirm={recordConfirm && REATTACHED_RECORD_CONFIRM}
+              folder={folder}
+            />
+          ))}
       </FailureAlert>
     </>
   );

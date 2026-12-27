@@ -18,40 +18,71 @@ interface ReattachedJobApi {
 
 const START_PAGE_LINK = "Go to start page";
 const START_OWN = "Discard this run and start the one you set up here";
+const START_AFTER_GONE = "Start the exchange you set up here";
 
 const requested = (api: ReattachedJobApi, url: string, method = "GET") =>
   api.captured.filter((r) => r.url === url && r.method === method);
 
+/** The run a busy create is answered 409 for. `events` fails the first request
+ * for its event stream: `lost`, with no answer, or `gone`, with a 404, after
+ * which nothing holds the console. */
+export interface ConflictingRun {
+  jobId: string;
+  status?: string;
+  events?: "lost" | "gone";
+}
+
 /** Whether the run `conflict` names still holds the console: a start is
- * answered 409 until it is discarded. */
+ * answered 409 until it is discarded, or gone. */
 export function conflictHeld(
-  conflict: { jobId: string } | undefined,
+  conflict: ConflictingRun | undefined,
   captured: ReadonlyArray<{ url: string; method: string }>,
-): conflict is { jobId: string } {
+): conflict is ConflictingRun {
   return (
     conflict !== undefined &&
     !captured.some(
-      (r) => r.method === "DELETE" && r.url === `/api/jobs/${conflict.jobId}`,
+      (r) =>
+        (r.method === "DELETE" && r.url === `/api/jobs/${conflict.jobId}`) ||
+        (conflict.events === "gone" &&
+          r.url === `/api/jobs/${conflict.jobId}/events`),
     )
   );
+}
+
+/** What the first request for the run's event stream meets where `conflict`
+ * fails it, and undefined for every other request. */
+export function failedEvents(
+  conflict: ConflictingRun,
+  url: string,
+  captured: ReadonlyArray<{ url: string }>,
+): Promise<Response> | undefined {
+  if (
+    conflict.events === undefined ||
+    url !== `/api/jobs/${conflict.jobId}/events` ||
+    captured.filter((r) => r.url === url).length > 1
+  )
+    return undefined;
+  return conflict.events === "gone"
+    ? Promise.resolve(new Response(null, { status: 404 }))
+    : Promise.reject(new TypeError("Failed to fetch"));
 }
 
 /**
  * Fail `job-live`, the run a screen whose start answered 409 re-attached to,
  * with `event`, and assert the screen's whole account of it: the fixed text
- * and `controls`, with nothing of what the run said. With no `event`, the
- * stub has failed the run's event stream instead.
+ * and `controls`, with nothing of what the run said. In place of an event,
+ * `lost` or `gone` says how the stub has failed the run's event stream.
  */
 async function failReattachedRun(
   app: AppMount,
   api: ReattachedJobApi,
-  event: { category: string; message: string } | undefined,
+  event: { category: string; message: string } | "lost" | "gone",
   controls: ReadonlyArray<string>,
 ): Promise<void> {
   await vi.waitFor(() =>
     expect(requested(api, "/api/jobs/job-live/events")).toHaveLength(1),
   );
-  if (event !== undefined) {
+  if (typeof event === "object") {
     api.emitEvent({ v: 1, type: "error", ...event });
     api.closeEvents();
   }
@@ -59,11 +90,14 @@ async function failReattachedRun(
   await expect
     .element(alert)
     .toHaveTextContent(
-      (event !== undefined
-        ? "That exchange has stopped" +
-          "The start page shows why, and what to do next."
-        : "This page lost its connection to that exchange" +
-          "It may still be running. The start page shows where it stands.") +
+      (event === "gone"
+        ? "The console no longer has that exchange" +
+          "It was discarded, or the console restarted."
+        : event === "lost"
+          ? "This page lost its connection to that exchange" +
+            "It may still be running. The start page shows where it stands."
+          : "That exchange has stopped" +
+            "The start page shows why, and what to do next.") +
         controls.join(""),
     );
   expect(alertStatus(alert.element())).toBe("error");
@@ -75,9 +109,21 @@ async function failReattachedRun(
       (control) => control.textContent,
     ),
   ).toEqual(controls);
-  await expect
-    .element(page.getByRole("link", { name: START_PAGE_LINK }))
-    .toHaveAttribute("href", "/");
+  if (controls.includes(START_PAGE_LINK))
+    await expect
+      .element(page.getByRole("link", { name: START_PAGE_LINK }))
+      .toHaveAttribute("href", "/");
+}
+
+/** The screen's own exchange started as `job-7`, with the request the screen
+ * first made. */
+async function expectOwnExchangeStarted(api: ReattachedJobApi): Promise<void> {
+  await vi.waitFor(() =>
+    expect(requested(api, "/api/jobs/job-7/events")).toHaveLength(1),
+  );
+  const starts = requested(api, "/api/jobs", "POST");
+  expect(starts).toHaveLength(2);
+  expect(starts[1].body).toEqual(starts[0].body);
 }
 
 /**
@@ -96,13 +142,22 @@ export async function expectReattachedRunDiscardedForOwnExchange(
     [START_PAGE_LINK, START_OWN],
   );
   await page.getByRole("button", { name: START_OWN }).click();
-  await vi.waitFor(() =>
-    expect(requested(api, "/api/jobs/job-7/events")).toHaveLength(1),
-  );
+  await expectOwnExchangeStarted(api);
   expect(requested(api, "/api/jobs/job-live", "DELETE")).toHaveLength(1);
-  const starts = requested(api, "/api/jobs", "POST");
-  expect(starts).toHaveLength(2);
-  expect(starts[1].body).toEqual(starts[0].body);
+}
+
+/**
+ * The console no longer has the re-attached run: the screen offers its own
+ * exchange alone, and starting it deletes nothing.
+ */
+export async function expectGoneRunLeavesOwnExchange(
+  app: AppMount,
+  api: ReattachedJobApi,
+): Promise<void> {
+  await failReattachedRun(app, api, "gone", [START_AFTER_GONE]);
+  await page.getByRole("button", { name: START_AFTER_GONE }).click();
+  await expectOwnExchangeStarted(api);
+  expect(api.captured.filter((r) => r.method === "DELETE")).toEqual([]);
 }
 
 /** Failures the start page words after the operator leaves the screen for it.
@@ -165,7 +220,7 @@ export async function expectLostRunLeftForStartPage(
   app: AppMount,
   api: ReattachedJobApi,
 ): Promise<void> {
-  await failReattachedRun(app, api, undefined, [START_PAGE_LINK]);
+  await failReattachedRun(app, api, "lost", [START_PAGE_LINK]);
 
   app.unmount();
   app.render(createElement(RecoveredExchangePanel));

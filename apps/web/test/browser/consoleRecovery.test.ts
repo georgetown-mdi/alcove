@@ -12,7 +12,6 @@ import "@mantine/core/styles.css";
 import {
   APPLY_TERMS_LABEL,
   REVIEW_APPLIED_TERMS_LABEL,
-  TERMS_APPLIED_TEXT,
 } from "@console/termsChangeRecoveryModel";
 import {
   PENDING_RECORD_CONFIRM_BODY,
@@ -84,6 +83,9 @@ interface RecoveryStubOptions {
   folder?: object;
   /** What the status body states of the run's `alcove.yaml` and side. */
   configuration?: RunConfiguration;
+  /** How the run's event stream fails: `lost` answers no request, `drops`
+   * closes every connection with no terminal event, and `gone` answers 404. */
+  events?: "lost" | "drops" | "gone";
   /** The code the job's DELETE answers with; absent answers 204. */
   deleteStatus?: number;
 }
@@ -216,6 +218,14 @@ function stubRecoveryApi(options: RecoveryStubOptions = {}): {
         jobStatus = "cancelled";
         return Promise.resolve(new Response(null, { status: 200 }));
       }
+      if (url === `/api/jobs/${jobId}/events` && options.events === "lost")
+        return Promise.reject(new TypeError("Failed to fetch"));
+      if (url === `/api/jobs/${jobId}/events` && options.events !== undefined)
+        return Promise.resolve(
+          new Response(options.events === "gone" ? null : "", {
+            status: options.events === "gone" ? 404 : 200,
+          }),
+        );
       if (url === `/api/jobs/${jobId}/events`)
         return Promise.resolve(
           new Response(
@@ -535,9 +545,9 @@ describe("console strand recovery panel", () => {
     "This console stopped an exchange you started here before it finished, " +
     "so there are no results to download. The reason and what to do are " +
     "shown below. Where that says to try again, run it again or start over, " +
-    "discard this run first, then start the exchange again from this page. " +
-    "Where it asks for a fresh invitation, create or accept one from this " +
-    "page instead. Discarding removes this run's files from this console.";
+    "discard this run first, then start the exchange again from the start " +
+    "page. Where it asks for a fresh invitation, create or accept one there " +
+    "instead. Discarding removes this run's files from this console.";
 
   /** Find a failed run again on the start page, stopped with `event`. */
   async function recoverFailedRun(
@@ -599,6 +609,91 @@ describe("console strand recovery panel", () => {
     },
   );
 
+  test.each([
+    { events: "lost", error: "TypeError: Failed to fetch" },
+    {
+      events: "drops",
+      error: /^Error: the connection to the exchange event stream was lost/,
+    },
+  ] as const)(
+    "a running exchange whose event stream is $events keeps running on the panel, which asks for a reload",
+    async ({ events, error }) => {
+      expectConsole("error", error);
+      persistAttachment("job-live");
+      const api = stubRecoveryApi({
+        jobId: "job-live",
+        status: "running",
+        events,
+      });
+      app.render(createElement(InviterScreen));
+      const panel = page.getByRole("region", { name: "Recovered exchange" });
+      // The client reconnects for about eight seconds before it gives up.
+      await expect
+        .element(
+          panel.getByText("This page lost its connection to this exchange"),
+          { timeout: 12_000 },
+        )
+        .toBeInTheDocument();
+      await expect
+        .element(
+          panel.getByText(
+            "What it shows may be out of date. Reload the page to see where " +
+              "the exchange stands.",
+          ),
+        )
+        .toBeInTheDocument();
+      await expect
+        .element(
+          panel.getByRole("heading", {
+            name: "An exchange started from this console is still running",
+          }),
+        )
+        .toBeInTheDocument();
+      expect(panel.element().textContent).not.toMatch(/discard/);
+      await panel.getByRole("button", { name: "Stop this exchange" }).click();
+      await vi.waitFor(() =>
+        expect(
+          api.captured.some((r) => r.url === "/api/jobs/job-live/cancel"),
+        ).toBe(true),
+      );
+    },
+    20_000,
+  );
+
+  test("a run gone from the console once the panel shows it offers its folder", async () => {
+    expectConsole("error", /^JobApiRequestError: .*404/);
+    persistAttachment("job-live");
+    const api = stubRecoveryApi({
+      jobId: "job-live",
+      status: "running",
+      events: "gone",
+      folder: folderBody(false),
+    });
+    app.render(createElement(InviterScreen));
+    await expect
+      .element(page.getByRole("button", { name: "Keep folder" }))
+      .toBeInTheDocument();
+    expect(
+      page.getByRole("region", { name: "Recovered exchange" }).query(),
+    ).toBeNull();
+    expect(api.captured.some((r) => r.method === "DELETE")).toBe(false);
+  });
+
+  test("a run gone from the console with no folder takes the panel away", async () => {
+    expectConsole("error", /^JobApiRequestError: .*404/);
+    persistAttachment("job-live");
+    stubRecoveryApi({ jobId: "job-live", status: "running", events: "gone" });
+    app.render(createElement(InviterScreen));
+    await vi.waitFor(() =>
+      expect(window.localStorage.getItem(ATTACHMENT_KEY)).toBeNull(),
+    );
+    await vi.waitFor(() =>
+      expect(
+        page.getByRole("region", { name: "Recovered exchange" }).query(),
+      ).toBeNull(),
+    );
+  });
+
   const TERMS_CHANGE_FAILURE = {
     category: "config",
     message: "the terms changed",
@@ -616,7 +711,14 @@ describe("console strand recovery panel", () => {
     await expect.element(page.getByText(/enrollment_date/)).toBeInTheDocument();
     await page.getByRole("button", { name: APPLY_TERMS_LABEL }).click();
     await expect
-      .element(page.getByText(TERMS_APPLIED_TEXT))
+      .element(
+        page.getByText(
+          "Your partner's terms were written to the alcove.yaml in your " +
+            "working folder. Discard this run, then open the configuration " +
+            "again: choose Create an invitation on the start page, then " +
+            '"Open configuration in my folder".',
+        ),
+      )
       .toBeInTheDocument();
     expect(
       api.captured.filter(

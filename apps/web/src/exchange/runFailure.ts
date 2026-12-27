@@ -72,6 +72,7 @@ import {
   JobIntentColumnNameError,
   RelayedSelfExplainingError,
   RelayedTerminalError,
+  readWatchedRunError,
 } from "@psi/jobClient/serverJobExchangeDriver";
 import {
   NEWER_KEY_FILE_REMEDY,
@@ -264,6 +265,10 @@ export interface RunFailure {
   /** Set on a refusal whose way on is opening alcove.yaml again, which the
    * inviter's seat offers in place of its retry and start-over. */
   reopensConfiguration?: true;
+  /** Set where the console no longer has the run a busy create re-attached to
+   * ({@link reattachedRunFailure}). The retry discards nothing: a restart may
+   * have left the run's folder, which is the operator's to keep. */
+  runGone?: true;
   /** Whether the alert offers "Try again" and the seat's retry runs
    * ({@link retryDispositionFor}). Every retry control reads this rather than
    * {@link category}. */
@@ -410,30 +415,42 @@ export function failureFor(
 
 /**
  * The failure of a run a busy create re-attached a setup screen to. The start
- * page words it from the job's own facts, so this states none, whatever
- * stopped the run. Any error the console did not relay from the run is this
- * page losing the run's events, which says nothing of the run. The retry
- * starts the exchange set up on the screen, and is withheld where its discard
- * could stop a run still going, or delete a completed run's results.
+ * page words it from the job's own facts, so this states none beyond how
+ * {@link readWatchedRunError} reads the error. The retry starts the exchange
+ * set up on the screen, and is withheld where its discard could stop a run
+ * still going, or delete a completed run's results.
  */
 export function reattachedRunFailure(
   category: ExchangeErrorCategory,
   error: unknown,
 ): RunFailure {
-  if (!(error instanceof RelayedTerminalError))
-    return {
-      category: "exchange",
-      title: "This page lost its connection to that exchange",
-      message: "It may still be running. The start page shows where it stands.",
-      retry: "withheld",
-    };
-  const completed = category === "output";
-  return {
-    category: completed ? "output" : "exchange",
-    title: "That exchange has stopped",
-    message: "The start page shows why, and what to do next.",
-    retry: completed ? "withheld" : "offered",
-  };
+  switch (readWatchedRunError(error)) {
+    case "lost":
+      return {
+        category: "exchange",
+        title: "This page lost its connection to that exchange",
+        message:
+          "It may still be running. The start page shows where it stands.",
+        retry: "withheld",
+      };
+    case "gone":
+      return {
+        category: "exchange",
+        title: "The console no longer has that exchange",
+        message: "It was discarded, or the console restarted.",
+        runGone: true,
+        retry: "offered",
+      };
+    case "stopped": {
+      const completed = category === "output";
+      return {
+        category: completed ? "output" : "exchange",
+        title: "That exchange has stopped",
+        message: "The start page shows why, and what to do next.",
+        retry: completed ? "withheld" : "offered",
+      };
+    }
+  }
 }
 
 /** `failure` after the console answered a trust of the presented fingerprint

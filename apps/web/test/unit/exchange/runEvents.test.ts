@@ -66,16 +66,20 @@ async function* scriptedStream(
 }
 
 /** A job API that answers the re-attach probe with `probe` and replays `replay`,
- * one completed run by default, recording the ids its stream was opened for. */
+ * one completed run by default, or fails its stream with the error given,
+ * recording the ids its stream was opened for. */
 function reattachClient(
   probe: JobStatusProbe,
-  replay: Array<RelayEvent> = [{ v: 1, type: "result", resultWritten: true }],
+  replay: Array<RelayEvent> | Error = [
+    { v: 1, type: "result", resultWritten: true },
+  ],
 ) {
   const streamedIds: Array<string> = [];
   const client: JobApiClient = {
     createJob: () => Promise.reject(new Error("re-attach never creates")),
     openEventStream: (jobId) => {
       streamedIds.push(jobId);
+      if (replay instanceof Error) throw replay;
       return scriptedStream(replay);
     },
     cancelJob: () => Promise.resolve(),
@@ -99,7 +103,7 @@ function applied<T>(current: T, update: T | ((current: T) => T)): T {
  * and `replay` that job's events. */
 function seat(
   probe: JobStatusProbe = { kind: "gone" },
-  replay?: Array<RelayEvent>,
+  replay?: Array<RelayEvent> | Error,
 ) {
   const state = {
     run: initialRun(),
@@ -329,6 +333,30 @@ describe("buildRunEvents", () => {
         message:
           "It may still be running. The start page shows where it stands.",
         retry: "withheld",
+      }),
+    );
+    expect(raiseFailure).not.toHaveBeenCalled();
+  });
+
+  test("a run the console no longer has once re-attached to leaves the retry offered", async () => {
+    installStorage();
+    const { state, events, raiseFailure } = seat(
+      { kind: "live", status: "running" },
+      new JobApiRequestError(404, "no such job"),
+    );
+
+    events.onError({
+      category: "exchange",
+      error: new JobApiRequestError(409, "busy", "job-live"),
+    });
+
+    await vi.waitFor(() =>
+      expect(state.failure).toEqual({
+        category: "exchange",
+        title: "The console no longer has that exchange",
+        message: "It was discarded, or the console restarted.",
+        runGone: true,
+        retry: "offered",
       }),
     );
     expect(raiseFailure).not.toHaveBeenCalled();

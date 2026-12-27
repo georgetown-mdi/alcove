@@ -251,6 +251,7 @@ export function useDirectExchange({
     if (failure?.retry !== "offered") return;
     abortRef.current?.abort();
     abortRef.current = undefined;
+    if (failure.runGone === true) currentJobIdRef.current = undefined;
     const failedJobId = currentJobIdRef.current;
     if (failedJobId !== undefined) {
       currentJobIdRef.current = undefined;

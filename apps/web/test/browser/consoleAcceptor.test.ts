@@ -77,6 +77,7 @@ import {
   conflictHeld,
   expectReattachedRunDiscardedForOwnExchange,
   expectReattachedRunLeftForStartPage,
+  failedEvents,
 } from "./reattachedRun";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { expectConsole } from "./expectedConsole";
@@ -90,6 +91,7 @@ import type {
   ConnectionEndpoint,
   InvitationToken,
 } from "@alcove/core/config/invitation";
+import type { ConflictingRun } from "./reattachedRun";
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { SharedSigningKey } from "@psi/jobClient/signingIdentityClient";
@@ -1182,11 +1184,7 @@ interface AcceptStubOptions {
    * re-attach to it. `holdProbe` withholds the FIRST status GET (the liveness
    * probe) until `resolveProbe()` is called, so a test can observe the reconnecting
    * interim before the recovery view lands. */
-  conflict?: {
-    jobId: string;
-    status?: string;
-    holdProbe?: boolean;
-  };
+  conflict?: ConflictingRun & { holdProbe?: boolean };
   /** The body `GET /api/jobs/:id/handoff` serves (the recurring-run hand-off); a
    * 404 when unset, so the panel renders nothing. */
   handoff?: unknown;
@@ -1424,6 +1422,8 @@ function stubServerJobAccept(options: AcceptStubOptions = {}): {
         );
       if (options.conflict !== undefined) {
         const cid = options.conflict.jobId;
+        const failed = failedEvents(options.conflict, url, captured);
+        if (failed !== undefined) return failed;
         if (url === `/api/jobs/${cid}/events`)
           return Promise.resolve(eventStream());
         if (url === `/api/jobs/${cid}`) {
@@ -2863,19 +2863,69 @@ describe("console acceptor re-attaches on a busy create", () => {
       .toBeInTheDocument();
   });
 
-  async function reattach() {
+  async function reattach(events?: ConflictingRun["events"]) {
     expectConsole(
       "error",
       "JobApiRequestError: POST /api/jobs failed with status 409",
     );
     const api = stubServerJobAccept({
-      conflict: { jobId: "job-live", status: "failed" },
+      conflict: { jobId: "job-live", status: "failed", events },
     });
     window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
     app.render(createElement(AcceptorScreen));
     await reachAcceptStart();
     return api;
   }
+
+  const RELAYED = "RelayedTerminalError: it ended";
+  test.each<{
+    ends: string;
+    event?: Record<string, unknown>;
+    events?: ConflictingRun["events"];
+    error?: string | RegExp;
+  }>([
+    {
+      ends: "stopped",
+      event: { type: "error", category: "exchange" },
+      error: RELAYED,
+    },
+    {
+      ends: "completed with its output lost",
+      event: { type: "error", category: "output" },
+      error: RELAYED,
+    },
+    { ends: "completed", event: { type: "result", resultWritten: true } },
+    { ends: "lost", events: "lost", error: "TypeError: Failed to fetch" },
+    { ends: "gone", events: "gone", error: /^JobApiRequestError: .*404/ },
+  ])(
+    "a re-attached run that ends $ends leaves this screen's own invitation kept",
+    async ({ event, events, error }) => {
+      if (error !== undefined) expectConsole("error", error);
+      const api = await reattach(events);
+      const kept = sessionStorage.getItem(ACCEPTED_INVITATION_STORAGE_KEY);
+      expect(kept).not.toBeNull();
+      await vi.waitFor(() =>
+        expect(
+          api.captured.some((r) => r.url === "/api/jobs/job-live/events"),
+        ).toBe(true),
+      );
+      if (event !== undefined) {
+        api.emitEvent({ v: 1, message: "it ended", ...event });
+        api.closeEvents();
+      }
+      await expect
+        .element(
+          error === undefined
+            ? page.getByText("Exchange complete", { exact: false })
+            : page.getByRole("alert"),
+        )
+        .toBeInTheDocument();
+      await flushPendingUpdates();
+      expect(sessionStorage.getItem(ACCEPTED_INVITATION_STORAGE_KEY)).toBe(
+        kept,
+      );
+    },
+  );
 
   test("a re-attached run that failed is discarded for the exchange set up here", async () => {
     await expectReattachedRunDiscardedForOwnExchange(app, await reattach());
