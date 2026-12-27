@@ -91,6 +91,8 @@ interface SaveRequest {
   /** What of the steps the save covers, compared to say whether it still
    * holds. */
   covers: object;
+  /** Whether it sends the terms. */
+  sendsTerms: boolean;
   /** What the terms it writes leave the steps compared against. */
   savedTerms: ReturnType<typeof openedTermsSaved>;
   /** The own settings it writes. */
@@ -264,6 +266,7 @@ export function useConfigurationSave({
     return {
       send: (others) => saveOpenedConfiguration({ ...handBack, ...others }),
       covers: currentHandBack,
+      sendsTerms: sentTerms !== undefined,
       savedTerms: saved,
       ownSettings:
         openedDrafts === undefined
@@ -310,6 +313,7 @@ export function useConfigurationSave({
       send: (others) =>
         saveOpenedConfigurationSettings({ ...changes, ...others }),
       covers: ownSettings(ownSettingsDrafts),
+      sendsTerms: sentTerms !== undefined,
       savedTerms: saved,
       ownSettings: sent,
     };
@@ -368,7 +372,7 @@ export function useConfigurationSave({
         ? ownSettingsWritten(request.ownSettings, answer.connection)
         : undefined;
     return {
-      save: configurationSaveState(answer, request.covers),
+      save: configurationSaveState(answer, request.covers, request.sendsTerms),
       termsTaken: afterWrite(answer, request.savedTerms, generation),
       ...(credentialMissing !== undefined ? { credentialMissing } : {}),
       ...(answer.kind === "written" &&

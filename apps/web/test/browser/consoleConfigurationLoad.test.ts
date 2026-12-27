@@ -499,6 +499,7 @@ function stubConfigRoute(
       warnings?: Array<string>;
       connection?: unknown;
       reopened?: unknown;
+      reopenRefusal?: string;
     };
     createRefusal?: string;
     /** The body `GET /api/jobs/rendezvous` answers, no mount by default. */
@@ -1313,6 +1314,7 @@ describe("what alcove check finds in the opened configuration", () => {
 
 /** What a save of a configuration whose run is withheld says of edited terms. */
 const EDITED_TERMS_LEFT_OUT = termsNotSavedLine({
+  reopenRefused: false,
   runWithheld: true,
   termsEdited: true,
   placedInPart: false,
@@ -4624,6 +4626,29 @@ describe("the open configuration over the files it is derived across", () => {
     await startRuns();
   });
 
+  test("a start that saved changed terms into a file the console cannot open does not say they were left out", async () => {
+    const reopenRefusal = "Set metadata[0].type to ssn.";
+    await reviewSharedFolder({
+      "/new": { opened: openedFolder(), reopenRefusal },
+    });
+    await changeTerms();
+    await openDisclosure(/^Other settings in alcove\.yaml/);
+    await openDisclosure(/^Connection(?! tuning)/);
+    await changeFolder("/new");
+    await startButton().click();
+    await expect
+      .element(
+        page.getByText(`${SETTINGS_SAVED_REOPEN_REFUSED} ${reopenRefusal}`, {
+          exact: true,
+        }),
+      )
+      .toBeVisible();
+    expect(savedBodies).toHaveLength(1);
+    expect(savedBodies[0]).toHaveProperty("linkageTerms");
+    expect(app.container.textContent).not.toContain("not in alcove.yaml yet");
+    expect(createdBodies).toEqual([]);
+  });
+
   test("a start whose save of a shared folder leaves a file the console cannot open says why and starts nothing", async () => {
     const reopenRefusal = "Set metadata[0].type to ssn.";
     await reviewSharedFolder({
@@ -5439,6 +5464,7 @@ describe("an opened configuration over an input no built-in key covers", () => {
       );
       await continueToReview();
       const leftOut = termsNotSavedLine({
+        reopenRefused: false,
         runWithheld: false,
         termsEdited: false,
         placedInPart: false,
@@ -5485,6 +5511,7 @@ describe("an opened configuration over an input no built-in key covers", () => {
       await removeCleaningStep();
       await saveSteps().click();
       const leftOut = termsNotSavedLine({
+        reopenRefused: false,
         runWithheld: true,
         termsEdited: false,
         placedInPart: false,
@@ -5496,6 +5523,37 @@ describe("an opened configuration over an input no built-in key covers", () => {
       expect(savedBodies[0]).not.toHaveProperty("standardization");
     },
   );
+
+  test("a save that leaves a file the console cannot open says to make a cleaning step's change again, and advises no start", async () => {
+    const reopenRefusal = "Set metadata[0].type to ssn.";
+    await openOverUncoveredInput(
+      "sftp",
+      { document: { ...DOCUMENTS.sftp, ...cleanedTerms() } },
+      CLIENTS_PROFILE,
+      undefined,
+      undefined,
+      { saveAnswer: { written: true, reopenRefusal } },
+    );
+    await continueToReview();
+    await removeCleaningStep();
+    await saveSteps().click();
+    const leftOut = termsNotSavedLine({
+      reopenRefused: true,
+      runWithheld: false,
+      termsEdited: false,
+      placedInPart: false,
+    });
+    await expect
+      .element(
+        page.getByText(
+          `${SETTINGS_SAVED_REOPEN_REFUSED} ${reopenRefusal} ${leftOut}`,
+          { exact: true },
+        ),
+      )
+      .toBeInTheDocument();
+    expect(leftOut).not.toContain(START_OPENED_EXCHANGE_LABEL);
+    expect(savedBodies[0]).not.toHaveProperty("standardization");
+  });
 
   test("a file whose run is held is still saved, with no terms", async () => {
     await openOverUncoveredInput(

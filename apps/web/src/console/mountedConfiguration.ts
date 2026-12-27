@@ -994,8 +994,9 @@ export function connectionSettingsHeldNotice(
  * that was written holds the hand-back it sent, as JSON, so whether the steps
  * still hold what was saved is derived by comparison
  * ({@link configurationSaveShown}); `unchanged` where the file already held
- * those settings and was left as it is, and `reopenRefusal` where the console
- * wrote the file but could not open it again. `warnings` holds what a written
+ * those settings and was left as it is, `sentTerms` where the save sent the
+ * terms, and `reopenRefusal` where the console wrote the file but could not
+ * open it again. `warnings` holds what a written
  * save warns of. A failed save sets `reopens` where opening the configuration
  * again is the way on, and `detail`, shown after `message`, where the edit was
  * refused. */
@@ -1006,6 +1007,7 @@ export type ConfigurationSaveState =
       status: "saved";
       handBack: string;
       unchanged?: true;
+      sentTerms?: true;
       warnings?: Array<string>;
       reopenRefusal?: string;
     }
@@ -1031,29 +1033,39 @@ export const CONFIGURATION_ALREADY_SAVED =
 /** What the review step adds after the saved line where a save on its own left
  * terms, column roles or cleaning changed on the steps out of the file, with
  * what writes them: a start, or where the run is withheld over its key file
- * (`runWithheld`), what the step offers once that is fixed, which for terms the
- * partner holds too (`termsEdited`) is the save that makes a terms update. */
+ * (`runWithheld`), what the step offers once that is fixed. For terms the
+ * partner holds too (`termsEdited`) that is the save that makes a terms update.
+ * Where the console could not open the file again (`reopenRefused`), opening it
+ * drops them. */
 export function termsNotSavedLine({
+  reopenRefused,
   runWithheld,
   termsEdited,
   placedInPart,
 }: {
+  reopenRefused: boolean;
   runWithheld: boolean;
   termsEdited: boolean;
   placedInPart: boolean;
 }): string {
+  const leftOut =
+    "Your changes to the terms, column roles or cleaning steps are not in " +
+    "alcove.yaml yet.";
+  if (reopenRefused)
+    return `${leftOut} Make them again after you open alcove.yaml again.`;
   const action = termsEdited
     ? SAVE_AND_MAKE_TERMS_UPDATE_LABEL
     : START_OPENED_EXCHANGE_LABEL;
-  return (
-    "Your changes to the terms, column roles or cleaning steps are not in " +
-    "alcove.yaml yet. " +
-    (runWithheld
-      ? "Fix the .alcove.key problem shown on this step, open alcove.yaml " +
-        `again, make the changes again and choose ${action}, or edit ` +
-        "alcove.yaml."
-      : startSavesOrUndo(placedInPart))
-  );
+  if (runWithheld)
+    return (
+      `${leftOut} Fix the .alcove.key problem shown on this step, open ` +
+      `alcove.yaml again, make the changes again and choose ${action}, or ` +
+      "edit alcove.yaml."
+    );
+  const does = termsEdited
+    ? "saves them and makes the update your partner applies"
+    : START_SAVES;
+  return `${leftOut} ${chooseOrUndo(action, does, placedInPart)}`;
 }
 
 /** What the review step says once an sftp or shared-folder configuration's
@@ -1158,14 +1170,23 @@ export const UNSAVED_CHANGES_HOLD =
   "Your changes are not in alcove.yaml yet. Go to the review step and choose " +
   `${START_OPENED_EXCHANGE_LABEL}, which saves them first, or undo them there.`;
 
+/** What a start does with a change the file does not hold. */
+const START_SAVES = "saves them first";
+
 /** The ways on from a term, column role or cleaning step the file does not
- * hold. One changed and set back stays changed where the steps hold the file's
- * terms only in part (`placedInPart`, {@link termsPlacedInPart}). */
-function startSavesOrUndo(placedInPart: boolean): string {
+ * hold: the control labelled `label`, which `does` what is said of it, or
+ * undoing the change. One changed and set back stays changed where the steps
+ * hold the file's terms only in part (`placedInPart`,
+ * {@link termsPlacedInPart}). */
+function chooseOrUndo(
+  label: string,
+  does: string,
+  placedInPart: boolean,
+): string {
   const undoes = placedInPart
     ? "close the configuration and open it again without them"
     : "undo them";
-  return `Choose ${START_OPENED_EXCHANGE_LABEL}, which saves them first, or ${undoes}.`;
+  return `Choose ${label}, which ${does}, or ${undoes}.`;
 }
 
 /** Why the review step does not apply a terms update while the steps hold a
@@ -1182,7 +1203,7 @@ export function applyOverUnsavedChangesHold({
     "Your changes are not in alcove.yaml yet, and applying this update would " +
     "drop them. " +
     (terms
-      ? startSavesOrUndo(placedInPart)
+      ? chooseOrUndo(START_OPENED_EXCHANGE_LABEL, START_SAVES, placedInPart)
       : `Choose ${SAVE_CONFIGURATION_LABEL} first, or undo them.`)
   );
 }
@@ -1262,11 +1283,12 @@ export function configurationRewritten(
 }
 
 /** The save state one answer from the console leaves for `sent`, what of the
- * steps the save covered. A save it did not confirm has its own alert
- * ({@link UNCONFIRMED_WRITE_ALERTS}). */
+ * steps the save covered, `sentTerms` where it sent the terms. A save it did
+ * not confirm has its own alert ({@link UNCONFIRMED_WRITE_ALERTS}). */
 export function configurationSaveState(
   answer: Exclude<ConfigurationHandBackAnswer, { kind: "unavailable" }>,
   sent: object,
+  sentTerms = false,
 ): ConfigurationSaveState {
   switch (answer.kind) {
     case "written":
@@ -1274,6 +1296,7 @@ export function configurationSaveState(
         status: "saved",
         handBack: JSON.stringify(sent),
         ...(answer.unchanged === true ? { unchanged: true as const } : {}),
+        ...(sentTerms ? { sentTerms: true as const } : {}),
         ...(answer.warnings !== undefined ? { warnings: answer.warnings } : {}),
         ...(answer.reopenRefusal !== undefined
           ? { reopenRefusal: answer.reopenRefusal }

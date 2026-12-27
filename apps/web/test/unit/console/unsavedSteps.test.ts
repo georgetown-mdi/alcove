@@ -480,12 +480,30 @@ test("a save names what it left out and what writes it", () => {
     runWithheld: boolean,
     termsEdited: boolean,
     placedInPart = false,
-  ) => termsNotSavedLine({ runWithheld, termsEdited, placedInPart });
+    reopenRefused = false,
+  ) =>
+    termsNotSavedLine({
+      reopenRefused,
+      runWithheld,
+      termsEdited,
+      placedInPart,
+    });
   const leftOut =
     "Your changes to the terms, column roles or cleaning steps are not in alcove.yaml yet.";
-  expect(line(false, true)).toBe(
+  expect(line(false, false)).toBe(
     `${leftOut} Choose Start exchange, which saves them first, or undo them.`,
   );
+  const update =
+    "Choose Save and make a terms update, which saves them and makes the update your partner applies, or";
+  expect(line(false, true)).toBe(`${leftOut} ${update} undo them.`);
+  expect(line(false, true, true)).toBe(
+    `${leftOut} ${update} close the configuration and open it again without them.`,
+  );
+  for (const runWithheld of [false, true])
+    for (const termsEdited of [false, true])
+      expect(line(runWithheld, termsEdited, true, true)).toBe(
+        `${leftOut} Make them again after you open alcove.yaml again.`,
+      );
   expect(line(false, false, true)).toBe(
     `${leftOut} Choose Start exchange, which saves them first, or close the configuration and open it again without them.`,
   );
