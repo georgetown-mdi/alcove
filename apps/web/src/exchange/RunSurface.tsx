@@ -1051,8 +1051,9 @@ export const CHANGE_SFTP_CONNECTION_LABEL = "Change SFTP connection";
  * One recovery a failure surface offers -- Try again, Start over, Back to
  * your columns -- with the confirm the console's discard hazard calls for.
  *
- * Every recovery here discards the console's exchange for this run: the
- * run's folder is DELETEd to free the single slot, which is irreversible.
+ * Every recovery here discards the console's exchange for this run, unless
+ * the console no longer has it: the run's folder is DELETEd to free the
+ * single slot, which is irreversible.
  * It acts straight through except where the run may have left an exchange
  * record standing untaken ({@link untakenRecordConfirm}), which it confirms
  * first, since that record cannot be recreated.

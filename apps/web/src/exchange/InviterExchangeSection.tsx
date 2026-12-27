@@ -290,7 +290,10 @@ export function InviterExchangeSection({
     serverJob ? jobId : undefined,
     settled && outputs?.record === undefined,
   );
-  const recordConfirm = untakenRecordConfirm(jobRecordOffer);
+  // Leaving a run the console no longer has discards nothing.
+  const recordConfirm = runGone
+    ? undefined
+    : untakenRecordConfirm(jobRecordOffer);
   const discardFolder = useDiscardFolder(
     serverJob ? jobId : undefined,
     settled,
@@ -471,7 +474,7 @@ export function InviterExchangeSection({
               }
               onAct={secretRetry.retry}
               heldReason={tryAgainHeldReason}
-              recordConfirm={runGone ? undefined : recordConfirm}
+              recordConfirm={recordConfirm}
               folder={discardFolder}
             />
           )}

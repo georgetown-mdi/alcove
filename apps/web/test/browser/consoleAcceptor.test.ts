@@ -81,6 +81,7 @@ import {
 import {
   LEFT_FOR_START_PAGE,
   conflictHeld,
+  expectGoneRunStartedOver,
   expectOwnRunGone,
   expectOwnRunLost,
   expectReattachedRunDiscardedForOwnExchange,
@@ -3210,6 +3211,18 @@ describe("console acceptor recoveries against the run's exchange record", () => 
     app.render(createElement(AcceptorScreen));
     await reachAcceptStart();
     await expectOwnRunGone(api);
+  });
+
+  test("a run the console no longer has, its invitation lapsed, is left for a fresh one with nothing deleted", async () => {
+    const api = stubServerJobAccept();
+    forgetOwnRun({ invitationLapses: true });
+    window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
+    app.render(createElement(AcceptorScreen));
+    await reachAcceptStart();
+    await expectGoneRunStartedOver(api, {
+      role: "link",
+      note: CONSOLE_FRESH_INVITATION_BODY,
+    });
   });
 
   test("a pin changed since a run of an invitation accepted here ends in opening the file, with no Try again", async () => {

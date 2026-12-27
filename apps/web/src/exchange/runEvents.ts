@@ -82,6 +82,10 @@ interface RunEventsConfig {
   /** Record the job id a re-attach resolved, in both the state the surface
    * renders from and the ref the deliberate-leave paths discard through. */
   setJobId: (jobId: string) => void;
+  /** Drop the job id from the ref the discard paths read, once the console no
+   * longer has the run: its folder may still be there, and no way on from the
+   * failure may delete it. The state the surface renders from keeps the id. */
+  releaseJob: () => void;
   /** Offer the exchange record a failed in-browser run holds, so the seat can
    * download it beside the failure. A seat that conducts no in-browser run
    * omits it. */
@@ -117,6 +121,7 @@ export function buildRunEvents({
   setReattached,
   setReattaching,
   setJobId,
+  releaseJob,
   offerRunRecord,
 }: RunEventsConfig): ExchangeDriverEvents<RunOutputs> {
   let configuration: RunConfiguration = {};
@@ -188,12 +193,13 @@ export function buildRunEvents({
         });
         return;
       }
+      const reading = readWatchedRunError(error);
+      if (reading === "gone" && (reattachedRun || jobCreated)) releaseJob();
       if (reattachedRun) {
         setFailure(reattachedRunFailure(category, error));
         setRun(runWithFailure);
         return;
       }
-      const reading = readWatchedRunError(error);
       if (jobCreated && reading !== "stopped") {
         setFailure(reading === "gone" ? goneRunFailure() : lostRunFailure());
         setRun(runWithFailure);

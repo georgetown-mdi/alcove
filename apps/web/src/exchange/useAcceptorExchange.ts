@@ -828,6 +828,9 @@ export function useAcceptorExchange({
         currentJobIdRef.current = id;
         setCurrentJobId(id);
       },
+      releaseJob: () => {
+        currentJobIdRef.current = undefined;
+      },
     });
 
     void (async () => {
@@ -896,7 +899,6 @@ export function useAcceptorExchange({
       deploymentProfile() === "console",
     );
     const runMode = selectExchangeDriver(channel, deploymentProfile()).kind;
-    if (failure.runGone === true) currentJobIdRef.current = undefined;
     const failedJobId = currentJobIdRef.current;
     // A server-job retry DELETEs the failed (already-terminal) job before
     // recreating: reject-until-DELETE 409s the create while the prior exchange

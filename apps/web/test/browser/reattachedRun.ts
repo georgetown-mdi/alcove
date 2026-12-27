@@ -1,9 +1,10 @@
-import { expect, vi } from "vitest";
+import { expect, onTestFinished, vi } from "vitest";
 import { page } from "vitest/browser";
 
 import { createElement } from "react";
 
 import { RecoveredExchangePanel } from "@exchange/RecoveredExchangePanel";
+import { readAttachment } from "@psi/jobClient/consoleJobAttachment";
 
 import { alertStatus } from "./alertStatus";
 import { expectConsole } from "./expectedConsole";
@@ -264,9 +265,15 @@ export async function expectOwnRunLost(
 
 /** Answer as a console restarted under `job-7`, the run the screen starts
  * itself, over the screen's own job API stub: 404 for the run until the screen
- * starts another, but for the folder it left, unless `folderLeft` is false. */
-export function forgetOwnRun({ folderLeft = true } = {}): void {
+ * starts another, but for the folder it left, unless `folderLeft` is false. A
+ * DELETE goes to that stub, which records it. With `invitationLapses`, a year
+ * passes before the console answers for the run's events. */
+export function forgetOwnRun({
+  folderLeft = true,
+  invitationLapses = false,
+} = {}): void {
   expectConsole("error", /^JobApiRequestError: .*404/);
+  if (invitationLapses) onTestFinished(() => void vi.useRealTimers());
   const answer = window.fetch.bind(window);
   let starts = 0;
   vi.stubGlobal(
@@ -274,8 +281,16 @@ export function forgetOwnRun({ folderLeft = true } = {}): void {
     (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
       const url = String(input);
       if (url === "/api/jobs" && init?.method === "POST") starts += 1;
-      if (starts >= 2 || !url.startsWith("/api/jobs/job-7"))
+      if (
+        starts >= 2 ||
+        init?.method === "DELETE" ||
+        !url.startsWith("/api/jobs/job-7")
+      )
         return answer(input, init);
+      if (invitationLapses && url === "/api/jobs/job-7/events") {
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(Date.now() + 365 * 24 * 60 * 60 * 1000);
+      }
       return Promise.resolve(
         folderLeft && url === "/api/jobs/job-7/folder"
           ? new Response(
@@ -298,36 +313,69 @@ export function forgetOwnRun({ folderLeft = true } = {}): void {
 
 /**
  * The console no longer has the run the screen started ({@link forgetOwnRun}):
- * the screen says so and that data may have been sent, and names the folder
- * the run left, since trying again leaves the start page nothing to find it by.
- * Trying again deletes nothing, so it asks nothing first.
+ * the screen says so and that data may have been sent, names the folder the
+ * run left, since another run leaves the start page nothing to find it by, and
+ * offers the start page and then `wayOn` alone.
  */
-export async function expectOwnRunGone(
-  api: ReattachedJobApi,
-  { folderLeft = true } = {},
+async function expectGoneAlert(
+  folderLeft: boolean,
+  wayOn: string,
 ): Promise<void> {
-  const alert = page.getByRole("alert");
   await expect
-    .element(alert)
+    .element(page.getByRole("alert"))
     .toHaveTextContent(
       "The console no longer has this exchange" +
         "It was discarded, or the console restarted. It may have sent your " +
-        "data to your partner, so check with them before you try again." +
+        "data to your partner, so check with them before you run it again." +
         (folderLeft
           ? "Its files are still in the folder job-7 in the console's " +
             "working directory."
           : "The start page shows any files it left.") +
         START_PAGE_LINK +
-        "Try again",
+        wayOn,
     );
   await expect
     .element(page.getByRole("link", { name: START_PAGE_LINK }))
     .toHaveAttribute("href", "/");
+}
+
+/** The run the screen started is gone ({@link expectGoneAlert}), and trying it
+ * again asks nothing first and deletes nothing. */
+export async function expectOwnRunGone(
+  api: ReattachedJobApi,
+  { folderLeft = true } = {},
+): Promise<void> {
+  await expectGoneAlert(folderLeft, "Try again");
   const retry = page.getByRole("button", { name: "Try again" });
   await expect.element(retry).not.toHaveAttribute("aria-haspopup");
   await retry.click();
   await expectOwnExchangeStarted(api);
   expect(api.captured.filter((r) => r.method === "DELETE")).toEqual([]);
+}
+
+/**
+ * The run the screen started is gone ({@link expectGoneAlert}) and its
+ * invitation has lapsed: starting over, offered in place of trying again as
+ * `role` with `note` before it, asks nothing first, deletes nothing, and leaves
+ * the start page its record of the run.
+ */
+export async function expectGoneRunStartedOver(
+  api: Pick<ReattachedJobApi, "captured">,
+  { role, note = "" }: { role: "button" | "link"; note?: string },
+): Promise<void> {
+  const label = "Start over with a fresh invitation";
+  await expectGoneAlert(true, note + label);
+  const startOver = page.getByRole(role, { name: label });
+  await expect.element(startOver).not.toHaveAttribute("aria-haspopup");
+  // The stubbed router's Link is a plain anchor, which would leave the test.
+  window.addEventListener("click", (event) => event.preventDefault(), {
+    capture: true,
+    once: true,
+  });
+  await startOver.click();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(api.captured.filter((r) => r.method === "DELETE")).toEqual([]);
+  expect(readAttachment()?.jobId).toBe("job-7");
 }
 
 /**

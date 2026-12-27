@@ -191,7 +191,10 @@ export function AcceptorExchangeSection({
     serverJob ? jobId : undefined,
     settled && outputs?.record === undefined,
   );
-  const recordConfirm = untakenRecordConfirm(jobRecordOffer);
+  // Leaving a run the console no longer has discards nothing.
+  const recordConfirm = runGone
+    ? undefined
+    : untakenRecordConfirm(jobRecordOffer);
   const discardFolder = useDiscardFolder(
     serverJob ? jobId : undefined,
     settled,
@@ -355,7 +358,7 @@ export function AcceptorExchangeSection({
                 failure.partnerNoShow === true ? "Keep waiting" : "Try again"
               }
               onAct={secretRetry.retry}
-              recordConfirm={runGone ? undefined : recordConfirm}
+              recordConfirm={recordConfirm}
               folder={discardFolder}
             />
           )}

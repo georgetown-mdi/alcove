@@ -94,7 +94,8 @@ export function DirectRunSection({
     jobId,
     settled && outputs?.record === undefined,
   );
-  const recordConfirm = untakenRecordConfirm(recordOffer);
+  // Leaving a run the console no longer has discards nothing.
+  const recordConfirm = runGone ? undefined : untakenRecordConfirm(recordOffer);
   const discardFolder = useDiscardFolder(jobId, settled);
   const awaiting = awaitingPartner(run);
   // A retryable failure is a transport/exchange fault other than an internal
@@ -163,7 +164,7 @@ export function DirectRunSection({
             <FailureRecoveryButton
               label="Try again"
               onAct={onTryAgain}
-              recordConfirm={runGone ? undefined : recordConfirm}
+              recordConfirm={recordConfirm}
               folder={discardFolder}
             />
           )}

@@ -276,8 +276,8 @@ export interface RunFailure {
   reopensConfiguration?: true;
   /** Set where the console no longer has the run, one started here
    * ({@link goneRunFailure}) or one a busy create re-attached to
-   * ({@link reattachedRunFailure}). The retry discards nothing: a restart may
-   * have left the run's folder, which is the operator's to keep. */
+   * ({@link reattachedRunFailure}). No way on from it discards anything: a
+   * restart may have left the run's folder, which is the operator's to keep. */
   runGone?: true;
   /** Set where this page lost the events of the console run it started, which
    * may still be going ({@link lostRunFailure}). The seat offers the start
@@ -520,7 +520,7 @@ export function goneRunFailure(): RunFailure {
     title: "The console no longer has this exchange",
     message:
       `${RUN_GONE_CAUSE} It may have sent your data to your partner, so ` +
-      "check with them before you try again.",
+      "check with them before you run it again.",
     runGone: true,
     retry: "offered",
   };

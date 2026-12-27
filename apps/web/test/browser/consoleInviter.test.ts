@@ -79,6 +79,7 @@ import {
   LEFT_FOR_START_PAGE,
   conflictHeld,
   expectGoneRunLeavesOwnExchange,
+  expectGoneRunStartedOver,
   expectLostRunLeftForStartPage,
   expectOwnRunGone,
   expectOwnRunLost,
@@ -2631,6 +2632,24 @@ describe("console inviter run teardown and abandonment", () => {
       .getByRole("button", { name: "Create invitation", exact: true })
       .click();
     await expectOwnRunGone(api);
+  });
+
+  test("a run the console no longer has, its invitation lapsed, is started over with nothing deleted", async () => {
+    const api = stubJobApi({
+      sftp: { configured: true, host: "dr.example.gov", port: 2222 },
+    });
+    forgetOwnRun({ invitationLapses: true });
+    app.render(createElement(InviterScreen));
+    await reachReviewCreate();
+    await page
+      .getByRole("button", { name: "Create invitation", exact: true })
+      .click();
+    await expectGoneRunStartedOver(api, { role: "button" });
+    await expect
+      .element(
+        page.getByRole("button", { name: "Create invitation", exact: true }),
+      )
+      .toBeInTheDocument();
   });
 
   test("a pin changed since a run of an invitation created here ends in opening the file, with no Try again", async () => {
