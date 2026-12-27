@@ -37,6 +37,10 @@ import {
   CONSOLE_FRESH_INVITATION_BODY,
 } from "@exchange/AcceptorExchangeSection";
 import {
+  MAKING_SIGNING_KEY,
+  PARTNER_SIGNS_RECEIPT_OFF_PROBLEM,
+} from "@psi/browserSigning";
+import {
   RETAIN_MODE_BILATERAL_NOTICE,
   SPLIT_PAIR_RETAIN_LOCKED_REASON,
 } from "@console/exchangeFilesModel";
@@ -57,7 +61,6 @@ import { DISCARD_KEEPS_EXCHANGE_FILES } from "@exchange/discardFolder";
 import { INVITATION_REFERENCE_PATTERN } from "@alcove/console-job-api/invitationFile";
 import { OFFER_NOT_TAKEN_TEXT } from "@exchange/partnerSignsOfferModel";
 import { PARTNER_SIGNS } from "@alcove/core/consent/partnerSigns";
-import { PARTNER_SIGNS_RECEIPT_OFF_PROBLEM } from "@psi/browserSigning";
 import { SHARED_SIGNING_KEY_TITLE } from "@console/sharedSigningKeyModel";
 import { SPLIT_RENDEZVOUS_RETAIN_REQUIREMENT } from "@console/filedropRendezvousChoice";
 import { heldInvitationFragment } from "@exchange/invitationFile";
@@ -94,6 +97,7 @@ import {
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { expectConsole } from "./expectedConsole";
 import { openDisclosure } from "./collapsePanels";
+import { runClickHandler } from "./heldButton";
 
 import type {
   ConfigShowSetting,
@@ -2055,6 +2059,32 @@ describe("console acceptor of an invitation from a partner who signs", () => {
       .toBeInTheDocument();
     expect(keyRequests()).toEqual([]);
     expect(creates()).toEqual([]);
+  });
+
+  test("while the console makes the signing key, Start and its handler start nothing", async () => {
+    let answer: (() => void) | undefined;
+    const answered = new Promise<object>((resolve) => {
+      answer = () => resolve({ ...DEFAULT_KEY, created: true });
+    });
+    const { keyRequests, creates } = await openInvitation({
+      fingerprint: () => answered,
+    });
+    await yes().click();
+    await reachAcceptColumns();
+    await expect.poll(() => keyRequests()).toHaveLength(1);
+    await expect
+      .element(page.getByTestId("launch-blocked-reason"))
+      .toHaveTextContent(MAKING_SIGNING_KEY);
+    await expect.element(start()).toBeDisabled();
+    runClickHandler(start());
+    await flushPendingUpdates();
+    await expect.element(start()).toBeInTheDocument();
+    expect(creates()).toEqual([]);
+
+    answer?.();
+    await expect.element(start()).toBeEnabled();
+    runClickHandler(start());
+    await expect.poll(() => creates()).toHaveLength(1);
   });
 
   test("turning the receipt off again holds Start", async () => {

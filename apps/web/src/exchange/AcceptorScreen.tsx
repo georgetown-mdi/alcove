@@ -112,7 +112,7 @@ export function AcceptorScreen({
   file,
   onAccepted,
   columnsStep,
-  signingNotTaken,
+  signingHeld,
   prepareStart,
   tokenCleared = false,
   onStartReturned,
@@ -168,9 +168,10 @@ export function AcceptorScreen({
     step: AcceptorColumnsStepProps,
     invitation: AcceptableInvitation,
   ) => ReactNode;
-  /** Whether the partner signs and this side's signed receipt is off, which
-   * holds the start. */
-  signingNotTaken: boolean;
+  /** Whether the app's signed-receipt setting holds the start: off under a
+   * partner who signs, or on with no key ready to sign under this party's
+   * name. */
+  signingHeld: boolean;
   /** Fix what only this app's run needs, and return the start itself, or
    * undefined where the app holds it. */
   prepareStart: () => ((payload: AcceptorLaunchPayload) => void) | undefined;
@@ -566,8 +567,8 @@ export function AcceptorScreen({
     // the committed value, so it starts only while the terms step shows that
     // same value.
     if (deduplicateChangedAfterConsent) return;
-    // And for a signed receipt turned off again under a partner who signs.
-    if (signingNotTaken) return;
+    // And for the signed-receipt setting.
+    if (signingHeld) return;
     // And for Allowed relays with no commit behind them, as an edit since the
     // review step's Continue leaves them: the field is on the review step,
     // which commits it again. Likewise for a token an earlier run cleared.

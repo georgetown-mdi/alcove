@@ -1,18 +1,28 @@
 import { useEffect, useReducer, useState } from "react";
 
 import {
+  MAKING_SIGNING_KEY,
+  PARTNER_SIGNS_RECEIPT_OFF_PROBLEM,
+} from "@psi/browserSigning";
+import {
   acceptFoldersMismatch,
   acceptUnsupported,
 } from "@exchange/acceptorModel";
+import {
+  acceptorOfferedControls,
+  keptConfigurationOf,
+} from "@exchange/keptConfigurationReviewModel";
 import { emptyColumnPositions, unnameableColumnsAlert } from "@psi/columnNames";
 import {
   heldKeysAfterReceipts,
   readHeldSigningKeys,
 } from "@exchange/heldSigningKeys";
 import {
+  receiptsHold,
   receiptsIntentFields,
   receiptsWithField,
   receiptsWithResolvedIdentity,
+  signingIdentityDivergence,
 } from "@psi/receiptsModel";
 import {
   useAcceptorDraft,
@@ -26,7 +36,6 @@ import { deleteSftpConnection } from "@psi/jobClient/sftpAuthoringClient";
 import { fetchJobRendezvous } from "@psi/jobClient/workInputClient";
 import { fetchSignalingServer } from "@psi/jobClient/signalingServerClient";
 import { heldInvitationFragment } from "@exchange/invitationFile";
-import { keptConfigurationOf } from "@exchange/keptConfigurationReviewModel";
 import { offersSignedReceipts } from "@exchange/partnerSignsOfferModel";
 import { runDiagnosticsIntentFields } from "@psi/runDiagnosticsModel";
 import { useAcceptorExchange } from "@exchange/useAcceptorExchange";
@@ -239,6 +248,19 @@ function ConsoleInvitationScreen({ encoded }: { encoded: string | undefined }) {
   const signedReceiptsOn =
     keptConfiguration === undefined && receipts.mode === "certificate";
   const signingNotTaken = partnerSigns && !signedReceiptsOn;
+  // What of the receipts settings holds Start, where the page offers them.
+  const receiptsOffered =
+    invitation !== undefined && acceptorOfferedControls(invitation).receipts;
+  const receiptsHeldOn = receiptsOffered
+    ? receiptsHold(receipts, committedName, makingSigningKey)
+    : undefined;
+  const signingProblem = !receiptsOffered
+    ? undefined
+    : signingNotTaken
+      ? PARTNER_SIGNS_RECEIPT_OFF_PROBLEM
+      : receiptsHeldOn === "making-key"
+        ? MAKING_SIGNING_KEY
+        : signingIdentityDivergence(receipts, committedName);
   // A file picked in the receipts settings signs whether or not a key is at the
   // default place.
   const keyFilePicked = receipts.identityLocation !== undefined;
@@ -480,7 +502,6 @@ function ConsoleInvitationScreen({ encoded }: { encoded: string | undefined }) {
           invitation={accepted}
           committedName={committedName}
           partnerSigns={partnerSigns}
-          signingNotTaken={signingNotTaken}
           rendezvous={rendezvous}
           sftpLocator={acceptSftpLocator}
           sftpConnection={sftpConnection}
@@ -507,11 +528,16 @@ function ConsoleInvitationScreen({ encoded }: { encoded: string | undefined }) {
             dispatch({ type: "receipts-chosen", draft: chosen });
           }}
           keptFileKey={keptFileKey}
-          makingSigningKey={makingSigningKey}
+          receiptsBlocked={receiptsHeldOn === "settings"}
+          signingProblem={signingProblem}
           onMakingSigningKey={setMakingSigningKey}
         />
       )}
-      signingNotTaken={signingNotTaken}
+      signingHeld={
+        signingNotTaken ||
+        receiptsHeldOn !== undefined ||
+        signingProblem !== undefined
+      }
       // An accepted SFTP exchange must not start until the operator has authored
       // a connection (with the required host-key fingerprint).
       prepareStart={() =>

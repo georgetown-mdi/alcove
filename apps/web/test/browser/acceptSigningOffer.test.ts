@@ -28,6 +28,7 @@ import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { lifecycleCall, lifecycleCalls } from "./moduleMocks";
 import { acceptorTerms } from "./acceptFixtures";
+import { runClickHandler } from "./heldButton";
 
 /**
  * The web app's accept screen for an invitation whose partner signs receipts:
@@ -120,6 +121,15 @@ async function startedSigner() {
   return lifecycleCall(0).signer;
 }
 
+/** Start is disabled, and its own handler starts nothing either. */
+async function expectStartHeld(): Promise<void> {
+  await expect.element(start()).toBeDisabled();
+  runClickHandler(start());
+  await flushPendingUpdates();
+  await expect.element(start()).toBeInTheDocument();
+  expect(lifecycleCalls).toHaveLength(0);
+}
+
 beforeEach(clearIdentities);
 
 afterEach(async () => {
@@ -196,6 +206,7 @@ test("a key held under another name holds Start for a different one typed, and i
     .element(page.getByTestId("launch-blocked-reason"))
     .toHaveTextContent(signingNameProblem("Harbor Clinic"));
   expect(await storedFingerprints()).toEqual([held.identity.fingerprint]);
+  await expectStartHeld();
 });
 
 test("several keys are all named, and the last step asks which signs", async () => {
@@ -216,6 +227,16 @@ test("several keys are all named, and the last step asks which signs", async () 
     .toHaveTextContent(PARTNER_SIGNS_NO_IDENTITY_PROBLEM);
   await expect.element(page.getByLabelText("Sign as")).toBeInTheDocument();
   expect(await storedFingerprints()).toHaveLength(2);
+  await expectStartHeld();
+
+  await userEvent.selectOptions(
+    page.getByLabelText("Sign as"),
+    held[1].fingerprint,
+  );
+  await expect.element(start()).toBeEnabled();
+  runClickHandler(start());
+  await expect.poll(() => lifecycleCalls).toHaveLength(1);
+  expect(lifecycleCall(0).signer).toBeDefined();
 });
 
 test("keys deleted after the review named them are not replaced by a new one", async () => {

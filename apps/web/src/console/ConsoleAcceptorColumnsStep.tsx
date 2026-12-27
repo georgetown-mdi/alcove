@@ -1,15 +1,9 @@
 import {
-  MAKING_SIGNING_KEY,
-  PARTNER_SIGNS_RECEIPT_OFF_PROBLEM,
-} from "@psi/browserSigning";
-import {
   acceptorOfferedControls,
   keptConfigurationOf,
 } from "@exchange/keptConfigurationReviewModel";
 import {
   invitationPartnerFingerprint,
-  receiptsHold,
-  signingIdentityDivergence,
   signingKeyInUse,
 } from "@psi/receiptsModel";
 import { AcceptorColumnsStep } from "@exchange/AcceptorColumnsStep";
@@ -50,7 +44,6 @@ export function ConsoleAcceptorColumnsStep({
   invitation,
   committedName,
   partnerSigns,
-  signingNotTaken,
   rendezvous,
   sftpLocator,
   sftpConnection,
@@ -68,7 +61,8 @@ export function ConsoleAcceptorColumnsStep({
   receipts,
   onReceipts,
   keptFileKey,
-  makingSigningKey,
+  receiptsBlocked,
+  signingProblem,
   onMakingSigningKey,
   ...step
 }: AcceptorColumnsStepProps & {
@@ -77,8 +71,6 @@ export function ConsoleAcceptorColumnsStep({
   committedName: string;
   /** Whether the partner signs, so the review step offered signed receipts. */
   partnerSigns: boolean;
-  /** Whether that offer has no yes, which holds Start. */
-  signingNotTaken: boolean;
   rendezvous: JobRendezvousConfig | undefined;
   /** The SFTP server an accepted invitation names; undefined on any other
    * accept. */
@@ -104,7 +96,11 @@ export function ConsoleAcceptorColumnsStep({
   /** The fingerprint of the signing key the review step made for a kept
    * `alcove.yaml`. */
   keptFileKey: string | undefined;
-  makingSigningKey: boolean;
+  /** Whether the receipts card's settings hold Start. */
+  receiptsBlocked: boolean;
+  /** Why Start waits for the signing key or for signed receipts; absent where
+   * it does not. */
+  signingProblem: string | undefined;
   onMakingSigningKey: (making: boolean) => void;
 }) {
   const { channel } = invitation.endpoint;
@@ -112,11 +108,6 @@ export function ConsoleAcceptorColumnsStep({
   const offered = acceptorOfferedControls(invitation);
   // A WebRTC accept checks no folder and handles no exchange files.
   const fileHandlingOffered = channel !== "webrtc" && offered.fileHandling;
-  const receiptsHeldOn = receiptsHold(
-    receipts,
-    committedName,
-    makingSigningKey,
-  );
   return (
     <AcceptorColumnsStep
       {...step}
@@ -192,16 +183,8 @@ export function ConsoleAcceptorColumnsStep({
         0
       }
       runDiagnosticsBlocked={runDiagnosticsProblems(runDiagnostics).length > 0}
-      receiptsBlocked={offered.receipts && receiptsHeldOn === "settings"}
-      signingIdentityDivergence={
-        !offered.receipts
-          ? undefined
-          : signingNotTaken
-            ? PARTNER_SIGNS_RECEIPT_OFF_PROBLEM
-            : receiptsHeldOn === "making-key"
-              ? MAKING_SIGNING_KEY
-              : signingIdentityDivergence(receipts, committedName)
-      }
+      receiptsBlocked={receiptsBlocked}
+      signingIdentityDivergence={signingProblem}
     />
   );
 }

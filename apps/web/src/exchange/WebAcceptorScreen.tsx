@@ -10,6 +10,7 @@ import {
 } from "@psi/transport/providerTurn";
 import { INITIAL_CSV_DELIMITER_CHOICE } from "@components/csvDelimiterChoice";
 import { NO_TURN_KEY_TEXT } from "@recurring/managedConnectionSettingsModel";
+import { browserSigningProblem } from "@psi/browserSigning";
 import { deploymentProfile } from "@utils/clientConfig";
 import { fileRejectionMessage } from "@components/csvIntake";
 import { ownRelayRead } from "@psi/transport/ownRelaySetting";
@@ -205,6 +206,12 @@ function WebInvitationScreen({ encoded }: { encoded: string | undefined }) {
     decode.status === "ready" && offersSignedReceipts(decode.invitation);
   const signedReceiptsOn = browserSigning.kind === "on";
   const signingNotTaken = partnerSigns && !signedReceiptsOn;
+  const signingProblem = browserSigningProblem(
+    browserSigning,
+    committedName,
+    makingSigningKey,
+    partnerSigns,
+  );
   const chooseSigning = (choice: BrowserSigningChoice) =>
     dispatch({ type: "browser-signing-chosen", choice });
 
@@ -485,12 +492,12 @@ function WebInvitationScreen({ encoded }: { encoded: string | undefined }) {
           committedName={committedName}
           partnerSigns={partnerSigns}
           keysNamedOnReview={heldKeys.kind !== "none"}
-          makingSigningKey={makingSigningKey}
+          signingProblem={signingProblem}
           onMakingSigningKey={setMakingSigningKey}
           onBrowserSigning={chooseSigning}
         />
       )}
-      signingNotTaken={signingNotTaken}
+      signingHeld={signingProblem !== undefined}
       prepareStart={prepareStart}
       tokenCleared={
         runNeedsTurnToken(committedAllowedRelays) &&

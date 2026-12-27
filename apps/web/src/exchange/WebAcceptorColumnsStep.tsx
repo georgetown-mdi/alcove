@@ -1,5 +1,3 @@
-import { browserSigningProblem } from "@psi/browserSigning";
-
 import { AcceptorColumnsStep } from "./AcceptorColumnsStep";
 import { AcceptorHostedSftpCard } from "./AcceptorHostedSftpCard";
 import { SignedReceiptCard } from "./SignedReceiptCard";
@@ -19,7 +17,7 @@ export function WebAcceptorColumnsStep({
   committedName,
   partnerSigns,
   keysNamedOnReview,
-  makingSigningKey,
+  signingProblem,
   onMakingSigningKey,
   onBrowserSigning,
   ...step
@@ -39,7 +37,9 @@ export function WebAcceptorColumnsStep({
   partnerSigns: boolean;
   /** Whether the review step named the signing keys in this browser. */
   keysNamedOnReview: boolean;
-  makingSigningKey: boolean;
+  /** Why Start waits for the signed-receipt setting; absent where it does
+   * not. */
+  signingProblem: string | undefined;
   onMakingSigningKey: (making: boolean) => void;
   onBrowserSigning: (choice: BrowserSigningChoice) => void;
 }) {
@@ -65,12 +65,7 @@ export function WebAcceptorColumnsStep({
           onChoice={onBrowserSigning}
         />
       }
-      signingIdentityDivergence={browserSigningProblem(
-        browserSigning,
-        committedName,
-        makingSigningKey,
-        partnerSigns,
-      )}
+      signingIdentityDivergence={signingProblem}
     />
   );
 }
