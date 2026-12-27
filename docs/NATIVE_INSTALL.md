@@ -89,7 +89,6 @@ Show this to whoever manages the restriction:
 - **AppLocker's default rules** allow `alcove.exe` and `node.exe` when Alcove is installed [for every user](#for-every-user), and refuse them in a user's own folder. They do not cover the matching engine's file, `node.napi.node`.
 - **Windows' example App Control policy**, `DefaultWindows`, would block all three files. It was tried in audit mode, which reports and does not block.
 - **A policy that blocks only `node.napi.node`** leaves exchanges working, with slower matching. The reason in [that line](#if-matching-is-slow) is then `An Application Control policy has blocked this file.`
-- **The matching engine also loads** `msvcp140.dll`, `vcruntime140.dll` and `vcruntime140_1.dll`, from the folder that holds `node.napi.node`. A policy must allow them too. The AppLocker and App Control results above were measured before the install included these files.
 
 ## Start the console
 
@@ -229,7 +228,7 @@ What the checks mean: [Checking a network shared folder](CLI.md#checking-a-netwo
 
 ## Update or remove Alcove
 
-- **Update:** install the newer version the same way, for your account or for every user, as before. Alcove does not update itself, and the Microsoft Visual C++ runtime in its folder changes only when you install a newer version of Alcove.
+- **Update:** install the newer version the same way, for your account or for every user, as before. Alcove does not update itself.
 - **Remove:** stop every running console first, because uninstalling does not stop it. To stop one that has no window, end `alcove.exe` in Task Manager, as an administrator if another account runs it. Then uninstall Alcove from Windows' list of installed apps.
 
 Removing Alcove leaves your working folders and `%LOCALAPPDATA%\alcove`.

@@ -4,7 +4,7 @@ title: "Third-Party Code"
 
 # Third-party code in builds and installs
 
-This document specifies how the vendored `@openmined/psi.js` addon is built, verified and re-vendored, where its source lives and under which controls, the Visual C++ runtime files the native Windows install ships beside it, which dependencies are inlined into a built artifact and how an advisory against one is remediated, and the install-script policy (`allowScripts` with `strict-allow-scripts`) and the check that holds it.
+This document specifies how the vendored `@openmined/psi.js` addon is built, verified and re-vendored, where its source lives and under which controls, which dependencies are inlined into a built artifact and how an advisory against one is remediated, and the install-script policy (`allowScripts` with `strict-allow-scripts`) and the check that holds it.
 It does not cover how the pinned packages are versioned and updated, the GitHub Action pin mirror, or the residuals npm's resolver leaves in this workspace (see [DEPENDENCY_PINS.md](DEPENDENCY_PINS.md)), the SFTP and WebRTC stack upgrade checklists (see [SFTP_STACK.md](SFTP_STACK.md) and [WEBRTC_STACK.md](WEBRTC_STACK.md)), what the container images freeze and pin (see [CONTAINER_IMAGES.md](CONTAINER_IMAGES.md)), the ordered re-vendor runbook (see [PREBUILD_REVENDOR.md](../PREBUILD_REVENDOR.md)), or the dependency-review requirement (see [CONTRIBUTING.md](../../CONTRIBUTING.md#dependency-policy)).
 Intended readers are maintainers upgrading a pinned dependency or re-vendoring the addon, security auditors, and developers.
 
@@ -140,20 +140,6 @@ The root lint covers the engine's TypeScript (`eslint.config.mjs`). The root for
 A release is a `psi_engine_release.yaml` run dispatched on `staging` with `release` set, which publishes the attested tarball and its sha256 as the GitHub Release `engine-v<version>`; a tag that already exists fails the run, so a version is released once. The accepted identity names `refs/heads/staging` as `source_ref`, so a marker naming any other ref fails offline, and an attestation from a run on any other ref fails the armed lookup. A pull request touching `engine/` or either workflow, and the weekly schedule, run the build with no write scope.
 
 **The fork.** The fork, `georgetown-mdi/OpenMinedPSI`, built every tarball vendored before `2.0.6-alcove.5`, with its `Native prebuilds` workflow dispatched on `master`. Its identity is not accepted, so a marker naming it fails the check, for those tarballs as for any other. A tag holding one of them carries its own copy of the check, which still accepts it.
-
-## The Visual C++ runtime in the native Windows install
-
-The native Windows tree, and the MSI built from it, hold one prebuild of the engine, `prebuilds/win32-x64/node.napi.node`, and beside it the Microsoft Visual C++ runtime files that addon loads: `msvcp140.dll`, `vcruntime140.dll` and `vcruntime140_1.dll`.
-No image holds these files, and none is in this repository or in the engine's tarball.
-
-| Control | Where |
-| --- | --- |
-| The files come from the redistributable folder of the Visual Studio on the GitHub-hosted runner, the newest version there | `native/windows/vc-runtime/stage.ps1` |
-| Each copied file has a valid Authenticode signature whose signer's organization is Microsoft Corporation, or the build fails | The same script, which prints each file's version, SHA-256 and signer to the job's log |
-| The list of files holds every Visual C++ runtime file the vendored addon names | `scripts/assemble-native-windows-tree.test.mjs`, against `native/windows/vc-runtime/files.json` |
-| The shipped `node.exe` loads the addon with these files, and with no Visual C++ runtime file from another folder | `native/windows/vc-runtime/loaded-modules.mjs`, which `native_package.yaml` runs on the tree and on the installed MSI |
-
-Their version is not pinned ([DEPENDENCY_PINS.md](DEPENDENCY_PINS.md#every-pins-update-route)). An advisory against the runtime is remediated by building and installing a new MSI from a runner image that has the fixed version.
 
 ## Inlined dependencies and their remediation path
 
