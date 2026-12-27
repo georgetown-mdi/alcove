@@ -31,9 +31,9 @@ resolves them through its `@*` catch-all.
 
 | Path               | Alias          | What it holds                                                                                                                              |
 | ------------------ | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `src/exchange/`    | `@exchange`    | The one-off exchange: the invite, accept, direct and verify screens and their models                                                       |
+| `src/exchange/`    | `@exchange`    | The one-off exchange: the invite, accept and verify screens and their models, and the web app's `/direct` page                             |
 | `src/recurring/`   | `@recurring`   | The recurring-exchange manager: the saved list, the managed run surface, schedules                                                         |
-| `src/console/`     | `@console`     | What only the console build renders: the mount file pickers, SFTP authoring, the server-job settings cards                                 |
+| `src/console/`     | `@console`     | What only the console build renders: the quick exchange screen, the mount file pickers, SFTP authoring, the server-job settings cards      |
 | `src/psi/`         | `@psi`         | The protocol and run models, React-free, with a subdirectory per feature below                                                             |
 | `src/components/`  | `@components`  | React pieces more than one product renders                                                                                                 |
 | `src/utils/`       | `@utils`       | Configuration and generic helpers                                                                                                          |

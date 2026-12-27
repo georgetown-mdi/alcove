@@ -6,7 +6,7 @@ import { page } from "vitest/browser";
 
 import "@mantine/core/styles.css";
 
-import { Lobby } from "@exchange/Lobby";
+import { WebLobby } from "@exchange/WebLobby";
 import { clearManagedExchanges } from "@psi/managed/managedExchangeStore";
 import { createElement } from "react";
 
@@ -102,7 +102,7 @@ describe("accessibility rule scan", () => {
   // after saving an exchange (ManageExchangeOffer.tsx) links to the recurring
   // exchanges. Every other page is a step of an exchange.
   test("the start page links to the verify and recurring exchange pages (WCAG 2.4.5)", async () => {
-    app.render(createElement(Lobby));
+    app.render(createElement(WebLobby));
     for (const name of ["Verify an exchange record", "Recurring exchanges"])
       await expect
         .element(page.getByRole("link", { name, exact: true }))

@@ -1,16 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 
-import { Alert, Anchor } from "@mantine/core";
 import { IconAlertCircle, IconInfoCircle } from "@tabler/icons-react";
-import { Link } from "@tanstack/react-router";
+import { Alert } from "@mantine/core";
 
 import { deleteSftpConnection } from "@psi/jobClient/sftpAuthoringClient";
 import { fetchJobRendezvous } from "@psi/jobClient/workInputClient";
 import { fetchSftpConnection } from "@psi/jobClient/serverJobExchangeDriver";
 
 import { signingKeyInUse } from "@psi/receiptsModel";
-
-import { isConsoleBuild } from "@utils/clientConfig";
 
 import {
   RUN_DIAGNOSTICS_DEFAULT,
@@ -31,13 +28,9 @@ import {
   INITIAL_CSV_DELIMITER_CHOICE,
   resolveCsvDelimiter,
 } from "@components/csvDelimiterChoice";
-import { AppPage } from "@components/AppPage";
-import { CONSOLE_INSTRUCTIONS_URL } from "@exchange/userGuide";
-import { NewTabLink } from "@components/NewTabLink";
 import { TopBar } from "@exchange/TopBar";
 import { WorkShell } from "@exchange/WorkShell";
 import { serverJobPeerWindowBody } from "@exchange/RunSurface";
-import styles from "@styles/app.module.css";
 
 import {
   CONNECTION_TUNING_DEFAULT,
@@ -98,13 +91,10 @@ const TRANSPORT_NOTES: Record<DirectTransport, string> = {
  * the filedrop rendezvous), confirm the inferred terms and affirm the transport-only
  * trust model, then run on the console.
  *
- * Console-only: on a hosted build the flow renders a not-available notice, since it
- * drives the console's job API (which a hosted deployment does not run). The
- * lobby's third card and this route are both gated the same way.
+ * Console-only: it drives the console's job API, which a hosted deployment does not
+ * run. The web app answers `/direct` with its own page.
  */
 export function DirectExchangeScreen() {
-  const consoleBuild = isConsoleBuild();
-
   const [step, setStep] = useState<DirectStep>("file");
   const [file, setFile] = useState(DIRECT_NO_FILE);
   const consoleSource = file.source;
@@ -157,12 +147,11 @@ export function DirectExchangeScreen() {
     RUN_DIAGNOSTICS_DEFAULT,
   );
 
-  // Fetch the console's authored SFTP connection once on a console build; one
-  // fetch per console serves the session. The helper resolves to a null connection
-  // on any failure or when none is authored, so the SFTP step then offers
-  // free-hand authoring.
+  // Fetch the console's authored SFTP connection once; one fetch per console serves
+  // the session. The helper resolves to a null connection on any failure or when
+  // none is authored, so the SFTP step then offers free-hand authoring.
   useEffect(() => {
-    if (!consoleBuild || sftpInfo !== undefined) return;
+    if (sftpInfo !== undefined) return;
     let cancelled = false;
     void fetchSftpConnection().then((info) => {
       if (!cancelled) setSftpInfo(info);
@@ -170,14 +159,14 @@ export function DirectExchangeScreen() {
     return () => {
       cancelled = true;
     };
-  }, [consoleBuild, sftpInfo]);
+  }, [sftpInfo]);
 
-  // Fetch the console's rendezvous mount once on a console build; the mount is
-  // boot-static, so one fetch per console serves the session. The helper fails
-  // safe to `{ configured: false }`, so the filedrop transport stays disabled
-  // unless the console confirms a mounted directory.
+  // Fetch the console's rendezvous mount once; the mount is boot-static, so one
+  // fetch per console serves the session. The helper fails safe to
+  // `{ configured: false }`, so the filedrop transport stays disabled unless the
+  // console confirms a mounted directory.
   useEffect(() => {
-    if (!consoleBuild || rendezvous !== undefined) return;
+    if (rendezvous !== undefined) return;
     let cancelled = false;
     void fetchJobRendezvous().then((config) => {
       if (!cancelled) setRendezvous(config);
@@ -185,7 +174,7 @@ export function DirectExchangeScreen() {
     return () => {
       cancelled = true;
     };
-  }, [consoleBuild, rendezvous]);
+  }, [rendezvous]);
 
   const sftpConnection = sftpInfo === undefined ? null : sftpInfo.connection;
 
@@ -301,27 +290,6 @@ export function DirectExchangeScreen() {
     reset();
     goTo("file");
   }
-
-  if (!consoleBuild)
-    return (
-      <AppPage>
-        <main className={styles.lobby}>
-          <h1>Quick exchange</h1>
-          <p>
-            Quick exchanges run in the self-hosted Alcove console or the
-            command-line tool. See the{" "}
-            <NewTabLink href={CONSOLE_INSTRUCTIONS_URL} inherit>
-              instructions for starting the console
-            </NewTabLink>
-            , or go{" "}
-            <Anchor component={Link} to="/" inherit>
-              back to the start
-            </Anchor>
-            .
-          </p>
-        </main>
-      </AppPage>
-    );
 
   const currentIndex = DIRECT_STEP_ORDER.indexOf(step);
   const steps: Array<RailStep> = DIRECT_STEP_ORDER.map((entry, position) => {

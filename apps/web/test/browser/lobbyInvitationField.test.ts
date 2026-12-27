@@ -12,8 +12,9 @@ import { encodeInvitation } from "@alcove/core/config/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import { PASTE_INVITATION_FIELD_ID, deepLinkFor } from "@psi/invitation";
-import { DirectExchangeScreen } from "@console/DirectExchangeScreen";
-import { Lobby } from "@exchange/Lobby";
+import { ConsoleLobby } from "@console/ConsoleLobby";
+import { WebDirectExchangeScreen } from "@exchange/WebDirectExchangeScreen";
+import { WebLobby } from "@exchange/WebLobby";
 
 import { createAppMount } from "./renderApp";
 
@@ -28,7 +29,8 @@ vi.mock("@tanstack/react-router", async () =>
   (await import("./moduleMocks")).reactRouterMock(),
 );
 
-// Each test picks the build: the lobby reads isConsoleBuild() as it renders.
+// Each test picks the build, which decides the start page it mounts and what
+// isConsoleBuild() answers the parts both pages show.
 const build = vi.hoisted(() => ({ console: false }));
 vi.mock("@utils/clientConfig", async (importOriginal) => {
   const { clientConfigMock, consoleClientConfigMock } =
@@ -131,6 +133,9 @@ const pasteField = () =>
     exact: true,
   });
 
+/** The start page of the build the test picked. */
+const startPage = () => createElement(build.console ? ConsoleLobby : WebLobby);
+
 const app = createAppMount();
 
 afterEach(() => {
@@ -145,7 +150,7 @@ describe.each([
 ])("lobby invitation field ($buildName build)", ({ isConsole }) => {
   test("the field is named by its card heading", async () => {
     build.console = isConsole;
-    app.render(createElement(Lobby));
+    app.render(startPage());
     const field = page.getByRole("textbox", {
       name: "Have an invitation? Paste it here",
       exact: true,
@@ -156,7 +161,7 @@ describe.each([
 
   test("a pasted full-length invitation link leaves the field and page size unchanged", async () => {
     build.console = isConsole;
-    app.render(createElement(Lobby));
+    app.render(startPage());
     const field = pasteField();
     await expect.element(field).toBeInTheDocument();
     // The hosted lobby adds its saved-exchanges pointer once its store read
@@ -198,7 +203,7 @@ describe("lobby link to the step-by-step instructions", () => {
     async (_name, isConsole, href) => {
       build.console = isConsole;
       runtime.installed = false;
-      app.render(createElement(Lobby));
+      app.render(startPage());
       await expect
         .element(page.getByText(/^First time here\?/))
         .toHaveTextContent(
@@ -217,7 +222,7 @@ describe("lobby link to the step-by-step instructions", () => {
 
   test("the hosted quick exchange page links the instructions for starting the console", async () => {
     build.console = false;
-    app.render(createElement(DirectExchangeScreen));
+    app.render(createElement(WebDirectExchangeScreen));
     const link = page.getByRole("link", {
       name: "instructions for starting the console (opens in a new tab)",
       exact: true,
@@ -238,7 +243,7 @@ describe("lobby pointer to the other ways to use Alcove", () => {
   test("the hosted build in a browser tab shows it and links the instructions home", async () => {
     build.console = false;
     runtime.installed = false;
-    app.render(createElement(Lobby));
+    app.render(startPage());
     await expect
       .element(
         page.getByText(
@@ -274,7 +279,7 @@ describe("lobby pointer to the other ways to use Alcove", () => {
   test("the console build does not show it", async () => {
     build.console = true;
     runtime.installed = false;
-    app.render(createElement(Lobby));
+    app.render(startPage());
     await expect.element(pasteField()).toBeInTheDocument();
     await expect.element(pointer()).not.toBeInTheDocument();
   });
@@ -282,7 +287,7 @@ describe("lobby pointer to the other ways to use Alcove", () => {
   test("the installed web app does not show it", async () => {
     build.console = false;
     runtime.installed = true;
-    app.render(createElement(Lobby));
+    app.render(startPage());
     await expect.element(pasteField()).toBeInTheDocument();
     await expect.element(pointer()).not.toBeInTheDocument();
   });
@@ -300,7 +305,7 @@ describe("the site footer", () => {
     "the %s build names who builds Alcove, links its project pages on the project site in order and its source code on GitHub",
     async (_name, isConsole) => {
       build.console = isConsole;
-      app.render(createElement(Lobby));
+      app.render(startPage());
       const footer = page.getByRole("contentinfo");
       await expect.element(footer.getByText(builtBy)).toBeInTheDocument();
       const institute = footer.getByRole("link", {

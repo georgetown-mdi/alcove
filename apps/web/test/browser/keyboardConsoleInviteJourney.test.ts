@@ -33,7 +33,7 @@ import {
   relayCheckUnavailableText,
 } from "@console/relayCheckModel";
 import { ConsoleInviterScreen } from "@console/ConsoleInviterScreen";
-import { Lobby } from "@exchange/Lobby";
+import { ConsoleLobby } from "@console/ConsoleLobby";
 import { SAMPLE_FILES_ADDED } from "@console/ConsoleSampleData";
 import { SIGNING_IDENTITY_BROWSE_PURPOSE } from "@alcove/console-job-api/mountBrowsePurpose";
 import { SWEEP_CONTROL_LABEL } from "@psi/runDiagnosticsModel";
@@ -453,7 +453,7 @@ test("console invite: the sample files refused on the start page, from the keybo
   stubConsoleJobApi({
     routes: { "POST /api/jobs/inputs/samples": { status: 409 } },
   });
-  app.render(createElement(Lobby));
+  app.render(createElement(ConsoleLobby));
   const sample = "See how it works with example data";
   await expect
     .element(page.getByRole("button", { name: sample }))

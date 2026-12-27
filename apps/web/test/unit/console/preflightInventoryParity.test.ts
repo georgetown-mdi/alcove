@@ -83,7 +83,7 @@ const CONSOLE_SURFACES: Record<PreflightId, ConsoleSurface> = {
   hostKeyTrust: ["@console/SftpAuthoringForm", probePeerAnswerCopy],
   identityDivergence: ["@psi/receiptsModel", signingIdentityDivergence],
   splitDirectoryRequiresRetain: [
-    "@console/exchangeFilesModel",
+    "@exchange/exchangeFilesModel",
     SPLIT_PAIR_RETAIN_LOCKED_REASON,
   ],
   jobAdmission: null,

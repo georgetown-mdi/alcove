@@ -36,7 +36,7 @@ import {
 } from "@exchange/sampleInvitationRecord";
 
 import { ATTACH_AGREEMENT_DESCRIPTION } from "@exchange/AgreementTab";
-import { Lobby } from "@exchange/Lobby";
+import { WebLobby } from "@exchange/WebLobby";
 
 import {
   SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT,
@@ -386,7 +386,7 @@ function preparedWith(
 
 describe("quick path", () => {
   test("renders the quick-path structure with one main and one h1", async () => {
-    app.render(createElement(Lobby));
+    app.render(createElement(WebLobby));
 
     await expect
       .element(page.getByRole("heading", { level: 1 }))
@@ -433,7 +433,7 @@ describe("quick path", () => {
   });
 
   test("applies the app surface tokens", async () => {
-    app.render(createElement(Lobby));
+    app.render(createElement(WebLobby));
 
     await expect
       .element(page.getByRole("heading", { level: 1 }))
@@ -449,7 +449,7 @@ describe("quick path", () => {
   });
 
   test("the sample-data line sits at the small-print size", async () => {
-    app.render(createElement(Lobby));
+    app.render(createElement(WebLobby));
 
     const demoLink = page.getByRole("button", {
       name: "See how it works with example data",
@@ -478,7 +478,7 @@ describe("quick path", () => {
     };
     navigation.addEventListener("navigate", refuseNavigation);
     try {
-      app.render(createElement(Lobby));
+      app.render(createElement(WebLobby));
       const demoLink = page.getByRole("button", {
         name: "See how it works with example data",
       });

@@ -14,7 +14,7 @@ import {
   acceptorVerdict,
 } from "@exchange/acceptorColumnsModel";
 import { AcceptorColumnsStep } from "@exchange/AcceptorColumnsStep";
-import { Lobby } from "@exchange/Lobby";
+import { WebLobby } from "@exchange/WebLobby";
 
 import {
   DIRECT_DEDUPLICATE_DEFAULT,
@@ -155,7 +155,7 @@ describe("the lobby's two ways into an exchange", () => {
   test("stay open offline, leaving the offline notice to the app's banner", async () => {
     setConnectivity(false);
 
-    app.render(createElement(Lobby));
+    app.render(createElement(WebLobby));
     await userEvent.fill(page.getByLabelText("Invitation"), "an-invitation");
 
     // Neither entry runs anything: one navigates to the authoring spine, whose
