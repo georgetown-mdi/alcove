@@ -27,8 +27,8 @@ import {
 } from "@exchange/WebAcceptorExchangeSection";
 import {
   CHANGE_SFTP_CONNECTION_INVITER_BODY,
-  InviterExchangeSection,
-} from "@exchange/InviterExchangeSection";
+  WebInviterExchangeSection,
+} from "@exchange/WebInviterExchangeSection";
 import {
   HOST_KEY_MISMATCH_TITLE,
   SFTP_KEY_NOT_TRUSTED_TITLE,
@@ -109,7 +109,7 @@ function renderInviter(
   };
   function Section() {
     const [password, setPassword] = useState("");
-    return createElement(InviterExchangeSection, {
+    return createElement(WebInviterExchangeSection, {
       invitation: invitation as GeneratedInvitation,
       inviterName: "County Health Department",
       run: initialRun("inviter"),
@@ -118,10 +118,6 @@ function renderInviter(
       runRecord: undefined,
       warnings: [],
       partnerAcceptsByCli: false,
-      serverJob: false,
-      jobId: undefined,
-      reattached: undefined,
-      reattaching: false,
       ...(runPassword && {
         runSecret: {
           kind: "sftp-password",
@@ -135,9 +131,7 @@ function renderInviter(
       },
       onStartOver,
       onReplaceInvitation: onStartOver,
-      onReopenConfiguration: () => {},
       reopenHeldReason,
-      onPartnerCertificateAnswered: () => {},
       onAbandon: () => {},
     });
   }

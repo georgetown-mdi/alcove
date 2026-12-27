@@ -23,11 +23,12 @@ import {
   heldInvitationFragment,
 } from "@exchange/invitationFile";
 import { ConsoleAcceptorScreen } from "@console/ConsoleAcceptorScreen";
+import { ConsoleInviterExchangeSection } from "@console/ConsoleInviterExchangeSection";
 import { ConsoleLobby } from "@console/ConsoleLobby";
 import { INVITATION_BROWSE_PURPOSE } from "@alcove/console-job-api/mountBrowsePurpose";
-import { InviterExchangeSection } from "@exchange/InviterExchangeSection";
 import { ReinvitePanel } from "@recurring/ManagedRunRecovery";
 import { WebAcceptorScreen } from "@exchange/WebAcceptorScreen";
+import { WebInviterExchangeSection } from "@exchange/WebInviterExchangeSection";
 import { WebLobby } from "@exchange/WebLobby";
 import { deepLinkFor } from "@psi/invitation";
 import { initialRun } from "@exchange/exchangeRun";
@@ -365,27 +366,33 @@ describe("the share screen's invitation file", () => {
   }
 
   function renderShareScreen(shareLink: boolean): void {
+    const shared = {
+      invitation: invitation(),
+      run: initialRun("inviter"),
+      outputs: undefined,
+      failure: undefined,
+      warnings: [],
+      partnerAcceptsByCli: false,
+      shareLink,
+      onTryAgain: () => {},
+      onStartOver: () => {},
+      onAbandon: () => {},
+    };
     app.render(
-      createElement(InviterExchangeSection, {
-        invitation: invitation(),
-        inviterName: INVITER,
-        run: initialRun("inviter"),
-        outputs: undefined,
-        failure: undefined,
-        runRecord: undefined,
-        warnings: [],
-        partnerAcceptsByCli: false,
-        serverJob: false,
-        jobId: undefined,
-        reattached: undefined,
-        reattaching: false,
-        shareLink,
-        onTryAgain: () => {},
-        onStartOver: () => {},
-        onReopenConfiguration: () => {},
-        onPartnerCertificateAnswered: () => {},
-        onAbandon: () => {},
-      }),
+      build.console
+        ? createElement(ConsoleInviterExchangeSection, {
+            ...shared,
+            jobId: undefined,
+            reattached: undefined,
+            reattaching: false,
+            onReopenConfiguration: () => {},
+            onPartnerCertificateAnswered: () => {},
+          })
+        : createElement(WebInviterExchangeSection, {
+            ...shared,
+            inviterName: INVITER,
+            runRecord: undefined,
+          }),
     );
   }
 

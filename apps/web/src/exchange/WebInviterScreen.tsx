@@ -84,11 +84,11 @@ import {
 import { CreateAlertNotice } from "./CreateAlertNotice";
 import { DroppedFileIntake } from "./DroppedFileIntake";
 import { HOSTED_FILE_ASSURANCE } from "./fileAssurance";
-import { InviterExchangeSection } from "./InviterExchangeSection";
 import { InviterSteps } from "./InviterSteps";
 import { ManageExchangeOffer } from "./ManageExchangeOffer";
 import { SamplePartnerFileStatus } from "./SamplePartnerFileStatus";
 import { SaveExchangeSection } from "./SaveExchangeSection";
+import { WebInviterExchangeSection } from "./WebInviterExchangeSection";
 import { WebReviewCreateSection } from "./WebReviewCreateSection";
 import { YourFileSection } from "./YourFileSection";
 import { mintPlanFor } from "./mintPlan";
@@ -359,7 +359,6 @@ export function WebInviterScreen() {
     listeningUntil,
     relayWatch,
     tryAgain,
-    partnerCertificateAnswered,
     abandonRun,
   } = useInviterExchange({
     invitation: chosenRunMode === "browser" ? invitation : undefined,
@@ -980,7 +979,7 @@ export function WebInviterScreen() {
       shareStep={
         invitation !== undefined && (
           <>
-            <InviterExchangeSection
+            <WebInviterExchangeSection
               invitation={invitation}
               inviterName={editor?.draft.identity ?? ""}
               run={run}
@@ -995,10 +994,6 @@ export function WebInviterScreen() {
                   ? undefined
                   : () => downloadAcceptKit(acceptKitExchange)
               }
-              serverJob={false}
-              jobId={undefined}
-              reattached={undefined}
-              reattaching={false}
               listeningUntil={listeningUntil}
               relayWatch={relayWatch}
               resumableAfterReload={keepsPendingInvitation}
@@ -1026,9 +1021,7 @@ export function WebInviterScreen() {
               tryAgainHeldReason={startHeldReason}
               onStartOver={startOver}
               onReplaceInvitation={startOver}
-              onReopenConfiguration={startOver}
               reopenHeldReason={startHeldReason}
-              onPartnerCertificateAnswered={partnerCertificateAnswered}
               onAbandon={abandonRun}
               serverRefusalNotice={serverRefusalNotice}
             />
