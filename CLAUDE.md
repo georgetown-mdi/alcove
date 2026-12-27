@@ -47,7 +47,7 @@ Beyond the conventions in `CONTRIBUTING.md`:
 - Encode a "does not happen at runtime" claim as a check, never a comment or doc note. Full rule: `CONTRIBUTING.md`, Code Conventions.
 - Settle a question about an external tool's behavior -- npm, Docker, `ssh2` / `ssh2-sftp-client` -- by driving the real tool and asserting the outcome, or by stating the limit; reading its source or reimplementing its parser to predict it is a review finding. The SFTP adapter's harness: `docs/TESTING.md`.
 - Prettier ignores markdown.
-- The Bash tool runs zsh: write only syntax bash and zsh both read, since `${(f)x}` or `$=x` stops for a permission prompt. Enforced by `block-zsh-only-syntax.mjs` on Bash. Loop with `while IFS= read -r f` or `xargs`. `$var` does not word-split and `grep` is ugrep. Quote globs and a literal `'ref:path'`, and brace `${R}:apps/x`: `$R:a` is a modifier.
+- The Bash tool runs zsh: write only syntax bash and zsh both read, since `${(f)x}` or `$=x` prompts the owner. Enforced by `block-zsh-only-syntax.mjs` on Bash. Loop with `while IFS= read -r f` or `xargs`. `$var` does not word-split and `grep` is ugrep. Quote globs and `'ref:path'`, and brace `${R}:apps/x`: `$R:a` is a modifier.
 - `vitest -w` is watch mode and hangs a non-interactive session; use `npx vitest run` or `npm test -w <workspace>`.
 - Never sleep-poll a background run: wait for its completion notification, or loop on the condition inside one `timeout`-bounded call. Enforced by `block-sleep-poll.mjs` on Bash; why: `docs/notes/agent-hooks-and-scripts.md`, Sleep-poll guard.
 
