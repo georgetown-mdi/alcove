@@ -23,7 +23,7 @@ import {
 import {
   acceptorServerJobConfig,
   acceptorWebrtcTransport,
-} from "@exchange/useAcceptorExchange";
+} from "@console/consoleAcceptorRun";
 import {
   consoleInvitationRequest,
   inviterServerJobConfig,

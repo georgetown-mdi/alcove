@@ -18,7 +18,7 @@ import {
   acceptorLaunchPayload,
 } from "@exchange/acceptorColumnsModel";
 import { acceptOffersAllowedRelays } from "@exchange/acceptorScreenModel";
-import { acceptorServerJobConfig } from "@exchange/useAcceptorExchange";
+import { acceptorServerJobConfig } from "@console/consoleAcceptorRun";
 import { allowedRelaysCoveredKinds } from "@console/acceptRelayModel";
 import { restorablePosition } from "@exchange/stepRestore";
 import { samplePartnerFile } from "@exchange/sampleData";
