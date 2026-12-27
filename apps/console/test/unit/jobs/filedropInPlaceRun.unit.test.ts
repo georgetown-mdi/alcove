@@ -173,7 +173,7 @@ describe("a run of the shared-folder configuration the operator opened", () => {
     expect(fs.readFileSync(keyPathIn(dataRoot), "utf8")).toBe(ORIGINAL_KEY);
   });
 
-  test("is told apart in the create's answer and the job's view, with whether the file named a key store, which no other run states", async () => {
+  test("is told apart in the create's answer and the job's view, with whether the file named a key store, and a quick exchange states itself instead", async () => {
     const settings = [
       {},
       {
@@ -212,7 +212,9 @@ describe("a run of the shared-folder configuration the operator opened", () => {
     );
     const id = await manager.createJob(validZeroSetupIntent());
     await exited(manager, id);
-    expect(manager.getJobView(id)?.configuration).toEqual({});
+    expect(manager.getJobView(id)?.configuration).toEqual({
+      quickExchange: true,
+    });
   });
 
   test("is refused once the file is gone", async () => {
