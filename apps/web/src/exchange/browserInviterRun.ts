@@ -135,7 +135,7 @@ export function browserInviterDriver({
   onRelayWatch: (watch: RunRelayWatch) => void;
 }): ExchangeDriver<RunOutputs> {
   // Output-generation half. The URLs the build creates are revoked when the
-  // outputs are replaced or the page unmounts (useInviterExchange); a throw
+  // outputs are replaced or the page unmounts (useExchangeRun); a throw
   // mid-build revokes its own partial URLs (see buildRunOutputs).
   const generateOutput: GenerateOutput<RunOutputs> = (
     result,

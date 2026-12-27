@@ -30,10 +30,6 @@ import {
   acceptedHostedSftpConnection,
   hostedSftpStartHeld,
 } from "./hostedSftpConnection";
-import {
-  acceptorRetryAllowed,
-  useAcceptorExchange,
-} from "./useAcceptorExchange";
 import { useAcceptorDraft, useAcceptorLaunch } from "./useAcceptorDraft";
 import { AcceptorSaveOffer } from "./AcceptorSaveOffer";
 import { AcceptorScreen } from "./AcceptorScreen";
@@ -44,6 +40,7 @@ import { WebAcceptorExchangeSection } from "./WebAcceptorExchangeSection";
 import { WebAcceptorReviewStep } from "./WebAcceptorReviewStep";
 import { acceptOffersAllowedRelays } from "./acceptorScreenModel";
 import { acceptorHostedSftpValues } from "./AcceptorHostedSftpCard";
+import { acceptorRetryAllowed } from "./useAcceptorExchange";
 import { createdFromSampleInThisBrowser } from "./sampleInvitationRecord";
 import { offersSignedReceipts } from "./partnerSignsOfferModel";
 import { readHeldSigningKeys } from "./heldSigningKeys";
@@ -53,6 +50,7 @@ import { useBeforeUnloadPrompt } from "./useUnloadGuard";
 import { useHostedSftpRun } from "./hostedSftpRun";
 import { useInvitationRead } from "./useInvitationRead";
 import { useSupersedingCsvRead } from "./useSupersedingCsvRead";
+import { useWebAcceptorExchange } from "./useWebAcceptorExchange";
 
 import type { AcceptorLaunchPayload } from "./AcceptorScreen";
 import type { BrowserSigningChoice } from "@psi/browserSigning";
@@ -336,7 +334,7 @@ function WebInvitationScreen({ encoded }: { encoded: string | undefined }) {
     [firstLaunch, relayTurnedOnForRetry],
   );
 
-  const exchange = useAcceptorExchange({
+  const exchange = useWebAcceptorExchange({
     launch,
     turnToken: {
       token: turnKeyText.token,

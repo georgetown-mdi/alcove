@@ -44,7 +44,6 @@ import { fetchSignalingServer } from "@psi/jobClient/signalingServerClient";
 import { heldInvitationFragment } from "@exchange/invitationFile";
 import { offersSignedReceipts } from "@exchange/partnerSignsOfferModel";
 import { runDiagnosticsIntentFields } from "@psi/runDiagnosticsModel";
-import { useAcceptorExchange } from "@exchange/useAcceptorExchange";
 import { useInvitationRead } from "@exchange/useInvitationRead";
 import { useRequestGeneration } from "@utils/requestGeneration";
 
@@ -70,6 +69,7 @@ import { acceptedSignalingServer } from "./signalingServerModel";
 import { acceptorSftpLocator } from "./sftpConnectionForm";
 import { allowedRelaysCoveredKinds } from "./acceptRelayModel";
 import { consoleAcquiredCsv } from "./consoleAcquiredCsv";
+import { useConsoleAcceptorExchange } from "./useConsoleAcceptorExchange";
 import { usesSeparateFolders } from "./sftpConnectionChoice";
 
 import type { HeldSigningKeys } from "@exchange/heldSigningKeys";
@@ -419,7 +419,7 @@ function ConsoleInvitationScreen({ encoded }: { encoded: string | undefined }) {
         : {}),
     };
   });
-  const exchange = useAcceptorExchange({ launch });
+  const exchange = useConsoleAcceptorExchange(launch);
 
   // The operator authored an in-console SFTP connection to the partner's server
   // (its credential-free projection): hold it so launch unblocks. The connection
@@ -447,6 +447,7 @@ function ConsoleInvitationScreen({ encoded }: { encoded: string | undefined }) {
       exchange={exchange}
       launch={launch}
       serverJob
+      watchesOtherRun={exchange.reattached !== undefined}
       // A way back to an exchange still running from a prior visit. Renders
       // nothing when there is none to recover.
       reviewNotice={<RecoveredExchangePanel />}

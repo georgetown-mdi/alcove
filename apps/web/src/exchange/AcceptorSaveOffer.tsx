@@ -19,7 +19,7 @@ import type {
 import type { Dispatch } from "react";
 import type { HostedSftpRun } from "./hostedSftpRun";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
-import type { useAcceptorExchange } from "./useAcceptorExchange";
+import type { WebAcceptorExchange } from "./useWebAcceptorExchange";
 
 /**
  * The offer to save a finished accept as a recurring exchange. It is for a run
@@ -37,7 +37,7 @@ export function AcceptorSaveOffer({
 }: {
   state: WebAcceptorScreenState;
   dispatch: Dispatch<WebAcceptorScreenAction>;
-  exchange: ReturnType<typeof useAcceptorExchange>;
+  exchange: WebAcceptorExchange;
   /** The SFTP connection the run signed in over, which the saved exchange
    * keeps. */
   hostedSftp: {

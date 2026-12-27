@@ -11,7 +11,7 @@ import {
 import { authenticateExchange } from "../../../src/psi/authenticateExchange.js";
 import { failureFor } from "../../../src/exchange/runFailure.js";
 import { openPeerMessageConnection } from "../../../src/psi/transport/peerMessageConnection.js";
-import { useAcceptorExchange } from "../../../src/exchange/useAcceptorExchange.js";
+import { useWebAcceptorExchange } from "../../../src/exchange/useWebAcceptorExchange.js";
 import { useWebInviterExchange } from "../../../src/exchange/useWebInviterExchange.js";
 import { waitForIncomingConnection } from "../../../src/psi/transport/waitForConnection.js";
 
@@ -315,7 +315,7 @@ describe("the handshake role each one-shot web flow takes", () => {
     const acceptor = sideVector("acceptor");
     const { mc } = scriptTransport();
 
-    reactHarness.render(() => useAcceptorExchange({ launch: LAUNCH }));
+    reactHarness.render(() => useWebAcceptorExchange({ launch: LAUNCH }));
 
     await vi.waitFor(() => expect(mockedAuthenticate).toHaveBeenCalled());
     expect(mockedAuthenticate).toHaveBeenCalledWith(
@@ -345,7 +345,7 @@ describe("a PSI library that fails to load", () => {
     },
     {
       name: "acceptor",
-      useFlow: () => useAcceptorExchange({ launch: LAUNCH }),
+      useFlow: () => useWebAcceptorExchange({ launch: LAUNCH }),
     },
   ])("ends the $name's run before it connects", async ({ useFlow }) => {
     scriptTransport();
@@ -391,7 +391,7 @@ describe("the relays the acceptor flow dials with", () => {
     scriptTransport();
 
     reactHarness.render(() =>
-      useAcceptorExchange({ launch: relayLaunch(["partner.example.net"]) }),
+      useWebAcceptorExchange({ launch: relayLaunch(["partner.example.net"]) }),
     );
 
     await vi.waitFor(() => expect(mockedDial).toHaveBeenCalled());
@@ -405,7 +405,7 @@ describe("the relays the acceptor flow dials with", () => {
     scriptTransport();
 
     reactHarness.render(() =>
-      useAcceptorExchange({ launch: relayLaunch(undefined) }),
+      useWebAcceptorExchange({ launch: relayLaunch(undefined) }),
     );
 
     await vi.waitFor(() => expect(mockedDial).toHaveBeenCalled());

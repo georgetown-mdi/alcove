@@ -206,16 +206,16 @@ interface CapturedLaunch {
 const launchHarness = vi.hoisted(() => ({
   last: undefined as CapturedLaunch | undefined,
 }));
-vi.mock("@exchange/useAcceptorExchange", async (importOriginal) => {
+vi.mock("@exchange/useWebAcceptorExchange", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
-  const useAcceptorExchange = actual.useAcceptorExchange as (args: {
+  const useWebAcceptorExchange = actual.useWebAcceptorExchange as (args: {
     launch: CapturedLaunch | undefined;
   }) => unknown;
   return {
     ...actual,
-    useAcceptorExchange: (args: { launch: CapturedLaunch | undefined }) => {
+    useWebAcceptorExchange: (args: { launch: CapturedLaunch | undefined }) => {
       if (args.launch !== undefined) launchHarness.last = args.launch;
-      return useAcceptorExchange(args);
+      return useWebAcceptorExchange(args);
     },
   };
 });

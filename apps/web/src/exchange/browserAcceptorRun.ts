@@ -57,9 +57,20 @@ export function browserAcceptorDriver({
   const { invitation, acceptorName, rawRows, columns, edits, deduplicate } =
     launch;
   const { terms, endpoint } = invitation;
+  // The accept screen refuses a file-drop invitation before a launch exists.
+  if (endpoint.channel === "filedrop")
+    return {
+      run: ({ onError }) => {
+        onError({
+          category: "config",
+          error: new Error("this build cannot run the accepted exchange"),
+        });
+        return Promise.resolve();
+      },
+    };
 
   // Output-generation half. The URLs the build creates are revoked when the
-  // outputs are replaced or the page unmounts (useAcceptorExchange); a throw
+  // outputs are replaced or the page unmounts (useExchangeRun); a throw
   // mid-build revokes its own partial URLs (see buildRunOutputs).
   const generateOutput: GenerateOutput<RunOutputs> = (
     result,

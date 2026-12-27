@@ -7,10 +7,8 @@ import type { Transport } from "./transportChooser";
  * an SFTP relay (this browser's own, the invitation's, or the saved
  * exchange's); `server-job` runs a filedrop, sftp or webrtc exchange
  * through the console's job API; `save-file` mints an exchange file the
- * operator runs with the command-line tool. Two call sites read it: the
- * transport chooser, whose Create branch routes `save-file` to the save surface
- * and both live kinds to the run, and the accept run hook, which builds the
- * matching {@link ExchangeDriver}.
+ * operator runs with the command-line tool. The transport chooser's Create
+ * branch routes `save-file` to the save surface and both live kinds to the run.
  */
 export type ExchangeDriverSelection =
   { kind: "browser" } | { kind: "server-job" } | { kind: "save-file" };
