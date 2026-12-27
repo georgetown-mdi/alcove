@@ -1925,13 +1925,6 @@ describe("POST /api/jobs on a split-provisioned console", () => {
     // Only the file-handling options differ from the 400 above, so that 400 was
     // the split rendezvous meeting a run that would not keep its files.
     expect(response.status).toBe(201);
-    const { id, ...stated } = (await response.json()) as { id: string };
-    expect(stated).toEqual({ filesKept: [], quickExchange: true });
-    const status = (await handlersOf(JobRoute).GET({
-      request: jobRequest(`http://localhost/api/jobs/${id}`),
-      params: { jobId: id },
-    })) as Response;
-    expect(await status.json()).toMatchObject({ quickExchange: true });
   });
 
   test("an intent without retain mode is a 409 while another run holds the slot", async () => {

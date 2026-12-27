@@ -1047,16 +1047,6 @@ export function untakenRecordConfirm(
  */
 export const CHANGE_SFTP_CONNECTION_LABEL = "Change SFTP connection";
 
-/** The retry on a screen that re-attached to a run it did not start: it
- * discards that run and starts the exchange set up on the screen. */
-export const REATTACHED_RETRY_LABEL =
-  "Discard this run and start the one you set up here";
-
-/** Start over on such a screen: it discards that run and returns to the
- * screen's own steps. */
-export const REATTACHED_START_OVER_LABEL =
-  "Discard this run and go back to your steps";
-
 /**
  * One recovery a failure surface offers -- Try again, Start over, Back to
  * your columns -- with the confirm the console's discard hazard calls for.
@@ -1308,7 +1298,7 @@ function ReattachedRunNotice({ state }: { state: ReattachedRunState }) {
         {state === "finished"
           ? "This exchange was already running here - from another tab or an earlier visit - and has finished. Its results are below."
           : state === "stopped"
-            ? "This exchange was already running here - from another tab or an earlier visit - and has stopped. The reason is below."
+            ? "This exchange was already running here - from another tab or an earlier visit - and has stopped."
             : "This exchange was already running here - from another tab or an earlier visit - so you are watching it rather than starting a new one."}
       </p>
       {state === "running" && (
@@ -1318,6 +1308,57 @@ function ReattachedRunNotice({ state }: { state: ReattachedRunState }) {
         </p>
       )}
     </div>
+  );
+}
+
+/** The confirm discarding a stopped re-attached run owes where it may have
+ * left an exchange record. This screen offers no download of it. */
+const REATTACHED_RECORD_CONFIRM: UntakenRecordConfirm = {
+  title: UNKNOWN_RECORD_CONFIRM_TITLE,
+  body:
+    "If you continue, this console deletes that run and anything it wrote. An " +
+    "exchange record or signed receipt among its files cannot be recreated. " +
+    "The start page shows what the run left, so check there first if you " +
+    "need them.",
+};
+
+/**
+ * The run column once the run a busy create re-attached it to has failed: a
+ * fixed account, the way to the start page, which leaves the run on the
+ * console, and, with `onStartOwn`, the start of the exchange set up on the
+ * screen, which discards the run.
+ */
+export function ReattachedRunFailed({
+  failure,
+  onStartOwn,
+  recordConfirm,
+  folder,
+}: {
+  failure: RunFailure;
+  /** Undefined where the screen's own exchange cannot be started here. */
+  onStartOwn: (() => void) | undefined;
+  recordConfirm: UntakenRecordConfirm | undefined;
+  folder: DiscardFolder | undefined;
+}) {
+  return (
+    <>
+      <h1 tabIndex={-1}>{recoveredExchangeHeading("stopped")}</h1>
+      <FailureAlert failure={failure}>
+        <div>
+          <Button component={Link} to="/" variant="default" mt="sm">
+            Go to start page
+          </Button>
+        </div>
+        {onStartOwn !== undefined && (
+          <FailureRecoveryButton
+            label="Discard this run and start the one you set up here"
+            onAct={onStartOwn}
+            recordConfirm={recordConfirm && REATTACHED_RECORD_CONFIRM}
+            folder={folder}
+          />
+        )}
+      </FailureAlert>
+    </>
   );
 }
 

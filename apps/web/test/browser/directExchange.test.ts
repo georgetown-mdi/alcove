@@ -51,13 +51,17 @@ import { useDirectExchange } from "@exchange/useDirectExchange";
 
 import { CONTROLS_ONLY_HEADER_PROFILE } from "../utils/unnamedColumnProfiles";
 
+import {
+  LEFT_FOR_START_PAGE,
+  conflictHeld,
+  expectReattachedRunDiscardedForOwnExchange,
+  expectReattachedRunLeftForStartPage,
+} from "./reattachedRun";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { expectCommittedText, openDisclosure } from "./collapsePanels";
 import { expectConsole } from "./expectedConsole";
-import { expectReattachedRunLeftForOwnExchange } from "./reattachedRun";
 
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
-import type { RunConfiguration } from "@alcove/console-job-api/runConfiguration";
 import type { SharedSigningKey } from "@psi/jobClient/signingIdentityClient";
 
 // The exchange screens touch the router boundary.
@@ -163,7 +167,6 @@ interface StubOptions {
     status?: string;
     holdProbe?: boolean;
     probeStatus?: number;
-    configuration?: RunConfiguration;
   };
   /** The body `GET /api/jobs/:id/handoff` serves (the recurring-run hand-off); a 404
    * when unset, so the panel renders nothing. */
@@ -204,14 +207,6 @@ function stubJobApi(options: StubOptions = {}): {
     releaseProbe = resolve;
   });
   let firstProbeHeld = false;
-  // The run a conflict names holds the console until it is discarded.
-  const conflictHeld = () =>
-    options.conflict !== undefined &&
-    !captured.some(
-      (r) =>
-        r.method === "DELETE" &&
-        r.url === `/api/jobs/${options.conflict?.jobId}`,
-    );
   let releaseDeletes: (() => void) | undefined;
   const deleteGate = new Promise<void>((resolve) => {
     releaseDeletes = resolve;
@@ -278,8 +273,8 @@ function stubJobApi(options: StubOptions = {}): {
         );
       if (url === "/api/jobs")
         return Promise.resolve(
-          conflictHeld()
-            ? jsonResponse({ id: options.conflict?.jobId }, 409)
+          conflictHeld(options.conflict, captured)
+            ? jsonResponse({ id: options.conflict.jobId }, 409)
             : jsonResponse({ id: "job-7" }, 201),
         );
       if (url.endsWith("/handoff"))
@@ -309,7 +304,6 @@ function stubJobApi(options: StubOptions = {}): {
           const respond = () =>
             jsonResponse({
               status: options.conflict?.status ?? "running",
-              ...options.conflict?.configuration,
               recordAvailable: false,
               recordUnavailableReason: "no-record",
             });
@@ -1379,26 +1373,33 @@ describe("console direct re-attaches on a busy create", () => {
       .toBeInTheDocument();
   });
 
-  test("a failed run of an opened alcove.yaml re-attached to on a 409 is sent to that file, and the retry starts this screen's own exchange", async () => {
+  async function reattach() {
     expectConsole(
       "error",
       "JobApiRequestError: POST /api/jobs failed with status 409",
     );
-    expectConsole("error", "RelayedTerminalError: the folder is missing");
     const api = stubJobApi({
       sftp: CONFIGURED_SFTP,
-      conflict: {
-        jobId: "job-live",
-        status: "failed",
-        configuration: { openedConfiguration: { keyStoreNamed: false } },
-      },
+      conflict: { jobId: "job-live", status: "failed" },
     });
     app.render(createElement(DirectExchangeScreen));
     await reachConfirm();
     await trustAffirmation().click();
     await page.getByRole("button", { name: "Start exchange" }).click();
-    await expectReattachedRunLeftForOwnExchange(api);
+    return api;
+  }
+
+  test("a re-attached run that failed is discarded for the exchange set up here", async () => {
+    await expectReattachedRunDiscardedForOwnExchange(app, await reattach());
   });
+
+  test.each(LEFT_FOR_START_PAGE)(
+    "a re-attached run stopped on $failure is left for the start page to explain",
+    async (left) => {
+      expectConsole("error", `RelayedTerminalError: ${left.event.message}`);
+      await expectReattachedRunLeftForStartPage(app, await reattach(), left);
+    },
+  );
 
   test("a busy create shows an announced reconnecting interim before the recovery view", async () => {
     expectConsole(

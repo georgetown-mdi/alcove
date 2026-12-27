@@ -14,7 +14,6 @@ import { initialRun, runWithFailure } from "./exchangeRun";
 import { buildRunEvents } from "./runEvents";
 import { failureFor } from "./runFailure";
 
-import type { ExchangeRun, ShownRun } from "./exchangeRun";
 import type {
   JobExchangeOptions,
   JobZeroSetupLinkageStrategy,
@@ -25,6 +24,8 @@ import type {
 } from "@psi/jobClient/serverJobExchangeDriver";
 import type { DirectTransport } from "./directExchangeModel";
 import type { ExchangeErrorCategory } from "@psi/exchangeLifecycle";
+import type { ExchangeRun } from "./exchangeRun";
+import type { RunConfiguration } from "@alcove/console-job-api/runConfiguration";
 import type { RunDiagnosticsIntentFields } from "@psi/runDiagnosticsModel";
 import type { RunFailure } from "./runFailure";
 import type { RunOutputs } from "@psi/runOutputs";
@@ -204,7 +205,7 @@ export function useDirectExchange({
     const raiseFailure = (
       category: ExchangeErrorCategory,
       error: unknown,
-      shown: ShownRun,
+      configuration: RunConfiguration,
     ) => {
       setFailure(
         failureFor(category, error, {
@@ -214,7 +215,7 @@ export function useDirectExchange({
           thisSideNamed: options?.peerId !== undefined,
           sweepExchangeFiles: runDiagnostics?.sweepExchangeFiles === true,
           retainFiles: options?.retainFiles === true,
-          ...shown,
+          ...configuration,
         }),
       );
       setRun((current) => runWithFailure(current));
@@ -226,6 +227,7 @@ export function useDirectExchange({
       channel,
       client: jobApiClient,
       raiseFailure,
+      setFailure,
       setRun,
       setOutputs,
       setWarnings,

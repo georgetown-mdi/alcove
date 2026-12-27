@@ -3,9 +3,8 @@ import styles from "@styles/app.module.css";
 import {
   FailureAlert,
   FailureRecoveryButton,
-  REATTACHED_RETRY_LABEL,
-  REATTACHED_START_OVER_LABEL,
   ReattachNotice,
+  ReattachedRunFailed,
   SERVER_JOB_KEEP_OPEN_BODY,
   untakenRecordConfirm,
 } from "./RunSurface";
@@ -91,14 +90,6 @@ export function DirectRunSection({
   const recordConfirm = untakenRecordConfirm(recordOffer);
   const discardFolder = useDiscardFolder(jobId, settled);
   const awaiting = awaitingPartner(run);
-  const reattach = runReattachView({
-    reattached,
-    reattaching,
-    failed: failure !== undefined,
-    hasOutputs: outputs !== undefined,
-  });
-  const { reattachedRun, reattachState, recovering } = reattach;
-
   // A retryable failure is a transport/exchange fault other than an internal
   // fault; the terms mismatch is a config failure, which -- like a security
   // failure -- is not retried as-is but sends the operator back to start over.
@@ -107,8 +98,16 @@ export function DirectRunSection({
   const retryable = failure?.retry === "offered";
   const offersStartOver =
     failure !== undefined &&
-    (!retryable || reattachedRun || failure.sharedName === true) &&
+    (!retryable || failure.sharedName === true) &&
     failure.category !== "output";
+
+  const reattach = runReattachView({
+    reattached,
+    reattaching,
+    failed: failure !== undefined,
+    hasOutputs: outputs !== undefined,
+  });
+  const { reattachedRun, reattachState, recovering } = reattach;
 
   // The console host sends focus to the incoming section's heading on mount.
   const headingRef = useRunHeadingFocus({
@@ -126,6 +125,16 @@ export function DirectRunSection({
         ? "Exchange stopped"
         : "Exchange in progress");
 
+  if (reattachedRun && failure !== undefined)
+    return (
+      <ReattachedRunFailed
+        failure={failure}
+        onStartOwn={retryable ? onTryAgain : undefined}
+        recordConfirm={recordConfirm}
+        folder={discardFolder}
+      />
+    );
+
   return (
     <>
       <h1 tabIndex={-1} ref={headingRef}>
@@ -140,7 +149,7 @@ export function DirectRunSection({
         <FailureAlert failure={failure}>
           {retryable && (
             <FailureRecoveryButton
-              label={reattachedRun ? REATTACHED_RETRY_LABEL : "Try again"}
+              label="Try again"
               onAct={onTryAgain}
               recordConfirm={recordConfirm}
               folder={discardFolder}
@@ -148,7 +157,7 @@ export function DirectRunSection({
           )}
           {offersStartOver && (
             <FailureRecoveryButton
-              label={reattachedRun ? REATTACHED_START_OVER_LABEL : "Start over"}
+              label="Start over"
               onAct={onStartOver}
               recordConfirm={recordConfirm}
               folder={discardFolder}

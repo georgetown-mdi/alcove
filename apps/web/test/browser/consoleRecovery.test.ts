@@ -16,12 +16,14 @@ import {
 import { DISCARD_CONFIRM_BODY } from "@exchange/RecoveredExchangePanel";
 import { DISCARD_KEEPS_EXCHANGE_FILES } from "@exchange/discardFolder";
 import { InviterScreen } from "@exchange/InviterScreen";
+import { PARTNER_CERTIFICATE_REFUSAL_MESSAGES } from "@alcove/core/exchange/signingChecks";
+import { TRUST_PRESENTED_FINGERPRINT_LABEL } from "@console/partnerCertificateRefusal";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { expectConsole } from "./expectedConsole";
 
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
-import type { OpenedConfigurationRun } from "@alcove/console-job-api/runConfiguration";
+import type { RunConfiguration } from "@alcove/console-job-api/runConfiguration";
 
 // The exchange screens touch the router boundary.
 vi.mock("@tanstack/react-router", async () =>
@@ -75,8 +77,8 @@ interface RecoveryStubOptions {
   /** The body `GET /api/jobs/:id/folder` answers with; absent leaves it 404, a
    * job with no folder on disk. */
   folder?: object;
-  /** The opened configuration the status body states the run used. */
-  openedConfiguration?: OpenedConfigurationRun;
+  /** What the status body states of the run's `alcove.yaml` and side. */
+  configuration?: RunConfiguration;
   /** The code the job's DELETE answers with; absent answers 204. */
   deleteStatus?: number;
 }
@@ -169,9 +171,7 @@ function stubRecoveryApi(options: RecoveryStubOptions = {}): {
         return Promise.resolve(
           json({
             status: jobStatus,
-            ...(options.openedConfiguration !== undefined
-              ? { openedConfiguration: options.openedConfiguration }
-              : {}),
+            ...options.configuration,
             ...(options.record !== undefined
               ? {
                   recordAvailable: true,
@@ -189,6 +189,8 @@ function stubRecoveryApi(options: RecoveryStubOptions = {}): {
           }),
         );
       }
+      if (url === `/api/jobs/${jobId}/trust-partner-certificate`)
+        return Promise.resolve(json({ status: "trusted" }));
       if (url === `/api/jobs/${jobId}/folder`)
         return Promise.resolve(
           options.folder !== undefined
@@ -497,7 +499,7 @@ describe("console strand recovery panel", () => {
     const api = stubRecoveryApi({
       jobId: "job-opened",
       status: "failed",
-      openedConfiguration: { keyStoreNamed: false },
+      configuration: { openedConfiguration: { keyStoreNamed: false } },
     });
     app.render(createElement(InviterScreen));
     await vi.waitFor(() =>
@@ -521,6 +523,110 @@ describe("console strand recovery panel", () => {
       )
       .toBeInTheDocument();
   });
+
+  /** Find a failed run again on the start page, stopped with `event`. */
+  async function recoverFailedRun(
+    event: { category: string; message: string; [field: string]: unknown },
+    configuration?: RunConfiguration,
+  ) {
+    expectConsole(
+      "error",
+      `Relayed${event.recoveryHint === true ? "SelfExplaining" : "Terminal"}Error: ${event.message}`,
+    );
+    persistAttachment("job-fail");
+    const api = stubRecoveryApi({
+      jobId: "job-fail",
+      status: "failed",
+      configuration,
+    });
+    app.render(createElement(InviterScreen));
+    await vi.waitFor(() =>
+      expect(
+        api.captured.some((r) => r.url === "/api/jobs/job-fail/events"),
+      ).toBe(true),
+    );
+    api.emit({ v: 1, type: "error", ...event });
+    api.close();
+    return api;
+  }
+
+  test.each([
+    {
+      category: "exchange",
+      lead:
+        "This console stopped an exchange you started here before it " +
+        "finished, so there are no results to download. The reason is shown " +
+        "below. Discard it before you run it again or start another " +
+        "exchange: that removes its files from this console.",
+    },
+    {
+      category: "output",
+      lead:
+        "This console completed an exchange you started here, but could not " +
+        "save everything it wrote. What happened is shown below. Discarding " +
+        "it removes its files from this console.",
+    },
+  ])("leads a run stopped on $category", async ({ category, lead }) => {
+    await recoverFailedRun({ category, message: "it stopped" });
+    await expect
+      .element(page.getByText(lead, { exact: true }))
+      .toBeInTheDocument();
+  });
+
+  test("a refused partner certificate can be trusted there, then asks for the discard and the next run", async () => {
+    const api = await recoverFailedRun({
+      category: "security",
+      message: PARTNER_CERTIFICATE_REFUSAL_MESSAGES.divergent,
+      recoveryHint: true,
+      partnerCertificate: {
+        pinned: `${"A".repeat(42)}A`,
+        presented: `${"B".repeat(42)}E`,
+      },
+    });
+    await page
+      .getByRole("button", { name: TRUST_PRESENTED_FINGERPRINT_LABEL })
+      .click();
+    await expect
+      .element(
+        page.getByText(
+          "The alcove.yaml in your working folder now pins another " +
+            "fingerprint than this run checked. Discard this run, then run " +
+            "the exchange again.",
+        ),
+      )
+      .toBeInTheDocument();
+    expect(
+      page
+        .getByRole("button", { name: TRUST_PRESENTED_FINGERPRINT_LABEL })
+        .query(),
+    ).toBeNull();
+    expect(api.captured.some((r) => r.method === "DELETE")).toBe(false);
+  });
+
+  test.each([
+    { configuration: undefined, step: /create a new invitation/ },
+    {
+      configuration: { acceptedInvitation: true },
+      step: /ask your partner for a new invitation/,
+    },
+  ] as const)(
+    "words a stopped run from the side the job states: $configuration",
+    async ({ configuration, step }) => {
+      await recoverFailedRun(
+        {
+          category: "security",
+          message: PARTNER_CERTIFICATE_REFUSAL_MESSAGES.unverified,
+          recoveryHint: true,
+          partnerCertificate: {
+            pinned: `${"A".repeat(42)}A`,
+            presented: `${"B".repeat(42)}E`,
+          },
+        },
+        configuration,
+      );
+      await expect.element(page.getByText(step)).toBeInTheDocument();
+    },
+  );
 
   test("a transient status failure leaves the record intact for the next mount", async () => {
     // A non-404 fault on the status probe: unreachable, NOT a confirmed removal.

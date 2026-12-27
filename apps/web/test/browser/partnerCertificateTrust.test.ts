@@ -33,8 +33,7 @@ afterEach(() => {
 
 /** The console's trust endpoint answering `status`, with `detail` where
  * given, recording each request.
- * `"unreachable"` rejects the request, as a dropped connection does, and
- * `"unavailable"` is the 404 of a run holding no refusal. */
+ * `"unreachable"` rejects the request, as a dropped connection does. */
 function stubTrust(
   status: string,
   detail?: string,
@@ -50,7 +49,7 @@ function stubTrust(
         return Promise.reject(new TypeError("Failed to fetch"));
       return Promise.resolve(
         new Response(JSON.stringify({ status, detail }), {
-          status: status === "unavailable" ? 404 : 200,
+          status: 200,
           headers: { "Content-Type": "application/json" },
         }),
       );
@@ -61,14 +60,13 @@ function stubTrust(
 
 /** The control as a seat holds it: trusted or found changed once its
  * callback has run. */
-function Seat({ reattached }: { reattached?: boolean }) {
+function Seat() {
   const [answer, setAnswer] = useState<"trusted" | "pin-changed">();
   return createElement(PartnerCertificateTrust, {
     jobId: JOB_ID,
     refused: REFUSED,
     trusted: answer === "trusted",
     pinChanged: answer === "pin-changed",
-    reattached,
     onAnswered: setAnswer,
   });
 }
@@ -113,27 +111,6 @@ describe("PartnerCertificateTrust", () => {
       "the pin on file is the operator's, so nothing is left to trust",
     ).toBeNull();
   });
-
-  test.each(["trusted", "pin-changed", "unavailable"])(
-    "a run the screen re-attached to is run again from the start page after %s",
-    async (status) => {
-      stubTrust(status);
-      app.render(createElement(Seat, { reattached: true }));
-
-      await page
-        .getByRole("button", { name: TRUST_PRESENTED_FINGERPRINT_LABEL })
-        .click();
-
-      const answer = page.getByRole("status");
-      await expect
-        .element(answer)
-        .toMatchTextContent(
-          /discard this run on the start page, choose Create an invitation there, and choose "Open configuration in my folder"\.$/,
-        );
-      await expect.element(answer).not.toMatchTextContent(/Try again/);
-      await expect.element(answer).not.toMatchTextContent(/Start over/);
-    },
-  );
 
   test("a refused edit says why, escaped, and keeps the control", async () => {
     stubTrust("refused", "alcove.yaml is \u001b[31mread-only");

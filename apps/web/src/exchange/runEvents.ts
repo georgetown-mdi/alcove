@@ -8,6 +8,7 @@ import {
 import { isExchangeBusyError, reattachOnBusy } from "./reattachOnBusy";
 import {
   runWithCompletion,
+  runWithFailure,
   runWithMatching,
   runWithOwnProgress,
   runWithPartnerProgress,
@@ -17,9 +18,9 @@ import {
   runWithStage,
   runWithStages,
 } from "./exchangeRun";
+import { reattachedRunFailure } from "./runFailure";
 
 import type { Dispatch, SetStateAction } from "react";
-import type { ExchangeRun, ShownRun } from "./exchangeRun";
 import type {
   JobApiClient,
   JobRunStatus,
@@ -28,6 +29,9 @@ import type { BuiltExchangeRecord } from "@alcove/core/records/exchangeRecord";
 import type { ConsoleJobSeat } from "@psi/jobClient/consoleJobAttachment";
 import type { ExchangeDriverEvents } from "@psi/exchangeDriver";
 import type { ExchangeErrorCategory } from "@psi/exchangeLifecycle";
+import type { ExchangeRun } from "./exchangeRun";
+import type { RunConfiguration } from "@alcove/console-job-api/runConfiguration";
+import type { RunFailure } from "./runFailure";
 import type { RunOutputs } from "@psi/runOutputs";
 
 /** What one run's callbacks are built over: the run state each console hook
@@ -47,14 +51,15 @@ interface RunEventsConfig {
    * composed at the seat, which alone knows the input source its copy names and
    * the recovery it offers, and handed straight to that seat's own `setFailure`
    * -- the pass-through `scripts/run-failure-passthrough.test.mjs` reads.
-   * `shown` is what the console stated of the run that failed, and whether the
-   * screen re-attached to it; empty for a run in this browser and one refused
-   * before its job existed. */
+   * `configuration` is what the console stated of the run that failed; empty
+   * for a run in this browser and one refused before its job existed. A run a
+   * busy create re-attached to takes {@link reattachedRunFailure} instead. */
   raiseFailure: (
     category: ExchangeErrorCategory,
     error: unknown,
-    shown: ShownRun,
+    configuration: RunConfiguration,
   ) => void;
+  setFailure: Dispatch<SetStateAction<RunFailure | undefined>>;
   setRun: Dispatch<SetStateAction<ExchangeRun>>;
   setOutputs: Dispatch<SetStateAction<RunOutputs | undefined>>;
   /** Hold the secret a completed in-browser run rotated to, for the seat's
@@ -93,6 +98,7 @@ export function buildRunEvents({
   channel,
   client,
   raiseFailure,
+  setFailure,
   setRun,
   setOutputs,
   setRotatedSecret,
@@ -103,11 +109,12 @@ export function buildRunEvents({
   setJobId,
   offerRunRecord,
 }: RunEventsConfig): ExchangeDriverEvents<RunOutputs> {
-  let shownRun: ShownRun = {};
+  let configuration: RunConfiguration = {};
+  let reattachedRun = false;
   const events: ExchangeDriverEvents<RunOutputs> = {
     signal,
     onRunConfiguration: (stated) => {
-      shownRun = { ...shownRun, ...stated };
+      configuration = stated;
     },
     onStages: (stages) => setRun((current) => runWithStages(current, stages)),
     onStage: (stageId) =>
@@ -156,7 +163,7 @@ export function buildRunEvents({
           channel,
           events,
           onReattaching: (id, status) => {
-            shownRun = { ...shownRun, reattached: true };
+            reattachedRun = true;
             setJobId(id);
             setReattaching(false);
             setReattached(status);
@@ -164,12 +171,17 @@ export function buildRunEvents({
         }).then((didReattach) => {
           if (!didReattach) {
             setReattaching(false);
-            raiseFailure(category, error, shownRun);
+            raiseFailure(category, error, configuration);
           }
         });
         return;
       }
-      raiseFailure(category, error, shownRun);
+      if (reattachedRun) {
+        setFailure(reattachedRunFailure(category));
+        setRun(runWithFailure);
+        return;
+      }
+      raiseFailure(category, error, configuration);
     },
   };
   return events;

@@ -71,7 +71,6 @@ import type {
   GenerateOutput,
 } from "@psi/exchangeLifecycle";
 import type { AvailableRecordOffer, RunOutputs } from "@psi/runOutputs";
-import type { ExchangeRun, ShownRun } from "./exchangeRun";
 import type {
   JobInputSource,
   JobRunStatus,
@@ -81,12 +80,14 @@ import type {
 import type { AcceptedSignalingServer } from "@console/signalingServerModel";
 import type { CSVRow } from "@alcove/csv/file";
 import type { ExchangeDriver } from "@psi/exchangeDriver";
+import type { ExchangeRun } from "./exchangeRun";
 import type { HostedSftpRun } from "./hostedSftpRun";
 import type { InvitationToken } from "@alcove/core/config/invitation";
 import type { JobExchangeOptions } from "@alcove/console-job-api/intentSchemas";
 import type { OneOffTurnToken } from "./oneOffTurnKey";
 import type { OwnRelay } from "@psi/transport/ownRelaySetting";
 import type { ReceiptsIntentFields } from "@psi/receiptsModel";
+import type { RunConfiguration } from "@alcove/console-job-api/runConfiguration";
 import type { RunDiagnosticsIntentFields } from "@psi/runDiagnosticsModel";
 import type { RunFailure } from "./runFailure";
 import type { ServerJobRunChoices } from "./inviterServerJob";
@@ -769,7 +770,7 @@ export function useAcceptorExchange({
     const raiseFailure = (
       category: ExchangeErrorCategory,
       error: unknown,
-      shown: ShownRun,
+      configuration: RunConfiguration,
     ) => {
       setRun((prev) => runWithFailure(prev));
       dropRunSecrets();
@@ -798,7 +799,7 @@ export function useAcceptorExchange({
           thisSideNamed: options?.peerId !== undefined,
           sweepExchangeFiles: runDiagnostics?.sweepExchangeFiles === true,
           retainFiles: options?.retainFiles === true,
-          ...shown,
+          ...configuration,
         }),
       );
     };
@@ -809,6 +810,7 @@ export function useAcceptorExchange({
       channel,
       client: jobApiClient,
       raiseFailure,
+      setFailure,
       setRun,
       setOutputs: (next) => {
         setOutputs(next);

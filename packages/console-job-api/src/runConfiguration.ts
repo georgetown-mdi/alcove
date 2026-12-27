@@ -1,7 +1,8 @@
 /**
- * Which `alcove.yaml` a job's run used, stated by the `201` body of
- * `POST /api/jobs` and by a job's status. The advice for a failure reads it. A
- * run over a file the console composed states none of these.
+ * Which `alcove.yaml` a job's run used, and whether it accepted an invitation,
+ * stated by the `201` body of `POST /api/jobs` and by a job's status. The
+ * advice for a failure reads it. A run over a file the console composed, and a
+ * quick exchange, state no `alcove.yaml`.
  */
 export interface RunConfiguration {
   /** Present on a run of the `alcove.yaml` the operator opened. */
@@ -10,8 +11,8 @@ export interface RunConfiguration {
    * `alcove.yaml` already in the working folder, whose own settings the run
    * uses. */
   keptConfiguration?: true;
-  /** Present on a quick exchange, which uses no `alcove.yaml`. */
-  quickExchange?: true;
+  /** Present on a run of an invitation accepted on this console. */
+  acceptedInvitation?: true;
 }
 
 /** The opened `alcove.yaml` a run used. */

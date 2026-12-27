@@ -24,6 +24,7 @@ import type {
 } from "@psi/jobClient/serverJobExchangeDriver";
 import type { BuiltExchangeRecord } from "@alcove/core/records/exchangeRecord";
 import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
+import type { RunFailure } from "@exchange/runFailure";
 import type { RunOutputs } from "@psi/runOutputs";
 
 /** What the post-terminal status read answers for a run these tests do not
@@ -103,6 +104,7 @@ function seat(
   const state = {
     run: initialRun(),
     outputs: undefined as RunOutputs | undefined,
+    failure: undefined as RunFailure | undefined,
     rotatedSecret: undefined as string | undefined,
     warnings: [] as Array<string>,
     notices: [] as Array<string>,
@@ -119,6 +121,9 @@ function seat(
     channel: "sftp",
     client,
     raiseFailure,
+    setFailure: (update) => {
+      state.failure = applied(state.failure, update);
+    },
     setRun: (update) => {
       state.run = applied(state.run, update);
     },
@@ -274,26 +279,38 @@ describe("buildRunEvents", () => {
     expect(raiseFailure).toHaveBeenCalledWith("exchange", error, configuration);
   });
 
-  test("a failure of the run a busy create re-attached to is raised with that run's alcove.yaml", async () => {
-    installStorage();
-    const { events, raiseFailure } = seat(
-      { kind: "live", status: "running", keptConfiguration: true },
-      [{ v: 1, type: "error", category: "exchange", message: "it failed" }],
-    );
+  test.each([
+    { category: "config", raised: "exchange", retry: "offered" },
+    { category: "security", raised: "exchange", retry: "offered" },
+    { category: "output", raised: "output", retry: "withheld" },
+  ] as const)(
+    "a $category failure of the run a busy create re-attached to states nothing the run said",
+    async ({ category, raised, retry }) => {
+      installStorage();
+      const { state, events, raiseFailure } = seat(
+        { kind: "live", status: "running", keptConfiguration: true },
+        [{ v: 1, type: "error", category, message: "it failed" }],
+      );
 
-    events.onError({
-      category: "exchange",
-      error: new JobApiRequestError(409, "busy", "job-live"),
-    });
+      events.onError({
+        category: "exchange",
+        error: new JobApiRequestError(409, "busy", "job-live"),
+      });
 
-    await vi.waitFor(() =>
-      expect(raiseFailure).toHaveBeenCalledWith(
-        "exchange",
-        expect.objectContaining({ message: "it failed" }),
-        { keptConfiguration: true, reattached: true },
-      ),
-    );
-  });
+      await vi.waitFor(() =>
+        expect(state.failure).toEqual({
+          category: raised,
+          title: "This console already held another exchange",
+          message:
+            "That exchange has stopped. The start page shows why, and what " +
+            "to do next.",
+          retry,
+        }),
+      );
+      expect(state.run.failed).toBe(true);
+      expect(raiseFailure).not.toHaveBeenCalled();
+    },
+  );
 
   test("a result sets the outputs and finishes the run", () => {
     const { state, events } = seat();
@@ -351,6 +368,7 @@ describe("buildRunEvents", () => {
       channel: "sftp",
       client: reattachClient({ kind: "gone" }).client,
       raiseFailure: vi.fn(),
+      setFailure: vi.fn(),
       setRun: vi.fn(),
       setOutputs: vi.fn(),
       setWarnings: vi.fn(),

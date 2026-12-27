@@ -20,7 +20,9 @@ import {
 import { appendSanitizedRunWarning } from "@psi/runWarnings";
 import { fetchJobFolder } from "@psi/jobClient/jobFolder";
 
+import { PartnerCertificateTrust } from "@console/PartnerCertificateTrust";
 import { RecurringHandoff } from "@console/RecurringHandoff";
+import { TermsChangeDelta } from "@components/TermsChangeDelta";
 import styles from "@styles/app.module.css";
 
 import {
@@ -100,11 +102,13 @@ async function resolveRecoveryTarget(
  * started in this browser; the probe-adopted variant does not claim that -- the id
  * came from the slot probe, so another browser (or this one before its attachment
  * was lost) may have started it -- and drops the "you", saying "started here" so
- * "it" refers only to the exchange and "here" names the console.
+ * "it" refers only to the exchange and "here" names the console. `completed`
+ * is a stopped run whose exchange completed, which must not run again.
  */
 function recoveryLead(
   state: ReattachedRunState,
   adoptedFromProbe: boolean,
+  completed: boolean,
 ): string {
   const origin = adoptedFromProbe
     ? "an exchange started here"
@@ -113,8 +117,17 @@ function recoveryLead(
     ? `This console is still running ${origin}. Watch it finish, stop it, or discard it and its files.`
     : state === "finished"
       ? `This console finished ${origin}. Download its results below, or discard it to remove its files from this console.`
-      : `This console stopped ${origin} before it finished, so there are no results to download. The reason is shown below; discard it to remove its files from this console.`;
+      : completed
+        ? `This console completed ${origin}, but could not save everything it wrote. What happened is shown below. Discarding it removes its files from this console.`
+        : `This console stopped ${origin} before it finished, so there are no results to download. The reason is shown below. Discard it before you run it again or start another exchange: that removes its files from this console.`;
 }
+
+/** What the panel says once the working folder pins a fingerprint other than
+ * the one the stopped run checked: the presented one, trusted here, or one
+ * set since. */
+const PIN_CHANGED_STEP =
+  "The alcove.yaml in your working folder now pins another fingerprint than " +
+  "this run checked. Discard this run, then run the exchange again.";
 
 /** The title over the panel's discard confirm where nothing beyond the exchange
  * and its results is at stake. */
@@ -270,6 +283,7 @@ export function RecoveredExchangePanel() {
   const [run, setRun] = useState<ExchangeRun>();
   const [outputs, setOutputs] = useState<RunOutputs>();
   const [failure, setFailure] = useState<RunFailure>();
+  const [pinChanged, setPinChanged] = useState(false);
   // The re-attached run's non-fatal warnings, each escaped at this display
   // boundary. The SSE replay is full-history, so a warning the exchange raised
   // before this browser attached arrives here too -- which is the whole point on
@@ -359,7 +373,15 @@ export function RecoveredExchangePanel() {
           setNotices((current) => appendSanitizedRunWarning(current, message)),
         onError: ({ category, error }) => {
           whenDiagnostic(() => console.error(error));
-          setFailure(failureFor(category, error, configuration));
+          setFailure(
+            failureFor(category, error, {
+              ...configuration,
+              seat:
+                configuration.acceptedInvitation === true
+                  ? "acceptor"
+                  : "inviter",
+            }),
+          );
           setRun((current) => (current ? runWithFailure(current) : current));
         },
       });
@@ -453,7 +475,13 @@ export function RecoveredExchangePanel() {
   return (
     <section className={styles.callout} aria-label="Recovered exchange">
       <h2 style={{ marginTop: 0 }}>{recoveredExchangeHeading(runState)}</h2>
-      <p className={styles.small}>{recoveryLead(runState, adoptedFromProbe)}</p>
+      <p className={styles.small}>
+        {recoveryLead(
+          runState,
+          adoptedFromProbe,
+          failure?.category === "output",
+        )}
+      </p>
       {failure !== undefined && (
         <Alert
           role="alert"
@@ -463,6 +491,21 @@ export function RecoveredExchangePanel() {
           mb="md"
         >
           <FailureBody failure={failure} />
+          {failure.termsChange !== undefined && (
+            <TermsChangeDelta delta={failure.termsChange.delta} escaped />
+          )}
+          {failure.partnerCertificate !== undefined &&
+            (pinChanged ? (
+              <p role="status">{PIN_CHANGED_STEP}</p>
+            ) : (
+              <PartnerCertificateTrust
+                jobId={attachment.jobId}
+                refused={failure.partnerCertificate}
+                trusted={false}
+                pinChanged={false}
+                onAnswered={() => setPinChanged(true)}
+              />
+            ))}
         </Alert>
       )}
       <RunWarningsAlert warnings={warnings} notices={notices} />

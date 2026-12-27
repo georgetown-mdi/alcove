@@ -1,7 +1,13 @@
 import { expect, vi } from "vitest";
 import { page } from "vitest/browser";
 
-import { REATTACHED_RETRY_LABEL } from "@exchange/RunSurface";
+import { createElement } from "react";
+
+import { RecoveredExchangePanel } from "@exchange/RecoveredExchangePanel";
+
+import { alertStatus } from "./alertStatus";
+
+import type { AppMount } from "./renderApp";
 
 /** The part of a screen's job API stub the steps below read and drive. */
 interface ReattachedJobApi {
@@ -10,53 +16,138 @@ interface ReattachedJobApi {
   closeEvents: () => void;
 }
 
+const START_PAGE_LINK = "Go to start page";
+const START_OWN = "Discard this run and start the one you set up here";
+
+const requested = (api: ReattachedJobApi, url: string, method = "GET") =>
+  api.captured.filter((r) => r.url === url && r.method === method);
+
+/** Whether the run `conflict` names still holds the console: a start is
+ * answered 409 until it is discarded. */
+export function conflictHeld(
+  conflict: { jobId: string } | undefined,
+  captured: ReadonlyArray<{ url: string; method: string }>,
+): conflict is { jobId: string } {
+  return (
+    conflict !== undefined &&
+    !captured.some(
+      (r) => r.method === "DELETE" && r.url === `/api/jobs/${conflict.jobId}`,
+    )
+  );
+}
+
 /**
- * On a screen whose start answered 409, fail the run of an opened
- * `alcove.yaml` it re-attached to, `job-live`: the advice ends in the step that
- * opens that file, and the retry says that it starts this screen's exchange,
- * does so with the request the screen first made, and discards the run shown.
- * The stub answers the start after the discard with `job-7`.
+ * Fail `job-live`, the run a screen whose start answered 409 re-attached to,
+ * with `event`, and assert the screen's whole account of it: the fixed text
+ * and `controls`, with nothing of what the run said.
  */
-export async function expectReattachedRunLeftForOwnExchange(
+async function failReattachedRun(
+  app: AppMount,
+  api: ReattachedJobApi,
+  event: { category: string; message: string },
+  controls: ReadonlyArray<string>,
+): Promise<void> {
+  await vi.waitFor(() =>
+    expect(requested(api, "/api/jobs/job-live/events")).toHaveLength(1),
+  );
+  api.emitEvent({ v: 1, type: "error", ...event });
+  api.closeEvents();
+  const alert = page.getByRole("alert");
+  await expect
+    .element(alert)
+    .toHaveTextContent(
+      "This console already held another exchange" +
+        "That exchange has stopped. The start page shows why, and what to do " +
+        "next." +
+        controls.join(""),
+    );
+  expect(alertStatus(alert.element())).toBe("error");
+  await expect
+    .element(page.getByRole("heading", { level: 1 }))
+    .toHaveTextContent("An exchange started from this console stopped");
+  expect(
+    [...app.container.querySelectorAll("main button, main a[href]")].map(
+      (control) => control.textContent,
+    ),
+  ).toEqual(controls);
+  await expect
+    .element(page.getByRole("link", { name: START_PAGE_LINK }))
+    .toHaveAttribute("href", "/");
+}
+
+/**
+ * The re-attached run failed: its discard starts the exchange set up on the
+ * screen, with the request the screen first made. The stub answers the start
+ * after the discard with `job-7`.
+ */
+export async function expectReattachedRunDiscardedForOwnExchange(
+  app: AppMount,
   api: ReattachedJobApi,
 ): Promise<void> {
-  const requested = (url: string, method = "GET") =>
-    api.captured.filter((r) => r.url === url && r.method === method);
+  await failReattachedRun(
+    app,
+    api,
+    { category: "security", message: "the key exchange failed" },
+    [START_PAGE_LINK, START_OWN],
+  );
+  await page.getByRole("button", { name: START_OWN }).click();
   await vi.waitFor(() =>
-    expect(requested("/api/jobs/job-live/events")).toHaveLength(1),
+    expect(requested(api, "/api/jobs/job-7/events")).toHaveLength(1),
   );
-  api.emitEvent({
-    v: 1,
-    type: "error",
-    category: "config",
-    message: "the folder is missing",
-    cause: { kind: "folder-missing", path: "/data/drop", code: "ENOENT" },
-  });
-  api.closeEvents();
-  await expect
-    .element(
-      page.getByText(
-        "Create or mount the folder, or correct its path in your working " +
-          "folder's alcove.yaml, then discard this run on the start page, " +
-          "choose Create an invitation there, and choose " +
-          '"Open configuration in my folder".',
-      ),
-    )
-    .toBeInTheDocument();
-  expect(page.getByRole("button", { name: "Try again" }).query()).toBeNull();
-  const retry = page.getByRole("button", {
-    name: "Discard this run and start the one you set up here",
-  });
-  expect(REATTACHED_RETRY_LABEL).toBe(
-    "Discard this run and start the one you set up here",
-  );
-  await expect.element(retry).not.toHaveAttribute("aria-haspopup");
-  await retry.click();
-  await vi.waitFor(() =>
-    expect(requested("/api/jobs/job-7/events")).toHaveLength(1),
-  );
-  expect(requested("/api/jobs/job-live", "DELETE")).toHaveLength(1);
-  const starts = requested("/api/jobs", "POST");
+  expect(requested(api, "/api/jobs/job-live", "DELETE")).toHaveLength(1);
+  const starts = requested(api, "/api/jobs", "POST");
   expect(starts).toHaveLength(2);
   expect(starts[1].body).toEqual(starts[0].body);
+}
+
+/** Failures the start page words after the operator leaves the screen for it.
+ * A completed run has no discard on the screen. */
+export const LEFT_FOR_START_PAGE = [
+  {
+    failure: "the partner's changed terms",
+    event: {
+      category: "config",
+      message: "the terms changed",
+      termsChange: {
+        proposalWritten: true,
+        received: { added: ["enrollment_date"], removed: [] },
+        otherTerms: [],
+      },
+    },
+    controls: [START_PAGE_LINK, START_OWN],
+    advice: ["Your partner's linkage terms changed", /enrollment_date/],
+  },
+  {
+    failure: "an output it could not write after completing",
+    event: { category: "output", message: "a local write failed" },
+    controls: [START_PAGE_LINK],
+    advice: ["Results unavailable", /do not run this exchange again/],
+  },
+] as const;
+
+/**
+ * The re-attached run failed and the operator leaves the screen by its link:
+ * the run stays on the console, and the start page finds it and words it.
+ */
+export async function expectReattachedRunLeftForStartPage(
+  app: AppMount,
+  api: ReattachedJobApi,
+  { event, controls, advice }: (typeof LEFT_FOR_START_PAGE)[number],
+): Promise<void> {
+  await failReattachedRun(app, api, event, controls);
+
+  app.unmount();
+  app.render(createElement(RecoveredExchangePanel));
+  await vi.waitFor(() =>
+    expect(requested(api, "/api/jobs/job-live/events")).toHaveLength(2),
+  );
+  api.emitEvent({ v: 1, type: "error", ...event });
+  api.closeEvents();
+  for (const text of advice)
+    await expect.element(page.getByText(text)).toBeInTheDocument();
+  await expect
+    .element(page.getByRole("button", { name: "Discard" }))
+    .toBeInTheDocument();
+  expect(requested(api, "/api/jobs/job-live", "DELETE")).toHaveLength(0);
+  expect(requested(api, "/api/jobs/job-live/cancel", "POST")).toHaveLength(0);
 }

@@ -3,10 +3,6 @@ import {
   PINNED_PARTNER_CERTIFICATE_CHECK_FAILURE_STEPS,
 } from "@alcove/core/exchange/signingChecks";
 
-import {
-  DISCARD_AND_OPEN_THE_CONFIGURATION,
-  REATTACHED_NEW_INVITATION_STEP,
-} from "./runAgainStep";
 import { moveOutOfWorkingFolderStep } from "./consoleInvitationModel";
 
 import type {
@@ -50,18 +46,12 @@ export const RUN_SIGNED =
 /**
  * How a console seat runs the exchange again after a refusal, doing `action`
  * on the receipts card first where one is given: the acceptor's failure drops
- * the invitation, so it needs a new one from its partner. `reattached` is a run
- * the screen did not start, which its own Start over leaves.
+ * the invitation, so it needs a new one from its partner.
  */
 export function consoleStartOverStep(
   seat: ExchangeSeat,
   action?: string,
-  reattached = false,
 ): string {
-  if (reattached)
-    return action === undefined
-      ? DISCARD_AND_OPEN_THE_CONFIGURATION
-      : `${DISCARD_AND_OPEN_THE_CONFIGURATION}, then ${action}`;
   if (seat === "inviter")
     return action === undefined
       ? "start over and run the exchange again"
@@ -80,11 +70,7 @@ export function consoleStartOverStep(
  * states. The inviter's earlier pair stays in the working folder, where
  * `alcove invite` refuses to create one over it.
  */
-export function consoleNewInvitationStep(
-  seat: ExchangeSeat,
-  reattached = false,
-): string {
-  if (reattached) return REATTACHED_NEW_INVITATION_STEP;
+export function consoleNewInvitationStep(seat: ExchangeSeat): string {
   return seat === "inviter"
     ? `start over, ${moveOutOfWorkingFolderStep()}, create a new ` +
         "invitation, and send it to your partner"
@@ -105,22 +91,6 @@ export const TRUST_PRESENTED_FINGERPRINT_LABEL = "Trust presented fingerprint";
 export const TRUSTED_PRESENTED_FINGERPRINT_STEP =
   "You trusted the presented fingerprint, and the alcove.yaml in your " +
   "working folder now pins it. Choose Try again to run the exchange again.";
-
-/** What replaces the answers that name the screen's Try again or Start over,
- * on a screen that re-attached to the run. */
-export const REATTACHED_PARTNER_CERTIFICATE_STEPS = {
-  trusted:
-    "You trusted the presented fingerprint, and the alcove.yaml in your " +
-    "working folder now pins it. To run this exchange again, " +
-    `${DISCARD_AND_OPEN_THE_CONFIGURATION}.`,
-  "pin-changed":
-    "The pin on file in your working folder changed since this run, so the " +
-    "fingerprint was not written. To check your partner against the pin on " +
-    `file, ${DISCARD_AND_OPEN_THE_CONFIGURATION}.`,
-  unavailable:
-    "The console no longer holds this run's refusal, so nothing was " +
-    `changed. To run this exchange again, ${DISCARD_AND_OPEN_THE_CONFIGURATION}.`,
-} as const;
 
 /** Why a trust of the presented fingerprint changed nothing, by the console's
  * answer. */
@@ -183,22 +153,21 @@ const CONSOLE_REFUSAL_COPY: Record<
     seat: ExchangeSeat,
     divergence: DivergentPartnerCertificate | undefined,
     failureText: string,
-    reattached: boolean,
   ) => string | undefined
 > = {
-  unreadable: (seat, _divergence, _failureText, reattached) =>
+  unreadable: (seat) =>
     "Your partner presented a signing certificate Alcove cannot read, so the " +
     "exchange stopped and sent none of your data. Ask your partner to check " +
     "that you both run the same Alcove version. If the versions match, their " +
     "signing key is damaged: ask them to make a new one, then " +
-    `${consoleNewInvitationStep(seat, reattached)}. To exchange without a receipt ` +
-    `instead, ${consoleStartOverStep(seat, RUN_UNSIGNED, reattached)}.`,
-  absent: (seat, _divergence, _failureText, reattached) =>
+    `${consoleNewInvitationStep(seat)}. To exchange without a receipt ` +
+    `instead, ${consoleStartOverStep(seat, RUN_UNSIGNED)}.`,
+  absent: (seat) =>
     "Your partner is not signing receipts, so the exchange stopped and sent " +
     "none of your data. Ask them to sign receipts (in the web app, 'Sign a " +
-    `receipt' under 'Signed receipt'), then ${consoleStartOverStep(seat, undefined, reattached)}. ` +
-    `To run it unsigned instead, ${consoleStartOverStep(seat, RUN_UNSIGNED, reattached)}.`,
-  unverified: (seat, _divergence, failureText, reattached) =>
+    `receipt' under 'Signed receipt'), then ${consoleStartOverStep(seat)}. ` +
+    `To run it unsigned instead, ${consoleStartOverStep(seat, RUN_UNSIGNED)}.`,
+  unverified: (seat, _divergence, failureText) =>
     failureText.includes(
       PINNED_PARTNER_CERTIFICATE_CHECK_FAILURE_STEPS.unverified,
     )
@@ -209,8 +178,8 @@ const CONSOLE_REFUSAL_COPY: Record<
       : "Your partner's signing certificate does not verify under its own " +
         "key, so the exchange stopped and sent none of your data. " +
         "Their signing key is damaged. Ask your partner to make a new " +
-        `one, then ${consoleNewInvitationStep(seat, reattached)}.`,
-  unauthorizedIdentity: (seat, _divergence, failureText, reattached) =>
+        `one, then ${consoleNewInvitationStep(seat)}.`,
+  unauthorizedIdentity: (seat, _divergence, failureText) =>
     failureText.includes(
       PINNED_PARTNER_CERTIFICATE_CHECK_FAILURE_STEPS.unauthorizedIdentity,
     )
@@ -225,7 +194,7 @@ const CONSOLE_REFUSAL_COPY: Record<
         "never sign a receipt this exchange would accept. Ask your partner " +
         "to present the certificate bound to the name under which they " +
         "agree on the terms, or to agree on terms under the name their " +
-        `certificate holds, then ${consoleStartOverStep(seat, undefined, reattached)}.`,
+        `certificate holds, then ${consoleStartOverStep(seat)}.`,
   divergent: (_seat, divergence) => divergentRefusalCopy(divergence),
 };
 
@@ -234,13 +203,12 @@ const CONSOLE_REFUSAL_COPY: Record<
  * text holds, for the seat that ran it, or `undefined` for a failure that is
  * none of them, or a divergent one stating no fingerprints -- which the seat
  * then shows as it arrived. `divergence` is the two fingerprints the run's
- * terminal event stated, and `reattached` a run the screen did not start.
+ * terminal event stated.
  */
 export function consolePartnerCertificateRefusal(
   failureText: string,
   seat: ExchangeSeat,
   divergence?: DivergentPartnerCertificate,
-  reattached = false,
 ): string | undefined {
   for (const [kind, message] of Object.entries(
     PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
@@ -250,7 +218,6 @@ export function consolePartnerCertificateRefusal(
         seat,
         divergence,
         failureText,
-        reattached,
       );
   return undefined;
 }

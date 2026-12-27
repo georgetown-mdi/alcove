@@ -14,8 +14,8 @@ import {
   CHANGE_SFTP_CONNECTION_LABEL,
   FailureAlert,
   FailureRecoveryButton,
-  REATTACHED_RETRY_LABEL,
   ReattachNotice,
+  ReattachedRunFailed,
   SERVER_JOB_KEEP_OPEN_BODY,
   leftBehindConfirm,
   serverJobPeerWindowBody,
@@ -264,6 +264,16 @@ export function AcceptorExchangeSection({
         ? "Exchange stopped"
         : "Exchange in progress");
 
+  if (reattachedRun && failure !== undefined)
+    return (
+      <ReattachedRunFailed
+        failure={failure}
+        onStartOwn={retryable ? onTryAgain : undefined}
+        recordConfirm={recordConfirm}
+        folder={discardFolder}
+      />
+    );
+
   return (
     <>
       <h1 tabIndex={-1} ref={headingRef}>
@@ -290,7 +300,6 @@ export function AcceptorExchangeSection({
                 refused={failure.partnerCertificate}
                 trusted={failure.partnerCertificateTrusted === true}
                 pinChanged={failure.partnerCertificatePinChanged === true}
-                reattached={reattachedRun}
                 onAnswered={onPartnerCertificateAnswered}
               />
             )}
@@ -323,11 +332,7 @@ export function AcceptorExchangeSection({
           {retryable && (
             <FailureRecoveryButton
               label={
-                reattachedRun
-                  ? REATTACHED_RETRY_LABEL
-                  : failure.partnerNoShow === true
-                    ? "Keep waiting"
-                    : "Try again"
+                failure.partnerNoShow === true ? "Keep waiting" : "Try again"
               }
               onAct={secretRetry.retry}
               recordConfirm={recordConfirm}

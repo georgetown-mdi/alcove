@@ -89,7 +89,7 @@ export interface ExchangeDriverEvents<
    * `ownProgress` event. Optional on both sides and never terminal. */
   onOwnProgress?: (shown: ShownStepProgress | undefined) => void;
   /** Which `alcove.yaml` the run uses, as the console states it of the job
-   * this run created or re-attached to, before any of that job's events.
+   * this run created, before any of that job's events.
    * Reported for a console run alone. Optional, and never terminal. */
   onRunConfiguration?: (configuration: RunConfiguration) => void;
   /** The partner is online and no connection to it has opened yet. Reported by

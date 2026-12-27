@@ -2593,22 +2593,16 @@ describe("createFetchJobApiClient deleteJob and fetchJobStatus", () => {
       });
   });
 
-  test.each(["keptConfiguration", "quickExchange"])(
+  test.each(["keptConfiguration", "acceptedInvitation"])(
     "fetchJobStatus reads %s, and nothing from a value it cannot read",
     async (field) => {
       const statusOf = (value: unknown) =>
         createFetchJobApiClient(
           statusFetch({ status: "failed", [field]: value }),
         ).fetchJobStatus("job-1", new AbortController().signal);
-      await expect(statusOf(true)).resolves.toEqual({
-        kind: "live",
-        status: "failed",
-        [field]: true,
-      });
-      await expect(statusOf("yes")).resolves.toEqual({
-        kind: "live",
-        status: "failed",
-      });
+      const live = { kind: "live", status: "failed" };
+      await expect(statusOf(true)).resolves.toEqual({ ...live, [field]: true });
+      await expect(statusOf("yes")).resolves.toEqual(live);
     },
   );
 
