@@ -184,17 +184,47 @@ describe("a saved exchange that completed with unusable partner data", () => {
     },
   );
 
+  test("names no date for a next window that has opened", () => {
+    const opened = record({
+      ...on,
+      schedule: { ...WEEKLY, nextWindow: RUN_AT },
+    });
+    expect(unusablePartnerDataWarning(opened, NOW)?.message).toContain(
+      `${CONTACT} The next scheduled run sends your records again.`,
+    );
+  });
+
   test.each([
-    ["has opened", { schedule: { ...WEEKLY, nextWindow: RUN_AT } }],
     ["opens after the secret expires", { expires: "2026-07-20T00:00:00.000Z" }],
     [
       "opens while a setting holds the runs",
       { ownRelay: { turn: ["turns:relay.example.org:99999"], stun: [] } },
     ],
-  ])("names no date for a next window that %s", (_when, fields) => {
+  ])("names no scheduled run where the next window %s", (_when, fields) => {
+    const stored = record({ ...on, ...fields });
+    const ending = `${CONTACT} The next run sends your records again.`;
+    expect(unusablePartnerDataWarning(stored, NOW)?.message).toMatch(
+      new RegExp(`${ending}$`),
+    );
     expect(
-      unusablePartnerDataWarning(record({ ...on, ...fields }), NOW)?.message,
-    ).toContain(`${CONTACT} The next scheduled run sends your records again.`);
+      betweenVisitNotice({
+        record: stored,
+        local: undefined,
+        caughtUpMisses: 0,
+        disposition: "failed",
+        now: NOW,
+      })?.body,
+    ).toContain(ending);
+    const missedSince = {
+      ...stored,
+      lastRun: { at: "2026-07-14T10:00:00.000Z", outcome: "missed" as const },
+      recentRuns: [stamped],
+    };
+    const row = "contact your partner, since the next run sends your records";
+    expect(savedExchangeRow(stored, undefined, NOW).status).toContain(row);
+    expect(
+      savedExchangeRow(missedSince, undefined, NOW).partnerDataLine,
+    ).toContain(row);
   });
 });
 
@@ -213,6 +243,16 @@ describe("the warning that partner data could not be used, after later runs", ()
     const at = Date.parse(lastRun.at);
     return applyManagedExchangeLastRun(from, lastRun, at - 1000, at);
   };
+  const reinvite = (from: ManagedExchangeRecord) =>
+    applyManagedExchangeReinviteRotation(
+      runnableManagedExchangeOrRefuse(from),
+      {
+        sharedSecret: generateSharedSecret(),
+        expires: "2027-01-01T00:00:00.000Z",
+        signalingServer: { host: "signaling.example.org" },
+      },
+      { verifier: "A".repeat(43), at: 0 },
+    );
   const missed: ManagedExchangeLastRun = { at: LATER, outcome: "missed" };
   const CONTACT_ROW =
     `A run sent your records, but your partner's data could not be used ` +
@@ -319,6 +359,15 @@ describe("the warning that partner data could not be used, after later runs", ()
     expect(unusablePartnerDataWarning(succeeded, later)).toBeUndefined();
   });
 
+  test("stays across a re-invite of a record that holds no run list", () => {
+    const imported = record({ lastRun: stamped });
+    expect(imported.recentRuns).toBeUndefined();
+    const reinvited = reinvite(imported);
+    expect(reinvited.lastRun).toBeUndefined();
+    expect(reinvited.recentRuns).toEqual([stamped]);
+    expect(unusablePartnerDataWarning(reinvited, later)).toBeDefined();
+  });
+
   test("stays once the schedule is turned off, and across a re-invite", () => {
     const missedSince = afterRun(missed);
     const off = applyManagedExchangeLocalEdits(
@@ -329,16 +378,7 @@ describe("the warning that partner data could not be used, after later runs", ()
     expect(unusablePartnerDataWarning(off, later)?.message).toContain(
       "The next run sends your records again.",
     );
-    const reinvited = applyManagedExchangeReinviteRotation(
-      runnableManagedExchangeOrRefuse(missedSince),
-      {
-        sharedSecret: generateSharedSecret(),
-        expires: "2027-01-01T00:00:00.000Z",
-
-        signalingServer: { host: "signaling.example.org" },
-      },
-      { verifier: "A".repeat(43), at: 0 },
-    );
+    const reinvited = reinvite(missedSince);
     expect(reinvited.lastRun).toBeUndefined();
     expect(unusablePartnerDataWarning(reinvited, later)).toBeDefined();
   });

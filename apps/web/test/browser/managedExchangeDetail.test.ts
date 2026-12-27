@@ -2121,12 +2121,9 @@ describe("managed exchange detail recent runs, partner schedule, and relay secti
     });
     await expect
       .element(
-        page.getByText(
-          `The last ${String(MAX_RECENT_RUNS)} runs, newest first.`,
-          {
-            exact: false,
-          },
-        ),
+        page.getByText(`Up to ${String(MAX_RECENT_RUNS)} runs, newest first.`, {
+          exact: false,
+        }),
       )
       .toBeInTheDocument();
   });

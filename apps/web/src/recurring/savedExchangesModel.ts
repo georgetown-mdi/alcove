@@ -30,10 +30,13 @@ import {
   raisedStandingCondition,
   unusablePartnerDataRun,
 } from "@psi/managed/managedRecordLastRun";
+import {
+  recordedRelayStep,
+  scheduledRunFollows,
+} from "@psi/managed/managedFailureNotice";
 import { managedExchangeLapsed } from "@psi/managed/managedExpiry";
 import { managedRunHold } from "@psi/managed/managedRunHold";
 import { recordedPartnerCertificateTrust } from "@psi/managed/managedRecordPartnerCertificate";
-import { recordedRelayStep } from "@psi/managed/managedFailureNotice";
 import { runHoldRowLine } from "@psi/managed/managedRunHoldLine";
 import { turnKeyFailureText } from "@psi/transport/providerTurn";
 
@@ -205,7 +208,7 @@ export function relayRegistrationPendingLine(
  * signs its receipts; `trust` is where the exchange stands on a partner
  * certificate its last run refused: `trustable` where the exchange's page
  * offers to trust its fingerprint, `trusted` once the operator has;
- * `scheduled` is whether the exchange's schedule is on; `relayStep` is what the
+ * `scheduled` is whether a scheduled run follows; `relayStep` is what the
  * last run's relay needs, where its connection did not open for want of one. */
 function tierStatus(
   tier: ManagedFailureTier,
@@ -340,7 +343,7 @@ function earlierPartnerDataLine(
   return partnerDataUnusableLine(
     "A run",
     dateTimeLabel(new Date(run.at)),
-    record.schedule !== undefined,
+    scheduledRunFollows(record, now),
   );
 }
 
@@ -460,7 +463,7 @@ function lastRunStatus(
     managedSigningFingerprint(record) !== undefined,
     recordedPartnerCertificateTrust(record),
     record.lastRun?.turnKeyFailure,
-    record.schedule !== undefined,
+    scheduledRunFollows(record, now),
     recordedRelayStep(record.lastRun),
   );
 }

@@ -292,20 +292,29 @@ export function partnerRefusedCertificateText(
   };
 }
 
-/** The planned open of `record`'s next window, phrased for display, or
- * `undefined` where the run it plans is not one to name a date for: its window
- * has opened, the secret expires before it, or a setting holds the runs. */
-function nextScheduledRunLabel(
+/** Whether `record`'s schedule has a run to come: it is on, no setting holds
+ * the runs, and the secret does not expire before the next window. */
+export function scheduledRunFollows(
   record: ManagedExchangeRecord,
   now: number,
-): string | undefined {
-  if (record.schedule === undefined) return undefined;
+): boolean {
+  if (record.schedule === undefined) return false;
   const opensAtMs = parseStoredInstant(record.schedule.nextWindow);
-  return opensAtMs > now &&
-    !managedExchangeLapsed(record, opensAtMs) &&
+  return (
+    !managedExchangeLapsed(record, Math.max(opensAtMs, now)) &&
     managedRunHold(record) === undefined
-    ? dateTimeLabel(new Date(opensAtMs))
-    : undefined;
+  );
+}
+
+/** What the next run of `record` is called: the scheduled one, with its date
+ * unless its window has opened, or where none follows, the next run. */
+function nextRunPhrase(record: ManagedExchangeRecord, now: number): string {
+  if (record.schedule === undefined || !scheduledRunFollows(record, now))
+    return "The next run";
+  const opensAtMs = parseStoredInstant(record.schedule.nextWindow);
+  return opensAtMs > now
+    ? `The next scheduled run, on ${dateTimeLabel(new Date(opensAtMs))},`
+    : "The next scheduled run";
 }
 
 /** A run that sent this party's records and could not use the partner's data,
@@ -316,23 +325,19 @@ export function partnerDataUnusableText(
   at: string | undefined,
   now: number,
 ): ManagedFailureText {
-  const scheduled = record.schedule !== undefined;
-  const nextRun = nextScheduledRunLabel(record, now);
   const sent =
     "Your records were sent" +
     (at === undefined ? "" : ` on ${dateTimeLabel(new Date(at))}`);
   const step =
     "Contact your partner: the usual cause is their software or settings. " +
-    `The next ${scheduled ? "scheduled " : ""}run` +
-    (nextRun === undefined ? "" : `, on ${nextRun},`) +
-    " sends your records again.";
+    `${nextRunPhrase(record, now)} sends your records again.`;
   return {
     title: PARTNER_DATA_UNUSABLE_TITLE,
     cause:
       `${sent}, but your partner's data could not be used, so there is no ` +
       "result.",
     step,
-    ...(scheduled
+    ...(scheduledRunFollows(record, now)
       ? {
           onPage:
             "The schedule stays on unless you turn it off under Local " +

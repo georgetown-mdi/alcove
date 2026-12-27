@@ -324,7 +324,7 @@ describe("the partner's saved exchange taking the fresh invitation", () => {
       rotationHistory: _h,
       ...before
     } = record;
-    expect(rest).toEqual(before);
+    expect(rest).toEqual({ ...before, recentRuns: [record.lastRun] });
   });
 
   describe("after a completed run filled the inviter's unset payload.receive", () => {

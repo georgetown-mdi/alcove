@@ -1481,8 +1481,8 @@ the new secret in that run, which answers a save failure this device recorded
 or one your partner reported. Where that run used the secret from before the
 failed save, its heal note asks whether the exchange also runs from another
 copy. A successful run does not clear a save failure where a handshake failed
-closed, or this device could not save a new secret, after it, among the last 10
-runs.
+closed, or this device could not save a new secret, after it, among the runs in
+its run history.
 
 A handshake that fails closed after that success is not explained by the save
 failure: it raises its own standing condition and gets the full confirmation.
