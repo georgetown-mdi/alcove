@@ -165,6 +165,43 @@ describe("the url-only entries", () => {
     ).toBe('  turn:\n    - url: "turn:c.example.org" # both\n');
   });
 
+  describe("a comment above the first entry", () => {
+    const a = `    # first\n${entry("turn:a.example.org")}`;
+    const b = `    # second\n${entry("turn:b.example.org")}`;
+
+    test("goes with it, and the next entry keeps its own", async () => {
+      expect(
+        await edited(`  turn:\n${a}${b}`, { urls: ["turn:b.example.org"] }),
+      ).toBe(`  turn:\n${b}`);
+      expect(
+        await edited(`  turn:\n${a}${b}`, {
+          urls: ["turn:b.example.org", "turn:c.example.org"],
+        }),
+      ).toBe(`  turn:\n${b}${entry("turn:c.example.org")}`);
+    });
+
+    test("stays over it when one is added before it", async () => {
+      expect(
+        await edited(`  turn:\n${a}${b}`, {
+          urls: [
+            "turn:c.example.org",
+            "turn:a.example.org",
+            "turn:b.example.org",
+          ],
+        }),
+      ).toBe(`  turn:\n${entry("turn:c.example.org")}${a}${b}`);
+    });
+
+    test("goes with an account, and leaves the one beside the list's name", async () => {
+      expect(
+        await edited(`  turn: # our relays\n${ACCOUNT}${a}`, {
+          urls: ["turn:a.example.org"],
+          removedAccounts: [0],
+        }),
+      ).toBe(`  turn: # our relays\n${a}`);
+    });
+  });
+
   test("the same urls change nothing", async () => {
     const list = `  turn: [ {url: 'turn:a.example.org'} ]\n`;
     expect(await edited(list, { urls: ["turn:a.example.org"] })).toBe(list);

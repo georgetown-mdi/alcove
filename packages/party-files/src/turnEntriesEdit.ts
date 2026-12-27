@@ -6,8 +6,8 @@ import {
 } from "@alcove/connection-settings/connection";
 import type { TurnEntry } from "@alcove/connection-settings/connection";
 
-import { isMap, isSeq } from "yaml";
-import type { Document } from "yaml";
+import { isMap, isNode, isSeq } from "yaml";
+import type { Document, YAMLSeq } from "yaml";
 
 import {
   configFileRefusal,
@@ -44,33 +44,81 @@ interface WrittenUrl {
   item: number;
 }
 
+/** The places of the longest run of urls that `written` and `urls` both hold
+ * in the same order, one from each. */
+function keptUrls(
+  written: readonly WrittenUrl[],
+  urls: readonly string[],
+): Array<{ from: number; to: number }> {
+  const longest = [...written, undefined].map(() =>
+    new Array<number>(urls.length + 1).fill(0),
+  );
+  for (let from = written.length - 1; from >= 0; from -= 1)
+    for (let to = urls.length - 1; to >= 0; to -= 1)
+      longest[from][to] =
+        written[from].url === urls[to]
+          ? longest[from + 1][to + 1] + 1
+          : Math.max(longest[from + 1][to], longest[from][to + 1]);
+  const kept: Array<{ from: number; to: number }> = [];
+  let from = 0;
+  let to = 0;
+  while (from < written.length && to < urls.length)
+    if (written[from].url === urls[to]) {
+      kept.push({ from, to });
+      from += 1;
+      to += 1;
+    } else if (longest[from + 1][to] >= longest[from][to + 1]) from += 1;
+    else to += 1;
+  return kept;
+}
+
 /**
  * Each of `urls` with the entry of the file that is to hold it: the entries
- * at either end whose urls stay keep them, those between take the urls between
- * in order, and a url past the last of those has no entry.
+ * whose urls stay keep them ({@link keptUrls}), those between two of them take
+ * the urls between in order, and a url past the last of those has no entry.
  */
 function placedUrls(
   written: readonly WrittenUrl[],
   urls: readonly string[],
 ): Array<{ url: string; item: number | undefined }> {
-  const shorter = Math.min(written.length, urls.length);
-  let first = 0;
-  while (first < shorter && written[first].url === urls[first]) first += 1;
-  let last = 0;
-  while (
-    last < shorter - first &&
-    written[written.length - 1 - last].url === urls[urls.length - 1 - last]
-  )
-    last += 1;
+  const kept = keptUrls(written, urls);
+  let free = 0;
   return urls.map((url, index) => {
-    const fromEnd = urls.length - index;
-    if (fromEnd <= last)
-      return { url, item: written[written.length - fromEnd].item };
-    return {
-      url,
-      item: index < written.length - last ? written[index].item : undefined,
-    };
+    const next = kept.find(({ to }) => to >= index);
+    if (next?.to === index) free = next.from;
+    else if (free >= (next?.from ?? written.length))
+      return { url, item: undefined };
+    free += 1;
+    return { url, item: written[free - 1].item };
   });
+}
+
+/**
+ * Hold the comment above the first entry of `list` as that entry's, as every
+ * other entry's is held: the parser gives it to the list. A comment on the
+ * line of the list's own key stays the list's.
+ */
+function giveFirstEntryItsComment(
+  doc: Document,
+  source: string,
+  list: YAMLSeq,
+): void {
+  const first = list.items[0];
+  const above = list.commentBefore;
+  if (above == null || list.flow === true || !isNode(first)) return;
+  const connection: unknown = doc.getIn(TURN.slice(0, -1), true);
+  const key = isMap(connection)
+    ? connection.items.find(({ value }) => value === list)?.key
+    : undefined;
+  const afterKey = isNode(key) ? source.slice(key.range?.[1]) : "";
+  const lines = above.split("\n");
+  const onKeyLine = /^[ \t]*:[ \t]+#/.test(afterKey) ? lines.splice(0, 1) : [];
+  if (lines.length === 0) return;
+  list.commentBefore = onKeyLine[0];
+  first.commentBefore = [
+    ...lines,
+    ...(first.commentBefore == null ? [] : [first.commentBefore]),
+  ].join("\n");
 }
 
 /**
@@ -147,6 +195,7 @@ export function applyTurnEntriesEdit(
       TURN_LABEL,
       anchorRefusal,
     );
+  if (isSeq(list)) giveFirstEntryItsComment(doc, source, list);
   const entryFor = (url: string): unknown => doc.createNode({ url });
   const kept = [
     ...(added.get(-1) ?? []).map(entryFor),
