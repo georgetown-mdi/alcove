@@ -25,8 +25,8 @@ import {
 } from "@exchange/RunSurface";
 import {
   NO_RELAY_SUMMARY,
-  OWN_WEBSOCKET_RELAY_FIELD_DESCRIPTION,
   ownRelaySummary,
+  ownWebSocketRelayFieldDescription,
 } from "@console/signalingServerModel";
 import {
   RECORD_UNANSWERED_LEAD,
@@ -1993,7 +1993,9 @@ describe("console inviter over WebRTC", () => {
     const websocketField = page.getByLabelText("WebSocket relay url, optional");
     await expect
       .element(websocketField)
-      .toHaveAccessibleDescription(OWN_WEBSOCKET_RELAY_FIELD_DESCRIPTION);
+      .toHaveAccessibleDescription(
+        ownWebSocketRelayFieldDescription("invitation"),
+      );
     await userEvent.fill(page.getByLabelText(TURN_FIELD), ownRelay.turn[0]);
     await userEvent.fill(websocketField, "ws://wsrelay.example.org/relay");
     await page.getByRole("button", { name: "Set address and relay" }).click();

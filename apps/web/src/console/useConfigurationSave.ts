@@ -23,15 +23,13 @@ import {
   configurationSaveShown,
   configurationSaveState,
   openedChannel,
-  openedSftpServer,
   opensInPlace,
   runWithheldReason,
   unsuppliedCredentialWithheldReason,
   withSavedConnection,
 } from "./mountedConfiguration";
-import { editedSftpServer, openedServerChange } from "./sftpConnectionForm";
-import { usesSeparateFolders } from "./sftpConnectionChoice";
-import { withRequiredRetain } from "./exchangeFilesModel";
+import { openedStepsSettings, unsavedSteps } from "./unsavedSteps";
+import { openedServerChange } from "./sftpConnectionForm";
 
 import type {
   ConfigurationSaveState,
@@ -45,6 +43,9 @@ import type {
 import type { ConfigurationHandBackAnswer } from "@psi/jobClient/mountedConfigClient";
 import type { Dispatch } from "react";
 import type { InviterEditor } from "@psi/inviterEditor";
+import type { JobOpenedRelayEdit } from "@alcove/console-job-api/signalingServer";
+import type { OpenedRelay } from "./useOpenedRelay";
+import type { OpenedStepsSettings } from "./unsavedSteps";
 import type { OpenedTerms } from "./useOpenedTerms";
 import type { OtherSettingValues } from "@alcove/console-job-api/otherSettings";
 import type { OtherSettings } from "./useOtherSettings";
@@ -85,14 +86,14 @@ export interface WrittenSave {
 interface SaveRequest {
   send: (others: {
     otherSettings?: OtherSettingValues;
+    relay?: JobOpenedRelayEdit;
   }) => Promise<ConfigurationHandBackAnswer>;
-  /** What of the steps the save covers, compared to say whether it still
-   * holds. */
-  covers: object;
+  /** Whether it sends the terms. */
+  sendsTerms: boolean;
   /** What the terms it writes leave the steps compared against. */
   savedTerms: ReturnType<typeof openedTermsSaved>;
-  /** The own settings it writes, on an sftp or filedrop configuration. */
-  ownSettings?: OwnSettings;
+  /** The own settings it writes. */
+  ownSettings: OwnSettings | undefined;
 }
 
 /** Saving the open configuration's settings back into its file. */
@@ -102,9 +103,6 @@ export interface ConfigurationSave {
   saving: boolean;
   /** Whether a save on its own is offered. */
   offered: boolean;
-  /** Whether that save leaves out terms the steps hold and the file does
-   * not. */
-  leavesTermsOut: boolean;
   /** Whether a save writes an sftp or filedrop configuration's own
    * settings. */
   savesOwnSettings: boolean;
@@ -112,10 +110,15 @@ export interface ConfigurationSave {
   ownSettingsHeld: boolean;
   /** Whether the steps hold settings that can be sent. */
   sendable: boolean;
+  /** Whether the steps hold terms, column roles or cleaning the file does
+   * not, which a save on its own leaves out. */
+  unsavedTerms: boolean;
+  /** Whether they hold any other setting the file does not. */
+  unsavedSettings: boolean;
   /** The server an opened sftp file names, and the same with the change made
    * to it here. */
-  openedServer: ReturnType<typeof openedSftpServer>;
-  shownOpenedServer: ReturnType<typeof openedSftpServer>;
+  openedServer: OpenedStepsSettings["openedServer"];
+  shownOpenedServer: OpenedStepsSettings["shownOpenedServer"];
   /** Save on its own, without the terms. */
   saveSettings: () => Promise<void>;
   write: (options: { savesTerms: boolean }) => Promise<WrittenSave | undefined>;
@@ -136,6 +139,7 @@ export function useConfigurationSave({
   csvDelimiter,
   terms,
   otherSettings,
+  relay,
   writes,
 }: {
   state: InviterScreenState;
@@ -143,12 +147,11 @@ export function useConfigurationSave({
   csvDelimiter: string | undefined;
   terms: OpenedTerms;
   otherSettings: OtherSettings;
+  relay: OpenedRelay;
   writes: ConfigurationWrites;
 }): ConfigurationSave {
   const {
-    connectionTuning,
     editor,
-    exchangeFiles,
     loadedConfiguration,
     loadedSftpForm,
     mountedConfiguration,
@@ -192,57 +195,37 @@ export function useConfigurationSave({
   // place, saves them first, terms included where they changed. A save waits
   // for terms the review step can build, which the two choices narrowed to
   // the terms are read against.
-  const settingsTerms =
-    editor === undefined
-      ? undefined
-      : (standingTerms?.linkageTerms ?? reviewValidation(editor).terms);
-  const stepsOwnChoices =
-    editor === undefined
-      ? undefined
-      : ownChoiceFields({
-          draft: editor.draft,
-          sendsTerms: true,
-          stepsTerms: settingsTerms,
-          fileTerms: undefined,
-        });
-  const openedServer = openedSftpServer(mountedConfiguration);
-  const shownOpenedServer =
-    openedServer !== undefined && openedSftpEdit !== undefined
-      ? editedSftpServer(openedServer, openedSftpEdit)
-      : openedServer;
+  const openedSettings = openedStepsSettings(state, terms.standing);
+  const {
+    settingsTerms,
+    openedServer,
+    shownOpenedServer,
+    drafts: openedDrafts,
+  } = openedSettings;
   const ownSettingsDrafts =
-    openedOwnSettings !== undefined &&
-    editor !== undefined &&
-    (channel === "sftp" || channel === "filedrop")
-      ? {
-          channel,
-          connectionTuning,
-          exchangeFiles: withRequiredRetain(
-            exchangeFiles,
-            usesSeparateFolders(shownOpenedServer),
-          ),
-          csvDelimiter,
-          includeOwnColumns: stepsOwnChoices?.includeOwnColumns,
-          includeMatchingKey: stepsOwnChoices?.includeMatchingKey,
-          receipts,
-        }
-      : undefined;
+    editor !== undefined && channel !== "webrtc" ? openedDrafts : undefined;
   const ownSettingsSaveHeld =
-    ownSettingsDrafts !== undefined &&
-    (ownSettingsHeld(ownSettingsDrafts) || settingsTerms === undefined);
+    (openedDrafts !== undefined && ownSettingsHeld(openedDrafts)) ||
+    (ownSettingsDrafts !== undefined && settingsTerms === undefined);
 
-  // An edit of the other settings still to be saved, as a written save is
-  // compared against what the steps hold.
-  const otherSettingsEdited =
-    otherSettings.toSave === undefined ? {} : { otherSettingsEdited: true };
-  const currentSettings =
+  // The settings the steps hold, which a written save is compared against to
+  // say whether it still holds, with each edit held apart from them that no
+  // save has written.
+  const stepsSettings =
     ownSettingsDrafts !== undefined
-      ? {
-          ...ownSettings(ownSettingsDrafts),
-          ...(openedSftpEdit !== undefined ? { connectionEdited: true } : {}),
-          ...otherSettingsEdited,
-        }
-      : currentHandBack && { ...currentHandBack, ...otherSettingsEdited };
+      ? ownSettings(ownSettingsDrafts)
+      : currentHandBack;
+  const unsavedEdits = {
+    ...(openedSftpEdit !== undefined ? { connectionEdited: true } : {}),
+    ...(otherSettings.toSave === undefined
+      ? {}
+      : { otherSettingsEdited: true }),
+    ...(relay.edited ? { relayEdited: true } : {}),
+  };
+  const currentSettings = stepsSettings && {
+    ...stepsSettings,
+    ...unsavedEdits,
+  };
 
   // The terms a save writes into the opened configuration, where it is made to
   // write them (`savesTerms`): the steps' where the operator changed a term, a
@@ -281,8 +264,16 @@ export function useConfigurationSave({
           );
     return {
       send: (others) => saveOpenedConfiguration({ ...handBack, ...others }),
-      covers: currentHandBack,
+      sendsTerms: sentTerms !== undefined,
       savedTerms: saved,
+      ownSettings:
+        openedDrafts === undefined
+          ? undefined
+          : ownSettings({
+              ...openedDrafts,
+              includeOwnColumns: handBack.includeOwnColumns,
+              includeMatchingKey: handBack.includeMatchingKey,
+            }),
     };
   }
 
@@ -319,17 +310,17 @@ export function useConfigurationSave({
     return {
       send: (others) =>
         saveOpenedConfigurationSettings({ ...changes, ...others }),
-      covers: ownSettings(ownSettingsDrafts),
+      sendsTerms: sentTerms !== undefined,
       savedTerms: saved,
       ownSettings: sent,
     };
   }
 
   // Write the settings the steps hold into the opened configuration's file,
-  // with any edit of the other settings, and the terms {@link termsToSave}
-  // gives. Undefined where nothing was sent. An answer that arrives after the
-  // configuration was opened again or closed is no state of the file open now,
-  // which is read again where the save wrote it.
+  // with any edit of the other settings and of the relays, and the terms
+  // {@link termsToSave} gives. Undefined where nothing was sent. An answer
+  // that arrives after the configuration was opened again or closed is no
+  // state of the file open now, which is read again where the save wrote it.
   async function write({
     savesTerms,
   }: {
@@ -340,13 +331,15 @@ export function useConfigurationSave({
       ownSettingsDrafts !== undefined
         ? ownSettingsRequest(savesTerms)
         : handBackRequest(savesTerms);
-    if (request === undefined) return undefined;
+    if (request === undefined || stepsSettings === undefined) return undefined;
     const generation = writes.generationNow();
     const opening = writes.openingNow();
     const others = otherSettings.toSave;
-    const answer = await request.send(
-      others !== undefined ? { otherSettings: others.values } : {},
-    );
+    const relaySent = relay.toSave;
+    const answer = await request.send({
+      ...(others !== undefined ? { otherSettings: others.values } : {}),
+      ...(relaySent !== undefined ? { relay: relaySent } : {}),
+    });
     if (answer.kind === "unavailable") {
       writes.onUnconfirmed("save");
       return { save: { status: "idle" }, termsTaken: undefined };
@@ -358,21 +351,24 @@ export function useConfigurationSave({
       }
       return { save: { status: "idle" }, termsTaken: undefined };
     }
-    if (answer.kind === "written" && others !== undefined) {
-      otherSettings.onSaved(others);
+    if (answer.kind === "written") {
+      if (others !== undefined) otherSettings.onSaved(others);
+      if (relaySent !== undefined) relay.onSaved(relaySent);
       // What the page shows of the file as the console opened it again.
-      if (answer.reopened !== undefined)
+      if (answer.reopened !== undefined) {
+        relay.reset();
         dispatch({
           type: "opened-configuration-reopened",
           answer: answer.reopened,
         });
+      }
     }
     const credentialMissing =
       answer.kind === "written" && request.ownSettings !== undefined
         ? ownSettingsWritten(request.ownSettings, answer.connection)
         : undefined;
     return {
-      save: configurationSaveState(answer, request.covers),
+      save: configurationSaveState(answer, stepsSettings, request.sendsTerms),
       termsTaken: afterWrite(answer, request.savedTerms, generation),
       ...(credentialMissing !== undefined ? { credentialMissing } : {}),
       ...(answer.kind === "written" &&
@@ -437,17 +433,21 @@ export function useConfigurationSave({
     );
   }
 
+  const unsaved = unsavedSteps(state, terms.standing, openedSettings);
+  const settingsUnsaved =
+    unsaved.settings || Object.keys(unsavedEdits).length > 0;
   return {
+    unsavedTerms: unsaved.terms,
+    unsavedSettings: settingsUnsaved,
     shown: configurationSaveShown(save, currentSettings),
     saving: save.status === "saving",
-    // A webrtc configuration's steps are saved at the start; an edit of its
-    // other settings can also be saved on its own, as its run may need one.
+    // A webrtc configuration's steps are saved at the start; a changed setting
+    // can also be saved on its own, as its run, an enrollment before it, or a
+    // terms update may need one.
     offered:
       saveBackOffered ||
       ownSettingsDrafts !== undefined ||
-      (handsBackInPlace &&
-        (otherSettings.toSave !== undefined || save.status !== "idle")),
-    leavesTermsOut: saveBackOffered && terms.edited,
+      (handsBackInPlace && (settingsUnsaved || save.status !== "idle")),
     savesOwnSettings: ownSettingsDrafts !== undefined,
     ownSettingsHeld: ownSettingsSaveHeld,
     sendable:

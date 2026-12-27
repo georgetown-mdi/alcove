@@ -53,11 +53,13 @@ import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
 
 import { INVITATION_REFERENCE_PATTERN } from "./invitationFile.ts";
 import { isAdmissibleInputName } from "./workInputName.ts";
+import { jobOpenedRelayEditSchema } from "./signalingServer.ts";
 
 import type {
   Metadata,
   OwnColumnSelection,
 } from "@alcove/linkage-terms/metadata";
+import type { JobOpenedRelayEdit } from "./signalingServer.ts";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { OpenedSftpServerChange } from "./sftpConnection.ts";
 import type { OtherSettingValues } from "./otherSettings.ts";
@@ -1416,6 +1418,7 @@ export interface JobConfigurationHandBack {
   signing: JobSigningChoice;
   retentionDisposition?: string;
   otherSettings?: OtherSettingValues;
+  relay?: JobOpenedRelayEdit;
 }
 
 /** Zod schema for a {@link JobConfigurationHandBack}: strict, and each field
@@ -1432,6 +1435,7 @@ export const jobConfigurationHandBackSchema: z.ZodType<JobConfigurationHandBack>
       signing: jobSigningChoiceSchema,
       retentionDisposition: jobExchangeIntentCommonFields.retentionDisposition,
       otherSettings: otherSettingValuesSchema.optional(),
+      relay: jobOpenedRelayEditSchema.optional(),
     })
     .refine(certificateModeNamesThisParty, UNNAMED_CERTIFICATE_PARTY_ISSUE)
     .refine(termsBlocksNeedLinkageTerms, TERMS_BLOCKS_NEED_TERMS_ISSUE);

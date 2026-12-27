@@ -23,9 +23,10 @@
  * its settings, the console writes the edits into the file
  * ({@link ./ownSettingsEdit}), and a run here runs that file in place. Of a
  * webrtc connection, only its coordination server's address, the TURN urls
- * its run relays through ({@link relayTurnUrls}) and its allowed relays are
- * disclosed; of an sftp one, the server fields {@link disclosedServer} names;
- * of a filedrop one, none of its folders.
+ * its run relays through ({@link relayTurnUrls}), the relays it names of its
+ * own ({@link disclosedOwnRelay}) and its allowed relays are disclosed; of an
+ * sftp one, the server fields {@link disclosedServer} names; of a filedrop one,
+ * none of its folders.
  *
  * A credential file inside the working folder, or a credential written inline,
  * is a WARNING and not a refusal: the operator owns this mount and the choice
@@ -65,8 +66,10 @@ import {
   takeInjectedAuth,
 } from "@alcove/party-files/configAsWritten";
 import { UsageError } from "@alcove/errors/errors";
+import { isTurnProviderEntry } from "@alcove/connection-settings/connection";
 import { normalizeFiledropPath } from "@alcove/core/connection/fileSyncConnection";
 import { selectRunRelay } from "@alcove/core/relayCredential";
+import { turnEntryHasAccount } from "@alcove/party-files/turnEntriesEdit";
 
 import {
   CREDENTIAL_FILE_FIELDS,
@@ -108,7 +111,9 @@ import { unreadableCredentialFields } from "./credentialReadability";
 import type {
   DisclosedExchangeDocument,
   DisclosedFileSyncOptions,
+  DisclosedOwnRelay,
   DisclosedSftpServer,
+  DisclosedTurnEntry,
   InPlaceSigningIdentity,
 } from "@alcove/console-job-api/disclosedConfiguration";
 import type { ConfigAsWritten } from "@alcove/party-files/configAsWritten";
@@ -182,7 +187,7 @@ export interface LoadedConfigurationResponse {
   /** The credential fields the operator supplied for the next run in place of
    * the file's unreadable ones. Absent where there are none. */
   suppliedCredentials?: Array<string>;
-  /** The block's own settings are not sent ({@link namesRelayRegistrar}). */
+  /** The file names `connection.relay_registrar`. */
   relayRegistrarNamed?: true;
   /** The identity file a configuration run in place signs with, as the
    * file spells it ({@link inPlaceSigningIdentityFile}). Absent where the file
@@ -374,6 +379,44 @@ export function relayTurnUrls(document: ExchangeSpec): Array<string> {
   return (selectRunRelay(connection).turn ?? []).map((server) => server.url);
 }
 
+/** The relays a webrtc document names of its own, or undefined where it names
+ * none. Of an entry with an account, only its url or provider is stated. */
+function disclosedOwnRelay(
+  document: ExchangeSpec,
+): DisclosedOwnRelay | undefined {
+  const { connection } = document;
+  if (connection.channel !== "webrtc") return undefined;
+  const { turn = [], websocketRelay, relayRegistrar } = connection;
+  if (
+    turn.length === 0 &&
+    websocketRelay === undefined &&
+    relayRegistrar === undefined
+  )
+    return undefined;
+  return {
+    ...(turn.length > 0
+      ? {
+          turn: turn.map((entry): DisclosedTurnEntry =>
+            isTurnProviderEntry(entry)
+              ? { provider: entry.provider, account: true }
+              : turnEntryHasAccount(entry)
+                ? { url: entry.url, account: true }
+                : { url: entry.url },
+          ),
+        }
+      : {}),
+    ...(websocketRelay !== undefined ? { websocket: websocketRelay } : {}),
+    ...(relayRegistrar !== undefined
+      ? {
+          relayRegistrar: {
+            url: relayRegistrar.url,
+            exchangeId: relayRegistrar.exchangeId,
+          },
+        }
+      : {}),
+  };
+}
+
 /**
  * Whether the run mints a TURN credential for an entry of the document's own
  * `turn` list: the CLI mints one for an entry stating no credential. False
@@ -491,6 +534,7 @@ export function disclosedDocument(
     connection.channel === "sftp" || connection.channel === "filedrop"
       ? connection.options
       : undefined;
+  const ownRelay = disclosedOwnRelay(document);
   return {
     channel: connection.channel,
     ...(connection.channel === "sftp"
@@ -502,6 +546,7 @@ export function disclosedDocument(
     ...(relayTurnUrls(document).length > 0
       ? { relayTurnUrls: relayTurnUrls(document) }
       : {}),
+    ...(ownRelay !== undefined ? { ownRelay } : {}),
     ...(connection.channel === "webrtc" &&
     connection.allowedRelays !== undefined
       ? { allowedRelays: connection.allowedRelays }

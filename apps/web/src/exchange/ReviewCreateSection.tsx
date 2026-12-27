@@ -6,10 +6,8 @@ import {
   NativeSelect,
   Radio,
   Stack,
-  Text,
   VisuallyHidden,
 } from "@mantine/core";
-import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { buildAdvancedTerms } from "@psi/authoring/advancedInvite";
 
@@ -37,22 +35,19 @@ import { runDiagnosticsProblems } from "@psi/runDiagnosticsModel";
 import { runsInPlace } from "@alcove/console-job-api/intentSchemas";
 
 import {
-  CONFIGURATION_TERMS_NOT_SAVED,
+  COORDINATION_SERVER_LOADING,
+  COORDINATION_SERVER_MISSING,
+} from "@console/signalingServerModel";
+import {
   CREATE_INVITATION_LABEL,
-  OPENED_ALLOWED_RELAYS_ONLY,
   OPENED_EXCHANGE_CONTINUES,
   OPENED_EXCHANGE_RUNS_IN_PLACE,
-  OPENED_NO_ALLOWED_RELAYS,
-  OPENED_SIGNALING_SERVER_NOTE,
   OPENED_SIGNALING_SERVER_UNREADABLE,
+  SAVE_CONFIGURATION_LABEL,
   START_OPENED_EXCHANGE_LABEL,
   configurationNotSavedLine,
   configurationSavedLine,
 } from "@console/mountedConfiguration";
-import {
-  COORDINATION_SERVER_LOADING,
-  COORDINATION_SERVER_MISSING,
-} from "@console/signalingServerModel";
 import {
   ConfigurationSaveWarnings,
   EditedTermsNotice,
@@ -74,7 +69,6 @@ import { ConnectionTuningCard } from "@console/ConnectionTuningCard";
 import { ExchangeFilesCard } from "@console/ExchangeFilesCard";
 import { OpenedSftpConnection } from "@console/OpenedSftpConnection";
 import { ReceiptsCard } from "@console/ReceiptsCard";
-import { RelayCheckPanel } from "@console/RelayCheckPanel";
 import { ReopenConfigurationButton } from "@console/ReopenConfigurationButton";
 import { RunDiagnosticsCard } from "@console/RunDiagnosticsCard";
 import { SftpConnectionCard } from "@console/SftpConnectionCard";
@@ -175,9 +169,8 @@ export function ReviewCreateSection({
   configurationGeneration,
   askSharedSigningKeys,
   sharedFolderStops,
-  openedSignalingServer,
-  openedRelayTurnUrls = [],
-  openedAllowedRelays,
+  openedCoordinationServer,
+  openedRelayBlocked = false,
   loadedSftpForm,
   sftpSaveFilePreferred,
   runWithheld,
@@ -262,15 +255,13 @@ export function ReviewCreateSection({
   /** Counts the starts stopped over what was found of a changed shared
    * folder, each of which opens {@link ReceiptsCard}. */
   sharedFolderStops?: number;
-  /** The coordination server address that configuration names, shown in
-   * place of the console's own server, which its run does not use. */
-  openedSignalingServer?: string;
-  /** The TURN urls that configuration's run relays through, shown beside its
-   * coordination server; empty where it names none. */
-  openedRelayTurnUrls?: ReadonlyArray<string>;
-  /** That configuration's `connection.allowed_relays`, shown beside its
-   * relays and not edited here; undefined where it states none. */
-  openedAllowedRelays?: ReadonlyArray<string>;
+  /** The coordination server that configuration names and its relays
+   * (`OpenedCoordinationServer`), shown in place of the console's own server,
+   * which its run does not use. Absent where it names none that can be
+   * read. */
+  openedCoordinationServer?: ReactNode;
+  /** Its relay fields hold a value a save cannot send. */
+  openedRelayBlocked?: boolean;
   /** The connection form a configuration opened from the mounted folder seeds,
    * forwarded to the SFTP card for the case where no connection is authored yet. */
   loadedSftpForm?: SftpConnectionFormValues;
@@ -513,7 +504,7 @@ export function ReviewCreateSection({
     transport !== "webrtc" || webrtcDisabled
       ? undefined
       : showsOpenedServer
-        ? openedSignalingServer === undefined
+        ? openedCoordinationServer === undefined
           ? OPENED_SIGNALING_SERVER_UNREADABLE.message
           : undefined
         : signalingServer === undefined
@@ -632,6 +623,7 @@ export function ReviewCreateSection({
       coordinationServerHeld,
       connectionSettingsBlocked,
       allowedRelaysBlocked,
+      openedRelayBlocked,
       splitDirectoryProblem,
       exchangeFilesBlocked,
       connectionTuningBlocked,
@@ -850,42 +842,7 @@ export function ReviewCreateSection({
                 label={webrtcLabel}
                 description={webrtcDescription}
               />
-              {showsOpenedServer && openedSignalingServer !== undefined && (
-                <Stack gap="xs" mt="xs">
-                  <Text size="sm">
-                    Connects through{" "}
-                    <span className={styles.mono}>
-                      {sanitizeForDisplay(openedSignalingServer)}
-                    </span>
-                    .
-                  </Text>
-                  {openedRelayTurnUrls.length > 0 && (
-                    <Text size="sm">
-                      Relays through{" "}
-                      <span className={styles.mono}>
-                        {sanitizeForDisplay(openedRelayTurnUrls.join(", "))}
-                      </span>{" "}
-                      when a direct connection fails.
-                    </Text>
-                  )}
-                  {openedAllowedRelays !== undefined &&
-                    (openedAllowedRelays.length > 0 ? (
-                      <Text size="sm">
-                        Allowed relays:{" "}
-                        <span className={styles.mono}>
-                          {sanitizeForDisplay(openedAllowedRelays.join(", "))}
-                        </span>
-                        . {OPENED_ALLOWED_RELAYS_ONLY}
-                      </Text>
-                    ) : (
-                      <Text size="sm">{OPENED_NO_ALLOWED_RELAYS}</Text>
-                    ))}
-                  <Text size="sm" c="dimmed">
-                    {OPENED_SIGNALING_SERVER_NOTE}
-                  </Text>
-                  {openedRelayTurnUrls.length > 0 && <RelayCheckPanel />}
-                </Stack>
-              )}
+              {showsOpenedServer && openedCoordinationServer}
               {transport === "webrtc" &&
                 !webrtcDisabled &&
                 !showsOpenedServer && (
@@ -1061,7 +1018,7 @@ export function ReviewCreateSection({
             loading={saveState?.status === "saving"}
             onClick={configurationSave.onSave}
           >
-            Save changes to alcove.yaml
+            {SAVE_CONFIGURATION_LABEL}
           </Button>
           <p
             role="status"
@@ -1077,8 +1034,8 @@ export function ReviewCreateSection({
                   runWithheld === undefined ||
                     configurationSave.savesOwnSettings,
                 ) +
-                (configurationSave.termsNotSaved
-                  ? ` ${CONFIGURATION_TERMS_NOT_SAVED}`
+                (configurationSave.termsNotSaved !== undefined
+                  ? ` ${configurationSave.termsNotSaved}`
                   : "")
               : saveState?.status === "failed"
                 ? configurationNotSavedLine(saveState)

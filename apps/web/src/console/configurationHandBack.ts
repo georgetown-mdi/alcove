@@ -39,7 +39,7 @@ import type { ExchangeFilesDraft } from "./exchangeFilesModel";
 import type { LoadedAuthoringState } from "./loadedConfig";
 
 /**
- * This party's own settings as the steps state them for an sftp or filedrop
+ * This party's own settings as the steps state them for an opened
  * configuration, in the file's units: undefined where the steps state none,
  * so the default applies. Compared, never sent whole.
  */
@@ -50,7 +50,9 @@ export type OwnSettings = {
 
 /** The drafts {@link ownSettings} reads. */
 export interface OwnSettingsDrafts {
-  channel: "sftp" | "filedrop";
+  /** A webrtc file takes no connection tuning or file handling from the
+   * steps. */
+  channel: "sftp" | "filedrop" | "webrtc";
   connectionTuning: ConnectionTuningDraft;
   exchangeFiles: ExchangeFilesDraft;
   csvDelimiter: string | undefined;
@@ -71,13 +73,15 @@ export interface OwnSettingsDrafts {
  */
 export function ownSettings(drafts: OwnSettingsDrafts): OwnSettings {
   const options =
-    withConnectionTuning(
-      exchangeFilesOptions(drafts.exchangeFiles),
-      drafts.connectionTuning,
-      drafts.channel === "sftp"
-        ? SFTP_CONNECTION_TUNING
-        : FILEDROP_CONNECTION_TUNING,
-    ) ?? {};
+    drafts.channel === "webrtc"
+      ? {}
+      : (withConnectionTuning(
+          exchangeFilesOptions(drafts.exchangeFiles),
+          drafts.connectionTuning,
+          drafts.channel === "sftp"
+            ? SFTP_CONNECTION_TUNING
+            : FILEDROP_CONNECTION_TUNING,
+        ) ?? {});
   const { receipts } = drafts;
   const note = receipts.retentionDisposition.trim();
   return {
@@ -105,15 +109,9 @@ export function ownSettings(drafts: OwnSettingsDrafts): OwnSettings {
   };
 }
 
-/**
- * The own settings an open of an sftp or filedrop configuration filled in,
- * which a save compares the steps against; undefined for another channel.
- */
-export function openedOwnSettings(
-  loaded: LoadedAuthoringState,
-): OwnSettings | undefined {
-  if (loaded.channel !== "sftp" && loaded.channel !== "filedrop")
-    return undefined;
+/** The own settings an open of a configuration filled in, which the steps are
+ * compared against. */
+export function openedOwnSettings(loaded: LoadedAuthoringState): OwnSettings {
   const delimiter = resolveCsvDelimiter(loaded.csvDelimiter);
   return ownSettings({
     channel: loaded.channel,

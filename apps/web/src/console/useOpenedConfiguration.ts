@@ -19,23 +19,31 @@ import { unconfirmedWriteAlert } from "@exchange/inviterScreenModel";
 import { useWorkingFolderSettings } from "@exchange/useWorkingFolderSettings";
 
 import {
+  CONFIGURATION_BUSY_HOLD,
   OPENED_SAVED_NOT_STARTED_TITLE,
   OPENED_SETTINGS_UNREADY,
   OPENED_SIGNALING_SERVER_UNREADABLE,
   START_UNDER_WAY_HOLD,
   UNCONFIRMED_WRITE_HOLD,
+  UNSAVED_CHANGES_HOLD,
+  applyOverUnsavedChangesHold,
   configurationNotReopenedReason,
   configurationNotSavedLine,
   openedChannel,
+  openedOwnRelay,
   openedSignalingServer,
   openedWebrtcEndpoint,
   opensInPlace,
+  runWithheldReason,
   savedFileNotOpenedLine,
   sharedFolderStop,
+  termsNotSavedLine,
+  termsPlacedInPart,
 } from "./mountedConfiguration";
 import { changesSharedFolder } from "./otherSettingsModel";
 import { editorWithLoadedTerms } from "./loadedConfig";
 import { useConfigurationSave } from "./useConfigurationSave";
+import { useOpenedRelay } from "./useOpenedRelay";
 import { useOpenedTerms } from "./useOpenedTerms";
 import { useOtherSettings } from "./useOtherSettings";
 import { useTermsUpdate } from "./useTermsUpdate";
@@ -64,9 +72,9 @@ export interface ConfigurationSaveAction {
   /** The save writes an sftp or filedrop configuration's own settings through
    * its settings save, which its saved copy states. */
   savesOwnSettings: boolean;
-  /** The steps hold terms the opened file does not, and the save leaves them
-   * out: a written save says so after its saved line. */
-  termsNotSaved: boolean;
+  /** What a written save adds after its saved line where the steps hold terms,
+   * column roles or cleaning it left out of the file. */
+  termsNotSaved: string | undefined;
   /** The save cannot be sent yet: the steps hold a setting it cannot write,
    * which its card reports as a problem, or a start, an unconfirmed write or
    * the edited-terms warning's own save holds it. */
@@ -168,19 +176,23 @@ export function useOpenedConfiguration({
     }
   }
   // Another try of a stopped run runs the file again, so what holds a start
-  // over a change to the file holds it too, and so does a start.
+  // over a change to the file holds it too, and so do a start and a change on
+  // the steps the file does not hold, which a start saves first.
   function retryRun(retry: () => void): void {
     if (
       !startUnderWay.current &&
       configurationActions.current === 0 &&
-      !writeUnconfirmedNow.current
+      !writeUnconfirmedNow.current &&
+      !changesUnsaved
     )
       retry();
   }
   // What a stopped run's step writes into the file waits for a write that is
-  // not confirmed, as every step's action does.
+  // not confirmed, as every step's action does, and for a change on the steps
+  // the file does not hold, which the read after it would drop.
   async function rewriteForRun(write: () => Promise<void>): Promise<void> {
-    if (!writeUnconfirmedNow.current) await changeConfiguration(write);
+    if (!writeUnconfirmedNow.current && !changesUnsaved)
+      await changeConfiguration(write);
   }
 
   // The settings of an alcove.yaml in the working folder, which an invitation
@@ -201,6 +213,14 @@ export function useOpenedConfiguration({
     workingFolderSettings,
   );
   const otherSettingsBlocked = Object.keys(otherSettings.problems).length > 0;
+  // The relays it names of its own, which the transport choice edits, except
+  // while the file is saved or read, or a start does either: an edit is of the
+  // relays shown, which the answer can change.
+  const openedRelay = useOpenedRelay(
+    openedOwnRelay(mountedConfiguration),
+    minting || configurationBusy,
+  );
+  const openedRelayBlocked = openedRelay.problems !== undefined;
 
   // A write of the opened configuration whose answer did not say whether it
   // was made: until the operator opens the file again, no step's action writes
@@ -247,6 +267,7 @@ export function useOpenedConfiguration({
     opening.current += 1;
     const started = opening.current;
     otherSettings.reset();
+    openedRelay.reset();
     dispatch({ type: "mounted-configuration-reading" });
     for (;;) {
       const asked = generation.current;
@@ -303,8 +324,11 @@ export function useOpenedConfiguration({
     csvDelimiter,
     terms,
     otherSettings,
+    relay: openedRelay,
     writes,
   });
+  const changesUnsaved =
+    openedRunsInPlace && (save.unsavedTerms || save.unsavedSettings);
   // What the save a start of the opened configuration makes first warned of,
   // shown with the run, or on the review step where the start then failed.
   const [startSaveWarnings, setStartSaveWarnings] = useState<Array<string>>([]);
@@ -347,6 +371,7 @@ export function useOpenedConfiguration({
     mountedConfiguration,
     terms,
     save,
+    changesUnsaved,
     writes,
     writeUnconfirmed,
     shownGeneration,
@@ -389,6 +414,7 @@ export function useOpenedConfiguration({
     const dropped = isConsoleBuild() ? dropSuppliedCredentials() : undefined;
     termsUpdate.drop();
     otherSettings.reset();
+    openedRelay.reset();
     dispatch({
       type: "loaded-configuration-discarded",
       ...(acquired !== undefined
@@ -507,19 +533,32 @@ export function useOpenedConfiguration({
   }
 
   // The review step offers a save on its own where the run is withheld, for an
-  // sftp or filedrop configuration, and for an edit of a webrtc one's other
-  // settings. It leaves out terms the steps changed, which it says only where
-  // the run is withheld: elsewhere the start saves them.
+  // sftp or filedrop configuration, and for a changed setting of a webrtc
+  // one. It leaves out terms, column roles and cleaning the steps changed. A
+  // save that sent them, and whose file the console could not open again,
+  // leaves them counted as unsaved.
+  const saved = save.shown.status === "saved" ? save.shown : undefined;
   const configurationSave: ConfigurationSaveAction | undefined = save.offered
     ? {
         state: save.shown,
         savesOwnSettings: save.savesOwnSettings,
-        termsNotSaved: save.leavesTermsOut,
+        termsNotSaved:
+          save.unsavedTerms &&
+          !(saved?.sentTerms === true && saved.reopenRefusal !== undefined)
+            ? termsNotSavedLine({
+                reopenRefused: saved?.reopenRefusal !== undefined,
+                runWithheld:
+                  runWithheldReason(mountedConfiguration) !== undefined,
+                termsEdited: terms.edited,
+                placedInPart: termsPlacedInPart(mountedConfiguration),
+              })
+            : undefined,
         held:
           minting ||
           writeUnconfirmed ||
           save.ownSettingsHeld ||
           otherSettingsBlocked ||
+          openedRelayBlocked ||
           termsUpdate.saveAndMake.status === "saving",
         onSave: () => void changeConfiguration(save.saveSettings),
         onReopen: openConfiguration,
@@ -531,6 +570,7 @@ export function useOpenedConfiguration({
       minting ||
       writeUnconfirmed ||
       otherSettingsBlocked ||
+      openedRelayBlocked ||
       save.saving ||
       termsUpdate.made.status === "making" ||
       !save.sendable,
@@ -543,6 +583,7 @@ export function useOpenedConfiguration({
 
   const writeHeldReason = writeUnconfirmed ? UNCONFIRMED_WRITE_HOLD : undefined;
   const startHeldReason = minting ? START_UNDER_WAY_HOLD : undefined;
+  const unsavedHeldReason = changesUnsaved ? UNSAVED_CHANGES_HOLD : undefined;
   return {
     askSharedSigningKeys,
     changeConfiguration,
@@ -552,6 +593,8 @@ export function useOpenedConfiguration({
     configurationSave,
     holdUnconfirmedWrite,
     openConfiguration,
+    openedRelay,
+    openedRelayBlocked,
     openedRunsInPlace,
     openedServer: save.openedServer,
     openedTermsEdited: terms.edited,
@@ -568,10 +611,15 @@ export function useOpenedConfiguration({
         : configurationNotReopenedReason(unconfirmedWrite.read),
     rereadAfterOwnRun,
     rereadConfiguration,
+    retryHeldReason:
+      writeHeldReason ??
+      startHeldReason ??
+      (configurationBusy ? CONFIGURATION_BUSY_HOLD : undefined) ??
+      unsavedHeldReason,
     retryRun,
     runRewrites: {
       run: rewriteForRun,
-      heldReason: writeHeldReason ?? startHeldReason,
+      heldReason: writeHeldReason ?? startHeldReason ?? unsavedHeldReason,
     },
     runStart,
     saveBeforeStart,
@@ -579,6 +627,12 @@ export function useOpenedConfiguration({
     shownOpenedServer: save.shownOpenedServer,
     startHeldReason,
     startSaveWarnings,
+    termsApplyHeldReason: changesUnsaved
+      ? applyOverUnsavedChangesHold({
+          terms: save.unsavedTerms,
+          placedInPart: termsPlacedInPart(mountedConfiguration),
+        })
+      : undefined,
     termsSaveAndMake,
     termsUpdate,
     workingFolderSettings,

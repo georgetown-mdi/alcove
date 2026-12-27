@@ -249,6 +249,10 @@ function changeLines(kept: ReviewedKeptConfiguration): Array<KeptReviewLine> {
   return lines;
 }
 
+/** What follows a relay's url where the allowed relays leave it out. */
+export const LEFT_OUT_BY_ALLOWED_RELAYS =
+  " is left out by these allowed relays.";
+
 function allowedRelayLines(
   kept: ReviewedKeptConfiguration,
 ): Array<KeptReviewLine> {
@@ -267,7 +271,7 @@ function allowedRelayLines(
       { code: relay.url },
       relay.allowed
         ? " is kept by these allowed relays."
-        : " is left out by these allowed relays.",
+        : LEFT_OUT_BY_ALLOWED_RELAYS,
     ]);
   return lines;
 }

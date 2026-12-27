@@ -27,13 +27,16 @@ import {
   EMPTY_OWN_RELAY_DRAFT,
   HOSTED_WEB_APP_ADDRESS,
   HOSTED_WEB_APP_FILL_NOTE,
+  NO_RELAY_PROBLEMS,
   NO_RELAY_SUMMARY,
-  OWN_WEBSOCKET_RELAY_FIELD_DESCRIPTION,
   UNENCRYPTED_SERVER_INVITATION_NOTE,
   ownRelayDraft,
   ownRelayEnrollmentNotice,
   ownRelayFromDraft,
   ownRelaySummary,
+  ownTurnRelayFieldDescription,
+  ownWebSocketRelayFieldDescription,
+  relayProblemsOf,
   signalingServerAddress,
   signalingServerReachProblem,
 } from "./signalingServerModel";
@@ -46,23 +49,9 @@ import type {
 } from "@alcove/console-job-api/signalingServer";
 import type {
   OwnRelayDraft,
-  OwnRelayDraftResult,
+  OwnRelayFieldsFor,
+  OwnRelayProblems,
 } from "./signalingServerModel";
-
-/** The problems of each relay field, empty where it has none. */
-interface OwnRelayProblems {
-  turn: Array<string>;
-  websocket: Array<string>;
-  registrarUrl: Array<string>;
-  exchangeId: Array<string>;
-}
-
-const NO_RELAY_PROBLEMS: OwnRelayProblems = {
-  turn: [],
-  websocket: [],
-  registrarUrl: [],
-  exchangeId: [],
-};
 
 function problemText(problems: ReadonlyArray<string>): string | undefined {
   return problems.length > 0 ? problems.join(" ") : undefined;
@@ -70,17 +59,6 @@ function problemText(problems: ReadonlyArray<string>): string | undefined {
 
 function anyRelayProblem(problems: OwnRelayProblems): boolean {
   return Object.values(problems).some((list) => list.length > 0);
-}
-
-function relayProblemsOf(
-  read: Extract<OwnRelayDraftResult, { ok: false }>,
-): OwnRelayProblems {
-  return {
-    turn: read.turnProblems,
-    websocket: read.websocketProblems,
-    registrarUrl: read.registrarUrlProblems,
-    exchangeId: read.exchangeIdProblems,
-  };
 }
 
 const SUPERSEDED_MESSAGE =
@@ -144,24 +122,31 @@ function HeldOwnRelay({ relay }: { relay: JobOwnRelay }) {
 }
 
 /**
- * The relay fields of the coordination server form, shown as one line until
- * the operator opens them: no relay, with Set a relay, or the relay the
- * fields set, with Change and Remove. They show while `open`, or while a
- * value is refused or does not read as a relay. Done reads them and, where
- * every value reads, closes them.
+ * The relay fields of the coordination server form and of an opened
+ * configuration, shown as one line until the operator opens them: no relay
+ * (`noRelaySummary`), with Set a relay, or the relay the fields set, with
+ * Change and Remove. They show while `open`, or while a value is refused or
+ * does not read as a relay. Done reads them and, where every value reads,
+ * closes them. While `fixed` nothing here can be changed.
  */
-function OwnRelayFields({
+export function OwnRelayFields({
+  use = "invitation",
+  noRelaySummary = NO_RELAY_SUMMARY,
   relay,
   problems,
   open,
+  fixed = false,
   onChange,
   onOpen,
   onDone,
   onRemove,
 }: {
+  use?: OwnRelayFieldsFor;
+  noRelaySummary?: string;
   relay: OwnRelayDraft;
   problems: OwnRelayProblems;
   open: boolean;
+  fixed?: boolean;
   onChange: (change: Partial<OwnRelayDraft>) => void;
   onOpen: () => void;
   onDone: () => void;
@@ -177,18 +162,20 @@ function OwnRelayFields({
         <Textarea
           ref={fieldRef}
           label="Relay (TURN) servers, optional"
-          description="The run connects through it when a direct connection fails, and the invitation names it for your partner. No username or password goes here: each run presents a credential derived from the exchange's shared secret. One turns: or turn: url per line, for example turns:relay.example.org:443?transport=tcp"
+          description={ownTurnRelayFieldDescription(use)}
           autosize
           minRows={2}
           value={relay.turn}
+          readOnly={fixed}
           onChange={(event) => onChange({ turn: event.currentTarget.value })}
           error={problemText(problems.turn)}
           errorProps={{ role: "alert" }}
         />
         <TextInput
           label="WebSocket relay url, optional"
-          description={OWN_WEBSOCKET_RELAY_FIELD_DESCRIPTION}
+          description={ownWebSocketRelayFieldDescription(use)}
           value={relay.websocket}
+          readOnly={fixed}
           onChange={(event) =>
             onChange({ websocket: event.currentTarget.value })
           }
@@ -199,6 +186,7 @@ function OwnRelayFields({
           label="Relay registrar address, optional"
           description="Where your relay keeps each exchange's key, if it runs the reference registrar: an https:// address."
           value={relay.registrarUrl}
+          readOnly={fixed}
           onChange={(event) =>
             onChange({ registrarUrl: event.currentTarget.value })
           }
@@ -209,6 +197,7 @@ function OwnRelayFields({
           label="Exchange id at the registrar"
           description="The id the registrar keeps this exchange's key under. Choose one for this exchange that names neither party."
           value={relay.exchangeId}
+          readOnly={fixed}
           onChange={(event) =>
             onChange({ exchangeId: event.currentTarget.value })
           }
@@ -219,6 +208,7 @@ function OwnRelayFields({
           size="xs"
           variant="default"
           style={{ alignSelf: "flex-start" }}
+          disabled={fixed}
           onClick={() => {
             focusActionNext();
             onDone();
@@ -234,12 +224,13 @@ function OwnRelayFields({
       summary={
         read.ownRelay !== undefined
           ? ownRelaySummary(read.ownRelay)
-          : NO_RELAY_SUMMARY
+          : noRelaySummary
       }
       isSet={read.ownRelay !== undefined}
       settingName="relay"
       setLabel="Set a relay"
       actionRef={actionRef}
+      actions={!fixed}
       onOpen={() => {
         focusFieldNext();
         onOpen();

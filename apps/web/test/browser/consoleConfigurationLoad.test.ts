@@ -25,7 +25,6 @@ import {
   CONFIGURATION_BUSY_HOLD,
   CONFIGURATION_SAVED,
   CONFIGURATION_SAVE_WARNED_TITLE,
-  CONFIGURATION_TERMS_NOT_SAVED,
   CREATE_INVITATION_LABEL,
   EDITED_TERMS_TITLE,
   IN_PLACE_IDENTITY_FILE_NOTICE,
@@ -34,6 +33,7 @@ import {
   OPENED_ALLOWED_RELAYS_ONLY,
   OPENED_EXCHANGE_RUNS_IN_PLACE,
   OPENED_NO_ALLOWED_RELAYS,
+  OPENED_RELAY_EDITED_NOTE,
   OPENED_SAVED_NOT_STARTED_TITLE,
   OPENED_SFTP_SERVER_EDITED_NOTE,
   OPENED_SFTP_SERVER_NOTE,
@@ -42,6 +42,7 @@ import {
   RELAY_ENROLLMENT_NOTICE,
   REOPEN_CONFIGURATION_LABEL,
   RUN_GOING_OR_FINISHED_HOLD,
+  SAVE_CONFIGURATION_LABEL,
   SETTINGS_ALREADY_SAVED,
   SETTINGS_SAVED,
   SETTINGS_SAVED_REOPEN_REFUSED,
@@ -51,6 +52,9 @@ import {
   START_UNDER_WAY_HOLD,
   UNCONFIRMED_WRITE_ALERTS,
   UNCONFIRMED_WRITE_HOLD,
+  UNSAVED_CHANGES_HOLD,
+  applyOverUnsavedChangesHold,
+  termsNotSavedLine,
   unreadableCredentialPrompt,
 } from "@console/mountedConfiguration";
 import {
@@ -59,6 +63,10 @@ import {
   CONFIGURATION_CHECK_RUNNING,
   configurationProblemsTitle,
 } from "@console/configurationCheck";
+import {
+  OPENED_NO_OWN_RELAY,
+  RELAY_ACCOUNT_KEPT,
+} from "@console/openedRelayModel";
 import {
   OPENED_SHARED_FOLDER_EXPOSURE,
   OPENED_SHARED_FOLDER_EXPOSURE_NOTICE,
@@ -93,6 +101,7 @@ import {
 import { APPLY_TERMS_LABEL } from "@console/termsChangeRecoveryModel";
 import { CONSOLE_ALGORITHM_GUIDE_URL } from "@exchange/userGuide";
 import { InviterScreen } from "@exchange/InviterScreen";
+import { LEFT_OUT_BY_ALLOWED_RELAYS } from "@exchange/keptConfigurationReviewModel";
 import { RECORD_NOT_OFFERED_CONFIRM } from "@exchange/RunSurface";
 import { SHARED_SIGNING_KEYS_TIMEOUT_MS } from "@psi/jobClient/signingIdentityClient";
 import { TERMS_UPDATE_BROWSE_PURPOSE } from "@alcove/console-job-api/mountBrowsePurpose";
@@ -117,6 +126,7 @@ import { expectConsole } from "./expectedConsole";
 import { mintedInvitationResponse } from "./consoleMint";
 
 import type { CheckProblem } from "@alcove/cli-contract";
+import type { DisclosedOwnRelay } from "@alcove/console-job-api/disclosedConfiguration";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { OtherSetting } from "@alcove/console-job-api/otherSettings";
 import type { RunConfiguration } from "@alcove/console-job-api/runConfiguration";
@@ -264,6 +274,10 @@ const credentialDrops = { requests: 0 };
 /** The refusal the next saves of `/api/jobs/config` answer, where a test sets
  * one after the screen opened. */
 const laterSaveRefusal: { body?: { error: string } } = {};
+
+/** What the next saves of `/api/jobs/config`, written, answer in place of the
+ * stub's own, where a test sets it. */
+const laterSaveAnswer: { answer?: { status: number; body: unknown } } = {};
 
 /** Holds the answer of a `PUT` or `POST` to `/api/jobs/config` until a test
  * releases it. */
@@ -489,6 +503,7 @@ function stubConfigRoute(
       warnings?: Array<string>;
       connection?: unknown;
       reopened?: unknown;
+      reopenRefusal?: string;
     };
     createRefusal?: string;
     /** The body `GET /api/jobs/rendezvous` answers, no mount by default. */
@@ -565,6 +580,8 @@ function stubConfigRoute(
           writes.push("save");
           saved = true;
           if (mount.saveAnswerLost === true) return json({}, 500);
+          const { answer: later } = laterSaveAnswer;
+          if (later !== undefined) return json(later.body, later.status);
           const { otherSettings } = savedBodies.at(-1) as {
             otherSettings?: Record<string, string>;
           };
@@ -848,6 +865,7 @@ afterEach(() => {
   failingRead.on = false;
   failingRead.answer = undefined;
   laterSaveRefusal.body = undefined;
+  laterSaveAnswer.answer = undefined;
   discardedJobs.splice(0);
   credentialDrops.requests = 0;
   proposalApplyAnswer.status = 200;
@@ -1301,6 +1319,14 @@ describe("what alcove check finds in the opened configuration", () => {
   });
 });
 
+/** What a save of a configuration whose run is withheld says of edited terms. */
+const EDITED_TERMS_LEFT_OUT = termsNotSavedLine({
+  reopenRefused: false,
+  runWithheld: true,
+  termsEdited: true,
+  placedInPart: false,
+});
+
 async function reviewKeylessWebrtcRun(): Promise<void> {
   stubConfigRoute(
     {
@@ -1415,7 +1441,7 @@ describe("the open configuration over the files it is derived across", () => {
       .element(page.getByText(CONFIGURATION_SAVED).first())
       .toBeInTheDocument();
     await expect
-      .element(page.getByText(CONFIGURATION_TERMS_NOT_SAVED))
+      .element(page.getByText(EDITED_TERMS_LEFT_OUT))
       .toBeInTheDocument();
     expect(savedBodies).toHaveLength(1);
     expect(savedBodies[0]).toMatchObject({ signing: { mode: "none" } });
@@ -1442,9 +1468,7 @@ describe("the open configuration over the files it is derived across", () => {
     await expect
       .element(page.getByText(CONFIGURATION_SAVED).first())
       .toBeInTheDocument();
-    expect(document.body.textContent).not.toContain(
-      CONFIGURATION_TERMS_NOT_SAVED,
-    );
+    expect(document.body.textContent).not.toContain(EDITED_TERMS_LEFT_OUT);
   });
 
   test("an sftp configuration with no usable key file beside it is saved back without its changed terms, which the step says", async () => {
@@ -1474,12 +1498,12 @@ describe("the open configuration over the files it is derived across", () => {
     });
     await save.click();
     await expect.element(page.getByText(SETTINGS_SAVED)).toBeInTheDocument();
-    expect(page.getByText(CONFIGURATION_TERMS_NOT_SAVED).query()).toBeNull();
+    expect(page.getByText(EDITED_TERMS_LEFT_OUT).query()).toBeNull();
 
     await changeTerms();
     await save.click();
     await expect
-      .element(page.getByText(CONFIGURATION_TERMS_NOT_SAVED))
+      .element(page.getByText(EDITED_TERMS_LEFT_OUT))
       .toBeInTheDocument();
     expect(savedBodies).toEqual([{}, {}]);
   });
@@ -1549,6 +1573,7 @@ describe("the open configuration over the files it is derived across", () => {
     relayTurnUrls: Array<string>;
     relayRegistrarNamed?: true;
     allowedRelays?: Array<string>;
+    ownRelay?: DisclosedOwnRelay;
   }
 
   /** The body the console answers a read of the in-place webrtc configuration
@@ -1571,6 +1596,7 @@ describe("the open configuration over the files it is derived across", () => {
         ...(relay.allowedRelays !== undefined
           ? { allowedRelays: relay.allowedRelays }
           : {}),
+        ...(relay.ownRelay !== undefined ? { ownRelay: relay.ownRelay } : {}),
         linkageTerms: CONFIG_DOCUMENT.linkageTerms,
         metadata: STATED_COLUMNS,
         ...(signing !== undefined
@@ -1599,6 +1625,8 @@ describe("the open configuration over the files it is derived across", () => {
   async function reviewInPlaceRun(
     refusals: {
       saveRefusal?: { error: string; reason?: string; detail?: string };
+      saveAnswer?: { written: true; reopened: Record<string, unknown> };
+      saveAnswerLost?: true;
       createRefusal?: string;
       secretsEntries?: Array<{ name: string; kind: "dir" | "file" }>;
       rendezvous?: unknown;
@@ -2317,6 +2345,10 @@ describe("the open configuration over the files it is derived across", () => {
     expect(createdBodies).toEqual([]);
   });
 
+  const OWN_TURN = "turns:relay.example.org:443?transport=tcp";
+  const ACCOUNT_TURN = "turn:paid.example.net:3478";
+  const TURN_FIELD = "Relay (TURN) servers, optional";
+
   const tryAgainButton = () => page.getByRole("button", { name: "Try again" });
 
   const RECORD_CREATED_AT = "2026-01-02T03:04:05.000Z";
@@ -2437,6 +2469,55 @@ describe("the open configuration over the files it is derived across", () => {
     app.unmount();
     release();
   });
+
+  test.each<{ change: string; make: () => Promise<void>; saved: object }>([
+    {
+      change: "a relay",
+      make: async () => {
+        await page.getByRole("button", { name: "Set a relay" }).click();
+        await page.getByLabelText(TURN_FIELD).fill(OWN_TURN);
+      },
+      saved: { relay: { turn: { urls: [OWN_TURN], removedAccounts: [] } } },
+    },
+    {
+      change: "the retention note",
+      make: async () => {
+        await page
+          .getByRole("button", { name: /Receipts and record keeping/ })
+          .click();
+        await page
+          .getByLabelText("Retention note", { exact: true })
+          .fill("binder 4");
+      },
+      saved: { retentionDisposition: "binder 4" },
+    },
+  ])(
+    "a stopped run is not tried again while $change changed since is not in the file, and a start saves it",
+    async ({ make, saved }) => {
+      expectConsole("error", "RelayedTerminalError: the connection dropped");
+      await reviewInPlaceRun(DROPPED_RUN);
+      await startOpened().click();
+      await expect.element(tryAgainButton()).toBeEnabled();
+      window.history.back();
+      await make();
+      window.history.forward();
+      await expect.element(tryAgainButton()).toBeDisabled();
+      await expect
+        .element(tryAgainButton())
+        .toHaveAccessibleDescription(UNSAVED_CHANGES_HOLD);
+      await tryAgainButton().click({ force: true });
+      await flushPendingUpdates();
+      expect(createdBodies).toHaveLength(1);
+
+      window.history.back();
+      expectConsole("error", "RelayedTerminalError: the connection dropped");
+      await startOpened().click();
+      await vi.waitFor(() => expect(createdBodies).toHaveLength(2));
+      expect(savedBodies).toHaveLength(2);
+      expect(savedBodies[1]).toMatchObject(saved);
+      await expect.element(tryAgainButton()).toBeEnabled();
+    },
+  );
 
   test("opening the file again after an update it changed under leaves the stopped run", async () => {
     await updateTermsBehindStoppedRun();
@@ -2883,6 +2964,287 @@ describe("the open configuration over the files it is derived across", () => {
       channel: "webrtc",
       mountedConfigurationOpened: true,
     });
+  });
+
+  const pageText = (): string => app.container.textContent;
+
+  /** Open a webrtc configuration naming `own` relays, on its review step;
+   * a save answers the file opened again naming `saved`. */
+  async function reviewOwnRelay(
+    own: DisclosedOwnRelay | undefined,
+    saved: DisclosedOwnRelay | undefined,
+    others: { allowedRelays?: Array<string> } = {},
+  ): Promise<void> {
+    await reviewInPlaceRun(
+      {
+        saveAnswer: {
+          written: true,
+          reopened: inPlaceBody(undefined, {
+            relayTurnUrls: [],
+            ...others,
+            ownRelay: saved,
+          }),
+        },
+      },
+      undefined,
+      undefined,
+      { relayTurnUrls: [], ...others, ownRelay: own },
+    );
+  }
+
+  const saveChanges = () =>
+    page.getByRole("button", { name: "Save changes to alcove.yaml" });
+
+  test("a relay is set on an opened webrtc configuration, and saved on its own", async () => {
+    await reviewOwnRelay(undefined, { turn: [{ url: OWN_TURN }] });
+    await expect.element(page.getByText(OPENED_NO_OWN_RELAY)).toBeVisible();
+    await expect.element(saveChanges()).not.toBeInTheDocument();
+    await page.getByRole("button", { name: "Set a relay" }).click();
+    await page.getByLabelText(TURN_FIELD).fill("https://relay.example.org");
+    await expect.element(saveChanges()).toBeDisabled();
+    await expect
+      .element(page.getByRole("button", { name: START_OPENED_EXCHANGE_LABEL }))
+      .toBeDisabled();
+    await expect
+      .element(page.getByText("Correct the relay settings above to continue."))
+      .toBeInTheDocument();
+    await page.getByLabelText(TURN_FIELD).fill(OWN_TURN);
+    await page.getByRole("button", { name: "Done" }).click();
+    await expect
+      .element(page.getByText(OPENED_RELAY_EDITED_NOTE))
+      .toBeVisible();
+    await expect
+      .element(page.getByText("Enroll this exchange at your relay"))
+      .toBeVisible();
+    await saveChanges().click();
+    await expect.element(page.getByText(SETTINGS_SAVED)).toBeInTheDocument();
+    expect(savedBodies).toHaveLength(1);
+    expect(savedBodies[0]).toMatchObject({
+      relay: { turn: { urls: [OWN_TURN], removedAccounts: [] } },
+    });
+    expect(createdBodies).toEqual([]);
+    await expect
+      .element(page.getByText(OPENED_RELAY_EDITED_NOTE))
+      .not.toBeInTheDocument();
+    expect(pageText()).toContain(`Relay: ${OWN_TURN}.`);
+    expect(pageText()).toContain("Enroll this exchange at your relay");
+  });
+
+  test("a refused relay keeps its fields open while it is corrected, until Done, also after leaving the step", async () => {
+    await reviewOwnRelay(undefined, undefined);
+    const field = page.getByLabelText(TURN_FIELD);
+    const correct = async (): Promise<void> => {
+      for (let typed = 1; typed <= OWN_TURN.length; typed += 1) {
+        await field.fill(OWN_TURN.slice(0, typed));
+        await expect.element(field).toHaveValue(OWN_TURN.slice(0, typed));
+      }
+      await page.getByRole("button", { name: "Done" }).click();
+      await expect.element(field).not.toBeInTheDocument();
+      expect(pageText()).toContain(`Relay: ${OWN_TURN}.`);
+    };
+    await page.getByRole("button", { name: "Set a relay" }).click();
+    await field.fill("https://relay.example.org");
+    await page.getByRole("button", { name: "Done" }).click();
+    await expect.element(field).toBeVisible();
+    await correct();
+
+    await page.getByRole("button", { name: "Change relay" }).click();
+    await field.fill("https://relay.example.org");
+    window.history.back();
+    await expect.element(field).not.toBeInTheDocument();
+    window.history.forward();
+    await expect.element(field).toHaveValue("https://relay.example.org");
+    await correct();
+  });
+
+  test("a relay changed on an opened webrtc configuration is saved by the start, and its account entry is kept", async () => {
+    const own: DisclosedOwnRelay = {
+      turn: [{ url: ACCOUNT_TURN, account: true }, { url: OWN_TURN }],
+    };
+    await reviewOwnRelay(own, own);
+    await expect
+      .element(page.getByText(ACCOUNT_TURN, { exact: true }))
+      .toBeVisible();
+    expect(pageText()).toContain(RELAY_ACCOUNT_KEPT);
+    await page.getByRole("button", { name: "Change relay" }).click();
+    await expect.element(page.getByLabelText(TURN_FIELD)).toHaveValue(OWN_TURN);
+    await page
+      .getByLabelText("WebSocket relay url, optional")
+      .fill("wss://wsrelay.example.org/relay");
+    await page.getByRole("button", { name: "Done" }).click();
+    await page
+      .getByRole("button", { name: START_OPENED_EXCHANGE_LABEL })
+      .click();
+    await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
+    expect(writes).toEqual(["save", "create"]);
+    expect((savedBodies[0] as { relay: unknown }).relay).toEqual({
+      websocket: "wss://wsrelay.example.org/relay",
+    });
+  });
+
+  test("the relay fields are read-only while a start saves, and editable again where the save is refused", async () => {
+    const refusal = "The console could not write alcove.yaml.";
+    await reviewInPlaceRun(
+      { saveRefusal: { error: refusal } },
+      undefined,
+      undefined,
+      {
+        relayTurnUrls: [],
+        ownRelay: {
+          turn: [{ url: ACCOUNT_TURN, account: true }, { url: OWN_TURN }],
+        },
+      },
+    );
+    const field = page.getByLabelText(TURN_FIELD);
+    const removeAccount = page.getByRole("button", {
+      name: `Remove relay ${ACCOUNT_TURN}`,
+    });
+    await page.getByRole("button", { name: "Change relay" }).click();
+    await field.fill("turn:relay2.example.org:3478");
+    const release = holdSave();
+    await startOpened().click();
+    await vi.waitFor(() => expect(savedBodies).toHaveLength(1));
+    await expect.element(field).toHaveAttribute("readonly");
+    await expect
+      .element(page.getByLabelText("WebSocket relay url, optional"))
+      .toHaveAttribute("readonly");
+    await expect
+      .element(page.getByRole("button", { name: "Done" }))
+      .toBeDisabled();
+    await expect.element(removeAccount).toBeDisabled();
+    release();
+    await expect.element(page.getByText(refusal)).toBeInTheDocument();
+    await expect.element(field).not.toHaveAttribute("readonly");
+    await expect.element(removeAccount).toBeEnabled();
+    await page.getByRole("button", { name: "Done" }).click();
+    const second = holdSave();
+    await startOpened().click();
+    await vi.waitFor(() => expect(savedBodies).toHaveLength(2));
+    await expect
+      .element(page.getByRole("button", { name: "Change relay" }))
+      .not.toBeInTheDocument();
+    second();
+    await expect
+      .element(page.getByRole("button", { name: "Change relay" }))
+      .toBeInTheDocument();
+    expect(createdBodies).toEqual([]);
+  });
+
+  test("an account entry is removed on its own, and Keep takes the removal back", async () => {
+    await reviewOwnRelay(
+      { turn: [{ url: ACCOUNT_TURN, account: true }, { url: OWN_TURN }] },
+      { turn: [{ url: OWN_TURN }] },
+    );
+    const remove = page.getByRole("button", {
+      name: `Remove relay ${ACCOUNT_TURN}`,
+    });
+    await remove.click();
+    await expect.element(saveChanges()).toBeEnabled();
+    await page
+      .getByRole("button", { name: `Keep relay ${ACCOUNT_TURN}` })
+      .click();
+    await expect.element(saveChanges()).not.toBeInTheDocument();
+    await remove.click();
+    await saveChanges().click();
+    await expect.element(page.getByText(SETTINGS_SAVED)).toBeInTheDocument();
+    expect((savedBodies[0] as { relay: unknown }).relay).toEqual({
+      turn: {
+        urls: [OWN_TURN],
+        removedAccounts: [{ place: 0, url: ACCOUNT_TURN }],
+      },
+    });
+    expect(page.getByText(ACCOUNT_TURN).query()).toBeNull();
+  });
+
+  test("no relay is changed or removed while the file is read again", async () => {
+    await reviewInPlaceRun({ saveAnswerLost: true }, undefined, undefined, {
+      relayTurnUrls: [],
+      ownRelay: { turn: [{ url: ACCOUNT_TURN, account: true }] },
+    });
+    const remove = page.getByRole("button", {
+      name: `Remove relay ${ACCOUNT_TURN}`,
+    });
+    await remove.click();
+    await saveChanges().click();
+    await expect
+      .element(page.getByText(UNCONFIRMED_WRITE_ALERTS.save.title))
+      .toBeInTheDocument();
+    const release = holdAnswers(readHold);
+    await reopenButton().click();
+    await expect.element(remove).toBeDisabled();
+    await expect
+      .element(page.getByRole("button", { name: "Set a relay" }))
+      .not.toBeInTheDocument();
+    readHold.gate = undefined;
+    release();
+    await expect.element(remove).toBeEnabled();
+    expect(pageText()).toContain(RELAY_ACCOUNT_KEPT);
+  });
+
+  test("a relay and its registrar are removed from an opened webrtc configuration together", async () => {
+    await reviewOwnRelay(
+      {
+        turn: [{ url: OWN_TURN }],
+        relayRegistrar: {
+          url: "https://registrar.example.org",
+          exchangeId: "q3-linkage-7f2c",
+        },
+      },
+      undefined,
+    );
+    await expect
+      .element(page.getByText(/run alcove relay enroll in your working folder/))
+      .toBeVisible();
+    await page.getByRole("button", { name: "Remove relay" }).click();
+    await expect.element(page.getByText(OPENED_NO_OWN_RELAY)).toBeVisible();
+    await saveChanges().click();
+    await expect.element(page.getByText(SETTINGS_SAVED)).toBeInTheDocument();
+    expect((savedBodies[0] as { relay: unknown }).relay).toEqual({
+      turn: { urls: [], removedAccounts: [] },
+      relayRegistrar: null,
+    });
+  });
+
+  test("a relay the allowed relays leave out is named beside them, and is still saved", async () => {
+    await reviewOwnRelay(
+      undefined,
+      { turn: [{ url: OWN_TURN }] },
+      { allowedRelays: ["other.example.net"] },
+    );
+    await page.getByRole("button", { name: "Set a relay" }).click();
+    await page.getByLabelText(TURN_FIELD).fill(OWN_TURN);
+    await page.getByRole("button", { name: "Done" }).click();
+    expect(pageText()).toContain(
+      `Your relay ${OWN_TURN}${LEFT_OUT_BY_ALLOWED_RELAYS}`,
+    );
+    await expect.element(saveChanges()).toBeEnabled();
+  });
+
+  test("a run of an opened configuration that finds no direct connection leads back to the relay fields", async () => {
+    expectConsole("error", "RelayedTerminalError: no direct connection");
+    await reviewInPlaceRun({
+      runConfiguration: { openedConfiguration: { keyStoreNamed: false } },
+      runError: {
+        v: 1,
+        type: "error",
+        category: "exchange",
+        message: "no direct connection",
+        cause: { kind: "no-direct-connection", relay: "none" },
+      },
+    });
+    await page
+      .getByRole("button", { name: START_OPENED_EXCHANGE_LABEL })
+      .click();
+    await expect
+      .element(page.getByText(/and choose "Set a relay"/))
+      .toBeInTheDocument();
+    expect(pageText()).not.toContain("connection.turn");
+    await expect
+      .element(page.getByRole("button", { name: "Try again" }))
+      .toBeInTheDocument();
+    await page.getByRole("button", { name: "Start over" }).click();
+    await page.getByRole("button", { name: "Set a relay" }).click();
+    await expect.element(page.getByLabelText(TURN_FIELD)).toBeVisible();
   });
 
   test("a webrtc configuration stating allowed relays shows them beside its relay, not as a field, and its run sends none", async () => {
@@ -3354,6 +3716,344 @@ describe("the open configuration over the files it is derived across", () => {
       .toBeInTheDocument();
     expect(savedBodies).toEqual([]);
   }
+
+  const applyUpdate = () =>
+    page.getByRole("button", { name: APPLY_TERMS_LABEL, exact: true });
+  const retentionNote = async (note: string): Promise<void> => {
+    const toggle = disclosureToggle(/Receipts and record keeping/);
+    await expect.element(toggle).toBeInTheDocument();
+    if (toggle.element().getAttribute("aria-expanded") !== "true")
+      await openDisclosure(/Receipts and record keeping/);
+    await page.getByLabelText("Retention note", { exact: true }).fill(note);
+  };
+  const ownColumns = async (choice: "all" | "none"): Promise<void> => {
+    window.history.back();
+    await userEvent.selectOptions(
+      page.getByLabelText(
+        "What your result file holds beside your partner's values",
+      ),
+      choice,
+    );
+    window.history.forward();
+    await expect.element(startOpened()).toBeInTheDocument();
+  };
+  const editServer = async (): Promise<void> => {
+    await page.getByRole("button", { name: "Edit connection" }).click();
+    await page.getByLabelText("SFTP server address").fill("other.example.org");
+    await page.getByRole("button", { name: "Use this connection" }).click();
+  };
+  const signalingHost = (host: string) =>
+    page.getByLabelText("connection.server.host", { exact: true }).fill(host);
+
+  test.each<{
+    name: string;
+    open: () => Promise<void>;
+    change: () => Promise<void>;
+    undo: () => Promise<void>;
+  }>([
+    {
+      name: "the removal of a webrtc file's relay account",
+      open: () =>
+        reviewOwnRelay(
+          { turn: [{ url: ACCOUNT_TURN, account: true }, { url: OWN_TURN }] },
+          { turn: [{ url: OWN_TURN }] },
+        ),
+      change: () =>
+        page
+          .getByRole("button", { name: `Remove relay ${ACCOUNT_TURN}` })
+          .click(),
+      undo: () =>
+        page
+          .getByRole("button", { name: `Keep relay ${ACCOUNT_TURN}` })
+          .click(),
+    },
+    {
+      name: "a webrtc file's other setting",
+      open: async () => {
+        await editOtherHost("signal2.example.org");
+        await signalingHost("signal.example.org");
+      },
+      change: () => signalingHost("signal2.example.org"),
+      undo: () => signalingHost("signal.example.org"),
+    },
+    {
+      name: "a webrtc file's retention note",
+      open: () => reviewInPlaceRun(),
+      change: () => retentionNote("binder 4"),
+      undo: () => retentionNote(""),
+    },
+    {
+      name: "a webrtc file's own-column choice",
+      open: () => reviewInPlaceRun(),
+      change: () => ownColumns("all"),
+      undo: () => ownColumns("none"),
+    },
+    {
+      name: "an sftp file's server",
+      open: () =>
+        reviewOpenedRun("sftp", undefined, undefined, {
+          document: {
+            ...CONFIG_DOCUMENT,
+            server: PINNED_SERVER,
+            metadata: STATED_COLUMNS,
+          },
+        }),
+      change: editServer,
+      undo: () =>
+        page.getByRole("button", { name: "Undo connection changes" }).click(),
+    },
+    {
+      name: "an sftp file's own-column choice",
+      open: () => reviewOpenedRun("sftp"),
+      change: () => ownColumns("all"),
+      undo: () => ownColumns("none"),
+    },
+    {
+      name: "a shared-folder file's retention note",
+      open: () => reviewOpenedRun("filedrop"),
+      change: () => retentionNote("binder 4"),
+      undo: () => retentionNote(""),
+    },
+  ])(
+    "a terms update is not applied over $name changed and not saved",
+    async ({ open, change, undo }) => {
+      await open();
+      await page.getByLabelText(TERMS_APPLY_INPUT_LABEL).fill("update");
+      await expect.element(applyUpdate()).toBeEnabled();
+      await change();
+      await expect
+        .element(applyUpdate())
+        .toHaveAccessibleDescription(
+          applyOverUnsavedChangesHold({ terms: false, placedInPart: false }),
+        );
+      await expect.element(applyUpdate()).toBeDisabled();
+      await applyUpdate().click({ force: true });
+      await flushPendingUpdates();
+      expect(applyTermsRoute.requests).toBe(0);
+      await expect.element(startOpened()).toBeEnabled();
+
+      await undo();
+      await expect.element(applyUpdate()).toBeEnabled();
+      await change();
+      await expect.element(applyUpdate()).toBeDisabled();
+      await saveChanges().click();
+      await expect.element(applyUpdate()).toBeEnabled();
+      expect(savedBodies).toHaveLength(1);
+      await applyUpdate().click();
+      await expect.poll(() => applyTermsRoute.requests).toBe(1);
+      await expect
+        .element(page.getByText(TERMS_APPLY_APPLIED_TEXT))
+        .toBeInTheDocument();
+    },
+  );
+
+  const SAVE_REFUSAL = "The console could not write alcove.yaml.";
+  const REOPEN_REFUSAL = "Set metadata[0].type to ssn.";
+  const unsavedHold = () =>
+    applyOverUnsavedChangesHold({ terms: false, placedInPart: false });
+
+  test.each(
+    [
+      {
+        change: "a webrtc file's retention note",
+        make: async () => {
+          await reviewInPlaceRun();
+          await retentionNote("binder 4");
+        },
+      },
+      {
+        change: "an sftp file's retention note",
+        make: async () => {
+          await reviewOpenedRun("sftp");
+          await retentionNote("binder 4");
+        },
+      },
+      {
+        change: "an sftp file's server",
+        make: () => editOpenedHost("sftp2.partner.example"),
+        note: OPENED_SFTP_SERVER_EDITED_NOTE,
+      },
+      {
+        change: "a webrtc file's other setting",
+        make: () => editOtherHost("signal2.example.org"),
+      },
+      {
+        change: "a webrtc file's relay",
+        make: async () => {
+          await reviewOwnRelay(undefined, { turn: [{ url: OWN_TURN }] });
+          await page.getByRole("button", { name: "Set a relay" }).click();
+          await page.getByLabelText(TURN_FIELD).fill(OWN_TURN);
+        },
+        note: OPENED_RELAY_EDITED_NOTE,
+      },
+      {
+        change: "the removal of a webrtc file's relay account",
+        make: async () => {
+          await reviewOwnRelay(
+            { turn: [{ url: ACCOUNT_TURN, account: true }] },
+            {},
+          );
+          await page
+            .getByRole("button", { name: `Remove relay ${ACCOUNT_TURN}` })
+            .click();
+        },
+        note: OPENED_RELAY_EDITED_NOTE,
+      },
+    ].flatMap((kind) => [
+      { ...kind, end: "saved", line: SETTINGS_SAVED, unsaved: false },
+      {
+        ...kind,
+        end: "saved, and not opened again",
+        answer: {
+          status: 200,
+          body: {
+            written: true,
+            warnings: ["the identity file is outside this folder"],
+            reopenRefusal: REOPEN_REFUSAL,
+          },
+        },
+        line: `${SETTINGS_SAVED_REOPEN_REFUSED} ${REOPEN_REFUSAL}`,
+        unsaved: false,
+      },
+      {
+        ...kind,
+        end: "refused",
+        refusal: { error: SAVE_REFUSAL },
+        line: SAVE_REFUSAL,
+        unsaved: true,
+      },
+      {
+        ...kind,
+        end: "not answered",
+        answer: { status: 500, body: {} },
+        line: UNCONFIRMED_WRITE_ALERTS.save.title,
+        unsaved: true,
+        hold: UNCONFIRMED_WRITE_HOLD,
+      },
+    ]),
+  )(
+    "a save of $change that is $end says so, and what is not in the file",
+    async (row) => {
+      await row.make();
+      await page.getByLabelText(TERMS_APPLY_INPUT_LABEL).fill("update");
+      await expect
+        .element(applyUpdate())
+        .toHaveAccessibleDescription(unsavedHold());
+      if (row.note !== undefined)
+        await expect.element(page.getByText(row.note)).toBeVisible();
+      laterSaveRefusal.body = "refusal" in row ? row.refusal : undefined;
+      laterSaveAnswer.answer = "answer" in row ? row.answer : undefined;
+      await saveChanges().click();
+      await expect
+        .element(page.getByText(row.line, { exact: true }))
+        .toBeVisible();
+      expect(savedBodies).toHaveLength(1);
+
+      if (row.unsaved)
+        await expect
+          .element(applyUpdate())
+          .toHaveAccessibleDescription(
+            "hold" in row ? row.hold : unsavedHold(),
+          );
+      else await expect.element(applyUpdate()).toBeEnabled();
+      if (row.note !== undefined)
+        expect(page.getByText(row.note).query() !== null).toBe(row.unsaved);
+      if ("answer" in row) {
+        await expect
+          .element(
+            page.getByRole("button", { name: REOPEN_CONFIGURATION_LABEL }),
+          )
+          .toBeVisible();
+        if (!row.unsaved)
+          await expect
+            .element(page.getByText(CONFIGURATION_SAVE_WARNED_TITLE))
+            .toBeVisible();
+      }
+    },
+  );
+
+  test("a relay put back as it was after a save the console could not open again is counted as not in the file", async () => {
+    await reviewOwnRelay({ turn: [{ url: OWN_TURN }] }, undefined);
+    laterSaveAnswer.answer = {
+      status: 200,
+      body: { written: true, reopenRefusal: REOPEN_REFUSAL },
+    };
+    const line = page.getByText(
+      `${SETTINGS_SAVED_REOPEN_REFUSED} ${REOPEN_REFUSAL}`,
+    );
+    const note = page.getByText(OPENED_RELAY_EDITED_NOTE);
+    await page.getByRole("button", { name: "Change relay" }).click();
+    const field = page.getByLabelText(TURN_FIELD);
+    await field.fill("turn:relay2.example.org:3478");
+    await saveChanges().click();
+    await expect.element(line).toBeVisible();
+    await expect.element(note).not.toBeInTheDocument();
+    await field.fill(OWN_TURN);
+    await expect.element(note).toBeVisible();
+    await expect.element(line).not.toBeInTheDocument();
+    await field.fill("turn:relay2.example.org:3478");
+    await expect.element(line).toBeVisible();
+    await expect.element(note).not.toBeInTheDocument();
+  });
+
+  test.each<{ name: string; runError: object; label: string }>([
+    {
+      name: "its partner's terms",
+      runError: TERMS_CHANGED,
+      label: APPLY_TERMS_LABEL,
+    },
+    {
+      name: "the certificate it refused",
+      runError: CERTIFICATE_REFUSED,
+      label: TRUST_PRESENTED_FINGERPRINT_LABEL,
+    },
+  ])(
+    "a stopped run does not write $name over a change not saved, until it is undone",
+    async ({ runError, label }) => {
+      const start = await stopRun(runError);
+      const rewrite = page.getByRole("button", { name: label });
+      await expect.element(rewrite).toBeEnabled();
+      window.history.back();
+      await retentionNote("binder 4");
+      window.history.forward();
+      // The review step has an Apply of the same name.
+      await expect.element(start).not.toBeInTheDocument();
+      await expect.element(rewrite).toBeDisabled();
+      await expect
+        .element(rewrite)
+        .toHaveAccessibleDescription(UNSAVED_CHANGES_HOLD);
+      await rewrite.click({ force: true });
+      await flushPendingUpdates();
+      expect(runRewriteRequests).toEqual([]);
+
+      window.history.back();
+      await expect.element(start).toBeEnabled();
+      await retentionNote("");
+      window.history.forward();
+      await expect.element(start).not.toBeInTheDocument();
+      await rewrite.click();
+      await expect.poll(() => runRewriteRequests).toHaveLength(1);
+    },
+  );
+
+  test("settings the file states anew once it is opened again are no change to it", async () => {
+    await reviewOpenedRun("filedrop");
+    await retentionNote("binder 4");
+    await saveChanges().click();
+    await expect.element(saveChanges()).toBeEnabled();
+    await page.getByLabelText(TERMS_APPLY_INPUT_LABEL).fill("update");
+    await expect.element(applyUpdate()).toBeEnabled();
+    await applyUpdate().click();
+    await expect
+      .element(page.getByText(TERMS_APPLY_APPLIED_TEXT))
+      .toBeInTheDocument();
+    // The stubbed read answers the file without the note.
+    await expect
+      .element(page.getByLabelText("Retention note", { exact: true }))
+      .toHaveValue("");
+    await page.getByLabelText(TERMS_APPLY_INPUT_LABEL).fill("another update");
+    await expect.element(applyUpdate()).toBeEnabled();
+  });
 
   test("an sftp file's other settings save with the steps', and none a card edits is among them", async () => {
     stubConfigRoute(
@@ -4082,6 +4782,29 @@ describe("the open configuration over the files it is derived across", () => {
     await startRuns();
   });
 
+  test("a start that saved changed terms into a file the console cannot open does not say they were left out", async () => {
+    const reopenRefusal = "Set metadata[0].type to ssn.";
+    await reviewSharedFolder({
+      "/new": { opened: openedFolder(), reopenRefusal },
+    });
+    await changeTerms();
+    await openDisclosure(/^Other settings in alcove\.yaml/);
+    await openDisclosure(/^Connection(?! tuning)/);
+    await changeFolder("/new");
+    await startButton().click();
+    await expect
+      .element(
+        page.getByText(`${SETTINGS_SAVED_REOPEN_REFUSED} ${reopenRefusal}`, {
+          exact: true,
+        }),
+      )
+      .toBeVisible();
+    expect(savedBodies).toHaveLength(1);
+    expect(savedBodies[0]).toHaveProperty("linkageTerms");
+    expect(app.container.textContent).not.toContain("not in alcove.yaml yet");
+    expect(createdBodies).toEqual([]);
+  });
+
   test("a start whose save of a shared folder leaves a file the console cannot open says why and starts nothing", async () => {
     const reopenRefusal = "Set metadata[0].type to ssn.";
     await reviewSharedFolder({
@@ -4357,6 +5080,10 @@ describe("an opened configuration over an input no built-in key covers", () => {
     profile: unknown = UNCOVERED_PROFILE,
     sftp?: unknown,
     check?: unknown,
+    answers: Pick<
+      NonNullable<Parameters<typeof stubConfigRoute>[1]>,
+      "createRefusal" | "saveAnswer"
+    > = {},
   ): Promise<void> {
     stubConfigRoute(
       {
@@ -4371,6 +5098,7 @@ describe("an opened configuration over an input no built-in key covers", () => {
         profile,
         ...(sftp !== undefined ? { sftp } : {}),
         ...(check !== undefined ? { check } : {}),
+        ...answers,
       },
     );
     app.render(createElement(InviterScreen));
@@ -4725,6 +5453,100 @@ describe("an opened configuration over an input no built-in key covers", () => {
     },
   );
 
+  /** Remove the first cleaning step of the first cleaned field. */
+  async function removeCleaningStep(): Promise<void> {
+    await page.getByRole("button", { name: /Cleaning/ }).click();
+    await page.getByTestId("field-card-toggle").first().click();
+    await page
+      .getByRole("button", { name: /^Remove / })
+      .first()
+      .click();
+    await page.getByRole("button", { name: /Back to Review & create/ }).click();
+  }
+
+  /** On the matching step, choose `value` in the select `label` names. */
+  async function chooseOnMatching(
+    label: string | RegExp,
+    value: string,
+  ): Promise<void> {
+    window.history.back();
+    await userEvent.selectOptions(page.getByLabelText(label), value);
+    await page
+      .getByRole("button", { name: "Continue to review & create" })
+      .click();
+    await expect.element(start()).toBeInTheDocument();
+  }
+  const OWN_COLUMNS_LABEL =
+    "What your result file holds beside your partner's values";
+  const IDENTIFIER_USE = /How .*client_id.* is used/;
+
+  test.each(
+    CHANNELS.flatMap((channel) =>
+      [
+        {
+          edit: "a cleaning step",
+          make: removeCleaningStep,
+          saved: ["standardization"],
+        },
+        {
+          edit: "a cleaning step and the own-column choice",
+          make: async () => {
+            await chooseOnMatching(OWN_COLUMNS_LABEL, "all");
+            await removeCleaningStep();
+          },
+          saved: ["standardization", "includeOwnColumns"],
+        },
+        {
+          edit: "the role of a column not sent",
+          make: () => chooseOnMatching(IDENTIFIER_USE, "ignored"),
+          undo: () => chooseOnMatching(IDENTIFIER_USE, "identifier"),
+          saved: ["metadata"],
+        },
+      ].map((change) => ({ channel, ...change })),
+    ),
+  )(
+    "a terms update is not applied to a $channel file over $edit changed, which a start saves",
+    async ({ channel, make, saved, ...change }) => {
+      const linkageTerms = getDefaultLinkageTerms(
+        "County Health",
+        STATED_COLUMNS as Metadata,
+      );
+      await openOverUncoveredInput(
+        channel,
+        { document: { ...DOCUMENTS[channel], linkageTerms } },
+        CLIENTS_PROFILE,
+      );
+      await continueToReview();
+      const apply = page.getByRole("button", {
+        name: APPLY_TERMS_LABEL,
+        exact: true,
+      });
+      await page.getByLabelText(TERMS_APPLY_INPUT_LABEL).fill("update");
+      await expect.element(apply).toBeEnabled();
+      await make();
+      await expect.element(apply).toBeDisabled();
+      await expect
+        .element(apply)
+        .toHaveAccessibleDescription(
+          applyOverUnsavedChangesHold({ terms: true, placedInPart: false }),
+        );
+      await apply.click({ force: true });
+      await flushPendingUpdates();
+      expect(applyTermsRoute.requests).toBe(0);
+      if ("undo" in change && change.undo !== undefined) {
+        await change.undo();
+        await expect.element(apply).toBeEnabled();
+        await make();
+        await expect.element(apply).toBeDisabled();
+      }
+
+      await start().click();
+      await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
+      expect(savedBodies).toHaveLength(1);
+      for (const block of saved) expect(savedBodies[0]).toHaveProperty(block);
+    },
+  );
+
   test.each(
     CHANNELS.flatMap((channel) =>
       [START_OPENED_EXCHANGE_LABEL, SAVE_AND_MAKE_TERMS_UPDATE_LABEL].map(
@@ -4764,6 +5586,206 @@ describe("an opened configuration over an input no built-in key covers", () => {
       await expect.element(start()).toBeEnabled();
     },
   );
+
+  const cleanedTerms = () => ({
+    linkageTerms: getDefaultLinkageTerms(
+      "County Health",
+      STATED_COLUMNS as Metadata,
+    ),
+  });
+  const saveSteps = () =>
+    page.getByRole("button", { name: SAVE_CONFIGURATION_LABEL });
+
+  test.each(
+    CHANNELS.flatMap((channel) => [
+      { channel, answer: "written", line: SETTINGS_SAVED },
+      { channel, answer: "unchanged", line: SETTINGS_ALREADY_SAVED },
+    ]),
+  )(
+    "a save ($answer) of a $channel file says it left a cleaning step out, until a start writes it",
+    async ({ channel, answer, line }) => {
+      await openOverUncoveredInput(
+        channel,
+        { document: { ...DOCUMENTS[channel], ...cleanedTerms() } },
+        CLIENTS_PROFILE,
+        undefined,
+        undefined,
+        {
+          createRefusal: "opened-configuration-not-runnable",
+          saveAnswer: {
+            written: true,
+            ...(answer === "unchanged" ? { unchanged: true } : {}),
+          },
+        },
+      );
+      await continueToReview();
+      const leftOut = termsNotSavedLine({
+        reopenRefused: false,
+        runWithheld: false,
+        termsEdited: false,
+        placedInPart: false,
+      });
+      await openDisclosure(/Receipts and record keeping/);
+      const note = page.getByLabelText("Retention note", { exact: true });
+      await userEvent.fill(note, "Destroyed after 90 days.");
+      await saveSteps().click();
+      await expect
+        .element(page.getByText(line, { exact: true }))
+        .toBeInTheDocument();
+
+      await userEvent.fill(note, "Destroyed after 30 days.");
+      await removeCleaningStep();
+      await saveSteps().click();
+      await expect
+        .element(page.getByText(`${line} ${leftOut}`, { exact: true }))
+        .toBeInTheDocument();
+      expect(savedBodies[1]).not.toHaveProperty("standardization");
+
+      await start().click();
+      await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
+      expect(savedBodies[2]).toHaveProperty("standardization");
+      await page.getByRole("button", { name: "Start over" }).click();
+      await expect.element(start()).toBeEnabled();
+      expect(app.container.textContent).not.toContain(leftOut);
+    },
+  );
+
+  test.each([
+    { channel: "webrtc", line: CONFIGURATION_SAVED },
+    { channel: "sftp", line: SETTINGS_SAVED },
+  ] as const)(
+    "a save of a $channel file whose run is held says it left a cleaning step out",
+    async ({ channel, line }) => {
+      await openOverUncoveredInput(
+        channel,
+        { document: { ...DOCUMENTS[channel], ...cleanedTerms() } },
+        CLIENTS_PROFILE,
+        undefined,
+        KEYLESS_CHECK,
+      );
+      await continueToReview();
+      await removeCleaningStep();
+      await saveSteps().click();
+      const leftOut = termsNotSavedLine({
+        reopenRefused: false,
+        runWithheld: true,
+        termsEdited: false,
+        placedInPart: false,
+      });
+      await expect
+        .element(page.getByText(`${line} ${leftOut}`, { exact: true }))
+        .toBeInTheDocument();
+      expect(savedBodies).toHaveLength(1);
+      expect(savedBodies[0]).not.toHaveProperty("standardization");
+    },
+  );
+
+  test("a save that leaves a file the console cannot open says to make a cleaning step's change again, and advises no start", async () => {
+    const reopenRefusal = "Set metadata[0].type to ssn.";
+    await openOverUncoveredInput(
+      "sftp",
+      { document: { ...DOCUMENTS.sftp, ...cleanedTerms() } },
+      CLIENTS_PROFILE,
+      undefined,
+      undefined,
+      { saveAnswer: { written: true, reopenRefusal } },
+    );
+    await continueToReview();
+    await removeCleaningStep();
+    await saveSteps().click();
+    const leftOut = termsNotSavedLine({
+      reopenRefused: true,
+      runWithheld: false,
+      termsEdited: false,
+      placedInPart: false,
+    });
+    await expect
+      .element(
+        page.getByText(
+          `${SETTINGS_SAVED_REOPEN_REFUSED} ${reopenRefusal} ${leftOut}`,
+          { exact: true },
+        ),
+      )
+      .toBeInTheDocument();
+    expect(leftOut).not.toContain(START_OPENED_EXCHANGE_LABEL);
+    expect(savedBodies[0]).not.toHaveProperty("standardization");
+  });
+
+  test.each([
+    {
+      end: "refused",
+      refusal: { error: "The console could not write alcove.yaml." },
+      line: "The console could not write alcove.yaml.",
+      hold: applyOverUnsavedChangesHold({ terms: true, placedInPart: false }),
+    },
+    {
+      end: "not answered",
+      answer: { status: 500, body: {} },
+      line: UNCONFIRMED_WRITE_ALERTS.save.title,
+      hold: UNCONFIRMED_WRITE_HOLD,
+    },
+  ])(
+    "a save over a removed cleaning step that is $end does not say what a save left out, and the step stays unsaved",
+    async ({ line, hold, refusal, answer }) => {
+      await openOverUncoveredInput(
+        "sftp",
+        { document: { ...DOCUMENTS.sftp, ...cleanedTerms() } },
+        CLIENTS_PROFILE,
+      );
+      await continueToReview();
+      await removeCleaningStep();
+      await page.getByLabelText(TERMS_APPLY_INPUT_LABEL).fill("update");
+      laterSaveRefusal.body = refusal;
+      laterSaveAnswer.answer = answer;
+      await saveSteps().click();
+      await expect.element(page.getByText(line, { exact: true })).toBeVisible();
+      await expect
+        .element(
+          page.getByRole("button", { name: APPLY_TERMS_LABEL, exact: true }),
+        )
+        .toHaveAccessibleDescription(hold);
+      expect(app.container.textContent).not.toContain(
+        termsNotSavedLine({
+          reopenRefused: false,
+          runWithheld: false,
+          termsEdited: false,
+          placedInPart: false,
+        }),
+      );
+    },
+  );
+
+  test("a cleaning step removed after a save and make a terms update is said not to be in the file", async () => {
+    await openOverUncoveredInput(
+      "sftp",
+      { document: { ...DOCUMENTS.sftp, ...cleanedTerms() } },
+      CLIENTS_PROFILE,
+    );
+    await continueToReview();
+    await changeTerms();
+    await page
+      .getByRole("button", { name: SAVE_AND_MAKE_TERMS_UPDATE_LABEL })
+      .click();
+    await expect
+      .element(page.getByRole("button", { name: "Show full update" }))
+      .toBeInTheDocument();
+    expect(savedBodies).toHaveLength(1);
+    expect(savedBodies[0]).toHaveProperty("linkageTerms");
+    await expect
+      .element(page.getByText(SETTINGS_SAVED, { exact: true }))
+      .toBeInTheDocument();
+
+    await removeCleaningStep();
+    const leftOut = termsNotSavedLine({
+      reopenRefused: false,
+      runWithheld: false,
+      termsEdited: false,
+      placedInPart: false,
+    });
+    await expect
+      .element(page.getByText(`${SETTINGS_SAVED} ${leftOut}`, { exact: true }))
+      .toBeInTheDocument();
+  });
 
   test("a file whose run is held is still saved, with no terms", async () => {
     await openOverUncoveredInput(
@@ -4966,7 +5988,7 @@ describe("the review step of an opened configuration's run", () => {
       connection?: unknown;
     },
     saveRefusal?: { error: string; reason?: string; detail?: string },
-    lost: { saveAnswerLost?: true } = {},
+    others: Parameters<typeof stubConfigRoute>[1] = {},
   ): Promise<void> {
     stubConfigRoute(
       {
@@ -4988,7 +6010,7 @@ describe("the review step of an opened configuration's run", () => {
         ...(afterApply !== undefined ? { afterApply } : {}),
         ...(saveAnswer !== undefined ? { saveAnswer } : {}),
         ...(saveRefusal !== undefined ? { saveRefusal } : {}),
-        ...lost,
+        ...others,
       },
     );
     app.render(createElement(InviterScreen));
@@ -5004,6 +6026,42 @@ describe("the review step of an opened configuration's run", () => {
       .element(page.getByRole("button", { name: START_OPENED_EXCHANGE_LABEL }))
       .toBeInTheDocument();
   }
+
+  test("a stopped SFTP run is tried again as it is, and not over a setting changed since", async () => {
+    expectConsole("error", "RelayedTerminalError: the connection dropped");
+    await goToReview({ tokenMaxAgeDays: 30 }, undefined, undefined, undefined, {
+      jobId: "job-8",
+      runConfiguration: { openedConfiguration: { keyStoreNamed: false } },
+      jobStatus: "failed",
+      runError: {
+        v: 1,
+        type: "error",
+        category: "exchange",
+        message: "the connection dropped",
+      },
+    });
+    await page
+      .getByRole("button", { name: START_OPENED_EXCHANGE_LABEL })
+      .click();
+    const tryAgain = page.getByRole("button", { name: "Try again" });
+    await expect.element(tryAgain).toBeEnabled();
+    window.history.back();
+    await page
+      .getByRole("button", { name: /Receipts and record keeping/ })
+      .click();
+    const days = page.getByLabelText("Days of inactivity");
+    await userEvent.fill(days, "45");
+    window.history.forward();
+    await expect.element(tryAgain).toBeDisabled();
+    window.history.back();
+    await page
+      .getByRole("button", { name: /Receipts and record keeping/ })
+      .click();
+    await userEvent.fill(days, "30");
+    window.history.forward();
+    await expect.element(tryAgain).toBeEnabled();
+    expect(createdBodies).toHaveLength(1);
+  });
 
   test("offers no invitation duration, and warns of nothing unchanged", async () => {
     await goToReview();
@@ -5297,8 +6355,6 @@ describe("the review step of an opened configuration's run", () => {
     await expect.element(applyButton()).toBeEnabled();
   });
 
-  const SAVE_CONFIGURATION_LABEL = "Save changes to alcove.yaml";
-
   /** Paste `PASTED-UPDATE` and wait for its list and Apply, which the review
    * step then holds. */
   async function showPastedPreview(): Promise<void> {
@@ -5460,6 +6516,28 @@ describe("the review step of an opened configuration's run", () => {
     await expect
       .element(page.getByText(EDITED_TERMS_TITLE).first())
       .toBeInTheDocument();
+    expect(termsUpdateAnswer.requests).toBe(0);
+  });
+
+  test("save and make: a save whose file the console cannot open makes no update and says so in the warning", async () => {
+    const reopenRefusal = "Set metadata[0].type to ssn.";
+    await goToReview();
+    await editTerms();
+    laterSaveAnswer.answer = {
+      status: 200,
+      body: { written: true, reopenRefusal },
+    };
+    await saveAndMakeButton().click();
+    await expect
+      .element(
+        page.getByText(`${SETTINGS_SAVED_REOPEN_REFUSED} ${reopenRefusal}`),
+      )
+      .toBeVisible();
+    expect(savedBodies[0]).toHaveProperty("linkageTerms");
+    expect(app.container.textContent).not.toContain("not in alcove.yaml yet");
+    await expect
+      .element(page.getByRole("button", { name: REOPEN_CONFIGURATION_LABEL }))
+      .toBeVisible();
     expect(termsUpdateAnswer.requests).toBe(0);
   });
 
@@ -5997,11 +7075,13 @@ describe("the review step of an opened configuration's run", () => {
       .getByRole("button", { name: /Receipts and record keeping/ })
       .click();
     const days = page.getByLabelText("Days of inactivity");
-    await userEvent.fill(days, "45");
     const reads = configReads.length;
     const checks = checkRoute.signals.length;
     applyTermsRoute.answers.push({ status: "timeout" });
+    const releaseApply = holdApplyTerms();
     await applyPasted("PASTED-UPDATE");
+    await userEvent.fill(days, "45");
+    await releaseApply();
     const { title } = UNCONFIRMED_WRITE_ALERTS["terms-apply"];
     await expect.element(page.getByText(title)).toBeInTheDocument();
     await expect.element(startButton()).toBeDisabled();
@@ -6269,10 +7349,12 @@ describe("the review step of an opened configuration's run", () => {
       .getByRole("button", { name: /Receipts and record keeping/ })
       .click();
     const days = page.getByLabelText("Days of inactivity");
-    await userEvent.fill(days, "45");
     const reads = configReads.length;
     applyTermsRoute.answers.push({ status: "refused", cliMessage: "expired" });
+    const releaseApply = holdApplyTerms();
     await applyPasted("PASTED-UPDATE");
+    await userEvent.fill(days, "45");
+    await releaseApply();
     await expect
       .element(page.getByText(/did not apply the terms update/))
       .toBeInTheDocument();

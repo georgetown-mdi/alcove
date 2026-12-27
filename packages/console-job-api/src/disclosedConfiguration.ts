@@ -3,6 +3,10 @@
  * an explicitly mapped projection of the settings the authoring forms edit.
  */
 
+import type {
+  RelayRegistrar,
+  TurnProviderEntry,
+} from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { SigningConfig } from "@alcove/core/config/signing";
 
@@ -85,6 +89,24 @@ export interface DisclosedFileSyncOptions {
 }
 
 /**
+ * One entry of an opened file's `connection.turn`, in the file's order, one
+ * for each url where an entry joins several. `account` is an entry that states
+ * a credential, or names a provider, which sets no url: what it states is not
+ * sent.
+ */
+export type DisclosedTurnEntry =
+  | { url: string; account?: true }
+  | { provider: TurnProviderEntry["provider"]; account: true };
+
+/** The relays an opened webrtc file names of its own, not including the ones
+ * an accepted invitation named. */
+export interface DisclosedOwnRelay {
+  turn?: Array<DisclosedTurnEntry>;
+  websocket?: string;
+  relayRegistrar?: RelayRegistrar;
+}
+
+/**
  * The document as the browser receives it: the authoring forms' own fields and
  * nothing else. Not an {@link ExchangeSpec} -- it is a projection, so a field
  * added to the shared schema reaches no browser until this states it.
@@ -100,6 +122,8 @@ export interface DisclosedExchangeDocument {
    * chooses them: an accepted invitation's relay, else the file's own
    * `turn` entries, each entry's url alone. Absent where it names none. */
   relayTurnUrls?: Array<string>;
+  /** Absent where a webrtc file names no relay of its own. */
+  ownRelay?: DisclosedOwnRelay;
   /** A webrtc file's `connection.allowed_relays`, each entry a relay host
    * with an optional port and no credential. Absent where the file states
    * none; empty where it lists none. */

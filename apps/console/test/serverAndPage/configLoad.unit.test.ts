@@ -588,6 +588,64 @@ describe("a webrtc configuration", () => {
     expect(body).not.toMatch(/"@/);
   });
 
+  test("discloses the relays the file names of its own in order, saying only that one has an account", () => {
+    const connection = webrtcDocument().connection as Record<string, unknown>;
+    const { turn: _turn, ...unrelayed } = connection;
+    const response = loadDocument(
+      webrtcDocument({
+        connection: {
+          ...unrelayed,
+          turn: [
+            { url: "turn:first.example.org" },
+            {
+              url: "turn:second.example.org,third.example.org",
+              username: "relay-user",
+              credential: "@/run/secrets/turn-credential",
+              credential_type: "hmac-sha1",
+            },
+            {
+              provider: "cloudflare",
+              key_id: "relay-key-id",
+              api_token: "@/run/secrets/turn-token",
+            },
+            { url: "turn:last.example.org" },
+          ],
+          websocket_relay: "wss://relay.example.org/relay",
+          relay_registrar: {
+            url: "https://registrar.example.org",
+            exchange_id: "q3-linkage",
+          },
+        },
+      }),
+    );
+    expect(response.document?.ownRelay).toEqual({
+      turn: [
+        { url: "turn:first.example.org" },
+        { url: "turn:second.example.org", account: true },
+        { url: "turn:third.example.org", account: true },
+        { provider: "cloudflare", account: true },
+        { url: "turn:last.example.org" },
+      ],
+      websocket: "wss://relay.example.org/relay",
+      relayRegistrar: {
+        url: "https://registrar.example.org",
+        exchangeId: "q3-linkage",
+      },
+    });
+    const body = JSON.stringify(response);
+    for (const withheld of [
+      "relay-user",
+      "turn-credential",
+      "hmac-sha1",
+      "relay-key-id",
+      "turn-token",
+    ])
+      expect(body).not.toContain(withheld);
+    expect(
+      loadDocument(webrtcDocument({ connection: unrelayed })).document,
+    ).not.toHaveProperty("ownRelay");
+  });
+
   test("states the coordination server as the command line dials it", () => {
     const connection = webrtcDocument().connection as Record<string, unknown>;
     const address = (server: Record<string, unknown>): string | undefined =>
@@ -826,7 +884,7 @@ describe("a webrtc configuration", () => {
     expect(response.warnings).toEqual([]);
   });
 
-  test("names a relay registrar by the fact alone", () => {
+  test("names a relay registrar, and states its address and exchange id", () => {
     const response = loadDocument(
       webrtcDocument({
         connection: {
@@ -840,9 +898,13 @@ describe("a webrtc configuration", () => {
       }),
     );
     expect(response.relayRegistrarNamed).toBe(true);
-    const body = JSON.stringify(response);
-    expect(body).not.toContain("registrar.example.org");
-    expect(body).not.toContain("county-health-intake");
+    expect(response.document?.ownRelay).toEqual({
+      turn: [{ url: "turns:relay.example.org:5349" }],
+      relayRegistrar: {
+        url: "https://registrar.example.org:8443",
+        exchangeId: "county-health-intake",
+      },
+    });
   });
 
   test("names no relay registrar where the file states none", () => {
@@ -933,7 +995,13 @@ describe("the console's own relay through alcove.yaml", () => {
     expect(mountedConfigurationNotices(state).warnings).toContain(
       RELAY_ENROLLMENT_NOTICE,
     );
-    expect(JSON.stringify(response)).not.toContain("registrar.example.org");
+    expect(response.document?.ownRelay).toEqual({
+      turn: [{ url: TURN_URL }],
+      relayRegistrar: {
+        url: "https://registrar.example.org",
+        exchangeId: "q3-linkage-7f2c",
+      },
+    });
   });
 });
 

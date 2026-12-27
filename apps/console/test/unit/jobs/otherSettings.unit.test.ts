@@ -8,7 +8,11 @@ import { changeableSettings } from "@alcove/party-files/changeableSettings";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
-import { CARD_SETTING_KEYS, WEBRTC_CARD_SETTINGS } from "@jobs/cardSettings";
+import {
+  CARD_SETTING_KEYS,
+  RELAY_FIELD_SETTINGS,
+  WEBRTC_CARD_SETTINGS,
+} from "@jobs/cardSettings";
 import { JobManager, handBackSettings } from "@jobs/jobManager";
 import { otherSettings } from "@jobs/otherSettings";
 
@@ -38,6 +42,7 @@ const CONNECTIONS = {
   webrtc: {
     channel: "webrtc",
     server: { host: "signal.example", key: PEER_SERVER_KEY },
+    stun: ["stun:stun.example"],
     turn: [
       {
         url: "turn:relay.example",
@@ -112,7 +117,10 @@ describe("the settings no card edits", () => {
       const listed = shownOn(channel);
       const onCards = new Set<string>(
         channel === "webrtc"
-          ? WEBRTC_CARD_SETTINGS.map((name) => CARD_SETTING_KEYS[name])
+          ? [
+              ...WEBRTC_CARD_SETTINGS.map((name) => CARD_SETTING_KEYS[name]),
+              ...RELAY_FIELD_SETTINGS,
+            ]
           : Object.values(CARD_SETTING_KEYS),
       );
       expect(listed.filter((name) => onCards.has(name))).toEqual([]);
@@ -179,7 +187,6 @@ describe("the settings no card edits", () => {
         .map(({ name, removeOnly }) => [name, removeOnly === true]),
     ).toEqual([
       ["about", true],
-      ["connection.turn", true],
       ["connection.invitation_relay.turn", true],
       ["connection.invitation_relay.stun", true],
       ["connection.provider_options", true],
@@ -216,7 +223,7 @@ describe("saving them", () => {
     const result = await saveOver("webrtc", manager, {
       "connection.options.peer_timeout_ms": 120_000,
       "connection.server.secure": false,
-      "connection.stun": ["stun:stun.example"],
+      "connection.stun": ["stun:other.example"],
       "authentication.token_max_age_days": 30,
     });
     expect(result).toMatchObject({
@@ -228,7 +235,7 @@ describe("saving them", () => {
     expect(parseYaml(fileText(root))).toMatchObject({
       connection: {
         server: { host: "signal.example", secure: false },
-        stun: ["stun:stun.example"],
+        stun: ["stun:other.example"],
         options: { peer_timeout_ms: 120_000 },
       },
       authentication: { token_max_age_days: 30 },
@@ -243,12 +250,12 @@ describe("saving them", () => {
     );
     expect(
       await saveOver("webrtc", manager, {
-        "connection.turn": null,
+        "connection.stun": null,
         "signing.partner_fingerprint": null,
       }),
     ).toMatchObject({ kind: "saved" });
     const saved = parseYaml(fileText(root)) as Record<string, unknown>;
-    expect(saved.connection).not.toHaveProperty("turn");
+    expect(saved.connection).not.toHaveProperty("stun");
     expect(saved.signing).toEqual({ mode: "none" });
   });
 

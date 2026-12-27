@@ -16,13 +16,14 @@ import {
 } from "@console/mountedConfiguration";
 import {
   NO_RELAY_SUMMARY,
-  OWN_WEBSOCKET_RELAY_FIELD_DESCRIPTION,
   REGISTRAR_WITHOUT_RELAY,
   acceptedSignalingServer,
   ownRelayDraft,
   ownRelayEnrollmentNotice,
   ownRelayFromDraft,
   ownRelaySummary,
+  ownTurnRelayFieldDescription,
+  ownWebSocketRelayFieldDescription,
   sameSignalingServer,
   signalingServerAddress,
   signalingServerReachProblem,
@@ -451,8 +452,29 @@ describe("the relay set for the console's own invitations", () => {
     );
   });
 
+  test("states the enrollment of an exchange already set up, and the save it waits for", () => {
+    const saved = ownRelayEnrollmentNotice(OWN_RELAY, { unsaved: false });
+    expect(saved).toContain(
+      "If the exchange is not yet enrolled there, run alcove relay enroll in your working folder",
+    );
+    expect(saved).not.toContain("Create invitation");
+    expect(ownRelayEnrollmentNotice(OWN_RELAY, { unsaved: true })).toContain(
+      "choose Save changes to alcove.yaml, then run alcove relay enroll",
+    );
+  });
+
+  test("names the invitation only in the fields of an invitation still to be made", () => {
+    for (const description of [
+      ownTurnRelayFieldDescription,
+      ownWebSocketRelayFieldDescription,
+    ]) {
+      expect(description("invitation")).toContain("invitation names it");
+      expect(description("openedConfiguration")).not.toContain("invitation");
+    }
+  });
+
   test("describes the WebSocket relay field", () => {
-    expect(OWN_WEBSOCKET_RELAY_FIELD_DESCRIPTION).toBe(
+    expect(ownWebSocketRelayFieldDescription("invitation")).toBe(
       "A relay for networks that block connections through a TURN relay. " +
         "The run connects to it as it starts, so its operator learns your " +
         "network address, and the exchange passes through it, encrypted, " +

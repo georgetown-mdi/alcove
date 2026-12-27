@@ -958,8 +958,9 @@ describe("a webrtc configuration stating no relay settings", () => {
     expect(OPENED_EXCHANGE_RUNS_IN_PLACE).toMatch(/as alcove exchange does/);
     expect(OPENED_SIGNALING_SERVER_NOTE).toMatch(/^From your alcove\.yaml/);
     expect(OPENED_SIGNALING_SERVER_NOTE).toContain(
-      "connection.invitation_relay where the file has one, else connection.turn",
+      "edit connection.invitation_relay in alcove.yaml",
     );
+    expect(OPENED_SIGNALING_SERVER_NOTE).not.toContain("connection.turn");
   });
 
   test("an edit of its terms says starting saves them, and how to keep or change them", () => {

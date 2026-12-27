@@ -34,6 +34,8 @@ import {
   writeConfigInPlace,
 } from "./configInPlaceEdit.ts";
 import { CONFIG_SET_WORDS } from "./editWords.ts";
+import { applyTurnEntriesEdit } from "./turnEntriesEdit.ts";
+import type { TurnEntriesEdit } from "./turnEntriesEdit.ts";
 
 /** A value one setting takes in `alcove.yaml`: a scalar, or a list of strings. */
 export type SettingValue = string | number | boolean | readonly string[];
@@ -167,7 +169,8 @@ const RETAIN_MODE_IMPLIED = [
  * ({@link refuseAnchoredWrite}): `setIn` changes an anchored scalar in place,
  * so every alias of it would follow. Each of `blocks` replaces the file's
  * block whole, or removes it where `null`, only where the two differ once
- * loaded ({@link changedTermsBlocks}). Nothing is written where nothing
+ * loaded ({@link changedTermsBlocks}). `options.turn` changes the entries of
+ * `connection.turn` one by one ({@link applyTurnEntriesEdit}). Nothing is written where nothing
  * changed; otherwise the write is {@link writeConfigInPlace}'s. A saved path
  * that is not portable is warned of through `options.log`, the `config` logger
  * unless given. With `options.write` false, every check runs and what would
@@ -183,6 +186,7 @@ export function persistOwnSettings(
   options: SavedPathWarningOptions & {
     write?: boolean;
     refuseUnusable?: boolean;
+    turn?: TurnEntriesEdit;
   } = {},
 ): OwnSettingsWrite {
   const words = options.words ?? CONFIG_SET_WORDS;
@@ -226,6 +230,18 @@ export function persistOwnSettings(
             saved: [edit.value].flat().join(", "),
             problem: edit.savedPathProblem,
           });
+      }
+      if (options.turn !== undefined) {
+        const { connection } = loaded;
+        const change = applyTurnEntriesEdit(
+          configPath,
+          doc,
+          source,
+          connection.channel === "webrtc" ? (connection.turn ?? []) : [],
+          options.turn,
+          anchorRefusal,
+        );
+        if (change !== undefined) changes.push(change);
       }
       const setsRetain = edits.some(
         (edit) => samePath(edit.keyPath, RETAIN_FILES) && edit.value === true,
