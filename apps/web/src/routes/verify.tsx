@@ -1,10 +1,22 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { VerifyPage } from "@exchange/VerifyPage";
+import { ConsoleVerifyScreen } from "@console/ConsoleVerifyScreen";
+import { VerifyReceiptScreen } from "@exchange/VerifyReceiptScreen";
 import { seo } from "@utils/seo";
 
+/** The verify route: the console verifies through its server's `alcove record
+ * verify`, and the web app verifies in the tab. The choice is made as on the
+ * create route (routes/exchange.tsx). */
+function Verify() {
+  return import.meta.env.VITE_DEPLOYMENT_PROFILE === "console" ? (
+    <ConsoleVerifyScreen />
+  ) : (
+    <VerifyReceiptScreen />
+  );
+}
+
 export const Route = createFileRoute("/verify")({
-  component: VerifyPage,
+  component: Verify,
   head: () => ({
     meta: seo({
       title: "Verify an exchange record - Alcove",

@@ -31,7 +31,7 @@ import {
   UNDESCRIBABLE_RECORD_CONFIRM_BODY,
   UNTAKEN_RECORD_CONFIRM_BODY,
 } from "@exchange/RunSurface";
-import { Lobby } from "@exchange/Lobby";
+import { ConsoleLobby } from "@console/ConsoleLobby";
 
 import {
   DIRECT_DEDUPLICATE_SIDE_NOTICE,
@@ -2095,7 +2095,7 @@ describe("direct-exchange recoveries against the run's exchange record", () => {
 describe("console lobby direct-exchange card", () => {
   test("offers a third card that links to the direct-exchange route", async () => {
     stubJobApi();
-    app.render(createElement(Lobby));
+    app.render(createElement(ConsoleLobby));
     const link = page.getByRole("link", { name: "Start", exact: true });
     await expect.element(link).toBeInTheDocument();
     await expect.element(link).toHaveAttribute("href", "/direct");
@@ -2105,7 +2105,7 @@ describe("console lobby direct-exchange card", () => {
 describe("console lobby recurring-exchange surface", () => {
   test("offers no /saved recurring-exchange pointer", async () => {
     stubJobApi();
-    app.render(createElement(Lobby));
+    app.render(createElement(ConsoleLobby));
     // The lobby is fully rendered once its heading is present; the recurring
     // pointer is not a console concept, so neither framing nor the /saved link
     // stands.
@@ -2133,7 +2133,7 @@ describe("console lobby recurring-exchange surface", () => {
 describe("console lobby copy and sample data", () => {
   test("says what the console runs, not that the browser connects directly", async () => {
     stubJobApi();
-    app.render(createElement(Lobby));
+    app.render(createElement(ConsoleLobby));
     await expect
       .element(
         page.getByText(
@@ -2149,7 +2149,7 @@ describe("console lobby copy and sample data", () => {
 
   test("names the direct path as one with no invitation and frames the relay as peer-to-peer only", async () => {
     stubJobApi();
-    app.render(createElement(Lobby));
+    app.render(createElement(ConsoleLobby));
     await expect
       .element(
         page.getByRole("heading", { name: "Skip the invitation", exact: true }),
@@ -2178,7 +2178,7 @@ describe("console lobby copy and sample data", () => {
 
   test("asks the console to write the samples, and offers the download when it cannot", async () => {
     const api = stubJobApi();
-    app.render(createElement(Lobby));
+    app.render(createElement(ConsoleLobby));
     await page
       .getByRole("button", { name: "See how it works with example data" })
       .click();

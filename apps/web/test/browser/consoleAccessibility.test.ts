@@ -8,7 +8,7 @@ import { createElement } from "react";
 
 import "@mantine/core/styles.css";
 
-import { Lobby } from "@exchange/Lobby";
+import { ConsoleLobby } from "@console/ConsoleLobby";
 
 import {
   CONSOLE_CARD_STATES,
@@ -64,7 +64,7 @@ describe("console accessibility (WCAG 2.1 AA)", () => {
   // the verify page and the quick exchange.
   test("the start page links to the verify page and the quick exchange (WCAG 2.4.5)", async () => {
     stubConsoleJobApi();
-    app.render(createElement(Lobby));
+    app.render(createElement(ConsoleLobby));
     await expect
       .element(
         page.getByRole("link", {

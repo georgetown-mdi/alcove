@@ -66,10 +66,10 @@ import {
   ensureManagedSftpClientKey,
   getManagedSftpClientKey,
 } from "@psi/managed/managedSftpClientKey";
-import { Lobby } from "@exchange/Lobby";
 import { SFTP_RELAY_BLANK_SAVE } from "@exchange/SftpRelaySetting";
 import { SIDE_LABELS } from "@recurring/managedDetailModel";
 import { SIGNING_IDENTITY_IMPORT_TITLE } from "@recurring/ImportSigningIdentityQuestion";
+import { WebLobby } from "@exchange/WebLobby";
 import { composeManagedCronExport } from "@psi/managed/managedCronExport";
 import styles from "@styles/app.module.css";
 import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
@@ -247,7 +247,7 @@ describe("home route: conditional on a stored exchange existing", () => {
 
 describe("lobby: the recurring-exchange pointer is gated on a saved exchange", () => {
   test("no saved exchange -> the restore-from-backup pointer stands, the run-again framing is withheld", async () => {
-    app.render(createElement(Lobby));
+    app.render(createElement(WebLobby));
 
     // The restore path must stay discoverable with nothing saved: a wholesale
     // eviction leaves no rows yet is exactly when a backup import matters.
@@ -269,7 +269,7 @@ describe("lobby: the recurring-exchange pointer is gated on a saved exchange", (
   test("a saved exchange -> the run-again framing appears", async () => {
     await createRunnableExchange(newExchange());
 
-    app.render(createElement(Lobby));
+    app.render(createElement(WebLobby));
 
     await expect
       .element(

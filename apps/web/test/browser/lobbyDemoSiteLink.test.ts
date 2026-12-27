@@ -11,7 +11,7 @@ import "@mantine/core/styles.css";
 import { DEMO_SITE_ORIGIN } from "@alcove/core/config/demoSiteLink";
 
 import { DEMO_SITE_LINK_REFUSAL } from "@exchange/invitationFile";
-import { Lobby } from "@exchange/Lobby";
+import { WebLobby } from "@exchange/WebLobby";
 import { deepLinkFor } from "@psi/invitation";
 
 import { createAppMount } from "./renderApp";
@@ -57,7 +57,7 @@ const field = () =>
 
 async function review(pasted: string, build: DefaultRelayBuild) {
   relayBuild.current = build;
-  app.render(createElement(Lobby));
+  app.render(createElement(WebLobby));
   await userEvent.fill(field(), pasted);
   await page.getByRole("button", { name: "Review invitation" }).click();
 }

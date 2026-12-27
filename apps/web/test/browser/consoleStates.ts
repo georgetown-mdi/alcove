@@ -13,9 +13,9 @@ import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTe
 
 import { ConsoleAcceptorScreen } from "@console/ConsoleAcceptorScreen";
 import { ConsoleInviterScreen } from "@console/ConsoleInviterScreen";
+import { ConsoleLobby } from "@console/ConsoleLobby";
 import { ConsoleVerifyScreen } from "@console/ConsoleVerifyScreen";
 import { DirectExchangeScreen } from "@console/DirectExchangeScreen";
-import { Lobby } from "@exchange/Lobby";
 import { NotFound } from "@components/NotFound";
 import { RecoveredExchangePanel } from "@console/RecoveredExchangePanel";
 import { RecurringHandoff } from "@console/RecurringHandoff";
@@ -412,7 +412,7 @@ export const CONSOLE_ROUTE_STATES: ReadonlyArray<ConsoleState> = [
           "div",
           null,
           createElement(RecoveredExchangePanel),
-          createElement(Lobby),
+          createElement(ConsoleLobby),
         ),
       ),
   },
@@ -420,7 +420,7 @@ export const CONSOLE_ROUTE_STATES: ReadonlyArray<ConsoleState> = [
     route: "/quick",
     state: "landing",
     heading: /./,
-    node: () => Promise.resolve(createElement(Lobby)),
+    node: () => Promise.resolve(createElement(ConsoleLobby)),
   },
   {
     route: "/exchange",
@@ -522,7 +522,7 @@ export const CONSOLE_CARD_STATES: ReadonlyArray<ConsoleState> = [
       },
     },
     settled: "The folder you used last is not there",
-    node: () => Promise.resolve(createElement(Lobby)),
+    node: () => Promise.resolve(createElement(ConsoleLobby)),
   },
   {
     route: "/exchange",

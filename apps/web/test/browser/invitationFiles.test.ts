@@ -23,11 +23,12 @@ import {
   heldInvitationFragment,
 } from "@exchange/invitationFile";
 import { ConsoleAcceptorScreen } from "@console/ConsoleAcceptorScreen";
+import { ConsoleLobby } from "@console/ConsoleLobby";
 import { INVITATION_BROWSE_PURPOSE } from "@alcove/console-job-api/mountBrowsePurpose";
 import { InviterExchangeSection } from "@exchange/InviterExchangeSection";
-import { Lobby } from "@exchange/Lobby";
 import { ReinvitePanel } from "@recurring/ManagedRunRecovery";
 import { WebAcceptorScreen } from "@exchange/WebAcceptorScreen";
+import { WebLobby } from "@exchange/WebLobby";
 import { deepLinkFor } from "@psi/invitation";
 import { initialRun } from "@exchange/exchangeRun";
 
@@ -223,7 +224,7 @@ describe("the console start page's invitation file", () => {
       "clients.csv": { status: "not-invitation" },
       [INVITATION_FILE_NAME]: held.answer,
     });
-    app.render(createElement(Lobby));
+    app.render(createElement(ConsoleLobby));
 
     const chooser = page.getByRole("group", {
       name: "Or choose the invitation file your partner sent",
@@ -248,7 +249,7 @@ describe("the console start page's invitation file", () => {
   test("a file that is not an invitation is refused in the error colour, and a later paste clears it", async () => {
     build.console = true;
     stubConsoleFolder({ "clients.csv": { status: "not-invitation" } });
-    app.render(createElement(Lobby));
+    app.render(createElement(ConsoleLobby));
 
     await page.getByRole("button", { name: "Use clients.csv" }).click();
     const refusal = page.getByRole("alert");
@@ -279,7 +280,7 @@ describe("the console start page's invitation file", () => {
       [INVITATION_FILE_NAME]: (await heldRead(await mintInvitation(), true))
         .answer,
     });
-    app.render(createElement(Lobby));
+    app.render(createElement(ConsoleLobby));
 
     await page
       .getByRole("button", { name: `Use ${INVITATION_FILE_NAME}` })
@@ -307,7 +308,7 @@ describe("the console start page's pasted invitation", () => {
             })
           : realFetch(input, init),
     );
-    app.render(createElement(Lobby));
+    app.render(createElement(ConsoleLobby));
 
     const field = page.getByRole("textbox", {
       name: "Have an invitation? Paste it here",
@@ -332,7 +333,7 @@ describe("the console start page's pasted invitation", () => {
 describe("the hosted start page's invitation file", () => {
   test("opening an invitation link saved as a file reaches the review", async () => {
     const token = await mintInvitation();
-    app.render(createElement(Lobby));
+    app.render(createElement(WebLobby));
     await expect
       .element(page.getByRole("button", { name: "Open an invitation file" }))
       .toBeInTheDocument();

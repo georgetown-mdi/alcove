@@ -66,9 +66,9 @@ import {
   PARTNER_SET_TOO_LARGE_TITLE,
 } from "@psi/managed/managedFailureCopy";
 import { INVITATION_TEXT_REFUSAL_TEXT } from "@psi/invitationToken";
-import { Lobby } from "@exchange/Lobby";
 import { NonEmptyRateController } from "@psi/workers/nonEmptyAggregateController";
 import { PartnerSecretNotSavedError } from "@psi/partnerSecretNotSaved";
+import { WebLobby } from "@exchange/WebLobby";
 import { dialAsAcceptor } from "@psi/transport/rendezvous";
 import { stagesFor } from "@exchange/exchangeRun";
 import styles from "@styles/app.module.css";
@@ -363,7 +363,7 @@ function seededWithUnrecognizedSent(
 
 describe("lobby: review invitation", () => {
   test("a pasted token navigates to the acceptor screen with the token in the hash", async () => {
-    app.render(createElement(Lobby));
+    app.render(createElement(WebLobby));
     await expect.element(page.getByLabelText("Invitation")).toBeInTheDocument();
 
     // A deep-link URL: the token is everything after the first '#'.
@@ -381,7 +381,7 @@ describe("lobby: review invitation", () => {
   test("the invitation field takes focus when the page opens at its fragment", async () => {
     window.location.hash = "accept-invitation";
     try {
-      app.render(createElement(Lobby));
+      app.render(createElement(WebLobby));
       await vi.waitFor(() => {
         expect(document.activeElement).toBe(
           page.getByLabelText("Invitation").element(),
@@ -393,7 +393,7 @@ describe("lobby: review invitation", () => {
   });
 
   test("Review invitation stays enabled and names the missing invitation when the field holds no usable token", async () => {
-    app.render(createElement(Lobby));
+    app.render(createElement(WebLobby));
     const review = page.getByRole("button", { name: "Review invitation" });
     const required = page.getByText("An invitation is required");
     // Empty field: the action is offered, and clicking it says what is missing.

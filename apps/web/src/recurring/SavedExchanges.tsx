@@ -29,7 +29,7 @@ import {
 import { heldSigningIdentityFingerprints } from "@psi/signingIdentityStore";
 import { listManagedLocalState } from "@psi/managed/managedLocalState";
 
-import { HOSTED_RELAY_POINTER, Lobby } from "@exchange/Lobby";
+import { HOSTED_RELAY_POINTER, WebLobby } from "@exchange/WebLobby";
 import { HOME_HEADLINE } from "@exchange/homeCopy";
 import { PASTE_INVITATION_FIELD_ID } from "@psi/invitation";
 import { RECURRING_SETUP_HREF } from "@exchange/recurringSetup";
@@ -170,7 +170,7 @@ export function SavedExchangesHome() {
     routedOn.kind === "unavailable" ||
     (routedOn.kind === "ready" && routedOn.rows.length === 0)
   )
-    return <Lobby />;
+    return <WebLobby />;
   return (
     <SavedExchangesSurface
       load={load === undefined ? undefined : routedOn}
