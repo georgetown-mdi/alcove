@@ -134,6 +134,7 @@ beforeEach(async () => {
     "HOST",
     "JOB_DATA_ROOT",
     "JOB_RENDEZVOUS_DIR",
+    "JOB_RENDEZVOUS_OUTBOUND_DIR",
     "JOB_ALLOWED_HOSTS",
     "VITE_DEPLOYMENT_PROFILE",
   ])
@@ -256,6 +257,51 @@ describe("without the native launcher's variable", () => {
         "utf8",
       ),
     ).toContain(`SetEnvironmentVariableW(L"${NATIVE_LAUNCHER_ENV}", L"1")`);
+  });
+});
+
+describe("the shared folder", () => {
+  const report = async (): Promise<unknown> =>
+    JSON.parse((await send(portOf(0), { path: "/api/jobs/rendezvous" })).body);
+
+  test("is the working folder where none is set, and so is the input folder", async () => {
+    await start(exchange);
+    const inputs = await send(portOf(0), { path: "/api/jobs/inputs" });
+    expect(JSON.parse(inputs.body)).toMatchObject({
+      configured: true,
+      readable: true,
+    });
+    expect(await report()).toMatchObject({
+      configured: true,
+      folderName: "exchange",
+      sharesDataRoot: true,
+    });
+  });
+
+  test("is reported unusable only with the reason, as with an outbound folder alone", async () => {
+    vi.stubEnv(
+      "JOB_RENDEZVOUS_OUTBOUND_DIR",
+      path.join(path.dirname(exchange), "to-partner"),
+    );
+    await start(exchange);
+    expect(await report()).toMatchObject({
+      configured: false,
+      problem: expect.stringContaining("no inbound one") as string,
+    });
+  });
+
+  test("is the one JOB_RENDEZVOUS_DIR names, or the pair with JOB_RENDEZVOUS_OUTBOUND_DIR", async () => {
+    const base = path.dirname(exchange);
+    vi.stubEnv("JOB_RENDEZVOUS_DIR", path.join(base, "from-partner"));
+    vi.stubEnv("JOB_RENDEZVOUS_OUTBOUND_DIR", path.join(base, "to-partner"));
+    await start(exchange);
+    expect(await report()).toMatchObject({
+      configured: true,
+      split: true,
+      folderName: "from-partner",
+      outboundFolderName: "to-partner",
+      sharesDataRoot: false,
+    });
   });
 });
 

@@ -100,7 +100,9 @@ describe("consoleVerifyView", () => {
     expect(consoleVerifyView({ status: "folder-unreadable" })).toEqual({
       color: "error",
       title: "Could not read your working folder",
-      message: "Check that it is mounted and readable, then verify again.",
+      message:
+        "Check that it is there and that the console has permission to read it, " +
+        "then verify again.",
     });
   });
 

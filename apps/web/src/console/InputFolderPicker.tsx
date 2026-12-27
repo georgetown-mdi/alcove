@@ -60,8 +60,8 @@ function renderInputFolderListing(
         title="Could not read your input folder"
         action={refresh}
       >
-        Check that the console is still running and your input folder is mounted
-        and readable, then refresh.
+        Check that the console is still running, that your input folder is
+        there, and that the console has permission to read it, then refresh.
       </MountStateNotice>
     );
 

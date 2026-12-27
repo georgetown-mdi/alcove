@@ -551,13 +551,15 @@ function isSplitDirectoryFiledrop(endpoint: AcceptEndpoint): boolean {
 /**
  * The console's rendezvous provisioning, as the accept gate reads it: whether a
  * mount resolves at all, whether it is a split pair, and the console's own reason
- * when a filedrop exchange cannot run as provisioned. The shape the browser client
+ * when a filedrop exchange cannot run as provisioned, and whether the console
+ * runs on Windows, where no folder is mounted. The shape the browser client
  * reports, narrowed to what this decision needs.
  */
 interface AcceptRendezvous {
   configured: boolean;
   split?: boolean;
   problem?: string;
+  onWindows?: boolean;
 }
 
 /**
@@ -639,10 +641,13 @@ export function acceptFoldersMismatch(
       title: ACCEPT_FOLDERS_MISMATCH_TITLE,
       message:
         "Your partner reads from one folder and writes to another, and this " +
-        "console has one shared folder. Start the console again with the " +
-        "folder you write into mounted at " +
-        `${CONSOLE_MOUNT_POINTS.outboundSharedFolder}, or ask your partner ` +
-        "for an invitation over one shared folder.",
+        "console has one shared folder. Start the console again with " +
+        (rendezvous.onWindows === true
+          ? "JOB_RENDEZVOUS_DIR set to the folder your partner writes into " +
+            "and JOB_RENDEZVOUS_OUTBOUND_DIR set to the one you write into"
+          : "the folder you write into mounted at " +
+            CONSOLE_MOUNT_POINTS.outboundSharedFolder) +
+        ", or ask your partner for an invitation over one shared folder.",
     };
   if (!split && rendezvous.split === true)
     return {
@@ -654,9 +659,13 @@ export function acceptFoldersMismatch(
         : "Your partner uses one folder for both directions and does not " +
           "keep its exchange files, so starting on this console's separate " +
           "inbound and outbound folders will be refused. Start the console " +
-          "again without the outbound folder " +
-          `(${CONSOLE_MOUNT_POINTS.outboundSharedFolder}) to use one shared ` +
-          "folder, or ask your partner for an invitation over separate folders.",
+          "again without " +
+          (rendezvous.onWindows === true
+            ? "JOB_RENDEZVOUS_OUTBOUND_DIR set"
+            : "the outbound folder " +
+              `(${CONSOLE_MOUNT_POINTS.outboundSharedFolder})`) +
+          " to use one shared folder, or ask your partner for an invitation " +
+          "over separate folders.",
     };
   return undefined;
 }

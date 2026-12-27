@@ -101,6 +101,23 @@ The first start works in a folder named `Alcove` in your home folder.
 To use another folder, choose **Change folder** on the console's start page.
 More: [Running it without a container](CONSOLE.md#running-it-without-a-container).
 
+### Use a shared folder
+
+For an exchange through a shared folder, start the console with that folder set.
+Otherwise it uses your working folder as the shared folder, and whoever syncs that folder gets your input, configuration, and results.
+
+1. Stop the console if it is running. A console that is already running does not take the setting.
+2. Open PowerShell in your working folder and run this with the shared folder's own path. Use a folder outside your working folder:
+
+   ```powershell
+   $env:JOB_RENDEZVOUS_DIR = "C:\Shared\agency-a-agency-b"
+   alcove serve
+   ```
+
+If your partner writes into one folder and you write into another, set `JOB_RENDEZVOUS_DIR` to the folder your partner writes into, and set `$env:JOB_RENDEZVOUS_OUTBOUND_DIR` to yours before `alcove serve`.
+
+The settings last until you close that PowerShell window, and a console you open from the Start menu does not have them.
+
 ### If the working folder's drive disconnects
 
 A console that is running does not notice by itself: a start page that is already open keeps the list of files it had.

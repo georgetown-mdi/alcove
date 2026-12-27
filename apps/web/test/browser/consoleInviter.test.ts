@@ -42,6 +42,7 @@ import {
 import {
   SHARED_FOLDER_EXPOSURE_NOTICE,
   SPLIT_RENDEZVOUS_RETAIN_REQUIREMENT,
+  windowsSharedFolderExposureNotice,
 } from "@console/filedropRendezvousChoice";
 import {
   SWEEP_CONFIRMATION_LABEL,
@@ -906,6 +907,38 @@ describe("console inviter transports and sample data", () => {
       .toBeInTheDocument();
     await expect
       .element(notice.getByText("work", { exact: true }))
+      .toBeInTheDocument();
+  });
+
+  test("on Windows, that notice names the setting and shows no docker flags", async () => {
+    stubJobApi({
+      sftp: { configured: false },
+      rendezvous: {
+        configured: true,
+        locator: "work",
+        folderName: "work",
+        sharesDataRoot: true,
+        sharesDataRootUncertain: false,
+        onWindows: true,
+      },
+    });
+    app.render(createElement(InviterScreen));
+    await reachReviewCreate();
+    const notice = page.getByRole("note").filter({
+      hasText: "The shared folder holds your own files",
+    });
+    await expect
+      .element(notice.getByText(windowsSharedFolderExposureNotice(false)))
+      .toBeInTheDocument();
+    expect(notice.element().textContent).not.toMatch(
+      /\/rendezvous|\/input|mount|docker/i,
+    );
+    await expect
+      .element(
+        page.getByText("against this console's shared folder", {
+          exact: false,
+        }),
+      )
       .toBeInTheDocument();
   });
 

@@ -381,8 +381,8 @@ function ListingView({
         title={`Could not read ${folder}`}
         action={refreshButton}
       >
-        {`Check that ${folder} is mounted and readable on this console, ` +
-          "then refresh."}
+        {`Check that ${folder} is there and that the console has permission ` +
+          "to read it, then refresh."}
       </MountStateNotice>
     );
 

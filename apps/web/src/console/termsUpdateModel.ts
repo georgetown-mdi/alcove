@@ -296,8 +296,8 @@ export const TERMS_UPDATE_FILE_LISTING_TEXT = {
   unreadable: {
     title: `Could not read ${TERMS_UPDATE_FOLDER_PHRASE}`,
     body:
-      "Check that it is mounted and readable on this console, then refresh. " +
-      "Or paste the update below.",
+      "Check that it is there and that the console has permission to read " +
+      "it, then refresh. Or paste the update below.",
   },
   empty: {
     title: `No files in ${TERMS_UPDATE_FOLDER_PHRASE}`,

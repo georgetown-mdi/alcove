@@ -6,15 +6,20 @@ import {
 } from "@alcove/core/config/invitation";
 
 import {
+  JOB_RENDEZVOUS_DIR_ENV,
+  JOB_RENDEZVOUS_OUTBOUND_DIR_ENV,
+  readJobDirectory,
+} from "@jobs/jobEnv";
+import {
   SHARED_FOLDER_MOUNT_FLAGS,
   SPLIT_RENDEZVOUS_RETAIN_REQUIREMENT,
   acceptKitEndpointForRendezvous,
   filedropEndpointForRendezvous,
   sharedFolderExposure,
   splitRendezvousRetainProblem,
+  windowsSharedFolderExposureNotice,
 } from "@console/filedropRendezvousChoice";
 import { CONSOLE_MOUNT_POINTS } from "@alcove/printed-run-commands/containerMountPoints";
-import { readJobDirectory } from "@jobs/jobEnv";
 import { resolveJobRendezvousFolderName } from "@jobs/jobRendezvous";
 
 import type { InvitationToken } from "@alcove/core/config/invitation";
@@ -201,6 +206,36 @@ describe("the notice for a shared folder that holds the working folder", () => {
     expect(sharedFolderExposure({ configured: false })).toBeUndefined();
     expect(sharedFolderExposure(undefined)).toBeUndefined();
   });
+
+  test.each([
+    [
+      false,
+      "This console's shared folder is the folder holding your files. " +
+        "Whoever syncs it gets your input, configuration, and results. Start " +
+        "the console again with JOB_RENDEZVOUS_DIR set to a folder outside " +
+        "your working folder.",
+    ],
+    [
+      true,
+      "This console's shared folder is the folder holding your files. " +
+        "Whoever syncs it gets your input, configuration, and results. Start " +
+        "the console again with JOB_RENDEZVOUS_DIR and " +
+        "JOB_RENDEZVOUS_OUTBOUND_DIR set to two folders outside your working " +
+        "folder.",
+    ],
+  ])(
+    "on Windows, names settings the console reads (separate folders: %s)",
+    (split, notice) => {
+      expect(windowsSharedFolderExposureNotice(split)).toBe(notice);
+      expect(notice).not.toMatch(/\/rendezvous|\/input|mount|docker/i);
+      const settings = notice.match(/JOB_\w+/g) ?? [];
+      expect(settings).toEqual(
+        split
+          ? [JOB_RENDEZVOUS_DIR_ENV, JOB_RENDEZVOUS_OUTBOUND_DIR_ENV]
+          : [JOB_RENDEZVOUS_DIR_ENV],
+      );
+    },
+  );
 
   test("the flags it gives, added to the single mount, separate the two", () => {
     // Read back through the console's own resolution, so a flag naming a

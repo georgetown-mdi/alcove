@@ -3,6 +3,10 @@ import { useId } from "react";
 import { Alert, Button, Group, Radio, Stack, Text } from "@mantine/core";
 import { IconAlertCircle, IconAlertTriangle } from "@tabler/icons-react";
 
+import {
+  consoleSharedFolder,
+  consoleSharedFolderPair,
+} from "@psi/sharedFolderWords";
 import { runDiagnosticsProblems } from "@psi/runDiagnosticsModel";
 
 import {
@@ -97,6 +101,8 @@ export function DirectServerSection({
 }) {
   const blockedReasonId = useId();
   const rendezvousConfigured = rendezvous?.configured === true;
+  const sharedFolderProblem = rendezvous?.problem;
+  const onWindows = rendezvous?.onWindows === true;
   const sftpReady = sftpConnection != null;
   const transportReady =
     transport === "sftp" ? sftpReady : rendezvousConfigured;
@@ -117,6 +123,7 @@ export function DirectServerSection({
   const blockedReason = directServerBlockedReason({
     transport,
     transportReady,
+    sharedFolderProblem,
     exchangeFilesBlocked:
       exchangeFilesProblems(withRequiredRetain(exchangeFiles, separateFolders))
         .length > 0,
@@ -157,8 +164,11 @@ export function DirectServerSection({
             label={
               rendezvousConfigured
                 ? "A shared folder on this console"
-                : "A shared folder (no shared folder is mounted on this console)"
+                : sharedFolderProblem !== undefined
+                  ? "A shared folder (this console's shared folders cannot be used)"
+                  : "A shared folder (no shared folder is mounted on this console)"
             }
+            description={transport === "sftp" ? sharedFolderProblem : undefined}
           />
         </Stack>
       </Radio.Group>
@@ -178,9 +188,8 @@ export function DirectServerSection({
                 point names the container's layout, not the operator's folder. */}
             {rendezvous.split === true ? (
               <>
-                Runs through the two shared folders mounted on this console: it
-                reads your partner&apos;s files out of one and writes yours into
-                the other.{" "}
+                Runs through {consoleSharedFolderPair(onWindows)}: it reads your
+                partner&apos;s files out of one and writes yours into the other.{" "}
                 {rendezvous.folderName !== undefined &&
                 rendezvous.outboundFolderName !== undefined ? (
                   <>
@@ -199,7 +208,7 @@ export function DirectServerSection({
             ) : (
               <>
                 {rendezvous.folderName === undefined ? (
-                  <>Runs through the shared folder mounted on this console.</>
+                  <>Runs through {consoleSharedFolder(onWindows)}.</>
                 ) : (
                   <>
                     Runs through the shared folder{" "}
@@ -220,13 +229,17 @@ export function DirectServerSection({
         <Alert
           color="info"
           icon={<IconAlertCircle aria-hidden />}
-          title="No shared folder is mounted"
+          title={
+            sharedFolderProblem !== undefined
+              ? "The shared folders cannot be used"
+              : "No shared folder is mounted"
+          }
         >
           {/* The console's own reason wins where it has one: an incoherent
               pair of mounts reports itself unconfigured, and the generic
               sentence would send an operator who already mounted two folders to
               add a third. */}
-          {rendezvous?.problem ??
+          {sharedFolderProblem ??
             "This console has no shared folder mounted, so a shared-folder exchange cannot run here. Choose SFTP, or mount a shared folder and start the console again."}
         </Alert>
       )}

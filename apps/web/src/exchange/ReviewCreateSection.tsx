@@ -510,6 +510,7 @@ export function ReviewCreateSection({
       ...(rendezvous?.problem !== undefined
         ? { problem: rendezvous.problem }
         : {}),
+      ...(rendezvous?.onWindows === true ? { onWindows: true } : {}),
     },
     openedChannel,
   );

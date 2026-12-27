@@ -29,8 +29,9 @@ export function sampleInputsFailure(
       return undefined;
     case "unwritable":
       return (
-        "The console could not write the sample files into your folder, " +
-        "which may be mounted read-only."
+        "The console could not write the sample files into your folder. " +
+        "Check that the folder is there and that the console has permission " +
+        "to write to it, then try again."
       );
     case "disabled":
       return (

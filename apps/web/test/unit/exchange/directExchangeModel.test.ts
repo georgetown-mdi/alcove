@@ -596,7 +596,18 @@ describe("the agreed-server step's continue gate", () => {
       directServerBlockedReason(
         gates({ transport: "filedrop", transportReady: false }),
       ),
-    ).toContain("shared folder");
+    ).toBe(
+      "Mount a shared folder on this console, or choose SFTP, to continue.",
+    );
+    expect(
+      directServerBlockedReason(
+        gates({
+          transport: "filedrop",
+          transportReady: false,
+          sharedFolderProblem: "Set both shared folders.",
+        }),
+      ),
+    ).toBe("Set both shared folders.");
   });
 
   test("a refused connection-tuning value names that card rather than the file-handling one", () => {

@@ -220,6 +220,8 @@ export interface DirectServerGates {
   /** Whether the chosen transport is usable: an authored SFTP connection, or a
    * mounted shared folder. */
   transportReady: boolean;
+  /** Why the console cannot use the shared folders it has, in its own words. */
+  sharedFolderProblem?: string;
   /** Whether the file-handling card holds a combination core refuses. */
   exchangeFilesBlocked: boolean;
   /** Whether the connection-tuning card holds a value the run would refuse.
@@ -251,7 +253,8 @@ export function directServerBlockedReason(
   if (!gates.transportReady)
     return gates.transport === "sftp"
       ? "Set up the SFTP connection above to continue."
-      : "Mount a shared folder on this console, or choose SFTP, to continue.";
+      : (gates.sharedFolderProblem ??
+          "Mount a shared folder on this console, or choose SFTP, to continue.");
   if (gates.exchangeFilesBlocked)
     return "Resolve the file-handling settings above to continue.";
   if (gates.connectionTuningBlocked)

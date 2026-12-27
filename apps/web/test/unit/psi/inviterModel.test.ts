@@ -1807,6 +1807,44 @@ describe("transport chooser copy by deployment", () => {
     expect(copy.filedropDescription).not.toContain("the same synced folder");
   });
 
+  test.each([
+    [
+      "one shared folder",
+      { onWindows: true },
+      "Runs the exchange here against this console's shared folder. Your",
+    ],
+    [
+      "separate folders",
+      { onWindows: true, split: true },
+      "Runs the exchange here against this console's two shared folders: it",
+    ],
+    [
+      "one shared folder in a container",
+      {},
+      "Runs the exchange here against the shared folder mounted on this " +
+        "console. Your",
+    ],
+    [
+      "separate folders in a container",
+      { split: true },
+      "Runs the exchange here against the two shared folders mounted on this " +
+        "console: it",
+    ],
+  ])("the shared-folder card's description with %s", (_case, shape, start) => {
+    const { filedropDescription } = transportChooserCopy(
+      true,
+      false,
+      true,
+      false,
+      shape,
+    );
+    expect(filedropDescription.slice(0, start.length)).toBe(start);
+    if ("onWindows" in shape)
+      expect(filedropDescription).not.toMatch(
+        /\/rendezvous|\/input|mount|docker/i,
+      );
+  });
+
   test("an unavailable console relays its own reason over the generic one", () => {
     const problem =
       "JOB_RENDEZVOUS_OUTBOUND_DIR resolves inside the rendezvous directory";
