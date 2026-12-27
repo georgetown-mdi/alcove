@@ -1622,10 +1622,9 @@ the read alike mean not opted in. It **MUST NOT** enter the record, a local
 sibling keyed by record `id`, or the export artifact: it says nothing about an
 exchange, and a device that imports one decides for itself.
 
-What a notification says is derived at the moment it is raised, from the
-bookkeeping the window just wrote -- `lastRun`, the schedule's
-`consecutiveMisses`, the standing condition, and the backup marker -- and from
-the record's `expires`. No status of its own is persisted: whether a state has
+What a notification says is derived at the moment it is raised, from the record
+and its local state as the window left them, which the next visit's failure
+reading also reads. No status of its own is persisted: whether a state has
 already been announced is held **only** in the running app runtime, so a
 relaunched runtime can raise a standing state's notification once more and no
 stored field can disagree with the bookkeeping the next visit reads. The

@@ -221,8 +221,9 @@ function failureNotice(
   };
 }
 
-/** Whether the record holds no failure whose step is more than another run: the
- * next window is then all the exchange needs. */
+/** Whether the record holds no failure, or one the person only runs again after:
+ * the next window is then all the exchange needs. A secret that was not saved is
+ * not such a failure, since the next run may not heal it. */
 function needsNothingMore({
   record,
   local,

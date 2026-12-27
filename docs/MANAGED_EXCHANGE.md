@@ -559,7 +559,7 @@ fires for each of these:
   writes](#the-backup-a-scheduled-run-writes)).
 - **A window was missed.** Sent once at its window, naming the next window. It
   says that no action is needed, or, where the exchange still holds a failure
-  that needs more than another run, to open the app. An app that wakes after
+  that another run may not clear, to open the app. An app that wakes after
   several windows have passed reports them once ([catch-up on
   wake](spec/MANAGED_EXCHANGE_SCHEDULE.md#catch-up-on-wake)). Once consecutive
   misses reach the escalation threshold, it becomes the coordination prompt, and
