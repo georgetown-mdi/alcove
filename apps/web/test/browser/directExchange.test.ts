@@ -1403,15 +1403,21 @@ describe("console direct re-attaches on a busy create", () => {
     await expectOwnRunLost(api, "Exchange may still be running");
   });
 
-  test("a run the console no longer has says that it may have sent data, and deletes nothing to try again", async () => {
-    const api = stubJobApi({ sftp: CONFIGURED_SFTP });
-    forgetOwnRun();
-    app.render(createElement(DirectExchangeScreen));
-    await reachConfirm();
-    await trustAffirmation().click();
-    await page.getByRole("button", { name: "Start exchange" }).click();
-    await expectOwnRunGone(api);
-  });
+  test.each([
+    { left: "a folder", folderLeft: true },
+    { left: "no folder", folderLeft: false },
+  ])(
+    "a run the console no longer has, which left $left, says that it may have sent data, and deletes nothing to try again",
+    async ({ folderLeft }) => {
+      const api = stubJobApi({ sftp: CONFIGURED_SFTP });
+      forgetOwnRun({ folderLeft });
+      app.render(createElement(DirectExchangeScreen));
+      await reachConfirm();
+      await trustAffirmation().click();
+      await page.getByRole("button", { name: "Start exchange" }).click();
+      await expectOwnRunGone(api, { folderLeft });
+    },
+  );
 
   test("a re-attached run that failed is discarded for the exchange set up here", async () => {
     await expectReattachedRunDiscardedForOwnExchange(app, await reattach());

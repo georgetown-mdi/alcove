@@ -32,6 +32,7 @@ import {
   CopyRow,
   FailureAlert,
   FailureRecoveryButton,
+  LeftRunFolder,
   ReattachNotice,
   ReattachedRunFailed,
   SERVER_JOB_KEEP_OPEN_BODY,
@@ -416,6 +417,7 @@ export function InviterExchangeSection({
       {serverRefusalNotice}
       {failure !== undefined && (
         <FailureAlert failure={failure}>
+          {runGone && <LeftRunFolder folder={discardFolder} />}
           {(connectionLost || runGone) && <StartPageLink />}
           {failure.termsChange !== undefined && (
             <TermsChangeRecovery

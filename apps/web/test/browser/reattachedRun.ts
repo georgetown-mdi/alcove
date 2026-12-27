@@ -264,8 +264,8 @@ export async function expectOwnRunLost(
 
 /** Answer as a console restarted under `job-7`, the run the screen starts
  * itself, over the screen's own job API stub: 404 for the run until the screen
- * starts another. */
-export function forgetOwnRun(): void {
+ * starts another, but for the folder it left, unless `folderLeft` is false. */
+export function forgetOwnRun({ folderLeft = true } = {}): void {
   expectConsole("error", /^JobApiRequestError: .*404/);
   const answer = window.fetch.bind(window);
   let starts = 0;
@@ -274,19 +274,38 @@ export function forgetOwnRun(): void {
     (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
       const url = String(input);
       if (url === "/api/jobs" && init?.method === "POST") starts += 1;
-      return starts < 2 && url.startsWith("/api/jobs/job-7")
-        ? Promise.resolve(new Response(null, { status: 404 }))
-        : answer(input, init);
+      if (starts >= 2 || !url.startsWith("/api/jobs/job-7"))
+        return answer(input, init);
+      return Promise.resolve(
+        folderLeft && url === "/api/jobs/job-7/folder"
+          ? new Response(
+              JSON.stringify({
+                live: false,
+                results: false,
+                record: true,
+                sharedSecret: false,
+                receipt: false,
+                log: true,
+                input: false,
+              }),
+              { headers: { "Content-Type": "application/json" } },
+            )
+          : new Response(null, { status: 404 }),
+      );
     },
   );
 }
 
 /**
  * The console no longer has the run the screen started ({@link forgetOwnRun}):
- * the screen says so and that data may have been sent, and trying again
- * deletes nothing, so it asks nothing first.
+ * the screen says so and that data may have been sent, and names the folder
+ * the run left, since trying again leaves the start page nothing to find it by.
+ * Trying again deletes nothing, so it asks nothing first.
  */
-export async function expectOwnRunGone(api: ReattachedJobApi): Promise<void> {
+export async function expectOwnRunGone(
+  api: ReattachedJobApi,
+  { folderLeft = true } = {},
+): Promise<void> {
   const alert = page.getByRole("alert");
   await expect
     .element(alert)
@@ -295,6 +314,10 @@ export async function expectOwnRunGone(api: ReattachedJobApi): Promise<void> {
         "It was discarded, or the console restarted. It may have sent your " +
         "data to your partner, so check with them before you try again. The " +
         "start page shows any files it left." +
+        (folderLeft
+          ? "Its files are still in the folder job-7 in the console's " +
+            "working directory."
+          : "") +
         START_PAGE_LINK +
         "Try again",
     );

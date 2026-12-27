@@ -15,6 +15,7 @@ import {
   CONNECTION_LOST_HEADING,
   FailureAlert,
   FailureRecoveryButton,
+  LeftRunFolder,
   ReattachNotice,
   ReattachedRunFailed,
   SERVER_JOB_KEEP_OPEN_BODY,
@@ -309,6 +310,7 @@ export function AcceptorExchangeSection({
       {serverRefusalNotice}
       {failure !== undefined && (
         <FailureAlert failure={failure}>
+          {runGone && <LeftRunFolder folder={discardFolder} />}
           {(connectionLost || runGone) && <StartPageLink />}
           {serverJob &&
             jobId !== undefined &&

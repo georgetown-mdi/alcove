@@ -1357,6 +1357,23 @@ export function StartPageLink() {
   );
 }
 
+/** Where the files of a run the console no longer has are, where the console
+ * says it left any. The next run started here takes the place of the only
+ * pointer the start page has to that folder, so the alert names it. */
+export function LeftRunFolder({
+  folder,
+}: {
+  folder: DiscardFolder | undefined;
+}) {
+  if (folder === undefined) return null;
+  return (
+    <p>
+      Its files are still in the folder <code>{folder.name}</code> in the
+      console&apos;s working directory.
+    </p>
+  );
+}
+
 /**
  * The run column once the run a busy create re-attached it to has failed, the
  * page has lost that run's events, or the console no longer has it: a fixed
@@ -1386,12 +1403,7 @@ export function ReattachedRunFailed({
     <>
       <h1 tabIndex={-1}>This console already held another exchange</h1>
       <FailureAlert failure={failure}>
-        {gone && folder !== undefined && (
-          <p>
-            Its files are still in the folder <code>{folder.name}</code> in the
-            console&apos;s working directory.
-          </p>
-        )}
+        {gone && <LeftRunFolder folder={folder} />}
         {(!gone || onStartOwn === undefined) && <StartPageLink />}
         {onStartOwn !== undefined &&
           (gone ? (
