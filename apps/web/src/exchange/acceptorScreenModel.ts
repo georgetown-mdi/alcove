@@ -36,7 +36,7 @@ import type {
   ExchangeConnectionRead,
   TurnProviderText,
 } from "@recurring/managedConnectionSettingsModel";
-import type { ManageOfferState, TurnTokenSave } from "./manageOfferModel";
+import type { ManageOfferAction, ManageOfferState } from "./manageOfferModel";
 import type {
   OwnRelay,
   OwnRelayProvider,
@@ -502,13 +502,7 @@ export type AcceptorScreenAction =
    * sets the committed name to the one its certificate states. */
   | { type: "browser-signing-chosen"; choice: BrowserSigningChoice }
   /** The managed-exchange deposit began, landed, or failed. */
-  | { type: "manage-offer-started"; turnToken?: TurnTokenSave }
-  | {
-      type: "manage-offer-deposited";
-      turnToken?: TurnTokenSave;
-      authorizedKeysLine?: string;
-    }
-  | { type: "manage-offer-failed"; refusal?: AlertContent };
+  | ManageOfferAction;
 
 /** What the review step's Connection settings name. They have no server
  * field, so no server is read and the page's scheme does not matter. */

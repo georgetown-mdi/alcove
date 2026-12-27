@@ -1,9 +1,9 @@
 /**
- * The pure decision half of the "manage this exchange" offer made at invite
- * creation (the inviter) and at accept (the acceptor): it composes the fields a
- * managed-exchange deposit needs from what each completion screen already has,
- * derives the offer's copy, and keeps the offer's progress value. The deposit
- * itself runs in the components, through {@link createManagedExchange}.
+ * The "manage this exchange" offer made at invite creation (the inviter) and at
+ * accept (the acceptor): it composes the fields a managed-exchange deposit
+ * needs from what each completion screen already has, runs the deposit
+ * ({@link depositOffer}), derives the offer's copy, and keeps the offer's
+ * progress value.
  *
  * Deposit shape and composition rules: docs/spec/MANAGED_EXCHANGE_RECORD.md,
  * "Record shape". Declining leaves no record, so a caller that declines never
@@ -21,8 +21,14 @@ import {
   RETENTION_NOTE_PROBLEM,
   inactivityCadenceNote,
 } from "@psi/receiptsModel";
+import {
+  refusedColumnNames,
+  savedExchangeColumnRefusalAlert,
+} from "@psi/columnNames";
 import { NOTE_CONTROL_CHAR_PATTERN } from "@alcove/console-job-api/intentSchemas";
+import { depositManagedExchange } from "@psi/managed/managedSftpClientKey";
 import { maxAgeDaysError } from "@psi/tokenMaxAge";
+import { whenDiagnostic } from "@utils/diagnostics";
 
 import {
   MAX_LABEL_LENGTH,
@@ -30,6 +36,8 @@ import {
 } from "@psi/managed/managedExchangeRecord";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { rotationWriteBack } from "@psi/managed/managedRunRotate";
+
+import { turnTokenSave, turnTokenToSave } from "./oneOffTurnKey";
 
 import type {
   InvitationToken,
@@ -316,6 +324,114 @@ export async function invitationHistoryEntry(
       ? { expires: invitation.expires }
       : {}),
   };
+}
+
+/** The connection a deposit keeps and the relays its later runs use: a WebRTC
+ * exchange's own relay settings, or an SFTP exchange's relay with none. */
+export type DepositedConnection = Pick<
+  ManagedDepositInputs,
+  | "connection"
+  | "sftpRelayUrl"
+  | "allowedRelays"
+  | "ownRelay"
+  | "defaultRelayOn"
+>;
+
+/** What a deposit reports to the screen that offers it. */
+export type ManageOfferAction =
+  | { type: "manage-offer-started"; turnToken?: TurnTokenSave }
+  | {
+      type: "manage-offer-deposited";
+      turnToken?: TurnTokenSave;
+      authorizedKeysLine?: string;
+    }
+  | { type: "manage-offer-failed"; refusal?: AlertContent };
+
+/** What a completion screen hands {@link depositOffer}. */
+export interface OfferedDeposit {
+  /** The relay settings the finished run used. */
+  runSettings: Parameters<typeof turnTokenSave>[0];
+  /** The API token as typed for the run's TURN key. */
+  typedToken: string;
+  /** The invitation whose secret the run retired. */
+  invitation: Parameters<typeof invitationHistoryEntry>[0];
+  /** The document's column metadata, which names the column a refused document
+   * was refused for. */
+  metadata: Metadata | undefined;
+  /** This party's document and connection. A throw here fails the deposit as a
+   * refused store write does. */
+  compose: () => DepositedConnection &
+    Pick<ManagedDepositInputs, "documentParts">;
+  rotatedSecret: string;
+  choices: ManageOfferChoices;
+  /** The finished run's receipt, where it signed one. */
+  receipt: ManagedDepositInputs["signing"];
+}
+
+/**
+ * Deposit a managed-exchange record for a finished exchange, reporting its
+ * progress as it goes. Never rejects: a failure is reported as
+ * `manage-offer-failed`, and its log holds only the error's name.
+ */
+export async function depositOffer(
+  offered: OfferedDeposit,
+  report: (action: ManageOfferAction) => void,
+): Promise<void> {
+  const { typedToken, choices, rotatedSecret, receipt } = offered;
+  const turnToken = turnTokenSave(offered.runSettings, typedToken);
+  report({
+    type: "manage-offer-started",
+    ...(turnToken !== undefined && { turnToken }),
+  });
+  try {
+    const composed = offered.compose();
+    const retiredInvitationSecret = await invitationHistoryEntry(
+      offered.invitation,
+    );
+    const { authorizedKeysLine } = await depositManagedExchange(
+      buildManagedDeposit(
+        {
+          ...composed,
+          rotatedSecret,
+          retiredInvitationSecret,
+          choices,
+          ...(receipt !== undefined
+            ? {
+                signing: {
+                  ownFingerprint: receipt.ownFingerprint,
+                  partnerFingerprint: receipt.partnerFingerprint,
+                },
+              }
+            : {}),
+        },
+        Date.now(),
+      ),
+      turnTokenToSave(composed, typedToken),
+    );
+    report({
+      type: "manage-offer-deposited",
+      ...(turnToken !== undefined && { turnToken }),
+      ...(authorizedKeysLine !== undefined && { authorizedKeysLine }),
+    });
+  } catch (error) {
+    console.error(
+      "managed exchange deposit failed:",
+      error instanceof Error ? error.name : typeof error,
+    );
+    whenDiagnostic(() =>
+      console.error("managed exchange deposit failed (detail):", error),
+    );
+    // The alert names the column out of the document's own metadata, which is
+    // what the refused parse read; a failure no column explains leaves the
+    // generic copy standing.
+    const refused = refusedColumnNames(offered.metadata);
+    report({
+      type: "manage-offer-failed",
+      ...(refused.length > 0
+        ? { refusal: savedExchangeColumnRefusalAlert(refused) }
+        : {}),
+    });
+  }
 }
 
 /** Whether the label is within the cap the deposit enforces, so a component can

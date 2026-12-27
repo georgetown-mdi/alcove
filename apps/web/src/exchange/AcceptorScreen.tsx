@@ -30,14 +30,11 @@ import {
 } from "@psi/sharedFolderWords";
 import {
   emptyColumnPositions,
-  refusedColumnNames,
   sanitizedColumnsAlert,
-  savedExchangeColumnRefusalAlert,
   unnameableColumnsAlert,
 } from "@psi/columnNames";
 import { cleaningFanOutRefusedUnder } from "@psi/standardizationAuthoring";
 import { deleteSftpConnection } from "@psi/jobClient/sftpAuthoringClient";
-import { depositManagedExchange } from "@psi/managed/managedSftpClientKey";
 import { fetchJobRendezvous } from "@psi/jobClient/workInputClient";
 import { fetchSignalingServer } from "@psi/jobClient/signalingServerClient";
 
@@ -53,7 +50,6 @@ import {
 import { deploymentProfile, isConsoleBuild } from "@utils/clientConfig";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 import { useRequestGeneration } from "@utils/requestGeneration";
-import { whenDiagnostic } from "@utils/diagnostics";
 
 import { AllowedRelaysField } from "@components/AllowedRelaysField";
 import { CONSOLE_COVERAGE_PENDING_LABEL } from "@components/FieldCoverage";
@@ -208,11 +204,7 @@ import {
   acceptorLaunchPayload,
   acceptorVerdict,
 } from "./acceptorColumnsModel";
-import {
-  buildManagedDeposit,
-  invitationHistoryEntry,
-  webrtcLocatorFromEndpoint,
-} from "./manageOfferModel";
+import { depositOffer, webrtcLocatorFromEndpoint } from "./manageOfferModel";
 import { useBeforeUnloadPrompt, useUnloadGuard } from "./useUnloadGuard";
 
 import {
@@ -231,7 +223,6 @@ import {
   TURN_KEY_UNFINISHED_TEXT,
   TURN_TOKEN_CLEARED_SINCE_CONTINUE,
 } from "./TurnProviderFields";
-import { turnTokenSave, turnTokenToSave } from "./oneOffTurnKey";
 import { AcceptorCleaningStep } from "./AcceptorCleaningStep";
 import { AcceptorColumnsStep } from "./AcceptorColumnsStep";
 import { AcceptorExchangeSection } from "./AcceptorExchangeSection";
@@ -252,6 +243,7 @@ import { SavedExchangeOffer } from "./SavedExchangeOffer";
 import { TopBar } from "./TopBar";
 import { acceptorTimelineSteps } from "./exchangeRun";
 import { refusedRunsOf } from "./refusedRunsModel";
+import { turnTokenSave } from "./oneOffTurnKey";
 
 import {
   acceptorRetryAllowed,
@@ -293,8 +285,8 @@ import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
 import type { StandardizationStep } from "@alcove/linkage-terms/standardizationSchema";
 
 import type {
+  DepositedConnection,
   ManageOfferChoices,
-  ManagedDepositInputs,
 } from "./manageOfferModel";
 import type { FileRejection } from "@mantine/dropzone";
 import type { RailStep } from "@psi/rail";
@@ -1650,14 +1642,7 @@ function AcceptorInvitationScreen({
     const { token: invitationToken, endpoint } = decode.invitation;
     // An SFTP exchange keeps the connection its run signed in over and the
     // relay it dialed; it uses no relay server and no own relay.
-    let carried: Pick<
-      ManagedDepositInputs,
-      | "connection"
-      | "sftpRelayUrl"
-      | "allowedRelays"
-      | "ownRelay"
-      | "defaultRelayOn"
-    >;
+    let carried: DepositedConnection;
     if (endpoint.channel === "webrtc")
       carried = {
         connection: webrtcLocatorFromEndpoint(endpoint),
@@ -1678,73 +1663,36 @@ function AcceptorInvitationScreen({
         allowedRelays: undefined,
       };
     else return;
-    const turnToken = turnTokenSave(launched, turnKeyText.token);
-    dispatch({
-      type: "manage-offer-started",
-      ...(turnToken !== undefined && { turnToken }),
-    });
-    try {
-      const retiredInvitationSecret =
-        await invitationHistoryEntry(invitationToken);
-      const { authorizedKeysLine } = await depositManagedExchange(
-        buildManagedDeposit(
-          {
-            documentParts: {
-              side: "acceptor",
-              linkageTerms: deriveAcceptedLinkageTerms(
-                invitationToken.linkageTerms,
-                committedName,
-                launched.deduplicate,
-              ),
-              metadata: launched.edits.metadata,
-              standardization: launched.edits.standardization,
-              expectedPartnerDeduplicate:
-                invitationToken.linkageTerms.deduplicate,
-              ...(committedCsvDelimiter !== undefined
-                ? { csvDelimiter: committedCsvDelimiter }
-                : {}),
-            },
-            ...carried,
-            rotatedSecret,
-            retiredInvitationSecret,
-            choices,
-            ...(outputs?.receipt !== undefined
-              ? {
-                  signing: {
-                    ownFingerprint: outputs.receipt.ownFingerprint,
-                    partnerFingerprint: outputs.receipt.partnerFingerprint,
-                  },
-                }
+    await depositOffer(
+      {
+        runSettings: launched,
+        typedToken: turnKeyText.token,
+        invitation: invitationToken,
+        metadata: launched.edits.metadata,
+        compose: () => ({
+          documentParts: {
+            side: "acceptor",
+            linkageTerms: deriveAcceptedLinkageTerms(
+              invitationToken.linkageTerms,
+              committedName,
+              launched.deduplicate,
+            ),
+            metadata: launched.edits.metadata,
+            standardization: launched.edits.standardization,
+            expectedPartnerDeduplicate:
+              invitationToken.linkageTerms.deduplicate,
+            ...(committedCsvDelimiter !== undefined
+              ? { csvDelimiter: committedCsvDelimiter }
               : {}),
           },
-          Date.now(),
-        ),
-        turnTokenToSave(carried, turnKeyText.token),
-      );
-      dispatch({
-        type: "manage-offer-deposited",
-        ...(turnToken !== undefined && { turnToken }),
-        ...(authorizedKeysLine !== undefined && { authorizedKeysLine }),
-      });
-    } catch (error) {
-      console.error(
-        "managed exchange deposit failed:",
-        error instanceof Error ? error.name : typeof error,
-      );
-      whenDiagnostic(() =>
-        console.error("managed exchange deposit failed (detail):", error),
-      );
-      // The alert names the column out of the document's own metadata, which is
-      // what the refused parse read; a failure no column explains leaves the
-      // generic copy standing.
-      const refused = refusedColumnNames(launched.edits.metadata);
-      dispatch({
-        type: "manage-offer-failed",
-        ...(refused.length > 0
-          ? { refusal: savedExchangeColumnRefusalAlert(refused) }
-          : {}),
-      });
-    }
+          ...carried,
+        }),
+        rotatedSecret,
+        choices,
+        receipt: outputs?.receipt,
+      },
+      dispatch,
+    );
   }
 
   const cleaningResetKey =

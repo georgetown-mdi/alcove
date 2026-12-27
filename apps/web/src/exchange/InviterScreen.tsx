@@ -32,13 +32,10 @@ import {
 import {
   emptyColumnPositions,
   overlongColumnsAlert,
-  refusedColumnNames,
   sanitizedColumnsAlert,
-  savedExchangeColumnRefusalAlert,
   unnameableColumnsAlert,
 } from "@psi/columnNames";
 import { deleteSftpConnection } from "@psi/jobClient/sftpAuthoringClient";
-import { depositManagedExchange } from "@psi/managed/managedSftpClientKey";
 import { fetchJobRendezvous } from "@psi/jobClient/workInputClient";
 import { fetchSftpConnection } from "@psi/jobClient/serverJobExchangeDriver";
 import { fetchSignalingServer } from "@psi/jobClient/signalingServerClient";
@@ -204,15 +201,11 @@ import {
 } from "./inviterScreenModel";
 import { acceptKitFileName, buildAcceptKit } from "./acceptKit";
 import {
-  buildManagedDeposit,
-  invitationHistoryEntry,
-  webrtcLocatorFromEndpoint,
-} from "./manageOfferModel";
-import {
   committedMint,
   shareStepStatements,
   sharesInvitationLink,
 } from "./keptConfigurationShareStep";
+import { depositOffer, webrtcLocatorFromEndpoint } from "./manageOfferModel";
 import {
   endpointRequestFor,
   exchangeFileInputFor,
@@ -236,7 +229,6 @@ import { sampleInviterFile } from "./sampleData";
 import { PRE_RUN_TRUST_FOOTER, partnerResultOf } from "./trustFooter";
 import { recordSampleInvitation } from "./sampleInvitationRecord";
 
-import { turnTokenSave, turnTokenToSave } from "./oneOffTurnKey";
 import { useBeforeUnloadPrompt, useUnloadGuard } from "./useUnloadGuard";
 import { AgreementTab } from "./AgreementTab";
 import { WorkShell } from "./WorkShell";
@@ -257,6 +249,7 @@ import { TopBar } from "./TopBar";
 import { YourFileSection } from "./YourFileSection";
 import { isSection } from "./stepRestore";
 import { timelineSteps } from "./exchangeRun";
+import { turnTokenSave } from "./oneOffTurnKey";
 import { useHostedSftpRun } from "./hostedSftpRun";
 
 import {
@@ -321,8 +314,8 @@ import type { Transport } from "@psi/transportChooser";
 
 import type { CreateAlert, InviterSpineStep } from "./inviterScreenModel";
 import type {
+  DepositedConnection,
   ManageOfferChoices,
-  ManagedDepositInputs,
 } from "./manageOfferModel";
 import type { BrowserSigningIdentity } from "@psi/signingIdentityStore";
 import type { DisclosureChoice } from "@psi/metadataEditing";
@@ -945,6 +938,38 @@ export function InviterScreen() {
     goTo("review");
   }
 
+  // An SFTP exchange keeps the connection its run signed in over and the relay
+  // it dialed; it uses no relay server and no own relay. The relay a WebRTC
+  // invitation names is this party's own, which the record holds among its
+  // relay settings, so the connection leaves it out.
+  function depositedConnection(
+    minted: GeneratedInvitation,
+  ): DepositedConnection {
+    if (transport === "sftp") {
+      if (hostedSftpRun === undefined || signedInSftp === undefined)
+        throw new Error("the run left no SFTP connection to save");
+      return {
+        connection: signedInSftp,
+        sftpRelayUrl: hostedSftpRun.relayUrl,
+        allowedRelays: undefined,
+      };
+    }
+    const endpoint = minted.connectionEndpoint;
+    if (endpoint?.channel !== "webrtc")
+      throw new Error("the invitation names no webrtc endpoint");
+    return {
+      connection: webrtcLocatorFromEndpoint({
+        channel: "webrtc",
+        host: endpoint.host,
+        ...(endpoint.port !== undefined ? { port: endpoint.port } : {}),
+        ...(endpoint.path !== undefined ? { path: endpoint.path } : {}),
+      }),
+      allowedRelays: minted.allowedRelays,
+      ...(minted.ownRelay !== undefined ? { ownRelay: minted.ownRelay } : {}),
+      defaultRelayOn: minted.defaultRelayOn === true,
+    };
+  }
+
   // Deposit a managed-exchange record for this exchange as the inviter: the
   // standing terms plus the secret the completed run rotated to, so the
   // partnership can run again later. The connection block is the signaling
@@ -959,111 +984,38 @@ export function InviterScreen() {
       rotatedSecret === undefined
     )
       return;
-    const turnToken = turnTokenSave(minted, turnKeyText.token);
-    dispatch({
-      type: "manage-offer-started",
-      ...(turnToken !== undefined && { turnToken }),
-    });
-    try {
-      const endpoint = minted.connectionEndpoint;
-      // An SFTP exchange keeps the connection its run signed in over and the
-      // relay it dialed; it uses no relay server and no own relay.
-      let carried: Pick<
-        ManagedDepositInputs,
-        | "connection"
-        | "sftpRelayUrl"
-        | "allowedRelays"
-        | "ownRelay"
-        | "defaultRelayOn"
-      >;
-      if (transport === "sftp") {
-        if (hostedSftpRun === undefined || signedInSftp === undefined)
-          throw new Error("the run left no SFTP connection to save");
-        carried = {
-          connection: signedInSftp,
-          sftpRelayUrl: hostedSftpRun.relayUrl,
-          allowedRelays: undefined,
-        };
-      } else {
-        if (endpoint?.channel !== "webrtc")
-          throw new Error("the invitation names no webrtc endpoint");
-        carried = {
-          connection: webrtcLocatorFromEndpoint({
-            channel: "webrtc",
-            host: endpoint.host,
-            ...(endpoint.port !== undefined ? { port: endpoint.port } : {}),
-            ...(endpoint.path !== undefined ? { path: endpoint.path } : {}),
-          }),
-          allowedRelays: minted.allowedRelays,
-          ...(minted.ownRelay !== undefined
-            ? { ownRelay: minted.ownRelay }
-            : {}),
-          defaultRelayOn: minted.defaultRelayOn === true,
-        };
-      }
-      const retiredInvitationSecret = await invitationHistoryEntry(minted);
-      const { authorizedKeysLine } = await depositManagedExchange(
-        buildManagedDeposit(
-          {
-            documentParts: {
-              side: "inviter",
-              linkageTerms: minted.linkageTerms,
-              ...(minted.metadata !== undefined
-                ? { metadata: minted.metadata }
-                : {}),
-              ...(minted.standardization !== undefined
-                ? { standardization: minted.standardization }
-                : {}),
-              ...(minted.includeOwnColumns !== undefined
-                ? { includeOwnColumns: minted.includeOwnColumns }
-                : {}),
-              ...(minted.includeMatchingKey !== undefined
-                ? { includeMatchingKey: minted.includeMatchingKey }
-                : {}),
-              ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
-            },
-            ...carried,
-            rotatedSecret,
-            retiredInvitationSecret,
-            choices,
-            ...(outputs?.receipt !== undefined
-              ? {
-                  signing: {
-                    ownFingerprint: outputs.receipt.ownFingerprint,
-                    partnerFingerprint: outputs.receipt.partnerFingerprint,
-                  },
-                }
+    await depositOffer(
+      {
+        runSettings: minted,
+        typedToken: turnKeyText.token,
+        invitation: minted,
+        metadata: minted.metadata,
+        compose: () => ({
+          documentParts: {
+            side: "inviter",
+            linkageTerms: minted.linkageTerms,
+            ...(minted.metadata !== undefined
+              ? { metadata: minted.metadata }
               : {}),
+            ...(minted.standardization !== undefined
+              ? { standardization: minted.standardization }
+              : {}),
+            ...(minted.includeOwnColumns !== undefined
+              ? { includeOwnColumns: minted.includeOwnColumns }
+              : {}),
+            ...(minted.includeMatchingKey !== undefined
+              ? { includeMatchingKey: minted.includeMatchingKey }
+              : {}),
+            ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
           },
-          Date.now(),
-        ),
-        turnTokenToSave(carried, turnKeyText.token),
-      );
-      dispatch({
-        type: "manage-offer-deposited",
-        ...(turnToken !== undefined && { turnToken }),
-        ...(authorizedKeysLine !== undefined && { authorizedKeysLine }),
-      });
-    } catch (error) {
-      console.error(
-        "managed exchange deposit failed:",
-        error instanceof Error ? error.name : typeof error,
-      );
-      whenDiagnostic(() =>
-        console.error("managed exchange deposit failed (detail):", error),
-      );
-      // The alert names the column out of the document's own metadata, which is
-      // what the refused parse read; a failure no column explains leaves the
-      // generic copy standing.
-      const refused = refusedColumnNames(minted.metadata);
-      dispatch({
-        type: "manage-offer-failed",
-        refusal:
-          refused.length > 0
-            ? savedExchangeColumnRefusalAlert(refused)
-            : undefined,
-      });
-    }
+          ...depositedConnection(minted),
+        }),
+        rotatedSecret,
+        choices,
+        receipt: outputs?.receipt,
+      },
+      dispatch,
+    );
   }
 
   // Apply a section arriving from a browser Back/Forward: set the step state
