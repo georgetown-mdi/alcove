@@ -727,6 +727,7 @@ An unexpected error before a `gh pr ready` is found fails open, as every Bash ho
 - Whether the review rounds are done is not checked: the ledger records the rounds run, not the rounds the review tier requires.
   A branch with no rounds ledger under the primary checkout passes the ledger condition, since the docs-only review tier runs no round and a pull request prepared on another machine has its ledger there.
 - A check that registers only after the pull request is ready, such as the PR Checklist run on `ready_for_review`, is outside the hook; `watch-prs.mjs` reports it red.
+- A workflow run started by hand on the head is not in the rollup, so the hook does not see it. `watch-prs.mjs` reads the head's workflow runs before its `--mark-ready` and reports a failed one as `ci-red`; a `gh pr ready` typed by hand has no such check.
 - A rollup with no check registered refuses, since right after a push it is empty until CI starts.
 - The squash comment is recognized by shape alone: a comment whose whole body is one backtick-fenced block with a non-blank line inside. Whether the block is a correct squash message stays the formatter's and the session's.
 - A pull request that is not a draft passes unchecked, since `gh pr ready` leaves it as it is.

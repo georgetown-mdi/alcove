@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  RUN_FIELDS,
   USAGE,
   VIEW_FIELDS,
   addToList,
@@ -65,6 +66,20 @@ function view(overrides = {}) {
   };
 }
 
+// A workflow run as `gh api` lists it, hand-started unless a rollup names it.
+function workflowRun(overrides = {}) {
+  return {
+    id: 100,
+    workflow_id: 1,
+    name: "Nightly Platform Tests",
+    status: "completed",
+    conclusion: "success",
+    run_attempt: 1,
+    created_at: "2026-11-10T10:00:00Z",
+    ...overrides,
+  };
+}
+
 const MERGED = { state: "MERGED", mergeCommit: { oid: MERGE } };
 const GREEN = [checkRun("unit", "COMPLETED", "SUCCESS")];
 
@@ -79,14 +94,14 @@ function viewFrom(fixtures) {
 
 // Polls once with each PR label shown as the fixture names it, and the flags
 // `flags` gives them.
-function pollWith(path, fixtures, unfinishedRuns = () => 0, options = {}) {
+function pollWith(path, fixtures, workflowRuns = () => [], options = {}) {
   const { flags = [], ...rest } = options;
   const warnings = [];
   const { lines } = poll({
     prs: parseArgs([...Object.keys(fixtures), ...flags]).prs,
     statePath: path,
     view: viewFrom(fixtures),
-    unfinishedRuns,
+    workflowRuns,
     warn: (text) => warnings.push(text),
     ...rest,
   });
@@ -358,7 +373,7 @@ describe("events", () => {
     expect(
       pollWith(path, fixture, (target) => {
         asked.push(target);
-        return 1;
+        return [workflowRun({ status: "queued", conclusion: null })];
       }).lines,
     ).toEqual([]);
     expect(asked).toEqual([
@@ -370,7 +385,7 @@ describe("events", () => {
   });
 
   it("does not read the workflow runs unless the checks are green", () => {
-    const unfinishedRuns = () => {
+    const workflowRuns = () => {
       throw new Error("read the workflow runs");
     };
     const { lines, warnings } = pollWith(
@@ -381,7 +396,7 @@ describe("events", () => {
         }),
         13: view(),
       },
-      unfinishedRuns,
+      workflowRuns,
     );
     expect(lines).toEqual([`ci-red 12 ${HEAD} unit`]);
     expect(warnings).toEqual([]);
@@ -419,7 +434,7 @@ describe("events", () => {
     let reads = 0;
     const counting = () => {
       reads += 1;
-      return 0;
+      return [];
     };
     expect(pollWith(path, fixture, counting).lines).toEqual([
       `ci-green 12 ${HEAD}`,
@@ -575,7 +590,7 @@ describe("watch", () => {
       statePath: statePath(),
       intervalSeconds: 5,
       view: () => view({ statusCheckRollup: rollups[polls++] }),
-      unfinishedRuns: () => 0,
+      workflowRuns: () => [],
       sleep: async (ms) => sleeps.push(ms),
     });
     expect(lines).toEqual([`ci-green 12 ${HEAD}`]);
@@ -645,7 +660,9 @@ describe("a job waiting on a deployment approval", () => {
         prs: [pr("12")],
         statePath: path,
         view: viewFrom({ 12: rollup(running, waiting()) }),
-        unfinishedRuns: () => 1,
+        workflowRuns: () => [
+          workflowRun({ status: "waiting", conclusion: null }),
+        ],
         sleep: async () => {},
         polls: 3,
       });
@@ -683,7 +700,7 @@ describe("a job waiting on a deployment approval", () => {
     const path = statePath();
     const marked = [];
     const poll = (check) =>
-      pollWith(path, { 12: rollup(...GREEN, check) }, () => 0, {
+      pollWith(path, { 12: rollup(...GREEN, check) }, undefined, {
         flags: ["--mark-ready", `12@${HEAD}`],
         readiness: () => ({ head: HEAD, isDraft: true, findings: [] }),
         markReady: (target) => marked.push(target.label),
@@ -698,13 +715,13 @@ describe("a job waiting on a deployment approval", () => {
 
 describe("a PR already marked ready", () => {
   it("reports no ci-green and reads no workflow runs", () => {
-    const unfinishedRuns = () => {
+    const workflowRuns = () => {
       throw new Error("read the workflow runs");
     };
     const { lines, warnings } = pollWith(
       statePath(),
       { 12: view({ isDraft: false, statusCheckRollup: GREEN }) },
-      unfinishedRuns,
+      workflowRuns,
     );
     expect(lines).toEqual([]);
     expect(warnings).toEqual([]);
@@ -732,7 +749,7 @@ describe("merges and closes", () => {
           statePath: path,
           logPath,
           view: viewFrom(fixtures),
-          unfinishedRuns: () => 0,
+          workflowRuns: () => [],
           warn: () => {},
           sleep: async () => {},
           polls,
@@ -815,7 +832,7 @@ describe("--list", () => {
           listPath,
           statePath: path,
           view: viewFrom(fixtures),
-          unfinishedRuns: () => 0,
+          workflowRuns: () => [],
           warn: () => {},
           sleep: async () => between[slept++]?.(),
           polls: between.length + 1,
@@ -1083,6 +1100,143 @@ describe("--mark-ready", () => {
   });
 });
 
+describe("a workflow run the check list leaves out", () => {
+  const RUNS = "https://github.com/georgetown-mdi/alcove/actions/runs";
+  const RED = `ci-red 12 ${HEAD} Nightly Platform Tests`;
+  const failed = workflowRun({ conclusion: "failure" });
+  const later = (overrides = {}) =>
+    workflowRun({
+      id: 101,
+      created_at: "2026-11-10T11:00:00Z",
+      ...overrides,
+    });
+  const listed = (id, conclusion, completedAt) => ({
+    ...checkRun("unit", "COMPLETED", conclusion),
+    workflowName: "CI",
+    completedAt,
+    detailsUrl: `${RUNS}/${id}/job/7`,
+  });
+
+  // One `--mark-ready` watch over a green draft, polled once per list of runs.
+  function armed(path = statePath()) {
+    const marked = [];
+    return {
+      marked,
+      poll: (runs, rollup = GREEN) =>
+        pollWith(
+          path,
+          { 12: view({ statusCheckRollup: rollup }) },
+          () => runs,
+          {
+            flags: ["--mark-ready", `12@${HEAD}`],
+            readiness: () => ({ head: HEAD, isDraft: true, findings: [] }),
+            markReady: (target) => marked.push(target.label),
+          },
+        ).lines,
+    };
+  }
+
+  it("reports ci-red with the run's name, once, and does not mark ready", () => {
+    const { poll, marked } = armed();
+    expect(poll([failed])).toEqual([RED]);
+    expect(poll([failed])).toEqual([]);
+    expect(marked).toEqual([]);
+  });
+
+  it("reports ci-red in place of ci-green on a draft not named --mark-ready", () => {
+    const { lines } = pollWith(
+      statePath(),
+      { 12: view({ statusCheckRollup: GREEN }) },
+      () => [failed],
+    );
+    expect(lines).toEqual([RED]);
+  });
+
+  it.each(["failure", "cancelled", "timed_out", "startup_failure"])(
+    "counts a run that ended '%s'",
+    (conclusion) => {
+      expect(armed().poll([workflowRun({ conclusion })])).toEqual([RED]);
+    },
+  );
+
+  it.each(["success", "skipped", "neutral"])(
+    "marks ready past a run that ended '%s'",
+    (conclusion) => {
+      const { poll, marked } = armed();
+      expect(poll([workflowRun({ conclusion })])).toEqual([]);
+      expect(marked).toEqual(["12"]);
+    },
+  );
+
+  it("does not count a failure a later run of the same workflow passed", () => {
+    const { poll, marked } = armed();
+    expect(poll([later(), failed])).toEqual([]);
+    expect(marked).toEqual(["12"]);
+  });
+
+  it("counts a failure created after the passing run, or of another workflow", () => {
+    expect(
+      armed().poll([workflowRun(), later({ conclusion: "failure" })]),
+    ).toEqual([RED]);
+    expect(
+      armed().poll([failed, later({ workflow_id: 2, name: "Static Checks" })]),
+    ).toEqual([RED]);
+  });
+
+  it("holds while a later run of the workflow is unfinished", () => {
+    const { poll, marked } = armed();
+    expect(
+      poll([failed, later({ status: "in_progress", conclusion: null })]),
+    ).toEqual([]);
+    expect(marked).toEqual([]);
+  });
+
+  it("reports a rerun that failed again, and marks ready once a rerun passes", () => {
+    const { poll, marked } = armed();
+    expect(poll([failed])).toEqual([RED]);
+    expect(poll([{ ...failed, run_attempt: 2 }])).toEqual([RED]);
+    expect(
+      poll([{ ...failed, run_attempt: 3, conclusion: "success" }]),
+    ).toEqual([]);
+    expect(marked).toEqual(["12"]);
+  });
+
+  it("does not report it again when a listed check reruns on the head", () => {
+    const { poll } = armed();
+    const at = (completedAt) => [listed(5, "SUCCESS", completedAt)];
+    expect(poll([failed], at("2026-11-10T10:00:00Z"))).toEqual([RED]);
+    expect(poll([failed], at("2026-11-10T10:30:00Z"))).toEqual([]);
+  });
+
+  it("leaves a run on the check list to the check list", () => {
+    const red = armed();
+    const rollup = [listed(100, "FAILURE", "2026-11-10T10:00:00Z")];
+    expect(red.poll([failed], rollup)).toEqual([`ci-red 12 ${HEAD} unit`]);
+    expect(red.poll([failed], rollup)).toEqual([]);
+
+    const passedSince = armed();
+    expect(
+      passedSince.poll(
+        [failed, later({ workflow_id: 2 })],
+        [
+          listed(100, "FAILURE", "2026-11-10T10:00:00Z"),
+          listed(101, "SUCCESS", "2026-11-10T11:00:00Z"),
+        ],
+      ),
+    ).toEqual([]);
+    expect(passedSince.marked).toEqual(["12"]);
+  });
+
+  it("is read when --mark-ready is added after the ci-green was reported", () => {
+    const path = statePath();
+    const green = { 12: view({ statusCheckRollup: GREEN }) };
+    expect(pollWith(path, green).lines).toEqual([`ci-green 12 ${HEAD}`]);
+    const { poll, marked } = armed(path);
+    expect(poll([failed])).toEqual([RED]);
+    expect(marked).toEqual([]);
+  });
+});
+
 describe("parseArgs", () => {
   it("reads --parent and --mark-ready onto the PR they name", () => {
     expect(
@@ -1178,14 +1332,18 @@ describe("watch-prs.mjs", () => {
     const green = view({
       statusCheckRollup: [checkRun("unit", "COMPLETED", "SUCCESS")],
     });
+    const finished = JSON.stringify(workflowRun());
+    const queued = JSON.stringify(
+      workflowRun({ id: 101, status: "queued", conclusion: null }),
+    );
     writeFileSync(
       join(bin, "gh"),
       [
         "#!/bin/sh",
         `echo "$*" >> '${calls}'`,
         `if [ "$1" = pr ]; then echo '${JSON.stringify(green)}'; exit 0; fi`,
-        `if [ -e '${answered}' ]; then echo completed; exit 0; fi`,
-        `touch '${answered}'; echo completed; echo queued`,
+        `if [ -e '${answered}' ]; then echo '${finished}'; exit 0; fi`,
+        `touch '${answered}'; echo '${finished}'; echo '${queued}'`,
         "",
       ].join("\n"),
     );
@@ -1208,7 +1366,7 @@ describe("watch-prs.mjs", () => {
     expect(stderr).toBe("");
     expect(status).toBe(0);
     expect(stdout).toBe(`ci-green 12 ${HEAD}\n`);
-    const runsRead = `api --paginate --jq .workflow_runs[].status repos/georgetown-mdi/alcove/actions/runs?head_sha=${HEAD}&per_page=100`;
+    const runsRead = `api --paginate --jq .workflow_runs[] | {${RUN_FIELDS}} repos/georgetown-mdi/alcove/actions/runs?head_sha=${HEAD}&per_page=100`;
     expect(readFileSync(calls, "utf8").trim().split("\n")).toEqual([
       `pr view 12 --json ${VIEW_FIELDS}`,
       runsRead,
@@ -1221,7 +1379,11 @@ describe("watch-prs.mjs", () => {
   // whose origin is `origin`, with a gh that reads the PR as `hookView` for
   // block-premature-pr-ready.mjs and as a green draft at the same URL for the
   // watch, until `gh pr ready` runs, and merged after.
-  function markReadyThroughHook(label, hookView, { origin = null } = {}) {
+  function markReadyThroughHook(
+    label,
+    hookView,
+    { origin = null, runs = [] } = {},
+  ) {
     const directory = mkdtempSync(join(tmpdir(), "watch-prs-cli-"));
     directories.push(directory);
     const bin = join(directory, "bin");
@@ -1247,6 +1409,10 @@ describe("watch-prs.mjs", () => {
       url: hookView.url,
     });
     writeFileSync(join(directory, "draft.json"), JSON.stringify(draft));
+    writeFileSync(
+      join(directory, "runs.jsonl"),
+      runs.map((run) => `${JSON.stringify(run)}\n`).join(""),
+    );
     writeFileSync(join(directory, "hook.json"), JSON.stringify(hookView));
     writeFileSync(
       join(directory, "merged.json"),
@@ -1259,7 +1425,7 @@ describe("watch-prs.mjs", () => {
         `echo "$*" >> '${calls}'`,
         'case "$1 $2" in',
         `  "pr ready") touch '${marked}'; exit 0 ;;`,
-        "  api*) echo completed; exit 0 ;;",
+        `  api*) cat '${directory}/runs.jsonl'; exit 0 ;;`,
         "esac",
         `case "$*" in *title,body*) cat '${directory}/hook.json'; exit 0 ;; esac`,
         `if [ -e '${marked}' ]; then cat '${directory}/merged.json'; else cat '${directory}/draft.json'; fi`,
@@ -1322,6 +1488,24 @@ describe("watch-prs.mjs", () => {
     expect(status).toBe(0);
     expect(stdout).toBe(`merged 2965 ${MERGE}\n`);
     expect(calls).toContain("\npr ready 2965\n");
+  });
+
+  it("prints ci-red, and runs no gh pr ready, for a failed hand-started run", () => {
+    const { status, stdout, calls } = markReadyThroughHook(
+      "2965",
+      {
+        number: 2965,
+        url: "https://github.com/georgetown-mdi/alcove/pull/2965",
+        headRefOid: MARK_READY_HEAD,
+        statusCheckRollup: MARK_READY_ROLLUP,
+      },
+      { runs: [workflowRun({ conclusion: "failure" })] },
+    );
+    expect(status).toBe(0);
+    expect(stdout).toBe(
+      `ci-red 2965 ${MARK_READY_HEAD} Nightly Platform Tests\n`,
+    );
+    expect(calls).not.toContain("pr ready");
   });
 
   // A draft whose empty body and missing squash comment the hook refuses in

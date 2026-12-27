@@ -40,22 +40,31 @@
 // run. A wait timer would show the same status.
 //
 // Each poll reads every PR this run has not yet seen merged through `gh pr view
-// --json`, and a head whose checks all passed also through `gh api` for its
-// workflow runs: for a few seconds after `gh run rerun` the rollup lists none
-// of the rerun workflow's checks, while the run itself is unfinished. A PR
-// whose read fails is skipped for that poll with a note on stderr, and the
+// --json`, and a draft whose checks all passed also through `gh api` for the
+// head's workflow runs. An unfinished run holds the ci-green: for a few seconds
+// after `gh run rerun` the rollup lists none of the rerun workflow's checks. A
+// PR whose read fails is skipped for that poll with a note on stderr, and the
 // watch goes on; a failed workflow-runs read holds only that poll's ci-green,
-// with a note, and the PR's other events are still reported. A green PR whose
-// ci-green is already recorded is not read for its workflow runs again.
+// with a note, and the PR's other events are still reported.
+//
+// The rollup leaves out a run started by hand (`workflow_dispatch`). A finished
+// run it leaves out, with a conclusion not in PASSING_CONCLUSIONS, is reported
+// as ci-red under the run's name in place of the ci-green or the mark-ready,
+// unless a run of the same workflow created later on that head passed. A rerun
+// replaces its run's earlier attempt. A PR that is ready, or whose ci-green is
+// already recorded, is not read for its workflow runs, so a failure there is
+// not reported.
 //
 // Reported events are recorded in the state file, one key per line:
 // `<owner/repo>#<n> <event> <sha>`, the sha the head's (or, for `merged`, the
 // merge commit's), so a re-armed watch does not report them again and a new
 // head reports its own CI result. A ci key adds a hash of the head's completed
 // check runs with their completion times, so a rerun on the same head is
-// reported. An approval-waiting key has the job's id in place of that hash,
-// and a rerun's job has a new id. A conflict is suppressed while any conflict key for its PR is
-// recorded; seeing the PR mergeable deletes those keys. A `--mark-ready` PR
+// reported; the ci-red of a run the rollup leaves out hashes the failed runs'
+// ids and attempts instead. An approval-waiting key has the job's id in place
+// of that hash, and a rerun's job has a new id. A conflict is suppressed while
+// any conflict key for its PR is recorded; seeing the PR mergeable deletes
+// those keys. A `--mark-ready` PR
 // records `<owner/repo>#<n> mark-ready <sha> <hash>` once it is marked ready,
 // so that is not done twice for one CI result. A refusal records
 // `<owner/repo>#<n> ready-refused <sha> <hash>`, the hash of its findings other
@@ -95,6 +104,10 @@ export const DEFAULT_INTERVAL_SECONDS = 120;
 export const VIEW_FIELDS =
   "state,isDraft,mergeable,headRefOid,mergeCommit,statusCheckRollup,url";
 
+/** The fields each read of the head's workflow runs keeps. */
+export const RUN_FIELDS =
+  "id,workflow_id,name,status,conclusion,run_attempt,created_at";
+
 /** Check conclusions that do not count as a failure. */
 export const PASSING_CONCLUSIONS = new Set(["SUCCESS", "SKIPPED", "NEUTRAL"]);
 
@@ -107,6 +120,7 @@ const PR_ARGUMENT = /^(?:([\w.-]+\/[\w.-]+)#)?([1-9]\d*)$/;
 const PR_URL = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/\d+/;
 const JOB_URL =
   /^(https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/actions\/runs\/\d+)\/job\/(\d+)$/;
+const RUN_ID_URL = /\/actions\/runs\/(\d+)(?:\/|$)/;
 const MARK_READY_ARGUMENT = /^(.+)@([0-9a-f]{7,40})$/;
 const LOG_FILE_NAME = "watch-prs.logged";
 
@@ -118,12 +132,15 @@ Polls the pull requests and exits 0 at the first poll that finds an event not
 already reported, printing one line per new event:
 
   ci-green <pr> <head sha>                     every check and workflow run on the head
-                                               completed, no check failed; not for a
+                                               completed, none failed; not for a
                                                PR that is already ready
   approval-waiting <pr> <head sha> <run url> <job name>
                                                a job waits for a deployment
                                                approval, given at the run url
-  ci-red <pr> <head sha> <failed check names>  every check on the head completed, some failed
+  ci-red <pr> <head sha> <failed names>        every check on the head completed, some
+                                               failed; or, on a draft, a workflow run
+                                               the check list leaves out, such as one
+                                               started by hand, failed
   conflict <pr>                                the PR cannot merge because of a conflict
   merged <pr> <merge commit sha>               a --parent PR merged
   closed <pr>                                  a --parent PR closed
@@ -334,6 +351,13 @@ function displayName(check) {
   return String(name).replace(/[^\x20-\x7e]/g, "?");
 }
 
+function fingerprintOf(lines) {
+  return createHash("sha256")
+    .update(lines.join("\n"))
+    .digest("hex")
+    .slice(0, FINGERPRINT_LENGTH);
+}
+
 /**
  * The CI result on the head the rollup describes: `pending` while a check has
  * not completed or none is registered, else `green` or `red` with the failed
@@ -367,12 +391,38 @@ export function ciResult(rollup) {
     if (!PASSING_CONCLUSIONS.has(conclusion)) failed.add(name);
     runs.push(`${identity}\t${conclusion}\t${finished}`);
   }
-  const fingerprint = createHash("sha256")
-    .update(runs.sort().join("\n"))
-    .digest("hex")
-    .slice(0, FINGERPRINT_LENGTH);
+  const fingerprint = fingerprintOf(runs.sort());
   if (failed.size === 0) return { result: "green", fingerprint };
   return { result: "red", failed: [...failed].sort(), fingerprint };
+}
+
+function createdAfter(run, other) {
+  if (run.created_at === other.created_at) return run.id > other.id;
+  return run.created_at > other.created_at;
+}
+
+/**
+ * The failures among the head's workflow runs that the rollup lists no check
+ * of: each workflow's latest-created run, when it completed without passing.
+ */
+function unlistedFailures(runs, rollup) {
+  const listed = new Set(
+    rollup.flatMap(
+      (check) => RUN_ID_URL.exec(check.detailsUrl ?? "")?.[1] ?? [],
+    ),
+  );
+  const latest = new Map();
+  for (const run of runs) {
+    const held = latest.get(run.workflow_id);
+    if (held === undefined || createdAfter(run, held)) {
+      latest.set(run.workflow_id, run);
+    }
+  }
+  return [...latest.values()].filter(
+    (run) =>
+      !listed.has(String(run.id)) &&
+      !PASSING_CONCLUSIONS.has(run.conclusion?.toUpperCase()),
+  );
 }
 
 /** The rollup's jobs waiting on an approval: run URL, job id, and name. */
@@ -392,17 +442,18 @@ function repoOf(pr, view) {
  * What one PR's `gh pr view` shows: its candidate events, each with the line
  * to print and its state-file key, whether it was seen mergeable, and whether
  * it has `merged`. A merge or close is `logged` unless the PR is a parent. A
- * green rollup counts only once `unfinishedRuns` finds no unfinished workflow
- * run on the head, and is not read at all when `recorded(key)` says its key is
- * already recorded, or when the PR is not a draft, which reports no ci-green.
- * When that read throws, `warn` is told and only the ci-green is held. On a
+ * green rollup counts only once `workflowRuns` shows every run on the head
+ * finished, and becomes a ci-red when one the rollup leaves out failed. The
+ * runs are not read when `recorded(key)` says the green key is already
+ * recorded, or when the PR is not a draft, which reports no ci-green. When that
+ * read throws, `warn` is told and only the ci-green is held. On a
  * `readyAt` PR whose head is that sha, the green event is a `markReady` request
  * for the poll to carry out, with the prefix of the key a refusal records.
  */
 export function prEvents(
   pr,
   view,
-  unfinishedRuns = ghUnfinishedRuns,
+  workflowRuns = ghWorkflowRuns,
   { recorded = () => false, warn = () => {} } = {},
 ) {
   const repo = repoOf(pr, view);
@@ -454,7 +505,19 @@ export function prEvents(
     const key = armed
       ? `${prKey} mark-ready ${head} ${ci.fingerprint}`
       : `${prKey} ci-green ${head} ${ci.fingerprint}`;
-    if (recorded(key) || runsFinished(pr, unfinishedRuns, repo, head, warn)) {
+    const runs = recorded(key)
+      ? []
+      : finishedRuns(pr, workflowRuns, repo, head, warn);
+    const failed =
+      runs === null ? [] : unlistedFailures(runs, view.statusCheckRollup);
+    if (failed.length > 0) {
+      const names = [...new Set(failed.map(displayName))].sort();
+      const attempts = failed.map((run) => `${run.id}:${run.run_attempt}`);
+      events.push({
+        line: `ci-red ${pr.label} ${head} ${names.join(", ")}`,
+        key: `${prKey} ci-red ${head} ${fingerprintOf(attempts.sort())}`,
+      });
+    } else if (runs !== null) {
       if (armed) {
         events.push({
           key,
@@ -575,15 +638,17 @@ export function ghMarkReady({ repo, number }) {
   runGh(args);
 }
 
-function runsFinished(pr, unfinishedRuns, repo, head, warn) {
+/** The head's workflow runs; null while one is unfinished or the read fails. */
+function finishedRuns(pr, workflowRuns, repo, head, warn) {
   try {
-    return unfinishedRuns({ repo: repo || undefined, sha: head }) === 0;
+    const runs = workflowRuns({ repo: repo || undefined, sha: head });
+    return runs.every((run) => run.status === "completed") ? runs : null;
   } catch (error) {
     const reason = String(error?.message ?? error).split("\n")[0];
     warn(
       `watch-prs: could not read the workflow runs of ${pr.label} (${reason}); holding its ci-green until the next poll.\n`,
     );
-    return false;
+    return null;
   }
 }
 
@@ -632,22 +697,23 @@ export function ghView({ repo, number }) {
 }
 
 /**
- * The number of workflow runs on the commit `sha` whose status is not
- * `completed`, read through `gh api`; `repo` is undefined for this
- * repository. Throws when gh fails.
+ * The workflow runs on the commit `sha`, each with the fields RUN_FIELDS names
+ * as the REST API gives them, read through `gh api`; `repo` is undefined for
+ * this repository. Throws when gh fails.
  */
-export function ghUnfinishedRuns({ repo, sha }) {
+export function ghWorkflowRuns({ repo, sha }) {
   const path = `repos/${repo ?? "{owner}/{repo}"}/actions/runs?head_sha=${sha}&per_page=100`;
   const output = runGh([
     "api",
     "--paginate",
     "--jq",
-    ".workflow_runs[].status",
+    `.workflow_runs[] | {${RUN_FIELDS}}`,
     path,
   ]);
   return output
     .split("\n")
-    .filter((status) => status !== "" && status !== "completed").length;
+    .filter((line) => line !== "")
+    .map((line) => JSON.parse(line));
 }
 
 /** The log file beside a state file, where `--log` names none. */
@@ -680,7 +746,7 @@ export function poll({
   statePath,
   logPath = defaultLogPath(statePath),
   view = ghView,
-  unfinishedRuns = ghUnfinishedRuns,
+  workflowRuns = ghWorkflowRuns,
   readiness = hookReadiness,
   markReady = ghMarkReady,
   warn,
@@ -699,7 +765,7 @@ export function poll({
   for (const pr of prs) {
     let shown;
     try {
-      shown = prEvents(pr, view(pr), unfinishedRuns, {
+      shown = prEvents(pr, view(pr), workflowRuns, {
         recorded: (key) => keys.includes(key),
         warn,
       });
@@ -770,7 +836,7 @@ export async function watch({
   logPath = defaultLogPath(statePath),
   intervalSeconds = DEFAULT_INTERVAL_SECONDS,
   view = ghView,
-  unfinishedRuns = ghUnfinishedRuns,
+  workflowRuns = ghWorkflowRuns,
   readiness = hookReadiness,
   markReady = ghMarkReady,
   warn = (text) => process.stderr.write(text),
@@ -788,7 +854,7 @@ export async function watch({
       statePath,
       logPath,
       view,
-      unfinishedRuns,
+      workflowRuns,
       readiness,
       markReady,
       warn,
