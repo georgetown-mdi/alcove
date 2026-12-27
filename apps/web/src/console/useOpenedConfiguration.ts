@@ -535,15 +535,16 @@ export function useOpenedConfiguration({
   // The review step offers a save on its own where the run is withheld, for an
   // sftp or filedrop configuration, and for a changed setting of a webrtc
   // one. It leaves out terms, column roles and cleaning the steps changed. A
-  // start's save shown here sent them, though a file the console could not open
-  // again leaves them counted as unsaved.
+  // save that sent them, and whose file the console could not open again,
+  // leaves them counted as unsaved.
   const saved = save.shown.status === "saved" ? save.shown : undefined;
   const configurationSave: ConfigurationSaveAction | undefined = save.offered
     ? {
         state: save.shown,
         savesOwnSettings: save.savesOwnSettings,
         termsNotSaved:
-          save.unsavedTerms && saved?.sentTerms !== true
+          save.unsavedTerms &&
+          !(saved?.sentTerms === true && saved.reopenRefusal !== undefined)
             ? termsNotSavedLine({
                 reopenRefused: saved?.reopenRefusal !== undefined,
                 runWithheld:

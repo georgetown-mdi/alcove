@@ -5555,6 +5555,38 @@ describe("an opened configuration over an input no built-in key covers", () => {
     expect(savedBodies[0]).not.toHaveProperty("standardization");
   });
 
+  test("a cleaning step removed after a save and make a terms update is said not to be in the file", async () => {
+    await openOverUncoveredInput(
+      "sftp",
+      { document: { ...DOCUMENTS.sftp, ...cleanedTerms() } },
+      CLIENTS_PROFILE,
+    );
+    await continueToReview();
+    await changeTerms();
+    await page
+      .getByRole("button", { name: SAVE_AND_MAKE_TERMS_UPDATE_LABEL })
+      .click();
+    await expect
+      .element(page.getByRole("button", { name: "Show full update" }))
+      .toBeInTheDocument();
+    expect(savedBodies).toHaveLength(1);
+    expect(savedBodies[0]).toHaveProperty("linkageTerms");
+    await expect
+      .element(page.getByText(SETTINGS_SAVED, { exact: true }))
+      .toBeInTheDocument();
+
+    await removeCleaningStep();
+    const leftOut = termsNotSavedLine({
+      reopenRefused: false,
+      runWithheld: false,
+      termsEdited: false,
+      placedInPart: false,
+    });
+    await expect
+      .element(page.getByText(`${SETTINGS_SAVED} ${leftOut}`, { exact: true }))
+      .toBeInTheDocument();
+  });
+
   test("a file whose run is held is still saved, with no terms", async () => {
     await openOverUncoveredInput(
       "webrtc",
