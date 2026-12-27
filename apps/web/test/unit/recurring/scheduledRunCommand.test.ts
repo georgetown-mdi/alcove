@@ -22,6 +22,7 @@ import {
   dockerTaskSchedulerLine,
   dockerWindowsRunCommand,
   handoffInputName,
+  pastedTextEscapingNoteFor,
   podmanCronLine,
   podmanRunCommand,
   runLines,
@@ -152,6 +153,14 @@ describe("the scheduled-run panels' notes", () => {
         "In PowerShell, put a ` before each $, `, \u201C, \u201D, or \u201E " +
         'instead; a " cannot be pasted there. A folder in a --mount option ' +
         'cannot hold a , or ".',
+    );
+    expect(pastedTextEscapingNoteFor(true)).toBe(
+      "In a path or name you paste between double quotes, put a ` before " +
+        'each $, `, \u201C, \u201D, or \u201E; a " cannot be pasted there.',
+    );
+    expect(pastedTextEscapingNoteFor(false)).toBe(
+      "In a path or name you paste between double quotes, put a \\ before " +
+        'each $, `, \\, or ", and replace each ! with "\\!", quotes included.',
     );
     expect(CRON_PERCENT_NOTE).toBe(
       "In a cron line, also write each % in a path as \\%.",

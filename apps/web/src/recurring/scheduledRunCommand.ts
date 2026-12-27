@@ -75,6 +75,13 @@ export const PODMAN_CRON_LINGERING_NOTE =
 export const PODMAN_CRON_LINGERING_COMMAND =
   'sudo loginctl enable-linger "$USER"';
 
+/** The escapes {@link PASTED_TEXT_ESCAPING_NOTE} gives per shell. */
+const POSIX_ESCAPES = 'put a \\ before each $, `, \\, or "';
+const POSIX_EXCLAMATION_ESCAPE = 'replace each ! with "\\!", quotes included.';
+const POWERSHELL_ESCAPES =
+  "put a ` before each $, `, \u201C, \u201D, or \u201E";
+const POWERSHELL_QUOTE_LIMIT = 'a " cannot be pasted there.';
+
 /**
  * What a shell still reads inside the double quotes a pasted path or name goes
  * between, a sentence per shell, and what a pasted `--mount` folder cannot
@@ -84,12 +91,21 @@ export const PODMAN_CRON_LINGERING_COMMAND =
  * an argument to docker intact.
  */
 export const PASTED_TEXT_ESCAPING_NOTE =
-  'In a Linux or macOS command, put a \\ before each $, `, \\, or " in a ' +
-  "path or name you paste between double quotes, and replace each ! with " +
-  '"\\!", quotes included. ' +
-  "In PowerShell, put a ` before each $, `, \u201C, \u201D, or \u201E " +
-  'instead; a " cannot be pasted there. A folder in a --mount option cannot ' +
-  'hold a , or ".';
+  `In a Linux or macOS command, ${POSIX_ESCAPES} in a path or name you paste ` +
+  `between double quotes, and ${POSIX_EXCLAMATION_ESCAPE} In PowerShell, ` +
+  `${POWERSHELL_ESCAPES} instead; ${POWERSHELL_QUOTE_LIMIT} A folder in a ` +
+  '--mount option cannot hold a , or ".';
+
+/** {@link PASTED_TEXT_ESCAPING_NOTE} for one shell's line, which mounts no
+ * folder. */
+export function pastedTextEscapingNoteFor(powerShell: boolean): string {
+  return (
+    "In a path or name you paste between double quotes, " +
+    (powerShell
+      ? `${POWERSHELL_ESCAPES}; ${POWERSHELL_QUOTE_LIMIT}`
+      : `${POSIX_ESCAPES}, and ${POSIX_EXCLAMATION_ESCAPE}`)
+  );
+}
 
 /** The sentence on a pasted path's `%` in a cron line, which cron reads as
  * the end of the command ({@link cronLine}). */

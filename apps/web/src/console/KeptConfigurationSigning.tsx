@@ -10,27 +10,25 @@ import {
   signingFolderRemedy,
 } from "@psi/receiptsModel";
 import { alcoveVersion } from "@utils/clientConfig";
+import { installedCommandLine } from "@psi/oneOffCommand";
 import { resolveSigningFingerprint } from "@psi/jobClient/signingIdentityClient";
 import styles from "@styles/app.module.css";
 import { useRequestGeneration } from "@utils/requestGeneration";
 
 import { TURN_ON_SIGNED_RECEIPTS_LABEL } from "../exchange/partnerSignsOfferModel";
 
-import { IdentityCommandLines } from "./IdentityCommandLines";
+import { OneOffCommandLines } from "./OneOffCommandLines";
 
-import type { IdentityCommand } from "@psi/receiptsModel";
 import type { KeptFileReviewState } from "@exchange/keptConfigurationReviewModel";
+import type { OneOffCommand } from "@psi/oneOffCommand";
 
 const TURN_ON_ARGS = ["config", "set", "signing.mode=certificate"];
 
 /** `alcove config set signing.mode=certificate` over the working folder's
  * `alcove.yaml`, for the installed Alcove on Windows or from the image. */
-function turnOnCommand(onWindows: boolean): IdentityCommand {
+function turnOnCommand(onWindows: boolean): OneOffCommand {
   return onWindows
-    ? {
-        installedCommand: ["alcove", ...TURN_ON_ARGS].join(" "),
-        powerShell: true,
-      }
+    ? installedCommandLine(TURN_ON_ARGS, true)
     : workingFolderCommand(TURN_ON_ARGS, {
         image: buildImageReference(alcoveVersion()),
       });
@@ -162,7 +160,7 @@ export function KeptConfigurationSigning({
             invitation again. It makes your signing key if there is none.
           </Text>
           <Box w="100%">
-            <IdentityCommandLines
+            <OneOffCommandLines
               command={turnOnCommand(onWindows)}
               ariaLabel="command turning on signed receipts"
             />

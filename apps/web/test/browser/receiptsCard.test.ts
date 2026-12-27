@@ -27,6 +27,7 @@ import {
   IN_PLACE_IDENTITY_WRITTEN_NOTICE,
 } from "@console/mountedConfiguration";
 import { ReceiptsCard } from "@console/ReceiptsCard";
+import { pastedTextEscapingNoteFor } from "@recurring/scheduledRunCommand";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { disclosureToggle, openDisclosure } from "./collapsePanels";
@@ -292,6 +293,31 @@ function ReceiptsHarness({
 }
 
 const app = createAppMount();
+
+/** Asserts that the card's commands on a file in the secrets folder are the
+ * installed `alcove`'s, ending on each of `endings` in order, each with how to
+ * fill in the folder, and that it shows no container's. */
+function expectInstalledPickedCommands(endings: ReadonlyArray<string>): void {
+  const folder = "C:\\path\\to\\your\\secrets-folder";
+  const { textContent } = app.container;
+  expect(
+    Array.from(app.container.querySelectorAll("pre"))
+      .map((block) => block.textContent)
+      .filter((code) => code.includes("secrets-folder")),
+  ).toEqual(
+    endings.map(
+      (ending) =>
+        `alcove signing fingerprint --identity-file "${folder}\\FILE" ${ending}`,
+    ),
+  );
+  expect(
+    textContent.split(
+      `Put your secrets folder's path in place of ${folder}. ` +
+        pastedTextEscapingNoteFor(true),
+    ),
+  ).toHaveLength(endings.length + 1);
+  expect(textContent).not.toMatch(/docker|podman/i);
+}
 
 afterEach(async () => {
   await flushPendingUpdates();
@@ -1595,6 +1621,9 @@ describe("ReceiptsCard: where the default key is kept", () => {
       ACCOUNT_COMMAND,
       `${ACCOUNT_COMMAND} --force "--identity=NAME"`,
     ]);
+    // Beneath the line that holds a name to fill in, and not the other.
+    expect(shown().split(pastedTextEscapingNoteFor(true))).toHaveLength(2);
+    expect(shown()).not.toContain("Put your secrets folder's path");
 
     await createButton().click();
     await expect
@@ -1654,10 +1683,41 @@ describe("ReceiptsCard: where the default key is kept", () => {
     await expect
       .element(
         page.getByText(
-          "so your signing key stays in your folder. To keep it somewhere else, make a separate folder, create your signing key file there with the command below for your system, with NAME your name and FILE the file's name, and start the console again with JOB_SECRETS_DIR set to that folder.",
+          "so your signing key stays in your folder. To keep it somewhere else, make a separate folder, create your signing key file there with the command below, with NAME your name and FILE the file's name, and start the console again with JOB_SECRETS_DIR set to that folder.",
         ),
       )
       .toBeInTheDocument();
+    expectInstalledPickedCommands(['"--identity=NAME"']);
+  });
+
+  test("with a file picked on a Windows console, each command is the installed alcove's", async () => {
+    stubSigningApi({ responses: [{ body: { status: "absent" } }] });
+    await renderCard(
+      IDENTITY,
+      undefined,
+      {
+        ...SIGNED_DRAFT,
+        identityLocation: { mount: "secrets", subPath: [PICKED_IDENTITY] },
+      },
+      undefined,
+      ACCOUNT_RENDEZVOUS,
+    );
+    expectInstalledPickedCommands([
+      '--force "--identity=NAME"',
+      '"--identity=NAME"',
+    ]);
+
+    await page.getByRole("button", { name: "Show my fingerprint" }).click();
+    await expect
+      .element(page.getByText("There is no signing key at the file"))
+      .toMatchTextContent(
+        "Create the key at the command line with the command below, with NAME your name and FILE the file you picked",
+      );
+    expectInstalledPickedCommands([
+      '"--identity=NAME"',
+      '--force "--identity=NAME"',
+      '"--identity=NAME"',
+    ]);
   });
 
   test("elsewhere the secrets folder is mounted", async () => {

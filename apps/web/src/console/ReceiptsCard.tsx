@@ -29,7 +29,6 @@ import {
   RETENTION_NOTE_NOTICE,
   RETENTION_NOTE_PLACEHOLDER,
   SIGNING_IDENTITY_DIVERGENCE_POINTER,
-  commandBelow,
   defaultKeyFolderMayBeShared,
   defaultKeyFolderPlace,
   fingerprintCommand,
@@ -51,19 +50,18 @@ import {
   signingKeyFolderShown,
   signingKeyInUse,
 } from "@psi/receiptsModel";
+import { commandBelow } from "@psi/oneOffCommand";
 import { maxAgeDaysError } from "@psi/tokenMaxAge";
 import styles from "@styles/app.module.css";
 
 import { DisclosureSection } from "../components/DisclosureSection";
 
 import { IN_PLACE_IDENTITY_WRITTEN_NOTICE } from "./mountedConfiguration";
-import { IdentityCommandLines } from "./IdentityCommandLines";
+import { OneOffCommandLines } from "./OneOffCommandLines";
 import { SigningIdentityLocationField } from "./SigningIdentityLocationField";
-import { WorkingFolderCommandLines } from "./WorkingFolderCommandLines";
 import { cliMessageSentence } from "./consoleInvitationModel";
 
 import type {
-  IdentityCommand,
   ReceiptsDraft,
   ReceiptsPartnerFingerprint,
   SigningKeyInUse,
@@ -71,6 +69,7 @@ import type {
 import type { InPlaceSigningIdentityShown } from "./mountedConfiguration";
 import type { JobRendezvousConfig } from "@psi/jobClient/workInputClient";
 import type { JobSharedFolders } from "@alcove/console-job-api/intentSchemas";
+import type { OneOffCommand } from "@psi/oneOffCommand";
 import type { SigningFingerprintOutcome } from "@psi/jobClient/signingIdentityClient";
 import type { SigningMode } from "@alcove/core/config/signing";
 
@@ -207,7 +206,7 @@ function fingerprintFailureMessage(
  * points to, where it names one. */
 interface FingerprintFailure {
   message: string;
-  command?: IdentityCommand;
+  command?: OneOffCommand;
 }
 
 /** A signing-key request the console has not answered yet. */
@@ -665,7 +664,7 @@ export function ReceiptsCard({
                     {failure.message}
                   </Text>
                   {failure.command !== undefined && (
-                    <IdentityCommandLines
+                    <OneOffCommandLines
                       command={failure.command}
                       ariaLabel="fingerprint command"
                     />
@@ -693,7 +692,7 @@ export function ReceiptsCard({
             >
               <Text size="sm">{regenerationNotice.message}</Text>
               {regenerationNotice.command !== undefined && (
-                <IdentityCommandLines
+                <OneOffCommandLines
                   command={regenerationNotice.command}
                   ariaLabel="command replacing your signing key"
                 />
@@ -756,7 +755,7 @@ export function ReceiptsCard({
                 <li key={advisory.message}>
                   {advisory.message}
                   {advisory.command !== undefined && (
-                    <WorkingFolderCommandLines
+                    <OneOffCommandLines
                       command={advisory.command}
                       ariaLabel="command creating your signing key"
                     />
@@ -779,7 +778,7 @@ export function ReceiptsCard({
                 <li key={advisory.message}>
                   {advisory.message}
                   {advisory.command !== undefined && (
-                    <WorkingFolderCommandLines
+                    <OneOffCommandLines
                       command={advisory.command}
                       ariaLabel="command creating your signing key"
                     />

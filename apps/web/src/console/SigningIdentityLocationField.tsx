@@ -5,14 +5,15 @@ import { Button, Group, Stack, Text } from "@mantine/core";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
-  PICKED_IDENTITY_CREATE_COMMAND,
   SIGNING_IDENTITY_LOCATION_HEADING,
   identityLocationLabel,
+  pickedIdentityCreateCommand,
   signingFolderKeyPlace,
   signingKeyFolderShown,
 } from "@psi/receiptsModel";
 import { SIGNING_FOLDER_MOUNT_POINT } from "@alcove/printed-run-commands/containerMountPoints";
 import { SIGNING_IDENTITY_BROWSE_PURPOSE } from "@alcove/console-job-api/mountBrowsePurpose";
+import { commandBelow } from "@psi/oneOffCommand";
 
 import styles from "@styles/app.module.css";
 
@@ -20,8 +21,8 @@ import {
   IN_PLACE_IDENTITY_FILE_NOTICE,
   USE_FILE_IDENTITY_LABEL,
 } from "./mountedConfiguration";
+import { OneOffCommandLines } from "./OneOffCommandLines";
 import { SecretsFilePicker } from "./SecretsFilePicker";
-import { WorkingFolderCommandLines } from "./WorkingFolderCommandLines";
 
 import type { InPlaceSigningIdentity } from "@alcove/console-job-api/disclosedConfiguration";
 import type { JobSigningIdentityLocation } from "@alcove/console-job-api/intentSchemas";
@@ -67,6 +68,7 @@ export function SigningIdentityLocationField({
   onChange: (location: JobSigningIdentityLocation | undefined) => void;
 }) {
   const { location, account, onWindows } = signingKey;
+  const createCommand = pickedIdentityCreateCommand(onWindows);
   // Opening the picker leaves focus on the trigger, which then unmounts; move it
   // into the revealed picker. SecretsFilePicker skips focus on its own mount by
   // design, so the open action is what moves focus here.
@@ -141,12 +143,12 @@ export function SigningIdentityLocationField({
                   {onWindows
                     ? "make a separate folder"
                     : "mount a separate folder as JOB_SECRETS_DIR"}
-                  , create your signing key file there with the command below
-                  for your system, with NAME your name and FILE the file&apos;s
-                  name, and start the console again
+                  , create your signing key file there with the{" "}
+                  {commandBelow(createCommand)}, with NAME your name and FILE
+                  the file&apos;s name, and start the console again
                   {onWindows ? " with JOB_SECRETS_DIR set to that folder" : ""}.
-                  <WorkingFolderCommandLines
-                    command={PICKED_IDENTITY_CREATE_COMMAND}
+                  <OneOffCommandLines
+                    command={createCommand}
                     ariaLabel="command creating your signing key"
                   />
                 </>

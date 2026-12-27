@@ -1,13 +1,16 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { Button, Group, Text } from "@mantine/core";
 
 import { TermsChangeDelta } from "@components/TermsChangeDelta";
 import { applyJobTermsProposal } from "@psi/jobClient/termsProposalClient";
+import { readJobRendezvous } from "@psi/jobClient/workInputClient";
 import styles from "@styles/app.module.css";
+import { withTimeout } from "@alcove/connection-settings/promise";
 
 import {
   APPLY_TERMS_LABEL,
+  ON_WINDOWS_ANSWER_TIMEOUT_MS,
   REVIEW_APPLIED_TERMS_LABEL,
   TERMS_APPLIED_ELSEWHERE_TEXT,
   TERMS_APPLIED_TEXT,
@@ -17,13 +20,12 @@ import {
 } from "./termsChangeRecoveryModel";
 import { CliWarningAlert } from "./CliWarningAlert";
 import { ConfigurationRewriteButton } from "./ConfigurationRewriteButton";
-import { WorkingFolderCommandLines } from "./WorkingFolderCommandLines";
+import { OneOffCommandLines } from "./OneOffCommandLines";
 import { termsApplyWarningNotice } from "./termsUpdateModel";
 
 import type { ConfigurationRewrites } from "./ConfigurationRewriteButton";
 import type { RelayedTermsChange } from "@psi/jobClient/serverJobExchangeDriver";
 import type { TermsApplyOutcomeMessage } from "./termsChangeRecoveryModel";
-import type { TermsProposalApplyFailure } from "@psi/jobClient/termsProposalClient";
 
 /** Why an apply wrote nothing, announced, and the command it names after the
  * announced sentence, so the region reads the sentence alone. */
@@ -34,7 +36,7 @@ function ApplyFailure({ outcome }: { outcome: TermsApplyOutcomeMessage }) {
         {outcome.message}
       </Text>
       {outcome.command !== undefined && (
-        <WorkingFolderCommandLines
+        <OneOffCommandLines
           command={outcome.command}
           ariaLabel="terms apply command"
         />
@@ -47,7 +49,7 @@ type ApplyState =
   | { status: "idle" }
   | { status: "applying" }
   | { status: "applied"; warningNotice: string | undefined }
-  | { status: "failed"; outcome: TermsProposalApplyFailure };
+  | { status: "failed"; outcome: TermsApplyOutcomeMessage };
 
 /**
  * The run step's account of a partner terms change a console run stopped on:
@@ -87,6 +89,16 @@ export function TermsChangeRecovery({
   const [state, setState] = useState<ApplyState>({ status: "idle" });
   const offersApply =
     canApply && termsChange.proposalWritten && jobId !== undefined;
+  const onWindowsAnswer = useRef(Promise.resolve(false));
+
+  // Asked before an apply fails, since a console that did not answer the apply
+  // may not answer this either.
+  useEffect(() => {
+    if (!offersApply) return;
+    onWindowsAnswer.current = readJobRendezvous().then(
+      (rendezvous) => rendezvous?.onWindows === true,
+    );
+  }, [offersApply]);
 
   async function apply(): Promise<void> {
     if (jobId === undefined) return;
@@ -100,8 +112,19 @@ export function TermsChangeRecovery({
       onApplied?.();
       return;
     }
-    setState({ status: "failed", outcome: outcome.kind });
     if (termsApplyUnconfirmed(outcome.kind)) onUnconfirmed?.();
+    let message = termsApplyOutcomeMessage(outcome.kind, false);
+    // Settled before the failure shows, so that the announced sentence and its
+    // command do not change once shown.
+    if (message.command !== undefined) {
+      const onWindows = await withTimeout(
+        onWindowsAnswer.current,
+        ON_WINDOWS_ANSWER_TIMEOUT_MS,
+        "no answer on whether the console runs on Windows",
+      ).catch(() => false);
+      message = termsApplyOutcomeMessage(outcome.kind, onWindows);
+    }
+    setState({ status: "failed", outcome: message });
   }
 
   return (
@@ -115,9 +138,7 @@ export function TermsChangeRecovery({
           write={apply}
         />
       )}
-      {state.status === "failed" && (
-        <ApplyFailure outcome={termsApplyOutcomeMessage(state.outcome)} />
-      )}
+      {state.status === "failed" && <ApplyFailure outcome={state.outcome} />}
       {state.status === "applied" && (
         <>
           <Text size="sm" mt="xs" role="status">

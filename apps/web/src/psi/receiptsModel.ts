@@ -28,14 +28,11 @@ import {
   CONTAINER_WORK_FOLDER,
   SIGNING_FOLDER_MOUNT_POINT,
 } from "@alcove/printed-run-commands/containerMountPoints";
-import {
-  powerShellJoinCommand,
-  shellJoinCommand,
-} from "@alcove/printed-run-commands/commandLineQuoting";
 
 import { alcoveVersion } from "@utils/clientConfig";
 
 import { OPT_IN_TOKEN_MAX_AGE_DAYS, maxAgeDaysError } from "./tokenMaxAge";
+import { commandBelow, installedCommandLine } from "./oneOffCommand";
 
 import type {
   JobRendezvousConfig,
@@ -45,6 +42,7 @@ import type {
   JobSigningChoice,
   JobSigningIdentityLocation,
 } from "@alcove/console-job-api/intentSchemas";
+import type { OneOffCommand } from "./oneOffCommand";
 import type { SigningMode } from "@alcove/core/config/signing";
 import type { WorkingFolderCommandLines } from "@alcove/printed-run-commands/dockerRunCommand";
 
@@ -336,6 +334,9 @@ const IDENTITY_WRITING_ARGS: ReadonlySet<string> = new Set([
  * in their secrets folder. */
 const PICKED_IDENTITY_FILE_PLACEHOLDER = `${SECRETS_FOLDER_PLACEHOLDER}/FILE`;
 
+/** {@link PICKED_IDENTITY_FILE_PLACEHOLDER} on Windows. */
+const WINDOWS_PICKED_IDENTITY_FILE_PLACEHOLDER = `${WINDOWS_SECRETS_FOLDER_PLACEHOLDER}\\FILE`;
+
 /** Which signing identity a command or a sentence is about: `location`, or the
  * console's default where absent, which `account` places where the console
  * reports it in the signing folder. */
@@ -359,36 +360,11 @@ export function signingKeyInUse(
   };
 }
 
-/** A command for an installed Alcove, as one line run from the working folder,
- * in PowerShell where `powerShell`. */
-export interface InstalledCommandLine {
-  installedCommand: string;
-  powerShell: boolean;
-}
-
-/** A command on the signing identity as the card shows it. */
-export type IdentityCommand = WorkingFolderCommandLines | InstalledCommandLine;
-
 function fingerprintArgs(
   identityFile: string,
   args: ReadonlyArray<string>,
 ): Array<string> {
   return ["signing", "fingerprint", "--identity-file", identityFile, ...args];
-}
-
-function installedFingerprintCommand(
-  identityFile: string,
-  args: ReadonlyArray<string>,
-  powerShell: boolean,
-): InstalledCommandLine {
-  const argv = ["alcove", ...fingerprintArgs(identityFile, args)];
-  const quoted = (token: string) => token === IDENTITY_NAME_ARGUMENT;
-  return {
-    installedCommand: powerShell
-      ? powerShellJoinCommand(argv, quoted)
-      : shellJoinCommand(argv, () => false, quoted),
-    powerShell,
-  };
 }
 
 /** The image's command on the file at `identityFile` under the folder mounted
@@ -410,10 +386,17 @@ function mountedFingerprintCommand(
   });
 }
 
-/** The image's command on the file FILE stands for in the secrets folder. */
+/** The command on the file FILE stands for in the secrets folder: an installed
+ * Alcove's on Windows, else the image's. */
 function pickedFingerprintCommand(
   args: ReadonlyArray<string>,
-): WorkingFolderCommandLines {
+  onWindows: boolean,
+): OneOffCommand {
+  if (onWindows)
+    return installedCommandLine(
+      fingerprintArgs(WINDOWS_PICKED_IDENTITY_FILE_PLACEHOLDER, args),
+      true,
+    );
   return mountedFingerprintCommand(PICKED_IDENTITY_FILE_PLACEHOLDER, args, {
     path: SECRETS_FOLDER_PLACEHOLDER,
     windowsPath: WINDOWS_SECRETS_FOLDER_PLACEHOLDER,
@@ -458,8 +441,9 @@ function outOfOperatorsReach(identityFile: string): boolean {
 export function fingerprintCommand(
   { location, account, onWindows }: SigningKeyInUse,
   args: ReadonlyArray<string> = [],
-): IdentityCommand | undefined {
-  if (location?.mount === "secrets") return pickedFingerprintCommand(args);
+): OneOffCommand | undefined {
+  if (location?.mount === "secrets")
+    return pickedFingerprintCommand(args, onWindows);
   const folder = account?.folder ?? SIGNING_FOLDER_MOUNT_POINT;
   const separator = onWindows ? "\\" : "/";
   const folderPrefix = folder.endsWith(separator)
@@ -472,7 +456,7 @@ export function fingerprintCommand(
         ? `${folderPrefix}${account.fileName}`
         : SIGNING_IDENTITY_FILE_NAME;
   if (onWindows || (account !== undefined && account.mountedInImage !== true))
-    return installedFingerprintCommand(identityFile, args, onWindows);
+    return installedCommandLine(fingerprintArgs(identityFile, args), onWindows);
   if (isWithin(folder, identityFile))
     return mountedFingerprintCommand(identityFile, args, {
       path: folder,
@@ -501,14 +485,6 @@ export function putKeyFileStep(identityFile: string): string {
     : `Put the key file there, or put it ${inWorkingFolder}`;
 }
 
-/** How a sentence names `command` under it, which differs by system only where
- * it runs from the image. */
-export function commandBelow(command: IdentityCommand): string {
-  return "installedCommand" in command
-    ? "command below"
-    : "command below for your system";
-}
-
 /** How a sentence names a file the console reads a key at and never makes one:
  * one picked in the secrets folder, or one the opened `alcove.yaml` names. */
 export function readKeyFile(location: JobSigningIdentityLocation): string {
@@ -521,7 +497,7 @@ export function readKeyFile(location: JobSigningIdentityLocation): string {
  * there is one ({@link fingerprintCommand}). */
 export interface IdentityCommandNotice {
   message: string;
-  command?: IdentityCommand;
+  command?: OneOffCommand;
 }
 
 /** The arguments that make a new identity under the name NAME stands for. */
@@ -822,7 +798,7 @@ export function receiptsHold(
  * an `info` rather than a warning ({@link ReceiptsAdvisorySeverity}) -- it poses
  * no hazard this run makes live. Where the folder is, or may be, shared, that
  * is said above it ({@link sharedKeyFolderAdvisory}). A picked location takes
- * {@link IDENTITY_PICKED_LOCATION_NOTICE} instead.
+ * {@link pickedLocationReadNotice} instead.
  */
 export const IDENTITY_AT_REST_NOTICE =
   "Your signing key is written into your working folder, beside this " +
@@ -854,23 +830,26 @@ export function signingFolderIdentityAtRestNotice(
   );
 }
 
-/**
- * What the console says once the operator picked a location of their own: the
- * console reads that file rather than creating one, so the identity is theirs
- * to create and to look after. The exchange run creates none either: it
- * refuses when nothing is at the identity file (`resolveSigningPersist` in
- * `apps/cli`).
- */
-const IDENTITY_PICKED_LOCATION_READ_NOTICE =
-  "Your signing key is read from the file in use in your secrets folder, and " +
-  "the console creates no key there. Create it once at the command line with " +
-  "the command below for your system, with NAME your name and FILE the file " +
-  "you picked. Keep it out of every folder your partner syncs.";
+/** The command creating the identity at a file in the secrets folder. */
+export function pickedIdentityCreateCommand(onWindows: boolean): OneOffCommand {
+  return pickedFingerprintCommand(NEW_IDENTITY_ARGS, onWindows);
+}
 
-/** The command the picked-location notice names, creating the identity at the
- * picked file ({@link IDENTITY_PICKED_LOCATION_READ_NOTICE}). */
-export const PICKED_IDENTITY_CREATE_COMMAND =
-  pickedFingerprintCommand(NEW_IDENTITY_ARGS);
+/**
+ * What the console says once the operator picked a location of their own, with
+ * `command`, which creates the identity there, under it: the console reads
+ * that file rather than creating one, so the identity is theirs to create and
+ * to look after. The exchange run creates none either: it refuses when nothing
+ * is at the identity file (`resolveSigningPersist` in `apps/cli`).
+ */
+function pickedLocationReadNotice(command: OneOffCommand): string {
+  return (
+    "Your signing key is read from the file in use in your secrets folder, " +
+    "and the console creates no key there. Create it once at the command " +
+    `line with the ${commandBelow(command)}, with NAME your name and FILE ` +
+    "the file you picked. Keep it out of every folder your partner syncs."
+  );
+}
 
 /**
  * What the console says about a key created earlier at the console's default
@@ -879,8 +858,7 @@ export const PICKED_IDENTITY_CREATE_COMMAND =
  * Raised as a `warning` of its own where the console's shared folder counts for
  * the run ({@link consoleSharedFolderCounts}) and its report says the folder is
  * shared or cannot rule it out, and on a run over an opened file's own shared
- * folders. Otherwise this stays a line inside
- * {@link IDENTITY_PICKED_LOCATION_NOTICE}.
+ * folders. Otherwise it follows {@link pickedLocationReadNotice} in one notice.
  */
 export const IDENTITY_DEFAULT_PATH_LEFTOVER_CAVEAT = defaultPathLeftoverCaveat(
   "in your working folder",
@@ -905,15 +883,6 @@ function defaultPathLeftoverCaveat(place: string): string {
     `${PARTNERS_REFUSE_UNTIL_REPINNED}.`
   );
 }
-
-/**
- * The whole picked-location notice: what the console does at the picked file,
- * then the caveat about a key left at the default path. The `info` raised where
- * the caveat is not a warning of its own
- * ({@link IDENTITY_DEFAULT_PATH_LEFTOVER_CAVEAT}); where it is, the read half is
- * raised alone.
- */
-export const IDENTITY_PICKED_LOCATION_NOTICE = `${IDENTITY_PICKED_LOCATION_READ_NOTICE} ${IDENTITY_DEFAULT_PATH_LEFTOVER_CAVEAT}`;
 
 /** What gives a new default key a place the partner does not sync, as a
  * sentence without its end: the folder the image names, mounted, or the setting
@@ -1129,7 +1098,7 @@ type ReceiptsAdvisorySeverity = "warning" | "info";
 interface ReceiptsAdvisory {
   message: string;
   severity: ReceiptsAdvisorySeverity;
-  command?: WorkingFolderCommandLines;
+  command?: OneOffCommand;
 }
 
 /**
@@ -1275,7 +1244,7 @@ export function sharedFolderReportAwaited(
  * {@link defaultKeySharing}.
  *
  * A picked location withdraws the shared-folder advisory and takes
- * {@link IDENTITY_PICKED_LOCATION_NOTICE}, whose caveat about a key left at the
+ * {@link pickedLocationReadNotice}, whose caveat about a key left at the
  * default path is raised as a warning of its own on the same layouts.
  *
  * A draft the run itself would refuse belongs in {@link receiptsProblems},
@@ -1315,16 +1284,18 @@ export function receiptsAdvisories(
         ? IDENTITY_DEFAULT_PATH_LEFTOVER_CAVEAT
         : signingFolderIdentityLeftoverCaveat(account);
     const leftoverApartFromSync = !sharedFoldersFromFile && sharing === "apart";
+    const command = pickedIdentityCreateCommand(key.onWindows);
+    const readNotice = pickedLocationReadNotice(command);
     return [
       ...(leftoverApartFromSync
         ? []
         : [{ message: leftoverCaveat, severity: "warning" as const }]),
       {
         message: leftoverApartFromSync
-          ? `${IDENTITY_PICKED_LOCATION_READ_NOTICE} ${leftoverCaveat}`
-          : IDENTITY_PICKED_LOCATION_READ_NOTICE,
+          ? `${readNotice} ${leftoverCaveat}`
+          : readNotice,
         severity: "info",
-        command: PICKED_IDENTITY_CREATE_COMMAND,
+        command,
       },
       ...alwaysSaid,
     ];

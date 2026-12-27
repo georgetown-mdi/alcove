@@ -2,13 +2,14 @@ import {
   buildImageReference,
   workingFolderCommand,
 } from "@alcove/printed-run-commands/dockerRunCommand";
+import { commandBelow, installedCommandLine } from "@psi/oneOffCommand";
 import { TERMS_PROPOSAL_FILE_NAME } from "@alcove/console-job-api/intentSchemas";
 import { alcoveVersion } from "@utils/clientConfig";
 
 import { OPEN_CONFIGURATION_LABEL } from "./mountedConfiguration";
 
+import type { OneOffCommand } from "@psi/oneOffCommand";
 import type { TermsProposalApplyFailure } from "@psi/jobClient/termsProposalClient";
-import type { WorkingFolderCommandLines } from "@alcove/printed-run-commands/dockerRunCommand";
 
 /** The label of the control that applies the partner's changed terms. */
 export const APPLY_TERMS_LABEL = "Apply to alcove.yaml";
@@ -36,17 +37,28 @@ export const TERMS_APPLIED_ELSEWHERE_TEXT =
   "open it: choose Create an invitation on the start page, then " +
   `"${OPEN_CONFIGURATION_LABEL}".`;
 
+/** The proposal is named as an `@path`: `terms apply` reads a bare name as the
+ * update's own text. */
+const TERMS_APPLY_ARGS = ["terms", "apply", `@${TERMS_PROPOSAL_FILE_NAME}`];
+
 /**
  * The command applying the proposal a run left beside the alcove.yaml in the
- * operator's working folder to that file. It asks before it writes, so it runs
- * with a terminal.
+ * operator's working folder to that file, for the installed Alcove on Windows
+ * or from the image. It asks before it writes, so the image's runs with a
+ * terminal.
  */
-function termsApplyCommand(): WorkingFolderCommandLines {
-  return workingFolderCommand(["terms", "apply", TERMS_PROPOSAL_FILE_NAME], {
-    interactive: true,
-    image: buildImageReference(alcoveVersion()),
-  });
+function termsApplyCommand(onWindows: boolean): OneOffCommand {
+  return onWindows
+    ? installedCommandLine(TERMS_APPLY_ARGS, true)
+    : workingFolderCommand(TERMS_APPLY_ARGS, {
+        interactive: true,
+        image: buildImageReference(alcoveVersion()),
+      });
 }
+
+/** How long a failed apply waits for the console to say whether it runs on
+ * Windows before the container's commands show. An arbitrary working value. */
+export const ON_WINDOWS_ANSWER_TIMEOUT_MS = 5_000;
 
 /** Whether `outcome` leaves it unknown whether alcove.yaml was written, which
  * the console can still be doing. */
@@ -60,15 +72,17 @@ export function termsApplyUnconfirmed(
  * `alcove terms apply` command its message points to, where it names one. */
 export interface TermsApplyOutcomeMessage {
   message: string;
-  command?: WorkingFolderCommandLines;
+  command?: OneOffCommand;
 }
 
 /**
  * What the run step says after an apply of a run's proposal not answered as
- * applied, by outcome. Each states what happened and what to do.
+ * applied, by outcome. Each states what happened and what to do. `onWindows` is
+ * whether the console runs on Windows.
  */
 export function termsApplyOutcomeMessage(
   outcome: TermsProposalApplyFailure,
+  onWindows: boolean,
 ): TermsApplyOutcomeMessage {
   switch (outcome) {
     case "busy":
@@ -98,14 +112,16 @@ export function termsApplyOutcomeMessage(
           "changed. Start over, or ask your partner about the change.",
       };
     case "unavailable":
-    case "error":
+    case "error": {
+      const command = termsApplyCommand(onWindows);
       return {
         message:
           "The console did not confirm that the change was applied to " +
           "alcove.yaml. Check the terms in that file. If they do not show " +
-          "the change, apply it from the command line with the command below " +
-          "for your system. Then start over and open alcove.yaml again.",
-        command: termsApplyCommand(),
+          `the change, apply it from the command line with the ${commandBelow(command)}. ` +
+          "Then start over and open alcove.yaml again.",
+        command,
       };
+    }
   }
 }

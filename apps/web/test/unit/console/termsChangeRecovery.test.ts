@@ -13,11 +13,12 @@ import { termsChangeView } from "@psi/termsChangeView";
 
 import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
 
-/** The sentence an apply outcome shows, without its command. */
+/** The sentence an apply outcome shows on a container's console, without its
+ * command. */
 function termsApplyOutcomeText(
-  ...args: Parameters<typeof termsApplyOutcomeMessage>
+  outcome: Parameters<typeof termsApplyOutcomeMessage>[0],
 ): string {
-  return termsApplyOutcomeMessage(...args).message;
+  return termsApplyOutcomeMessage(outcome, false).message;
 }
 
 const RELAYED_EVENT: RelayEvent = {
@@ -187,7 +188,7 @@ describe("applying the proposal from the run step", () => {
   });
 
   test("says the partner's proposed terms changed, and names no command", () => {
-    expect(termsApplyOutcomeMessage("proposal-changed")).toEqual({
+    expect(termsApplyOutcomeMessage("proposal-changed", false)).toEqual({
       message:
         "Your partner's proposed terms changed after this run showed them, " +
         "so nothing was applied. Start over and run the exchange again to " +
@@ -198,21 +199,21 @@ describe("applying the proposal from the run step", () => {
   test("names the apply as the command over the working folder for each system, on the proposal beside alcove.yaml", () => {
     const image = buildImageReference(alcoveVersion());
     for (const outcome of ["unavailable", "error"] as const) {
-      const message = termsApplyOutcomeMessage(outcome);
+      const message = termsApplyOutcomeMessage(outcome, false);
       expect(message.message).toContain("the command below for your system");
       expect(message.command).toEqual({
         runCommand:
           'docker run --rm -it --user "$(id -u):$(id -g)" --mount ' +
           '"type=bind,src=/path/to/your/working-folder,dst=/work" ' +
-          `${image} terms apply alcove.proposed-terms`,
+          `${image} terms apply @alcove.proposed-terms`,
         windowsRunCommand:
           "docker run --rm -it --mount " +
           '"type=bind,src=C:\\path\\to\\your\\working-folder,dst=/work" ' +
-          `${image} terms apply alcove.proposed-terms`,
+          `${image} terms apply "@alcove.proposed-terms"`,
         podmanRunCommand:
           "podman run --rm -it --userns=keep-id:uid=1000,gid=1000 --mount " +
           '"type=bind,src=/path/to/your/working-folder,dst=/work" ' +
-          `${image} terms apply alcove.proposed-terms`,
+          `${image} terms apply @alcove.proposed-terms`,
       });
     }
     for (const outcome of [
@@ -221,9 +222,24 @@ describe("applying the proposal from the run step", () => {
       "proposal-changed",
       "refused",
     ] as const) {
-      const message = termsApplyOutcomeMessage(outcome);
+      const message = termsApplyOutcomeMessage(outcome, false);
       expect(message.command).toBeUndefined();
       expect(message.message).not.toContain("command below");
+      expect(termsApplyOutcomeMessage(outcome, true)).toEqual(message);
+    }
+  });
+
+  test("names the apply on Windows as one PowerShell line for the installed alcove, reading the proposal's file", () => {
+    for (const outcome of ["unavailable", "error"] as const) {
+      const { message, command } = termsApplyOutcomeMessage(outcome, true);
+      expect(message).toContain(
+        "apply it from the command line with the command below. Then start " +
+          "over and open alcove.yaml again.",
+      );
+      expect(command).toEqual({
+        installedCommand: 'alcove terms apply "@alcove.proposed-terms"',
+        powerShell: true,
+      });
     }
   });
 });
