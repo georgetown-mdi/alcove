@@ -15,6 +15,7 @@ import { reviewValidation } from "@psi/inviterModel";
 import {
   UNCONFIRMED_WRITE_ALERTS,
   configurationNotReopenedReason,
+  openedSftpServer,
 } from "@console/mountedConfiguration";
 import { RUN_DIAGNOSTICS_DEFAULT } from "@psi/runDiagnosticsModel";
 
@@ -37,6 +38,7 @@ import type { AlertContent } from "@components/csvIntake";
 import type { GeneratedInvitation } from "@psi/invitation";
 import type { MountedConfigurationAnswer } from "@psi/jobClient/mountedConfigClient";
 import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
+import type { SftpConnectionFormValues } from "@console/sftpConnectionForm";
 import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
 
 // Headers chosen from inferMetadata's exact-match alias table, as the inviter
@@ -715,6 +717,66 @@ describe("what a voided commit can still compose", () => {
       kind: "workFile",
       name: csv.fileName,
     });
+  });
+});
+
+describe("a save of the opened configuration's SFTP connection", () => {
+  const SETTING = "connection.server.password";
+  const SERVER = {
+    host: "old.example.org",
+    username: "alcove",
+    path: "/drop",
+    credentialMethod: "password" as const,
+  };
+  function saved(edit: Partial<SftpConnectionFormValues>): InviterScreenState {
+    const opened = withFile("Dana Okafor", {
+      type: "mounted-configuration-read",
+      answer: {
+        kind: "opened",
+        document: {
+          channel: "sftp",
+          linkageTerms: getDefaultLinkageTerms("County Health"),
+          server: SERVER,
+        },
+        carriedThrough: [],
+        warnings: [],
+        unreadableCredentials: [SETTING],
+      },
+    });
+    const { loadedSftpForm, openedOwnSettings } = opened;
+    if (loadedSftpForm === undefined || openedOwnSettings === undefined)
+      throw new Error("the fixture opens an SFTP configuration");
+    const sftpEdit = { ...loadedSftpForm, ...edit };
+    return [
+      { type: "opened-sftp-edited", edited: sftpEdit } as const,
+      {
+        type: "opened-settings-saved",
+        settings: openedOwnSettings,
+        sftpEdit,
+      } as const,
+    ].reduce(inviterScreenReducer, opened);
+  }
+
+  test("shows the saved server as the file's where the console could not open the file again", () => {
+    const state = saved({ host: "new.example.org" });
+    expect(state.openedSftpEdit).toBeUndefined();
+    expect(openedSftpServer(state.mountedConfiguration)).toMatchObject({
+      ...SERVER,
+      host: "new.example.org",
+    });
+    expect(state.loadedSftpForm?.host).toBe("new.example.org");
+    expect(state.mountedConfiguration).toMatchObject({
+      unreadableCredentials: [SETTING],
+    });
+  });
+
+  test("asks no more for a credential the save replaced", () => {
+    const state = saved({
+      source: { kind: "path", ref: "@/secrets/password.txt" },
+    });
+    expect(state.mountedConfiguration).not.toHaveProperty(
+      "unreadableCredentials",
+    );
   });
 });
 

@@ -17,9 +17,9 @@ import {
   authoringStateFromDocument,
   termsSettingsWithNoControl,
 } from "./loadedConfig";
+import { editedSftpServer, passphraseChosen } from "./sftpConnectionForm";
 import { OPENED_SHARED_FOLDER_EXPOSURE } from "./filedropRendezvousChoice";
 import { OTHER_SETTINGS_HEADING } from "./otherSettingsModel";
-import { passphraseChosen } from "./sftpConnectionForm";
 
 import type {
   ConfigurationCheck,
@@ -695,6 +695,19 @@ export function withSavedConnection(
     ...rest
   } = state;
   return { ...rest, ...credentials, sftpServer: server };
+}
+
+/** The opened state once a save wrote `edit` of its SFTP connection into a
+ * file the console could not open again, so that no answer states the
+ * connection. Any other state is returned unchanged. */
+export function withWrittenSftpEdit(
+  state: MountedConfigurationState,
+  edit: SftpConnectionFormValues,
+): MountedConfigurationState {
+  const written = withPendingCredentials(state, edit);
+  return written.status === "opened" && written.sftpServer !== undefined
+    ? { ...written, sftpServer: editedSftpServer(written.sftpServer, edit) }
+    : written;
 }
 
 /** What the review step says beside a credential field whose file the run

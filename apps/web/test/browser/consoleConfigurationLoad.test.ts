@@ -3393,7 +3393,11 @@ describe("the open configuration over the files it is derived across", () => {
     saveRefusal?: { error: string; reason?: string; detail?: string },
     answered: Record<string, unknown> = {},
     rendezvous: unknown = { configured: true, locator: "rendezvous-folder" },
-    saveAnswer?: { written: true; connection?: unknown },
+    saveAnswer?: {
+      written: true;
+      connection?: unknown;
+      reopenRefusal?: string;
+    },
     sharedKeys: Array<SharedSigningKey> = [],
   ): Promise<void> {
     stubConfigRoute(
@@ -3708,7 +3712,11 @@ describe("the open configuration over the files it is derived across", () => {
   async function editOpenedHost(
     host: string,
     answered: Record<string, unknown> = {},
-    saveAnswer?: { written: true; connection?: unknown },
+    saveAnswer?: {
+      written: true;
+      connection?: unknown;
+      reopenRefusal?: string;
+    },
   ): Promise<void> {
     await reviewOpenedRun(
       "sftp",
@@ -4971,6 +4979,30 @@ describe("the open configuration over the files it is derived across", () => {
         },
       },
     ]);
+  });
+
+  test("a saved SFTP server stands as the file's where the console could not open the file again", async () => {
+    const reopenRefusal = "Set metadata[0].type to ssn.";
+    await editOpenedHost(
+      "new-server.example.org",
+      {},
+      {
+        written: true,
+        reopenRefusal,
+      },
+    );
+    await page.getByRole("button", { name: SAVE_CONFIGURATION_LABEL }).click();
+    await expect
+      .element(page.getByText(reopenRefusal, { exact: false }))
+      .toBeVisible();
+    expect(savedBodies).toEqual([
+      { server: { host: "new-server.example.org" } },
+    ]);
+    await expect
+      .element(page.getByRole("button", { name: "Undo connection changes" }))
+      .not.toBeInTheDocument();
+    expect(app.container.textContent).toContain("new-server.example.org");
+    expect(app.container.textContent).not.toContain(PINNED_SERVER.host);
   });
 
   test("separate folders on an opened file's connection keep every file, locked until it names one folder again", async () => {
