@@ -837,11 +837,18 @@ export function InviterScreen() {
       answer: await fetchMountedConfiguration(),
     });
   }
-  // The console pinned another certificate in alcove.yaml for a run this page
-  // has left, or found on the file step, so an open file is read again.
-  function readAfterTrust(): void {
+  // The console applied terms to alcove.yaml, or pinned another certificate in
+  // it, for a run this page has left, or found on the file step, so an open
+  // file is read again.
+  function readAfterRunWrite(): void {
     if (configurationOpenNow() && !writeUnconfirmedNow.current)
       void changeConfiguration(rereadMountedConfiguration);
+  }
+  // For a run shown when this render's handlers were made: leaving it reads
+  // the file, which moves the generation on.
+  function readAfterLeftRunWrite(): void {
+    if (shownConfigurationGeneration !== configurationGeneration.current)
+      readAfterRunWrite();
   }
   // Counts the starts stopped over the signing key check of a changed shared
   // folder, each of which opens the receipts card.
@@ -3217,7 +3224,7 @@ export function InviterScreen() {
               onTermsApplyUnconfirmed={() =>
                 holdUnconfirmedWrite("terms-proposal")
               }
-              onTrusted={readAfterTrust}
+              onConfigurationWritten={readAfterRunWrite}
             />
           )}
         {isConsoleBuild() && section === "file" && (
@@ -3929,15 +3936,13 @@ export function InviterScreen() {
               onReplaceInvitation={startOver}
               onReopenConfiguration={reopenConfiguration}
               changeConfiguration={changeConfiguration}
+              onTermsApplied={readAfterLeftRunWrite}
               onTermsApplyUnconfirmed={() =>
                 holdUnconfirmedWrite("terms-proposal")
               }
               onPartnerCertificateAnswered={(outcome) => {
                 partnerCertificateAnswered(outcome);
-                const runLeft =
-                  shownConfigurationGeneration !==
-                  configurationGeneration.current;
-                if (runLeft && outcome !== "pin-changed") readAfterTrust();
+                if (outcome !== "pin-changed") readAfterLeftRunWrite();
               }}
               onAbandon={abandonRun}
               serverRefusalNotice={serverRefusalNotice}

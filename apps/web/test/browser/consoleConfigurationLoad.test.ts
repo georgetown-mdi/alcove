@@ -722,9 +722,10 @@ function stubConfigRoute(
           ),
         );
       if (url === "/api/jobs/job-7/apply-terms")
-        return (proposalApplyHold.gate ?? Promise.resolve()).then(() =>
-          json({ status: "applied" }, proposalApplyAnswer.status),
-        );
+        return (proposalApplyHold.gate ?? Promise.resolve()).then(() => {
+          if (proposalApplyAnswer.status === 200) applied = true;
+          return json({ status: "applied" }, proposalApplyAnswer.status);
+        });
       if (url === "/api/jobs/job-7/trust-partner-certificate")
         return (certificateTrustHold.gate ?? Promise.resolve()).then(() => {
           trusted = true;
@@ -1426,6 +1427,7 @@ describe("the open configuration over the files it is derived across", () => {
       runError?: object;
       runConfiguration?: RunConfiguration;
       afterTrust?: unknown;
+      afterApply?: unknown;
     } = {},
     signing?: Parameters<typeof inPlaceBody>[0],
     afterSave?: Parameters<typeof inPlaceBody>[0],
@@ -1701,6 +1703,36 @@ describe("the open configuration over the files it is derived across", () => {
   const PINNED = { partnerFingerprint: pinned };
   const afterTrust = inPlaceBody({ partnerFingerprint: presented });
 
+  const FILE_KEYS = CONFIG_DOCUMENT.linkageTerms.linkageKeys;
+  /** What the opened file reads as once the partner's terms, which hold one
+   * matching key fewer, are applied to it. */
+  const afterApply = {
+    ...inPlaceBody(),
+    document: {
+      ...(inPlaceBody().document as Record<string, unknown>),
+      linkageTerms: {
+        ...CONFIG_DOCUMENT.linkageTerms,
+        linkageKeys: FILE_KEYS.slice(1),
+      },
+    },
+  };
+  const keyCount = (count: number) =>
+    page.getByText(`${count} keys, tried in order`);
+
+  /** Release a held apply, and expect the new terms on the review step by the
+   * time `start` is offered. */
+  async function expectNewTermsBeforeStart(
+    release: () => void,
+    start: ReturnType<typeof page.getByRole>,
+  ): Promise<void> {
+    await expect.element(keyCount(FILE_KEYS.length)).toBeInTheDocument();
+    await expect.element(start).toBeDisabled();
+    release();
+    await expect.element(start).toBeEnabled();
+    expect(keyCount(FILE_KEYS.length - 1).query()).not.toBeNull();
+    expect(keyCount(FILE_KEYS.length).query()).toBeNull();
+  }
+
   /** Create this party's signing key, which a signed run waits for. */
   async function createSigningKey(): Promise<void> {
     await openDisclosure(/Receipts and record keeping/);
@@ -1729,7 +1761,7 @@ describe("the open configuration over the files it is derived across", () => {
         : `RelayedSelfExplainingError: ${CERTIFICATE_REFUSED.message}`,
     );
     await reviewInPlaceRun(
-      { runConfiguration: OPENED_RUN, runError, afterTrust },
+      { runConfiguration: OPENED_RUN, runError, afterTrust, afterApply },
       runError === CERTIFICATE_REFUSED ? PINNED : undefined,
     );
     if (runError === CERTIFICATE_REFUSED) await createSigningKey();
@@ -1790,6 +1822,15 @@ describe("the open configuration over the files it is derived across", () => {
     expect(configReads.length).toBe(reads + 1);
   });
 
+  test("starting over while a run's terms apply is unanswered shows the new terms before the start is offered", async () => {
+    const start = await stopRun();
+    const release = holdAnswers(proposalApplyHold);
+    await page.getByRole("button", { name: APPLY_TERMS_LABEL }).click();
+    await page.getByRole("button", { name: "Start over" }).click();
+    await expectNewTermsBeforeStart(release, start);
+    expect(createdBodies).toHaveLength(1);
+  });
+
   test("starting over while the trust of a run's refused certificate is unanswered holds the start until it is, then shows the new pin", async () => {
     const start = await stopRun(CERTIFICATE_REFUSED);
     const release = holdAnswers(certificateTrustHold);
@@ -1830,6 +1871,7 @@ describe("the open configuration over the files it is derived across", () => {
         runConfiguration: OPENED_RUN,
         runError,
         afterTrust,
+        afterApply,
       },
     );
     app.render(createElement(InviterScreen));
@@ -1854,14 +1896,13 @@ describe("the open configuration over the files it is derived across", () => {
   const startOpened = () =>
     page.getByRole("button", { name: START_OPENED_EXCHANGE_LABEL });
 
-  test("leaving a run found on the file step while applying its partner's terms is unanswered holds the start until it is", async () => {
+  test("leaving a run found on the file step while applying its partner's terms is unanswered shows the new terms before the start is offered", async () => {
     const release = await leaveFoundRun(
       TERMS_CHANGED,
       APPLY_TERMS_LABEL,
       proposalApplyHold,
     );
-    release();
-    await expect.element(startOpened()).toBeEnabled();
+    await expectNewTermsBeforeStart(release, startOpened());
     expect(createdBodies).toEqual([]);
   });
 

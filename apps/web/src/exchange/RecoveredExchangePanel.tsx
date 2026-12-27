@@ -285,15 +285,16 @@ function LeftoverFolderNotice({
 export function RecoveredExchangePanel({
   changeConfiguration,
   onTermsApplyUnconfirmed,
-  onTrusted,
+  onConfigurationWritten,
 }: {
   /** Runs what can rewrite the opened configuration, whose steps start
    * nothing until it is answered, also once this panel is left. */
   changeConfiguration?: (action: () => Promise<void>) => Promise<void>;
   /** Told of an apply the console did not confirm. */
   onTermsApplyUnconfirmed?: () => void;
-  /** Told of a trust that pinned the presented fingerprint. */
-  onTrusted?: () => void;
+  /** Told that the console applied the run's terms to alcove.yaml, or pinned
+   * the presented fingerprint in it, also once this panel is left. */
+  onConfigurationWritten?: () => void;
 }) {
   // undefined = probing (render nothing); null = nothing to recover (render
   // nothing); a target = a live re-attachment to render.
@@ -546,6 +547,7 @@ export function RecoveredExchangePanel({
               jobId={attachment.jobId}
               canApply={openedConfiguration}
               changeConfiguration={changeConfiguration}
+              onApplied={onConfigurationWritten}
               onUnconfirmed={onTermsApplyUnconfirmed}
             />
           )}
@@ -564,7 +566,7 @@ export function RecoveredExchangePanel({
                 changeConfiguration={changeConfiguration}
                 onAnswered={(outcome) => {
                   setTrustAnswer(outcome);
-                  if (outcome !== "pin-changed") onTrusted?.();
+                  if (outcome !== "pin-changed") onConfigurationWritten?.();
                 }}
               />
             ))}
