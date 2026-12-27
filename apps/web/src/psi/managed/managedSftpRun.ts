@@ -12,14 +12,17 @@ import { UsageError } from "@alcove/errors/errors";
 
 import { PARTNER_FILE_TOO_OLD_RUN_NOTICE } from "../runWarnings";
 import { establishBrowserHostKeyTrust } from "../transport/browserSsh/browserHostKeyTrust";
+import { serverRefusalRetry } from "../transport/serverRefusalRetry";
 import { withRunPeerWait } from "../transport/sftpRunPeerWait";
 
+import { ManagedExchangeExpiredError } from "./managedExpiry";
 import { managedSftpRunTarget } from "./managedExchangeRecord";
 import { persistManagedExchangeHostKeyPin } from "./managedExchangeStore";
 import { readOrMakeManagedSftpClientKey } from "./managedSftpClientKey";
 
 import type { BrowserHostKeyTrustDeps } from "../transport/browserSsh/browserHostKeyTrust";
 import type { ManagedSftpClientKeyOutcome } from "./managedSftpClientKey";
+import type { OnServerRefusalWait } from "../transport/serverRefusalRetry";
 import type { RunConnection } from "../transport/runConnection";
 import type { RunnableManagedExchangeRecord } from "./managedExchangeRecord";
 
@@ -55,6 +58,10 @@ export interface ManagedSftpRunOptions {
    * first time. Absent, the run is unattended, and a record with no pin is
    * refused. */
   confirmPresentedKey?: BrowserHostKeyTrustDeps["confirmPresentedKey"];
+  /** Shows the person at the page the wait before the run connects again to a
+   * server that refused the relay's connection. Absent, as on a scheduled run,
+   * a refusal ends the run, and the schedule tries again. */
+  onServerRefusalWait?: OnServerRefusalWait;
   /** Raises a notice on the run. */
   onRunNotice: (message: string) => void;
 }
@@ -69,8 +76,11 @@ export interface ManagedSftpRunOptions {
  * ({@link readOrMakeManagedSftpClientKey}).
  *
  * @throws {UsageError} where the record holds no SFTP run, or the stored
- *   record takes no key ({@link MANAGED_SFTP_KEYLESS_REFUSALS}), and what
- *   `establishBrowserHostKeyTrust` and `openSftpRunConnection` throw.
+ *   record takes no key ({@link MANAGED_SFTP_KEYLESS_REFUSALS}).
+ * @throws {ManagedExchangeExpiredError} in place of a dial that would start at
+ *   or after the shared secret's expiry.
+ * @throws what `establishBrowserHostKeyTrust` and `openSftpRunConnection`
+ *   throw.
  */
 export async function openManagedSftpRunConnection(
   record: RunnableManagedExchangeRecord,
@@ -88,11 +98,20 @@ export async function openManagedSftpRunConnection(
   const endpoint = { relayUrl: target.relayUrl, key };
   const { confirmPresentedKey, onRunNotice, peerWaitTimeoutMs, signal } =
     options;
+  const probe = browserSftpHostKeyProbe(endpoint);
+  const dialing = serverRefusalRetry({
+    signal,
+    onWait: options.onServerRefusalWait,
+    expiry: {
+      expires: record.expires,
+      expired: () => new ManagedExchangeExpiredError(record.expires as string),
+    },
+  });
   const { connection, newPin } = await establishBrowserHostKeyTrust(
     target.connection,
     { attended: confirmPresentedKey !== undefined },
     {
-      probe: browserSftpHostKeyProbe(endpoint),
+      probe: (unpinned) => dialing(() => probe(unpinned)),
       confirmPresentedKey:
         confirmPresentedKey ?? (() => Promise.resolve(false)),
     },
@@ -100,13 +119,15 @@ export async function openManagedSftpRunConnection(
   if (newPin !== undefined)
     await persistManagedExchangeHostKeyPin(record.id, newPin);
   signal.throwIfAborted();
-  return openSftpRunConnection({
-    ...endpoint,
-    connection:
-      peerWaitTimeoutMs === undefined
-        ? connection
-        : withRunPeerWait(connection, peerWaitTimeoutMs),
-    signal,
-    onPartnerFileTooOld: () => onRunNotice(PARTNER_FILE_TOO_OLD_RUN_NOTICE),
-  });
+  return dialing(() =>
+    openSftpRunConnection({
+      ...endpoint,
+      connection:
+        peerWaitTimeoutMs === undefined
+          ? connection
+          : withRunPeerWait(connection, peerWaitTimeoutMs),
+      signal,
+      onPartnerFileTooOld: () => onRunNotice(PARTNER_FILE_TOO_OLD_RUN_NOTICE),
+    }),
+  );
 }

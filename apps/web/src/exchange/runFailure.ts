@@ -82,6 +82,11 @@ import {
   sftpServerChangedMessage,
 } from "@console/mountedConfiguration";
 import {
+  SERVER_REFUSAL_TEXT,
+  serverRefusalOf,
+  serverRefusalRetriedNote,
+} from "@psi/transport/serverRefusalRetry";
+import {
   SFTP_CREDENTIAL_CONSOLE_FILE_REMEDY,
   SFTP_CREDENTIAL_CONSOLE_FILE_TITLE,
 } from "@console/sftpConnectionForm";
@@ -93,6 +98,7 @@ import {
 } from "@console/consoleFailureCause";
 import { AcceptedSignalingServerUnsetError } from "@psi/jobClient/signalingServerClient";
 import { CSV_DELIMITER_SINGLE_COLUMN_REMEDY } from "@components/csvDelimiterChoice";
+import { InvitationExpiresBeforeSignInError } from "@exchange/hostedSftpRun";
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { SPLIT_RENDEZVOUS_RETAIN_ALERT } from "@console/filedropRendezvousChoice";
 import { browserSftpSignInRecovery } from "@psi/transport/browserSsh/browserSftpSignInRefusal";
@@ -410,8 +416,12 @@ export function failureFor(
   ...args: Parameters<typeof failureContentFor>
 ): RunFailure {
   const content = failureContentFor(...args);
+  const retriedNote = serverRefusalRetriedNote(args[1]);
   return {
     ...content,
+    ...(retriedNote !== undefined && {
+      message: `${content.message} ${retriedNote}`,
+    }),
     retry: retryDispositionFor(content, args[1]),
   };
 }
@@ -529,11 +539,11 @@ const TERMS_DIFFERENCE_REMEDY: Record<ExchangeSeat, string> = {
 };
 
 /**
- * The next step after a partner could not save the new secret, by seat: a
- * fresh invitation, sent by the inviter and asked for by the acceptor. Each
- * names the control its seat's alert offers.
+ * The next step where only a fresh invitation can run, by seat: sent by the
+ * inviter and asked for by the acceptor. Each names the control its seat's
+ * alert offers.
  */
-const PARTNER_SECRET_NOT_SAVED_REMEDY: Record<ExchangeSeat, string> = {
+const FRESH_INVITATION_REMEDY: Record<ExchangeSeat, string> = {
   inviter:
     "Choose Start over with a fresh invitation and send your partner the new " +
     "invitation.",
@@ -553,12 +563,18 @@ const PARTNER_SECRET_NOT_SAVED_UNCHANGED_MESSAGE: Record<ExchangeSeat, string> =
     inviter:
       "Your partner could not save the new secret, so the exchange stopped. " +
       "Nothing changed on this side. " +
-      PARTNER_SECRET_NOT_SAVED_REMEDY.inviter,
+      FRESH_INVITATION_REMEDY.inviter,
     acceptor:
       "Your partner could not save the new secret, so the exchange stopped. " +
       "Nothing changed on this side. " +
-      PARTNER_SECRET_NOT_SAVED_REMEDY.acceptor,
+      FRESH_INVITATION_REMEDY.acceptor,
   };
+
+/** How each seat's alert names the invitation. */
+const INVITATION_NAME: Record<ExchangeSeat, string> = {
+  inviter: "Your invitation",
+  acceptor: "This invitation",
+};
 
 /** The alert content a refused job create shows: always `config` or the
  * retryable `exchange`. */
@@ -969,10 +985,30 @@ function browserRunRefusalContent(
       message: error.keptNextSecret
         ? `The exchange stopped because ${PARTNER_SECRET_NOT_SAVED_PROBLEM}. ` +
           "Running it again on this invitation cannot reconnect you. " +
-          PARTNER_SECRET_NOT_SAVED_REMEDY[seat]
+          FRESH_INVITATION_REMEDY[seat]
         : PARTNER_SECRET_NOT_SAVED_UNCHANGED_MESSAGE[seat],
       settingsCannotResolve: true,
     };
+  // No dial starts once the invitation has expired, and a refusal whose next
+  // try would come too late is not waited out. Classified `config`: the
+  // invitation cannot run again.
+  if (error instanceof InvitationExpiresBeforeSignInError) {
+    const refusal = serverRefusalOf(error);
+    return {
+      category: "config",
+      title:
+        refusal === undefined
+          ? "The invitation has expired"
+          : "The invitation expires before another try",
+      message:
+        (refusal === undefined
+          ? `${INVITATION_NAME[seat]} expired before this page signed in to ` +
+            "the SFTP server. "
+          : `${SERVER_REFUSAL_TEXT[refusal]} ${INVITATION_NAME[seat]} expires ` +
+            "before this page can try again. ") + FRESH_INVITATION_REMEDY[seat],
+      settingsCannotResolve: true,
+    };
+  }
   if (error instanceof PeerAbortError) {
     // Classified `config` with no settings change that answers it here: the
     // partner refuses the same certificate until this side starts over.

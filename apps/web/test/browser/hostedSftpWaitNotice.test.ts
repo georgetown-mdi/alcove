@@ -13,9 +13,13 @@ import { encodeInvitation } from "@alcove/core/config/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
+import { BrowserSshConnectionsRefusedError } from "@psi/transport/browserSsh/browserSshErrors";
 import { CONFIRMING_PROTOCOL_STAGE_ID } from "@alcove/core/exchange";
 import { InviterScreen } from "@exchange/InviterScreen";
 import { PARTNER_FILE_TOO_OLD_RUN_NOTICE } from "@psi/runWarnings";
+import { RETRY_PASSWORD_LABEL } from "@exchange/useRunSecretRetry";
+import { SERVER_REFUSAL_TEXT } from "@psi/transport/serverRefusalRetry";
+import { STOP_TRYING_LABEL } from "@exchange/ServerRefusalNotice";
 import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 
 import { BROWSER_CSV } from "../liveWebrtc/browserPeer";
@@ -28,9 +32,12 @@ import type * as ExchangeDriverModule from "@psi/exchangeDriver";
 // the partner, and take it down when the data exchange starts or the run fails.
 // The run lifecycle is real here; the SFTP connection is stubbed, to one that
 // ignores a file for its age and never meets a partner, so a test reports the
-// data exchange's first stage itself.
+// data exchange's first stage itself. Where a test says so, the server refuses
+// the connection that reads its key.
 
 const wait = vi.hoisted(() => ({
+  /** What the read of the server's key fails with, if it does. */
+  refusal: undefined as Error | undefined,
   /** Ends the stubbed wait with a failure. */
   fail: undefined as ((reason: Error) => void) | undefined,
   /** The run's stage report, as the lifecycle takes it. */
@@ -61,10 +68,12 @@ vi.mock("@tanstack/react-router", async () =>
 
 vi.mock("@psi/transport/sftpRunConnection", () => ({
   browserSftpHostKeyProbe: () => () =>
-    Promise.resolve({
-      fingerprint: `SHA256:${"B".repeat(43)}`,
-      keyType: "ssh-ed25519",
-    }),
+    wait.refusal === undefined
+      ? Promise.resolve({
+          fingerprint: `SHA256:${"B".repeat(43)}`,
+          keyType: "ssh-ed25519",
+        })
+      : Promise.reject(wait.refusal),
   openSftpRunConnection: (options: {
     signal: AbortSignal;
     onPartnerFileTooOld: () => void;
@@ -85,6 +94,7 @@ const app = createAppMount();
 
 afterEach(() => {
   app.unmount();
+  wait.refusal = undefined;
   writeSftpRelaySetting(undefined);
   window.location.hash = "";
 });
@@ -129,6 +139,39 @@ async function expectNoticeUntilTheRunFails(): Promise<void> {
   await expect
     .element(page.getByText(PARTNER_FILE_TOO_OLD_RUN_NOTICE))
     .not.toBeInTheDocument();
+}
+
+/** Expect the wait a refused run shows, with its control, then stop it and
+ * expect the refusal's alert, with the password asked for again. */
+async function expectRefusalWaitUntilStopped(): Promise<void> {
+  const shown = page.getByTestId("server-refusal-wait");
+  await expect.element(shown).toBeVisible();
+  const text = shown.element().querySelector("p")?.textContent ?? "";
+  expect(text.startsWith(SERVER_REFUSAL_TEXT.stated)).toBe(true);
+  expect(text).toMatch(
+    / This page tries again at \d{1,2}:\d\d:\d\d\s[AP]M \(try 1 of 4\)\.$/,
+  );
+  await expect
+    .element(page.getByRole("status").filter({ hasText: text }))
+    .toBeInTheDocument();
+  expect(page.getByRole("alert").query()).toBeNull();
+
+  await page.getByRole("button", { name: STOP_TRYING_LABEL }).click();
+  await expect.element(shown).not.toBeInTheDocument();
+  const alert = page.getByRole("alert");
+  await expect.element(alert).toBeVisible();
+  await expect
+    .element(
+      alert.getByText("The SFTP server is refusing connections", {
+        exact: true,
+      }),
+    )
+    .toBeVisible();
+  expect(alert.element().textContent).not.toContain("tried again");
+  await expect
+    .element(page.getByLabelText(RETRY_PASSWORD_LABEL, { exact: true }))
+    .toHaveValue("");
+  expect(document.activeElement).not.toBe(document.body);
 }
 
 describe("a hosted SFTP page while its run waits for the partner", () => {
@@ -177,7 +220,8 @@ describe("a hosted SFTP page while its run waits for the partner", () => {
     expect(page.getByRole("alert").query()).toBeNull();
   });
 
-  test("shows the too-old notice on the invite page until the run fails", async () => {
+  /** Create an SFTP invitation, which starts its run. */
+  async function startInvitedRun(): Promise<void> {
     writeSftpRelaySetting(RELAY);
     app.render(createElement(InviterScreen));
     await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
@@ -200,7 +244,22 @@ describe("a hosted SFTP page while its run waits for the partner", () => {
     );
     await typeAccount();
     await page.getByRole("button", { name: "Create invitation" }).click();
+  }
 
+  test("shows the too-old notice on the invite page until the run fails", async () => {
+    await startInvitedRun();
     await expectNoticeUntilTheRunFails();
   });
+
+  test.each([
+    ["accept", startAcceptedRun],
+    ["invite", startInvitedRun],
+  ])(
+    "shows on the %s page that a refusing server is tried again, until the person stops it",
+    async (_page, startRun) => {
+      wait.refusal = new BrowserSshConnectionsRefusedError();
+      await startRun();
+      await expectRefusalWaitUntilStopped();
+    },
+  );
 });

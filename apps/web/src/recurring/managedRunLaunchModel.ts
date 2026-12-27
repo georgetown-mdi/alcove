@@ -92,6 +92,7 @@ import { canReinviteFromRecord } from "@psi/managed/managedReinvite";
 import { failedWithDefaultRelayOff } from "@psi/transport/iceGathering";
 import { meetingPointFromSecret } from "@psi/managed/managedMeetingPoint";
 import { recordedPartnerCertificateTrust } from "@psi/managed/managedRecordPartnerCertificate";
+import { serverRefusalRetriedNote } from "@psi/transport/serverRefusalRetry";
 import { unusablePartnerDataRun } from "@psi/managed/managedRecordLastRun";
 
 import {
@@ -783,7 +784,18 @@ export function classifyManagedRunFailure(
     now,
     dataExchangeStarted,
   );
-  return withShownCause(state, error, managedRunCausePlacement(state.kind));
+  // Any other kind is not about the refusal that ended the retries.
+  const retriedNote =
+    state.kind === "sftp-connections-refused" || state.kind === "transport"
+      ? serverRefusalRetriedNote(error)
+      : undefined;
+  return withShownCause(
+    retriedNote === undefined
+      ? state
+      : { ...state, message: `${state.message} ${retriedNote}` },
+    error,
+    managedRunCausePlacement(state.kind),
+  );
 }
 
 /** The state a launch failure lands on, before the launch error is offered to

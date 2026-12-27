@@ -25,7 +25,7 @@ export function managedExchangeLapsed(
 /**
  * Raised when a managed re-run starts against a lapsed record, before any
  * connection, so the run driver records expiry rather than a handshake or input
- * failure.
+ * failure; and in place of an SFTP dial that would start at or after the bound.
  */
 export class ManagedExchangeExpiredError extends Error {
   /** The lapsed `expires` instant (ISO 8601 UTC) the record held. */

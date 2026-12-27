@@ -11,7 +11,7 @@ import {
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { z } from "zod";
 
@@ -71,6 +71,7 @@ import { PartnerNoShowError } from "@psi/transport/waitForConnection";
 import { applyManagedExchangeLastRun } from "@psi/managed/managedRecordLastRun";
 import { fileRejectionMessage } from "@components/csvIntake";
 import { rerunFailureLastRun } from "@psi/managed/managedRun";
+import { serverRefusalRetry } from "@psi/transport/serverRefusalRetry";
 
 import {
   HandlePermissionError,
@@ -1282,6 +1283,30 @@ describe("classifyManagedRunFailure: an SFTP server refusing connections", () =>
     });
   });
 
+  /** The refusal a run ends with after every further try. */
+  async function refusalAfterRetries(): Promise<Error> {
+    vi.useFakeTimers();
+    try {
+      const run = serverRefusalRetry({
+        signal: new AbortController().signal,
+        onWait: () => {},
+        expiry: { expires: undefined, expired: () => new Error("expired") },
+      })(() => Promise.reject(new BrowserSshConnectionsRefusedError())).catch(
+        (error: unknown) => error as Error,
+      );
+      await vi.runAllTimersAsync();
+      return await run;
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+
+  test("says the page tried again, where it did", async () => {
+    expect(shown(await refusalAfterRetries()).message).toMatch(
+      /which this page connects through\. This page tried again 4 times\.$/,
+    );
+  });
+
   test("states the same through the wrap of a host key that was not read", () => {
     const wrapped = new Error("could not read the server's host key", {
       cause: new BrowserSshConnectionsRefusedError(),
@@ -1347,15 +1372,15 @@ describe("classifyManagedRunFailure: an SFTP server refusing connections", () =>
     },
   );
 
-  test("shows the expiry state once the secret lapsed during the run", () => {
+  test("shows the expiry state once the secret lapsed during the run, without the further tries", async () => {
     const lapsed = record({
       ...SFTP_RECORD_FIELDS,
       expires: "2026-07-01T00:00:00.000Z",
       lastRun: failed("transport"),
     });
-    expect(shown(new BrowserSshConnectionsRefusedError(), lapsed).kind).toBe(
-      "expired",
-    );
+    const failure = shown(await refusalAfterRetries(), lapsed);
+    expect(failure.kind).toBe("expired");
+    expect(failure.message).not.toContain("This page tried again");
   });
 });
 

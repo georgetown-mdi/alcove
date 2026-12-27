@@ -42,6 +42,7 @@ import {
 } from "@exchange/HostKeyConfirmDialog";
 import { AppPage } from "@components/AppPage";
 import styles from "@styles/app.module.css";
+import { useServerRefusalNotice } from "@exchange/ServerRefusalNotice";
 
 import {
   RUN_OUTCOME_UNSAVED_NOTE,
@@ -96,7 +97,13 @@ export function ManagedRunSurface({ id }: { id: string }) {
   const { confirmPresentedKey, dialog: hostKeyDialog } = useHostKeyConfirmation(
     SAVED_HOST_KEY_TRUST_EFFECT,
   );
-  const host = useManagedRunSurface(id, confirmPresentedKey);
+  const { onServerRefusalWait, notice: serverRefusalNotice } =
+    useServerRefusalNotice();
+  const host = useManagedRunSurface(
+    id,
+    confirmPresentedKey,
+    onServerRefusalWait,
+  );
   const {
     state: surfaceState,
     runInFlight,
@@ -411,6 +418,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
                 </Alert>
               )
             )}
+            {serverRefusalNotice}
             {/* One mount for the run and its failure, so the polite region
                 stands before a notice arrives and none is shown twice. */}
             <RunWarningsAlert

@@ -302,6 +302,8 @@ describe("what a scheduled attempt hands the run driver", () => {
     // Fail-fast, exactly as the attended surface: a run already in progress in
     // another tab is a window this runner defers to rather than queues behind.
     expect(config.options?.lock).toEqual({ ifAvailable: true });
+    // The schedule's own retry is the only one a scheduled run has.
+    expect(config).not.toHaveProperty("onServerRefusalWait");
     config.options?.onDataExchangeStart?.();
     expect(onDataExchangeStart).toHaveBeenCalledTimes(1);
     config.options?.onStoredSecret?.("next-secret");

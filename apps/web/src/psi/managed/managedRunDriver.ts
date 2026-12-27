@@ -148,6 +148,7 @@ import type { DefaultRelayRefusal } from "../transport/defaultRelayRefusal";
 import type { ManagedInputSource } from "./managedInputHandle";
 import type { ManagedRerunOptions } from "./managedRun";
 import type { ManagedRunRecordExpectation } from "./managedExchangeStore";
+import type { OnServerRefusalWait } from "../transport/serverRefusalRetry";
 import type { PeerCloseOutcome } from "../transport/waitForPeerClose";
 import type { RunConnection } from "../transport/runConnection";
 import type { RunnableManagedExchangeRecord } from "./managedExchangeRecord";
@@ -300,6 +301,11 @@ export interface ManagedRunDriverConfig {
    * it. Omitted -- a scheduled run -- a record with no pin is refused before
    * it dials ({@link openManagedSftpRunConnection}). */
   confirmPresentedKey?: BrowserHostKeyTrustDeps["confirmPresentedKey"];
+  /** Shows the wait before an SFTP run connects again to a server that refused
+   * the relay's connection. An attended run supplies it. Omitted -- a scheduled
+   * run, which its schedule tries again -- a refusal ends the run
+   * ({@link openManagedSftpRunConnection}). */
+  onServerRefusalWait?: OnServerRefusalWait;
 }
 
 /**
@@ -346,6 +352,7 @@ export function runManagedExchangeInBrowser(
     peerWaitTimeoutMs,
     decideTermsChange,
     confirmPresentedKey,
+    onServerRefusalWait,
   } = config;
 
   // Two gates on the notices this run's close can raise. This run's own outputs
@@ -445,6 +452,9 @@ export function runManagedExchangeInBrowser(
               ...(peerWaitTimeoutMs !== undefined && { peerWaitTimeoutMs }),
               ...(confirmPresentedKey !== undefined && {
                 confirmPresentedKey,
+              }),
+              ...(onServerRefusalWait !== undefined && {
+                onServerRefusalWait,
               }),
             })
           : await openWebRtcRun(current, previousSharedSecret);

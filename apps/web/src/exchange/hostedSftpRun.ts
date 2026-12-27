@@ -13,9 +13,11 @@ import { DEFAULT_PEER_TIMEOUT_MS } from "@alcove/connection-settings/waitDefault
 import { PARTNER_FILE_TOO_OLD_RUN_NOTICE } from "@psi/runWarnings";
 import { establishBrowserHostKeyTrust } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import { invitationUsable } from "@psi/formatting";
+import { serverRefusalRetry } from "@psi/transport/serverRefusalRetry";
 import { withRunPeerWait } from "@psi/transport/sftpRunPeerWait";
 
 import type { BrowserHostKeyTrustDeps } from "@psi/transport/browserSsh/browserHostKeyTrust";
+import type { OnServerRefusalWait } from "@psi/transport/serverRefusalRetry";
 import type { RunConnection } from "@psi/transport/runConnection";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 
@@ -94,6 +96,21 @@ export function useConfirmedHostKeyMemory(): ConfirmedHostKeyMemory {
   return memory;
 }
 
+/**
+ * Raised where a hosted SFTP run would connect at or after its invitation's
+ * expiry. The cause is the server's refusal where the next try would come too
+ * late; with no cause, the invitation has expired.
+ */
+export class InvitationExpiresBeforeSignInError extends Error {
+  constructor(refusal?: unknown) {
+    super(
+      "the invitation expires before this run can connect to the SFTP server",
+      refusal === undefined ? undefined : { cause: refusal },
+    );
+    this.name = "InvitationExpiresBeforeSignInError";
+  }
+}
+
 /** What a hosted SFTP run connects with, read each time a run starts. */
 export interface HostedSftpRun {
   /** The SFTP connection, with no credential in it. */
@@ -109,6 +126,9 @@ export interface HostedSftpRun {
   /** Asks the operator whether to trust a server key seen for the first
    * time. */
   confirmPresentedKey: BrowserHostKeyTrustDeps["confirmPresentedKey"];
+  /** Shows the wait before the run connects again to a server that refused
+   * the relay's connection. */
+  onServerRefusalWait: OnServerRefusalWait;
   /** The server key confirmed in this page, if any. */
   confirmedKeys: ConfirmedHostKeyMemory;
   /** Takes the connection a run signed in over, pinned to the server key it
@@ -133,8 +153,12 @@ export interface HostedSftpRunOptions {
  * invitation where one is kept, otherwise check the server's key with the
  * operator and keep it on a yes, then sign in with the typed password and
  * meet the partner in the exchange's folders. The wait for the partner ends at
- * the core peer wait or the invitation's expiry, whichever is first. The SSH
- * client loads here, on the first SFTP run.
+ * the core peer wait or the invitation's expiry, whichever is first. A server
+ * that refuses the relay's connection at either dial is tried again
+ * (`serverRefusalRetry`). The SSH client loads here, on the first SFTP run.
+ *
+ * @throws {InvitationExpiresBeforeSignInError} in place of a dial that would
+ *   start at or after the invitation's expiry.
  */
 export async function openHostedSftpRun(
   hosted: HostedSftpRun,
@@ -144,6 +168,17 @@ export async function openHostedSftpRun(
   const { openSftpRunConnection, browserSftpHostKeyProbe } =
     await import("@psi/transport/sftpRunConnection");
   const endpoint = { relayUrl: hosted.relayUrl, password: hosted.password };
+  const probe = browserSftpHostKeyProbe(endpoint);
+  const dialing = serverRefusalRetry({
+    signal,
+    onWait: hosted.onServerRefusalWait,
+    expiry: {
+      expires: invitation.expires,
+      expired: () => new InvitationExpiresBeforeSignInError(),
+      expiresBeforeRetry: (refusal) =>
+        new InvitationExpiresBeforeSignInError(refusal),
+    },
+  });
   const scope: ConfirmedHostKeyScope = {
     invitation: invitation.basis,
     expires: invitation.expires,
@@ -160,28 +195,30 @@ export async function openHostedSftpRun(
         },
     { attended: true },
     {
-      probe: browserSftpHostKeyProbe(endpoint),
+      probe: (unpinned) => dialing(() => probe(unpinned)),
       confirmPresentedKey: hosted.confirmPresentedKey,
     },
   );
   if (newPin !== undefined) hosted.confirmedKeys.keep(scope, newPin);
   signal.throwIfAborted();
-  const waitUntil = Math.min(
-    Date.now() + DEFAULT_PEER_TIMEOUT_MS,
-    invitation.expires === undefined
-      ? Infinity
-      : Date.parse(invitation.expires),
-  );
-  onWaitUntil?.(new Date(waitUntil));
-  const opened = await openSftpRunConnection({
-    ...endpoint,
-    connection: withRunPeerWait(
-      connection,
-      Math.max(1, waitUntil - Date.now()),
-    ),
-    signal,
-    meetLonePartnerOfAnyAge: accepting === true,
-    onPartnerFileTooOld: () => onRunNotice(PARTNER_FILE_TOO_OLD_RUN_NOTICE),
+  const opened = await dialing(() => {
+    const waitUntil = Math.min(
+      Date.now() + DEFAULT_PEER_TIMEOUT_MS,
+      invitation.expires === undefined
+        ? Infinity
+        : Date.parse(invitation.expires),
+    );
+    onWaitUntil?.(new Date(waitUntil));
+    return openSftpRunConnection({
+      ...endpoint,
+      connection: withRunPeerWait(
+        connection,
+        Math.max(1, waitUntil - Date.now()),
+      ),
+      signal,
+      meetLonePartnerOfAnyAge: accepting === true,
+      onPartnerFileTooOld: () => onRunNotice(PARTNER_FILE_TOO_OLD_RUN_NOTICE),
+    });
   });
   hosted.onSignedIn?.(connection);
   return opened;

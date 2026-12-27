@@ -184,6 +184,11 @@ not saved.
   you start on the exchange's page asks you to check the key, as the exchange
   screen did, and saves the key you trust; a scheduled run stops before
   connecting until one is saved.
+- **A server that refuses for a short time.** A server can refuse the relay's
+  connections for a short time, usually after failed sign-ins. A run you start
+  on the exchange's page says so, and waits and connects again a few times
+  unless you choose **Stop trying**; a scheduled run ends, and its schedule
+  tries again inside the window.
 - **Who goes first.** Each run takes its part in the key exchange from the
   exchange's directories, as a one-off run does, whichever of you invited.
 - **The exchange files.** Every run uses the directory, or the two separate

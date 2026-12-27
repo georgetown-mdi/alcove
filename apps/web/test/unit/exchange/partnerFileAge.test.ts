@@ -119,6 +119,7 @@ function openHosted(
       password: "typed at the run",
       dropPassword: () => {},
       confirmPresentedKey: () => Promise.resolve(false),
+      onServerRefusalWait: () => {},
       confirmedKeys: new ConfirmedHostKeyMemory(),
     },
     {

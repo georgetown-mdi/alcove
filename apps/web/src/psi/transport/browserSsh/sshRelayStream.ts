@@ -85,6 +85,7 @@ export class SshRelayStream extends BaseStream {
       this.#closeError = new BrowserSshRelayClosedError(
         event.code,
         event.reason,
+        this.#opening !== "",
       );
       this.onError(this.#closeError);
     });
@@ -120,6 +121,7 @@ export class SshRelayStream extends BaseStream {
           new BrowserSshRelayClosedError(
             event.code || CLOSE_ABNORMAL,
             event.reason,
+            false,
           ),
         );
       };
@@ -196,7 +198,11 @@ export class SshRelayStream extends BaseStream {
     if (this.#closedLocally) throw new BrowserSshClientClosedError();
     throw (
       this.#closeError ??
-      new BrowserSshRelayClosedError(CLOSE_ABNORMAL, "the socket is not open")
+      new BrowserSshRelayClosedError(
+        CLOSE_ABNORMAL,
+        "the socket is not open",
+        this.#opening !== "",
+      )
     );
   }
 
