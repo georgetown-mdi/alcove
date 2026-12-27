@@ -300,10 +300,8 @@ describe("buildRunEvents", () => {
       await vi.waitFor(() =>
         expect(state.failure).toEqual({
           category: raised,
-          title: "This console already held another exchange",
-          message:
-            "That exchange has stopped. The start page shows why, and what " +
-            "to do next.",
+          title: "That exchange has stopped",
+          message: "The start page shows why, and what to do next.",
           retry,
         }),
       );
@@ -311,6 +309,30 @@ describe("buildRunEvents", () => {
       expect(raiseFailure).not.toHaveBeenCalled();
     },
   );
+
+  test("losing the events of the run a busy create re-attached to does not say it stopped", async () => {
+    installStorage();
+    const { state, events, raiseFailure } = seat(
+      { kind: "live", status: "running" },
+      [],
+    );
+
+    events.onError({
+      category: "exchange",
+      error: new JobApiRequestError(409, "busy", "job-live"),
+    });
+
+    await vi.waitFor(() =>
+      expect(state.failure).toEqual({
+        category: "exchange",
+        title: "This page lost its connection to that exchange",
+        message:
+          "It may still be running. The start page shows where it stands.",
+        retry: "withheld",
+      }),
+    );
+    expect(raiseFailure).not.toHaveBeenCalled();
+  });
 
   test("a result sets the outputs and finishes the run", () => {
     const { state, events } = seat();

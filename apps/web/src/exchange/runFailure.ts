@@ -411,19 +411,27 @@ export function failureFor(
 /**
  * The failure of a run a busy create re-attached a setup screen to. The start
  * page words it from the job's own facts, so this states none, whatever
- * stopped the run. The retry starts the exchange set up on the screen, and is
- * withheld for a run that completed, whose discard could delete its results.
+ * stopped the run. Any error the console did not relay from the run is this
+ * page losing the run's events, which says nothing of the run. The retry
+ * starts the exchange set up on the screen, and is withheld where its discard
+ * could stop a run still going, or delete a completed run's results.
  */
 export function reattachedRunFailure(
   category: ExchangeErrorCategory,
+  error: unknown,
 ): RunFailure {
+  if (!(error instanceof RelayedTerminalError))
+    return {
+      category: "exchange",
+      title: "This page lost its connection to that exchange",
+      message: "It may still be running. The start page shows where it stands.",
+      retry: "withheld",
+    };
   const completed = category === "output";
   return {
     category: completed ? "output" : "exchange",
-    title: "This console already held another exchange",
-    message:
-      "That exchange has stopped. The start page shows why, and what to do " +
-      "next.",
+    title: "That exchange has stopped",
+    message: "The start page shows why, and what to do next.",
     retry: completed ? "withheld" : "offered",
   };
 }

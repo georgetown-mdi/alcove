@@ -69,7 +69,8 @@ export function termsApplyOutcomeMessage(
     case "busy":
       return {
         message:
-          "The console is still finishing the run. Try again in a moment.",
+          "The console is still finishing the run. Choose " +
+          `"${APPLY_TERMS_LABEL}" again in a moment.`,
       };
     case "configuration-changed":
       return {

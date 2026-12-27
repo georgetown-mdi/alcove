@@ -39,32 +39,37 @@ export function conflictHeld(
 /**
  * Fail `job-live`, the run a screen whose start answered 409 re-attached to,
  * with `event`, and assert the screen's whole account of it: the fixed text
- * and `controls`, with nothing of what the run said.
+ * and `controls`, with nothing of what the run said. With no `event`, the
+ * stub has failed the run's event stream instead.
  */
 async function failReattachedRun(
   app: AppMount,
   api: ReattachedJobApi,
-  event: { category: string; message: string },
+  event: { category: string; message: string } | undefined,
   controls: ReadonlyArray<string>,
 ): Promise<void> {
   await vi.waitFor(() =>
     expect(requested(api, "/api/jobs/job-live/events")).toHaveLength(1),
   );
-  api.emitEvent({ v: 1, type: "error", ...event });
-  api.closeEvents();
+  if (event !== undefined) {
+    api.emitEvent({ v: 1, type: "error", ...event });
+    api.closeEvents();
+  }
   const alert = page.getByRole("alert");
   await expect
     .element(alert)
     .toHaveTextContent(
-      "This console already held another exchange" +
-        "That exchange has stopped. The start page shows why, and what to do " +
-        "next." +
+      (event !== undefined
+        ? "That exchange has stopped" +
+          "The start page shows why, and what to do next."
+        : "This page lost its connection to that exchange" +
+          "It may still be running. The start page shows where it stands.") +
         controls.join(""),
     );
   expect(alertStatus(alert.element())).toBe("error");
   await expect
     .element(page.getByRole("heading", { level: 1 }))
-    .toHaveTextContent("An exchange started from this console stopped");
+    .toHaveTextContent("This console already held another exchange");
   expect(
     [...app.container.querySelectorAll("main button, main a[href]")].map(
       (control) => control.textContent,
@@ -150,4 +155,30 @@ export async function expectReattachedRunLeftForStartPage(
     .toBeInTheDocument();
   expect(requested(api, "/api/jobs/job-live", "DELETE")).toHaveLength(0);
   expect(requested(api, "/api/jobs/job-live/cancel", "POST")).toHaveLength(0);
+}
+
+/**
+ * The re-attached run's event stream was lost with the run still going: the
+ * screen offers no discard, and the start page shows the run as running.
+ */
+export async function expectLostRunLeftForStartPage(
+  app: AppMount,
+  api: ReattachedJobApi,
+): Promise<void> {
+  await failReattachedRun(app, api, undefined, [START_PAGE_LINK]);
+
+  app.unmount();
+  app.render(createElement(RecoveredExchangePanel));
+  await expect
+    .element(
+      page.getByRole("heading", {
+        level: 2,
+        name: "An exchange started from this console is still running",
+      }),
+    )
+    .toBeInTheDocument();
+  await expect
+    .element(page.getByRole("button", { name: "Stop this exchange" }))
+    .toBeInTheDocument();
+  expect(requested(api, "/api/jobs/job-live", "DELETE")).toHaveLength(0);
 }

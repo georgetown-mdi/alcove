@@ -50,8 +50,8 @@ type ApplyState =
  * the change, and -- for a run of the opened configuration that wrote it as a
  * proposal -- the control that applies it to the mounted `alcove.yaml`
  * through the console's `alcove terms apply` (the console writes nothing
- * itself), then the one that reopens the updated configuration for the next
- * run.
+ * itself), then, where the page can, the one that reopens the updated
+ * configuration for the next run.
  */
 export function TermsChangeRecovery({
   termsChange,
@@ -69,8 +69,9 @@ export function TermsChangeRecovery({
   /** Whether the run used the working folder's own alcove.yaml, so its
    * proposal is beside that file rather than in the run's folder. */
   inWorkingFolder?: boolean;
-  onApplied: () => void;
-  onReviewApplied: () => void;
+  onApplied?: () => void;
+  /** Reopen the updated configuration; undefined on a page that cannot. */
+  onReviewApplied?: () => void;
 }) {
   const [state, setState] = useState<ApplyState>({ status: "idle" });
   const offersApply =
@@ -85,7 +86,7 @@ export function TermsChangeRecovery({
         status: "applied",
         warningNotice: termsApplyWarningNotice(outcome),
       });
-      onApplied();
+      onApplied?.();
     } else setState({ status: "failed", outcome: outcome.kind });
   }
 
@@ -121,11 +122,13 @@ export function TermsChangeRecovery({
           {state.warningNotice !== undefined && (
             <CliWarningAlert notice={state.warningNotice} />
           )}
-          <Group mt="sm">
-            <Button className={styles.wrapLabel} onClick={onReviewApplied}>
-              {REVIEW_APPLIED_TERMS_LABEL}
-            </Button>
-          </Group>
+          {onReviewApplied !== undefined && (
+            <Group mt="sm">
+              <Button className={styles.wrapLabel} onClick={onReviewApplied}>
+                {REVIEW_APPLIED_TERMS_LABEL}
+              </Button>
+            </Group>
+          )}
         </>
       )}
     </>

@@ -1286,7 +1286,7 @@ export function recoveredExchangeHeading(state: ReattachedRunState): string {
  * still-running re-attachment includes the leave-and-return reassurance the
  * fresh-run keep-open callout would have. It references no Stop/Discard
  * controls, unlike the strand-recovery panel's body -- the console run
- * column has its own (Try again, Set up another exchange) -- so it stays
+ * column has its own -- so it stays
  * control-neutral. It has no live role: {@link ReattachNotice}'s region
  * announces the swap into recovery.
  */
@@ -1323,10 +1323,10 @@ const REATTACHED_RECORD_CONFIRM: UntakenRecordConfirm = {
 };
 
 /**
- * The run column once the run a busy create re-attached it to has failed: a
- * fixed account, the way to the start page, which leaves the run on the
- * console, and, with `onStartOwn`, the start of the exchange set up on the
- * screen, which discards the run.
+ * The run column once the run a busy create re-attached it to has failed, or
+ * the page has lost that run's events: a fixed account, the way to the start
+ * page, which leaves the run on the console, and, with `onStartOwn`, the start
+ * of the exchange set up on the screen, which discards the run.
  */
 export function ReattachedRunFailed({
   failure,
@@ -1342,7 +1342,7 @@ export function ReattachedRunFailed({
 }) {
   return (
     <>
-      <h1 tabIndex={-1}>{recoveredExchangeHeading("stopped")}</h1>
+      <h1 tabIndex={-1}>This console already held another exchange</h1>
       <FailureAlert failure={failure}>
         <div>
           <Button component={Link} to="/" variant="default" mt="sm">

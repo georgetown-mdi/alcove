@@ -71,6 +71,7 @@ import {
 import {
   LEFT_FOR_START_PAGE,
   conflictHeld,
+  expectLostRunLeftForStartPage,
   expectReattachedRunDiscardedForOwnExchange,
   expectReattachedRunLeftForStartPage,
 } from "./reattachedRun";
@@ -179,11 +180,13 @@ interface StubOptions {
    * occupied), and the id's status/events routes are served so the client can
    * re-attach to it. `holdProbe` withholds the FIRST status GET (the liveness
    * probe) until `resolveProbe()` is called, so a test can observe the reconnecting
-   * interim before the recovery view lands. */
+   * interim before the recovery view lands. `loseEvents` fails the first
+   * request for its event stream. */
   conflict?: {
     jobId: string;
     status?: string;
     holdProbe?: boolean;
+    loseEvents?: boolean;
   };
   /** The body `GET /api/jobs/:id/handoff` serves (the recurring-run hand-off); a
    * 404 when unset, so the panel renders nothing. */
@@ -437,6 +440,12 @@ function stubJobApi(options: StubOptions = {}): {
         );
       if (options.conflict !== undefined) {
         const cid = options.conflict.jobId;
+        if (
+          url === `/api/jobs/${cid}/events` &&
+          options.conflict.loseEvents === true &&
+          captured.filter((r) => r.url === url).length === 1
+        )
+          return Promise.reject(new TypeError("Failed to fetch"));
         if (url === `/api/jobs/${cid}/events`)
           return Promise.resolve(
             new Response(
@@ -3053,14 +3062,14 @@ describe("console inviter re-attaches on a busy create", () => {
       .toBeInTheDocument();
   });
 
-  async function reattach() {
+  async function reattach(run: { status: string; loseEvents?: boolean }) {
     expectConsole(
       "error",
       "JobApiRequestError: POST /api/jobs failed with status 409",
     );
     const api = stubJobApi({
       sftp: { configured: true, host: "dr.example.gov", port: 2222 },
-      conflict: { jobId: "job-live", status: "failed" },
+      conflict: { jobId: "job-live", ...run },
     });
     app.render(createElement(InviterScreen));
     await reachReviewCreate();
@@ -3071,16 +3080,31 @@ describe("console inviter re-attaches on a busy create", () => {
   }
 
   test("a re-attached run that failed is discarded for the exchange set up here", async () => {
-    await expectReattachedRunDiscardedForOwnExchange(app, await reattach());
+    await expectReattachedRunDiscardedForOwnExchange(
+      app,
+      await reattach({ status: "failed" }),
+    );
   });
 
   test.each(LEFT_FOR_START_PAGE)(
     "a re-attached run stopped on $failure is left for the start page to explain",
     async (left) => {
       expectConsole("error", `RelayedTerminalError: ${left.event.message}`);
-      await expectReattachedRunLeftForStartPage(app, await reattach(), left);
+      await expectReattachedRunLeftForStartPage(
+        app,
+        await reattach({ status: "failed" }),
+        left,
+      );
     },
   );
+
+  test("a re-attached run whose event stream is lost is left for the start page to show running", async () => {
+    expectConsole("error", "TypeError: Failed to fetch");
+    await expectLostRunLeftForStartPage(
+      app,
+      await reattach({ status: "running", loseEvents: true }),
+    );
+  });
 
   test("a busy create shows an announced reconnecting interim before the recovery view", async () => {
     expectConsole(

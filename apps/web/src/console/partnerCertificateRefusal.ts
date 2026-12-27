@@ -108,8 +108,8 @@ export const PARTNER_CERTIFICATE_TRUST_FAILURE: Record<
     "fingerprint was not written. Choose Try again to check your partner " +
     "against the pin on file.",
   busy:
-    "The console is changing the files in your working folder. Try again " +
-    "in a moment.",
+    "The console is changing the files in your working folder. Choose " +
+    `'${TRUST_PRESENTED_FINGERPRINT_LABEL}' again in a moment.`,
   unavailable:
     "The console no longer holds this run's refusal, so nothing was " +
     "changed. Choose Start over to run the exchange again.",

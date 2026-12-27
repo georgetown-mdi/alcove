@@ -10,6 +10,11 @@ import { createElement } from "react";
 import "@mantine/core/styles.css";
 
 import {
+  APPLY_TERMS_LABEL,
+  REVIEW_APPLIED_TERMS_LABEL,
+  TERMS_APPLIED_TEXT,
+} from "@console/termsChangeRecoveryModel";
+import {
   PENDING_RECORD_CONFIRM_BODY,
   UNTAKEN_RECORD_CONFIRM_BODY,
 } from "@exchange/RunSurface";
@@ -189,6 +194,8 @@ function stubRecoveryApi(options: RecoveryStubOptions = {}): {
           }),
         );
       }
+      if (url === `/api/jobs/${jobId}/apply-terms`)
+        return Promise.resolve(json({ status: "applied" }));
       if (url === `/api/jobs/${jobId}/trust-partner-certificate`)
         return Promise.resolve(json({ status: "trusted" }));
       if (url === `/api/jobs/${jobId}/folder`)
@@ -524,6 +531,14 @@ describe("console strand recovery panel", () => {
       .toBeInTheDocument();
   });
 
+  const STOPPED_LEAD =
+    "This console stopped an exchange you started here before it finished, " +
+    "so there are no results to download. The reason and what to do are " +
+    "shown below. Where that says to try again, run it again or start over, " +
+    "discard this run first, then start the exchange again from this page. " +
+    "Where it asks for a fresh invitation, create or accept one from this " +
+    "page instead. Discarding removes this run's files from this console.";
+
   /** Find a failed run again on the start page, stopped with `event`. */
   async function recoverFailedRun(
     event: { category: string; message: string; [field: string]: unknown },
@@ -552,25 +567,73 @@ describe("console strand recovery panel", () => {
 
   test.each([
     {
+      run: "failed",
       category: "exchange",
-      lead:
-        "This console stopped an exchange you started here before it " +
-        "finished, so there are no results to download. The reason is shown " +
-        "below. Discard it before you run it again or start another " +
-        "exchange: that removes its files from this console.",
+      configuration: undefined,
+      lead: STOPPED_LEAD,
     },
     {
-      category: "output",
-      lead:
-        "This console completed an exchange you started here, but could not " +
-        "save everything it wrote. What happened is shown below. Discarding " +
-        "it removes its files from this console.",
+      run: "accepted, and stopped on security",
+      category: "security",
+      configuration: { acceptedInvitation: true },
+      lead: STOPPED_LEAD,
     },
-  ])("leads a run stopped on $category", async ({ category, lead }) => {
-    await recoverFailedRun({ category, message: "it stopped" });
+    {
+      run: "completed",
+      category: "output",
+      configuration: undefined,
+      lead:
+        "This console completed an exchange you started here. What happened " +
+        "is shown below. Discarding it removes its files from this console.",
+    },
+  ] as const)(
+    "leads a run that $run",
+    async ({ category, configuration, lead }) => {
+      await recoverFailedRun(
+        { category, message: "it stopped" },
+        configuration,
+      );
+      await expect
+        .element(page.getByText(lead, { exact: true }))
+        .toBeInTheDocument();
+    },
+  );
+
+  const TERMS_CHANGE_FAILURE = {
+    category: "config",
+    message: "the terms changed",
+    termsChange: {
+      proposalWritten: true,
+      received: { added: ["enrollment_date"], removed: [] },
+      otherTerms: [],
+    },
+  };
+
+  test("a terms change that stopped a run of the opened alcove.yaml is applied there", async () => {
+    const api = await recoverFailedRun(TERMS_CHANGE_FAILURE, {
+      openedConfiguration: { keyStoreNamed: false },
+    });
+    await expect.element(page.getByText(/enrollment_date/)).toBeInTheDocument();
+    await page.getByRole("button", { name: APPLY_TERMS_LABEL }).click();
     await expect
-      .element(page.getByText(lead, { exact: true }))
+      .element(page.getByText(TERMS_APPLIED_TEXT))
       .toBeInTheDocument();
+    expect(
+      api.captured.filter(
+        (r) =>
+          r.url === "/api/jobs/job-fail/apply-terms" && r.method === "POST",
+      ),
+    ).toHaveLength(1);
+    for (const name of [APPLY_TERMS_LABEL, REVIEW_APPLIED_TERMS_LABEL])
+      expect(page.getByRole("button", { name }).query()).toBeNull();
+  });
+
+  test("a terms change that stopped any other run offers no apply", async () => {
+    await recoverFailedRun(TERMS_CHANGE_FAILURE, { acceptedInvitation: true });
+    await expect.element(page.getByText(/enrollment_date/)).toBeInTheDocument();
+    expect(
+      page.getByRole("button", { name: APPLY_TERMS_LABEL }).query(),
+    ).toBeNull();
   });
 
   test("a refused partner certificate can be trusted there, then asks for the discard and the next run", async () => {

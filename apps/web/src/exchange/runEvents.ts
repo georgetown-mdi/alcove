@@ -89,7 +89,8 @@ interface RunEventsConfig {
  * so a busy (409) create folds the already-running exchange's stream onto the
  * SAME surface: it re-attaches to the exchange holding the console's single slot
  * under recovery-style copy (`reattached`) rather than dead-ending on the
- * "already running" alert. Every other failure goes to
+ * "already running" alert. A later failure of that run takes
+ * {@link reattachedRunFailure}; every other failure goes to
  * {@link RunEventsConfig.raiseFailure}, the terminal path.
  */
 export function buildRunEvents({
@@ -177,7 +178,7 @@ export function buildRunEvents({
         return;
       }
       if (reattachedRun) {
-        setFailure(reattachedRunFailure(category));
+        setFailure(reattachedRunFailure(category, error));
         setRun(runWithFailure);
         return;
       }

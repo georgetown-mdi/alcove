@@ -22,7 +22,7 @@ import { fetchJobFolder } from "@psi/jobClient/jobFolder";
 
 import { PartnerCertificateTrust } from "@console/PartnerCertificateTrust";
 import { RecurringHandoff } from "@console/RecurringHandoff";
-import { TermsChangeDelta } from "@components/TermsChangeDelta";
+import { TermsChangeRecovery } from "@console/TermsChangeRecovery";
 import styles from "@styles/app.module.css";
 
 import {
@@ -103,7 +103,9 @@ async function resolveRecoveryTarget(
  * came from the slot probe, so another browser (or this one before its attachment
  * was lost) may have started it -- and drops the "you", saying "started here" so
  * "it" refers only to the exchange and "here" names the console. `completed`
- * is a stopped run whose exchange completed, which must not run again.
+ * is a stopped run whose exchange completed, which must not run again. The
+ * advice shown below a stopped run's lead names the run screens' controls, so
+ * the lead says what stands for them here.
  */
 function recoveryLead(
   state: ReattachedRunState,
@@ -118,8 +120,8 @@ function recoveryLead(
     : state === "finished"
       ? `This console finished ${origin}. Download its results below, or discard it to remove its files from this console.`
       : completed
-        ? `This console completed ${origin}, but could not save everything it wrote. What happened is shown below. Discarding it removes its files from this console.`
-        : `This console stopped ${origin} before it finished, so there are no results to download. The reason is shown below. Discard it before you run it again or start another exchange: that removes its files from this console.`;
+        ? `This console completed ${origin}. What happened is shown below. Discarding it removes its files from this console.`
+        : `This console stopped ${origin} before it finished, so there are no results to download. The reason and what to do are shown below. Where that says to try again, run it again or start over, discard this run first, then start the exchange again from this page. Where it asks for a fresh invitation, create or accept one from this page instead. Discarding removes this run's files from this console.`;
 }
 
 /** What the panel says once the working folder pins a fingerprint other than
@@ -284,6 +286,7 @@ export function RecoveredExchangePanel() {
   const [outputs, setOutputs] = useState<RunOutputs>();
   const [failure, setFailure] = useState<RunFailure>();
   const [pinChanged, setPinChanged] = useState(false);
+  const [openedConfiguration, setOpenedConfiguration] = useState(false);
   // The re-attached run's non-fatal warnings, each escaped at this display
   // boundary. The SSE replay is full-history, so a warning the exchange raised
   // before this browser attached arrives here too -- which is the whole point on
@@ -347,6 +350,7 @@ export function RecoveredExchangePanel() {
       }
       const { kind, status: initial, ...configuration } = status;
       setInitialStatus(initial);
+      setOpenedConfiguration(configuration.openedConfiguration !== undefined);
       setRun(initialRun(target.seat));
       setAdoptedFromProbe(fromProbe);
       setAttachment(target);
@@ -492,7 +496,12 @@ export function RecoveredExchangePanel() {
         >
           <FailureBody failure={failure} />
           {failure.termsChange !== undefined && (
-            <TermsChangeDelta delta={failure.termsChange.delta} escaped />
+            <TermsChangeRecovery
+              termsChange={failure.termsChange}
+              jobId={attachment.jobId}
+              canApply={openedConfiguration}
+              inWorkingFolder={openedConfiguration}
+            />
           )}
           {failure.partnerCertificate !== undefined &&
             (pinChanged ? (
