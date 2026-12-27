@@ -319,7 +319,7 @@ function subPathNaming(
 /**
  * The directories a signing identity file sits in: the one its name is in and,
  * where the name is a link, the one the file it names is in
- * ({@link linkTargetOrAsNamed}, as a picked location is resolved).
+ * ({@link linkTargetOrAsNamed}).
  *
  * What a partner syncs is a directory, and a sync of either can copy the key,
  * so the checks against the shared folders compare both.

@@ -665,6 +665,48 @@ describe("a picked location is read, never created", () => {
     expect(treeOf(outside)).toEqual([]);
   });
 
+  test.skipIf(process.getuid?.() === 0)(
+    "a link to a key in a folder the console may not enter does not resolve, and no child runs",
+    async () => {
+      const root = scratchDir("read-unreachable");
+      const secrets = scratchDir("read-unreachable-secrets");
+      const locked = path.join(scratchDir("read-unreachable-out"), "locked");
+      fs.mkdirSync(locked);
+      const target = path.join(locked, "key.json");
+      writeIdentity(target);
+      const link = path.join(secrets, PICKED_IDENTITY_NAME);
+      fs.symlinkSync(target, link);
+      const argvFile = path.join(root, "child-argv.json");
+      const manager = makeManager({
+        dataRoot: root,
+        jobSecretsDir: secrets,
+        argvFile,
+      });
+      fs.chmodSync(locked, 0o000);
+      try {
+        await expect(
+          manager.resolveSigningFingerprint({
+            identityLabel: "Agency A",
+            identityLocation: {
+              mount: "secrets",
+              subPath: [PICKED_IDENTITY_NAME],
+            },
+          }),
+        ).rejects.toBeInstanceOf(SigningIdentityLocationError);
+        expect(fs.existsSync(argvFile)).toBe(false);
+        // The same file named in alcove.yaml is held as the file names it.
+        expect(
+          consoleSigningIdentityLocation(link, {
+            dataRoot: root,
+            secretsDir: secrets,
+          }),
+        ).toEqual({ mount: "configuration", identityFile: link });
+      } finally {
+        fs.chmodSync(locked, 0o700);
+      }
+    },
+  );
+
   test("an identity already there is read and its fingerprint returned", async () => {
     const root = scratchDir("read-present");
     const secrets = scratchDir("read-present-secrets");

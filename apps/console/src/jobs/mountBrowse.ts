@@ -111,7 +111,8 @@ export function listMountEntries(
  * refused and one pointing inside resolves to the file it names. Only a segment
  * that resolves to nothing -- absent, or a link with nothing at its end -- is
  * kept as the resolved parent plus the name, which is inside the mount by the
- * parent's own confinement.
+ * parent's own confinement. One whose target cannot be reached, as in a folder
+ * this process may not enter, is refused: nothing shows it is in the mount.
  *
  * For a caller that must answer "is the file there?" itself rather than have the
  * resolution answer it -- the signing identity, whose absence is reported to the
@@ -133,7 +134,13 @@ export function resolveMountPath(
   } catch {
     return null;
   }
-  const candidate = linkTargetOrAsNamed(joined);
+  let candidate: string;
+  try {
+    candidate = fs.realpathSync(joined);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") return null;
+    candidate = joined;
+  }
   if (!isPathWithin(realRoot, candidate, "at-or-under")) return null;
   return { absolutePath: candidate };
 }
