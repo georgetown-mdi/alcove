@@ -131,7 +131,9 @@ jobs:
             apps/cli/dist
             apps/console/dist/console
             apps/console/dist/console-server
-          retention-days: 1
+          # On a release, as long as the MSI, so that a re-run of a failed tree
+          # job still finds them.
+          retention-days: ${{ inputs.release && 7 || 1 }}
           if-no-files-found: error
 
   tree:

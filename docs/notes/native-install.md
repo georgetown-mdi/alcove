@@ -354,7 +354,7 @@ Measured in part ([What a Windows 11 desktop showed](#what-a-windows-11-desktop-
 
 ### Existing docs that change
 
-- [COMPLIANCE.md](../COMPLIANCE.md): the plan table's "A native Windows artifact" row and the FIPS answers say that the native install has no validated module. The row's FIPS deferral and its triggers are unchanged. SI-7 adds the installer's attestation and signature once each exists.
+- [COMPLIANCE.md](../COMPLIANCE.md): the plan table's "A native Windows artifact" row and the FIPS answers say that the native install has no validated module. The row's FIPS deferral and its triggers are unchanged. SI-7, Release integrity and the "Release signatures and build provenance" row name the installer's build provenance attestation and say that it has no signature; item 15 changes that when it signs.
 - [RELEASES.md](../RELEASES.md): the artifact table, the jobs that make the installer, and how to verify it.
 - [SECURITY_DESIGN.md](../SECURITY_DESIGN.md): the console's trust boundary on a native install, including that other users of a shared host can reach it.
 - [THIRD_PARTY_CODE.md](../spec/THIRD_PARTY_CODE.md) and [DEPENDENCY_PINS.md](../spec/DEPENDENCY_PINS.md): the shipped Windows addon and the pinned Node runtime.

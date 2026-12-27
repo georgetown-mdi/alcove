@@ -208,6 +208,19 @@ describe("the release's Windows installer jobs", () => {
     );
   });
 
+  it("can re-run a failed job for as long as the MSI is kept", () => {
+    const kept = (job, inputs) => {
+      const { with: upload } = native.jobs[job].steps.find(({ uses }) =>
+        (uses ?? "").startsWith("actions/upload-artifact@"),
+      );
+      const code = String(upload["retention-days"]);
+      return runInNewContext(code.replace(/^\$\{\{|\}\}$/g, ""), { inputs });
+    };
+    expect(kept("tree", { release: true })).toBe(7);
+    expect(kept("bundles", { release: true })).toBe(7);
+    expect(kept("bundles", {})).toBe(1);
+  });
+
   it("install from the lockfile alone, in a concurrency group no other run shares", () => {
     const setups = Object.values(native.jobs)
       .flatMap(({ steps }) => steps)
