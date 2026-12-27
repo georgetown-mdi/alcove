@@ -388,6 +388,22 @@ describe("the re-invite mint", () => {
     },
   );
 
+  test("a long refused sentence is shown whole", () => {
+    const stated = `The invitation would hold settings: ${"s".repeat(600)}.`;
+    const failed = fold([
+      { type: "reinvite-started", site: "recovery" },
+      {
+        type: "reinvite-failed",
+        cause: "unusable-setting",
+        stated,
+        kinds: ["transformStep"],
+      },
+    ]);
+    expect(managedReinviteFailureAt(failed, "recovery")?.message).toBe(
+      `${stated} Your partner's Alcove would refuse it. Set up a new exchange.`,
+    );
+  });
+
   test("a failed mint's alert goes at the next mint or run start", () => {
     const failed = fold([
       { type: "reinvite-started", site: "recovery" },

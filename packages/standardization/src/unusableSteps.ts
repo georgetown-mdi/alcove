@@ -7,9 +7,13 @@
  * still open.
  */
 
-import { snakeizeKeyForDisplay } from "@alcove/document-schema/camelizeKeys";
+import {
+  freeKeyForDisplay,
+  snakeizeKeyForDisplay,
+} from "@alcove/document-schema/camelizeKeys";
 import { UsageError } from "@alcove/errors/errors";
 import { patternConformsToDialect } from "@alcove/linkage-terms/linearRegex";
+import { clipToRenderedCost } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type {
   Standardization,
@@ -195,15 +199,24 @@ export interface UnusableTransformStep {
   ignoredSetting?: true;
 }
 
-// An arbitrary working value, so a refusal stays a line or two.
+// Arbitrary working values, so a refusal's list leaves room for its next step
+// within one displayed message.
 const MAX_NAMED_PARAMS = 3;
+const MAX_NAMED_PARAM_DISPLAY_COST = 40;
 
-/** `names` as the file spells them, the first few and then their number. */
+/** `names` for a refusal, the first few and then their number. */
 function spelledParams(names: string[]): string {
   const more = names.length - MAX_NAMED_PARAMS;
   return (
-    names.slice(0, MAX_NAMED_PARAMS).map(snakeizeKeyForDisplay).join(", ") +
-    (more > 0 ? `, and ${more} more` : "")
+    names
+      .slice(0, MAX_NAMED_PARAMS)
+      .map((name) =>
+        clipToRenderedCost(
+          freeKeyForDisplay(name),
+          MAX_NAMED_PARAM_DISPLAY_COST,
+        ),
+      )
+      .join(", ") + (more > 0 ? `, and ${more} more` : "")
   );
 }
 

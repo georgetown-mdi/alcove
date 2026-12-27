@@ -10,6 +10,7 @@ import {
   webSocketRelayUrlIsAllowed,
 } from "@alcove/connection-settings/connection";
 import { CONNECTION_BLOCK_NOTICE } from "@alcove/core/config/connectionGuidance";
+import { listedSettings } from "@alcove/core/config/unusableInvitation";
 import { parseUsableExchangeSpec } from "@alcove/core/config/unusableSettings";
 import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import {
@@ -3060,11 +3061,12 @@ function ignoredSettingsAloneDiffer(
   return left.length === 0 ? named : [];
 }
 
+/** The step comes first, since a long list is cut at its end. */
 function ignoredSettingRemedy(named: string[], retryWith: string): string {
   return (
-    `The file holds ${named.join("; ")}. Delete every such setting, and any ` +
-    "params line left empty, from linkage_terms there, then retry with " +
-    `${retryWith}.`
+    "Delete every setting Alcove does not have, and any params line left " +
+    "empty, from linkage_terms in this file, then retry with " +
+    `${retryWith}. The file holds ${listedSettings(named)}`
   );
 }
 

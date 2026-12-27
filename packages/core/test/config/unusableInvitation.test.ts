@@ -5,6 +5,7 @@ import type {
   TransformStep,
 } from "@alcove/linkage-terms/linkageTermsSchema";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import {
   decodeInvitation,
@@ -390,6 +391,53 @@ describe("a step setting Alcove ignores", () => {
       "(a, b, c, and 2 more)",
     );
   });
+
+  test.each([
+    ["Length", "Length"],
+    ["LENGTH", "LENGTH"],
+    ["Output_Format", "Output_Format"],
+    ["fillChar", "fill_char"],
+  ])("shows the loaded name %s as %s", (loaded, shown) => {
+    const terms = termsWithSteps({
+      function: "trim_whitespace",
+      params: { [loaded]: 1 },
+    });
+    expect(() => assertInvitationTermsUsable(terms)).toThrow(`(${shown})`);
+  });
+
+  test.each([
+    ["letters", "n"],
+    ["characters the display escapes", "\u00e9"],
+  ])(
+    "leaves its next step whole beside three long names of %s on each of three keys",
+    (_label, character) => {
+      const names = ["a", "b", "c"].map(
+        (first) => first + character.repeat(254),
+      );
+      const step = {
+        function: "trim_whitespace",
+        params: Object.fromEntries(names.map((name) => [name, 1])),
+      };
+      const terms = getDefaultLinkageTerms("Agency A");
+      const linkageKeys = terms.linkageKeys.map((key) => ({
+        ...key,
+        elements: key.elements.map((element) => ({
+          ...element,
+          transform: [step],
+        })),
+      }));
+      const remedy = "r".repeat(240);
+      let shown = "";
+      try {
+        assertInvitationTermsUsable({ ...terms, linkageKeys }, remedy);
+      } catch (error) {
+        shown = sanitizeErrorForDisplay(error);
+      }
+      expect(shown).toContain(
+        `; and ${linkageKeys.length - 3} more. ${remedy}`,
+      );
+    },
+  );
 });
 
 describe("an invitation holding a setting no exchange can use", () => {

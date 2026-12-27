@@ -377,13 +377,14 @@ The CLI applies it in `decodeAndValidateInvitation` (`apps/cli/src/invitationDec
 The refusal names each setting in words, a step by the position of its linkage key, and says to ask the partner for a new invitation.
 It first names every setting refused for a character, saying that the invitation cannot be used, then the settings no exchange can use, up to three and then their number.
 On opening, it holds no text of the token.
-Where an invitation is made, a setting a transform step's function does not take, which a run ignores, is also named as the file spells it, up to three for a step and then their number.
+Where an invitation is made, a setting a transform step's function does not take, which a run ignores, is also named, up to three for a step and then their number, each cut to 40 characters as displayed.
+A capital after a lowercase letter or digit, with no capital after it, is shown as `_` and the lowercase letter, since loading does not keep which of the two the file wrote; any other capital is shown as written.
 Where such settings are all that is refused, the next step is the app's own: `alcove invite` says to delete each from `linkage_terms` in its own `alcove.yaml`, then invite again, and that a partner with an `alcove.yaml` for the exchange deletes the same there; `alcove accept` and `alcove exchange --invitation` say to ask the partner to delete each and invite again, and to delete it from their own `alcove.yaml` too; the web application, opening an invitation, says to ask the partner to set up a new exchange.
 The CLI applies it with the expiry check, and the web application in `prepareAcceptedInvitation` and where a saved exchange takes a new invitation from the partner (`apps/web/src/psi/managed/managedReinviteAcceptDriver.ts`).
 `alcove exchange --invitation` applies it only where it writes the key, so a run over a key an earlier invitation provided is not refused for it.
 `decodeInvitation` does not apply it, and neither does a run of an exchange two parties already set up.
 An exchange whose agreed terms hold such a step, for example one with a parameter its function ignores, keeps running, but no new invitation is made for it, so a lost or expired secret is not replaced while the step is there.
-On the command line, both parties delete an ignored setting from their own `alcove.yaml`, and the inviting party invites again; `alcove accept` over a configuration that differs from the invitation only in such settings names them, each with its linkage key, and says to delete them.
+On the command line, both parties delete an ignored setting from their own `alcove.yaml`, and the inviting party invites again; `alcove accept` over a configuration that differs from the invitation only in such settings says to delete them, then names them, each with its linkage key, the first three and then their number.
 An exchange saved in the web application is set up again, as is one whose step cannot be corrected.
 
 Not refused by it: a relative shared folder, which the accepting party replaces with its own path for the folder.

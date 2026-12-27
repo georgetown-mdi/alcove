@@ -185,6 +185,16 @@ function unusableInvitationSettings(
 // An arbitrary working value, so a refusal stays a line or two.
 const MAX_NAMED_SETTINGS = 3;
 
+/** `names` as a refusal ends a sentence with them: the first few, then their
+ * number. */
+export function listedSettings(names: ReadonlyArray<string>): string {
+  const more = names.length - MAX_NAMED_SETTINGS;
+  return (
+    names.slice(0, MAX_NAMED_SETTINGS).join("; ") +
+    (more > 0 ? `; and ${more} more.` : ".")
+  );
+}
+
 /** How each sentence of a refusal opens. */
 interface RefusalWords {
   cannotBeUsed: string;
@@ -210,16 +220,13 @@ function statedRefusal(
         (holdingCharacter.length === 1 ? " holds" : " each hold") +
         " a control, text-direction, or zero-width character.",
     );
-  if (unusable.length > 0) {
-    const more = unusable.length - MAX_NAMED_SETTINGS;
+  if (unusable.length > 0)
     sentences.push(
       `${sentences.length > 0 ? alsoHolds : holds} ` +
         (unusable.length === 1 ? "a setting" : "settings") +
         " no exchange can use: " +
-        unusable.slice(0, MAX_NAMED_SETTINGS).join("; ") +
-        (more > 0 ? `; and ${more} more.` : "."),
+        listedSettings(unusable),
     );
-  }
   return sentences.join(" ");
 }
 
