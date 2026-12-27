@@ -1,4 +1,5 @@
 import { NEW_INVITATION_REMEDY } from "@alcove/core/auth";
+import { NEW_SHARED_SECRET_STEP } from "@alcove/failure-causes/checkProblem";
 import {
   annotate,
   annotationKey,
@@ -138,6 +139,22 @@ export function newSetupRemedy(kind: KeyStoreKind = "file"): string {
         "accept' and the same Vault flags as this run, or create one with " +
         "'alcove invite' and those flags and have your partner accept it."
     : NEW_INVITATION_REMEDY;
+}
+
+/**
+ * The step for a key file path that holds no key a run can use: a key file
+ * elsewhere is named with `--key-file`, and anything at the path is removed
+ * before the new invitation. Where nothing is there (`missing`), an invitation
+ * the partner already sent is used with `alcove exchange --invitation`.
+ */
+export function keyFileStep(missing: boolean): string {
+  return missing
+    ? "if your key file is elsewhere, name it with --key-file; if your " +
+        "partner sent you an invitation, run alcove exchange --invitation " +
+        "with it, which saves the key; otherwise " +
+        NEW_SHARED_SECRET_STEP
+    : "if your key file is elsewhere, name it with --key-file; otherwise " +
+        `remove what is at that path and ${NEW_SHARED_SECRET_STEP}`;
 }
 
 /** The secret a step names in place of one that already holds a key. */

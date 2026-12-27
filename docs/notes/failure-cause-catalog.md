@@ -204,6 +204,9 @@ The parts:
   - The remedy for all but `not-confirmed` is to enroll again with the relay-owner token: the CLI names `alcove relay enroll --replace-relay-key`, the console the same command run in the working folder, and the web app the Relay registration section of the exchange's page.
   - `nextRunRetries` marks a registration that failed after a run rotated the secret, which the next run makes again. It is stated in a warning or a run notice, never on an `error` event.
   - The registrar's own answer is a link of the CLI's cause chain and a part of the web app's message, never a fact. The console shows the chain.
+- **A key file that cannot be used: built.** One kind, `key-file-unusable`, with the `path` and the `problem`, raised by the CLI's `loadKeyFile` (`apps/cli/src/keyFile.ts`), which every command that reads a key file goes through, and by `absentKeyFileError` where the run needs a key and none is there. Its sentence and the CLI's step are the ones `alcove check` states (`LOCAL_CHECK_CAUSE_SENTENCES`, `KEY_FILE_CHECK_CAUSES`, `keyFileStep`), so the check and the run read alike.
+  - The parse failure and the schema's issues are left out of the message and its cause chain. Only the `--invitation` refusal, which states its own step, reads them.
+  - The console names the fault in `.alcove.key` and its own steps. The web app binds the kind to none, since no browser run reads a key file.
 
 Left as they are:
 

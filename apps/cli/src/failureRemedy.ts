@@ -8,17 +8,28 @@
 // (keyFileWriteFailure), and the lines the failure site logs beside a failure
 // (bothSweptStep, missingReceiptWarning).
 
+import path from "node:path";
+
 import {
   IGNORE_FILES_OLDER_THAN_KEY,
   WRITE_WITHOUT_RENAMING_KEY,
 } from "@alcove/connection-settings/connection";
 import { TURN_PROVIDER_NAMES } from "@alcove/connection-settings/turnProviders";
-import { markStatesItsOwnNextStep, UsageError } from "@alcove/errors/errors";
+import {
+  markStatesItsOwnNextStep,
+  statesItsOwnNextStep,
+  UsageError,
+} from "@alcove/errors/errors";
 import {
   annotate,
   annotationKey,
   annotationOf,
 } from "@alcove/errors/failureAnnotation";
+import {
+  grantAccessStep,
+  mountFolderStep,
+  UPDATE_ALCOVE_STEP,
+} from "@alcove/failure-causes/checkProblem";
 import {
   CLEAN_DIRECTORY_RESTART_REMEDY,
   COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
@@ -56,6 +67,7 @@ import {
   type MessageWithOperatorText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { shownPath } from "@alcove/party-files/commandLine";
 
 import { folderSourceOf } from "./connection/folderSources";
 import { PEER_ANSWER_READ_MAX_BYTES } from "./connection/sftpPeerIdentification";
@@ -67,6 +79,7 @@ import {
 import { OUT_OF_SYNC_TOKENS_DOC_URL, TURN_RELAY_DOC_URL } from "./docLinks";
 import type { KeyStore } from "./keyStore";
 import {
+  keyFileStep,
   keyStoreFailureOf,
   keyStoreFix,
   keyStoreWords,
@@ -494,6 +507,31 @@ const noDirectConnection = (
         "the exchange again. They need no new invitation.";
 };
 
+// The steps `alcove check` states for the same problems.
+const keyFileUnusable = (
+  cause: FailureCauseOfKind<"key-file-unusable">,
+): string => {
+  switch (cause.problem) {
+    case "missing":
+      return sentenceStart(keyFileStep(true));
+    case "not-a-file":
+    case "malformed":
+      return sentenceStart(keyFileStep(false));
+    case "newer":
+      return sentenceStart(UPDATE_ALCOVE_STEP);
+    case "unreadable":
+      return sentenceStart(
+        cause.accessRefused === true
+          ? grantAccessStep("fileUnreadable", shownPath(cause.path))
+          : mountFolderStep(
+              "fileUnreadable",
+              shownPath(path.dirname(cause.path)),
+              true,
+            ),
+      );
+  }
+};
+
 /**
  * The remedy sentence for each cause kind, given the cause and the run;
  * `undefined` binds a kind whose cause chain already ends in its step.
@@ -531,6 +569,7 @@ export const CLI_FAILURE_REMEDIES: {
     noConfiguration === true
       ? newSetupRemedy(keyStoreKind)
       : newInvitationRemedy(keyStoreKind),
+  "key-file-unusable": keyFileUnusable,
   "partner-stopped-at-matching": () => PARTNER_STOPPED_AT_MATCHING_REMEDY,
   "partner-refused-certificate": ({ certificate }, { ownKeyArgument }) =>
     PARTNER_REFUSED_CERTIFICATE_REMEDIES[certificate](ownKeyArgument),
@@ -755,10 +794,13 @@ export function markInactivityLimitRun<E>(err: E, run: InactivityLimitRun): E {
 /**
  * The CLI's remedy for the catalog cause `err` holds anywhere in its cause
  * chain, else `undefined`: also for a tagged kind with no row here, since a
- * cause read off an error's tag is typed rather than checked.
+ * cause read off an error's tag is typed rather than checked, and for a key
+ * file refused by a command whose message states its own step for it.
  */
 export function failureRemedy(err: unknown): string | undefined {
   const cause = failureCauseOf(err);
+  if (cause?.kind === "key-file-unusable" && statesItsOwnNextStep(err))
+    return undefined;
   return cause === undefined || !Object.hasOwn(CLI_FAILURE_REMEDIES, cause.kind)
     ? undefined
     : remedyForCause(cause, {

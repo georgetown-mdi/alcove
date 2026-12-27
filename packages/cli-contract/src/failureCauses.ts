@@ -261,6 +261,19 @@ export const FAILURE_CAUSE_STREAM_FIELDS: {
           expires: redactAndSanitizeForDisplay(cause.expires),
           stage: cause.stage,
         },
+  "key-file-unusable": (cause) => {
+    const path = redactAndSanitizeForDisplay(cause.path, {
+      maxLength: FAILURE_CAUSE_PATH_MAX_LENGTH,
+    });
+    return cause.problem === "unreadable"
+      ? {
+          kind: "key-file-unusable",
+          path,
+          problem: cause.problem,
+          ...(cause.accessRefused === true ? { accessRefused: true } : {}),
+        }
+      : { kind: "key-file-unusable", path, problem: cause.problem };
+  },
   "partner-stopped-at-matching": () => ({
     kind: "partner-stopped-at-matching",
   }),

@@ -1161,34 +1161,34 @@ test("loadConfig refuses a relative shared-folder path", () => {
 
 // --- key file errors ---------------------------------------------------------
 
-test("throws a UsageError with 'does not exist' when key file is absent", () => {
+test("throws a UsageError naming the path when key file is absent", () => {
   fs.writeFileSync(configFile, YAML.stringify(minimalSFTPConfig));
   // A missing key file is a usage error (exit 64), like a missing config.
   expect(() => loadConfig(baseOptions())).toThrow(UsageError);
-  expect(() => loadConfig(baseOptions())).toThrow("does not exist");
+  expect(() => loadConfig(baseOptions())).toThrow(
+    `There is no file at ${keyFile}.`,
+  );
 });
 
 test("throws a UsageError when key file contains invalid JSON", () => {
   fs.writeFileSync(configFile, YAML.stringify(minimalSFTPConfig));
   fs.writeFileSync(keyFile, "not-json");
   expect(() => loadConfig(baseOptions())).toThrow(UsageError);
-  expect(() => loadConfig(baseOptions())).toThrow(
-    "could not be parsed as JSON",
-  );
+  expect(() => loadConfig(baseOptions())).toThrow("is not a key file");
 });
 
-test("throws a UsageError with 'malformed' when key file fails schema validation", () => {
+test("throws a UsageError saying it is no key file when key file fails schema validation", () => {
   fs.writeFileSync(configFile, YAML.stringify(minimalSFTPConfig));
   fs.writeFileSync(keyFile, JSON.stringify({ sharedSecret: "" }));
   expect(() => loadConfig(baseOptions())).toThrow(UsageError);
-  expect(() => loadConfig(baseOptions())).toThrow("malformed");
+  expect(() => loadConfig(baseOptions())).toThrow("is not a key file");
 });
 
-test("throws a UsageError with 'malformed' when key file token is wrong length", () => {
+test("throws a UsageError saying it is no key file when key file token is wrong length", () => {
   fs.writeFileSync(configFile, YAML.stringify(minimalSFTPConfig));
   fs.writeFileSync(keyFile, JSON.stringify({ sharedSecret: "tooshort" }));
   expect(() => loadConfig(baseOptions())).toThrow(UsageError);
-  expect(() => loadConfig(baseOptions())).toThrow("malformed");
+  expect(() => loadConfig(baseOptions())).toThrow("is not a key file");
 });
 
 // --- CLI overrides -----------------------------------------------------------
@@ -3446,7 +3446,7 @@ test("handler: without --invitation, a missing key file is refused ahead of a si
   );
   const reported = mockState.errors.join("\n");
   expect(reported).toContain(
-    " does not exist. If your key file is elsewhere, name it with --key-file; otherwise create one with 'alcove invite'",
+    `There is no file at ${keyFile}.\nIf your key file is elsewhere, name it with --key-file; `,
   );
   expect(reported).not.toContain("names no signing key");
 });

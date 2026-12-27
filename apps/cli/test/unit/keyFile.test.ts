@@ -12,6 +12,7 @@ import type { InvitationToken } from "@alcove/core/config/invitation";
 import { rotationHistoryPruneFixtures } from "@alcove/core/testing/rotationHistoryPruneFixtures";
 import { OUT_OF_SYNC_TOKENS_DOC_URL } from "../../src/docLinks";
 import {
+  absentKeyFileError,
   buildRotatedKeyFile,
   checkKeyFileExpiry,
   clearRotationInFlight,
@@ -21,6 +22,7 @@ import {
   invitedKeySavedNotice,
   loadKeyFile,
   keyFileFromInvitation,
+  keyFileUnusableCauseOf,
   markRotationInFlight,
   rotationInFlightNotice,
   rotationWriteContents,
@@ -39,6 +41,7 @@ import {
   denyDirectoryWrites,
   restoreDirectoryWrites,
 } from "../directoryWriteAccess";
+import { denyReads, restoreReads } from "../readAccess";
 
 // 43-char base64url token satisfying the sharedSecret format constraint.
 const TOKEN = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
@@ -138,8 +141,86 @@ test("loadKeyFile does not echo file content on an invalid-JSON key file", () =>
   }
   expect(caught).toBeInstanceOf(UsageError);
   expect((caught as Error).message).toContain(keyPath);
-  expect((caught as Error).message).toContain("could not be parsed as JSON");
-  expect((caught as Error).message).not.toContain(MARKER);
+  expect((caught as Error).message).toContain(NOT_A_KEY_FILE);
+  expect(renderFailureForOperator(caught)).not.toContain(MARKER);
+});
+
+const NOT_A_KEY_FILE = "is not a key file this version of Alcove can read.";
+
+/** What loading the key file at `keyPath` throws. */
+function loadFailure(keyPath: string): unknown {
+  try {
+    loadKeyFile(keyPath);
+  } catch (err) {
+    return err;
+  }
+  throw new Error("the key file loaded");
+}
+
+test.each([
+  ["a field off its format", JSON.stringify({ sharedSecret: "short" })],
+  ["cut-off JSON", '{"sharedSecret":"AAAA'],
+])("loadKeyFile names %s as malformed, with no parser text", (_, source) => {
+  const keyPath = path.join(dir, ".alcove.key");
+  fs.writeFileSync(keyPath, source);
+  const err = loadFailure(keyPath);
+  expect(exitCodeForError(err)).toBe(64);
+  expect((err as Error).message).toBe(`${keyPath} ${NOT_A_KEY_FILE}`);
+  expect((err as Error).cause).toBeUndefined();
+  expect(keyFileUnusableCauseOf(err)).toEqual({
+    kind: "key-file-unusable",
+    path: keyPath,
+    problem: "malformed",
+  });
+});
+
+test("loadKeyFile names a key file a newer version wrote", () => {
+  const keyPath = path.join(dir, ".alcove.key");
+  fs.writeFileSync(
+    keyPath,
+    JSON.stringify({ version: 99, sharedSecret: TOKEN }),
+  );
+  const err = loadFailure(keyPath);
+  expect((err as Error).message).toContain("a newer version of Alcove");
+  expect(keyFileUnusableCauseOf(err)?.problem).toBe("newer");
+});
+
+test("loadKeyFile names a file this process may not read as unreadable", () => {
+  const keyPath = path.join(dir, ".alcove.key");
+  saveKeyFile(keyPath, { sharedSecret: TOKEN });
+  denyReads(keyPath);
+  try {
+    const err = loadFailure(keyPath);
+    expect(exitCodeForError(err)).toBe(64);
+    expect(keyFileUnusableCauseOf(err)).toEqual({
+      kind: "key-file-unusable",
+      path: keyPath,
+      problem: "unreadable",
+      accessRefused: true,
+    });
+  } finally {
+    restoreReads(keyPath);
+  }
+});
+
+test("loadKeyFile names a folder at the path as not a file", () => {
+  const keyPath = path.join(dir, ".alcove.key");
+  fs.mkdirSync(keyPath);
+  expect(keyFileUnusableCauseOf(loadFailure(keyPath))?.problem).toBe(
+    "not-a-file",
+  );
+});
+
+test("an absent key file is missing, and a link to nothing is not a file", () => {
+  const keyPath = path.join(dir, ".alcove.key");
+  expect(keyFileUnusableCauseOf(absentKeyFileError(keyPath))?.problem).toBe(
+    "missing",
+  );
+  fs.symlinkSync(path.join(dir, "gone"), keyPath);
+  expect(loadKeyFile(keyPath)).toBeUndefined();
+  expect(keyFileUnusableCauseOf(absentKeyFileError(keyPath))?.problem).toBe(
+    "not-a-file",
+  );
 });
 
 // --- saveKeyFile -------------------------------------------------------------
@@ -1115,7 +1196,7 @@ test("a key file without a version reads, and each write states version 1 first"
   );
 });
 
-test("a field the key file schema does not know is refused by name and the file left as it is", () => {
+test("a field the key file schema does not know is refused as a newer version's and the file left as it is", () => {
   const keyPath = path.join(dir, ".alcove.key");
   const bytes =
     "{\n" +
@@ -1123,14 +1204,10 @@ test("a field the key file schema does not know is refused by name and the file 
     '  "fieldFromALaterBuild": "2026-02-01T00:00:00.000Z"\n' +
     "}\n";
   fs.writeFileSync(keyPath, bytes, { mode: 0o600 });
-  expect(() => loadKeyFile(keyPath)).toThrow(
-    'The key file has the field \\"fieldFromALaterBuild\\", which this ' +
-      "version of Alcove does not read: it was made by a newer version of " +
-      "Alcove.",
-  );
+  expect(keyFileUnusableCauseOf(loadFailure(keyPath))?.problem).toBe("newer");
   expect(() =>
     markRotationInFlight(keyPath, TOKEN, Date.parse("2026-03-01T12:00:00Z")),
-  ).toThrow("fieldFromALaterBuild");
+  ).toThrow("was written by a newer version of Alcove");
   expect(fs.readFileSync(keyPath, "utf8")).toBe(bytes);
 });
 

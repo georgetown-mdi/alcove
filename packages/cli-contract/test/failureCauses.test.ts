@@ -64,6 +64,20 @@ describe("the stream field", () => {
     });
   });
 
+  it("escapes and bounds a key file's path, and keeps its problem", () => {
+    const field = failureCauseStreamField({
+      kind: "key-file-unusable",
+      path: `/data/\u001b[2J${"k".repeat(FAILURE_CAUSE_PATH_MAX_LENGTH)}`,
+      problem: "unreadable",
+      accessRefused: true,
+    });
+    expect(field).toMatchObject({ problem: "unreadable", accessRefused: true });
+    const { path } = field as { path: string };
+    expect(path).not.toContain("\u001b");
+    expect(path.length).toBeLessThanOrEqual(FAILURE_CAUSE_PATH_MAX_LENGTH + 40);
+    expect(failureCauseFromUntrusted(field)).toEqual(field);
+  });
+
   it("round trips the shared-name fact through a stream line and the validator", () => {
     const cause: FailureCause = {
       kind: "partner-never-arrived",

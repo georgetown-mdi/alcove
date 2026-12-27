@@ -203,6 +203,35 @@ const SAMPLES: {
       stage: "before-handshake",
     },
   ],
+  "key-file-unusable": [
+    {
+      kind: "key-file-unusable",
+      path: "/data/.alcove.key",
+      problem: "missing",
+    },
+    {
+      kind: "key-file-unusable",
+      path: "/data/.alcove.key",
+      problem: "not-a-file",
+    },
+    {
+      kind: "key-file-unusable",
+      path: "/data/.alcove.key",
+      problem: "unreadable",
+      accessRefused: true,
+    },
+    {
+      kind: "key-file-unusable",
+      path: "/data/.alcove.key",
+      problem: "unreadable",
+    },
+    {
+      kind: "key-file-unusable",
+      path: "/data/.alcove.key",
+      problem: "malformed",
+    },
+    { kind: "key-file-unusable", path: "/data/.alcove.key", problem: "newer" },
+  ],
   "partner-stopped-at-matching": [{ kind: "partner-stopped-at-matching" }],
   "partner-refused-certificate": [
     { kind: "partner-refused-certificate", certificate: "absent" },
@@ -848,6 +877,65 @@ describe("a console run that failed on a catalog cause", () => {
       message: `The shared secret expired at 2026-07-08T19:32:00.000Z. ${step}`,
     });
     expect(shown(expired).message).not.toContain("alcove invite");
+  });
+
+  test("a key file fault names the fault, and the way on that fits the run", () => {
+    const createdLost =
+      " If you no longer have that key file: Ask your partner for a new " +
+      "invitation, or start over, move alcove.yaml and .alcove.key out of " +
+      "your working folder, and create one for your partner to accept.";
+    const openedLost =
+      " If you no longer have that key file, start again with alcove invite.";
+    const replace =
+      "Replace it with the key file Alcove wrote for this exchange, then try " +
+      "again.";
+    const expected = {
+      missing: [
+        "Your working folder has no .alcove.key",
+        "Put this exchange's .alcove.key back beside alcove.yaml, then try " +
+          "again.",
+      ],
+      "not-a-file": [
+        "The .alcove.key in your working folder is not a file",
+        replace,
+      ],
+      malformed: [
+        "The .alcove.key in your working folder is not a usable key file",
+        replace,
+      ],
+      refused: [
+        "The .alcove.key in your working folder cannot be read",
+        "Give the account the console runs as permission to read it, then " +
+          "try again.",
+      ],
+      unreadable: [
+        "The .alcove.key in your working folder cannot be read",
+        "Check that the disk or share holding your working folder is " +
+          "available, then try again.",
+      ],
+      newer: [
+        "The .alcove.key in your folder was written by a newer version of " +
+          "Alcove",
+        "Update Alcove, then open the configuration again.",
+      ],
+    } as const;
+    for (const cause of SAMPLES["key-file-unusable"]) {
+      const refused =
+        cause.problem === "unreadable" && cause.accessRefused === true;
+      const [title, step] = expected[refused ? "refused" : cause.problem];
+      const replaceable =
+        cause.problem !== "unreadable" && cause.problem !== "newer";
+      const sentence = failureCauseSentence(cause);
+      expect(consoleFailureForCause(cause)).toEqual({
+        title,
+        message: `${sentence} ${step}${replaceable ? createdLost : ""}`,
+        ...(replaceable ? { freshInvitationBesideRetry: true } : {}),
+      });
+      expect(consoleFailureForCause(cause, OPENED)).toEqual({
+        title,
+        message: `${sentence} ${step}${replaceable ? openedLost : ""}`,
+      });
+    }
   });
 
   test.each(["inviter", "acceptor"] as const)(

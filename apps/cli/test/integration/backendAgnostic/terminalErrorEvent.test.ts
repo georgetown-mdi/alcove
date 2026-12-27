@@ -15,6 +15,7 @@ import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { saveConfig } from "../../../src/config";
 import { saveKeyFile } from "../../../src/keyFile";
 import { FUTURE, sampleToken } from "../../invitationDisplayTestSupport";
+import { denyReads, restoreReads } from "../../readAccess";
 
 /**
  * A failed run under --event-stream, as a supervisor sees it: the CLI as a
@@ -78,12 +79,13 @@ function writeConfig(connection: ConnectionConfig): void {
 
 interface FailedRun {
   status: number | null;
+  stdout: string;
   stderr: string;
   events: Array<Record<string, unknown>>;
 }
 
 /** Run `alcove exchange` non-interactively with fd 3 wired to a pipe. */
-function runExchange(): Promise<FailedRun> {
+function runExchange(extra: Array<string> = []): Promise<FailedRun> {
   return runCli([
     "exchange",
     path.join(work, "input.csv"),
@@ -96,6 +98,7 @@ function runExchange(): Promise<FailedRun> {
     "--peer-timeout",
     "5s",
     "--event-stream",
+    ...extra,
   ]);
 }
 
@@ -104,9 +107,13 @@ function runCli(args: Array<string>): Promise<FailedRun> {
   const child = spawn(
     process.execPath,
     ["--import", pathToFileURL(require.resolve("tsx")).href, cliEntry, ...args],
-    { cwd: work, stdio: ["ignore", "ignore", "pipe", "pipe"] },
+    { cwd: work, stdio: ["ignore", "pipe", "pipe", "pipe"] },
   );
+  let stdout = "";
   let stderr = "";
+  child.stdout?.on("data", (data: Buffer) => {
+    stdout += data.toString("utf8");
+  });
   const fd3: Buffer[] = [];
   child.stderr?.on("data", (data: Buffer) => {
     stderr += data.toString("utf8");
@@ -121,6 +128,7 @@ function runCli(args: Array<string>): Promise<FailedRun> {
       clearTimeout(deadline);
       resolve({
         status,
+        stdout,
         stderr,
         events: Buffer.concat(fd3)
           .toString("utf8")
@@ -248,6 +256,148 @@ test(
     const terminal = expectOneTerminalError(run);
     expect(terminal.category).toBe("config");
     expect(terminal.message).toContain("does not exist");
+  },
+  RUN_DEADLINE_MS + 10_000,
+);
+
+/** A recognisable stand-in for each secret value a key file holds. */
+const FAKE_SECRET = "FAKEsecretFAKEsecretFAKEsecretFAKEsecretFAK";
+const FAKE_VERIFIER = "FAKEverifierFAKEverifierFAKEverifierFAKEver";
+
+/** Each key file fault: the file's text, the problem its cause names, and
+ * what the report states. */
+const KEY_FILE_FAULTS: ReadonlyArray<{
+  name: string;
+  source?: string;
+  unreadable?: true;
+  problem: string;
+  says: string;
+  step: string;
+}> = [
+  {
+    name: "malformed",
+    source: JSON.stringify({
+      sharedSecret: `${FAKE_SECRET}!!`,
+      expires: FAKE_SECRET,
+      rotationHistory: [{ verifier: `${FAKE_VERIFIER}!` }],
+    }),
+    problem: "malformed",
+    says: "is not a key file this version of Alcove can read.",
+    step: "remove what is at that path",
+  },
+  {
+    name: "cut off",
+    source: `${FAKE_SECRET} ${FAKE_VERIFIER}`,
+    problem: "malformed",
+    says: "is not a key file this version of Alcove can read.",
+    step: "remove what is at that path",
+  },
+  {
+    name: "newer",
+    source: JSON.stringify({ version: 99, sharedSecret: FAKE_SECRET }),
+    problem: "newer",
+    says: "was written by a newer version of Alcove",
+    step: "Run the newer version of Alcove that wrote it.",
+  },
+  {
+    name: "unreadable",
+    source: JSON.stringify({ sharedSecret: FAKE_SECRET }),
+    unreadable: true,
+    problem: "unreadable",
+    says: "This process cannot read ",
+    step: "permission",
+  },
+  {
+    name: "missing",
+    problem: "missing",
+    says: "There is no file at ",
+    step: "run alcove exchange --invitation with it",
+  },
+];
+
+/** Put `fault` at the key file's path while `run` is under way. */
+async function withKeyFileFault(
+  { source, unreadable }: (typeof KEY_FILE_FAULTS)[number],
+  run: () => Promise<void>,
+): Promise<void> {
+  const keyFile = path.join(work, "alcove.key");
+  if (source === undefined) fs.rmSync(keyFile);
+  else fs.writeFileSync(keyFile, source);
+  if (unreadable === true) denyReads(keyFile);
+  try {
+    await run();
+  } finally {
+    if (unreadable === true) restoreReads(keyFile);
+  }
+}
+
+function expectNothingReadShown(...outputs: Array<string>): void {
+  for (const output of outputs) {
+    expect(output).not.toMatch(/FAKE(secret|verifier)/);
+    expect(output).not.toContain("invalid_format");
+  }
+}
+
+test.each(KEY_FILE_FAULTS)(
+  "a $name key file ends the stream with its cause and step, and shows nothing read from it",
+  async (fault) => {
+    fs.mkdirSync(path.join(work, "shared"));
+    writeConfig({
+      channel: "filedrop",
+      path: path.join(work, "shared"),
+    } as ConnectionConfig);
+    await withKeyFileFault(fault, async () => {
+      const logFile = path.join(work, "run.log");
+      const run = await runExchange(["--log-file", logFile]);
+      expect(run.status).toBe(64);
+      const terminal = expectOneTerminalError(run);
+      expect(terminal.cause).toEqual({
+        kind: "key-file-unusable",
+        path: path.join(work, "alcove.key"),
+        problem: fault.problem,
+        ...(fault.unreadable === true ? { accessRefused: true } : {}),
+      });
+      expect(terminal.message).toContain(fault.says);
+      expect(terminal.nextStep).toContain(fault.step);
+      const logged = fs.readFileSync(logFile, "utf8");
+      expect(logged).toContain(fault.says);
+      expectNothingReadShown(
+        run.stdout,
+        run.stderr,
+        logged,
+        JSON.stringify(run.events),
+      );
+    });
+  },
+  RUN_DEADLINE_MS + 10_000,
+);
+
+test.each(KEY_FILE_FAULTS)(
+  "relay check over a $name key file states the fault and its step",
+  async (fault) => {
+    writeConfig({
+      channel: "webrtc",
+      role: "inviter",
+      server: { host: "peer.example.org" },
+      turn: [
+        { url: "turns:turn.example.org:5349", username: "u", credential: "c" },
+      ],
+    } as ConnectionConfig);
+    await withKeyFileFault(fault, async () => {
+      const run = await runCli([
+        "relay",
+        "check",
+        "--json",
+        "--config-file",
+        path.join(work, "alcove.yaml"),
+        "--key-file",
+        path.join(work, "alcove.key"),
+      ]);
+      expect(run.status).toBe(64);
+      expect(run.stderr).toContain(fault.says);
+      expect(run.stderr).toContain(fault.step);
+      expectNothingReadShown(run.stdout, run.stderr);
+    });
   },
   RUN_DEADLINE_MS + 10_000,
 );

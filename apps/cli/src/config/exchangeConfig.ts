@@ -1,5 +1,4 @@
 import type { CheckWarning } from "@alcove/cli-contract";
-import { anchoredPath } from "@alcove/cli-contract/config-paths";
 import { PLACEHOLDER_SSH_USERNAME } from "@alcove/core/config/endpointProducer";
 import { parseUsableExchangeSpec } from "@alcove/core/config/unusableSettings";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
@@ -34,6 +33,7 @@ import {
   type FolderSources,
 } from "../connection/folderSources";
 import {
+  absentKeyFileError,
   checkKeyFileExpiry,
   rotationInFlightNotice,
   type KeyFile,
@@ -77,33 +77,11 @@ export type ExchangeConfigOptions = Omit<
   "logLevel" | "logFile" | "verbosity" | "eventStream" | "record"
 >;
 
-/**
- * What {@link loadConfig} states ahead of and behind a store's location where
- * it holds no key.
- */
-const MISSING_KEY: {
-  readonly [K in KeyStoreKind]: {
-    lead: string;
-    tried: (location: string) => string;
-    remedy: string;
-  };
-} = {
-  file: {
-    lead: "key file ",
-    tried: (location) => anchoredPath(location),
-    remedy:
-      " does not exist. If your key file is elsewhere, name it with " +
-      "--key-file; otherwise create one with 'alcove invite' (generate an " +
-      "invitation) or 'alcove accept' (accept a partner's invitation).",
-  },
-  vault: {
-    lead: "",
-    tried: (location) => location,
-    remedy:
-      " holds no key. Store a key file's contents in it as its key_file " +
-      "field, or run 'alcove exchange --invitation' once to write it there.",
-  },
-};
+/** What {@link loadConfig} states behind the location of a Vault secret that
+ * holds no key. */
+const EMPTY_SECRET_REMEDY =
+  " holds no key. Store a key file's contents in it as its key_file " +
+  "field, or run 'alcove exchange --invitation' once to write it there.";
 
 /** What {@link loadConfig} states behind an expired secret's location. */
 const EXPIRED_SECRET_REMEDY: { readonly [K in KeyStoreKind]: string } = {
@@ -484,31 +462,14 @@ function withStoredKey(
   const log = getLogger("exchange");
   const { connection, specAuth, exchangeDataSpec, identityFileAsWritten } =
     read;
-  let keyData: KeyFile | undefined;
-  try {
-    keyData = invitedKeyFile ?? keyStore.startingContents();
-  } catch (err) {
-    // A malformed existing key file is bad input the operator must fix or
-    // re-provision (exit 64), the same classification saveKeyFile gives a
-    // malformed token on write -- not a transport failure (69). loadKeyFile
-    // already raises a complete, leak-safe UsageError for an invalid-JSON key
-    // file; pass it through rather than re-wrapping (which would echo it twice).
-    // A schema failure (a raw ZodError, naming the field not its value) or an
-    // errno is reclassified here. A Vault store read its key in open().
-    if (err instanceof UsageError || err instanceof InternalConsistencyError)
-      throw err;
-    const message = messageWithOperatorText`key file at ${operatorSuppliedText(
-      keyStore.location,
-    )} is malformed: ${err instanceof Error ? err.message : String(err)}`;
-    throw keepOperatorSuppliedText(new UsageError(message.text), message);
-  }
+  const keyData = invitedKeyFile ?? keyStore.startingContents();
   // A missing key file is a configuration problem (exit 64), consistent with
   // the missing-config case above.
   if (keyData === undefined) {
-    const missing = MISSING_KEY[keyStore.kind];
-    const message = messageWithOperatorText`${missing.lead}${operatorSuppliedText(
-      missing.tried(keyStore.location),
-    )}${missing.remedy}`;
+    if (keyStore.kind === "file") throw absentKeyFileError(keyStore.location);
+    const message = messageWithOperatorText`${operatorSuppliedText(
+      keyStore.location,
+    )}${EMPTY_SECRET_REMEDY}`;
     throw keepOperatorSuppliedText(new UsageError(message.text), message);
   }
   // Hard stop on an already-expired token before any dataset prep, connection, or

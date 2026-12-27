@@ -17,8 +17,7 @@ import fs from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 
 import { rotatedKeyExpires } from "@alcove/core/config/keyFile";
-import { UsageError } from "@alcove/errors/errors";
-import { classifyFailure } from "@alcove/core/failureClass";
+import { markStatesItsOwnNextStep, UsageError } from "@alcove/errors/errors";
 import { compareTerms } from "@alcove/core/linkageTermsNegotiation";
 import {
   deriveHistoryVerifier,
@@ -48,7 +47,7 @@ import {
   signalingDefaultsApplied,
 } from "./connection/webrtc/brokerClient";
 import { fileKeyStore, type KeyStore } from "./keyStore";
-import { loadKeyFile, type KeyFile } from "./keyFile";
+import { keyFileUnusableCauseOf, loadKeyFile, type KeyFile } from "./keyFile";
 import { connectionFromEndpoint } from "./invitationEndpoint";
 import { configFileVaultKeyStore } from "./vaultKeyStore";
 
@@ -79,13 +78,15 @@ export async function openKeptKey(
   try {
     current = loadKeyFile(keyPath);
   } catch (err) {
-    if (classifyFailure(err) !== "unavailable") throw err;
+    if (keyFileUnusableCauseOf(err) === undefined) throw err;
     const message = messageWithOperatorText`the key file at ${operatorSuppliedText(
       keyPath,
     )} could not be read, so this invitation cannot be taken into it. Fix or move it, then accept the invitation again.`;
-    throw keepOperatorSuppliedText(
-      new UsageError(message.text, { cause: err }),
-      message,
+    throw markStatesItsOwnNextStep(
+      keepOperatorSuppliedText(
+        new UsageError(message.text, { cause: err }),
+        message,
+      ),
     );
   }
   return { store: fileKeyStore(keyPath), current };

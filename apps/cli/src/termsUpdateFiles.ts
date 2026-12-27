@@ -27,11 +27,7 @@ import {
 } from "./config";
 import { checkKeyFileExpiry, type KeyFile } from "./keyFile";
 import type { KeyStore } from "./keyStore";
-import {
-  keyStoreFailureOf,
-  VAULT_RE_INVITE_CLAUSE,
-  type KeyStoreKind,
-} from "./keyStoreWords";
+import { VAULT_RE_INVITE_CLAUSE, type KeyStoreKind } from "./keyStoreWords";
 import { parseSensitiveYaml } from "./sensitiveFile";
 
 /** A refusal naming an operator's file, the path marked as theirs. */
@@ -166,14 +162,6 @@ const UNUSABLE_KEY: {
   },
 };
 
-function malformedKeyRefusal(location: string, err: unknown): UsageError {
-  return refusalAbout(
-    "key file at ",
-    location,
-    ` is malformed: ${err instanceof Error ? err.message : String(err)}`,
-  );
-}
-
 /**
  * The shared secret in `keyFile`, read from `location` in a store of `kind`.
  *
@@ -215,15 +203,11 @@ function partnershipSecretIn(
 export async function readStoredPartnershipSecret(
   keyStore: KeyStore,
 ): Promise<string> {
-  let keyFile;
-  try {
-    keyFile = await keyStore.load();
-  } catch (err) {
-    if (err instanceof UsageError || keyStoreFailureOf(err) !== undefined)
-      throw err;
-    throw malformedKeyRefusal(keyStore.location, err);
-  }
-  return partnershipSecretIn(keyFile, keyStore.kind, keyStore.location);
+  return partnershipSecretIn(
+    await keyStore.load(),
+    keyStore.kind,
+    keyStore.location,
+  );
 }
 
 /** The name of the file a terms update made at `at` is saved to:

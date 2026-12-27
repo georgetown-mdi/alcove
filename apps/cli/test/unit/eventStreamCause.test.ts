@@ -369,6 +369,13 @@ test("every emitted cause passes the allowlist a consumer checks it against", ()
       expires: "2026-07-08T19:32:00.000Z",
       stage: "before-next-saved",
     },
+    { kind: "key-file-unusable", path: "/data/.alcove.key", problem: "newer" },
+    {
+      kind: "key-file-unusable",
+      path: "/data/.alcove.key",
+      problem: "unreadable",
+      accessRefused: true,
+    },
     { kind: "partner-stopped-at-matching" },
     { kind: "partner-refused-certificate", certificate: "absent" },
     { kind: "partner-refused-certificate", certificate: "divergent" },

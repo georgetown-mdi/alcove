@@ -268,6 +268,8 @@ const WEB_FAILURE_REMEDIES: {
   "single-pass-over-limit": singlePassOverLimitRemedy,
   "matches-over-limit": () => MATCHES_OVER_LIMIT_REMEDY,
   "shared-secret-unusable": () => NEW_INVITATION_STEP,
+  // Raised only by the command-line tool: no browser run reads a key file.
+  "key-file-unusable": undefined,
   "partner-stopped-at-matching": () => PARTNER_STOPPED_AT_MATCHING_REMEDY,
   // A one-off seat states this in its own copy first
   // (partnerCertificateStopCopy); this is a recurring run's. A partner holds

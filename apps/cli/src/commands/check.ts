@@ -2,7 +2,6 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 import type { Argv, Arguments } from "yargs";
-import { ZodError } from "zod";
 
 import {
   CHECK_OUTPUT_VERSION,
@@ -24,7 +23,6 @@ import {
   unusedCommonIdNote,
 } from "@alcove/standardization/standardization";
 import { DEFAULT_SERVER_CONNECT_TIMEOUT_MS } from "@alcove/connection-settings/connection";
-import { keyFileRefusedAsNewer } from "@alcove/core/config/keyFile";
 import { unusableSettings } from "@alcove/core/config/unusableSettings";
 import { UsageError } from "@alcove/errors/errors";
 import { WebSocketRelayCloseCode } from "@alcove/relay-protocol/websocketRelayCloseCodes";
@@ -39,11 +37,13 @@ import {
   LOCAL_CHECK_CAUSE_SENTENCES,
   mountFolderStep,
   mountPointStep,
-  NEW_SHARED_SECRET_STEP,
   signInToShareStep,
   UPDATE_ALCOVE_STEP,
 } from "@alcove/failure-causes/checkProblem";
-import { failureCauseOf } from "@alcove/failure-causes/failureCause";
+import {
+  failureCauseOf,
+  KEY_FILE_CHECK_CAUSES,
+} from "@alcove/failure-causes/failureCause";
 import { withTimeout } from "@alcove/connection-settings/promise";
 import { proxyFailureSteps } from "@alcove/connection-settings/environmentProxy";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -101,7 +101,7 @@ import {
   DEFAULT_KEY_FILE_HELP,
   defaultKeyFileFor,
   type KeyFile,
-  OVERSIZED_READ_CODES,
+  keyFileUnusableCauseOf,
 } from "../keyFile";
 import {
   INSTEAD_OF_THE_KEY_FILE_ALONE,
@@ -109,6 +109,7 @@ import {
 } from "../keyFilePreflight";
 import { classifyKeyPath } from "../keyPathClassification";
 import { fileKeyStore } from "../keyStore";
+import { keyFileStep } from "../keyStoreWords";
 import {
   askRelays,
   RELAY_CHECK_ROLE_REQUIRED,
@@ -792,17 +793,22 @@ async function keyFileProblem(
   try {
     key = fileKeyStore(keyFile).startingContents();
   } catch (err) {
-    if (err instanceof ZodError && keyFileRefusedAsNewer(err))
-      return found("keyFormatNewer", { kind: "updateAlcove" });
-    const code = errnoOf(err);
-    if (typeof code !== "string" || OVERSIZED_READ_CODES.has(code))
-      return found("keyMalformed", newInvitation);
-    return found(
-      "fileUnreadable",
-      accessRefused(err)
-        ? { kind: "grantAccess", path: checked }
-        : { kind: "mountFolder", folder: path.dirname(checked) },
-    );
+    const cause = keyFileUnusableCauseOf(err);
+    if (cause === undefined) throw err;
+    const kind = KEY_FILE_CHECK_CAUSES[cause.problem];
+    switch (cause.problem) {
+      case "newer":
+        return found(kind, { kind: "updateAlcove" });
+      case "unreadable":
+        return found(
+          kind,
+          cause.accessRefused === true
+            ? { kind: "grantAccess", path: checked }
+            : { kind: "mountFolder", folder: path.dirname(checked) },
+        );
+      default:
+        return found(kind, newInvitation);
+    }
   }
   if (key === undefined) return found("fileMissing", newInvitation);
   if (checkKeyFileExpiry(key, Date.now()) === "expired")
@@ -1261,28 +1267,6 @@ function replacesIdentity(remedy: CheckRemedy, cause: CheckCauseKind): boolean {
     : remedy.kind === "nameIdentity" && cause !== "fileMissing";
 }
 
-/**
- * What a new invitation asks of the operator for a key file problem of
- * `cause`: a key file elsewhere is named with `--key-file`, anything at the
- * path other than a missing file is removed before the invitation, and for a
- * missing file an invitation the partner already sent is used with
- * `alcove exchange --invitation`.
- */
-function newInvitationText(cause: CheckCauseKind): string {
-  if (cause === "keyExpired") return EXPIRED_KEY_STEP;
-  if (cause === "fileMissing")
-    return (
-      "if your key file is elsewhere, name it with --key-file; if your " +
-      "partner sent you an invitation, run alcove exchange --invitation " +
-      "with it, which saves the key; otherwise " +
-      NEW_SHARED_SECRET_STEP
-    );
-  return (
-    "if your key file is elsewhere, name it with --key-file; otherwise " +
-    `remove what is at that path and ${NEW_SHARED_SECRET_STEP}`
-  );
-}
-
 /** The configuration block an acceptance writes from the invitation's relay. */
 const INVITATION_RELAY_BLOCK = "connection.invitation_relay.";
 
@@ -1400,7 +1384,9 @@ function remedyText(
           : "")
       );
     case "newInvitation":
-      return newInvitationText(cause.kind);
+      return cause.kind === "keyExpired"
+        ? EXPIRED_KEY_STEP
+        : keyFileStep(cause.kind === "fileMissing");
     case "fixClock":
       return (
         "correct this device's clock, then run the check again. If the " +
