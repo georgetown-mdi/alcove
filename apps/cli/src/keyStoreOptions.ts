@@ -23,7 +23,7 @@ import {
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import {
   configFileArgument,
-  shownCommandArgument,
+  wholeCommandArgument,
 } from "@alcove/party-files/commandLine";
 import { referencesNameOneFile } from "@alcove/party-files/configFilePaths";
 
@@ -126,7 +126,7 @@ function setKeyStoreCommand(
       return value === undefined
         ? []
         : [
-            ` key_store.${keyPath.join(".")}=${shownCommandArgument(String(value))}`,
+            ` key_store.${keyPath.join(".")}=${wholeCommandArgument(String(value))}`,
           ];
     },
   );

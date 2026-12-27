@@ -104,7 +104,10 @@ export function warnOnNewKeyForAnotherName(
         : `Set signing.identity_file to ${shownWholePath(fileToName)}, so ` +
           "that a run uses this key. ") +
       "Give each 'alcove exchange' --identity with the key's name, or set " +
-      "linkage_terms.identity to it. A run that does neither is refused.",
+      "linkage_terms.identity to it. " +
+      (fileToName === undefined
+        ? "A run that does neither is refused."
+        : "A run that uses this key and does neither is refused."),
   );
 }
 
