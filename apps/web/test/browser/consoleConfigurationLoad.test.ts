@@ -3014,20 +3014,31 @@ describe("the open configuration over the files it is derived across", () => {
     expect(pageText()).toContain("Enroll this exchange at your relay");
   });
 
-  test("a refused relay keeps its fields open while it is corrected, until Done", async () => {
+  test("a refused relay keeps its fields open while it is corrected, until Done, also after leaving the step", async () => {
     await reviewOwnRelay(undefined, undefined);
-    await page.getByRole("button", { name: "Set a relay" }).click();
     const field = page.getByLabelText(TURN_FIELD);
+    const correct = async (): Promise<void> => {
+      for (let typed = 1; typed <= OWN_TURN.length; typed += 1) {
+        await field.fill(OWN_TURN.slice(0, typed));
+        await expect.element(field).toHaveValue(OWN_TURN.slice(0, typed));
+      }
+      await page.getByRole("button", { name: "Done" }).click();
+      await expect.element(field).not.toBeInTheDocument();
+      expect(pageText()).toContain(`Relay: ${OWN_TURN}.`);
+    };
+    await page.getByRole("button", { name: "Set a relay" }).click();
     await field.fill("https://relay.example.org");
     await page.getByRole("button", { name: "Done" }).click();
     await expect.element(field).toBeVisible();
-    for (let typed = 1; typed <= OWN_TURN.length; typed += 1) {
-      await field.fill(OWN_TURN.slice(0, typed));
-      await expect.element(field).toHaveValue(OWN_TURN.slice(0, typed));
-    }
-    await page.getByRole("button", { name: "Done" }).click();
+    await correct();
+
+    await page.getByRole("button", { name: "Change relay" }).click();
+    await field.fill("https://relay.example.org");
+    window.history.back();
     await expect.element(field).not.toBeInTheDocument();
-    expect(pageText()).toContain(`Relay: ${OWN_TURN}.`);
+    window.history.forward();
+    await expect.element(field).toHaveValue("https://relay.example.org");
+    await correct();
   });
 
   test("a relay changed on an opened webrtc configuration is saved by the start, and its account entry is kept", async () => {

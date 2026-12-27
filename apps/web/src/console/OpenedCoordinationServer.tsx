@@ -100,7 +100,7 @@ export function OpenedCoordinationServer({
   /** Changes when the file is written, which starts the relay check afresh. */
   configurationGeneration: number;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(relay.problems !== undefined);
   const [checked, setChecked] = useState(false);
   const server = openedSignalingServer(configuration);
   if (server === undefined) return null;
