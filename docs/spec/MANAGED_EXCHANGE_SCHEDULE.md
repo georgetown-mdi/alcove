@@ -317,7 +317,7 @@ Two boundaries the occupancy holds:
 
 Within those, an attempt is re-made only for a partner who never arrived, which
 includes one that did not answer at a WebSocket relay ([WEBSOCKET_RELAY.md](WEBSOCKET_RELAY.md#a-partner-that-does-not-answer)), for
-a file with this side's own name in the exchange folder, for a failure with no
+a file with this side's own name in the exchange folder, for networks that let no direct connection open, for a failure with no
 determinate local cause, and for a refusal of the single-writer lock (above). A lapsed `expires`, a stored copy the
 run cannot use, a signing identity this browser does not hold, an unusable input, a shortfall against the standing terms, a refused disclosure, a signing certificate either party refused, a data channel the partner opened that this run refused, a failed rotation
 persist on either side, and a handshake that failed closed each reproduce identically on the
@@ -325,6 +325,11 @@ next attempt, so each ends the window's occupancy where it happened.
 An SFTP message write that was not confirmed ends it too, since a run in a
 folder that may hold an unconfirmed message cannot go on from it; a
 failed-closed handshake that wraps one is treated as the handshake.
+
+Networks that let no direct connection open are tried again although a relay is
+what usually clears them: a partner whose app reloaded as the connection opened
+fails the same way, and a side that stopped would leave its partner's later
+attempts to end as no-shows.
 
 The record itself is read on that same per-attempt cadence, and each attempt
 runs the record that read returns -- its secret, input handle, document, and
@@ -354,7 +359,7 @@ rather than once per attempt:
 | ----------- | ---------- | ------------------- | --------------------------- |
 | `"succeeded"` | an attempt completed the exchange, or another context recorded a success inside the window | reset to 0 | no -- the run recorded its own |
 | `"missed"` | none did, at least one found the partner absent, and none failed in a way that proves the partner was met | incremented | no -- the run recorded its own |
-| `"failed"` | its attempts failed, none of them on an absent partner -- or one of them proved the partner was met | unchanged | no -- the run recorded its own |
+| `"failed"` | its attempts failed, none of them on an absent partner -- or one of them proved the partner was met | unchanged | only for a `"no-direct-connection"` entry a later attempt replaced (below); otherwise the run recorded its own |
 | `"unattempted"` | it closed with every attempt refused the single-writer lock, held by another context, or it elapsed while a setting held the runs | unchanged | no -- the window has no bookkeeping |
 
 The `"missed"` row folds rather than reading the last attempt because an attempt
@@ -370,13 +375,30 @@ failed closed ran against a partner on the far end of an open channel, a
 rotation persist fails only after that handshake succeeded and the terms
 exchange derived the next secret, the partner's abort stating that it could
 not save that secret is read after this side stored it, a refusal of the partner's data channel is read only once that
-channel opened, an SFTP message write that was not confirmed comes from a send, which needs the partner id the
+channel opened, a [`no-direct-connection`](CLI_EVENTS.md#the-failure-cause) cause is given only where the partner's session description arrived, an SFTP message write that was not confirmed comes from a send, which needs the partner id the
 rendezvous read, and any failure past the data-exchange
 boundary postdates the handshake. Per the
 [`consecutiveMisses`](#the-schedule-object) row, a partnership that met is a
 desync/attack question rather than a coordination-drift one, so such a window
 records `"failed"` and counts nothing. A failure with no determinate cause
 proves nothing either way and leaves the fold to the absence above.
+
+The two sides' last attempts rarely end together, so a window whose networks let
+no direct connection open often ends on a no-show or a dropped connection, whose
+entry would hide that a relay is needed. Where the window's last attempt ended
+that way, its advance writes the latest `"no-direct-connection"` entry again,
+stamped as the last attempt ended, so the run history lists it once more. It
+does so only where the record, read again as the window ends, holds the secret,
+connection, `ownRelay`, `defaultRelayOn`, and `relayRegistrar` that attempt ran
+with, so a relay turned on or a re-invite during the window is not answered with
+the earlier advice. An attempt that a relay enrollment or a re-invite stopped
+drops the entry too, since enrolling again at the stored registrar leaves all of
+those equal. An attempt whose failure ends the occupancy keeps its own entry.
+
+Two cases are not told apart. Enrolling again at the stored registrar between
+attempts, or after the last one, stops no attempt and leaves those settings
+equal, so the earlier entry is written again. An enrollment or a re-invite that
+stops an attempt and then fails drops an entry whose advice still holds.
 
 `"unattempted"` is the one disposition that is not an outcome the record can
 hold. For a window closed under the lock, another context was running this very
@@ -389,7 +411,8 @@ window already advanced past; a
 `"succeeded"` one is credited at the next wake (see
 [Catch-up on wake](#catch-up-on-wake)), while any other outcome it records leaves
 the window uncounted. Every other disposition's `lastRun` is written by the run
-itself, so the schedule advance has none and cannot contend with it.
+itself, so but for the `"no-direct-connection"` entry above, which a later-stamped
+entry outranks, the schedule advance has none and cannot contend with it.
 
 Three records are passed over rather than attempted, each leaving its window
 with no disposition at all -- the wake that finds the window elapsed counts it

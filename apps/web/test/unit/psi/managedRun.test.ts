@@ -6,6 +6,10 @@ import {
   PeerAbortError,
   markStatesItsOwnNextStep,
 } from "@alcove/errors/errors";
+import {
+  NO_DIRECT_CONNECTION_RELAYS,
+  markFailureCause,
+} from "@alcove/failure-causes/failureCause";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { NEXT_SECRET_STORE_FAILED_ABORT_REASON } from "@alcove/connection/partnerAbortFrame";
 import { encodeInvitation } from "@alcove/core/config/invitation";
@@ -38,6 +42,10 @@ import {
   managedWindowRunStage,
   stopWaitingManagedWindowRun,
 } from "@psi/managed/managedWindowRuns";
+import {
+  recordRelaysLeftOut,
+  withPeerRelaysLeftOut,
+} from "@psi/transport/iceGathering";
 import { BrowserSshConnectionsRefusedError } from "@psi/transport/browserSsh/browserSshErrors";
 import { ManagedExchangeLockUnavailableError } from "@psi/managed/managedExchangeLock";
 import { PartnerNoShowError } from "@psi/transport/waitForConnection";
@@ -473,6 +481,52 @@ describe("runManagedRerun: an SFTP server refusing connections", () => {
         failureKind: "sftp-connections-refused",
       },
     ]);
+  });
+});
+
+describe("rerunFailureLastRun: a connection that did not open", () => {
+  const at = Date.parse("2026-07-14T12:00:00.000Z");
+  const unopened = (siteRelayOff: boolean): Error => {
+    const peer = {};
+    recordRelaysLeftOut(peer, [], siteRelayOff);
+    return withPeerRelaysLeftOut(
+      peer,
+      Object.assign(new Error("open timed out"), { type: "webrtc" }),
+    );
+  };
+  const stamp = (error: Error, dataExchangeStarted = false) =>
+    rerunFailureLastRun(error, at, false, dataExchangeStarted);
+  const entry = { at: new Date(at).toISOString(), outcome: "failed" };
+
+  test.each(NO_DIRECT_CONNECTION_RELAYS)(
+    "stores the cause with relay %s, and this build's relay only where it was off",
+    (relay) => {
+      const cause = { kind: "no-direct-connection", relay } as const;
+      const stored = {
+        ...entry,
+        failureKind: "no-direct-connection",
+        noDirectConnectionRelay: relay,
+      };
+      expect(stamp(markFailureCause(unopened(false), cause))).toStrictEqual(
+        stored,
+      );
+      expect(stamp(markFailureCause(unopened(true), cause))).toStrictEqual({
+        ...stored,
+        defaultRelayOff: true,
+      });
+      expect(
+        stamp(markFailureCause(unopened(false), cause), true),
+      ).toStrictEqual({ ...entry, failureKind: "transport" });
+    },
+  );
+
+  test("stores a failure of no named cause as transport, marked where the relay was off", () => {
+    const stored = { ...entry, failureKind: "transport" };
+    expect(stamp(unopened(false))).toStrictEqual(stored);
+    expect(stamp(unopened(true))).toStrictEqual({
+      ...stored,
+      defaultRelayOff: true,
+    });
   });
 });
 

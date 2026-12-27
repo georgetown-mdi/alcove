@@ -10,6 +10,7 @@ import { FormatMigrationError } from "@alcove/document-schema/formatMigration";
 import { InternalConsistencyError } from "@alcove/errors/errors";
 import { KeyFileSchema } from "@alcove/core/config/keyFile";
 import { MAX_REGISTRAR_RETRY_AFTER_SECONDS } from "@alcove/core/relayRegistrarClient";
+import { NO_DIRECT_CONNECTION_RELAYS } from "@alcove/failure-causes/failureCause";
 import { ROTATION_HISTORY_MAX_ENTRIES } from "@alcove/core/rotationHistory";
 import { ZodError } from "zod";
 import { computeTermsHash } from "@alcove/core/records/exchangeRecord";
@@ -989,6 +990,48 @@ describe("parseManagedExchangeRecord reader-rejects-unknown", () => {
     };
     const record = buildManagedExchangeRecord(newExchange({ lastRun }));
     expect(parseManagedExchangeRecord(record).lastRun).toStrictEqual(lastRun);
+  });
+
+  test.each(
+    [
+      ...NO_DIRECT_CONNECTION_RELAYS.map((relay) => ({
+        failureKind: "no-direct-connection" as const,
+        noDirectConnectionRelay: relay,
+      })),
+      {
+        failureKind: "no-direct-connection" as const,
+        noDirectConnectionRelay: "none" as const,
+        defaultRelayOff: true as const,
+      },
+      { failureKind: "transport" as const, defaultRelayOff: true as const },
+    ].map((reading) => [reading]),
+  )("reads back a connection the networks did not allow: %o", (reading) => {
+    const lastRun: ManagedExchangeLastRun = {
+      at: "2026-07-14T09:00:00.000Z",
+      outcome: "failed",
+      ...reading,
+    };
+    const record = buildManagedExchangeRecord(newExchange({ lastRun }));
+    expect(parseManagedExchangeRecord(record).lastRun).toStrictEqual(lastRun);
+  });
+
+  test.each([
+    { noDirectConnectionRelay: "turn:relay.example.org" },
+    { defaultRelayOff: false },
+  ])("refuses a relay reading outside its closed set: %o", (reading) => {
+    const record = buildManagedExchangeRecord(newExchange());
+    const read = (added: object): boolean =>
+      safeParseManagedExchangeRecord({
+        ...record,
+        lastRun: {
+          at: "2026-07-14T09:00:00.000Z",
+          outcome: "failed",
+          failureKind: "no-direct-connection",
+          ...added,
+        },
+      }).success;
+    expect(read({})).toBe(true);
+    expect(read(reading)).toBe(false);
   });
 
   test("reads a v10 record's transport failure as stored", () => {
@@ -4026,6 +4069,7 @@ describe("the rotation-in-flight marker", () => {
     "message-write-unconfirmed": false,
     "sftp-connections-refused": false,
     "other-run-files": false,
+    "no-direct-connection": false,
     "partner-data-unusable": false,
     cancelled: false,
   } satisfies Record<ManagedExchangeFailureKind, boolean>;

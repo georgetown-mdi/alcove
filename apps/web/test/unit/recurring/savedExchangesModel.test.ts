@@ -7,6 +7,7 @@ import {
   savedExchangeRow,
   savedExchangeRows,
 } from "@recurring/savedExchangesModel";
+import { DEFAULT_RELAY_SWITCH_LABEL } from "@psi/transport/defaultRelaySwitch";
 import { NO_STANDING_CONDITION } from "@psi/managed/managedExchangeRecord";
 import { applyManagedExchangeLastRun } from "@psi/managed/managedRecordLastRun";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
@@ -227,6 +228,30 @@ describe("savedExchangeRow", () => {
       );
     },
   );
+
+  test.each([
+    [
+      { failureKind: "no-direct-connection", noDirectConnectionRelay: "none" },
+      "Last run stopped: your networks did not allow a direct connection",
+      '; on its page, choose "Set a relay" under Connection settings',
+    ],
+    [
+      { failureKind: "transport", defaultRelayOff: true },
+      "Last run did not complete",
+      `; on its page, turn on "${DEFAULT_RELAY_SWITCH_LABEL}" under Connection settings`,
+    ],
+    [{ failureKind: "transport" }, "Last run did not complete", ""],
+  ] as const)("a run that did not connect, %o", (reading, happened, step) => {
+    const at = "2026-07-14T09:00:00.000Z";
+    const row = savedExchangeRow(
+      record({ lastRun: { at, outcome: "failed", ...reading } }),
+      undefined,
+      NOW,
+    );
+    expect(row.status).toBe(
+      `${happened} (${dateTimeLabel(new Date(at))})${step}`,
+    );
+  });
 
   test("a linkage shortfall displays as its own quiet line, not the input file's", () => {
     const row = savedExchangeRow(

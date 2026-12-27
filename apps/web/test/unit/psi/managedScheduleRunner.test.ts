@@ -56,6 +56,7 @@ import { RotationPersistError } from "@psi/managed/managedRunRotate";
 import { applyManagedExchangeLastRun } from "@psi/managed/managedRecordLastRun";
 import { applyManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
 import { applyManagedExchangeReinviteRotation } from "@psi/managed/managedRecordReinvite";
+import { applyManagedExchangeRelayRegistrar } from "@psi/managed/managedRecordRelayRegistration";
 import { applyManagedExchangeScheduleAdvance } from "@psi/managed/managedRecordSchedule";
 import { betweenVisitNotice } from "@psi/managed/betweenVisitNotice";
 import { dateTimeLabel } from "@psi/formatting";
@@ -82,6 +83,7 @@ import type {
   ManagedScheduleTickSeams,
 } from "@psi/managed/managedScheduleRunner";
 import type { DefaultRelayRefusal } from "@psi/transport/defaultRelayRefusal";
+import type { ManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
 import type { ManagedExchangeScheduleAdvance } from "@psi/managed/managedRecordSchedule";
 import type { ManagedFailedTier } from "@psi/managed/managedFailureNotice";
 import type { ManagedLocalState } from "@psi/managed/managedLocalStateShape";
@@ -1482,6 +1484,202 @@ describe("a window whose run could not confirm a message write", () => {
       filesIgnoredPastAgeMs: 3_600_000,
     });
     expect(JSON.stringify(stored?.recentRuns)).not.toContain("a-000001-9");
+  });
+});
+
+describe("a window whose networks let no direct connection open", () => {
+  const blocked = (): AttemptScript[number] => ({
+    kind: "fail",
+    error: markFailureCause(
+      new ConnectionError("the connection did not open", "transport"),
+      { kind: "no-direct-connection", relay: "none" },
+    ),
+  });
+  const dropped = (): AttemptScript[number] => ({
+    kind: "fail",
+    error: new ConnectionError("the channel closed", "transport"),
+  });
+
+  /** `editAfter` holds the write another tab makes once the attempt of that
+   * number has failed and its outcome is stamped. */
+  async function tickStamped(
+    script: AttemptScript,
+    editAfter: Partial<
+      Record<number, (record: ManagedExchangeRecord) => ManagedExchangeRecord>
+    > = {},
+    record = recordWith(),
+  ) {
+    let attemptsStamped = 0;
+    const runner = harness({
+      records: [record],
+      startAt: "2026-01-06T14:00:00.000Z",
+      script,
+      writeAfterFailedAttempt: (held) => {
+        const step = script[Math.min(attemptsStamped, script.length - 1)];
+        attemptsStamped += 1;
+        if (step.kind !== "fail") return held;
+        const atMs = runner.nowMs();
+        const lastRun = rerunFailureLastRun(step.error, atMs, false, false);
+        const stamped =
+          lastRun === undefined
+            ? held
+            : applyManagedExchangeLastRun(held, lastRun, atMs, atMs);
+        return editAfter[attemptsStamped]?.(stamped) ?? stamped;
+      },
+    });
+    const [entry] = await tickManagedSchedules(runner.seams);
+    const stored = runner.stored.get(record.id);
+    if (stored === undefined) throw new Error("expected the record");
+    const notice = betweenVisitNotice({
+      record: stored,
+      local: undefined,
+      caughtUpMisses: entry.caughtUpMisses,
+      disposition: entry.disposition,
+      now: runner.nowMs(),
+    });
+    return { entry, runner, stored, notice };
+  }
+
+  test("is tried again, and a later attempt can complete", async () => {
+    const { entry } = await tickStamped([blocked(), { kind: "succeed" }]);
+    expect(entry.attempts).toBe(2);
+    expect(entry.disposition).toBe("succeeded");
+  });
+
+  test.each([
+    ["to the close", [blocked()]],
+    ["after a no-show", [...noShowScript(), blocked()]],
+    ["then a no-show", [blocked(), ...noShowScript()]],
+    ["then a dropped connection", [blocked(), dropped()]],
+  ])(
+    "%s counts no miss, keeps the cause and notifies",
+    async (_name, script) => {
+      const { entry, stored, notice } = await tickStamped(script);
+      expect(entry.disposition).toBe("failed");
+      expect(stored.schedule?.consecutiveMisses).toBe(0);
+      expect(stored.lastRun).toEqual({
+        at: expect.any(String),
+        outcome: "failed",
+        failureKind: "no-direct-connection",
+        noDirectConnectionRelay: "none",
+      });
+      expect(notice?.kind).toBe("no-direct-connection");
+    },
+  );
+
+  test("then a failure that ends the window leaves that failure's entry", async () => {
+    const { entry, runner, stored } = await tickStamped([
+      blocked(),
+      { kind: "fail", error: new AuthenticationError("mismatch") },
+    ]);
+    expect(entry.attempts).toBe(2);
+    expect(runner.advances[0].advance).not.toHaveProperty("lastRun");
+    expect(stored.lastRun?.failureKind).toBe("auth");
+  });
+
+  const noShowToTheClose = (): AttemptScript[number] => ({
+    kind: "fail",
+    error: new PartnerNoShowError("timed out waiting for the other party"),
+    spendsMs: 3 * 60 * 60 * 1000,
+  });
+  const settingsEdit =
+    (edits: ManagedExchangeLocalEdits) => (held: ManagedExchangeRecord) =>
+      applyManagedExchangeLocalEdits(held, edits);
+  const changes: Array<
+    [string, (record: ManagedExchangeRecord) => ManagedExchangeRecord]
+  > = [
+    ["this site's relay turned on", settingsEdit({ defaultRelayOn: true })],
+    [
+      "an own relay set",
+      settingsEdit({
+        ownRelay: { turn: ["turn:relay.example.org:3478"], stun: [] },
+      }),
+    ],
+    [
+      "the allowed relays changed",
+      settingsEdit({ allowedRelays: ["relay.example.org"] }),
+    ],
+    [
+      "a relay enrolled",
+      (held) =>
+        applyManagedExchangeRelayRegistrar(
+          runnableManagedExchangeOrRefuse(held),
+          { url: "https://relay.example.org", exchangeId: "riverbend" },
+          held.sharedSecret,
+        ),
+    ],
+    [
+      "a re-invite",
+      (held) =>
+        parseManagedExchangeRecord({
+          ...held,
+          sharedSecret: generateSharedSecret(),
+        }),
+    ],
+  ];
+
+  test.each(
+    changes.flatMap(([name, edit]) => [
+      { name, edit, when: "between the attempts", after: 1 },
+      { name, edit, when: "after the last attempt", after: 2 },
+    ]),
+  )("$name $when leaves the later entry", async ({ edit, after }) => {
+    const { entry, runner, stored } = await tickStamped(
+      [blocked(), noShowToTheClose()],
+      { [after]: edit },
+    );
+    expect(entry.attempts).toBe(2);
+    expect(runner.advances[0].advance).not.toHaveProperty("lastRun");
+    expect(stored.lastRun?.outcome).toBe("missed");
+  });
+
+  test("an attempt stopped to enroll again at the stored registrar drops the entry", async () => {
+    const enroll = (held: ManagedExchangeRecord) =>
+      applyManagedExchangeRelayRegistrar(
+        runnableManagedExchangeOrRefuse(held),
+        { url: "https://relay.example.org", exchangeId: "riverbend" },
+        held.sharedSecret,
+      );
+    const enrolled = enroll(recordWith());
+    const { runner, stored } = await tickStamped(
+      [
+        blocked(),
+        { kind: "fail", error: new ManagedRunStoppedError(enrolled.id) },
+        ...noShowScript(),
+      ],
+      { 2: enroll },
+      enrolled,
+    );
+    expect(stored.relayRegistrar).toEqual(enrolled.relayRegistrar);
+    expect(stored.sharedSecret).toBe(enrolled.sharedSecret);
+    expect(runner.advances[0].advance).not.toHaveProperty("lastRun");
+    expect(stored.lastRun?.outcome).toBe("missed");
+  });
+
+  test("an edit that leaves the connection settings as they were keeps the cause", async () => {
+    const { stored } = await tickStamped(
+      [blocked(), ...noShowScript()],
+      {
+        1: settingsEdit({
+          label: "Riverbend renamed",
+          allowedRelays: ["relay.example.org"],
+          defaultRelayOn: false,
+        }),
+      },
+      recordWith(
+        settingsEdit({ allowedRelays: ["relay.example.org"] })(recordWith()),
+      ),
+    );
+    expect(stored.label).toBe("Riverbend renamed");
+    expect(stored.lastRun?.failureKind).toBe("no-direct-connection");
+  });
+
+  test("a change before an attempt that fails the same way keeps that attempt's entry", async () => {
+    const { stored } = await tickStamped(
+      [blocked(), blocked(), ...noShowScript()],
+      { 1: settingsEdit({ defaultRelayOn: true }) },
+    );
+    expect(stored.lastRun?.failureKind).toBe("no-direct-connection");
   });
 });
 

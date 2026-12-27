@@ -21,6 +21,14 @@ import { PARTNER_SILENCE_BOUND_MS } from "@alcove/connection-settings/waitDefaul
 import { TURN_PROVIDER_NAMES } from "@alcove/connection-settings/turnProviders";
 import { WHERE_A_PARTNER_FINDS_ITS_FINGERPRINT } from "@alcove/core/exchange/signingChecks";
 
+import {
+  DIRECT_CONNECTION_MAY_BE_BLOCKED,
+  NO_DIRECT_CONNECTION_TITLE,
+  RELAY_FIXES,
+  relayFix,
+  savedRelayNotificationStep,
+  savedRelayStep,
+} from "../transport/relayStep";
 import { dateTimeLabel } from "../formatting";
 import { turnKeyFailureText } from "../transport/providerTurn";
 
@@ -59,10 +67,15 @@ import { managedSigningFingerprint } from "./managedExchangeRecord";
 import { meetingPointFromSecret } from "./managedMeetingPoint";
 import { partnerCertificateTrust } from "./managedRecordPartnerCertificate";
 
+import type {
+  ManagedExchangeLastRun,
+  ManagedExchangeRecord,
+} from "./managedExchangeRecord";
 import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
-import type { ManagedExchangeRecord } from "./managedExchangeRecord";
 import type { ManagedFailureTier } from "./managedFailureTiers";
 import type { ManagedLocalState } from "./managedLocalStateShape";
+import type { NoDirectConnectionRelay } from "@alcove/failure-causes/failureCause";
+import type { RelayFix } from "../transport/relayStep";
 
 /** The controls below a failure's alert: the re-invite, the out-of-band
  * confirmation and its two-outcome gate, or none. `"retry"` adds none either,
@@ -523,6 +536,63 @@ const TEMPORARY_PROBLEM =
   "data.";
 const TRY_AGAIN = "try again. If it keeps failing, re-invite your partner.";
 
+/** A failed connection with no cause this browser can name. `siteRelayOff` says
+ * it did not open, and that the run left out the relay server this build
+ * offers. */
+export function transportText(siteRelayOff: boolean): ManagedFailureText {
+  return {
+    cause: TEMPORARY_PROBLEM,
+    step: capitalized(TRY_AGAIN),
+    ...(siteRelayOff
+      ? {
+          onPage: `${DIRECT_CONNECTION_MAY_BE_BLOCKED} ${savedRelayStep("site-relay-off")}`,
+        }
+      : {}),
+  };
+}
+
+/** Both parties were online and their networks let no direct connection open,
+ * by what the run had of a relay. */
+export function noDirectConnectionText(
+  relay: NoDirectConnectionRelay,
+  siteRelayOff: boolean,
+): ManagedFailureText {
+  const fix = relayFix(relay, siteRelayOff);
+  return {
+    title: NO_DIRECT_CONNECTION_TITLE,
+    cause: failureCauseSentence({ kind: "no-direct-connection", relay }),
+    step: savedRelayStep(fix),
+    notification: { step: savedRelayNotificationStep(fix) },
+    ...(fix === "none" ? {} : { tag: fix }),
+  };
+}
+
+/** What a recorded run's relay needs: for a run that ended with no direct
+ * connection, or one whose connection did not open with this build's relay left
+ * off. `undefined` for every other entry. */
+function recordedFix(
+  lastRun: ManagedExchangeLastRun | undefined,
+): RelayFix | undefined {
+  const siteRelayOff = lastRun?.defaultRelayOff === true;
+  switch (lastRun?.failureKind) {
+    case "no-direct-connection":
+      return relayFix(lastRun.noDirectConnectionRelay ?? "none", siteRelayOff);
+    case "transport":
+      return siteRelayOff ? "site-relay-off" : undefined;
+    default:
+      return undefined;
+  }
+}
+
+/** {@link recordedFix} in the words a line in a list or the run history ends
+ * with. */
+export function recordedRelayStep(
+  lastRun: ManagedExchangeLastRun | undefined,
+): string | undefined {
+  const fix = recordedFix(lastRun);
+  return fix === undefined ? undefined : RELAY_FIXES[fix];
+}
+
 /** Every failure tier. A tier with no entry, and an entry with no group, does
  * not typecheck. */
 const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
@@ -866,10 +936,18 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
     group: "run-again",
     sent: "unstated",
     notified: "no",
-    describe: () => ({
-      cause: TEMPORARY_PROBLEM,
-      step: capitalized(TRY_AGAIN),
-    }),
+    describe: ({ lastRun }) =>
+      transportText(recordedFix(lastRun) !== undefined),
+  },
+  "no-direct-connection": {
+    group: "run-again",
+    sent: "unstated",
+    notified: "after-either",
+    describe: ({ lastRun }) =>
+      noDirectConnectionText(
+        lastRun?.noDirectConnectionRelay ?? "none",
+        lastRun?.defaultRelayOff === true,
+      ),
   },
   // Not the no-show copy, which says what THIS run sent: a recorded no-show
   // belongs to whichever run stamped it.
