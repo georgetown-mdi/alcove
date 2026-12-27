@@ -1,7 +1,7 @@
 /**
  * What the console's accept page warns of where the CLI's review states that
  * every exchange would be refused once the invitation is accepted
- * (docs/spec/CLI_EVENTS.md, The invitation review line). Accepting still
+ * (docs/spec/CLI_STDOUT_LINES.md, The invitation review line). Accepting still
  * writes the files; the reasons and the settings are the CLI's own.
  */
 

@@ -1,8 +1,8 @@
 // The remedy of a relay a run uses that would not carry it, or of a failed
 // enrollment at the invitation's registrar, as `alcove check --relay` reports
 // it in a problem and `alcove relay check` in a check's `remedy`. Contract:
-// docs/spec/CLI_EVENTS.md, Remedies, and docs/spec/CLI_DOCTOR.md, The relay
-// check.
+// docs/spec/CLI_STDOUT_LINES.md, Remedies, and docs/spec/CLI_DOCTOR.md, The
+// relay check.
 
 import type { CheckRemedy } from "@alcove/cli-contract";
 import { hasMintedTurnEntry } from "@alcove/connection-settings/connection";

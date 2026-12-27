@@ -1,7 +1,7 @@
 /**
  * What the console's pages show of an `alcove.yaml` kept in the working
  * folder, from the console's listing of its settings, which `alcove config
- * show` prints too (docs/spec/CLI_EVENTS.md, The configuration settings
+ * show` prints too (docs/spec/CLI_STDOUT_LINES.md, The configuration settings
  * line): one line saying the file decides, and its connection and other
  * settings read-only in place of the controls the file overrides. Nothing here
  * works out a setting that listing leaves out.

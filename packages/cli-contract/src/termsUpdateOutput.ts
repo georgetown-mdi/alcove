@@ -1,6 +1,6 @@
 // The line `alcove terms update --json` prints on stdout, and the name of the
 // file `alcove terms update` saves an update to. Contract:
-// docs/spec/CLI_EVENTS.md#the-terms-update-line.
+// docs/spec/CLI_STDOUT_LINES.md#the-terms-update-line.
 
 /** The `version` of the line `alcove terms update --json` prints. */
 export const TERMS_UPDATE_OUTPUT_VERSION = 1;

@@ -11,7 +11,7 @@ import {
 import { expectSpecTableLists } from "../src/testSupport.ts";
 
 const SPEC_PATH = fileURLToPath(
-  new URL("../../../docs/spec/CLI_EVENTS.md", import.meta.url),
+  new URL("../../../docs/spec/CLI_STDOUT_LINES.md", import.meta.url),
 );
 
 const OUTPUT_FIELDS: Record<keyof ConfigShowOutput, true> = {
@@ -27,7 +27,7 @@ const SETTING_MEMBERS: Record<keyof ConfigShowSetting, true> = {
   problems: true,
 };
 
-describe("the CLI_EVENTS.md configuration settings tables", () => {
+describe("the CLI_STDOUT_LINES.md configuration settings tables", () => {
   it("lists exactly the fields ConfigShowOutput declares", () => {
     expectSpecTableLists(
       SPEC_PATH,

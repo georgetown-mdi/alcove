@@ -1,6 +1,6 @@
 // Outbound access from this host to a relay or registrar it did not reach:
 // the `openOutboundAccess` remedy `alcove check` reports
-// (docs/spec/CLI_EVENTS.md, Remedies), and the words `alcove relay check`
+// (docs/spec/CLI_STDOUT_LINES.md, Remedies), and the words `alcove relay check`
 // states for it (docs/spec/CLI_DOCTOR.md, The relay check).
 
 import type { CheckRemedy } from "@alcove/cli-contract";

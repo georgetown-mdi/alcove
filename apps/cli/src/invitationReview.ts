@@ -1,6 +1,6 @@
 // `alcove accept --review-only`: the invitation's checks and the one line it
-// prints on stdout (docs/spec/CLI_EVENTS.md#the-invitation-review-line). The
-// checks over a kept configuration are accept's own, passed in by its
+// prints on stdout (docs/spec/CLI_STDOUT_LINES.md#the-invitation-review-line).
+// The checks over a kept configuration are accept's own, passed in by its
 // handler.
 
 import { isDemoSiteLinkOrigin } from "@alcove/core/config/demoSiteLink";

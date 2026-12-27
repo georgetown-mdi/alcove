@@ -625,7 +625,7 @@ one line of stderr naming the setting and what to do. `alcove relay check` and
 for `connection.stun`, and an online `alcove accept` gives those for the
 connection it runs with. `alcove check` gives them in the same words
 (`unusedSettings`, `apps/cli/src/commands/check.ts`), as [warnings and not as
-problems](CLI_EVENTS.md#a-setting-a-run-does-not-use).
+problems](CLI_STDOUT_LINES.md#a-setting-a-run-does-not-use).
 
 | Setting | Not used |
 | --- | --- |

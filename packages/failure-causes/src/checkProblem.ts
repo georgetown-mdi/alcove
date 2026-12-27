@@ -1,8 +1,8 @@
 // What `alcove check` says of a file, folder, or setting a run would refuse,
 // for its own report and for the console's page, which reads the check as JSON
-// (docs/spec/CLI_EVENTS.md, The configuration check line). Each `shown` value
-// is escaped by the caller. A sentence starts with a capital; a step follows
-// "To fix, " and does not.
+// (docs/spec/CLI_STDOUT_LINES.md, The configuration check line). Each `shown`
+// value is escaped by the caller. A sentence starts with a capital; a step
+// follows "To fix, " and does not.
 
 /** What a webrtc connection with no `role` is missing, and why it matters. */
 export const WEBRTC_ROLE_MISSING =

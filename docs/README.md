@@ -118,6 +118,7 @@ Step-by-step instructions for one reader's path through an exchange: agreeing on
 - [MANAGED_EXCHANGE_CUSTODY.md](spec/MANAGED_EXCHANGE_CUSTODY.md) - the custody of a recurring web exchange's secret: the save-before-success order, the one-owner rule, the export file, and importing it back
 - [MANAGED_EXCHANGE_SCHEDULE.md](spec/MANAGED_EXCHANGE_SCHEDULE.md) - the schedule of a recurring web exchange: the window arithmetic, catch-up after a sleep, the retries inside a window, and the scheduled lines and command rules (mount paths, PowerShell and pasted-text quoting) of the command-line export
 - [CLI_EVENTS.md](spec/CLI_EVENTS.md) - the opt-in `--event-stream` output: framing, event types, error categories, and sanitization
+- [CLI_STDOUT_LINES.md](spec/CLI_STDOUT_LINES.md) - the lines `alcove terms apply --dry-run`, `alcove terms update --json`, `alcove signing fingerprint --json`, `alcove config show --json`, `alcove check --json`, and `alcove accept --review-only` print on stdout for a program to read
 - [CLI_DOCTOR.md](spec/CLI_DOCTOR.md) - the `alcove doctor --json` document: fields, schema version, status values, checks, and exit codes
 - [SERVER_JOB_API.md](spec/SERVER_JOB_API.md) - the console's job API: endpoints and startup rules
 - [SERVER_JOB_HANDOFF.md](spec/SERVER_JOB_HANDOFF.md) - what a console exchange hands the operator: the recurring-run hand-off, the partner accept kit, the console's image report, and the signing identity

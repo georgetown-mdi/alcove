@@ -1,5 +1,5 @@
 // The line `alcove terms apply --dry-run` prints on stdout. Its contract, field
-// by field: docs/spec/CLI_EVENTS.md#the-apply-dry-run-line.
+// by field: docs/spec/CLI_STDOUT_LINES.md#the-apply-dry-run-line.
 
 import type { ErrorEventTermsChange } from "./events.ts";
 

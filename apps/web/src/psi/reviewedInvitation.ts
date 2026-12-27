@@ -1,6 +1,6 @@
 /**
  * The invitation the console's `alcove accept --review-only` reviewed, as
- * the console's review routes forward it (docs/spec/CLI_EVENTS.md, The
+ * the console's review routes forward it (docs/spec/CLI_STDOUT_LINES.md, The
  * invitation review line), read into the terms the accept page shows and
  * runs, with what accepting would change in a configuration kept in the
  * working folder and why every exchange would then be refused, if so. Every

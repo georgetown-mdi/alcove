@@ -1,5 +1,5 @@
 // The line `alcove accept --review-only` prints on stdout. Its contract, field
-// by field: docs/spec/CLI_EVENTS.md#the-invitation-review-line.
+// by field: docs/spec/CLI_STDOUT_LINES.md#the-invitation-review-line.
 
 import type {
   LinkageField,

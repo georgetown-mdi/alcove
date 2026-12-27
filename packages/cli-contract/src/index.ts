@@ -4,7 +4,8 @@
 // schema, and the lines `alcove terms apply --dry-run`, `alcove terms update
 // --json`, `alcove signing fingerprint --json`, `alcove config show --json`,
 // `alcove check --json` and `alcove accept --review-only` print.
-// docs/spec/CLI_EVENTS.md is its specification.
+// docs/spec/CLI_EVENTS.md specifies the stream and
+// docs/spec/CLI_STDOUT_LINES.md the printed lines.
 
 export * from "./applyDryRun.ts";
 export * from "./checkOutput.ts";
