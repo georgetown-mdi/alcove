@@ -865,6 +865,7 @@ describe("a webrtc configuration stating a relay opens to run in place", () => {
     expect(reason).toBeUndefined();
     const status = inviterCreateStatus({
       runWithheld: reason,
+      configurationBusy: undefined,
       transportUnavailable: undefined,
       offlineBlocked: false,
       connectionIncomplete: false,
@@ -3172,6 +3173,7 @@ describe("an opened configuration that leaves payload.receive unset", () => {
     );
     const status = inviterCreateStatus({
       runWithheld: undefined,
+      configurationBusy: undefined,
       transportUnavailable: undefined,
       offlineBlocked: false,
       connectionIncomplete: false,
