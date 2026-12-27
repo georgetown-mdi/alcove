@@ -161,6 +161,24 @@ describe("the accept page over a kept alcove.yaml", () => {
     );
   });
 
+  test("shows two long folders that differ only at the end whole", () => {
+    const folder = `/${"d".repeat(300)}`;
+    const review = keptConfigurationReview({
+      ...KEPT,
+      keptSettings: [
+        {
+          setting: "folder",
+          invitation: `${folder}/theirs`,
+          kept: `${folder}/ours`,
+        },
+      ],
+    });
+    expect(review.governing.map(read)).toContain(
+      `Folder: the file keeps [${folder}/ours] over this invitation's ` +
+        `[${folder}/theirs].`,
+    );
+  });
+
   test("states a first secret and pin, and a file setting no relays, columns or signing", () => {
     const first: ReviewedKeptConfiguration = {
       secret: "stored",

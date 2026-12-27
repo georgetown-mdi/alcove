@@ -772,7 +772,7 @@ describe("several Common ID fields in the partner's terms", () => {
           "other",
         ),
       },
-    ).columnsState!;
+    ).columnsState;
     const editor = editorOf(picked([["case number", "program_id"]], retyped));
 
     expect(bindings(editor)).toEqual([["case number", "program_id"]]);
@@ -802,7 +802,7 @@ describe("several Common ID fields in the partner's terms", () => {
         metadata: setColumnDisclosure(chosen.metadata, "program_id", "ignored")
           .metadata,
       },
-    ).columnsState!;
+    ).columnsState;
     const editor = editorOf(picked([["case number", "program_id"]], ignored));
 
     expect(bindings(editor)).toEqual([["case number", "program_id"]]);
@@ -1169,7 +1169,7 @@ describe("several Common ID fields in the partner's terms", () => {
           columnsState: from,
         },
         { type: "column-remapped", semanticType: "last_name", column },
-      ).columnsState!;
+      ).columnsState;
     const shown = (state: AcceptorColumnsState) =>
       acceptorMapperEntries(
         own,

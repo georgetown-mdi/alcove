@@ -7,8 +7,11 @@
  * works out a setting the CLI did not state.
  */
 
+import {
+  COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
+  sanitizeForDisplay,
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import { CONFIG_SETTING_PROBLEM_TEXT } from "@alcove/cli-contract";
-import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { keptSettingValue } from "./keptConfigurationSettingsModel";
 
@@ -342,9 +345,17 @@ function governingLines(
     ...kept.keptSettings.map(
       ({ setting, invitation, kept: own }): KeptReviewLine => [
         `${KEPT_SETTING_LABELS[setting]}: the file keeps `,
-        { code: sanitizeForDisplay(own) },
+        {
+          code: sanitizeForDisplay(own, {
+            maxLength: COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
+          }),
+        },
         " over this invitation's ",
-        { code: sanitizeForDisplay(invitation) },
+        {
+          code: sanitizeForDisplay(invitation, {
+            maxLength: COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
+          }),
+        },
         ".",
       ],
     ),
