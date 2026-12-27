@@ -119,8 +119,8 @@ export const foundRunTrustAnsweredStep = (
   return `${PIN_ON_FILE_CHANGED} ${openedRun ? "discard this run and run the exchange again" : DISCARD_AND_OPEN_THE_CONFIGURATION}.`;
 };
 
-/** What the console says on a run's own screen once it found neither
- * fingerprint pinned. Only a run of the `alcove.yaml` the operator opened is
+/** What the console says on a run's own screen once it answered
+ * `pin-changed`. Only a run of the `alcove.yaml` the operator opened is
  * retried over a file that changed since. */
 export const pinChangedStep = (openedRun: boolean): string =>
   `${PIN_ON_FILE_CHANGED} ${openedRun ? "choose Try again" : DISCARD_AND_OPEN_THE_CONFIGURATION}.`;

@@ -50,8 +50,8 @@ export function PartnerCertificateTrust({
   refused: DivergentPartnerCertificate;
   /** Whether the working folder already pins the presented fingerprint. */
   trusted: boolean;
-  /** Whether the console found neither fingerprint pinned: another pin, or
-   * none it could read. */
+  /** Whether the console answered `pin-changed`: the pin on file changed
+   * since the run. */
   pinChanged: boolean;
   /** Whether the run was of the `alcove.yaml` the operator opened, whose retry
    * reads the changed file. */

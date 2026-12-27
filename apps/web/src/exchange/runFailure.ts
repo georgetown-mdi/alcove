@@ -202,8 +202,8 @@ export interface RunFailure {
   /** Set once the console's working folder pins the presented fingerprint of
    * {@link partnerCertificate}, which offers the retry. */
   partnerCertificateTrusted?: true;
-  /** Set once the console found neither fingerprint of
-   * {@link partnerCertificate} pinned. */
+  /** Set once the console answered `pin-changed` to a trust of
+   * {@link partnerCertificate}. */
   partnerCertificatePinChanged?: true;
   /** Set beside {@link partnerCertificate} on a run of the `alcove.yaml` the
    * operator opened, the one kind of run retried over a changed file. */
@@ -458,7 +458,7 @@ export function reattachedRunFailure(
 
 /** `failure` after the console answered a trust of the presented fingerprint
  * of its {@link RunFailure.partnerCertificate}: the working folder pins it
- * (`trusted`), or pins neither fingerprint (`pin-changed`). A trust offers the
+ * (`trusted`), or its pin changed since the run (`pin-changed`). A trust offers the
  * retry. A changed pin offers it to a run of the opened file alone: the console
  * retries the pair of an invitation it created or accepted only over the file
  * as that run left it. Any other failure is returned as it is. */
