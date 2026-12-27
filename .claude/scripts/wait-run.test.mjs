@@ -37,8 +37,30 @@ const run = (status, conclusion = null, attempt = 1) => ({
 
 const refused = (message) => ({ stderr: `gh: ${message}`, status: 1 });
 
-// What gh 2.108.0 wrote to stderr for a run id with no run.
+// The failures below are what gh 2.108.0 writes to stderr.
 const NOT_FOUND = refused("Not Found (HTTP 404)");
+const BAD_CREDENTIALS = refused("Bad credentials (HTTP 401)");
+const LIMITED = refused("API rate limit exceeded for user ID 1. (HTTP 403)");
+const BAD_GATEWAY = refused("HTTP 502");
+const DROPPED = {
+  stderr: 'Get "https://api.github.com/repos/o/r/actions/runs/123": EOF',
+  status: 1,
+};
+const NOT_SIGNED_IN = {
+  stderr:
+    "To get started with GitHub CLI, please run:  gh auth login\nAlternatively, populate the GH_TOKEN environment variable with a GitHub API authentication token.\n",
+  status: 4,
+};
+const NO_CHECKOUT = {
+  stderr:
+    "unable to expand placeholder in path: failed to run git: fatal: not a git repository (or any of the parent directories): .git\n",
+  status: 1,
+};
+const NO_NETWORK = {
+  stderr:
+    "error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com\n",
+  status: 1,
+};
 
 /**
  * A `gh` on PATH that gives the nth call the nth of `answers`, and every call
@@ -124,19 +146,98 @@ describe("wait-run.mjs", () => {
     ]);
   });
 
-  it("tries a refused or dropped read again at the next poll", () => {
+  it.each([
+    ["the rate limit's 403", LIMITED],
+    ["a 429", refused("You have exceeded a secondary rate limit. (HTTP 429)")],
+    ["a 500", refused("Server Error (HTTP 500)")],
+    ["a 502 with no JSON body", BAD_GATEWAY],
+  ])("reads again after %s on the first read", (name, failure) => {
+    const result = waitWith([failure, run("completed", "success")]);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toBe("run 123 attempt 1: success\n");
+    expect(result.calls).toHaveLength(2);
+  });
+
+  it.each([
+    ["a dropped connection", DROPPED],
+    ["no network", NO_NETWORK],
+    ["output that is not JSON", { stdout: "" }],
+  ])("reads again after %s once a read succeeded", (name, failure) => {
     const result = waitWith([
-      refused("API rate limit exceeded for user ID 1. (HTTP 403)"),
-      { stderr: "error connecting to api.github.com", status: 1 },
-      { stdout: "" },
+      run("in_progress"),
+      failure,
       run("completed", "success"),
     ]);
     expect(result.status).toBe(0);
-    expect(result.stdout).toBe("run 123 attempt 1: success\n");
-    expect(result.calls).toHaveLength(4);
-    expect(notes(result.stderr)).toEqual([
-      "wait-run: could not read run 123 (gh: API rate limit exceeded for user ID 1. (HTTP 403)); reading it every 0.05 s.",
+    expect(result.calls).toHaveLength(3);
+  });
+
+  it("prints a failure again only when its status or first line changes", () => {
+    const result = waitWith([
+      run("in_progress"),
+      refused("API rate limit exceeded, request ID A. (HTTP 403)"),
+      refused("API rate limit exceeded, request ID B. (HTTP 403)"),
+      BAD_GATEWAY,
+      DROPPED,
+      DROPPED,
+      NO_NETWORK,
+      run("completed", "success"),
     ]);
+    expect(result.status).toBe(0);
+    expect(result.calls).toHaveLength(8);
+    const unread = (reason) =>
+      `wait-run: could not read run 123 (${reason}); reading it every 0.05 s.`;
+    expect(notes(result.stderr)).toEqual([
+      "wait-run: run 123 attempt 1 is in_progress; reading it every 0.05 s.",
+      unread("gh: API rate limit exceeded, request ID A. (HTTP 403)"),
+      unread("gh: HTTP 502"),
+      unread(DROPPED.stderr),
+      unread("error connecting to api.github.com"),
+    ]);
+  });
+
+  it.each([
+    ["gh is not signed in", NOT_SIGNED_IN, "gh auth login"],
+    ["there is no checkout", NO_CHECKOUT, "not a git repository"],
+    ["there is no network", NO_NETWORK, "error connecting to api.github.com"],
+    ["the connection drops", DROPPED, "EOF"],
+  ])(
+    "ends at once, exit 2, when on the first read %s",
+    (name, failure, reason) => {
+      const result = waitWith([failure]);
+      expect(result.status).toBe(2);
+      expect(result.stdout).toBe("");
+      expect(result.stderr).toContain("could not read run 123 (");
+      expect(result.stderr).toContain(reason);
+      expect(result.stderr).toContain("Check gh auth status");
+      expect(result.calls).toHaveLength(1);
+    },
+  );
+
+  it.each([
+    ["the first read", [BAD_CREDENTIALS]],
+    ["a later read", [run("in_progress"), BAD_CREDENTIALS]],
+  ])("ends at once, exit 2, on a 401 at %s", (name, answers) => {
+    const result = waitWith(answers);
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain(
+      "could not read run 123 (gh: Bad credentials (HTTP 401)). Check that gh is signed in",
+    );
+    expect(result.calls).toHaveLength(answers.length);
+  });
+
+  it("ends at once, exit 2, when gh cannot be started", () => {
+    const empty = mkdtempSync(join(tmpdir(), "wait-run-"));
+    directories.push(empty);
+    const { status, stderr } = spawnSync(process.execPath, [SCRIPT, "123"], {
+      encoding: "utf8",
+      env: { ...process.env, PATH: empty },
+      timeout: 20_000,
+    });
+    expect(status).toBe(2);
+    expect(stderr).toContain(
+      "(spawn gh ENOENT). Install gh, or put it on PATH",
+    );
   });
 
   it("ends at once, exit 2, when there is no such run", () => {
@@ -187,18 +288,34 @@ describe("wait-run.mjs", () => {
     );
   });
 
-  it("exits 124 on the SIGTERM timeout sends", async () => {
-    const gh = fakeGh([run("in_progress")]);
-    const child = spawn("node", [SCRIPT, "123"], { env: gh.env });
-    let stderr = "";
-    child.stderr.on("data", (chunk) => {
-      stderr += chunk;
-      if (stderr.includes("is in_progress")) child.kill("SIGTERM");
-    });
-    const status = await new Promise((resolve) => child.on("close", resolve));
-    expect(status).toBe(NOT_COMPLETED_EXIT);
-    expect(stderr).toContain("run 123 has not completed");
-  });
+  it.each([
+    [
+      "a run it read",
+      run("in_progress"),
+      "is in_progress",
+      "run 123 has not completed",
+    ],
+    [
+      "a run it never read",
+      LIMITED,
+      "could not read",
+      "the wait ended before run 123 was read (gh: API rate limit exceeded for user ID 1. (HTTP 403))",
+    ],
+  ])(
+    "exits 124 on the SIGTERM timeout sends, for %s",
+    async (name, answer, first, last) => {
+      const gh = fakeGh([answer]);
+      const child = spawn("node", [SCRIPT, "123"], { env: gh.env });
+      let stderr = "";
+      child.stderr.on("data", (chunk) => {
+        stderr += chunk;
+        if (stderr.includes(first)) child.kill("SIGTERM");
+      });
+      const status = await new Promise((resolve) => child.on("close", resolve));
+      expect(status).toBe(NOT_COMPLETED_EXIT);
+      expect(stderr).toContain(last);
+    },
+  );
 
   it("reads once a minute unless --interval says otherwise", () => {
     expect(DEFAULT_INTERVAL_SECONDS).toBe(60);

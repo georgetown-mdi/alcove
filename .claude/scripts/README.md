@@ -71,7 +71,9 @@ push:
 - `wait-run.mjs`, which a session runs under `timeout` to wait for one GitHub
   Actions run, in place of `gh run watch`: it reads the run with one request per
   poll, prints the run's id, attempt and conclusion, and exits 0 on success
-  alone. `--attempt` waits for a re-run's attempt
+  alone. `--attempt` waits for a re-run's attempt. A read no later poll would
+  mend, such as a run that does not exist or a `gh` not signed in, ends it with
+  exit 2
 - `format-squash-message.mjs`, which rewraps the draft body of the squash
   message a pull request lands as, drops the markdown and list markers a
   commit message does not take, reports what it cannot fix without rewriting

@@ -4,11 +4,13 @@
 // limit that every session of one account shares. It has no time limit of its
 // own and runs under `timeout`; the line to run is in USAGE.
 //
-// A failed read is tried again at the next poll, whatever failed, except a 404,
-// which ends the wait. stdout gets the one result line; progress goes to stderr,
-// only when it changes.
+// A failed read is tried again at the next poll, except one that ends the wait
+// at once: a 404, a 401, gh not starting, or a first read that fails with no
+// HTTP status, while the caller is still there to see it. stdout gets the one
+// result line; progress goes to stderr, only when the run's state or a failure's
+// HTTP status (its first line when it has none) changes.
 //
-// Exit 0 success; 1 any other conclusion; 2 a usage error or no such run;
+// Exit 0 success; 1 any other conclusion; 2 a usage error or one of those reads;
 // 124 stopped by `timeout` (or SIGTERM, SIGINT) before the run completed.
 
 import { execFile } from "node:child_process";
@@ -26,6 +28,8 @@ const MAX_INTERVAL_SECONDS = 3600;
 const GH_TIMEOUT_MS = 60_000;
 const POSITIVE_INTEGER = /^[1-9]\d*$/;
 const REPOSITORY = /^[\w.-]+\/[\w.-]+$/;
+// gh leaves the parentheses out when the answer's body is not JSON.
+const HTTP_STATUS = /\(HTTP (\d{3})\)|^gh: HTTP (\d{3})\b/m;
 
 /** The usage text; its indented command line is the form the session runs. */
 export const USAGE = `Usage: node .claude/scripts/wait-run.mjs <run id> [--interval <seconds>] [--repo <owner/repo>] [--attempt <n>]
@@ -49,8 +53,12 @@ start it as a background command, so its exit notifies the session:
   -h, --help           print this help
 
 A read that fails, such as one the API's rate limit refuses, is tried again at
-the next poll. Exit 0: the conclusion is success. 1: any other conclusion. 2: a
-usage error, or no such run. 124: the timeout ended the wait first.
+the next poll. These end the wait at once: no such run, gh not installed, HTTP
+401, and a first read that fails with no HTTP status, as when gh is not signed
+in, there is no checkout and no --repo, or there is no network.
+
+Exit 0: the conclusion is success. 1: any other conclusion. 2: a usage error, or
+a read that ended the wait. 124: the timeout ended the wait first.
 `;
 
 /**
@@ -121,8 +129,31 @@ async function readRun({ repo, runId, attempt }) {
   return JSON.parse(stdout);
 }
 
-/** The completed run, or null when GitHub has no such run to show. */
-async function waitForRun({ runId, repo, attempt, intervalSeconds }) {
+/** What a failed read says: its first line, and the HTTP status it names. */
+function failureOf(error) {
+  const stderr = String(error.stderr ?? "").trim();
+  const match = HTTP_STATUS.exec(stderr);
+  return {
+    reason: (stderr || error.message).split("\n")[0],
+    status: match?.[1] ?? match?.[2],
+  };
+}
+
+/** What to check when a failed read ends the wait; undefined to read again. */
+function remedyFor({ code }, status, firstRead) {
+  if (code === "ENOENT") return "Install gh, or put it on PATH";
+  if (status === "401") return "Check that gh is signed in (gh auth status)";
+  if (firstRead && status === undefined) {
+    return "Check gh auth status, the network, and that this is a checkout or --repo names the repository";
+  }
+  return undefined;
+}
+
+/**
+ * The completed `run`, or the `error` that ended the wait. `progress` records
+ * whether a read has succeeded and why the last one failed.
+ */
+async function waitForRun({ runId, repo, attempt, intervalSeconds }, progress) {
   const every = `reading it every ${intervalSeconds} s`;
   let noted;
   const note = (state, text) => {
@@ -132,25 +163,42 @@ async function waitForRun({ runId, repo, attempt, intervalSeconds }) {
   const pause = () =>
     new Promise((resolve) => setTimeout(resolve, intervalSeconds * 1000));
   let readAttempt;
+  let firstRead = true;
   for (;;) {
     let run;
     try {
       run = await readRun({ repo, runId, attempt: readAttempt });
     } catch (error) {
-      const stderr = String(error.stderr ?? "").trim();
-      if (stderr.includes("(HTTP 404)")) return null;
-      const reason = (stderr || error.message).split("\n")[0];
-      note("unread", `could not read run ${runId} (${reason}); ${every}.`);
+      const { reason, status } = failureOf(error);
+      if (status === "404") {
+        return {
+          error: `GitHub shows no run ${runId} in ${repo ?? "this repository"}. Check the id and --repo, and that gh can read the repository.`,
+        };
+      }
+      const remedy = remedyFor(error, status, firstRead);
+      if (remedy !== undefined) {
+        return {
+          error: `could not read run ${runId} (${reason}). ${remedy}, then start the wait again.`,
+        };
+      }
+      firstRead = false;
+      progress.reason = reason;
+      note(
+        `unread ${status ?? reason}`,
+        `could not read run ${runId} (${reason}); ${every}.`,
+      );
       await pause();
       continue;
     }
+    firstRead = false;
+    progress.read = true;
     // A later attempt exists, so the one asked for has its own address.
     if (readAttempt === undefined && run.run_attempt > attempt) {
       readAttempt = attempt;
       continue;
     }
     const reached = attempt === undefined || run.run_attempt >= attempt;
-    if (reached && run.status === "completed") return run;
+    if (reached && run.status === "completed") return { run };
     note(
       `${run.run_attempt} ${run.status}`,
       reached
@@ -175,20 +223,21 @@ async function main() {
     return;
   }
 
+  const progress = { read: false, reason: "gh has not answered" };
   const stop = () => {
     process.stderr.write(
-      `wait-run: run ${parsed.runId} has not completed; start the wait again to keep waiting.\n`,
+      progress.read
+        ? `wait-run: run ${parsed.runId} has not completed; start the wait again to keep waiting.\n`
+        : `wait-run: the wait ended before run ${parsed.runId} was read (${progress.reason}); start it again.\n`,
     );
     process.exit(NOT_COMPLETED_EXIT);
   };
   process.on("SIGTERM", stop);
   process.on("SIGINT", stop);
 
-  const run = await waitForRun(parsed);
-  if (run === null) {
-    process.stderr.write(
-      `wait-run: GitHub shows no run ${parsed.runId} in ${parsed.repo ?? "this repository"}. Check the id and --repo, and that gh can read the repository.\n`,
-    );
+  const { run, error } = await waitForRun(parsed, progress);
+  if (error !== undefined) {
+    process.stderr.write(`wait-run: ${error}\n`);
     process.exitCode = USAGE_EXIT;
     return;
   }
