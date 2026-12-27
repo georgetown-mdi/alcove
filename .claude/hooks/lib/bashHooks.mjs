@@ -28,6 +28,7 @@ export const BASH_HOOKS = [
   "block-tmp-symlink-worktree-writes.mjs",
   "block-worktree-cd.mjs",
   "block-worktree-deletions.mjs",
+  "block-zsh-only-syntax.mjs",
 ];
 
 /** What `refuse` throws, so that nothing after it in a check runs. */

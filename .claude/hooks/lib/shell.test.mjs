@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
+  expandableText,
   git,
   isBackgroundAmpersand,
   leadingCdDestination,
@@ -352,6 +353,28 @@ describe("statementsOf", () => {
     expect(
       statementsOf(command).map(({ from, to }) => command.slice(from, to)),
     ).toEqual(["aa ", " bb ", " cc"]);
+  });
+});
+
+describe("expandableText", () => {
+  it.each([
+    ["a single-quoted span", "a '$x' b", "a '' b"],
+    ["an apostrophe in double quotes", `"it's $x"`, `"it's $x"`],
+    ["an escaped quote", "\\'$x\\'", "\\'$x\\'"],
+    ["an escape in double quotes", '"\\"$x" \'$y\'', '"\\"$x" \'\''],
+    ["a comment", "a # don't $x\nb $y", "a \nb $y"],
+    ["a comment that ends the text", "a # $x", "a "],
+    ["a `#` inside a word or a string", 'a#$x "b # $y"', 'a#$x "b # $y"'],
+    [
+      "single quotes in a quoted substitution",
+      `"$(echo '$x' "$y")" '$z'`,
+      `"$(echo '' "$y")" ''`,
+    ],
+    ["a parenthesis in a string", `"(it's) $x" '$y'`, `"(it's) $x" ''`],
+    ["arithmetic in a string", `"$((1 + (2)))'$x'"`, `"$((1 + (2)))'$x'"`],
+    ["an unclosed quote", "a '$x", "a ''"],
+  ])("reads %s", (_, command, text) => {
+    expect(expandableText(command)).toBe(text);
   });
 });
 
