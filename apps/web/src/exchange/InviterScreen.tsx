@@ -2933,6 +2933,7 @@ export function InviterScreen() {
               onStartOver={startOver}
               onReplaceInvitation={startOver}
               onReopenConfiguration={reopenConfiguration}
+              reopenHeldReason={startHeldReason}
               rewrites={runRewrites}
               onTermsApplied={readAfterLeftRunWrite}
               onTermsApplyUnconfirmed={() =>

@@ -2373,6 +2373,34 @@ describe("the open configuration over the files it is derived across", () => {
     await expect.element(tryAgainButton()).toBeEnabled();
   });
 
+  test("while a start saves, a refused run's step cannot open the file again", async () => {
+    expectConsole(
+      "error",
+      "JobApiRequestError: POST /api/jobs failed with status 400",
+    );
+    await reviewInPlaceRun({ createRefusal: "sftp-server-changed" });
+    await startOpened().click();
+    await expect.element(reopenButton()).toBeEnabled();
+    window.history.back();
+    const release = holdSave();
+    const saves = savedBodies.length;
+    await startOpened().click();
+    await vi.waitFor(() => expect(savedBodies).toHaveLength(saves + 1));
+    const reads = configReads.length;
+    window.history.forward();
+    await expect.element(startOpened()).not.toBeInTheDocument();
+    await expect.element(reopenButton()).toBeDisabled();
+    await expect
+      .element(reopenButton())
+      .toHaveAccessibleDescription(START_UNDER_WAY_HOLD);
+    await reopenButton().click({ force: true });
+    await flushPendingUpdates();
+    await expect.element(startOpened()).not.toBeInTheDocument();
+    expect(configReads).toHaveLength(reads);
+    app.unmount();
+    release();
+  });
+
   test("opening the file again after an update it changed under leaves the stopped run", async () => {
     await updateTermsBehindStoppedRun();
     applyTermsRoute.answers.push({ status: "configuration-changed" });

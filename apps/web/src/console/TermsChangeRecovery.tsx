@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import { Button, Group, Text } from "@mantine/core";
 
@@ -65,6 +65,7 @@ export function TermsChangeRecovery({
   onApplied,
   onUnconfirmed,
   onReviewApplied,
+  reviewHeldReason,
 }: {
   termsChange: RelayedTermsChange;
   jobId: string | undefined;
@@ -79,7 +80,10 @@ export function TermsChangeRecovery({
   onUnconfirmed?: () => void;
   /** Reopen the updated configuration; undefined on a page that cannot. */
   onReviewApplied?: () => void;
+  /** Why it cannot be reopened yet. */
+  reviewHeldReason?: string | undefined;
 }) {
+  const reviewHeldReasonId = useId();
   const [state, setState] = useState<ApplyState>({ status: "idle" });
   const offersApply =
     canApply && termsChange.proposalWritten && jobId !== undefined;
@@ -127,11 +131,27 @@ export function TermsChangeRecovery({
             <CliWarningAlert notice={state.warningNotice} />
           )}
           {onReviewApplied !== undefined && (
-            <Group mt="sm">
-              <Button className={styles.wrapLabel} onClick={onReviewApplied}>
-                {REVIEW_APPLIED_TERMS_LABEL}
-              </Button>
-            </Group>
+            <>
+              <Group mt="sm">
+                <Button
+                  className={styles.wrapLabel}
+                  disabled={reviewHeldReason !== undefined}
+                  aria-describedby={
+                    reviewHeldReason === undefined
+                      ? undefined
+                      : reviewHeldReasonId
+                  }
+                  onClick={onReviewApplied}
+                >
+                  {REVIEW_APPLIED_TERMS_LABEL}
+                </Button>
+              </Group>
+              {reviewHeldReason !== undefined && (
+                <Text size="sm" mt="xs" id={reviewHeldReasonId}>
+                  {reviewHeldReason}
+                </Text>
+              )}
+            </>
           )}
         </>
       )}

@@ -134,6 +134,7 @@ export function InviterExchangeSection({
   onStartOver,
   onReplaceInvitation,
   onReopenConfiguration,
+  reopenHeldReason,
   rewrites,
   onTermsApplied,
   onTermsApplyUnconfirmed,
@@ -243,6 +244,9 @@ export function InviterExchangeSection({
    * server, for Review & create, with that configuration opened again so the
    * next run is composed from what it now holds. */
   onReopenConfiguration: () => void;
+  /** Why the configuration cannot be opened again yet: a start is under
+   * way. */
+  reopenHeldReason?: string | undefined;
   /** How the page makes the writes to the opened configuration that a
    * stopped run's step offers. */
   rewrites?: ConfigurationRewrites;
@@ -420,6 +424,7 @@ export function InviterExchangeSection({
               }}
               onUnconfirmed={onTermsApplyUnconfirmed}
               onReviewApplied={onReopenConfiguration}
+              reviewHeldReason={reopenHeldReason}
             />
           )}
           {serverJob &&
@@ -467,6 +472,7 @@ export function InviterExchangeSection({
             <FailureRecoveryButton
               label={REOPEN_CONFIGURATION_LABEL}
               onAct={onReopenConfiguration}
+              heldReason={reopenHeldReason}
               recordConfirm={recordConfirm}
               folder={discardFolder}
             />
