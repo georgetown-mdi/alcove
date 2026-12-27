@@ -348,7 +348,7 @@ describe("a hosted SFTP accept run in this tab", () => {
     const named: SFTPEndpoint = {
       ...ENDPOINT,
       host: "sftp.riverb\u0435nd.example.gov",
-      path: "/exchanges/\u202Ealcove\u0007\u200B",
+      path: "/exchanges/\u200Falcove\u061C\u00AD",
     };
     const shownHost = sanitizeForDisplay(named.host);
     const shownPath = sanitizeForDisplay(named.path ?? "");
@@ -360,7 +360,7 @@ describe("a hosted SFTP accept run in this tab", () => {
     await expect.element(host).toHaveValue(shownHost);
     await expect.element(directory).toHaveValue(shownPath);
     expect((host.element() as HTMLInputElement).value).not.toContain("\u0435");
-    for (const raw of ["\u202E", "\u0007", "\u200B"])
+    for (const raw of ["\u200F", "\u061C", "\u00AD"])
       expect((directory.element() as HTMLInputElement).value).not.toContain(
         raw,
       );
@@ -413,8 +413,8 @@ describe("a hosted SFTP accept run in this tab", () => {
   });
 
   test("runs separate folders swapped to this side, each shown escaped", async () => {
-    const partnerWrites = "/exchanges/\u202Eout";
-    const partnerReads = "/exchanges/\u0007in";
+    const partnerWrites = "/exchanges/\u200Fout";
+    const partnerReads = "/exchanges/\u061Cin";
     const { path: _, ...withoutPath } = ENDPOINT;
     await reachColumns(
       {

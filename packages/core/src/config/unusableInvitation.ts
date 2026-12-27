@@ -1,7 +1,8 @@
 /**
  * The refusal of an invitation holding a value no exchange can use, by the
- * rules an `alcove.yaml` is held to ({@link unusableSettings}) and the
- * transform steps' own ({@link unusableTransformSteps}). Every app applies it
+ * rules an `alcove.yaml` is held to ({@link unusableSettings}), the
+ * transform steps' own ({@link unusableTransformSteps}), and the characters no
+ * endpoint may hold ({@link holdsControlOrZeroWidthChar}). Every app applies it
  * where it opens an invitation and where it makes one. {@link decodeInvitation}
  * does not, so that a run over the key an invitation already provided still
  * reads it (docs/spec/INVITATION_TOKEN.md, "Accepting").
@@ -11,8 +12,9 @@ import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 import { UsageError } from "@alcove/errors/errors";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import { unusableTransformSteps } from "@alcove/standardization/unusableSteps";
+import { holdsControlOrZeroWidthChar } from "@alcove/untrusted-text/nameControls";
 
-import { encodeInvitation, endpointTextRefusalPaths } from "./invitation.ts";
+import { encodeInvitation } from "./invitation.ts";
 import type { ConnectionEndpoint, InvitationToken } from "./invitation.ts";
 import { unusableSettings } from "./unusableSettings.ts";
 
@@ -27,21 +29,18 @@ interface UnusableInvitationSetting {
   name: string;
 }
 
-/** An invitation refused for a setting no exchange can use, or not made for a
- * character no invitation may hold. Its message is whole sentences and holds
- * no text of the invitation. */
+/** An invitation refused for a setting no exchange can use. Its message is
+ * whole sentences and holds no text of the invitation. */
 export class UnusableInvitationError extends UsageError {
-  /** What the invitation holds, as `a setting no exchange can use: ...` or
-   * `a control, text-direction, or zero-width character in ...`. */
+  /** What the invitation holds, as `a setting no exchange can use: ...`. */
   readonly stated: string;
   /** The kinds of every such setting, including any `stated` only counts. */
   readonly kinds: ReadonlyArray<UnusableSettingKind>;
   constructor(
     settings: ReadonlyArray<UnusableInvitationSetting>,
     message: (stated: string) => string,
-    state = statedSettings,
   ) {
-    const stated = state(settings);
+    const stated = statedSettings(settings);
     super(message(stated));
     this.name = "UnusableInvitationError";
     this.stated = stated;
@@ -100,6 +99,9 @@ function endpointSettingName(
   }
 }
 
+const REFUSED_CHARACTER =
+  ", which holds a control, text-direction, or zero-width character";
+
 function unusableStepSettings(
   linkageTerms: LinkageTerms,
 ): UnusableInvitationSetting[] {
@@ -109,7 +111,23 @@ function unusableStepSettings(
   }));
 }
 
-/** The settings of an invitation no exchange can use, each named once. */
+/** The path of each text in `value` that holds a control, text-direction or
+ * zero-width character. */
+function refusedCharacterPaths(
+  value: unknown,
+  path: Array<string | number>,
+): Array<Array<string | number>> {
+  if (typeof value === "string")
+    return holdsControlOrZeroWidthChar(value) ? [path] : [];
+  if (typeof value !== "object" || value === null) return [];
+  return Object.entries(value).flatMap(([key, member]) =>
+    refusedCharacterPaths(member, [...path, key]),
+  );
+}
+
+/** The settings of an invitation no exchange can use, each named once. A
+ * setting refused for its characters alone states that, since they may not
+ * show. */
 function unusableInvitationSettings({
   connectionEndpoint: endpoint,
   linkageTerms,
@@ -119,56 +137,38 @@ function unusableInvitationSettings({
 >): UnusableInvitationSetting[] {
   const steps = unusableStepSettings(linkageTerms);
   if (endpoint === undefined) return steps;
-  const names = unusableSettings(
-    { connection: endpointConnection(endpoint) },
-    { usernameMayBeAbsent: true },
-  ).map(({ path }) => endpointSettingName(endpoint.channel, path));
+  const connection = endpointConnection(endpoint);
+  const namesOf = (paths: Array<Array<string | number>>) =>
+    new Set(paths.map((path) => endpointSettingName(endpoint.channel, path)));
+  const unusable = namesOf(
+    unusableSettings({ connection }, { usernameMayBeAbsent: true }).map(
+      ({ path }) => path,
+    ),
+  );
+  const refusedForCharacters = [
+    ...namesOf(refusedCharacterPaths(connection, ["connection"])),
+  ].filter((name) => !unusable.has(name));
   return [
-    ...[...new Set(names)].map((name) => ({ kind: endpoint.channel, name })),
+    ...[
+      ...unusable,
+      ...refusedForCharacters.map((name) => name + REFUSED_CHARACTER),
+    ].map((name) => ({ kind: endpoint.channel, name })),
     ...steps,
   ];
-}
-
-/** The values of an invitation being made that {@link decodeInvitation} refuses
- * for a character they hold, each named once. */
-function refusedTextSettings({
-  connectionEndpoint: endpoint,
-}: Pick<InvitationToken, "connectionEndpoint">): UnusableInvitationSetting[] {
-  if (endpoint === undefined) return [];
-  const names = endpointTextRefusalPaths(endpoint)
-    .map((path) => path.filter((key) => key !== "relay"))
-    .map((path) =>
-      endpointSettingName(endpoint.channel, ["connection", ...path]),
-    );
-  return [...new Set(names)].map((name) => ({ kind: endpoint.channel, name }));
 }
 
 // An arbitrary working value, so a refusal stays a line or two.
 const MAX_NAMED_SETTINGS = 3;
 
-function namedSettings(
+function statedSettings(
   settings: ReadonlyArray<UnusableInvitationSetting>,
 ): string {
   const named = settings.slice(0, MAX_NAMED_SETTINGS).map(({ name }) => name);
   const more = settings.length - named.length;
-  return named.join("; ") + (more > 0 ? `; and ${more} more` : "");
-}
-
-function statedSettings(
-  settings: ReadonlyArray<UnusableInvitationSetting>,
-): string {
   return (
     (settings.length === 1 ? "a setting" : "settings") +
-    ` no exchange can use: ${namedSettings(settings)}`
-  );
-}
-
-function statedRefusedText(
-  settings: ReadonlyArray<UnusableInvitationSetting>,
-): string {
-  return (
-    "a control, text-direction, or zero-width character in " +
-    namedSettings(settings)
+    ` no exchange can use: ${named.join("; ")}` +
+    (more > 0 ? `; and ${more} more` : "")
   );
 }
 
@@ -192,14 +192,12 @@ export function refuseUnusableInvitation(
 
 function mintRefusal(
   settings: ReadonlyArray<UnusableInvitationSetting>,
-  state = statedSettings,
 ): UnusableInvitationError {
   return new UnusableInvitationError(
     settings,
     (stated) =>
       `The invitation would hold ${stated}. Your partner's ` +
       "Alcove would refuse it. Correct this, then make the invitation again.",
-    state,
   );
 }
 
@@ -215,10 +213,9 @@ export function assertInvitationTermsUsable(linkageTerms: LinkageTerms): void {
 }
 
 /**
- * {@link encodeInvitation}, refusing by name an invitation {@link
- * refuseUnusableInvitation} would refuse on the partner's side, or whose
- * endpoint holds a character {@link decodeInvitation} refuses there. What
- * every app makes an invitation with.
+ * {@link encodeInvitation}, refusing an invitation {@link
+ * refuseUnusableInvitation} would refuse on the partner's side. What every app
+ * makes an invitation with.
  *
  * @throws {UnusableInvitationError} naming the settings to correct.
  * @throws as {@link encodeInvitation} does.
@@ -228,7 +225,5 @@ export async function encodeUsableInvitation(
 ): Promise<string> {
   const settings = unusableInvitationSettings(token);
   if (settings.length > 0) throw mintRefusal(settings);
-  const refusedText = refusedTextSettings(token);
-  if (refusedText.length > 0) throw mintRefusal(refusedText, statedRefusedText);
   return encodeInvitation(token);
 }

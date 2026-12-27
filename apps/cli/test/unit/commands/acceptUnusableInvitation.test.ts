@@ -4,10 +4,7 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
-import {
-  encodeInvitation,
-  ENDPOINT_TEXT_MESSAGE,
-} from "@alcove/core/config/invitation";
+import { encodeInvitation } from "@alcove/core/config/invitation";
 import { refuseUnusableInvitation } from "@alcove/core/config/unusableInvitation";
 import type {
   ConnectionEndpoint,
@@ -30,7 +27,6 @@ import { runOnlineBootstrap } from "../../../src/onlineBootstrap";
 import { captureProcessExit, runToExit } from "../../exitCapture";
 import { FUTURE, sampleToken } from "../../invitationDisplayTestSupport";
 import { captureStdio } from "../../loggingTestSupport";
-import { encodeRawInvitation } from "../../support";
 
 let dir: string;
 beforeEach(() => {
@@ -71,10 +67,35 @@ function withStep(step: {
   };
 }
 
+const HOLDS_CHARACTER =
+  ", which holds a control, text-direction, or zero-width character";
+
 const UNUSABLE: Array<[string, () => InvitationToken]> = [
   [
     "the SFTP server's address",
     () => withEndpoint({ channel: "sftp", host: "sftp://sftp.example.org" }),
+  ],
+  [
+    "the shared folder",
+    () =>
+      withEndpoint({
+        channel: "sftp",
+        host: "sftp.example.org",
+        path: "/drop\0in",
+      }),
+  ],
+  [
+    `the shared folder${HOLDS_CHARACTER}`,
+    () =>
+      withEndpoint({
+        channel: "sftp",
+        host: "sftp.example.org",
+        path: "/dr\u200b\u202eop",
+      }),
+  ],
+  [
+    `the shared folder${HOLDS_CHARACTER}`,
+    () => withEndpoint({ channel: "filedrop", path: "/srv/drop\nin" }),
   ],
   [
     "the coordination server's address",
@@ -173,45 +194,6 @@ describe.each(FORMS)("alcove %s", (_form, argsFor) => {
     },
   );
 });
-
-test.each<[string, ConnectionEndpoint]>([
-  ["host", { channel: "sftp", host: "sftp\u200b.example.org" }],
-  ["path", { channel: "sftp", host: "sftp.example.org", path: "/dr\u200bop" }],
-  ["path", { channel: "sftp", host: "sftp.example.org", path: "/dr\u202eop" }],
-  ["path", { channel: "filedrop", path: "/srv/drop\nin" }],
-])(
-  "an offline accept of an endpoint whose %s holds a refused character writes nothing (%#)",
-  async (field, endpoint) => {
-    const exit = captureProcessExit();
-    const stdio = captureStdio();
-    let exits: unknown[];
-    try {
-      const invitation = await encodeRawInvitation(withEndpoint(endpoint));
-      await runToExit(() =>
-        acceptHandler({
-          _: [],
-          $0: "alcove",
-          args: [invitation],
-          "consent-to-terms": true,
-          identity: "Agency B",
-          "config-file": path.join(dir, "alcove.yaml"),
-          "key-file": path.join(dir, ".alcove.key"),
-          "log-level": "info",
-          record: false,
-        } as unknown as Arguments),
-      );
-    } finally {
-      exits = exit.mock.calls.map(([code]) => code);
-      stdio.restore();
-      exit.mockRestore();
-    }
-    expect(exits).toEqual([64]);
-    expect(stdio.stderrWrites.join("")).toContain(
-      `invalid invitation: connectionEndpoint.${field}: ${ENDPOINT_TEXT_MESSAGE}`,
-    );
-    expect(fs.readdirSync(dir)).toEqual(["input.csv"]);
-  },
-);
 
 // `accept` has no refusal of its own for a coordination server the dial
 // refuses, so every such endpoint is one an opened invitation is refused for.

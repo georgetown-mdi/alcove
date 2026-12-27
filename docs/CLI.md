@@ -318,7 +318,7 @@ Invitations beginning with `-` may be misinterpreted as option flags by argument
 
 ### Settings no exchange can use
 
-`alcove accept` refuses an invitation holding a setting no exchange can use (exit 64), before it asks you anything and writing nothing: an SFTP or coordination server address that is not a server name or IP address alone, a shared folder with a NUL character in it, a TURN or STUN url with a port that cannot be dialed, or a linkage key step that Alcove cannot run or that gives every record no value or the same one. The message names the setting. Ask your partner for a new invitation. `alcove exchange --invitation` refuses the same ones before it saves the key.
+`alcove accept` refuses an invitation holding a setting no exchange can use (exit 64), before it asks you anything and writing nothing: an SFTP or coordination server address that is not a server name or IP address alone, a shared folder with a NUL character in it, a TURN or STUN url with a port that cannot be dialed, or a linkage key step that Alcove cannot run or that gives every record no value or the same one. The message names the setting. Ask your partner for a new invitation. `alcove exchange --invitation` refuses the same ones before it saves the key. A control, text-direction, or zero-width character in a server address, a shared folder, or a TURN or STUN url, a line break included, is refused here too ([the characters](spec/INVITATION_TOKEN.md#characters-an-endpoint-may-not-hold)).
 
 `alcove invite` refuses to make such an invitation, naming the setting for you to correct ([the full rule](spec/INVITATION_TOKEN.md#accepting)).
 

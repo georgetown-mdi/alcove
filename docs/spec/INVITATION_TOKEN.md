@@ -129,7 +129,7 @@ Endpoint keys are not case-folded, so `inbound_path` is an unknown key and refus
 | `sftp` | `channel`; `host` (required); `port`; `path`; `inboundPath`; `outboundPath`; `relayUrl` |
 | `filedrop` | `channel`; `path`; `inboundPath`; `outboundPath` |
 
-- `host` is a string of 1 to `MAX_ENDPOINT_HOST_LENGTH` (**256**) UTF-16 code units.
+- `host` is a string of 1 to `MAX_ENDPOINT_HOST_LENGTH` (**256**) UTF-16 code units, the only check the schema makes.
   A `webrtc` host must also be a bare authority, with no port of its own, which every acceptor checks before it dials ([WEBRTC_TRANSPORT.md](WEBRTC_TRANSPORT.md#broker-socket)).
 - `port` is an integer from 1 to 65535.
   Port 0 is refused, which is stricter than the connection configuration, since an OS-assigned port is never a connect target.
@@ -138,7 +138,7 @@ Endpoint keys are not case-folded, so `inbound_path` is an unknown key and refus
 - `relay` is the inviting party's relay locator, TURN and STUN urls, a WebSocket relay url with its exchange id, and a registrar url only (`relayLocatorSchema` in `packages/connection-settings/src/connection.ts`), with its grammar and bounds in [RELAY_CREDENTIALS.md](RELAY_CREDENTIALS.md#the-invitations-relay-locator).
 - `relayUrl` is the `wss://` url of the SFTP relay in front of the `sftp` endpoint's server; see [The SFTP relay url](#the-sftp-relay-url).
 
-`ConnectionEndpointSchema` then refuses the [characters below](#characters-an-endpoint-may-not-hold) and applies four rules to the `sftp` and `filedrop` endpoints, each at both encode and decode:
+`ConnectionEndpointSchema` then applies four rules to the `sftp` and `filedrop` endpoints, each at both encode and decode:
 
 1. `inboundPath` and `outboundPath` are present together or not at all.
 2. The two differ under `pathsResolveToSameDir` (`packages/connection-settings/src/pathCompare.ts`), the same function the connection configuration applies.
@@ -151,15 +151,15 @@ The names are partner-chosen and are composed raw, for the display boundary to e
 
 ### Characters an endpoint may not hold
 
-No text value of a `connectionEndpoint`, on any channel and the `relay` lists included, may hold a character `holdsControlOrZeroWidthChar` (`packages/untrusted-text/src/nameControls.ts`) finds:
+An invitation is neither made nor accepted where a host, a `path`, `inboundPath` or `outboundPath`, or a `relay` TURN or STUN url of its `connectionEndpoint` holds a character `holdsControlOrZeroWidthChar` (`packages/untrusted-text/src/nameControls.ts`) finds:
 
 - a control or text-direction character, the class the [name-class rule](PARSED_INPUT_BOUNDS.md#linkage-terms-name-class-character-rule) refuses in the linkage terms' names;
 - a zero-width character: `U+200B`, `U+200C`, `U+200D`, `U+2060` or `U+FEFF`.
 
 `isBareSftpHost` (`packages/connection-settings/src/sftpUrl.ts`) applies the same function to an SFTP server's address wherever one is read.
-`decodeInvitation` and `encodeInvitation` both apply the rule, as a `ZodError` issue at the field's path with a fixed message that quotes no value (`ENDPOINT_TEXT_MESSAGE`).
-A url held to its own grammar (`relayUrl`, and the relay's `websocket` and `registrar`) is refused by that grammar first.
-An inviter's app names the setting to correct instead (`encodeUsableInvitation`).
+The rule is one of the [settings no exchange can use](#accepting): `refuseUnusableInvitation` applies it where an invitation is opened and `encodeUsableInvitation` where one is made, each naming the setting and quoting no value.
+`decodeInvitation` does not apply it, so `alcove exchange --invitation` over a key already stored still runs.
+The endpoint's other urls (`relayUrl`, and the relay's `websocket` and `registrar`) are held to their own grammars, which refuse these characters at decode.
 
 The rule is the invitation's alone.
 A configuration may name a folder holding such a character, and an exchange runs over it; only an invitation made from that configuration is refused.
@@ -167,10 +167,9 @@ A configuration may name a folder holding such a character, and an exchange runs
 **Limits**:
 - A folder whose name is spelled with a joiner or a non-joiner (`U+200C`, `U+200D`), as some scripts' names are, or that holds a line break, cannot be named in an invitation.
   The inviter names another folder, or the parties agree the folder outside the invitation and each write it in their own configuration.
-- `alcove exchange --invitation` decodes the token on every run given one, so a run given such a token is refused even where its key is already stored; run without the option.
 - The implicit marks `U+200E`, `U+200F` and `U+061C`, and other characters with no visible form such as `U+00AD`, are admitted, as they are in a name.
 
-**Held by**: `packages/core/test/config/invitation.test.ts` ("is refused holding %s, naming the field", "is read holding letters outside ASCII", "a zero-width character in %s is refused by that url's own rule"); `packages/core/test/config/unusableInvitation.test.ts` ("%s is refused where it is made, naming the setting"); `packages/core/test/config/unusableSettings.test.ts` ("a zero-width or text-direction character in an sftp folder"); `apps/cli/test/unit/commands/acceptUnusableInvitation.test.ts`; `apps/web/test/unit/exchange/invitationDecodeRefusal.test.ts`.
+**Held by**: `packages/core/test/config/unusableInvitation.test.ts` ("is refused holding %s, on opening and where it is made", "a setting refused for a character alone is named once, stating that"); `packages/core/test/config/invitation.test.ts` ("a zero-width character in %s is refused by that url's own rule"); `packages/core/test/config/unusableSettings.test.ts` ("a zero-width or text-direction character in an sftp folder"); `apps/cli/test/unit/commands/acceptUnusableInvitation.test.ts`; `apps/cli/test/unit/commands/exchangeInvitationProvisioning.test.ts` ("an invitation whose folder holds a zero-width character is refused before the key is written", "a run over the key an invitation with such a folder already provided goes on"); `apps/web/test/unit/psi/unusableInvitation.test.ts`; `apps/console/test/serverAndPage/invitationFileRoute.unit.test.ts` ("an invitation whose folder holds a zero-width character shows the CLI's refusal alone and writes nothing").
 
 ### The SFTP relay url
 
@@ -306,7 +305,7 @@ Alcove's inviters compute `expires` with `invitationExpires`: the moment the sha
 The lifetime is `INVITATION_LIFETIME_SECONDS` (**3600**, one hour) unless the inviter sets one, and `assertInvitationLifetimeSeconds` refuses a lifetime that is not a finite positive number of seconds or exceeds `MAX_INVITATION_LIFETIME_SECONDS` (**31,536,000**, 365 days).
 That ceiling binds Alcove's inviters only: `encodeInvitation` checks that `expires` is in the future and nothing more, and `decodeInvitation` does not check the lifetime.
 
-Alcove's inviters encode through `encodeUsableInvitation` (`packages/core/src/config/unusableInvitation.ts`), which first refuses a token the partner's Alcove would refuse for [a setting no exchange can use](#accepting) or for [a character its endpoint holds](#characters-an-endpoint-may-not-hold), so that no such invitation is made.
+Alcove's inviters encode through `encodeUsableInvitation` (`packages/core/src/config/unusableInvitation.ts`), which first refuses a token the partner's Alcove would refuse for [a setting no exchange can use](#accepting), so that no such invitation is made.
 
 Limit: replacing or discarding an invitation from the inviter's screen stops its link connecting at once, with no confirmation step, as the screen says before the click.
 A partner already holding the old link is not told: their app keeps trying to connect until its wait for the inviter runs out, ten minutes by default (`--peer-timeout` sets it on the CLI), and then reports only that the inviter did not connect.
@@ -367,6 +366,7 @@ The CLI applies it in `decodeAndValidateInvitation` (`apps/cli/src/invitationDec
 `refuseUnusableInvitation` (`packages/core/src/config/unusableInvitation.ts`) refuses a token holding any of these:
 
 - a connection setting `unusableSettings` refuses in an `alcove.yaml` ([EXCHANGE_FILE.md](EXCHANGE_FILE.md#settings-no-run-can-use)): the SFTP host, the coordination server's host or path, a shared folder, or the url of a TURN or STUN server;
+- one of those settings holding [a character an endpoint may not hold](#characters-an-endpoint-may-not-hold), which the refusal states beside its name;
 - a transform step of the linkage keys that the same rule refuses in a `standardization` step: a `parse_date` format that reads or writes no date, a parameter the function does not take, a `substring` that reads nothing from any value, or a step that cannot be built.
 
 The refusal names each setting in words, a step by the position of its linkage key, up to three and then their number, and says to ask the partner for a new invitation.

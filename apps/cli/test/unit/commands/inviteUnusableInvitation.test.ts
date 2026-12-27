@@ -67,8 +67,8 @@ test.each<[string, object, LinkageTerms, string]>([
     "a folder with a zero-width character",
     { ...SFTP, server: { ...SFTP.server, path: "/dr\u200bop" } },
     TERMS,
-    "The invitation would hold a control, text-direction, or zero-width " +
-      "character in the shared folder.",
+    "The invitation would hold a setting no exchange can use: the shared " +
+      "folder, which holds a control, text-direction, or zero-width character.",
   ],
   [
     "a date format that matches no date",

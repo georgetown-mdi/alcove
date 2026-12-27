@@ -59,6 +59,15 @@ const ENDPOINTS: Array<[string, ConnectionEndpoint]> = [
     { channel: "sftp", host: "sftp://sftp.example.org" },
   ],
   [
+    "the shared folder",
+    { channel: "sftp", host: "sftp.example.org", path: "/drop\0in" },
+  ],
+  [
+    "the shared folder, which holds a control, text-direction, or zero-width " +
+      "character",
+    { channel: "sftp", host: "sftp.example.org", path: "/dr\u200b\u202eop" },
+  ],
+  [
     "the coordination server's address",
     { channel: "webrtc", host: "example.org:9000" },
   ],
