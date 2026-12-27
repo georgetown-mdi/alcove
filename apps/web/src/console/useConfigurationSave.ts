@@ -61,6 +61,11 @@ export interface ConfigurationWrites {
   onUnconfirmed: (write: ConfigurationWrite) => void;
   /** The console wrote the file, which the page does not read again. */
   onRewritten: () => void;
+  /** The opening of the configuration now, which a write leaves as it is. */
+  openingNow: () => number;
+  /** The console wrote the file for an earlier opening, so a file open now is
+   * read again. */
+  onRewrittenSinceOpened: () => void;
 }
 
 /** A save of the opened configuration sent: what the review step shows of
@@ -319,7 +324,9 @@ export function useConfigurationSave({
 
   // Write the settings the steps hold into the opened configuration's file,
   // with any edit of the other settings, and the terms {@link termsToSave}
-  // gives. Undefined where nothing was sent.
+  // gives. Undefined where nothing was sent. An answer that arrives after the
+  // configuration was opened again or closed is no state of the file open now,
+  // which is read again where the save wrote it.
   async function write({
     savesTerms,
   }: {
@@ -332,12 +339,20 @@ export function useConfigurationSave({
         : handBackRequest(savesTerms);
     if (request === undefined) return undefined;
     const generation = writes.generationNow();
+    const opening = writes.openingNow();
     const others = otherSettings.toSave;
     const answer = await request.send(
       others !== undefined ? { otherSettings: others.values } : {},
     );
     if (answer.kind === "unavailable") {
       writes.onUnconfirmed("save");
+      return { save: { status: "idle" }, termsTaken: undefined };
+    }
+    if (opening !== writes.openingNow()) {
+      if (configurationRewritten(answer)) {
+        writes.onRewritten();
+        writes.onRewrittenSinceOpened();
+      }
       return { save: { status: "idle" }, termsTaken: undefined };
     }
     if (answer.kind === "written" && others !== undefined) {
@@ -405,9 +420,14 @@ export function useConfigurationSave({
   }
 
   async function saveSettings(): Promise<void> {
-    setSave({ status: "saving" });
+    const saving: ConfigurationSaveState = { status: "saving" };
+    const opening = writes.openingNow();
+    setSave(saving);
     const written = await write({ savesTerms: false });
-    setSave(written?.save ?? { status: "idle" });
+    const late = opening !== writes.openingNow();
+    setSave((held) =>
+      late && held !== saving ? held : (written?.save ?? { status: "idle" }),
+    );
   }
 
   return {

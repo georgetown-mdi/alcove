@@ -124,6 +124,10 @@ export function useOpenedConfiguration({
     setShownGeneration(generation.current);
     return generation.current;
   }
+  // Each read and each close starts an opening too, which a write the console
+  // made does not: an answer asked for in an earlier opening says nothing of
+  // the file open now.
+  const opening = useRef(0);
   // A start runs the configuration it was chosen on, so it and whatever opens,
   // closes, or rewrites the configuration exclude each other: each is refused
   // while the other is under way. The refs decide, for a handler closed over an
@@ -218,6 +222,8 @@ export function useOpenedConfiguration({
       nextGeneration();
       dispatch({ type: "opened-configuration-rewritten" });
     },
+    openingNow: () => opening.current,
+    onRewrittenSinceOpened: readAfterRunWrite,
   };
 
   // Read the configuration again after the console wrote it, keeping any
@@ -227,12 +233,21 @@ export function useOpenedConfiguration({
     nextGeneration();
     return readConfiguration();
   }
+  // Only the last read asked for fills the steps, and it reads again where
+  // the console wrote the file meanwhile.
   async function readConfiguration(): Promise<MountedConfigurationAnswer> {
+    opening.current += 1;
+    const started = opening.current;
     otherSettings.reset();
     dispatch({ type: "mounted-configuration-reading" });
-    const answer = await fetchMountedConfiguration();
-    dispatch({ type: "mounted-configuration-read", answer });
-    return answer;
+    for (;;) {
+      const asked = generation.current;
+      const answer = await fetchMountedConfiguration();
+      if (started !== opening.current) return answer;
+      if (asked !== generation.current) continue;
+      dispatch({ type: "mounted-configuration-read", answer });
+      return answer;
+    }
   }
   function openConfiguration(): void {
     void changeConfiguration(async () => {
@@ -362,6 +377,7 @@ export function useOpenedConfiguration({
   // everything else the load filled, a pasted or chosen terms update included.
   async function close(): Promise<void> {
     nextGeneration();
+    opening.current += 1;
     const dropped = isConsoleBuild() ? dropSuppliedCredentials() : undefined;
     termsUpdate.drop();
     otherSettings.reset();

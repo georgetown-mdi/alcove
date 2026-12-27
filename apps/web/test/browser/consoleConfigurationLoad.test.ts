@@ -856,6 +856,48 @@ afterEach(() => {
 });
 
 describe("the load offer on the file step", () => {
+  test("of two reads asked for together, the one asked for last fills the steps, whichever answers last", async () => {
+    const named = (name: string): unknown =>
+      openedBody({
+        ...CONFIG_DOCUMENT,
+        linkageTerms: getDefaultLinkageTerms(name),
+      });
+    const answer = { status: 200, body: named("Second Read") };
+    stubConfigRoute(answer, { files: [CLIENTS_FILE] });
+    app.render(createElement(InviterScreen));
+    const releaseDrops = holdAnswers(credentialDropHold);
+    const open = page.getByRole("button", { name: OPEN_CONFIGURATION_LABEL });
+    await open.click();
+    await open.click();
+    await expect.poll(() => credentialDrops.requests).toBe(2);
+    let releaseFirst = (): void => undefined;
+    const first = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    const stubbed = window.fetch;
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) !== "/api/jobs/config" || configReads.length > 0)
+        return stubbed(input, init);
+      configReads.push("first");
+      return first.then(
+        () =>
+          new Response(JSON.stringify(named("First Read")), {
+            headers: { "Content-Type": "application/json" },
+          }),
+      );
+    });
+    releaseDrops();
+    const name = page.getByRole("textbox", { name: /name/i }).first();
+    await expect.element(name).toHaveValue("Second Read");
+    expect(configReads).toHaveLength(2);
+    releaseFirst();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await expect.element(name).toHaveValue("Second Read");
+    await expect
+      .element(page.getByRole("button", { name: CLOSE_CONFIGURATION_LABEL }))
+      .toBeEnabled();
+  });
+
   test("a mount holding no configuration says so and keeps authoring here", async () => {
     stubConfigRoute({
       status: 200,
@@ -4626,6 +4668,7 @@ describe("the review step of an opened configuration's run", () => {
       written: true;
       unchanged?: true;
       warnings?: Array<string>;
+      connection?: unknown;
     },
     saveRefusal?: { error: string; reason?: string; detail?: string },
     lost: { saveAnswerLost?: true } = {},
@@ -5717,6 +5760,86 @@ describe("the review step of an opened configuration's run", () => {
       );
     },
   );
+
+  test("an update applied while the operator's read is under way has the file read again before it fills the steps", async () => {
+    await goToReview({}, openedBody(appliedTerms()), undefined, undefined, {
+      saveAnswerLost: true,
+    });
+    const releaseSave = holdSave();
+    const releaseApply = holdApplyTerms();
+    await userEvent.fill(
+      page.getByLabelText(TERMS_APPLY_INPUT_LABEL),
+      "PASTED-UPDATE",
+    );
+    await expect.element(applyButton()).toBeEnabled();
+    await page.getByRole("button", { name: SAVE_CONFIGURATION_LABEL }).click();
+    await applyButton().click();
+    await expect.poll(() => applyTermsRoute.requests).toBe(1);
+    releaseSave();
+    const reads = configReads.length;
+    // The held read answers the file as it was before the update.
+    const releaseRead = holdAnswers(readHold);
+    await page
+      .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
+      .click();
+    await expect.poll(() => configReads.length).toBe(reads + 1);
+    await releaseApply();
+    readHold.gate = undefined;
+    releaseRead();
+    await expect.element(appliedKeysLine()).toBeInTheDocument();
+    await expect.element(startButton()).toBeEnabled();
+    expect(configReads.length).toBe(reads + 2);
+    await expect
+      .element(page.getByText(TERMS_APPLY_APPLIED_TEXT))
+      .toBeInTheDocument();
+  });
+
+  const OPEN_SERVER = { host: "open.example", username: "county" };
+
+  test("a save answered after the configuration was closed and opened again leaves the open file's server, and reads the file again", async () => {
+    await goToReview({ server: OPEN_SERVER }, undefined, {
+      written: true,
+      connection: {
+        server: { ...OPEN_SERVER, host: "earlier.example" },
+        warnings: [],
+      },
+    });
+    const release = holdSave();
+    const saveButton = page.getByRole("button", {
+      name: SAVE_CONFIGURATION_LABEL,
+    });
+    await saveButton.click();
+    await expect.poll(() => savedBodies.length).toBe(1);
+    await closeFromReview();
+    await openConfiguration();
+    await returnToReview();
+    const reads = configReads.length;
+    release();
+    await expect.poll(() => configReads.length).toBe(reads + 1);
+    await expect.element(startButton()).toBeEnabled();
+    await expect.element(saveButton).toBeEnabled();
+    expect(app.container.textContent).toContain("open.example");
+    expect(app.container.textContent).not.toContain("earlier.example");
+  });
+
+  test("a save whose answer is lost after the configuration was closed and opened again holds the steps", async () => {
+    await goToReview({}, undefined, undefined, undefined, {
+      saveAnswerLost: true,
+    });
+    const release = holdSave();
+    await page.getByRole("button", { name: SAVE_CONFIGURATION_LABEL }).click();
+    await expect.poll(() => savedBodies.length).toBe(1);
+    await closeFromReview();
+    await openConfiguration();
+    await returnToReview();
+    const reads = configReads.length;
+    release();
+    await expect
+      .element(page.getByText(UNCONFIRMED_WRITE_ALERTS.save.title))
+      .toBeInTheDocument();
+    await expect.element(startButton()).toBeDisabled();
+    expect(configReads.length).toBe(reads);
+  });
 
   test("a refused apply reads nothing again and keeps an unsaved edit", async () => {
     await goToReview({ tokenMaxAgeDays: 30 }, openedBody(appliedTerms()));
