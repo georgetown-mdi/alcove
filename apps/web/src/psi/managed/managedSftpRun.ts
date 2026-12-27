@@ -104,8 +104,7 @@ export async function openManagedSftpRunConnection(
     onWait: options.onServerRefusalWait,
     expiry: {
       expires: record.expires,
-      failure: (refusal) =>
-        new ManagedExchangeExpiredError(record.expires as string, refusal),
+      expired: () => new ManagedExchangeExpiredError(record.expires as string),
     },
   });
   const { connection, newPin } = await establishBrowserHostKeyTrust(

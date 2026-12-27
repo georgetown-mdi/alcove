@@ -24,7 +24,9 @@ import {
 import { ManagedExchangeExpiredError } from "@psi/managed/managedExpiry";
 import { createManagedSftpExchange } from "@psi/managed/managedSftpClientKey";
 import { failureFor } from "@exchange/runFailure";
+import { getManagedExchange } from "@psi/managed/managedExchangeStore";
 import { openManagedSftpRunConnection } from "@psi/managed/managedSftpRun";
+import { runManagedRerun } from "@psi/managed/managedRun";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
 import { createFakeIndexedDb } from "../../utils/fakeIndexedDb";
@@ -200,22 +202,27 @@ function openHosted(
   return { opened, confirmPresentedKey };
 }
 
-async function openSaved(
-  attended: boolean,
-  { expiresInMs = 3_600_000, answerAfterMs = 0 } = {},
-) {
-  const asksAboutKey = answerAfterMs > 0;
-  const { record } = await createManagedSftpExchange({
+function saveExchange({ pin, expires }: { pin?: string; expires?: string }) {
+  return createManagedSftpExchange({
     label: "Riverbend over SFTP",
     exchangeFile: assembleExchangeSpec({
-      connection: connection(
-        asksAboutKey ? undefined : await computeHostKeyFingerprint(HOST_KEY),
-      ),
+      connection: connection(pin),
       linkageTerms: getDefaultLinkageTerms("County Health Dept"),
     }),
     side: "acceptor",
     sharedSecret: generateSharedSecret(),
     sftpRelayUrl: RELAY,
+    ...(expires !== undefined && { expires }),
+  });
+}
+
+async function openSaved(
+  attended: boolean,
+  { expiresInMs = 3_600_000, answerAfterMs = 0 } = {},
+) {
+  const asksAboutKey = answerAfterMs > 0;
+  const { record } = await saveExchange({
+    pin: asksAboutKey ? undefined : await computeHostKeyFingerprint(HOST_KEY),
   });
   fakeClock();
   const opened = openManagedSftpRunConnection(
@@ -422,18 +429,49 @@ describe("a one-off run whose invitation expires before it signs in", () => {
 });
 
 describe("a saved exchange's run the server refuses", () => {
-  test("ends at a refusal it cannot wait out before the shared secret expires", async () => {
-    const refusal = stated();
-    refusals = [refusal];
-    const { opened } = await openSaved(true, { expiresInMs: 10_000 });
-    const error = await endOf(opened);
-    await vi.advanceTimersByTimeAsync(121_000);
+  test.each<[string, () => Error, string]>([
+    ["in its own line", stated, "sftp-connections-refused"],
+    ["with no word", unstated, "transport"],
+  ])(
+    "%s too close to its secret's expiry records the refusal and is dialed no more",
+    async (_name, refusal, failureKind) => {
+      vi.stubGlobal("navigator", {
+        locks: {
+          request: (
+            _lock: string,
+            _options: unknown,
+            critical: (lock: object) => Promise<unknown>,
+          ) => critical({}),
+        },
+      });
+      const { record } = await saveExchange({
+        pin: await computeHostKeyFingerprint(HOST_KEY),
+        expires: new Date(Date.now() + 10_000).toISOString(),
+      });
+      const refused = refusal();
+      refusals = [refused];
 
-    expect(error).toBeInstanceOf(ManagedExchangeExpiredError);
-    expect((error as Error).cause).toBe(refusal);
-    expect(outcomes()).toEqual(["refused"]);
-    expect(waits).toEqual([]);
-  });
+      await expect(
+        runManagedRerun(record, {
+          acquireInput: () => Promise.resolve("rows"),
+          handshake: (_input, _beginKeyExchange, read) =>
+            openManagedSftpRunConnection(read, {
+              signal: ended.signal,
+              onRunNotice: () => {},
+              onServerRefusalWait,
+            }),
+          dataExchange: () => Promise.reject(new Error("no data moves")),
+        }),
+      ).rejects.toBe(refused);
+
+      expect(outcomes()).toEqual(["refused"]);
+      expect(waits).toEqual([]);
+      const stored = await getManagedExchange(record.id);
+      expect(stored?.recentRuns).toMatchObject([
+        { outcome: "failed", failureKind },
+      ]);
+    },
+  );
 
   test("does not sign in after an answer about the key that came too late", async () => {
     const { opened } = await openSaved(true, {
@@ -443,7 +481,6 @@ describe("a saved exchange's run the server refuses", () => {
     const error = await endOf(opened);
 
     expect(error).toBeInstanceOf(ManagedExchangeExpiredError);
-    expect((error as Error).cause).toBeUndefined();
     expect(outcomes()).toEqual(["key read"]);
     expect(files.size).toBe(0);
   });

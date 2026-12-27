@@ -174,7 +174,9 @@ export async function openHostedSftpRun(
     onWait: hosted.onServerRefusalWait,
     expiry: {
       expires: invitation.expires,
-      failure: (refusal) => new InvitationExpiresBeforeSignInError(refusal),
+      expired: () => new InvitationExpiresBeforeSignInError(),
+      expiresBeforeRetry: (refusal) =>
+        new InvitationExpiresBeforeSignInError(refusal),
     },
   });
   const scope: ConfirmedHostKeyScope = {

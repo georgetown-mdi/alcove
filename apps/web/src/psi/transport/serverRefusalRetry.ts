@@ -52,9 +52,11 @@ export const SERVER_REFUSAL_TEXT: Readonly<Record<ServerRefusal, string>> = {
 export interface RunExpiry {
   /** ISO 8601; undefined where the run has no bound. */
   expires: string | undefined;
-  /** The run's failure. `refusal` is the server's refusal where the next try
-   * would come at or after the bound; absent, the bound has passed. */
-  failure: (refusal?: unknown) => Error;
+  /** The run's failure in place of a dial once the bound has passed. */
+  expired: () => Error;
+  /** The run's failure at a refusal whose next try would come at or after the
+   * bound. Absent, the refusal itself. */
+  expiresBeforeRetry?: (refusal: unknown) => Error;
 }
 
 /** A wait before a refused run connects again. */
@@ -111,7 +113,7 @@ export function serverRefusalRetriedNote(error: unknown): string | undefined {
  * error, and an abort of `signal` during a wait with its reason. With no
  * `onWait`, as on a scheduled run, each dial runs once. No dial starts at or
  * after the run's expiry, and a refusal whose next try would is not waited
- * out: either rejects at once with `expiry.failure`.
+ * out: either rejects at once, as {@link RunExpiry} says.
  */
 export function serverRefusalRetry({
   signal,
@@ -129,19 +131,19 @@ export function serverRefusalRetry({
     });
   return async (dial) => {
     for (;;) {
-      if (expiredIn(0)) throw expiry.failure();
+      if (expiredIn(0)) throw expiry.expired();
       try {
         return await dial();
       } catch (error) {
         const refusal = serverRefusalOf(error);
         if (refusal === undefined || onWait === undefined) throw error;
+        const triesLeft = retries < SERVER_REFUSAL_RETRIES;
+        const tooLate = expiredIn(SERVER_REFUSAL_WAIT_MS);
+        if (triesLeft && tooLate && expiry.expiresBeforeRetry !== undefined)
+          throw expiry.expiresBeforeRetry(error);
         if (
-          retries < SERVER_REFUSAL_RETRIES &&
-          expiredIn(SERVER_REFUSAL_WAIT_MS)
-        )
-          throw expiry.failure(error);
-        if (
-          retries === SERVER_REFUSAL_RETRIES ||
+          !triesLeft ||
+          tooLate ||
           !(await waited(refusal, retries + 1, signal, onWait))
         ) {
           if (retries > 0) annotate(error as object, RETRIES_BEFORE, retries);

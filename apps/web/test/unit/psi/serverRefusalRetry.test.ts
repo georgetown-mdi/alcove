@@ -78,7 +78,7 @@ describe("a run's dials", () => {
     vi.useRealTimers();
   });
 
-  const unbounded = { expires: undefined, failure: () => new Error("expired") };
+  const unbounded = { expires: undefined, expired: () => new Error("expired") };
   const dialer = (expiry: RunExpiry = unbounded) =>
     serverRefusalRetry({
       signal: ended.signal,
@@ -86,12 +86,11 @@ describe("a run's dials", () => {
       expiry,
     });
 
-  /** An expiry `ms` from now, and a dialer held to it. */
+  /** An expiry `ms` from now, and the failure it ends a run with. */
   function boundedBy(ms: number) {
     const expired = new Error("expired");
-    const failure = vi.fn((_refusal?: unknown) => expired);
     const expires = new Date(Date.now() + ms).toISOString();
-    return { expired, failure, dialing: dialer({ expires, failure }) };
+    return { expired, expiry: { expires, expired: () => expired } };
   }
 
   test("wait half a minute after a refusal, show when they go on, then dial again", async () => {
@@ -216,35 +215,57 @@ describe("a run's dials", () => {
   });
 
   test("end at once at a refusal whose next try would come at the expiry", async () => {
-    const { expired, failure, dialing } = boundedBy(SERVER_REFUSAL_WAIT_MS);
+    const { expiry } = boundedBy(SERVER_REFUSAL_WAIT_MS);
     const refusal = refused();
     const dial = vi.fn(() => Promise.reject(refusal));
 
-    await expect(dialing(dial)).rejects.toBe(expired);
-    expect(failure.mock.calls).toEqual([[refusal]]);
+    await expect(dialer(expiry)(dial)).rejects.toBe(refusal);
+    expect(serverRefusalRetriedNote(refusal)).toBeUndefined();
     expect(dial).toHaveBeenCalledTimes(1);
     expect(waits).toEqual([]);
     expect(vi.getTimerCount()).toBe(0);
   });
 
   test("dial again where the next try comes just before the expiry", async () => {
-    const { expired, dialing } = boundedBy(SERVER_REFUSAL_WAIT_MS + 1);
-    const dial = vi.fn(() => Promise.reject(refused()));
-    const settled = settledOf(dialing(dial));
+    const { expiry } = boundedBy(SERVER_REFUSAL_WAIT_MS + 1);
+    const errors: Array<Error> = [];
+    const settled = settledOf(
+      dialer(expiry)(() => {
+        const error = refused();
+        errors.push(error);
+        return Promise.reject(error);
+      }),
+    );
     await vi.runAllTimersAsync();
 
-    expect(await settled).toBe(expired);
-    expect(dial).toHaveBeenCalledTimes(2);
+    expect(errors).toHaveLength(2);
+    expect(await settled).toBe(errors[1]);
+    expect(serverRefusalRetriedNote(errors[1])).toBe(
+      "This page tried again once.",
+    );
+  });
+
+  test("end with the run's own failure for a refusal too late to try again, where it has one", async () => {
+    const { expiry } = boundedBy(SERVER_REFUSAL_WAIT_MS);
+    const refusal = refused();
+    const tooLate = new Error("expires before the next try");
+    const expiresBeforeRetry = vi.fn((_refusal: unknown) => tooLate);
+
+    await expect(
+      dialer({ ...expiry, expiresBeforeRetry })(() => Promise.reject(refusal)),
+    ).rejects.toBe(tooLate);
+    expect(expiresBeforeRetry.mock.calls).toEqual([[refusal]]);
+    expect(waits).toEqual([]);
   });
 
   test("start none once the expiry has passed between two of them", async () => {
-    const { expired, failure, dialing } = boundedBy(60_000);
+    const { expired, expiry } = boundedBy(60_000);
+    const dialing = dialer(expiry);
     await dialing(() => Promise.resolve("the key"));
     await vi.advanceTimersByTimeAsync(60_000);
     const signIn = vi.fn(() => Promise.resolve("connected"));
 
     await expect(dialing(signIn)).rejects.toBe(expired);
-    expect(failure.mock.calls).toEqual([[]]);
     expect(signIn).not.toHaveBeenCalled();
   });
 
