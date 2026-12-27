@@ -15,6 +15,7 @@ import { RECEIPTS_DEFAULT } from "@psi/receiptsModel";
 import {
   MOUNTED_CONFIGURATION_UNREAD,
   UNCONFIRMED_WRITE_ALERTS,
+  configurationNotReopenedAlert,
   mountedConfigurationRead,
   opensInPlace,
   receiptsNamingOpenedIdentity,
@@ -1244,9 +1245,11 @@ function applyAction(
             ? { mountedConfiguration: read.state }
             : {}),
           createAlert:
-            unconfirmed === undefined || state.loadedConfiguration === undefined
+            state.loadedConfiguration === undefined
               ? withoutUnconfirmedWrite(state)
-              : { ...unconfirmed, unconfirmedWrite: { read: read.state } },
+              : unconfirmed === undefined
+                ? configurationNotReopenedAlert(read.state)
+                : { ...unconfirmed, unconfirmedWrite: { read: read.state } },
         };
       // The file's own channel against the console's transport matrix -- the
       // build this offer is rendered on (`InviterScreen`). An unresolved mount

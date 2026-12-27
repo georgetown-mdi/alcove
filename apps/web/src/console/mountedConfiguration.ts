@@ -1257,6 +1257,25 @@ export function configurationNotReopenedReason(
   }
 }
 
+/** The review step's alert where opening the configuration again reached
+ * `state` with no hold standing; undefined where the file opened. Closing is
+ * not offered then, so the alert does not name it. */
+export function configurationNotReopenedAlert(
+  state: MountedConfigurationState,
+): { title: string; message: string; reopensConfiguration: true } | undefined {
+  const reason =
+    state.status === "absent"
+      ? `${PUT_CONFIGURATION_BACK}.`
+      : configurationNotReopenedReason(state);
+  return reason === undefined
+    ? undefined
+    : {
+        title: "The console could not open alcove.yaml again",
+        message: reason,
+        reopensConfiguration: true,
+      };
+}
+
 /** What a start says under {@link OPENED_SAVED_NOT_STARTED_TITLE} where the
  * read after its save did not open the file. */
 export function savedFileNotOpenedLine(

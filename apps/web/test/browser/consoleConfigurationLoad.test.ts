@@ -4849,12 +4849,16 @@ describe("the open configuration over the files it is derived across", () => {
     name: string;
     answer?: { status: number; body: unknown };
     message: string;
+    reason: string;
   }>([
     {
       name: "does not answer",
       message:
         "The console could not open alcove.yaml again, because it could not " +
         "read your working folder. Try opening alcove.yaml again.",
+      reason:
+        "The console could not read your working folder. Try opening " +
+        "alcove.yaml again.",
     },
     {
       name: "is refused",
@@ -4862,6 +4866,7 @@ describe("the open configuration over the files it is derived across", () => {
       message:
         "The console could not open alcove.yaml again. " +
         "Set metadata[0].type to ssn.",
+      reason: "Set metadata[0].type to ssn.",
     },
     {
       name: "finds no file",
@@ -4869,10 +4874,13 @@ describe("the open configuration over the files it is derived across", () => {
       message:
         "The console could not open alcove.yaml again. There is no " +
         "alcove.yaml in your working folder. Put it back, then open it again.",
+      reason:
+        "There is no alcove.yaml in your working folder. Put it back, then " +
+        "open it again.",
     },
   ])(
-    "a start whose read after its save $name says the save was made, starts nothing, and runs once the file is opened again",
-    async ({ answer, message }) => {
+    "a start whose read after its save $name says the save was made, starts nothing, says why a reopening fails, and runs once the file is opened again",
+    async ({ answer, message, reason }) => {
       await reviewSharedFolder({});
       await openDisclosure(/^Everything else/);
       await page.getByLabelText("about", { exact: true }).fill("a note");
@@ -4888,11 +4896,21 @@ describe("the open configuration over the files it is derived across", () => {
       await flushPendingUpdates();
       expect(writes).toEqual(["save"]);
       expect(createdBodies).toEqual([]);
-      failingRead.on = false;
       await alert
         .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
         .click();
+      const notReopened = page.getByRole("alert").filter({
+        hasText: "The console could not open alcove.yaml again",
+      });
+      await expect
+        .element(notReopened.getByText(reason, { exact: true }))
+        .toBeVisible();
       await expect.element(alert).not.toBeInTheDocument();
+      failingRead.on = false;
+      await notReopened
+        .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
+        .click();
+      await expect.element(notReopened).not.toBeInTheDocument();
       await startRuns();
       expect(createdBodies).toEqual([
         expect.objectContaining({ mountedConfigurationOpened: true }),

@@ -791,6 +791,40 @@ describe("a write of the opened configuration whose answer is lost", () => {
   );
 
   test.each([
+    {
+      answer: { kind: "refused", error: "Not an\u202e Alcove file." },
+      reason: "Not an\\u202e Alcove file.",
+    },
+    {
+      answer: { kind: "absent" },
+      reason:
+        "There is no alcove.yaml in your working folder. Put it back, then " +
+        "open it again.",
+    },
+    {
+      answer: { kind: "unavailable" },
+      reason:
+        "The console could not read your working folder. Try opening " +
+        "alcove.yaml again.",
+    },
+  ] satisfies Array<{ answer: MountedConfigurationAnswer; reason: string }>)(
+    "with no answer lost, a reopening that opens no file ($answer.kind) says why, and one that opens it ends that",
+    ({ answer, reason }) => {
+      const read = { type: "mounted-configuration-read", answer } as const;
+      const failed = reduce(opened(), READING, read);
+      expect(failed.createAlert).toEqual({
+        title: "The console could not open alcove.yaml again",
+        message: reason,
+        reopensConfiguration: true,
+      });
+      expect(reduce(failed, READING, REOPENED).createAlert).toBeUndefined();
+      expect(
+        reduce(withFile("Dana Okafor"), READING, read).createAlert,
+      ).toBeUndefined();
+    },
+  );
+
+  test.each([
     { kind: "refused", error: "Not an Alcove file." },
     { kind: "absent" },
   ] satisfies Array<MountedConfigurationAnswer>)(
