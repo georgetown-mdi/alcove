@@ -580,14 +580,16 @@ export class ManagedPartnerDataUnusableError extends Error {
  *
  * Everything else is this run's to stamp, as
  * docs/spec/MANAGED_EXCHANGE_RECORD.md, "The failure kinds", sets out for
- * each kind; a no-show records the `missed` outcome ({@link missedRun}). Three
- * constraints on the order and the guards:
+ * each kind; a no-show records the `missed` outcome ({@link missedRun}). Among
+ * the constraints on the order and the guards:
  *
  * - The refusals read before the `aborted` check are ones a teardown cannot
  *   raise. {@link isPartnerProtocolRefusal} is read after it, since a stopped
  *   run's teardown can cut a frame short and raise that refusal.
  * - {@link isPartnerStopAtMatchingStart} is read before
  *   {@link isPartnerProtocolRefusal}, which holds for it too.
+ * - {@link isPartnerStoppedSigning} is read before
+ *   {@link isRefusedPartnerCertificate}, which holds for it too.
  * - `terms-shortfall`, `auth`, `missed`, `shared-name`, `other-run-files`, and
  *   `sftp-connections-refused` require `!dataExchangeStarted`: each tells the
  *   operator nothing left this device. Past it, each records `transport`.
