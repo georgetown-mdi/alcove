@@ -244,6 +244,10 @@ const failingRead: {
   answer?: { status: number; body: unknown };
 } = { on: false };
 
+/** The refusal the next saves of `/api/jobs/config` answer, where a test sets
+ * one after the screen opened. */
+const laterSaveRefusal: { body?: { error: string } } = {};
+
 /** Holds the answer of a `PUT` or `POST` to `/api/jobs/config` until a test
  * releases it. */
 const saveHold: { gate?: Promise<void>; release?: () => void } = {};
@@ -520,8 +524,8 @@ function stubConfigRoute(
       ) {
         savedBodies.push(JSON.parse(String(init.body)) as unknown);
         return (saveHold.gate ?? Promise.resolve()).then(() => {
-          if (mount.saveRefusal !== undefined)
-            return json(mount.saveRefusal, 400);
+          const refusal = laterSaveRefusal.body ?? mount.saveRefusal;
+          if (refusal !== undefined) return json(refusal, 400);
           writes.push("save");
           saved = true;
           if (mount.saveAnswerLost === true) return json({}, 500);
@@ -791,6 +795,7 @@ afterEach(() => {
   termsUpdateAnswer.requests = 0;
   failingRead.on = false;
   failingRead.answer = undefined;
+  laterSaveRefusal.body = undefined;
   proposalApplyAnswer.status = 200;
   proposalApplyHold.gate = undefined;
   certificateTrustHold.gate = undefined;
@@ -4769,6 +4774,31 @@ describe("the review step of an opened configuration's run", () => {
       .element(page.getByText(/^The identity file is.* outside this folder\.$/))
       .toBeInTheDocument();
     expect(app.container.textContent).not.toContain("\u001b");
+  });
+
+  test("a start whose save is refused shows no warning of an earlier start's save", async () => {
+    await goToReview({}, undefined, {
+      written: true,
+      warnings: ["the identity file is outside this folder"],
+    });
+    failingRead.on = true;
+    await startButton().click();
+    const warned = page.getByText(CONFIGURATION_SAVE_WARNED_TITLE);
+    await expect.element(warned).toBeInTheDocument();
+    failingRead.on = false;
+    await page
+      .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
+      .click();
+    await expect.element(startButton()).toBeEnabled();
+    expect(warned.query()).toBeNull();
+
+    laterSaveRefusal.body = { error: "The file changed since you opened it." };
+    await startButton().click();
+    await expect
+      .element(page.getByText("Your changes were not saved to alcove.yaml"))
+      .toBeInTheDocument();
+    expect(warned.query()).toBeNull();
+    expect(createdBodies).toEqual([]);
   });
 
   test("a refused settings save shows why after the console's line", async () => {

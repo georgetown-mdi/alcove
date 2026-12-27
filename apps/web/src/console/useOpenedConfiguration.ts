@@ -156,6 +156,7 @@ export function useOpenedConfiguration({
       return;
     startUnderWay.current = true;
     dispatch({ type: "mint-started" });
+    setStartSaveWarnings([]);
     try {
       await start();
     } finally {
