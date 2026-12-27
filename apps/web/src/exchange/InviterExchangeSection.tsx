@@ -245,8 +245,8 @@ export function InviterExchangeSection({
    * server, for Review & create, with that configuration opened again so the
    * next run is composed from what it now holds. */
   onReopenConfiguration: () => void;
-  /** Why the configuration cannot be opened again yet: a start is under
-   * way. */
+  /** Why a stopped run cannot yet be left for Review & create, with the
+   * configuration opened again or not: a start is under way. */
   reopenHeldReason?: string | undefined;
   /** How the page makes the writes to the opened configuration that a
    * stopped run's step offers. */
@@ -490,6 +490,7 @@ export function InviterExchangeSection({
                   : "Start over with a fresh invitation"
               }
               onAct={onStartOver}
+              heldReason={reopenHeldReason}
               recordConfirm={recordConfirm}
               folder={discardFolder}
             />
@@ -500,6 +501,7 @@ export function InviterExchangeSection({
               <FailureRecoveryButton
                 label={CHANGE_SFTP_CONNECTION_LABEL}
                 onAct={onStartOver}
+                heldReason={reopenHeldReason}
                 recordConfirm={recordConfirm}
                 folder={discardFolder}
               />
