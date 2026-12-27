@@ -105,7 +105,9 @@ These resolve at build or run time, so they have no pin to route:
   same major from `apt.llvm.org` (the table above).
 - The `macos-latest` and `windows-latest` runners. On `windows-latest`, the
   runner image's MSVC toolchain builds the `win32-x64` prebuild in
-  `psi_engine_build.yaml`.
+  `psi_engine_build.yaml`. From engine version `2.0.6-alcove.7` the prebuild
+  holds that toolchain's C and C++ runtime, so a fix to the runtime reaches it
+  only through a new engine release and re-vendor.
 - The Visual C++ runtime files of the native Windows tree, the newest version in
   the Visual Studio of the `windows-latest` runner that builds the tree. The
   controls on them are in

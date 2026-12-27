@@ -9,7 +9,9 @@ name: PSI Engine Build
 #                    the zig cc toolchain MODULE.bazel pins, so the zig target,
 #                    not the runner, sets the glibc floor, and
 #                    check-libc-floor.sh fails a leg above it. The macOS legs
-#                    check the addon's Mach-O arch and minimum macOS.
+#                    check the addon's Mach-O arch and minimum macOS. The
+#                    Windows leg links the C and C++ runtime statically and
+#                    fails on an addon that names a runtime file.
 #   validate-linux   loads each Linux prebuild in its own libc on a runner of
 #                    its own arch.
 #   build-bundle     the WebAssembly engine and the rolled-up bundle.
@@ -231,7 +233,9 @@ jobs:
             # cl.exe ignores the Unix -std=c++17 in .bazelrc. The define stays
             # for the rebuild workflow, which builds an older commit that
             # uses protobuf, and protobuf refuses MSVC without it.
-            bazel build -c opt --config=napi \
+            # static_link_msvcrt compiles every object with /MT. It is here
+            # and not in .bazelrc so that a rebuild of an older commit has it.
+            bazel build -c opt --config=napi --features=static_link_msvcrt \
               --cxxopt=/std:c++17 --host_cxxopt=/std:c++17 \
               --define=protobuf_allow_msvc=true \
               "--linkopt=$NODE_LIB" \
@@ -261,6 +265,25 @@ jobs:
           fi
           if [ "$minos" != "$WANT_MINOS" ]; then
             echo "::error::addon LC_BUILD_VERSION minos is '$minos', expected exactly one, '$WANT_MINOS'"
+            exit 1
+          fi
+
+      - name: Check that the addon names no C or C++ runtime file (Windows)
+        # The runner has those files, so the load below passes either way.
+        # link -dump is dumpbin; the full path is because Git Bash has its own
+        # link.
+        if: runner.os == 'Windows'
+        run: |
+          vswhere='/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe'
+          link=$("$vswhere" -latest -find 'VC\Tools\MSVC\**\bin\Hostx64\x64\link.exe' | tr -d '\r' | tail -n 1)
+          imports="$RUNNER_TEMP/imports.txt"
+          "$link" -dump -nologo -dependents bazel-bin/private_set_intersection/napi/psi_native.node | tr -d '\r' | tee "$imports"
+          if ! grep -qix ' *node\.exe' "$imports"; then
+            echo "::error::the listing does not name node.exe, which every addon imports, so it is not the addon's imports"
+            exit 1
+          fi
+          if grep -iE '^ *(concrt|msvcp|msvcr|vccorlib|vcomp|vcruntime|ucrtbase|api-ms-win-crt-)' "$imports"; then
+            echo "::error::the addon names the C or C++ runtime files above; link the runtime statically"
             exit 1
           fi
 
