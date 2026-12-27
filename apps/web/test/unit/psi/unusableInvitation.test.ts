@@ -213,10 +213,10 @@ describe("an invitation its partner would refuse is not made", () => {
   });
 
   test.each([
-    STEPS[1]!,
+    STEPS[1],
     [
       `a setting Alcove does not have (chars) ${OF_KEY_1}`,
-      STEPS[2]![1],
+      STEPS[2][1],
     ] as const,
   ])("holding %s, which the refusal names", async (named, step) => {
     await expect(make(withStep(step))).rejects.toThrow(
