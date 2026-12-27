@@ -47,6 +47,7 @@ import {
 import { FINGERPRINT_REGEX } from "@alcove/core/config/signing";
 import { KEY_FILE_FIELD_SCHEMAS } from "@alcove/core/config/keyFile";
 import { MAX_REGISTRAR_RETRY_AFTER_SECONDS } from "@alcove/core/relayRegistrarClient";
+import { NO_DIRECT_CONNECTION_RELAYS } from "@alcove/failure-causes/failureCause";
 import { ROTATION_HISTORY_MAX_ENTRIES } from "@alcove/core/rotationHistory";
 import { StoredRecordExchangeSpecSchema } from "@alcove/core/config/exchangeSpec";
 import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
@@ -77,6 +78,7 @@ import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingC
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { FormatMigrations } from "@alcove/document-schema/formatMigration";
 import type { KeyFile } from "@alcove/core/config/keyFile";
+import type { NoDirectConnectionRelay } from "@alcove/failure-causes/failureCause";
 import type { RotationHistoryEntry } from "@alcove/core/rotationHistory";
 import type { TurnKeyFailure } from "../transport/providerTurn";
 import type { ZodType } from "zod";
@@ -436,6 +438,7 @@ const MANAGED_EXCHANGE_FAILURE_KINDS = [
   "message-write-unconfirmed",
   "sftp-connections-refused",
   "other-run-files",
+  "no-direct-connection",
   "terms-change",
   "cancelled",
 ] as const;
@@ -508,6 +511,13 @@ export interface ManagedExchangeLastRun {
    * age, in milliseconds, past which a run ignores the files that stopped it.
    * No field holds a file's or a folder's name. */
   filesIgnoredPastAgeMs?: number;
+  /** Present on a `"no-direct-connection"` failure: what the run had of a
+   * relay. */
+  noDirectConnectionRelay?: NoDirectConnectionRelay;
+  /** Present only on a `"no-direct-connection"` failure, or a `"transport"` one
+   * whose connection did not open, where the build offers its own relay server
+   * and the run left it off. */
+  defaultRelayOff?: true;
 }
 
 /** What a `"too-large"` failure records about the set it refused. */
@@ -830,9 +840,9 @@ export function parseStoredInstant(value: string): number {
  * the value. An artifact holding a value
  * this reader does not know is refused whole rather than read with the value
  * dropped -- the reader-rejects-unknown rule. `singleColumnInput`,
- * `oversizedInput`, `setUncounted`, `refusedInRound`, `healedCutRotation`, and
- * `nextRunHeals` are admitted only as `true`, so none can hold a reading its
- * absence already states. */
+ * `oversizedInput`, `setUncounted`, `refusedInRound`, `healedCutRotation`,
+ * `nextRunHeals`, and `defaultRelayOff` are admitted only as `true`, so none
+ * can hold a reading its absence already states. */
 export const lastRunSchema: ZodType<ManagedExchangeLastRun> = z.object({
   at: z.iso.datetime(),
   outcome: z.enum(MANAGED_EXCHANGE_RUN_OUTCOMES),
@@ -857,6 +867,8 @@ export const lastRunSchema: ZodType<ManagedExchangeLastRun> = z.object({
     })
     .optional(),
   filesIgnoredPastAgeMs: z.int().positive().optional(),
+  noDirectConnectionRelay: z.enum(NO_DIRECT_CONNECTION_RELAYS).optional(),
+  defaultRelayOff: z.literal(true).optional(),
 });
 
 /** The canonical `standingCondition` validator. Exported so the export/import

@@ -56,6 +56,7 @@ import {
   ProviderTurnMintError,
   turnKeyFailureOf,
 } from "../transport/providerTurn";
+import { failedWithDefaultRelayOff } from "../transport/iceGathering";
 import { hasRecoveryHint } from "../authenticateExchange";
 import { isPartnerNoShow } from "../transport/waitForConnection";
 
@@ -590,9 +591,10 @@ export class ManagedPartnerDataUnusableError extends Error {
  *   {@link isPartnerProtocolRefusal}, which holds for it too.
  * - {@link isPartnerStoppedSigning} is read before
  *   {@link isRefusedPartnerCertificate}, which holds for it too.
- * - `terms-shortfall`, `auth`, `missed`, `shared-name`, `other-run-files`, and
- *   `sftp-connections-refused` require `!dataExchangeStarted`: each tells the
- *   operator nothing left this device. Past it, each records `transport`.
+ * - `terms-shortfall`, `auth`, `missed`, `shared-name`, `other-run-files`,
+ *   `sftp-connections-refused`, and `no-direct-connection` require
+ *   `!dataExchangeStarted`: each tells the operator nothing left this device.
+ *   Past it, each records `transport`.
  *
  * Every outcome here is `failed` apart from `missed`.
  */
@@ -695,7 +697,16 @@ export function rerunFailureLastRun(
     !dataExchangeStarted
   )
     return failedRun(at, "failed", "sftp-connections-refused");
-  return failedRun(at, "failed", "transport");
+  const cause = failureCauseOf(error);
+  return {
+    ...(cause?.kind === "no-direct-connection" && !dataExchangeStarted
+      ? {
+          ...failedRun(at, "failed", "no-direct-connection"),
+          noDirectConnectionRelay: cause.relay,
+        }
+      : failedRun(at, "failed", "transport")),
+    ...(failedWithDefaultRelayOff(error) && { defaultRelayOff: true as const }),
+  };
 }
 
 /** The benign outcomes a surface classifies without attack framing. When each

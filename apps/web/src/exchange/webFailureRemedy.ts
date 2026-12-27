@@ -30,6 +30,12 @@ import { TURN_PROVIDER_NAMES } from "@alcove/connection-settings/turnProviders";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
+  DIRECT_CONNECTION_MAY_BE_BLOCKED,
+  RELAY_FIXES,
+  relayFix,
+  savedRelayStep,
+} from "@psi/transport/relayStep";
+import {
   PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY,
   RECURRING_CERTIFICATE_REMEDY,
   SFTP_CONNECTIONS_REFUSED_WEB_REMEDY,
@@ -49,26 +55,21 @@ import type {
   FailureCause,
   FailureCauseKind,
   FailureCauseOfKind,
-  NoDirectConnectionRelay,
 } from "@alcove/failure-causes/failureCause";
+import type { RelayFix } from "@psi/transport/relayStep";
 
 /** The title over a run whose partner's messages arrived faster than this
  * side read them; shared by the one-shot exchange and the console. */
 export const UNREAD_MESSAGES_OVER_LIMIT_TITLE =
   "This device could not keep up with your partner";
 
+export { NO_DIRECT_CONNECTION_TITLE } from "@psi/transport/relayStep";
 export { PARTNER_CHANNEL_NOT_RELIABLE_TITLE } from "@psi/managed/managedFailureCopy";
 
 /** The title over a run whose connection to the coordination server failed
  * or ended; shared by the one-shot exchange and the console. */
 export const COORDINATION_SERVER_CONNECTION_FAILED_TITLE =
   "The connection to the coordination server failed";
-
-/** The title over a run whose two parties were both online and whose networks
- * let no direct connection open; shared by the web app's runs and the
- * console. */
-export const NO_DIRECT_CONNECTION_TITLE =
-  "Your networks did not allow a direct connection";
 
 /** The page a run whose networks let no direct connection open was started
  * from, which decides where its relay is turned on. */
@@ -77,23 +78,6 @@ export type NoDirectConnectionSeat = "inviter" | "acceptor" | "saved";
 /** The label of the acceptor's control that goes back to the review step,
  * where the Connection settings are. */
 export const CHANGE_CONNECTION_SETTINGS_LABEL = "Change connection settings";
-
-/** What an exchange's own relay needs before its next run: `site-relay-off`
- * where the build offers its relay server and the run left it off, which
- * comes before the cause's own account of the run's relays. */
-type RelayFix = NoDirectConnectionRelay | "site-relay-off";
-
-/** What each {@link RelayFix} takes on the page that holds the exchange's
- * Connection settings. */
-const RELAY_FIXES: Record<RelayFix, string> = {
-  "site-relay-off": `turn on "${DEFAULT_RELAY_SWITCH_LABEL}" under Connection settings`,
-  none: `choose "${SET_RELAY_LABEL}" under Connection settings`,
-  turn: "check your relay's address under Connection settings or set another",
-  websocket:
-    `check the ${WEBSOCKET_RELAY_URL_LABEL} under Connection settings or add ` +
-    "a TURN server",
-  "left-out": "add your relay's host to Allowed relays",
-};
 
 // The accepting side turns on a relay first: its invitation still works, so
 // the inviting side only tries again. The inviting side's own relay takes a
@@ -139,18 +123,6 @@ function acceptorRelayStep(fix: RelayFix): string {
   );
 }
 
-// A saved exchange holds each side's relay from run to run, so neither side
-// waits for the other's.
-function savedRelayStep(fix: RelayFix): string {
-  const save =
-    fix === "left-out" ? "save it" : "choose Save connection settings";
-  return (
-    `On this exchange's page, ${RELAY_FIXES[fix]}, ${save}, then choose Run ` +
-    "exchange when your partner runs theirs. If that does not connect you, " +
-    "ask them to turn on a relay too."
-  );
-}
-
 const RELAY_STEPS: Record<NoDirectConnectionSeat, (fix: RelayFix) => string> = {
   inviter: inviterRelayStep,
   acceptor: acceptorRelayStep,
@@ -167,7 +139,7 @@ export function noDirectConnectionStep(
   seat: NoDirectConnectionSeat,
   switchedOff: boolean,
 ): string {
-  return RELAY_STEPS[seat](switchedOff ? "site-relay-off" : cause.relay);
+  return RELAY_STEPS[seat](relayFix(cause.relay, switchedOff));
 }
 
 /**
@@ -175,7 +147,7 @@ export function noDirectConnectionStep(
  * name, in a build that offers its relay server and with it left off.
  */
 export function defaultRelayOffStep(seat: NoDirectConnectionSeat): string {
-  return `A network may have blocked a direct connection. ${RELAY_STEPS[seat]("site-relay-off")}`;
+  return `${DIRECT_CONNECTION_MAY_BE_BLOCKED} ${RELAY_STEPS[seat]("site-relay-off")}`;
 }
 
 /** The title over a run whose TURN provider refused the key id or its API

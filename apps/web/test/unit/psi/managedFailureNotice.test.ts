@@ -198,6 +198,15 @@ const TIERS: Record<
       "if the files are still there, the run stops again, names them, and " +
       "says what to do.",
   ],
+  "no-direct-connection": [
+    ["Your networks did not allow a direct connection", "retry"],
+    ["failed", "missed"],
+    "You and your partner were both online, but your networks blocked a " +
+      "direct connection. Open this app and, on the exchange's page, choose " +
+      '"Set a relay" under Connection settings, then choose Save connection ' +
+      "settings. Later scheduled runs use it. If they do not connect either, " +
+      "ask your partner to turn on a relay too.",
+  ],
   transport: [RUN_AGAIN, []],
   missed: [RUN_AGAIN, []],
   expired: [NEEDS_INVITATION, []],

@@ -28,6 +28,7 @@ import {
   buildManagedExchangeRecord,
   composeManagedExchangeFile,
 } from "@psi/managed/managedRecordBuild";
+import { DEFAULT_RELAY_SWITCH_LABEL } from "@psi/transport/defaultRelaySwitch";
 import { RAN_ELSEWHERE_IMPORT_REMEDY } from "@psi/managed/managedFailureCopy";
 import { dateTimeLabel } from "@psi/formatting";
 import { managedExchangeLapsed } from "@psi/managed/managedExpiry";
@@ -573,6 +574,10 @@ describe("lastRunMayHaveSentPayload matches the run history's own line", () => {
     },
     { outcome: "failed" as const, failureKind: "shared-name" as const },
     { outcome: "failed" as const, failureKind: "other-run-files" as const },
+    {
+      outcome: "failed" as const,
+      failureKind: "no-direct-connection" as const,
+    },
   ])(
     "a $outcome run ($failureKind) that predates the terms exchange rules a send out",
     ({ outcome, failureKind }) => {
@@ -880,6 +885,45 @@ describe("runHistoryEntries lists the runs the record keeps", () => {
     expect(refused.failureDetail).toBeUndefined();
     expect(refused.disclosure).toContain("Nothing was disclosed");
     expect(transport.failure).toBe("the connection failed");
+  });
+
+  test("states networks that let no direct connection open, and what each run's relay needs", () => {
+    const recentRuns: Array<ManagedExchangeLastRun> = [
+      {
+        at: "2026-07-03T09:00:00.000Z",
+        outcome: "failed",
+        failureKind: "no-direct-connection",
+        noDirectConnectionRelay: "turn",
+      },
+      {
+        at: "2026-07-02T09:00:00.000Z",
+        outcome: "failed",
+        failureKind: "no-direct-connection",
+        noDirectConnectionRelay: "none",
+        defaultRelayOff: true,
+      },
+      {
+        at: "2026-07-01T09:00:00.000Z",
+        outcome: "failed",
+        failureKind: "transport",
+        defaultRelayOff: true,
+      },
+    ];
+    const entries = runHistoryEntries(
+      parseManagedExchangeRecord({
+        ...record("inviter"),
+        lastRun: recentRuns[0],
+        recentRuns,
+      }),
+    );
+    expect(entries.map(({ failure }) => failure)).toEqual([
+      "your networks did not allow a direct connection; check your relay's " +
+        "address under Connection settings or set another",
+      "your networks did not allow a direct connection; turn on " +
+        `"${DEFAULT_RELAY_SWITCH_LABEL}" under Connection settings`,
+      `the connection failed; turn on "${DEFAULT_RELAY_SWITCH_LABEL}" under ` +
+        "Connection settings",
+    ]);
   });
 
   test("gives a TURN key failure stored without its reason one line for all of them", () => {

@@ -606,6 +606,10 @@ A failed run's title is one of these:
 - **Your partner's data could not be used.** The exchange completed, so your
   records were sent, but there is no result (see [Partner data that does not
   follow the protocol](#partner-data-that-does-not-follow-the-protocol)).
+- **Your networks did not allow a direct connection.** You and your partner were
+  both online, but a network between you blocked the connection. The text names
+  the relay setting to change on the exchange's page; later scheduled runs use
+  what you save there.
 - **This exchange needs a fresh invitation.** Your partner could not save the
   new secret, and this device holds no earlier one to reach them with.
 - **This exchange may need a fresh invitation.** Your partner could not save the

@@ -1485,6 +1485,97 @@ describe("a window whose run could not confirm a message write", () => {
   });
 });
 
+describe("a window whose networks let no direct connection open", () => {
+  const blocked = (): AttemptScript[number] => ({
+    kind: "fail",
+    error: markFailureCause(
+      new ConnectionError("the connection did not open", "transport"),
+      { kind: "no-direct-connection", relay: "none" },
+    ),
+  });
+  const dropped = (): AttemptScript[number] => ({
+    kind: "fail",
+    error: new ConnectionError("the channel closed", "transport"),
+  });
+
+  async function tickStamped(script: AttemptScript) {
+    const record = recordWith();
+    let attemptsStamped = 0;
+    const runner = harness({
+      records: [record],
+      startAt: "2026-01-06T14:00:00.000Z",
+      script,
+      writeAfterFailedAttempt: (held) => {
+        const step = script[Math.min(attemptsStamped, script.length - 1)];
+        attemptsStamped += 1;
+        if (step.kind !== "fail") return held;
+        const atMs = runner.nowMs();
+        const lastRun = rerunFailureLastRun(step.error, atMs, false, false);
+        if (lastRun === undefined) return held;
+        return applyManagedExchangeLastRun(held, lastRun, atMs, atMs);
+      },
+    });
+    const [entry] = await tickManagedSchedules(runner.seams);
+    const stored = runner.stored.get(record.id);
+    if (stored === undefined) throw new Error("expected the record");
+    const notice = betweenVisitNotice({
+      record: stored,
+      local: undefined,
+      caughtUpMisses: entry.caughtUpMisses,
+      disposition: entry.disposition,
+      now: runner.nowMs(),
+    });
+    return { entry, runner, stored, notice };
+  }
+
+  test("is tried again, and a later attempt can complete", async () => {
+    const { entry } = await tickStamped([blocked(), { kind: "succeed" }]);
+    expect(entry.attempts).toBe(2);
+    expect(entry.disposition).toBe("succeeded");
+  });
+
+  test.each([
+    ["to the close", [blocked()]],
+    ["after a no-show", [...noShowScript(), blocked()]],
+    ["then a no-show", [blocked(), ...noShowScript()]],
+    ["then a dropped connection", [blocked(), dropped()]],
+  ])(
+    "%s counts no miss, keeps the cause and notifies",
+    async (_name, script) => {
+      const { entry, stored, notice } = await tickStamped(script);
+      expect(entry.disposition).toBe("failed");
+      expect(stored.schedule?.consecutiveMisses).toBe(0);
+      expect(stored.lastRun).toEqual({
+        at: expect.any(String),
+        outcome: "failed",
+        failureKind: "no-direct-connection",
+        noDirectConnectionRelay: "none",
+      });
+      expect(notice?.kind).toBe("no-direct-connection");
+    },
+  );
+
+  test("then a failure that ends the window leaves that failure's entry", async () => {
+    const { entry, runner, stored } = await tickStamped([
+      blocked(),
+      { kind: "fail", error: new AuthenticationError("mismatch") },
+    ]);
+    expect(entry.attempts).toBe(2);
+    expect(runner.advances[0].advance).not.toHaveProperty("lastRun");
+    expect(stored.lastRun?.failureKind).toBe("auth");
+  });
+
+  test("then an attempt a relay enrollment stopped drops the entry", async () => {
+    const { runner, stored } = await tickStamped([
+      blocked(),
+      { kind: "fail", error: new ManagedRunStoppedError("an-exchange") },
+      ...noShowScript(),
+    ]);
+    expect(runner.advances[0].advance).not.toHaveProperty("lastRun");
+    expect(stored.lastRun?.outcome).toBe("missed");
+  });
+});
+
 describe("a window the single-writer lock was held through", () => {
   function refusal(record: ManagedExchangeRecord): AttemptScript[number] {
     return {

@@ -873,7 +873,9 @@ invalidate it:
   `sftp-connections-refused` value of `lastRun.failureKind`, with no literal of
   its own. v11 also takes the `partner-data-unusable` and `other-run-files`
   values of `lastRun.failureKind`, and `lastRun.filesIgnoredPastAgeMs`, with no
-  literal of their own. A served reader names a
+  literal of their own. v11 also takes the `no-direct-connection` value of
+  `lastRun.failureKind`, `lastRun.noDirectConnectionRelay`, and
+  `lastRun.defaultRelayOff`, with no literal of their own. A served reader names a
   record at a later version as a newer version's rather than an unreadable one.
   Every literal before v4 is a development one with
   no step. Staging builds wrote `alcove-managed-exchange/v5` and
@@ -1137,6 +1139,7 @@ words:
 | `"other-run-files"` | Over SFTP, the run was refused before it met the partner because the exchange folder held files of another run (`OtherRunFilesAtEntryError`, [FILE_SYNC_RUN.md](FILE_SYNC_RUN.md#bounded-error-enumeration)). Recorded only before the data exchange begins | Nothing | Run the exchange from its page, whose live alert names the files | Yes |
 | `"shared-name"` | Over SFTP, the run found a file with this side's own name in the exchange folder, as it started or while it waited for the partner (the catalog's `shared-name-at-entry` failure cause, or the shared-name fact on its `partner-never-arrived`, [CLI_EVENTS.md](CLI_EVENTS.md#the-failure-cause)). Recorded only before the data exchange begins | Nothing | Ask the partner to change their name. Where the file is this side's own leftover, remove it | No: a run finds the file until the two names differ or the file is removed |
 | `"partner-channel-not-reliable"` | This browser refused the data channel its partner opened, which can lose or reorder a message (the catalog's `partner-channel-not-reliable` failure cause, [WEBRTC_STACK.md](WEBRTC_STACK.md#the-behavioural-assumptions)). It reads this once the channel is open, before it reads or sends a frame | Nothing | Ask the partner to connect with the Alcove web app or command-line application, then run again | No: this browser refuses the channel until the partner connects another way |
+| `"no-direct-connection"` | Over WebRTC, both parties were online and their networks let no data channel open (the catalog's `no-direct-connection` failure cause, [CLI_EVENTS.md](CLI_EVENTS.md#the-failure-cause)). Recorded only before the data exchange begins | Nothing | Change the relay setting `noDirectConnectionRelay` and `defaultRelayOff` point to, on the exchange's page, then run again; if that does not connect the two, ask the partner to turn on a relay too | Yes: a partner whose app reloaded as the channel opened ends a run the same way |
 | `"auth"` | The handshake failed closed, before the data exchange began | Nothing | Confirm with the partner before a re-invite, unless the record explains the failure ([Telling a desync from an attack](../MANAGED_EXCHANGE.md#telling-a-desync-from-an-attack)). It raises a [standing condition](#the-standing-condition) | No: the confirmation or the re-invite comes first |
 | `"terms-change"` | The run did not take on the partner's changed linkage terms, and refused at the terms exchange before any linkage key or payload moved ([A refused terms change](#a-refused-terms-change)) | Terms | Apply or decline the change where a proposal is stored. Otherwise run the exchange, which asks about the change again | Only where no proposal is stored |
 | `"partner-refused-terms"` | The partner's abort at the terms exchange named linkage terms that differ from the partner's own (`termsDifferenceRefusedBy` reading `"partner"`, [TERMS_EXCHANGE.md](TERMS_EXCHANGE.md#a-terms-change-at-the-terms-exchange)), before any linkage key or payload moved | Terms | Agree on terms with the partner through a [terms update](#a-terms-update) made or applied on the exchange's page | No: the partner refuses the same terms until the two parties agree on them |
@@ -1154,7 +1157,7 @@ words:
 | `"partner-protocol-refusal"` | This party refused what the partner sent as not following the exchange protocol, at any point from the version hello until the exchange completes. [What counts as one](#more-on-single-kinds) | Not known | The two parties check which version each runs, and the one running the older version updates | No: the partner's run sends the same nonconforming data |
 | `"message-write-unconfirmed"` | Over SFTP, the run could not confirm that a message it wrote reached the exchange folder (the catalog's `message-write-unconfirmed` failure cause), before or after a linkage key or payload was sent | Not known | Remove this exchange's files from the exchange folder on the server, then both parties start the exchange again | No: a run in a folder that may hold an unconfirmed message cannot go on from it |
 | `"cancelled"` | The operator stopped the run | Not known | Shown as `"transport"` is, except that the run history says the operator stopped the run | Yes |
-| `"transport"` | A connection was made and broke, or the run failed for a cause no other row names | Not known | Run again | Yes |
+| `"transport"` | A connection was made and broke, or the run failed for a cause no other row names | Not known | Run again. Where the entry holds `defaultRelayOff`, also turn on the site's relay | Yes |
 | `"partner-data-unusable"` | The exchange completed, and this party then refused the partner's data as it built the result, such as a payload with no row for a matched record (`ManagedPartnerDataUnusableError`, `apps/web/src/psi/managed/managedRun.ts`) | All | The exchange completed with no result: do not run it again until the two parties have found the cause. Where the record holds a `schedule`, turn it off | No: a new run sends this party's records again |
 
 ##### Where a failure is shown
@@ -1164,16 +1167,18 @@ surfaces name the cause and the remedy in the row above:
 
 - **The run history** states the outcome, the kind, and what was sent. It states
   no remedy, except for a `"turn-provider-credential"` entry holding
-  `turnKeyFailure`.
+  `turnKeyFailure`, a `"no-direct-connection"` entry, and a `"transport"` entry
+  holding `defaultRelayOff`.
 - **The saved-exchanges list** names the latest run's kind and the shortest form
-  of its remedy. It states no remedy for `"transport"`, `"cancelled"`,
-  `"custody-unreadable"`, or an `"input"` entry without `oversizedInput`. A
+  of its remedy. It states no remedy for `"transport"` without
+  `defaultRelayOff`, `"cancelled"`, `"custody-unreadable"`, or an `"input"` entry without `oversizedInput`. A
   lapsed secret takes the line instead, as does a standing condition where it
   supplies the tier ([The standing condition](#the-standing-condition)).
 - **An alert on the exchange's page at a later visit** is shown for
   `"partner-data-unusable"`, `"other-run-files"`, `"shared-name"`,
-  `"message-write-unconfirmed"`, and `"sftp-connections-refused"`, and for a
-  `"refused-partner-certificate"` entry where the document's pin is either
+  `"message-write-unconfirmed"`, `"sftp-connections-refused"`, and
+  `"no-direct-connection"`, for a `"transport"` entry holding `defaultRelayOff`,
+  and for a `"refused-partner-certificate"` entry where the document's pin is either
   fingerprint of its `partnerCertificate`. The three kinds that raise a
   [standing condition](#the-standing-condition) are shown by that condition.
 - **The between-visit notification** follows a scheduled run that failed, for
@@ -1233,6 +1238,10 @@ surfaces name the cause and the remedy in the row above:
   replaces this entry in `lastRun`, so the alert, the list, and the notification
   stop giving the warning, only the run history still names the cause, and the
   schedule stays on.
+- **`"no-direct-connection"`: limits.** A side that saw only its channel close
+  records `"transport"`. The surfaces name the setting the run had, and do not
+  check whether it was changed since. A later recorded run or missed window
+  replaces the entry in `lastRun`, and only the run history still names it.
 - **`"transport"`: a refused signaling address.** An attended run refused for its
   saved signaling address is recorded as `"transport"`, with no kind of its own.
   The refusal alert, which offers no retry, is shown only in the run that met it,
@@ -1289,6 +1298,8 @@ written `false`.
 | `turnKeyFailure` | `"turn-provider-credential"` | The `provider` whose TURN key stopped the run, and the `reason`: `"no-token"` where this browser held no API token for it, or the status (401, 403, or 404) with which the provider refused the key id or token. It holds neither the key id nor the token | The surfaces state that reason, a missing token in the past tense, and its step. Without it, the run history and the notification name both reasons, and the list says only that the key could not be used |
 | `partnerCertificate` | `"refused-partner-certificate"` | `{pinned, presented}`, the two fingerprints (`FINGERPRINT_REGEX`) the refusal compared | [Trusting a refused certificate](#trusting-a-refused-certificate) |
 | `filesIgnoredPastAgeMs` | `"other-run-files"` | A positive integer of milliseconds: the age past which a run ignores every one of the files, where the refusal stated it | The alert and the notification state that age, and without it no wait |
+| `noDirectConnectionRelay` | `"no-direct-connection"` | What the run had of a relay: `"turn"`, `"websocket"`, `"left-out"` (the allowed relays left it out), or `"none"` | The surfaces name the relay setting that value needs changed. Without it they read `"none"` |
+| `defaultRelayOff` | `"no-direct-connection"`, and `"transport"` where the connection did not open | `true` where the site offers its own relay server and the run left it off | The surfaces say to turn that relay on, whatever `noDirectConnectionRelay` holds. The notification says it for `"no-direct-connection"` alone, since it does not follow `"transport"` |
 | `nextRunHeals` | `"storage"` | `true` where the partner saved the next secret first and completed the key exchange under its [previous secret](SHARED_SECRET_ROTATION.md#the-previous-secret), which shows that it keeps one | The standing condition and the list say that the next run can still reach the partner, under the secret this run used, until a later entry records a failed-closed handshake, a failed save without it, or a success. Without it they say the next run may still reach the partner. Both give the re-invite for runs that keep failing |
 | `healedCutRotation` | `"succeeded"` | `true` where either side's key exchange used its [previous secret](SHARED_SECRET_ROTATION.md#the-previous-secret): the run healed one cut before the partner saved the rotated secret | The run states the heal note, and the run history states it beside the entry, so that a heal cannot hide a copy of the exchange running elsewhere |
 
@@ -1304,7 +1315,7 @@ failure, and is treated as the state of the kind it holds:
 
 | It holds | For what a current build records as |
 | --- | --- |
-| `"transport"` | `"partner-refused-terms"`, `"partner-protocol-refusal"`, `"refused-partner-certificate"`, `"partner-stopped-responding"`, `"shard-stalled"`, `"partner-data-unusable"`, `"shared-name"`, `"message-write-unconfirmed"`, `"sftp-connections-refused"`, `"other-run-files"` |
+| `"transport"` | `"partner-refused-terms"`, `"partner-protocol-refusal"`, `"refused-partner-certificate"`, `"partner-stopped-responding"`, `"shard-stalled"`, `"partner-data-unusable"`, `"shared-name"`, `"message-write-unconfirmed"`, `"sftp-connections-refused"`, `"other-run-files"`, `"no-direct-connection"` |
 | `"partner-protocol-refusal"` | `"partner-stop-at-matching-start"`, `"partner-data-unusable"` |
 | `"refused-partner-certificate"` | `"partner-stopped-signing"` |
 | `"input"` | `"terms-shortfall"` |
@@ -1325,7 +1336,7 @@ What follows for `schemaVersion` ([Versioning](#versioning-a-stored-record-is-mi
 - **A member an older build would read past and lose state by** moves it too.
 - **A member whose absence only gives worse advice** does not:
   `singleColumnInput`, `tooLargeBound`, `setUncounted`, `filesIgnoredPastAgeMs`,
-  and `nextRunHeals`. A build that does not know one states what every build
+  `noDirectConnectionRelay`, `defaultRelayOff`, and `nextRunHeals`. A build that does not know one states what every build
   states without it, or, for `nextRunHeals`, names the re-invite.
 - **`refusedInRound` is outside that reasoning.** A build that does not know it
   reads past it and states that nothing was disclosed.

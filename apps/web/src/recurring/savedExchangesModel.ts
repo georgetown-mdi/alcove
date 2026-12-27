@@ -30,6 +30,7 @@ import { managedExchangeLapsed } from "@psi/managed/managedExpiry";
 import { managedRunHold } from "@psi/managed/managedRunHold";
 import { raisedStandingCondition } from "@psi/managed/managedRecordLastRun";
 import { recordedPartnerCertificateTrust } from "@psi/managed/managedRecordPartnerCertificate";
+import { recordedRelayStep } from "@psi/managed/managedFailureNotice";
 import { runHoldRowLine } from "@psi/managed/managedRunHoldLine";
 import { turnKeyFailureText } from "@psi/transport/providerTurn";
 
@@ -198,7 +199,8 @@ export function relayRegistrationPendingLine(
  * signs its receipts; `trust` is where the exchange stands on a partner
  * certificate its last run refused: `trustable` where the exchange's page
  * offers to trust its fingerprint, `trusted` once the operator has;
- * `scheduled` is whether the exchange's schedule is on. */
+ * `scheduled` is whether the exchange's schedule is on; `relayStep` is what the
+ * last run's relay needs, where its connection did not open for want of one. */
 function tierStatus(
   tier: ManagedFailureTier,
   at: string,
@@ -210,6 +212,7 @@ function tierStatus(
   trust: ReturnType<typeof recordedPartnerCertificateTrust>,
   turnKeyFailure: TurnKeyFailure | undefined,
   scheduled: boolean,
+  relayStep: string | undefined,
 ): string {
   switch (tier) {
     case "expired":
@@ -284,8 +287,10 @@ function tierStatus(
       return `Last run stopped: the exchange folder holds a file with this side's name (${at}); ask your partner to change peer_id in their alcove.yaml`;
     case "message-write-unconfirmed":
       return `Last run stopped: a message may or may not have reached your partner (${at}); clear the exchange folder on the server, then both start again`;
+    case "no-direct-connection":
+      return `Last run stopped: your networks did not allow a direct connection (${at})${onItsPage(relayStep)}`;
     case "transport":
-      return `Last run did not complete (${at})`;
+      return `Last run did not complete (${at})${onItsPage(relayStep)}`;
     case "missed":
       // Phrased without naming a window: the outcome is reached at an agreed window
       // and by an attended run whose own wait for the partner expired, and the same
@@ -297,6 +302,11 @@ function tierStatus(
       // no row (savedExchangesModel.test.ts drives both readings).
       return "";
   }
+}
+
+/** The relay step after a line's instant, where there is one. */
+function onItsPage(relayStep: string | undefined): string {
+  return relayStep === undefined ? "" : `; on its page, ${relayStep}`;
 }
 
 /** The one-line status a STANDING condition displays as: the same quiet register as
@@ -411,6 +421,7 @@ function lastRunStatus(
     recordedPartnerCertificateTrust(record),
     record.lastRun?.turnKeyFailure,
     record.schedule !== undefined,
+    recordedRelayStep(record.lastRun),
   );
 }
 

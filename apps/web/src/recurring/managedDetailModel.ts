@@ -32,6 +32,7 @@ import { dateTimeLabel } from "@psi/formatting";
 import { defaultRelayRefusalReason } from "@psi/transport/defaultRelayRefusal";
 import { recentRunsOf } from "@psi/managed/managedRecordLastRun";
 import { recordedHealNote } from "@psi/managed/managedHealNote";
+import { recordedRelayStep } from "@psi/managed/managedFailureNotice";
 import { turnKeyFailureText } from "@psi/transport/providerTurn";
 
 import {
@@ -407,19 +408,23 @@ const FAILURE_KIND_LABELS: Record<
     "the SFTP server was refusing connections from the SFTP relay's address " +
     "for a short time",
   "other-run-files": "files from another run were in the exchange folder",
+  "no-direct-connection": "your networks did not allow a direct connection",
   "terms-change": "your partner's terms changed",
   cancelled: "you stopped the run",
 };
 
-/** The failure kind an entry records, phrased for display. */
+/** The failure kind an entry records, phrased for display, with what its relay
+ * needs ({@link recordedRelayStep}). */
 function failureLabel(entry: ManagedExchangeLastRun): string | undefined {
   const kind = entry.failureKind;
   if (kind === undefined) return undefined;
   if (kind === "input" && entry.oversizedInput === true)
     return OVERSIZED_INPUT_CLAUSE;
-  return kind === "too-large"
-    ? tooLargeFailureClause(entry)
-    : FAILURE_KIND_LABELS[kind];
+  if (kind === "too-large") return tooLargeFailureClause(entry);
+  const relayStep = recordedRelayStep(entry);
+  return relayStep === undefined
+    ? FAILURE_KIND_LABELS[kind]
+    : `${FAILURE_KIND_LABELS[kind]}; ${relayStep}`;
 }
 
 /** The disclosure line for a run that completed. */
@@ -485,6 +490,7 @@ const FAILURE_DISCLOSURE_POSITIONS: Readonly<
   "shared-name": "nothing-sent",
   "sftp-connections-refused": "nothing-sent",
   "other-run-files": "nothing-sent",
+  "no-direct-connection": "nothing-sent",
   // As the partner's data channel opens, before any frame of the run on it.
   "partner-channel-not-reliable": "nothing-sent",
   // At the terms exchange, which includes the rotation persist.

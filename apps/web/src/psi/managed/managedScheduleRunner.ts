@@ -74,6 +74,7 @@ import {
 import {
   isPartnerChannelNotReliable,
   isSigningCertificateRefusal,
+  rerunFailureLastRun,
 } from "./managedRun";
 import { ManagedExchangeExpiredError } from "./managedExpiry";
 import { ManagedExchangeLockUnavailableError } from "./managedExchangeLock";
@@ -88,6 +89,7 @@ import { managedRunHold } from "./managedRunHold";
 
 import type {
   ManagedDefaultRelayRefusalField,
+  ManagedExchangeLastRun,
   ManagedExchangeReadableRecords,
   ManagedExchangeRecord,
   ManagedExchangeSchedule,
@@ -444,6 +446,7 @@ async function occupyDueWindow(
     ...(occupancy.standingCondition !== undefined
       ? { standingCondition: occupancy.standingCondition }
       : {}),
+    ...(occupancy.lastRun !== undefined ? { lastRun: occupancy.lastRun } : {}),
     ...(occupancy.attempts > 0 ? { heldAppUpdate, defaultRelayRefusal } : {}),
     evidenceSharedSecret: occupancy.evidenceSharedSecret,
   });
@@ -475,6 +478,9 @@ interface WindowOccupancy {
   /** The first standing condition an attempt raised, carried into the window's
    * own write; absent when none did. */
   standingCondition?: ManagedStandingCondition;
+  /** The entry of an attempt that ended with no direct connection, where a later
+   * attempt's stamp replaced it, stamped as that later attempt ended. */
+  lastRun?: ManagedExchangeLastRun;
   /** The secret the last attempt reported it last stored, else the one of the
    * record read before that attempt: the secret the window's `lastRun` and
    * standing condition are about. */
@@ -536,6 +542,13 @@ interface WindowOccupancy {
  * write and the bookkeeping write alike -- and then answered the window's write,
  * which would otherwise advance the plan past a window whose failure left no
  * evidence at all.
+ *
+ * An attempt that ended with no direct connection leaves its entry to the
+ * window where a later attempt of the window ended otherwise and could be
+ * retried: the two sides' last attempts rarely end together, so one side often
+ * ends on a no-show, whose stamp would hide that a relay is needed. A stopped
+ * attempt drops the entry, since a relay enrollment is one of the operations
+ * that stop one.
  */
 async function occupyWindow(
   id: string,
@@ -550,6 +563,8 @@ async function occupyWindow(
   let disposition: ManagedScheduleWindowDisposition | undefined;
   let standingCondition: ManagedStandingCondition | undefined;
   let evidenceSharedSecret: string | undefined;
+  let noDirectConnection: ManagedExchangeLastRun | undefined;
+  let replacedLastRun: ManagedExchangeLastRun | undefined;
   for (;;) {
     // A runtime going away mid-window leaves the window UNRESOLVED: it is still
     // open, and recording a miss for one this runner simply stopped occupying
@@ -600,6 +615,8 @@ async function occupyWindow(
         // suspected-compromise answer queues nothing; the loop head's read
         // finds its schedule off.
         disposition ??= "unattempted";
+        noDirectConnection = undefined;
+        replacedLastRun = undefined;
         await seams.awaitLockTurn(id);
         continue;
       }
@@ -636,6 +653,21 @@ async function occupyWindow(
             evidenceSharedSecret,
           };
         disposition = verdict.disposition;
+        const endedAtMs = seams.now();
+        const stamped = rerunFailureLastRun(
+          error,
+          endedAtMs,
+          false,
+          dataExchangeStarted,
+        );
+        if (stamped?.failureKind === "no-direct-connection") {
+          noDirectConnection = stamped;
+          replacedLastRun = undefined;
+        } else if (noDirectConnection !== undefined)
+          replacedLastRun = {
+            ...noDirectConnection,
+            at: new Date(endedAtMs).toISOString(),
+          };
       }
     }
     // Paced from the failed attempt's start, and clamped to the window's own
@@ -665,23 +697,22 @@ async function occupyWindow(
         }
       : {}),
     ...(standingCondition !== undefined ? { standingCondition } : {}),
+    ...(replacedLastRun !== undefined ? { lastRun: replacedLastRun } : {}),
     ...(evidenceSharedSecret !== undefined ? { evidenceSharedSecret } : {}),
   };
 }
 
 /**
  * Fold one window's attempts into its disposition: `"missed"` only when at
- * least one attempt found the partner absent and the attempt that ends the
- * window's occupancy does not prove the partner was met
- * (docs/spec/MANAGED_EXCHANGE_SCHEDULE.md, "Occupying a due window", the
+ * least one attempt found the partner absent and none proves the partner was
+ * met (docs/spec/MANAGED_EXCHANGE_SCHEDULE.md, "Occupying a due window", the
  * disposition table).
  *
  * The fold reads every attempt rather than the last, since one trailing
  * transient failure would otherwise relabel a window of no-show waits
- * `"failed"` and lose the miss. `contactWasProven` is an accumulator across the
- * caller's attempts ({@link attemptProvesContact}); no verdict is both
- * `"missed"` and contact-proving today, so it holds no more than the evidence
- * of the attempt that just ended the window.
+ * `"failed"` and lose the miss, and one trailing no-show would count a miss for
+ * a partner an earlier attempt met. `contactWasProven` is an accumulator across
+ * the caller's attempts ({@link attemptProvesContact}).
  *
  * A window whose failures are all local keeps `"failed"`, and one of lock
  * refusals and stopped attempts alone keeps `"unattempted"` -- neither is a
@@ -693,9 +724,8 @@ function foldWindowDisposition(
   partnerWasAbsent: boolean,
   contactWasProven: boolean,
 ): ManagedScheduleWindowDisposition {
-  return last === "failed" && partnerWasAbsent && !contactWasProven
-    ? "missed"
-    : last;
+  if (last !== "failed" && last !== "missed") return last;
+  return partnerWasAbsent && !contactWasProven ? "missed" : "failed";
 }
 
 /** What one failed attempt says about its window: the disposition it would leave
@@ -730,9 +760,10 @@ interface ManagedScheduleWindowVerdict {
  * ({@link ./managedRunRotate.ts}, `storeRotatedSecret`), and so is a
  * {@link ManagedExchangeSecretChangedError}, the rotation write's safety
  * check, and a {@link PartnerSecretNotSavedError}, the partner's abort read
- * after this side stored that rotation. A refused partner data channel
- * ({@link isPartnerChannelNotReliable}) is read only once the partner's channel
- * opened. An SFTP message write that was not confirmed
+ * after this side stored that rotation. A refused partner data channel ({@link
+ * isPartnerChannelNotReliable}) is read only once the partner's channel opened.
+ * The catalog's `no-direct-connection` cause is given only where the partner's
+ * session description arrived. An SFTP message write that was not confirmed
  * (`message-write-unconfirmed`) comes from a send, which needs the partner id
  * the rendezvous read. Any failure past the data-exchange phase boundary
  * postdates the handshake.
@@ -754,6 +785,7 @@ function attemptProvesContact(
     error instanceof PartnerSecretNotSavedError ||
     isPartnerChannelNotReliable(error) ||
     failureCauseOf(error)?.kind === "message-write-unconfirmed" ||
+    failureCauseOf(error)?.kind === "no-direct-connection" ||
     isTrustBoundaryFailure(classifyFailure(error))
   );
 }
@@ -769,22 +801,23 @@ function attemptProvesContact(
  * counts a coordination miss. Everything else is `"failed"`, leaving
  * `consecutiveMisses` unchanged.
  *
- * Only the no-show and a failure with no determinate local cause (a dropped
- * connection, a broker fault) are retried inside the window. Every other
- * failure -- a lapsed bound, a stored copy the run cannot use, a
- * refused saved signaling address, a provider TURN key with no token saved
- * or whose token or id the provider refused, a signing identity this browser does not
- * hold, a signing certificate either party refused, a data channel the
- * partner opened that can lose or reorder a message, an unusable input, a
- * terms shortfall, a
- * refused disclosure, a relay key registration the registrar refused, a
- * failed rotation persist, a rotation the safety check refused over a
- * replaced secret, a partner that could not save the secret this side saved,
- * or a handshake that failed closed -- reproduces
- * identically on the next attempt, so it ends the window's occupancy where it
- * happened. Such a refusal counts no partner miss on its own, but a window
- * that already found the partner absent still folds to `"missed"` (see
- * {@link foldWindowDisposition}).
+ * Only the no-show, a failure with no determinate local cause (a dropped
+ * connection, a broker fault) and networks that let no direct connection open
+ * are retried inside the window. The last is retried because a partner whose
+ * app reloaded as the connection opened fails the same way, and a side that
+ * stopped would leave its partner's later attempts to end as no-shows. Every
+ * other failure -- a lapsed bound, a stored copy the run cannot use, a refused
+ * saved signaling address, a provider TURN key with no token saved or whose
+ * token or id the provider refused, a signing identity this browser does not
+ * hold, a signing certificate either party refused, a data channel the partner
+ * opened that can lose or reorder a message, an unusable input, a terms
+ * shortfall, a refused disclosure, a relay key registration the registrar
+ * refused, a failed rotation persist, a rotation the safety check refused over
+ * a replaced secret, a partner that could not save the secret this side saved,
+ * or a handshake that failed closed -- reproduces identically on the next
+ * attempt, so it ends the window's occupancy where it happened. Such a refusal
+ * counts no partner miss on its own, but a window that already found the
+ * partner absent still folds to `"missed"` (see {@link foldWindowDisposition}).
  *
  * An SFTP message write that was not confirmed ends the occupancy too: the
  * operator has to clear the exchange folder, and a later attempt's stamp would

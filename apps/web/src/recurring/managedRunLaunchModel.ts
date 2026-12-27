@@ -71,8 +71,10 @@ import {
   managedFailureGroup,
   managedFailureNotice,
   managedFailureText,
+  noDirectConnectionText,
   oversizedInputText,
   partnerRefusedCertificateText,
+  recordedRelayStep,
   refusedPartnerCertificateText,
   sentence,
   sharedNameText,
@@ -80,6 +82,7 @@ import {
   statesNothingSent,
   storageText,
   termsShortfallText,
+  transportText,
 } from "@psi/managed/managedFailureNotice";
 import { ManagedInputFileTooLargeError } from "@psi/managed/managedInputGuard";
 import { ManagedSignalingEndpointRefusedError } from "@psi/managed/managedRendezvous";
@@ -90,10 +93,7 @@ import { meetingPointFromSecret } from "@psi/managed/managedMeetingPoint";
 import { recordedPartnerCertificateTrust } from "@psi/managed/managedRecordPartnerCertificate";
 
 import {
-  NO_DIRECT_CONNECTION_TITLE,
   RELAY_KEY_NOT_REGISTERED_TITLE,
-  defaultRelayOffStep,
-  noDirectConnectionStep,
   webFailureMessage,
   webRemedyForCause,
 } from "@exchange/webFailureRemedy";
@@ -407,12 +407,13 @@ export function recordedPartnerCertificateRefusal(
 
 /**
  * The failure `record`'s last run left for this visit to answer, shown where no
- * live failure is: a refused partner certificate
- * ({@link recordedPartnerCertificateRefusal}), a completed run whose partner's
- * data could not be used, or an SFTP run's shared name, unconfirmed message
- * write, refused connection, or folder holding another run's files. `undefined`
- * for any other last run, and for all but the refusal once the secret expired,
- * which has a state of its own.
+ * live failure is: a refused partner certificate ({@link
+ * recordedPartnerCertificateRefusal}), a completed run whose partner's data
+ * could not be used, networks that let no direct connection open, a connection
+ * that did not open with this build's relay left off, or an SFTP run's shared
+ * name, unconfirmed message write, refused connection, or folder holding
+ * another run's files. `undefined` for any other last run, and for all but the
+ * refusal once the secret expired, which has a state of its own.
  *
  * All but the refusal are also `undefined` while `runInProgress`; the refusal
  * stays, with its trust control.
@@ -431,7 +432,9 @@ export function recordedRunFailure(
     tier === "other-run-files" ||
     tier === "shared-name" ||
     tier === "message-write-unconfirmed" ||
-    tier === "sftp-connections-refused"
+    tier === "sftp-connections-refused" ||
+    tier === "no-direct-connection" ||
+    (tier === "transport" && recordedRelayStep(record.lastRun) !== undefined)
     ? managedRunTierFailure(tier, record, local, now)
     : undefined;
 }
@@ -581,7 +584,8 @@ export type ManagedRunCausePlacement = "attributed" | "withheld";
  * The transport state shows the error because its copy accounts for nothing
  * about why the run stopped: it states a connection problem and no more, and
  * its error is the partner- or network-written text the label exists to
- * attribute. Every other state's copy states the cause itself, fixed and
+ * attribute. The no-direct-connection state shows it for the relay detail the
+ * browser reported. Every other state's copy states the cause itself, fixed and
  * non-oracular, and the unexplained state withholds for the reason the seats
  * withhold a failed-closed handshake's message
  * (docs/notes/reported-failure-cause.md). The unreadable-custody state's error
@@ -604,6 +608,7 @@ const MANAGED_RUN_CAUSE_PLACEMENT: Record<
   ManagedRunCausePlacement
 > = {
   transport: "attributed",
+  "no-direct-connection": "attributed",
   "partner-stopped-responding": "withheld",
   "partner-stop-at-matching-start": "withheld",
   "shard-stalled": "withheld",
@@ -738,11 +743,12 @@ export function withShownCause(
  * it too ({@link statesNothingSent}).
  *
  * Whatever state it lands on, the launch error reaches the operator only
- * through {@link managedRunCausePlacement}. The transport state of a connection
- * that did not open though both sides were online states that and each side's
- * way to a relay; any other that did not open with this site's relay switched
- * off (`failedWithDefaultRelayOff`) adds
- * {@link defaultRelayOffStep} to its own copy.
+ * through {@link managedRunCausePlacement}. Where the record tiers as nothing
+ * more than a failed connection, a connection that did not open though both
+ * sides were online takes {@link noDirectConnectionText}, and any other that did
+ * not open with this site's relay switched off (`failedWithDefaultRelayOff`)
+ * takes {@link transportText} with the relay step, each read off this run's
+ * error.
  */
 export function classifyManagedRunFailure(
   error: unknown,
@@ -758,28 +764,7 @@ export function classifyManagedRunFailure(
     now,
     dataExchangeStarted,
   );
-  const shown = withShownCause(
-    state,
-    error,
-    managedRunCausePlacement(state.kind),
-  );
-  if (state.kind !== "transport") return shown;
-  const switchedOff = failedWithDefaultRelayOff(error);
-  const cause = failureCauseOf(error);
-  if (cause?.kind === "no-direct-connection")
-    return {
-      ...shown,
-      title: NO_DIRECT_CONNECTION_TITLE,
-      message:
-        `${failureCauseSentence(cause)} ` +
-        noDirectConnectionStep(cause, "saved", switchedOff),
-    };
-  return switchedOff
-    ? {
-        ...shown,
-        message: `${shown.message} ${defaultRelayOffStep("saved")}`,
-      }
-    : shown;
+  return withShownCause(state, error, managedRunCausePlacement(state.kind));
 }
 
 /** The state a launch failure lands on, before the launch error is offered to
@@ -932,8 +917,11 @@ function classifyLaunchState(
     error.nextRunHeals
   )
     return failureState(tier, storageText("next-run-heals", afterRun.side));
+  // Whether the networks let no direct connection open is read off the error
+  // below, since the tier may be an earlier run's.
   const shownTier =
-    dataExchangeStarted && tier !== "none" && statesNothingSent(tier)
+    tier === "no-direct-connection" ||
+    (dataExchangeStarted && tier !== "none" && statesNothingSent(tier))
       ? "transport"
       : tier;
   const liveTransport =
@@ -967,7 +955,21 @@ function classifyLaunchState(
     });
   if (shownTier === "transport" && isShardStalled(error))
     return recorded("shard-stalled");
-  return recorded(shownTier);
+  if (
+    shownTier !== "transport" &&
+    shownTier !== "missed" &&
+    shownTier !== "none"
+  )
+    return recorded(shownTier);
+  const switchedOff = failedWithDefaultRelayOff(error);
+  if (cause?.kind === "no-direct-connection")
+    return failureState(
+      cause.kind,
+      noDirectConnectionText(cause.relay, switchedOff),
+    );
+  return shownTier === "missed" && !switchedOff
+    ? recorded(shownTier)
+    : failureState("transport", transportText(switchedOff));
 }
 
 /**

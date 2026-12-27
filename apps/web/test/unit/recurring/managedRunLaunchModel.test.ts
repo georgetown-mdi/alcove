@@ -5,12 +5,13 @@ import {
   OtherRunFilesAtEntryError,
   UnfinishedHelloAtEntryError,
 } from "@alcove/errors/errors";
-import { describe, expect, test } from "vitest";
 import {
+  NO_DIRECT_CONNECTION_RELAYS,
   failureCauseOf,
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
+import { describe, expect, test } from "vitest";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { z } from "zod";
 
@@ -101,6 +102,7 @@ import type {
   ManagedRunFailure,
 } from "@recurring/managedRunLaunchModel";
 import type { ManagedLocalState } from "@psi/managed/managedLocalState";
+import type { NoDirectConnectionRelay } from "@alcove/failure-causes/failureCause";
 
 // The launch surface's failure classification, tested in Node: the pre-connection
 // benign states come from the error; a failed-closed handshake and every other
@@ -2157,38 +2159,88 @@ describe("classifyManagedRunFailure: the recorded tiers from the record's bookke
 });
 
 describe("classifyManagedRunFailure: no direct connection between the two networks", () => {
-  test.each([true, false])(
-    "states what happened, then this page's step, with this site's relay switched off %s",
-    (switchedOff) => {
-      const cause = { kind: "no-direct-connection", relay: "none" } as const;
-      const peer = {};
-      recordRelaysLeftOut(peer, [], switchedOff);
-      const error = markFailureCause(
-        withPeerRelaysLeftOut(
-          peer,
-          Object.assign(new Error("connection open timed out"), {
-            type: "webrtc",
-          }),
-        ),
-        cause,
-      );
-      const failure = classifyAgainstOneRecord(
-        error,
-        record({ lastRun: failed("transport") }),
-        undefined,
-        NOW,
-        false,
-      );
-      expect(failure.kind).toBe("transport");
-      expect(failure.recovery).toBe("retry");
-      expect(failure.title).toBe(NO_DIRECT_CONNECTION_TITLE);
-      expect(failure.message).toBe(
-        `${failureCauseSentence(cause)} ` +
+  const unopened = (
+    switchedOff: boolean,
+    relay?: NoDirectConnectionRelay,
+  ): Error => {
+    const peer = {};
+    recordRelaysLeftOut(peer, [], switchedOff);
+    const error = withPeerRelaysLeftOut(
+      peer,
+      Object.assign(new Error("connection open timed out"), { type: "webrtc" }),
+    );
+    return relay === undefined
+      ? error
+      : markFailureCause(error, { kind: "no-direct-connection", relay });
+  };
+  /** The record as the run of `error` leaves it. */
+  const after = (error: Error): ManagedExchangeRecord =>
+    record({ lastRun: rerunFailureLastRun(error, NOW, false, false) });
+  const shown = (
+    error: Error,
+    stored = after(error),
+    dataExchangeStarted = false,
+  ): ManagedRunFailure =>
+    classifyAgainstOneRecord(
+      error,
+      stored,
+      undefined,
+      NOW,
+      dataExchangeStarted,
+    );
+  const relays = NO_DIRECT_CONNECTION_RELAYS.flatMap((relay) =>
+    [true, false].map((switchedOff) => ({ relay, switchedOff })),
+  );
+
+  test.each(relays)(
+    "states what happened, then this page's step, with relay $relay and this site's switched off $switchedOff",
+    ({ relay, switchedOff }) => {
+      const cause = { kind: "no-direct-connection", relay } as const;
+      const error = unopened(switchedOff, relay);
+      const expected: ManagedRunFailure = {
+        kind: "no-direct-connection",
+        title: NO_DIRECT_CONNECTION_TITLE,
+        message:
+          `${failureCauseSentence(cause)} ` +
           noDirectConnectionStep(cause, "saved", switchedOff),
+        recovery: "retry",
+        reportedCause: "connection open timed out",
+      };
+      expect(shown(error)).toEqual(expected);
+      // The stamp of this run was not saved, and an earlier run's stands.
+      expect(shown(error, record({ lastRun: failed("transport") }))).toEqual(
+        expected,
       );
-      expect(failure.reportedCause).toBe("connection open timed out");
     },
   );
+
+  test.each([...relays, { relay: undefined, switchedOff: true }])(
+    "a later visit shows the run's own alert, with relay $relay and this site's switched off $switchedOff",
+    ({ relay, switchedOff }) => {
+      const error = unopened(switchedOff, relay);
+      const { reportedCause, ...alert } = shown(error);
+      expect(reportedCause).toBeDefined();
+      const stored = after(error);
+      expect(recordedRunFailure(stored, undefined, NOW, false)).toEqual(alert);
+      expect(recordedRunFailure(stored, undefined, NOW, true)).toBeUndefined();
+    },
+  );
+
+  test("a transport failure with no relay left off is left to the history", () => {
+    const stored = after(unopened(false));
+    expect(stored.lastRun).not.toHaveProperty("defaultRelayOff");
+    expect(recordedRunFailure(stored, undefined, NOW, false)).toBeUndefined();
+  });
+
+  test("a run that failed another way does not take an earlier run's cause", () => {
+    const failure = shown(
+      new Error("data channel dropped"),
+      after(unopened(true, "none")),
+      true,
+    );
+    expect(failure.kind).toBe("transport");
+    expect(failure.message).not.toContain("Connection settings");
+  });
 });
 
 describe("classifyManagedRunFailure: the derived benign tiers take this run's boundary", () => {
@@ -2615,6 +2667,7 @@ describe("the launch error a classified state shows", () => {
     "partner-file-too-old": "withheld",
     "earlier-attempt-file": "withheld",
     "other-run-files": "withheld",
+    "no-direct-connection": "attributed",
     "sftp-connections-refused": "withheld",
     "role-taken": "withheld",
     "message-write-unconfirmed": "attributed",
