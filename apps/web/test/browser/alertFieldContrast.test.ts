@@ -27,6 +27,7 @@ const FAILURE: RunFailure = {
   category: "exchange",
   title: "The exchange failed",
   message: "Try again.",
+  retry: "offered",
 };
 
 const app = createAppMount();
