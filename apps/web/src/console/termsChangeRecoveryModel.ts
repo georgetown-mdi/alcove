@@ -32,8 +32,9 @@ export const TERMS_APPLIED_WARNED_TEXT =
  * {@link TERMS_APPLIED_TEXT}. A warning of the apply shows beneath it. */
 export const TERMS_APPLIED_ELSEWHERE_TEXT =
   "Your partner's terms were written to the alcove.yaml in your working " +
-  "folder. Discard this run, then open the configuration again: choose Create " +
-  `an invitation on the start page, then "${OPEN_CONFIGURATION_LABEL}".`;
+  "folder. Discard this run. If the configuration is not open on this page, " +
+  "open it: choose Create an invitation on the start page, then " +
+  `"${OPEN_CONFIGURATION_LABEL}".`;
 
 /**
  * The command applying the proposal a run left beside the alcove.yaml in the
