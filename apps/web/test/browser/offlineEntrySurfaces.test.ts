@@ -21,7 +21,7 @@ import {
   DIRECT_LINKAGE_STRATEGY_DEFAULT,
 } from "@exchange/directExchangeModel";
 import { DirectConfirmSection } from "@exchange/DirectConfirmSection";
-import { InviterScreen } from "@exchange/InviterScreen";
+import { WebInviterScreen as InviterScreen } from "@exchange/WebInviterScreen";
 import { OFFLINE_EXCHANGE_REASON } from "@psi/offlineExchangeGate";
 import styles from "@styles/app.module.css";
 

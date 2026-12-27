@@ -13,8 +13,6 @@ import {
 import { fetchConfigurationCheck } from "@psi/jobClient/configurationCheckClient";
 import { fetchSharedSigningKeys } from "@psi/jobClient/signingIdentityClient";
 
-import { isConsoleBuild } from "@utils/clientConfig";
-
 import { unconfirmedWriteAlert } from "@exchange/inviterScreenModel";
 import { useWorkingFolderSettings } from "@exchange/useWorkingFolderSettings";
 
@@ -202,13 +200,13 @@ export function useOpenedConfiguration({
   // return does not overlap one in flight, and keeps the held answer where it
   // fails.
   const workingFolderSettings = useWorkingFolderSettings(
-    isConsoleBuild() && section !== "share",
+    section !== "share",
     section,
     shownGeneration,
   );
   // The settings of the open configuration none of the steps' cards edit.
   const otherSettings = useOtherSettings(
-    isConsoleBuild() && section === "review" && configurationOpened,
+    section === "review" && configurationOpened,
     channel,
     workingFolderSettings,
   );
@@ -285,7 +283,7 @@ export function useOpenedConfiguration({
   }
   function openConfiguration(): void {
     void changeConfiguration(async () => {
-      if (isConsoleBuild()) await dropSuppliedCredentials();
+      await dropSuppliedCredentials();
       await reread();
     });
   }
@@ -409,11 +407,7 @@ export function useOpenedConfiguration({
   // waiting for the answer, and one for an earlier generation is dropped, also
   // where it arrives after a write and before the screen renders again.
   const checksConfiguration =
-    isConsoleBuild() &&
-    configurationOpened &&
-    !writeUnconfirmed &&
-    !minting &&
-    section !== "share";
+    configurationOpened && !writeUnconfirmed && !minting && section !== "share";
   useEffect(() => {
     if (!checksConfiguration) return;
     const request = new AbortController();
@@ -430,7 +424,7 @@ export function useOpenedConfiguration({
   async function close(): Promise<void> {
     nextGeneration();
     opening.current += 1;
-    const dropped = isConsoleBuild() ? dropSuppliedCredentials() : undefined;
+    const dropped = dropSuppliedCredentials();
     termsUpdate.drop();
     otherSettings.reset();
     openedRelay.reset();

@@ -796,8 +796,8 @@ describe("the question about an SFTP server's key", () => {
       "recurring/ManagedRunSurface.tsx: ManagedRunSurface",
     ]);
     expect(appSymbolSites("useHostedSftpRun")).toEqual([
-      "exchange/InviterScreen.tsx: InviterScreen",
       "exchange/WebAcceptorScreen.tsx: WebInvitationScreen",
+      "exchange/WebInviterScreen.tsx: WebInviterScreen",
     ]);
   });
 });

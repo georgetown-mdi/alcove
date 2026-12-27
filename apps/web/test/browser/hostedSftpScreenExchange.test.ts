@@ -12,7 +12,7 @@ import "@mantine/core/styles.css";
 import { decodeInvitation } from "@alcove/core/config/invitation";
 
 import { HOST_KEY_CONFIRM_TITLE } from "@exchange/HostKeyConfirmDialog";
-import { InviterScreen } from "@exchange/InviterScreen";
+import { WebInviterScreen as InviterScreen } from "@exchange/WebInviterScreen";
 import { LOCKLESS_RENDEZVOUS_LABEL } from "@console/exchangeFilesModel";
 import { WebAcceptorScreen } from "@exchange/WebAcceptorScreen";
 import styles from "@styles/app.module.css";

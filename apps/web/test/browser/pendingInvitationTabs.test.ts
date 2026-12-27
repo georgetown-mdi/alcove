@@ -6,7 +6,7 @@ import { page } from "vitest/browser";
 
 import { createElement } from "react";
 
-import { InviterScreen } from "@exchange/InviterScreen";
+import { WebInviterScreen as InviterScreen } from "@exchange/WebInviterScreen";
 import { generateInvitation } from "@psi/invitation";
 import { pendingInvitationLockName } from "@exchange/pendingInvitation";
 
