@@ -2,7 +2,7 @@
 
 The rules for CONDUCTING an Alcove session -- one that spawns agents, runs review rounds, dispatches fixes, and reports decisions to the owner. `CONTRIBUTING.md` and `CLAUDE.md` hold what binds every agent; this file holds only what binds the session doing the conducting.
 
-An orchestrating session reads this file before its first `Agent` or `Workflow` call, and again after a context reset. Enforced by `require-orchestration-ruleset-read.mjs`, which refuses that first `Agent` or `Workflow` call until `record-orchestration-ruleset-read.mjs` has recorded a read of this file in the session; the marker and how long a read stands for are in their headers. The front doors that load it as their first step are the `FRONT_DOORS` list in `scripts/check-rule-ledgers.mjs`, which that check keeps wired.
+An orchestrating session reads this file before its first `Agent` or `Workflow` call, and again after a context reset. Enforced by `require-orchestration-ruleset-read.mjs`, which refuses that first `Agent` or `Workflow` call until `record-orchestration-ruleset-read.mjs` has recorded a read of this file in the session.
 
 A spawned agent does not read it. `CLAUDE.md` alone holds the rules that bind it, and a spawn that reads this file pays for rules addressed to its caller.
 
@@ -17,6 +17,7 @@ A spawned agent does not read it. `CLAUDE.md` alone holds the rules that bind it
 ## Review flow
 
 - Resolving a PR's checklist means re-reading `.github/PULL_REQUEST_TEMPLATE.md` and performing the Docs line's enumeration against the diff; an n/a box is checked with a reason tied to this diff, and a changelog n/a names the class it skips. CI (`npm run check:pr-checklist`) catches only the mechanical tells.
+- A PR changing `CLAUDE.md` or `.claude/` opens its Summary with one line on where it came from: the owner's words asking for it, quoted; "Nobody asked for this."; or that it fixes a plain fault. It asks him nothing.
 - A `Workflow` `schema` for a long-form agent follows the authoring rules in `.claude/commands/review-round.md`, Authoring a Workflow schema. An agent that exhausts its structured-output retries usually left analysis intact in the rejected attempts; salvage before re-running.
 - Review and fixing run BY REF from the primary checkout, keeping several branches in review at once: `/review-round --target <ref>`, then `/assess-review <branch>`, then one implementer per branch pointed at that branch's worktree by absolute path. No step of that flow changes directory or checks anything out.
 - CI is the gate, and it runs only on a pull request. Push a branch and open it as a draft pull request into staging (`gh pr create --draft`) once its implementation commit lands, so CI runs the full set while review rounds run by ref on the committed head. The body is the template filled as far as it can be; the Security review line waits for ready. Implementers do not push: the session does, opens the draft, reads its CI, and dispatches fixes. Read a failure with `gh run view --job <id> --log-failed`; re-run a flaky job with `gh run rerun <id> --failed`, and send a real failure to a fix pass. A rerun keeps the run's original merge commit, so a staging fix reaches an open pull request only by a push or a rebase.
