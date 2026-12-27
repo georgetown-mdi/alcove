@@ -1126,6 +1126,12 @@ export const UNCONFIRMED_WRITE_HOLD =
   "The console did not confirm a change to alcove.yaml. Open alcove.yaml " +
   "again on the review step before you go on.";
 
+/** Why another try of a stopped run of the opened configuration, which runs its
+ * file, is held while the steps hold a change the file does not. */
+export const UNSAVED_CHANGES_HOLD =
+  "Your changes are not in alcove.yaml yet. Go to the review step and choose " +
+  `${START_OPENED_EXCHANGE_LABEL}, which saves them first.`;
+
 /** Why another try of a stopped run, and what closes, opens again, or rewrites
  * the opened configuration, are held while an exchange is being started or an
  * invitation created. */

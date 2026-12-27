@@ -19,11 +19,13 @@ import { unconfirmedWriteAlert } from "@exchange/inviterScreenModel";
 import { useWorkingFolderSettings } from "@exchange/useWorkingFolderSettings";
 
 import {
+  CONFIGURATION_BUSY_HOLD,
   OPENED_SAVED_NOT_STARTED_TITLE,
   OPENED_SETTINGS_UNREADY,
   OPENED_SIGNALING_SERVER_UNREADABLE,
   START_UNDER_WAY_HOLD,
   UNCONFIRMED_WRITE_HOLD,
+  UNSAVED_CHANGES_HOLD,
   configurationNotReopenedReason,
   configurationNotSavedLine,
   openedChannel,
@@ -170,12 +172,14 @@ export function useOpenedConfiguration({
     }
   }
   // Another try of a stopped run runs the file again, so what holds a start
-  // over a change to the file holds it too, and so does a start.
+  // over a change to the file holds it too, and so do a start and a change on
+  // the steps the file does not hold, which a start saves first.
   function retryRun(retry: () => void): void {
     if (
       !startUnderWay.current &&
       configurationActions.current === 0 &&
-      !writeUnconfirmedNow.current
+      !writeUnconfirmedNow.current &&
+      !changesUnsaved
     )
       retry();
   }
@@ -558,6 +562,7 @@ export function useOpenedConfiguration({
 
   const writeHeldReason = writeUnconfirmed ? UNCONFIRMED_WRITE_HOLD : undefined;
   const startHeldReason = minting ? START_UNDER_WAY_HOLD : undefined;
+  const changesUnsaved = openedRunsInPlace && save.changedSinceSave;
   return {
     askSharedSigningKeys,
     changeConfiguration,
@@ -585,6 +590,11 @@ export function useOpenedConfiguration({
         : configurationNotReopenedReason(unconfirmedWrite.read),
     rereadAfterOwnRun,
     rereadConfiguration,
+    retryHeldReason:
+      writeHeldReason ??
+      startHeldReason ??
+      (configurationBusy ? CONFIGURATION_BUSY_HOLD : undefined) ??
+      (changesUnsaved ? UNSAVED_CHANGES_HOLD : undefined),
     retryRun,
     runRewrites: {
       run: rewriteForRun,

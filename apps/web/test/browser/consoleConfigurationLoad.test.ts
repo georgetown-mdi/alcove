@@ -52,6 +52,7 @@ import {
   START_UNDER_WAY_HOLD,
   UNCONFIRMED_WRITE_ALERTS,
   UNCONFIRMED_WRITE_HOLD,
+  UNSAVED_CHANGES_HOLD,
   unreadableCredentialPrompt,
 } from "@console/mountedConfiguration";
 import {
@@ -2328,6 +2329,10 @@ describe("the open configuration over the files it is derived across", () => {
     expect(createdBodies).toEqual([]);
   });
 
+  const OWN_TURN = "turns:relay.example.org:443?transport=tcp";
+  const ACCOUNT_TURN = "turn:paid.example.net:3478";
+  const TURN_FIELD = "Relay (TURN) servers, optional";
+
   const tryAgainButton = () => page.getByRole("button", { name: "Try again" });
 
   const RECORD_CREATED_AT = "2026-01-02T03:04:05.000Z";
@@ -2448,6 +2453,55 @@ describe("the open configuration over the files it is derived across", () => {
     app.unmount();
     release();
   });
+
+  test.each<{ change: string; make: () => Promise<void>; saved: object }>([
+    {
+      change: "a relay",
+      make: async () => {
+        await page.getByRole("button", { name: "Set a relay" }).click();
+        await page.getByLabelText(TURN_FIELD).fill(OWN_TURN);
+      },
+      saved: { relay: { turn: { urls: [OWN_TURN], removedAccounts: [] } } },
+    },
+    {
+      change: "the retention note",
+      make: async () => {
+        await page
+          .getByRole("button", { name: /Receipts and record keeping/ })
+          .click();
+        await page
+          .getByLabelText("Retention note", { exact: true })
+          .fill("binder 4");
+      },
+      saved: { retentionDisposition: "binder 4" },
+    },
+  ])(
+    "a stopped run is not tried again while $change changed since is not in the file, and a start saves it",
+    async ({ make, saved }) => {
+      expectConsole("error", "RelayedTerminalError: the connection dropped");
+      await reviewInPlaceRun(DROPPED_RUN);
+      await startOpened().click();
+      await expect.element(tryAgainButton()).toBeEnabled();
+      window.history.back();
+      await make();
+      window.history.forward();
+      await expect.element(tryAgainButton()).toBeDisabled();
+      await expect
+        .element(tryAgainButton())
+        .toHaveAccessibleDescription(UNSAVED_CHANGES_HOLD);
+      await tryAgainButton().click({ force: true });
+      await flushPendingUpdates();
+      expect(createdBodies).toHaveLength(1);
+
+      window.history.back();
+      expectConsole("error", "RelayedTerminalError: the connection dropped");
+      await startOpened().click();
+      await vi.waitFor(() => expect(createdBodies).toHaveLength(2));
+      expect(savedBodies).toHaveLength(2);
+      expect(savedBodies[1]).toMatchObject(saved);
+      await expect.element(tryAgainButton()).toBeEnabled();
+    },
+  );
 
   test("opening the file again after an update it changed under leaves the stopped run", async () => {
     await updateTermsBehindStoppedRun();
@@ -2895,10 +2949,6 @@ describe("the open configuration over the files it is derived across", () => {
       mountedConfigurationOpened: true,
     });
   });
-
-  const OWN_TURN = "turns:relay.example.org:443?transport=tcp";
-  const ACCOUNT_TURN = "turn:paid.example.net:3478";
-  const TURN_FIELD = "Relay (TURN) servers, optional";
 
   const pageText = (): string => app.container.textContent;
 
@@ -5251,7 +5301,7 @@ describe("the review step of an opened configuration's run", () => {
       connection?: unknown;
     },
     saveRefusal?: { error: string; reason?: string; detail?: string },
-    lost: { saveAnswerLost?: true } = {},
+    others: Parameters<typeof stubConfigRoute>[1] = {},
   ): Promise<void> {
     stubConfigRoute(
       {
@@ -5273,7 +5323,7 @@ describe("the review step of an opened configuration's run", () => {
         ...(afterApply !== undefined ? { afterApply } : {}),
         ...(saveAnswer !== undefined ? { saveAnswer } : {}),
         ...(saveRefusal !== undefined ? { saveRefusal } : {}),
-        ...lost,
+        ...others,
       },
     );
     app.render(createElement(InviterScreen));
@@ -5289,6 +5339,42 @@ describe("the review step of an opened configuration's run", () => {
       .element(page.getByRole("button", { name: START_OPENED_EXCHANGE_LABEL }))
       .toBeInTheDocument();
   }
+
+  test("a stopped SFTP run is tried again as it is, and not over a setting changed since", async () => {
+    expectConsole("error", "RelayedTerminalError: the connection dropped");
+    await goToReview({ tokenMaxAgeDays: 30 }, undefined, undefined, undefined, {
+      jobId: "job-8",
+      runConfiguration: { openedConfiguration: { keyStoreNamed: false } },
+      jobStatus: "failed",
+      runError: {
+        v: 1,
+        type: "error",
+        category: "exchange",
+        message: "the connection dropped",
+      },
+    });
+    await page
+      .getByRole("button", { name: START_OPENED_EXCHANGE_LABEL })
+      .click();
+    const tryAgain = page.getByRole("button", { name: "Try again" });
+    await expect.element(tryAgain).toBeEnabled();
+    window.history.back();
+    await page
+      .getByRole("button", { name: /Receipts and record keeping/ })
+      .click();
+    const days = page.getByLabelText("Days of inactivity");
+    await userEvent.fill(days, "45");
+    window.history.forward();
+    await expect.element(tryAgain).toBeDisabled();
+    window.history.back();
+    await page
+      .getByRole("button", { name: /Receipts and record keeping/ })
+      .click();
+    await userEvent.fill(days, "30");
+    window.history.forward();
+    await expect.element(tryAgain).toBeEnabled();
+    expect(createdBodies).toHaveLength(1);
+  });
 
   test("offers no invitation duration, and warns of nothing unchanged", async () => {
     await goToReview();

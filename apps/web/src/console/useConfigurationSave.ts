@@ -115,6 +115,9 @@ export interface ConfigurationSave {
   ownSettingsHeld: boolean;
   /** Whether the steps hold settings that can be sent. */
   sendable: boolean;
+  /** Whether the steps hold a change of the settings since the last save
+   * written, the terms aside: a run made from the steps seals those. */
+  changedSinceSave: boolean;
   /** The server an opened sftp file names, and the same with the change made
    * to it here. */
   openedServer: ReturnType<typeof openedSftpServer>;
@@ -125,6 +128,24 @@ export interface ConfigurationSave {
   show: (save: ConfigurationSaveState) => void;
   /** Show no save. */
   clear: () => void;
+}
+
+/** The fields a comparison with the last save leaves out: the terms and the
+ * choices narrowed to them, and the signing key's location, which opening the
+ * file fills in. */
+const NOT_COMPARED: ReadonlySet<string> = new Set([
+  "linkageTerms",
+  "metadata",
+  "standardization",
+  "includeOwnColumns",
+  "includeMatchingKey",
+  "identityLocation",
+]);
+
+function comparedSettings(settings: object): string {
+  return JSON.stringify(settings, (name, value: unknown) =>
+    NOT_COMPARED.has(name) ? undefined : value,
+  );
 }
 
 /**
@@ -171,6 +192,9 @@ export function useConfigurationSave({
   useEffect(() => {
     setSave({ status: "idle" });
   }, [mountedConfiguration.status]);
+
+  // The settings the last written save covered ({@link comparedSettings}).
+  const [lastWritten, setLastWritten] = useState<string>();
 
   // The hand-back the steps hold now, where the opened configuration is a
   // webrtc one, which the console saves before it runs it in place, or saves
@@ -370,6 +394,7 @@ export function useConfigurationSave({
       return { save: { status: "idle" }, termsTaken: undefined };
     }
     if (answer.kind === "written") {
+      setLastWritten(comparedSettings(request.covers));
       if (others !== undefined) otherSettings.onSaved(others);
       // A file the console could not open again is not shown as written, so
       // the relay edit stands beside the relays the page still shows.
@@ -452,7 +477,18 @@ export function useConfigurationSave({
     );
   }
 
+  const stepsSettings =
+    ownSettingsDrafts !== undefined
+      ? ownSettings(ownSettingsDrafts)
+      : currentHandBack;
   return {
+    changedSinceSave:
+      openedSftpEdit !== undefined ||
+      Object.keys(unsavedEdits).length > 0 ||
+      (ownSettingsDrafts !== undefined && ownSettingsHeld(ownSettingsDrafts)) ||
+      (lastWritten !== undefined &&
+        stepsSettings !== undefined &&
+        comparedSettings(stepsSettings) !== lastWritten),
     shown: configurationSaveShown(save, currentSettings),
     saving: save.status === "saving",
     // A webrtc configuration's steps are saved at the start; an edit of its

@@ -634,6 +634,7 @@ export function InviterScreen() {
     notReopenedReason,
     rereadAfterOwnRun,
     rereadConfiguration,
+    retryHeldReason,
     retryRun,
     runRewrites,
     runStart,
@@ -2937,11 +2938,7 @@ export function InviterScreen() {
                   }
                 : {})}
               onTryAgain={() => retryRun(tryAgain)}
-              tryAgainHeldReason={
-                writeHeldReason ??
-                startHeldReason ??
-                (configurationBusy ? CONFIGURATION_BUSY_HOLD : undefined)
-              }
+              tryAgainHeldReason={retryHeldReason}
               onStartOver={startOver}
               onReplaceInvitation={startOver}
               onReopenConfiguration={reopenConfiguration}
