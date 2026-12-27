@@ -26,13 +26,27 @@ test("each program is at its place in the folder %SystemRoot% names", () => {
   );
 });
 
-test.each([undefined, "", "Windows", "\\Windows", "/Windows", "D:Windows"])(
-  "with %%SystemRoot%% %j, the folder is C:\\Windows",
-  (value) => {
-    vi.stubEnv("SystemRoot", value);
-    expect(windowsFolder()).toBe("C:\\Windows");
-  },
-);
+const DEVICE_PATHS = [
+  "\\\\?\\Windows",
+  "\\\\.\\Windows",
+  "\\\\?\\C:Windows",
+  "\\\\?\\GLOBALROOT\\x",
+  "\\\\?\\C:\\..\\D:\\tools",
+  "\\\\?\\C:\\tools",
+];
+
+test.each([
+  undefined,
+  "",
+  "Windows",
+  "\\Windows",
+  "/Windows",
+  "D:Windows",
+  ...DEVICE_PATHS,
+])("with %%SystemRoot%% %j, the folder is C:\\Windows", (value) => {
+  vi.stubEnv("SystemRoot", value);
+  expect(windowsFolder()).toBe("C:\\Windows");
+});
 
 /** Have a file at each of `programs` alone, or at every path. */
 function programsAt(...programs: string[]): void {
@@ -58,6 +72,7 @@ test.each([
   '"\\tools"',
   "C:tools",
   "\\\\server",
+  ...DEVICE_PATHS,
 ])("the PATH entry %j is skipped", (entry) => {
   programsAt();
   vi.stubEnv("PATH", entry);
@@ -71,8 +86,8 @@ test.each([
   ["C:/tools", "C:\\tools\\tool.exe"],
   ['"C:\\tools"', "C:\\tools\\tool.exe"],
   ["\\\\server\\share\\tools", "\\\\server\\share\\tools\\tool.exe"],
-  // The long-path form names its drive too.
-  ["\\\\?\\C:\\tools", "\\\\?\\C:\\tools\\tool.exe"],
+  ["C:\\..\\..\\tools", "C:\\tools\\tool.exe"],
+  ["\\\\server\\share\\..\\..\\tools", "\\\\server\\share\\tools\\tool.exe"],
 ])("the PATH entry %j is searched", (entry, program) => {
   programsAt(program);
   vi.stubEnv("PATH", entry);

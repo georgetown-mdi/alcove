@@ -10,12 +10,11 @@ const WINDOWS_PROGRAM_PATHS = {
 } as const;
 
 /**
- * Whether `folder` starts with a drive's root (`C:\`, `\\?\C:\`) or a network
- * share (`\\server\share\`). `win32.isAbsolute` alone also accepts a path
- * whose root is one separator, which is on whatever drive is current.
+ * Whether `folder` starts with a drive's root (`C:\`) or a network share
+ * (`\\server\share`). A `\\?\` or `\\.\` path is not accepted.
  */
 function namesDriveOrShare(folder: string): boolean {
-  return win32.isAbsolute(folder) && win32.parse(folder).root.length > 1;
+  return /^(?:[A-Za-z]:[\\/]|[\\/]{2}[^\\/?.][^\\/]*[\\/][^\\/])/.test(folder);
 }
 
 /**
