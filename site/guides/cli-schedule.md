@@ -58,10 +58,10 @@ With the [native install for Windows](../../docs/NATIVE_INSTALL.md#run-it-on-a-s
 In Command Prompt, as the account the task runs as:
 
 ```cmd
-schtasks /Create /TN "alcove exchange" /SC MONTHLY /M JAN,APR,JUL,OCT /D 1 /ST 02:00 /TR "cmd /c cd /d C:\alcove\plan-coc && docker run --rm --mount type=bind,src=C:\alcove\plan-coc,dst=/work docker.io/gumdi/alcove:latest exchange input.csv ./ --log-file exchange.log"
+schtasks /Create /TN "alcove exchange" /SC MONTHLY /M JAN,APR,JUL,OCT /D 1 /ST 02:00 /TR "cmd /c set NoDefaultCurrentDirectoryInExePath=1&& cd /d C:\alcove\plan-coc && docker run --rm --mount type=bind,src=C:\alcove\plan-coc,dst=/work docker.io/gumdi/alcove:latest exchange input.csv ./ --log-file exchange.log"
 ```
 
-Docker Desktop installs `docker.exe` in `C:\Program Files\Docker\Docker\resources\bin`; put that folder on the task account's `PATH`. The text after `/TR` may be at most 261 characters.
+Docker Desktop installs `docker.exe` in `C:\Program Files\Docker\Docker\resources\bin`; put that folder on the task account's `PATH`. The text after `/TR` may be at most 261 characters. `set NoDefaultCurrentDirectoryInExePath=1` has `cmd` look for `docker` on the `PATH` only, not in the folder it changes to.
 
 The task records each run's exit code as its **Last Run Result**, in Task Scheduler's task list, in hexadecimal: `0x0` is success and `0x45` is 69. The Windows column of [Exit codes](#exit-codes) gives each one. Check it after each run, or have your monitoring read it: the task sends no mail.
 

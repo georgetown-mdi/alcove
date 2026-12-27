@@ -60,7 +60,7 @@ const taskLine = (command: string): string =>
   "Register-ScheduledTask -TaskName 'alcove exchange' -Trigger " +
   "(New-ScheduledTaskTrigger -Daily -At ([datetime]::Today.AddHours(2))) " +
   "-Action (New-ScheduledTaskAction -Execute 'cmd.exe' -Argument " +
-  `"/c cd /d ""${FOLDER}"" && ${command}")`;
+  `"/c set NoDefaultCurrentDirectoryInExePath=1&& cd /d ""${FOLDER}"" && ${command}")`;
 
 const app = createAppMount();
 

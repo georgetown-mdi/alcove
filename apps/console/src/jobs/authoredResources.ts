@@ -468,10 +468,10 @@ export class AuthoredResources {
     return place === "container" ? undefined : place;
   }
 
-  /** The authored connection's pasted credentials whose files go when this
-   * console stops, since the working folder's `alcove.yaml` names none. */
-  unkeptPastedCredentials(): Array<string> {
-    return this.authoredMaterializedCredentialPaths.filter(
+  /** Those of the pasted credentials at `filePaths` whose files the console
+   * deletes, since the working folder's `alcove.yaml` does not name them. */
+  unkeptPastedCredentials(filePaths: ReadonlyArray<string>): Array<string> {
+    return filePaths.filter(
       (filePath) => !namedInWorkingFolder(filePath, this.dataRoot),
     );
   }

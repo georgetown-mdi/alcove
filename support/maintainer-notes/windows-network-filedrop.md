@@ -314,7 +314,12 @@ panel names, once under en-US and once under en-GB. It asserts:
 - the task registered, read back with `Get-ScheduledTask`: its time, its
   interval or weekday, the first window's start date where the line states
   one, and a next run a whole number of intervals from that date;
-- the task run, against a docker stand-in in the folder, handing docker each
+- the program the task ran: a stand-in on the machine's `PATH`, not a program
+  of the same name in the task's folder, for `docker` and `alcove`, and for
+  the `schtasks` lines in `docs/CLI.md` and `site/guides/cli-schedule.md`.
+  The same line without `NoDefaultCurrentDirectoryInExePath` is run too, and
+  must run the folder's program, so the check can fail;
+- the task run, against that stand-in, handing the program each
   intended argument whole: a `;`, `|` or `tab` delimiter, an identity holding
   a space, `&`, `'` or `$`, and the folder's mount;
 - a folder whose name holds a `$` and a backtick, each given a backtick as

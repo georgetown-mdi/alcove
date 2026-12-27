@@ -2717,7 +2717,9 @@ export class JobManager {
               serverEntry &&
                 withCredentialPlaceholders(
                   serverEntry,
-                  this.authoredResources.unkeptPastedCredentials(),
+                  this.authoredResources.unkeptPastedCredentials(
+                    credential.pastedPaths,
+                  ),
                 ),
             ),
           }

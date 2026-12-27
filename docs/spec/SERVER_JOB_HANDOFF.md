@@ -52,7 +52,7 @@ The settings transfer across in whichever form the mode uses: an exchange's are 
 
 A console the native launcher started reports its working folder (`GET /api/jobs/working-folder`), and the panel then shows two PowerShell lines for that folder in place of every line above: the installed `alcove` command, and a `Register-ScheduledTask` line that changes to the folder and runs it daily at 02:00. The panel, not the response, puts the working folder in the task line.
 
-The lines name the program `alcove`, which the installer puts on the `PATH`. An exchange's run the response's `argv`, which names no path. A quick exchange's run `localArgv`, which a `command` template has only where the native launcher started the console, since the schedule then runs on the computer the paths are on. It is `argv` with the connection the run itself used:
+The lines name the program `alcove`, which the installer puts on the `PATH`. The task looks for it only there ([The Task Scheduler line](MANAGED_EXCHANGE_SCHEDULE.md#the-command-line-exports-scheduled-lines)). An exchange's run the response's `argv`, which names no path. A quick exchange's run `localArgv`, which a `command` template has only where the native launcher started the console, since the schedule then runs on the computer the paths are on. It is `argv` with the connection the run itself used:
 
 - The shared folder's `file:` URL, percent-encoded by Node's `pathToFileURL`, and a pair's outbound folder as a plain path, each as the console was given it.
 - Each SFTP credential as an `@path` to its own file, never a value.
@@ -63,7 +63,7 @@ The panel withholds a line it cannot write correctly, and says why:
 - **Both lines**, where the working folder or a token holds a control or text-direction character, or a token holds a `"`, which Windows PowerShell 5.1 does not pass on.
 - **The task line**, where the working folder or a token other than a URL holds text between two `%` signs, which `cmd.exe` can replace, or where the working folder is a network path, where `cmd.exe` is expected not to start.
 
-**Limit: what has run on Windows.** `support/maintainer-notes/ScheduleLines.Tests.ps1` registers and runs the task line in Windows CI with a stand-in for `alcove`. No test runs `cmd.exe` in a network path.
+**Limit: what has run on Windows.** `support/maintainer-notes/ScheduleLines.Tests.ps1` registers and runs the task line in Windows CI with a stand-in for `alcove` on the `PATH`, and checks that a program of the same name in the task's folder is not the one run. No test runs `cmd.exe` in a network path.
 
 **Limit: a network path as the shared folder.** The CLI refuses a `file:` URL that names a server, so a quick exchange over a `\\server\share` folder fails when it is run, before it is scheduled. A mapped drive's letter has a URL.
 

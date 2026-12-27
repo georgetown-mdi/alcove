@@ -20,12 +20,20 @@
     dates the way a British machine does.
 
     The task each line registers is read back with Get-ScheduledTask and
-    Get-ScheduledTaskInfo and started. docker is a stand-in compiled into the
-    folder, which cmd finds in the task's working folder before the runner's
-    own docker; it writes the arguments it received to a file there. A copy of
-    it is alcove, which the native Windows install's line runs. A task
-    that does not write it within 60 s fails with the task's stored action,
-    the processes it left running, and the folder's files.
+    Get-ScheduledTaskInfo and started. docker and alcove, which the native
+    Windows install's line runs, are stand-ins compiled into a folder put first
+    on the machine's PATH for the suite: a task's PATH holds the machine's
+    folders before the user's, and the runner's own docker is in System32. A
+    stand-in writes the arguments it received to a file in the folder the task
+    runs in. That folder holds a copy of each, which there writes another file
+    instead, and a task that ran the copy fails. A task that runs neither
+    within 60 s fails with the task's stored action, the processes it left
+    running, and the folder's files.
+
+    So that this check can fail, one line of each program is run without the
+    variable that keeps cmd from the task's folder, and must run the copy. The
+    schtasks lines of docs/CLI.md and site/guides/cli-schedule.md are run the
+    same way as the generated lines.
 
     One line is pasted once more, under en-US, with a folder whose name holds
     a $ and a backtick, escaped as the PowerShell sentence of
@@ -82,6 +90,18 @@ BeforeDiscovery {
     ) | ForEach-Object { @{ Trigger = $_.Trigger; Line = $_.Line } }
     $zoneCases = @(@{ ZoneLines = @($zoneLines) })
     $escapedCases = @(@{ Shell = $entries[0].Shell; Line = $entries[0].Line; Arguments = @($entries[0].Arguments) })
+    $programCases = foreach ($program in @('docker', 'alcove')) {
+        $entry = @($entries | Where-Object { $_.Line -match ('"" && ' + $program + ' ') })[0]
+        if ($null -eq $entry) { throw "schedule-lines.txt holds no line that runs $program" }
+        @{ Program = $program; Shell = $entry.Shell; Line = $entry.Line }
+    }
+    $documentedCases = foreach ($page in @('docs\CLI.md', 'site\guides\cli-schedule.md')) {
+        $text = @(Get-Content -LiteralPath (Join-Path $PSScriptRoot "..\..\$page") -Encoding UTF8 |
+                Where-Object { $_ -match '^schtasks .* /TR "cmd /c .*cd /d ' })
+        if ($text.Count -ne 1) { throw "$page holds $($text.Count) schtasks lines that change folder, not 1" }
+        if ($text[0] -notmatch 'cd /d (\S+) && (\S+) (.*)"$') { throw "the schtasks line of $page is not one this suite reads: $($text[0])" }
+        @{ Page = $page; Line = $text[0]; DocumentedFolder = $Matches[1]; Program = $Matches[2]; Arguments = @($Matches[3] -split ' ') }
+    }
     $constrainedCases = for ($index = 0; $index -lt $entries.Count; $index++) {
         @{ Number = $index + 1; Shell = $entries[$index].Shell; Trigger = $entries[$index].Trigger; Line = $entries[$index].Line }
     }
@@ -111,23 +131,66 @@ BeforeAll {
     # path is an 8.3 short name.
     $script:Folder = Join-Path $env:SystemDrive ("alcove sched it's " + [guid]::NewGuid().ToString('N').Substring(0, 8))
     New-Item -ItemType Directory -Path $script:Folder | Out-Null
-    $script:Recorded = Join-Path $script:Folder 'docker-argv.txt'
+    $script:Recorded = Join-Path $script:Folder 'program-argv.txt'
+    $script:Programs = Join-Path $env:SystemDrive ('alcove programs ' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+    New-Item -ItemType Directory -Path $script:Programs | Out-Null
     # Written under another name and moved, so the file is whole once it
     # exists. Brackets keep an empty or space-edged argument visible.
     $recorderSource = @'
-public static class AlcoveScheduledDockerRecorder {
+public static class AlcoveScheduledProgramRecorder {
     public static void Main(string[] args) {
         string[] lines = new string[args.Length];
         for (int i = 0; i < args.Length; i++) { lines[i] = "[" + args[i] + "]"; }
         string folder = System.Environment.CurrentDirectory;
-        string partial = System.IO.Path.Combine(folder, "docker-argv.partial");
+        string own = System.AppDomain.CurrentDomain.BaseDirectory;
+        if (string.Equals(own.TrimEnd('\\'), folder.TrimEnd('\\'), System.StringComparison.OrdinalIgnoreCase)) {
+            System.IO.File.WriteAllLines(System.IO.Path.Combine(folder, "folder-program-ran.txt"), lines);
+            return;
+        }
+        string partial = System.IO.Path.Combine(folder, "program-argv.partial");
         System.IO.File.WriteAllLines(partial, lines);
-        System.IO.File.Move(partial, System.IO.Path.Combine(folder, "docker-argv.txt"));
+        System.IO.File.Move(partial, System.IO.Path.Combine(folder, "program-argv.txt"));
     }
 }
 '@
-    Add-Type -TypeDefinition $recorderSource -OutputAssembly (Join-Path $script:Folder 'docker.exe') -OutputType ConsoleApplication
-    Copy-Item -LiteralPath (Join-Path $script:Folder 'docker.exe') -Destination (Join-Path $script:Folder 'alcove.exe')
+    Add-Type -TypeDefinition $recorderSource -OutputAssembly (Join-Path $script:Programs 'docker.exe') -OutputType ConsoleApplication
+    [IO.File]::Copy((Join-Path $script:Programs 'docker.exe'), (Join-Path $script:Programs 'alcove.exe'))
+
+    function Copy-ProgramsInto {
+        param([Parameter(Mandatory = $true)][string] $Folder)
+        foreach ($name in @('docker.exe', 'alcove.exe')) {
+            [IO.File]::Copy([IO.Path]::Combine($script:Programs, $name), [IO.Path]::Combine($Folder, $name))
+        }
+    }
+    Copy-ProgramsInto -Folder $script:Folder
+
+    function Get-MachinePath {
+        <#  The machine's PATH as stored, with its %SystemRoot% unexpanded. #>
+        $key = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SYSTEM\CurrentControlSet\Control\Session Manager\Environment')
+        try {
+            return [string] $key.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+        } finally {
+            $key.Close()
+        }
+    }
+
+    function Set-MachinePath {
+        param([Parameter(Mandatory = $true)][string] $Value)
+        $key = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SYSTEM\CurrentControlSet\Control\Session Manager\Environment', $true)
+        try {
+            $key.SetValue('Path', $Value, [Microsoft.Win32.RegistryValueKind]::ExpandString)
+        } finally {
+            $key.Close()
+        }
+        # Removing a variable that is not there changes nothing, and tells
+        # running programs to read the environment again.
+        [Environment]::SetEnvironmentVariable('ALCOVE_SCHEDULE_SUITE', $null, 'Machine')
+    }
+
+    $script:MachinePathBefore = Get-MachinePath
+    if ($script:MachinePathBefore.Length -eq 0) { throw 'the machine has no PATH to add the stand-ins to' }
+    Set-MachinePath -Value ($script:Programs + ';' + $script:MachinePathBefore)
+    $global:AlcoveRigPremises.schedule['programs'] = $script:Programs
     $global:AlcoveRigPremises.schedule.state = 'built'
     $global:AlcoveRigPremises.schedule['folder'] = $script:Folder
 
@@ -181,20 +244,31 @@ public static class AlcoveScheduledDockerRecorder {
         return [ordered]@{ Exit = $process.ExitCode; Output = (($output.Result + ' ' + $errors.Result) -replace '\s+', ' ').Trim() }
     }
 
-    function Wait-ForRecorded {
-        param([int] $TimeoutSeconds = 60, [string] $Path = $script:Recorded)
+    function Clear-ProgramFiles {
+        param([Parameter(Mandatory = $true)][string] $Folder)
+        foreach ($name in @('program-argv.txt', 'folder-program-ran.txt')) {
+            [IO.File]::Delete([IO.Path]::Combine($Folder, $name))
+        }
+    }
+
+    function Wait-ForProgram {
+        <#  Which program the task ran in $Folder: 'PATH', the stand-in on the
+            PATH, 'folder', the copy in $Folder, or 'none' within the time. #>
+        param([Parameter(Mandatory = $true)][string] $Folder, [int] $TimeoutSeconds = 60)
         $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
-        while ((Get-Date) -lt $deadline -and -not (Test-Path -LiteralPath $Path)) {
+        while ($true) {
+            if ([IO.File]::Exists([IO.Path]::Combine($Folder, 'folder-program-ran.txt'))) { return 'folder' }
+            if ([IO.File]::Exists([IO.Path]::Combine($Folder, 'program-argv.txt'))) { return 'PATH' }
+            if ((Get-Date) -ge $deadline) { return 'none' }
             Start-Sleep -Milliseconds 500
         }
-        return (Test-Path -LiteralPath $Path)
     }
 
     function Get-TaskRunDiagnostics {
         <#  One line stating what the task stored and what it left running:
             its actions, the cmd processes the Task Scheduler service started
-            and their descendants, any docker or WerFault process, and the
-            folder's files. #>
+            and their descendants, any docker, alcove or WerFault process, and
+            the folder's files. #>
         param([string] $Folder = $script:Folder)
         $parts = New-Object System.Collections.ArrayList
         $task = Get-ScheduledTask -TaskName $script:TaskName -ErrorAction SilentlyContinue
@@ -207,7 +281,7 @@ public static class AlcoveScheduledDockerRecorder {
         $pending = New-Object System.Collections.Queue
         foreach ($process in $processes) {
             if ($process.ParentProcessId -eq $schedulePid -and $process.Name -eq 'cmd.exe') { $pending.Enqueue($process) }
-            if ($process.Name -eq 'docker.exe' -or $process.Name -eq 'WerFault.exe') { $pending.Enqueue($process) }
+            if (@('docker.exe', 'alcove.exe', 'WerFault.exe') -contains $process.Name) { $pending.Enqueue($process) }
         }
         while ($pending.Count -gt 0) {
             $process = $pending.Dequeue()
@@ -228,7 +302,8 @@ AfterAll {
     Remove-TestTask
     Set-Culture -CultureInfo $script:CultureBefore
     Set-TimeZone -Id $script:ZoneBefore
-    Remove-Item -LiteralPath $script:Folder -Recurse -Force -ErrorAction SilentlyContinue
+    if ($script:MachinePathBefore) { Set-MachinePath -Value $script:MachinePathBefore }
+    Remove-Item -LiteralPath $script:Folder, $script:Programs -Recurse -Force -ErrorAction SilentlyContinue
 }
 
 Describe 'The Task Scheduler lines, pasted and run' {
@@ -247,7 +322,7 @@ Describe 'The Task Scheduler lines, pasted and run' {
         $intended = @($Arguments | ForEach-Object { $_.Replace($script:Placeholder, $script:Folder) })
 
         Remove-TestTask
-        Remove-Item -LiteralPath $script:Recorded -Force -ErrorAction SilentlyContinue
+        Clear-ProgramFiles -Folder $script:Folder
         Set-Culture -CultureInfo $Culture
         try {
             $run = Invoke-PastedLine -Shell $Shell -Line $Line.Replace($script:Placeholder, $script:Folder)
@@ -277,9 +352,9 @@ Describe 'The Task Scheduler lines, pasted and run' {
             }
 
             Start-ScheduledTask -TaskName $script:TaskName
-            $ran = Wait-ForRecorded
-            $diagnostics = if ($ran) { '' } else { Get-TaskRunDiagnostics }
-            $ran | Should -BeTrue -Because "the task did not run docker in the folder within 60 s (last result $((Get-ScheduledTaskInfo -TaskName $script:TaskName).LastTaskResult)): $diagnostics"
+            $ran = Wait-ForProgram -Folder $script:Folder
+            $diagnostics = if ($ran -eq 'PATH') { '' } else { Get-TaskRunDiagnostics }
+            $ran | Should -Be 'PATH' -Because "the task runs the program on the PATH, in the folder, within 60 s (last result $((Get-ScheduledTaskInfo -TaskName $script:TaskName).LastTaskResult)): $diagnostics"
             $received = @(Get-Content -LiteralPath $script:Recorded | ForEach-Object { $_.Substring(1, $_.Length - 2) })
             ($received -join ' | ') | Should -Be ($intended -join ' | ')
         } finally {
@@ -291,6 +366,51 @@ Describe 'The Task Scheduler lines, pasted and run' {
     }
 }
 
+Describe 'Which program a task runs, with one of the same name in its folder' {
+    It 'the <Program> line without NoDefaultCurrentDirectoryInExePath runs the folder''s' -ForEach $programCases {
+        $unset = $Line.Replace('set NoDefaultCurrentDirectoryInExePath=1&& ', '')
+        $unset | Should -Not -Be $Line -Because 'the line sets the variable'
+        Remove-TestTask
+        Clear-ProgramFiles -Folder $script:Folder
+        try {
+            $run = Invoke-PastedLine -Shell $Shell -Line $unset.Replace($script:Placeholder, $script:Folder)
+            $task = Get-ScheduledTask -TaskName $script:TaskName -ErrorAction SilentlyContinue
+            $task | Should -Not -BeNullOrEmpty -Because "the line registered no task (exit $($run.Exit): $($run.Output))"
+            Start-ScheduledTask -TaskName $script:TaskName
+            $ran = Wait-ForProgram -Folder $script:Folder
+            $diagnostics = if ($ran -eq 'folder') { '' } else { Get-TaskRunDiagnostics }
+            $ran | Should -Be 'folder' -Because "cmd looks in its own folder first (last result $((Get-ScheduledTaskInfo -TaskName $script:TaskName).LastTaskResult)): $diagnostics"
+        } finally {
+            Stop-ScheduledTask -TaskName $script:TaskName -ErrorAction SilentlyContinue
+            Remove-TestTask
+        }
+    }
+
+    It 'the schtasks line of <Page> runs <Program> from the PATH with its arguments' -ForEach $documentedCases {
+        # No space or quote, as in the folder the page names.
+        $folder = $env:SystemDrive + '\alcove-doc-' + [guid]::NewGuid().ToString('N').Substring(0, 8)
+        [void] [IO.Directory]::CreateDirectory($folder)
+        Remove-TestTask
+        try {
+            Copy-ProgramsInto -Folder $folder
+            $run = Invoke-PastedLine -Shell 'Command Prompt' -Line $Line.Replace($DocumentedFolder, $folder)
+            $task = Get-ScheduledTask -TaskName $script:TaskName -ErrorAction SilentlyContinue
+            $task | Should -Not -BeNullOrEmpty -Because "schtasks registered no task (exit $($run.Exit): $($run.Output))"
+            Start-ScheduledTask -TaskName $script:TaskName
+            $ran = Wait-ForProgram -Folder $folder
+            $diagnostics = if ($ran -eq 'PATH') { '' } else { Get-TaskRunDiagnostics -Folder $folder }
+            $ran | Should -Be 'PATH' -Because "the task runs the program on the PATH, in the folder, within 60 s (last result $((Get-ScheduledTaskInfo -TaskName $script:TaskName).LastTaskResult)): $diagnostics"
+            $received = @(Get-Content -LiteralPath ([IO.Path]::Combine($folder, 'program-argv.txt')) | ForEach-Object { $_.Substring(1, $_.Length - 2) })
+            $intended = @($Arguments | ForEach-Object { $_.Replace($DocumentedFolder, $folder) })
+            ($received -join ' | ') | Should -Be ($intended -join ' | ')
+        } finally {
+            Stop-ScheduledTask -TaskName $script:TaskName -ErrorAction SilentlyContinue
+            Remove-TestTask
+            Remove-Item -LiteralPath $folder -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
 Describe 'A pasted folder escaped as the hand-off''s note says' {
     BeforeAll {
         # Unescaped, PowerShell would expand $HOME and read `t as a tab. Made
@@ -298,8 +418,8 @@ Describe 'A pasted folder escaped as the hand-off''s note says' {
         # wildcard escape.
         $script:EscapedFolder = $env:SystemDrive + '\alcove $HOME `t ' + [guid]::NewGuid().ToString('N').Substring(0, 8)
         [void] [IO.Directory]::CreateDirectory($script:EscapedFolder)
-        [IO.File]::Copy((Join-Path $script:Folder 'docker.exe'), [IO.Path]::Combine($script:EscapedFolder, 'docker.exe'))
-        $script:EscapedRecorded = [IO.Path]::Combine($script:EscapedFolder, 'docker-argv.txt')
+        Copy-ProgramsInto -Folder $script:EscapedFolder
+        $script:EscapedRecorded = [IO.Path]::Combine($script:EscapedFolder, 'program-argv.txt')
     }
 
     AfterAll {
@@ -323,13 +443,13 @@ Describe 'A pasted folder escaped as the hand-off''s note says' {
             $task | Should -Not -BeNullOrEmpty -Because "the line with the folder pasted as [$escaped] registered no task (exit $($run.Exit): $($run.Output))"
 
             $stored = [string] @($task.Actions)[0].Arguments
-            $storedFolder = if ($stored -match '^/c cd /d "([^"]*)"') { $Matches[1] } else { "no cd /d folder in [$stored]" }
+            $storedFolder = if ($stored -match '^/c set \w+=1&& cd /d "([^"]*)"') { $Matches[1] } else { "no cd /d folder in [$stored]" }
             $storedFolder | Should -Be $folder -Because "the folder pasted as [$escaped] is the folder the task changes to"
 
             Start-ScheduledTask -TaskName $script:TaskName
-            $ran = Wait-ForRecorded -Path $script:EscapedRecorded
-            $diagnostics = if ($ran) { '' } else { Get-TaskRunDiagnostics -Folder $folder }
-            $ran | Should -BeTrue -Because "the task did not run docker in [$folder] within 60 s (last result $((Get-ScheduledTaskInfo -TaskName $script:TaskName).LastTaskResult)): $diagnostics"
+            $ran = Wait-ForProgram -Folder $folder
+            $diagnostics = if ($ran -eq 'PATH') { '' } else { Get-TaskRunDiagnostics -Folder $folder }
+            $ran | Should -Be 'PATH' -Because "the task runs the docker on the PATH, in [$folder], within 60 s (last result $((Get-ScheduledTaskInfo -TaskName $script:TaskName).LastTaskResult)): $diagnostics"
             $received = @(Get-Content -LiteralPath $script:EscapedRecorded | ForEach-Object { $_.Substring(1, $_.Length - 2) })
             ($received -join ' | ') | Should -Be ($intended -join ' | ') -Because "docker mounts the folder [$folder], pasted as [$escaped]"
         } finally {

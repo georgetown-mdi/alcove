@@ -1563,8 +1563,10 @@ If something inside the process still holds it after the three seconds, Alcove n
 The same rules apply under the Task Scheduler, with the account the task runs as in place of the cron account: it must own `.alcove.key` under an owner-only ACL, own the working directory, and reach the program -- by its full path, or by having it on that account's `PATH`. The equivalent of the daily cron line above, run in Command Prompt, which assumes Alcove is on the task account's `PATH` (name it by full path there otherwise):
 
 ```cmd
-schtasks /Create /TN "alcove exchange" /SC DAILY /ST 02:00 /TR "cmd /c cd /d C:\alcove\agency-b && alcove exchange input.csv ./"
+schtasks /Create /TN "alcove exchange" /SC DAILY /ST 02:00 /TR "cmd /c set NoDefaultCurrentDirectoryInExePath=1&& cd /d C:\alcove\agency-b && alcove exchange input.csv ./"
 ```
+
+`set NoDefaultCurrentDirectoryInExePath=1` has `cmd` look for `alcove` on the `PATH` only, not in the folder it changes to. Leave no space before the `&&` that follows it.
 
 For a folder or arguments holding a `'`, or a task that needs a start date, register the task from PowerShell with `Register-ScheduledTask` instead, as the web app's [command-line export](MANAGED_EXCHANGE.md#exporting-to-the-command-line) does: `schtasks` stores a `'` in `/TR` as `"`, and reads a `/SD` date in the machine's own date format ([why](spec/MANAGED_EXCHANGE_SCHEDULE.md#the-command-line-exports-scheduled-lines)).
 

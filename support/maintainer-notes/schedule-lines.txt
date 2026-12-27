@@ -1,6 +1,6 @@
 shell: PowerShell
 trigger: interval=1 time=02:00 weekday=- start=-
-Register-ScheduledTask -TaskName 'alcove exchange' -Trigger (New-ScheduledTaskTrigger -Daily -At ([datetime]::Today.AddHours(2))) -Action (New-ScheduledTaskAction -Execute 'cmd.exe' -Argument "/c cd /d ""C:\path\to\your\exchange-folder"" && docker run --rm --mount ""type=bind,src=C:\path\to\your\exchange-folder,dst=/work"" ghcr.io/georgetown-mdi/alcove:1.2.3 exchange input.csv ./")
+Register-ScheduledTask -TaskName 'alcove exchange' -Trigger (New-ScheduledTaskTrigger -Daily -At ([datetime]::Today.AddHours(2))) -Action (New-ScheduledTaskAction -Execute 'cmd.exe' -Argument "/c set NoDefaultCurrentDirectoryInExePath=1&& cd /d ""C:\path\to\your\exchange-folder"" && docker run --rm --mount ""type=bind,src=C:\path\to\your\exchange-folder,dst=/work"" ghcr.io/georgetown-mdi/alcove:1.2.3 exchange input.csv ./")
   [run]
   [--rm]
   [--mount]
@@ -12,7 +12,7 @@ Register-ScheduledTask -TaskName 'alcove exchange' -Trigger (New-ScheduledTaskTr
 
 shell: PowerShell
 trigger: interval=1 time=02:00 weekday=- start=-
-Register-ScheduledTask -TaskName 'alcove exchange' -Trigger (New-ScheduledTaskTrigger -Daily -At ([datetime]::Today.AddHours(2))) -Action (New-ScheduledTaskAction -Execute 'cmd.exe' -Argument "/c cd /d ""C:\path\to\your\exchange-folder"" && docker run --rm --mount ""type=bind,src=C:\path\to\your\exchange-folder,dst=/work"" --mount ""type=bind,src=C:\path\to\your\inbound-directory,dst=/rendezvous"" --mount ""type=bind,src=C:\path\to\your\outbound-directory,dst=/rendezvous-out"" ghcr.io/georgetown-mdi/alcove:1.2.3 exchange --log-file=exchange.log input.csv ./")
+Register-ScheduledTask -TaskName 'alcove exchange' -Trigger (New-ScheduledTaskTrigger -Daily -At ([datetime]::Today.AddHours(2))) -Action (New-ScheduledTaskAction -Execute 'cmd.exe' -Argument "/c set NoDefaultCurrentDirectoryInExePath=1&& cd /d ""C:\path\to\your\exchange-folder"" && docker run --rm --mount ""type=bind,src=C:\path\to\your\exchange-folder,dst=/work"" --mount ""type=bind,src=C:\path\to\your\inbound-directory,dst=/rendezvous"" --mount ""type=bind,src=C:\path\to\your\outbound-directory,dst=/rendezvous-out"" ghcr.io/georgetown-mdi/alcove:1.2.3 exchange --log-file=exchange.log input.csv ./")
   [run]
   [--rm]
   [--mount]
@@ -29,7 +29,7 @@ Register-ScheduledTask -TaskName 'alcove exchange' -Trigger (New-ScheduledTaskTr
 
 shell: PowerShell
 trigger: interval=1 time=02:00 weekday=- start=-
-Register-ScheduledTask -TaskName 'alcove exchange' -Trigger (New-ScheduledTaskTrigger -Daily -At ([datetime]::Today.AddHours(2))) -Action (New-ScheduledTaskAction -Execute 'cmd.exe' -Argument "/c cd /d ""C:\path\to\your\exchange-folder"" && docker run --rm --mount ""type=bind,src=C:\path\to\your\exchange-folder,dst=/work"" --mount ""type=bind,src=C:\alcove secrets\sftp-password.txt,dst=/secrets/sftp-password.txt"" ghcr.io/georgetown-mdi/alcove:1.2.3 exchange --log-file=exchange.log input.csv ./")
+Register-ScheduledTask -TaskName 'alcove exchange' -Trigger (New-ScheduledTaskTrigger -Daily -At ([datetime]::Today.AddHours(2))) -Action (New-ScheduledTaskAction -Execute 'cmd.exe' -Argument "/c set NoDefaultCurrentDirectoryInExePath=1&& cd /d ""C:\path\to\your\exchange-folder"" && docker run --rm --mount ""type=bind,src=C:\path\to\your\exchange-folder,dst=/work"" --mount ""type=bind,src=C:\alcove secrets\sftp-password.txt,dst=/secrets/sftp-password.txt"" ghcr.io/georgetown-mdi/alcove:1.2.3 exchange --log-file=exchange.log input.csv ./")
   [run]
   [--rm]
   [--mount]
@@ -44,7 +44,7 @@ Register-ScheduledTask -TaskName 'alcove exchange' -Trigger (New-ScheduledTaskTr
 
 shell: PowerShell
 trigger: interval=1 time=14:30 weekday=- start=-
-Register-ScheduledTask -TaskName 'alcove exchange' -Trigger (New-ScheduledTaskTrigger -Daily -At ([datetime]::Today.AddHours(14).AddMinutes(30))) -Action (New-ScheduledTaskAction -Execute 'cmd.exe' -Argument "/c cd /d ""C:\path\to\your\exchange-folder"" && docker run --rm --mount ""type=bind,src=C:\path\to\your\exchange-folder,dst=/work"" ghcr.io/georgetown-mdi/alcove:1.2.3 exchange --csv-delimiter=; ""--identity=Agency A"" input.csv ./")
+Register-ScheduledTask -TaskName 'alcove exchange' -Trigger (New-ScheduledTaskTrigger -Daily -At ([datetime]::Today.AddHours(14).AddMinutes(30))) -Action (New-ScheduledTaskAction -Execute 'cmd.exe' -Argument "/c set NoDefaultCurrentDirectoryInExePath=1&& cd /d ""C:\path\to\your\exchange-folder"" && docker run --rm --mount ""type=bind,src=C:\path\to\your\exchange-folder,dst=/work"" ghcr.io/georgetown-mdi/alcove:1.2.3 exchange --csv-delimiter=; ""--identity=Agency A"" input.csv ./")
   [run]
   [--rm]
   [--mount]
@@ -58,7 +58,7 @@ Register-ScheduledTask -TaskName 'alcove exchange' -Trigger (New-ScheduledTaskTr
 
 shell: PowerShell
 trigger: interval=7 time=14:30 weekday=Tuesday start=-
-Register-ScheduledTask -TaskName 'alcove exchange' -Trigger (New-ScheduledTaskTrigger -Weekly -DaysOfWeek Tuesday -At ([datetime]::Today.AddHours(14).AddMinutes(30))) -Action (New-ScheduledTaskAction -Execute 'cmd.exe' -Argument "/c cd /d ""C:\path\to\your\exchange-folder"" && docker run --rm --mount ""type=bind,src=C:\path\to\your\exchange-folder,dst=/work"" ghcr.io/georgetown-mdi/alcove:1.2.3 exchange ""--csv-delimiter=|"" ""--identity=Agency A & B"" input.csv ./")
+Register-ScheduledTask -TaskName 'alcove exchange' -Trigger (New-ScheduledTaskTrigger -Weekly -DaysOfWeek Tuesday -At ([datetime]::Today.AddHours(14).AddMinutes(30))) -Action (New-ScheduledTaskAction -Execute 'cmd.exe' -Argument "/c set NoDefaultCurrentDirectoryInExePath=1&& cd /d ""C:\path\to\your\exchange-folder"" && docker run --rm --mount ""type=bind,src=C:\path\to\your\exchange-folder,dst=/work"" ghcr.io/georgetown-mdi/alcove:1.2.3 exchange ""--csv-delimiter=|"" ""--identity=Agency A & B"" input.csv ./")
   [run]
   [--rm]
   [--mount]
@@ -72,7 +72,7 @@ Register-ScheduledTask -TaskName 'alcove exchange' -Trigger (New-ScheduledTaskTr
 
 shell: PowerShell
 trigger: interval=3 time=14:30 weekday=- start=2026-10-06
-Register-ScheduledTask -TaskName 'alcove exchange' -Trigger (New-ScheduledTaskTrigger -Daily -DaysInterval 3 -At ([datetime]::new(2026, 10, 6, 14, 30, 0))) -Action (New-ScheduledTaskAction -Execute 'cmd.exe' -Argument "/c cd /d ""C:\path\to\your\exchange-folder"" && docker run --rm --mount ""type=bind,src=C:\path\to\your\exchange-folder,dst=/work"" ghcr.io/georgetown-mdi/alcove:1.2.3 exchange --csv-delimiter=tab ""--identity=Agency A & B"" input.csv ./")
+Register-ScheduledTask -TaskName 'alcove exchange' -Trigger (New-ScheduledTaskTrigger -Daily -DaysInterval 3 -At ([datetime]::new(2026, 10, 6, 14, 30, 0))) -Action (New-ScheduledTaskAction -Execute 'cmd.exe' -Argument "/c set NoDefaultCurrentDirectoryInExePath=1&& cd /d ""C:\path\to\your\exchange-folder"" && docker run --rm --mount ""type=bind,src=C:\path\to\your\exchange-folder,dst=/work"" ghcr.io/georgetown-mdi/alcove:1.2.3 exchange --csv-delimiter=tab ""--identity=Agency A & B"" input.csv ./")
   [run]
   [--rm]
   [--mount]
@@ -86,7 +86,7 @@ Register-ScheduledTask -TaskName 'alcove exchange' -Trigger (New-ScheduledTaskTr
 
 shell: PowerShell
 trigger: interval=2 time=14:30 weekday=- start=2026-10-06
-Register-ScheduledTask -TaskName 'alcove exchange' -Trigger (New-ScheduledTaskTrigger -Daily -DaysInterval 2 -At ([datetime]::new(2026, 10, 6, 14, 30, 0))) -Action (New-ScheduledTaskAction -Execute 'cmd.exe' -Argument "/c cd /d ""C:\path\to\your\exchange-folder"" && docker run --rm --mount ""type=bind,src=C:\path\to\your\exchange-folder,dst=/work"" ghcr.io/georgetown-mdi/alcove:1.2.3 exchange ""--csv-delimiter=|"" ""--identity=O'Brien `$HOME"" input.csv ./")
+Register-ScheduledTask -TaskName 'alcove exchange' -Trigger (New-ScheduledTaskTrigger -Daily -DaysInterval 2 -At ([datetime]::new(2026, 10, 6, 14, 30, 0))) -Action (New-ScheduledTaskAction -Execute 'cmd.exe' -Argument "/c set NoDefaultCurrentDirectoryInExePath=1&& cd /d ""C:\path\to\your\exchange-folder"" && docker run --rm --mount ""type=bind,src=C:\path\to\your\exchange-folder,dst=/work"" ghcr.io/georgetown-mdi/alcove:1.2.3 exchange ""--csv-delimiter=|"" ""--identity=O'Brien `$HOME"" input.csv ./")
   [run]
   [--rm]
   [--mount]
@@ -100,7 +100,7 @@ Register-ScheduledTask -TaskName 'alcove exchange' -Trigger (New-ScheduledTaskTr
 
 shell: PowerShell
 trigger: interval=1 time=02:00 weekday=- start=-
-Register-ScheduledTask -TaskName 'alcove exchange' -Trigger (New-ScheduledTaskTrigger -Daily -At ([datetime]::Today.AddHours(2))) -Action (New-ScheduledTaskAction -Execute 'cmd.exe' -Argument "/c cd /d ""C:\path\to\your\exchange-folder"" && alcove exchange --log-file=exchange.log ""--identity=O'Brien & `$HOME ``t"" input.csv ./")
+Register-ScheduledTask -TaskName 'alcove exchange' -Trigger (New-ScheduledTaskTrigger -Daily -At ([datetime]::Today.AddHours(2))) -Action (New-ScheduledTaskAction -Execute 'cmd.exe' -Argument "/c set NoDefaultCurrentDirectoryInExePath=1&& cd /d ""C:\path\to\your\exchange-folder"" && alcove exchange --log-file=exchange.log ""--identity=O'Brien & `$HOME ``t"" input.csv ./")
   [exchange]
   [--log-file=exchange.log]
   [--identity=O'Brien & $HOME `t]
@@ -109,7 +109,7 @@ Register-ScheduledTask -TaskName 'alcove exchange' -Trigger (New-ScheduledTaskTr
 
 shell: PowerShell
 trigger: interval=1 time=14:30 weekday=- start=-
-Register-ScheduledTask -TaskName 'alcove exchange' -Trigger (New-ScheduledTaskTrigger -Daily -At ([datetime]::Today.AddHours(14).AddMinutes(30))) -Action (New-ScheduledTaskAction -Execute 'cmd.exe' -Argument "/c cd /d ""C:\path\to\your\exchange-folder"" && docker run --rm --mount ""type=bind,src=C:\path\to\your\exchange-folder,dst=/work"" ghcr.io/georgetown-mdi/alcove:1.2.3 exchange ""--identity=Agency A\\"" input.csv ./")
+Register-ScheduledTask -TaskName 'alcove exchange' -Trigger (New-ScheduledTaskTrigger -Daily -At ([datetime]::Today.AddHours(14).AddMinutes(30))) -Action (New-ScheduledTaskAction -Execute 'cmd.exe' -Argument "/c set NoDefaultCurrentDirectoryInExePath=1&& cd /d ""C:\path\to\your\exchange-folder"" && docker run --rm --mount ""type=bind,src=C:\path\to\your\exchange-folder,dst=/work"" ghcr.io/georgetown-mdi/alcove:1.2.3 exchange ""--identity=Agency A\\"" input.csv ./")
   [run]
   [--rm]
   [--mount]

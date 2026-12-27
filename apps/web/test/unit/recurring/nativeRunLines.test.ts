@@ -2,6 +2,8 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, test } from "vitest";
 
+import { CONTROL_OR_DIRECTION_CHARACTER } from "@alcove/printed-run-commands/dockerRunCommand";
+import { NAME_CONTROL_CHAR_PATTERN } from "@alcove/untrusted-text/nameControls";
 import { nativeRunLines } from "@recurring/nativeRunLines";
 
 import type { ShownNativeRunLines } from "@recurring/nativeRunLines";
@@ -70,7 +72,7 @@ test("an exchange runs alcove exchange in the working folder, once and as a task
     task: {
       line:
         TASK_START +
-        '"/c cd /d ""C:\\Exchanges\\County"" && ' +
+        '"/c set NoDefaultCurrentDirectoryInExePath=1&& cd /d ""C:\\Exchanges\\County"" && ' +
         'alcove exchange --log-file=exchange.log input.csv ./")',
     },
     placeholders: [],
@@ -93,7 +95,7 @@ describe("a folder or file name reaches the task as it is", () => {
     const plain = /^[^\s&^()%]+$/.test(part);
     const file = plain ? `${part}.csv` : `"${part}.csv"`;
     expect(actionArgument(line)).toBe(
-      `/c cd /d "C:\\${part}" && alcove exchange --log-file=exchange.log ` +
+      `/c set NoDefaultCurrentDirectoryInExePath=1&& cd /d "C:\\${part}" && alcove exchange --log-file=exchange.log ` +
         `${file} ./`,
     );
   });
@@ -162,6 +164,14 @@ describe("what a line cannot hold", () => {
         "exchange again.",
     ],
     [
+      "a C1 control",
+      EXCHANGE,
+      "C:\\a\u009bb",
+      "C:\\a<9b>b contains a line break, another control character, or a " +
+        "text-direction character. Take that character out, then run the " +
+        "exchange again.",
+    ],
+    [
       "a double quote",
       quick("sftp://h/x", '--identity=A "B"'),
       FOLDER,
@@ -178,6 +188,17 @@ describe("what a line cannot hold", () => {
   });
 });
 
+test("the characters no line may hold are those no name may", () => {
+  for (let code = 0; code <= 0xffff; code++) {
+    const character = String.fromCharCode(code);
+    if (
+      CONTROL_OR_DIRECTION_CHARACTER.test(character) !==
+      NAME_CONTROL_CHAR_PATTERN.test(character)
+    )
+      expect.fail(`U+${code.toString(16)} is in one class alone`);
+  }
+});
+
 describe("a quick exchange's paths", () => {
   test.each([
     ["C:\\Agency #2\\50% x?", "file:///C:/Agency%20%232/50%25%20x%3F"],
@@ -191,7 +212,7 @@ describe("a quick exchange's paths", () => {
     const bare = !url.includes("%");
     expect(runCommand).toBe(`alcove ${bare ? url : `"${url}"`} input.csv ./`);
     expect(actionArgument(taskLine(argv))).toBe(
-      `/c cd /d "${FOLDER}" && alcove ${bare ? url : `"${url}"`} input.csv ./`,
+      `/c set NoDefaultCurrentDirectoryInExePath=1&& cd /d "${FOLDER}" && alcove ${bare ? url : `"${url}"`} input.csv ./`,
     );
   });
 
@@ -208,7 +229,7 @@ describe("a quick exchange's paths", () => {
       );
       const outbound = `--outbound-path=${inCmd}`;
       expect(actionArgument(taskLine(argv))).toBe(
-        `/c cd /d "${FOLDER}" && alcove file:///C:/in ` +
+        `/c set NoDefaultCurrentDirectoryInExePath=1&& cd /d "${FOLDER}" && alcove file:///C:/in ` +
           `${/[ &]/.test(folder) ? `"${outbound}"` : outbound} input.csv ./`,
       );
     },
@@ -216,7 +237,7 @@ describe("a quick exchange's paths", () => {
 
   test("a working folder that is a drive's root is changed to as it is", () => {
     expect(actionArgument(taskLine(EXCHANGE, "E:\\"))).toBe(
-      '/c cd /d "E:\\" && alcove exchange --log-file=exchange.log input.csv ./',
+      '/c set NoDefaultCurrentDirectoryInExePath=1&& cd /d "E:\\" && alcove exchange --log-file=exchange.log input.csv ./',
     );
   });
 

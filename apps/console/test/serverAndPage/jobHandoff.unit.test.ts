@@ -831,6 +831,26 @@ describe("a native console's quick exchange names this computer's paths", () => 
     );
     expect(await passwordFlag()).toEqual([`--server-password=@${file}`]);
   });
+
+  test("a pasted credential replaced while the run is created is a placeholder", async () => {
+    vi.stubEnv(NATIVE_LAUNCHER_ENV, "1");
+    const credentialScratchDir = scratchDir("handoff-replaced");
+    const { manager } = seedManager({ credentialScratchDir });
+    const paste = (value: string) =>
+      manager.authorSftpServer({
+        host: "sftp.example.org",
+        hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
+        credential: { kind: "raw", value, credType: "password" },
+      });
+    paste("first");
+    const [replaced] = fs.readdirSync(credentialScratchDir);
+    const creating = manager.createJob(validZeroSetupSftpIntent());
+    paste("second");
+    const body = await (await getHandoff(await creating)).text();
+    expect(body).toContain("localArgv");
+    expect(fs.readdirSync(credentialScratchDir)).not.toContain(replaced);
+    expect(body).not.toContain(credentialScratchDir);
+  });
 });
 
 describe("handoffCaveats (the panel's before-you-schedule list)", () => {

@@ -451,6 +451,7 @@ describe("the console hand-off's command lines", () => {
     ["a direction override", "/srv/a\u202eb"],
     ["a direction isolate", "/srv/a\u2066b"],
     ["a delete", "/srv/a\u007fb"],
+    ["a C1 control", "/srv/a\u0085b"],
   ])("a path with %s is refused", (_name, path) => {
     const source = sourceBinding(path);
     expect(unmountableBindPaths(source.bindPaths)).toEqual([

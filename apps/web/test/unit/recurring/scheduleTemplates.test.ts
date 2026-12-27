@@ -35,7 +35,7 @@ describe("with no agreed schedule", () => {
       "Register-ScheduledTask -TaskName 'alcove exchange' -Trigger " +
         "(New-ScheduledTaskTrigger -Daily -At ([datetime]::Today.AddHours(2))) " +
         "-Action (New-ScheduledTaskAction -Execute 'cmd.exe' -Argument " +
-        '"/c cd /d ""C:\\path\\to\\your\\exchange-folder"" && ' +
+        '"/c set NoDefaultCurrentDirectoryInExePath=1&& cd /d ""C:\\path\\to\\your\\exchange-folder"" && ' +
         `${COMMAND}")`,
     );
   });
@@ -94,7 +94,7 @@ describe("the agreed schedule", () => {
         "(New-ScheduledTaskTrigger -Daily -DaysInterval 3 -At " +
         "([datetime]::new(2026, 10, 6, 14, 30, 0))) -Action " +
         "(New-ScheduledTaskAction -Execute 'cmd.exe' -Argument " +
-        '"/c cd /d ""C:\\path\\to\\your\\exchange-folder"" && ' +
+        '"/c set NoDefaultCurrentDirectoryInExePath=1&& cd /d ""C:\\path\\to\\your\\exchange-folder"" && ' +
         `${COMMAND}")`,
     );
   });
