@@ -12,6 +12,8 @@
 // Supported Versions). Prereleases of those majors count. Each release runs
 // through scripts/release-read-back.mjs --version, in version order, one after
 // another, so the registry reads of one run come from one runner in sequence.
+// The digests each is compared with come from the notes of its GitHub Release,
+// as listed here, handed to the read-back in a file (--record).
 //
 // The read-back writes its own log lines, annotations and summary. This writes
 // the `failed` step output that verify-release.yaml's scheduled issue reads,
@@ -19,7 +21,7 @@
 // no release was found to verify. A verification that ran and failed is one
 // `vX.Y.Z <kind> <reference>` line per failed check. A run that could not
 // complete is a `vX.Y.Z run <text>` line: one for each check that timed out or
-// was refused under a registry's pull limit, and one for a read-back that
+// was refused under a request or pull limit, and one for a read-back that
 // exited non-zero naming no failed check and no such check. Each names its
 // release alone, so it goes to that release's issue, which reports it apart
 // from the failed checks. Needs `gh` with a token that reads the repository's
@@ -27,7 +29,13 @@
 
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { appendFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+  appendFileSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -75,6 +83,20 @@ export function supportedReleases(releases) {
   return [...new Set(published)]
     .filter((version) => majorOf(version) >= lowest)
     .sort(comparePublishedVersions);
+}
+
+/**
+ * The notes of the published release of `version` among `releases`, GitHub
+ * Releases as the REST API lists them, which hold its digest record. Empty
+ * when the release has none, which the read-back reports as a missing record.
+ */
+export function publishedNotes(releases, version) {
+  return (
+    releases.find(
+      (release) =>
+        release.draft === false && taggedVersion(release.tag_name) === version,
+    )?.body ?? ""
+  );
 }
 
 /**
@@ -152,20 +174,23 @@ export function reverify(versions, runReadBack) {
 }
 
 /**
- * scripts/release-read-back.mjs run on `version`, its output to this
- * process's, with a GITHUB_OUTPUT of its own from which its `failed` output is
- * read. The token that listed the releases is not passed on.
+ * scripts/release-read-back.mjs run on `version` and `notes`, the text of its
+ * GitHub Release, its output to this process's, with a GITHUB_OUTPUT of its own
+ * from which its `failed` output is read. The token that listed the releases
+ * is not passed on.
  */
-function runReadBack(version) {
+export function runReadBack(version, notes, spawn = spawnSync) {
   const directory = mkdtempSync(join(tmpdir(), "release-reverify-"));
   const outputFile = join(directory, "output");
+  const recordFile = join(directory, "record.md");
   try {
+    writeFileSync(recordFile, notes);
     const env = { ...process.env, GITHUB_OUTPUT: outputFile };
     delete env.GH_TOKEN;
     delete env.GITHUB_TOKEN;
-    const result = spawnSync(
+    const result = spawn(
       process.execPath,
-      [READ_BACK, "--version", version],
+      [READ_BACK, "--version", version, "--record", recordFile],
       { env, stdio: "inherit" },
     );
     let text = "";
@@ -187,11 +212,14 @@ function runReadBack(version) {
 // CLI entry: only runs when invoked directly, so a test can import the
 // functions without the process.exit.
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const versions = supportedReleases(readRepositoryReleases());
+  const releases = readRepositoryReleases();
+  const versions = supportedReleases(releases);
   console.log(
     `Published releases in the supported majors: ${versions.join(", ") || "none"}`,
   );
-  const outcome = reverify(versions, runReadBack);
+  const outcome = reverify(versions, (version) =>
+    runReadBack(version, publishedNotes(releases, version)),
+  );
   if (process.env.GITHUB_OUTPUT && outcome.failed.length > 0) {
     const delimiter = `FAILED_${randomUUID()}`;
     appendFileSync(
