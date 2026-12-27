@@ -7,11 +7,14 @@ import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import styles from "@styles/app.module.css";
 
 import {
+  EDIT_CONNECTION_LABEL,
+  openedServerChange,
+} from "./sftpConnectionForm";
+import {
   OPENED_SFTP_SERVER_EDITED_NOTE,
   OPENED_SFTP_SERVER_NOTE,
 } from "./mountedConfiguration";
 import { SftpAuthoringForm } from "./SftpAuthoringForm";
-import { openedServerChange } from "./sftpConnectionForm";
 import { sftpConnectionLabel } from "./sftpConnectionChoice";
 
 import type { DisclosedSftpServer } from "@alcove/console-job-api/disclosedConfiguration";
@@ -95,7 +98,7 @@ export function OpenedSftpConnection({
       {editing !== undefined && (
         <Group gap="sm">
           <Button size="xs" variant="default" onClick={() => setFormOpen(true)}>
-            Edit connection
+            {EDIT_CONNECTION_LABEL}
           </Button>
           {edited && (
             <Button

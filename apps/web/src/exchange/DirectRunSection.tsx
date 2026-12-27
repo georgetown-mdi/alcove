@@ -4,6 +4,7 @@ import {
   FailureAlert,
   FailureRecoveryButton,
   ReattachNotice,
+  ReattachedRunFailed,
   SERVER_JOB_KEEP_OPEN_BODY,
   untakenRecordConfirm,
 } from "./RunSurface";
@@ -123,6 +124,16 @@ export function DirectRunSection({
       : failure !== undefined
         ? "Exchange stopped"
         : "Exchange in progress");
+
+  if (reattachedRun && failure !== undefined)
+    return (
+      <ReattachedRunFailed
+        failure={failure}
+        onStartOwn={retryable ? onTryAgain : undefined}
+        recordConfirm={recordConfirm}
+        folder={discardFolder}
+      />
+    );
 
   return (
     <>

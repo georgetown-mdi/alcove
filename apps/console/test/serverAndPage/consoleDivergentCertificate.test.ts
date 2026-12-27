@@ -81,18 +81,47 @@ describe("a console run that refused a certificate other than the pin", () => {
     });
   });
 
-  test("finding another pin on file offers the retry against it, without claiming a trust", () => {
-    const failure = failureFor("security", relayedDivergence(DIVERGENCE), {
-      seat: "inviter",
-    });
-    const answered = withPartnerCertificateAnswered(failure, "pin-changed");
-    expect(answered).toMatchObject({
-      partnerCertificate: DIVERGENCE,
-      partnerCertificatePinChanged: true,
+  test.each([
+    {
+      run: "of the opened file",
+      context: {
+        seat: "inviter",
+        openedConfiguration: { keyStoreNamed: false },
+      },
       retry: "offered",
-    });
-    expect(answered?.partnerCertificateTrusted).toBeUndefined();
-  });
+    },
+    {
+      run: "of an invitation created here",
+      context: { seat: "inviter" },
+      retry: "withheld",
+    },
+    {
+      run: "of an invitation created over a kept file",
+      context: { seat: "inviter", keptConfiguration: true },
+      retry: "withheld",
+    },
+    {
+      run: "of an invitation accepted here",
+      context: { seat: "acceptor", acceptedInvitation: true },
+      retry: "withheld",
+    },
+  ] as const)(
+    "a changed pin on file leaves the retry of a run $run $retry, without claiming a trust",
+    ({ context, retry }) => {
+      const failure = failureFor(
+        "security",
+        relayedDivergence(DIVERGENCE),
+        context,
+      );
+      const answered = withPartnerCertificateAnswered(failure, "pin-changed");
+      expect(answered).toMatchObject({
+        partnerCertificate: DIVERGENCE,
+        partnerCertificatePinChanged: true,
+        retry,
+      });
+      expect(answered?.partnerCertificateTrusted).toBeUndefined();
+    },
+  );
 
   test("a failure with no refused certificate is unchanged by an answer", () => {
     const failure = failureFor("security", relayedDivergence(undefined), {

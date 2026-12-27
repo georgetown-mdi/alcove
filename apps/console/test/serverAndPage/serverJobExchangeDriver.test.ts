@@ -1432,6 +1432,35 @@ describe("an acceptance whose create names files already in the working folder",
   });
 });
 
+test("a create states the alcove.yaml its run uses before the run's events", async () => {
+  const signal = new AbortController().signal;
+  const answer = vi.fn(() =>
+    Promise.resolve(
+      new Response(
+        JSON.stringify({
+          id: "job-1",
+          filesKept: [],
+          openedConfiguration: { keyStoreNamed: true },
+          keptConfiguration: "yes",
+        }),
+        { status: 201, headers: { "content-type": "application/json" } },
+      ),
+    ),
+  ) as unknown as typeof fetch;
+  const client: JobApiClient = {
+    ...scriptedClient([result(true)]).client,
+    createJob: createFetchJobApiClient(answer).createJob,
+  };
+  const events = { ...driverEvents(signal), onRunConfiguration: vi.fn() };
+  await createServerJobExchangeDriver(driverConfig(), client).run(events);
+  expect(events.onRunConfiguration.mock.calls).toEqual([
+    [{ openedConfiguration: { keyStoreNamed: true } }],
+  ]);
+  expect(events.onRunConfiguration.mock.invocationCallOrder[0]).toBeLessThan(
+    events.onResult.mock.invocationCallOrder[0],
+  );
+});
+
 test("the fetch client reads why an acceptance's choices were not saved off the 400 body", async () => {
   const intent = { mode: "exchange" } as unknown as Parameters<
     JobApiClient["createJob"]
@@ -2544,6 +2573,38 @@ describe("createFetchJobApiClient deleteJob and fetchJobStatus", () => {
       ).fetchJobStatus("job-1", signal),
     ).resolves.toEqual({ kind: "live", status: "succeeded" });
   });
+
+  test("fetchJobStatus reads the opened configuration a run used, and nothing from a value it cannot read", async () => {
+    const signal = new AbortController().signal;
+    const statusOf = (openedConfiguration: unknown) =>
+      createFetchJobApiClient(
+        statusFetch({ status: "failed", openedConfiguration }),
+      ).fetchJobStatus("job-1", signal);
+    for (const keyStoreNamed of [true, false])
+      await expect(statusOf({ keyStoreNamed })).resolves.toEqual({
+        kind: "live",
+        status: "failed",
+        openedConfiguration: { keyStoreNamed },
+      });
+    for (const unreadable of [undefined, null, true, {}, { keyStoreNamed: 1 }])
+      await expect(statusOf(unreadable)).resolves.toEqual({
+        kind: "live",
+        status: "failed",
+      });
+  });
+
+  test.each(["keptConfiguration", "acceptedInvitation"])(
+    "fetchJobStatus reads %s, and nothing from a value it cannot read",
+    async (field) => {
+      const statusOf = (value: unknown) =>
+        createFetchJobApiClient(
+          statusFetch({ status: "failed", [field]: value }),
+        ).fetchJobStatus("job-1", new AbortController().signal);
+      const live = { kind: "live", status: "failed" };
+      await expect(statusOf(true)).resolves.toEqual({ ...live, [field]: true });
+      await expect(statusOf("yes")).resolves.toEqual(live);
+    },
+  );
 
   test("a 200 with no recognizable status is live, defaulting to running (never gone)", async () => {
     const signal = new AbortController().signal;

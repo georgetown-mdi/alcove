@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import {
   COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
+  OLDER_KEY_FILE_NO_SHOW_REMEDY,
   SFTP_CONNECTIONS_REFUSED_REMEDY,
   SFTP_LOCK_FILE_NOT_CREATED_REMEDY,
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
@@ -51,6 +52,7 @@ import {
   RelayedTerminalError,
   relayedTerminalErrorOf,
 } from "@psi/jobClient/serverJobExchangeDriver";
+import { OPEN_CONFIGURATION_LABEL } from "@console/mountedConfiguration";
 import { consoleFailureForCause } from "@console/consoleFailureCause";
 import { failureFor } from "@exchange/runFailure";
 import { validateAndSanitizeEvent } from "@jobs/cliDriver";
@@ -552,16 +554,158 @@ describe("a console run that failed on a catalog cause", () => {
       expect(consoleFailureForCause(cause)).toBeUndefined();
   });
 
-  test("payload columns not recorded name the working folder's alcove.yaml", () => {
-    const cause = { kind: "payload-columns-not-recorded" } as const;
-    expect(consoleFailureForCause(cause)).toEqual({
-      title: "Your partner's columns could not be saved",
-      message:
-        `${failureCauseSentence(cause)} ` +
+  const OPENED = { openedConfiguration: { keyStoreNamed: false } };
+  const AFTER_EDIT_ON_A_CREATED_RUN =
+    "discard this run on the start page, choose Create an invitation there, " +
+    `and choose "${OPEN_CONFIGURATION_LABEL}".`;
+
+  // A run of the opened alcove.yaml reads the file again on Try again. A run of
+  // an invitation, over a file already in the working folder too, is refused
+  // once its alcove.yaml changes. `kept` is unset where that file and one the
+  // console composed take the same step.
+  test.each<{
+    cause: FailureCause;
+    opened: string;
+    kept?: string;
+    created: string;
+  }>([
+    {
+      cause: SAMPLES["coordination-key-refused"][0],
+      opened:
+        "Set connection.server.key in your working folder's alcove.yaml to " +
+        "the API key this coordination server takes, then start over.",
+      kept:
+        "Set connection.server.key in your working folder's alcove.yaml to " +
+        "the API key this coordination server takes, then " +
+        AFTER_EDIT_ON_A_CREATED_RUN,
+      created:
+        "Set a coordination server this console can use, such as the one the " +
+        "public Alcove web app names, then start over.",
+    },
+    {
+      cause: SAMPLES["folder-missing"][0],
+      opened:
+        "Create or mount the folder, or correct its path in your working " +
+        "folder's alcove.yaml, then try again.",
+      kept:
+        "Create or mount the folder, then try again. If its path is wrong, " +
+        "correct it in your working folder's alcove.yaml, then " +
+        AFTER_EDIT_ON_A_CREATED_RUN,
+      created:
+        "Check that the shared folder is in place, and mounted if the console " +
+        "runs in a container, then try again.",
+    },
+    {
+      cause: SAMPLES["folder-missing"][1],
+      opened:
+        "Correct the path in your working folder's alcove.yaml so it names a " +
+        "folder, then try again.",
+      kept:
+        "Correct the path in your working folder's alcove.yaml so it names a " +
+        `folder, then ${AFTER_EDIT_ON_A_CREATED_RUN}`,
+      created:
+        "Check that the shared folder is a folder rather than a file, then " +
+        "try again.",
+    },
+    {
+      cause: SAMPLES["turn-key-refused"][0],
+      opened:
+        "Check that the api_token in your working folder's alcove.yaml, or " +
+        "the file it names, holds the API token of the TURN key set as " +
+        "key_id there, then try again.",
+      created:
+        "Check that the api_token in your working folder's alcove.yaml, or " +
+        "the file it names, holds the API token of the TURN key set as " +
+        `key_id there, then ${AFTER_EDIT_ON_A_CREATED_RUN}`,
+    },
+    {
+      cause: SAMPLES["turn-key-refused"][1],
+      opened:
+        "Check that the key_id in your working folder's alcove.yaml is the " +
+        "id of a TURN key in your Cloudflare account, then try again.",
+      created:
+        "Check that the key_id in your working folder's alcove.yaml is the " +
+        "id of a TURN key in your Cloudflare account, then " +
+        AFTER_EDIT_ON_A_CREATED_RUN,
+    },
+    {
+      cause: SAMPLES["relay-key-not-registered"][1],
+      opened:
+        "Check connection.relay_registrar in your working folder's " +
+        "alcove.yaml. Once it is corrected, run alcove relay enroll " +
+        "--replace-relay-key in the working folder, enter the relay-owner " +
+        "token when asked, then try again.",
+      created:
+        "Check connection.relay_registrar in your working folder's " +
+        "alcove.yaml. Once it is corrected, run alcove relay enroll " +
+        "--replace-relay-key in the working folder, enter the relay-owner " +
+        `token when asked, then ${AFTER_EDIT_ON_A_CREATED_RUN}`,
+    },
+    {
+      cause: SAMPLES["payload-columns-not-recorded"][0],
+      opened:
         "Make your working folder's alcove.yaml writable, or list the " +
         "columns you expect under linkage_terms.payload.receive in that " +
-        "file yourself, then run the exchange again.",
-    });
+        "file yourself, then try again.",
+      created:
+        "Make your working folder's alcove.yaml writable, then try again.",
+    },
+  ])(
+    "$cause.kind sends a run of an opened or kept alcove.yaml to that file, and a run the console set up to a step it can take",
+    ({ cause, opened, kept, created }) => {
+      const messageOf = (context: FailureContext) =>
+        failureFor(
+          "exchange",
+          relayed("the CLI's text", { failureCause: cause, exitCode: 69 }),
+          context,
+        ).message;
+      const sentence = failureCauseSentence(cause);
+      expect(messageOf(OPENED)).toBe(`${sentence} ${opened}`);
+      expect(messageOf({ keptConfiguration: true })).toBe(
+        `${sentence} ${kept ?? created}`,
+      );
+      expect(messageOf({})).toBe(`${sentence} ${created}`);
+    },
+  );
+
+  test("an SFTP server's unsaved key points at the console's own control that reads it", () => {
+    const [cause] = SAMPLES["sftp-host-key-not-pinned"];
+    for (const context of [OPENED, { keptConfiguration: true as const }, {}])
+      expect(consoleFailureForCause(cause, context)?.message).toBe(
+        `${failureCauseSentence(cause)} Discard this run on the start ` +
+          "page, choose Create an invitation there, and choose " +
+          '"Open configuration in my folder". On the Review & create step, ' +
+          'choose "Edit connection", then "Read fingerprint from server". ' +
+          "Confirm the fingerprint with the server's " +
+          "administrator before you use it, then start the exchange.",
+      );
+  });
+
+  test("a WebRTC no-show names an older key file only for an opened alcove.yaml that uses one", () => {
+    const messageOf = (
+      channel: "webrtc" | "sftp",
+      context: FailureContext,
+    ): string => {
+      const failureCause = {
+        kind: "partner-never-arrived",
+        channel,
+        waitedMs: 90_000,
+      } as const;
+      return failureFor(
+        "exchange",
+        relayed("the CLI's text", { failureCause, exitCode: 69 }),
+        context,
+      ).message;
+    };
+    const plain = messageOf("webrtc", {});
+    expect(plain).not.toContain("key file");
+    expect(messageOf("webrtc", OPENED)).toBe(
+      `${plain} ${OLDER_KEY_FILE_NO_SHOW_REMEDY}`,
+    );
+    expect(
+      messageOf("webrtc", { openedConfiguration: { keyStoreNamed: true } }),
+    ).toBe(plain);
+    expect(messageOf("sftp", OPENED)).toBe(messageOf("sftp", {}));
   });
 
   test("a wait that reached its limit names the tuning control only where it set the wait", () => {
@@ -646,11 +790,12 @@ describe("a console run that failed on a catalog cause", () => {
       SAMPLES["memory-shortfall"].map((cause) => consoleFailureForCause(cause)),
     ).toEqual(
       [
-        "Start the console again with a larger heap limit, by adding --env " +
-          "NODE_OPTIONS=--max-old-space-size=124836 to your docker run " +
-          "command, then try again.",
-        "Run the console on a host with more memory, or with a larger docker " +
-          "run --memory.",
+        "Start the console again with " +
+          "NODE_OPTIONS=--max-old-space-size=124836 set in its environment " +
+          "(in a container, add it with --env to your docker run command), " +
+          "then try again.",
+        "Run the console on a computer with more memory or, in a container, " +
+          "with a larger docker run --memory.",
       ].map((remedy, index) => ({
         title: "This device does not have enough memory for this exchange",
         message: `${failureCauseSentence(SAMPLES["memory-shortfall"][index])} ${remedy}`,
@@ -705,8 +850,8 @@ describe("a console run that failed on a catalog cause", () => {
   );
 
   const OPEN_IT =
-    "then choose Create an invitation on the start page and " +
-    '"Open configuration in my folder". ';
+    "discard this run on the start page, choose Create an invitation there, " +
+    'and choose "Open configuration in my folder". ';
   const BLOCKED = "your networks blocked a direct connection";
   const NOT_CONNECTED =
     "neither a direct connection nor this side's relay connected you. ";
@@ -721,7 +866,7 @@ describe("a console run that failed on a catalog cause", () => {
       relay: "none",
       message:
         `${BLOCKED}. A relay usually gets round this. Ask your partner to ` +
-        "turn one on, then choose Try again. If they cannot, set " +
+        "turn one on, then try again. If they cannot, set " +
         `connection.turn in your working folder's alcove.yaml, ${OPEN_IT}` +
         "They need no new invitation.",
     },
@@ -729,8 +874,8 @@ describe("a console run that failed on a catalog cause", () => {
       seat: "inviter",
       relay: "left-out",
       message:
-        `${LEFT_OUT}Ask your partner to turn a relay on, then choose Try ` +
-        "again. If they cannot, add your relay's host to " +
+        `${LEFT_OUT}Ask your partner to use a relay, then try again. If ` +
+        "they cannot, add your relay's host to " +
         `connection.allowed_relays in alcove.yaml, ${OPEN_IT}They need no ` +
         "new invitation.",
     },
@@ -740,8 +885,8 @@ describe("a console run that failed on a catalog cause", () => {
       message:
         `${NOT_CONNECTED}Choose "Check relays". If it fails, correct ` +
         `connection.${relay === "turn" ? "turn" : "websocket_relay"} in ` +
-        `alcove.yaml, ${OPEN_IT}If it passes, ask your partner to use a ` +
-        "relay too, then choose Try again.",
+        `alcove.yaml, ${OPEN_IT}Otherwise, ask your partner to use a ` +
+        "relay, then try again.",
     })),
     {
       seat: "acceptor",
@@ -750,7 +895,7 @@ describe("a console run that failed on a catalog cause", () => {
         `${BLOCKED}. A relay usually gets round this. Set connection.turn in ` +
         `your working folder's alcove.yaml, ${OPEN_IT}Start when your ` +
         "partner does. If they send a new invitation, accept it instead; it " +
-        "uses the same relay.",
+        "uses this relay.",
     },
     {
       seat: "acceptor",
@@ -758,7 +903,7 @@ describe("a console run that failed on a catalog cause", () => {
       message:
         `${LEFT_OUT}Add your relay's host to connection.allowed_relays in ` +
         `alcove.yaml, ${OPEN_IT}Start when your partner does. If they send a ` +
-        "new invitation, accept it instead; it uses the same relay.",
+        "new invitation, accept it instead; it uses this relay.",
     },
     ...(["turn", "websocket"] as const).map((relay) => ({
       seat: "acceptor" as const,
@@ -766,8 +911,8 @@ describe("a console run that failed on a catalog cause", () => {
       message:
         `${NOT_CONNECTED}Run alcove relay check in your working folder. If ` +
         `it fails, correct connection.${relay === "turn" ? "turn" : "websocket_relay"} ` +
-        `in alcove.yaml, ${OPEN_IT}If it passes, ask your partner to use a ` +
-        "relay too, then choose Try again or accept their new invitation.",
+        `in alcove.yaml, ${OPEN_IT}Otherwise, ask your partner to use a ` +
+        "relay, then try again or accept their new invitation.",
     })),
   ])(
     "no direct connection with relay $relay on the $seat seat reads as expected, agrees with the partner's, and shows the CLI's detail beside it",
@@ -777,31 +922,40 @@ describe("a console run that failed on a catalog cause", () => {
         "the data channel did not open within 30s after the exchange " +
         "partner's session description arrived\ncaused by: local " +
         "candidates gathered: no relay candidate gathered; 1 (host)";
-      const failure = failureFor(
-        "exchange",
-        relayedFromCli({
-          report: `${failureCauseSentence(cause)}\ncaused by: ${detail}`,
-          nextStep: "Set connection.turn in your configuration.",
-          cause,
-          exitCode: 69,
-        }),
-        { channel: "webrtc", seat },
-      );
-      expect(failure).toMatchObject({
-        title: "Your networks did not allow a direct connection",
-        message: `You and your partner were both online, but ${message}`,
-        retry: "offered",
-        reportedCause: detail,
-      });
-      const step = failure.message.slice(
-        failureCauseSentence(cause).length + 1,
-      );
-      expect(
-        relayStepFaults(seat === "inviter" ? "inviting" : "accepting", step),
-      ).toEqual([]);
-      expect(failure.message.split(" ").length).toBeLessThanOrEqual(
-        RELAY_ALERT_MAX_WORDS,
-      );
+      const shown = `You and your partner were both online, but ${message}`;
+      // Try again reads an opened alcove.yaml again, so that run discards and
+      // opens nothing.
+      for (const [configuration, expected] of [
+        [{}, shown],
+        [{ keptConfiguration: true as const }, shown],
+        [OPENED, shown.replace(OPEN_IT, "then try again. ")],
+      ] as const) {
+        const failure = failureFor(
+          "exchange",
+          relayedFromCli({
+            report: `${failureCauseSentence(cause)}\ncaused by: ${detail}`,
+            nextStep: "Set connection.turn in your configuration.",
+            cause,
+            exitCode: 69,
+          }),
+          { channel: "webrtc", seat, ...configuration },
+        );
+        expect(failure).toMatchObject({
+          title: "Your networks did not allow a direct connection",
+          message: expected,
+          retry: "offered",
+          reportedCause: detail,
+        });
+        const step = failure.message.slice(
+          failureCauseSentence(cause).length + 1,
+        );
+        expect(
+          relayStepFaults(seat === "inviter" ? "inviting" : "accepting", step),
+        ).toEqual([]);
+        expect(failure.message.split(" ").length).toBeLessThanOrEqual(
+          RELAY_ALERT_MAX_WORDS,
+        );
+      }
     },
   );
 
@@ -1309,9 +1463,9 @@ describe("a console run that failed on a catalog cause", () => {
   test.each([
     [
       0,
-      "Check that the api_token in your working folder's alcove.yaml " +
-        "belongs to the TURN key set as key_id in the same file, then try " +
-        "again.",
+      "Check that the api_token in your working folder's alcove.yaml, or " +
+        "the file it names, holds the API token of the TURN key set as " +
+        "key_id there, then try again.",
     ],
     [
       1,
@@ -1331,7 +1485,7 @@ describe("a console run that failed on a catalog cause", () => {
           cause,
           exitCode: 64,
         }),
-        { channel: "webrtc" },
+        { channel: "webrtc", ...OPENED },
       );
       expect(failure).toMatchObject({
         category: "exchange",
@@ -1427,7 +1581,7 @@ describe("a console run that failed on a catalog cause", () => {
     });
   });
 
-  test("the SFTP causes the console states name no CLI flag or configuration path", () => {
+  test("the SFTP causes the console has a control for name no CLI flag or configuration path", () => {
     for (const kind of [
       "sftp-host-key-not-pinned",
       "sftp-server-not-ssh",
@@ -1447,21 +1601,6 @@ describe("a console run that failed on a catalog cause", () => {
           /connection\.|retain_files|lockless_rendezvous|--[a-z]/,
         );
       }
-  });
-
-  test("a pinned host key the console's run lacks names the working folder's alcove.yaml", () => {
-    const failure = failureFor(
-      "exchange",
-      relayed("the CLI's text", {
-        failureCause: SAMPLES["sftp-host-key-not-pinned"][0],
-        exitCode: 64,
-      }),
-      { channel: "sftp" },
-    );
-    expect(failure.title).toBe("The SFTP server's key is not saved");
-    expect(failure.message).toContain(
-      "set it as host_key_fingerprint in your working folder's alcove.yaml",
-    );
   });
 
   test.each([
@@ -1529,10 +1668,10 @@ describe("a console run that failed on a catalog cause", () => {
       0,
       "security",
       77,
-      "If this network intercepts TLS, start the console again with its " +
-        "certificate authority's file mounted read-only and named in " +
-        `NODE_EXTRA_CA_CERTS, by adding ${CERTIFICATE_AUTHORITY_FLAGS} to ` +
-        "your docker run command; otherwise ask whoever runs the " +
+      "If this network intercepts TLS, start the console again with " +
+        "NODE_EXTRA_CA_CERTS set to the path of its certificate authority's " +
+        `file (in a container, add ${CERTIFICATE_AUTHORITY_FLAGS} to your ` +
+        "docker run command); otherwise ask whoever runs the " +
         "coordination server to check that its certificate is current and " +
         "issued for its address.",
     ],
@@ -1540,14 +1679,14 @@ describe("a console run that failed on a catalog cause", () => {
       1,
       "exchange",
       69,
-      "If a proxy on this network intercepts TLS, start the console again with " +
-        "its certificate authority's file mounted read-only and named in " +
-        `NODE_EXTRA_CA_CERTS, by adding ${CERTIFICATE_AUTHORITY_FLAGS} to ` +
-        "your docker run command; otherwise check that this computer can " +
+      "If a proxy on this network intercepts TLS, start the console again " +
+        "with NODE_EXTRA_CA_CERTS set to the path of its certificate " +
+        `authority's file (in a container, add ${CERTIFICATE_AUTHORITY_FLAGS} ` +
+        "to your docker run command); otherwise check that this computer can " +
         "reach the coordination server, then try again.",
     ],
   ] as const)(
-    "a certificate cause (sample %i) names the docker run flags that mount and name the certificate authority's file",
+    "a certificate cause (sample %i) names the variable, and the docker run flags that set it on a container",
     (index, category, exitCode, remedy) => {
       const cause = SAMPLES["coordination-certificate-unverified"][index];
       const failure = failureFor(
@@ -1826,22 +1965,6 @@ describe("a console run that failed on a catalog cause", () => {
       ).not.toContain(BOTH_SWEPT);
   });
 
-  test("a missing shared folder names the mount, not a flag", () => {
-    const failure = failureFor(
-      "exchange",
-      relayed("the CLI's text", {
-        failureCause: SAMPLES["folder-missing"][0],
-        exitCode: 66,
-      }),
-    );
-    expect(failure.title).toBe("The shared folder is not available");
-    expect(failure.message).toBe(
-      "The folder /data/drop does not exist (ENOENT). Check that the " +
-        "shared folder is mounted into the console and still in place, then " +
-        "try again.",
-    );
-  });
-
   test("an unreachable relay registrar names the port to open, not a setting", () => {
     const failure = failureFor(
       "exchange",
@@ -1888,9 +2011,6 @@ describe("a console run that failed on a catalog cause", () => {
       expect(shown(cause).message).toContain(
         `run ${REPLACE_RELAY_KEY_COMMAND} in the working folder`,
       );
-    expect(shown(requestRefused).message).toContain(
-      "Check relay_registrar in your working folder's alcove.yaml.",
-    );
     expect(shown(notConfirmed).message).toContain(
       "Try again once the registrar answers.",
     );

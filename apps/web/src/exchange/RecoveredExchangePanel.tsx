@@ -10,6 +10,7 @@ import {
   createFetchJobApiClient,
   createServerJobReattachDriver,
   fetchSlotOccupancy,
+  readWatchedRunError,
 } from "@psi/jobClient/serverJobExchangeDriver";
 import {
   clearAttachment,
@@ -20,7 +21,10 @@ import {
 import { appendSanitizedRunWarning } from "@psi/runWarnings";
 import { fetchJobFolder } from "@psi/jobClient/jobFolder";
 
+import { PartnerCertificateTrust } from "@console/PartnerCertificateTrust";
 import { RecurringHandoff } from "@console/RecurringHandoff";
+import { TermsChangeRecovery } from "@console/TermsChangeRecovery";
+import { foundRunTrustAnsweredStep } from "@console/partnerCertificateRefusal";
 import styles from "@styles/app.module.css";
 
 import {
@@ -95,25 +99,37 @@ async function resolveRecoveryTarget(
   };
 }
 
+/** The exchange as the panel names it: one this browser started, or, where its
+ * id came from the slot probe, one another browser may have. */
+function exchangeOrigin(adoptedFromProbe: boolean): string {
+  return adoptedFromProbe
+    ? "an exchange started here"
+    : "an exchange you started here";
+}
+
 /**
  * The panel's lead paragraph. The default names the exchange as one the operator
  * started in this browser; the probe-adopted variant does not claim that -- the id
  * came from the slot probe, so another browser (or this one before its attachment
  * was lost) may have started it -- and drops the "you", saying "started here" so
- * "it" refers only to the exchange and "here" names the console.
+ * "it" refers only to the exchange and "here" names the console. `completed`
+ * is a stopped run whose exchange completed, which must not run again. The
+ * advice shown below a stopped run's lead names the run screens' controls, so
+ * the lead says what stands for them here.
  */
 function recoveryLead(
   state: ReattachedRunState,
   adoptedFromProbe: boolean,
+  completed: boolean,
 ): string {
-  const origin = adoptedFromProbe
-    ? "an exchange started here"
-    : "an exchange you started here";
+  const origin = exchangeOrigin(adoptedFromProbe);
   return state === "running"
     ? `This console is still running ${origin}. Watch it finish, stop it, or discard it and its files.`
     : state === "finished"
       ? `This console finished ${origin}. Download its results below, or discard it to remove its files from this console.`
-      : `This console stopped ${origin} before it finished, so there are no results to download. The reason is shown below; discard it to remove its files from this console.`;
+      : completed
+        ? `This console completed ${origin}. What happened is shown below. Discarding it removes its files from this console.`
+        : `This console stopped ${origin} before it finished, so there are no results to download. The reason and what to do are shown below. Where that says to try again, run it again or start over, discard this run first, then start the exchange again from the start page. Where it asks for a fresh invitation, create or accept one there instead. Discarding removes this run's files from this console.`;
 }
 
 /** The title over the panel's discard confirm where nothing beyond the exchange
@@ -141,10 +157,13 @@ const LEFTOVER_FOLDER_HEADING = "Files from an exchange before a restart";
  */
 function LeftoverFolderNotice({
   folder,
+  adoptedFromProbe,
   onKeep,
   onDiscard,
 }: {
   folder: DiscardFolder;
+  /** Whether another browser may have started the exchange. */
+  adoptedFromProbe: boolean;
   onKeep: () => void;
   onDiscard: () => Promise<boolean>;
 }) {
@@ -166,11 +185,11 @@ function LeftoverFolderNotice({
     <section className={styles.callout} aria-label={LEFTOVER_FOLDER_HEADING}>
       <h2 style={{ marginTop: 0 }}>{LEFTOVER_FOLDER_HEADING}</h2>
       <p className={styles.small}>
-        The console restarted and no longer holds an exchange you started here.
-        Its files are still in the folder <code>{folder.name}</code> in the
-        console&apos;s working directory, and this console can no longer show or
-        download them. Keep the folder to copy files out of it yourself, or
-        discard it.
+        The console restarted and no longer holds{" "}
+        {exchangeOrigin(adoptedFromProbe)}. Its files are still in the folder{" "}
+        <code>{folder.name}</code> in the console&apos;s working directory, and
+        this console can no longer show or download them. Keep the folder to
+        copy files out of it yourself, or discard it.
       </p>
       {discardFailed && (
         <Alert
@@ -243,13 +262,16 @@ function LeftoverFolderNotice({
  * with no folder, or with a folder holding none of the run's files, clears any
  * stored record and renders nothing. A transient/unreachable probe (a network
  * error or non-404 fault) renders nothing but LEAVES the record intact, so a
- * blip never destroys the way back to a live exchange. A live id renders the
+ * blip never destroys the way back to a live exchange. The run's event stream
+ * is read alike once attached: a 404 takes the gone path, and a lost connection
+ * keeps the state last known and asks for a reload. A live id renders the
  * panel: one of three headings -- still running, finished, or stopped
  * (failed/cancelled) -- the run's non-fatal warnings, the re-attached run's
  * timeline (replayed through the same run-state fold the hooks use), the
  * console download hrefs on a finished run only, the collapsed "run this on a
  * schedule" graduation hand-off on any run that is not stopped (self-gated away
- * when the hand-off is unavailable), "Stop this exchange" while running, and
+ * when the hand-off is unavailable), "Stop this exchange" while running and
+ * connected, and
  * "Discard" (behind a confirm, since it is an irreversible removal of
  * console-only data -- naming the exchange record instead of the results where
  * the run may have left one standing) always.
@@ -270,6 +292,11 @@ export function RecoveredExchangePanel() {
   const [run, setRun] = useState<ExchangeRun>();
   const [outputs, setOutputs] = useState<RunOutputs>();
   const [failure, setFailure] = useState<RunFailure>();
+  // Whether the re-attached stream was lost, which says nothing of the run: the
+  // panel keeps the state it last knew.
+  const [connectionLost, setConnectionLost] = useState(false);
+  const [trustAnswer, setTrustAnswer] = useState<"trusted" | "pin-changed">();
+  const [openedConfiguration, setOpenedConfiguration] = useState(false);
   // The re-attached run's non-fatal warnings, each escaped at this display
   // boundary. The SSE replay is full-history, so a warning the exchange raised
   // before this browser attached arrives here too -- which is the whole point on
@@ -301,27 +328,28 @@ export function RecoveredExchangePanel() {
         return;
       }
       const { target, adoptedFromProbe: fromProbe } = resolved;
+      setAdoptedFromProbe(fromProbe);
       const status = await client.fetchJobStatus(
         target.jobId,
         controller.signal,
       );
       if (aborted()) return;
-      if (status.kind === "gone") {
-        // A CONFIRMED 404: the exchange is not on the console (deleted, or a
-        // restart forgot it). A folder still on disk is the operator's to keep
-        // or discard; an unanswered folder ask leaves the stored record for the
-        // next visit to ask again.
+      // A CONFIRMED 404: the exchange is not on the console (deleted, or a
+      // restart forgot it). A folder still on disk is the operator's to keep
+      // or discard; an unanswered folder ask leaves the stored record for the
+      // next visit to ask again.
+      const recoverGone = async () => {
         const folder = await fetchJobFolder(target.jobId, controller.signal);
         if (aborted()) return;
         if (folder.kind === "present" && !folder.live) {
           const keepable = discardFolderFor(target.jobId, folder);
           if (keepable !== undefined) setLeftover(keepable);
           else clearAttachment();
-          setAttachment(null);
-          return;
-        }
-        if (folder.kind === "absent") clearAttachment();
+        } else if (folder.kind === "absent") clearAttachment();
         setAttachment(null);
+      };
+      if (status.kind === "gone") {
+        await recoverGone();
         return;
       }
       if (status.kind === "unreachable") {
@@ -331,9 +359,10 @@ export function RecoveredExchangePanel() {
         setAttachment(null);
         return;
       }
-      setInitialStatus(status.status);
+      const { kind, status: initial, ...configuration } = status;
+      setInitialStatus(initial);
+      setOpenedConfiguration(configuration.openedConfiguration !== undefined);
       setRun(initialRun(target.seat));
-      setAdoptedFromProbe(fromProbe);
       setAttachment(target);
       const driver = createServerJobReattachDriver(target.jobId, client);
       await driver.run({
@@ -358,7 +387,24 @@ export function RecoveredExchangePanel() {
           setNotices((current) => appendSanitizedRunWarning(current, message)),
         onError: ({ category, error }) => {
           whenDiagnostic(() => console.error(error));
-          setFailure(failureFor(category, error));
+          const reading = readWatchedRunError(error);
+          if (reading === "lost") {
+            setConnectionLost(true);
+            return;
+          }
+          if (reading === "gone") {
+            void recoverGone();
+            return;
+          }
+          setFailure(
+            failureFor(category, error, {
+              ...configuration,
+              seat:
+                configuration.acceptedInvitation === true
+                  ? "acceptor"
+                  : "inviter",
+            }),
+          );
           setRun((current) => (current ? runWithFailure(current) : current));
         },
       });
@@ -424,6 +470,7 @@ export function RecoveredExchangePanel() {
     return (
       <LeftoverFolderNotice
         folder={leftover}
+        adoptedFromProbe={adoptedFromProbe}
         onKeep={() => {
           clearAttachment();
           setLeftover(undefined);
@@ -452,7 +499,26 @@ export function RecoveredExchangePanel() {
   return (
     <section className={styles.callout} aria-label="Recovered exchange">
       <h2 style={{ marginTop: 0 }}>{recoveredExchangeHeading(runState)}</h2>
-      <p className={styles.small}>{recoveryLead(runState, adoptedFromProbe)}</p>
+      {connectionLost ? (
+        <Alert
+          role="alert"
+          color="error"
+          icon={<IconAlertCircle aria-hidden />}
+          title="This page lost its connection to this exchange"
+          mb="md"
+        >
+          What it shows may be out of date. Reload the page to see where the
+          exchange stands.
+        </Alert>
+      ) : (
+        <p className={styles.small}>
+          {recoveryLead(
+            runState,
+            adoptedFromProbe,
+            failure?.category === "output",
+          )}
+        </p>
+      )}
       {failure !== undefined && (
         <Alert
           role="alert"
@@ -462,13 +528,36 @@ export function RecoveredExchangePanel() {
           mb="md"
         >
           <FailureBody failure={failure} />
+          {failure.termsChange !== undefined && (
+            <TermsChangeRecovery
+              termsChange={failure.termsChange}
+              jobId={attachment.jobId}
+              canApply={openedConfiguration}
+              inWorkingFolder={openedConfiguration}
+            />
+          )}
+          {failure.partnerCertificate !== undefined &&
+            (trustAnswer !== undefined ? (
+              <p role="status">
+                {foundRunTrustAnsweredStep(trustAnswer, openedConfiguration)}
+              </p>
+            ) : (
+              <PartnerCertificateTrust
+                jobId={attachment.jobId}
+                refused={failure.partnerCertificate}
+                trusted={false}
+                pinChanged={false}
+                openedRun={openedConfiguration}
+                onAnswered={setTrustAnswer}
+              />
+            ))}
         </Alert>
       )}
       <RunWarningsAlert warnings={warnings} notices={notices} />
       <StatusPanel
         run={run}
         done={outputs !== undefined}
-        halted={failure !== undefined}
+        halted={failure !== undefined || connectionLost}
       />
       {outputs !== undefined && <RunDownloads outputs={outputs} heading="h3" />}
       <RecordDownload offer={recordOffer} />
@@ -480,7 +569,7 @@ export function RecoveredExchangePanel() {
       <DiagnosticLogPanel jobId={attachment.jobId} settled={!running} />
       {!stopped && <RecurringHandoff jobId={attachment.jobId} collapsible />}
       <Group mt="md">
-        {running && (
+        {running && !connectionLost && (
           <Button variant="default" className={styles.wrapLabel} onClick={stop}>
             Stop this exchange
           </Button>

@@ -284,11 +284,10 @@ const { WEBRTC_BROKER_HOST_REFUSED, WEBRTC_BROKER_PATH_REFUSED } =
 const { loadKeyFile, saveKeyFile } = await import("../../../src/keyFile");
 const { FINAL_FRAME_UNCONFIRMED_LINK_LOST_MESSAGE, finalFrameUnconfirmed } =
   await import("../../../src/connection/webrtc/webrtcMessageConnection");
-const { failureRemedy, OLDER_KEY_FILE_NO_SHOW_REMEDY } =
-  await import("../../../src/failureRemedy");
+const { failureRemedy } = await import("../../../src/failureRemedy");
 const { ConnectionError, UsageError, RoundSetLimitError } =
   await import("@alcove/errors/errors");
-const { formatWaitDuration, markFailureCause } =
+const { formatWaitDuration, markFailureCause, OLDER_KEY_FILE_NO_SHOW_REMEDY } =
   await import("@alcove/failure-causes/failureCause");
 const { NEW_INVITATION_REMEDY } = await import("@alcove/core/auth");
 const { DISPLAY_TRUNCATION_MARKER } =

@@ -10,6 +10,7 @@ import {
   CLEAN_DIRECTORY_RESTART_REMEDY,
   COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
   MATCHES_OVER_LIMIT_REMEDY,
+  OLDER_KEY_FILE_NO_SHOW_REMEDY,
   PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
   PARTNER_LEFT_BEFORE_START_REMEDY,
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
@@ -66,6 +67,10 @@ import {
   PEER_TIMEOUT_LABEL,
 } from "./connectionTuningModel";
 import {
+  EDIT_CONNECTION_LABEL,
+  READ_FINGERPRINT_LABEL,
+} from "./sftpConnectionForm";
+import {
   EXCHANGE_FILES_HEADING,
   LOCKLESS_RENDEZVOUS_LABEL,
   PEER_ID_LABEL,
@@ -77,7 +82,7 @@ import {
   moveOutOfWorkingFolderStep,
   upperFirst,
 } from "./consoleInvitationModel";
-import { OPEN_CONFIGURATION_LABEL } from "./mountedConfiguration";
+import { DISCARD_AND_OPEN_THE_CONFIGURATION } from "./mountedConfiguration";
 import { RELAY_CHECK_OPEN_LABEL } from "./relayCheckModel";
 
 import type {
@@ -86,6 +91,7 @@ import type {
   FailureCauseOfKind,
   InactivityWait,
 } from "@alcove/failure-causes/failureCause";
+import type { RunConfiguration } from "@alcove/console-job-api/runConfiguration";
 
 import type { ExchangeSeat } from "@exchange/exchangeRun";
 
@@ -95,8 +101,9 @@ interface ConsoleFailureRemedy {
   remedy: string;
 }
 
-/** What a remedy needs to know about the run beyond the cause's own facts. */
-interface ConsoleRunContext {
+/** What a remedy needs to know about the run beyond the cause's own facts. Try
+ * again and Start over both read an opened `alcove.yaml` again. */
+interface ConsoleRunContext extends RunConfiguration {
   /** This side set a name for itself under the exchange-files card. */
   readonly thisSideNamed?: boolean;
   /** The run cleared leftover files at entry in delete mode, not retain mode. */
@@ -224,18 +231,28 @@ const NEW_INVITATION_STEP =
 
 const IN_WORKING_FOLDER_CONFIGURATION = "in your working folder's alcove.yaml";
 
-// The console's CLI processes take NODE_EXTRA_CA_CERTS from the container's
-// environment, so the step is a docker run flag and a mount.
+// A retry of a run the console set up is refused once alcove.yaml changes, so
+// that run takes the edited file by opening it.
+const afterFileEdit = (
+  { openedConfiguration }: ConsoleRunContext,
+  openedStep: "try again" | "start over" = "try again",
+): string =>
+  openedConfiguration !== undefined
+    ? openedStep
+    : DISCARD_AND_OPEN_THE_CONFIGURATION;
+
+// The console's CLI processes take NODE_EXTRA_CA_CERTS from the console's own
+// environment, which docker run sets on a container.
 const consoleInterceptedTlsStep = (interceptor: string): string =>
-  `If ${interceptor} intercepts TLS, start the console again with its ` +
-  "certificate authority's file mounted read-only and named in " +
-  "NODE_EXTRA_CA_CERTS, by adding -v /path/to/ca.pem:/etc/alcove/ca.pem:ro " +
-  "--env NODE_EXTRA_CA_CERTS=/etc/alcove/ca.pem to your docker run command";
+  `If ${interceptor} intercepts TLS, start the console again with ` +
+  "NODE_EXTRA_CA_CERTS set to the path of its certificate authority's file " +
+  "(in a container, add -v /path/to/ca.pem:/etc/alcove/ca.pem:ro --env " +
+  "NODE_EXTRA_CA_CERTS=/etc/alcove/ca.pem to your docker run command)";
 
 const MEMORY_SHORTFALL_TITLE =
   "This device does not have enough memory for this exchange";
 
-// The console's processes take NODE_OPTIONS from the container's environment.
+// The console's CLI processes take NODE_OPTIONS from its own environment.
 const consoleMemoryShortfall = (
   cause: FailureCauseOfKind<"memory-shortfall">,
 ): ConsoleFailureRemedy => {
@@ -244,16 +261,17 @@ const consoleMemoryShortfall = (
       return {
         title: MEMORY_SHORTFALL_TITLE,
         remedy:
-          "Start the console again with a larger heap limit, by adding --env " +
-          `NODE_OPTIONS=--max-old-space-size=${cause.suggestedHeapMiB} ` +
-          "to your docker run command, then try again.",
+          "Start the console again with " +
+          `NODE_OPTIONS=--max-old-space-size=${cause.suggestedHeapMiB} set ` +
+          "in its environment (in a container, add it with --env to your " +
+          "docker run command), then try again.",
       };
     case "partner-message":
       return {
         title: MEMORY_SHORTFALL_TITLE,
         remedy:
-          "Run the console on a host with more memory, or with a larger docker " +
-          "run --memory.",
+          "Run the console on a computer with more memory or, in a " +
+          "container, with a larger docker run --memory.",
       };
   }
 };
@@ -283,23 +301,31 @@ const CONSOLE_RELAY_KEY_REFUSED_REMEDIES = {
 
 const REPLACE_REGISTRAR_KEY_STEP =
   "run alcove relay enroll --replace-relay-key in the working folder, enter " +
-  "the relay-owner token when asked, then try again.";
+  "the relay-owner token when asked, then";
 
-const CONSOLE_RELAY_KEY_NOT_REGISTERED_REMEDIES: Record<
-  FailureCauseOfKind<"relay-key-not-registered">["failure"],
-  string
-> = {
-  "other-key":
-    "Until the registrar holds this exchange's current key, the relay " +
-    `refuses your runs: ${REPLACE_REGISTRAR_KEY_STEP}`,
-  "key-not-kept":
-    "Until the registrar holds this exchange's current key, the relay " +
-    `refuses your runs: ${REPLACE_REGISTRAR_KEY_STEP}`,
-  "request-refused":
-    `Check relay_registrar ${IN_WORKING_FOLDER_CONFIGURATION}. Once it is ` +
-    `corrected, ${REPLACE_REGISTRAR_KEY_STEP}`,
-  "not-confirmed":
-    "Nothing was sent to your partner. Try again once the registrar answers.",
+const relayKeyNotRegisteredRemedy = (
+  { failure }: FailureCauseOfKind<"relay-key-not-registered">,
+  context: ConsoleRunContext,
+): string => {
+  switch (failure) {
+    case "other-key":
+    case "key-not-kept":
+      return (
+        "Until the registrar holds this exchange's current key, the relay " +
+        `refuses your runs: ${REPLACE_REGISTRAR_KEY_STEP} try again.`
+      );
+    case "request-refused":
+      return (
+        `Check connection.relay_registrar ${IN_WORKING_FOLDER_CONFIGURATION}. ` +
+        `Once it is corrected, ${REPLACE_REGISTRAR_KEY_STEP} ` +
+        `${afterFileEdit(context)}.`
+      );
+    case "not-confirmed":
+      return (
+        "Nothing was sent to your partner. Try again once the registrar " +
+        "answers."
+      );
+  }
 };
 
 // For a relay the partner's invitation named, where the operator holds no
@@ -315,25 +341,24 @@ const CONSOLE_INVITATION_RELAY_KEY_REFUSED_REMEDIES = {
     "send a new invitation, then try again.",
 } as const;
 
-// A retry is refused once the working folder's alcove.yaml changes, so a relay
-// set there is used by opening that configuration, which runs the exchange the
-// invitation set up. The relay check has a control on the inviter's screens
-// alone. The accepting side turns on a relay first, as in the other apps, and
-// the CLI takes a new invitation into the same alcove.yaml, relay included.
-const OPEN_THE_CONFIGURATION =
-  "choose Create an invitation on the start page and " +
-  `"${OPEN_CONFIGURATION_LABEL}"`;
-
 const OWN_RELAY_SETTINGS = {
   turn: "connection.turn",
   websocket: "connection.websocket_relay",
 } as const;
 
+// The relay check has a control on the inviter's screens alone. The accepting
+// side turns on a relay first, as in the other apps, and the CLI takes a new
+// invitation into the same alcove.yaml, relay included.
 const noDirectConnection = (
   { relay }: FailureCauseOfKind<"no-direct-connection">,
-  { seat }: ConsoleRunContext,
+  { seat, openedConfiguration }: ConsoleRunContext,
 ): ConsoleFailureRemedy => {
   const title = NO_DIRECT_CONNECTION_TITLE;
+  // Follows the edit of alcove.yaml, after a comma.
+  const useTheEdit =
+    openedConfiguration !== undefined
+      ? "then try again"
+      : DISCARD_AND_OPEN_THE_CONFIGURATION;
   if (relay === "turn" || relay === "websocket")
     return {
       title,
@@ -342,8 +367,8 @@ const noDirectConnection = (
           ? "Run alcove relay check in your working folder. "
           : `Choose "${RELAY_CHECK_OPEN_LABEL}". `) +
         `If it fails, correct ${OWN_RELAY_SETTINGS[relay]} in alcove.yaml, ` +
-        `then ${OPEN_THE_CONFIGURATION}. If it passes, ask your partner to ` +
-        "use a relay too, then choose Try again" +
+        `${useTheEdit}. Otherwise, ask your partner to use a relay, then try ` +
+        "again" +
         (seat === "acceptor" ? " or accept their new invitation." : "."),
     };
   const ownRelay =
@@ -355,14 +380,45 @@ const noDirectConnection = (
     remedy:
       (relay === "none" ? `${RELAY_GETS_ROUND_IT} ` : "") +
       (seat === "acceptor"
-        ? `${upperFirst(ownRelay)}, then ${OPEN_THE_CONFIGURATION}. Start ` +
+        ? `${upperFirst(ownRelay)}, ${useTheEdit}. Start ` +
           "when your partner does. If they send a new invitation, accept it " +
-          "instead; it uses the same relay."
-        : `Ask your partner to turn ${relay === "none" ? "one" : "a relay"} on, ` +
-          "then choose Try again. If they " +
-          `cannot, ${ownRelay}, then ${OPEN_THE_CONFIGURATION}. They need no ` +
+          "instead; it uses this relay."
+        : `Ask your partner to ${relay === "none" ? "turn one on" : "use a relay"}, ` +
+          "then try again. If they " +
+          `cannot, ${ownRelay}, ${useTheEdit}. They need no ` +
           "new invitation."),
   };
+};
+
+// The run's settings came from a file of the operator's, opened or already in
+// the working folder, rather than from the console's steps.
+const usesOperatorsFile = ({
+  openedConfiguration,
+  keptConfiguration,
+}: ConsoleRunContext): boolean =>
+  openedConfiguration !== undefined || keptConfiguration === true;
+
+const folderMissingRemedy = (
+  code: FailureCauseOfKind<"folder-missing">["code"],
+  context: ConsoleRunContext,
+): string => {
+  if (!usesOperatorsFile(context))
+    return code === "ENOENT"
+      ? "Check that the shared folder is in place, and mounted if the " +
+          "console runs in a container, then try again."
+      : "Check that the shared folder is a folder rather than a file, " +
+          "then try again.";
+  if (code !== "ENOENT")
+    return (
+      `Correct the path ${IN_WORKING_FOLDER_CONFIGURATION} so it names a ` +
+      `folder, then ${afterFileEdit(context)}.`
+    );
+  return context.openedConfiguration !== undefined
+    ? "Create or mount the folder, or correct its path " +
+        `${IN_WORKING_FOLDER_CONFIGURATION}, then try again.`
+    : "Create or mount the folder, then try again. If its path is wrong, " +
+        `correct it ${IN_WORKING_FOLDER_CONFIGURATION}, then ` +
+        `${DISCARD_AND_OPEN_THE_CONFIGURATION}.`;
 };
 
 const partnerNeverArrived = (
@@ -371,7 +427,7 @@ const partnerNeverArrived = (
     sharedName,
     ignoredHello,
   }: FailureCauseOfKind<"partner-never-arrived">,
-  { thisSideNamed, deleteModeSweep }: ConsoleRunContext,
+  { thisSideNamed, deleteModeSweep, openedConfiguration }: ConsoleRunContext,
 ): ConsoleFailureRemedy => {
   if (sharedName === true)
     return {
@@ -392,9 +448,15 @@ const partnerNeverArrived = (
     deleteModeSweep === true && channel !== "webrtc"
       ? `${BOTH_SWEPT_LINE} `
       : "";
+  // A run the console set up uses the secret its invitation just made, so
+  // only an opened file's key file can be an older copy.
+  const olderKeyFile =
+    channel === "webrtc" && openedConfiguration?.keyStoreNamed === false
+      ? ` ${OLDER_KEY_FILE_NO_SHOW_REMEDY}`
+      : "";
   return {
     title: "Your partner did not arrive",
-    remedy: swept + check + names + WAIT_SETTING,
+    remedy: swept + check + names + WAIT_SETTING + olderKeyFile,
   };
 };
 
@@ -411,14 +473,9 @@ const CONSOLE_FAILURE_REMEDIES: {
     | undefined;
 } = {
   "partner-never-arrived": partnerNeverArrived,
-  "folder-missing": ({ code }) => ({
+  "folder-missing": ({ code }, context) => ({
     title: "The shared folder is not available",
-    remedy:
-      code === "ENOENT"
-        ? "Check that the shared folder is mounted into the console and " +
-          "still in place, then try again."
-        : "Check that the shared folder is mounted into the console as a " +
-          "folder rather than a file, then try again.",
+    remedy: folderMissingRemedy(code, context),
   }),
   "relay-registrar-unreachable": (cause) => ({
     title: "The relay registrar could not be reached",
@@ -426,9 +483,9 @@ const CONSOLE_FAILURE_REMEDIES: {
   }),
   // Met only before the run connects: one a completed run could not make is a
   // warning, which holds no cause.
-  "relay-key-not-registered": ({ failure }) => ({
+  "relay-key-not-registered": (cause, context) => ({
     title: RELAY_KEY_NOT_REGISTERED_TITLE,
-    remedy: CONSOLE_RELAY_KEY_NOT_REGISTERED_REMEDIES[failure],
+    remedy: relayKeyNotRegisteredRemedy(cause, context),
   }),
   "partner-stopped-responding": () => ({
     title: PARTNER_STOPPED_RESPONDING_TITLE,
@@ -528,11 +585,14 @@ const CONSOLE_FAILURE_REMEDIES: {
       "your partner that one of you created the invitation and the other " +
       "accepted it, then try again.",
   }),
-  "coordination-key-refused": () => ({
+  "coordination-key-refused": (_cause, context) => ({
     title: "The coordination server refused the API key",
-    remedy:
-      "Set a coordination server this console can use, such as the one the " +
-      "public Alcove web app names, then start over.",
+    remedy: usesOperatorsFile(context)
+      ? `Set connection.server.key ${IN_WORKING_FOLDER_CONFIGURATION} to ` +
+        "the API key this coordination server takes, then " +
+        `${afterFileEdit(context, "start over")}.`
+      : "Set a coordination server this console can use, such as the one " +
+        "the public Alcove web app names, then start over.",
   }),
   "coordination-certificate-unverified": ({ check }) => ({
     title:
@@ -554,16 +614,17 @@ const CONSOLE_FAILURE_REMEDIES: {
   }),
   "no-direct-connection": noDirectConnection,
   // The console's cards set no provider TURN key: a run reaches one only
-  // from the alcove.yaml it runs in place.
-  "turn-key-refused": ({ provider, status }) => ({
+  // from an alcove.yaml it opened or kept.
+  "turn-key-refused": ({ provider, status }, context) => ({
     title: turnKeyRefusedTitle(provider),
     remedy:
       status === 404
         ? `Check that the key_id ${IN_WORKING_FOLDER_CONFIGURATION} is the ` +
           `id of a TURN key in your ${TURN_PROVIDER_NAMES[provider]} ` +
-          "account, then try again."
-        : `Check that the api_token ${IN_WORKING_FOLDER_CONFIGURATION} belongs ` +
-          "to the TURN key set as key_id in the same file, then try again.",
+          `account, then ${afterFileEdit(context)}.`
+        : `Check that the api_token ${IN_WORKING_FOLDER_CONFIGURATION}, or ` +
+          "the file it names, holds the API token of the TURN key set as " +
+          `key_id there, then ${afterFileEdit(context)}.`,
   }),
   "turn-credential-not-minted": (cause) => ({
     title: turnCredentialNotMintedTitle(cause.provider),
@@ -592,12 +653,14 @@ const CONSOLE_FAILURE_REMEDIES: {
     remedy: PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
   }),
   // A connection the console authors is saved with the server's key, so only
-  // an opened alcove.yaml reaches this.
+  // an opened or kept alcove.yaml reaches this.
   "sftp-host-key-not-pinned": () => ({
     title: "The SFTP server's key is not saved",
     remedy:
-      "Check the server's key with its administrator, set it as " +
-      `host_key_fingerprint ${IN_WORKING_FOLDER_CONFIGURATION}, then try again.`,
+      `${upperFirst(DISCARD_AND_OPEN_THE_CONFIGURATION)}. On the Review & create step, ` +
+      `choose "${EDIT_CONNECTION_LABEL}", then "${READ_FINGERPRINT_LABEL}". ` +
+      "Confirm the fingerprint with the server's administrator before you " +
+      "use it, then start the exchange.",
   }),
   // The command-line tool runs with no terminal here, so it never asks
   // whether to trust a key, and reads none to ask about.
@@ -649,12 +712,14 @@ const CONSOLE_FAILURE_REMEDIES: {
   // The console's command-line tool asks no question, so it takes the
   // partner's declared columns without one.
   "payload-columns-declined": undefined,
-  "payload-columns-not-recorded": () => ({
+  "payload-columns-not-recorded": (_cause, { openedConfiguration }) => ({
     title: "Your partner's columns could not be saved",
     remedy:
-      "Make your working folder's alcove.yaml writable, or list the " +
-      "columns you expect under linkage_terms.payload.receive in that " +
-      "file yourself, then run the exchange again.",
+      openedConfiguration !== undefined
+        ? "Make your working folder's alcove.yaml writable, or list the " +
+          "columns you expect under linkage_terms.payload.receive in that " +
+          "file yourself, then try again."
+        : "Make your working folder's alcove.yaml writable, then try again.",
   }),
   "memory-shortfall": consoleMemoryShortfall,
   // The command-line tool states it on stderr after a completed run, never

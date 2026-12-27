@@ -11,8 +11,9 @@ import {
  * - `trusted`: the working folder's `alcove.yaml` pins the presented
  *   fingerprint.
  * - `refused`: the edit of that file was refused and changed nothing.
- * - `pin-changed`: that file no longer pins the fingerprint the run was
- *   refused against, so nothing was changed.
+ * - `pin-changed`: that file pins neither the presented fingerprint nor the
+ *   one the run was refused against, or pins the refused one again after a
+ *   trust, so nothing was changed.
  * - `busy`: another change to the working folder's files is running, or the
  *   run has not finished closing.
  * - `unavailable`: the console holds no such refusal for this run.

@@ -13,6 +13,7 @@ import {
   PARTNER_CERTIFICATE_TRUST_FAILURE,
   TRUST_PRESENTED_FINGERPRINT_LABEL,
   consolePartnerCertificateRefusal,
+  pinChangedStep,
 } from "@console/partnerCertificateRefusal";
 import { RelayedSelfExplainingError } from "@psi/jobClient/serverJobExchangeDriver";
 import { failureFor } from "@exchange/runFailure";
@@ -332,11 +333,22 @@ describe("why a trust of the presented fingerprint changed nothing", () => {
     );
   });
 
-  test("a pin that changed since the run points at the retry, which a run then offers", () => {
-    expect(PARTNER_CERTIFICATE_TRUST_FAILURE["pin-changed"]).toBe(
+  test("a pin that changed since the run names the setting to check, then the retry an opened run offers", () => {
+    expect(pinChangedStep(true)).toBe(
       "The pin on file in your working folder changed since this run, so the " +
-        "fingerprint was not written. Choose Try again to check your partner " +
-        "against the pin on file.",
+        "fingerprint was not written. Check that signing.partner_fingerprint " +
+        "in the alcove.yaml there is the fingerprint your partner gives you, " +
+        "then choose Try again.",
+    );
+  });
+
+  test("a pin that changed since a run over the console's own pair ends in opening the file, which no retry runs over", () => {
+    expect(pinChangedStep(false)).toBe(
+      "The pin on file in your working folder changed since this run, so the " +
+        "fingerprint was not written. Check that signing.partner_fingerprint " +
+        "in the alcove.yaml there is the fingerprint your partner gives you, " +
+        "then discard this run on the start page, choose Create an invitation " +
+        'there, and choose "Open configuration in my folder".',
     );
   });
 

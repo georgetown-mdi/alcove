@@ -182,7 +182,7 @@ describe("trusting the partner certificate a console run refused", () => {
     expect(runConfiguration).not.toContain(PINNED);
   });
 
-  test("refuses, writing nothing, once the working folder pins another fingerprint", async () => {
+  test("refuses, writing nothing, once the working folder pins another fingerprint, and the opened file runs again", async () => {
     const root = mountedRoot();
     const manager = managerFor(root);
     const { id, record } = await refusedRun(manager);
@@ -194,7 +194,42 @@ describe("trusting the partner certificate a console run refused", () => {
       configText(NEWER),
     );
     expect(record.partnerCertificateRefusal?.trusted).toBe(false);
+
+    await manager.deleteJob(id);
+    await waitFor(() => manager.occupiedSlotId() === null, {
+      timeoutMs: 5000,
+      message: "the slot was not freed",
+    });
+    const next = await manager.createJob(openedSignedIntent());
+    expect(manager.getJob(next)!.exchangeFiles?.configPath).toBe(
+      path.join(root, "alcove.yaml"),
+    );
   });
+
+  test.each([
+    ["a third pin is set", configText(NEWER)],
+    ["the pin the run was refused against is put back", configText(PINNED)],
+    [
+      "the pin is removed",
+      configText(PINNED).replace(/^.*partner_fingerprint.*\n/m, ""),
+    ],
+  ])(
+    "answers pin-changed, writing nothing, where %s after a trust",
+    async (_label, edited) => {
+      const root = mountedRoot();
+      const configPath = path.join(root, "alcove.yaml");
+      const manager = managerFor(root);
+      const { id } = await refusedRun(manager);
+      expect(await manager.trustPresentedPartnerCertificate(id)).toEqual({
+        kind: "trusted",
+      });
+      fs.writeFileSync(configPath, edited);
+      expect(await manager.trustPresentedPartnerCertificate(id)).toEqual({
+        kind: "pin-changed",
+      });
+      expect(fs.readFileSync(configPath, "utf8")).toBe(edited);
+    },
+  );
 
   test("answers trusted, writing nothing, once the working folder already pins the presented fingerprint", async () => {
     const root = mountedRoot();

@@ -9,6 +9,7 @@ import {
   PARTNER_CERTIFICATE_TRUST_FAILURE,
   TRUSTED_PRESENTED_FINGERPRINT_STEP,
   TRUST_PRESENTED_FINGERPRINT_LABEL,
+  pinChangedStep,
 } from "./partnerCertificateRefusal";
 import { configurationNotSavedLine } from "./mountedConfiguration";
 
@@ -21,7 +22,10 @@ type TrustState =
   | { status: "trusting" }
   | {
       status: "failed";
-      outcome: Exclude<PartnerCertificateTrustOutcome, "trusted">;
+      outcome: Exclude<
+        PartnerCertificateTrustOutcome,
+        "trusted" | "pin-changed"
+      >;
       detail?: string;
     };
 
@@ -38,6 +42,7 @@ export function PartnerCertificateTrust({
   refused,
   trusted,
   pinChanged,
+  openedRun,
   onAnswered,
 }: {
   jobId: string;
@@ -45,10 +50,13 @@ export function PartnerCertificateTrust({
   refused: DivergentPartnerCertificate;
   /** Whether the working folder already pins the presented fingerprint. */
   trusted: boolean;
-  /** Whether the console found a pin other than either fingerprint, which a
-   * run now checks the partner against. */
+  /** Whether the console answered `pin-changed`: the pin on file changed
+   * since the run. */
   pinChanged: boolean;
-  /** Called with the answer that offers the seat's retry. */
+  /** Whether the run was of the `alcove.yaml` the operator opened, whose retry
+   * reads the changed file. */
+  openedRun: boolean;
+  /** Called with the answer that ends the trust step. */
   onAnswered: (outcome: "trusted" | "pin-changed") => void;
 }) {
   const [state, setState] = useState<TrustState>({ status: "idle" });
@@ -78,7 +86,7 @@ export function PartnerCertificateTrust({
         <Text size="sm" mt="xs" role="status">
           {trusted
             ? TRUSTED_PRESENTED_FINGERPRINT_STEP
-            : PARTNER_CERTIFICATE_TRUST_FAILURE["pin-changed"]}
+            : pinChangedStep(openedRun)}
         </Text>
       ) : (
         <>

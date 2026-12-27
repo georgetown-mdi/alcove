@@ -6,6 +6,8 @@
 
 import { JOB_FILE_NAMES } from "./intentSchemas.ts";
 
+import type { RunConfiguration } from "./runConfiguration.ts";
+
 /** The refusal a mint answers when `alcove invite` exited non-zero; the body
  * holds the CLI's message beside it ({@link InvitationRefusedBody}). */
 export const INVITATION_REFUSED_REASON = "invitation-refused";
@@ -93,8 +95,8 @@ export interface MintedConsoleInvitation {
 /** The `201` body of `POST /api/jobs`: the created job's id, and the exchange
  * files an acceptance's `alcove accept` took the invitation into where they
  * were already in the working folder, which the console left as they are;
- * empty for every other create. */
-export interface CreatedJob {
+ * empty for every other create; and the `alcove.yaml` its run uses. */
+export interface CreatedJob extends RunConfiguration {
   id: string;
   filesKept: Array<WorkingFolderExchangeFileName>;
 }

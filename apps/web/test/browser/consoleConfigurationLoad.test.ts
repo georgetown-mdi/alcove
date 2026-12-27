@@ -12,6 +12,7 @@ import {
   getDefaultLinkageTerms,
   precisionFloorLabel,
 } from "@alcove/standardization/builtInLinkageTerms";
+import { OLDER_KEY_FILE_NO_SHOW_REMEDY } from "@alcove/failure-causes/failureCause";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { unusedCommonIdNote } from "@alcove/standardization/standardization";
 
@@ -88,13 +89,21 @@ import {
 } from "@psi/termsUpdateLabels";
 
 import { checkBody, keyFileProblem } from "../utils/configurationCheckFixtures";
+
+import {
+  CERTIFICATE_REFUSED,
+  expectChangedPartnerPin,
+  stubChangedPartnerPin,
+} from "./changedPartnerPin";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { disclosureToggle, openDisclosure } from "./collapsePanels";
+import { expectConsole } from "./expectedConsole";
 import { mintedInvitationResponse } from "./consoleMint";
 
 import type { CheckProblem } from "@alcove/cli-contract";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { OtherSetting } from "@alcove/console-job-api/otherSettings";
+import type { RunConfiguration } from "@alcove/console-job-api/runConfiguration";
 import type { SharedSigningKey } from "@psi/jobClient/signingIdentityClient";
 
 // The load offer as the operator meets it on the file step: the three states the
@@ -437,6 +446,10 @@ function stubConfigRoute(
     /** The body `GET /api/jobs/config/check` answers, no problems by
      * default. */
     check?: unknown;
+    /** The `error` event the run ends on; the run stays open by default. */
+    runError?: object;
+    /** The `alcove.yaml` the created run used, which the create states. */
+    runConfiguration?: RunConfiguration;
   } = {},
 ): void {
   const realFetch = window.fetch.bind(window);
@@ -636,14 +649,19 @@ function stubConfigRoute(
         writes.push("create");
         if (mount.createRefusal !== undefined)
           return json({ reason: mount.createRefusal }, 400);
-        return json({ id: "job-7" }, 201);
+        return json({ id: "job-7", ...mount.runConfiguration }, 201);
       }
       if (url === "/api/jobs/job-7/events")
         return Promise.resolve(
-          new Response(new ReadableStream<Uint8Array>(), {
-            status: 200,
-            headers: { "Content-Type": "text/event-stream" },
-          }),
+          new Response(
+            mount.runError === undefined
+              ? new ReadableStream<Uint8Array>()
+              : `data: ${JSON.stringify(mount.runError)}\n\n`,
+            {
+              status: 200,
+              headers: { "Content-Type": "text/event-stream" },
+            },
+          ),
         );
       if (url === "/api/jobs/job-7")
         return json({ status: "running", recordAvailable: false });
@@ -1320,6 +1338,8 @@ describe("the open configuration over the files it is derived across", () => {
       createRefusal?: string;
       secretsEntries?: Array<{ name: string; kind: "dir" | "file" }>;
       rendezvous?: unknown;
+      runError?: object;
+      runConfiguration?: RunConfiguration;
     } = {},
     signing?: { inPlaceSigningIdentity?: unknown },
     afterSave?: Parameters<typeof inPlaceBody>[0],
@@ -1539,6 +1559,51 @@ describe("the open configuration over the files it is derived across", () => {
     expect(createdBodies[0]).not.toHaveProperty("signalingServer");
     expect(createdBodies[0]).not.toHaveProperty("sharedSecret");
     expect(serverAddresses).toEqual([]);
+  });
+
+  test.each([
+    { keyStoreNamed: false, named: true },
+    { keyStoreNamed: true, named: false },
+  ])(
+    "a no-show of an opened configuration names an older key file unless the file names a key store ($keyStoreNamed)",
+    async ({ keyStoreNamed, named }) => {
+      expectConsole("error", "RelayedTerminalError: no partner came");
+      await reviewInPlaceRun({
+        runConfiguration: { openedConfiguration: { keyStoreNamed } },
+        runError: {
+          v: 1,
+          type: "error",
+          category: "exchange",
+          message: "no partner came",
+          cause: {
+            kind: "partner-never-arrived",
+            channel: "webrtc",
+            waitedMs: 90_000,
+          },
+        },
+      });
+      await page
+        .getByRole("button", { name: START_OPENED_EXCHANGE_LABEL })
+        .click();
+      await expect
+        .element(page.getByText("Your partner did not arrive"))
+        .toBeInTheDocument();
+      expect(
+        app.container.textContent.includes(OLDER_KEY_FILE_NO_SHOW_REMEDY),
+      ).toBe(named);
+    },
+  );
+
+  test("a pin changed since a run of the opened configuration ends in Try again", async () => {
+    await reviewInPlaceRun({
+      runConfiguration: { openedConfiguration: { keyStoreNamed: false } },
+      runError: CERTIFICATE_REFUSED,
+    });
+    stubChangedPartnerPin();
+    await page
+      .getByRole("button", { name: START_OPENED_EXCHANGE_LABEL })
+      .click();
+    await expectChangedPartnerPin("opened", ["Try again", "Check relays"]);
   });
 
   test("a webrtc configuration whose terms changed on the steps is saved with them before its run", async () => {

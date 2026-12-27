@@ -1286,7 +1286,7 @@ export function recoveredExchangeHeading(state: ReattachedRunState): string {
  * still-running re-attachment includes the leave-and-return reassurance the
  * fresh-run keep-open callout would have. It references no Stop/Discard
  * controls, unlike the strand-recovery panel's body -- the console run
- * column has its own (Try again, Set up another exchange) -- so it stays
+ * column has its own -- so it stays
  * control-neutral. It has no live role: {@link ReattachNotice}'s region
  * announces the swap into recovery.
  */
@@ -1298,7 +1298,7 @@ function ReattachedRunNotice({ state }: { state: ReattachedRunState }) {
         {state === "finished"
           ? "This exchange was already running here - from another tab or an earlier visit - and has finished. Its results are below."
           : state === "stopped"
-            ? "This exchange was already running here - from another tab or an earlier visit - and has stopped. The reason is below."
+            ? "This exchange was already running here - from another tab or an earlier visit - and has stopped."
             : "This exchange was already running here - from another tab or an earlier visit - so you are watching it rather than starting a new one."}
       </p>
       {state === "running" && (
@@ -1308,6 +1308,73 @@ function ReattachedRunNotice({ state }: { state: ReattachedRunState }) {
         </p>
       )}
     </div>
+  );
+}
+
+/** The confirm discarding a stopped re-attached run owes where it may have
+ * left an exchange record. This screen offers no download of it. */
+const REATTACHED_RECORD_CONFIRM: UntakenRecordConfirm = {
+  title: UNKNOWN_RECORD_CONFIRM_TITLE,
+  body:
+    "If you continue, this console deletes that run and anything it wrote. An " +
+    "exchange record or signed receipt among its files cannot be recreated. " +
+    "The start page shows what the run left, so check there first if you " +
+    "need them.",
+};
+
+/**
+ * The run column once the run a busy create re-attached it to has failed, the
+ * page has lost that run's events, or the console no longer has it: a fixed
+ * account, the way to the start page, which leaves the run on the console, and,
+ * with `onStartOwn`, the start of the exchange set up on the screen, which
+ * discards the run. A run that is gone leaves nothing to go to the start page
+ * for but its folder, which the alert names.
+ */
+export function ReattachedRunFailed({
+  failure,
+  onStartOwn,
+  recordConfirm,
+  folder,
+}: {
+  failure: RunFailure;
+  /** Undefined where the screen's own exchange cannot be started here. */
+  onStartOwn: (() => void) | undefined;
+  recordConfirm: UntakenRecordConfirm | undefined;
+  folder: DiscardFolder | undefined;
+}) {
+  const gone = failure.runGone === true;
+  return (
+    <>
+      <h1 tabIndex={-1}>This console already held another exchange</h1>
+      <FailureAlert failure={failure}>
+        {gone && folder !== undefined && (
+          <p>
+            Its files are still in the folder <code>{folder.name}</code> in the
+            console&apos;s working directory.
+          </p>
+        )}
+        {(!gone || onStartOwn === undefined) && (
+          <div>
+            <Button component={Link} to="/" variant="default" mt="sm">
+              Go to start page
+            </Button>
+          </div>
+        )}
+        {onStartOwn !== undefined &&
+          (gone ? (
+            <Button className={styles.wrapLabel} mt="sm" onClick={onStartOwn}>
+              Start the exchange you set up here
+            </Button>
+          ) : (
+            <FailureRecoveryButton
+              label="Discard this run and start the one you set up here"
+              onAct={onStartOwn}
+              recordConfirm={recordConfirm && REATTACHED_RECORD_CONFIRM}
+              folder={folder}
+            />
+          ))}
+      </FailureAlert>
+    </>
   );
 }
 

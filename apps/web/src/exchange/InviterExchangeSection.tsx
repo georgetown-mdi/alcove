@@ -32,6 +32,7 @@ import {
   FailureAlert,
   FailureRecoveryButton,
   ReattachNotice,
+  ReattachedRunFailed,
   SERVER_JOB_KEEP_OPEN_BODY,
   browserListeningBody,
   leftBehindConfirm,
@@ -347,6 +348,16 @@ export function InviterExchangeSection({
             ? "Waiting for your partner"
             : "Your invitation is ready");
 
+  if (reattachedRun && failure !== undefined)
+    return (
+      <ReattachedRunFailed
+        failure={failure}
+        onStartOwn={retryable ? onTryAgain : undefined}
+        recordConfirm={recordConfirm}
+        folder={discardFolder}
+      />
+    );
+
   return (
     <>
       <h1 tabIndex={-1} ref={headingRef}>
@@ -383,6 +394,7 @@ export function InviterExchangeSection({
                 refused={failure.partnerCertificate}
                 trusted={failure.partnerCertificateTrusted === true}
                 pinChanged={failure.partnerCertificatePinChanged === true}
+                openedRun={failure.openedConfigurationRun === true}
                 onAnswered={onPartnerCertificateAnswered}
               />
             )}

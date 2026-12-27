@@ -87,6 +87,7 @@ import type { JobExchangeOptions } from "@alcove/console-job-api/intentSchemas";
 import type { OneOffTurnToken } from "./oneOffTurnKey";
 import type { OwnRelay } from "@psi/transport/ownRelaySetting";
 import type { ReceiptsIntentFields } from "@psi/receiptsModel";
+import type { RunConfiguration } from "@alcove/console-job-api/runConfiguration";
 import type { RunDiagnosticsIntentFields } from "@psi/runDiagnosticsModel";
 import type { RunFailure } from "./runFailure";
 import type { ServerJobRunChoices } from "./inviterServerJob";
@@ -766,7 +767,11 @@ export function useAcceptorExchange({
     // error except a busy (409) create, which re-attaches instead. Whether a
     // location was picked is the draft's own field, never anything the refusal
     // reports, and it chooses that refusal's copy.
-    const raiseFailure = (category: ExchangeErrorCategory, error: unknown) => {
+    const raiseFailure = (
+      category: ExchangeErrorCategory,
+      error: unknown,
+      configuration: RunConfiguration,
+    ) => {
       setRun((prev) => runWithFailure(prev));
       dropRunSecrets();
       if (error instanceof JobAcceptanceRefusedError) {
@@ -794,6 +799,7 @@ export function useAcceptorExchange({
           thisSideNamed: options?.peerId !== undefined,
           sweepExchangeFiles: runDiagnostics?.sweepExchangeFiles === true,
           retainFiles: options?.retainFiles === true,
+          ...configuration,
         }),
       );
     };
@@ -804,6 +810,7 @@ export function useAcceptorExchange({
       channel,
       client: jobApiClient,
       raiseFailure,
+      setFailure,
       setRun,
       setOutputs: (next) => {
         setOutputs(next);
@@ -887,6 +894,7 @@ export function useAcceptorExchange({
       deploymentProfile() === "console",
     );
     const runMode = selectExchangeDriver(channel, deploymentProfile()).kind;
+    if (failure.runGone === true) currentJobIdRef.current = undefined;
     const failedJobId = currentJobIdRef.current;
     // A server-job retry DELETEs the failed (already-terminal) job before
     // recreating: reject-until-DELETE 409s the create while the prior exchange

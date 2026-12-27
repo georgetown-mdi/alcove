@@ -93,6 +93,7 @@ import type { OlderVersionSide } from "@alcove/errors/errors";
 import type { ReceiptsIntentFields } from "../receiptsModel";
 import type { RefusedColumnName } from "@psi/columnNames";
 import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
+import type { RunConfiguration } from "@alcove/console-job-api/runConfiguration";
 import type { RunDiagnosticsIntentFields } from "../runDiagnosticsModel";
 import type { RunOutputs } from "@psi/runOutputs";
 import type { SftpConnectionProjection } from "@alcove/console-job-api/sftpConnection";
@@ -253,8 +254,8 @@ export type RecordAvailability =
 export interface JobApiClient {
   /** `POST /api/jobs` with the intent body; resolves the created job's id,
    * with the exchange files an acceptance took the invitation into where they
-   * were already in the working folder, or throws {@link JobApiRequestError}
-   * on a non-2xx, or a network error as-is.
+   * were already in the working folder and the `alcove.yaml` the run uses, or
+   * throws {@link JobApiRequestError} on a non-2xx, or a network error as-is.
    * Accepts either mode's intent -- an exchange intent from
    * {@link createServerJobExchangeDriver} or a zero-setup intent from
    * {@link createServerJobZeroSetupDriver} -- since the create route parses the
@@ -262,10 +263,12 @@ export interface JobApiClient {
   createJob: (
     intent: JobCreateIntent,
     signal: AbortSignal,
-  ) => Promise<{
-    id: string;
-    filesKept: ReadonlyArray<WorkingFolderExchangeFileName>;
-  }>;
+  ) => Promise<
+    {
+      id: string;
+      filesKept: ReadonlyArray<WorkingFolderExchangeFileName>;
+    } & RunConfiguration
+  >;
   /** `GET /api/jobs/:id/events` as an async iterable of already-validated
    * {@link RelayEvent}s; the iterator completes when the server closes the
    * stream after the terminal event (or when `signal` aborts). A stream dropped
@@ -329,10 +332,11 @@ export interface FinalRunStatus {
 export type JobRunStatus = "running" | "succeeded" | "failed" | "cancelled";
 
 /** The status body a recovery probe or a discard poll needs off
- * `GET /api/jobs/:id`: only the run status. The endpoint returns more
- * (terminal, record availability), but re-attachment reconstructs the run from
- * the event stream, so the status view stays minimal. */
-interface JobStatusView {
+ * `GET /api/jobs/:id`: the run status, and the `alcove.yaml` a run
+ * used, which its events do not state. The endpoint returns more (terminal,
+ * record availability), but re-attachment reconstructs the run from the event
+ * stream, so the status view stays minimal. */
+interface JobStatusView extends RunConfiguration {
   status: JobRunStatus;
 }
 
@@ -342,7 +346,7 @@ interface JobStatusView {
  * 404 (deleted, or forgotten by a restart); `unreachable` is a network error or
  * any other non-2xx -- a transient blip the caller must not treat as removal. */
 export type JobStatusProbe =
-  | { kind: "live"; status: JobRunStatus }
+  | ({ kind: "live" } & JobStatusView)
   | { kind: "gone" }
   | { kind: "unreachable" };
 
@@ -631,7 +635,11 @@ export function createFetchJobApiClient(
           response.status,
           "POST /api/jobs returned no job id",
         );
-      return { id, filesKept: createdJobFilesKeptOf(body) };
+      return {
+        id,
+        filesKept: createdJobFilesKeptOf(body),
+        ...runConfigurationOf(body),
+      };
     },
     openEventStream: (jobId, signal) =>
       streamJobEvents(fetchImpl, jobId, signal),
@@ -667,9 +675,9 @@ export function createFetchJobApiClient(
       try {
         return {
           kind: "live",
-          status: jobStatusViewOf(
+          ...jobStatusViewOf(
             await readBoundedJson(response, MAX_JOB_STATUS_RESPONSE_BYTES),
-          ).status,
+          ),
         };
       } catch {
         // A 200 proves the exchange is present; an unparseable body is
@@ -762,6 +770,28 @@ function jobStatusViewOf(body: unknown): JobStatusView {
       status === "succeeded" || status === "failed" || status === "cancelled"
         ? status
         : "running",
+    ...runConfigurationOf(body),
+  };
+}
+
+/** Read the `alcove.yaml` a run used off a create's or a status's body,
+ * leaving out a field whose value it cannot read. */
+function runConfigurationOf(body: unknown): RunConfiguration {
+  const { openedConfiguration, keptConfiguration, acceptedInvitation } =
+    isRecord(body) ? body : {};
+  return {
+    ...(isRecord(openedConfiguration) &&
+    typeof openedConfiguration.keyStoreNamed === "boolean"
+      ? {
+          openedConfiguration: {
+            keyStoreNamed: openedConfiguration.keyStoreNamed,
+          },
+        }
+      : {}),
+    ...(keptConfiguration === true ? { keptConfiguration: true as const } : {}),
+    ...(acceptedInvitation === true
+      ? { acceptedInvitation: true as const }
+      : {}),
   };
 }
 
@@ -1664,9 +1694,9 @@ function refusedIntentColumns(
 }
 
 /**
- * Create the job, fire `onJobCreated`, and `onFilesKept` where the create
- * names files it kept, then fold its SSE event stream onto the
- * lifecycle events -- the run body shared by both server-job drivers, differing
+ * Create the job, fire `onJobCreated`, `onFilesKept` where the create names
+ * files it kept, and the lifecycle's `onRunConfiguration`, then fold its SSE
+ * event stream onto the lifecycle events -- the run body shared by both server-job drivers, differing
  * only in the {@link JobCreateIntent} the caller composed.
  *
  * Cancellation stays on the run's signal: an already-aborted signal starts
@@ -1704,8 +1734,13 @@ async function runCreatedJob(
 
   let jobId: string;
   let filesKept: ReadonlyArray<WorkingFolderExchangeFileName>;
+  let configuration: RunConfiguration;
   try {
-    ({ id: jobId, filesKept } = await client.createJob(intent, signal));
+    ({
+      id: jobId,
+      filesKept,
+      ...configuration
+    } = await client.createJob(intent, signal));
   } catch (error) {
     if (aborted()) return;
     events.onError({ category: createJobFailureCategory(error), error });
@@ -1717,6 +1752,7 @@ async function runCreatedJob(
   // close between here and the terminal can still re-attach.
   onJobCreated?.(jobId);
   if (filesKept.length > 0) onFilesKept?.(filesKept);
+  events.onRunConfiguration?.(configuration);
 
   await consumeJobStream(client, jobId, events);
 }
@@ -1782,6 +1818,20 @@ export function createServerJobZeroSetupDriver(
   };
 }
 
+/** What an error on a watched run's event stream says of the run: `stopped`,
+ * its own terminal, relayed; `gone`, the console no longer has it, restarted
+ * or asked to delete it; `lost`, this page no longer hears from it, and it may
+ * still be going. */
+export type WatchedRunReading = "stopped" | "gone" | "lost";
+
+/** Read an error {@link createServerJobReattachDriver} raised. */
+export function readWatchedRunError(error: unknown): WatchedRunReading {
+  if (error instanceof RelayedTerminalError) return "stopped";
+  return error instanceof JobApiRequestError && error.status === 404
+    ? "gone"
+    : "lost";
+}
+
 /**
  * Re-attach to an already-created job by id: `run` skips creation and
  * consumes `GET /api/jobs/:id/events` from offset 0. The SSE full-history
@@ -1789,8 +1839,9 @@ export function createServerJobZeroSetupDriver(
  * terminal -- for a finished run in one request, and continues live for a
  * running one, so the same event fold the hooks use drives the recovery
  * surface unchanged. A 404 from the events route (the job was deleted, or a
- * restart forgot it) shows as the existing terminal error the recovery panel
- * maps to "stale". Sends no intent and no cancel: it only reads the stream.
+ * restart forgot it) is raised as a terminal error, which
+ * {@link readWatchedRunError} reads as `gone`. Sends no intent and no cancel:
+ * it only reads the stream.
  */
 export function createServerJobReattachDriver(
   jobId: string,

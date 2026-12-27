@@ -68,6 +68,20 @@ import {
   BLANK_HEADER_CELL_PROFILE,
   CONTROLS_ONLY_HEADER_PROFILE,
 } from "../utils/unnamedColumnProfiles";
+import {
+  CERTIFICATE_REFUSED,
+  expectChangedPartnerPin,
+  stubChangedPartnerPin,
+} from "./changedPartnerPin";
+import {
+  LEFT_FOR_START_PAGE,
+  conflictHeld,
+  expectGoneRunLeavesOwnExchange,
+  expectLostRunLeftForStartPage,
+  expectReattachedRunDiscardedForOwnExchange,
+  expectReattachedRunLeftForStartPage,
+  failedEvents,
+} from "./reattachedRun";
 import { clickSettled, openDisclosure } from "./collapsePanels";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { alertStatus } from "./alertStatus";
@@ -77,6 +91,7 @@ import { mintedInvitationResponse } from "./consoleMint";
 import { reachReviewCreate as reachSharedReviewCreate } from "./acceptFixtures";
 
 import type { CapturedDownload } from "./captureDownloads";
+import type { ConflictingRun } from "./reattachedRun";
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
 import type { SharedSigningKey } from "@psi/jobClient/signingIdentityClient";
 
@@ -174,7 +189,7 @@ interface StubOptions {
    * re-attach to it. `holdProbe` withholds the FIRST status GET (the liveness
    * probe) until `resolveProbe()` is called, so a test can observe the reconnecting
    * interim before the recovery view lands. */
-  conflict?: { jobId: string; status?: string; holdProbe?: boolean };
+  conflict?: ConflictingRun & { holdProbe?: boolean };
   /** The body `GET /api/jobs/:id/handoff` serves (the recurring-run hand-off); a
    * 404 when unset, so the panel renders nothing. */
   handoff?: unknown;
@@ -415,7 +430,7 @@ function stubJobApi(options: StubOptions = {}): {
       }
       if (url === "/api/jobs")
         return Promise.resolve(
-          options.conflict !== undefined
+          conflictHeld(options.conflict, captured)
             ? jsonResponse({ id: options.conflict.jobId }, 409)
             : jsonResponse({ id: "job-7" }, 201),
         );
@@ -427,6 +442,8 @@ function stubJobApi(options: StubOptions = {}): {
         );
       if (options.conflict !== undefined) {
         const cid = options.conflict.jobId;
+        const failed = failedEvents(options.conflict, url, captured);
+        if (failed !== undefined) return failed;
         if (url === `/api/jobs/${cid}/events`)
           return Promise.resolve(
             new Response(
@@ -2546,6 +2563,21 @@ describe("console inviter run teardown and abandonment", () => {
     );
   });
 
+  test("a pin changed since a run of an invitation created here ends in opening the file, with no Try again", async () => {
+    const api = stubJobApi({
+      sftp: { configured: true, host: "dr.example.gov", port: 2222 },
+    });
+    stubChangedPartnerPin();
+    app.render(createElement(InviterScreen));
+    await reachRunningRun(api);
+    api.setJobStatus("failed");
+    api.emitEvent(CERTIFICATE_REFUSED);
+    api.closeEvents();
+    await expectChangedPartnerPin("held", [
+      "Start over with a fresh invitation",
+    ]);
+  });
+
   test("start over from a failed run discards it, freeing the slot", async () => {
     expectConsole(
       "error",
@@ -3041,6 +3073,58 @@ describe("console inviter re-attaches on a busy create", () => {
         page.getByRole("heading", { name: "Run this exchange on a schedule" }),
       )
       .toBeInTheDocument();
+  });
+
+  async function reattach(run: Omit<ConflictingRun, "jobId">) {
+    expectConsole(
+      "error",
+      "JobApiRequestError: POST /api/jobs failed with status 409",
+    );
+    const api = stubJobApi({
+      sftp: { configured: true, host: "dr.example.gov", port: 2222 },
+      conflict: { jobId: "job-live", ...run },
+    });
+    app.render(createElement(InviterScreen));
+    await reachReviewCreate();
+    await page
+      .getByRole("button", { name: "Create invitation", exact: true })
+      .click();
+    return api;
+  }
+
+  test("a re-attached run that failed is discarded for the exchange set up here", async () => {
+    await expectReattachedRunDiscardedForOwnExchange(
+      app,
+      await reattach({ status: "failed" }),
+    );
+  });
+
+  test.each(LEFT_FOR_START_PAGE)(
+    "a re-attached run stopped on $failure is left for the start page to explain",
+    async (left) => {
+      expectConsole("error", `RelayedTerminalError: ${left.event.message}`);
+      await expectReattachedRunLeftForStartPage(
+        app,
+        await reattach({ status: "failed" }),
+        left,
+      );
+    },
+  );
+
+  test("a re-attached run whose event stream is lost is left for the start page to show running", async () => {
+    expectConsole("error", "TypeError: Failed to fetch");
+    await expectLostRunLeftForStartPage(
+      app,
+      await reattach({ status: "running", events: "lost" }),
+    );
+  });
+
+  test("a re-attached run the console no longer has leaves the exchange set up here to start", async () => {
+    expectConsole("error", /^JobApiRequestError: .*404/);
+    await expectGoneRunLeavesOwnExchange(
+      app,
+      await reattach({ status: "running", events: "gone" }),
+    );
   });
 
   test("a busy create shows an announced reconnecting interim before the recovery view", async () => {

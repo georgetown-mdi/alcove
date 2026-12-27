@@ -25,6 +25,7 @@ import {
   STUB_CLI_PATH,
   VALID_SHARED_SECRET,
   validIntent,
+  validZeroSetupIntent,
 } from "../../utils/jobFixtures";
 
 import type { JobCreateIntent } from "@alcove/console-job-api/intentSchemas";
@@ -170,6 +171,48 @@ describe("a run of the shared-folder configuration the operator opened", () => {
     });
     expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toBe(before);
     expect(fs.readFileSync(keyPathIn(dataRoot), "utf8")).toBe(ORIGINAL_KEY);
+  });
+
+  test("is told apart in the create's answer and the job's view, with whether the file named a key store, which no other run states", async () => {
+    const settings = [
+      {},
+      {
+        key_store: {
+          backend: "vault",
+          address: "https://vault.example.org:8200",
+          path: "alcove/county",
+          auth: { method: "kubernetes", role: "alcove-county" },
+        },
+      },
+    ];
+    const argvFile = path.join(scratchDir("filedrop-argv"), "argv.json");
+    for (const [index, stated] of settings.entries()) {
+      const { manager } = opened(
+        failingRunEnv(argvFile),
+        operatorConfiguration({ path: scratchDir("partner-drop") }, stated),
+      );
+      const created = await manager.createJobWithFilesKept(openedRun);
+      await exited(manager, created.id);
+      const configuration = {
+        openedConfiguration: { keyStoreNamed: index === 1 },
+      };
+      expect(created).toEqual({
+        id: created.id,
+        filesKept: [],
+        ...configuration,
+      });
+      expect(manager.getJobView(created.id)?.configuration).toEqual(
+        configuration,
+      );
+    }
+    const { manager } = opened(
+      failingRunEnv(argvFile),
+      operatorConfiguration({ path: scratchDir("partner-drop") }),
+      { jobRendezvousDir: scratchDir("console-drop") },
+    );
+    const id = await manager.createJob(validZeroSetupIntent());
+    await exited(manager, id);
+    expect(manager.getJobView(id)?.configuration).toEqual({});
   });
 
   test("is refused once the file is gone", async () => {

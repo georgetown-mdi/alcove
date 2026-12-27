@@ -1429,15 +1429,19 @@ function AcceptorInvitationScreen({
       failure === undefined,
   );
 
+  // A run a busy create re-attached to says nothing of this screen's own
+  // invitation, so however that run ends the invitation stays for a reload.
+  const watchesOtherRun = reattached !== undefined;
+
   // A completed exchange has spent the invitation, so a reload need not find it.
   useEffect(() => {
-    if (outputs !== undefined) forgetAcceptedInvitation();
-  }, [outputs]);
+    if (outputs !== undefined && !watchesOtherRun) forgetAcceptedInvitation();
+  }, [outputs, watchesOtherRun]);
 
   // A failure no run on this invitation can follow -- no retry, and no return to
   // the columns step -- leaves nothing for a reload to resume.
   useEffect(() => {
-    if (failure === undefined) return;
+    if (failure === undefined || watchesOtherRun) return;
     const relaunchable =
       failure.retry === "offered" ||
       failure.changeSftpConnection === true ||
@@ -1447,7 +1451,7 @@ function AcceptorInvitationScreen({
       !acceptorRetryAllowed(launch?.invitation.terms.expires, new Date())
     )
       forgetAcceptedInvitation();
-  }, [failure, launch]);
+  }, [failure, launch, watchesOtherRun]);
 
   // The coverage input, unified across builds: the browser's parsed rows on the
   // hosted build, the mounted-file reference on the console (whose sweep is a fetch

@@ -12,6 +12,7 @@ import {
   PARTNER_CERTIFICATE_TRUST_FAILURE,
   TRUSTED_PRESENTED_FINGERPRINT_STEP,
   TRUST_PRESENTED_FINGERPRINT_LABEL,
+  pinChangedStep,
 } from "@console/partnerCertificateRefusal";
 import { PartnerCertificateTrust } from "@console/PartnerCertificateTrust";
 
@@ -67,6 +68,7 @@ function Seat() {
     refused: REFUSED,
     trusted: answer === "trusted",
     pinChanged: answer === "pin-changed",
+    openedRun: true,
     onAnswered: setAnswer,
   });
 }
@@ -105,7 +107,7 @@ describe("PartnerCertificateTrust", () => {
 
     await expect
       .element(page.getByRole("status"))
-      .toHaveTextContent(PARTNER_CERTIFICATE_TRUST_FAILURE["pin-changed"]);
+      .toHaveTextContent(pinChangedStep(true));
     expect(
       app.container.querySelector("button"),
       "the pin on file is the operator's, so nothing is left to trust",

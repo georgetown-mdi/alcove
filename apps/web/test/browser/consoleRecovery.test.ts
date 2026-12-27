@@ -10,17 +10,24 @@ import { createElement } from "react";
 import "@mantine/core/styles.css";
 
 import {
+  APPLY_TERMS_LABEL,
+  REVIEW_APPLIED_TERMS_LABEL,
+} from "@console/termsChangeRecoveryModel";
+import {
   PENDING_RECORD_CONFIRM_BODY,
   UNTAKEN_RECORD_CONFIRM_BODY,
 } from "@exchange/RunSurface";
 import { DISCARD_CONFIRM_BODY } from "@exchange/RecoveredExchangePanel";
 import { DISCARD_KEEPS_EXCHANGE_FILES } from "@exchange/discardFolder";
 import { InviterScreen } from "@exchange/InviterScreen";
+import { PARTNER_CERTIFICATE_REFUSAL_MESSAGES } from "@alcove/core/exchange/signingChecks";
+import { TRUST_PRESENTED_FINGERPRINT_LABEL } from "@console/partnerCertificateRefusal";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { expectConsole } from "./expectedConsole";
 
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
+import type { RunConfiguration } from "@alcove/console-job-api/runConfiguration";
 
 // The exchange screens touch the router boundary.
 vi.mock("@tanstack/react-router", async () =>
@@ -74,6 +81,13 @@ interface RecoveryStubOptions {
   /** The body `GET /api/jobs/:id/folder` answers with; absent leaves it 404, a
    * job with no folder on disk. */
   folder?: object;
+  /** What the status body states of the run's `alcove.yaml` and side. */
+  configuration?: RunConfiguration;
+  /** How the run's event stream fails: `lost` answers no request, `drops`
+   * closes every connection with no terminal event, and `gone` answers 404. */
+  events?: "lost" | "drops" | "gone";
+  /** The answer to a trust of the presented fingerprint; absent, `trusted`. */
+  trustAnswer?: "trusted" | "pin-changed";
   /** The code the job's DELETE answers with; absent answers 204. */
   deleteStatus?: number;
 }
@@ -166,6 +180,7 @@ function stubRecoveryApi(options: RecoveryStubOptions = {}): {
         return Promise.resolve(
           json({
             status: jobStatus,
+            ...options.configuration,
             ...(options.record !== undefined
               ? {
                   recordAvailable: true,
@@ -183,6 +198,12 @@ function stubRecoveryApi(options: RecoveryStubOptions = {}): {
           }),
         );
       }
+      if (url === `/api/jobs/${jobId}/apply-terms`)
+        return Promise.resolve(json({ status: "applied" }));
+      if (url === `/api/jobs/${jobId}/trust-partner-certificate`)
+        return Promise.resolve(
+          json({ status: options.trustAnswer ?? "trusted" }),
+        );
       if (url === `/api/jobs/${jobId}/folder`)
         return Promise.resolve(
           options.folder !== undefined
@@ -201,6 +222,14 @@ function stubRecoveryApi(options: RecoveryStubOptions = {}): {
         jobStatus = "cancelled";
         return Promise.resolve(new Response(null, { status: 200 }));
       }
+      if (url === `/api/jobs/${jobId}/events` && options.events === "lost")
+        return Promise.reject(new TypeError("Failed to fetch"));
+      if (url === `/api/jobs/${jobId}/events` && options.events !== undefined)
+        return Promise.resolve(
+          new Response(options.events === "gone" ? null : "", {
+            status: options.events === "gone" ? 404 : 200,
+          }),
+        );
       if (url === `/api/jobs/${jobId}/events`)
         return Promise.resolve(
           new Response(
@@ -484,6 +513,337 @@ describe("console strand recovery panel", () => {
       page.getByRole("heading", { level: 3, name: "Downloads" }).query(),
     ).toBeNull();
   });
+
+  test("a run of the opened alcove.yaml, found again after a reload, is sent to that file", async () => {
+    expectConsole("error", "RelayedTerminalError: the folder is missing");
+    persistAttachment("job-opened", "inviter", "filedrop");
+    const api = stubRecoveryApi({
+      jobId: "job-opened",
+      status: "failed",
+      configuration: { openedConfiguration: { keyStoreNamed: false } },
+    });
+    app.render(createElement(InviterScreen));
+    await vi.waitFor(() =>
+      expect(
+        api.captured.some((r) => r.url === "/api/jobs/job-opened/events"),
+      ).toBe(true),
+    );
+    api.emit({
+      v: 1,
+      type: "error",
+      category: "exchange",
+      message: "the folder is missing",
+      cause: { kind: "folder-missing", path: "/data/drop", code: "ENOENT" },
+    });
+    api.close();
+    await expect
+      .element(
+        page.getByText(
+          "correct its path in your working folder's alcove.yaml, then try again.",
+        ),
+      )
+      .toBeInTheDocument();
+  });
+
+  const STOPPED_LEAD =
+    "This console stopped an exchange you started here before it finished, " +
+    "so there are no results to download. The reason and what to do are " +
+    "shown below. Where that says to try again, run it again or start over, " +
+    "discard this run first, then start the exchange again from the start " +
+    "page. Where it asks for a fresh invitation, create or accept one there " +
+    "instead. Discarding removes this run's files from this console.";
+
+  /** Find a failed run again on the start page, stopped with `event`. */
+  async function recoverFailedRun(
+    event: { category: string; message: string; [field: string]: unknown },
+    configuration?: RunConfiguration,
+    trustAnswer?: "trusted" | "pin-changed",
+  ) {
+    expectConsole(
+      "error",
+      `Relayed${event.recoveryHint === true ? "SelfExplaining" : "Terminal"}Error: ${event.message}`,
+    );
+    persistAttachment("job-fail");
+    const api = stubRecoveryApi({
+      jobId: "job-fail",
+      status: "failed",
+      configuration,
+      trustAnswer,
+    });
+    app.render(createElement(InviterScreen));
+    await vi.waitFor(() =>
+      expect(
+        api.captured.some((r) => r.url === "/api/jobs/job-fail/events"),
+      ).toBe(true),
+    );
+    api.emit({ v: 1, type: "error", ...event });
+    api.close();
+    return api;
+  }
+
+  test.each([
+    {
+      run: "failed",
+      category: "exchange",
+      configuration: undefined,
+      lead: STOPPED_LEAD,
+    },
+    {
+      run: "accepted, and stopped on security",
+      category: "security",
+      configuration: { acceptedInvitation: true },
+      lead: STOPPED_LEAD,
+    },
+    {
+      run: "completed",
+      category: "output",
+      configuration: undefined,
+      lead:
+        "This console completed an exchange you started here. What happened " +
+        "is shown below. Discarding it removes its files from this console.",
+    },
+  ] as const)(
+    "leads a run that $run",
+    async ({ category, configuration, lead }) => {
+      await recoverFailedRun(
+        { category, message: "it stopped" },
+        configuration,
+      );
+      await expect
+        .element(page.getByText(lead, { exact: true }))
+        .toBeInTheDocument();
+    },
+  );
+
+  test.each([
+    { events: "lost", error: "TypeError: Failed to fetch" },
+    {
+      events: "drops",
+      error: /^Error: the connection to the exchange event stream was lost/,
+    },
+  ] as const)(
+    "a running exchange whose event stream is $events keeps running on the panel, which asks for a reload",
+    async ({ events, error }) => {
+      expectConsole("error", error);
+      persistAttachment("job-live");
+      stubRecoveryApi({
+        jobId: "job-live",
+        status: "running",
+        events,
+      });
+      app.render(createElement(InviterScreen));
+      const panel = page.getByRole("region", { name: "Recovered exchange" });
+      // The client reconnects for about eight seconds before it gives up.
+      await expect
+        .element(
+          panel.getByText("This page lost its connection to this exchange"),
+          { timeout: 12_000 },
+        )
+        .toBeInTheDocument();
+      await expect
+        .element(
+          panel.getByText(
+            "What it shows may be out of date. Reload the page to see where " +
+              "the exchange stands.",
+          ),
+        )
+        .toBeInTheDocument();
+      await expect
+        .element(
+          panel.getByRole("heading", {
+            name: "An exchange started from this console is still running",
+          }),
+        )
+        .toBeInTheDocument();
+      expect(panel.element().textContent).not.toMatch(/discard/);
+      expect(
+        panel.getByRole("button", { name: "Stop this exchange" }).query(),
+      ).toBeNull();
+    },
+    20_000,
+  );
+
+  test("a run gone from the console once the panel shows it offers its folder", async () => {
+    expectConsole("error", /^JobApiRequestError: .*404/);
+    persistAttachment("job-live");
+    const api = stubRecoveryApi({
+      jobId: "job-live",
+      status: "running",
+      events: "gone",
+      folder: folderBody(false),
+    });
+    app.render(createElement(InviterScreen));
+    await expect
+      .element(page.getByRole("button", { name: "Keep folder" }))
+      .toBeInTheDocument();
+    expect(
+      page.getByRole("region", { name: "Recovered exchange" }).query(),
+    ).toBeNull();
+    expect(api.captured.some((r) => r.method === "DELETE")).toBe(false);
+  });
+
+  test("a run gone from the console with no folder takes the panel away", async () => {
+    expectConsole("error", /^JobApiRequestError: .*404/);
+    persistAttachment("job-live");
+    stubRecoveryApi({ jobId: "job-live", status: "running", events: "gone" });
+    app.render(createElement(InviterScreen));
+    await vi.waitFor(() =>
+      expect(window.localStorage.getItem(ATTACHMENT_KEY)).toBeNull(),
+    );
+    await vi.waitFor(() =>
+      expect(
+        page.getByRole("region", { name: "Recovered exchange" }).query(),
+      ).toBeNull(),
+    );
+  });
+
+  const TERMS_CHANGE_FAILURE = {
+    category: "config",
+    message: "the terms changed",
+    termsChange: {
+      proposalWritten: true,
+      received: { added: ["enrollment_date"], removed: [] },
+      otherTerms: [],
+    },
+  };
+
+  test("a terms change that stopped a run of the opened alcove.yaml is applied there", async () => {
+    const api = await recoverFailedRun(TERMS_CHANGE_FAILURE, {
+      openedConfiguration: { keyStoreNamed: false },
+    });
+    await expect.element(page.getByText(/enrollment_date/)).toBeInTheDocument();
+    await page.getByRole("button", { name: APPLY_TERMS_LABEL }).click();
+    await expect
+      .element(
+        page.getByText(
+          "Your partner's terms were written to the alcove.yaml in your " +
+            "working folder. Discard this run, then open the configuration " +
+            "again: choose Create an invitation on the start page, then " +
+            '"Open configuration in my folder".',
+        ),
+      )
+      .toBeInTheDocument();
+    expect(
+      api.captured.filter(
+        (r) =>
+          r.url === "/api/jobs/job-fail/apply-terms" && r.method === "POST",
+      ),
+    ).toHaveLength(1);
+    for (const name of [APPLY_TERMS_LABEL, REVIEW_APPLIED_TERMS_LABEL])
+      expect(page.getByRole("button", { name }).query()).toBeNull();
+  });
+
+  test("a terms change that stopped any other run offers no apply", async () => {
+    await recoverFailedRun(TERMS_CHANGE_FAILURE, { acceptedInvitation: true });
+    await expect.element(page.getByText(/enrollment_date/)).toBeInTheDocument();
+    expect(
+      page.getByRole("button", { name: APPLY_TERMS_LABEL }).query(),
+    ).toBeNull();
+  });
+
+  const TRUSTED_LEAD =
+    "You trusted the presented fingerprint, and the alcove.yaml in your " +
+    "working folder now pins it. ";
+  const PIN_CHANGED_LEAD =
+    "The pin on file in your working folder changed since this run, so the " +
+    "fingerprint was not written. Check that signing.partner_fingerprint in " +
+    "the alcove.yaml there is the fingerprint your partner gives you, then ";
+  const RERUN = {
+    trusted: "Discard this run, then run the exchange again.",
+    changed: "discard this run and run the exchange again.",
+  };
+  const OPEN_THE_FILE = {
+    trusted:
+      "Discard this run on the start page, choose Create an invitation " +
+      'there, and choose "Open configuration in my folder".',
+    changed:
+      "discard this run on the start page, choose Create an invitation " +
+      'there, and choose "Open configuration in my folder".',
+  };
+
+  test.each<{
+    run: string;
+    configuration: RunConfiguration | undefined;
+    steps: { trusted: string; changed: string };
+  }>([
+    {
+      run: "the opened file",
+      configuration: { openedConfiguration: { keyStoreNamed: false } },
+      steps: RERUN,
+    },
+    {
+      run: "an invitation created here",
+      configuration: undefined,
+      steps: OPEN_THE_FILE,
+    },
+    {
+      run: "an invitation created over a kept file",
+      configuration: { keptConfiguration: true },
+      steps: OPEN_THE_FILE,
+    },
+    {
+      run: "an invitation accepted here",
+      configuration: { acceptedInvitation: true },
+      steps: OPEN_THE_FILE,
+    },
+  ])(
+    "a trust of a certificate refused by a run of $run says what each answer leaves to do",
+    async ({ configuration, steps }) => {
+      for (const [answer, step] of [
+        ["trusted", TRUSTED_LEAD + steps.trusted],
+        ["pin-changed", PIN_CHANGED_LEAD + steps.changed],
+      ] as const) {
+        const api = await recoverFailedRun(
+          {
+            category: "security",
+            message: PARTNER_CERTIFICATE_REFUSAL_MESSAGES.divergent,
+            recoveryHint: true,
+            partnerCertificate: {
+              pinned: `${"A".repeat(42)}A`,
+              presented: `${"B".repeat(42)}E`,
+            },
+          },
+          configuration,
+          answer,
+        );
+        const control = page.getByRole("button", {
+          name: TRUST_PRESENTED_FINGERPRINT_LABEL,
+        });
+        await control.click();
+        await expect
+          .element(page.getByText(step, { exact: true }))
+          .toHaveAttribute("role", "status");
+        expect(control.query()).toBeNull();
+        expect(api.captured.some((r) => r.method === "DELETE")).toBe(false);
+        app.unmount();
+      }
+    },
+  );
+
+  test.each([
+    { configuration: undefined, step: /create a new invitation/ },
+    {
+      configuration: { acceptedInvitation: true },
+      step: /ask your partner for a new invitation/,
+    },
+  ] as const)(
+    "words a stopped run from the side the job states: $configuration",
+    async ({ configuration, step }) => {
+      await recoverFailedRun(
+        {
+          category: "security",
+          message: PARTNER_CERTIFICATE_REFUSAL_MESSAGES.unverified,
+          recoveryHint: true,
+          partnerCertificate: {
+            pinned: `${"A".repeat(42)}A`,
+            presented: `${"B".repeat(42)}E`,
+          },
+        },
+        configuration,
+      );
+      await expect.element(page.getByText(step)).toBeInTheDocument();
+    },
+  );
 
   test("a transient status failure leaves the record intact for the next mount", async () => {
     // A non-404 fault on the status probe: unreachable, NOT a confirmed removal.

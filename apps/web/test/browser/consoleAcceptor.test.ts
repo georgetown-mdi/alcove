@@ -72,6 +72,18 @@ import {
 
 import { CONTROLS_ONLY_HEADER_PROFILE } from "../utils/unnamedColumnProfiles";
 
+import {
+  CERTIFICATE_REFUSED,
+  expectChangedPartnerPin,
+  stubChangedPartnerPin,
+} from "./changedPartnerPin";
+import {
+  LEFT_FOR_START_PAGE,
+  conflictHeld,
+  expectReattachedRunDiscardedForOwnExchange,
+  expectReattachedRunLeftForStartPage,
+  failedEvents,
+} from "./reattachedRun";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { expectConsole } from "./expectedConsole";
 import { openDisclosure } from "./collapsePanels";
@@ -84,6 +96,7 @@ import type {
   ConnectionEndpoint,
   InvitationToken,
 } from "@alcove/core/config/invitation";
+import type { ConflictingRun } from "./reattachedRun";
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { SharedSigningKey } from "@psi/jobClient/signingIdentityClient";
@@ -1176,7 +1189,7 @@ interface AcceptStubOptions {
    * re-attach to it. `holdProbe` withholds the FIRST status GET (the liveness
    * probe) until `resolveProbe()` is called, so a test can observe the reconnecting
    * interim before the recovery view lands. */
-  conflict?: { jobId: string; status?: string; holdProbe?: boolean };
+  conflict?: ConflictingRun & { holdProbe?: boolean };
   /** The body `GET /api/jobs/:id/handoff` serves (the recurring-run hand-off); a
    * 404 when unset, so the panel renders nothing. */
   handoff?: unknown;
@@ -1401,7 +1414,7 @@ function stubServerJobAccept(options: AcceptStubOptions = {}): {
           return createGate.then(() => jsonResponse({ id: "job-7" }, 201));
         }
         return Promise.resolve(
-          options.conflict !== undefined
+          conflictHeld(options.conflict, captured)
             ? jsonResponse({ id: options.conflict.jobId }, 409)
             : jsonResponse({ id: "job-7" }, 201),
         );
@@ -1414,6 +1427,8 @@ function stubServerJobAccept(options: AcceptStubOptions = {}): {
         );
       if (options.conflict !== undefined) {
         const cid = options.conflict.jobId;
+        const failed = failedEvents(options.conflict, url, captured);
+        if (failed !== undefined) return failed;
         if (url === `/api/jobs/${cid}/events`)
           return Promise.resolve(eventStream());
         if (url === `/api/jobs/${cid}`) {
@@ -1421,6 +1436,7 @@ function stubServerJobAccept(options: AcceptStubOptions = {}): {
             jsonResponse({
               status: options.conflict?.status ?? "running",
               recordAvailable: false,
+              recordUnavailableReason: "no-record",
             });
           if (options.conflict.holdProbe === true && !firstProbeHeld) {
             firstProbeHeld = true;
@@ -2852,6 +2868,82 @@ describe("console acceptor re-attaches on a busy create", () => {
       .toBeInTheDocument();
   });
 
+  async function reattach(events?: ConflictingRun["events"]) {
+    expectConsole(
+      "error",
+      "JobApiRequestError: POST /api/jobs failed with status 409",
+    );
+    const api = stubServerJobAccept({
+      conflict: { jobId: "job-live", status: "failed", events },
+    });
+    window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
+    app.render(createElement(AcceptorScreen));
+    await reachAcceptStart();
+    return api;
+  }
+
+  const RELAYED = "RelayedTerminalError: it ended";
+  test.each<{
+    ends: string;
+    event?: Record<string, unknown>;
+    events?: ConflictingRun["events"];
+    error?: string | RegExp;
+  }>([
+    {
+      ends: "stopped",
+      event: { type: "error", category: "exchange" },
+      error: RELAYED,
+    },
+    {
+      ends: "completed with its output lost",
+      event: { type: "error", category: "output" },
+      error: RELAYED,
+    },
+    { ends: "completed", event: { type: "result", resultWritten: true } },
+    { ends: "lost", events: "lost", error: "TypeError: Failed to fetch" },
+    { ends: "gone", events: "gone", error: /^JobApiRequestError: .*404/ },
+  ])(
+    "a re-attached run that ends $ends leaves this screen's own invitation kept",
+    async ({ event, events, error }) => {
+      if (error !== undefined) expectConsole("error", error);
+      const api = await reattach(events);
+      const kept = sessionStorage.getItem(ACCEPTED_INVITATION_STORAGE_KEY);
+      expect(kept).not.toBeNull();
+      await vi.waitFor(() =>
+        expect(
+          api.captured.some((r) => r.url === "/api/jobs/job-live/events"),
+        ).toBe(true),
+      );
+      if (event !== undefined) {
+        api.emitEvent({ v: 1, message: "it ended", ...event });
+        api.closeEvents();
+      }
+      await expect
+        .element(
+          error === undefined
+            ? page.getByText("Exchange complete", { exact: false })
+            : page.getByRole("alert"),
+        )
+        .toBeInTheDocument();
+      await flushPendingUpdates();
+      expect(sessionStorage.getItem(ACCEPTED_INVITATION_STORAGE_KEY)).toBe(
+        kept,
+      );
+    },
+  );
+
+  test("a re-attached run that failed is discarded for the exchange set up here", async () => {
+    await expectReattachedRunDiscardedForOwnExchange(app, await reattach());
+  });
+
+  test.each(LEFT_FOR_START_PAGE)(
+    "a re-attached run stopped on $failure is left for the start page to explain",
+    async (left) => {
+      expectConsole("error", `RelayedTerminalError: ${left.event.message}`);
+      await expectReattachedRunLeftForStartPage(app, await reattach(), left);
+    },
+  );
+
   test("a busy create shows an announced reconnecting interim before the recovery view", async () => {
     expectConsole(
       "error",
@@ -3042,6 +3134,20 @@ describe("console acceptor recoveries against the run's exchange record", () => 
       .element(page.getByRole("button", { name: "Try again" }))
       .toBeInTheDocument();
   }
+
+  test("a pin changed since a run of an invitation accepted here ends in opening the file, with no Try again", async () => {
+    const api = stubServerJobAccept({ jobStatus: "failed" });
+    stubChangedPartnerPin();
+    window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
+    app.render(createElement(AcceptorScreen));
+    await reachAcceptStart();
+    await vi.waitFor(() => expect(api.hasEventStream()).toBe(true));
+    api.emitEvent(CERTIFICATE_REFUSED);
+    api.closeEvents();
+    await expectChangedPartnerPin("held", [
+      "Start over with a fresh invitation",
+    ]);
+  });
 
   test.each(RETRY_CASES)(
     "$failure offers Try again: $offersRetry",

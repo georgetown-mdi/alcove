@@ -250,6 +250,10 @@ import type {
   OpenedMountedConfiguration,
   RunSharedFolders,
 } from "./configLoad";
+import type {
+  OpenedConfigurationRun,
+  RunConfiguration,
+} from "@alcove/console-job-api/runConfiguration";
 import type { RelayCheckOffer, RelayCheckResult } from "./relayCheck";
 import type { AcceptChildResult } from "./acceptChild";
 import type { AcceptedConnection } from "./intentConfig";
@@ -555,6 +559,8 @@ interface JobView {
    * exit is reconciled, since the report comes after the run's own terminal
    * event ({@link JobRecord.transportTeardownOverran}). */
   transportTeardownOverran: boolean;
+  /** The `alcove.yaml` the run used ({@link runConfigurationOf}). */
+  configuration: RunConfiguration;
   /** The five servable file paths (result, record, keys, log, receipt) inside the
    * workdir. The four run artifacts are this run's stamped names
    * ({@link runArtifactsOf}), each null until the workdir holds an artifact of
@@ -686,6 +692,8 @@ export interface JobRecord {
    * metadata), composed at creation from this run's intent and resources. Served
    * verbatim by `GET /api/jobs/:jobId/handoff`. */
   handoff: JobHandoff;
+  /** Null on every run but one of the opened configuration. */
+  openedConfiguration: OpenedConfigurationRun | null;
   /**
    * For a run of the opened configuration, what applying the terms proposal
    * it may end on is checked against: the key file beside the configuration,
@@ -712,7 +720,8 @@ export interface JobRecord {
    * The pin and the presented fingerprint the run's terminal `error` event
    * stated for a refusal of a partner certificate other than the pin, which
    * {@link JobManager.trustPresentedPartnerCertificate} writes from, with
-   * `trusted` set once it has; null for every other run.
+   * `trusted` set once it has answered so, after which the refused pin on file
+   * is one put back since; null for every other run.
    */
   partnerCertificateRefusal: {
     pinned: string;
@@ -1366,7 +1375,7 @@ export class JobManager {
         await this.setPairAllowedRelays(pairToRunOver, intent.allowedRelays);
       const created = await createWorkdir(this.dataRoot, id);
       workdir = created.workdir;
-      const started = this.startJobInWorkdir({
+      const record = this.startJobInWorkdir({
         intent,
         id,
         workdir: created.workdir,
@@ -1381,7 +1390,11 @@ export class JobManager {
       });
       if (workingFolderPair !== undefined && isAcceptanceIntent(intent))
         this.takeHeldInvitation(workingFolderPair, intent.invitationReference);
-      return { id: started, filesKept: [...filesKept] };
+      return {
+        id: record.id,
+        filesKept: [...filesKept],
+        ...runConfigurationOf(record),
+      };
     } catch (error) {
       // spawnExchangeJob is the final fallible step of startJobInWorkdir, so
       // this catch is reachable only before any child was spawned. A slot
@@ -2660,7 +2673,7 @@ export class JobManager {
     workingFolderPair,
     sharedFolders,
     settingsWarnings,
-  }: RunPlan): string {
+  }: RunPlan): JobRecord {
     // An exchange runs over the working folder's files; a zero-setup run has
     // neither. The workdir holds the input (when inline) and the run's own
     // artifacts.
@@ -2749,6 +2762,8 @@ export class JobManager {
       cancelRequested: false,
       cancelTimers: [],
       handoff,
+      openedConfiguration:
+        inPlace !== undefined ? { keyStoreNamed: inPlace.namesKeyStore } : null,
       termsProposalBasis:
         mountedKeyPath !== undefined && inPlace !== undefined
           ? { keyPath: mountedKeyPath, openedSource: inPlace.source }
@@ -2829,7 +2844,7 @@ export class JobManager {
       handlers,
     });
 
-    return id;
+    return record;
   }
 
   /**
@@ -3726,8 +3741,9 @@ export class JobManager {
    * refusal; `busy` while a child holds the working folder's files or the
    * run's child has not exited; `pin-changed` where that `alcove.yaml` pins
    * neither the fingerprint the run was refused against nor the presented
-   * one, so a pin set since is never replaced. Where it already pins the
-   * presented fingerprint, nothing runs and the answer is `trusted`. Once
+   * one, or pins the refused one again after a trust, so a pin set since is
+   * never replaced. Where it already pins the presented fingerprint, nothing
+   * runs and the answer is `trusted`. Every request reads the file. Once
    * trusted, the configuration is opened again where it was the opened one,
    * and a held pair takes the new bytes as its latest, so the next run of
    * either holds the presented fingerprint.
@@ -3740,7 +3756,6 @@ export class JobManager {
     const refusal = record?.partnerCertificateRefusal ?? null;
     if (record === undefined || refusal === null)
       return { kind: "unavailable" };
-    if (refusal.trusted) return { kind: "trusted" };
     if (
       this.workingFolderFilesHolder() !== undefined ||
       record.terminal === null
@@ -3750,7 +3765,8 @@ export class JobManager {
     if (configPath === null) return { kind: "failed" };
     const recorded = recordedPartnerFingerprint(configPath);
     const alreadyPinsPresented = recorded === refusal.presented;
-    if (recorded !== refusal.pinned && !alreadyPinsPresented)
+    const pinnedAsRefused = recorded === refusal.pinned && !refusal.trusted;
+    if (!pinnedAsRefused && !alreadyPinsPresented)
       return { kind: "pin-changed" };
     const opened = this.openedConfiguration;
     const openedCurrent =
@@ -4276,6 +4292,21 @@ function runArtifactsOf(record: JobRecord): RunArtifactPaths | null {
     : runArtifactPaths(record.workdir, record.runStamp);
 }
 
+/** Which `alcove.yaml` a run used. */
+function runConfigurationOf(record: JobRecord): RunConfiguration {
+  return {
+    ...(record.openedConfiguration !== null
+      ? { openedConfiguration: record.openedConfiguration }
+      : {}),
+    ...(record.workingFolderPair?.overKeptFiles === true
+      ? { keptConfiguration: true as const }
+      : {}),
+    ...(record.workingFolderPair?.minted === false
+      ? { acceptedInvitation: true as const }
+      : {}),
+  };
+}
+
 /** The live view of an in-memory record, mirroring what the routes report. */
 function liveJobView(record: JobRecord): JobView {
   const artifacts = runArtifactsOf(record);
@@ -4303,6 +4334,7 @@ function liveJobView(record: JobRecord): JobView {
     receiptRequested: record.receiptRequested,
     receiptAvailable: receiptPath !== null && jobFileExists(receiptPath),
     transportTeardownOverran: record.transportTeardownOverran,
+    configuration: runConfigurationOf(record),
     outputPath: artifacts?.result ?? null,
     recordPath: artifacts?.record ?? null,
     keysPath: artifacts?.keys ?? null,

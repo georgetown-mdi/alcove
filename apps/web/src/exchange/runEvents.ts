@@ -8,6 +8,7 @@ import {
 import { isExchangeBusyError, reattachOnBusy } from "./reattachOnBusy";
 import {
   runWithCompletion,
+  runWithFailure,
   runWithMatching,
   runWithOwnProgress,
   runWithPartnerProgress,
@@ -17,6 +18,7 @@ import {
   runWithStage,
   runWithStages,
 } from "./exchangeRun";
+import { reattachedRunFailure } from "./runFailure";
 
 import type { Dispatch, SetStateAction } from "react";
 import type {
@@ -28,6 +30,8 @@ import type { ConsoleJobSeat } from "@psi/jobClient/consoleJobAttachment";
 import type { ExchangeDriverEvents } from "@psi/exchangeDriver";
 import type { ExchangeErrorCategory } from "@psi/exchangeLifecycle";
 import type { ExchangeRun } from "./exchangeRun";
+import type { RunConfiguration } from "@alcove/console-job-api/runConfiguration";
+import type { RunFailure } from "./runFailure";
 import type { RunOutputs } from "@psi/runOutputs";
 
 /** What one run's callbacks are built over: the run state each console hook
@@ -46,8 +50,16 @@ interface RunEventsConfig {
   /** Show this seat's alert for a failed run and freeze the run. The failure is
    * composed at the seat, which alone knows the input source its copy names and
    * the recovery it offers, and handed straight to that seat's own `setFailure`
-   * -- the pass-through `scripts/run-failure-passthrough.test.mjs` reads. */
-  raiseFailure: (category: ExchangeErrorCategory, error: unknown) => void;
+   * -- the pass-through `scripts/run-failure-passthrough.test.mjs` reads.
+   * `configuration` is what the console stated of the run that failed; empty
+   * for a run in this browser and one refused before its job existed. A run a
+   * busy create re-attached to takes {@link reattachedRunFailure} instead. */
+  raiseFailure: (
+    category: ExchangeErrorCategory,
+    error: unknown,
+    configuration: RunConfiguration,
+  ) => void;
+  setFailure: Dispatch<SetStateAction<RunFailure | undefined>>;
   setRun: Dispatch<SetStateAction<ExchangeRun>>;
   setOutputs: Dispatch<SetStateAction<RunOutputs | undefined>>;
   /** Hold the secret a completed in-browser run rotated to, for the seat's
@@ -77,7 +89,8 @@ interface RunEventsConfig {
  * so a busy (409) create folds the already-running exchange's stream onto the
  * SAME surface: it re-attaches to the exchange holding the console's single slot
  * under recovery-style copy (`reattached`) rather than dead-ending on the
- * "already running" alert. Every other failure goes to
+ * "already running" alert. A later failure of that run takes
+ * {@link reattachedRunFailure}; every other failure goes to
  * {@link RunEventsConfig.raiseFailure}, the terminal path.
  */
 export function buildRunEvents({
@@ -86,6 +99,7 @@ export function buildRunEvents({
   channel,
   client,
   raiseFailure,
+  setFailure,
   setRun,
   setOutputs,
   setRotatedSecret,
@@ -96,8 +110,13 @@ export function buildRunEvents({
   setJobId,
   offerRunRecord,
 }: RunEventsConfig): ExchangeDriverEvents<RunOutputs> {
+  let configuration: RunConfiguration = {};
+  let reattachedRun = false;
   const events: ExchangeDriverEvents<RunOutputs> = {
     signal,
+    onRunConfiguration: (stated) => {
+      configuration = stated;
+    },
     onStages: (stages) => setRun((current) => runWithStages(current, stages)),
     onStage: (stageId) =>
       setRun((current) => runWithStage(current, stageId, new Date())),
@@ -145,6 +164,7 @@ export function buildRunEvents({
           channel,
           events,
           onReattaching: (id, status) => {
+            reattachedRun = true;
             setJobId(id);
             setReattaching(false);
             setReattached(status);
@@ -152,12 +172,17 @@ export function buildRunEvents({
         }).then((didReattach) => {
           if (!didReattach) {
             setReattaching(false);
-            raiseFailure(category, error);
+            raiseFailure(category, error, configuration);
           }
         });
         return;
       }
-      raiseFailure(category, error);
+      if (reattachedRun) {
+        setFailure(reattachedRunFailure(category, error));
+        setRun(runWithFailure);
+        return;
+      }
+      raiseFailure(category, error, configuration);
     },
   };
   return events;

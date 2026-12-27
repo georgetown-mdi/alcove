@@ -15,6 +15,7 @@ import {
   FailureAlert,
   FailureRecoveryButton,
   ReattachNotice,
+  ReattachedRunFailed,
   SERVER_JOB_KEEP_OPEN_BODY,
   leftBehindConfirm,
   serverJobPeerWindowBody,
@@ -263,6 +264,16 @@ export function AcceptorExchangeSection({
         ? "Exchange stopped"
         : "Exchange in progress");
 
+  if (reattachedRun && failure !== undefined)
+    return (
+      <ReattachedRunFailed
+        failure={failure}
+        onStartOwn={retryable ? onTryAgain : undefined}
+        recordConfirm={recordConfirm}
+        folder={discardFolder}
+      />
+    );
+
   return (
     <>
       <h1 tabIndex={-1} ref={headingRef}>
@@ -289,6 +300,7 @@ export function AcceptorExchangeSection({
                 refused={failure.partnerCertificate}
                 trusted={failure.partnerCertificateTrusted === true}
                 pinChanged={failure.partnerCertificatePinChanged === true}
+                openedRun={failure.openedConfigurationRun === true}
                 onAnswered={onPartnerCertificateAnswered}
               />
             )}

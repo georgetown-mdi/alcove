@@ -93,6 +93,7 @@ import type { GeneratedInvitation, InviterRunBasis } from "@psi/invitation";
 import type { JobExchangeOptions } from "@alcove/console-job-api/intentSchemas";
 
 import type { ReceiptsIntentFields } from "@psi/receiptsModel";
+import type { RunConfiguration } from "@alcove/console-job-api/runConfiguration";
 import type { RunDiagnosticsIntentFields } from "@psi/runDiagnosticsModel";
 import type { Transport } from "@psi/transportChooser";
 
@@ -602,7 +603,11 @@ export function useInviterExchange({
     // error except a busy (409) create, which re-attaches instead. Whether this
     // party's own file read as a single column, which chooses a failure's copy,
     // is taken from the columns the mint bound.
-    const raiseFailure = (category: ExchangeErrorCategory, error: unknown) => {
+    const raiseFailure = (
+      category: ExchangeErrorCategory,
+      error: unknown,
+      configuration: RunConfiguration,
+    ) => {
       setFailure(
         failureFor(category, error, {
           inputSource,
@@ -612,6 +617,7 @@ export function useInviterExchange({
           thisSideNamed: options?.peerId !== undefined,
           sweepExchangeFiles: runDiagnostics?.sweepExchangeFiles === true,
           retainFiles: options?.retainFiles === true,
+          ...configuration,
         }),
       );
       setRun((current) => runWithFailure(current));
@@ -624,6 +630,7 @@ export function useInviterExchange({
       channel,
       client: jobApiClient,
       raiseFailure,
+      setFailure,
       setRun,
       setOutputs: (next) => {
         setOutputs(next);
@@ -699,6 +706,7 @@ export function useInviterExchange({
     abortRef.current?.abort();
     abortRef.current = undefined;
     const runMode = runModeFor(channel);
+    if (failure.runGone === true) currentJobIdRef.current = undefined;
     const failedJobId = currentJobIdRef.current;
     // A server-job retry must DELETE the failed (already-terminal) job before
     // recreating: reject-until-DELETE 409s the create while the prior exchange

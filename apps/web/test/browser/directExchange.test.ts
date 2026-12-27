@@ -51,6 +51,12 @@ import { useDirectExchange } from "@exchange/useDirectExchange";
 
 import { CONTROLS_ONLY_HEADER_PROFILE } from "../utils/unnamedColumnProfiles";
 
+import {
+  LEFT_FOR_START_PAGE,
+  conflictHeld,
+  expectReattachedRunDiscardedForOwnExchange,
+  expectReattachedRunLeftForStartPage,
+} from "./reattachedRun";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { expectCommittedText, openDisclosure } from "./collapsePanels";
 import { expectConsole } from "./expectedConsole";
@@ -267,7 +273,7 @@ function stubJobApi(options: StubOptions = {}): {
         );
       if (url === "/api/jobs")
         return Promise.resolve(
-          options.conflict !== undefined
+          conflictHeld(options.conflict, captured)
             ? jsonResponse({ id: options.conflict.jobId }, 409)
             : jsonResponse({ id: "job-7" }, 201),
         );
@@ -299,6 +305,7 @@ function stubJobApi(options: StubOptions = {}): {
             jsonResponse({
               status: options.conflict?.status ?? "running",
               recordAvailable: false,
+              recordUnavailableReason: "no-record",
             });
           if (options.conflict.holdProbe === true && !firstProbeHeld) {
             firstProbeHeld = true;
@@ -1365,6 +1372,34 @@ describe("console direct re-attaches on a busy create", () => {
       )
       .toBeInTheDocument();
   });
+
+  async function reattach() {
+    expectConsole(
+      "error",
+      "JobApiRequestError: POST /api/jobs failed with status 409",
+    );
+    const api = stubJobApi({
+      sftp: CONFIGURED_SFTP,
+      conflict: { jobId: "job-live", status: "failed" },
+    });
+    app.render(createElement(DirectExchangeScreen));
+    await reachConfirm();
+    await trustAffirmation().click();
+    await page.getByRole("button", { name: "Start exchange" }).click();
+    return api;
+  }
+
+  test("a re-attached run that failed is discarded for the exchange set up here", async () => {
+    await expectReattachedRunDiscardedForOwnExchange(app, await reattach());
+  });
+
+  test.each(LEFT_FOR_START_PAGE)(
+    "a re-attached run stopped on $failure is left for the start page to explain",
+    async (left) => {
+      expectConsole("error", `RelayedTerminalError: ${left.event.message}`);
+      await expectReattachedRunLeftForStartPage(app, await reattach(), left);
+    },
+  );
 
   test("a busy create shows an announced reconnecting interim before the recovery view", async () => {
     expectConsole(

@@ -72,6 +72,7 @@ import {
   JobIntentColumnNameError,
   RelayedSelfExplainingError,
   RelayedTerminalError,
+  readWatchedRunError,
 } from "@psi/jobClient/serverJobExchangeDriver";
 import {
   NEWER_KEY_FILE_REMEDY,
@@ -172,6 +173,7 @@ import type {
   JobCreateRefusalReason,
   RefusedSftpServer,
 } from "@alcove/console-job-api/jobCreateRefusal";
+import type { RunConfiguration } from "@alcove/console-job-api/runConfiguration";
 import type { Transport } from "@psi/transportChooser";
 
 /** A failed run, ready to render: the lifecycle's category (which decides the
@@ -200,9 +202,12 @@ export interface RunFailure {
   /** Set once the console's working folder pins the presented fingerprint of
    * {@link partnerCertificate}, which offers the retry. */
   partnerCertificateTrusted?: true;
-  /** Set once the console found a pin other than either fingerprint of
-   * {@link partnerCertificate}, which offers the retry against that pin. */
+  /** Set once the console answered `pin-changed` to a trust of
+   * {@link partnerCertificate}. */
   partnerCertificatePinChanged?: true;
+  /** Set beside {@link partnerCertificate} on a run of the `alcove.yaml` the
+   * operator opened, the one kind of run retried over a changed file. */
+  openedConfigurationRun?: true;
   /** Set on a `config` failure that no change to this party's exchange
    * settings resolves: the partner's refusal, a set over a size ceiling, or
    * the coordination server's refusal of this browser's key. A
@@ -263,6 +268,10 @@ export interface RunFailure {
   /** Set on a refusal whose way on is opening alcove.yaml again, which the
    * inviter's seat offers in place of its retry and start-over. */
   reopensConfiguration?: true;
+  /** Set where the console no longer has the run a busy create re-attached to
+   * ({@link reattachedRunFailure}). The retry discards nothing: a restart may
+   * have left the run's folder, which is the operator's to keep. */
+  runGone?: true;
   /** Whether the alert offers "Try again" and the seat's retry runs
    * ({@link retryDispositionFor}). Every retry control reads this rather than
    * {@link category}. */
@@ -378,7 +387,7 @@ function quickExchangeSftpFailure(): JobCreateRefusalFailure {
 
 /** What a failure's copy reads beyond its category and error. Each field is
  * optional; `seat` defaults to the inviter, the flags to false. */
-export interface FailureContext {
+export interface FailureContext extends RunConfiguration {
   /** Where the run's input came from. */
   inputSource?: JobInputSource;
   /** The channel the run used. */
@@ -407,23 +416,65 @@ export function failureFor(
   };
 }
 
+/**
+ * The failure of a run a busy create re-attached a setup screen to. The start
+ * page words it from the job's own facts, so this states none beyond how
+ * {@link readWatchedRunError} reads the error. The retry starts the exchange
+ * set up on the screen, and is withheld where its discard could stop a run
+ * still going, or delete a completed run's results.
+ */
+export function reattachedRunFailure(
+  category: ExchangeErrorCategory,
+  error: unknown,
+): RunFailure {
+  switch (readWatchedRunError(error)) {
+    case "lost":
+      return {
+        category: "exchange",
+        title: "This page lost its connection to that exchange",
+        message:
+          "It may still be running. The start page shows where it stands.",
+        retry: "withheld",
+      };
+    case "gone":
+      return {
+        category: "exchange",
+        title: "The console no longer has that exchange",
+        message: "It was discarded, or the console restarted.",
+        runGone: true,
+        retry: "offered",
+      };
+    case "stopped": {
+      const completed = category === "output";
+      return {
+        category: completed ? "output" : "exchange",
+        title: "That exchange has stopped",
+        message: "The start page shows why, and what to do next.",
+        retry: completed ? "withheld" : "offered",
+      };
+    }
+  }
+}
+
 /** `failure` after the console answered a trust of the presented fingerprint
  * of its {@link RunFailure.partnerCertificate}: the working folder pins it
- * (`trusted`), or holds a pin other than either fingerprint (`pin-changed`).
- * The next run checks the partner against that pin, so the retry is offered.
- * Any other failure is returned as it is. */
+ * (`trusted`), or its pin changed since the run (`pin-changed`). A trust offers the
+ * retry. A changed pin offers it to a run of the opened file alone: the console
+ * retries the pair of an invitation it created or accepted only over the file
+ * as that run left it. Any other failure is returned as it is. */
 export function withPartnerCertificateAnswered(
   failure: RunFailure | undefined,
   outcome: "trusted" | "pin-changed",
 ): RunFailure | undefined {
   if (failure?.partnerCertificate === undefined) return failure;
-  return {
-    ...failure,
-    ...(outcome === "trusted"
-      ? { partnerCertificateTrusted: true }
-      : { partnerCertificatePinChanged: true }),
-    retry: "offered",
-  };
+  return outcome === "trusted"
+    ? { ...failure, partnerCertificateTrusted: true, retry: "offered" }
+    : {
+        ...failure,
+        partnerCertificatePinChanged: true,
+        retry:
+          failure.openedConfigurationRun === true ? "offered" : failure.retry,
+      };
 }
 
 /** The alert a job create refused with `reason` shows: fixed copy the token
@@ -705,8 +756,11 @@ function workingFolderHoldsExchangeFailure(
 type FailureContent = Omit<RunFailure, "retry">;
 
 /** {@link FailureContext} with its defaults filled in. */
-type ResolvedFailureContext = Pick<FailureContext, "inputSource" | "channel"> &
-  Required<Omit<FailureContext, "inputSource" | "channel">>;
+type ResolvedFailureContext = Pick<FailureContext, OptionalFailureContext> &
+  Required<Omit<FailureContext, OptionalFailureContext>>;
+
+type OptionalFailureContext =
+  "inputSource" | "channel" | keyof RunConfiguration;
 
 /** The alert of one family of failures, or undefined for a failure outside
  * it. */
@@ -1042,6 +1096,8 @@ function relayedTerminalContent(
     thisSideNamed,
     sweepExchangeFiles,
     retainFiles,
+    openedConfiguration,
+    keptConfiguration,
   }: ResolvedFailureContext,
 ): FailureContent | undefined {
   if (error instanceof RelayedTerminalError && error.cancelled)
@@ -1089,6 +1145,8 @@ function relayedTerminalContent(
           thisSideNamed,
           deleteModeSweep: sweepExchangeFiles && !retainFiles,
           seat,
+          openedConfiguration,
+          keptConfiguration,
         })
       : undefined;
   if (
@@ -1270,7 +1328,7 @@ function ownConfigurationContent(
 function securityContent(
   category: ExchangeErrorCategory,
   error: unknown,
-  { seat }: ResolvedFailureContext,
+  { seat, openedConfiguration }: ResolvedFailureContext,
 ): FailureContent | undefined {
   if (category !== "security") return undefined;
   // A refusal the console relayed whose own message states the cause and the
@@ -1297,6 +1355,9 @@ function securityContent(
         title: DIVERGENT_CERTIFICATE_TITLE,
         message: copy,
         partnerCertificate: divergence,
+        ...(openedConfiguration !== undefined && {
+          openedConfigurationRun: true,
+        }),
       };
     return {
       category,
@@ -1634,6 +1695,8 @@ function failureContentFor(
     thisSideNamed = false,
     sweepExchangeFiles = false,
     retainFiles = false,
+    openedConfiguration,
+    keptConfiguration,
   }: FailureContext = {},
 ): FailureContent {
   const context: ResolvedFailureContext = {
@@ -1644,6 +1707,8 @@ function failureContentFor(
     thisSideNamed,
     sweepExchangeFiles,
     retainFiles,
+    openedConfiguration,
+    keptConfiguration,
   };
   for (const familyContent of FAILURE_FAMILIES) {
     const content = familyContent(category, error, context);
