@@ -1,8 +1,8 @@
 /**
  * The HTTPS call a connection's `server.provision` block states. `alcove
  * exchange` sends it before the run connects, to wake a primary server kept
- * down between exchanges; a 2xx answer means the server now accepts
- * connections. An answer or a cut connection that means the server may still
+ * down between exchanges; a 2xx answer ends the asking. An answer or a cut
+ * connection that means the server may still
  * be starting has the call sent again, up to a limit; every other outcome stops
  * the command, classified so the exit code says whether a retry can help. The
  * contract the endpoint meets: docs/EXCHANGE_REFERENCE.md, "On-demand server
@@ -37,7 +37,9 @@ import type {
 export const DEFAULT_PROVISION_PORT = 443;
 
 /**
- * How long the run waits in all for the endpoint to say the server is up. A
+ * How long the run waits in all for the server to be up: the asks, and on
+ * `sftp` the tries of the server's port that follow a 2xx answer, the first
+ * of which may run past it. A
  * working value: ten minutes for the start, and one for the ask that follows
  * it. Its sources: docs/spec/SFTP_CONNECTION.md, "How long the run waits".
  */
@@ -49,7 +51,8 @@ export const PROVISION_WAIT_LIMIT_MS = 660_000;
  */
 export const PROVISION_REQUEST_TIMEOUT_MS = 120_000;
 
-/** The pause between two asks. Arbitrary working value. */
+/** The pause between two asks, or two tries of the SFTP port. Arbitrary
+ * working value. */
 export const PROVISION_ASK_PAUSE_MS = 15_000;
 
 /** The statuses that say the server may still be starting: a service that is

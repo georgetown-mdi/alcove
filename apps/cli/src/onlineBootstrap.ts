@@ -383,7 +383,11 @@ export async function runOnlineBootstrap(
   });
   assertHostKeyTrustCanBeEstablished(params.connection, hostKeyPersistence);
 
-  await wakeServerThrough(provision, getLogger(params.loggerName));
+  await wakeServerThrough(
+    provision,
+    params.connection,
+    getLogger(params.loggerName),
+  );
   if (params.onServerUp !== undefined) {
     assertSharedSecretReadyForHandshake(auth);
     params.onServerUp();
