@@ -118,8 +118,7 @@ export interface DisclosedExchangeDocument {
   retentionDisposition?: string;
   signing?: DisclosedSigning;
   /** The file's `authentication.token_max_age_days`, the one setting of that
-   * block a configuration states; the shared secret and its expiry are refused
-   * at the load (`assertNoStatedSecret` in
-   * `apps/console/src/jobs/configLoad.ts`). */
+   * block a run uses. The load takes out the shared secret and its expiry
+   * where the block states them (`apps/console/src/jobs/configLoad.ts`). */
   tokenMaxAgeDays?: number;
 }

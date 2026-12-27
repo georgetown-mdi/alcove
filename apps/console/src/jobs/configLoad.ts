@@ -10,16 +10,15 @@
  * keeps on this side of the API throughout
  * (docs/spec/SERVER_JOB_CONFIGURATION.md, What it discloses).
  *
- * The refusals, each naming any setting to fix as the FILE spells it
- * (core's `exchangeDocumentRefusal.ts`):
+ * A document the shared exchange-file schema rejects, an unread key included
+ * (docs/spec/EXCHANGE_FILE.md, "What a consumer does with a setting it cannot
+ * honor"), is refused, naming any setting to fix as the file spells it (core's
+ * `exchangeDocumentRefusal.ts`).
  *
- * - a document the shared exchange-file schema rejects, an unread key included
- *   (docs/spec/EXCHANGE_FILE.md, "What a consumer does with a setting it cannot
- *   honor");
- * - a `connection` on a channel outside {@link OPENED_CHANNELS};
- * - an `authentication` block holding a shared secret or an expiry, which
- *   belong in the key file rather than the document: a run of the opened
- *   configuration uses the `.alcove.key` beside it ({@link ./mountedKeyFile}).
+ * A shared secret or its expiry in the `authentication` block is taken out
+ * before the schema reads the document, as `alcove exchange` takes it out, so
+ * no document here holds one. The response names the setting
+ * ({@link LoadedConfigurationResponse.unusedAuthentication}).
  *
  * No opened configuration is composed into a job folder: the browser edits
  * its settings, the console writes the edits into the file
@@ -62,9 +61,12 @@ import {
   relayUrlRefusalSentences,
   spaceAfterColonSentences,
 } from "@alcove/core/config/exchangeDocumentRefusal";
+import {
+  readConfigAsWritten,
+  takeInjectedAuth,
+} from "@alcove/party-files/configAsWritten";
 import { UsageError } from "@alcove/errors/errors";
 import { normalizeFiledropPath } from "@alcove/core/connection/fileSyncConnection";
-import { readConfigAsWritten } from "@alcove/party-files/configAsWritten";
 import { selectRunRelay } from "@alcove/core/relayCredential";
 
 import {
@@ -109,7 +111,6 @@ import type {
   DisclosedFileSyncOptions,
   DisclosedSftpServer,
   InPlaceSigningIdentity,
-  OpenedChannel,
 } from "@alcove/console-job-api/disclosedConfiguration";
 import type { ConfigAsWritten } from "@alcove/party-files/configAsWritten";
 import type { CredentialFileField } from "@alcove/printed-run-commands/connectionPathFields";
@@ -157,14 +158,6 @@ const OVER_LARGE_CONFIGURATION_REASON =
   `it is over ${MAX_CONFIGURATION_FILE_BYTES.toLocaleString("en-US")} bytes, ` +
   "too large to be an exchange configuration";
 
-/** The channels the console opens a configuration on: an allowlist, so a channel
- * a later schema version adds is refused until it is named here. */
-const OPENED_CHANNELS: ReadonlySet<string> = new Set<OpenedChannel>([
-  "sftp",
-  "filedrop",
-  "webrtc",
-]);
-
 /** The body `GET /api/jobs/config` answers with. `present: false` is a console
  * whose mount holds no configuration, which is the ordinary first run rather
  * than a fault. */
@@ -190,6 +183,10 @@ export interface LoadedConfigurationResponse {
   /** The credential fields the operator supplied for the next run in place of
    * the file's unreadable ones. Absent where there are none. */
   suppliedCredentials?: Array<string>;
+  /** The shared secret and its expiry where the file's `authentication` block
+   * states them, each named as the file spells it. No run uses either. Absent
+   * where there are none. */
+  unusedAuthentication?: Array<string>;
   /** The block's own settings are not sent ({@link namesRelayRegistrar}). */
   relayRegistrarNamed?: true;
   /** The identity file a configuration run in place signs with, as the
@@ -271,44 +268,6 @@ function parsedDocument(raw: unknown): ExchangeSpec {
           ]
         : []),
     ].join(" "),
-  );
-}
-
-/** Refuse a channel outside {@link OPENED_CHANNELS}, naming it as the file
- * spells it and saying where the exchange runs instead. */
-function openedChannel(document: ExchangeSpec): OpenedChannel {
-  const { channel } = document.connection;
-  if (!OPENED_CHANNELS.has(channel))
-    throw new ConfigurationLoadRefusedError(
-      `This configuration runs over ${channel}, which the console cannot ` +
-        "open. Run it with Alcove on the command line instead.",
-    );
-  return channel;
-}
-
-/**
- * Refuse an `authentication` block holding the secret or its expiry. A run of
- * the opened configuration uses the `.alcove.key` beside it, whose secret the
- * CLI rotates at each run, so a secret in the document is a value the run
- * would neither use nor be able to keep. `token_max_age_days` is not
- * refused: the console's max-age control starts from it, and a run composes
- * what that control holds.
- */
-function assertNoStatedSecret(document: ExchangeSpec): void {
-  const authentication = document.authentication;
-  if (authentication === undefined) return;
-  const named = [
-    ...(authentication.sharedSecret !== undefined ? ["shared_secret"] : []),
-    ...(authentication.expires !== undefined ? ["expires"] : []),
-  ];
-  if (named.length === 0) return;
-  throw new ConfigurationLoadRefusedError(
-    "This configuration's authentication block states " +
-      named.join(" and ") +
-      ". The shared secret and its expiry belong in the .alcove.key file " +
-      "beside the configuration, not in the configuration itself, so remove " +
-      (named.length === 1 ? "that line" : "those lines") +
-      " and open it again.",
   );
 }
 
@@ -538,7 +497,7 @@ export function disclosedDocument(
       ? connection.options
       : undefined;
   return {
-    channel: openedChannel(document),
+    channel: connection.channel,
     ...(connection.channel === "sftp"
       ? { server: disclosedServer(document) }
       : {}),
@@ -591,22 +550,30 @@ export function disclosedDocument(
 
 /**
  * Read one configuration document from its source text: the sensitive-parse
- * chokepoint, the shared schema, then the console's own refusals.
+ * chokepoint, then the shared schema.
  *
  * @throws {ConfigurationLoadRefusedError} when the file is not a configuration
  *   the console can open.
  */
 export function mountedConfigurationDocument(source: string): ExchangeSpec {
-  return openedConfiguration(source);
+  return openedConfiguration(source).document;
 }
 
-/** The document {@link mountedConfigurationDocument} reads. */
-function openedConfiguration(source: string): ExchangeSpec {
+/** A configuration read from its source text. */
+interface OpenedConfiguration {
+  /** Never holds the shared secret or its expiry. */
+  document: ExchangeSpec;
+  /** {@link LoadedConfigurationResponse.unusedAuthentication}, empty where
+   * there are none. */
+  unusedAuthentication: Array<string>;
+}
+
+function openedConfiguration(source: string): OpenedConfiguration {
   const raw = parsedYaml(source);
-  const document = parsedDocument(raw);
-  openedChannel(document);
-  assertNoStatedSecret(document);
-  return document;
+  const unusedAuthentication = takeInjectedAuth(raw).map(
+    ({ written }) => `authentication.${written}`,
+  );
+  return { document: parsedDocument(raw), unusedAuthentication };
 }
 
 /**
@@ -624,13 +591,17 @@ export function readMountedConfiguration(
 }
 
 /** The response body stating an opened document. */
-function responseFor(document: ExchangeSpec): LoadedConfigurationResponse {
+function responseFor({
+  document,
+  unusedAuthentication,
+}: OpenedConfiguration): LoadedConfigurationResponse {
   return {
     configured: true,
     present: true,
     document: disclosedDocument(document),
     carriedThrough: settingsWithNoControl(document),
     warnings: [],
+    ...(unusedAuthentication.length > 0 ? { unusedAuthentication } : {}),
     ...(namesRelayRegistrar(document)
       ? { relayRegistrarNamed: true as const }
       : {}),
@@ -685,14 +656,15 @@ export function openMountedConfiguration(
       },
       opened: undefined,
     };
-  const document = openedConfiguration(source);
+  const read = openedConfiguration(source);
+  const { document } = read;
   const identityFile = runsInPlaceHere(document)
     ? inPlaceSigningIdentityFile(document)
     : undefined;
   const credentials = credentialFieldFindings(document, dataRoot, secretsDir);
   return {
     response: {
-      ...responseFor(document),
+      ...responseFor(read),
       warnings: credentials.inWorkingFolder,
       ...(credentials.inline.length > 0
         ? { inlineCredentials: credentials.inline }
@@ -744,9 +716,9 @@ export function loadMountedConfiguration(
 }
 
 /**
- * The mounted `alcove.yaml` as it is now, read through the sensitive-parse
- * chokepoint and the shared schema alone: the document the CLI would load
- * from it, whoever wrote it. Null where the mount holds no such file.
+ * The mounted `alcove.yaml` as it is now and the document the CLI would load
+ * from it ({@link mountedConfigurationDocument}). Null where the mount holds
+ * no such file.
  *
  * @throws {ConfigurationLoadRefusedError} when a file is there and is not a
  *   configuration the schema reads.
@@ -756,7 +728,7 @@ export function mountedExchangeDocument(
 ): { source: string; document: ExchangeSpec } | null {
   const source = mountedConfigurationSource(dataRoot);
   if (source === null) return null;
-  return { source, document: parsedDocument(parsedYaml(source)) };
+  return { source, document: mountedConfigurationDocument(source) };
 }
 
 /**

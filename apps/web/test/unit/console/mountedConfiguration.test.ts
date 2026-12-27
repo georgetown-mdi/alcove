@@ -52,6 +52,7 @@ import {
   runsOpenedConfiguration,
   termsNotAppliedNotice,
   unsuppliedCredentialWithheldReason,
+  unusedAuthenticationNotice,
   withConfigurationCheck,
   withPendingCredentials,
   withTermsNotApplied,
@@ -546,6 +547,7 @@ describe("the notices name the settings and say what happens to them", () => {
   test("no credential field draws no notice", () => {
     expect(credentialWarningNotice([])).toBeUndefined();
     expect(inlineCredentialNotice([])).toBeUndefined();
+    expect(unusedAuthenticationNotice([])).toBeUndefined();
     expect(consoleOwnedCredentialNotice([])).toBeUndefined();
   });
 
@@ -555,6 +557,24 @@ describe("the notices name the settings and say what happens to them", () => {
     expect(notice).toContain("alcove.yaml is in your working folder");
     expect(notice).toMatch(/The run still uses it\./);
     expect(notice).toMatch(/read-only as the console's secrets folder/);
+  });
+
+  test.each([
+    [
+      ["authentication.shared_secret"],
+      "authentication.shared_secret in alcove.yaml is not used: a run takes " +
+        "the shared secret from the key file, or from the key_store the file " +
+        "names. Remove that line: anyone who can read alcove.yaml can read " +
+        "the secret written there.",
+    ],
+    [
+      ["authentication.expires"],
+      "authentication.expires in alcove.yaml is not used: a run takes the " +
+        "shared secret's expiration date from the key file, or from the " +
+        "key_store the file names. Remove that line.",
+    ],
+  ])("%j in alcove.yaml is named as not used", (fields, notice) => {
+    expect(unusedAuthenticationNotice(fields)).toBe(notice);
   });
 
   test("a credential naming one of the console's own files warns what the run sends, and how to fix the line", () => {
