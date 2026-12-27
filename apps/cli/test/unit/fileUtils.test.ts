@@ -82,18 +82,19 @@ vi.mock("node:child_process", async (importOriginal) => {
   };
 });
 
-// Off Windows, a Windows folder whose one program is the host's own `whoami`,
-// for the cases that run it for real.
+// Off Windows, the host's own `whoami` under the Windows path, for the cases
+// that run it for real: a path with no `/` is a name on PATH there.
 if (process.platform !== "win32") {
-  const windowsFolder = fs.mkdtempSync(
-    path.join(os.tmpdir(), "alcove-windows-folder-"),
+  const programs = fs.mkdtempSync(
+    path.join(os.tmpdir(), "alcove-windows-programs-"),
   );
-  process.env["SystemRoot"] = windowsFolder;
-  fs.mkdirSync(path.join(windowsFolder, "System32"));
-  fs.writeFileSync(windowsProgramPath("whoami"), "#!/bin/sh\nexec whoami\n", {
-    mode: 0o755,
-  });
-  afterAll(() => fs.rmSync(windowsFolder, { recursive: true, force: true }));
+  fs.writeFileSync(
+    path.join(programs, windowsProgramPath("whoami")),
+    "#!/bin/sh\nexec whoami\n",
+    { mode: 0o755 },
+  );
+  process.env["PATH"] = `${programs}${path.delimiter}${process.env["PATH"]}`;
+  afterAll(() => fs.rmSync(programs, { recursive: true, force: true }));
 }
 const ICACLS = windowsProgramPath("icacls");
 const POWERSHELL = windowsProgramPath("powershell");

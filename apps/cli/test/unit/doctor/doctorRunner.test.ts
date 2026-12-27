@@ -243,13 +243,18 @@ describe("the process runner", () => {
     expect(freeMegabytes(result.output)).toBe(512);
   });
 
-  // The platform is stubbed, and the program is a shell script.
+  // The platform is stubbed, and the program is a shell script. Off Windows a
+  // path with no `/` is a name on PATH, so the script's whole name is the
+  // Windows path, and the PATH below has an entry for each system.
   test.skipIf(process.platform === "win32")(
     "on Windows, starts a bare name by its full path on PATH, or not at all",
     async () => {
       const folder = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-runner-"));
-      const program = path.join(folder, "tool.exe");
-      fs.writeFileSync(program, '#!/bin/sh\necho "$0"\n', { mode: 0o755 });
+      const program = "C:\\tools\\tool.exe";
+      fs.writeFileSync(path.join(folder, program), "#!/bin/sh\necho ran\n", {
+        mode: 0o755,
+      });
+      vi.spyOn(fs, "existsSync").mockImplementation((file) => file === program);
       const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
       Object.defineProperty(process, "platform", {
         ...platform,
@@ -261,9 +266,9 @@ describe("the process runner", () => {
           timeoutMs: RUN_TIMEOUT_MS,
         });
       try {
-        vi.stubEnv("PATH", folder);
-        expect((await run()).output.trim()).toBe(program);
-        vi.stubEnv("PATH", ".");
+        vi.stubEnv("PATH", `C:\\tools;:${folder}`);
+        expect((await run()).output).toBe("ran\n");
+        vi.stubEnv("PATH", `.;:${folder}`);
         expect(await run()).toMatchObject({
           code: null,
           spawnErrorCode: "ENOENT",
@@ -271,6 +276,7 @@ describe("the process runner", () => {
       } finally {
         Object.defineProperty(process, "platform", platform);
         vi.unstubAllEnvs();
+        vi.restoreAllMocks();
         fs.rmSync(folder, { recursive: true, force: true });
       }
     },

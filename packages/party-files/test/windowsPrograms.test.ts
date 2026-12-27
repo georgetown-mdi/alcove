@@ -1,8 +1,6 @@
 import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import {
   windowsFolder,
@@ -10,32 +8,25 @@ import {
   windowsProgramPath,
 } from "../src/windowsPrograms.ts";
 
-let root: string;
-
-beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-windows-programs-"));
-});
-
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllEnvs();
-  fs.rmSync(root, { recursive: true, force: true });
 });
 
 test("each program is at its place in the folder %SystemRoot% names", () => {
-  vi.stubEnv("SystemRoot", root);
-  expect(windowsFolder()).toBe(root);
-  const system = path.join(root, "System32");
-  expect(windowsProgramPath("icacls")).toBe(path.join(system, "icacls.exe"));
-  expect(windowsProgramPath("whoami")).toBe(path.join(system, "whoami.exe"));
+  vi.stubEnv("SystemRoot", "D:\\Win");
+  expect(windowsFolder()).toBe("D:\\Win");
+  expect(windowsProgramPath("icacls")).toBe("D:\\Win\\System32\\icacls.exe");
+  expect(windowsProgramPath("whoami")).toBe("D:\\Win\\System32\\whoami.exe");
   expect(windowsProgramPath("rundll32")).toBe(
-    path.join(system, "rundll32.exe"),
+    "D:\\Win\\System32\\rundll32.exe",
   );
   expect(windowsProgramPath("powershell")).toBe(
-    path.join(system, "WindowsPowerShell", "v1.0", "powershell.exe"),
+    "D:\\Win\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
   );
 });
 
-test.each([undefined, "", "Windows"])(
+test.each([undefined, "", "Windows", "\\Windows", "/Windows", "D:Windows"])(
   "with %%SystemRoot%% %j, the folder is C:\\Windows",
   (value) => {
     vi.stubEnv("SystemRoot", value);
@@ -43,30 +34,49 @@ test.each([undefined, "", "Windows"])(
   },
 );
 
-test("a program on PATH is found in an absolute entry alone", () => {
-  const [relative, without, first, second] = ["a", "b", "c", "d"].map((name) =>
-    path.join(root, name),
+/** Have a file at each of `programs` alone, or at every path. */
+function programsAt(...programs: string[]): void {
+  vi.spyOn(fs, "existsSync").mockImplementation(
+    (file) => programs.length === 0 || programs.includes(String(file)),
   );
-  for (const folder of [relative, without, first, second]) fs.mkdirSync(folder);
-  for (const folder of [relative, first, second])
-    fs.writeFileSync(path.join(folder, "tool.exe"), "");
-  const setPath = (...folders: string[]) =>
-    vi.stubEnv(
-      "PATH",
-      ["", path.relative(process.cwd(), relative), ...folders].join(
-        path.delimiter,
-      ),
-    );
-  setPath(without, first, second);
-  expect(windowsProgramOnPath("tool")).toBe(path.join(first, "tool.exe"));
-  setPath(without);
+}
+
+test("the first folder on PATH that has the program is taken", () => {
+  programsAt("D:\\b\\tool.exe", "D:\\c\\tool.exe");
+  vi.stubEnv("PATH", "D:\\a;D:\\b;D:\\c");
+  expect(windowsProgramOnPath("tool")).toBe("D:\\b\\tool.exe");
+  vi.stubEnv("PATH", "D:\\a");
   expect(windowsProgramOnPath("tool")).toBeUndefined();
 });
 
-test("a quoted PATH entry names the folder inside the quotes", () => {
-  fs.writeFileSync(path.join(root, "tool.exe"), "");
-  vi.stubEnv("PATH", `"${root}"`);
-  expect(windowsProgramOnPath("tool")).toBe(path.join(root, "tool.exe"));
+test.each([
+  "",
+  ".",
+  "tools",
+  "\\tools",
+  "/tools",
+  '"\\tools"',
+  "C:tools",
+  "\\\\server",
+])("the PATH entry %j is skipped", (entry) => {
+  programsAt();
+  vi.stubEnv("PATH", entry);
+  expect(windowsProgramOnPath("tool")).toBeUndefined();
+  vi.stubEnv("PATH", `${entry};D:\\next`);
+  expect(windowsProgramOnPath("tool")).toBe("D:\\next\\tool.exe");
+});
+
+test.each([
+  ["C:\\tools", "C:\\tools\\tool.exe"],
+  ["C:/tools", "C:\\tools\\tool.exe"],
+  ['"C:\\tools"', "C:\\tools\\tool.exe"],
+  ["\\\\server\\share\\tools", "\\\\server\\share\\tools\\tool.exe"],
+  // The long-path form names its drive too.
+  ["\\\\?\\C:\\tools", "\\\\?\\C:\\tools\\tool.exe"],
+])("the PATH entry %j is searched", (entry, program) => {
+  programsAt(program);
+  vi.stubEnv("PATH", entry);
+  expect(windowsProgramOnPath("tool")).toBe(program);
 });
 
 test("without PATH, no program is found", () => {

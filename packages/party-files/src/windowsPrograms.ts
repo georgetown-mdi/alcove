@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import path from "node:path";
+import { win32 } from "node:path";
 
 /** Where each program of Windows' own is, below {@link windowsFolder}. */
 const WINDOWS_PROGRAM_PATHS = {
@@ -10,12 +10,23 @@ const WINDOWS_PROGRAM_PATHS = {
 } as const;
 
 /**
+ * Whether `folder` starts with a drive's root (`C:\`, `\\?\C:\`) or a network
+ * share (`\\server\share\`). `win32.isAbsolute` alone also accepts a path
+ * whose root is one separator, which is on whatever drive is current.
+ */
+function namesDriveOrShare(folder: string): boolean {
+  return win32.isAbsolute(folder) && win32.parse(folder).root.length > 1;
+}
+
+/**
  * Windows' own folder: `%SystemRoot%`, or `C:\Windows` where the variable is
- * unset or not absolute.
+ * unset or not a full path with its drive or network share.
  */
 export function windowsFolder(): string {
   const named = process.env["SystemRoot"];
-  return named !== undefined && path.isAbsolute(named) ? named : "C:\\Windows";
+  return named !== undefined && namesDriveOrShare(named)
+    ? named
+    : "C:\\Windows";
 }
 
 /**
@@ -25,20 +36,20 @@ export function windowsFolder(): string {
 export function windowsProgramPath(
   program: keyof typeof WINDOWS_PROGRAM_PATHS,
 ): string {
-  return path.join(windowsFolder(), ...WINDOWS_PROGRAM_PATHS[program]);
+  return win32.join(windowsFolder(), ...WINDOWS_PROGRAM_PATHS[program]);
 }
 
 /**
  * The full path of `<name>.exe` in the first folder on PATH that has it, for a
  * program that is not Windows' own and so has no fixed place. A PATH entry that
- * is not absolute, which names a folder below the working one, is skipped.
- * Undefined where no folder has it.
+ * is not a full path with its drive or network share is skipped, since the
+ * folder it names depends on the working one. Undefined where no folder has it.
  */
 export function windowsProgramOnPath(name: string): string | undefined {
   return (process.env["PATH"] ?? "")
-    .split(path.delimiter)
+    .split(win32.delimiter)
     .map((entry) => entry.replace(/^"(.*)"$/, "$1"))
-    .filter((folder) => path.isAbsolute(folder))
-    .map((folder) => path.join(folder, `${name}.exe`))
+    .filter(namesDriveOrShare)
+    .map((folder) => win32.join(folder, `${name}.exe`))
     .find((program) => fs.existsSync(program));
 }

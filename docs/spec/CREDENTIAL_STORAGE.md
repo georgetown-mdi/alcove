@@ -612,7 +612,7 @@ re-invite. That failure is what the pre-flight exists to prevent.
 
 The Windows statements in this section (the `icacls` narrowing, the load-time check with PowerShell `Get-Acl`, and the `FlushFileBuffers` calls) were not run on Windows and are unverified as of 2026-09-29: the documentation audit that day ran on Linux only.
 
-The CLI and the console start `icacls`, `whoami` and PowerShell by their full paths under the `System32` folder of `%SystemRoot%`, or of `C:\Windows` where that variable is unset or not absolute (`packages/party-files/src/windowsPrograms.ts`), and never by a bare name.
+The CLI and the console start `icacls`, `whoami` and PowerShell by their full paths under the `System32` folder of `%SystemRoot%`, or of `C:\Windows` where that variable is unset or not a full path with its drive or network share (`packages/party-files/src/windowsPrograms.ts`), and never by a bare name.
 
 The CLI enforces ACLs on write: it creates an empty placeholder file, narrows
 its ACL with `icacls /inheritance:r /grant:r` to grant Modify (`M`) to the
