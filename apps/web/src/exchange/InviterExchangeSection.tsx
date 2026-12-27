@@ -228,8 +228,9 @@ export function InviterExchangeSection({
    * key's API token; omitted where the run takes none. */
   runSecret?: RunSecret;
   onTryAgain: () => void;
-  /** Why the run cannot be tried again yet: the console is still changing the
-   * opened configuration, or did not confirm a change to it. */
+  /** Why the run cannot be tried again yet: a start is under way, or the
+   * console is still changing the opened configuration, or did not confirm a
+   * change to it. */
   tryAgainHeldReason?: string | undefined;
   onStartOver: () => void;
   /** Discard the invitation while it waits for the partner, so its link no

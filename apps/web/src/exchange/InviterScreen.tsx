@@ -2927,6 +2927,7 @@ export function InviterScreen() {
               onTryAgain={() => retryRun(tryAgain)}
               tryAgainHeldReason={
                 writeHeldReason ??
+                startHeldReason ??
                 (configurationBusy ? CONFIGURATION_BUSY_HOLD : undefined)
               }
               onStartOver={startOver}

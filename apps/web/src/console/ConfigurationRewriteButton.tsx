@@ -11,7 +11,8 @@ export interface ConfigurationRewrites {
    * confirmed. Nothing starts from the opened configuration until it is
    * answered, also once the step is left. */
   run: (write: () => Promise<void>) => Promise<void>;
-  /** Why no write may be made, where a write is not confirmed. */
+  /** Why no write may be made, during a start or while another write is not
+   * confirmed. */
   heldReason: string | undefined;
 }
 

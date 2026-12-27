@@ -168,9 +168,13 @@ export function useOpenedConfiguration({
     }
   }
   // Another try of a stopped run runs the file again, so what holds a start
-  // over a change to the file holds it too.
+  // over a change to the file holds it too, and so does a start.
   function retryRun(retry: () => void): void {
-    if (configurationActions.current === 0 && !writeUnconfirmedNow.current)
+    if (
+      !startUnderWay.current &&
+      configurationActions.current === 0 &&
+      !writeUnconfirmedNow.current
+    )
       retry();
   }
   // What a stopped run's step writes into the file waits for a write that is
@@ -538,6 +542,7 @@ export function useOpenedConfiguration({
   };
 
   const writeHeldReason = writeUnconfirmed ? UNCONFIRMED_WRITE_HOLD : undefined;
+  const startHeldReason = minting ? START_UNDER_WAY_HOLD : undefined;
   return {
     askSharedSigningKeys,
     changeConfiguration,
@@ -564,12 +569,15 @@ export function useOpenedConfiguration({
     rereadAfterOwnRun,
     rereadConfiguration,
     retryRun,
-    runRewrites: { run: rewriteForRun, heldReason: writeHeldReason },
+    runRewrites: {
+      run: rewriteForRun,
+      heldReason: writeHeldReason ?? startHeldReason,
+    },
     runStart,
     saveBeforeStart,
     sharedFolderStops,
     shownOpenedServer: save.shownOpenedServer,
-    startHeldReason: minting ? START_UNDER_WAY_HOLD : undefined,
+    startHeldReason,
     startSaveWarnings,
     termsSaveAndMake,
     termsUpdate,

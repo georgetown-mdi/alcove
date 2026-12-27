@@ -2033,13 +2033,14 @@ describe("the open configuration over the files it is derived across", () => {
   ])(
     "after a review step's update is not confirmed, a stopped run's step holds $name, and the configuration can still be closed",
     async ({ runError, label }) => {
-      await stopRun(runError);
+      const start = await stopRun(runError);
       const rewrite = page.getByRole("button", { name: label });
       await expect.element(rewrite).toBeEnabled();
       window.history.back();
       await page.getByLabelText(TERMS_APPLY_INPUT_LABEL).fill("update");
       await loseTermsApply();
       window.history.forward();
+      await expect.element(start).not.toBeInTheDocument();
       await expectRewriteHeld(label);
       expect(runRewriteRequests).toEqual([]);
 
@@ -2051,6 +2052,42 @@ describe("the open configuration over the files it is derived across", () => {
       await expect
         .element(page.getByRole("button", { name: OPEN_CONFIGURATION_LABEL }))
         .toBeEnabled();
+    },
+  );
+
+  test.each<{ name: string; runError: object; label: string }>([
+    {
+      name: "applied to the file",
+      runError: TERMS_CHANGED,
+      label: APPLY_TERMS_LABEL,
+    },
+    {
+      name: "trusted",
+      runError: CERTIFICATE_REFUSED,
+      label: TRUST_PRESENTED_FINGERPRINT_LABEL,
+    },
+  ])(
+    "while a start saves, what a stopped run refused cannot be $name from its own step",
+    async ({ runError, label }) => {
+      const start = await stopRun(runError);
+      const rewrite = page.getByRole("button", { name: label });
+      await expect.element(rewrite).toBeEnabled();
+      window.history.back();
+      const release = holdSave();
+      const saves = savedBodies.length;
+      await start.click();
+      await vi.waitFor(() => expect(savedBodies).toHaveLength(saves + 1));
+      window.history.forward();
+      // The review step has an Apply of the same name.
+      await expect.element(start).not.toBeInTheDocument();
+      await expect.element(rewrite).toBeDisabled();
+      await expect
+        .element(rewrite)
+        .toHaveAccessibleDescription(START_UNDER_WAY_HOLD);
+      expect(runRewriteRequests).toEqual([]);
+      expect(createdBodies).toHaveLength(1);
+      app.unmount();
+      release();
     },
   );
 
@@ -2257,6 +2294,27 @@ describe("the open configuration over the files it is derived across", () => {
     await expect.element(startOpened()).toBeEnabled();
     expectConsole("error", "RelayedTerminalError: the connection dropped");
     await startOpened().click();
+    await vi.waitFor(() => expect(createdBodies).toHaveLength(2));
+    await expect.element(tryAgainButton()).toBeEnabled();
+  });
+
+  test("while a start saves, a stopped run cannot be tried again from its own step", async () => {
+    await updateTermsBehindStoppedRun();
+    const release = holdSave();
+    const saves = savedBodies.length;
+    await startOpened().click();
+    await vi.waitFor(() => expect(savedBodies).toHaveLength(saves + 1));
+    window.history.forward();
+    await expect.element(tryAgainButton()).toBeDisabled();
+    await expect
+      .element(tryAgainButton())
+      .toHaveAccessibleDescription(START_UNDER_WAY_HOLD);
+    await tryAgainButton().click({ force: true });
+    await flushPendingUpdates();
+    expect(createdBodies).toHaveLength(1);
+    expect(discardedJobs).toEqual([]);
+    expectConsole("error", "RelayedTerminalError: the connection dropped");
+    release();
     await vi.waitFor(() => expect(createdBodies).toHaveLength(2));
     await expect.element(tryAgainButton()).toBeEnabled();
   });
