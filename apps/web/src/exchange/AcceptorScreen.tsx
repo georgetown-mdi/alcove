@@ -1251,7 +1251,7 @@ function AcceptorInvitationScreen({
     ...fact,
     // The Cleaning tab is reachable only once a file is acquired (the
     // columns step exists). Selecting it navigates the columns
-    // sub-section, as InviterScreen mounts its CleaningTab.
+    // sub-section, as InviterSteps mounts its CleaningTab.
     onSelect:
       editorState !== undefined && step === "columns"
         ? () => goToStep("columns", "cleaning")
