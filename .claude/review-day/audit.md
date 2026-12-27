@@ -11,7 +11,7 @@ Agents are the testers: no human usability session is run, and no partner is ask
 1. Run in a Claude Code session on the host, the owner's machine, from the repository root.
    The dev container can run Step 1's smoke too, with the config under Step 1, Browser settings (measured 2026-12-23; no trial testers were run there).
    A charter with a command line or console party runs on the host only: the container has no Docker.
-   Its committed egress allowlists name neither `staging.alcoveproject.org` nor `signal.data-bridge.org`, so both answer only where the host's `.env` adds them to `ALCOVE_EGRESS_EXTRA_HOSTS`.
+   Its committed egress allowlists name neither `staging.alcoveproject.org` nor `signal.alcoveproject.org`, so both answer only where the host's `.env` adds them to `ALCOVE_EGRESS_EXTRA_HOSTS`.
    A container session hands the day to the host with a hand-off brief (`.claude/orchestration/host-handoff-brief.md`) whose step is `/review-day` (or `/review-day --reproduce <id>` for a pain-point intake) and whose result file is the day's summary.
 2. Plan the day. Run `git fetch origin staging`, then spawn one `general-purpose` agent with `model: "opus"`:
    "Follow The planning step of `<repo>/.claude/review-day/audit.md`. Repository: `<repo>`. Audit directory: `<absolute D>`. Intake to reproduce: <none, or the board 9 item id>."
@@ -69,7 +69,7 @@ At the first that fails, write `D/summary.md` naming it, run Step 7's clean-up f
   No trial therefore covers a run with nobody present.
 - **Staging.** `curl -sS -o /dev/null -w '%{http_code}\n' https://staging.alcoveproject.org/` prints `200`.
   The target is staging, never production (`docs/DEPLOYMENT.md` names both).
-- **Coordination server.** `curl -sS -m 10 https://signal.data-bridge.org/api/health` prints `ready`.
+- **Coordination server.** `curl -sS -m 10 https://signal.alcoveproject.org/api/health` prints `ready`.
 - **Staging head.** `git fetch origin staging`, then record `git rev-parse origin/staging`.
   The deploy's footer reads `Commit <short sha>`; the smoke records it, and that commit is the one the day tests.
 - **Smoke.** Spawn one `general-purpose` agent with `model: "sonnet"` and the smoke below as its brief; it writes `D/smoke.md`.

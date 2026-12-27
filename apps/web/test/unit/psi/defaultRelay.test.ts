@@ -807,15 +807,15 @@ describe("invitationRelayWithDefault", () => {
 
     test("an invitation made with the project relay names its STUN server", () => {
       const project = {
-        turnUrl: "turns:turn.data-bridge.org:443?transport=tcp",
-        registrarUrl: "https://registrar.data-bridge.org",
-        stunUrl: "stun:turn.data-bridge.org:3478",
+        turnUrl: "turns:turn.alcoveproject.org:443?transport=tcp",
+        registrarUrl: "https://registrar.alcoveproject.org",
+        stunUrl: "stun:turn.alcoveproject.org:3478",
       };
       expect(
         invitationRelayWithDefault(undefined, project, NO_RESTRICTION),
       ).toEqual({
         turn: [project.turnUrl],
-        stun: ["stun:turn.data-bridge.org:3478"],
+        stun: ["stun:turn.alcoveproject.org:3478"],
         registrar: project.registrarUrl,
       });
     });
