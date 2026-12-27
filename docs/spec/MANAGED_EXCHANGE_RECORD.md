@@ -100,9 +100,11 @@ The record schema reads a stored STUN or TURN entry listing several urls separat
 
 The nine bookkeeping fields, `schedule`, `lastRun`, `recentRuns`,
 `standingCondition`, `heldAppUpdate`, `defaultRelayRefusal`, `rotationInFlightSince`, `relayRegistrationPendingSince`,
-and `relayRegistrationPendingReason`, hold **no free text**: every field of each is a timestamp, an integer duration, a closed enum,
-or a marker admitted only as `true`, so none can accumulate narrative, a match
-result, a count, or a row value. The constraint is the type, not a prose
+and `relayRegistrationPendingReason`, hold **no free text**: every value in them is a timestamp, an integer duration,
+the integer count of missed windows (`schedule`'s `consecutiveMisses`), a closed enum,
+a marker admitted only as `true`, one of the two certificate fingerprints of `lastRun`'s `partnerCertificate`
+(each matching `FINGERPRINT_REGEX`), or an object or list of these, so none can accumulate narrative, a match
+result, a record count, or a row value. The constraint is the type, not a prose
 promise.
 
 The CLI parity has one deliberate break. The CLI's two artifacts are separable:
