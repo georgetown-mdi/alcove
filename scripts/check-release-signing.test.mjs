@@ -639,14 +639,15 @@ describe("the coupling between the published commands and the signer", () => {
 describe("the attestation command the document publishes", () => {
   it("reads the workflow the committed command names", () => {
     // Two commands for the Alcove images, one for each registry, one for the
-    // SFTP relay image, one for a release's hosted app manifest, and one for a
-    // main deploy's.
+    // SFTP relay image, one for a release's hosted app manifest, one for a
+    // main deploy's, and one for the Windows installer.
     expect(signerWorkflows(releasesDocSource)).toEqual([
       SIGNER_WORKFLOW,
       SIGNER_WORKFLOW,
       SIGNER_WORKFLOW,
       SIGNER_WORKFLOW,
       MAIN_DEPLOY_SIGNER,
+      SIGNER_WORKFLOW,
     ]);
     expect(parseSignerWorkflow(SIGNER_WORKFLOW)).toEqual({
       workflowPath: RELEASE_WORKFLOW,
