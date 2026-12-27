@@ -733,13 +733,23 @@ export interface JobRecord {
 /**
  * How trusting the partner certificate a run refused ended
  * ({@link JobManager.trustPresentedPartnerCertificate}): `trusted` once the
- * working folder's `alcove.yaml` pins the presented fingerprint; `refused`
+ * working folder's `alcove.yaml` pins the presented fingerprint, or
+ * `trusted-file-changed` where that file also changed since the run in a way
+ * that refuses the run's retry; `refused`
  * where the edit of that file was refused, for `detail`; `failed` where the
  * console could not resolve the file; or why nothing was edited --
  * `unavailable`, `busy`, or `pin-changed`.
  */
 export type PartnerCertificateTrustResult =
-  | { kind: "trusted" | "failed" | "unavailable" | "busy" | "pin-changed" }
+  | {
+      kind:
+        | "trusted"
+        | "trusted-file-changed"
+        | "failed"
+        | "unavailable"
+        | "busy"
+        | "pin-changed";
+    }
   | { kind: "refused"; detail: string };
 
 /**
@@ -3746,7 +3756,9 @@ export class JobManager {
    * runs and the answer is `trusted`. Every request reads the file. Once
    * trusted, the configuration is opened again where it was the opened one,
    * and a held pair takes the new bytes as its latest, so the next run of
-   * either holds the presented fingerprint.
+   * either holds the presented fingerprint. A held pair whose file changed
+   * since its run keeps its earlier latest, which refuses a retry over it: the
+   * answer to its own run is then `trusted-file-changed`.
    */
   async trustPresentedPartnerCertificate(
     id: string,
@@ -3787,7 +3799,11 @@ export class JobManager {
       if (pairCurrent && pair.latest !== undefined && written !== undefined)
         pair.latest = { ...pair.latest, config: written.config };
       if (openedCurrent) this.reopenWhereWritten(opened.source);
-      return { kind: "trusted" };
+      const ranOver = record.workingFolderPair;
+      const retryRefused =
+        ranOver !== null &&
+        this.heldPairToRunOver((held) => held === ranOver) === undefined;
+      return { kind: retryRefused ? "trusted-file-changed" : "trusted" };
     };
     if (alreadyPinsPresented) return recordTrusted();
     return this.runSingleFlight("configSave", async () => {

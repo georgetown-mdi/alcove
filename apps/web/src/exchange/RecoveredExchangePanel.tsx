@@ -60,6 +60,7 @@ import type { ConsoleJobSeat } from "@psi/jobClient/consoleJobAttachment";
 import type { DiscardFolder } from "./discardFolder";
 import type { ExchangeRun } from "./exchangeRun";
 import type { JobRunStatus } from "@psi/jobClient/serverJobExchangeDriver";
+import type { PartnerCertificateTrustEnding } from "@psi/jobClient/partnerCertificateTrustClient";
 import type { ReattachedRunState } from "./RunSurface";
 import type { RunFailure } from "./runFailure";
 import type { RunOutputs } from "@psi/runOutputs";
@@ -295,7 +296,8 @@ export function RecoveredExchangePanel() {
   // Whether the re-attached stream was lost, which says nothing of the run: the
   // panel keeps the state it last knew.
   const [connectionLost, setConnectionLost] = useState(false);
-  const [trustAnswer, setTrustAnswer] = useState<"trusted" | "pin-changed">();
+  const [trustAnswer, setTrustAnswer] =
+    useState<PartnerCertificateTrustEnding>();
   const [openedConfiguration, setOpenedConfiguration] = useState(false);
   // The re-attached run's non-fatal warnings, each escaped at this display
   // boundary. The SSE replay is full-history, so a warning the exchange raised
@@ -544,8 +546,7 @@ export function RecoveredExchangePanel() {
               <PartnerCertificateTrust
                 jobId={attachment.jobId}
                 refused={failure.partnerCertificate}
-                trusted={false}
-                pinChanged={false}
+                answer={undefined}
                 openedRun={openedConfiguration}
                 onAnswered={setTrustAnswer}
               />

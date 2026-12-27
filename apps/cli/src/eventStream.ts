@@ -73,6 +73,7 @@ import {
   exitCodeForError,
   installTerminalFailureReporter,
   nextStepBeneathFailure,
+  proxySteps,
   renderFailureForOperator,
 } from "./util/exit";
 import { asciiSafeJsonText } from "./util/jsonLine";
@@ -413,6 +414,7 @@ export function buildErrorEvent(
   exitCode: number = exitCodeForError(error),
 ): ErrorEvent {
   const nextStep = nextStepBeneathFailure(error);
+  const proxyLines = proxySteps(error);
   return {
     v: EVENT_STREAM_VERSION,
     type: "error",
@@ -422,6 +424,7 @@ export function buildErrorEvent(
     // stderr uses; the category and version fields are this party's own vocabulary.
     message: renderFailureForOperator(error),
     ...(nextStep !== undefined ? { nextStep } : {}),
+    ...(proxyLines.length > 0 ? { proxySteps: proxyLines } : {}),
     ...(errorStatesItsOwnNextStep(error) || nextStep !== undefined
       ? { recoveryHint: true as const }
       : {}),

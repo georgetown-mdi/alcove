@@ -13,8 +13,11 @@ import type {
   DivergentPartnerCertificate,
   PartnerCertificateRefusalKind,
 } from "@alcove/core/exchange/signingChecks";
+import type {
+  PartnerCertificateTrustEnding,
+  PartnerCertificateTrustOutcome,
+} from "@psi/jobClient/partnerCertificateTrustClient";
 import type { ExchangeSeat } from "@exchange/exchangeRun";
-import type { PartnerCertificateTrustOutcome } from "@psi/jobClient/partnerCertificateTrustClient";
 
 /**
  * What the console says about each of the five refusals the terms-time
@@ -98,6 +101,13 @@ const PRESENTED_FINGERPRINT_TRUSTED =
  * presented fingerprint. */
 export const TRUSTED_PRESENTED_FINGERPRINT_STEP = `${PRESENTED_FINGERPRINT_TRUSTED} Choose Try again to run the exchange again.`;
 
+/** What the console says on a run's own screen once it answered
+ * `trusted-file-changed`: it retries a run of an invitation created or
+ * accepted here only over the file as that run left it. */
+export const TRUSTED_FILE_CHANGED_STEP =
+  `${PRESENTED_FINGERPRINT_TRUSTED} That file changed since this run, so ` +
+  `${DISCARD_AND_OPEN_THE_CONFIGURATION}.`;
+
 /** The file may hold another pin, one that cannot be read, or none, and a run
  * with none pins whatever certificate the partner presents, so the operator
  * checks the setting before running again. */
@@ -111,10 +121,10 @@ const PIN_ON_FILE_CHANGED =
  * created or accepted here runs again as the opened file: the page holds
  * nothing to start it from. */
 export const foundRunTrustAnsweredStep = (
-  answer: "trusted" | "pin-changed",
+  answer: PartnerCertificateTrustEnding,
   openedRun: boolean,
 ): string => {
-  if (answer === "trusted")
+  if (answer !== "pin-changed")
     return `${PRESENTED_FINGERPRINT_TRUSTED} ${openedRun ? "Discard this run, then run the exchange again" : upperFirst(DISCARD_AND_OPEN_THE_CONFIGURATION)}.`;
   return `${PIN_ON_FILE_CHANGED} ${openedRun ? "discard this run and run the exchange again" : DISCARD_AND_OPEN_THE_CONFIGURATION}.`;
 };
@@ -125,10 +135,25 @@ export const foundRunTrustAnsweredStep = (
 export const pinChangedStep = (openedRun: boolean): string =>
   `${PIN_ON_FILE_CHANGED} ${openedRun ? "choose Try again" : DISCARD_AND_OPEN_THE_CONFIGURATION}.`;
 
+/** What a run's own screen says once the trust step has its answer. */
+export const trustAnsweredStep = (
+  answer: PartnerCertificateTrustEnding,
+  openedRun: boolean,
+): string => {
+  switch (answer) {
+    case "trusted":
+      return TRUSTED_PRESENTED_FINGERPRINT_STEP;
+    case "trusted-file-changed":
+      return TRUSTED_FILE_CHANGED_STEP;
+    case "pin-changed":
+      return pinChangedStep(openedRun);
+  }
+};
+
 /** Why a trust of the presented fingerprint changed nothing, by the console's
  * answer, where the control stays. */
 export const PARTNER_CERTIFICATE_TRUST_FAILURE: Record<
-  Exclude<PartnerCertificateTrustOutcome, "trusted" | "pin-changed">,
+  Exclude<PartnerCertificateTrustOutcome, PartnerCertificateTrustEnding>,
   string
 > = {
   refused:

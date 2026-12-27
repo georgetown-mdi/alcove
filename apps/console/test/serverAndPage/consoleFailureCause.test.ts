@@ -1,5 +1,9 @@
-import { describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
+import {
+  COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
+  sanitizeForDisplay,
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import {
   COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
   OLDER_KEY_FILE_NO_SHOW_REMEDY,
@@ -18,6 +22,10 @@ import {
   failureCauseStreamField,
 } from "@alcove/cli-contract";
 import {
+  PROXY_VARIABLES,
+  startConnectProxy,
+} from "@alcove/testkit/connectProxy";
+import {
   RELAY_ALERT_MAX_WORDS,
   relayStepFaults,
 } from "@alcove/failure-causes/testing/relayStepRule";
@@ -29,6 +37,10 @@ import {
   keepFirstPartyLineBreaks,
   sanitizeErrorForDisplay,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import {
+  proxyFailureSteps,
+  useEnvironmentProxy,
+} from "@alcove/connection-settings/environmentProxy";
 import { KEX_HANDSHAKE_TIMEOUT_MESSAGE } from "@alcove/core/kex";
 import { PeerAbortError } from "@alcove/errors/errors";
 import { REPRESENTATIVE_FAILURE_CAUSES } from "@alcove/failure-causes/testing/failureCauseSamples";
@@ -44,6 +56,10 @@ import {
   RETAIN_FILES_LABEL,
 } from "@console/exchangeFilesModel";
 import {
+  RELAY_PROXY_STEPS_CAP,
+  validateAndSanitizeEvent,
+} from "@jobs/cliDriver";
+import {
   RUN_DIAGNOSTICS_HEADING,
   SWEEP_CONTROL_LABEL,
 } from "@psi/runDiagnosticsModel";
@@ -55,7 +71,6 @@ import {
 import { OPEN_CONFIGURATION_LABEL } from "@console/mountedConfiguration";
 import { consoleFailureForCause } from "@console/consoleFailureCause";
 import { failureFor } from "@exchange/runFailure";
-import { validateAndSanitizeEvent } from "@jobs/cliDriver";
 
 import type {
   FailureCause,
@@ -63,6 +78,7 @@ import type {
   FailureCauseOfKind,
   NoDirectConnectionRelay,
 } from "@alcove/failure-causes/failureCause";
+import type { ConnectProxy } from "@alcove/testkit/connectProxy";
 import type { ExchangeSeat } from "@exchange/exchangeRun";
 import type { FailureContext } from "@exchange/runFailure";
 
@@ -424,6 +440,7 @@ function relayed(
 function relayedFromCli({
   report,
   nextStep,
+  proxySteps,
   cause,
   exitCode,
   recoveryHint = nextStep !== undefined,
@@ -432,6 +449,7 @@ function relayedFromCli({
 }: {
   report: string;
   nextStep?: string;
+  proxySteps?: unknown;
   cause?: FailureCause;
   exitCode: number;
   recoveryHint?: boolean;
@@ -444,6 +462,7 @@ function relayedFromCli({
     category: "exchange",
     message: nextStep === undefined ? report : `${report}\n${nextStep}`,
     ...(nextStep !== undefined && sendNextStep ? { nextStep } : {}),
+    ...(proxySteps !== undefined ? { proxySteps } : {}),
     ...(recoveryHint ? { recoveryHint: true } : {}),
     ...(internalFault ? { internalFault: true } : {}),
     exitCode,
@@ -2387,6 +2406,125 @@ describe("the CLI's next step, relayed in its own field", () => {
     const error = relayedTerminalErrorOf(event!);
     expect(error.message).toBe(report);
     expect(error.nextStep).toBeUndefined();
+  });
+});
+
+describe("the CLI's steps about the proxy", () => {
+  const CLI_REMEDY = "Run again with a longer --peer-timeout.";
+  let proxy: ConnectProxy;
+  let undo: () => void;
+  let steps: Array<string>;
+
+  // A connection that really failed at a proxy whose address holds a password.
+  beforeEach(async () => {
+    proxy = await startConnectProxy({ refuse: true });
+    for (const name of PROXY_VARIABLES) vi.stubEnv(name, undefined);
+    vi.stubEnv("HTTP_PROXY", `http://proxyuser:pr0xy-secret@${proxy.address}`);
+    undo = useEnvironmentProxy();
+    const socket = new WebSocket("ws://peers.invalid/");
+    await new Promise((resolve) => socket.addEventListener("error", resolve));
+    steps = proxyFailureSteps();
+    expect(steps).toEqual([expect.stringContaining(proxy.address)]);
+  });
+
+  afterEach(async () => {
+    undo();
+    vi.unstubAllEnvs();
+    await proxy.close();
+  });
+
+  const behindProxy = (cause?: FailureCause, proxySteps: unknown = steps) =>
+    relayedFromCli({
+      report:
+        cause === undefined ? "read ECONNRESET" : failureCauseSentence(cause),
+      nextStep: [CLI_REMEDY, ...steps].join("\n"),
+      proxySteps,
+      cause,
+      exitCode: 69,
+    });
+
+  test("stand once beneath the console's remedy for every cause it words, with no password", () => {
+    for (const cause of Object.values(SAMPLES)
+      .flat()
+      .filter(hasConsoleRemedy)) {
+      const [plain, behind] = [[], steps].map((proxySteps) =>
+        failureFor("exchange", behindProxy(cause, proxySteps), {
+          channel: "webrtc",
+        }),
+      );
+      expect(behind, cause.kind).toEqual({
+        ...plain,
+        message: `${plain.message}\n${steps[0]}`,
+      });
+      expect(plain.message).not.toContain(proxy.address);
+      expect(behind.message).not.toContain("--peer-timeout");
+      expect(JSON.stringify(behind)).not.toMatch(/pr0xy-secret|proxyuser/);
+    }
+  });
+
+  test("stand beneath a swept run's handshake timeout", () => {
+    const { message } = failureFor(
+      "exchange",
+      behindProxy({ kind: "key-exchange-timed-out" }),
+      { channel: "filedrop", sweepExchangeFiles: true },
+    );
+    expect(message).toContain(BOTH_SWEPT);
+    expect(message.endsWith(`then try again.\n${steps[0]}`)).toBe(true);
+  });
+
+  test("are shown once where the page shows the CLI's own next step", () => {
+    for (const error of [
+      behindProxy(),
+      behindProxy(SAMPLES["result-not-delivered"][0]),
+    ]) {
+      const shown = JSON.stringify(
+        failureFor("exchange", error, { channel: "webrtc" }),
+      );
+      expect(shown.split(steps[0])).toHaveLength(2);
+    }
+  });
+
+  test("are ignored where the value is not a list of texts, and the event still arrives", () => {
+    const cause = SAMPLES["coordination-server-connection-failed"][0];
+    const plain = failureFor("exchange", behindProxy(cause, []));
+    for (const wrong of [
+      steps[0],
+      7,
+      null,
+      {},
+      { 0: steps[0], length: 1 },
+      [steps[0], 7],
+      [[steps[0]]],
+      [""],
+    ]) {
+      expect(failureFor("exchange", behindProxy(cause, wrong))).toEqual(plain);
+      // The page's own read, for a console server that relayed the value.
+      const read = relayedTerminalErrorOf({
+        v: 1,
+        type: "error",
+        message: "the exchange failed",
+        proxySteps: wrong,
+      });
+      if (wrong !== null && !Array.isArray(wrong))
+        expect(read.proxySteps).toEqual([]);
+    }
+  });
+
+  test("keep a bounded number, each bounded and with no raw control character", () => {
+    const hostile = `\u001b[31m\u202eproxy\nforged line ${"x".repeat(5_000)}`;
+    const error = behindProxy(
+      SAMPLES["coordination-server-connection-failed"][0],
+      Array.from({ length: RELAY_PROXY_STEPS_CAP + 5 }, () => hostile),
+    );
+    const relayedStep = sanitizeForDisplay(hostile, {
+      maxLength: COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
+    });
+    expect(error.proxySteps).toEqual(
+      Array.from({ length: RELAY_PROXY_STEPS_CAP }, () => relayedStep),
+    );
+    const { message } = failureFor("exchange", error);
+    expect(message.split("\n")).toHaveLength(1 + RELAY_PROXY_STEPS_CAP);
+    expect(message).toMatch(/^[\x20-\x7e\n]*$/);
   });
 });
 

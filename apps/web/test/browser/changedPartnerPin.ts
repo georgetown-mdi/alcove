@@ -3,7 +3,10 @@ import { page } from "vitest/browser";
 
 import { PARTNER_CERTIFICATE_REFUSAL_MESSAGES } from "@alcove/core/exchange/signingChecks";
 
-import { TRUST_PRESENTED_FINGERPRINT_LABEL } from "@console/partnerCertificateRefusal";
+import {
+  TRUSTED_FILE_CHANGED_STEP,
+  TRUST_PRESENTED_FINGERPRINT_LABEL,
+} from "@console/partnerCertificateRefusal";
 
 import { expectConsole } from "./expectedConsole";
 
@@ -35,8 +38,11 @@ const ENDING = {
 };
 
 /** Expect the refusal on the devtools console, and answer its trust, over the
- * screen's own job API stub, with a pin that changed since the run. */
-export function stubChangedPartnerPin(): void {
+ * screen's own job API stub, with a pin that changed since the run, or with
+ * `status`. */
+export function stubChangedPartnerPin(
+  status: "pin-changed" | "trusted-file-changed" = "pin-changed",
+): void {
   expectConsole(
     "error",
     `RelayedSelfExplainingError: ${CERTIFICATE_REFUSED.message}`,
@@ -47,7 +53,7 @@ export function stubChangedPartnerPin(): void {
     (input: RequestInfo | URL, init?: RequestInit): Promise<Response> =>
       String(input) === "/api/jobs/job-7/trust-partner-certificate"
         ? Promise.resolve(
-            new Response(JSON.stringify({ status: "pin-changed" }), {
+            new Response(JSON.stringify({ status }), {
               status: 200,
               headers: { "Content-Type": "application/json" },
             }),
@@ -63,11 +69,26 @@ export async function expectChangedPartnerPin(
   run: keyof typeof ENDING,
   actions: ReadonlyArray<string>,
 ): Promise<void> {
+  await expectTrustAnswered(CHECK_THE_PIN + ENDING[run], actions);
+}
+
+/** {@link expectChangedPartnerPin} for a run of an invitation created or
+ * accepted here whose trust was answered `trusted-file-changed`. */
+export async function expectTrustOverChangedFile(
+  actions: ReadonlyArray<string>,
+): Promise<void> {
+  await expectTrustAnswered(TRUSTED_FILE_CHANGED_STEP, actions);
+}
+
+async function expectTrustAnswered(
+  step: string,
+  actions: ReadonlyArray<string>,
+): Promise<void> {
   await page
     .getByRole("button", { name: TRUST_PRESENTED_FINGERPRINT_LABEL })
     .click();
   await expect
-    .element(page.getByText(CHECK_THE_PIN + ENDING[run], { exact: true }))
+    .element(page.getByText(step, { exact: true }))
     .toHaveAttribute("role", "status");
   const alert = page.getByRole("alert").element();
   expect(

@@ -1,16 +1,19 @@
 import styles from "@styles/app.module.css";
 
 import {
+  CONNECTION_LOST_HEADING,
   FailureAlert,
   FailureRecoveryButton,
   ReattachNotice,
   ReattachedRunFailed,
   SERVER_JOB_KEEP_OPEN_BODY,
+  StartPageLink,
   untakenRecordConfirm,
 } from "./RunSurface";
 import { RunSectionTail, useRunHeadingFocus } from "./RunSectionTail";
 import { reattachHeading, runReattachView } from "./reattachedRunState";
 import { awaitingPartner } from "./exchangeRun";
+import { endedByFailure } from "./runFailure";
 import { useDiscardFolder } from "./discardFolder";
 import { useJobExchangeRecordOffer } from "./useJobExchangeRecordOffer";
 
@@ -32,7 +35,8 @@ import type { RunOutputs } from "@psi/runOutputs";
  * both consoles must run their halves in the same window while still awaiting
  * the partner. A failed run shows the failure alert for its category: Try again
  * where the failure offers a retry, Start over for a terms mismatch or any
- * other non-retryable, non-output failure.
+ * other non-retryable, non-output failure, and the start page alone for a run
+ * this page lost.
  */
 export function DirectRunSection({
   run,
@@ -79,7 +83,8 @@ export function DirectRunSection({
   onAbandon: () => void;
 }) {
   const done = outputs !== undefined;
-  const settled = done || failure !== undefined;
+  const connectionLost = failure?.connectionLost === true;
+  const settled = done || endedByFailure(failure);
   // Where this run's exchange record stands on the console -- the one ask that
   // both offers the record and decides whether the failure recoveries, each of
   // which DELETEs the run's folder, confirm before doing so.
@@ -98,6 +103,7 @@ export function DirectRunSection({
   const retryable = failure?.retry === "offered";
   const offersStartOver =
     failure !== undefined &&
+    !connectionLost &&
     (!retryable || failure.sharedName === true) &&
     failure.category !== "output";
 
@@ -121,9 +127,11 @@ export function DirectRunSection({
     reattachHeading(reattach) ??
     (done
       ? "Exchange complete"
-      : failure !== undefined
-        ? "Exchange stopped"
-        : "Exchange in progress");
+      : connectionLost
+        ? CONNECTION_LOST_HEADING
+        : failure !== undefined
+          ? "Exchange stopped"
+          : "Exchange in progress");
 
   if (reattachedRun && failure !== undefined)
     return (
@@ -147,6 +155,7 @@ export function DirectRunSection({
       />
       {failure !== undefined && (
         <FailureAlert failure={failure}>
+          {connectionLost && <StartPageLink />}
           {retryable && (
             <FailureRecoveryButton
               label="Try again"

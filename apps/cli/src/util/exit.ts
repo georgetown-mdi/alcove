@@ -182,7 +182,7 @@ export function withCommandsToCopyBeneath(
  * where `err` can be a connection that failed: none for a run the partner
  * refused, a fault in Alcove, or an exchange that completed.
  */
-function proxySteps(err: unknown): string[] {
+export function proxySteps(err: unknown): string[] {
   const failureClass = classifyFailure(err);
   if (
     (failureClass !== "unavailable" && failureClass !== "usage-error") ||

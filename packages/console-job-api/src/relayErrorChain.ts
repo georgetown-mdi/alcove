@@ -23,3 +23,12 @@ export const ERROR_MESSAGE_CHAIN_FIELD = "messageChain";
  * none.
  */
 export const ERROR_NEXT_STEP_FIELD = "nextStep";
+
+/**
+ * The field a relayed terminal `error` event holds the CLI's steps about the
+ * network's proxy in, as a list of lines (docs/spec/CLI_EVENTS.md, the `error`
+ * event). The page shows them beneath its own remedy, which takes the place of
+ * {@link ERROR_NEXT_STEP_FIELD}. A terminal the console rewrites or synthesizes
+ * holds none.
+ */
+export const ERROR_PROXY_STEPS_FIELD = "proxySteps";

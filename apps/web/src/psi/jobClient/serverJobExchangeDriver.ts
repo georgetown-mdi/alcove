@@ -53,6 +53,7 @@ import { whenDiagnostic } from "@utils/diagnostics";
 import {
   ERROR_MESSAGE_CHAIN_FIELD,
   ERROR_NEXT_STEP_FIELD,
+  ERROR_PROXY_STEPS_FIELD,
 } from "@alcove/console-job-api/relayErrorChain";
 
 import type {
@@ -446,6 +447,10 @@ export class RelayedTerminalError extends Error {
    * ({@link ERROR_NEXT_STEP_FIELD}): escaped by the relay, and escaped again
    * where the seat shows it. */
   nextStep: string | undefined = undefined;
+  /** The CLI's steps about the network's proxy, which {@link nextStep} or
+   * {@link message} ends with too ({@link ERROR_PROXY_STEPS_FIELD}): escaped
+   * by the relay, and escaped again where the seat shows them. */
+  proxySteps: ReadonlyArray<string> = [];
   /** On a refusal over a version mismatch, which party the CLI found runs the
    * older version, where the event states one of the values it emits. */
   olderVersion: OlderVersionSide | undefined = undefined;
@@ -1473,6 +1478,7 @@ export function relayedTerminalErrorOf(
       ? new RelayedSelfExplainingError(message, internalFault)
       : new RelayedTerminalError(message, internalFault);
   error.nextStep = errorNextStepOf(event, fromChain);
+  error.proxySteps = stringList(event[ERROR_PROXY_STEPS_FIELD]) ?? [];
   error.termsChange = relayedTermsChangeOf(event);
   error.failureCause = failureCauseFromUntrusted(event.cause);
   if (isOlderVersionSide(event.olderVersion))

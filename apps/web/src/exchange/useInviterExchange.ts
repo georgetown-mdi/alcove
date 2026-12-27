@@ -72,6 +72,7 @@ import type Peer from "peerjs";
 
 import type { HostedSftpRun } from "./hostedSftpRun";
 import type { OneOffTurnToken } from "./oneOffTurnKey";
+import type { PartnerCertificateTrustEnding } from "@psi/jobClient/partnerCertificateTrustClient";
 import type { RunFailure } from "./runFailure";
 import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
 
@@ -253,8 +254,8 @@ export function useInviterExchange({
   relayWatch: RunRelayWatch | undefined;
   tryAgain: () => void;
   /** Record the console's answer to trusting the presented partner
-   * certificate, which offers the retry. */
-  partnerCertificateAnswered: (outcome: "trusted" | "pin-changed") => void;
+   * certificate, which decides whether the retry is offered. */
+  partnerCertificateAnswered: (outcome: PartnerCertificateTrustEnding) => void;
   abandonRun: () => void;
 } {
   const [run, setRun] = useState<ExchangeRun>(initialRun);

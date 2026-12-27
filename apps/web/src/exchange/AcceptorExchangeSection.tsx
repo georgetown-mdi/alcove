@@ -12,11 +12,13 @@ import styles from "@styles/app.module.css";
 import {
   BROWSER_RUN_KEEP_OPEN_BODY,
   CHANGE_SFTP_CONNECTION_LABEL,
+  CONNECTION_LOST_HEADING,
   FailureAlert,
   FailureRecoveryButton,
   ReattachNotice,
   ReattachedRunFailed,
   SERVER_JOB_KEEP_OPEN_BODY,
+  StartPageLink,
   leftBehindConfirm,
   serverJobPeerWindowBody,
   untakenRecordConfirm,
@@ -24,6 +26,7 @@ import {
 } from "./RunSurface";
 import { RunSectionTail, useRunHeadingFocus } from "./RunSectionTail";
 import { reattachHeading, runReattachView } from "./reattachedRunState";
+import { endedByFailure } from "./runFailure";
 import { useBeforeUnloadPrompt } from "./useUnloadGuard";
 import { useDiscardFolder } from "./discardFolder";
 import { useJobExchangeRecordOffer } from "./useJobExchangeRecordOffer";
@@ -38,6 +41,7 @@ import type { AvailableRecordOffer, RunOutputs } from "@psi/runOutputs";
 import type { AcceptableInvitation } from "@psi/acceptInvitation";
 import type { ExchangeRun } from "./exchangeRun";
 import type { JobRunStatus } from "@psi/jobClient/serverJobExchangeDriver";
+import type { PartnerCertificateTrustEnding } from "@psi/jobClient/partnerCertificateTrustClient";
 import type { ReactNode } from "react";
 import type { RunFailure } from "./runFailure";
 import type { RunSecret } from "./useRunSecretRetry";
@@ -160,9 +164,11 @@ export function AcceptorExchangeSection({
   /** Return to the review step with every setting intact, where a refused TURN
    * key's id is changed. */
   onChangeConnectionSettings: () => void;
-  /** Record the console's answer to trusting the presented partner certificate of a
-   * refused run: it pinned it, or found another pin, and the retry is offered. */
-  onPartnerCertificateAnswered: (outcome: "trusted" | "pin-changed") => void;
+  /** Record the console's answer to trusting the presented partner certificate
+   * of a refused run, which decides whether the retry is offered. */
+  onPartnerCertificateAnswered: (
+    outcome: PartnerCertificateTrustEnding,
+  ) => void;
   /** Discard the current server-job exchange (cancel-if-running + DELETE), fired as
    * the operator leaves for a fresh invitation (the start-over link) or a new
    * exchange (the completion workfoot), so the console's single slot frees. A
@@ -173,7 +179,8 @@ export function AcceptorExchangeSection({
   serverRefusalNotice?: ReactNode;
 }) {
   const phase = outputs !== undefined ? "done" : "running";
-  const settled = phase === "done" || failure !== undefined;
+  const connectionLost = failure?.connectionLost === true;
+  const settled = phase === "done" || endedByFailure(failure);
 
   // Where this run's exchange record stands on the console -- the one ask that
   // both offers the record and decides whether the failure recoveries, each of
@@ -238,6 +245,7 @@ export function AcceptorExchangeSection({
   const offersFreshInvitation =
     failure !== undefined &&
     !retryable &&
+    !connectionLost &&
     !connectionCanResolve &&
     changeTurnKeyStep === undefined &&
     failure.stepOutsideApp !== true &&
@@ -265,9 +273,11 @@ export function AcceptorExchangeSection({
     reattachHeading(reattach) ??
     (phase === "done"
       ? "Exchange complete"
-      : failure !== undefined
-        ? "Exchange stopped"
-        : "Exchange in progress");
+      : connectionLost
+        ? CONNECTION_LOST_HEADING
+        : failure !== undefined
+          ? "Exchange stopped"
+          : "Exchange in progress");
 
   if (reattachedRun && failure !== undefined)
     return (
@@ -298,14 +308,14 @@ export function AcceptorExchangeSection({
       {serverRefusalNotice}
       {failure !== undefined && (
         <FailureAlert failure={failure}>
+          {connectionLost && <StartPageLink />}
           {serverJob &&
             jobId !== undefined &&
             failure.partnerCertificate !== undefined && (
               <PartnerCertificateTrust
                 jobId={jobId}
                 refused={failure.partnerCertificate}
-                trusted={failure.partnerCertificateTrusted === true}
-                pinChanged={failure.partnerCertificatePinChanged === true}
+                answer={failure.partnerCertificateAnswer}
                 openedRun={failure.openedConfigurationRun === true}
                 onAnswered={onPartnerCertificateAnswered}
               />

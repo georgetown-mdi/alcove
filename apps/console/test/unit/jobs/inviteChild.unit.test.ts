@@ -864,6 +864,43 @@ describe("an sftp inviter's run", () => {
     expect(config).not.toContain(PINNED);
   });
 
+  test.each([
+    {
+      edit: "to pin the presented fingerprint",
+      change: (text: string) => text.replace(PINNED, PRESENTED),
+    },
+    {
+      edit: "in another setting",
+      change: (text: string) => `${text}# the operator's note\n`,
+    },
+  ])(
+    "a trust after the file was edited by hand $edit says the retry is refused, which it is",
+    async ({ change }) => {
+      const { manager, id, configPath } = await certificateRefusedRun();
+      fs.writeFileSync(configPath, change(fs.readFileSync(configPath, "utf8")));
+      for (const _press of ["first", "second"])
+        expect(await manager.trustPresentedPartnerCertificate(id)).toEqual({
+          kind: "trusted-file-changed",
+        });
+      expect(fs.readFileSync(configPath, "utf8")).toContain(
+        `partner_fingerprint: ${PRESENTED}`,
+      );
+      await discard(manager, id);
+      const refused = await manager
+        .createJob(runIntent())
+        .catch((error: unknown) => error);
+      expect(refused).toBeInstanceOf(WorkingFolderFilesRefusedError);
+
+      expect(manager.openMountedConfiguration().present).toBe(true);
+      const { sharedSecret: _omitted, ...intent } = runIntent();
+      const opened = await manager.createJob({
+        ...intent,
+        mountedConfigurationOpened: true,
+      });
+      await exited(manager, opened);
+    },
+  );
+
   test("is refused over its minted pair once the pin on file changed since the run", async () => {
     const { manager, id, configPath } = await certificateRefusedRun();
     fs.writeFileSync(

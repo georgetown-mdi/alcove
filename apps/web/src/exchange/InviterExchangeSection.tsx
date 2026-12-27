@@ -28,12 +28,14 @@ import { inviterRelayCheckShown } from "./inviterRelayCheckModel";
 import {
   BROWSER_RUN_KEEP_OPEN_BODY,
   CHANGE_SFTP_CONNECTION_LABEL,
+  CONNECTION_LOST_HEADING,
   CopyRow,
   FailureAlert,
   FailureRecoveryButton,
   ReattachNotice,
   ReattachedRunFailed,
   SERVER_JOB_KEEP_OPEN_BODY,
+  StartPageLink,
   browserListeningBody,
   leftBehindConfirm,
   untakenRecordConfirm,
@@ -44,6 +46,7 @@ import { reattachHeading, runReattachView } from "./reattachedRunState";
 import { CLOUDFLARE_RELAY_NOT_CHECKED } from "./exchangeRelayCheckModel";
 import { InvitationFileDownload } from "./InvitationFileDownload";
 import { InviterRelayCheck } from "./InviterRelayCheck";
+import { endedByFailure } from "./runFailure";
 import { useBeforeUnloadPrompt } from "./useUnloadGuard";
 import { useDiscardFolder } from "./discardFolder";
 import { useJobExchangeRecordOffer } from "./useJobExchangeRecordOffer";
@@ -53,6 +56,7 @@ import type { AvailableRecordOffer, RunOutputs } from "@psi/runOutputs";
 import type { ExchangeRun } from "./exchangeRun";
 import type { InviterRunBasis } from "@psi/invitation";
 import type { JobRunStatus } from "@psi/jobClient/serverJobExchangeDriver";
+import type { PartnerCertificateTrustEnding } from "@psi/jobClient/partnerCertificateTrustClient";
 import type { ReactNode } from "react";
 import type { RunFailure } from "./runFailure";
 import type { RunRelayWatch } from "@psi/transport/runRelayWatch";
@@ -234,9 +238,11 @@ export function InviterExchangeSection({
   /** Hold the opened configuration's steps: the console did not confirm
    * whether it applied the partner's changed terms to the file. */
   onTermsApplyUnconfirmed?: () => void;
-  /** Record the console's answer to trusting the presented partner certificate of a
-   * refused run: it pinned it, or found another pin, and the retry is offered. */
-  onPartnerCertificateAnswered: (outcome: "trusted" | "pin-changed") => void;
+  /** Record the console's answer to trusting the presented partner certificate
+   * of a refused run, which decides whether the retry is offered. */
+  onPartnerCertificateAnswered: (
+    outcome: PartnerCertificateTrustEnding,
+  ) => void;
   /** Discard the current server-job exchange (cancel-if-running + DELETE), fired
    * as the operator leaves for a fresh exchange from the completion workfoot, so
    * the console's single slot frees for the next one. A no-op on a browser run
@@ -248,7 +254,8 @@ export function InviterExchangeSection({
 }) {
   const phase =
     outputs !== undefined ? "done" : awaitingPartner(run) ? "share" : "running";
-  const settled = phase === "done" || failure !== undefined;
+  const connectionLost = failure?.connectionLost === true;
+  const settled = phase === "done" || endedByFailure(failure);
 
   // Where this run's exchange record stands on the console. Asked only once the
   // run has settled and only where the completion downloads are not already
@@ -317,6 +324,7 @@ export function InviterExchangeSection({
   const secretRetry = useRunSecretRetry(runSecret, onTryAgain);
   const offersStartOver =
     failure !== undefined &&
+    !connectionLost &&
     !connectionCanResolve &&
     failure.stepOutsideApp !== true &&
     (!retryable ||
@@ -339,14 +347,16 @@ export function InviterExchangeSection({
   const invitationShown =
     phase === "share" &&
     minted !== undefined &&
-    (failure === undefined || retryable) &&
+    (failure === undefined || retryable || connectionLost) &&
     !recovering;
   const title =
     reattachHeading(reattach) ??
     (phase === "done"
       ? "Exchange complete"
       : failure !== undefined && !invitationShown
-        ? "Exchange stopped"
+        ? connectionLost
+          ? CONNECTION_LOST_HEADING
+          : "Exchange stopped"
         : phase === "running"
           ? "Exchange in progress"
           : continuesOpenedExchange || resumed
@@ -382,6 +392,7 @@ export function InviterExchangeSection({
       {serverRefusalNotice}
       {failure !== undefined && (
         <FailureAlert failure={failure}>
+          {connectionLost && <StartPageLink />}
           {failure.termsChange !== undefined && (
             <TermsChangeRecovery
               termsChange={failure.termsChange}
@@ -398,8 +409,7 @@ export function InviterExchangeSection({
               <PartnerCertificateTrust
                 jobId={jobId}
                 refused={failure.partnerCertificate}
-                trusted={failure.partnerCertificateTrusted === true}
-                pinChanged={failure.partnerCertificatePinChanged === true}
+                answer={failure.partnerCertificateAnswer}
                 openedRun={failure.openedConfigurationRun === true}
                 onAnswered={onPartnerCertificateAnswered}
               />
@@ -469,7 +479,8 @@ export function InviterExchangeSection({
           to share) and on any failure except a retryable one -- a dead
           invitation (failed authentication, terminal config fault, lapsed
           expiry) must not keep being advertised for copying, while a
-          retryable failure's link stays valid for another attempt. */}
+          retryable failure's link stays valid for another attempt, and a
+          run this page lost may still be waiting on it. */}
       {phase === "share" &&
         continuesOpenedExchange &&
         failure === undefined &&

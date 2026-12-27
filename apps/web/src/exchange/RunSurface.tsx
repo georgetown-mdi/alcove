@@ -1322,6 +1322,20 @@ const REATTACHED_RECORD_CONFIRM: UntakenRecordConfirm = {
     "need them.",
 };
 
+/** The heading of a run whose events this page lost. */
+export const CONNECTION_LOST_HEADING = "Exchange may still be running";
+
+/** The way to the start page, which leaves the run on the console. */
+export function StartPageLink() {
+  return (
+    <div>
+      <Button component={Link} to="/" variant="default" mt="sm">
+        Go to start page
+      </Button>
+    </div>
+  );
+}
+
 /**
  * The run column once the run a busy create re-attached it to has failed, the
  * page has lost that run's events, or the console no longer has it: a fixed
@@ -1353,13 +1367,7 @@ export function ReattachedRunFailed({
             console&apos;s working directory.
           </p>
         )}
-        {(!gone || onStartOwn === undefined) && (
-          <div>
-            <Button component={Link} to="/" variant="default" mt="sm">
-              Go to start page
-            </Button>
-          </div>
-        )}
+        {(!gone || onStartOwn === undefined) && <StartPageLink />}
         {onStartOwn !== undefined &&
           (gone ? (
             <Button className={styles.wrapLabel} mt="sm" onClick={onStartOwn}>

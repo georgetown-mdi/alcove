@@ -86,6 +86,7 @@ import type { InvitationToken } from "@alcove/core/config/invitation";
 import type { JobExchangeOptions } from "@alcove/console-job-api/intentSchemas";
 import type { OneOffTurnToken } from "./oneOffTurnKey";
 import type { OwnRelay } from "@psi/transport/ownRelaySetting";
+import type { PartnerCertificateTrustEnding } from "@psi/jobClient/partnerCertificateTrustClient";
 import type { ReceiptsIntentFields } from "@psi/receiptsModel";
 import type { RunConfiguration } from "@alcove/console-job-api/runConfiguration";
 import type { RunDiagnosticsIntentFields } from "@psi/runDiagnosticsModel";
@@ -389,8 +390,8 @@ export function useAcceptorExchange({
   reattaching: boolean;
   tryAgain: () => void;
   /** Record the console's answer to trusting the presented partner
-   * certificate, which offers the retry. */
-  partnerCertificateAnswered: (outcome: "trusted" | "pin-changed") => void;
+   * certificate, which decides whether the retry is offered. */
+  partnerCertificateAnswered: (outcome: PartnerCertificateTrustEnding) => void;
   abandonRun: () => void;
 } {
   const [run, setRun] = useState<ExchangeRun>(() => initialRun("acceptor"));

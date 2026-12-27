@@ -6,6 +6,7 @@ import { WARNING_SOURCES } from "@alcove/cli-contract";
 
 import {
   JobApiRequestError,
+  RelayedTerminalError,
   createServerJobReattachDriver,
 } from "@psi/jobClient/serverJobExchangeDriver";
 import {
@@ -274,7 +275,7 @@ describe("buildRunEvents", () => {
 
   test("a failure is raised with the alcove.yaml the console stated for the run", () => {
     const { events, raiseFailure } = seat();
-    const error = new Error("the run failed");
+    const error = new RelayedTerminalError("the run failed");
     const configuration = { openedConfiguration: { keyStoreNamed: true } };
 
     events.onRunConfiguration?.(configuration);
@@ -335,6 +336,23 @@ describe("buildRunEvents", () => {
         retry: "withheld",
       }),
     );
+    expect(raiseFailure).not.toHaveBeenCalled();
+  });
+
+  test("losing the events of a console run started here does not say it stopped", () => {
+    const { state, events, raiseFailure } = seat();
+
+    events.onRunConfiguration?.({});
+    events.onError({ category: "exchange", error: new Error("lost") });
+
+    expect(state.failure).toEqual({
+      category: "exchange",
+      title: "This page lost its connection to this exchange",
+      message: "It may still be running. The start page shows where it stands.",
+      connectionLost: true,
+      retry: "withheld",
+    });
+    expect(state.run.failed).toBe(true);
     expect(raiseFailure).not.toHaveBeenCalled();
   });
 

@@ -10,6 +10,8 @@ import {
  * docs/spec/SERVER_JOB_API.md):
  * - `trusted`: the working folder's `alcove.yaml` pins the presented
  *   fingerprint.
+ * - `trusted-file-changed`: it does, and it changed since the run in a way
+ *   that makes the console refuse the run's retry.
  * - `refused`: the edit of that file was refused and changed nothing.
  * - `pin-changed`: that file pins neither the presented fingerprint nor the
  *   one the run was refused against, or pins the refused one again after a
@@ -20,7 +22,21 @@ import {
  * - `error`: anything else, a request that did not complete included.
  */
 export type PartnerCertificateTrustOutcome =
-  "trusted" | "refused" | "pin-changed" | "busy" | "unavailable" | "error";
+  PartnerCertificateTrustEnding | "refused" | "busy" | "unavailable" | "error";
+
+/** The outcomes that end the trust step: nothing is left to trust. */
+export type PartnerCertificateTrustEnding =
+  "trusted" | "trusted-file-changed" | "pin-changed";
+
+export function endsPartnerCertificateTrust(
+  outcome: PartnerCertificateTrustOutcome,
+): outcome is PartnerCertificateTrustEnding {
+  return (
+    outcome === "trusted" ||
+    outcome === "trusted-file-changed" ||
+    outcome === "pin-changed"
+  );
+}
 
 /** The console's answer: `detail` is why a refused edit was refused, raw. */
 export interface PartnerCertificateTrustAnswer {
@@ -30,6 +46,7 @@ export interface PartnerCertificateTrustAnswer {
 
 const ANSWERED_STATUSES: ReadonlySet<string> = new Set([
   "trusted",
+  "trusted-file-changed",
   "refused",
   "pin-changed",
 ]);

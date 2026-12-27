@@ -71,6 +71,7 @@ import {
 import {
   CERTIFICATE_REFUSED,
   expectChangedPartnerPin,
+  expectTrustOverChangedFile,
   stubChangedPartnerPin,
 } from "./changedPartnerPin";
 import {
@@ -78,9 +79,11 @@ import {
   conflictHeld,
   expectGoneRunLeavesOwnExchange,
   expectLostRunLeftForStartPage,
+  expectOwnRunLost,
   expectReattachedRunDiscardedForOwnExchange,
   expectReattachedRunLeftForStartPage,
   failedEvents,
+  loseOwnRunEvents,
 } from "./reattachedRun";
 import { clickSettled, openDisclosure } from "./collapsePanels";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
@@ -2563,6 +2566,22 @@ describe("console inviter run teardown and abandonment", () => {
     );
   });
 
+  test("a run whose events this page lost says it may still be going, and keeps its invitation on screen", async () => {
+    const api = stubJobApi({
+      sftp: { configured: true, host: "dr.example.gov", port: 2222 },
+    });
+    loseOwnRunEvents();
+    app.render(createElement(InviterScreen));
+    await reachReviewCreate();
+    await page
+      .getByRole("button", { name: "Create invitation", exact: true })
+      .click();
+    await expectOwnRunLost(api, "Your invitation is ready");
+    await expect
+      .element(page.getByRole("heading", { name: "Share this invitation" }))
+      .toBeInTheDocument();
+  });
+
   test("a pin changed since a run of an invitation created here ends in opening the file, with no Try again", async () => {
     const api = stubJobApi({
       sftp: { configured: true, host: "dr.example.gov", port: 2222 },
@@ -2576,6 +2595,19 @@ describe("console inviter run teardown and abandonment", () => {
     await expectChangedPartnerPin("held", [
       "Start over with a fresh invitation",
     ]);
+  });
+
+  test("a trust over a file changed since a run of an invitation created here ends in opening the file, with no Try again", async () => {
+    const api = stubJobApi({
+      sftp: { configured: true, host: "dr.example.gov", port: 2222 },
+    });
+    stubChangedPartnerPin("trusted-file-changed");
+    app.render(createElement(InviterScreen));
+    await reachRunningRun(api);
+    api.setJobStatus("failed");
+    api.emitEvent(CERTIFICATE_REFUSED);
+    api.closeEvents();
+    await expectTrustOverChangedFile(["Start over with a fresh invitation"]);
   });
 
   test("start over from a failed run discards it, freeing the slot", async () => {
