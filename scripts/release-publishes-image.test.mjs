@@ -26,11 +26,9 @@ import {
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, "..");
 const SCRIPT = resolve(here, "release-publishes-image.mjs");
-const PUBLISHED_IMAGES = ".github/workflows/published_images.yaml";
 
 const PACKAGE = "ghcr.io/georgetown-mdi/alcove-sftp-relay";
 const IMAGE = `${PACKAGE}:latest`;
-const SUBJECT = "SFTP relay image";
 
 const sandbox = mkdtempSync(join(tmpdir(), "release-publishes-image-"));
 afterAll(() => rmSync(sandbox, { recursive: true, force: true }));
@@ -74,7 +72,7 @@ const runScript = (cwd) => {
   const summary = join(cwd, "..", `summary-${counter}`);
   writeFileSync(output, "");
   writeFileSync(summary, "");
-  const result = spawnSync("node", [SCRIPT, PACKAGE, IMAGE, SUBJECT], {
+  const result = spawnSync("node", [SCRIPT, PACKAGE, IMAGE], {
     cwd,
     env: { ...gitEnv, GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: summary },
     encoding: "utf8",
@@ -96,11 +94,10 @@ describe("the decision, over a real git repository", () => {
     const run = runScript(root);
     expect(run.status).toBe(0);
     expect(run.output).toBe("published=false\n");
-    const expected = unpublishedSummary(PACKAGE, IMAGE, SUBJECT);
-    expect(run.summary).toBe(expected);
-    expect(run.stdout).toBe(expected);
+    expect(run.summary).toBe(unpublishedSummary(PACKAGE, IMAGE));
+    expect(run.stdout).toBe(unpublishedSummary(PACKAGE, IMAGE));
     expect(run.summary).toContain(
-      `Not run: no release tag's release workflow names \`${PACKAGE}\`, so no release has published the SFTP relay image yet. This job scans \`${IMAGE}\` from the first release that does.`,
+      `Not run: no release tag's release workflow publishes \`${PACKAGE}\`, so no release has published it yet. This job scans \`${IMAGE}\` from the first release that does.`,
     );
   });
 
@@ -118,9 +115,7 @@ describe("the decision, over a real git repository", () => {
       const run = runScript(root);
       expect(run.status).toBe(0);
       expect(run.output).toBe("published=true\n");
-      expect(run.stdout).toBe(
-        `Release tag ${tag} publishes the SFTP relay image.\n`,
-      );
+      expect(run.stdout).toBe(`Release tag ${tag} publishes ${PACKAGE}.\n`);
       expect(run.summary).toBe("");
     },
   );
@@ -174,39 +169,6 @@ describe("the decision, over a real git repository", () => {
     });
     expect(result.status).toBe(2);
     expect(result.stderr).toContain("usage:");
-  });
-});
-
-describe("the images published_images.yaml asks about", () => {
-  const { strategy } = parseWorkflow(
-    PUBLISHED_IMAGES,
-    readFileSync(resolve(repoRoot, PUBLISHED_IMAGES), "utf8"),
-  ).jobs.published_image_if_released;
-  const entries = strategy.matrix.include;
-
-  it("are the SFTP relay image and the FIPS image on UBI 9", () => {
-    expect(entries.map(({ image }) => image)).toEqual([
-      "ghcr.io/georgetown-mdi/alcove-sftp-relay:latest",
-      "ghcr.io/georgetown-mdi/alcove:latest-fips-ubi9",
-    ]);
-  });
-
-  it.each(entries)(
-    "names a text this tree's release workflow holds and the image contains: $publishes",
-    ({ publishes, image }) => {
-      expect(
-        readFileSync(resolve(repoRoot, RELEASE_WORKFLOW), "utf8"),
-      ).toContain(publishes);
-      expect(image).toContain(publishes);
-    },
-  );
-
-  it("finds a text that starts with a hyphen", () => {
-    const root = repositoryWith({ "v1.0.0": true });
-    writeFileSync(join(root, RELEASE_WORKFLOW), "tags: -fips-ubi9\n");
-    git(root, "commit", "--quiet", "--all", "-m", "v1.1.0");
-    git(root, "tag", "v1.1.0");
-    expect(publishingTags("-fips-ubi9", root)).toEqual(["v1.1.0"]);
   });
 });
 

@@ -17,15 +17,11 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { workflowDocument } from "./lib/workflows.mjs";
 import {
-  alcoveLabels,
   baseImages,
   builtImage,
   expectedReport,
-  publishedImageProblems,
   runsExpectedNode,
-  unsignedPackageProblems,
 } from "./fips-base-smoke.mjs";
-import { ubi9Labels } from "./fips-ubi9-labels.mjs";
 
 // The build that layers Alcove onto an agency's FIPS base image
 // (support/fips-base/). read-module.sh runs here under a real shell, with only
@@ -229,55 +225,6 @@ describe("reading a base image's FIPS module", () => {
   });
 });
 
-describe("whether a base's package manager checks signatures", () => {
-  const KEY = "gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-vendor";
-  const ON = "[main]\ngpgcheck=1\n";
-  const repo = (...lines) => `[repo]\nname=A repository\n${lines.join("\n")}\n`;
-  const OFF = "the repository repo does not check package signatures";
-
-  it.each([
-    ["on in the repository", "[main]\n", repo("gpgcheck = True", KEY), []],
-    ["inherited from main", ON, repo("enabled=1", KEY), []],
-    ["off over an on main", ON, repo("gpgcheck=0", KEY), [OFF]],
-    ["stated nowhere", "", repo(KEY), [OFF]],
-    ["empty over an on main", ON, repo("gpgcheck=", KEY), [OFF]],
-    ["commented out", "[main]\n#gpgcheck=1\n", repo(KEY), [OFF]],
-    ["on with no gpgkey", ON, repo(), ["the repository repo names no gpgkey"]],
-    [
-      "on with an empty gpgkey",
-      ON,
-      repo("gpgkey="),
-      ["the repository repo names no gpgkey"],
-    ],
-    [
-      "on with its gpgkey on the next line",
-      ON,
-      repo("gpgkey=", "  file:///etc/pki/rpm-gpg/RPM-GPG-KEY-vendor"),
-      [],
-    ],
-    [
-      "off in a disabled repository",
-      ON,
-      `${repo(KEY)}\n[other]\nenabled = 0\ngpgcheck=0\n`,
-      [],
-    ],
-    [
-      "off in the second of two repositories",
-      ON,
-      `${repo(KEY)}\n[other]\ngpgcheck=0\n${KEY}\n`,
-      ["the repository other does not check package signatures"],
-    ],
-    [
-      "on, with every repository disabled",
-      ON,
-      repo("enabled=0", KEY),
-      ["the base image enables no repository"],
-    ],
-  ])("reads a check that is %s", (_label, conf, repos, problems) => {
-    expect(unsignedPackageProblems(conf, repos)).toEqual(problems);
-  });
-});
-
 describe("clearing setuid and setgid bits", () => {
   it("clears them on every file under the folder, without following links", () => {
     const file = (path, mode) => {
@@ -337,27 +284,29 @@ describe("clearing setuid and setgid bits", () => {
   );
 });
 
-describe("what the spec records of the UBI 9 base's module", () => {
+describe("what the spec records of the module in UBI 9", () => {
   const section = read("docs/spec/CONTAINER_IMAGES.md")
     .split(/^(?=## )/m)
     .find((part) => part.startsWith("## What certificate 5573 attests\n"));
   const value = (fact) =>
-    section?.match(new RegExp(`^\\| ${fact} \\| \`([^\`]+)\` \\|`, "m"))?.[1];
+    section?.match(
+      new RegExp(`^\\| ${fact} \\| ["\`]([^"\`]+)["\`] \\|`, "m"),
+    )?.[1];
 
-  // A failure here means the base moved to another package: read the
-  // certificate's sources again before changing the section.
-  it("is the package the image's list holds", () => {
-    const [, version] = read("NOTICE-os-packages-fips-ubi9.tsv").match(
-      /^openssl-fips-provider\t0:(\S+)\t/m,
+  // A failure here means a base moved to another module: read the certificate's
+  // sources again before changing the section.
+  it("is the module each image built on UBI 9 must report", () => {
+    const bases = baseImages().filter(({ image }) =>
+      image.startsWith("registry.access.redhat.com/ubi9/"),
     );
-    expect(value("Package the image holds")).toBe(
-      `openssl-fips-provider-${version}`,
-    );
-  });
-
-  it("is the module version the built image must report", () => {
-    const base = baseImages().find(({ name }) => name === "ubi9-node-minimal");
-    expect(value("Module version")).toBe(base.moduleVersion);
+    expect(bases.map(({ name }) => name)).toEqual([
+      "ubi9",
+      "ubi9-node-minimal",
+    ]);
+    for (const { moduleName, moduleVersion } of bases) {
+      expect(value("Module name")).toBe(moduleName);
+      expect(value("Module version")).toBe(moduleVersion);
+    }
   });
 });
 
@@ -461,68 +410,13 @@ describe("the base images CI builds on", () => {
       expect(image).toMatch(/^[a-z0-9./-]+@sha256:[0-9a-f]{64}$/);
   });
 
-  it("take the Red Hat Node image from the one FROM of the pin file", () => {
-    const base = images.find(({ name }) => name === "ubi9-node-minimal");
-    expect(read("support/fips-ubi9/Dockerfile").match(/^FROM .*$/gm)).toEqual([
-      `FROM ${base.image}`,
-    ]);
-    expect(base.image).toMatch(
-      /^registry\.access\.redhat\.com\/ubi9\/nodejs-26-minimal@/,
-    );
-  });
-
-  it("label only the image a release publishes, as the release labels it", () => {
-    const [labeled, ...others] = images.filter(({ labels }) => labels);
-    expect(others).toEqual([]);
-    expect(labeled.packageList).toBe("fips-ubi9");
-    const alcove = alcoveLabels(read("Dockerfile.fips"));
-    expect(alcove.map((label) => label.split("=")[0])).toEqual([
-      "org.opencontainers.image.source",
-      "org.opencontainers.image.description",
-      "org.opencontainers.image.licenses",
-    ]);
-    expect(alcove[2]).toBe("org.opencontainers.image.licenses=Apache-2.0");
-    expect(labeled.labels).toEqual(
-      ubi9Labels([
-        ...alcove,
-        "org.opencontainers.image.version=unpublished",
-        "org.opencontainers.image.revision=unpublished",
-        "org.opencontainers.image.created=unpublished",
-      ]),
-    );
-  });
-
-  it("have an image a release may publish hold its base's packages and none of its base's labels", () => {
-    const row = (name, version = "1.0", license = "MIT") =>
-      `${name}\t0\t${version}\t1.el9\tx86_64\t${license}\n`;
-    const base = {
-      labels: { vendor: "Red Hat, Inc.", "vcs-type": "git" },
-      packages: row("glibc") + row("nodejs") + row("openssl-libs"),
-    };
-    const built = { ...base, labels: { vendor: "Alcove", "vcs-type": "git" } };
-    const problems = (change) =>
-      publishedImageProblems("fips-ubi9", base, { ...built, ...change });
-    expect(problems({})).toEqual([]);
-    expect(
-      problems({
-        labels: base.labels,
-        packages: row("glibc", "2.0") + row("nodejs") + row("libatomic"),
-      }),
-    ).toEqual([
-      'vendor still has the base image\'s "Red Hat, Inc."',
-      "the build added the package libatomic",
-      "the build removed the package openssl-libs",
-      "the build changed the package glibc",
-    ]);
-  });
-
-  it("give that image the tag the workflow's own checks read", () => {
+  it("give the Node image the tag the workflow's own check reads", () => {
     const { smoke } = workflowDocument(
       root,
       ".github/workflows/fips_base_image.yaml",
     ).jobs;
     expect(smoke.env.UBI9_IMAGE).toBe(
-      builtImage(images.find(({ packageList }) => packageList)),
+      builtImage(images.find(({ name }) => name === "ubi9-node-minimal")),
     );
   });
 

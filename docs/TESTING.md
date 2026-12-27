@@ -791,7 +791,7 @@ It needs Docker alone, so it also runs on a workstation against a local image, a
 
 ## FIPS base image build
 
-`.github/workflows/fips_base_image.yaml` tests the build on an agency's own base image ([DEPLOYMENT.md](DEPLOYMENT.md#building-on-your-agencys-fips-base-image)), on amd64, when a pull request changes the recipe, the `-fips` image's Dockerfile, OpenSSL configuration, entrypoints or probe, `scripts/stage-runtime.mjs`, the pin or package list of the image on UBI 9, the scan's action or exceptions, or the workflow and its scripts, and on a dispatch. A change to the application code or the lockfile alone does not run it.
+`.github/workflows/fips_base_image.yaml` tests the build on an agency's own base image ([DEPLOYMENT.md](DEPLOYMENT.md#building-on-your-agencys-fips-base-image)), on amd64, when a pull request changes the recipe, the `-fips` image's Dockerfile, OpenSSL configuration, entrypoints or probe, `scripts/stage-runtime.mjs`, or the workflow and its smoke scripts, and on a dispatch. A change to the application code or the lockfile alone does not run it.
 It builds the `-fips` image from the tree, then runs `scripts/fips-base-smoke.mjs <-fips image>`, which builds that image onto Amazon Linux 2023 with the certified provider, Red Hat UBI 9 and 10, and Red Hat's minimal Node 26 image on UBI 9.
 On each it checks that:
 
@@ -801,13 +801,7 @@ On each it checks that:
 - the console answers;
 - the signed exchange above completes.
 
-On the last of those bases, which `support/fips-ubi9/Dockerfile` pins, the script also prints the image's labels, size, package tools and packages, with the `-fips` image's size to compare. It fails if the image still has one of its base's labels that does not describe Alcove's image, or if the image's packages are not the base's. It also prints the base's `dnf` configuration, and fails if an enabled repository there does not check package signatures or names no key. The workflow then checks that:
-
-- no file in the image has a setuid or setgid bit;
-- its OS packages are those of `NOTICE-os-packages-fips-ubi9.tsv`;
-- the vulnerability scan passes.
-
-`scripts/fips-base-smoke.mjs <-fips image> --build-only` builds on that base alone, prints the same, and checks the labels, packages and repositories alone. The release workflow's dry run does that on amd64 and arm64.
+On the last of those bases, the workflow then checks that no file in the built image has a setuid or setgid bit.
 
 The script needs Docker alone, and leaves the images it builds. `scripts/fips-base.test.mjs` covers what the module reading refuses and the clearing of setuid and setgid bits, with no Docker.
 

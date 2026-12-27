@@ -1027,8 +1027,7 @@ describe("the publish sequence", () => {
         .replace(tag, "")
         .replace(/^ {6}- name: Sign the image\n/m, (sign) => `${tag}\n${sign}`);
       const violations = violationsOf(moved);
-      // The signature, its verification and the attestation of four images.
-      expect(violations).toHaveLength(12);
+      expect(violations).toHaveLength(9);
       for (const violation of violations) {
         expect(violation).toContain('"Tag the signed images"');
       }

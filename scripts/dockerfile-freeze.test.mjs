@@ -695,23 +695,19 @@ for (const {
       // NOTICE holds the notice of each package the CLI loads that ships no
       // license file of its own in node_modules, and names the OS-package
       // lists and source terms as sitting beside it.
-      const notices = [
+      const files = [
         "NOTICE",
         "NOTICE-os-packages.md",
         "NOTICE-os-packages-default.tsv",
         "NOTICE-os-packages-fips.tsv",
-        // The image on UBI 9 takes this one's /app, and must carry both.
-        ...(file === "Dockerfile.fips"
-          ? ["NOTICE-os-packages-fips-ubi9.tsv", "NOTICE-ubi-eula.txt"]
-          : []),
       ];
-      for (const notice of notices) {
+      for (const file of files) {
         const copy = image.runtimeCopies.find(({ dests }) =>
-          dests.includes(`/app/${notice}`),
+          dests.includes(`/app/${file}`),
         );
-        expect(copy, notice).toBeDefined();
+        expect(copy, file).toBeDefined();
         expect(copy.flags.some((f) => f.startsWith("--from="))).toBe(false);
-        expect(copy.sources, notice).toContain(notice);
+        expect(copy.sources, file).toContain(file);
       }
     });
 

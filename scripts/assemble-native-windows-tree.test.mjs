@@ -253,23 +253,15 @@ describe("the engine in the tree", () => {
 });
 
 describe("the tree's attribution files", () => {
-  it.each([
-    ["Dockerfile", []],
-    // The FIPS image on UBI 9 takes /app from the FIPS variant.
-    [
-      "Dockerfile.fips",
-      ["NOTICE-os-packages-fips-ubi9.tsv", "NOTICE-ubi-eula.txt"],
-    ],
-  ])(
-    "are the ones %s copies into /app, UBI 9's aside",
-    (dockerfile, ubi9Files) => {
+  it.each(["Dockerfile", "Dockerfile.fips"])(
+    "are the ones %s copies into /app",
+    (dockerfile) => {
       const copy = readFileSync(join(repoRoot, dockerfile), "utf8")
         .split("\n")
         .find((line) => /^COPY NOTICE\s.*\s\/app\/$/.test(line));
       expect(copy).toBeDefined();
       expect(copy.trim().split(/\s+/).slice(1)).toEqual([
         ...ATTRIBUTION_FILES,
-        ...ubi9Files,
         "/app/",
       ]);
     },

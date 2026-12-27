@@ -110,8 +110,8 @@ describe("the release's image builds", () => {
     stepsOf(job).filter(usesPrefix("docker/build-push-action@")),
   );
 
-  it("finds the two push builds alone", () => {
-    expect(builds.map((step) => step.id)).toEqual(["push", "push_ubi9"]);
+  it("finds the push build alone", () => {
+    expect(builds.map((step) => step.id)).toEqual(["push"]);
   });
 
   it.each(builds.map((step) => [step.id, step]))(

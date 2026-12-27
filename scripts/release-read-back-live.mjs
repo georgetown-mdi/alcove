@@ -12,8 +12,7 @@
 //      image index, which no release signed or attested.
 //   3. A moved tag fails: MOVED_VERSION's tags naming GOOD_RELEASE's digests,
 //      which are signed, but under GOOD_RELEASE's identity. The regexp
-//      docs/RELEASES.md publishes would accept them. GOOD_RELEASE has no FIPS
-//      image on UBI 9, so that image's tags fail as missing.
+//      docs/RELEASES.md publishes would accept them.
 //
 // Cases 2 and 3 stand in for the registry's tag lookup and nothing else: the
 // cosign calls and the digests they name are real. Needs `cosign` on the PATH
@@ -29,10 +28,7 @@ import {
   verifyCommand,
 } from "./release-read-back.mjs";
 
-/**
- * A release that published every artifact the verification checks but the FIPS
- * image on UBI 9, which it came before.
- */
+/** A release that published every artifact the verification checks. */
 export const GOOD_RELEASE = "0.9.0-beta.2";
 
 /**
@@ -197,17 +193,13 @@ export async function movedTagProblems() {
     problems.push(`it exited ${outcome.exitCode}, not 1`);
   }
   const failed = failedReferences(outcome, ["tag", "signature", "attestation"]);
-  const expected = [
-    ...IMAGE_REPOSITORIES.map(
-      (repository) => `tag ${repository}:${MOVED_VERSION}-fips-ubi9`,
-    ),
-    ...GOOD_ARTIFACTS.flatMap(({ repositories, digest, attested }) =>
+  const expected = GOOD_ARTIFACTS.flatMap(
+    ({ repositories, digest, attested }) =>
       repositories.flatMap((repository) => [
         ...(attested ? [`attestation ${repository}@${digest}`] : []),
         `signature ${repository}@${digest}`,
       ]),
-    ),
-  ];
+  );
   if (!same(failed, expected)) {
     problems.push(
       `it failed\n  ${failed.join("\n  ")}\nnot\n  ${expected.join("\n  ")}`,
