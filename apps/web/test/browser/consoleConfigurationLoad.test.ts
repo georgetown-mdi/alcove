@@ -25,7 +25,6 @@ import {
   CONFIGURATION_BUSY_HOLD,
   CONFIGURATION_SAVED,
   CONFIGURATION_SAVE_WARNED_TITLE,
-  CONFIGURATION_TERMS_NOT_SAVED,
   CREATE_INVITATION_LABEL,
   EDITED_TERMS_TITLE,
   IN_PLACE_IDENTITY_FILE_NOTICE,
@@ -55,6 +54,7 @@ import {
   UNCONFIRMED_WRITE_HOLD,
   UNSAVED_CHANGES_HOLD,
   applyOverUnsavedChangesHold,
+  termsNotSavedLine,
   unreadableCredentialPrompt,
 } from "@console/mountedConfiguration";
 import {
@@ -1311,6 +1311,13 @@ describe("what alcove check finds in the opened configuration", () => {
   });
 });
 
+/** What a save of a configuration whose run is withheld says of edited terms. */
+const EDITED_TERMS_LEFT_OUT = termsNotSavedLine({
+  runWithheld: true,
+  termsEdited: true,
+  placedInPart: false,
+});
+
 async function reviewKeylessWebrtcRun(): Promise<void> {
   stubConfigRoute(
     {
@@ -1425,7 +1432,7 @@ describe("the open configuration over the files it is derived across", () => {
       .element(page.getByText(CONFIGURATION_SAVED).first())
       .toBeInTheDocument();
     await expect
-      .element(page.getByText(CONFIGURATION_TERMS_NOT_SAVED))
+      .element(page.getByText(EDITED_TERMS_LEFT_OUT))
       .toBeInTheDocument();
     expect(savedBodies).toHaveLength(1);
     expect(savedBodies[0]).toMatchObject({ signing: { mode: "none" } });
@@ -1452,9 +1459,7 @@ describe("the open configuration over the files it is derived across", () => {
     await expect
       .element(page.getByText(CONFIGURATION_SAVED).first())
       .toBeInTheDocument();
-    expect(document.body.textContent).not.toContain(
-      CONFIGURATION_TERMS_NOT_SAVED,
-    );
+    expect(document.body.textContent).not.toContain(EDITED_TERMS_LEFT_OUT);
   });
 
   test("an sftp configuration with no usable key file beside it is saved back without its changed terms, which the step says", async () => {
@@ -1484,12 +1489,12 @@ describe("the open configuration over the files it is derived across", () => {
     });
     await save.click();
     await expect.element(page.getByText(SETTINGS_SAVED)).toBeInTheDocument();
-    expect(page.getByText(CONFIGURATION_TERMS_NOT_SAVED).query()).toBeNull();
+    expect(page.getByText(EDITED_TERMS_LEFT_OUT).query()).toBeNull();
 
     await changeTerms();
     await save.click();
     await expect
-      .element(page.getByText(CONFIGURATION_TERMS_NOT_SAVED))
+      .element(page.getByText(EDITED_TERMS_LEFT_OUT))
       .toBeInTheDocument();
     expect(savedBodies).toEqual([{}, {}]);
   });
@@ -4894,6 +4899,10 @@ describe("an opened configuration over an input no built-in key covers", () => {
     profile: unknown = UNCOVERED_PROFILE,
     sftp?: unknown,
     check?: unknown,
+    answers: Pick<
+      NonNullable<Parameters<typeof stubConfigRoute>[1]>,
+      "createRefusal" | "saveAnswer"
+    > = {},
   ): Promise<void> {
     stubConfigRoute(
       {
@@ -4908,6 +4917,7 @@ describe("an opened configuration over an input no built-in key covers", () => {
         profile,
         ...(sftp !== undefined ? { sftp } : {}),
         ...(check !== undefined ? { check } : {}),
+        ...answers,
       },
     );
     app.render(createElement(InviterScreen));
@@ -5393,6 +5403,97 @@ describe("an opened configuration over an input no built-in key covers", () => {
         .element(page.getByRole("button", { name: action }))
         .toBeEnabled();
       await expect.element(start()).toBeEnabled();
+    },
+  );
+
+  const cleanedTerms = () => ({
+    linkageTerms: getDefaultLinkageTerms(
+      "County Health",
+      STATED_COLUMNS as Metadata,
+    ),
+  });
+  const saveSteps = () =>
+    page.getByRole("button", { name: SAVE_CONFIGURATION_LABEL });
+
+  test.each(
+    CHANNELS.flatMap((channel) => [
+      { channel, answer: "written", line: SETTINGS_SAVED },
+      { channel, answer: "unchanged", line: SETTINGS_ALREADY_SAVED },
+    ]),
+  )(
+    "a save ($answer) of a $channel file says it left a cleaning step out, until a start writes it",
+    async ({ channel, answer, line }) => {
+      await openOverUncoveredInput(
+        channel,
+        { document: { ...DOCUMENTS[channel], ...cleanedTerms() } },
+        CLIENTS_PROFILE,
+        undefined,
+        undefined,
+        {
+          createRefusal: "opened-configuration-not-runnable",
+          saveAnswer: {
+            written: true,
+            ...(answer === "unchanged" ? { unchanged: true } : {}),
+          },
+        },
+      );
+      await continueToReview();
+      const leftOut = termsNotSavedLine({
+        runWithheld: false,
+        termsEdited: false,
+        placedInPart: false,
+      });
+      await openDisclosure(/Receipts and record keeping/);
+      const note = page.getByLabelText("Retention note", { exact: true });
+      await userEvent.fill(note, "Destroyed after 90 days.");
+      await saveSteps().click();
+      await expect
+        .element(page.getByText(line, { exact: true }))
+        .toBeInTheDocument();
+
+      await userEvent.fill(note, "Destroyed after 30 days.");
+      await removeCleaningStep();
+      await saveSteps().click();
+      await expect
+        .element(page.getByText(`${line} ${leftOut}`, { exact: true }))
+        .toBeInTheDocument();
+      expect(savedBodies[1]).not.toHaveProperty("standardization");
+
+      await start().click();
+      await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
+      expect(savedBodies[2]).toHaveProperty("standardization");
+      await page.getByRole("button", { name: "Start over" }).click();
+      await expect.element(start()).toBeEnabled();
+      expect(app.container.textContent).not.toContain(leftOut);
+    },
+  );
+
+  test.each([
+    { channel: "webrtc", line: CONFIGURATION_SAVED },
+    { channel: "sftp", line: SETTINGS_SAVED },
+  ] as const)(
+    "a save of a $channel file whose run is held says it left a cleaning step out",
+    async ({ channel, line }) => {
+      await openOverUncoveredInput(
+        channel,
+        { document: { ...DOCUMENTS[channel], ...cleanedTerms() } },
+        CLIENTS_PROFILE,
+        undefined,
+        KEYLESS_CHECK,
+      );
+      await continueToReview();
+      await removeCleaningStep();
+      await saveSteps().click();
+      const leftOut = termsNotSavedLine({
+        runWithheld: true,
+        termsEdited: false,
+        placedInPart: false,
+      });
+      await expect
+        .element(page.getByText(`${line} ${leftOut}`, { exact: true }))
+        .toBeInTheDocument();
+      expect(savedBodies).toHaveLength(1);
+      expect(savedBodies[0]).not.toHaveProperty("standardization");
     },
   );
 

@@ -1028,13 +1028,33 @@ export const CONFIGURATION_ALREADY_SAVED =
   "The alcove.yaml in your working folder already holds these settings, so " +
   "nothing was written. Run it with Alcove on the command line.";
 
-/** What the review step adds after the saved line where a plain Save of a
- * configuration whose run is withheld left the steps' edited terms out of the
- * file. */
-export const CONFIGURATION_TERMS_NOT_SAVED =
-  "Your changes to the terms were not saved. To change them, fix the " +
-  `.alcove.key problem shown on this step, open alcove.yaml again and choose ${SAVE_AND_MAKE_TERMS_UPDATE_LABEL}, ` +
-  "or edit alcove.yaml.";
+/** What the review step adds after the saved line where a save on its own left
+ * terms, column roles or cleaning changed on the steps out of the file, with
+ * what writes them: a start, or where the run is withheld over its key file
+ * (`runWithheld`), what the step offers once that is fixed, which for terms the
+ * partner holds too (`termsEdited`) is the save that makes a terms update. */
+export function termsNotSavedLine({
+  runWithheld,
+  termsEdited,
+  placedInPart,
+}: {
+  runWithheld: boolean;
+  termsEdited: boolean;
+  placedInPart: boolean;
+}): string {
+  const action = termsEdited
+    ? SAVE_AND_MAKE_TERMS_UPDATE_LABEL
+    : START_OPENED_EXCHANGE_LABEL;
+  return (
+    "Your changes to the terms, column roles or cleaning steps are not in " +
+    "alcove.yaml yet. " +
+    (runWithheld
+      ? "Fix the .alcove.key problem shown on this step, open alcove.yaml " +
+        `again, make the changes again and choose ${action}, or edit ` +
+        "alcove.yaml."
+      : startSavesOrUndo(placedInPart))
+  );
+}
 
 /** What the review step says once an sftp or shared-folder configuration's
  * settings are written. */
@@ -1138,11 +1158,19 @@ export const UNSAVED_CHANGES_HOLD =
   "Your changes are not in alcove.yaml yet. Go to the review step and choose " +
   `${START_OPENED_EXCHANGE_LABEL}, which saves them first, or undo them there.`;
 
+/** The ways on from a term, column role or cleaning step the file does not
+ * hold. One changed and set back stays changed where the steps hold the file's
+ * terms only in part (`placedInPart`, {@link termsPlacedInPart}). */
+function startSavesOrUndo(placedInPart: boolean): string {
+  const undoes = placedInPart
+    ? "close the configuration and open it again without them"
+    : "undo them";
+  return `Choose ${START_OPENED_EXCHANGE_LABEL}, which saves them first, or ${undoes}.`;
+}
+
 /** Why the review step does not apply a terms update while the steps hold a
  * change the file does not: the file is read again after it. A save on its own
- * writes no terms, column role or cleaning (`terms`), and one of those changed
- * and set back stays changed where the steps hold the file's terms only in part
- * (`placedInPart`, {@link termsPlacedInPart}). */
+ * writes no terms, column role or cleaning (`terms`). */
 export function applyOverUnsavedChangesHold({
   terms,
   placedInPart,
@@ -1150,16 +1178,12 @@ export function applyOverUnsavedChangesHold({
   terms: boolean;
   placedInPart: boolean;
 }): string {
-  const saves = terms
-    ? `${START_OPENED_EXCHANGE_LABEL}, which saves them first`
-    : `${SAVE_CONFIGURATION_LABEL} first`;
-  const undoes =
-    terms && placedInPart
-      ? "close the configuration and open it again without them"
-      : "undo them";
   return (
     "Your changes are not in alcove.yaml yet, and applying this update would " +
-    `drop them. Choose ${saves}, or ${undoes}.`
+    "drop them. " +
+    (terms
+      ? startSavesOrUndo(placedInPart)
+      : `Choose ${SAVE_CONFIGURATION_LABEL} first, or undo them.`)
   );
 }
 

@@ -5,8 +5,13 @@ import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTe
 import {
   INVITER_SCREEN_INITIAL,
   inviterScreenReducer,
+  openedTermsSaved,
   openedTermsStanding,
 } from "@exchange/inviterScreenModel";
+import {
+  applyOverUnsavedChangesHold,
+  termsNotSavedLine,
+} from "@console/mountedConfiguration";
 import {
   editorFromCsv,
   editorWithAlgorithm,
@@ -23,7 +28,7 @@ import {
   sealEditor,
 } from "@psi/inviterEditor";
 import { openedStepsSettings, unsavedSteps } from "@console/unsavedSteps";
-import { applyOverUnsavedChangesHold } from "@console/mountedConfiguration";
+import { buildAdvancedInvite } from "@psi/authoring/advancedInvite";
 import { editorWithLoadedTerms } from "@console/loadedConfig";
 
 import type { AcquiredCsv, InviterEditor } from "@psi/inviterEditor";
@@ -411,6 +416,19 @@ test("a cleaning step put back as the file has it no longer counts", () => {
   ).toEqual(NONE);
 });
 
+test("a cleaning step a start saved no longer counts", () => {
+  const removed = edited(opened(), removeFirstStep);
+  const session = removed.editor!;
+  expect(
+    unsavedIn(
+      inviterScreenReducer(
+        removed,
+        openedTermsSaved(session, buildAdvancedInvite(session.draft))!,
+      ),
+    ),
+  ).toEqual(NONE);
+});
+
 test("a cleaning step counts together with an own setting", () => {
   const state = edited(opened(), removeFirstStep);
   expect(
@@ -454,5 +472,29 @@ test("the hold names what saves the change and what drops it", () => {
   );
   expect(applyOverUnsavedChangesHold({ terms: true, placedInPart: true })).toBe(
     "Your changes are not in alcove.yaml yet, and applying this update would drop them. Choose Start exchange, which saves them first, or close the configuration and open it again without them.",
+  );
+});
+
+test("a save names what it left out and what writes it", () => {
+  const line = (
+    runWithheld: boolean,
+    termsEdited: boolean,
+    placedInPart = false,
+  ) => termsNotSavedLine({ runWithheld, termsEdited, placedInPart });
+  const leftOut =
+    "Your changes to the terms, column roles or cleaning steps are not in alcove.yaml yet.";
+  expect(line(false, true)).toBe(
+    `${leftOut} Choose Start exchange, which saves them first, or undo them.`,
+  );
+  expect(line(false, false, true)).toBe(
+    `${leftOut} Choose Start exchange, which saves them first, or close the configuration and open it again without them.`,
+  );
+  const fix =
+    "Fix the .alcove.key problem shown on this step, open alcove.yaml again, make the changes again and choose";
+  expect(line(true, true)).toBe(
+    `${leftOut} ${fix} Save and make a terms update, or edit alcove.yaml.`,
+  );
+  expect(line(true, false)).toBe(
+    `${leftOut} ${fix} Start exchange, or edit alcove.yaml.`,
   );
 });

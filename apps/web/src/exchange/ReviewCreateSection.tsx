@@ -35,7 +35,10 @@ import { runDiagnosticsProblems } from "@psi/runDiagnosticsModel";
 import { runsInPlace } from "@alcove/console-job-api/intentSchemas";
 
 import {
-  CONFIGURATION_TERMS_NOT_SAVED,
+  COORDINATION_SERVER_LOADING,
+  COORDINATION_SERVER_MISSING,
+} from "@console/signalingServerModel";
+import {
   CREATE_INVITATION_LABEL,
   OPENED_EXCHANGE_CONTINUES,
   OPENED_EXCHANGE_RUNS_IN_PLACE,
@@ -45,10 +48,6 @@ import {
   configurationNotSavedLine,
   configurationSavedLine,
 } from "@console/mountedConfiguration";
-import {
-  COORDINATION_SERVER_LOADING,
-  COORDINATION_SERVER_MISSING,
-} from "@console/signalingServerModel";
 import {
   ConfigurationSaveWarnings,
   EditedTermsNotice,
@@ -1033,8 +1032,8 @@ export function ReviewCreateSection({
                   runWithheld === undefined ||
                     configurationSave.savesOwnSettings,
                 ) +
-                (configurationSave.termsNotSaved
-                  ? ` ${CONFIGURATION_TERMS_NOT_SAVED}`
+                (configurationSave.termsNotSaved !== undefined
+                  ? ` ${configurationSave.termsNotSaved}`
                   : "")
               : saveState?.status === "failed"
                 ? configurationNotSavedLine(saveState)

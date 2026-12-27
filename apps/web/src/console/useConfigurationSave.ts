@@ -104,9 +104,6 @@ export interface ConfigurationSave {
   saving: boolean;
   /** Whether a save on its own is offered. */
   offered: boolean;
-  /** Whether that save leaves out terms the steps hold and the file does
-   * not. */
-  leavesTermsOut: boolean;
   /** Whether a save writes an sftp or filedrop configuration's own
    * settings. */
   savesOwnSettings: boolean;
@@ -451,7 +448,6 @@ export function useConfigurationSave({
       saveBackOffered ||
       ownSettingsDrafts !== undefined ||
       (handsBackInPlace && (settingsUnsaved || save.status !== "idle")),
-    leavesTermsOut: saveBackOffered && terms.edited,
     savesOwnSettings: ownSettingsDrafts !== undefined,
     ownSettingsHeld: ownSettingsSaveHeld,
     sendable:

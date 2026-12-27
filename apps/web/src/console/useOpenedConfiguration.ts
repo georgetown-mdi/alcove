@@ -34,8 +34,10 @@ import {
   openedSignalingServer,
   openedWebrtcEndpoint,
   opensInPlace,
+  runWithheldReason,
   savedFileNotOpenedLine,
   sharedFolderStop,
+  termsNotSavedLine,
   termsPlacedInPart,
 } from "./mountedConfiguration";
 import { changesSharedFolder } from "./otherSettingsModel";
@@ -70,9 +72,9 @@ export interface ConfigurationSaveAction {
   /** The save writes an sftp or filedrop configuration's own settings through
    * its settings save, which its saved copy states. */
   savesOwnSettings: boolean;
-  /** The steps hold terms the opened file does not, and the save leaves them
-   * out: a written save says so after its saved line. */
-  termsNotSaved: boolean;
+  /** What a written save adds after its saved line where the steps hold terms,
+   * column roles or cleaning it left out of the file. */
+  termsNotSaved: string | undefined;
   /** The save cannot be sent yet: the steps hold a setting it cannot write,
    * which its card reports as a problem, or a start, an unconfirmed write or
    * the edited-terms warning's own save holds it. */
@@ -532,13 +534,19 @@ export function useOpenedConfiguration({
 
   // The review step offers a save on its own where the run is withheld, for an
   // sftp or filedrop configuration, and for a changed setting of a webrtc
-  // one. It leaves out terms the steps changed, which it says only where
-  // the run is withheld: elsewhere the start saves them.
+  // one. It leaves out terms, column roles and cleaning the steps changed.
   const configurationSave: ConfigurationSaveAction | undefined = save.offered
     ? {
         state: save.shown,
         savesOwnSettings: save.savesOwnSettings,
-        termsNotSaved: save.leavesTermsOut,
+        termsNotSaved: save.unsavedTerms
+          ? termsNotSavedLine({
+              runWithheld:
+                runWithheldReason(mountedConfiguration) !== undefined,
+              termsEdited: terms.edited,
+              placedInPart: termsPlacedInPart(mountedConfiguration),
+            })
+          : undefined,
         held:
           minting ||
           writeUnconfirmed ||
