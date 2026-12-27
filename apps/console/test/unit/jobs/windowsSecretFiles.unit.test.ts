@@ -299,12 +299,9 @@ describe("the credential folder on Windows", () => {
 
   test("a credential whose access list cannot be narrowed is not kept", () => {
     const shared = scratchDir("windows-materialize-refused");
-    const failing = scratchDir("windows-icacls-failing");
-    fs.writeFileSync(path.join(failing, "icacls"), "#!/bin/sh\nexit 5\n", {
-      mode: 0o755,
-    });
-    vi.stubEnv("PATH", `${failing}${path.delimiter}${process.env.PATH}`);
+    const failingRuns = stubIcacls(scratchDir("windows-icacls-failing"), 5);
     expect(() => materializeSftpCredential(shared, "hunter2")).toThrow();
+    expect(failingRuns()).toHaveLength(1);
     expect(fs.readdirSync(path.join(shared, String(process.pid)))).toEqual([]);
   });
 

@@ -13,6 +13,10 @@ import {
   redactAndRenderOperatorSuppliedText,
   sanitizeErrorForDisplay,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import {
+  windowsFolder,
+  windowsProgramPath,
+} from "@alcove/party-files/windowsPrograms";
 import { windowsAccountFolder } from "@alcove/cli-contract/signing-identity-location";
 
 import {
@@ -80,10 +84,6 @@ export interface NativeMachine {
   ) => Promise<WorkingFolderChoice>;
 }
 
-function windowsFolder(): string {
-  return process.env["SystemRoot"] ?? "C:\\Windows";
-}
-
 function thisMachine(): NativeMachine {
   // This process runs <install>\node\node.exe.
   const installFolder = path.dirname(path.dirname(process.execPath));
@@ -103,12 +103,10 @@ function thisMachine(): NativeMachine {
   };
 }
 
-/** Open `address` in the default browser as Windows does a link. The program
- * is named by its full path: a bare name is looked for in the working folder
- * first. */
+/** Open `address` in the default browser as Windows does a link. */
 async function openBrowser(address: string): Promise<void> {
   const child = spawn(
-    path.win32.join(windowsFolder(), "System32", "rundll32.exe"),
+    windowsProgramPath("rundll32"),
     ["url.dll,FileProtocolHandler", address],
     { detached: true, stdio: "ignore" },
   );

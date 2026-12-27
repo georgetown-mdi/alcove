@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { UsageError } from "@alcove/errors/errors";
+import { windowsProgramPath } from "@alcove/party-files/windowsPrograms";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { configureLogFile } from "../../../src/util/logging";
@@ -23,8 +24,8 @@ vi.mock("node:child_process", async (importOriginal) => {
     ...actual,
     execFileSync: (file: string, args: readonly string[]) => {
       execFile.commands.push([file, ...args]);
-      if (file === "whoami") return "HOST\\operator\n";
-      if (file === "icacls") {
+      if (file === windowsProgramPath("whoami")) return "HOST\\operator\n";
+      if (file === windowsProgramPath("icacls")) {
         if (execFile.icaclsFails) throw new Error("icacls exited 5");
         return "";
       }
@@ -59,7 +60,9 @@ function onWindows<T>(body: () => T): T {
 }
 
 function icaclsCalls(): string[][] {
-  return execFile.commands.filter(([file]) => file === "icacls");
+  return execFile.commands.filter(
+    ([file]) => file === windowsProgramPath("icacls"),
+  );
 }
 
 test.skipIf(process.platform === "win32")(
@@ -69,7 +72,13 @@ test.skipIf(process.platform === "win32")(
     onWindows(() => configureLogFile(logPath)).close();
 
     expect(icaclsCalls()).toEqual([
-      ["icacls", logPath, "/inheritance:r", "/grant:r", "HOST\\operator:(M)"],
+      [
+        windowsProgramPath("icacls"),
+        logPath,
+        "/inheritance:r",
+        "/grant:r",
+        "HOST\\operator:(M)",
+      ],
     ]);
   },
 );

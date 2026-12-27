@@ -475,9 +475,9 @@ export const CLI_CHILD_NODE_FLAG = "--expose-gc";
  * The variables Windows sets that a CLI process there reads, itself or through
  * the system: LOCALAPPDATA names the folder its signing identity is in, and
  * USERPROFILE is its home folder (Node's `os.homedir`). SYSTEMROOT is where
- * Windows finds the system libraries of Node and of the `icacls`, `whoami` and
- * PowerShell the CLI runs. TEMP is Node's temporary folder, and TMP the one
- * Windows gives those programs, read before TEMP.
+ * the CLI finds the `icacls`, `whoami` and PowerShell it runs, and Windows the
+ * system libraries of those and of Node. TEMP is Node's temporary folder, and
+ * TMP the one Windows gives those programs, read before TEMP.
  */
 const WINDOWS_CHILD_ENV = [
   "LOCALAPPDATA",
