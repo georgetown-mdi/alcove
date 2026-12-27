@@ -1,0 +1,142 @@
+import { useRef } from "react";
+
+import { Anchor, Button, Text } from "@mantine/core";
+import { Dropzone } from "@mantine/dropzone";
+
+import { MAX_CSV_FILE_BYTES, loadCSVFirstRows } from "@alcove/csv/file";
+import { FIRST_ROWS_LIMIT } from "@alcove/console-job-api/workInputResponses";
+
+import { FirstRows } from "@components/FirstRows";
+import { byteSizeLabel } from "@psi/formatting";
+import styles from "@styles/app.module.css";
+
+import { AcceptorConsentStep } from "./AcceptorConsentStep";
+import { FILE_ASSURANCE_LINE } from "./fileAssurance";
+
+import type { AcceptorConsentStepProps } from "./AcceptorConsentStep";
+import type { CsvDelimiterResolution } from "@components/csvDelimiterChoice";
+import type { FileRejection } from "@mantine/dropzone";
+
+/**
+ * The web app's consent step: {@link AcceptorConsentStep} with the file dropped
+ * or chosen in this browser, which reads it once the consent gate passes.
+ */
+export function WebAcceptorConsentStep({
+  file,
+  onFile,
+  onReject,
+  maxMb,
+  rejectionMessage,
+  sampleOffered,
+  onChooseSample,
+  delimiter,
+  ...step
+}: AcceptorConsentStepProps & {
+  file: File | undefined;
+  onFile: (file: File) => void;
+  onReject: (rejections: Array<FileRejection>) => void;
+  /** The largest file taken, in megabytes. */
+  maxMb: number;
+  /** Why the dropzone turned a file away. */
+  rejectionMessage: string | undefined;
+  /** Whether this browser made the invitation from the sample data. */
+  sampleOffered: boolean;
+  onChooseSample: () => void;
+  delimiter: CsvDelimiterResolution;
+}) {
+  const { parsing } = step;
+  const csvDelimiter = delimiter.ok ? delimiter.delimiter : undefined;
+  // Opens the dropzone's file picker from the filecard's "Choose a different
+  // file" button.
+  const openFilePicker = useRef<() => void>(null);
+  return (
+    <AcceptorConsentStep
+      {...step}
+      fileAssurance={FILE_ASSURANCE_LINE}
+      fileMissingText="A file is needed before the exchange can be set up. Drag one into the box above, or select it to browse."
+      intake={
+        <>
+          <Dropzone
+            className={styles.dropzone}
+            disabled={!delimiter.ok}
+            openRef={openFilePicker}
+            onDrop={(files) => {
+              const chosen = files.at(0);
+              if (chosen !== undefined) onFile(chosen);
+            }}
+            onReject={onReject}
+            accept={["text/plain", "text/csv", "application/vnd.ms-excel"]}
+            maxSize={MAX_CSV_FILE_BYTES}
+            multiple={false}
+            loading={parsing}
+            aria-label="Your data file"
+            mt="md"
+          >
+            <p>
+              <strong>Drag your CSV here, or select to browse</strong>
+            </p>
+            <p className={styles.dropzoneMax}>(Max file size: {maxMb} MB)</p>
+          </Dropzone>
+          {rejectionMessage !== undefined && (
+            <Text role="alert" c="error" size="sm" mt="xs">
+              {rejectionMessage}
+            </Text>
+          )}
+          {sampleOffered && file === undefined && (
+            <p className={`${styles.small} ${styles.sub}`}>
+              You created this invitation from sample data in this browser.{" "}
+              <Anchor
+                inherit
+                component="button"
+                type="button"
+                onClick={onChooseSample}
+              >
+                Use the sample partner file
+              </Anchor>{" "}
+              to accept it.
+            </p>
+          )}
+          {file !== undefined && (
+            <div className={styles.fileCard}>
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                aria-hidden="true"
+              >
+                <path d="M13 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9z" />
+                <path d="M13 3v6h6" />
+              </svg>
+              <div>
+                <div className={`${styles.fileName} ${styles.mono}`}>
+                  {file.name}
+                </div>
+                <div className={`${styles.fileMeta} ${styles.mono}`}>
+                  {byteSizeLabel(file.size)}
+                </div>
+              </div>
+              <Button
+                variant="subtle"
+                size="compact-sm"
+                ml="auto"
+                onClick={() => openFilePicker.current?.()}
+              >
+                Choose a different file
+              </Button>
+            </div>
+          )}
+          {file !== undefined && delimiter.ok && (
+            <FirstRows
+              file={file}
+              csvDelimiter={csvDelimiter}
+              readRows={() =>
+                loadCSVFirstRows(file, FIRST_ROWS_LIMIT, csvDelimiter)
+              }
+            />
+          )}
+        </>
+      }
+    />
+  );
+}

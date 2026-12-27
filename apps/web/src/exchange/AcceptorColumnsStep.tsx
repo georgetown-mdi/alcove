@@ -64,10 +64,27 @@ import type {
   AcceptorUnsatisfiedField,
   AcceptorVerdictViewModel,
 } from "./acceptorColumnsModel";
+import type { ComponentProps, ReactNode } from "react";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
-import type { ReactNode } from "react";
 import type { ReviewedKeptConfiguration } from "@alcove/cli-contract";
+
+/** What each app's columns step takes from the screen and passes on: all but
+ * the cards, the holds on Start, and the kept file each app states itself. */
+export type AcceptorColumnsStepProps = Omit<
+  ComponentProps<typeof AcceptorColumnsStep>,
+  | "connectionSection"
+  | "connectionBlocked"
+  | "connectionHeld"
+  | "exchangeFilesSection"
+  | "exchangeFilesBlocked"
+  | "connectionTuningBlocked"
+  | "runDiagnosticsBlocked"
+  | "receiptsBlocked"
+  | "signingIdentityDivergence"
+  | "startWarning"
+  | "keptConfiguration"
+>;
 
 /**
  * The operator's OWN CSV headers as the declaration notice lists them: through the

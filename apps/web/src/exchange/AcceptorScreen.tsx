@@ -1,21 +1,9 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 
-import {
-  Alert,
-  Anchor,
-  Button,
-  Checkbox,
-  Text,
-  TextInput,
-} from "@mantine/core";
-import { IconAlertCircle, IconInfoCircle } from "@tabler/icons-react";
-import { Dropzone } from "@mantine/dropzone";
+import { Alert, Anchor } from "@mantine/core";
+import { IconAlertCircle } from "@tabler/icons-react";
 
-import { alertRoleFor } from "@theme";
-
-import { MAX_CSV_FILE_BYTES, loadCSVFirstRows } from "@alcove/csv/file";
-import { FIRST_ROWS_LIMIT } from "@alcove/console-job-api/workInputResponses";
-import { LEGAL_AGREEMENT_FIELD_NOT_STATED } from "@alcove/core/consent/invitationSummary";
+import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -24,10 +12,6 @@ import {
   acceptorDeduplicateRefusal,
   prepareAcceptedInvitation,
 } from "@psi/acceptInvitation";
-import {
-  consoleSharedFolder,
-  consoleSharedFolderPair,
-} from "@psi/sharedFolderWords";
 import {
   emptyColumnPositions,
   sanitizedColumnsAlert,
@@ -39,10 +23,6 @@ import { fetchJobRendezvous } from "@psi/jobClient/workInputClient";
 import { fetchSignalingServer } from "@psi/jobClient/signalingServerClient";
 
 import {
-  CSV_DELIMITER_LOCAL_NOTICE,
-  CsvDelimiterField,
-} from "@components/CsvDelimiterField";
-import {
   INITIAL_CSV_DELIMITER_CHOICE,
   resolveCsvDelimiter,
 } from "@components/csvDelimiterChoice";
@@ -51,10 +31,7 @@ import { deploymentProfile, isConsoleBuild } from "@utils/clientConfig";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 import { useRequestGeneration } from "@utils/requestGeneration";
 
-import { AllowedRelaysField } from "@components/AllowedRelaysField";
 import { CONSOLE_COVERAGE_PENDING_LABEL } from "@components/FieldCoverage";
-import { FirstRows } from "@components/FirstRows";
-import { InvitationTerms } from "@components/InvitationTerms";
 import { fileRejectionMessage } from "@components/csvIntake";
 
 import {
@@ -64,26 +41,17 @@ import {
   parseExchangeAllowedRelayLines,
 } from "@psi/transport/relayRestriction";
 import {
-  invitationPartnerFingerprint,
-  receiptsHold,
   receiptsIntentFields,
   receiptsWithField,
   receiptsWithResolvedIdentity,
-  signingIdentityDivergence,
-  signingKeyInUse,
 } from "@psi/receiptsModel";
-import {
-  runDiagnosticsIntentFields,
-  runDiagnosticsProblems,
-} from "@psi/runDiagnosticsModel";
 import {
   runNeedsTurnToken,
   turnProviderTokenProblem,
 } from "@psi/transport/providerTurn";
 import { NO_TURN_KEY_TEXT } from "@recurring/managedConnectionSettingsModel";
-import { byteSizeLabel } from "@psi/formatting";
-import { exchangeRelayCheckSubject } from "@psi/transport/exchangeRelayCheck";
 import { ownRelayRead } from "@psi/transport/ownRelaySetting";
+import { runDiagnosticsIntentFields } from "@psi/runDiagnosticsModel";
 import { runListsRelay } from "@psi/transport/runRelayPlan";
 import { seedRows } from "@psi/inviterEditor";
 
@@ -93,25 +61,15 @@ import {
   FILEDROP_CONNECTION_TUNING,
   SFTP_CONNECTION_TUNING,
   WEBRTC_CONNECTION_TUNING,
-  connectionTuningProblems,
   withConnectionTuning,
 } from "@console/connectionTuningModel";
 import {
-  SPLIT_PAIR_RETAIN_LOCKED_REASON,
   exchangeFilesOptions,
-  exchangeFilesProblems,
   withRequiredRetain,
 } from "@console/exchangeFilesModel";
-import { AcceptorSftpConnectionCard } from "@console/AcceptorSftpConnectionCard";
-import { AcceptorSignalingServerNotice } from "@console/AcceptorSignalingServerNotice";
-import { ConnectionTuningCard } from "@console/ConnectionTuningCard";
-import { ExchangeFilesCard } from "@console/ExchangeFilesCard";
-import { KeptConfigurationSigning } from "@console/KeptConfigurationSigning";
-import { ReceiptsCard } from "@console/ReceiptsCard";
-import { RunDiagnosticsCard } from "@console/RunDiagnosticsCard";
-import { ServerFilePicker } from "@console/ServerFilePicker";
-import { SharedFolderExposureNotice } from "@console/SharedFolderExposureNotice";
-import { SharedSigningKeyWarning } from "@console/SharedSigningKeyWarning";
+import { ConsoleAcceptorColumnsStep } from "@console/ConsoleAcceptorColumnsStep";
+import { ConsoleAcceptorConsentStep } from "@console/ConsoleAcceptorConsentStep";
+import { ConsoleAcceptorReviewStep } from "@console/ConsoleAcceptorReviewStep";
 import { acceptedSignalingServer } from "@console/signalingServerModel";
 import { acceptorSftpLocator } from "@console/sftpConnectionForm";
 import { consoleAcquiredCsv } from "@console/consoleAcquiredCsv";
@@ -119,19 +77,10 @@ import { usesSeparateFolders } from "@console/sftpConnectionChoice";
 
 import styles from "@styles/app.module.css";
 
-import {
-  MAKING_SIGNING_KEY,
-  PARTNER_SIGNS_RECEIPT_OFF_PROBLEM,
-  browserSigningProblem,
-} from "@psi/browserSigning";
 import { PASTE_INVITATION_FIELD_ID } from "@psi/invitation";
 
 import { sftpRelayForExchange } from "@psi/transport/sftpRelaySetting";
 
-import {
-  ALLOWED_RELAYS_GUIDE_URL,
-  CONSOLE_ALLOWED_RELAYS_GUIDE_URL,
-} from "./userGuide";
 import {
   NEWER_INVITATION_BODY,
   invitationDecodeRefusal,
@@ -152,7 +101,6 @@ import {
   acceptorHowItRunsLabel,
   acceptorLedgerRows,
   acceptorLedgerTag,
-  acceptorLegalAgreementDisplay,
   acceptorNameProblem,
   acceptorPartnerResult,
   acceptorRailFacts,
@@ -169,68 +117,34 @@ import {
   acceptorScreenReducer,
   launchedDefaultRelayOn,
 } from "./acceptorScreenModel";
-import { APPLIANCE_FILE_ASSURANCE, FILE_ASSURANCE_LINE } from "./fileAssurance";
-import {
-  BROWSER_OFFER_LINES,
-  KEPT_FILE_ASKING_TEXT,
-  KEPT_FILE_UNANSWERED_TEXT,
-  OFFER_NOT_TAKEN_TEXT,
-  SAVED_EXCHANGE_CHOICE_TEXT,
-  browserHeldKeyNotice,
-  consoleHeldKeyNotice,
-  consoleOfferLines,
-  consolePickedKeyNotice,
-  keptConfigurationOffer,
-  offersSignedReceipts,
-} from "./partnerSignsOfferModel";
-import {
-  KEPT_CONFIGURATION_CONSENT,
-  KEPT_CONFIGURATION_NAME_NOTE,
-  KEPT_CONFIGURATION_NAME_STATED,
-  acceptorOfferedControls,
-  keptConfigurationOf,
-  keptIdentityLine,
-  keptTermsLines,
-} from "./keptConfigurationReviewModel";
-import {
-  LoadEarlierSigningKey,
-  PartnerSignsOffer,
-  SigningKeysHeld,
-  TurnOnSignedReceipts,
-} from "./PartnerSignsOffer";
 import {
   acceptorCleaningAttention,
   acceptorColumnsEditorState,
   acceptorLaunchPayload,
   acceptorVerdict,
 } from "./acceptorColumnsModel";
+import {
+  acceptorOfferedControls,
+  keptConfigurationOf,
+} from "./keptConfigurationReviewModel";
 import { depositOffer, webrtcLocatorFromEndpoint } from "./manageOfferModel";
 import { useBeforeUnloadPrompt, useUnloadGuard } from "./useUnloadGuard";
+import { offersSignedReceipts } from "./partnerSignsOfferModel";
 
-import {
-  AcceptorHostedSftpCard,
-  acceptorHostedSftpValues,
-} from "./AcceptorHostedSftpCard";
-import { KeptConfigurationReview, ReviewLine } from "./KeptConfigurationReview";
 import {
   acceptedHostedSftpConnection,
   hostedSftpStartHeld,
 } from "./hostedSftpConnection";
 import { heldKeysAfterReceipts, readHeldSigningKeys } from "./heldSigningKeys";
+import { acceptorHostedSftpValues } from "./AcceptorHostedSftpCard";
 import { useHostedSftpRun } from "./hostedSftpRun";
 
-import {
-  TURN_KEY_UNFINISHED_TEXT,
-  TURN_TOKEN_CLEARED_SINCE_CONTINUE,
-} from "./TurnProviderFields";
 import { AcceptorCleaningStep } from "./AcceptorCleaningStep";
-import { AcceptorColumnsStep } from "./AcceptorColumnsStep";
 import { AcceptorExchangeSection } from "./AcceptorExchangeSection";
-import { CLOUDFLARE_RELAY_NOT_CHECKED } from "./exchangeRelayCheckModel";
-import { DefaultRelayNotice } from "./DefaultRelayNotice";
-import { ExchangeConnectionSettings } from "./ExchangeConnectionSettings";
-import { ExchangeRelayCheck } from "./ExchangeRelayCheck";
-import { SignedReceiptCard } from "./SignedReceiptCard";
+import { TURN_TOKEN_CLEARED_SINCE_CONTINUE } from "./TurnProviderFields";
+import { WebAcceptorColumnsStep } from "./WebAcceptorColumnsStep";
+import { WebAcceptorConsentStep } from "./WebAcceptorConsentStep";
+import { WebAcceptorReviewStep } from "./WebAcceptorReviewStep";
 import { WorkShell } from "./WorkShell";
 import { createdFromSampleInThisBrowser } from "./sampleInvitationRecord";
 import { samplePartnerFile } from "./sampleData";
@@ -238,11 +152,8 @@ import { samplePartnerFile } from "./sampleData";
 import { Ledger } from "./Ledger";
 import { ManageExchangeOffer } from "./ManageExchangeOffer";
 import { RecoveredExchangePanel } from "./RecoveredExchangePanel";
-import { RefusedRunsWarning } from "./RefusedRunsWarning";
-import { SavedExchangeOffer } from "./SavedExchangeOffer";
 import { TopBar } from "./TopBar";
 import { acceptorTimelineSteps } from "./exchangeRun";
-import { refusedRunsOf } from "./refusedRunsModel";
 import { turnTokenSave } from "./oneOffTurnKey";
 
 import {
@@ -274,6 +185,12 @@ import type {
   AcceptorColumnsSection,
   FieldErrors,
 } from "./acceptorScreenModel";
+import type {
+  AcceptorReviewBlock,
+  AcceptorReviewStepProps,
+} from "./AcceptorReviewStep";
+import type { AcceptorColumnsStepProps } from "./AcceptorColumnsStep";
+import type { AcceptorConsentStepProps } from "./AcceptorConsentStep";
 import type { AcceptorLaunchSource } from "./useAcceptorExchange";
 import type { AcceptorStep } from "./acceptorModel";
 import type { AcceptorUnsatisfiedField } from "./acceptorColumnsModel";
@@ -319,10 +236,10 @@ export function AcceptorScreen() {
  * stopped at the review step, before consent or intake, in a state that names
  * what it cannot run.
  *
- * {@link InvitationTerms} renders the full terms at the review
- * step, and {@link acceptorConsentName} (the shared `commitAcceptance` gate)
- * governs the consent step's submit BOTH as its disabled state and as a re-check
- * inside the handler.
+ * {@link acceptorConsentName} (the shared `commitAcceptance` gate) governs the
+ * consent step's submit BOTH as its disabled state and as a re-check inside the
+ * handler. The review, consent and column-confirmation views are each drawn by
+ * the app they run in.
  *
  * Its whole state lives in one reducer ({@link acceptorScreenReducer}); this
  * component holds the I/O -- the decode, the parse, the launch, and the
@@ -612,8 +529,7 @@ function AcceptorInvitationScreen({
   // an endpoint this console cannot run, or an invitation whose terms no
   // acceptance can run at all -- the mirror the schema refuses, which would
   // otherwise abort the launch after the operator had chosen a file.
-  const reviewBlock:
-    { title: string; message: string; color: "warn" | "error" } | undefined =
+  const reviewBlock: AcceptorReviewBlock | undefined =
     unsupported !== undefined
       ? { ...unsupported, color: "warn" }
       : deduplicateRefusal?.scope === "terms"
@@ -730,10 +646,6 @@ function AcceptorInvitationScreen({
       stepHeadingRef.current?.querySelector("h1")?.focus();
     mounted.current = true;
   }, [step]);
-
-  // Opens the dropzone's file picker from the filecard's "Choose a different
-  // file" button.
-  const openFilePicker = useRef<() => void>(null);
 
   const csvRead = useSupersedingCsvRead();
 
@@ -865,15 +777,6 @@ function AcceptorInvitationScreen({
         choice: on ? { kind: "on", identity: undefined } : { kind: "off" },
       });
   }
-
-  // The file-assurance line for the acceptor's own intake: the console reads the
-  // file itself, so the acceptor opts into the mounted-directory claim explicitly
-  // (as the inviter's YourFileSection does), while the hosted build keeps
-  // HOSTED_FILE_ASSURANCE. Not FILE_ASSURANCE_LINE alone -- that resolves to no claim
-  // on the console, which would leave this accurate surface silent.
-  const acceptAssuranceLine = consoleBuild
-    ? APPLIANCE_FILE_ASSURANCE
-    : FILE_ASSURANCE_LINE;
 
   const maxMb = MAX_CSV_FILE_BYTES / 1024 ** 2;
   function handleReject(rejections: Array<FileRejection>) {
@@ -1048,7 +951,6 @@ function AcceptorInvitationScreen({
   const keptConfiguration = ready
     ? keptConfigurationOf(decode.invitation)
     : undefined;
-  const refusedRuns = ready ? refusedRunsOf(decode.invitation) : undefined;
   const offered = ready
     ? acceptorOfferedControls(decode.invitation)
     : undefined;
@@ -1060,7 +962,6 @@ function AcceptorInvitationScreen({
       (step === "review" || step === "consent"),
     step,
   );
-  const identityLine = keptIdentityLine(keptFileSettings);
   // Whether the review step offers signed receipts, and whether that offer is
   // standing without a yes, which holds Continue there and Start after it, so
   // an exchange the partner refuses never uses the invitation up.
@@ -1074,38 +975,9 @@ function AcceptorInvitationScreen({
   // A file picked in the console's receipts settings signs whether or not a key
   // is at the default place.
   const keyFilePicked = receipts.identityLocation !== undefined;
-  // Whether accepting turns signing on in the kept alcove.yaml with a key the
-  // CLI found, which the page then says beside its fingerprint.
-  const keptSigningTurnsOn =
-    keptConfiguration?.setsCertificateSigning !== undefined;
-  const signingHeldText = !signingNotTaken
-    ? undefined
-    : savedExchangeOffered
-      ? SAVED_EXCHANGE_CHOICE_TEXT
-      : heldKeys.kind === "none" && !keyFilePicked
-        ? OFFER_NOT_TAKEN_TEXT
-        : undefined;
-  // A launch fixes the key's fields, and Start asks again for a token its run
-  // cleared.
-  const turnKeyUnfinished =
-    !allowedRelaysFixed &&
-    !connectionRead.ok &&
-    connectionRead.errors.turnKey !== undefined;
-  const reviewHeldText =
-    keptFileReview === "asking"
-      ? KEPT_FILE_ASKING_TEXT
-      : keptFileReview === "unanswered"
-        ? KEPT_FILE_UNANSWERED_TEXT
-        : (signingHeldText ??
-          (turnKeyUnfinished ? TURN_KEY_UNFINISHED_TEXT : undefined));
   // Whether this accept runs as a server job on the console (a console file-drop)
   // rather than in the browser: the one signal behind the "How it runs" ledger row
   // and the settled footer's "encrypted locally in your browser" claim.
-  const receiptsHeldOn = receiptsHold(
-    receipts,
-    committedName,
-    makingSigningKey,
-  );
   const acceptServerJob =
     ready && acceptorRunsAsServerJob(decode.invitation.endpoint, consoleBuild);
   // The ledger's "How it runs" phrasing, from the accepted endpoint's run mode: a
@@ -1116,11 +988,7 @@ function AcceptorInvitationScreen({
     : "";
   // Whether the consent step asks the operator to confirm the shared folder: a
   // runnable console file-drop accept, past the unsupported gate, so a doomed accept
-  // does not show it. The invitation's own locator is NOT what it confirms against
-  // -- that value is the folder's name only where the inviting console could name the
-  // folder, and that console's mount segment where it could not, and this
-  // seat cannot tell the two apart. It names the directory mounted HERE instead,
-  // which this console does name.
+  // does not show it.
   const confirmSharedFolder =
     ready &&
     acceptServerJob &&
@@ -1131,34 +999,6 @@ function AcceptorInvitationScreen({
   // no folder and handles no exchange files, offers neither the check interval
   // nor the file-handling settings.
   const acceptChannel = ready ? decode.invitation.endpoint.channel : undefined;
-  const keptOffer =
-    keptConfiguration === undefined
-      ? undefined
-      : keptConfigurationOffer(
-          keptConfiguration,
-          keptFileSettings,
-          rendezvous,
-          acceptChannel === "filedrop",
-          keptFileKey !== undefined,
-        );
-  const heldKeyNotice = keyFilePicked
-    ? consolePickedKeyNotice(receipts.ownFingerprint, receipts.boundIdentity)
-    : heldKeys.kind === "browser"
-      ? browserHeldKeyNotice(
-          browserSigning.kind === "on" && browserSigning.identity !== undefined
-            ? [browserSigning.identity]
-            : heldKeys.identities,
-        )
-      : heldKeys.kind === "console"
-        ? consoleHeldKeyNotice(
-            {
-              name: heldKeys.key.boundIdentity,
-              fingerprint: heldKeys.key.fingerprint,
-            },
-            rendezvous,
-            acceptChannel === "filedrop",
-          )
-        : undefined;
   const tuningCapabilities =
     acceptChannel === "sftp"
       ? SFTP_CONNECTION_TUNING
@@ -1177,11 +1017,6 @@ function AcceptorInvitationScreen({
       : acceptChannel === "sftp" && usesSeparateFolders(sftpConnection));
   const runExchangeFiles = withRequiredRetain(exchangeFiles, splitPairAccept);
   const linkageTerms = terms?.linkageTerms;
-  // The sanitized legal-agreement values the consent step displays beside the
-  // attestation; undefined when the invitation attaches none (no fieldset then).
-  // Display only -- consent stays gated on the checkbox and name alone.
-  const legalAgreementDisplay =
-    terms !== undefined ? acceptorLegalAgreementDisplay(terms) : undefined;
 
   // The effective { metadata, standardization } the verdict and launch both consume,
   // derived from the columns-step state in one place (see
@@ -1702,6 +1537,100 @@ function AcceptorInvitationScreen({
       )
       .join(",") ?? "";
 
+  const reviewStepProps = (
+    invitation: AcceptableInvitation,
+  ): AcceptorReviewStepProps => ({
+    invitation,
+    headingRef: termsHeadingRef,
+    ...(offered?.duplicateMatching !== false
+      ? {
+          acceptorDeduplicate: {
+            value: acceptorDeduplicate,
+            onChange: (deduplicate) =>
+              dispatch({ type: "deduplicate-chosen", deduplicate }),
+          },
+        }
+      : {}),
+    pairRefusal,
+    markedAllowedRelays:
+      offered?.allowedRelays === false ? undefined : markedAllowedRelays,
+    ...(!takenIntoSaved &&
+    offered?.allowedRelays !== false &&
+    acceptOffersAllowedRelays(
+      invitation.endpoint,
+      consoleBuild,
+      allowedRelaysFieldText !== "" ||
+        allowedRelaysEdited ||
+        turnKeyText.keyId.trim() !== "",
+      (invitationRelay) =>
+        runListsRelay(invitationRelay, {
+          readOwn: () => ownRelayRead(draftOwnRelay),
+          switchedOn: () => draftSwitchedOn,
+        }),
+    )
+      ? {
+          allowedRelays: {
+            value: allowedRelaysFieldText,
+            error: allowedRelaysError,
+            fixed: allowedRelaysFixed,
+            onChange: (value) =>
+              dispatch({ type: "allowed-relays-changed", value }),
+            startReturned: !allowedRelaysChangedAtStart
+              ? undefined
+              : turnTokenClearedAtStart
+                ? TURN_TOKEN_CLEARED_SINCE_CONTINUE
+                : ALLOWED_RELAYS_CHANGED_SINCE_CONTINUE,
+            startReturnedRef: allowedRelaysChangedRef,
+          },
+        }
+      : {}),
+    block: reviewBlock,
+    blockRef: reviewBlockRef,
+    onContinue: continueFromReview,
+  });
+  const consentStepProps = (
+    invitation: AcceptableInvitation,
+  ): AcceptorConsentStepProps => ({
+    invitation,
+    consented,
+    onConsent: (chosen) =>
+      dispatch({ type: "consent-chosen", consented: chosen }),
+    name: acceptorName,
+    nameError: fieldErrors.name ?? nameProblem,
+    onName: (name) => dispatch({ type: "name-changed", name }),
+    delimiterChoice,
+    onDelimiterChoice: setDelimiterChoice,
+    parsing,
+    fileMissing: fieldErrors.file === true,
+    parseAlert,
+    sanitizedNotice,
+    pairRefused: pairRefusal !== undefined,
+    ready: consentGateReady,
+    onAccept: () => void acceptAndContinue(),
+  });
+  const columnsStepProps: AcceptorColumnsStepProps | undefined =
+    acquired !== undefined &&
+    columnsState !== undefined &&
+    editorState !== undefined &&
+    verdict !== undefined &&
+    linkageTerms !== undefined
+      ? {
+          linkageTerms,
+          columns: acquired.columns,
+          sanitizedColumnPositions,
+          columnsState,
+          editorState,
+          verdict,
+          deduplicatePairRefused: pairRefusal !== undefined,
+          deduplicateChangedAfterConsent,
+          onMetadataChange: changeMetadata,
+          onRemap: remapColumn,
+          onReset: resetColumns,
+          onLaunch: launchExchange,
+          onBack: () => goToStep("consent"),
+        }
+      : undefined;
+
   return (
     <WorkShell topBar={ready ? topBar : undefined} ledger={ledger}>
       <div ref={stepHeadingRef}>
@@ -1729,778 +1658,162 @@ function AcceptorInvitationScreen({
             </Alert>
           </>
         )}
-        {decode.status === "ready" && step === "review" && (
-          <>
-            <p className={styles.eyebrow}>Step 1 of 3</p>
-            <InvitationTerms
-              linkageTerms={decode.invitation.terms.linkageTerms}
-              expires={decode.invitation.terms.expires}
-              inviterRetainsFiles={decode.invitation.terms.inviterRetainsFiles}
-              connectionEndpoint={decode.invitation.terms.connectionEndpoint}
-              {...(offered?.duplicateMatching !== false
-                ? {
-                    acceptorDeduplicate: {
-                      value: acceptorDeduplicate,
-                      onChange: (deduplicate: boolean) =>
-                        dispatch({ type: "deduplicate-chosen", deduplicate }),
-                      ...(pairRefusal !== undefined
-                        ? { refusal: pairRefusal }
-                        : {}),
-                    },
-                  }
-                : {})}
-              perspective="review"
-              headingOrder={1}
-              headingRef={termsHeadingRef}
-              allowedRelays={
-                offered?.allowedRelays === false
-                  ? undefined
-                  : markedAllowedRelays
-              }
+        {decode.status === "ready" &&
+          step === "review" &&
+          (consoleBuild ? (
+            <ConsoleAcceptorReviewStep
+              {...reviewStepProps(decode.invitation)}
+              keptFileReview={keptFileReview}
+              keptFileSettings={keptFileSettings}
+              keptFileKey={keptFileKey}
+              onKeptFileKey={(fingerprint) => {
+                setKeptFileKey(fingerprint);
+                void reviewKeptFileAgain();
+              }}
+              onReviewAgain={() => void reviewKeptFileAgain()}
+              signalingServer={acceptSignaling}
+              rendezvous={rendezvous}
+              partnerSigns={partnerSigns}
+              signedReceiptsOn={signedReceiptsOn}
+              heldKeys={heldKeys}
+              receipts={receipts}
+              signingFixed={launched !== undefined}
+              onSignedReceipts={turnSignedReceipts}
             />
-            {keptConfiguration !== undefined && (
-              <KeptConfigurationReview
-                kept={keptConfiguration}
-                state={keptFileReview}
-                terms={keptTermsLines(keptFileSettings)}
-              />
-            )}
-            {refusedRuns !== undefined && (
-              <RefusedRunsWarning refused={refusedRuns} />
-            )}
-            {acceptSignaling !== undefined && (
-              <AcceptorSignalingServerNotice
-                accepted={acceptSignaling}
-                keptConfiguration={keptConfiguration}
-              />
-            )}
-            {/* An invitation this browser decoded is one off the console. */}
-            {decode.invitation.source === "decoded" &&
-              (decode.invitation.endpoint.channel === "webrtc" ||
-                decode.invitation.endpoint.channel === "sftp") && (
-                <SavedExchangeOffer
-                  encoded={decode.invitation.encoded}
-                  token={decode.invitation.token}
-                  channel={decode.invitation.endpoint.channel}
-                  onOffered={setSavedExchangeOffered}
-                  onTaken={() => setTakenIntoSaved(true)}
-                />
-              )}
-            {decode.invitation.source === "decoded" &&
-              !takenIntoSaved &&
-              decode.invitation.endpoint.channel === "webrtc" && (
-                <>
-                  <ExchangeConnectionSettings
-                    text={acceptorConnection}
-                    errors={connectionRead.ok ? {} : connectionRead.errors}
-                    fixed={allowedRelaysFixed}
-                    showServer={false}
-                    onChange={(change) =>
-                      dispatch({ type: "connection-settings-changed", change })
-                    }
-                    turnKey={{ values: turnKeyText, onChange: changeTurnKey }}
-                  />
-                  <DefaultRelayNotice
-                    ownRelay={draftOwnRelay}
-                    switchedOn={draftSwitchedOn}
-                    {...(decode.invitation.endpoint.relay !== undefined && {
-                      invitationRelay: decode.invitation.endpoint.relay,
-                    })}
-                  />
-                  {(allowedRelaysFixed ||
-                    (connectionRead.ok && allowedRelayLines.ok)) && (
-                    <ExchangeRelayCheck
-                      subject={exchangeRelayCheckSubject(
-                        decode.invitation.token.sharedSecret,
-                        decode.invitation.endpoint.relay,
-                        markedAllowedRelays,
-                        {
-                          readOwn: () => ownRelayRead(draftOwnRelay),
-                          switchedOn: () => draftSwitchedOn,
-                        },
-                      )}
-                      {...(decode.invitation.endpoint.relay !== undefined && {
-                        invitationRelay: decode.invitation.endpoint.relay,
-                      })}
-                      {...(draftOwnRelay?.provider !== undefined && {
-                        scope: CLOUDFLARE_RELAY_NOT_CHECKED,
-                      })}
-                    />
-                  )}
-                </>
-              )}
-            {!takenIntoSaved &&
-              offered?.allowedRelays !== false &&
-              acceptOffersAllowedRelays(
-                decode.invitation.endpoint,
-                consoleBuild,
-                allowedRelaysFieldText !== "" ||
-                  allowedRelaysEdited ||
-                  turnKeyText.keyId.trim() !== "",
-                (invitationRelay) =>
-                  runListsRelay(invitationRelay, {
-                    readOwn: () => ownRelayRead(draftOwnRelay),
-                    switchedOn: () => draftSwitchedOn,
-                  }),
-              ) && (
-                <>
-                  <AllowedRelaysField
-                    value={allowedRelaysFieldText}
-                    error={allowedRelaysError}
-                    fixed={allowedRelaysFixed}
-                    liveError
-                    onChange={(value) =>
-                      dispatch({ type: "allowed-relays-changed", value })
-                    }
-                    guideUrl={
-                      consoleBuild
-                        ? CONSOLE_ALLOWED_RELAYS_GUIDE_URL
-                        : ALLOWED_RELAYS_GUIDE_URL
-                    }
-                    mt="md"
-                  />
-                  {allowedRelaysChangedAtStart && (
-                    <Alert
-                      color="warn"
-                      icon={<IconAlertCircle aria-hidden />}
-                      ref={allowedRelaysChangedRef}
-                      tabIndex={-1}
-                      mt="md"
-                    >
-                      {turnTokenClearedAtStart
-                        ? TURN_TOKEN_CLEARED_SINCE_CONTINUE
-                        : ALLOWED_RELAYS_CHANGED_SINCE_CONTINUE}
-                    </Alert>
-                  )}
-                </>
-              )}
-            {(partnerSigns || keptSigningTurnsOn) &&
-              !savedExchangeOffered &&
-              !takenIntoSaved &&
-              reviewBlock === undefined &&
-              (heldKeyNotice !== undefined ? (
-                <SigningKeysHeld notice={heldKeyNotice} />
-              ) : (
-                <PartnerSignsOffer
-                  lines={
-                    keptOffer !== undefined
-                      ? keptOffer.lines
-                      : consoleBuild
-                        ? consoleOfferLines(
-                            rendezvous,
-                            acceptChannel === "filedrop",
-                          )
-                        : BROWSER_OFFER_LINES
-                  }
-                >
-                  {keptOffer !== undefined ? (
-                    keptFileSettings !== undefined && (
-                      <KeptConfigurationSigning
-                        makesKeyFor={keptOffer.makesKeyFor}
-                        fingerprint={
-                          keptConfiguration?.setsCertificateSigning
-                            ?.fingerprint ?? keptFileKey
-                        }
-                        review={keptFileReview}
-                        turnsOn={keptSigningTurnsOn}
-                        onWindows={rendezvous?.onWindows === true}
-                        sharesFolders={acceptChannel === "filedrop"}
-                        onKey={(fingerprint) => {
-                          setKeptFileKey(fingerprint);
-                          void reviewKeptFileAgain();
-                        }}
-                        onReviewAgain={() => void reviewKeptFileAgain()}
-                      />
-                    )
-                  ) : (
-                    <TurnOnSignedReceipts
-                      on={signedReceiptsOn}
-                      fixed={launched !== undefined}
-                      onChange={turnSignedReceipts}
-                    />
-                  )}
-                  {!consoleBuild &&
-                    browserSigning.kind === "on" &&
-                    launched === undefined && (
-                      <LoadEarlierSigningKey
-                        chosen={browserSigning.identity}
-                        onLoaded={(identity) =>
-                          dispatch({
-                            type: "browser-signing-chosen",
-                            choice: { kind: "on", identity },
-                          })
-                        }
-                      />
-                    )}
-                </PartnerSignsOffer>
-              ))}
-            {/* This console cannot run this endpoint's shape, or no acceptance
-                can run these terms: stop here, before consent or intake, with a
-                state naming what the operator can do rather than a doomed
-                run. */}
-            {takenIntoSaved ? null : reviewBlock !== undefined ? (
-              <Alert
-                color={reviewBlock.color}
-                role={alertRoleFor(reviewBlock.color)}
-                icon={<IconAlertCircle aria-hidden />}
-                title={reviewBlock.title}
-                ref={reviewBlockRef}
-                tabIndex={-1}
-                mt="md"
-              >
-                {reviewBlock.message}
-              </Alert>
-            ) : (
-              <div className={styles.workFoot}>
-                <Button
-                  onClick={continueFromReview}
-                  disabled={
-                    pairRefusal !== undefined || reviewHeldText !== undefined
-                  }
-                >
-                  Continue: consent &amp; your file
-                </Button>
-                {/* The reason beside the disabled button, since the pair that
-                    produced it sits inside a collapsible disclosure the
-                    operator may have closed again. */}
-                {pairRefusal !== undefined && (
-                  <Text size="sm" c="dimmed" mt="xs">
-                    Resolve the duplicate-matching settings in the terms above
-                    to continue.
-                  </Text>
-                )}
-                {reviewHeldText !== undefined && (
-                  <Text size="sm" c="dimmed" mt="xs">
-                    {reviewHeldText}
-                  </Text>
-                )}
-              </div>
-            )}
-          </>
-        )}
-        {decode.status === "ready" && step === "consent" && (
-          <>
-            <p className={styles.eyebrow}>Step 2 of 3</p>
-            <h1 tabIndex={-1}>Consent &amp; your file</h1>
-            <p className={`${styles.small} ${styles.sub}`}>
-              This invitation should have reached you over a trusted channel.
-              {consoleBuild &&
-                " This console runs the exchange from your working folder."}
-            </p>
-            {legalAgreementDisplay !== undefined && (
-              <fieldset className={styles.fieldset}>
-                <legend>Legal agreement</legend>
-                <p className={`${styles.small} ${styles.sub}`}>
-                  Check these values against your signed agreement before you
-                  accept.
-                </p>
-                <Text size="sm">
-                  Agreement reference:{" "}
-                  <span className={styles.mono}>
-                    {legalAgreementDisplay.reference}
-                  </span>
-                </Text>
-                <Text size="sm">
-                  Stated purpose of the disclosure:{" "}
-                  {legalAgreementDisplay.purpose ??
-                    LEGAL_AGREEMENT_FIELD_NOT_STATED}
-                </Text>
-                <Text size="sm">
-                  Expiration date:{" "}
-                  {legalAgreementDisplay.expirationDate === undefined ? (
-                    LEGAL_AGREEMENT_FIELD_NOT_STATED
-                  ) : (
-                    <span className={styles.mono}>
-                      {legalAgreementDisplay.expirationDate}
-                    </span>
-                  )}
-                </Text>
-                {legalAgreementDisplay.alteredForDisplay && (
-                  <p className={`${styles.small} ${styles.sub}`}>
-                    Some characters here are shown as escape codes because they
-                    fall outside plain ASCII, so these values may not read
-                    exactly as they do in your document.
-                  </p>
-                )}
-              </fieldset>
-            )}
-            <Checkbox
-              mt="md"
-              checked={consented}
-              onChange={(event) =>
-                dispatch({
-                  type: "consent-chosen",
-                  consented: event.currentTarget.checked,
-                })
+          ) : (
+            <WebAcceptorReviewStep
+              {...reviewStepProps(decode.invitation)}
+              takenIntoSaved={takenIntoSaved}
+              onTakenIntoSaved={() => setTakenIntoSaved(true)}
+              savedExchangeOffered={savedExchangeOffered}
+              onSavedExchangeOffered={setSavedExchangeOffered}
+              connectionSettings={{
+                values: acceptorConnection,
+                errors: connectionRead.ok ? {} : connectionRead.errors,
+                ownRelay: draftOwnRelay,
+                switchedOn: draftSwitchedOn,
+                fixed: allowedRelaysFixed,
+                relaysReadable:
+                  allowedRelaysFixed ||
+                  (connectionRead.ok && allowedRelayLines.ok),
+                onChange: (change) =>
+                  dispatch({ type: "connection-settings-changed", change }),
+                turnKey: { values: turnKeyText, onChange: changeTurnKey },
+              }}
+              partnerSigns={partnerSigns}
+              signedReceiptsOn={signedReceiptsOn}
+              heldKeys={heldKeys}
+              browserSigning={browserSigning}
+              signingFixed={launched !== undefined}
+              onBrowserSigning={(choice) =>
+                dispatch({ type: "browser-signing-chosen", choice })
               }
-              label={
-                keptConfiguration === undefined
-                  ? "I have reviewed the terms my partner proposed and I consent to this exchange"
-                  : KEPT_CONFIGURATION_CONSENT
-              }
+              onSignedReceipts={turnSignedReceipts}
             />
-            {nameOffered ? (
-              <TextInput
-                mt="md"
-                withAsterisk
-                required
-                label="Your name or agency"
-                description="Shown to your partner so they can identify you in this exchange"
-                value={acceptorName}
-                maxLength={200}
-                error={fieldErrors.name ?? nameProblem}
-                onChange={(event) =>
-                  dispatch({
-                    type: "name-changed",
-                    name: event.currentTarget.value,
-                  })
-                }
-              />
-            ) : (
-              <Text size="sm" mt="md">
-                {identityLine === undefined ? (
-                  KEPT_CONFIGURATION_NAME_NOTE
-                ) : (
-                  <>
-                    {KEPT_CONFIGURATION_NAME_STATED}{" "}
-                    <ReviewLine line={identityLine} />
-                  </>
-                )}
-              </Text>
-            )}
-            {consoleBuild ? (
-              <>
-                <CsvDelimiterField
-                  choice={delimiterChoice}
-                  onChange={setDelimiterChoice}
-                  note={CSV_DELIMITER_LOCAL_NOTICE}
-                />
-                <ServerFilePicker
-                  committed={
-                    consoleSource !== undefined
-                      ? { name: consoleSource.name }
-                      : undefined
-                  }
-                  delimiter={delimiterResolution}
-                  onUse={commitConsoleAcceptFile}
-                  onInvalidate={() => dispatch({ type: "console-file-voided" })}
-                />
-              </>
-            ) : (
-              <>
-                <CsvDelimiterField
-                  choice={delimiterChoice}
-                  onChange={setDelimiterChoice}
-                  disabled={parsing}
-                  note={CSV_DELIMITER_LOCAL_NOTICE}
-                />
-                <Dropzone
-                  className={styles.dropzone}
-                  disabled={!delimiterResolution.ok}
-                  openRef={openFilePicker}
-                  onDrop={(files) => {
-                    const chosen = files.at(0);
-                    if (chosen !== undefined)
-                      dispatch({ type: "file-selected", file: chosen });
-                  }}
-                  onReject={handleReject}
-                  accept={[
-                    "text/plain",
-                    "text/csv",
-                    "application/vnd.ms-excel",
-                  ]}
-                  maxSize={MAX_CSV_FILE_BYTES}
-                  multiple={false}
-                  loading={parsing}
-                  aria-label="Your data file"
-                  mt="md"
-                >
-                  <p>
-                    <strong>Drag your CSV here, or select to browse</strong>
-                  </p>
-                  <p className={styles.dropzoneMax}>
-                    (Max file size: {maxMb} MB)
-                  </p>
-                </Dropzone>
-                {rejectionMessage !== undefined && (
-                  <Text role="alert" c="error" size="sm" mt="xs">
-                    {rejectionMessage}
-                  </Text>
-                )}
-                {sampleOffered && file === undefined && (
-                  <p className={`${styles.small} ${styles.sub}`}>
-                    You created this invitation from sample data in this
-                    browser.{" "}
-                    <Anchor
-                      inherit
-                      component="button"
-                      type="button"
-                      onClick={chooseSample}
-                    >
-                      Use the sample partner file
-                    </Anchor>{" "}
-                    to accept it.
-                  </p>
-                )}
-                {file !== undefined && (
-                  <div className={styles.fileCard}>
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      aria-hidden="true"
-                    >
-                      <path d="M13 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9z" />
-                      <path d="M13 3v6h6" />
-                    </svg>
-                    <div>
-                      <div className={`${styles.fileName} ${styles.mono}`}>
-                        {file.name}
-                      </div>
-                      <div className={`${styles.fileMeta} ${styles.mono}`}>
-                        {byteSizeLabel(file.size)}
-                      </div>
-                    </div>
-                    <Button
-                      variant="subtle"
-                      size="compact-sm"
-                      ml="auto"
-                      onClick={() => openFilePicker.current?.()}
-                    >
-                      Choose a different file
-                    </Button>
-                  </div>
-                )}
-                {file !== undefined && delimiterResolution.ok && (
-                  <FirstRows
-                    file={file}
-                    csvDelimiter={csvDelimiter}
-                    readRows={() =>
-                      loadCSVFirstRows(file, FIRST_ROWS_LIMIT, csvDelimiter)
-                    }
-                  />
-                )}
-              </>
-            )}
-            {confirmSharedFolder && (
-              <Alert
-                color="info"
-                icon={<IconAlertCircle aria-hidden />}
-                title={
-                  rendezvous?.split === true
-                    ? "Confirm the shared folders"
-                    : "Confirm the shared folder"
-                }
-                mt="md"
-              >
-                {/* A split rendezvous has no single folder to agree on: the two
-                    differ, and this seat's inbound leg is the partner's outbound
-                    one, so the confirmation names both legs with their direction.
-                    Both names or neither, for the reason the accept kit gives:
-                    naming one folder of a two-folder rendezvous is treated as
-                    though the other did not exist. */}
-                {rendezvous?.split === true ? (
-                  <>
-                    This exchange runs through{" "}
-                    {consoleSharedFolderPair(rendezvous.onWindows === true)}: it
-                    reads your partner&apos;s files out of one and writes yours
-                    into the other.{" "}
-                    {rendezvous.folderName !== undefined &&
-                    rendezvous.outboundFolderName !== undefined ? (
-                      <>
-                        You read from{" "}
-                        <span className={styles.mono}>
-                          {rendezvous.folderName}
-                        </span>{" "}
-                        and write to{" "}
-                        <span className={styles.mono}>
-                          {rendezvous.outboundFolderName}
-                        </span>
-                        .{" "}
-                      </>
-                    ) : null}
-                    Check with your partner that they are using the same two
-                    folders, the other way round.
-                  </>
-                ) : (
-                  <>
-                    {rendezvous?.folderName === undefined ? (
-                      <>This exchange runs through </>
-                    ) : (
-                      <>
-                        This exchange runs through{" "}
-                        <span className={styles.mono}>
-                          {rendezvous.folderName}
-                        </span>
-                        ,{" "}
-                      </>
-                    )}
-                    {consoleSharedFolder(rendezvous?.onWindows === true)}. Check
-                    with your partner that you are both using the same shared
-                    folder.
-                  </>
-                )}
-              </Alert>
-            )}
-            {confirmSharedFolder && foldersMismatch !== undefined && (
-              <Alert
-                color="warn"
-                icon={<IconAlertCircle aria-hidden />}
-                title={foldersMismatch.title}
-                mt="md"
-              >
-                {foldersMismatch.message}
-              </Alert>
-            )}
-            {confirmSharedFolder && (
-              <SharedFolderExposureNotice
-                rendezvous={rendezvous}
-                mintsInvitation={false}
-              />
-            )}
-            {acceptAssuranceLine !== undefined && (
-              <p className={`${styles.small} ${styles.sub}`}>
-                {acceptAssuranceLine}
-              </p>
-            )}
-            {fieldErrors.file === true && (
-              <Alert
-                role="alert"
-                color="error"
-                title="Choose a data file"
-                icon={<IconAlertCircle aria-hidden />}
-                mt="md"
-              >
-                {consoleBuild
-                  ? "A file is needed before the exchange can be set up. Choose one from your folder above."
-                  : "A file is needed before the exchange can be set up. Drag one into the box above, or select it to browse."}
-              </Alert>
-            )}
-            {parseAlert !== undefined && (
-              <Alert
-                role="alert"
-                color="error"
-                title={parseAlert.title}
-                icon={<IconAlertCircle aria-hidden />}
-                mt="md"
-              >
-                <span style={{ whiteSpace: "pre-line" }}>
-                  {parseAlert.message}
-                </span>
-              </Alert>
-            )}
-            {sanitizedNotice !== undefined && (
-              <Alert
-                role="note"
-                color="info"
-                title={sanitizedNotice.title}
-                icon={<IconInfoCircle aria-hidden />}
-                mt="md"
-              >
-                {sanitizedNotice.message}
-              </Alert>
-            )}
-            <div className={styles.workFoot}>
-              <Button
-                disabled={
-                  !consentGateReady || parsing || pairRefusal !== undefined
-                }
-                onClick={() => void acceptAndContinue()}
-              >
-                Accept and continue
-              </Button>
-              {/* The pair refusal re-read here, since browser history can
-                  restore this step past the review step's own disabled
-                  Continue: the control that clears it is back on the terms. */}
-              {pairRefusal !== undefined && (
-                <Text size="sm" c="dimmed" mt="xs">
-                  Go back to the terms and resolve the duplicate-matching
-                  settings to continue.
-                </Text>
-              )}
-            </div>
-          </>
-        )}
+          ))}
+        {decode.status === "ready" &&
+          step === "consent" &&
+          (consoleBuild ? (
+            <ConsoleAcceptorConsentStep
+              {...consentStepProps(decode.invitation)}
+              committedFile={consoleSource?.name}
+              onUseFile={commitConsoleAcceptFile}
+              onFileVoided={() => dispatch({ type: "console-file-voided" })}
+              delimiter={delimiterResolution}
+              keptFileSettings={keptFileSettings}
+              confirmSharedFolder={confirmSharedFolder}
+              rendezvous={rendezvous}
+              foldersMismatch={foldersMismatch}
+            />
+          ) : (
+            <WebAcceptorConsentStep
+              {...consentStepProps(decode.invitation)}
+              file={file}
+              onFile={(chosen) =>
+                dispatch({ type: "file-selected", file: chosen })
+              }
+              onReject={handleReject}
+              maxMb={maxMb}
+              rejectionMessage={rejectionMessage}
+              sampleOffered={sampleOffered}
+              onChooseSample={chooseSample}
+              delimiter={delimiterResolution}
+            />
+          ))}
         {decode.status === "ready" &&
           step === "columns" &&
           columnsSection === "columns" &&
-          acquired !== undefined &&
-          columnsState !== undefined &&
-          editorState !== undefined &&
-          verdict !== undefined &&
-          linkageTerms !== undefined && (
-            <AcceptorColumnsStep
-              {...(keptConfiguration !== undefined
-                ? { keptConfiguration }
-                : {})}
-              linkageTerms={linkageTerms}
-              columns={acquired.columns}
-              sanitizedColumnPositions={sanitizedColumnPositions}
-              columnsState={columnsState}
-              editorState={editorState}
-              verdict={verdict}
-              connectionSection={
-                acceptSftpLocator !== undefined ? (
-                  <AcceptorSftpConnectionCard
-                    locator={acceptSftpLocator}
-                    invitationKeepsFiles={
-                      decode.invitation.terms.inviterRetainsFiles === true
-                    }
-                    connection={sftpConnection ?? null}
-                    onWindows={rendezvous?.onWindows === true}
-                    onAuthored={authorSftpConnection}
-                    onCleared={clearSftpConnection}
-                  />
-                ) : hostedSftpEndpoint !== undefined ? (
-                  <AcceptorHostedSftpCard
-                    endpoint={hostedSftpEndpoint}
-                    account={hostedSftpAccount}
-                    password={sftpPassword}
-                    relay={sftpRelay}
-                    onAccountChange={(change) =>
-                      setHostedSftpAccount((account) => ({
-                        ...account,
-                        ...change,
-                      }))
-                    }
-                    onPasswordChange={setSftpPassword}
-                    onRelayChange={setOwnSftpRelay}
-                  />
-                ) : undefined
+          columnsStepProps !== undefined &&
+          (consoleBuild ? (
+            <ConsoleAcceptorColumnsStep
+              {...columnsStepProps}
+              invitation={decode.invitation}
+              committedName={committedName}
+              partnerSigns={partnerSigns}
+              signingNotTaken={signingNotTaken}
+              rendezvous={rendezvous}
+              sftpLocator={acceptSftpLocator}
+              sftpConnection={sftpConnection}
+              sftpConnectionMissing={sftpConnectionMissing}
+              onAuthorConnection={authorSftpConnection}
+              onClearConnection={clearSftpConnection}
+              splitPair={splitPairAccept}
+              exchangeFiles={exchangeFiles}
+              onExchangeFiles={(draft) =>
+                dispatch({ type: "exchange-files-chosen", draft })
               }
-              deduplicatePairRefused={pairRefusal !== undefined}
-              deduplicateChangedAfterConsent={deduplicateChangedAfterConsent}
-              startWarning={
-                consoleBuild &&
-                acceptServerJob &&
-                acceptChannel === "filedrop" ? (
-                  <SharedSigningKeyWarning
-                    sharedFolders={
-                      keptConfiguration === undefined
-                        ? "console"
-                        : "keptConfiguration"
-                    }
-                    signingKey={signingKeyInUse(receipts, rendezvous)}
-                    fingerprint={receipts.ownFingerprint ?? keptFileKey}
-                  />
-                ) : undefined
+              tuningCapabilities={tuningCapabilities}
+              connectionTuning={connectionTuning}
+              onConnectionTuning={(draft) =>
+                dispatch({ type: "connection-tuning-chosen", draft })
               }
-              connectionBlocked={
-                sftpConnectionMissing || hostedSftpHeld !== undefined
+              runDiagnostics={runDiagnostics}
+              onRunDiagnostics={(draft) =>
+                dispatch({ type: "run-diagnostics-chosen", draft })
               }
-              {...(hostedSftpHeld !== undefined
-                ? { connectionHeld: hostedSftpHeld }
-                : {})}
-              exchangeFilesSection={
-                acceptServerJob ? (
-                  <>
-                    {fileSyncAccept && offered?.fileHandling !== false && (
-                      <ExchangeFilesCard
-                        draft={exchangeFiles}
-                        {...(splitPairAccept
-                          ? {
-                              retainRequiredReason:
-                                SPLIT_PAIR_RETAIN_LOCKED_REASON,
-                            }
-                          : {})}
-                        onChange={(draft) =>
-                          dispatch({ type: "exchange-files-chosen", draft })
-                        }
-                      />
-                    )}
-                    <ConnectionTuningCard
-                      draft={connectionTuning}
-                      capabilities={tuningCapabilities}
-                      onChange={(draft) =>
-                        dispatch({ type: "connection-tuning-chosen", draft })
-                      }
-                    />
-                    <RunDiagnosticsCard
-                      draft={runDiagnostics}
-                      sweepOffered={fileSyncAccept}
-                      onChange={(draft) =>
-                        dispatch({ type: "run-diagnostics-chosen", draft })
-                      }
-                    />
-                    {offered?.receipts !== false && (
-                      <ReceiptsCard
-                        draft={receipts}
-                        identity={committedName}
-                        runSyncsSharedFolder={acceptChannel === "filedrop"}
-                        rendezvous={rendezvous}
-                        partnerFingerprint={invitationPartnerFingerprint(
-                          terms?.inviterSigningFingerprint,
-                        )}
-                        chosenOnReview={partnerSigns}
-                        onMakingKey={setMakingSigningKey}
-                        onChange={(draft) => {
-                          setHeldKeys((held) =>
-                            heldKeysAfterReceipts(held, draft),
-                          );
-                          dispatch({ type: "receipts-chosen", draft });
-                        }}
-                      />
-                    )}
-                  </>
-                ) : consoleBuild ? undefined : (
-                  <SignedReceiptCard
-                    choice={browserSigning}
-                    partyName={committedName}
-                    chosenOnReview={partnerSigns}
-                    keysNamedOnReview={heldKeys.kind !== "none"}
-                    onMakingKey={setMakingSigningKey}
-                    onChoice={(choice) =>
-                      dispatch({ type: "browser-signing-chosen", choice })
-                    }
-                  />
-                )
-              }
-              exchangeFilesBlocked={
-                acceptServerJob &&
-                fileSyncAccept &&
-                offered?.fileHandling !== false &&
-                exchangeFilesProblems(runExchangeFiles).length > 0
-              }
-              connectionTuningBlocked={
-                acceptServerJob &&
-                connectionTuningProblems(connectionTuning, tuningCapabilities)
-                  .length > 0
-              }
-              runDiagnosticsBlocked={
-                acceptServerJob &&
-                runDiagnosticsProblems(runDiagnostics).length > 0
-              }
-              receiptsBlocked={
-                acceptServerJob &&
-                offered?.receipts !== false &&
-                receiptsHeldOn === "settings"
-              }
-              signingIdentityDivergence={
-                offered?.receipts === false
-                  ? undefined
-                  : acceptServerJob
-                    ? signingNotTaken
-                      ? PARTNER_SIGNS_RECEIPT_OFF_PROBLEM
-                      : receiptsHeldOn === "making-key"
-                        ? MAKING_SIGNING_KEY
-                        : signingIdentityDivergence(receipts, committedName)
-                    : consoleBuild
-                      ? undefined
-                      : browserSigningProblem(
-                          browserSigning,
-                          committedName,
-                          makingSigningKey,
-                          partnerSigns,
-                        )
-              }
-              onMetadataChange={changeMetadata}
-              onRemap={remapColumn}
-              onReset={resetColumns}
-              onLaunch={launchExchange}
-              onBack={() => goToStep("consent")}
+              receipts={receipts}
+              onReceipts={(draft) => {
+                setHeldKeys((held) => heldKeysAfterReceipts(held, draft));
+                dispatch({ type: "receipts-chosen", draft });
+              }}
+              keptFileKey={keptFileKey}
+              makingSigningKey={makingSigningKey}
+              onMakingSigningKey={setMakingSigningKey}
             />
-          )}
+          ) : (
+            <WebAcceptorColumnsStep
+              {...columnsStepProps}
+              hostedSftp={
+                hostedSftpEndpoint === undefined
+                  ? undefined
+                  : {
+                      card: {
+                        endpoint: hostedSftpEndpoint,
+                        account: hostedSftpAccount,
+                        password: sftpPassword,
+                        relay: sftpRelay,
+                        onAccountChange: (change) =>
+                          setHostedSftpAccount((account) => ({
+                            ...account,
+                            ...change,
+                          })),
+                        onPasswordChange: setSftpPassword,
+                        onRelayChange: setOwnSftpRelay,
+                      },
+                      held: hostedSftpHeld,
+                    }
+              }
+              browserSigning={browserSigning}
+              committedName={committedName}
+              partnerSigns={partnerSigns}
+              keysNamedOnReview={heldKeys.kind !== "none"}
+              makingSigningKey={makingSigningKey}
+              onMakingSigningKey={setMakingSigningKey}
+              onBrowserSigning={(choice) =>
+                dispatch({ type: "browser-signing-chosen", choice })
+              }
+            />
+          ))}
         {decode.status === "ready" &&
           step === "columns" &&
           columnsSection === "cleaning" &&
