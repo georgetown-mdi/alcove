@@ -41,14 +41,10 @@ function stubApply(body: object): void {
   });
 }
 
-/** The console's apply endpoint, answering that the apply did not complete,
- * an outcome whose copy names the command-line apply. */
-function stubApplyError(): void {
-  stubApply({ status: "error" });
-}
-
 /** Render the recovery over a proposal the console can apply, and apply it. */
-async function applyProposal(): Promise<void> {
+async function applyProposal(
+  onUnconfirmed: () => void = () => undefined,
+): Promise<void> {
   app.render(
     createElement(TermsChangeRecovery, {
       termsChange: {
@@ -63,6 +59,7 @@ async function applyProposal(): Promise<void> {
       jobId: JOB_ID,
       canApply: true,
       onApplied: () => undefined,
+      onUnconfirmed,
       onReviewApplied: () => undefined,
     }),
   );
@@ -99,75 +96,10 @@ describe("TermsChangeRecovery: an applied change", () => {
   });
 });
 
-describe("TermsChangeRecovery: applying the change from the command line", () => {
-  test("names the apply as a run with a terminal, for each shell", async () => {
-    stubApplyError();
-    app.render(
-      createElement(TermsChangeRecovery, {
-        termsChange: {
-          proposalWritten: true,
-          delta: {
-            received: undefined,
-            sent: undefined,
-            partnerDeduplicate: undefined,
-            otherTerms: ["legal agreement"],
-          },
-        },
-        jobId: JOB_ID,
-        canApply: true,
-        onApplied: () => undefined,
-        onReviewApplied: () => undefined,
-      }),
-    );
-
-    await page.getByRole("button", { name: APPLY_TERMS_LABEL }).click();
-
-    await expect
-      .element(
-        page.getByText(
-          "apply it from the command line with the command below",
-          {
-            exact: false,
-          },
-        ),
-      )
-      .toBeInTheDocument();
-    const blocks = expectWorkingFolderCommandPerShell(
-      app.container,
-      `apply @${JOB_ID}/alcove.proposed-terms`,
-      { interactive: true },
-    );
-    expect(blocks.windows).toMatch(
-      new RegExp(` apply "@${JOB_ID}/alcove\\.proposed-terms"$`),
-    );
-    // The announced sentence stays the sentence alone.
-    expect(page.getByRole("status").element().textContent).not.toContain(
-      "docker",
-    );
-  });
-
-  test("names the proposal beside alcove.yaml for a run of the working folder's own file", async () => {
-    stubApplyError();
-    app.render(
-      createElement(TermsChangeRecovery, {
-        termsChange: {
-          proposalWritten: true,
-          delta: {
-            received: undefined,
-            sent: undefined,
-            partnerDeduplicate: undefined,
-            otherTerms: ["legal agreement"],
-          },
-        },
-        jobId: JOB_ID,
-        canApply: true,
-        inWorkingFolder: true,
-        onApplied: () => undefined,
-        onReviewApplied: () => undefined,
-      }),
-    );
-
-    await page.getByRole("button", { name: APPLY_TERMS_LABEL }).click();
+describe("TermsChangeRecovery: an apply not answered as applied", () => {
+  test("names the command-line apply as a run with a terminal, for each shell", async () => {
+    stubApply({ status: "error" });
+    await applyProposal();
 
     await expect
       .element(
@@ -184,6 +116,25 @@ describe("TermsChangeRecovery: applying the change from the command line", () =>
       " apply alcove.proposed-terms",
       { interactive: true },
     );
-    expect(app.container.textContent).not.toContain(`@${JOB_ID}/`);
+    // The announced sentence stays the sentence alone.
+    expect(page.getByRole("status").element().textContent).not.toContain(
+      "docker",
+    );
   });
+
+  test.each([
+    { status: "error", unconfirmed: 1 },
+    { status: "refused", unconfirmed: 0 },
+    { status: "proposal-changed", unconfirmed: 0 },
+  ])(
+    "tells the page of an unconfirmed apply $unconfirmed times on $status",
+    async ({ status, unconfirmed }) => {
+      stubApply({ status });
+      const onUnconfirmed = vi.fn();
+      await applyProposal(onUnconfirmed);
+
+      await expect.element(page.getByRole("status")).toBeInTheDocument();
+      expect(onUnconfirmed).toHaveBeenCalledTimes(unconfirmed);
+    },
+  );
 });

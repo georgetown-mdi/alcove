@@ -13,6 +13,7 @@ import {
   TERMS_APPLIED_TEXT,
   TERMS_APPLIED_WARNED_TEXT,
   termsApplyOutcomeMessage,
+  termsApplyUnconfirmed,
 } from "./termsChangeRecoveryModel";
 import { CliWarningAlert } from "./CliWarningAlert";
 import { WorkingFolderCommandLines } from "./WorkingFolderCommandLines";
@@ -58,8 +59,8 @@ export function TermsChangeRecovery({
   termsChange,
   jobId,
   canApply,
-  inWorkingFolder = false,
   onApplied,
+  onUnconfirmed,
   onReviewApplied,
 }: {
   termsChange: RelayedTermsChange;
@@ -67,10 +68,10 @@ export function TermsChangeRecovery({
   /** Whether this run's proposal is one the console can apply: a run of the
    * opened configuration that wrote one. */
   canApply: boolean;
-  /** Whether the run used the working folder's own alcove.yaml, so its
-   * proposal is beside that file rather than in the run's folder. */
-  inWorkingFolder?: boolean;
   onApplied?: () => void;
+  /** Told of an apply the console did not confirm, so the page reads
+   * alcove.yaml only once the operator opens it. */
+  onUnconfirmed?: () => void;
   /** Reopen the updated configuration; undefined on a page that cannot. */
   onReviewApplied?: () => void;
 }) {
@@ -88,7 +89,10 @@ export function TermsChangeRecovery({
         warningNotice: termsApplyWarningNotice(outcome),
       });
       onApplied?.();
-    } else setState({ status: "failed", outcome: outcome.kind });
+      return;
+    }
+    setState({ status: "failed", outcome: outcome.kind });
+    if (termsApplyUnconfirmed(outcome.kind)) onUnconfirmed?.();
   }
 
   return (
@@ -105,13 +109,8 @@ export function TermsChangeRecovery({
           </Button>
         </Group>
       )}
-      {state.status === "failed" && jobId !== undefined && (
-        <ApplyFailure
-          outcome={termsApplyOutcomeMessage(
-            state.outcome,
-            inWorkingFolder ? { inWorkingFolder: true } : { jobId },
-          )}
-        />
+      {state.status === "failed" && (
+        <ApplyFailure outcome={termsApplyOutcomeMessage(state.outcome)} />
       )}
       {state.status === "applied" && (
         <>

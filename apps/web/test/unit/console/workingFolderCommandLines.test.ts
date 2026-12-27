@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { describe, expect, test } from "vitest";
 
 import {
+  IDENTITY_NAME_ARGUMENT,
   IDENTITY_NAME_PLACEHOLDER,
   SECRETS_FOLDER_PLACEHOLDER,
   SIGNING_FOLDER_PLACEHOLDER,
@@ -40,7 +41,7 @@ const MOUNTED: SigningKeyInUse = {
   },
   onWindows: false,
 };
-const REPLACE = ["--force", "--identity", IDENTITY_NAME_PLACEHOLDER];
+const REPLACE = ["--force", IDENTITY_NAME_ARGUMENT];
 
 /** The image's lines for a command on `key`. */
 function imageCommand(
@@ -59,7 +60,7 @@ const COMMANDS: Record<string, WorkingFolderCommandLines> = {
     image: buildImageReference(alcoveVersion()),
   }),
   "apply a run's proposal": workingFolderCommand(
-    ["terms", "apply", "@job-1/alcove.proposed-terms"],
+    ["terms", "apply", "alcove.proposed-terms"],
     { interactive: true, image: buildImageReference(alcoveVersion()) },
   ),
   "fingerprint the working folder's identity": imageCommand({
@@ -112,7 +113,7 @@ describe("a command on the signing key names the folder in use", () => {
     expect(shown.windowsRunCommand).toContain(
       "src=C:\\path\\to\\your\\signing-folder,dst=/run/signing,readonly",
     );
-    for (const args of [REPLACE, ["--identity", "NAME"]])
+    for (const args of [REPLACE, ["--identity=NAME"]])
       expect(imageCommand(MOUNTED, args).runCommand).toContain(
         'src=/path/to/your/signing-folder,dst=/run/signing"',
       );

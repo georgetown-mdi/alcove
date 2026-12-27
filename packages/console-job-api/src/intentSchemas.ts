@@ -1603,7 +1603,7 @@ export const jobConfigurationSettingsSaveSchema: z.ZodType<JobConfigurationSetti
 export const SIGNING_IDENTITY_FILE_NAME = ".alcove-signing-identity.json";
 
 /** The proposal a run refused on a partner terms change writes beside the
- * job's `alcove.yaml` (`termsProposalPath` in `apps/cli/src/termsChange.ts`). */
+ * working folder's `alcove.yaml` (`termsProposalPath` in `apps/cli/src/termsChange.ts`). */
 export const TERMS_PROPOSAL_FILE_NAME = "alcove.proposed-terms";
 
 /** The copy of `alcove.yaml` that earlier console builds left beside it. It

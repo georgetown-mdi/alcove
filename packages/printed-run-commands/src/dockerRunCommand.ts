@@ -214,9 +214,13 @@ export const WINDOWS_SECRETS_FOLDER_PLACEHOLDER =
 export const WINDOWS_SIGNING_FOLDER_PLACEHOLDER =
   "C:\\path\\to\\your\\signing-folder";
 
-/** The argument a one-off command names for the identity string, which the
- * operator replaces with their name. */
+/** The name a one-off command states for the identity string, which the
+ * operator replaces with their own. */
 export const IDENTITY_NAME_PLACEHOLDER = "NAME";
+
+/** The argument stating {@link IDENTITY_NAME_PLACEHOLDER}, one token so a name
+ * that starts with a dash is not read as a flag. */
+export const IDENTITY_NAME_ARGUMENT = `--identity=${IDENTITY_NAME_PLACEHOLDER}`;
 
 /** The path placeholders a one-off command names, which the operator replaces
  * with paths of their own. */
@@ -234,7 +238,7 @@ export const WORKING_FOLDER_PATH_PLACEHOLDERS: ReadonlyArray<string> = [
  * space. */
 function holdsOneOffPlaceholder(token: string): boolean {
   return (
-    token === IDENTITY_NAME_PLACEHOLDER ||
+    token === IDENTITY_NAME_ARGUMENT ||
     WORKING_FOLDER_PATH_PLACEHOLDERS.some((placeholder) =>
       token.includes(placeholder),
     )

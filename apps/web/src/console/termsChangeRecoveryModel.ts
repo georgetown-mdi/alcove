@@ -35,28 +35,24 @@ export const TERMS_APPLIED_ELSEWHERE_TEXT =
   "folder. Discard this run, then open the configuration again: choose Create " +
   `an invitation on the start page, then "${OPEN_CONFIGURATION_LABEL}".`;
 
-/** Where a run's proposal is: in the run's own folder, `jobId`, or beside the
- * alcove.yaml in the working folder, for a run that used that file. */
-type TermsProposalLocation = { jobId: string } | { inWorkingFolder: true };
-
 /**
- * The command applying the proposal a run left to the alcove.yaml in the
- * operator's working folder. It asks before it writes, so it runs with a
- * terminal.
+ * The command applying the proposal a run left beside the alcove.yaml in the
+ * operator's working folder to that file. It asks before it writes, so it runs
+ * with a terminal.
  */
-function termsApplyCommand(
-  proposal: TermsProposalLocation,
-): WorkingFolderCommandLines {
-  return workingFolderCommand(
-    [
-      "terms",
-      "apply",
-      "jobId" in proposal
-        ? `@${proposal.jobId}/${TERMS_PROPOSAL_FILE_NAME}`
-        : TERMS_PROPOSAL_FILE_NAME,
-    ],
-    { interactive: true, image: buildImageReference(alcoveVersion()) },
-  );
+function termsApplyCommand(): WorkingFolderCommandLines {
+  return workingFolderCommand(["terms", "apply", TERMS_PROPOSAL_FILE_NAME], {
+    interactive: true,
+    image: buildImageReference(alcoveVersion()),
+  });
+}
+
+/** Whether `outcome` leaves it unknown whether alcove.yaml was written, which
+ * the console can still be doing. */
+export function termsApplyUnconfirmed(
+  outcome: TermsProposalApplyFailure,
+): boolean {
+  return outcome === "unavailable" || outcome === "error";
 }
 
 /** What the run step says after an apply not answered as applied, and the
@@ -72,7 +68,6 @@ export interface TermsApplyOutcomeMessage {
  */
 export function termsApplyOutcomeMessage(
   outcome: TermsProposalApplyFailure,
-  proposal: TermsProposalLocation,
 ): TermsApplyOutcomeMessage {
   switch (outcome) {
     case "busy":
@@ -84,12 +79,8 @@ export function termsApplyOutcomeMessage(
     case "configuration-changed":
       return {
         message:
-          "jobId" in proposal
-            ? "The alcove.yaml in your working folder changed after you " +
-              "opened it, so nothing was applied. Start over to open it again."
-            : "The alcove.yaml in your working folder changed after this " +
-              "run started, so nothing was applied. Start over to open it " +
-              "again.",
+          "The alcove.yaml in your working folder changed after this run " +
+          "started, so nothing was applied. Start over to open it again.",
       };
     case "proposal-changed":
       return {
@@ -111,8 +102,8 @@ export function termsApplyOutcomeMessage(
           "The console did not confirm that the change was applied to " +
           "alcove.yaml. Check the terms in that file. If they do not show " +
           "the change, apply it from the command line with the command below " +
-          "for your system. Then start over, which opens alcove.yaml again.",
-        command: termsApplyCommand(proposal),
+          "for your system. Then start over and open alcove.yaml again.",
+        command: termsApplyCommand(),
       };
   }
 }

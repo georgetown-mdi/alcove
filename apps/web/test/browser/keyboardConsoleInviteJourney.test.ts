@@ -211,9 +211,7 @@ const TERMS_APPLY_OUTCOMES: ReadonlyArray<{
   {
     outcome: "refused",
     answer: { body: { status: "refused" } },
-    shown: termsApplyOutcomeMessage("refused", {
-      jobId: CREATED_JOB_ID,
-    }).message,
+    shown: termsApplyOutcomeMessage("refused").message,
   },
 ];
 

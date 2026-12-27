@@ -740,7 +740,7 @@ describe("a write of the opened configuration whose answer is lost", () => {
     ...actions: Array<InviterScreenAction>
   ) => actions.reduce(inviterScreenReducer, state);
 
-  test.each(["save", "terms-update", "terms-apply"] as const)(
+  test.each(["save", "terms-update", "terms-apply", "terms-proposal"] as const)(
     "a lost %s holds the steps, a read that fails keeps the hold, and one that opens the file ends it",
     (write) => {
       const before = opened();
@@ -831,11 +831,15 @@ describe("a write of the opened configuration whose answer is lost", () => {
     );
   });
 
-  test.each([
-    { type: "loaded-configuration-discarded" },
-    { type: "started-over" },
-  ] as const)("$type ends it", (action) => {
-    expect(reduce(opened(), LOST, action).createAlert).toBeUndefined();
+  test("closing the configuration ends it, and starting over does not", () => {
+    expect(
+      reduce(opened(), LOST, { type: "loaded-configuration-discarded" })
+        .createAlert,
+    ).toBeUndefined();
+    expect(
+      unconfirmedWriteAlert(reduce(opened(), LOST, { type: "started-over" }))
+        ?.unconfirmedWrite,
+    ).toEqual({ read: { status: "unread" } });
   });
 
   test("an answer lost once the configuration was closed holds nothing", () => {

@@ -11,7 +11,7 @@ import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedTex
 import { redactAndDisplayPartyIdentity } from "@alcove/core/records/partyIdentityDisplay";
 
 import {
-  IDENTITY_NAME_PLACEHOLDER,
+  IDENTITY_NAME_ARGUMENT,
   SECRETS_FOLDER_PLACEHOLDER,
   SIGNING_FOLDER_PLACEHOLDER,
   WINDOWS_SECRETS_FOLDER_PLACEHOLDER,
@@ -328,7 +328,7 @@ const DIVERGENCE_CONSEQUENCE =
 
 /** The `alcove signing fingerprint` flags that write the identity file. */
 const IDENTITY_WRITING_ARGS: ReadonlySet<string> = new Set([
-  "--identity",
+  IDENTITY_NAME_ARGUMENT,
   "--force",
 ]);
 
@@ -382,7 +382,7 @@ function installedFingerprintCommand(
   powerShell: boolean,
 ): InstalledCommandLine {
   const argv = ["alcove", ...fingerprintArgs(identityFile, args)];
-  const quoted = (token: string) => token === IDENTITY_NAME_PLACEHOLDER;
+  const quoted = (token: string) => token === IDENTITY_NAME_ARGUMENT;
   return {
     installedCommand: powerShell
       ? powerShellJoinCommand(argv, quoted)
@@ -525,7 +525,7 @@ export interface IdentityCommandNotice {
 }
 
 /** The arguments that make a new identity under the name NAME stands for. */
-export const NEW_IDENTITY_ARGS = ["--identity", IDENTITY_NAME_PLACEHOLDER];
+export const NEW_IDENTITY_ARGS = [IDENTITY_NAME_ARGUMENT];
 
 /**
  * Where a divergence statement finds the re-key command: the card's note on

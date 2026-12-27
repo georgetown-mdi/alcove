@@ -585,7 +585,7 @@ describe("ReceiptsCard: asking the console for this party's fingerprint", () => 
 
     const createArgs =
       "signing fingerprint --identity-file /path/to/your/secrets-folder/FILE " +
-      "--identity NAME";
+      "--identity=NAME";
     const createBlocks = () =>
       Array.from(app.container.querySelectorAll("pre")).filter((block) =>
         block.textContent.replaceAll('"', "").endsWith(createArgs),
@@ -654,7 +654,7 @@ describe("ReceiptsCard: asking the console for this party's fingerprint", () => 
     const blocks = expectWorkingFolderCommandPerShell(
       app.container,
       "signing fingerprint --identity-file /path/to/your/secrets-folder/FILE " +
-        "--identity NAME",
+        "--identity=NAME",
     );
     expect(blocks.posix).toContain(
       '--mount "type=bind,src=/path/to/your/secrets-folder,' +
@@ -688,7 +688,7 @@ describe("ReceiptsCard: asking the console for this party's fingerprint", () => 
     expectWorkingFolderCommandPerShell(
       app.container,
       "signing fingerprint --identity-file .alcove-signing-identity.json --force " +
-        "--identity NAME",
+        "--identity=NAME",
     );
 
     await pickIdentityLocation(PICKED_IDENTITY);
@@ -703,7 +703,7 @@ describe("ReceiptsCard: asking the console for this party's fingerprint", () => 
     const picked = expectWorkingFolderCommandPerShell(
       app.container,
       "signing fingerprint --identity-file /path/to/your/secrets-folder/FILE " +
-        "--force --identity NAME",
+        "--force --identity=NAME",
     );
     expect(picked.posix).toContain(
       '--mount "type=bind,src=/path/to/your/secrets-folder,' +
@@ -714,7 +714,7 @@ describe("ReceiptsCard: asking the console for this party's fingerprint", () => 
     expectWorkingFolderCommandPerShell(
       app.container,
       "signing fingerprint --identity-file /path/to/your/secrets-folder/FILE " +
-        "--identity NAME",
+        "--identity=NAME",
     );
     expect(app.container.textContent).not.toContain(" -it ");
   });
@@ -1593,7 +1593,7 @@ describe("ReceiptsCard: where the default key is kept", () => {
     );
     expect(commands()).toEqual([
       ACCOUNT_COMMAND,
-      `${ACCOUNT_COMMAND} --force --identity "NAME"`,
+      `${ACCOUNT_COMMAND} --force "--identity=NAME"`,
     ]);
 
     await createButton().click();
@@ -1996,7 +1996,7 @@ describe("ReceiptsCard: the identity a configuration run in place signs with", (
       );
     expectWorkingFolderCommandPerShell(
       app.container,
-      " signing fingerprint --identity-file keys/agency.json --identity NAME",
+      " signing fingerprint --identity-file keys/agency.json --identity=NAME",
     );
 
     await show.click();

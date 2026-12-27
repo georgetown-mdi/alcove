@@ -2025,7 +2025,7 @@ describe("the receipts card's model", () => {
         rendezvous,
       ).find(({ message }) => message.includes("creates no key there"));
       expect(notice?.command).toEqual(
-        withArgs(PICKED_IDENTITY_COMMAND, '--identity "NAME"'),
+        withArgs(PICKED_IDENTITY_COMMAND, '"--identity=NAME"'),
       );
     }
   });
@@ -2045,12 +2045,12 @@ describe("the receipts card's model", () => {
         'dst=/path/to/your/secrets-folder,readonly" ',
       ),
     });
-    expect(fingerprintCommand(PICKED_KEY, ["--identity", "NAME"])).toEqual(
-      withArgs(PICKED_IDENTITY_COMMAND, '--identity "NAME"'),
+    expect(fingerprintCommand(PICKED_KEY, ["--identity=NAME"])).toEqual(
+      withArgs(PICKED_IDENTITY_COMMAND, '"--identity=NAME"'),
     );
     expect(
-      fingerprintCommand(PICKED_KEY, ["--force", "--identity", "NAME"]),
-    ).toEqual(withArgs(PICKED_IDENTITY_COMMAND, '--force --identity "NAME"'));
+      fingerprintCommand(PICKED_KEY, ["--force", "--identity=NAME"]),
+    ).toEqual(withArgs(PICKED_IDENTITY_COMMAND, '--force "--identity=NAME"'));
   });
 
   test("each command on the default identity names the account's file as one PowerShell line where the key is there", () => {
@@ -2061,7 +2061,7 @@ describe("the receipts card's model", () => {
       powerShell: true,
     });
     const regeneration = identityRegenerationNotice(WINDOWS_ACCOUNT_KEY);
-    expect(regeneration.command).toEqual(line(' --force --identity "NAME"'));
+    expect(regeneration.command).toEqual(line(' --force "--identity=NAME"'));
     expect(regeneration.message).toContain(
       "with the command below and NAME your name, because",
     );
@@ -2111,7 +2111,7 @@ describe("the receipts card's model", () => {
     };
     expect(fingerprintCommand(mountedKey)).toEqual(lines(",readonly", ""));
     expect(identityRegenerationNotice(mountedKey).command).toEqual(
-      lines("", ' --force --identity "NAME"'),
+      lines("", ' --force "--identity=NAME"'),
     );
     expect(
       fingerprintCommand({
@@ -2161,7 +2161,7 @@ describe("the receipts card's model", () => {
       "with the command below for your system and NAME your name, because",
     );
     expect(folder.command).toEqual(
-      withArgs(DEFAULT_IDENTITY_COMMAND, '--force --identity "NAME"'),
+      withArgs(DEFAULT_IDENTITY_COMMAND, '--force "--identity=NAME"'),
     );
     const picked = identityRegenerationNotice(PICKED_KEY);
     expect(picked.message).toContain(
@@ -2169,7 +2169,7 @@ describe("the receipts card's model", () => {
         "the file you picked, because",
     );
     expect(picked.command).toEqual(
-      withArgs(PICKED_IDENTITY_COMMAND, '--force --identity "NAME"'),
+      withArgs(PICKED_IDENTITY_COMMAND, '--force "--identity=NAME"'),
     );
   });
 
@@ -2274,7 +2274,7 @@ describe("the signing identity's bound name against the agreed terms", () => {
     expect(statement).toContain(REKEY_POINTER);
     expect(statement).not.toContain("identity.json");
     expect(identityRegenerationNotice(PICKED_KEY).command).toEqual(
-      withArgs(PICKED_IDENTITY_COMMAND, '--force --identity "NAME"'),
+      withArgs(PICKED_IDENTITY_COMMAND, '--force "--identity=NAME"'),
     );
   });
 

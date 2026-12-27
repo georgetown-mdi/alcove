@@ -295,6 +295,9 @@ function textChecked(body: BodyInit | null | undefined): string {
   return parsed.update ?? fileTextOf(String(parsed.updateFile));
 }
 
+/** The status of the answer to applying a run's terms proposal. */
+const proposalApplyAnswer = { status: 200 };
+
 /** Hold the next apply's answer; the returned function releases it and waits
  * for the page to have taken it in. */
 function holdApplyTerms(): () => Promise<void> {
@@ -663,6 +666,8 @@ function stubConfigRoute(
             },
           ),
         );
+      if (url === "/api/jobs/job-7/apply-terms")
+        return json({ status: "applied" }, proposalApplyAnswer.status);
       if (url === "/api/jobs/job-7")
         return json({ status: "running", recordAvailable: false });
       return json({ configured: false });
@@ -708,6 +713,7 @@ afterEach(() => {
   termsUpdateAnswer.body = undefined;
   termsUpdateAnswer.requests = 0;
   failingRead.on = false;
+  proposalApplyAnswer.status = 200;
   saveHold.gate = undefined;
   saveHold.release = undefined;
   applyTermsRoute.answers.splice(0);
@@ -1593,6 +1599,47 @@ describe("the open configuration over the files it is derived across", () => {
       ).toBe(named);
     },
   );
+
+  test("starting over from a run whose terms apply was not confirmed reads the file only once the operator opens it", async () => {
+    expectConsole("error", "RelayedTerminalError: the terms changed");
+    await reviewInPlaceRun({
+      runConfiguration: { openedConfiguration: { keyStoreNamed: false } },
+      runError: {
+        v: 1,
+        type: "error",
+        category: "config",
+        message: "the terms changed",
+        termsChange: {
+          proposalWritten: true,
+          received: { added: ["enrollment_date"], removed: [] },
+          otherTerms: [],
+        },
+      },
+    });
+    const start = page.getByRole("button", {
+      name: START_OPENED_EXCHANGE_LABEL,
+    });
+    await start.click();
+    proposalApplyAnswer.status = 500;
+    await page.getByRole("button", { name: APPLY_TERMS_LABEL }).click();
+    await expect
+      .element(page.getByText(/did not confirm that the change was applied/))
+      .toBeInTheDocument();
+    const reads = configReads.length;
+
+    await page.getByRole("button", { name: "Start over" }).click();
+    const { title } = UNCONFIRMED_WRITE_ALERTS["terms-proposal"];
+    await expect.element(page.getByText(title)).toBeInTheDocument();
+    await expect.element(start).toBeDisabled();
+    expect(configReads.length).toBe(reads);
+
+    await page
+      .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
+      .click();
+    await expect.element(page.getByText(title)).not.toBeInTheDocument();
+    await expect.element(start).toBeEnabled();
+    expect(configReads.length).toBe(reads + 1);
+  });
 
   test("a pin changed since a run of the opened configuration ends in Try again", async () => {
     await reviewInPlaceRun({
