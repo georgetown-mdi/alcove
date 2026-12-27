@@ -107,7 +107,9 @@ These resolve at build or run time, so they have no pin to route:
   runner image's MSVC toolchain builds the `win32-x64` prebuild in
   `psi_engine_build.yaml`. From engine version `2.0.6-alcove.7` the prebuild
   holds that toolchain's C and C++ runtime, so a fix to the runtime reaches it
-  only through a new engine release and re-vendor.
+  only through a new engine release and re-vendor. The linker version in the
+  prebuild's PE header, `14.52` in the first such build, tells which toolchain's
+  runtime a prebuild holds.
 - The Visual C++ runtime files of the native Windows tree, the newest version in
   the Visual Studio of the `windows-latest` runner that builds the tree. The
   controls on them are in
