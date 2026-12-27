@@ -1774,6 +1774,7 @@ export async function handler(argv: Arguments): Promise<void> {
           configPath: options.configFile,
           output: ready.output,
           csvDelimiter,
+          outboundPathFlag: options.outboundPath,
           verbosity: options.verbosity,
           loggerName: "invite",
           logFile: options.logFile,

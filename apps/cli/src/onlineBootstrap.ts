@@ -27,6 +27,7 @@ import {
   recreateConfigurationClause,
 } from "./failureRemedy";
 import type { ResolvedDataSpec } from "./dataSpec";
+import { folderSourcesFromUrl } from "./connection/folderSources";
 import { fileKeyStore, type KeyStore } from "./keyStore";
 import {
   acceptedPinNotice,
@@ -117,6 +118,11 @@ interface OnlineBootstrapParams {
   forceRetainSweep?: boolean;
   /** See protocol.FileSyncRuntimeOptions. */
   meetLonePartnerOfAnyAge?: boolean;
+  /**
+   * The `--outbound-path` the command was given, so a shared folder's failure
+   * names the flag, and the `file://` URL for the folder the URL names.
+   */
+  outboundPathFlag?: string;
   /**
    * `--event-stream`: emit the opt-in NDJSON machine-interface stream on fd 3
    * for the online exchange (see protocol.FileSyncRuntimeOptions and
@@ -456,6 +462,12 @@ export async function runOnlineBootstrap(
       forceRetainSweep: params.forceRetainSweep,
       meetLonePartnerOfAnyAge: params.meetLonePartnerOfAnyAge,
       writeWithoutRenamingNoticeShown: params.writeWithoutRenamingNoticeShown,
+      ...(params.connection.channel === "filedrop" && {
+        folderSources: folderSourcesFromUrl(
+          params.connection,
+          params.outboundPathFlag,
+        ),
+      }),
       eventStream,
     },
     recordPayloadReceiveFill: (columns) =>

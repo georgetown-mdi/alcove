@@ -10,7 +10,6 @@ import {
   markFolderSource,
 } from "../../src/connection/folderSources";
 import { runMountChecks } from "../../src/doctor/mount";
-import { markOnlineUrlFolder } from "../../src/failureRemedy";
 import { driveRoots, missingDrive } from "../../src/missingDrive";
 import { renderFailureForOperator } from "../../src/util/exit";
 import { setPlatform } from "../stubPlatform";
@@ -19,7 +18,7 @@ const FOLDER = "V:\\folder";
 const UNC_FOLDER = "\\\\server\\share\\folder";
 const stepFor = (what: string, example: string, within = "") =>
   `check the drive letter${within}. For ${what}, use its network path, such ` +
-  `as ${example}, which also works in a scheduled task.`;
+  `as ${example}.`;
 const FOLDER_EXAMPLE = "\\\\server\\share\\folder";
 const URL_EXAMPLE = "file://server/share/folder";
 const STEP = stepFor("a network folder", FOLDER_EXAMPLE);
@@ -87,7 +86,7 @@ describe("a folder on a drive Windows does not have", () => {
   });
 
   test.each([
-    ["no recorded source", undefined, "its path", FOLDER_EXAMPLE],
+    ["no recorded source", undefined, "the folder's path", FOLDER_EXAMPLE],
     ["a setting", "connection.path", "connection.path", FOLDER_EXAMPLE],
     ["--outbound-path", "--outbound-path", "--outbound-path", FOLDER_EXAMPLE],
     ["a file:// URL", FILE_URL_SOURCE, "the file:// URL", URL_EXAMPLE],
@@ -98,24 +97,6 @@ describe("a folder on a drive Windows does not have", () => {
       "This session has no drive V:. " +
         `${sentence(stepFor("a network folder", path, ` in ${named}`))} ` +
         "Then run again.",
-    );
-  });
-
-  test("an online run's folder is asked for as a URL, its other one not", () => {
-    const connection = {
-      channel: "filedrop",
-      inboundPath: "V:/from-partner",
-      outboundPath: "V:/to-partner",
-    } as const;
-    const said = (folder: string) =>
-      renderFailureForOperator(
-        markOnlineUrlFolder(missingFolder(folder), connection),
-      );
-    expect(said("V:/from-partner")).toContain(
-      sentence(stepFor("a network folder", URL_EXAMPLE, " in the file:// URL")),
-    );
-    expect(said("V:/to-partner")).toContain(
-      sentence(stepFor("a network folder", FOLDER_EXAMPLE, " in its path")),
     );
   });
 

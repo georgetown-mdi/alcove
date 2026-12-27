@@ -53,6 +53,6 @@ export function noDriveStep(
   const within = source === undefined ? "" : ` in ${source}`;
   return (
     `check the drive letter${within}. For ${what}, use its network path, ` +
-    `such as ${example}, which also works in a scheduled task.`
+    `such as ${example}.`
   );
 }

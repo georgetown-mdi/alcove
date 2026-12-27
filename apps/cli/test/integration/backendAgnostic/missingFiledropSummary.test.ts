@@ -85,3 +85,85 @@ test("a run whose shared folder does not exist fails at once with exit 66", asyn
   expect(stderr).not.toContain("connecting was retried");
   expect(stderr).not.toContain("re-established");
 });
+
+/** Run `argv`, which ends the process, and return what it wrote. */
+async function refusedRun(argv: string[]) {
+  const stdio = captureStdio();
+  const consoleSpies = (["error", "log"] as const).map((method) =>
+    vi.spyOn(console, method).mockImplementation(() => {}),
+  );
+  const logged = consoleSpies[1];
+  let exit = "";
+  try {
+    await buildCli(argv).parseAsync();
+  } catch (err) {
+    exit = err instanceof Error ? err.message : String(err);
+  }
+  // Read before the restore, which clears the calls.
+  const printed = [
+    stdio.stdoutWrites.join(""),
+    ...logged.mock.calls.map((call) => call.join(" ")),
+  ].join("\n");
+  for (const spy of consoleSpies) spy.mockRestore();
+  stdio.restore();
+  return {
+    exit,
+    printed,
+    stderr: stdio.stderrWrites.join(""),
+  };
+}
+
+const onlineRun = (command: string, name: string) => [
+  command,
+  "--identity",
+  name,
+  "--config-file",
+  path.join(work, `${command}.yaml`),
+  "--key-file",
+  path.join(work, `${command}.key`),
+  "--retain-files",
+];
+
+test("online invite and accept name the folder that does not exist", async () => {
+  const input = path.join(work, "in.csv");
+  fs.writeFileSync(input, INPUT_CSV);
+  const present = path.join(work, "present");
+  fs.mkdirSync(present);
+  const missing = path.join(work, "not-a-directory");
+  const said = (named: string) =>
+    `The folder ${missing} does not exist (ENOENT).\n` +
+    `Create or mount the folder, or correct ${named}, then run again.`;
+
+  const invited = await refusedRun([
+    ...onlineRun("invite", "Agency A"),
+    `--outbound-path=${missing}`,
+    pathToFileURL(present).href,
+    input,
+  ]);
+  expect(invited.exit).toBe("exit:66");
+  expect(invited.stderr).toContain(said("--outbound-path"));
+
+  exitSpy?.mockRestore();
+  exitSpy = captureProcessExit();
+  const fromUrl = await refusedRun([
+    ...onlineRun("invite", "Agency A"),
+    `--outbound-path=${present}`,
+    pathToFileURL(missing).href,
+    input,
+  ]);
+  expect(fromUrl.stderr).toContain(said("the file:// URL"));
+
+  const invitation = /^\S{100,}$/m.exec(invited.printed)?.[0];
+  expect(invitation).toBeDefined();
+  exitSpy?.mockRestore();
+  exitSpy = captureProcessExit();
+  const accepted = await refusedRun([
+    ...onlineRun("accept", "Agency B"),
+    "--consent-to-terms",
+    `--outbound-path=${missing}`,
+    pathToFileURL(present).href,
+    invitation!,
+    input,
+  ]);
+  expect(accepted.stderr).toContain(said("--outbound-path"));
+});
