@@ -68,6 +68,10 @@ push:
   file it reads at every poll, so `--add` puts one under a watch already
   running. The merge or close of a pull request no `--parent` names ends no
   watch
+- `wait-run.mjs`, which a session runs under `timeout` to wait for one GitHub
+  Actions run, in place of `gh run watch`: it reads the run with one request per
+  poll, prints the run's id, attempt and conclusion, and exits 0 on success
+  alone. `--attempt` waits for a re-run's attempt
 - `format-squash-message.mjs`, which rewraps the draft body of the squash
   message a pull request lands as, drops the markdown and list markers a
   commit message does not take, reports what it cannot fix without rewriting
