@@ -654,11 +654,25 @@ export function withSuppliedCredentials(
     : { ...rest, suppliedCredentials: [...supplied] };
 }
 
+/** The credential fields of `settings` that still stand once `edit` of the
+ * SFTP connection is saved: a chosen credential replaces the file's primary one
+ * and its passphrase, and a passphrase chosen alone the passphrase. */
+function credentialsNotReplaced(
+  settings: ReadonlyArray<string> = [],
+  edit: Pick<SftpConnectionFormValues, "source" | "passphrase">,
+): Array<string> {
+  if (edit.source !== undefined) return [];
+  return settings.filter(
+    (setting) =>
+      setting !== "connection.server.private_key_passphrase" ||
+      !passphraseChosen(edit.passphrase),
+  );
+}
+
 /**
  * The opened state with the unreadable credential fields that still stand once
- * `edit`, the pending change of its SFTP connection, is saved: a chosen
- * credential replaces the file's primary one and its passphrase, and a
- * passphrase chosen alone the passphrase. What the review step asks for, and
+ * `edit`, the pending change of its SFTP connection, is saved
+ * ({@link credentialsNotReplaced}). What the review step asks for, and
  * withholds the run over, is read off this. Any other state is returned
  * unchanged.
  */
@@ -667,14 +681,8 @@ export function withPendingCredentials(
   edit: Pick<SftpConnectionFormValues, "source" | "passphrase"> | undefined,
 ): MountedConfigurationState {
   if (state.status !== "opened" || edit === undefined) return state;
-  const { unreadableCredentials = [], ...rest } = state;
-  const replaced = (setting: string): boolean =>
-    edit.source !== undefined ||
-    (setting === "connection.server.private_key_passphrase" &&
-      passphraseChosen(edit.passphrase));
-  const standing = unreadableCredentials.filter(
-    (setting) => !replaced(setting),
-  );
+  const { unreadableCredentials, ...rest } = state;
+  const standing = credentialsNotReplaced(unreadableCredentials, edit);
   return standing.length === 0
     ? rest
     : { ...rest, unreadableCredentials: standing };
@@ -699,15 +707,27 @@ export function withSavedConnection(
 
 /** The opened state once a save wrote `edit` of its SFTP connection into a
  * file the console could not open again, so that no answer states the
- * connection. Any other state is returned unchanged. */
+ * connection or the credentials to warn of. Any other state is returned
+ * unchanged. */
 export function withWrittenSftpEdit(
   state: MountedConfigurationState,
   edit: SftpConnectionFormValues,
 ): MountedConfigurationState {
   const written = withPendingCredentials(state, edit);
-  return written.status === "opened" && written.sftpServer !== undefined
-    ? { ...written, sftpServer: editedSftpServer(written.sftpServer, edit) }
-    : written;
+  if (written.status !== "opened") return written;
+  const { sftpServer, inlineCredentials, consoleOwnedCredentials } = written;
+  return {
+    ...written,
+    warnings: credentialsNotReplaced(written.warnings, edit),
+    inlineCredentials: credentialsNotReplaced(inlineCredentials, edit),
+    consoleOwnedCredentials: credentialsNotReplaced(
+      consoleOwnedCredentials,
+      edit,
+    ),
+    ...(sftpServer !== undefined
+      ? { sftpServer: editedSftpServer(sftpServer, edit) }
+      : {}),
+  };
 }
 
 /** What the review step says beside a credential field whose file the run

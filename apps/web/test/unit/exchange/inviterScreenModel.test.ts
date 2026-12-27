@@ -15,6 +15,7 @@ import { reviewValidation } from "@psi/inviterModel";
 import {
   UNCONFIRMED_WRITE_ALERTS,
   configurationNotReopenedReason,
+  mountedConfigurationNotices,
   openedSftpServer,
 } from "@console/mountedConfiguration";
 import { RUN_DIAGNOSTICS_DEFAULT } from "@psi/runDiagnosticsModel";
@@ -722,13 +723,24 @@ describe("what a voided commit can still compose", () => {
 
 describe("a save of the opened configuration's SFTP connection", () => {
   const SETTING = "connection.server.password";
+  const KEY = "connection.server.private_key";
+  const PASSPHRASE = "connection.server.private_key_passphrase";
   const SERVER = {
     host: "old.example.org",
     username: "alcove",
     path: "/drop",
     credentialMethod: "password" as const,
   };
-  function saved(edit: Partial<SftpConnectionFormValues>): InviterScreenState {
+  function saved(
+    edit: Partial<SftpConnectionFormValues>,
+    credentials: Pick<
+      Extract<MountedConfigurationAnswer, { kind: "opened" }>,
+      | "warnings"
+      | "inlineCredentials"
+      | "consoleOwnedCredentials"
+      | "unreadableCredentials"
+    > = { warnings: [], unreadableCredentials: [SETTING] },
+  ): InviterScreenState {
     const opened = withFile("Dana Okafor", {
       type: "mounted-configuration-read",
       answer: {
@@ -739,8 +751,7 @@ describe("a save of the opened configuration's SFTP connection", () => {
           server: SERVER,
         },
         carriedThrough: [],
-        warnings: [],
-        unreadableCredentials: [SETTING],
+        ...credentials,
       },
     });
     const { loadedSftpForm, openedOwnSettings } = opened;
@@ -778,6 +789,43 @@ describe("a save of the opened configuration's SFTP connection", () => {
       "unreadableCredentials",
     );
   });
+
+  const chosen = { kind: "path", ref: "@/secrets/chosen.txt" } as const;
+  test.each([
+    { chose: "a credential", edit: { source: chosen }, left: [] },
+    {
+      chose: "a key passphrase alone",
+      edit: { passphrase: chosen },
+      left: [KEY],
+    },
+    {
+      chose: "another host alone",
+      edit: { host: "new.example.org" },
+      left: [KEY, PASSPHRASE],
+    },
+  ])(
+    "a save that chose $chose leaves the notices of the other credentials",
+    ({ edit, left }) => {
+      for (const list of [
+        "warnings",
+        "inlineCredentials",
+        "consoleOwnedCredentials",
+      ] as const) {
+        const noticesOf = (named: Array<string>) =>
+          mountedConfigurationNotices(
+            saved({}, { warnings: [], [list]: named }).mountedConfiguration,
+          ).warnings;
+        const state = saved(edit, {
+          warnings: [],
+          [list]: [KEY, PASSPHRASE],
+        });
+        expect(
+          mountedConfigurationNotices(state.mountedConfiguration).warnings,
+        ).toEqual(noticesOf(left));
+        expect(noticesOf([KEY])).toHaveLength(1);
+      }
+    },
+  );
 });
 
 describe("a write of the opened configuration whose answer is lost", () => {
