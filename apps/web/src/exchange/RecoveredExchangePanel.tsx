@@ -21,6 +21,7 @@ import {
 import { appendSanitizedRunWarning } from "@psi/runWarnings";
 import { fetchJobFolder } from "@psi/jobClient/jobFolder";
 
+import { FOUND_RUN_TRUST_ANSWERED_STEP } from "@console/partnerCertificateRefusal";
 import { PartnerCertificateTrust } from "@console/PartnerCertificateTrust";
 import { RecurringHandoff } from "@console/RecurringHandoff";
 import { TermsChangeRecovery } from "@console/TermsChangeRecovery";
@@ -130,13 +131,6 @@ function recoveryLead(
         ? `This console completed ${origin}. What happened is shown below. Discarding it removes its files from this console.`
         : `This console stopped ${origin} before it finished, so there are no results to download. The reason and what to do are shown below. Where that says to try again, run it again or start over, discard this run first, then start the exchange again from the start page. Where it asks for a fresh invitation, create or accept one there instead. Discarding removes this run's files from this console.`;
 }
-
-/** What the panel says once the working folder pins a fingerprint other than
- * the one the stopped run checked: the presented one, trusted here, or one
- * set since. */
-const PIN_CHANGED_STEP =
-  "The alcove.yaml in your working folder now pins another fingerprint than " +
-  "this run checked. Discard this run, then run the exchange again.";
 
 /** The title over the panel's discard confirm where nothing beyond the exchange
  * and its results is at stake. */
@@ -301,7 +295,7 @@ export function RecoveredExchangePanel() {
   // Whether the re-attached stream was lost, which says nothing of the run: the
   // panel keeps the state it last knew.
   const [connectionLost, setConnectionLost] = useState(false);
-  const [pinChanged, setPinChanged] = useState(false);
+  const [trustAnswer, setTrustAnswer] = useState<"trusted" | "pin-changed">();
   const [openedConfiguration, setOpenedConfiguration] = useState(false);
   // The re-attached run's non-fatal warnings, each escaped at this display
   // boundary. The SSE replay is full-history, so a warning the exchange raised
@@ -543,15 +537,15 @@ export function RecoveredExchangePanel() {
             />
           )}
           {failure.partnerCertificate !== undefined &&
-            (pinChanged ? (
-              <p role="status">{PIN_CHANGED_STEP}</p>
+            (trustAnswer !== undefined ? (
+              <p role="status">{FOUND_RUN_TRUST_ANSWERED_STEP[trustAnswer]}</p>
             ) : (
               <PartnerCertificateTrust
                 jobId={attachment.jobId}
                 refused={failure.partnerCertificate}
                 trusted={false}
                 pinChanged={false}
-                onAnswered={() => setPinChanged(true)}
+                onAnswered={setTrustAnswer}
               />
             ))}
         </Alert>

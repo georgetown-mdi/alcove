@@ -86,11 +86,31 @@ export const DIVERGENT_CERTIFICATE_TITLE =
 /** The label of the control that makes the presented fingerprint the pin. */
 export const TRUST_PRESENTED_FINGERPRINT_LABEL = "Trust presented fingerprint";
 
+const PRESENTED_FINGERPRINT_TRUSTED =
+  "You trusted the presented fingerprint, and the alcove.yaml in your " +
+  "working folder now pins it.";
+
 /** What the console says once the working folder's `alcove.yaml` pins the
  * presented fingerprint. */
-export const TRUSTED_PRESENTED_FINGERPRINT_STEP =
-  "You trusted the presented fingerprint, and the alcove.yaml in your " +
-  "working folder now pins it. Choose Try again to run the exchange again.";
+export const TRUSTED_PRESENTED_FINGERPRINT_STEP = `${PRESENTED_FINGERPRINT_TRUSTED} Choose Try again to run the exchange again.`;
+
+/** The file may hold another pin, one that cannot be read, or none, and a run
+ * with none pins whatever certificate the partner presents, so the operator
+ * checks the setting before running again. */
+const PIN_ON_FILE_CHANGED =
+  "The pin on file in your working folder changed since this run, so the " +
+  "fingerprint was not written. Check that signing.partner_fingerprint in " +
+  "the alcove.yaml there is the fingerprint your partner gives you, then";
+
+/** The two answers that end the trust step, as the start page words them for a
+ * stopped run it found again, which it discards rather than retries. */
+export const FOUND_RUN_TRUST_ANSWERED_STEP: Record<
+  "trusted" | "pin-changed",
+  string
+> = {
+  trusted: `${PRESENTED_FINGERPRINT_TRUSTED} Discard this run, then run the exchange again.`,
+  "pin-changed": `${PIN_ON_FILE_CHANGED} discard this run and run the exchange again.`,
+};
 
 /** Why a trust of the presented fingerprint changed nothing, by the console's
  * answer. */
@@ -103,10 +123,7 @@ export const PARTNER_CERTIFICATE_TRUST_FAILURE: Record<
     "working folder was not changed. To trust it, set " +
     "signing.partner_fingerprint in that file to the presented fingerprint " +
     "shown above.",
-  "pin-changed":
-    "The pin on file in your working folder changed since this run, so the " +
-    "fingerprint was not written. Choose Try again to check your partner " +
-    "against the pin on file.",
+  "pin-changed": `${PIN_ON_FILE_CHANGED} choose Try again.`,
   busy:
     "The console is changing the files in your working folder. Choose " +
     `'${TRUST_PRESENTED_FINGERPRINT_LABEL}' again in a moment.`,

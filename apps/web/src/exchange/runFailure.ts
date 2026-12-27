@@ -202,8 +202,8 @@ export interface RunFailure {
   /** Set once the console's working folder pins the presented fingerprint of
    * {@link partnerCertificate}, which offers the retry. */
   partnerCertificateTrusted?: true;
-  /** Set once the console found a pin other than either fingerprint of
-   * {@link partnerCertificate}, which offers the retry against that pin. */
+  /** Set once the console found neither fingerprint of
+   * {@link partnerCertificate} pinned, which offers the retry. */
   partnerCertificatePinChanged?: true;
   /** Set on a `config` failure that no change to this party's exchange
    * settings resolves: the partner's refusal, a set over a size ceiling, or
@@ -455,9 +455,9 @@ export function reattachedRunFailure(
 
 /** `failure` after the console answered a trust of the presented fingerprint
  * of its {@link RunFailure.partnerCertificate}: the working folder pins it
- * (`trusted`), or holds a pin other than either fingerprint (`pin-changed`).
- * The next run checks the partner against that pin, so the retry is offered.
- * Any other failure is returned as it is. */
+ * (`trusted`), or pins neither fingerprint (`pin-changed`). The next run reads
+ * the file again, so the retry is offered. Any other failure is returned as it
+ * is. */
 export function withPartnerCertificateAnswered(
   failure: RunFailure | undefined,
   outcome: "trusted" | "pin-changed",

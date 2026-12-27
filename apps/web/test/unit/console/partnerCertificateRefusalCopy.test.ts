@@ -332,11 +332,12 @@ describe("why a trust of the presented fingerprint changed nothing", () => {
     );
   });
 
-  test("a pin that changed since the run points at the retry, which a run then offers", () => {
+  test("a pin that changed since the run names the setting to check, then the retry a run offers", () => {
     expect(PARTNER_CERTIFICATE_TRUST_FAILURE["pin-changed"]).toBe(
       "The pin on file in your working folder changed since this run, so the " +
-        "fingerprint was not written. Choose Try again to check your partner " +
-        "against the pin on file.",
+        "fingerprint was not written. Check that signing.partner_fingerprint " +
+        "in the alcove.yaml there is the fingerprint your partner gives you, " +
+        "then choose Try again.",
     );
   });
 

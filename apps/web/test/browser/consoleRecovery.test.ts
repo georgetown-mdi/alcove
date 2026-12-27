@@ -86,6 +86,8 @@ interface RecoveryStubOptions {
   /** How the run's event stream fails: `lost` answers no request, `drops`
    * closes every connection with no terminal event, and `gone` answers 404. */
   events?: "lost" | "drops" | "gone";
+  /** The answer to a trust of the presented fingerprint; absent, `trusted`. */
+  trustAnswer?: "trusted" | "pin-changed";
   /** The code the job's DELETE answers with; absent answers 204. */
   deleteStatus?: number;
 }
@@ -199,7 +201,9 @@ function stubRecoveryApi(options: RecoveryStubOptions = {}): {
       if (url === `/api/jobs/${jobId}/apply-terms`)
         return Promise.resolve(json({ status: "applied" }));
       if (url === `/api/jobs/${jobId}/trust-partner-certificate`)
-        return Promise.resolve(json({ status: "trusted" }));
+        return Promise.resolve(
+          json({ status: options.trustAnswer ?? "trusted" }),
+        );
       if (url === `/api/jobs/${jobId}/folder`)
         return Promise.resolve(
           options.folder !== undefined
@@ -553,6 +557,7 @@ describe("console strand recovery panel", () => {
   async function recoverFailedRun(
     event: { category: string; message: string; [field: string]: unknown },
     configuration?: RunConfiguration,
+    trustAnswer?: "trusted" | "pin-changed",
   ) {
     expectConsole(
       "error",
@@ -563,6 +568,7 @@ describe("console strand recovery panel", () => {
       jobId: "job-fail",
       status: "failed",
       configuration,
+      trustAnswer,
     });
     app.render(createElement(InviterScreen));
     await vi.waitFor(() =>
@@ -735,35 +741,53 @@ describe("console strand recovery panel", () => {
     ).toBeNull();
   });
 
-  test("a refused partner certificate can be trusted there, then asks for the discard and the next run", async () => {
-    const api = await recoverFailedRun({
-      category: "security",
-      message: PARTNER_CERTIFICATE_REFUSAL_MESSAGES.divergent,
-      recoveryHint: true,
-      partnerCertificate: {
-        pinned: `${"A".repeat(42)}A`,
-        presented: `${"B".repeat(42)}E`,
-      },
-    });
-    await page
-      .getByRole("button", { name: TRUST_PRESENTED_FINGERPRINT_LABEL })
-      .click();
-    await expect
-      .element(
-        page.getByText(
-          "The alcove.yaml in your working folder now pins another " +
-            "fingerprint than this run checked. Discard this run, then run " +
-            "the exchange again.",
-        ),
-      )
-      .toBeInTheDocument();
-    expect(
-      page
+  test.each([
+    {
+      answer: "trusted",
+      step:
+        "You trusted the presented fingerprint, and the alcove.yaml in your " +
+        "working folder now pins it. Discard this run, then run the exchange " +
+        "again.",
+    },
+    {
+      answer: "pin-changed",
+      step:
+        "The pin on file in your working folder changed since this run, so " +
+        "the fingerprint was not written. Check that " +
+        "signing.partner_fingerprint in the alcove.yaml there is the " +
+        "fingerprint your partner gives you, then discard this run and run " +
+        "the exchange again.",
+    },
+  ] as const)(
+    "a trust of a refused partner certificate there answered $answer says so and asks for the discard and the next run",
+    async ({ answer, step }) => {
+      const api = await recoverFailedRun(
+        {
+          category: "security",
+          message: PARTNER_CERTIFICATE_REFUSAL_MESSAGES.divergent,
+          recoveryHint: true,
+          partnerCertificate: {
+            pinned: `${"A".repeat(42)}A`,
+            presented: `${"B".repeat(42)}E`,
+          },
+        },
+        undefined,
+        answer,
+      );
+      await page
         .getByRole("button", { name: TRUST_PRESENTED_FINGERPRINT_LABEL })
-        .query(),
-    ).toBeNull();
-    expect(api.captured.some((r) => r.method === "DELETE")).toBe(false);
-  });
+        .click();
+      await expect
+        .element(page.getByText(step, { exact: true }))
+        .toHaveAttribute("role", "status");
+      expect(
+        page
+          .getByRole("button", { name: TRUST_PRESENTED_FINGERPRINT_LABEL })
+          .query(),
+      ).toBeNull();
+      expect(api.captured.some((r) => r.method === "DELETE")).toBe(false);
+    },
+  );
 
   test.each([
     { configuration: undefined, step: /create a new invitation/ },

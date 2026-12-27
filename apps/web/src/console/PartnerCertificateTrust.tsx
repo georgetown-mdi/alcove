@@ -45,8 +45,8 @@ export function PartnerCertificateTrust({
   refused: DivergentPartnerCertificate;
   /** Whether the working folder already pins the presented fingerprint. */
   trusted: boolean;
-  /** Whether the console found a pin other than either fingerprint, which a
-   * run now checks the partner against. */
+  /** Whether the console found neither fingerprint pinned: another pin, or
+   * none it could read. */
   pinChanged: boolean;
   /** Called with the answer that offers the seat's retry. */
   onAnswered: (outcome: "trusted" | "pin-changed") => void;
