@@ -281,6 +281,7 @@ describe("the stream field", () => {
         partner: { effectiveKeyCount: 2, recordCount: 2 },
         limitSlots: 6,
         localFansOut: true,
+        cascadeFits: true,
       } as const,
       { recordCount: 9 },
     );
@@ -291,7 +292,16 @@ describe("the stream field", () => {
       partner: { effectiveKeyCount: 2, recordCount: 2 },
       limitSlots: 6,
       localFansOut: true,
+      cascadeFits: true,
     });
+    const browser = {
+      kind: "single-pass-over-limit",
+      limit: "browser-dataset",
+      recordCount: 5,
+      linkageKeyCount: 2,
+      cascadeFits: true,
+    } as const;
+    expect(failureCauseStreamField(browser)).toEqual(browser);
     const resolved = Object.assign(
       {
         kind: "matches-over-limit",

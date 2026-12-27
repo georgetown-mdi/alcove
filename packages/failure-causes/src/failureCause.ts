@@ -176,7 +176,10 @@ export const SINGLE_PASS_FRAMES = ["reply", "request"] as const;
  *   single-pass set can hold.
  *
  * A `fansOut` fact is set where a step that splits values or expands a key
- * raises that party's count.
+ * raises that party's count. `cascadeFits` is set where the terms and the
+ * declared counts show that cascade would fit: both parties' sets for
+ * `value-slots`, this party's alone for `browser-dataset`, as the partner's
+ * count is unknown before contact.
  */
 export type SinglePassOverLimitFailure =
   | {
@@ -184,6 +187,7 @@ export type SinglePassOverLimitFailure =
       readonly recordCount: number;
       readonly linkageKeyCount: number;
       readonly fansOut?: true;
+      readonly cascadeFits?: true;
     }
   | {
       readonly limit: "value-slots";
@@ -192,6 +196,7 @@ export type SinglePassOverLimitFailure =
       readonly limitSlots: number;
       readonly localFansOut?: true;
       readonly partnerFansOut?: true;
+      readonly cascadeFits?: true;
     }
   | {
       readonly limit: "frame";
@@ -1065,6 +1070,7 @@ function singlePassFailureFromUntrusted(
         recordCount,
         linkageKeyCount,
         ...(fansOut === true ? { fansOut } : {}),
+        ...(fields.cascadeFits === true ? { cascadeFits: true } : {}),
       };
     }
     case "value-slots": {
@@ -1085,6 +1091,7 @@ function singlePassFailureFromUntrusted(
         limitSlots,
         ...(localFansOut === true ? { localFansOut } : {}),
         ...(partnerFansOut === true ? { partnerFansOut } : {}),
+        ...(fields.cascadeFits === true ? { cascadeFits: true } : {}),
       };
     }
     case "frame": {
@@ -2447,9 +2454,15 @@ const SINGLE_PASS_REPLY_REMEDY =
   "dataset into smaller batches, or the two parties can agree on new terms " +
   "with fewer linkage keys.";
 
+const cascadeRemedy = (condition = ""): string =>
+  " The two of you can also agree on new terms with the cascade linkage " +
+  `strategy${condition}. It finds the same matches in more round trips, so ` +
+  "it is slower over a shared folder or SFTP.";
+
 /**
  * The remedy for a single-pass exchange over its limit: no setting raises the
- * limit, so every app states it alike, naming the party whose data is over.
+ * limit, so every app states it alike, naming the party whose data is over. It
+ * offers new terms with cascade where the cause states that cascade fits.
  */
 export function singlePassOverLimitRemedy(
   cause: FailureCauseOfKind<"single-pass-over-limit">,
@@ -2458,7 +2471,12 @@ export function singlePassOverLimitRemedy(
     case "browser-dataset":
       return (
         SINGLE_PASS_LOCAL_REMEDY +
-        (cause.fansOut === true ? SINGLE_PASS_FAN_OUT_CLAUSE : "")
+        (cause.fansOut === true ? SINGLE_PASS_FAN_OUT_CLAUSE : "") +
+        (cause.cascadeFits === true
+          ? cascadeRemedy(
+              ", if your partner's file is not too large for it either",
+            )
+          : "")
       );
     case "frame":
       return cause.frame === "reply"
@@ -2487,7 +2505,9 @@ export function singlePassOverLimitRemedy(
                 "expands a key."
               : ""),
         );
-      return remedies.join(" ");
+      return (
+        remedies.join(" ") + (cause.cascadeFits === true ? cascadeRemedy() : "")
+      );
     }
   }
 }

@@ -91,8 +91,8 @@ import {
 } from "./singlePassReplyCodec.ts";
 
 /**
- * Refuses a single-pass run whose declared sizes pass `ceiling`, the
- * value-slot ceiling where a browser is a party, as a {@link UsageError}
+ * Refuses a single-pass run whose declared sizes pass `valueSlotCeiling`, set
+ * where a browser is a party, as a {@link UsageError}
  * tagged with the `single-pass-over-limit` cause
  * (docs/spec/SINGLE_PASS_CEILING.md, The single-pass dataset ceiling). Both
  * parties call it on the same authenticated counts before either sends a
@@ -105,7 +105,10 @@ export function refuseSinglePassOverCeiling(
   local: SinglePassPartySize,
   localFansOut: boolean,
   partner: SinglePassPartySize,
-  ceiling: number | undefined,
+  {
+    valueSlotCeiling: ceiling,
+    cascadeFits,
+  }: Pick<SinglePassSessionBounds, "valueSlotCeiling" | "cascadeFits">,
 ): void {
   if (ceiling === undefined) return;
   if (singlePassCeilingBreach(local, partner, ceiling) === undefined) return;
@@ -119,6 +122,7 @@ export function refuseSinglePassOverCeiling(
     ...(partyFansOut(numLinkageKeys, partner)
       ? { partnerFansOut: true as const }
       : {}),
+    ...(cascadeFits === true ? { cascadeFits: true as const } : {}),
   } as const;
   throw markFailureCause(new UsageError(failureCauseSentence(cause)), cause);
 }
@@ -286,6 +290,11 @@ export interface SinglePassSessionBounds extends SessionBounds {
    * ({@link singlePassValueSlotCeiling}), or absent where none applies.
    */
   readonly valueSlotCeiling?: number;
+  /**
+   * Whether both parties' sets would fit in a cascade over the same terms, for
+   * the advice of a refusal over {@link valueSlotCeiling}.
+   */
+  readonly cascadeFits?: boolean;
 }
 
 /**
@@ -508,7 +517,7 @@ export async function linkViaSinglePassPSI(
     localSize,
     localFansOut,
     partnerSize,
-    bounds.valueSlotCeiling,
+    bounds,
   );
 
   if (participant.config.role === "starter") {

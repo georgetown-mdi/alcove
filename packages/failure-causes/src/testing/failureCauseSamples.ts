@@ -50,6 +50,7 @@ export const REPRESENTATIVE_FAILURE_CAUSES: {
     partner: { effectiveKeyCount: 3, recordCount: 2_000_000 },
     limitSlots: 3_000_000,
     partnerFansOut: true,
+    cascadeFits: true,
   },
   "matches-over-limit": {
     kind: "matches-over-limit",

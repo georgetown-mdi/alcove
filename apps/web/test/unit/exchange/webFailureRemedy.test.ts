@@ -308,6 +308,24 @@ test("a single-pass or matched-list refusal raised in this browser states the ca
   expect(webRemedyForCause(slots)).toBe(
     "Ask your partner to reduce their record count or split their dataset.",
   );
+  expect(webRemedyForCause({ ...slots, cascadeFits: true })).toBe(
+    "Ask your partner to reduce their record count or split their dataset. " +
+      "The two of you can also agree on new terms with the cascade linkage " +
+      "strategy. It finds the same matches in more round trips, so it is " +
+      "slower over a shared folder or SFTP.",
+  );
+  expect(
+    webRemedyForCause({
+      kind: "single-pass-over-limit",
+      limit: "browser-dataset",
+      recordCount: 9,
+      linkageKeyCount: 2,
+      cascadeFits: true,
+    }),
+  ).toContain(
+    "agree on new terms with the cascade linkage strategy, if your partner's " +
+      "file is not too large for it either.",
+  );
 });
 
 test("a message write that was not confirmed takes no remedy from this map", () => {

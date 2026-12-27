@@ -187,6 +187,7 @@ const SAMPLES: {
       recordCount: 1,
       linkageKeyCount: 1,
       fansOut: true,
+      cascadeFits: true,
     },
     {
       kind: "single-pass-over-limit",
@@ -210,6 +211,7 @@ const SAMPLES: {
       local: { effectiveKeyCount: 3, recordCount: 2_000_000 },
       partner: { effectiveKeyCount: 4, recordCount: 1_000_000 },
       limitSlots: 3_000_000,
+      cascadeFits: true,
     },
     {
       kind: "single-pass-over-limit",
@@ -953,16 +955,20 @@ describe("the failure-cause catalog", () => {
       "or agree on new terms with fewer linkage keys with your partner.";
     const fanOut =
       " Removing a step that splits values or expands a key also lowers the count.";
+    const cascade = (condition = "") =>
+      ` The two of you can also agree on new terms with the cascade linkage strategy${condition}. It finds the same matches in more round trips, so it is slower over a shared folder or SFTP.`;
     expect(
       SAMPLES["single-pass-over-limit"].map((cause) =>
         singlePassOverLimitRemedy(cause),
       ),
     ).toEqual([
       local,
-      local + fanOut,
+      local +
+        fanOut +
+        cascade(", if your partner's file is not too large for it either"),
       local + fanOut,
       "Ask your partner to reduce their record count or split their dataset. Your partner can also remove a step that splits values or expands a key.",
-      `${local} Ask your partner to reduce their record count or split their dataset too.`,
+      `${local} Ask your partner to reduce their record count or split their dataset too.${cascade()}`,
       "To shrink it, either party can reduce its record count or split its dataset into smaller batches, or the two parties can agree on new terms with fewer linkage keys.",
       local,
       local,
@@ -971,6 +977,21 @@ describe("the failure-cause catalog", () => {
       "This usually means many records on both sides share a key value. Use a more distinctive key or split the data into smaller batches.",
     );
   });
+
+  test.each(["yes", 1, false, null])(
+    "a cascadeFits of %j is dropped and its cause kept",
+    (cascadeFits) => {
+      const [browser, , , , slots] = SAMPLES["single-pass-over-limit"];
+      expect(failureCauseFromUntrusted({ ...browser, cascadeFits })).toEqual(
+        browser,
+      );
+      const { cascadeFits: stated, ...rest } = slots as {
+        cascadeFits?: true;
+      };
+      expect(stated).toBe(true);
+      expect(failureCauseFromUntrusted({ ...rest, cascadeFits })).toEqual(rest);
+    },
+  );
 
   test("the set-size remedy names the command-line application only for a first round over the partner's ceiling", () => {
     const split =
