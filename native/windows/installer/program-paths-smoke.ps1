@@ -14,6 +14,8 @@
 #   with PowerShell;
 # - loading it where PowerShell is held to its constrained language, so that its
 #   reading fails, names the grant in other words, read with icacls and whoami;
+# - loading it from a folder with a curly quote in its name names the grant as
+#   PowerShell reads it;
 # - doctor probe on this machine's own file server finds no smbclient.
 #
 # It sets a machine-wide variable and removes it: run it only on a machine that
@@ -87,6 +89,14 @@ public static class AlcoveStandIn {
     finally {
         [Environment]::SetEnvironmentVariable($lockdown, $null, 'Machine')
     }
+
+    # A move within a volume keeps the access list. U+2019 is a quotation mark
+    # to PowerShell.
+    $quoted = Join-Path $folder "Sam$([char] 0x2019)s files"
+    New-Item -ItemType Directory -Path $quoted | Out-Null
+    Move-Item -LiteralPath $key -Destination $quoted
+    $moved = @('signing', 'fingerprint', '--identity-file', (Join-Path $quoted 'signing-key.json'))
+    Invoke-Alcove 0 'has ACL entries granting read access to other users' $moved
 
     $env:SMB_SERVER = '127.0.0.1'
     $env:SMB_SHARE = 'none'

@@ -58,6 +58,12 @@ const EXEMPT_SIDS = new Set(["S-1-5-18", "S-1-5-32-544"]);
 const GENERIC_READ = 0x80000000;
 const GENERIC_ALL = 0x10000000;
 
+// `text` as it is written inside a single-quoted PowerShell string. PowerShell
+// takes each of these characters for the closing quote, and two of one for the
+// character itself.
+const powerShellSingleQuoted = (text: string): string =>
+  text.replace(/['\u2018-\u201B]/g, "$&$&");
+
 // The PowerShell listing: every access rule on the file, inherited and
 // explicit, with each identity already a SID so no name has to be resolved and
 // no locale enters. `[System.IO.FileInfo]::new(...).GetAccessControl()` reads
@@ -69,10 +75,10 @@ const GENERIC_ALL = 0x10000000;
 // Every route that cannot produce the whole listing exits non-zero instead, so
 // the caller sees a failure rather than an empty list it could read as a file
 // with nothing granted on it.
-const windowsAclListingCommand = (escapedPath: string): string =>
+const windowsAclListingCommand = (filePath: string): string =>
   `$sid=[System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value;` +
   `$acl=$null;` +
-  `try{$acl=[System.IO.FileInfo]::new('${escapedPath}').GetAccessControl()}catch{};` +
+  `try{$acl=[System.IO.FileInfo]::new('${powerShellSingleQuoted(filePath)}').GetAccessControl()}catch{};` +
   `if($null -eq $acl){exit 1};` +
   `$rules=$acl.GetAccessRules($true,$true,[System.Security.Principal.SecurityIdentifier]);` +
   `if($null -eq $rules -or $rules.Count -eq 0){exit 1};` +
@@ -134,9 +140,6 @@ function warnIfWindowsAclOverPermissive(
   keyFilePath: string,
   secretLabel: string,
 ): void {
-  // path is caller-supplied; '' escaping suffices because the user controls the
-  // key file path
-  const escaped = keyFilePath.replace(/'/g, "''");
   // Every warning below names the same path, and it is the operator's own, so
   // it renders once as they typed it rather than escaped per message.
   const keyFileDisplay = redactAndRenderOperatorSuppliedText(
@@ -156,7 +159,7 @@ function warnIfWindowsAclOverPermissive(
         "-NoProfile",
         "-NonInteractive",
         "-Command",
-        windowsAclListingCommand(escaped),
+        windowsAclListingCommand(keyFilePath),
       ],
       { encoding: "utf8", timeout: 5000 },
     ).replace(/\s+/g, "");

@@ -1976,6 +1976,26 @@ const OWNER_RIGHTS = "(M)";
 const STUB_OWNER = "RUNNERVM\\runneradmin";
 
 describe("Windows access-list check tiers", () => {
+  test.each(["'", "\u2018", "\u2019", "\u201A", "\u201B"])(
+    "the PowerShell listing doubles %s in the path",
+    (quote) => {
+      answerAclCommands({
+        powershell: aclListing([[OWNER_SID, FULL_CONTROL_RIGHTS, ALLOW]]),
+      });
+      withPlatform("win32", () =>
+        warnIfFileOverPermissive(
+          `C:\\Sam${quote}s files\\secret`,
+          "shared secret",
+        ),
+      );
+
+      expect(execFile.commands).toHaveLength(1);
+      expect(execFile.commands[0]?.at(-1)).toContain(
+        `[System.IO.FileInfo]::new('C:\\Sam${quote}${quote}s files\\secret')`,
+      );
+    },
+  );
+
   test("a listing that exits non-zero falls through to icacls", () => {
     const { commands, warnings } = runWindowsAclCheck({
       powershell: new Error("Command failed: powershell"),
