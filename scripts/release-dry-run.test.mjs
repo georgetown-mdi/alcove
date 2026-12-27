@@ -46,6 +46,8 @@ const PUBLISHING_JOBS = [
   "dockerhub",
   "hosted-manifest-sign",
   "hosted-manifest-publish",
+  "windows-installer-attest",
+  "windows-installer-publish",
   "chart",
 ];
 // The job ahead of the publishing ones that writes nothing. The scan job,
@@ -56,7 +58,13 @@ const HOSTED_APP_DEPLOY_JOB = "pages";
 const HOSTED_APP_JOBS = [HOSTED_APP_DEPLOY_JOB];
 // The test suites, the hosted app's build, its manifest and the SBOM run on a
 // dispatch too, so a dry run proves them without deploying or signing.
-const DISPATCHED_JOBS = ["cli", "web", "hosted-manifest", "sbom"];
+const DISPATCHED_JOBS = [
+  "cli",
+  "web",
+  "hosted-manifest",
+  "sbom",
+  "windows-installer",
+];
 
 const PUBLISHING_ACTIONS = [
   /(^|\/)login-action@/,

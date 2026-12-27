@@ -824,9 +824,10 @@ jobs:
     # Held on Ubuntu 24.04 with the publish job: it needs that job's image
     # digest, so it moves when that job does.
     runs-on: ubuntu-24.04
-    # One of the two jobs in this workflow holding contents: write, with
-    # hosted-manifest-publish. What each writes under it is release assets, and
-    # here the draft release and its first notes too.
+    # One of the three jobs in this workflow holding contents: write, with
+    # hosted-manifest-publish and windows-installer-publish. Each writes release
+    # assets under it, this one the draft release and its first notes too, and
+    # windows-installer-publish the notes' section on the installer.
     permissions:
       contents: write
     steps:
@@ -916,6 +917,9 @@ jobs:
       # is the draft's first notes, and a run artifact for the verification that
       # runs before the draft is published. scripts/release-read-back.test.mjs
       # runs this step and reads its record.
+      #
+      # The last section is true of a release whose installer jobs fail or have
+      # not finished. windows-installer-publish replaces it.
       - name: Record the release's digests
         env:
           ALCOVE_TAG: ${{ github.ref_name }}
@@ -943,6 +947,10 @@ jobs:
             echo "- Helm chart \`${version}\`: \`${CHART_DIGEST}\`"
             echo
             echo 'To verify a signature, the build provenance of an image, or the hosted app manifest, see `docs/RELEASES.md`, Verifying a Release.'
+            echo
+            echo "### Windows installer"
+            echo
+            echo "This release has no Windows installer. Use the container image."
           } >"${RUNNER_TEMP}/release-digests.md"
           cat "${RUNNER_TEMP}/release-digests.md" >>"$GITHUB_STEP_SUMMARY"
 
@@ -1702,6 +1710,144 @@ jobs:
         run: |
           set -euo pipefail
           gh release upload "$ALCOVE_TAG" hosted-manifest/* --clobber
+
+  # The Windows installer, built and tested on this run's commit. No job but the
+  # two below needs this one, so the rest of the release neither waits for it
+  # nor fails with it. A dry run builds and tests it too, and keeps it as a run
+  # artifact.
+  windows-installer:
+    name: Build and test the Windows installer
+    permissions:
+      contents: read
+    uses: ./.github/workflows/native_package.yaml
+    with:
+      release: true
+
+  # Runs no repository code: it attests the MSI once it matches the SHA-256 the
+  # packaged-exchange job reported, and only after the publish job accepts the
+  # release. The MSI has no Authenticode signature.
+  windows-installer-attest:
+    name: Attest the Windows installer
+    needs: [windows-installer, publish]
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+      attestations: write
+    steps:
+      # The artifact is the MSI itself, not a zip of it.
+      - name: Fetch the installer
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: alcove-windows-x64.msi
+          path: ${{ runner.temp }}/windows-installer
+          skip-decompress: true
+
+      - name: Check the installer is the one that was tested
+        env:
+          TESTED_SHA256: ${{ needs.windows-installer.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          file="${RUNNER_TEMP}/windows-installer/alcove-windows-x64.msi"
+          if ! [[ "${TESTED_SHA256}" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::the packaged-exchange job reported no SHA-256 for the Windows installer, so nothing was attested. See docs/RELEASES.md, step 8." >&2
+            exit 1
+          fi
+          digest="$(sha256sum "${file}")"
+          if [ "${digest%% *}" != "${TESTED_SHA256}" ]; then
+            echo "::error::the Windows installer is not the file the packaged-exchange job tested, so nothing was attested. See docs/RELEASES.md, step 8." >&2
+            exit 1
+          fi
+
+      - name: Attest the installer's build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/windows-installer/alcove-windows-x64.msi
+
+  # After the setup-scripts job, which creates the draft release and its notes.
+  # Runs no repository code.
+  windows-installer-publish:
+    name: Attach the Windows installer to the release
+    needs: [setup-scripts, windows-installer, windows-installer-attest]
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      ALCOVE_TAG: ${{ github.ref_name }}
+      TESTED_SHA256: ${{ needs.windows-installer.outputs.sha256 }}
+    steps:
+      # The artifact is the MSI itself, not a zip of it.
+      - name: Fetch the installer
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: alcove-windows-x64.msi
+          path: ${{ runner.temp }}/windows-installer
+          skip-decompress: true
+
+      # Read back here because the post-release verification cannot read a
+      # draft's files.
+      - name: Attach the installer and read it back
+        run: |
+          set -euo pipefail
+          file="${RUNNER_TEMP}/windows-installer/alcove-windows-x64.msi"
+          if ! [[ "${TESTED_SHA256}" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::the packaged-exchange job reported no SHA-256 for the Windows installer, so nothing was attached. See docs/RELEASES.md, step 8." >&2
+            exit 1
+          fi
+          digest="$(sha256sum "${file}")"
+          if [ "${digest%% *}" != "${TESTED_SHA256}" ]; then
+            echo "::error::the Windows installer is not the file the packaged-exchange job tested, so nothing was attached. See docs/RELEASES.md, step 8." >&2
+            exit 1
+          fi
+          gh release upload "$ALCOVE_TAG" "${file}#Alcove for Windows x64, preview, not signed (alcove-windows-x64.msi)" --clobber
+          gh release download "$ALCOVE_TAG" --pattern alcove-windows-x64.msi --dir "${RUNNER_TEMP}/read-back"
+          digest="$(sha256sum "${RUNNER_TEMP}/read-back/alcove-windows-x64.msi")"
+          if [ "${digest%% *}" != "${TESTED_SHA256}" ]; then
+            echo "::error::the release serves a Windows installer that is not the file attached. Re-run this job, or delete alcove-windows-x64.msi from the draft before you publish it. See docs/RELEASES.md, step 8." >&2
+            exit 1
+          fi
+
+      # Replaces the section the setup-scripts job wrote, up to the next heading,
+      # and leaves the rest of the notes as they are. The digest line is the form
+      # scripts/release-read-back.mjs reads.
+      - name: Say in the release notes that there is an installer
+        run: |
+          set -euo pipefail
+          version="${ALCOVE_TAG#v}"
+          section="${RUNNER_TEMP}/windows-installer.md"
+          notes="${RUNNER_TEMP}/release-notes.md"
+          {
+            echo "### Windows installer"
+            echo
+            echo '`alcove-windows-x64.msi` installs Alcove on x64 Windows without a container. It is a preview and is not signed, so Windows warns you when you install it. The container image stays the recommended default.'
+            echo
+            echo "- Windows installer \`${version}\`: \`sha256:${TESTED_SHA256}\`"
+            echo
+            echo 'Check the file before you install it: see `docs/NATIVE_INSTALL.md`, Check the installer.'
+          } >"${section}"
+          gh release view "$ALCOVE_TAG" --json body --jq .body >"${notes}.old"
+          awk -v section="${section}" '
+            function write_section(  text) {
+              while ((getline text < section) > 0) print text
+              close(section)
+              written = 1
+            }
+            { line = $0; sub(/\r$/, "", line) }
+            line == "### Windows installer" {
+              if (!written) write_section()
+              skipping = 1
+              next
+            }
+            skipping && /^#/ { skipping = 0; print "" }
+            !skipping { print }
+            END { if (!written) { print ""; write_section() } }
+          ' "${notes}.old" >"${notes}"
+          gh release edit "$ALCOVE_TAG" --notes-file "${notes}"
 
   # The production deployment of the hosted app and the demo site. It needs the
   # publish job, so a tag that job refuses -- a version that disagrees with

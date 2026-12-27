@@ -133,7 +133,7 @@ export function goodReleaseProblems() {
       ]),
   );
   expected.push(
-    `PASS  record      ${releasePage(GOOD_RELEASE)}: names one digest for each of 3 artifacts, and none for the Helm chart`,
+    `PASS  record      ${releasePage(GOOD_RELEASE)}: names one digest for each of 3 artifacts, and none for the Helm chart; no digest for a Windows installer`,
   );
   const reported = run.stdout
     .split("\n")

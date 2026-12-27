@@ -161,19 +161,24 @@ describe("the release workflow's stamp step", () => {
     const writers = Object.entries(releaseDocument.jobs).filter(
       ([, job]) => job.permissions?.contents === "write",
     );
-    // The other writer attaches the hosted app's manifest, and checks out no
-    // repository code.
+    // The others attach the hosted app's manifest and the Windows installer,
+    // and check out no repository code.
     expect(writers.map(([id]) => id).sort()).toEqual([
       "hosted-manifest-publish",
       "setup-scripts",
+      "windows-installer-publish",
     ]);
     const writer = releaseDocument.jobs["setup-scripts"];
     expect(writer.steps.map((step) => step.run ?? "")).toContain(stamp);
-    const other = releaseDocument.jobs["hosted-manifest-publish"].steps;
-    expect(other.map((step) => step.run ?? "")).not.toContain(stamp);
-    expect(
-      other.filter((step) => (step.uses ?? "").startsWith("actions/checkout@")),
-    ).toEqual([]);
+    for (const [id, { steps }] of writers) {
+      if (id === "setup-scripts") continue;
+      expect(steps.map((step) => step.run ?? "")).not.toContain(stamp);
+      expect(
+        steps.filter((step) =>
+          (step.uses ?? "").startsWith("actions/checkout@"),
+        ),
+      ).toEqual([]);
+    }
   });
 });
 
