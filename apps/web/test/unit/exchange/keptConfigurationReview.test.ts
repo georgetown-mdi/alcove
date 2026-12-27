@@ -136,6 +136,7 @@ describe("the accept page over a kept alcove.yaml", () => {
           kept: "/drop",
         },
       ],
+      allowedRelays: ["r\u0435lay.partner.test"],
       relayAllowances: [
         {
           kind: "turn",
@@ -145,6 +146,7 @@ describe("the accept page over a kept alcove.yaml", () => {
       ],
     });
     const lines = review.governing.map(read);
+    expect(lines).toContain("Allowed relays: [r\\u0435lay.partner.test].");
     expect(lines).toContain(
       "SFTP server: the file keeps [s\\xedtio.own.test] over this " +
         "invitation's [sft\\u0440\\u200e.partner.test].",

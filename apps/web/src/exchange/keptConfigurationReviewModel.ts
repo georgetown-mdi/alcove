@@ -264,7 +264,13 @@ function allowedRelayLines(
   const lines: Array<KeptReviewLine> = [
     kept.allowedRelays.length === 0
       ? ["Allowed relays: the file's list is empty, so a run uses no relay."]
-      : ["Allowed relays: ", ...listed(kept.allowedRelays), "."],
+      : [
+          "Allowed relays: ",
+          ...listed(
+            kept.allowedRelays.map((entry) => sanitizeForDisplay(entry)),
+          ),
+          ".",
+        ],
   ];
   for (const relay of kept.relayAllowances ?? [])
     lines.push([
