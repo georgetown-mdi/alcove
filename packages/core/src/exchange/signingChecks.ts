@@ -181,9 +181,8 @@ export function assertLocalCertificateAuthorizesAgreedIdentity(
     throw new OperatorConfigError(
       "your signing certificate is bound to a name linkage terms cannot " +
         `hold (${unstatable}), so your partner cannot accept it. Create a ` +
-        "new signing key with 'alcove signing fingerprint --force " +
-        "--identity' under a name linkage_terms.identity can hold, then have " +
-        "every partner pin the new fingerprint. The agreed terms name " +
+        "new signing key for the name in the agreed terms, then have every " +
+        "partner pin the new fingerprint. The agreed terms name " +
         `"${agreedIdentity}".`,
     );
   throw new OperatorConfigError(
@@ -217,9 +216,8 @@ export function assertPartnerReadsLocalCertificate(
     "your signing certificate is one your partner's run cannot read, so " +
       "this run stopped before sending your linkage terms or any data. Its " +
       "identity is longer than linkage terms admit, or the certificate is " +
-      "damaged. Make a new signing " +
-      "key with 'alcove signing fingerprint --force', then have every " +
-      "partner pin the new fingerprint.",
+      "damaged. Make a new signing key, then have every partner pin the new " +
+      "fingerprint.",
   );
 }
 

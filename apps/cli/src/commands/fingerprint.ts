@@ -321,6 +321,9 @@ export async function handler(
       const { identity, action, newKeyWarned, previousFingerprint } =
         await resolveSigningIdentity({
           identityPath,
+          ...(identityFileArg === undefined && {
+            configFile: hints.configFile,
+          }),
           ...(identityFileAsWritten !== undefined && { identityFileAsWritten }),
           identityArg,
           configIdentity: hints.identity,

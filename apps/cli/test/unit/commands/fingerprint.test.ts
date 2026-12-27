@@ -31,7 +31,7 @@ import {
   snapshotDiagnosticSinkAndLevel,
 } from "../../loggingTestSupport";
 import { captureProcessExit } from "../../exitCapture";
-import { platformAbsolutePath } from "../../platformPaths";
+import { pathAsShellWord, platformAbsolutePath } from "../../platformPaths";
 import {
   expectNoSigningFolder,
   withConfigHome,
@@ -947,7 +947,10 @@ test("a non-ASCII label is escaped where the warning is logged", async () => {
   // Escaped once: a second pass would double the backslash the first wrote.
   expect(message).not.toContain("\\\\xe9");
   expect(message).toContain("Agency\\x0aA");
-  expect(/[^\t\x20-\x7e]/.test(message)).toBe(false);
+  // The command stands on the one line beneath the warning.
+  const [warning, ...beneath] = message.split("\n");
+  expect(beneath).toHaveLength(1);
+  expect(/[^\t\x20-\x7e]/.test(warning ?? "")).toBe(false);
 });
 
 test("a bound label the terms cannot state warns with the re-key exit", async () => {
@@ -977,7 +980,11 @@ test("a bound label the terms cannot state warns with the re-key exit", async ()
     expect(warn).toHaveBeenCalledOnce();
     const message = warn.mock.calls[0]?.[0] as string;
     expect(message).toContain("the linkage terms cannot state");
-    expect(message).toContain("alcove signing fingerprint --force --identity");
+    const [warning, ...beneath] = message.split("\n");
+    expect(beneath).toEqual([
+      `  alcove signing fingerprint --identity-file=${pathAsShellWord(idPath)} ` +
+        `--force --identity=${pathAsShellWord("Agency A")}`,
+    ]);
     expect(message).toContain("pin the new fingerprint");
     // The config edit the terms make impossible is not among the remedies.
     expect(message).not.toContain("Set linkage_terms.identity to the name");
@@ -990,7 +997,7 @@ test("a bound label the terms cannot state warns with the re-key exit", async ()
     expect(message).not.toContain("BEGIN OPENSSH PRIVATE KEY");
     expect(message).not.toContain("[redacted private key]");
     expect(message).toContain('"Agency A"');
-    expect(/[^\t\x20-\x7e]/.test(message)).toBe(false);
+    expect(/[^\t\x20-\x7e]/.test(warning ?? "")).toBe(false);
   }
 });
 

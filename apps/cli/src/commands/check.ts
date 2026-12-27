@@ -69,6 +69,7 @@ import {
 import {
   locateOwnSigningIdentity,
   signingIdentitySourceWords,
+  signingKeyArgument,
 } from "@alcove/party-files/signingIdentityLocation";
 import type { SigningIdentityLocation } from "@alcove/party-files/signingIdentityLocation";
 import {
@@ -481,9 +482,10 @@ class NameDiffers extends Error {
 function refuseNameDiffering(
   certificate: CertificateBody,
   termsIdentity: string | undefined,
+  keyArgument: string,
 ): void {
   try {
-    assertIdentityMatchesAgreedTerms(certificate, termsIdentity);
+    assertIdentityMatchesAgreedTerms(certificate, termsIdentity, keyArgument);
   } catch (err) {
     throw new NameDiffers(
       reasonTermsCannotStateIdentity(certificate.identity) !== undefined,
@@ -519,7 +521,12 @@ async function identityLoadProblem(
       identityPath,
       spec.linkageTerms?.identity,
       asWritten,
-      refuseNameDiffering,
+      (certificate, termsIdentity) =>
+        refuseNameDiffering(
+          certificate,
+          termsIdentity,
+          signingKeyArgument(identityPath, configFile),
+        ),
     );
     return identity === undefined
       ? found("fileMissing", changeSetting)

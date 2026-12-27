@@ -110,6 +110,7 @@ import {
   markKeyFileSavedConfigNotWritten,
   markInactivityLimitRun,
   markKeyStoreKind,
+  markSigningKey,
   missingReceiptWarning,
   remedyAboveSetupStep,
   type ArrivalWait,
@@ -2825,6 +2826,7 @@ export async function runProtocol(
         connection.channel === "webrtc" && connection.role === "acceptor",
     });
     if (auth !== null) markKeyStoreKind(err, auth.keyStore.kind, onlineSetup);
+    if (signing !== null) markSigningKey(err, signing.identityFilePath);
     markInactivityLimitRun(err, {
       fileSync: connection.channel !== "webrtc",
       atDefault: connection.options?.inactivityTimeoutMs === undefined,

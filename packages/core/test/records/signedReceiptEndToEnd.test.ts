@@ -850,7 +850,7 @@ test.each([
     }
     expect(thrown).toBeInstanceOf(OperatorConfigError);
     const message = (thrown as Error).message;
-    expect(message).toContain("alcove signing fingerprint --force --identity");
+    expect(message).toContain("Create a new signing key for the name in");
     expect(message).toContain("pin the new fingerprint");
     expect(message).not.toContain("linkage_terms.identity to the name on the");
     expect(message).not.toContain(boundLabel);

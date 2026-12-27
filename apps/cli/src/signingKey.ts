@@ -50,6 +50,7 @@ import {
   locateOwnSigningIdentity,
   resolveNamedFile,
   signingIdentitySourceWords,
+  signingKeyArgument,
   unavailableSigningIdentityError,
   unmountedSigningFolderHolding,
   warnOfSigningIdentityLocation,
@@ -184,6 +185,7 @@ export async function signingKeyForReceipts(
   warnOfSigningIdentityLocation(location, log);
   const { identity, action } = await resolveSigningIdentity({
     identityPath: location.path,
+    configFile: configPath,
     ...(asWritten !== undefined && { identityFileAsWritten: asWritten }),
     ...(name !== undefined && { configIdentity: name }),
     force: false,
@@ -388,6 +390,9 @@ export type SigningIdentityAction = "Created" | "Regenerated" | "Loaded";
  * resolved from CLI flags and config hints. */
 interface ResolveSigningIdentityInput {
   identityPath: string;
+  /** The configuration whose key is at `identityPath`; absent where a flag
+   * names the file. */
+  configFile?: string | undefined;
   /** `identityPath` as the config's `signing.identity_file` writes it. */
   identityFileAsWritten?: string;
   /** `--identity`; binds a new identity, or (with no existing file) names it. */
@@ -442,7 +447,12 @@ export async function resolveSigningIdentity(
   const mlDsa87 = input.mlDsa87 ?? RUNTIME_ML_DSA_87_SUPPORT;
   const configIdentity = namingLabel(input.configIdentity);
   const warnIfDivergent = (identity: SigningIdentity): void => {
-    warnOnIdentityDivergence(identity.certificate, configIdentity, input.log);
+    warnOnIdentityDivergence(
+      identity.certificate,
+      configIdentity,
+      input.log,
+      signingKeyArgument(input.identityPath, input.configFile),
+    );
   };
 
   // With --force, a file that does not load is replaced rather than refused,

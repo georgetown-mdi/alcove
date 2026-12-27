@@ -55,6 +55,7 @@ import {
   type MessageWithOperatorText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { signingKeyArgument } from "@alcove/party-files/signingIdentityLocation";
 
 import { folderSourceOf } from "./connection/folderSources";
 import { PEER_ANSWER_READ_MAX_BYTES } from "./connection/sftpPeerIdentification";
@@ -113,6 +114,12 @@ export interface RemedyContext {
    */
   readonly termsApplyCommand?: string;
   /**
+   * The flag that has `alcove signing fingerprint` print the fingerprint of
+   * the key this run signs with, display-safe as given; absent where the
+   * command needs none.
+   */
+  readonly ownKeyArgument?: string;
+  /**
    * What named the shared folder the run could not use: a setting, a flag,
    * or the URL ({@link folderSourceOf}).
    */
@@ -170,18 +177,26 @@ const PARTNER_STOPS_SIGNING_STEP =
  */
 export const PARTNER_SIGNS_NO_CONFIGURATION_STEP = `To go on, ${PARTNER_STOPS_SIGNING_STEP}, then set up the exchange again.`;
 
+const partnerPinnedAnotherKey = (keyArgument: string | undefined): string =>
+  "If your partner pinned another of your signing keys, set " +
+  "signing.identity_file to it and run again. If you changed signing " +
+  "keys, their run stopped too and shows them your new fingerprint: " +
+  "check it with them (" +
+  (keyArgument === undefined
+    ? "'alcove signing fingerprint' prints it"
+    : "the command below prints it") +
+  "), ask them to trust it on their side, then run again." +
+  (keyArgument === undefined
+    ? ""
+    : `\n  alcove signing fingerprint${keyArgument}`);
+
 const PARTNER_REFUSED_CERTIFICATE_REMEDIES = {
-  absent:
+  absent: () =>
     "To sign too, turn signed receipts on with 'alcove config set " +
     "signing.mode=certificate', which makes your signing key if you have " +
     "none, then run again. Or " +
     `${PARTNER_STOPS_SIGNING_STEP}, then run again.`,
-  divergent:
-    "If your partner pinned another of your signing keys, set " +
-    "signing.identity_file to it and run again. If you changed signing " +
-    "keys, their run stopped too and shows them your new fingerprint: " +
-    "check it with them ('alcove signing fingerprint' prints it), ask them " +
-    "to trust it on their side, then run again.",
+  divergent: partnerPinnedAnotherKey,
 } as const;
 
 /**
@@ -528,8 +543,8 @@ export const CLI_FAILURE_REMEDIES: {
       ? newSetupRemedy(keyStoreKind)
       : newInvitationRemedy(keyStoreKind),
   "partner-stopped-at-matching": () => PARTNER_STOPPED_AT_MATCHING_REMEDY,
-  "partner-refused-certificate": ({ certificate }) =>
-    PARTNER_REFUSED_CERTIFICATE_REMEDIES[certificate],
+  "partner-refused-certificate": ({ certificate }, { ownKeyArgument }) =>
+    PARTNER_REFUSED_CERTIFICATE_REMEDIES[certificate](ownKeyArgument),
   "message-write-unconfirmed": () => CLEAN_DIRECTORY_RESTART_REMEDY,
   "shared-name-at-entry": () => SHARED_NAME_AT_ENTRY_REMEDY,
   "key-exchange-timed-out": (
@@ -716,6 +731,23 @@ export function markKeyStoreKind<E>(
   return err;
 }
 
+const SIGNING_KEY_ARGUMENT = annotationKey<string>(
+  "flag selecting the run's signing key",
+);
+
+/**
+ * Record on `err` the key file `keyPath` the run signs with, so the remedy for
+ * a partner that pinned another of this party's keys prints this one's
+ * fingerprint ({@link RemedyContext.ownKeyArgument}). An error that is not
+ * an object is returned unchanged.
+ */
+export function markSigningKey<E>(err: E, keyPath: string): E {
+  const argument = signingKeyArgument(keyPath);
+  if (argument !== "" && typeof err === "object" && err !== null)
+    annotate(err, SIGNING_KEY_ARGUMENT, argument);
+  return err;
+}
+
 const INACTIVITY_LIMIT_RUN = annotationKey<InactivityLimitRun>(
   "where the run's inactivity limit came from",
 );
@@ -749,6 +781,7 @@ export function failureRemedy(err: unknown): string | undefined {
         hostKeyTrustForRunOnly:
           annotationOf(err, HOST_KEY_TRUST_FOR_RUN_ONLY) === true,
         termsApplyCommand: annotationOf(err, TERMS_APPLY_COMMAND),
+        ownKeyArgument: annotationOf(err, SIGNING_KEY_ARGUMENT),
         folderSource: folderSourceOf(err),
         inactivityRun: annotationOf(err, INACTIVITY_LIMIT_RUN),
       });

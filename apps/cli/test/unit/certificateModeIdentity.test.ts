@@ -64,7 +64,42 @@ describe("the identity a certificate-mode configuration signs with", () => {
       'The signing key is bound to "Other"; linkage_terms.identity is ' +
         `"${NAME}".`,
     );
+    expect(commandsToCopyBeneath(refusal)).toBe(
+      `  alcove signing fingerprint --config-file=${pathAsShellWord(configPath)} ` +
+        `--force --identity=${pathAsShellWord(NAME)}`,
+    );
   });
+
+  test("a long name is whole in the command that makes a key for it", async () => {
+    const longName = `Agency ${"b".repeat(600)}`;
+    saveSigningIdentity(identityPath, await generateSigningIdentity("Other"));
+    const refusal = await refusalOf(
+      loadCertificateModeIdentity(named(), longName, configPath),
+    );
+    expect(commandsToCopyBeneath(refusal)).toContain(
+      `--identity=${pathAsShellWord(longName)}`,
+    );
+  });
+
+  test.each(["configuration", "besideConfiguration"] as const)(
+    "missing (%s), the command makes a key for the --identity of the run",
+    async (source) => {
+      const refusal = await refusalOf(
+        loadCertificateModeIdentity(
+          { ...named(), source },
+          NAME,
+          configPath,
+          undefined,
+          undefined,
+          NAME,
+        ),
+      );
+      expect(commandsToCopyBeneath(refusal)).toBe(
+        `  alcove signing fingerprint --config-file=${pathAsShellWord(configPath)} ` +
+          `--identity=${pathAsShellWord(NAME)}`,
+      );
+    },
+  );
 
   test("missing at the path the configuration names, the refusal names the setting and the command that makes one", async () => {
     const refusal = await refusalOf(
@@ -130,12 +165,8 @@ describe("the identity of a caller that does not need the file yet", () => {
     expect(assertMatchesTerms).not.toHaveBeenCalled();
   });
 
-  test("a file bound to another name gets the shared refusal, or the caller's own", async () => {
+  test("a file bound to another name gets the caller's own refusal", async () => {
     saveSigningIdentity(identityPath, await generateSigningIdentity("Other"));
-    expect(
-      await refusalOf(loadExistingCertificateModeIdentity(identityPath, NAME)),
-    ).toBeInstanceOf(OperatorConfigError);
-
     const own = new UsageError("the caller's own remedy");
     expect(
       await refusalOf(
@@ -162,6 +193,7 @@ describe("the identity of a caller that does not need the file yet", () => {
         identityPath,
         NAME,
         "signing-identity.json",
+        vi.fn(),
       ),
     );
     expect(refusal).toBeInstanceOf(UsageError);

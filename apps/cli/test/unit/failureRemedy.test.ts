@@ -62,6 +62,7 @@ import {
   markInactivityLimitRun,
   markKeyFileSavedConfigNotWritten,
   markKeyStoreKind,
+  markSigningKey,
   markTermsApplyCommand,
   OLDER_KEY_FILE_NO_SHOW_REMEDY,
   PARTNER_SIGNS_NO_CONFIGURATION_STEP,
@@ -73,6 +74,7 @@ import {
   type RunEnding,
 } from "../../src/failureRemedy";
 import type { KeyStoreKind } from "../../src/keyStore";
+import { pathAsShellWord } from "../platformPaths";
 import {
   exitCodeForError,
   nextStepBeneathFailure,
@@ -1430,6 +1432,29 @@ test("an unpinned SFTP host key names the probe and pin steps, and only the run'
   );
   expect(failureRemedy(refusal)).toBe(saved);
   expect(failureRemedy(markHostKeyTrustForRunOnly(refusal))).toBe(runOnly);
+});
+
+test("a partner that pinned another key is answered with the command for the key the run signed with", () => {
+  const cause = {
+    kind: "partner-refused-certificate",
+    certificate: "divergent",
+  } as const;
+  const keyFile = "/no/such/folder/a key.json";
+  const refusal = markSigningKey(
+    markFailureCause(
+      new PeerAbortError(undefined, undefined, "refused"),
+      cause,
+    ),
+    keyFile,
+  );
+  expect(failureRemedy(refusal)).toBe(
+    "If your partner pinned another of your signing keys, set " +
+      "signing.identity_file to it and run again. If you changed signing " +
+      "keys, their run stopped too and shows them your new fingerprint: " +
+      "check it with them (the command below prints it), ask them to trust it " +
+      "on their side, then run again.\n" +
+      `  alcove signing fingerprint --identity-file=${pathAsShellWord(keyFile)}`,
+  );
 });
 
 test("an SFTP server refusing connections takes the remedy every app states", () => {

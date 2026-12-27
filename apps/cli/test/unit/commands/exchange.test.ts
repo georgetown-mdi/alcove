@@ -57,6 +57,12 @@ import { loadInputRows } from "../../../src/inputRows";
 import { runProtocol } from "../../../src/protocol";
 import { preflightRun } from "../../../src/run/prepare";
 import { captureFd3 } from "../../eventStreamTestSupport";
+import { printedCommandWords } from "../../printedCommand";
+import {
+  expectNoSigningFolder,
+  withConfigHome,
+} from "../../signingEnvironment";
+import { buildCli } from "../../../src/cliParser";
 import {
   pathAsDisplayed,
   pathAsShellWord,
@@ -2535,6 +2541,39 @@ test("handler exits 64 on a divergent signing identity, before runProtocol", asy
     exitSpy.mockRestore();
   }
 });
+
+test.skipIf(process.platform === "win32")(
+  "the command printed for a key of another name replaces the key the configuration names, and the next run signs with it",
+  async () => {
+    const argv = await signedExchangeRun("Someone Else");
+    const identityFile = path.join(dir, "signing-identity.json");
+    const configHome = fs.mkdtempSync(path.join(dir, "config home "));
+    vi.mocked(runProtocol).mockReset();
+    vi.mocked(runProtocol).mockResolvedValueOnce({ outcome: "completed" });
+    const exitSpy = captureProcessExit();
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      await withConfigHome(configHome, async () => {
+        await expect(handler(argv)).rejects.toThrow("exit:64");
+        await buildCli(
+          printedCommandWords(mockState.errors.join("\n")),
+        ).parseAsync();
+        await handler(argv);
+      });
+    } finally {
+      logSpy.mockRestore();
+      exitSpy.mockRestore();
+    }
+    const replaced = await loadSigningIdentity(identityFile);
+    expect(replaced?.certificate.identity).toBe("Test Party");
+    expectNoSigningFolder(configHome);
+    expect(runProtocol).toHaveBeenCalledOnce();
+    expect(vi.mocked(runProtocol).mock.calls[0]?.[0].signing).toMatchObject({
+      identityFilePath: identityFile,
+      signer: { certificate: replaced?.certificate },
+    });
+  },
+);
 
 test.skipIf(process.platform === "win32")(
   "handler exits 64 on a Windows @path reference, before any write or connection",

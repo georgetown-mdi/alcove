@@ -56,7 +56,12 @@ import {
   sharedFolderAsOpened,
 } from "../../platformPaths";
 import { denyReads, restoreReads } from "../../readAccess";
-import { configHomeVariables } from "../../signingEnvironment";
+import { printedCommandWords } from "../../printedCommand";
+import {
+  configHomeVariables,
+  expectNoSigningFolder,
+  withConfigHome,
+} from "../../signingEnvironment";
 
 const LINKAGE_TERMS = {
   version: "1.0.0",
@@ -909,6 +914,10 @@ async function runRemedy(remedy: CheckRemedy): Promise<void> {
   if (remedy.kind !== "runCommand") throw new Error("not a command");
   const [program, ...words] = remedy.command;
   expect(program).toBe("alcove");
+  await runAlcove(words);
+}
+
+async function runAlcove(words: string[]): Promise<void> {
   const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
   const exitSpy = captureProcessExit();
   const stdio = captureStdio();
@@ -959,6 +968,37 @@ describe("alcove check, the signing identity", () => {
         expect(found.remedy).toEqual(remedy());
         await runRemedy(found.remedy);
         expect((await checkJson()).problems).toEqual([]);
+      },
+    );
+
+    test.skipIf(process.platform === "win32")(
+      "as printed, replaces the key the configuration names and leaves the default folder alone",
+      async () => {
+        const configHome = path.join(dir, "config home");
+        fs.mkdirSync(configHome);
+        const folder = path.join(dir, "job folder");
+        fs.mkdirSync(folder);
+        const file = path.join(folder, "identity.json");
+        saveSigningIdentity(
+          file,
+          await generateSigningIdentity("Test\u0007Party", { format: "v2" }),
+        );
+        fs.copyFileSync(
+          path.join(dir, ".alcove.key"),
+          path.join(folder, ".alcove.key"),
+        );
+        configFile = path.join(folder, "alcove.yaml");
+        writeConfig(certificateConfig("./identity.json"));
+        await withConfigHome(configHome, async () => {
+          const refused = await check();
+          expect(refused.exitCode).toBe(CHECK_PROBLEMS_EXIT_CODE);
+          await runAlcove(printedCommandWords(refused.stdout));
+          expect((await checkJson()).problems).toEqual([]);
+        });
+        expect((await loadSigningIdentity(file))?.certificate.identity).toBe(
+          LINKAGE_TERMS.identity,
+        );
+        expectNoSigningFolder(configHome);
       },
     );
 
