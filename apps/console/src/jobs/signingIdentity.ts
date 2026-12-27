@@ -7,21 +7,25 @@ import {
   resolveWrittenPath,
   settledPath,
 } from "@alcove/cli-contract/config-paths";
-import {
-  defaultSigningFolder,
-  locateSigningIdentity,
-} from "@alcove/cli-contract/signing-identity-location";
 import { FINGERPRINT_OUTPUT_VERSION } from "@alcove/cli-contract";
 import { FINGERPRINT_REGEX } from "@alcove/core/config/signing";
+import { HANDOFF_SIGNING_IDENTITY_PLACEHOLDER } from "@alcove/printed-run-commands/handoffBindPaths";
 import { MAX_SIGNING_IDENTITY_DOCUMENT_BYTES } from "@alcove/core/records/signingIdentity";
 import { MAX_TEXT_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
+import { locateSigningIdentity } from "@alcove/cli-contract/signing-identity-location";
 import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
+import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
 
 import {
   JOB_FILE_NAMES,
   SIGNING_IDENTITY_FILE_NAME,
 } from "@alcove/console-job-api/intentSchemas";
 
+import {
+  MAX_CONFIGURATION_FILE_BYTES,
+  readBoundedMountedBytes,
+  readBoundedMountedFile,
+} from "./boundedMountedFile";
 import {
   WORKDIR_MODE,
   jobFileExists,
@@ -31,10 +35,10 @@ import {
 } from "./workdir";
 import { identityFlag, runCapturedCliChild } from "./capturedCliChild";
 import { linkTargetOrAsNamed, resolveMountPath } from "./mountBrowse";
-import { readBoundedMountedBytes } from "./boundedMountedFile";
 
 import type { InPlaceSigningIdentity } from "@alcove/console-job-api/disclosedConfiguration";
 import type { JobSigningIdentityLocation } from "@alcove/console-job-api/intentSchemas";
+import type { PartnerOriginText } from "@alcove/untrusted-text/partnerOriginText";
 
 import type { CapturedChildStop } from "./capturedCliChild";
 
@@ -46,13 +50,14 @@ import type { CapturedChildStop } from "./capturedCliChild";
  * answer.
  *
  * The command is create-or-reuse (`apps/cli/src/commands/fingerprint.ts`), and
- * a read where no name is given ({@link readSigningKey}); the console never
+ * a read where no name is given ({@link readSigningKeyAt}); the console never
  * passes `--force`.
  *
  * The child prints its result as the `--json` line (`@alcove/cli-contract`,
  * `FingerprintOutput`), decoded as untrusted input with each fingerprint
- * re-validated against core's canonical regex; stderr is discarded (it can
- * name filesystem paths), and the child is watchdog-bounded.
+ * re-validated against core's canonical regex; stderr is discarded where the
+ * command can create (it can name filesystem paths) and kept as the reason of a
+ * refused read, and the child is watchdog-bounded.
  */
 
 /**
@@ -136,34 +141,76 @@ export function ownerOnlySigningFolder(dataRoot: string): string | undefined {
     : undefined;
 }
 
+function isMapping(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 /**
- * Every path the console's own signing identity can be at: the working
- * folder's, and the signing folder's where that is the default. What refuses
- * or leaves out the identity covers each.
+ * The `signing.identity_file` the working folder's `alcove.yaml` states now, as
+ * it spells it, under either spelling of the key and in any signing mode. Read
+ * without the schema, so a key named in a file whose settings the console
+ * refuses is covered too. Undefined where the file names none, names the
+ * hand-off's placeholder, is over the size bound, or is not YAML.
+ */
+export function namedIdentityFile(dataRoot: string): string | undefined {
+  const read = readBoundedMountedFile(
+    path.resolve(dataRoot, JOB_FILE_NAMES.config),
+    MAX_CONFIGURATION_FILE_BYTES,
+  );
+  if (read.outcome !== "read") return undefined;
+  let document: unknown;
+  try {
+    document = parseSensitiveYaml(read.source, "exchange configuration");
+  } catch {
+    return undefined;
+  }
+  const signing = isMapping(document) ? document.signing : undefined;
+  if (!isMapping(signing)) return undefined;
+  const written = signing.identity_file ?? signing.identityFile;
+  return typeof written === "string" &&
+    written !== "" &&
+    written !== HANDOFF_SIGNING_IDENTITY_PLACEHOLDER
+    ? written
+    : undefined;
+}
+
+/** The absolute path `identityFile` names, as the CLI run in the working folder
+ * resolves the `signing.identity_file` of its `alcove.yaml`
+ * ({@link resolveWrittenPath}). */
+function namedIdentityPath(identityFile: string, dataRoot: string): string {
+  return settledPath(resolveWrittenPath(path.resolve(dataRoot), identityFile));
+}
+
+/**
+ * Every path a signing identity of this party can be at: the working folder's
+ * fixed name, the signing folder's where that is the default, and the file the
+ * working folder's `alcove.yaml` names. What refuses or leaves out the identity
+ * covers each.
  */
 export function consoleSigningIdentityPaths(dataRoot: string): Array<string> {
   const { path: defaultPath, inSigningFolder } =
     defaultSigningIdentity(dataRoot);
+  const named = namedIdentityFile(dataRoot);
   return [
     signingIdentityPath(dataRoot),
     ...(inSigningFolder ? [defaultPath] : []),
+    ...(named !== undefined ? [namedIdentityPath(named, dataRoot)] : []),
   ];
 }
 
 /**
- * Whether an entry of `folder` is the signing identity in the signing
- * folder, which a listing to pick a credential from leaves out. Never where
- * the default is the working folder's, whose fixed name those listings know.
+ * Whether an entry of `folder` is one of this party's signing identities
+ * ({@link consoleSigningIdentityPaths}), which a listing to pick another file
+ * from leaves out. The paths are read once, for every entry of one listing.
  */
-export function signingFolderIdentityEntryTest(
+export function signingIdentityEntryTest(
   dataRoot: string,
   folder: string,
 ): (name: string) => boolean {
-  const { path: defaultPath, inSigningFolder } =
-    defaultSigningIdentity(dataRoot);
-  if (!inSigningFolder) return () => false;
-  const identity = realOrLexicalPath(defaultPath);
-  return (name) => realOrLexicalPath(path.join(folder, name)) === identity;
+  const identities = new Set(
+    consoleSigningIdentityPaths(dataRoot).map(realOrLexicalPath),
+  );
+  return (name) => identities.has(realOrLexicalPath(path.join(folder, name)));
 }
 
 /**
@@ -207,37 +254,33 @@ export function namesSigningIdentity(
 }
 
 /**
- * Which of the console's own identity locations a configuration's
- * `signing.identity_file` names, as a location the receipts card can hold: the
- * default, the working folder's own key where that is not the default, or a
- * path in the signing folder or the secrets mount that resolves to the same
- * file, spelled relative to that folder as the file spells it where it can be,
- * else as its real path is. Undefined for any other path. A relative path is
- * taken from `mounts.dataRoot`, the folder of the configuration the console
- * runs in place ({@link namesSigningIdentity}).
+ * The location the receipts card holds for the file a configuration's
+ * `signing.identity_file` names: the default; a path in the secrets mount that
+ * resolves to the same file, as a pick there is held, spelled relative to that
+ * folder as the file spells it where it can be, else as its real path is; or
+ * the setting itself. A relative path is taken from `mounts.dataRoot`, the
+ * folder of the configuration the console runs in place
+ * ({@link namesSigningIdentity}).
  */
 export function consoleSigningIdentityLocation(
   identityFile: string,
   mounts: { dataRoot: string; secretsDir: string | undefined },
 ): InPlaceSigningIdentity["consoleLocation"] {
   const { dataRoot, secretsDir } = mounts;
-  const names = (identityPath: string): boolean =>
-    namesSigningIdentity(identityFile, identityPath, dataRoot);
-  if (names(defaultSigningIdentity(dataRoot).path)) return { mount: "folder" };
-  if (names(signingIdentityPath(dataRoot))) return { mount: "workingFolder" };
-  const inSigningFolder = subPathNaming(
-    identityFile,
-    defaultSigningFolder().folder,
-    dataRoot,
-  );
-  if (inSigningFolder !== undefined)
-    return { mount: "signingFolder", subPath: inSigningFolder };
+  if (
+    namesSigningIdentity(
+      identityFile,
+      defaultSigningIdentity(dataRoot).path,
+      dataRoot,
+    )
+  )
+    return { mount: "folder" };
   const inSecrets =
     secretsDir === undefined
       ? undefined
       : subPathNaming(identityFile, secretsDir, dataRoot);
   return inSecrets === undefined
-    ? undefined
+    ? { mount: "configuration", identityFile }
     : { mount: "secrets", subPath: inSecrets };
 }
 
@@ -248,7 +291,7 @@ function subPathNaming(
   folder: string,
   dataRoot: string,
 ): Array<string> | undefined {
-  const written = settledPath(resolveWrittenPath(dataRoot, identityFile));
+  const written = namedIdentityPath(identityFile, dataRoot);
   const spellings: Array<[string, string]> = [
     [path.resolve(folder), path.resolve(written)],
     [realOrLexicalPath(folder), realOrLexicalPath(written)],
@@ -276,7 +319,7 @@ function subPathNaming(
 /**
  * The directories a signing identity file sits in: the one its name is in and,
  * where the name is a link, the one the file it names is in
- * ({@link linkTargetOrAsNamed}, as a picked location is resolved).
+ * ({@link linkTargetOrAsNamed}).
  *
  * What a partner syncs is a directory, and a sync of either can copy the key,
  * so the checks against the shared folders compare both.
@@ -304,11 +347,9 @@ export function signingIdentityExists(identityPath: string): boolean {
  * Whether an identity file is at the end of the given path, following a symlink
  * to its target ({@link jobTargetPresent}).
  *
- * The question a READ of a location the operator picked asks. The presence test
- * above counts a link, since it is about a key the partner's sync copies; a
- * read has the opposite need -- a link with nothing at its end is nothing to
- * read, and counting it present hands the create-or-reuse child a name it would
- * create THROUGH, into whatever directory the link points at.
+ * The question a READ asks. The presence test above counts a link, since it is
+ * about a key the partner's sync copies; a link with nothing at its end is
+ * nothing to read.
  */
 export function signingIdentityTargetExists(identityPath: string): boolean {
   return jobTargetPresent(identityPath);
@@ -326,20 +367,34 @@ export class SigningIdentityLocationError extends Error {
   }
 }
 
+/** A `configuration` location names a file `alcove.yaml` does not name now. The
+ * message is for the operator. */
+export class NamedSigningIdentityChangedError extends SigningIdentityLocationError {
+  constructor() {
+    super(
+      "The alcove.yaml in your working folder no longer names the signing " +
+        "key file this page read from it. Open the configuration again, then " +
+        "try again.",
+    );
+    this.name = "NamedSigningIdentityChangedError";
+  }
+}
+
 /**
  * The absolute path of the signing identity file this console reads, from the
  * operator's configured location.
  *
  * An absent `location` is the console's default
  * ({@link defaultSigningIdentity}), which is where the identity is created on
- * demand. A location in the signing folder or the secrets mount is resolved
- * server-side against that folder -- admitted segment by segment, the parent
- * re-confined by
- * realpath -- and the file it names need NOT exist: whether an identity is
- * there is the caller's question to ask and the operator's to answer, since
- * the console creates nothing there apart from the
- * file-removed-between-check-and-read exception a read-only mount closes.
+ * demand. A `configuration` one is the file `alcove.yaml` names now, wherever
+ * that is, as the CLI resolves it; the request's own spelling is only compared
+ * with the file's. One in the secrets mount is resolved server-side against
+ * that folder -- admitted segment by segment, the parent re-confined by
+ * realpath. The file need not exist: whether an identity is there is the
+ * caller's question to ask, since the console creates nothing at either.
  *
+ * @throws {NamedSigningIdentityChangedError} when `alcove.yaml` does not name
+ *   the location's `identityFile`.
  * @throws {SigningIdentityLocationError} when the console has no secrets mount
  *   for a location in it, or the segments do not resolve inside the folder.
  */
@@ -350,28 +405,29 @@ export function resolveSigningIdentityPath(args: {
 }): string {
   const { dataRoot, location } = args;
   if (location === undefined) return defaultSigningIdentity(dataRoot).path;
-  if (location.mount === "workingFolder") return signingIdentityPath(dataRoot);
-  const inSigningFolder = location.mount === "signingFolder";
-  const folder = inSigningFolder
-    ? defaultSigningFolder().folder
-    : args.secretsDir;
-  if (folder === undefined)
+  if (location.mount === "configuration") {
+    if (namedIdentityFile(dataRoot) !== location.identityFile)
+      throw new NamedSigningIdentityChangedError();
+    return namedIdentityPath(location.identityFile, dataRoot);
+  }
+  if (args.secretsDir === undefined)
     throw new SigningIdentityLocationError(
       "identityLocation names the secrets mount, which is not configured on " +
         "this console",
     );
-  const resolved = resolveMountPath(folder, location.subPath);
+  const resolved = resolveMountPath(args.secretsDir, location.subPath);
   if (resolved === null)
     throw new SigningIdentityLocationError(
-      "identityLocation.subPath does not name a path in the " +
-        (inSigningFolder ? "signing folder" : "secrets mount"),
+      "identityLocation.subPath does not name a path in the secrets mount",
     );
   return resolved.absolutePath;
 }
 
 /** A signing identity file the console knows, as the working folder's own, the
- * signing folder's, or the file a location names. */
-export type KnownSigningIdentity = "workingFolder" | "signingFolder" | "picked";
+ * signing folder's, the one `alcove.yaml` names, or one picked in the secrets
+ * mount. */
+export type KnownSigningIdentity =
+  "workingFolder" | "signingFolder" | "configuration" | "picked";
 
 /** A signing identity file that is there. */
 export interface PresentSigningIdentity {
@@ -379,10 +435,11 @@ export interface PresentSigningIdentity {
 }
 
 /**
- * The signing identity files that are there among those the console knows: the
- * one `location` names, and its own ({@link consoleSigningIdentityPaths}),
- * keeping the names `isListed` takes. A file two of them name is reported once,
- * under the first name taken.
+ * The signing identity files that are there among those the console knows: its
+ * own and the one `alcove.yaml` names, whether or not it is open
+ * ({@link consoleSigningIdentityPaths}), and the one `location` picks, keeping
+ * the names `isListed` takes. A file two of them name is reported once, under
+ * the first name taken.
  */
 export function presentSigningIdentities(args: {
   dataRoot: string;
@@ -392,12 +449,21 @@ export function presentSigningIdentities(args: {
 }): Array<PresentSigningIdentity> {
   const { dataRoot, location, isListed } = args;
   const standard = defaultSigningIdentity(dataRoot);
+  const named = namedIdentityFile(dataRoot);
   const known: Array<PresentSigningIdentity & { path: string }> = [
     { place: "workingFolder", path: signingIdentityPath(dataRoot) },
     ...(standard.inSigningFolder
       ? [{ place: "signingFolder" as const, path: standard.path }]
       : []),
-    ...(location !== undefined
+    ...(named !== undefined
+      ? [
+          {
+            place: "configuration" as const,
+            path: namedIdentityPath(named, dataRoot),
+          },
+        ]
+      : []),
+    ...(location?.mount === "secrets"
       ? [{ place: "picked" as const, path: resolveSigningIdentityPath(args) }]
       : []),
   ];
@@ -442,21 +508,21 @@ const FINGERPRINT_STDOUT_CAP = 6 * MAX_TEXT_LENGTH + 1024;
  *   identity keeps the name it was created with, which the label this request
  *   sent does not rebind, so it is the only way the console can tell the run's
  *   agreed terms and the certificate apart.
- * - `refused`: the CLI exited 64 (usage error). The request is schema-valid
- *   and every path is server-composed, so the cause is a condition in the
- *   console's mounted working directory (an unreadable or unparsable
- *   identity file, a create/delete race, or a malformed default `alcove.yaml`; see
- *   {@link runSigningFingerprint}) -- not distinguishable here since stderr
- *   is discarded, so all are reported as one category.
+ * - `refused`: the CLI exited 64 (usage error). At the default location the
+ *   request is schema-valid and every path is server-composed, so the cause is
+ *   a condition in the console's mounted working directory (an unreadable or
+ *   unparsable identity file, a create/delete race, or a malformed default
+ *   `alcove.yaml`; see {@link runSigningFingerprint}) -- not distinguishable
+ *   here since stderr is discarded, so all are reported as one category. For a
+ *   read, `stderrTail` is the CLI's own reason, which names the file.
  * - `sharedFolder`: no child ran. The identity would have been written into
  *   a folder the exchange the request is for shares with the partner
  *   ({@link JobManager.resolveSigningFingerprint}).
  * - `openExchange`: no child ran. The identity would have been written into a
  *   folder shared by another exchange, the one open on this console.
- * - `absent`: no child ran. The operator configured an identity location of
- *   their own and nothing is at it. The console creates an identity only at
- *   its default location, so a configured one is read and its absence
- *   reported ({@link JobManager.resolveSigningFingerprint}).
+ * - `absent`: no child ran. The request names an identity location and nothing
+ *   is at it. The console creates an identity only at its default location, so
+ *   any other is read and its absence reported ({@link readSigningKeyAt}).
  * - `timeout`: the watchdog killed the child.
  * - `error`: any other non-zero exit, no valid fingerprint line, or the child
  *   could not be spawned.
@@ -468,7 +534,7 @@ export type SigningFingerprintResult =
       created: boolean;
       boundIdentity: string;
     }
-  | { kind: "refused" }
+  | { kind: "refused"; stderrTail?: PartnerOriginText | null }
   | { kind: "sharedFolder" }
   | { kind: "openExchange" }
   | { kind: "absent" }
@@ -601,6 +667,7 @@ function spawnFingerprintChild(
   args: FingerprintChildRun,
   argv: Array<string>,
   cwd: string,
+  { keepStderr }: { keepStderr?: true } = {},
 ): ReturnType<typeof runCapturedCliChild> {
   return runCapturedCliChild({
     argv,
@@ -610,6 +677,7 @@ function spawnFingerprintChild(
     sigtermMs: args.sigtermMs ?? FINGERPRINT_SIGTERM_MS,
     sigkillGraceMs: args.sigkillGraceMs ?? FINGERPRINT_SIGKILL_GRACE_MS,
     ...(args.stop !== undefined ? { stop: args.stop } : {}),
+    ...(keepStderr !== undefined ? { keepStderr } : {}),
   });
 }
 
@@ -625,46 +693,61 @@ export type SigningKeyRead =
   | { kind: "unreadable" };
 
 /**
- * The public facts of the signing key at `args.identityPath`, as `alcove
- * signing fingerprint --json` states them. The command makes a key where none
- * is there and it has a name to bind, so nothing is run where no file is
- * there, and the child runs in a new empty folder: no `alcove.yaml` there
- * gives it a name, for a file removed since the check, or refuses the read.
+ * Read the signing key at `args.identityPath` with `alcove signing fingerprint
+ * --json`, making none. The command makes a key where none is there and it has
+ * a name to bind, so nothing is run where no file is there, no name is given,
+ * and the child runs in a new empty folder: no `alcove.yaml` there gives it a
+ * name, for a file removed since the check, or refuses the read.
  */
-export async function readSigningKey(
+export async function readSigningKeyAt(
   args: FingerprintChildRun,
-): Promise<SigningKeyRead> {
+): Promise<SigningFingerprintResult> {
   const identityPath = path.resolve(args.identityPath);
   if (!signingIdentityTargetExists(identityPath)) return { kind: "absent" };
-  if (args.stop?.signal.aborted === true) return { kind: "unreadable" };
+  if (args.stop?.signal.aborted === true) return { kind: "error" };
   let emptyFolder: string;
   try {
     emptyFolder = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-key-read-"));
   } catch {
-    return { kind: "unreadable" };
+    return { kind: "error" };
   }
   try {
     const outcome = await spawnFingerprintChild(
       args,
       signingKeyReadArgv({ binaryPath: args.binaryPath, identityPath }),
       emptyFolder,
+      { keepStderr: true },
     );
-    if (
-      outcome.kind !== "exited" ||
-      outcome.code !== 0 ||
-      outcome.stdout === undefined
-    )
-      return { kind: "unreadable" };
-    const report = parseFingerprintStdout(outcome.stdout);
-    return report === undefined
-      ? { kind: "unreadable" }
-      : {
-          kind: "ok",
-          fingerprint: report.fingerprint,
-          boundIdentity: report.boundIdentity,
-        };
+    if (outcome.kind === "spawnFailed") return { kind: "error" };
+    if (outcome.kind === "timedOut") return { kind: "timeout" };
+    const result = reconcileFingerprintExit(outcome.code, outcome.stdout, {
+      created: false,
+    });
+    return result.kind === "refused"
+      ? { ...result, stderrTail: outcome.stderrTail ?? null }
+      : result;
   } finally {
     fs.rmSync(emptyFolder, { recursive: true, force: true });
+  }
+}
+
+/** {@link readSigningKeyAt} as the accept page takes it: the key's public
+ * facts, or whether there is none or none the command answered for. */
+export async function readSigningKey(
+  args: FingerprintChildRun,
+): Promise<SigningKeyRead> {
+  const result = await readSigningKeyAt(args);
+  switch (result.kind) {
+    case "ok":
+      return {
+        kind: "ok",
+        fingerprint: result.fingerprint,
+        boundIdentity: result.boundIdentity,
+      };
+    case "absent":
+      return { kind: "absent" };
+    default:
+      return { kind: "unreadable" };
   }
 }
 
@@ -681,12 +764,9 @@ export async function readSigningKey(
  * the caller found it. The bound party name is the child's own report on its
  * `--json` line.
  *
- * The child's cwd is `dataRoot` rather than inherited, and rather than the
- * identity's own directory: an inherited cwd would let an unmounted
- * `alcove.yaml` decide the CLI's default config lookup, and the identity's
- * directory is the operator's secrets mount whenever they configured a
- * location of their own, which would make a document there the child's
- * config. The data root is created if missing, owner-only, and so is
+ * The child's cwd is `dataRoot` rather than inherited: an inherited cwd would
+ * let an unmounted `alcove.yaml` decide the CLI's default config lookup. The
+ * data root is created if missing, owner-only, and so is
  * `ownerOnlyFolder`, where given: the command makes no folder owner-only for a
  * path `--identity-file` names. An existing folder keeps its mode.
  */

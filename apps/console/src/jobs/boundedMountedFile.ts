@@ -6,6 +6,14 @@
 
 import fs from "node:fs";
 
+/**
+ * Upper bound, in bytes, on an `alcove.yaml` the console reads, applied before
+ * the bounded parse. The same cap the browser's own configuration import takes
+ * (`apps/web/src/psi/managed/managedCommandLineImport.ts`): both are small
+ * operator-held documents.
+ */
+export const MAX_CONFIGURATION_FILE_BYTES = 1_000_000;
+
 /** What reading a mounted file under a bound found. */
 export type BoundedMountedFileRead =
   | { outcome: "read"; source: string }

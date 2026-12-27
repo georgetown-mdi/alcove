@@ -772,6 +772,52 @@ describe("a write of the opened configuration whose answer is lost", () => {
     },
   );
 
+  test.each([
+    { kind: "refused", error: "Not an Alcove file." },
+    { kind: "absent" },
+  ] satisfies Array<MountedConfigurationAnswer>)(
+    "a read that opens no file ($kind) drops the signing key the file named, and keeps one picked",
+    (answer) => {
+      const named = openedAs("County Health");
+      if (named.kind !== "opened") throw new Error("the fixture opens a file");
+      const consoleLocation = {
+        mount: "configuration" as const,
+        identityFile: "keys/id.json",
+      };
+      const before = withFile("Dana Okafor", READING, {
+        type: "mounted-configuration-read",
+        answer: {
+          ...named,
+          inPlaceSigningIdentity: {
+            identityFile: consoleLocation.identityFile,
+            consoleLocation,
+          },
+        },
+      });
+      expect(before.receipts.identityLocation).toEqual(consoleLocation);
+      const read = { type: "mounted-configuration-read", answer } as const;
+
+      expect(
+        reduce(before, READING, read).receipts.identityLocation,
+      ).toBeUndefined();
+      const held = reduce(before, LOST, READING, read);
+      expect(held.mountedConfiguration.status).toBe("opened");
+      expect(held.receipts.identityLocation).toBeUndefined();
+
+      const picked = { mount: "secrets" as const, subPath: ["id.json"] };
+      expect(
+        reduce(
+          {
+            ...before,
+            receipts: { ...before.receipts, identityLocation: picked },
+          },
+          READING,
+          read,
+        ).receipts.identityLocation,
+      ).toEqual(picked);
+    },
+  );
+
   test("no other alert replaces it, and a mint does not clear it", () => {
     const state = reduce(
       opened(),

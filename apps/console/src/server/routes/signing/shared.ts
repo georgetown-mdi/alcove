@@ -27,7 +27,8 @@ const sharedSigningKeyBodySchema = z.strictObject({
  * `POST /api/jobs/signing/shared` -- which of this party's signing keys a
  * shared-folder exchange shares with the partner, for the warning beside the
  * control that starts it. The body is `{ sharedKeys }`, each a word for the key
- * (`place`: `workingFolder`, `signingFolder` or `picked`); no path crosses. It
+ * (`place`: `workingFolder`, `signingFolder`, `configuration` for the one
+ * `alcove.yaml` names, or `picked`); no path crosses. It
  * runs no child and changes nothing. What the comparison can establish:
  * {@link JobManager.signingKeysInSharedFolders}.
  */

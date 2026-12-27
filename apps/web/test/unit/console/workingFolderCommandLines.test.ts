@@ -14,6 +14,7 @@ import {
 import {
   PICKED_IDENTITY_CREATE_COMMAND,
   fingerprintCommand,
+  identityRegenerationNotice,
 } from "@psi/receiptsModel";
 import { PASTED_TEXT_ESCAPING_NOTE } from "@recurring/scheduledRunCommand";
 import { alcoveVersion } from "@utils/clientConfig";
@@ -47,7 +48,7 @@ function imageCommand(
   args: ReadonlyArray<string> = [],
 ): WorkingFolderCommandLines {
   const command = fingerprintCommand(key, args);
-  if ("installedCommand" in command)
+  if (command === undefined || "installedCommand" in command)
     throw new Error("expected the image's command");
   return command;
 }
@@ -122,10 +123,76 @@ describe("a command on the signing key names the folder in use", () => {
   test("a key the file names in the signing folder is named there", () => {
     expect(
       imageCommand({
-        location: { mount: "signingFolder", subPath: ["ours", "id.json"] },
+        location: {
+          mount: "configuration",
+          identityFile: "/run/signing/ours/id.json",
+        },
         onWindows: false,
       }).runCommand,
-    ).toContain("--identity-file /run/signing/ours/id.json");
+    ).toMatch(
+      /dst=\/run\/signing.*--identity-file \/run\/signing\/ours\/id.json/s,
+    );
+  });
+
+  test("a key the file names in the working folder is named as it is there", () => {
+    const location = {
+      mount: "configuration" as const,
+      identityFile: "keys/our id.json",
+    };
+    const { runCommand } = imageCommand({ ...MOUNTED, location });
+    expect(runCommand).toContain("--identity-file 'keys/our id.json'");
+    expect(runCommand).not.toContain("/run/signing");
+    expect(fingerprintCommand({ location, onWindows: true })).toEqual({
+      installedCommand:
+        'alcove signing fingerprint --identity-file "keys/our id.json"',
+      powerShell: true,
+    });
+  });
+
+  test("a key the file names by its full path in the working folder needs no other mount", () => {
+    const { runCommand } = imageCommand({
+      ...MOUNTED,
+      location: { mount: "configuration", identityFile: "/work/keys/id.json" },
+    });
+    expect(runCommand).toContain("--identity-file /work/keys/id.json");
+    expect(runCommand.match(/--mount/g)).toHaveLength(1);
+  });
+
+  test.each([
+    "/keys/agency.json",
+    "~/keys/id.json",
+    "../keys/id.json",
+    "keys/../../id.json",
+    "/work/../keys/id.json",
+    "/run/signing/../keys/id.json",
+  ])("a key the file names at %s has no container command", (identityFile) => {
+    const key = {
+      ...MOUNTED,
+      location: { mount: "configuration" as const, identityFile },
+    };
+    expect(fingerprintCommand(key)).toBeUndefined();
+    const { message, command } = identityRegenerationNotice(key);
+    expect(command).toBeUndefined();
+    expect(message).not.toMatch(/below|NAME/);
+    expect(message).toContain(
+      "To replace it, replace the file where you keep it, or move it into " +
+        "your working folder, name it in alcove.yaml by its file name, and " +
+        "open alcove.yaml again to see the command. The new key has a new " +
+        "fingerprint, and every partner",
+    );
+  });
+
+  test("a home path is named as it is to an installed Alcove", () => {
+    expect(
+      fingerprintCommand({
+        location: { mount: "configuration", identityFile: "~/keys/id.json" },
+        onWindows: true,
+      }),
+    ).toEqual({
+      installedCommand:
+        'alcove signing fingerprint --identity-file "~/keys/id.json"',
+      powerShell: true,
+    });
   });
 
   test("an installed Alcove takes the file's own path", () => {

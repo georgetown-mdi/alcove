@@ -19,9 +19,12 @@ import {
   SignalingServerUnavailableError,
   TermsApplyBusyError,
 } from "@jobs/jobErrors";
+import {
+  NamedSigningIdentityChangedError,
+  SigningIdentityLocationError,
+} from "@jobs/signingIdentity";
 import { JobInputNotFoundError } from "@jobs/workInputs";
 import { MountedKeyFileRefusedError } from "@jobs/mountedKeyFile";
-import { SigningIdentityLocationError } from "@jobs/signingIdentity";
 import { WorkingFolderFilesRefusedError } from "@jobs/workingFolderExchangeFiles";
 import { ZeroSetupRemoteDirectoryError } from "@jobs/intentArgv";
 
@@ -258,6 +261,16 @@ describe("POST /api/jobs/invitation answers a refused mint as the create does", 
       "retain required",
       new JobRendezvousRetainRequiredError(),
       reason("rendezvous-retain-required"),
+    ],
+    [
+      "a named signing key alcove.yaml names no more",
+      new NamedSigningIdentityChangedError(),
+      reason("mounted-signing-identity-mismatch"),
+    ],
+    [
+      "a signing identity location that names nothing",
+      new SigningIdentityLocationError("names nothing"),
+      "",
     ],
   ] as const)("%s", async (_label, error, body) => {
     expect(await mintRefusedWith(error)).toEqual({ status: 400, body });

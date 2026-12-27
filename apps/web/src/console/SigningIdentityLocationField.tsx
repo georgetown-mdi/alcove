@@ -33,16 +33,16 @@ import type { SigningKeyInUse } from "@psi/receiptsModel";
  * the operator picks by browsing the secrets mount. It composes the `signing.identity_file` of the configuration a
  * graduated command-line run loads unchanged.
  *
- * The value is a LOCATOR -- the mount id and the path segments -- never a path:
- * the server resolves it against its own `JOB_SECRETS_DIR`, so no
- * container-absolute path is shown here or sent from here. The default is
- * described in the operator's own words rather than spelled as a path, for the
- * same reason, except where it is in the signing folder: that is a folder of
- * the operator's own machine, or the fixed one they mount, shown as its path.
+ * A pick is a LOCATOR -- the mount id and the path segments -- never a path:
+ * the server resolves it against its own `JOB_SECRETS_DIR`. The file
+ * `alcove.yaml` names is shown as spelled there. The default is described in the
+ * operator's own words rather than spelled as a path, except where it is in the
+ * signing folder: that is a folder of the operator's own machine, or the fixed
+ * one they mount, shown as its path.
  *
- * A picked location is one the console READS. It creates the identity only at
- * its default location, which is why the operator's own folder may be mounted
- * read-only and why nothing there is reported rather than minted.
+ * Any location but the default is one the console READS, which is why the
+ * operator's own folder may be mounted read-only and why nothing there is
+ * reported rather than minted.
  */
 export function SigningIdentityLocationField({
   signingKey,
@@ -58,7 +58,7 @@ export function SigningIdentityLocationField({
    * the file spells it, where that is not `location`: shown as the one in use
    * in its place. */
   fileIdentity?: string;
-  /** That file's own location, where the console can sign with it. */
+  /** That file's own location. */
   fileLocation?: InPlaceSigningIdentity["consoleLocation"];
   pickerOpen: boolean;
   onPickerOpen: () => void;

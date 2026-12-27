@@ -7,6 +7,7 @@ import {
   fetchSlotOccupancy,
 } from "@psi/jobClient/serverJobExchangeDriver";
 import {
+  MAX_CLI_MESSAGE_RESPONSE_BYTES,
   MAX_JOB_HANDOFF_RESPONSE_BYTES,
   MAX_JOB_LISTING_RESPONSE_BYTES,
   MAX_JOB_STATUS_RESPONSE_BYTES,
@@ -251,7 +252,7 @@ describe("a status body over its cap fails the reader safely", () => {
   });
 
   test("a signing-fingerprint request is an error rather than the fingerprint the body carries", async () => {
-    const body = overCapBody(MAX_JOB_STATUS_RESPONSE_BYTES, {
+    const body = overCapBody(MAX_CLI_MESSAGE_RESPONSE_BYTES, {
       status: "ok",
       fingerprint: `${"B".repeat(42)}A`,
       created: true,

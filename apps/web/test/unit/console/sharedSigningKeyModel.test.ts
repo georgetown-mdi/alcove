@@ -22,7 +22,7 @@ const PICKED: SigningKeyInUse = {
 };
 const NAMED: SigningKeyInUse = {
   ...MOUNTED,
-  location: { mount: "signingFolder", subPath: ["ours.json"] },
+  location: { mount: "configuration", identityFile: "keys/ours.json" },
 };
 
 const WORKING_PLACE = ".alcove-signing-identity.json in your working folder";
@@ -38,7 +38,13 @@ describe("what the warning before Start says of a key the partner can read", () 
     ],
     ["the signing folder's key", MOUNTED, "signingFolder", FOLDER_PLACE],
     ["a picked key", PICKED, "picked", "secrets / id.json"],
-    ["a key alcove.yaml names", NAMED, "picked", "ours.json in /run/signing"],
+    ["a key alcove.yaml names", NAMED, "configuration", "keys/ours.json"],
+    [
+      "a key an alcove.yaml not in use here names",
+      PICKED,
+      "configuration",
+      "the signing key file your alcove.yaml names",
+    ],
   ])("names %s, and gives the same steps", (_name, key, place, named) => {
     expect(sharedSigningKeyParagraphs([{ place }], key)).toEqual([
       `A folder this exchange shares holds your signing key: ${named}. Your ` +

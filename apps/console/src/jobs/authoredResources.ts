@@ -11,10 +11,6 @@ import {
   SignalingServerAuthoringSupersededError,
 } from "./jobErrors";
 import {
-  consoleSigningIdentityPaths,
-  defaultSigningIdentity,
-} from "./signingIdentity";
-import {
   endNaming,
   namedInWorkingFolder,
   recordNaming,
@@ -25,6 +21,7 @@ import {
   validateSuppliedCredential,
 } from "./sftpServer";
 import { JobApiConfigError } from "./gate";
+import { consoleSigningIdentityPaths } from "./signingIdentity";
 import { credentialReferencePath } from "./consoleOwnedFiles";
 import { isPathWithin } from "./pathContainment";
 import { mountedInPlaceConfiguration } from "./configLoad";
@@ -476,17 +473,15 @@ export class AuthoredResources {
     );
   }
 
-  /** The credential and signing-identity files the authored connection and
-   * the opened configuration reference, and the signing folder's identity
-   * where that is the default, which the input listing leaves out
-   * ({@link referencedCredentialPaths}). */
+  /** The credential files the authored connection and the opened
+   * configuration reference, and this party's signing identity files, which
+   * the input listing leaves out ({@link referencedCredentialPaths}). */
   referencedCredentialPaths(): Set<string> {
-    const identity = defaultSigningIdentity(this.dataRoot);
     return referencedCredentialPaths(
       this.dataRoot,
       this.authoredSftpServer,
       this.host.openedDocument(),
-      identity.inSigningFolder ? identity.path : undefined,
+      consoleSigningIdentityPaths(this.dataRoot),
     );
   }
 

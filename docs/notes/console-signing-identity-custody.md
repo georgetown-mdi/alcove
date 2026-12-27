@@ -90,6 +90,11 @@ The image sets `ALCOVE_SIGNING_DIR` and the operator's guide describes that moun
 An `alcove.yaml` that names a key signs with that key wherever the console can read it, so an existing exchange does not change keys because a folder was mounted.
 Where both places hold a key and the file names neither, the mounted one signs, and the card names the other.
 
+A file `alcove.yaml` names signs whatever its name and folder, as it does for the CLI.
+The console had signed only with a file at a place it knew, and sent the operator to the command line over any other, where the same file signed.
+The page sends the setting back only to be compared with the file's, so a request still cannot have the server open a path of its own choosing.
+What refuses, hides or warns of the console's own key covers the named one too.
+
 **A key in a shared folder.** The refusal stopped a run after the harm it named: the operator's sync tool copies the folder whether or not an exchange starts, as [What the refusal is not](#what-the-refusal-is-not) says.
 It also stopped, in the console, a run the CLI starts with a warning.
 What the console can still prevent is its own write, so it moves there.
@@ -98,9 +103,10 @@ What the console can still prevent is its own write, so it moves there.
 - **A key already there is warned of, above the control that starts the run.** The warning says that the partner can sign with it and may have a copy, to move the file out, and how a person who signs with that key replaces it, partners trusting the new fingerprint included. The run starts on the same press: there is no box to tick, since that would ask for an agreement to something that has already happened.
 - **The page does not say which key signs.** Its one text is right for every exchange, and a person who signs with a copy, such as one in `/run/signing`, is told to replace it too. The CLI warns of the same file during the run, and states there whether the run signs with it.
 
-Two of the limits above go with the refusal.
+Three of the limits above no longer hold.
 No run is refused over a file a partner plants at the key's name: it raises a warning over no key.
 The window between a create and a run is narrower, since a create for a shared-directory exchange is refused before any run; what is left is a create for an SFTP or WebRTC exchange that is under way when a shared-directory run starts.
+A picked location takes no write: the read gives the CLI no name to bind and no `alcove.yaml`, so a file removed after the presence check is not made again.
 The other limits stand, and so does the refusal of a name the terms do not state.
 
 ## See also

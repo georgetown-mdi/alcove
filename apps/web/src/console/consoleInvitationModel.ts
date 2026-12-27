@@ -5,6 +5,7 @@ import {
 
 import {
   COORDINATION_SERVER_CHANGED_REFUSAL,
+  MOUNTED_SIGNING_IDENTITY_MISMATCH_REFUSAL,
   OPENED_CONFIGURATION_NOT_RUNNABLE_REFUSAL,
   RENDEZVOUS_RETAIN_REQUIRED_REFUSAL,
   SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL,
@@ -15,6 +16,7 @@ import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import {
   CREATE_INVITATION_LABEL,
   OPEN_CONFIGURATION_LABEL,
+  REOPEN_CONFIGURATION_LABEL,
 } from "./mountedConfiguration";
 import {
   SFTP_CREDENTIAL_CONSOLE_FILE_EDIT_STEP,
@@ -261,6 +263,13 @@ export function consoleInvitationMintAlert(refusal: ConsoleInvitationRefusal): {
           `working folder. ${fileRefusalSentence(refusal.detail)} Fix ` +
           `${JOB_FILE_NAMES.config}, ${RUN_AGAIN}`,
       };
+    case "settings-refused":
+      return {
+        title: "The invitation was not created",
+        message:
+          `Your settings could not be written into ${JOB_FILE_NAMES.config}: ` +
+          `${escapedFileRefusal(refusal.detail)} Change them, ${RUN_AGAIN}`,
+      };
     case "busy":
       return {
         title: "The console is busy",
@@ -287,6 +296,14 @@ export function consoleInvitationMintAlert(refusal: ConsoleInvitationRefusal): {
               "No invitation was created. This page was using the terms in " +
               `that file. Put ${JOB_FILE_NAMES.config} back, ${RUN_AGAIN} ` +
               "Or start a new exchange.",
+          };
+        case MOUNTED_SIGNING_IDENTITY_MISMATCH_REFUSAL:
+          return {
+            title: "The invitation was not created",
+            message:
+              `The ${JOB_FILE_NAMES.config} in your working folder no longer ` +
+              "names the signing key file this page read from it. Choose " +
+              `${REOPEN_CONFIGURATION_LABEL} on the first step, ${RUN_AGAIN}`,
           };
         case COORDINATION_SERVER_CHANGED_REFUSAL:
           return SIGNALING_SERVER_CHANGED_ALERT;

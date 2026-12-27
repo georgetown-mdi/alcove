@@ -1580,25 +1580,56 @@ describe("the open configuration over the files it is derived across", () => {
     expect(savedBodies[0]).toMatchObject({ signing: { mode: "certificate" } });
   });
 
-  test("a signed run of a file signing with another identity is withheld until the receipt is off", async () => {
-    await reviewInPlaceRun(
-      {},
-      { inPlaceSigningIdentity: { identityFile: "/home/operator/id.json" } },
-    );
+  /** The answer for a file naming a key at no place of the console's own. */
+  const NAMED_KEY = {
+    inPlaceSigningIdentity: {
+      identityFile: "keys/agency.json",
+      consoleLocation: {
+        mount: "configuration",
+        identityFile: "keys/agency.json",
+      },
+    },
+  };
+
+  test("a signed run of a file naming a key of any name shows that file and starts with it", async () => {
+    await reviewInPlaceRun({}, NAMED_KEY);
+    await openDisclosure(/Receipts and record keeping/);
+    await expect
+      .element(page.getByTestId("signing-identity-location"))
+      .toHaveTextContent("keys/agency.json");
+    await page.getByRole("button", { name: "Show my fingerprint" }).click();
+    await expect
+      .element(page.getByLabelText("Your signing key fingerprint"))
+      .toBeInTheDocument();
+    await page
+      .getByRole("button", { name: START_OPENED_EXCHANGE_LABEL })
+      .click();
+    await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
+    expect(createdBodies[0]).toMatchObject({
+      signing: {
+        mode: "certificate",
+        identityLocation: NAMED_KEY.inPlaceSigningIdentity.consoleLocation,
+      },
+    });
+  });
+
+  test("a signed run of a file signing with another identity than the card's is withheld until the receipt is off", async () => {
+    await reviewInPlaceRun({}, NAMED_KEY);
+    await openDisclosure(/Receipts and record keeping/);
+    await page.getByRole("button", { name: "Use your folder" }).click();
     await expect
       .element(page.getByRole("button", { name: START_OPENED_EXCHANGE_LABEL }))
       .toBeDisabled();
     await expect
       .element(
         page
-          .getByText(/names a signing key file the console cannot use/)
+          .getByText(/names a signing key file other than the one in use here/)
           .first(),
       )
       .toBeInTheDocument();
-    await openDisclosure(/Receipts and record keeping/);
     await expect
       .element(page.getByTestId("signing-identity-location"))
-      .toHaveTextContent("/home/operator/id.json");
+      .toHaveTextContent("keys/agency.json");
     await page
       .getByRole("button", { name: "Create or show my fingerprint" })
       .click();
@@ -1676,7 +1707,7 @@ describe("the open configuration over the files it is derived across", () => {
   test("turning the receipt off and on again after a start saved no identity shows no stale mismatch", async () => {
     await reviewInPlaceRun(
       { createRefusal: "opened-configuration-not-runnable" },
-      { inPlaceSigningIdentity: { identityFile: "/home/operator/id.json" } },
+      NAMED_KEY,
       { mode: "none" },
     );
     await openDisclosure(/Receipts and record keeping/);
@@ -2012,7 +2043,10 @@ describe("the open configuration over the files it is derived across", () => {
   });
 
   test("a file naming a key in its shared folder opens signed with it, warns of it before Start, and starts", async () => {
-    const identityLocation = { mount: "signingFolder", subPath: ["ours.json"] };
+    const identityLocation = {
+      mount: "configuration",
+      identityFile: "/run/signing/ours.json",
+    };
     await reviewOpenedRun(
       "filedrop",
       undefined,
@@ -2031,13 +2065,13 @@ describe("the open configuration over the files it is derived across", () => {
       },
       undefined,
       undefined,
-      [{ place: "picked" }],
+      [{ place: "configuration" }],
     );
     await expect
       .element(page.getByText(SHARED_SIGNING_KEY_TITLE))
       .toBeInTheDocument();
     expect(app.container.textContent).toContain(
-      "holds your signing key: ours.json in /run/signing.",
+      "holds your signing key: /run/signing/ours.json.",
     );
     expect(sharedKeyRequests).toContainEqual({
       sharedFolders: "configuration",

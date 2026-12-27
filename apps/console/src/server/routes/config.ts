@@ -9,12 +9,15 @@ import {
   readJobRequestBody,
 } from "@jobs/routeSupport";
 import {
+  NamedSigningIdentityChangedError,
+  SigningIdentityLocationError,
+} from "@jobs/signingIdentity";
+import {
   jobConfigurationHandBackSchema,
   jobConfigurationSettingsSaveSchema,
 } from "@alcove/console-job-api/intentSchemas";
 import { ConfigurationLoadRefusedError } from "@jobs/configLoad";
 import { ConsoleShuttingDownError } from "@jobs/jobErrors";
-import { SigningIdentityLocationError } from "@jobs/signingIdentity";
 import { formatFirstIssue } from "@jobs/schemaIssueMessage";
 
 import { defineJobRoute } from "../jobRoute";
@@ -153,6 +156,8 @@ function saveErrorResponse(error: unknown): Response {
     error instanceof ConfigurationLoadRefusedError ||
     error instanceof JobApiConfigError
   )
+    return jobJsonResponse({ error: error.message }, 400);
+  if (error instanceof NamedSigningIdentityChangedError)
     return jobJsonResponse({ error: error.message }, 400);
   if (error instanceof SigningIdentityLocationError)
     return jobJsonResponse(

@@ -5,7 +5,7 @@ import { SIGNING_IDENTITY_BROWSE_PURPOSE } from "@alcove/console-job-api/mountBr
 import { gateJobRoute } from "@jobs/routeSupport";
 import { isConsoleOwnedSecretsName } from "@jobs/consoleOwnedFiles";
 import { listMountEntries } from "@jobs/mountBrowse";
-import { signingFolderIdentityEntryTest } from "@jobs/signingIdentity";
+import { signingIdentityEntryTest } from "@jobs/signingIdentity";
 import { useJobSecretsDir } from "@jobs/jobSecrets";
 
 import { defineJobRoute } from "../../../jobRoute";
@@ -33,8 +33,8 @@ import { defineJobRoute } from "../../../jobRoute";
  * The top level leaves out the console's fixed file names
  * ({@link isConsoleOwnedSecretsName}), so a credential browse never offers one;
  * the SFTP settings route refuses them as credentials whichever way they
- * arrive. At any level it leaves out the signing folder's identity
- * ({@link signingFolderIdentityEntryTest}). A listing asked
+ * arrive. At any level it leaves out the signing folder's identity and the one
+ * `alcove.yaml` names ({@link signingIdentityEntryTest}). A listing asked
  * with `purpose=signing-identity` ({@link SIGNING_IDENTITY_BROWSE_PURPOSE})
  * keeps them: it picks where the signing identity is kept.
  */
@@ -60,7 +60,7 @@ export const route = defineJobRoute({
           readable: listing.readable,
           entries: listing.entries,
         });
-      const isSigningFolderIdentity = signingFolderIdentityEntryTest(
+      const isSigningIdentity = signingIdentityEntryTest(
         readJobApiConfig().dataRoot,
         path.join(mountRoot, ...subPath),
       );
@@ -69,7 +69,7 @@ export const route = defineJobRoute({
         readable: listing.readable,
         entries: listing.entries.filter(
           ({ name }) =>
-            !isSigningFolderIdentity(name) &&
+            !isSigningIdentity(name) &&
             (subPath.length > 0 || !isConsoleOwnedSecretsName(name)),
         ),
       });

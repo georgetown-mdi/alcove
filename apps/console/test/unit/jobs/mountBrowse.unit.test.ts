@@ -183,6 +183,28 @@ describe("resolveMountPath", () => {
     });
   });
 
+  test.skipIf(process.getuid?.() === 0)(
+    "a final segment whose target cannot be reached is refused",
+    () => {
+      const mount = mountWithKeys();
+      const locked = path.join(tempDir("outside"), "locked");
+      fs.mkdirSync(locked);
+      fs.writeFileSync(path.join(locked, "key.json"), "x\n");
+      fs.symlinkSync(
+        path.join(locked, "key.json"),
+        path.join(mount, "identity.json"),
+      );
+      fs.symlinkSync("loop.json", path.join(mount, "loop.json"));
+      fs.chmodSync(locked, 0o000);
+      try {
+        expect(resolveMountPath(mount, ["identity.json"])).toBeNull();
+        expect(resolveMountPath(mount, ["loop.json"])).toBeNull();
+      } finally {
+        fs.chmodSync(locked, 0o700);
+      }
+    },
+  );
+
   test("an empty subpath resolves nothing", () => {
     expect(resolveMountPath(mountWithKeys(), [])).toBeNull();
   });

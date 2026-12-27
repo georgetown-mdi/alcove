@@ -181,7 +181,8 @@ describe("the default signing identity on Windows", () => {
       mount: "folder",
     });
     expect(consoleSigningIdentityLocation(folderKey, mounts)).toEqual({
-      mount: "workingFolder",
+      mount: "configuration",
+      identityFile: folderKey,
     });
   });
 

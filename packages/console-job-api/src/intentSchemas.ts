@@ -345,26 +345,30 @@ export interface JobInputFileReference {
 }
 
 /**
- * Where this party's signing identity file is, as the folder holding it and,
- * for the secrets mount and the signing folder, path segments the server
- * resolves in that folder; never a path. `workingFolder` is the fixed name
- * there ({@link SIGNING_IDENTITY_FILE_NAME}). Absent means the default, created
- * on demand; a named location is read, never created. Contract:
- * docs/spec/SERVER_JOB_HANDOFF.md, "Where the identity is: the console's option".
+ * Where this party's signing identity file is: a file in the secrets mount, as
+ * path segments the server resolves there, or (`configuration`) the file the
+ * working folder's `alcove.yaml` names. `identityFile` is that file's
+ * `signing.identity_file` as the page showed it, which the server compares with
+ * the setting and never opens. Absent means the default, created on demand; a
+ * location is read, never created. Contract: docs/spec/SERVER_JOB_HANDOFF.md,
+ * "Where the identity is: the console's option".
  */
 export type JobSigningIdentityLocation =
-  | { mount: "secrets" | "signingFolder"; subPath: Array<string> }
-  | { mount: "workingFolder" };
+  | { mount: "secrets"; subPath: Array<string> }
+  | { mount: "configuration"; identityFile: string };
 
-/** Resolving the location re-checks each segment's shape and confines it by
- * realpath. */
+/** Resolving a location in the secrets mount re-checks each segment's shape and
+ * confines it by realpath. */
 export const jobSigningIdentityLocationSchema: z.ZodType<JobSigningIdentityLocation> =
-  z.union([
+  z.discriminatedUnion("mount", [
     z.strictObject({
-      mount: z.enum(["secrets", "signingFolder"]),
+      mount: z.literal("secrets"),
       subPath: z.array(z.string().min(1)).min(1),
     }),
-    z.strictObject({ mount: z.literal("workingFolder") }),
+    z.strictObject({
+      mount: z.literal("configuration"),
+      identityFile: z.string().min(1),
+    }),
   ]);
 
 /**

@@ -14,7 +14,7 @@ import type { JobSftpServerEntry } from "@alcove/console-job-api/sftpConnection"
  * The files holding a secret that the console's current connection and opened
  * configuration point at, as realpaths: the SFTP password, private key and
  * passphrase files, the configuration's signing identity file, and
- * `signingFolderIdentityPath`, the console's own outside its folder. The input
+ * `identityPaths`, the signing identity files the console knows. The input
  * listing leaves these out, so a credential kept in the folder is never offered
  * as a file to profile.
  *
@@ -27,11 +27,9 @@ export function referencedCredentialPaths(
   dataRoot: string,
   authoredServer: JobSftpServerEntry | undefined,
   openedDocument: ExchangeSpec | undefined,
-  signingFolderIdentityPath?: string,
+  identityPaths: ReadonlyArray<string> = [],
 ): Set<string> {
-  const references: Array<string> = [];
-  if (signingFolderIdentityPath !== undefined)
-    references.push(signingFolderIdentityPath);
+  const references: Array<string> = [...identityPaths];
   const addCredentials = (
     server: Pick<JobSftpServerEntry, CredentialFileField>,
   ): void => {

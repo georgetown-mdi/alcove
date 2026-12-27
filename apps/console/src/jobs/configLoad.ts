@@ -79,8 +79,10 @@ import {
 } from "@alcove/console-job-api/intentSchemas";
 import { HANDOFF_SIGNING_IDENTITY_PLACEHOLDER } from "@alcove/printed-run-commands/handoffBindPaths";
 
-import { readBoundedMountedFile } from "./boundedMountedFile";
-
+import {
+  MAX_CONFIGURATION_FILE_BYTES,
+  readBoundedMountedFile,
+} from "./boundedMountedFile";
 import {
   consoleOwnedCredentialField,
   credentialReferencePath,
@@ -115,14 +117,6 @@ import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { FileSyncOptions } from "@alcove/connection-settings/connection";
 import type { RefusedSftpServer } from "@alcove/console-job-api/jobCreateRefusal";
 import type { RendezvousLeg } from "./jobRendezvous";
-
-/**
- * Upper bound, in bytes, on the configuration file this load will read, applied
- * before the bounded parse. The same cap the browser's own configuration import
- * takes ({@link ../psi/managed/managedCommandLineImport}): both are small
- * operator-held documents.
- */
-export const MAX_CONFIGURATION_FILE_BYTES = 1_000_000;
 
 /**
  * Raised when the mounted file is not a configuration the console can open. Its
@@ -666,8 +660,8 @@ export interface OpenedMountedConfiguration {
  * configuration that already exists.
  *
  * A configuration run in place states the identity file it signs with,
- * placed among the console's own identity locations under `dataRoot` and
- * `secretsDir` ({@link consoleSigningIdentityLocation}), and its credential
+ * with the location the receipts card holds for it
+ * ({@link consoleSigningIdentityLocation}), and its credential
  * fields are named as {@link credentialFieldFindings} finds them.
  *
  * @throws {ConfigurationLoadRefusedError} when the file is not a configuration
@@ -695,10 +689,6 @@ export function openMountedConfiguration(
   const identityFile = runsInPlaceHere(document)
     ? inPlaceSigningIdentityFile(document)
     : undefined;
-  const consoleLocation =
-    identityFile === undefined
-      ? undefined
-      : consoleSigningIdentityLocation(identityFile, { dataRoot, secretsDir });
   const credentials = credentialFieldFindings(document, dataRoot, secretsDir);
   return {
     response: {
@@ -723,7 +713,10 @@ export function openMountedConfiguration(
         ? {
             inPlaceSigningIdentity: {
               identityFile,
-              ...(consoleLocation !== undefined ? { consoleLocation } : {}),
+              consoleLocation: consoleSigningIdentityLocation(identityFile, {
+                dataRoot,
+                secretsDir,
+              }),
             },
           }
         : {}),

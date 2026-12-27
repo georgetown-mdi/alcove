@@ -29,6 +29,8 @@ function keyPlace({ place }: SharedSigningKey, key: SigningKeyInUse): string {
   if (place === "workingFolder") return WORKING_FOLDER_KEY_PLACE;
   if (place === "signingFolder" && key.account !== undefined)
     return signingFolderKeyPlace(key.account);
+  if (place === "configuration" && key.location?.mount !== "configuration")
+    return "the signing key file your alcove.yaml names";
   return identityLocationLabel(key.location, key.account);
 }
 
