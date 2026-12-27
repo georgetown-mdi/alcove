@@ -139,6 +139,7 @@ export function InviterExchangeSection({
   onTermsApplied,
   onTermsApplyUnconfirmed,
   onPartnerCertificateAnswered,
+  onPartnerCertificateUnconfirmed,
   onAbandon,
   serverRefusalNotice,
 }: {
@@ -261,6 +262,9 @@ export function InviterExchangeSection({
   onPartnerCertificateAnswered: (
     outcome: PartnerCertificateTrustEnding,
   ) => void;
+  /** Hold the opened configuration's steps: the console did not confirm
+   * whether it pinned the presented fingerprint in the file. */
+  onPartnerCertificateUnconfirmed?: () => void;
   /** Discard the current server-job exchange (cancel-if-running + DELETE), fired
    * as the operator leaves for a fresh exchange from the completion workfoot, so
    * the console's single slot frees for the next one. A no-op on a browser run
@@ -437,6 +441,7 @@ export function InviterExchangeSection({
                 openedRun={failure.openedConfigurationRun === true}
                 rewrites={rewrites}
                 onAnswered={onPartnerCertificateAnswered}
+                onUnconfirmed={onPartnerCertificateUnconfirmed}
               />
             )}
           {failure.partnerNoShow === true && (

@@ -1047,10 +1047,14 @@ export const REOPEN_CONFIGURATION_LABEL = "Open alcove.yaml again";
 
 /** A request that can write the opened configuration's `alcove.yaml`: a save
  * of the steps, a terms update made from the file, a partner's terms update
- * applied to it, and a partner's changed terms a run stopped on applied to
- * it. */
+ * applied to it, a partner's changed terms a run stopped on applied to it, and
+ * the fingerprint of a partner certificate a run refused, pinned in it. */
 export type ConfigurationWrite =
-  "save" | "terms-update" | "terms-apply" | "terms-proposal";
+  | "save"
+  | "terms-update"
+  | "terms-apply"
+  | "terms-proposal"
+  | "partner-certificate";
 
 /** What the review step says of a write whose answer did not say whether it
  * was made. The file is opened again only when the operator chooses to, since
@@ -1086,6 +1090,14 @@ export const UNCONFIRMED_WRITE_ALERTS: Readonly<
       "alcove.yaml. Open alcove.yaml again and check its terms. If they do " +
       "not show the change, start the exchange, which stops on it again, and " +
       "apply it there.",
+  },
+  "partner-certificate": {
+    title: "Your partner's fingerprint may not have been saved",
+    message:
+      "The console did not confirm that the fingerprint was written to " +
+      "alcove.yaml. Open alcove.yaml again and check it under Receipts and " +
+      "record keeping. If it is still the earlier one, start the exchange, " +
+      "which stops on it again, and trust the new one there.",
   },
 };
 

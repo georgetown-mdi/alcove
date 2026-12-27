@@ -752,7 +752,13 @@ describe("a write of the opened configuration whose answer is lost", () => {
     ...actions: Array<InviterScreenAction>
   ) => actions.reduce(inviterScreenReducer, state);
 
-  test.each(["save", "terms-update", "terms-apply", "terms-proposal"] as const)(
+  test.each([
+    "save",
+    "terms-update",
+    "terms-apply",
+    "terms-proposal",
+    "partner-certificate",
+  ] as const)(
     "a lost %s holds the steps, a read that fails keeps the hold, and one that opens the file ends it",
     (write) => {
       const before = opened();

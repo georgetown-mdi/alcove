@@ -10,6 +10,7 @@ import styles from "@styles/app.module.css";
 
 import {
   PARTNER_CERTIFICATE_TRUST_FAILURE,
+  TRUST_NOT_CONFIRMED,
   TRUST_PRESENTED_FINGERPRINT_LABEL,
   trustAnsweredStep,
 } from "./partnerCertificateRefusal";
@@ -51,6 +52,7 @@ export function PartnerCertificateTrust({
   openedRun,
   rewrites,
   onAnswered,
+  onUnconfirmed,
 }: {
   jobId: string;
   /** The two fingerprints the run's refusal stated. */
@@ -65,6 +67,9 @@ export function PartnerCertificateTrust({
   rewrites?: ConfigurationRewrites;
   /** Called with the answer that ends the trust step. */
   onAnswered: (outcome: PartnerCertificateTrustEnding) => void;
+  /** Told of a trust the console did not confirm, so the page reads
+   * alcove.yaml only once the operator opens it. */
+  onUnconfirmed?: () => void;
 }) {
   const [state, setState] = useState<TrustState>({ status: "idle" });
 
@@ -74,7 +79,10 @@ export function PartnerCertificateTrust({
     if (endsPartnerCertificateTrust(outcome)) {
       setState({ status: "idle" });
       onAnswered(outcome);
-    } else setState({ status: "failed", outcome, detail });
+    } else {
+      setState({ status: "failed", outcome, detail });
+      if (outcome === "error") onUnconfirmed?.();
+    }
   }
 
   return (
@@ -104,7 +112,11 @@ export function PartnerCertificateTrust({
           {state.status === "failed" && (
             <Text size="sm" mt="xs" role="status">
               {configurationNotSavedLine({
-                message: PARTNER_CERTIFICATE_TRUST_FAILURE[state.outcome],
+                message:
+                  state.outcome === "error" &&
+                  rewrites?.heldReason !== undefined
+                    ? TRUST_NOT_CONFIRMED
+                    : PARTNER_CERTIFICATE_TRUST_FAILURE[state.outcome],
                 detail: state.detail,
               })}
             </Text>

@@ -287,6 +287,7 @@ function LeftoverFolderNotice({
 export function RecoveredExchangePanel({
   rewrites,
   onTermsApplyUnconfirmed,
+  onPartnerCertificateUnconfirmed,
   onConfigurationWritten,
 }: {
   /** How a page that holds an opened configuration makes the writes to it
@@ -294,6 +295,8 @@ export function RecoveredExchangePanel({
   rewrites?: ConfigurationRewrites;
   /** Told of an apply the console did not confirm. */
   onTermsApplyUnconfirmed?: () => void;
+  /** Told of a trust of the partner's certificate it did not confirm. */
+  onPartnerCertificateUnconfirmed?: () => void;
   /** Told that the console applied the run's terms to alcove.yaml, or pinned
    * the presented fingerprint in it, also once this panel is left. */
   onConfigurationWritten?: () => void;
@@ -566,6 +569,7 @@ export function RecoveredExchangePanel({
                 answer={undefined}
                 openedRun={openedConfiguration}
                 rewrites={rewrites}
+                onUnconfirmed={onPartnerCertificateUnconfirmed}
                 onAnswered={(outcome) => {
                   setTrustAnswer(outcome);
                   if (outcome !== "pin-changed") onConfigurationWritten?.();

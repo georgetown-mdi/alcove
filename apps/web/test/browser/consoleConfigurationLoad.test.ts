@@ -86,13 +86,16 @@ import {
   termsApplyWithheldReason,
   termsUpdateFileUseLabel,
 } from "@console/termsUpdateModel";
+import {
+  TRUST_NOT_CONFIRMED,
+  TRUST_PRESENTED_FINGERPRINT_LABEL,
+} from "@console/partnerCertificateRefusal";
 import { APPLY_TERMS_LABEL } from "@console/termsChangeRecoveryModel";
 import { CONSOLE_ALGORITHM_GUIDE_URL } from "@exchange/userGuide";
 import { InviterScreen } from "@exchange/InviterScreen";
 import { RECORD_NOT_OFFERED_CONFIRM } from "@exchange/RunSurface";
 import { SHARED_SIGNING_KEYS_TIMEOUT_MS } from "@psi/jobClient/signingIdentityClient";
 import { TERMS_UPDATE_BROWSE_PURPOSE } from "@alcove/console-job-api/mountBrowsePurpose";
-import { TRUST_PRESENTED_FINGERPRINT_LABEL } from "@console/partnerCertificateRefusal";
 import { isolatedColumnName } from "@components/ColumnName";
 import { writeAttachment } from "@psi/jobClient/consoleJobAttachment";
 
@@ -343,6 +346,10 @@ function textChecked(body: BodyInit | null | undefined): string {
 
 /** The status of the answer to applying a run's terms proposal. */
 const proposalApplyAnswer = { status: 200 };
+
+/** The status of the answer to trusting a run's presented certificate, which
+ * is written whatever the status. */
+const certificateTrustAnswer = { status: 200 };
 
 /** Each apply of a run's proposal and trust of its partner's certificate
  * sent. */
@@ -779,7 +786,7 @@ function stubConfigRoute(
         runRewriteRequests.push("trust");
         return (certificateTrustHold.gate ?? Promise.resolve()).then(() => {
           trusted = true;
-          return json({ status: "trusted" });
+          return json({ status: "trusted" }, certificateTrustAnswer.status);
         });
       }
       if (
@@ -844,6 +851,7 @@ afterEach(() => {
   discardedJobs.splice(0);
   credentialDrops.requests = 0;
   proposalApplyAnswer.status = 200;
+  certificateTrustAnswer.status = 200;
   runRewriteRequests.splice(0);
   proposalApplyHold.gate = undefined;
   certificateTrustHold.gate = undefined;
@@ -2017,6 +2025,35 @@ describe("the open configuration over the files it is derived across", () => {
       .toBeInTheDocument();
     await expectRewriteHeld(APPLY_TERMS_LABEL);
     expect(runRewriteRequests).toEqual(["apply-terms"]);
+  });
+
+  test("an unconfirmed trust of a run's refused certificate holds the start until the operator opens the file, which then shows the new pin", async () => {
+    const start = await stopRun(CERTIFICATE_REFUSED);
+    certificateTrustAnswer.status = 500;
+    await page
+      .getByRole("button", { name: TRUST_PRESENTED_FINGERPRINT_LABEL })
+      .click();
+    await expect
+      .element(page.getByText(TRUST_NOT_CONFIRMED, { exact: true }))
+      .toBeInTheDocument();
+    await expectRewriteHeld(TRUST_PRESENTED_FINGERPRINT_LABEL);
+    expect(runRewriteRequests).toEqual(["trust"]);
+    const reads = configReads.length;
+
+    await page.getByRole("button", { name: "Start over" }).click();
+    const { title } = UNCONFIRMED_WRITE_ALERTS["partner-certificate"];
+    await expect.element(page.getByText(title)).toBeInTheDocument();
+    await expect.element(start).toBeDisabled();
+    await expectPinShown(pinned);
+    expect(configReads).toHaveLength(reads);
+
+    await page
+      .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
+      .click();
+    await expectPinShown(presented);
+    await expect.element(page.getByText(title)).not.toBeInTheDocument();
+    await expect.element(start).toBeEnabled();
+    expect(createdBodies).toHaveLength(1);
   });
 
   test.each<{ name: string; runError: object; label: string }>([

@@ -2282,6 +2282,9 @@ export function InviterScreen() {
               onTermsApplyUnconfirmed={() =>
                 holdUnconfirmedWrite("terms-proposal")
               }
+              onPartnerCertificateUnconfirmed={() =>
+                holdUnconfirmedWrite("partner-certificate")
+              }
               onConfigurationWritten={readAfterRunWrite}
             />
           )}
@@ -2943,6 +2946,9 @@ export function InviterScreen() {
                 partnerCertificateAnswered(outcome);
                 if (outcome !== "pin-changed") readAfterLeftRunWrite();
               }}
+              onPartnerCertificateUnconfirmed={() =>
+                holdUnconfirmedWrite("partner-certificate")
+              }
               onAbandon={abandonRun}
               serverRefusalNotice={serverRefusalNotice}
             />
