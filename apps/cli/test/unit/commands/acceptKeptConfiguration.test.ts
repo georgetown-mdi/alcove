@@ -5160,14 +5160,17 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
             "log-level": "silent",
           });
         else expect(namedIn, refused.stderr).toBe("--identity-file");
-        const inFlagToo = refused.stderr.includes(
-          "and in --identity-file if you give it",
-        );
+        // The flag has no effect where the configuration names another key.
+        if (byConfiguration)
+          expect(refused.stderr).not.toContain("in --identity-file");
+        const { "identity-file": _dropped, ...withoutFlag } = flags;
         const taken = await as(first.files, {
-          ...flags,
-          ...((namedIn === "--identity-file" || (inFlagToo && byFlag)) && {
-            "identity-file": another,
-          }),
+          ...(refused.stderr.includes(
+            "run this command again without --identity-file",
+          )
+            ? withoutFlag
+            : flags),
+          ...(namedIn === "--identity-file" && { "identity-file": another }),
         });
         expect(taken.exitCalls, taken.stderr).toEqual([]);
         expect(keysAt(first.identityFile)).toEqual(before);
