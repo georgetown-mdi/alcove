@@ -415,7 +415,7 @@ export const OUT_OF_CHECK_ALL = [
     script: "test:mutation:cli",
     expiresOn: "2027-06-30",
     reason:
-      "The CLI accept command's mutation run, about fourteen minutes: nightly_mutation.yaml runs it beside test:mutation, never on a push or a pull request.",
+      "The CLI accept command's mutation run, over four hours whole: nightly_mutation.yaml runs it in parts beside test:mutation, never on a push or a pull request.",
   },
 ];
 

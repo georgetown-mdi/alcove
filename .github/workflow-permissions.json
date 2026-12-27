@@ -76,7 +76,8 @@
   },
   "nightly_mutation.yaml": {
     "mutation": "contents: read",
-    "mutation-cli": "contents: read"
+    "mutation-cli": "contents: read",
+    "mutation-cli-floors": "contents: read"
   },
   "nightly_platform.yaml": {
     "macos": "contents: read",

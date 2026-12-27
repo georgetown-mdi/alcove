@@ -12,11 +12,11 @@ name: Core Stress Tests
 # Runs only on `schedule` and manual `workflow_dispatch` -- never on push or
 # pull_request -- so the PR gate is unaffected. Two tiers share this file:
 # nightly runs every file the `stress` project lists except the engine files
-# named in WEEKLY_MINUTES in scripts/list-stress-jobs.mjs, which run weekly:
-# each takes from about 40 minutes to about three hours on a hosted runner. A stress
-# file added under test/stress/ joins the nightly tier without an edit. Each
-# file runs in a job of its own, except the short files named in GROUPED there,
-# which share one.
+# named in WEEKLY_MINUTES in scripts/list-stress-jobs.mjs, which run weekly in
+# jobs of up to about four hours on a hosted runner. A stress file added under
+# test/stress/ joins the nightly tier without an edit. Each file runs in a job
+# of its own, except the short files named in GROUPED there, which share one,
+# and psiRoundWalls, which has a job for each PSI operation.
 
 on:
   schedule:
@@ -132,6 +132,7 @@ jobs:
           set -euo pipefail
           read -ra files <<< "$STRESS_FILES"
           if [ -n "$WALLS_SIZES" ]; then export PSI_STRESS_WALLS_SIZES=$WALLS_SIZES; fi
+          if [ -n "$WALLS_OPERATION" ]; then export PSI_STRESS_WALLS_OPERATION=$WALLS_OPERATION; fi
           npm run test:stress -w packages/core -- \
             --reporter=verbose \
             --reporter=../../scripts/lib/skippedLegReporter.mjs \
@@ -139,6 +140,7 @@ jobs:
         env:
           STRESS_FILES: ${{ matrix.job.files }}
           WALLS_SIZES: ${{ matrix.job.wallsSizes }}
+          WALLS_OPERATION: ${{ matrix.job.wallsOperation }}
           # Raise the createSetupMessage permutation run above the 200k local
           # default for heavier nightly coverage past the ~125k overflow cliff.
           # createSetupMessageLarge sets no timeout of its own, so the stress

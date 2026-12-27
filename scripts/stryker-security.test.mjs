@@ -11,12 +11,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 import {
   evaluateFloors,
   LEGS,
+  mergeShardReports,
   scoreOf,
+  shardMutateRanges,
   survivorsWithoutTestsRun,
 } from "./stryker-security.mjs";
 
@@ -293,6 +296,152 @@ describe("evaluateFloors", () => {
       `${FILE}: mutation score 50.00% is below its committed floor of 90% (1 of 2 mutants killed).`,
     ]);
     expect(rows.map((row) => row.file)).toEqual([FILE, other]);
+  });
+});
+
+describe("shardMutateRanges", () => {
+  // One statement of the given number of lines.
+  const statement = (name, lines) =>
+    `function ${name}() {\n${"  void 0;\n".repeat(lines - 2)}}\n`;
+  const SOURCES = {
+    "a.ts": `// A header comment.\n${statement("one", 10)}${statement("two", 30)}${statement("three", 10)}`,
+    "b.ts": statement("four", 10) + statement("five", 10),
+  };
+
+  it("cuts the files between top-level statements, in order", () => {
+    expect(shardMutateRanges(SOURCES, 1, 2)).toEqual(["a.ts:2-41"]);
+    expect(shardMutateRanges(SOURCES, 2, 2)).toEqual([
+      "a.ts:42-51",
+      "b.ts:1-20",
+    ]);
+  });
+
+  it("puts every statement of the CLI leg in one shard and only one", async () => {
+    const root = fileURLToPath(new URL("..", import.meta.url));
+    const { default: config } = await import(
+      pathToFileURL(join(root, LEGS.cli.configPath)).href
+    );
+    const sources = Object.fromEntries(
+      config.mutate.map((file) => [
+        file,
+        readFileSync(join(root, file), "utf8"),
+      ]),
+    );
+    const count = 8;
+    const ranges = Array.from({ length: count }, (_, at) =>
+      shardMutateRanges(sources, at + 1, count),
+    )
+      .flat()
+      .map((range) => /^(.*):(\d+)-(\d+)$/.exec(range))
+      .map(([, file, start, end]) => ({ file, start: +start, end: +end }));
+    for (const [file, text] of Object.entries(sources)) {
+      const parsed = ts.createSourceFile(file, text, ts.ScriptTarget.Latest);
+      const line = (position) =>
+        parsed.getLineAndCharacterOfPosition(position).line + 1;
+      for (const each of parsed.statements)
+        expect(
+          ranges.filter(
+            (range) =>
+              range.file === file &&
+              range.start <= line(each.getStart(parsed)) &&
+              range.end >= line(each.end),
+          ),
+        ).toHaveLength(1);
+    }
+  });
+
+  it("refuses two top-level statements on one line", () => {
+    expect(() => shardMutateRanges({ "a.ts": "f(); g();\n" }, 1, 2)).toThrow(
+      "a.ts: two top-level statements share line 1",
+    );
+  });
+});
+
+describe("mergeShardReports", () => {
+  const FILE = "apps/cli/src/example.ts";
+  const report = (statuses) => ({
+    files: { [FILE]: { mutants: mutants(statuses) } },
+  });
+
+  it("joins every shard's mutants, so a floor is checked over all of them", () => {
+    const merged = mergeShardReports({
+      "mutation-1-of-2.json": report(["Killed", "Killed", "Killed"]),
+      "mutation-2-of-2.json": report(["Survived"]),
+    });
+    expect(scoreOf(merged.files[FILE].mutants)).toEqual({
+      killed: 3,
+      denominator: 4,
+      score: 75,
+    });
+  });
+
+  it("refuses a merge that lacks a shard, naming it", () => {
+    expect(() =>
+      mergeShardReports({
+        "mutation-1-of-3.json": report(["Killed"]),
+        "mutation-3-of-3.json": report(["Killed"]),
+      }),
+    ).toThrow("no report from shard 2 of 3");
+  });
+
+  it("refuses reports of two different splits, and no reports", () => {
+    expect(() =>
+      mergeShardReports({
+        "mutation-1-of-1.json": report(["Killed"]),
+        "mutation-2-of-2.json": report(["Killed"]),
+      }),
+    ).toThrow("the reports are of different splits");
+    expect(() => mergeShardReports({ "mutation.json": report([]) })).toThrow(
+      "no shard report was found",
+    );
+  });
+});
+
+describe("the command line", () => {
+  const SCRIPT = fileURLToPath(
+    new URL("stryker-security.mjs", import.meta.url),
+  );
+  const run = (...args) =>
+    spawnSync(process.execPath, [SCRIPT, ...args], { encoding: "utf8" });
+
+  it("checks the leg's floors over the shard reports under a directory", () => {
+    const directory = mkdtempSync(join(tmpdir(), "stryker-merge-"));
+    try {
+      const files = [
+        "apps/cli/src/commands/accept.ts",
+        "apps/cli/src/commands/acceptSigning.ts",
+      ];
+      for (const [at, file] of files.entries()) {
+        mkdirSync(join(directory, `part-${at + 1}`));
+        writeFileSync(
+          join(directory, `part-${at + 1}`, `mutation-${at + 1}-of-2.json`),
+          JSON.stringify({
+            files: { [file]: { mutants: mutants(["Killed"]) } },
+          }),
+        );
+      }
+      const passed = run("cli", "--merge", directory);
+      expect(passed.stdout).toContain(`${files[0]}: 100.00%`);
+      expect(passed.status).toBe(0);
+
+      rmSync(join(directory, "part-2"), { recursive: true });
+      const short = run("cli", "--merge", directory);
+      expect(short.stderr).toContain("no report from shard 2 of 2");
+      expect(short.status).toBe(1);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it.each([
+    ["--shard", "9/8"],
+    ["--shard", "0/8"],
+    ["--shard"],
+    ["--other", "1"],
+  ])("refuses the arguments cli %s %s", (...args) => {
+    const result = run("cli", ...args);
+    expect(result.stderr).toContain("unknown arguments");
+    expect(result.status).toBe(1);
   });
 });
 

@@ -40,18 +40,27 @@ const nightlyJobs = [
     name: file,
     files: file,
     minutes: NIGHTLY_MINUTES,
-    wallsSizes: "",
   })),
 ];
 
+const wallsJobs = [
+  "createServerSetup",
+  "createClientRequest",
+  "processClientRequest",
+  "computeAssociationTable",
+].map((operation) => ({
+  name: `${WALLS}, ${operation}`,
+  files: WALLS,
+  minutes: 310,
+  wallsSizes: "4194304",
+  wallsOperation: operation,
+}));
+
 const weeklyJobs = Object.entries(WEEKLY_MINUTES)
   .sort(([a], [b]) => a.localeCompare(b))
-  .map(([file, minutes]) => ({
-    name: file,
-    files: file,
-    minutes,
-    wallsSizes: file === WALLS ? "4194304" : "",
-  }));
+  .flatMap(([file, minutes]) =>
+    file === WALLS ? wallsJobs : [{ name: file, files: file, minutes }],
+  );
 
 describe("listStressJobs", () => {
   test("the nightly tier groups the short files and gives every other non-weekly file a job", () => {
@@ -62,13 +71,16 @@ describe("listStressJobs", () => {
     expect(listStressJobs(SAMPLE, DIRECTORY, "weekly")).toEqual(weeklyJobs);
   });
 
-  test("the weekly job for the walls file pins the round size", () => {
+  test("the walls file has a weekly job for each operation, at one round size", () => {
     const walls = listStressJobs(SAMPLE, DIRECTORY, "weekly").filter(
       (job) => job.files === WALLS,
     );
-    expect(walls).toEqual([
-      { name: WALLS, files: WALLS, minutes: 270, wallsSizes: "4194304" },
-    ]);
+    expect(walls).toEqual(wallsJobs);
+  });
+
+  test("no job has a longer limit than a hosted runner allows", () => {
+    for (const job of listStressJobs(SAMPLE, DIRECTORY, "all"))
+      expect(job.minutes).toBeLessThanOrEqual(360);
   });
 
   test("the all tier is the nightly jobs then the weekly jobs", () => {
@@ -91,10 +103,11 @@ describe("listStressJobs", () => {
     );
   });
 
-  test("no file is in two jobs, and none is dropped", () => {
-    const jobs = listStressJobs(SAMPLE, DIRECTORY, "all");
-    const covered = jobs.flatMap((job) => job.files.split(" ")).sort();
-    expect(covered).toEqual(
+  test("only the walls file is in more than one job, and no file is dropped", () => {
+    const others = listStressJobs(SAMPLE, DIRECTORY, "all")
+      .filter((job) => job.files !== WALLS)
+      .flatMap((job) => job.files.split(" "));
+    expect([...others, WALLS].sort()).toEqual(
       SAMPLE.map((each) => each.file.slice(DIRECTORY.length + 1)).sort(),
     );
   });

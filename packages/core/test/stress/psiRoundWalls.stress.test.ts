@@ -1,13 +1,18 @@
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 
 import { WASM_PSI_MEMORY_MAX_BYTES } from "../../src/psi/psiChunks.ts";
 
-import type { PsiEngineMode } from "../../src/psi/psiEngine.ts";
-import type { WallsProbeResult } from "./psiRoundWalls.probe.ts";
+import { loadNativeAddonOrSkip } from "../utils/nativeAddon.ts";
+
+import { WALLS_OPERATIONS } from "./psiRoundWalls.operations.ts";
 import { stressMemory } from "./stressMemory.ts";
+
+import type { PsiEngineMode } from "../../src/psi/psiEngine.ts";
+import type { WallsOperationName } from "./psiRoundWalls.operations.ts";
+import type { WallsProbeResult } from "./psiRoundWalls.probe.ts";
 
 // A same-size round with both parties on the WebAssembly engine, each in its
 // own worker thread at Node's default heap limit, as a browser tab runs its
@@ -15,23 +20,46 @@ import { stressMemory } from "./stressMemory.ts";
 // linear memory, and which operation, if any, meets a limit first. Sizes are
 // PSI_STRESS_WALLS_SIZES (2^22 and 2^23 by default), run one at a time, each
 // only when the host has twice the memory the round is expected to need.
-// A round at 2^22 took 2 h 44 min on a hosted 4-vCPU runner, so each has
-// PSI_STRESS_WALLS_TIMEOUT_MS, four hours by default. A worker that dies at
-// its heap limit fails the case once the figures up to it are printed.
+// PSI_STRESS_WALLS_OPERATION names the one operation to run on the
+// WebAssembly engine, the native addon running the rest: the weekly run has a
+// job for each, since the whole round at 2^22 outlasts a hosted runner's six
+// hours. A worker that dies at its heap limit fails the case once the figures
+// up to it are printed.
 
 const PROBE = fileURLToPath(
   new URL("./psiRoundWalls.probe.ts", import.meta.url),
 );
 const MIB = 1024 * 1024;
 const GIB = 1024 * MIB;
-const PROBE_TIMEOUT_MS = Number(
-  process.env.PSI_STRESS_WALLS_TIMEOUT_MS ?? 14_400_000,
-);
+const OPERATION = operationFromEnvironment();
+// 1.5 times the slowest hosted runner's time for each element a side; the
+// measurement is at this file's WEEKLY_MINUTES entry in
+// scripts/list-stress-jobs.mjs. PSI_STRESS_WALLS_TIMEOUT_MS overrides it.
+const LIMIT_MS_PER_ELEMENT = OPERATION === undefined ? 11.5 : 4.2;
 const SIZES = (process.env.PSI_STRESS_WALLS_SIZES ?? "4194304,8388608")
   .split(",")
   .map(Number);
 const MODE = (process.env.PSI_STRESS_WALLS_MODE ??
   "identifier-revealing") as PsiEngineMode;
+
+function operationFromEnvironment(): WallsOperationName | undefined {
+  const raw = process.env.PSI_STRESS_WALLS_OPERATION;
+  if (raw === undefined) return undefined;
+  const operation = WALLS_OPERATIONS.find((each) => each === raw);
+  if (operation === undefined)
+    throw new Error(
+      `PSI_STRESS_WALLS_OPERATION is "${raw}"; set it to ` +
+        `${WALLS_OPERATIONS.join(", ")}, or leave it unset for the whole round`,
+    );
+  return operation;
+}
+
+function timeoutMs(elements: number): number {
+  return Number(
+    process.env.PSI_STRESS_WALLS_TIMEOUT_MS ??
+      Math.max(60_000, Math.ceil(elements * LIMIT_MS_PER_ELEMENT)),
+  );
+}
 
 // Estimated, not measured: both workers hold their engine's linear memory,
 // which never shrinks, while the starter builds the response. 1,400 bytes an
@@ -46,11 +74,14 @@ function probe(elements: number): WallsProbeResult {
   // cannot fire while it runs; the spawn's timeout is the only bound.
   const out = execFileSync(
     process.execPath,
-    ["--expose-gc", "--import", "tsx", PROBE, MODE, String(elements)],
+    [
+      ...["--expose-gc", "--import", "tsx", PROBE, MODE, String(elements)],
+      ...(OPERATION === undefined ? [] : [OPERATION]),
+    ],
     {
       encoding: "utf8",
       maxBuffer: 1 << 20,
-      timeout: PROBE_TIMEOUT_MS,
+      timeout: timeoutMs(elements),
       killSignal: "SIGKILL",
       stdio: ["ignore", "pipe", "inherit"],
     },
@@ -70,7 +101,8 @@ function report(result: WallsProbeResult): void {
         `, peak process RSS ${mib(result.maxRssBytes)} MiB`,
       ...result.operations.map(
         (each) =>
-          `  ${each.party} ${each.operation}: ${(each.ms / 1000).toFixed(0)} s, ` +
+          `  ${each.party} ${each.operation} on ${each.backend}: ` +
+          `${(each.ms / 1000).toFixed(0)} s, ` +
           `heap ${mib(each.heapBeforeBytes)} -> peak ${mib(each.heapPeakBytes)} ` +
           `-> ${mib(each.heapAfterBytes)} MiB of ${mib(each.heapLimitBytes)}, ` +
           `wasm ${mib(each.wasmBeforeBytes)} -> ${mib(each.wasmAfterBytes)} MiB`,
@@ -87,22 +119,31 @@ function expectInsideLimits(result: WallsProbeResult): void {
   expect(result.matchesExpected).toBe(true);
 }
 
-test.for(SIZES)(
-  "a WebAssembly round of %i a side stays inside each worker's limits",
-  { timeout: PROBE_TIMEOUT_MS + 60_000 },
-  (elements, ctx) => {
-    const memory = stressMemory();
-    const needBytes = 2 * expectedNeedBytes(elements);
-    ctx.skip(
-      memory.bytes < needBytes,
-      `needs ${(needBytes / GIB).toFixed(1)} GiB; this host's ${memory.measure} ` +
-        `is ${(memory.bytes / GIB).toFixed(1)} GiB`,
-    );
-    const result = probe(elements);
-    report(result);
-    expectInsideLimits(result);
-  },
-);
+describe.each(SIZES)("a round of %i a side", (elements) => {
+  test(
+    `stays inside each worker's limits, ${OPERATION ?? "every operation"} on WebAssembly`,
+    {
+      timeout: timeoutMs(elements) + 60_000,
+    },
+    async (ctx) => {
+      if (OPERATION !== undefined)
+        ctx.skip(
+          (await loadNativeAddonOrSkip()) === undefined,
+          "no native addon ships for this platform",
+        );
+      const memory = stressMemory();
+      const needBytes = 2 * expectedNeedBytes(elements);
+      ctx.skip(
+        memory.bytes < needBytes,
+        `needs ${(needBytes / GIB).toFixed(1)} GiB; this host's ${memory.measure} ` +
+          `is ${(memory.bytes / GIB).toFixed(1)} GiB`,
+      );
+      const result = probe(elements);
+      report(result);
+      expectInsideLimits(result);
+    },
+  );
+});
 
 // A real worker heap exhaustion is not cheap to reproduce, so the failed round
 // here is a hand-built fixture.

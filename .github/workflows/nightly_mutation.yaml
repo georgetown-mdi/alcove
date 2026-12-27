@@ -11,10 +11,12 @@ name: Nightly Mutation Tests
 # mutant that no test ran against; scripts/stryker-security.mjs is the runner,
 # and `npm run test:mutation` is the same run locally.
 #
-# A second job does the same over the CLI's accept command,
+# A second leg does the same over the CLI's accept command,
 # apps/cli/src/commands/accept.ts and acceptSigning.ts, against the apps/cli
 # unit test files whose imports reach them, with their floors committed in
-# apps/cli/stryker.config.mjs; `npm run test:mutation:cli` locally.
+# apps/cli/stryker.config.mjs; `npm run test:mutation:cli` locally. Here it is
+# split across the mutation-cli jobs, each mutating its own part of the two
+# files, and mutation-cli-floors checks the floors over all of their reports.
 #
 # Nightly rather than per-PR: each mutant costs a suite run, so the corpus takes
 # minutes even at four files, and the merge-time path stays fast. Runs only on
@@ -89,15 +91,20 @@ jobs:
           path: ${{ runner.temp }}/alcove-stryker/reports/
 
   mutation-cli:
-    name: CLI accept command mutation score
+    name: CLI accept command mutants (${{ matrix.shard }} of ${{ strategy.job-total }})
     runs-on: ubuntu-26.04
-    # Upper bound on a hung run. The accept command's 2379 mutants took 89
-    # minutes here on 2026-12-23, against the 32 of the tier's 246 unit test
-    # files whose imports reach accept.ts; the bound is about twice that. Those
-    # figures were measured before the signing code moved to acceptSigning.ts.
-    # A static mutant (reached outside any test) runs all of those test files'
-    # tests until one fails.
-    timeout-minutes: 180
+    # Upper bound on a hung run. As one job on 2026-12-27 the leg tested 1990 of
+    # 3121 mutants in 174 minutes, about 270 minutes for all of them. The
+    # largest of eight parts has under a quarter of the work, about 65 minutes;
+    # the bound is over twice that. The time grows with the mutants and with the
+    # test files whose imports reach accept.ts: add a shard number to add a job.
+    timeout-minutes: 150
+    strategy:
+      # The floors need every part, so one failure leaves the others running for
+      # their reports.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -107,11 +114,35 @@ jobs:
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && github.ref_name || 'staging' }}
       - uses: ./.github/actions/setup
-      - name: Mutation score against the committed floor
-        run: npm run test:mutation:cli
+      - name: Test this part's mutants
+        run: npm run test:mutation:cli -- --shard "$SHARD"
+        env:
+          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
       - name: Upload the mutation report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: cli-accept-mutation-report
+          name: cli-accept-mutation-report-${{ matrix.shard }}
           path: ${{ runner.temp }}/alcove-stryker/cli/reports/
+
+  mutation-cli-floors:
+    name: CLI accept command mutation score
+    needs: mutation-cli
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # As in the core job.
+          ref: ${{ github.event_name == 'workflow_dispatch' && github.ref_name || 'staging' }}
+      - uses: ./.github/actions/tested-sha
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && github.ref_name || 'staging' }}
+      - uses: ./.github/actions/setup
+      - name: Download every part's report
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: cli-accept-mutation-report-*
+          path: ${{ runner.temp }}/cli-accept-reports
+      - name: Mutation score against the committed floors
+        run: npm run test:mutation:cli -- --merge "$RUNNER_TEMP/cli-accept-reports"

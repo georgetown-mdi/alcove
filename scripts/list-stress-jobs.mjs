@@ -14,31 +14,33 @@
 import { relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// Measured job walls on a hosted runner: psiRoundWalls 2 h 45 min
-// (per-test limit 241 min). The 270 minutes for psiRoundWalls cover
-// one round, 2^22 (measured 2 h 44 min); its 2^23 round needs about
-// 24 GiB, which a hosted runner lacks, so WALLS_SIZES pins the job
-// to 2^22.
-// streamedMatchLarge at 2^24, identifier-revealing: job 2 h 58
-// min; building the round 33.1 min (peak RSS 11557 MiB); the
-// match 144.8 min, WASM memory peak 860 MiB, heap peak 274 MiB,
-// peak RSS 2193 MiB. Its probe limits, each at least 1.5 times
-// its measured time rounded up to 5 min, are 50 min to build and
-// 220 to match; the job limit of 290 is those plus 1 of test margin
-// and 15 for setup, rounded up. It needs 13 GiB free.
-// streamedMatchLargeNative, the same round matched on the native
-// addon: job 42 min; building the round 33.3 min (peak RSS 11444
-// MiB); the match 8.3 min, 33704 elements a second, heap peak 273
-// MiB, peak RSS 1949 MiB. Its probe limits, sized the same way,
-// are 50 min to build and 15 to match, and its job limit of 85 is
-// those plus 1 of test margin and 15 for setup, rounded up. It
-// needs 13 GiB free.
+import { WALLS_OPERATIONS } from "../packages/core/test/stress/psiRoundWalls.operations.ts";
+
+// The weekly limits, in minutes, from the slowest hosted runner seen on the
+// P-384 suite. On 2026-12-22 psiChunkPolicy, which puts 196,608 elements
+// through the four masking operations in equal shares, took 375.8 s on
+// WebAssembly and 51.6 s on the native addon: 1.911 and 0.263 ms an element.
+// The six runs since took 246 to 355 s and 26 to 39 s. Each operation is
+// that average at its share in docs/notes/psi-p384-engine-results.md, "Package
+// API", and each step's limit 1.5 times its time, rounded up to 5 minutes. A
+// job adds 1 minute of test margin and 15 for setup. GitHub ends a hosted
+// job at 360 minutes, so no job can be given more.
+//
+// psiRoundWalls at 2^22, a job for each operation: that operation on
+// WebAssembly up to 138 min, the other three on the native addon 55, limit
+// 294. The whole round on WebAssembly would take 8.9 hours. A 2^23 round
+// needs about 24 GiB, which a hosted runner lacks, so WALLS_SIZES pins 2^22.
+// streamedMatchLarge, a setup of 2^24 and a response of 2^22: 94 min to
+// build, 129 to match, limits 145 and 195. A response of 2^24 would take 8.6
+// hours to match.
+// streamedMatchLargeNative, both at 2^24: 147 min to build, 71 to match,
+// limits 225 and 110. The two streamed matches need 13 GiB free.
 const WALLS_FILE = "test/stress/psiRoundWalls.stress.test.ts";
 const WALLS_SIZES = "4194304";
 export const WEEKLY_MINUTES = {
-  [WALLS_FILE]: 270,
-  "test/stress/streamedMatchLarge.stress.test.ts": 290,
-  "test/stress/streamedMatchLargeNative.stress.test.ts": 85,
+  [WALLS_FILE]: 310,
+  "test/stress/streamedMatchLarge.stress.test.ts": 360,
+  "test/stress/streamedMatchLargeNative.stress.test.ts": 355,
 };
 // Each took 0.5 to 2.5 minutes as a job of its own.
 export const GROUPED = [
@@ -69,11 +71,19 @@ export function listStressJobs(listing, directory, tier) {
     name: file,
     files: file,
     minutes,
-    wallsSizes: file === WALLS_FILE ? WALLS_SIZES : "",
   });
   const weekly = files
     .filter((file) => file in WEEKLY_MINUTES)
-    .map((file) => single(file, WEEKLY_MINUTES[file]));
+    .flatMap((file) => {
+      const job = single(file, WEEKLY_MINUTES[file]);
+      if (file !== WALLS_FILE) return [job];
+      return WALLS_OPERATIONS.map((operation) => ({
+        ...job,
+        name: `${file}, ${operation}`,
+        wallsSizes: WALLS_SIZES,
+        wallsOperation: operation,
+      }));
+    });
   const nightly = [
     { name: "short files", files: GROUPED.join(" "), minutes: NIGHTLY_MINUTES },
     ...files

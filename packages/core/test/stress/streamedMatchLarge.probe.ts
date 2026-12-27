@@ -6,11 +6,12 @@
 //
 // Usage: node --expose-gc --import tsx streamedMatchLarge.probe.ts
 //          <generate|match-wasm|match-native>
-//          identifier-revealing <elements> <overlap> <directory>
+//          identifier-revealing <setup elements> <response elements>
+//          <overlap> <directory>
 //
-// Both sides hold `elements` values, the first `overlap` of them shared. The
-// joiner's key is written with the round, so the request built under it is
-// the one the match decrypts on either engine.
+// The first `overlap` values of each side are shared. The joiner's key is
+// written with the round, so the response built under it is the one the match
+// decrypts on either engine.
 
 import {
   closeSync,
@@ -28,6 +29,7 @@ import { GCProfiler, getHeapStatistics } from "node:v8";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import { MAX_FRAME_SIZE_BYTES } from "@alcove/connection/frameSize";
+import { PSI_ELEMENT_BYTES } from "@alcove/connection/psiElementScan";
 import {
   PSI_ENGINE_SUITE,
   InProcessPsiEngine,
@@ -41,7 +43,6 @@ import type { PsiEngineMode } from "../../src/psi/psiEngine.ts";
 export interface GenerateProbeResult {
   readonly backend: MatchBackend;
   readonly setupMs: number;
-  readonly requestMs: number;
   readonly responseMs: number;
   readonly setupBytes: number;
   readonly responseBytes: number;
@@ -63,6 +64,7 @@ export interface MatchProbeResult {
   readonly backend: MatchBackend;
   readonly mode: PsiEngineMode;
   readonly elements: number;
+  readonly responseElements: number;
   readonly overlap: number;
   readonly setupPieces: number;
   readonly setupMs: number;
@@ -149,6 +151,7 @@ function values(
 async function generate(
   mode: PsiEngineMode,
   elements: number,
+  responseElements: number,
   overlap: number,
   directory: string,
 ): Promise<GenerateProbeResult> {
@@ -164,64 +167,77 @@ async function generate(
   const joiner = new InProcessPsiEngine(library, "joiner", "joiner", mode, {
     secretKey: key,
   });
+  const joinerKeyMasker = new InProcessPsiEngine(
+    library,
+    "starter",
+    "joiner key",
+    mode,
+    { secretKey: key },
+  );
   try {
     phase("building the setup");
     let started = performance.now();
-    let setupBytes: number;
-    {
-      const { setup, permutation } = await starter.createServerSetup(
-        values("s", 0, elements, overlap),
-      );
-      setupBytes = setup.byteLength;
-      writeFileSync(join(directory, SETUP_FILE), setup);
-      const sharedPositions = new Int32Array(overlap);
-      permutation.forEach((input, position) => {
-        if (input < overlap) sharedPositions[input] = position;
-      });
-      writeFileSync(join(directory, POSITIONS_FILE), sharedPositions);
-    }
+    const { setup, permutation } = await starter.createServerSetup(
+      values("s", 0, elements, overlap),
+    );
+    writeFileSync(join(directory, SETUP_FILE), setup);
+    const sharedPositions = new Int32Array(overlap);
+    permutation.forEach((input, position) => {
+      if (input < overlap) sharedPositions[input] = position;
+    });
+    permutation.length = 0;
+    writeFileSync(join(directory, POSITIONS_FILE), sharedPositions);
     const setupMs = performance.now() - started;
     gc();
 
-    // A response is its points in request order, so the responses to
-    // consecutive slices of the request join into the response to the whole
-    // request, in request order: built a slice at a time, the round never
-    // holds a whole request.
-    phase("building the request and response");
-    let requestMs = 0;
-    let responseMs = 0;
+    // The two masks commute, so a shared value's response point is its setup
+    // point masked under the joiner's key: one masking a value, where a
+    // request and its answer take two. Only the joiner's own values go
+    // through a request. A response is its points in request order, so the
+    // slices join into the whole response.
+    phase("building the response");
+    started = performance.now();
     let responseBytes = 0;
     const responseFile = openSync(join(directory, RESPONSE_FILE), "w");
+    const append = (response: Uint8Array): void => {
+      writeSync(responseFile, response);
+      responseBytes += response.byteLength;
+      phase(`built ${responseBytes / PSI_ELEMENT_BYTES} response elements`);
+    };
     try {
-      for (let start = 0; start < elements; start += GENERATE_SLICE_ELEMENTS) {
-        const end = Math.min(elements, start + GENERATE_SLICE_ELEMENTS);
-        started = performance.now();
-        const request = await joiner.createClientRequest(
-          values("c", start, end, overlap),
-        );
-        requestMs += performance.now() - started;
-        started = performance.now();
-        const response = await starter.processClientRequest(request);
-        responseMs += performance.now() - started;
-        writeSync(responseFile, response);
-        responseBytes += response.byteLength;
+      for (let start = 0; start < overlap; start += GENERATE_SLICE_ELEMENTS) {
+        const end = Math.min(overlap, start + GENERATE_SLICE_ELEMENTS);
+        const points = new Uint8Array((end - start) * PSI_ELEMENT_BYTES);
+        for (let input = start; input < end; input += 1) {
+          const at = sharedPositions[input]! * PSI_ELEMENT_BYTES;
+          points.set(
+            setup.subarray(at, at + PSI_ELEMENT_BYTES),
+            (input - start) * PSI_ELEMENT_BYTES,
+          );
+        }
+        append(await joinerKeyMasker.processClientRequest(points));
       }
+      const unshared = await joiner.createClientRequest(
+        values("c", overlap, responseElements, overlap),
+      );
+      append(await starter.processClientRequest(unshared));
     } finally {
       closeSync(responseFile);
     }
+    const responseMs = performance.now() - started;
     phase("done");
     return {
       backend: native ? "native" : "wasm",
       setupMs,
-      requestMs,
       responseMs,
-      setupBytes,
+      setupBytes: setup.byteLength,
       responseBytes,
       maxRssBytes: process.resourceUsage().maxRSS * 1024,
     };
   } finally {
     starter.dispose();
     joiner.dispose();
+    joinerKeyMasker.dispose();
   }
 }
 
@@ -258,6 +274,7 @@ async function match(
   backend: MatchBackend,
   mode: PsiEngineMode,
   elements: number,
+  responseElements: number,
   overlap: number,
   directory: string,
 ): Promise<MatchProbeResult> {
@@ -328,6 +345,7 @@ async function match(
       backend,
       mode,
       elements,
+      responseElements,
       overlap,
       setupPieces,
       setupMs,
@@ -355,19 +373,23 @@ async function match(
 }
 
 async function main(): Promise<void> {
-  const [step, modeArg, elementsArg, overlapArg, directory] =
+  const [step, modeArg, elementsArg, responseArg, overlapArg, directory] =
     process.argv.slice(2);
-  const mode = modeArg as PsiEngineMode;
-  const elements = Number(elementsArg);
-  const overlap = Number(overlapArg);
   if (directory === undefined) throw new Error("no round directory given");
+  const round = [
+    modeArg as PsiEngineMode,
+    Number(elementsArg),
+    Number(responseArg),
+    Number(overlapArg),
+    directory,
+  ] as const;
   const result =
     step === "generate"
-      ? await generate(mode, elements, overlap, directory)
+      ? await generate(...round)
       : step === "match-wasm"
-        ? await match("wasm", mode, elements, overlap, directory)
+        ? await match("wasm", ...round)
         : step === "match-native"
-          ? await match("native", mode, elements, overlap, directory)
+          ? await match("native", ...round)
           : undefined;
   if (result === undefined) throw new Error(`no probe step ${step}`);
   process.stdout.write(`${JSON.stringify(result)}\n`);

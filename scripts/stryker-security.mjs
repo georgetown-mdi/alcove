@@ -1,8 +1,17 @@
 #!/usr/bin/env node
 // Mutation-testing legs: `npm run test:mutation` (the `core` leg, the default)
 // and `npm run test:mutation:cli` (the `cli` leg), run nightly by
-// .github/workflows/nightly_mutation.yaml. The one argument names the leg, and
+// .github/workflows/nightly_mutation.yaml. The first argument names the leg, and
 // LEGS maps it to its Stryker configuration.
+//
+//   node scripts/stryker-security.mjs [<leg>]
+//   node scripts/stryker-security.mjs <leg> --shard <k>/<n>
+//   node scripts/stryker-security.mjs <leg> --merge <directory>
+//
+// A shard mutates the k-th of n parts of the leg's files and checks no floor.
+// The merge reads the JSON report of every shard under the directory, as
+// `mutation-<k>-of-<n>.json` at any depth, and checks the floors over all of
+// them. Each part is whole top-level statements, so no mutant spans two.
 //
 // Runs Stryker over the files the leg's configuration lists and fails when a
 // file scores below the floor committed beside it in `scoreFloors`, when a
@@ -15,10 +24,18 @@
 // Rationale and limits: docs/notes/repo-check-scripts.md.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+
+import ts from "typescript";
 
 const STRYKER_VERSION = "10.0.0";
 
@@ -205,25 +222,189 @@ export function evaluateFloors(report, scoreFloors, sources) {
   return { rows, failures };
 }
 
-async function runCheck(legName) {
+/**
+ * What the k-th of `count` shards mutates, as Stryker `mutate` line ranges.
+ * `sources` maps each file to its text. The files' top-level statements, in
+ * order, are cut into `count` runs of about as many lines each, and a
+ * statement is in the run its middle line falls in.
+ */
+export function shardMutateRanges(sources, index, count) {
+  const statements = [];
+  let linesBefore = 0;
+  for (const [file, text] of Object.entries(sources)) {
+    const parsed = ts.createSourceFile(file, text, ts.ScriptTarget.Latest);
+    const lineAt = (position) =>
+      parsed.getLineAndCharacterOfPosition(position).line + 1;
+    for (const statement of parsed.statements) {
+      const start = lineAt(statement.getStart(parsed));
+      const end = lineAt(statement.end);
+      const middle = linesBefore + (start + end) / 2;
+      const previous = statements.at(-1);
+      if (previous?.file === file && previous.end >= start)
+        throw new Error(
+          `${file}: two top-level statements share line ${start}, so a line range cannot part them`,
+        );
+      statements.push({ file, start, end, middle });
+    }
+    linesBefore += lineAt(parsed.end);
+  }
+  const ranges = new Map();
+  for (const { file, start, end, middle } of statements) {
+    const shard = Math.min(
+      count,
+      Math.floor((middle / linesBefore) * count) + 1,
+    );
+    if (shard !== index) continue;
+    const range = ranges.get(file) ?? { start, end };
+    ranges.set(file, { start: range.start, end });
+  }
+  return [...ranges].map(([file, { start, end }]) => `${file}:${start}-${end}`);
+}
+
+/**
+ * One report holding every shard's mutants, from the shards' reports by file
+ * name. Throws unless every one of the shards the names count is there.
+ */
+export function mergeShardReports(reportsByName) {
+  const shards = new Map();
+  const counts = new Set();
+  for (const [name, report] of Object.entries(reportsByName)) {
+    const [, index, count] = /^mutation-(\d+)-of-(\d+)\.json$/.exec(name) ?? [];
+    if (index === undefined) continue;
+    shards.set(Number(index), report);
+    counts.add(Number(count));
+  }
+  if (counts.size !== 1)
+    throw new Error(
+      counts.size === 0
+        ? "no shard report was found"
+        : `the reports are of different splits: ${[...counts].join(", ")} shards`,
+    );
+  const [count] = counts;
+  const missing = Array.from({ length: count }, (_, at) => at + 1).filter(
+    (index) => !shards.has(index),
+  );
+  if (missing.length > 0)
+    throw new Error(
+      `no report from shard ${missing.join(", ")} of ${count}, so the floors cannot be checked`,
+    );
+  const files = {};
+  for (const report of shards.values())
+    for (const [file, { mutants }] of Object.entries(report.files ?? {}))
+      (files[file] ??= { mutants: [] }).mutants.push(...mutants);
+  return { files };
+}
+
+function parseArguments(argv) {
+  const [legName = "core", option, value, ...rest] = argv;
+  if (option === undefined) return { legName };
+  if (option === "--merge" && value !== undefined && rest.length === 0)
+    return { legName, mergeDir: value };
+  const [, index, count] = /^([1-9]\d*)\/([1-9]\d*)$/.exec(value ?? "") ?? [];
+  if (
+    option === "--shard" &&
+    rest.length === 0 &&
+    index !== undefined &&
+    Number(index) <= Number(count)
+  )
+    return { legName, shard: { index: Number(index), count: Number(count) } };
+  return fail(
+    `unknown arguments "${argv.join(" ")}"; usage: <leg> [--shard <k>/<n> | --merge <directory>]`,
+  );
+}
+
+function readReport(path) {
+  try {
+    return JSON.parse(readFileSync(path, "utf8"));
+  } catch (error) {
+    return fail(
+      `could not read the JSON report at ${path}: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}
+
+function reportFloors(report, scoreFloors, sources) {
+  const { rows, failures } = evaluateFloors(report, scoreFloors, sources);
+
+  console.log("\nMutation score against the committed floors:");
+  for (const row of rows) {
+    console.log(
+      `  ${row.file}: ${row.score.toFixed(2)}% (floor ${row.floor}%, ${row.killed}/${row.denominator} killed) -- ${row.verdict}`,
+    );
+    if (row.raisedFloorSuggestion !== undefined) {
+      console.log(
+        `    the floor for this file can be raised to ${row.raisedFloorSuggestion}% in ${sources.strykerConfig}`,
+      );
+    }
+  }
+
+  if (failures.length > 0) {
+    console.error("");
+    for (const failure of failures)
+      console.error(`stryker-security: ${failure}`);
+    if (rows.some((row) => row.verdict === "BELOW FLOOR"))
+      console.error(
+        "\nA floor is raised when tests raise the score, never lowered to make this leg green: a drop means a test that used to distinguish the mutated behavior no longer does.",
+      );
+    process.exit(1);
+  }
+}
+
+async function runCheck({ legName, shard, mergeDir }) {
   const leg = Object.hasOwn(LEGS, legName) ? LEGS[legName] : undefined;
   if (leg === undefined) {
     fail(
       `unknown leg "${legName}"; the legs are ${Object.keys(LEGS).join(", ")}`,
     );
   }
-  const legWorkDir = join(workDir, leg.workSubdir);
-  const reportDir = join(legWorkDir, "reports");
-  const jsonReportPath = join(reportDir, "mutation.json");
-  const htmlReportPath = join(reportDir, "mutation.html");
-  const derivedConfigPath = join(legWorkDir, "stryker.derived.json");
-
   const { default: strykerConfig, scoreFloors } = await import(
     pathToFileURL(join(repoRoot, leg.configPath)).href
   );
   if (scoreFloors === undefined) {
     fail(`${leg.configPath} exports no scoreFloors`);
   }
+  const sources = {
+    strykerConfig: leg.configPath,
+    vitestConfig: strykerConfig.vitest.configFile,
+  };
+
+  if (mergeDir !== undefined) {
+    const reports = {};
+    for (const path of readdirSync(mergeDir, { recursive: true }))
+      if (path.endsWith(".json"))
+        reports[basename(path)] = readReport(join(mergeDir, path));
+    let merged;
+    try {
+      merged = mergeShardReports(reports);
+    } catch (error) {
+      fail(error instanceof Error ? error.message : String(error));
+    }
+    reportFloors(merged, scoreFloors, sources);
+    return;
+  }
+
+  const legWorkDir = join(workDir, leg.workSubdir);
+  const reportDir = join(legWorkDir, "reports");
+  const reportName =
+    shard === undefined
+      ? "mutation"
+      : `mutation-${shard.index}-of-${shard.count}`;
+  const jsonReportPath = join(reportDir, `${reportName}.json`);
+  const htmlReportPath = join(reportDir, `${reportName}.html`);
+  const derivedConfigPath = join(legWorkDir, "stryker.derived.json");
+  const mutate =
+    shard === undefined
+      ? strykerConfig.mutate
+      : shardMutateRanges(
+          Object.fromEntries(
+            strykerConfig.mutate.map((file) => [
+              file,
+              readFileSync(join(repoRoot, file), "utf8"),
+            ]),
+          ),
+          shard.index,
+          shard.count,
+        );
 
   const typescriptVersion = readPackageVersion(
     join(repoRoot, "node_modules", "typescript"),
@@ -240,6 +421,7 @@ async function runCheck(legName) {
     `${JSON.stringify(
       {
         ...strykerConfig,
+        mutate,
         // Absolute so the runner resolves the real configuration file rather than
         // a path relative to the sandbox vitest is rooted at.
         vitest: {
@@ -279,49 +461,22 @@ async function runCheck(legName) {
   if (!existsSync(jsonReportPath)) {
     fail(`Stryker wrote no JSON report at ${jsonReportPath}`);
   }
-  let report;
-  try {
-    report = JSON.parse(readFileSync(jsonReportPath, "utf8"));
-  } catch (error) {
-    fail(
-      `could not read the JSON report at ${jsonReportPath}: ${error instanceof Error ? error.message : String(error)}`,
-    );
-  }
-
-  const { rows, failures } = evaluateFloors(report, scoreFloors, {
-    strykerConfig: leg.configPath,
-    vitestConfig: strykerConfig.vitest.configFile,
-  });
-
-  console.log("\nMutation score against the committed floors:");
-  for (const row of rows) {
-    console.log(
-      `  ${row.file}: ${row.score.toFixed(2)}% (floor ${row.floor}%, ${row.killed}/${row.denominator} killed) -- ${row.verdict}`,
-    );
-    if (row.raisedFloorSuggestion !== undefined) {
-      console.log(
-        `    the floor for this file can be raised to ${row.raisedFloorSuggestion}% in ${leg.configPath}`,
-      );
-    }
-  }
+  const report = readReport(jsonReportPath);
   console.log(
     `\nHTML report: ${htmlReportPath}\nJSON report: ${jsonReportPath}`,
   );
-
-  if (failures.length > 0) {
-    console.error("");
-    for (const failure of failures)
-      console.error(`stryker-security: ${failure}`);
-    if (rows.some((row) => row.verdict === "BELOW FLOOR"))
-      console.error(
-        "\nA floor is raised when tests raise the score, never lowered to make this leg green: a drop means a test that used to distinguish the mutated behavior no longer does.",
-      );
-    process.exit(1);
+  if (shard !== undefined) {
+    const mutants = Object.values(report.files).flatMap((each) => each.mutants);
+    console.log(
+      `Shard ${shard.index} of ${shard.count} mutated ${mutate.join(", ")}: ${mutants.length} mutants. The floors are checked over every shard's report.`,
+    );
+    return;
   }
+  reportFloors(report, scoreFloors, sources);
 }
 
 // Only when invoked directly, so the test imports the pure gating functions
 // without installing the toolchain, running Stryker, or touching the network.
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  await runCheck(process.argv[2] ?? "core");
+  await runCheck(parseArguments(process.argv.slice(2)));
 }
