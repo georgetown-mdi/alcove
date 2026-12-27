@@ -23,7 +23,7 @@ import {
   SAMPLE_PARTNER_CSV,
   SAMPLE_PARTNER_FILE_NAME,
 } from "@alcove/sample-data/sampleData";
-import { AcceptorScreen } from "@exchange/AcceptorScreen";
+import { WebAcceptorScreen as AcceptorScreen } from "@exchange/WebAcceptorScreen";
 import { stagesFor } from "@exchange/exchangeRun";
 
 import { isolatedColumnName } from "@components/ColumnName";

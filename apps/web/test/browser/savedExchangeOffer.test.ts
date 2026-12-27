@@ -35,7 +35,7 @@ import {
   listSigningIdentities,
 } from "@psi/signingIdentityStore";
 import { ACCEPTED_INVITATION_STORAGE_KEY } from "@exchange/acceptedInvitation";
-import { AcceptorScreen } from "@exchange/AcceptorScreen";
+import { WebAcceptorScreen as AcceptorScreen } from "@exchange/WebAcceptorScreen";
 import { INVITATION_FILE_EMPTY } from "@exchange/invitationFile";
 import { ManagedReceiptSetting } from "@recurring/ManagedReceiptSetting";
 import { PARTNER_SIGNS } from "@alcove/core/consent/partnerSigns";

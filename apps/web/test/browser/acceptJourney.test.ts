@@ -19,7 +19,7 @@ import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTe
 import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
 
 import { WAITING_STAGE_ID, stagesFor } from "@exchange/exchangeRun";
-import { AcceptorScreen } from "@exchange/AcceptorScreen";
+import { WebAcceptorScreen as AcceptorScreen } from "@exchange/WebAcceptorScreen";
 
 import { acceptorTerms } from "./acceptFixtures";
 import { createAppMount } from "./renderApp";
@@ -35,11 +35,12 @@ import type { PreparedExchange } from "@alcove/core/exchange";
 // screens hand off correctly for a full UI journey to Done with a
 // downloadable result.
 
-// Entry point: AcceptorScreen, mounted directly. That is exactly the component
-// the /accept route renders (routes/accept.tsx), matching the suite's mount
-// idiom (direct createRoot, the router boundary mocked).
+// Entry point: WebAcceptorScreen, mounted directly. That is exactly the
+// component the web app's /accept route renders (routes/accept.tsx),
+// matching the suite's mount idiom (direct createRoot, the router boundary
+// mocked).
 
-// AcceptorScreen's recovery links and lobby touch the router boundary; the
+// WebAcceptorScreen's recovery links and lobby touch the router boundary; the
 // journey never navigates.
 vi.mock("@tanstack/react-router", async () =>
   (await import("./moduleMocks")).reactRouterMock(),

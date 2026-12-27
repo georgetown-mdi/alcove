@@ -8,7 +8,7 @@ import { createElement } from "react";
 
 import "@mantine/core/styles.css";
 
-import { AcceptorScreen } from "@exchange/AcceptorScreen";
+import { ConsoleAcceptorScreen as AcceptorScreen } from "@console/ConsoleAcceptorScreen";
 
 import {
   COHORT_FILE,

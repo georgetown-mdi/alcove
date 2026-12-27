@@ -165,7 +165,7 @@ Every path to a new key needs the re-key path explained where it is met ([CONTRI
 - A certificate authorizes exactly the identity it states, compared over the full canonical string, and a party using another name needs another certificate (`SIGNED_RECEIPT.md`, Identity binding).
 - The CLI refuses a run whose own certificate does not authorize the name in its terms, before any linkage key or payload row crosses (`signingChecks.ts:167`).
 - The console keeps one identity per mount, bound when it is created, and meets a different name in the terms with a refusal that states both remedies, using the bound name or re-keying, and offers neither as a button ([console-signing-identity-custody.md](console-signing-identity-custody.md#why-a-name-the-terms-do-not-state-is-refused-too-and-guided-rather-than-re-bound)).
-- The web app takes the party's name on each exchange, trimmed, as its terms identity (`apps/web/src/exchange/DirectExchangeScreen.tsx:213`; the acceptor's "Your name or agency" field, `apps/web/src/exchange/AcceptorScreen.tsx:1619`).
+- The web app takes the party's name on each exchange, trimmed, as its terms identity (`apps/web/src/exchange/DirectExchangeScreen.tsx:213`; the acceptor's "Your name or agency" field, `apps/web/src/exchange/AcceptorConsentStep.tsx`).
 - The SFTP client key is one per saved exchange, stored under the record's `id` and deleted with the record (`CREDENTIAL_STORAGE.md:610-628`).
 
 ### The options

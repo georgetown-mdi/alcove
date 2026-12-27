@@ -12,7 +12,7 @@ import "@mantine/core/styles.css";
 import { encodeInvitation } from "@alcove/core/config/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
-import { AcceptorScreen } from "@exchange/AcceptorScreen";
+import { WebAcceptorScreen as AcceptorScreen } from "@exchange/WebAcceptorScreen";
 import { BrowserSshConnectionsRefusedError } from "@psi/transport/browserSsh/browserSshErrors";
 import { CONFIRMING_PROTOCOL_STAGE_ID } from "@alcove/core/exchange";
 import { InviterScreen } from "@exchange/InviterScreen";

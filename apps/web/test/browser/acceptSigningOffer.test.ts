@@ -17,7 +17,7 @@ import {
   deleteSigningIdentity,
   listSigningIdentities,
 } from "@psi/signingIdentityStore";
-import { AcceptorScreen } from "@exchange/AcceptorScreen";
+import { WebAcceptorScreen as AcceptorScreen } from "@exchange/WebAcceptorScreen";
 import { OFFER_NOT_TAKEN_TEXT } from "@exchange/partnerSignsOfferModel";
 import { PARTNER_SIGNS } from "@alcove/core/consent/partnerSigns";
 import { TURN_KEY_UNFINISHED_TEXT } from "@exchange/TurnProviderFields";

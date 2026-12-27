@@ -11,7 +11,7 @@ import {
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
-import { AcceptorScreen } from "@exchange/AcceptorScreen";
+import { ConsoleAcceptorScreen as AcceptorScreen } from "@console/ConsoleAcceptorScreen";
 import { ConsoleVerifyScreen } from "@console/ConsoleVerifyScreen";
 import { DirectExchangeScreen } from "@exchange/DirectExchangeScreen";
 import { InviterScreen } from "@exchange/InviterScreen";

@@ -11,7 +11,7 @@ import { createElement } from "react";
 // bar, intercepting the clicks this walk makes.
 import "@mantine/core/styles.css";
 
-import { AcceptorScreen } from "@exchange/AcceptorScreen";
+import { WebAcceptorScreen as AcceptorScreen } from "@exchange/WebAcceptorScreen";
 import { InviterScreen } from "@exchange/InviterScreen";
 
 import { createAppMount } from "./renderApp";

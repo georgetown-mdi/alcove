@@ -11,7 +11,7 @@ import "@mantine/core/styles.css";
 
 import { decodeInvitation } from "@alcove/core/config/invitation";
 
-import { AcceptorScreen } from "@exchange/AcceptorScreen";
+import { WebAcceptorScreen as AcceptorScreen } from "@exchange/WebAcceptorScreen";
 import { HOST_KEY_CONFIRM_TITLE } from "@exchange/HostKeyConfirmDialog";
 import { InviterScreen } from "@exchange/InviterScreen";
 import { LOCKLESS_RENDEZVOUS_LABEL } from "@console/exchangeFilesModel";
