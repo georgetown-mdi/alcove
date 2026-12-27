@@ -7,6 +7,7 @@ import { trustJobPartnerCertificate } from "@psi/jobClient/partnerCertificateTru
 
 import {
   PARTNER_CERTIFICATE_TRUST_FAILURE,
+  REATTACHED_PARTNER_CERTIFICATE_STEPS,
   TRUSTED_PRESENTED_FINGERPRINT_STEP,
   TRUST_PRESENTED_FINGERPRINT_LABEL,
 } from "./partnerCertificateRefusal";
@@ -38,6 +39,7 @@ export function PartnerCertificateTrust({
   refused,
   trusted,
   pinChanged,
+  reattached = false,
   onAnswered,
 }: {
   jobId: string;
@@ -48,10 +50,19 @@ export function PartnerCertificateTrust({
   /** Whether the console found a pin other than either fingerprint, which a
    * run now checks the partner against. */
   pinChanged: boolean;
+  /** Whether the screen re-attached to the run, so its retry starts another
+   * exchange. */
+  reattached?: boolean;
   /** Called with the answer that offers the seat's retry. */
   onAnswered: (outcome: "trusted" | "pin-changed") => void;
 }) {
   const [state, setState] = useState<TrustState>({ status: "idle" });
+
+  const answers = {
+    trusted: TRUSTED_PRESENTED_FINGERPRINT_STEP,
+    ...PARTNER_CERTIFICATE_TRUST_FAILURE,
+    ...(reattached ? REATTACHED_PARTNER_CERTIFICATE_STEPS : {}),
+  };
 
   async function trust(): Promise<void> {
     setState({ status: "trusting" });
@@ -76,9 +87,7 @@ export function PartnerCertificateTrust({
       </dl>
       {trusted || pinChanged ? (
         <Text size="sm" mt="xs" role="status">
-          {trusted
-            ? TRUSTED_PRESENTED_FINGERPRINT_STEP
-            : PARTNER_CERTIFICATE_TRUST_FAILURE["pin-changed"]}
+          {trusted ? answers.trusted : answers["pin-changed"]}
         </Text>
       ) : (
         <>
@@ -94,7 +103,7 @@ export function PartnerCertificateTrust({
           {state.status === "failed" && (
             <Text size="sm" mt="xs" role="status">
               {configurationNotSavedLine({
-                message: PARTNER_CERTIFICATE_TRUST_FAILURE[state.outcome],
+                message: answers[state.outcome],
                 detail: state.detail,
               })}
             </Text>

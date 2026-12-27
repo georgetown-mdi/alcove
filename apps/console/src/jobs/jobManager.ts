@@ -4299,6 +4299,7 @@ function runConfigurationOf(record: JobRecord): RunConfiguration {
     ...(record.workingFolderPair?.overKeptFiles === true
       ? { keptConfiguration: true as const }
       : {}),
+    ...(record.exchangeFiles === null ? { quickExchange: true as const } : {}),
   };
 }
 

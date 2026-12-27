@@ -81,19 +81,18 @@ import type {
   GenerateOutput,
 } from "@psi/exchangeLifecycle";
 import type { AvailableRecordOffer, RunOutputs } from "@psi/runOutputs";
+import type { ExchangeRun, ShownRun } from "./exchangeRun";
 import type {
   JobInputSource,
   JobRunStatus,
   ServerJobExchangeTransport,
 } from "@psi/jobClient/serverJobExchangeDriver";
 import type { ExchangeDriver } from "@psi/exchangeDriver";
-import type { ExchangeRun } from "./exchangeRun";
 
 import type { GeneratedInvitation, InviterRunBasis } from "@psi/invitation";
 import type { JobExchangeOptions } from "@alcove/console-job-api/intentSchemas";
 
 import type { ReceiptsIntentFields } from "@psi/receiptsModel";
-import type { RunConfiguration } from "@alcove/console-job-api/runConfiguration";
 import type { RunDiagnosticsIntentFields } from "@psi/runDiagnosticsModel";
 import type { Transport } from "@psi/transportChooser";
 
@@ -606,7 +605,7 @@ export function useInviterExchange({
     const raiseFailure = (
       category: ExchangeErrorCategory,
       error: unknown,
-      configuration: RunConfiguration,
+      shown: ShownRun,
     ) => {
       setFailure(
         failureFor(category, error, {
@@ -617,7 +616,7 @@ export function useInviterExchange({
           thisSideNamed: options?.peerId !== undefined,
           sweepExchangeFiles: runDiagnostics?.sweepExchangeFiles === true,
           retainFiles: options?.retainFiles === true,
-          ...configuration,
+          ...shown,
         }),
       );
       setRun((current) => runWithFailure(current));

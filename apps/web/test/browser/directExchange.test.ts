@@ -54,6 +54,7 @@ import { CONTROLS_ONLY_HEADER_PROFILE } from "../utils/unnamedColumnProfiles";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { expectCommittedText, openDisclosure } from "./collapsePanels";
 import { expectConsole } from "./expectedConsole";
+import { expectReattachedRunLeftForOwnExchange } from "./reattachedRun";
 
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
 import type { RunConfiguration } from "@alcove/console-job-api/runConfiguration";
@@ -203,6 +204,14 @@ function stubJobApi(options: StubOptions = {}): {
     releaseProbe = resolve;
   });
   let firstProbeHeld = false;
+  // The run a conflict names holds the console until it is discarded.
+  const conflictHeld = () =>
+    options.conflict !== undefined &&
+    !captured.some(
+      (r) =>
+        r.method === "DELETE" &&
+        r.url === `/api/jobs/${options.conflict?.jobId}`,
+    );
   let releaseDeletes: (() => void) | undefined;
   const deleteGate = new Promise<void>((resolve) => {
     releaseDeletes = resolve;
@@ -269,8 +278,8 @@ function stubJobApi(options: StubOptions = {}): {
         );
       if (url === "/api/jobs")
         return Promise.resolve(
-          options.conflict !== undefined
-            ? jsonResponse({ id: options.conflict.jobId }, 409)
+          conflictHeld()
+            ? jsonResponse({ id: options.conflict?.jobId }, 409)
             : jsonResponse({ id: "job-7" }, 201),
         );
       if (url.endsWith("/handoff"))
@@ -302,6 +311,7 @@ function stubJobApi(options: StubOptions = {}): {
               status: options.conflict?.status ?? "running",
               ...options.conflict?.configuration,
               recordAvailable: false,
+              recordUnavailableReason: "no-record",
             });
           if (options.conflict.holdProbe === true && !firstProbeHeld) {
             firstProbeHeld = true;
@@ -1369,7 +1379,7 @@ describe("console direct re-attaches on a busy create", () => {
       .toBeInTheDocument();
   });
 
-  test("a run of the opened alcove.yaml re-attached to on a 409 is sent to that file when it fails", async () => {
+  test("a failed run of an opened alcove.yaml re-attached to on a 409 is sent to that file, and the retry starts this screen's own exchange", async () => {
     expectConsole(
       "error",
       "JobApiRequestError: POST /api/jobs failed with status 409",
@@ -1379,6 +1389,7 @@ describe("console direct re-attaches on a busy create", () => {
       sftp: CONFIGURED_SFTP,
       conflict: {
         jobId: "job-live",
+        status: "failed",
         configuration: { openedConfiguration: { keyStoreNamed: false } },
       },
     });
@@ -1386,26 +1397,7 @@ describe("console direct re-attaches on a busy create", () => {
     await reachConfirm();
     await trustAffirmation().click();
     await page.getByRole("button", { name: "Start exchange" }).click();
-    await vi.waitFor(() =>
-      expect(
-        api.captured.some((r) => r.url === "/api/jobs/job-live/events"),
-      ).toBe(true),
-    );
-    api.emitEvent({
-      v: 1,
-      type: "error",
-      category: "exchange",
-      message: "the folder is missing",
-      cause: { kind: "folder-missing", path: "/data/drop", code: "ENOENT" },
-    });
-    api.closeEvents();
-    await expect
-      .element(
-        page.getByText(
-          "correct its path in your working folder's alcove.yaml, then try again.",
-        ),
-      )
-      .toBeInTheDocument();
+    await expectReattachedRunLeftForOwnExchange(api);
   });
 
   test("a busy create shows an announced reconnecting interim before the recovery view", async () => {

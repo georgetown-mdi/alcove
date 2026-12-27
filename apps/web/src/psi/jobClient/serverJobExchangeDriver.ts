@@ -777,7 +777,11 @@ function jobStatusViewOf(body: unknown): JobStatusView {
 /** Read the `alcove.yaml` a run used off a create's or a status's body,
  * leaving out a field whose value it cannot read. */
 function runConfigurationOf(body: unknown): RunConfiguration {
-  const { openedConfiguration, keptConfiguration } = isRecord(body) ? body : {};
+  const { openedConfiguration, keptConfiguration, quickExchange } = isRecord(
+    body,
+  )
+    ? body
+    : {};
   return {
     ...(isRecord(openedConfiguration) &&
     typeof openedConfiguration.keyStoreNamed === "boolean"
@@ -788,6 +792,7 @@ function runConfigurationOf(body: unknown): RunConfiguration {
         }
       : {}),
     ...(keptConfiguration === true ? { keptConfiguration: true as const } : {}),
+    ...(quickExchange === true ? { quickExchange: true as const } : {}),
   };
 }
 

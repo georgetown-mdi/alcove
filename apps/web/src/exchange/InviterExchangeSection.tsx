@@ -31,6 +31,8 @@ import {
   CopyRow,
   FailureAlert,
   FailureRecoveryButton,
+  REATTACHED_RETRY_LABEL,
+  REATTACHED_START_OVER_LABEL,
   ReattachNotice,
   SERVER_JOB_KEEP_OPEN_BODY,
   browserListeningBody,
@@ -314,6 +316,7 @@ export function InviterExchangeSection({
     !connectionCanResolve &&
     failure.stepOutsideApp !== true &&
     (!retryable ||
+      reattachedRun ||
       failure.freshInvitationBesideRetry === true ||
       failure.sharedName === true) &&
     !termsApplied &&
@@ -383,6 +386,7 @@ export function InviterExchangeSection({
                 refused={failure.partnerCertificate}
                 trusted={failure.partnerCertificateTrusted === true}
                 pinChanged={failure.partnerCertificatePinChanged === true}
+                reattached={reattachedRun}
                 onAnswered={onPartnerCertificateAnswered}
               />
             )}
@@ -406,7 +410,11 @@ export function InviterExchangeSection({
           {retryable && (
             <FailureRecoveryButton
               label={
-                failure.partnerNoShow === true ? "Keep waiting" : "Try again"
+                reattachedRun
+                  ? REATTACHED_RETRY_LABEL
+                  : failure.partnerNoShow === true
+                    ? "Keep waiting"
+                    : "Try again"
               }
               onAct={secretRetry.retry}
               recordConfirm={recordConfirm}
@@ -425,9 +433,11 @@ export function InviterExchangeSection({
           {offersStartOver && (
             <FailureRecoveryButton
               label={
-                continuesOpenedExchange
-                  ? "Start over"
-                  : "Start over with a fresh invitation"
+                reattachedRun
+                  ? REATTACHED_START_OVER_LABEL
+                  : continuesOpenedExchange
+                    ? "Start over"
+                    : "Start over with a fresh invitation"
               }
               onAct={onStartOver}
               recordConfirm={recordConfirm}

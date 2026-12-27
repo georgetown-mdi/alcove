@@ -1047,6 +1047,16 @@ export function untakenRecordConfirm(
  */
 export const CHANGE_SFTP_CONNECTION_LABEL = "Change SFTP connection";
 
+/** The retry on a screen that re-attached to a run it did not start: it
+ * discards that run and starts the exchange set up on the screen. */
+export const REATTACHED_RETRY_LABEL =
+  "Discard this run and start the one you set up here";
+
+/** Start over on such a screen: it discards that run and returns to the
+ * screen's own steps. */
+export const REATTACHED_START_OVER_LABEL =
+  "Discard this run and go back to your steps";
+
 /**
  * One recovery a failure surface offers -- Try again, Start over, Back to
  * your columns -- with the confirm the console's discard hazard calls for.

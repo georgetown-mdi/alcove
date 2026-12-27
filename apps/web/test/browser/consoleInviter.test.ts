@@ -73,6 +73,7 @@ import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { alertStatus } from "./alertStatus";
 import { captureDownloads } from "./captureDownloads";
 import { expectConsole } from "./expectedConsole";
+import { expectReattachedRunLeftForOwnExchange } from "./reattachedRun";
 import { mintedInvitationResponse } from "./consoleMint";
 import { reachReviewCreate as reachSharedReviewCreate } from "./acceptFixtures";
 
@@ -258,6 +259,14 @@ function stubJobApi(options: StubOptions = {}): {
     releaseProbe = resolve;
   });
   let firstProbeHeld = false;
+  // The run a conflict names holds the console until it is discarded.
+  const conflictHeld = () =>
+    options.conflict !== undefined &&
+    !captured.some(
+      (r) =>
+        r.method === "DELETE" &&
+        r.url === `/api/jobs/${options.conflict?.jobId}`,
+    );
   let releaseRendezvous: (() => void) | undefined;
   const rendezvousGate = new Promise<void>((resolve) => {
     releaseRendezvous = resolve;
@@ -421,8 +430,8 @@ function stubJobApi(options: StubOptions = {}): {
       }
       if (url === "/api/jobs")
         return Promise.resolve(
-          options.conflict !== undefined
-            ? jsonResponse({ id: options.conflict.jobId }, 409)
+          conflictHeld()
+            ? jsonResponse({ id: options.conflict?.jobId }, 409)
             : jsonResponse({ id: "job-7" }, 201),
         );
       if (url.endsWith("/handoff"))
@@ -3050,7 +3059,7 @@ describe("console inviter re-attaches on a busy create", () => {
       .toBeInTheDocument();
   });
 
-  test("a run of the opened alcove.yaml re-attached to on a 409 is sent to that file when it fails", async () => {
+  test("a failed run of an opened alcove.yaml re-attached to on a 409 is sent to that file, and the retry starts this screen's own exchange", async () => {
     expectConsole(
       "error",
       "JobApiRequestError: POST /api/jobs failed with status 409",
@@ -3060,6 +3069,7 @@ describe("console inviter re-attaches on a busy create", () => {
       sftp: { configured: true, host: "dr.example.gov", port: 2222 },
       conflict: {
         jobId: "job-live",
+        status: "failed",
         configuration: { openedConfiguration: { keyStoreNamed: false } },
       },
     });
@@ -3068,26 +3078,7 @@ describe("console inviter re-attaches on a busy create", () => {
     await page
       .getByRole("button", { name: "Create invitation", exact: true })
       .click();
-    await vi.waitFor(() =>
-      expect(
-        api.captured.some((r) => r.url === "/api/jobs/job-live/events"),
-      ).toBe(true),
-    );
-    api.emitEvent({
-      v: 1,
-      type: "error",
-      category: "exchange",
-      message: "the folder is missing",
-      cause: { kind: "folder-missing", path: "/data/drop", code: "ENOENT" },
-    });
-    api.closeEvents();
-    await expect
-      .element(
-        page.getByText(
-          "correct its path in your working folder's alcove.yaml, then try again.",
-        ),
-      )
-      .toBeInTheDocument();
+    await expectReattachedRunLeftForOwnExchange(api);
   });
 
   test("a busy create shows an announced reconnecting interim before the recovery view", async () => {

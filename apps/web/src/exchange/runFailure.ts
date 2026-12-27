@@ -66,6 +66,7 @@ import {
   INVITATION_NOT_HELD_REMEDY,
   keptWorkingFolderFilesSteps,
   moveOutOfWorkingFolderStep,
+  upperFirst,
 } from "@console/consoleInvitationModel";
 import {
   JobApiRequestError,
@@ -80,6 +81,10 @@ import {
   USE_FILE_IDENTITY_LABEL,
   sftpServerChangedMessage,
 } from "@console/mountedConfiguration";
+import {
+  REATTACHED_NEW_INVITATION_STEP,
+  withRunAgainStep,
+} from "@console/runAgainStep";
 import {
   SFTP_CREDENTIAL_CONSOLE_FILE_REMEDY,
   SFTP_CREDENTIAL_CONSOLE_FILE_TITLE,
@@ -166,13 +171,12 @@ import type {
   RelayedTermsChange,
 } from "@psi/jobClient/serverJobExchangeDriver";
 import type { ExchangeErrorCategory } from "@psi/exchangeLifecycle";
-import type { ExchangeSeat } from "./exchangeRun";
 
+import type { ExchangeSeat, ShownRun } from "./exchangeRun";
 import type {
   JobCreateRefusalReason,
   RefusedSftpServer,
 } from "@alcove/console-job-api/jobCreateRefusal";
-import type { RunConfiguration } from "@alcove/console-job-api/runConfiguration";
 import type { Transport } from "@psi/transportChooser";
 
 /** A failed run, ready to render: the lifecycle's category (which decides the
@@ -280,12 +284,16 @@ type RetryDisposition = "offered" | "withheld";
  * a fault in Alcove itself, which a retry re-runs the whole exchange to reach
  * again. Withheld too where the alert's own action or step replaces it
  * (`changeSftpConnection`, `stepOutsideApp`): running unchanged meets the
- * same refusal.
+ * same refusal. A run the screen re-attached to (`reattached`) offers it
+ * whatever stopped that run, since the retry starts the screen's own exchange,
+ * but not once that run completed, whose discard could delete its results.
  */
 function retryDispositionFor(
   content: Omit<RunFailure, "retry">,
   error: unknown,
+  reattached = false,
 ): RetryDisposition {
+  if (reattached) return content.category === "output" ? "withheld" : "offered";
   const internalFault =
     error instanceof InternalConsistencyError ||
     (error instanceof RelayedTerminalError && error.internalFault);
@@ -379,7 +387,7 @@ function quickExchangeSftpFailure(): JobCreateRefusalFailure {
 
 /** What a failure's copy reads beyond its category and error. Each field is
  * optional; `seat` defaults to the inviter, the flags to false. */
-export interface FailureContext extends RunConfiguration {
+export interface FailureContext extends ShownRun {
   /** Where the run's input came from. */
   inputSource?: JobInputSource;
   /** The channel the run used. */
@@ -404,7 +412,7 @@ export function failureFor(
   const content = failureContentFor(...args);
   return {
     ...content,
-    retry: retryDispositionFor(content, args[1]),
+    retry: retryDispositionFor(content, args[1], args[2]?.reattached),
   };
 }
 
@@ -709,8 +717,7 @@ type FailureContent = Omit<RunFailure, "retry">;
 type ResolvedFailureContext = Pick<FailureContext, OptionalFailureContext> &
   Required<Omit<FailureContext, OptionalFailureContext>>;
 
-type OptionalFailureContext =
-  "inputSource" | "channel" | keyof RunConfiguration;
+type OptionalFailureContext = "inputSource" | "channel" | keyof ShownRun;
 
 /** The alert of one family of failures, or undefined for a failure outside
  * it. */
@@ -1048,6 +1055,7 @@ function relayedTerminalContent(
     retainFiles,
     openedConfiguration,
     keptConfiguration,
+    reattached,
   }: ResolvedFailureContext,
 ): FailureContent | undefined {
   if (error instanceof RelayedTerminalError && error.cancelled)
@@ -1097,6 +1105,7 @@ function relayedTerminalContent(
           seat,
           openedConfiguration,
           keptConfiguration,
+          reattached,
         })
       : undefined;
   if (
@@ -1278,7 +1287,7 @@ function ownConfigurationContent(
 function securityContent(
   category: ExchangeErrorCategory,
   error: unknown,
-  { seat }: ResolvedFailureContext,
+  { seat, reattached }: ResolvedFailureContext,
 ): FailureContent | undefined {
   if (category !== "security") return undefined;
   // A refusal the console relayed whose own message states the cause and the
@@ -1298,7 +1307,12 @@ function securityContent(
   if (error instanceof RelayedSelfExplainingError) {
     const relayed = sanitizedFailureMessage(error);
     const divergence = error.partnerCertificate;
-    const copy = consolePartnerCertificateRefusal(relayed, seat, divergence);
+    const copy = consolePartnerCertificateRefusal(
+      relayed,
+      seat,
+      divergence,
+      reattached,
+    );
     if (copy !== undefined && divergence !== undefined)
       return {
         category,
@@ -1364,10 +1378,12 @@ function securityContent(
     message:
       "The check that proves the other side holds this invitation's " +
       "secret did not pass. " +
-      (isConsoleBuild() && seat === "inviter"
-        ? `Do not retry; start over, ${moveOutOfWorkingFolderStep()}, ` +
-          "and create a fresh invitation."
-        : "Do not retry; start over with a fresh invitation."),
+      (reattached === true
+        ? `Do not retry. ${upperFirst(REATTACHED_NEW_INVITATION_STEP)}.`
+        : isConsoleBuild() && seat === "inviter"
+          ? `Do not retry; start over, ${moveOutOfWorkingFolderStep()}, ` +
+            "and create a fresh invitation."
+          : "Do not retry; start over with a fresh invitation."),
   };
 }
 
@@ -1631,6 +1647,26 @@ const FAILURE_FAMILIES: ReadonlyArray<FailureFamily> = [
   connectionContent,
 ];
 
+/** `content` for a run the screen re-attached to, whose own retry starts
+ * another exchange: it ends in the step that runs the failed one again. A run
+ * that completed must not run again, and an unusable secret cannot. */
+function reattachedContent(
+  content: FailureContent,
+  error: unknown,
+  configuration: ShownRun,
+): FailureContent {
+  if (
+    content.category === "output" ||
+    (error instanceof RelayedTerminalError &&
+      error.failureCause?.kind === "shared-secret-unusable")
+  )
+    return content;
+  return {
+    ...content,
+    message: withRunAgainStep(content.message, configuration),
+  };
+}
+
 function failureContentFor(
   category: ExchangeErrorCategory,
   error: unknown,
@@ -1644,6 +1680,8 @@ function failureContentFor(
     retainFiles = false,
     openedConfiguration,
     keptConfiguration,
+    quickExchange,
+    reattached,
   }: FailureContext = {},
 ): FailureContent {
   const context: ResolvedFailureContext = {
@@ -1656,12 +1694,18 @@ function failureContentFor(
     retainFiles,
     openedConfiguration,
     keptConfiguration,
+    quickExchange,
+    reattached,
   };
+  let content: FailureContent | undefined;
   for (const familyContent of FAILURE_FAMILIES) {
-    const content = familyContent(category, error, context);
-    if (content !== undefined) return content;
+    content = familyContent(category, error, context);
+    if (content !== undefined) break;
   }
-  return unattributedFailureContent(category, error, context);
+  content ??= unattributedFailureContent(category, error, context);
+  return reattached === true
+    ? reattachedContent(content, error, context)
+    : content;
 }
 
 /** The alert's title when the SFTP server's host key matched no pin. */

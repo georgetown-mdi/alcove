@@ -290,7 +290,7 @@ describe("buildRunEvents", () => {
       expect(raiseFailure).toHaveBeenCalledWith(
         "exchange",
         expect.objectContaining({ message: "it failed" }),
-        { keptConfiguration: true },
+        { keptConfiguration: true, reattached: true },
       ),
     );
   });

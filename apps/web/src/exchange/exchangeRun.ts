@@ -21,6 +21,7 @@ import type {
 import type { PreparedExchange } from "@alcove/core/exchange";
 import type { PsiProgress } from "@alcove/core/psi/participant";
 import type { ResolvedMatching } from "@alcove/linkage-terms/linkageTermsPolicy";
+import type { RunConfiguration } from "@alcove/console-job-api/runConfiguration";
 import type { SinglePassStageId } from "@alcove/core/psi/link";
 import type { StageDefinition } from "@psi/exchangeLifecycle";
 
@@ -43,6 +44,13 @@ export const DONE_STAGE_ID = "done";
  * (PSI initiator that dials). The only thing the pure run model varies by role is
  * the waiting-stage label and the top-bar timeline the run drives. */
 export type ExchangeSeat = "inviter" | "acceptor";
+
+/** The console run a screen shows, as the console states it. */
+export interface ShownRun extends RunConfiguration {
+  /** The console was busy, so the screen shows the run already there. The
+   * screen's retry discards that run and starts the screen's own exchange. */
+  reattached?: true;
+}
 
 /** The waiting-stage label each seat shows: the inviter waits for the partner to
  * accept; the acceptor is the one dialing, so it is connecting to the partner. */

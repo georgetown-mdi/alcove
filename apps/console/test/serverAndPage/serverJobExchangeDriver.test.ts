@@ -2593,21 +2593,24 @@ describe("createFetchJobApiClient deleteJob and fetchJobStatus", () => {
       });
   });
 
-  test("fetchJobStatus reads a run over a kept alcove.yaml, and nothing from a value it cannot read", async () => {
-    const statusOf = (keptConfiguration: unknown) =>
-      createFetchJobApiClient(
-        statusFetch({ status: "failed", keptConfiguration }),
-      ).fetchJobStatus("job-1", new AbortController().signal);
-    await expect(statusOf(true)).resolves.toEqual({
-      kind: "live",
-      status: "failed",
-      keptConfiguration: true,
-    });
-    await expect(statusOf("yes")).resolves.toEqual({
-      kind: "live",
-      status: "failed",
-    });
-  });
+  test.each(["keptConfiguration", "quickExchange"])(
+    "fetchJobStatus reads %s, and nothing from a value it cannot read",
+    async (field) => {
+      const statusOf = (value: unknown) =>
+        createFetchJobApiClient(
+          statusFetch({ status: "failed", [field]: value }),
+        ).fetchJobStatus("job-1", new AbortController().signal);
+      await expect(statusOf(true)).resolves.toEqual({
+        kind: "live",
+        status: "failed",
+        [field]: true,
+      });
+      await expect(statusOf("yes")).resolves.toEqual({
+        kind: "live",
+        status: "failed",
+      });
+    },
+  );
 
   test("a 200 with no recognizable status is live, defaulting to running (never gone)", async () => {
     const signal = new AbortController().signal;

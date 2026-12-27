@@ -67,6 +67,10 @@ import {
   PEER_TIMEOUT_LABEL,
 } from "./connectionTuningModel";
 import {
+  DISCARD_AND_OPEN_THE_CONFIGURATION,
+  REATTACHED_NEW_INVITATION_STEP,
+} from "./runAgainStep";
+import {
   EDIT_CONNECTION_LABEL,
   READ_FINGERPRINT_LABEL,
 } from "./sftpConnectionForm";
@@ -82,7 +86,6 @@ import {
   moveOutOfWorkingFolderStep,
   upperFirst,
 } from "./consoleInvitationModel";
-import { OPEN_CONFIGURATION_LABEL } from "./mountedConfiguration";
 import { RELAY_CHECK_OPEN_LABEL } from "./relayCheckModel";
 
 import type {
@@ -91,9 +94,8 @@ import type {
   FailureCauseOfKind,
   InactivityWait,
 } from "@alcove/failure-causes/failureCause";
-import type { RunConfiguration } from "@alcove/console-job-api/runConfiguration";
 
-import type { ExchangeSeat } from "@exchange/exchangeRun";
+import type { ExchangeSeat, ShownRun } from "@exchange/exchangeRun";
 
 /** A catalog cause as the console states it: a title, and its remedy. */
 interface ConsoleFailureRemedy {
@@ -101,9 +103,8 @@ interface ConsoleFailureRemedy {
   remedy: string;
 }
 
-/** What a remedy needs to know about the run beyond the cause's own facts. Try
- * again and Start over both read an opened `alcove.yaml` again. */
-interface ConsoleRunContext extends RunConfiguration {
+/** What a remedy needs to know about the run beyond the cause's own facts. */
+interface ConsoleRunContext extends ShownRun {
   /** This side set a name for itself under the exchange-files card. */
   readonly thisSideNamed?: boolean;
   /** The run cleared leftover files at entry in delete mode, not retain mode. */
@@ -231,22 +232,21 @@ const NEW_INVITATION_STEP =
 
 const IN_WORKING_FOLDER_CONFIGURATION = "in your working folder's alcove.yaml";
 
-// The stopped run holds the console's one exchange until it is discarded, so a
-// start before that returns to it. The discard leaves alcove.yaml and
-// .alcove.key in place.
-const DISCARD_AND_OPEN_THE_CONFIGURATION =
-  "discard this run on the start page, choose Create an invitation there, " +
-  `and choose "${OPEN_CONFIGURATION_LABEL}"`;
+// Try again and Start over read an opened alcove.yaml again. A retry of a run
+// the console set up is refused once the file changes, and the retry of a
+// screen that re-attached to the run starts that screen's own exchange, so
+// those two take the edited file by opening it.
+const retryReadsTheFile = ({
+  openedConfiguration,
+  reattached,
+}: ConsoleRunContext): boolean =>
+  openedConfiguration !== undefined && reattached !== true;
 
-// A retry of a run the console set up is refused once alcove.yaml changes, so
-// that run takes the edited file by opening it.
 const afterFileEdit = (
-  { openedConfiguration }: ConsoleRunContext,
+  context: ConsoleRunContext,
   openedStep: "try again" | "start over" = "try again",
 ): string =>
-  openedConfiguration !== undefined
-    ? openedStep
-    : DISCARD_AND_OPEN_THE_CONFIGURATION;
+  retryReadsTheFile(context) ? openedStep : DISCARD_AND_OPEN_THE_CONFIGURATION;
 
 // The console's CLI processes take NODE_EXTRA_CA_CERTS from the console's own
 // environment, which docker run sets on a container.
@@ -358,15 +358,29 @@ const OWN_RELAY_SETTINGS = {
 // invitation into the same alcove.yaml, relay included.
 const noDirectConnection = (
   { relay }: FailureCauseOfKind<"no-direct-connection">,
-  { seat, openedConfiguration }: ConsoleRunContext,
+  context: ConsoleRunContext,
 ): ConsoleFailureRemedy => {
+  const { seat, reattached } = context;
   const title = NO_DIRECT_CONNECTION_TITLE;
   // Follows the edit of alcove.yaml, after a comma.
-  const useTheEdit =
-    openedConfiguration !== undefined
-      ? "then try again"
-      : DISCARD_AND_OPEN_THE_CONFIGURATION;
-  if (relay === "turn" || relay === "websocket")
+  const useTheEdit = retryReadsTheFile(context)
+    ? "then try again"
+    : DISCARD_AND_OPEN_THE_CONFIGURATION;
+  const tryAgainFromTheStartPage = `To try again, ${DISCARD_AND_OPEN_THE_CONFIGURATION}.`;
+  if (relay === "turn" || relay === "websocket") {
+    // The screen may be one without the relay check's control.
+    if (reattached === true)
+      return {
+        title,
+        remedy:
+          "Run alcove relay check in your working folder. If it fails, " +
+          `correct ${OWN_RELAY_SETTINGS[relay]} in alcove.yaml. Otherwise, ` +
+          "ask your partner to use " +
+          (seat === "acceptor"
+            ? `one. Then ${DISCARD_AND_OPEN_THE_CONFIGURATION}. If they send ` +
+              "a new invitation, accept it."
+            : `a relay. ${tryAgainFromTheStartPage}`),
+      };
     return {
       title,
       remedy:
@@ -378,6 +392,7 @@ const noDirectConnection = (
         "again" +
         (seat === "acceptor" ? " or accept their new invitation." : "."),
     };
+  }
   const ownRelay =
     relay === "left-out"
       ? "add your relay's host to connection.allowed_relays in alcove.yaml"
@@ -390,10 +405,12 @@ const noDirectConnection = (
         ? `${upperFirst(ownRelay)}, ${useTheEdit}. Start ` +
           "when your partner does. If they send a new invitation, accept it " +
           "instead; it uses this relay."
-        : `Ask your partner to ${relay === "none" ? "turn one on" : "use a relay"}, ` +
-          "then try again. If they " +
-          `cannot, ${ownRelay}, ${useTheEdit}. They need no ` +
-          "new invitation."),
+        : "Ask your partner to " +
+          (relay === "none" ? "turn one on" : "use a relay") +
+          (reattached === true
+            ? `. If they cannot, ${ownRelay}. ${tryAgainFromTheStartPage}`
+            : `, then try again. If they cannot, ${ownRelay}, ${useTheEdit}.`) +
+          " They need no new invitation."),
   };
 };
 
@@ -420,9 +437,10 @@ const folderMissingRemedy = (
       `Correct the path ${IN_WORKING_FOLDER_CONFIGURATION} so it names a ` +
       `folder, then ${afterFileEdit(context)}.`
     );
-  return context.openedConfiguration !== undefined
+  return context.openedConfiguration !== undefined ||
+    context.reattached === true
     ? "Create or mount the folder, or correct its path " +
-        `${IN_WORKING_FOLDER_CONFIGURATION}, then try again.`
+        `${IN_WORKING_FOLDER_CONFIGURATION}, then ${afterFileEdit(context)}.`
     : "Create or mount the folder, then try again. If its path is wrong, " +
         `correct it ${IN_WORKING_FOLDER_CONFIGURATION}, then ` +
         `${DISCARD_AND_OPEN_THE_CONFIGURATION}.`;
@@ -519,35 +537,43 @@ const CONSOLE_FAILURE_REMEDIES: {
     title: "This exchange found more matches than it can send",
     remedy: MATCHES_OVER_LIMIT_REMEDY,
   }),
-  "shared-secret-unusable": ({ problem }) => ({
+  "shared-secret-unusable": ({ problem }, { reattached }) => ({
     title:
       problem === "expired"
         ? "This invitation can no longer be used"
         : "This invitation's shared secret is not valid",
-    remedy: NEW_INVITATION_STEP,
+    remedy:
+      reattached === true
+        ? `${upperFirst(REATTACHED_NEW_INVITATION_STEP)}.`
+        : NEW_INVITATION_STEP,
   }),
   "partner-stopped-at-matching": () => ({
     title: PARTNER_STOP_AT_MATCHING_START_TITLE,
     remedy: PARTNER_STOPPED_AT_MATCHING_REMEDY,
   }),
-  "partner-refused-certificate": ({ certificate }, { seat = "inviter" }) =>
+  "partner-refused-certificate": (
+    { certificate },
+    { seat = "inviter", reattached },
+  ) =>
     certificate === "absent"
       ? {
           title: "Your partner signs receipts",
           remedy:
-            `To sign too, ${consoleStartOverStep(seat, RUN_SIGNED)}. Or ask ` +
+            `To sign too, ${consoleStartOverStep(seat, RUN_SIGNED, reattached)}. Or ask ` +
             "your partner to stop signing receipts for this exchange, then " +
-            `${consoleStartOverStep(seat)}.`,
+            `${consoleStartOverStep(seat, undefined, reattached)}.`,
         }
       : {
           title: "Your partner has a different fingerprint for you",
           remedy:
             "If you still have the key they pinned, " +
-            `${consoleStartOverStep(seat, PICK_PINNED_IDENTITY)}. If you ` +
+            `${consoleStartOverStep(seat, PICK_PINNED_IDENTITY, reattached)}. If you ` +
             "changed signing keys, their run stopped too and shows them " +
             "the fingerprint you presented: check it with them (it is under " +
             "'Your fingerprint'), and once they trust it on their side, " +
-            "choose Try again.",
+            (reattached === true
+              ? `${DISCARD_AND_OPEN_THE_CONFIGURATION}.`
+              : "choose Try again."),
         },
   "message-write-unconfirmed": () => ({
     title: "A message may or may not have reached your partner",
@@ -594,12 +620,14 @@ const CONSOLE_FAILURE_REMEDIES: {
   }),
   "coordination-key-refused": (_cause, context) => ({
     title: "The coordination server refused the API key",
-    remedy: usesOperatorsFile(context)
-      ? `Set connection.server.key ${IN_WORKING_FOLDER_CONFIGURATION} to ` +
-        "the API key this coordination server takes, then " +
-        `${afterFileEdit(context, "start over")}.`
-      : "Set a coordination server this console can use, such as the one " +
-        "the public Alcove web app names, then start over.",
+    // The file the console wrote for a re-attached run names the server too.
+    remedy:
+      usesOperatorsFile(context) || context.reattached === true
+        ? `Set connection.server.key ${IN_WORKING_FOLDER_CONFIGURATION} to ` +
+          "the API key this coordination server takes, then " +
+          `${afterFileEdit(context, "start over")}.`
+        : "Set a coordination server this console can use, such as the one " +
+          "the public Alcove web app names, then start over.",
   }),
   "coordination-certificate-unverified": ({ check }) => ({
     title:

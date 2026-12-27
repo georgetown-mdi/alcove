@@ -30,6 +30,7 @@ import {
   sanitizeErrorForDisplay,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { KEX_HANDSHAKE_TIMEOUT_MESSAGE } from "@alcove/core/kex";
+import { PARTNER_CERTIFICATE_REFUSAL_MESSAGES } from "@alcove/core/exchange/signingChecks";
 import { PeerAbortError } from "@alcove/errors/errors";
 import { REPRESENTATIVE_FAILURE_CAUSES } from "@alcove/failure-causes/testing/failureCauseSamples";
 
@@ -956,6 +957,80 @@ describe("a console run that failed on a catalog cause", () => {
           RELAY_ALERT_MAX_WORDS,
         );
       }
+    },
+  );
+
+  const TO_TRY_AGAIN = `To try again, ${OPEN_IT.trimEnd()}`;
+  const CHECK_RELAY = (setting: string) =>
+    `${NOT_CONNECTED}Run alcove relay check in your working folder. If it ` +
+    `fails, correct connection.${setting} in alcove.yaml. Otherwise, ask ` +
+    "your partner to use ";
+  test.each<{
+    relay: NoDirectConnectionRelay;
+    inviter: string;
+    acceptor: string;
+  }>([
+    {
+      relay: "none",
+      inviter:
+        `${BLOCKED}. A relay usually gets round this. Ask your partner to ` +
+        "turn one on. If they cannot, set connection.turn in your working " +
+        `folder's alcove.yaml. ${TO_TRY_AGAIN} They need no new invitation.`,
+      acceptor:
+        `${BLOCKED}. A relay usually gets round this. Set connection.turn in ` +
+        `your working folder's alcove.yaml, ${OPEN_IT}Start when your ` +
+        "partner does. If they send a new invitation, accept it instead; it " +
+        "uses this relay.",
+    },
+    {
+      relay: "left-out",
+      inviter:
+        `${LEFT_OUT}Ask your partner to use a relay. If they cannot, add ` +
+        "your relay's host to connection.allowed_relays in alcove.yaml. " +
+        `${TO_TRY_AGAIN} They need no new invitation.`,
+      acceptor:
+        `${LEFT_OUT}Add your relay's host to connection.allowed_relays in ` +
+        `alcove.yaml, ${OPEN_IT}Start when your partner does. If they send a ` +
+        "new invitation, accept it instead; it uses this relay.",
+    },
+    ...(["turn", "websocket"] as const).map((relay) => {
+      const check = CHECK_RELAY(relay === "turn" ? "turn" : "websocket_relay");
+      return {
+        relay,
+        inviter: `${check}a relay. ${TO_TRY_AGAIN}`,
+        acceptor:
+          `${check}one. Then ${OPEN_IT}If they send a new invitation, ` +
+          "accept it.",
+      };
+    }),
+  ])(
+    "no direct connection with relay $relay, on a run re-attached to, leads back to that run's file from either seat",
+    ({ relay, ...messages }) => {
+      const cause = { kind: "no-direct-connection", relay } as const;
+      for (const seat of ["inviter", "acceptor"] as const)
+        for (const configuration of [
+          {},
+          { keptConfiguration: true as const },
+          OPENED,
+        ]) {
+          const { message } = failureFor(
+            "exchange",
+            relayed("the CLI's text", { failureCause: cause, exitCode: 69 }),
+            { channel: "webrtc", seat, reattached: true, ...configuration },
+          );
+          expect(message).toBe(
+            `You and your partner were both online, but ${messages[seat]}`,
+          );
+          expect(
+            relayStepFaults(
+              seat === "inviter" ? "inviting" : "accepting",
+              message.slice(failureCauseSentence(cause).length + 1),
+            ),
+          ).toEqual([]);
+          expect(message.split(" ").length).toBeLessThanOrEqual(
+            RELAY_ALERT_MAX_WORDS,
+          );
+        }
     },
   );
 
@@ -2440,5 +2515,148 @@ describe("the file-drop fallback", () => {
     expect(failure.message).toContain("shared folder");
     expect(failure.reportedCause).toBe("read ECONNRESET");
     expect(failure.retry).toBe("offered");
+  });
+});
+
+describe("a run the screen re-attached to because the console was busy", () => {
+  const OPEN_THE_FILE =
+    "iscard this run on the start page, choose Create an invitation there, " +
+    'and choose "Open configuration in my folder"';
+  const SET_IT_UP_AGAIN =
+    "iscard this run on the start page, then choose Start there under " +
+    '"Skip the invitation" and set it up again';
+  const A_NEW_INVITATION =
+    "Discard this run on the start page, then ask your partner for a new " +
+    "invitation, or move alcove.yaml and .alcove.key out of your working " +
+    "folder and create one for your partner to accept.";
+  const CONFIGURATIONS: ReadonlyArray<FailureContext> = [
+    { openedConfiguration: { keyStoreNamed: false } },
+    { keptConfiguration: true },
+    {},
+  ];
+  // The screen's own controls, which start or lead to another exchange, and
+  // "try again" as the last word.
+  const SCREENS_OWN_RETRY = /choose Try again|start over/i;
+  const ENDS_IN_A_RETRY =
+    /(?:try again|start over|run again|run (?:the|this) exchange again)[^a-z]*$/i;
+
+  test.each(
+    Object.values(SAMPLES)
+      .flat()
+      .filter(
+        (cause) =>
+          hasConsoleRemedy(cause) && cause.kind !== "shared-secret-unusable",
+      )
+      .map((cause) => [JSON.stringify(cause), cause] as const),
+  )("%s leads back to that run's own exchange", (_, cause) => {
+    for (const seat of ["inviter", "acceptor"] as const)
+      for (const configuration of [
+        ...CONFIGURATIONS,
+        { quickExchange: true as const },
+      ]) {
+        const { message, retry } = failureFor(
+          "exchange",
+          relayed("the CLI's text", { failureCause: cause, exitCode: 69 }),
+          { channel: "filedrop", seat, reattached: true, ...configuration },
+        );
+        expect(retry).toBe("offered");
+        expect(message).not.toMatch(SCREENS_OWN_RETRY);
+        expect(message).not.toMatch(ENDS_IN_A_RETRY);
+        if (!("quickExchange" in configuration))
+          expect(message).toContain(OPEN_THE_FILE);
+      }
+  });
+
+  test("a step with no file to edit is followed by the way back to that run", () => {
+    const cause = SAMPLES["sftp-connections-refused"][0];
+    const messageOf = (context: FailureContext) =>
+      failureFor(
+        "exchange",
+        relayed("the CLI's text", { failureCause: cause, exitCode: 69 }),
+        { ...context, reattached: true },
+      ).message;
+    const start =
+      `${failureCauseSentence(cause)} Wait a few minutes, then try again. ` +
+      "To run this exchange again or change its settings, d";
+    for (const configuration of CONFIGURATIONS)
+      expect(messageOf(configuration)).toBe(`${start}${OPEN_THE_FILE}.`);
+    expect(messageOf({ quickExchange: true })).toBe(
+      `${start}${SET_IT_UP_AGAIN}.`,
+    );
+  });
+
+  test("a refused key names the file the console wrote for the run", () => {
+    const cause = SAMPLES["coordination-key-refused"][0];
+    for (const configuration of CONFIGURATIONS)
+      expect(
+        failureFor(
+          "exchange",
+          relayed("the CLI's text", { failureCause: cause, exitCode: 69 }),
+          { ...configuration, reattached: true },
+        ).message,
+      ).toBe(
+        `${failureCauseSentence(cause)} Set connection.server.key in your ` +
+          "working folder's alcove.yaml to the API key this coordination " +
+          `server takes, then d${OPEN_THE_FILE}.`,
+      );
+  });
+
+  test("an unusable secret and a failed partner check ask for a new invitation", () => {
+    const cause = SAMPLES["shared-secret-unusable"][0];
+    expect(
+      failureFor(
+        "exchange",
+        relayed("the CLI's text", { failureCause: cause, exitCode: 64 }),
+        { reattached: true },
+      ).message,
+    ).toBe(`${failureCauseSentence(cause)} ${A_NEW_INVITATION}`);
+    expect(
+      failureFor("security", new Error("the check failed"), {
+        reattached: true,
+      }).message,
+    ).toBe(
+      "The check that proves the other side holds this invitation's secret " +
+        `did not pass. Do not retry. ${A_NEW_INVITATION}`,
+    );
+  });
+
+  test.each(Object.entries(PARTNER_CERTIFICATE_REFUSAL_MESSAGES))(
+    "a partner certificate refused as %s names none of the screen's controls",
+    (_, refusal) => {
+      const divergence = { pinned: "A".repeat(43), presented: "B".repeat(43) };
+      for (const seat of ["inviter", "acceptor"] as const) {
+        const error = new RelayedSelfExplainingError(refusal);
+        error.partnerCertificate = divergence;
+        const { message, retry } = failureFor("security", error, {
+          seat,
+          reattached: true,
+        });
+        expect(retry).toBe("offered");
+        expect(message).not.toMatch(SCREENS_OWN_RETRY);
+        expect(message).not.toMatch(ENDS_IN_A_RETRY);
+        expect(message).toContain("iscard this run on the start page");
+      }
+    },
+  );
+
+  test("a failure no cause names, and a cancelled run, are followed by the way back too", () => {
+    const cancelled = relayed("stopped", {});
+    cancelled.cancelled = true;
+    for (const error of [cancelled, relayed("the CLI's text", {})])
+      for (const channel of ["filedrop", "webrtc"] as const)
+        expect(
+          failureFor("exchange", error, { channel, reattached: true }).message,
+        ).toMatch(new RegExp(`its settings, d${OPEN_THE_FILE}\\.$`));
+  });
+
+  test("a completed exchange is not led back to a second run", () => {
+    const context = { channel: "filedrop" as const };
+    const error = relayed("the write failed", {});
+    const failure = failureFor("output", error, {
+      ...context,
+      reattached: true,
+    });
+    expect(failure).toEqual(failureFor("output", error, context));
+    expect(failure.retry).toBe("withheld");
   });
 });
