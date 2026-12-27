@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import {
   mkdirSync,
   mkdtempSync,
@@ -91,9 +92,21 @@ describe("the MSI's version", () => {
     );
   });
 
-  it("is read from the CLI's own version", () => {
+  it("is read from the CLI's own version, and printed for the launcher's build", () => {
     const { version } = JSON.parse(readRepoFile("apps/cli/package.json"));
     expect(version.startsWith(msiProductVersion(version))).toBe(true);
+    const printed = spawnSync(
+      process.execPath,
+      [
+        join(repoRoot, "scripts/build-native-windows-msi.mjs"),
+        "--print-version",
+      ],
+      { encoding: "utf8" },
+    );
+    expect(printed).toMatchObject({
+      status: 0,
+      stdout: `${msiProductVersion(version)}\n`,
+    });
   });
 });
 

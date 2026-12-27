@@ -5,6 +5,7 @@
 //
 //   node scripts/build-native-windows-msi.mjs <tree> <out.msi>
 //     [--version <version>] [--uncompressed]
+//   node scripts/build-native-windows-msi.mjs --print-version
 //
 // The definition is native/windows/installer/alcove.wxs. The builder is the WiX
 // Toolset release native/windows/installer/wix-toolset.json pins: its
@@ -14,6 +15,9 @@
 // prerelease suffix. --uncompressed builds a larger MSI in less time. The two
 // options make the earlier version the job installs the real one over:
 // native/windows/installer/upgrade-smoke.ps1.
+//
+// --print-version prints the MSI's version and builds nothing, for
+// native/windows/launcher/build.ps1, which gives alcove.exe the same one.
 //
 // Exit 0 on success, 1 on any failure.
 
@@ -65,6 +69,15 @@ export function msiProductVersion(version, source = "apps/cli/package.json") {
     );
   }
   return match[1];
+}
+
+/** The product version of the CLI in the repository at `repoRoot`. */
+export function cliProductVersion(repoRoot) {
+  const manifest = readFileSync(
+    join(repoRoot, "apps/cli/package.json"),
+    "utf8",
+  );
+  return msiProductVersion(JSON.parse(manifest).version);
 }
 
 /** The `wix` arguments that build `definition` into `output`. */
@@ -125,8 +138,9 @@ function unpackWix({ msiPath, version, folder }) {
   return wix;
 }
 
+const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
+
 async function main(tree, output, options) {
-  const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
   if (!existsSync(join(tree, "alcove.exe"))) {
     throw new Error(
       `${tree} holds no alcove.exe. Assemble the tree first: scripts/assemble-native-windows-tree.mjs`,
@@ -135,11 +149,7 @@ async function main(tree, output, options) {
   const pin = readWixPin(repoRoot);
   const productVersion =
     options.version === undefined
-      ? msiProductVersion(
-          JSON.parse(
-            readFileSync(join(repoRoot, "apps/cli/package.json"), "utf8"),
-          ).version,
-        )
+      ? cliProductVersion(repoRoot)
       : msiProductVersion(options.version, "--version");
   const scratch = mkdtempSync(join(tmpdir(), "alcove-wix-"));
   try {
@@ -178,17 +188,21 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const { positionals, values } = parseArgs({
       allowPositionals: true,
       options: {
+        "print-version": { type: "boolean", default: false },
         version: { type: "string" },
         uncompressed: { type: "boolean", default: false },
       },
     });
     const [tree, output] = positionals;
-    if (positionals.length !== 2) {
+    if (values["print-version"]) {
+      console.log(cliProductVersion(repoRoot));
+    } else if (positionals.length === 2) {
+      await main(tree, output, values);
+    } else {
       throw new Error(
-        "usage: node scripts/build-native-windows-msi.mjs <tree> <out.msi> [--version <version>] [--uncompressed]",
+        "usage: node scripts/build-native-windows-msi.mjs <tree> <out.msi> [--version <version>] [--uncompressed], or --print-version alone",
       );
     }
-    await main(tree, output, values);
   } catch (error) {
     console.error(
       `build-native-windows-msi: ${error instanceof Error ? error.message : String(error)}`,

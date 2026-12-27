@@ -14,10 +14,10 @@ limitations under the License.
 
 ---
 
-Microsoft C runtime code in the Windows programs
+Microsoft runtime code in the Windows programs
 Copyright Microsoft Corporation
-Microsoft Distributable Code, under the Microsoft Windows SDK license terms
-Terms: https://aka.ms/WinSDKLicenseURL
+Windows SDK license terms: https://aka.ms/WinSDKLicenseURL
+Visual Studio license terms: https://visualstudio.microsoft.com/license-terms/
 
 Two Windows programs hold this code, which the linker put into each when it was
 built:
@@ -27,11 +27,14 @@ built:
   prebuilds/win32-x64/node.napi.node. It is in the Windows installer, in the
   tarball vendored under lib/, and in the container images, which do not run it.
 
+Part of the code is from the Windows SDK, whose license terms call it
+Distributable Code. The rest is from the Visual C++ toolset, which is part of
+Visual Studio and comes under Visual Studio's license terms.
+
 The Apache License above does not cover this code. If you pass either program
-on, you must keep to the limits Microsoft sets on distributing it. In
-particular, you must have the distributors and external end users you pass it to
-agree to terms that protect this code at least as much as Microsoft's own terms
-do.
+on, you must keep to Microsoft's terms for it. In particular, the Windows SDK
+terms require you to have the distributors and external end users you pass the
+SDK's code to agree to terms that protect it at least as much as those terms do.
 
 ---
 

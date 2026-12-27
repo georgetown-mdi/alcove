@@ -193,6 +193,13 @@ describe("the release's Windows installer jobs", () => {
         steps.filter(({ uses }) => /^(\.\/|actions\/checkout@)/.test(uses)),
       ).toEqual([]);
     }
+    const attested = attest.steps.findIndex(({ uses }) =>
+      (uses ?? "").startsWith("actions/attest-build-provenance@"),
+    );
+    expect(attested).toBeGreaterThan(attest.steps.indexOf(CHECK));
+    expect(attest.steps[attested]?.with).toEqual({
+      "subject-path": `\${{ runner.temp }}/windows-installer/${FILE}`,
+    });
   });
 
   it("take the digest of the file the packaged-exchange job downloaded, before it installs it", () => {

@@ -1051,7 +1051,7 @@ The signature and the attestation show that `pages_deploy.yaml` built these file
 
 ### Windows installer
 
-A release's notes say whether it has the Windows installer, `alcove-windows-x64.msi`, and give its SHA-256. It has no Authenticode signature. Its build provenance attestation shows that this repository's release workflow built the file, and from which release:
+A release's notes say whether it has the Windows installer, `alcove-windows-x64.msi`, and give its SHA-256. It has no Authenticode signature. Its build provenance attestation shows that this repository's release workflow built the file, and from which release. With the [GitHub CLI](https://cli.github.com/), signed in to a GitHub account with `gh auth login`:
 
 ```sh
 gh release download vX.Y.Z --repo georgetown-mdi/alcove --pattern alcove-windows-x64.msi

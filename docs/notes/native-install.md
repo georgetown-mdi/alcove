@@ -195,8 +195,9 @@ What the image has that the tree leaves out:
 - The image's environment settings and its writable folders `/work` and `/run/alcove`, which the console items take over ([What the native install must do itself](#what-the-native-install-must-do-itself)).
 
 The tree ships the image's `NOTICE` files unchanged, the OS-package lists among them, though they describe the images' Linux packages rather than anything in the tree.
-`NOTICE` also credits the Microsoft code the linker puts into `alcove.exe` and the addon, and says that whoever passes them on must keep to Microsoft's distribution terms, which linking the runtime does not remove.
-Those terms also ask for the project's own copyright notice on its programs: `alcove.exe` shows it in its version resource (`native/windows/launcher/alcove.rc`), and the addon has none.
+`NOTICE` also credits the Microsoft code the linker puts into `alcove.exe` and the addon, and says that whoever passes them on must keep to Microsoft's terms, which linking the runtime does not remove. Part of that code is under the Windows SDK's terms and part under Visual Studio's.
+In the project's own release, the notice is in `NOTICE`, which the installer carries, and on the install page, and the installer asks for no click. The owner chose this on 2026-12-27 from three options, after Python's example. It is the project's choice, not a legal conclusion.
+The Windows SDK's terms also ask for the project's own copyright notice on its programs: `alcove.exe` shows it in its version resource (`native/windows/launcher/alcove.rc`), and the addon has none.
 
 ### How the MSI is built
 
@@ -210,6 +211,7 @@ What the MSI does:
 - **Uninstall.** It removes the files it installed, their folders, its PATH entry and its Start-menu entry. A file a person added to the install folder stays, and so does the folder then. It leaves `%LOCALAPPDATA%\alcove`, which holds the account's signing key, and every working folder.
 - **Upgrade.** A newer MSI removes the earlier version in the same transaction, so a failed upgrade puts the earlier version back (advisory). An older MSI is refused with a message to uninstall the newer version first.
 - **The version** is the CLI's without its prerelease suffix, which Windows Installer has no field for. Two MSIs that differ only in the suffix therefore have equal versions, and either replaces the other.
+- **The launcher's version** is the MSI's: `build.ps1` asks `build-native-windows-msi.mjs` for it. Two such MSIs therefore hold launchers of equal version and different bytes, and Windows Installer by default leaves an installed file of equal version in place. The new launcher is still expected to be installed, because the earlier product is removed before any file is copied (advisory). The job's upgrade fails if the earlier launcher stays or none is left.
 
 Windows Installer looks for an earlier version only in the scope it is installing for (advisory). A user who changes from one scope to the other uninstalls the first install, or has both.
 
@@ -446,9 +448,9 @@ The install without administrator rights, `native/windows/installer/standard-acc
 
 The install over an earlier version, `native/windows/installer/upgrade-smoke.ps1`:
 
-- The earlier version is the installed MSI's own files, with version 0.0.1 in the CLI's manifest and one file more, built into an MSI of version 0.0.1 without compression, which saves time. It therefore has the same `node.exe` and packages as the current one, and does not show an upgrade between two releases that differ in them.
+- The earlier version is the installed MSI's own files, with version 0.0.1 in the CLI's manifest, bytes added to the end of `alcove.exe`, which leave its file version as it was, and one file more, built into an MSI of version 0.0.1 without compression, which saves time. It therefore has the same `node.exe` and packages as the current one, and does not show an upgrade between two releases that differ in them.
 - `alcove --version` prints 0.0.1 before the upgrade and the current version after it, and Apps has one entry, with the current version.
-- The upgraded install has the same list of files as a clean one, and PATH has the folder once.
+- The upgraded install has the same list of files as a clean one and the same `alcove.exe`, byte for byte, which has the MSI's version. PATH has the folder once.
 - A file in `%LOCALAPPDATA%\alcove` and one in a working folder are unchanged after the upgrade and after the uninstall.
 
 `scripts/packaged-exchange-smoke.mjs` drives the three exchanges. In each, one party invites and the other accepts, each fills in its connection, and the matched rows in both result files are compared with the ten records the two `test_data/` files share.

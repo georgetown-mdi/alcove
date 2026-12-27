@@ -7,14 +7,18 @@
 # prepare runs while the MSI is installed for the current user. It copies that
 # install into the folder, states version 0.0.1 in the copy's manifest, which
 # alcove --version prints, adds a file the current version does not have, and
-# builds an MSI of version 0.0.1 from the copy, uncompressed to save time.
+# adds bytes to the end of its alcove.exe, which still runs and keeps its file
+# version: by default Windows Installer leaves an installed file of equal version
+# in place. It builds an MSI of version 0.0.1 from the copy, uncompressed to save
+# time.
 #
 # run starts with nothing installed. It installs the earlier version, puts a
 # file in the user's data folder and one in a working folder, and installs the
 # MSI over it. smoke.ps1 checks each install, one entry in Apps among the rest.
 # This checks that alcove and Apps state the new version, that the installed
-# files are those of a clean install, that PATH has the folder once, and that
-# the user's files are unchanged, the uninstall included.
+# files are those of a clean install, alcove.exe byte for byte, that PATH has
+# the folder once, and that the user's files are unchanged, the uninstall
+# included.
 
 param(
     [Parameter(Mandatory)] [ValidateSet('prepare', 'run')] [string] $Action,
@@ -29,6 +33,7 @@ $earlierOnly = 'only-in-the-earlier-version.txt'
 $installed = Join-Path $env:LOCALAPPDATA 'Programs\Alcove'
 $tree = Join-Path $Folder 'tree'
 $earlierMsi = Join-Path $Folder 'alcove-earlier.msi'
+$currentLauncher = Join-Path $Folder 'alcove-current.exe'
 $smoke = Join-Path $PSScriptRoot 'smoke.ps1'
 $repository = Join-Path $PSScriptRoot '..\..\..'
 
@@ -51,6 +56,8 @@ if ($Action -eq 'prepare') {
     $manifest = Get-Content -Raw -LiteralPath $manifestPath | ConvertFrom-Json
     $manifest.version = $earlierVersion
     $manifest | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $manifestPath
+    Copy-Item -LiteralPath (Join-Path $installed 'alcove.exe') -Destination $currentLauncher
+    [IO.File]::AppendAllText((Join-Path $tree 'alcove.exe'), 'earlier version')
     Set-Content -LiteralPath (Join-Path $tree $earlierOnly) -Value 'The current version does not have this file.'
     node (Join-Path $repository 'scripts\build-native-windows-msi.mjs') $tree $earlierMsi --version $earlierVersion --uncompressed
     if ($LASTEXITCODE -ne 0) { throw "Building the earlier MSI failed with exit code $LASTEXITCODE." }
@@ -87,6 +94,9 @@ $entry = @(Get-ChildItem -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\
 $shown = @($entry | ForEach-Object { $_.GetValue('DisplayVersion') })
 $expected = $version -replace '[-+].*$'
 if ("$shown" -ne $expected) { throw "Apps shows version '$shown', expected '$expected'." }
+$launcher = Get-Item -LiteralPath (Join-Path $installed 'alcove.exe')
+if ("$($launcher.VersionInfo.FileVersionRaw)" -ne "$expected.0") { throw "alcove.exe has file version '$($launcher.VersionInfo.FileVersionRaw)', expected '$expected.0'." }
+if ((Get-FileHash -LiteralPath $launcher.FullName).Hash -ne (Get-FileHash -LiteralPath $currentLauncher).Hash) { throw 'The upgrade left the earlier alcove.exe in place.' }
 $publisher = @($entry | ForEach-Object { $_.GetValue('Publisher') })
 $expected = "Georgetown University's Massive Data Institute"
 if ("$publisher" -cne $expected) { throw "Apps shows publisher '$publisher', expected '$expected'." }

@@ -1,9 +1,13 @@
 // The version resource of alcove.exe, which Windows shows under Properties,
 // Details. LegalCopyright is NOTICE's first line and CompanyName is the
-// installer's Manufacturer.
+// installer's Manufacturer. build.ps1 writes alcove-version.h, with the MSI's
+// version as numbers and as text.
 #include <winver.h>
+#include "alcove-version.h"
 
 VS_VERSION_INFO VERSIONINFO
+FILEVERSION ALCOVE_VERSION_NUMBERS
+PRODUCTVERSION ALCOVE_VERSION_NUMBERS
 FILEOS VOS_NT_WINDOWS32
 FILETYPE VFT_APP
 BEGIN
@@ -14,8 +18,10 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "Georgetown University's Massive Data Institute"
             VALUE "FileDescription", "Alcove"
+            VALUE "FileVersion", ALCOVE_VERSION_TEXT
             VALUE "LegalCopyright", "Copyright 2025-2026 Vincent Dorie"
             VALUE "ProductName", "Alcove"
+            VALUE "ProductVersion", ALCOVE_VERSION_TEXT
         END
     END
     BLOCK "VarFileInfo"

@@ -46,7 +46,7 @@ There, use the command line.
 ### Check the installer
 
 The installer is not signed, so check that the file is the one the project's release built.
-With the [GitHub CLI](https://cli.github.com/), run this in PowerShell from the folder that holds the file, with your release's version in place of `X.Y.Z`:
+With the [GitHub CLI](https://cli.github.com/), signed in to a GitHub account with `gh auth login`, run this in PowerShell from the folder that holds the file, with your release's version in place of `X.Y.Z`:
 
 ```powershell
 gh attestation verify alcove-windows-x64.msi --repo georgetown-mdi/alcove --signer-workflow georgetown-mdi/alcove/.github/workflows/release.yaml --source-ref refs/tags/vX.Y.Z
