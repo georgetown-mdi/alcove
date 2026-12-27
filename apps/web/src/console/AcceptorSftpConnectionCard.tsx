@@ -65,6 +65,7 @@ export function AcceptorSftpConnectionCard({
   locator,
   invitationKeepsFiles,
   connection,
+  onWindows,
   onAuthored,
   onCleared,
 }: {
@@ -77,6 +78,8 @@ export function AcceptorSftpConnectionCard({
   /** The effective connection: the operator-authored credential-free locator, or
    * null until the operator authors one. */
   connection: SftpConnectionProjection | null;
+  /** Whether the console runs on Windows. */
+  onWindows: boolean;
   /** An in-app authored connection landed (its credential-free projection). */
   onAuthored: (connection: SftpConnectionProjection) => void;
   /** The operator cleared the authored connection. */
@@ -162,6 +165,7 @@ export function AcceptorSftpConnectionCard({
     <SftpAuthoringForm
       initial={form}
       isEdit={connection !== null}
+      onWindows={onWindows}
       invitation={{ locator, keepsFiles: invitationKeepsFiles }}
       probeCeremony="exchange"
       onAuthored={(authored) => {

@@ -113,6 +113,66 @@ test("a file picker whose folder cannot be read says what to check", async () =>
     .toBeInTheDocument();
 });
 
+test.each([
+  {
+    console: "in a container",
+    onWindows: false,
+    notice:
+      "For better isolation, start the console with " +
+      "-v <secrets folder>:/secrets:ro --env JOB_SECRETS_DIR=/secrets and " +
+      "choose the file there.",
+    reference:
+      "Type an @ and the file's absolute path inside the console's " +
+      "container, such as @/secrets/my-file.txt for a secrets folder mounted " +
+      "at /secrets. A path on your computer is not found.",
+  },
+  {
+    console: "on Windows",
+    onWindows: true,
+    notice:
+      "For better isolation, put the file in a folder of its own, start the " +
+      "console again with JOB_SECRETS_DIR set to that folder, and choose the " +
+      "file there.",
+    reference:
+      "Type an @ and the file's absolute path, such as " +
+      "@C:\\Secrets\\my-file.txt.",
+  },
+])(
+  "a console $console with no secrets folder says how to give an SFTP credential a folder of its own",
+  async ({ onWindows, notice, reference }) => {
+    vi.stubGlobal("fetch", (input: RequestInfo | URL) =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify(
+            String(input).startsWith("/api/jobs/mounts/folder/entries")
+              ? {
+                  configured: true,
+                  readable: true,
+                  entries: [{ name: "sftp-password.txt", kind: "file" }],
+                }
+              : { configured: false, readable: true, entries: [] },
+          ),
+          { headers: { "Content-Type": "application/json" } },
+        ),
+      ),
+    );
+    app.render(
+      serverSection("sftp", {
+        configured: false,
+        ...(onWindows ? { onWindows: true } : {}),
+      }),
+    );
+    await page.getByRole("button", { name: "Add connection" }).click();
+    await expect
+      .element(page.getByLabelText("File reference"))
+      .toHaveAccessibleDescription(
+        `For a file you cannot choose above. ${reference}`,
+      );
+    await page.getByRole("button", { name: "Choose credential file" }).click();
+    await expect.element(page.getByText(notice)).toBeVisible();
+  },
+);
+
 test("a console with no secrets folder says to mount one and start the console again", async () => {
   vi.stubGlobal("fetch", () =>
     Promise.resolve(

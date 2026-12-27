@@ -509,7 +509,7 @@ function resolveMountRefPath(
   if (mountRoot === undefined)
     throw new JobApiConfigError(
       `${fieldPath} names ${CREDENTIAL_MOUNT_LABELS[locator.mount]}, ` +
-        "which is not mounted on this console. Choose the file again.",
+        "which this console does not have. Choose the file again.",
     );
   const resolved = resolveMountFile(mountRoot, locator.subPath);
   if (resolved === null)
@@ -725,9 +725,13 @@ function collectCredentialRefWarnings(
   } catch {
     throw new JobApiConfigError(
       `The ${CREDENTIAL_FIELD_LABELS[field]} file reference names no file ` +
-        "the console can see. The console looks for it inside its " +
-        "container, not on your computer, so a path on your computer is not " +
-        "found. Choose the file from your folder instead of typing it.",
+        "the console can see. " +
+        (process.platform === "win32"
+          ? "Check the path and that your account can open the file, or " +
+            "choose the file instead of typing its path."
+          : "The console looks for it inside its container, not on your " +
+            "computer, so a path on your computer is not found. Choose the " +
+            "file from your folder instead of typing it."),
     );
   }
   const excluded =
@@ -768,9 +772,13 @@ function credentialContainmentWarning(
   const fieldLabel = CREDENTIAL_FIELD_LABELS[field];
   const remediation =
     "For better isolation, move the file to a folder of its own, start the " +
-    "console with that folder mounted read-only as its secrets folder " +
-    "(add -v <that folder>:/secrets:ro --env JOB_SECRETS_DIR=/secrets to " +
-    "docker run), and choose the file there.";
+    "console " +
+    (process.platform === "win32"
+      ? "again with JOB_SECRETS_DIR set to that folder, "
+      : "with that folder mounted read-only as its secrets folder " +
+        "(add -v <that folder>:/secrets:ro --env JOB_SECRETS_DIR=/secrets to " +
+        "docker run), ") +
+    "and choose the file there.";
   if (exclusion.kind === "rendezvous")
     return (
       `The ${fieldLabel} credential file is inside ${exclusion.label}, which you ` +

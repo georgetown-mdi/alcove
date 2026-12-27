@@ -275,6 +275,7 @@ export function ConfigurationSaveWarnings({
 /** The console's load offer and the notices beside it. */
 export function MountedConfigurationCard({
   state,
+  onWindows,
   writeUnconfirmed = false,
   sealed,
   heldReason,
@@ -284,6 +285,8 @@ export function MountedConfigurationCard({
   onClose,
 }: {
   state: MountedConfigurationState;
+  /** Whether the console runs on Windows. */
+  onWindows: boolean;
   /** Whether the console may have written the open file without saying so. No
    * check of it is asked for until it is opened again, so the card says of
    * none that it is running. */
@@ -308,7 +311,7 @@ export function MountedConfigurationCard({
 }) {
   const context = { receipts, onReviewStep: false };
   const announcement = useDeferredAnnouncement(announcementFor(state, context));
-  const notices = mountedConfigurationNotices(state, disclosure);
+  const notices = mountedConfigurationNotices(state, disclosure, onWindows);
   const offerable = mountedConfigurationOfferable(state, sealed);
   const withheld =
     sealed && (state.status === "unread" || state.status === "unavailable");

@@ -176,6 +176,7 @@ export function DirectServerSection({
       {transport === "sftp" ? (
         <SftpConnectionCard
           connection={sftpConnection}
+          onWindows={onWindows}
           probeCeremony="direct"
           directExchange
           onAuthored={onAuthorConnection}

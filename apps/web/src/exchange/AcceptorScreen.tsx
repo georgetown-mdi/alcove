@@ -2542,6 +2542,7 @@ function AcceptorInvitationScreen({
                       decode.invitation.terms.inviterRetainsFiles === true
                     }
                     connection={sftpConnection ?? null}
+                    onWindows={rendezvous?.onWindows === true}
                     onAuthored={authorSftpConnection}
                     onCleared={clearSftpConnection}
                   />

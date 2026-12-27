@@ -194,6 +194,26 @@ describe("setupSftpCredentialScratchDir containment", () => {
     );
   });
 
+  test("the refusal names the secrets folder, and where the credential folder can go", () => {
+    const base = sandbox("scratch-refusal-words");
+    expect(() =>
+      setupSftpCredentialScratchDir(
+        path.join(base, "secrets"),
+        path.join(base, "data-root"),
+        [],
+        path.join(base, "secrets"),
+      ),
+    ).toThrowError(
+      expect.objectContaining({
+        message:
+          "the pasted-credential scratch directory must resolve strictly " +
+          "outside the secrets folder; set JOB_SFTP_CREDENTIAL_DIR to a " +
+          "directory used for nothing else (not the one with your signing " +
+          "key) and outside your working, shared, secrets, and input folders",
+      }) as Error,
+    );
+  });
+
   test("refuses to boot when the scratch dir is a parent of the secrets mount", () => {
     const base = sandbox("scratch-parent-secrets");
     const dataRoot = path.join(base, "data-root");
@@ -270,7 +290,7 @@ describe("a folder not made yet, under a symlinked parent", () => {
   test.each([
     ["your working folder", "dataRoot"],
     ["the shared folder", "rendezvousDir"],
-    ["the secrets mount", "secretsDir"],
+    ["the secrets folder", "secretsDir"],
     ["your input folder", "inputDir"],
   ])("is refused as %s, with nothing made", (label, role) => {
     const { real, missing, scratchDir, elsewhere } = linkedMissingFolder();

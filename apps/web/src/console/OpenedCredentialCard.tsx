@@ -38,10 +38,13 @@ const CREDENTIAL_SUPPLY_UNAVAILABLE =
 export function OpenedCredentialCard({
   settings,
   supplied,
+  onWindows,
   onSupplied,
 }: {
   settings: ReadonlyArray<string>;
   supplied: ReadonlyArray<string>;
+  /** Whether the console runs on Windows. */
+  onWindows: boolean;
   onSupplied: (supplied: Array<string>) => void;
 }) {
   return (
@@ -51,6 +54,7 @@ export function OpenedCredentialCard({
           key={setting}
           setting={setting}
           held={supplied.includes(setting)}
+          onWindows={onWindows}
           onSupplied={onSupplied}
         />
       ))}
@@ -61,10 +65,12 @@ export function OpenedCredentialCard({
 function OpenedCredentialPrompt({
   setting,
   held,
+  onWindows,
   onSupplied,
 }: {
   setting: string;
   held: boolean;
+  onWindows: boolean;
   onSupplied: (supplied: Array<string>) => void;
 }) {
   const [source, setSource] = useState<SftpCredentialSource | undefined>();
@@ -133,6 +139,7 @@ function OpenedCredentialPrompt({
           <CredentialSourceField
             source={source}
             error={error}
+            onWindows={onWindows}
             pickerOpen={pickerOpen}
             onPickerOpen={() => setPickerOpen(true)}
             onPickerClose={() => setPickerOpen(false)}

@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { JobApiConfigError } from "@jobs/gate";
 import { validateAuthoredSftpServer } from "@jobs/sftpServer";
@@ -9,6 +9,7 @@ import { validateAuthoredSftpServer } from "@jobs/sftpServer";
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
 import { TEST_HOST_KEY_FINGERPRINT } from "../../utils/jobFixtures";
+import { stubPlatform } from "../../utils/stubPlatform";
 
 // validateAuthoredSftpServer is the gate between an operator's in-console
 // authoring request and the connection block the console later composes into
@@ -19,6 +20,7 @@ import { TEST_HOST_KEY_FINGERPRINT } from "../../utils/jobFixtures";
 const { scratchDir, cleanup: removeScratchDirs } = trackScratchDirs();
 
 afterEach(() => {
+  vi.restoreAllMocks();
   removeScratchDirs();
 });
 
@@ -560,8 +562,10 @@ describe("validateAuthoredSftpServer mountRef credential path", () => {
       caught = error as Error;
     }
     expect(caught).toBeInstanceOf(JobApiConfigError);
-    expect(caught?.message).toContain("connection.credential");
-    expect(caught?.message).toContain("secrets folder");
+    expect(caught?.message).toBe(
+      "connection.credential names the secrets folder, which this console " +
+        "does not have. Choose the file again.",
+    );
   });
 
   test("an unknown mount id is rejected naming the field", () => {
@@ -590,6 +594,97 @@ describe("validateAuthoredSftpServer mountRef credential path", () => {
     expect(caught).toBeInstanceOf(JobApiConfigError);
     expect(caught?.message).toContain("connection.credential.mount");
   });
+
+  const CONTAINER_PLATFORM = "linux";
+  const NATIVE_PLATFORM = "win32";
+
+  test.each([
+    [
+      CONTAINER_PLATFORM,
+      "The console looks for it inside its container, not on your computer, " +
+        "so a path on your computer is not found. Choose the file from your " +
+        "folder instead of typing it.",
+    ],
+    [
+      NATIVE_PLATFORM,
+      "Check the path and that your account can open the file, or choose the " +
+        "file instead of typing its path.",
+    ],
+  ] as const)(
+    "on %s, a typed reference naming no file says what to check",
+    (platform, step) => {
+      const dir = scratchDir("sftp-server");
+      stubPlatform(platform);
+      expect(() =>
+        validateAuthoredSftpServer(
+          {
+            host: "sftp.partner.example",
+            hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
+            credential: {
+              kind: "ref",
+              ref: `@${path.join(dir, "absent")}`,
+              credType: "password",
+            },
+          },
+          path.join(dir, "data-root"),
+          [],
+        ),
+      ).toThrow(
+        new JobApiConfigError(
+          "The password file reference names no file the console can see. " +
+            step,
+        ),
+      );
+    },
+  );
+
+  test.each([
+    [
+      CONTAINER_PLATFORM,
+      "start the console with that folder mounted read-only as its secrets " +
+        "folder (add -v <that folder>:/secrets:ro --env " +
+        "JOB_SECRETS_DIR=/secrets to docker run), and choose the file there.",
+    ],
+    [
+      NATIVE_PLATFORM,
+      "start the console again with JOB_SECRETS_DIR set to that folder, and " +
+        "choose the file there.",
+    ],
+  ] as const)(
+    "on %s, the warning for a credential in a folder of the exchange says how to move it",
+    (platform, step) => {
+      const dataRoot = scratchDir("sftp-server");
+      const sharedFolder = scratchDir("sftp-server");
+      stubPlatform(platform);
+      const warnings = [dataRoot, sharedFolder].flatMap(
+        (folder) =>
+          validateAuthoredSftpServer(
+            {
+              host: "sftp.partner.example",
+              hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
+              credential: {
+                kind: "ref",
+                ref: `@${writeSecretFile(folder)}`,
+                credType: "password",
+              },
+            },
+            dataRoot,
+            [sharedFolder],
+          ).credentialWarnings,
+      );
+      expect(warnings).toHaveLength(2);
+      for (const warning of warnings) {
+        expect(
+          warning.endsWith(
+            "For better isolation, move the file to a folder of its own, " +
+              step,
+          ),
+        ).toBe(true);
+        if (platform === NATIVE_PLATFORM)
+          expect(warning).not.toMatch(/mount|docker|container/i);
+      }
+    },
+  );
 
   test("a resolved mountRef under the data root warns", () => {
     // The secrets mount is (mis)configured INSIDE the data root: the resolved

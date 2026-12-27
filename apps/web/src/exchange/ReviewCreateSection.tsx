@@ -746,6 +746,7 @@ export function ReviewCreateSection({
             {shownSftpServer !== undefined && (
               <OpenedSftpConnection
                 server={shownSftpServer}
+                onWindows={rendezvous?.onWindows === true}
                 {...(openedSftpEditing !== undefined
                   ? { editing: openedSftpEditing }
                   : {})}
@@ -758,6 +759,7 @@ export function ReviewCreateSection({
               shownSftpServer === undefined && (
                 <SftpConnectionCard
                   connection={sftpConnection ?? null}
+                  onWindows={rendezvous?.onWindows === true}
                   loadedForm={loadedSftpForm}
                   probeCeremony="exchange"
                   onAuthored={onAuthorConnection}

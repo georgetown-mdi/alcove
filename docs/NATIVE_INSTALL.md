@@ -118,6 +118,26 @@ If your partner writes into one folder and you write into another, set `JOB_REND
 
 The settings last until you close that PowerShell window, and a console you open from the Start menu does not have them.
 
+### Use an SFTP key or password file
+
+Keep the file in a folder of its own, outside your working folder and any folder you share with your partner.
+Alcove writes exchange files and results into the working folder, so a credential there can be shared with them.
+
+1. Make the folder, such as `C:\Secrets`, and put the key or password file in it. A key's passphrase goes in a file of its own.
+2. Stop the console if it is running.
+3. Open PowerShell in your working folder and run this with that folder's own path:
+
+   ```powershell
+   $env:JOB_SECRETS_DIR = "C:\Secrets"
+   alcove serve
+   ```
+
+4. In the connection form, select **Choose credential file** and pick the file.
+
+The setting lasts until you close that PowerShell window, and a console you open from the Start menu does not have it.
+Without the setting, you can type the file's path under **File reference** instead, as in `@C:\Secrets\sftp-password.txt`.
+A scheduled run reads the file from the same place, so leave it there.
+
 ### If the working folder's drive disconnects
 
 A console that is running does not notice by itself: a start page that is already open keeps the list of files it had.
@@ -152,6 +172,7 @@ To set up a first exchange, follow [Your first recurring exchange](CLI.md#your-f
 | --- | --- |
 | Configuration, shared secret (`.alcove.key`), input, and results | Your working folder, one for each partner |
 | Your signing key, if you sign receipts | `%LOCALAPPDATA%\alcove`, one key for your Windows account |
+| An SFTP password or key file of your own | A folder you choose ([Use an SFTP key or password file](#use-an-sftp-key-or-password-file)) |
 | An SFTP password or key pasted into the console | `%LOCALAPPDATA%\alcove\sftp-credentials` |
 
 - **Keep the working folder on your own drive.** Do not use a folder that syncs, such as OneDrive, or one your partner can read.

@@ -618,8 +618,8 @@ export function credentialSourceError(
     );
   if (source.kind === "path" && !isAtPath(source.ref.trim()))
     return (
-      "Type an @ and the file's absolute path inside the console's " +
-      "container, such as @/secrets/my-file.txt."
+      "Type an @ and the file's absolute path, as in the example above " +
+      "this box."
     );
   // A pasted value must be non-empty; whitespace is significant in a secret, so
   // it is not trimmed. An opened paste with an empty value is a raw source with an
