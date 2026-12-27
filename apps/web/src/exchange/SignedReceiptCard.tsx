@@ -16,11 +16,9 @@ import {
   browserSigningProblem,
 } from "@psi/browserSigning";
 import {
-  REPLACED_OPTION_SUFFIX,
   createSigningIdentity,
   fingerprintStart,
   listSigningIdentities,
-  replacedFingerprints,
   signingIdentityFailureMessage,
 } from "@psi/signingIdentityStore";
 import styles from "@styles/app.module.css";
@@ -64,8 +62,7 @@ function summaryOf(choice: BrowserSigningChoice): string {
  * The signed receipt of an exchange this browser runs, and the identity that
  * signs it: one already in this browser, a new one, or one loaded from a
  * file, all through the browser's identity store. Turning the receipt on
- * chooses the one usable identity there named `partyName` that none replaced,
- * or makes one where the store has no entry.
+ * chooses the one usable identity there named `partyName`, or makes one where the store has no entry.
  * Choosing an identity sets the exchange's party name to the one its
  * certificate states, through `onChoice`. A new identity is named `partyName`,
  * and its file is offered until the receipt is turned off, Done, another make
@@ -111,7 +108,6 @@ export function SignedReceiptCard({
   const [identities, setIdentities] = useState<Array<BrowserSigningIdentity>>(
     [],
   );
-  const [replaced, setReplaced] = useState<ReadonlySet<string>>(new Set());
   const [made, setMade] = useState<{ name: string; written: boolean }>();
   const [refusal, setRefusal] = useState<string>();
   const [listFailed, setListFailed] = useState(false);
@@ -143,7 +139,6 @@ export function SignedReceiptCard({
     }
     if (unmounted.current) return undefined;
     setListFailed(false);
-    setReplaced(replacedFingerprints(entries));
     const usable = usableIdentities(entries);
     setIdentities(usable);
     setNoneUsable(entries.length > 0 && usable.length === 0);
@@ -224,8 +219,8 @@ export function SignedReceiptCard({
     await readListing();
   }
 
-  /** Choose the one key this browser holds under the party name that no other
-   * replaced, or, where `mayMake`, make one where it holds none at all and the
+  /** Choose the one key this browser holds under the party name, or, where
+   * `mayMake`, make one where it holds none at all and the
    * party has a name.
    * A listing that failed says nothing about what it holds, so it makes none. */
   async function chooseOrMake(
@@ -234,10 +229,8 @@ export function SignedReceiptCard({
   ): Promise<void> {
     const entries = await readListing();
     if (entries === undefined || !applies(request)) return;
-    const replacedByAnother = replacedFingerprints(entries);
     const own = usableIdentities(entries).filter(
-      ({ name, fingerprint }) =>
-        name === partyNameRef.current && !replacedByAnother.has(fingerprint),
+      ({ name }) => name === partyNameRef.current,
     );
     if (own.length === 1) choose(own[0]);
     else if (
@@ -327,7 +320,7 @@ export function SignedReceiptCard({
                 { value: "", label: "Choose a signing key", disabled: true },
                 ...identities.map((identity) => ({
                   value: identity.fingerprint,
-                  label: `${identity.name} (${fingerprintStart(identity.fingerprint)})${replaced.has(identity.fingerprint) ? ` ${REPLACED_OPTION_SUFFIX}` : ""}`,
+                  label: `${identity.name} (${fingerprintStart(identity.fingerprint)})`,
                 })),
               ]}
               onChange={(event) => {

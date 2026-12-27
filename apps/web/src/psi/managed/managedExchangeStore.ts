@@ -40,9 +40,7 @@ import {
   applyManagedExchangeWorkingDirectory,
 } from "./managedRecordLocalEdits";
 import {
-  applyManagedExchangePartnerCertificateMove,
   applyManagedExchangePartnerSigningPin,
-  applyManagedExchangeReplacedFingerprintRemoval,
   applyManagedExchangeTrustedPartnerCertificate,
 } from "./managedRecordPartnerCertificate";
 import {
@@ -87,13 +85,9 @@ import { applyManagedExchangeScheduleAdvance } from "./managedRecordSchedule";
 import { automaticBackupOnMarker } from "./managedBackupState";
 import { buildManagedExchangeRecord } from "./managedRecordBuild";
 
-import type {
-  DivergentPartnerCertificate,
-  PartnerCertificateMove,
-} from "@alcove/core/exchange/signingChecks";
+import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { PartnerPredecessor } from "@alcove/core/config/signing";
 import type { RelayRegistrar } from "@alcove/connection-settings/connection";
 
 import type {
@@ -1100,38 +1094,6 @@ export async function updateManagedExchangeLocalFields(
 }
 
 /**
- * Inside `transaction`, which spans {@link MANAGED_EXCHANGE_STORE_NAME}, move
- * every stored exchange that signs with the browser identity whose
- * fingerprint is `from` to the one whose fingerprint is `to`, each by the
- * edit {@link applyManagedExchangeLocalEdits} makes for a changed identity,
- * which keeps the partner pin. A stored entry this build cannot read is left
- * as it is. The function returned gives the number moved once the
- * transaction completes.
- */
-export function moveManagedExchangesSigningIdentity(
-  { store, readEach }: ManagedStoreTransaction,
-  from: string,
-  to: string,
-): () => number {
-  const records = store(MANAGED_EXCHANGE_STORE_NAME);
-  let moved = 0;
-  readEach([records.getAll()], ([stored]) => {
-    for (const raw of stored as Array<unknown>) {
-      const parsed = safeParseManagedExchangeRecord(raw);
-      if (!parsed.success) continue;
-      const { signingIdentity } = parsed.data;
-      if (signingIdentity.kind !== "browser") continue;
-      if (signingIdentity.fingerprint !== from) continue;
-      records.put(
-        applyManagedExchangeLocalEdits(parsed.data, { signingIdentity: to }),
-      );
-      moved += 1;
-    }
-  });
-  return () => moved;
-}
-
-/**
  * Persist a rotation to the stored record: advance the rotated secret and the
  * `expires` bound, put the retired secret's verifier at the head of the
  * rotation history, set the previous secret the rotation states, remove the
@@ -1699,59 +1661,6 @@ export async function persistManagedRunPartnerSigningPin(
 }
 
 /**
- * What {@link persistManagedRunPartnerCertificateMove} did: recorded the move,
- * with the replaced fingerprint its write dropped where the record kept a
- * different one, or recorded nothing, because the stored record no longer
- * pinned the predecessor in certificate mode or the write failed.
- */
-export type ManagedPartnerCertificateMoveWrite =
-  | { recorded: true; dropped?: string }
-  | { recorded: false; reason: "pinChanged" | "writeFailed" };
-
-/**
- * Record a pin a verified succession moved
- * ({@link applyManagedExchangePartnerCertificateMove}): the new pin and the
- * replaced fingerprint with `replacedOn`, inside one strict-durability
- * readwrite transaction, so the compare against the predecessor reads the
- * freshest stored record and nothing lands between it and the write. Nothing
- * throws: every failure writes nothing and is answered, since the statement
- * has authenticated the successor and the run goes on with it.
- */
-export async function persistManagedRunPartnerCertificateMove(
-  id: string,
-  move: PartnerCertificateMove,
-  replacedOn: string,
-): Promise<ManagedPartnerCertificateMoveWrite> {
-  const outcome: { dropped?: string; pinChanged?: true } = {};
-  try {
-    await modifyStoredRecord(
-      id,
-      (existing) => {
-        const moved = applyManagedExchangePartnerCertificateMove(
-          existing,
-          move,
-          replacedOn,
-        );
-        if (moved === undefined) {
-          outcome.pinChanged = true;
-          return { unwritten: existing };
-        }
-        if (moved.dropped !== undefined) outcome.dropped = moved.dropped;
-        return moved.record;
-      },
-      { runnable: true },
-    );
-  } catch {
-    return { recorded: false, reason: "writeFailed" };
-  }
-  if (outcome.pinChanged === true)
-    return { recorded: false, reason: "pinChanged" };
-  return outcome.dropped === undefined
-    ? { recorded: true }
-    : { recorded: true, dropped: outcome.dropped };
-}
-
-/**
  * The operator's trust of the certificate the stored exchange's last run
  * refused: its partner pin becomes the refusal's `presented`, read from the
  * record inside one strict-durability readwrite transaction, and only while
@@ -1775,27 +1684,6 @@ export async function trustManagedExchangePartnerCertificate(
     (existing) =>
       applyManagedExchangeTrustedPartnerCertificate(existing, shown),
     { runnable: true },
-  );
-}
-
-/**
- * The operator's removal of the partner's replaced fingerprint
- * ({@link applyManagedExchangeReplacedFingerprintRemoval}), read and written
- * inside one strict-durability readwrite transaction, only while the stored
- * document still holds `shown`, the replaced fingerprint the operator was
- * shown. No run calls it.
- *
- * @throws {ManagedReplacedFingerprintChangedError} if the stored document
- *   holds no replaced fingerprint, or another one than `shown`.
- * @throws {Error} if no record with `id` exists.
- * @throws {ZodError} if the stored value or the resulting record is invalid.
- */
-export async function removeManagedExchangeReplacedFingerprint(
-  id: string,
-  shown: PartnerPredecessor,
-): Promise<ManagedExchangeRecord> {
-  return modifyStoredRecord(id, (existing) =>
-    applyManagedExchangeReplacedFingerprintRemoval(existing, shown),
   );
 }
 

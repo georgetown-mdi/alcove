@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
@@ -14,52 +16,39 @@ import {
   parseSigningIdentity,
   serializeSigningIdentity,
   signingKeyHandleFromIdentity,
-  verifyPartnerSuccession,
 } from "@alcove/core/records/signingIdentity";
 import {
   assembleExchangeSpec,
   connectionFromLocator,
 } from "@alcove/core/config/exchangeFile";
-import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { verifyDualSignedRecord } from "@alcove/core/records/signedReceiptVerification";
 
-import {
-  ALREADY_SUCCEEDED_MESSAGE,
-  ALREADY_UPGRADED_MESSAGE,
-  MAX_SIGNING_IDENTITY_FILE_BYTES,
-  RESUME_IDENTITY_FILE_STEP,
-  SIGNING_IDENTITY_FILE_NAME,
-  SigningIdentityRefusedError,
-  UPGRADE_MISSING_MESSAGE,
-  UPGRADE_UNAVAILABLE_MESSAGE,
-  createSigningIdentity,
-  deleteSigningIdentity,
-  fingerprintStart,
-  getSigningIdentity,
-  hasMlDsa87Key,
-  isUpgradable,
-  listSigningIdentities,
-  loadExpectedSigningIdentityFile,
-  loadPartySigningIdentityFile,
-  loadSigningIdentityFile,
-  replacedFingerprints,
-  resumeIdentityFailureMessage,
-  signingIdentityFailureMessage,
-  signingIdentityFileName,
-  successorOf,
-  upgradeSigningIdentity,
-} from "@psi/signingIdentityStore";
 import {
   MANAGED_EXCHANGE_DB_NAME,
   SIGNING_IDENTITY_STORE_NAME,
   clearManagedExchanges,
   createManagedExchange,
   deleteManagedExchange,
-  getManagedExchange,
   runTransaction,
 } from "@psi/managed/managedExchangeStore";
-import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
+import {
+  MAX_SIGNING_IDENTITY_FILE_BYTES,
+  RESUME_IDENTITY_FILE_STEP,
+  SIGNING_IDENTITY_FILE_NAME,
+  SigningIdentityRefusedError,
+  createSigningIdentity,
+  deleteSigningIdentity,
+  fingerprintStart,
+  getSigningIdentity,
+  listSigningIdentities,
+  loadExpectedSigningIdentityFile,
+  loadPartySigningIdentityFile,
+  loadSigningIdentityFile,
+  resumeIdentityFailureMessage,
+  signingIdentityFailureMessage,
+  signingIdentityFileName,
+} from "@psi/signingIdentityStore";
 
 import { createFakeIndexedDb } from "../../utils/fakeIndexedDb";
 
@@ -276,7 +265,6 @@ describe("loading the command line's identity file", () => {
 
     expect(added).toBe(true);
     expect(identity.handle.certificate).toEqual(dual.certificate);
-    expect(hasMlDsa87Key(identity)).toBe(true);
     const entry = stored(identity.fingerprint)!;
     await expectExportRefused(entry["privateKey"] as CryptoKey);
     await expectExportRefused(entry["mlDsaPrivateKey"] as CryptoKey);
@@ -607,7 +595,7 @@ describe("making a new identity", () => {
     expect(dual.identity.handle.certificate.version).toBe(
       SIGNING_CERTIFICATE_V2_VERSION,
     );
-    expect(hasMlDsa87Key(dual.identity)).toBe(true);
+    expect(isDualCertificate(dual.identity.handle.certificate)).toBe(true);
     await expectExportRefused(dual.identity.handle.mlDsaPrivateKey!);
     expect(
       await verifyReceiptSignedBy(
@@ -623,7 +611,9 @@ describe("making a new identity", () => {
     expect(ecdsaOnly.identity.handle.certificate.version).toBe(
       SIGNING_CERTIFICATE_V2_VERSION,
     );
-    expect(hasMlDsa87Key(ecdsaOnly.identity)).toBe(false);
+    expect(isDualCertificate(ecdsaOnly.identity.handle.certificate)).toBe(
+      false,
+    );
     expect(ecdsaOnly.identity.handle.mlDsaPrivateKey).toBeUndefined();
     expect(Object.keys(stored(ecdsaOnly.identity.fingerprint)!).sort()).toEqual(
       ["certificate", "privateKey"],
@@ -786,28 +776,6 @@ async function storeV1Entry(name: string): Promise<string> {
   return fingerprint;
 }
 
-/** A saved exchange that signs with the browser identity `fingerprint` and
- * pins `partner`. */
-async function signingExchange(
-  fingerprint: string,
-  partner: string,
-): Promise<string> {
-  const created = await createManagedExchange({
-    label: "",
-    exchangeFile: composeManagedExchangeFile({
-      connection: { channel: "webrtc", host: "signaling.example.org" },
-      linkageTerms: getDefaultLinkageTerms("County Health Dept"),
-      signing: { mode: "certificate", partnerFingerprint: partner },
-    }),
-    side: "inviter",
-    sharedSecret: generateSharedSecret(),
-    signingIdentity: { kind: "browser", fingerprint },
-  });
-  return created.id;
-}
-
-const PARTNER_PIN = `${"P".repeat(42)}A`;
-
 describe("a v1 identity stored by an earlier build", () => {
   test("is listed as usable and signs a v1 certificate's receipt", async () => {
     const fingerprint = await storeV1Entry("County Health Dept");
@@ -821,233 +789,71 @@ describe("a v1 identity stored by an earlier build", () => {
       SIGNING_CERTIFICATE_VERSION,
     );
     expect(identity?.handle.mlDsaPrivateKey).toBeUndefined();
-    expect(reloaded.hasMlDsa87Key(identity!)).toBe(false);
     expect(await verifyReceiptSignedBy(identity!.handle, fingerprint)).toBe(
       "verified",
     );
   });
 });
 
-describe("upgrading an identity", () => {
-  test("stores a dual successor that its predecessor vouches for, moves the saved exchanges that signed with the predecessor, and keeps the predecessor", async () => {
-    const predecessor = await storeV1Entry("County Health Dept");
-    const other = await createSigningIdentity(
-      "County Health Dept",
-      NO_ML_DSA_87_SIGNING,
-    );
-    const moving = [
-      await signingExchange(predecessor, PARTNER_PIN),
-      await signingExchange(predecessor, PARTNER_PIN),
-    ];
-    const staying = await signingExchange(
-      other.identity.fingerprint,
-      PARTNER_PIN,
-    );
+/** The file `alcove signing fingerprint --upgrade` of v0.9.0-beta.2 left,
+ * holding a statement its replaced key signed. */
+function upgradedKeyFile(): string {
+  return readFileSync(
+    new URL(
+      "../../../../../packages/core/test/config/fixtures/shipped/v0.9.0-beta.2/upgraded.signing-key.json",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+}
 
-    const { identity, file, movedExchanges } =
-      await upgradeSigningIdentity(predecessor);
+const UPGRADED_KEY_FINGERPRINT = "qrtGOX_zlSFjlyM6-pB5iSagw8B7L-YTbCZB4qCjbDk";
 
-    expect(identity.name).toBe("County Health Dept");
-    expect(identity.fingerprint).not.toBe(predecessor);
-    expect(hasMlDsa87Key(identity)).toBe(true);
-    expect(movedExchanges).toBe(2);
-    for (const id of moving) {
-      const record = await getManagedExchange(id);
-      expect(record?.signingIdentity).toEqual({
-        kind: "browser",
-        fingerprint: identity.fingerprint,
-      });
-      expect(record?.exchangeFile.signing).toEqual({
-        mode: "certificate",
-        partnerFingerprint: PARTNER_PIN,
-      });
-    }
-    expect((await getManagedExchange(staying))?.signingIdentity).toEqual({
-      kind: "browser",
-      fingerprint: other.identity.fingerprint,
-    });
-    expect((await getSigningIdentity(predecessor))?.fingerprint).toBe(
-      predecessor,
-    );
+describe("a key v0.9.0-beta.2 upgraded", () => {
+  test("loads from its file and signs, its statement not stored", async () => {
+    expect(JSON.parse(upgradedKeyFile())).toHaveProperty("succession");
 
-    vi.resetModules();
-    const reloaded = await import("@psi/signingIdentityStore");
-    const read = await reloaded.getSigningIdentity(identity.fingerprint);
-    const succession = read!.handle.succession!;
-    expect(await computeCertificateFingerprint(succession.certificate)).toBe(
-      predecessor,
-    );
+    const { identity } = await loadSigningIdentityFile(upgradedKeyFile());
+
+    expect(identity.fingerprint).toBe(UPGRADED_KEY_FINGERPRINT);
+    expect(stored(identity.fingerprint)).not.toHaveProperty("succession");
     expect(
-      await verifyPartnerSuccession({
-        statement: succession,
-        presented: read!.handle.certificate,
-        pinnedFingerprint: predecessor,
-        partnerAgreedIdentity: "County Health Dept",
-      }),
-    ).toEqual({
-      verified: true,
-      predecessor,
-      successor: identity.fingerprint,
-      successorSelfSignature: "verified",
-    });
-    expect(
-      await verifyReceiptSignedBy(read!.handle, identity.fingerprint),
+      await verifyReceiptSignedBy(identity.handle, identity.fingerprint),
     ).toBe("verified");
-
-    const written = await parseSigningIdentity(JSON.parse(file.contents()));
-    expect(written.succession).toEqual(succession);
-    expect(written.certificate).toEqual(identity.handle.certificate);
-    expect(file.fileName).toBe(
-      "alcove-signing-identity-County-Health-Dept.json",
-    );
   });
 
-  test("an ECDSA-only identity upgrades too", async () => {
-    const { identity: ecdsaOnly } = await createSigningIdentity(
-      "County Health Dept",
-      NO_ML_DSA_87_SIGNING,
-    );
-    const { identity } = await upgradeSigningIdentity(ecdsaOnly.fingerprint);
-    expect(hasMlDsa87Key(identity)).toBe(true);
-    expect(
-      await computeCertificateFingerprint(
-        identity.handle.succession!.certificate,
-      ),
-    ).toBe(ecdsaOnly.fingerprint);
-  });
+  test.each([
+    [
+      "as that build stored it",
+      (): unknown =>
+        (JSON.parse(upgradedKeyFile()) as Record<string, unknown>)[
+          "succession"
+        ],
+    ],
+    ["malformed", (): unknown => ({ certificate: {}, signature: 7 })],
+    ["not an object", (): unknown => "damaged"],
+  ])(
+    "is usable from a store entry whose statement is %s",
+    async (_what, statement) => {
+      const { identity } = await loadSigningIdentityFile(upgradedKeyFile());
+      stored(identity.fingerprint)!["succession"] = statement();
 
-  test("is refused where the browser cannot sign with ML-DSA-87, naming where it can, and nothing is written", async () => {
-    const predecessor = await storeV1Entry("County Health Dept");
-    const writes = writeCount();
+      expect(await listSigningIdentities()).toEqual([
+        {
+          kind: "usable",
+          identity: expect.objectContaining({
+            fingerprint: UPGRADED_KEY_FINGERPRINT,
+          }) as unknown,
+        },
+      ]);
+      const read = await getSigningIdentity(identity.fingerprint);
+      expect(await verifyReceiptSignedBy(read!.handle, read!.fingerprint)).toBe(
+        "verified",
+      );
+    },
+  );
+});
 
-    const upgrade = upgradeSigningIdentity(predecessor, NO_ML_DSA_87_SIGNING);
-
-    await expect(upgrade).rejects.toBeInstanceOf(SigningIdentityRefusedError);
-    await expect(upgrade).rejects.toThrow(UPGRADE_UNAVAILABLE_MESSAGE);
-    expect(UPGRADE_UNAVAILABLE_MESSAGE).toBe(
-      "This browser cannot make an ML-DSA-87 key, so it cannot upgrade this " +
-        "key. The key keeps signing with P-256 here. If you kept its " +
-        "file, you can upgrade it in a browser that can, such as Chromium.",
-    );
-    expect(writeCount()).toBe(writes);
-    expect(await listSigningIdentities()).toHaveLength(1);
-  });
-
-  test("is refused for an identity that already has an ML-DSA-87 key", async () => {
-    const { identity } = await createSigningIdentity("County Health Dept");
-    await expect(upgradeSigningIdentity(identity.fingerprint)).rejects.toThrow(
-      ALREADY_UPGRADED_MESSAGE,
-    );
-    expect(await listSigningIdentities()).toHaveLength(1);
-  });
-
-  test("is refused for an identity a stored identity already succeeds, with nothing stored, and the identity is no longer upgradable", async () => {
-    const predecessor = await storeV1Entry("County Health Dept");
-    const { identity: successor } = await upgradeSigningIdentity(predecessor);
-    const writes = writeCount();
-
-    const second = upgradeSigningIdentity(predecessor);
-
-    await expect(second).rejects.toBeInstanceOf(SigningIdentityRefusedError);
-    await expect(second).rejects.toThrow(
-      "This key has already been upgraded. The upgraded key has the " +
-        "same name and is in the list.",
-    );
-    expect(ALREADY_SUCCEEDED_MESSAGE).toBe(
-      "This key has already been upgraded. The upgraded key has the " +
-        "same name and is in the list.",
-    );
-    expect(writeCount()).toBe(writes);
-    const listing = await listSigningIdentities();
-    expect(listing).toHaveLength(2);
-    const old = listing.find(
-      (entry) =>
-        entry.kind === "usable" && entry.identity.fingerprint === predecessor,
-    );
-    expect(old?.kind === "usable" && isUpgradable(old.identity, listing)).toBe(
-      false,
-    );
-    expect(successor.predecessorFingerprint).toBe(predecessor);
-  });
-
-  test("finds the successor of a replaced identity while the successor is held, and none once it is deleted", async () => {
-    const predecessor = await storeV1Entry("County Health Dept");
-    const { identity: successor } = await upgradeSigningIdentity(predecessor);
-    await createSigningIdentity("State Lab");
-
-    const held = await listSigningIdentities();
-    const usable = held.flatMap((entry) =>
-      entry.kind === "usable" ? [entry.identity] : [],
-    );
-    const old = usable.find((identity) => identity.fingerprint === predecessor);
-    const other = usable.find((identity) => identity.name === "State Lab");
-    expect(successorOf(old!, held)?.fingerprint).toBe(successor.fingerprint);
-    expect(successorOf(successor, held)).toBeUndefined();
-    expect(successorOf(other!, held)).toBeUndefined();
-    expect(replacedFingerprints(held)).toEqual(new Set([predecessor]));
-
-    await deleteSigningIdentity(successor.fingerprint);
-    const remaining = await listSigningIdentities();
-    expect(successorOf(old!, remaining)).toBeUndefined();
-    expect(replacedFingerprints(remaining)).toEqual(new Set());
-    expect(isUpgradable(old!, remaining)).toBe(true);
-  });
-
-  test("names an identity by the first eight characters of its fingerprint", () => {
-    expect(fingerprintStart("abcdefghijklmnop")).toBe("abcdefgh");
-  });
-
-  test("is refused for a fingerprint that is not stored", async () => {
-    const upgrade = upgradeSigningIdentity("N".repeat(43));
-
-    await expect(upgrade).rejects.toBeInstanceOf(SigningIdentityRefusedError);
-    await expect(upgrade).rejects.toThrow(
-      "This key is no longer saved in this browser, so there is nothing " +
-        "to upgrade.",
-    );
-    expect(UPGRADE_MISSING_MESSAGE).toBe(
-      "This key is no longer saved in this browser, so there is nothing " +
-        "to upgrade.",
-    );
-    expect(await listSigningIdentities()).toHaveLength(0);
-  });
-
-  test("a stored succession statement that fails its checks makes the entry unusable", async () => {
-    const predecessor = await storeV1Entry("County Health Dept");
-    const { identity } = await upgradeSigningIdentity(predecessor);
-    const entry = stored(identity.fingerprint)!;
-    const succession = entry["succession"] as { signature: string };
-    entry["succession"] = { ...succession, signature: "A".repeat(86) };
-
-    await expect(getSigningIdentity(identity.fingerprint)).rejects.toThrow(
-      /succession statement fails check 5/,
-    );
-    const listing = await listSigningIdentities();
-    expect(listing).toContainEqual({
-      kind: "unusable",
-      storedUnder: identity.fingerprint,
-      predecessorFingerprint: predecessor,
-    });
-    expect(replacedFingerprints(listing)).toEqual(new Set([predecessor]));
-
-    entry["succession"] = { certificate: {}, signature: "A".repeat(86) };
-    expect(await listSigningIdentities()).toContainEqual({
-      kind: "unusable",
-      storedUnder: identity.fingerprint,
-    });
-  });
-
-  test("the upgraded identity's file, at the longest name the terms state, is within the identity file cap and loads elsewhere", async () => {
-    const name = "é".repeat(1024);
-    const predecessor = await storeV1Entry(name);
-    const { file } = await upgradeSigningIdentity(predecessor);
-    const contents = file.contents();
-    expect(new TextEncoder().encode(contents).byteLength).toBeLessThan(
-      MAX_SIGNING_IDENTITY_FILE_BYTES,
-    );
-
-    vi.stubGlobal("indexedDB", createFakeIndexedDb().factory);
-    const { identity } = await loadSigningIdentityFile(contents);
-    expect(identity.handle.succession).toBeDefined();
-  });
+test("a key's short name is the first eight characters of its fingerprint", () => {
+  expect(fingerprintStart("abcdefghijklmnop")).toBe("abcdefgh");
 });

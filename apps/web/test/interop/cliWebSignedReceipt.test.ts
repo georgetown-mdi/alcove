@@ -478,7 +478,7 @@ describe("a web party and a CLI party that both sign", () => {
     });
   });
 
-  test("the CLI replaces its identity after inviting; the web party refuses it before any data is sent", async () => {
+  test("the CLI replaces its identity after inviting; the web party refuses it before sending any of its data", async () => {
     await fingerprintMade(workspace.cliIdentityFile, CLI_IDENTITY);
     const token = await cliInvitesSigning();
     await cliReplacesIdentity();

@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { describe, expect, test } from "vitest";
 
 import {
@@ -352,7 +354,6 @@ describe("loading a v2 identity", () => {
 
   test.each([
     ["an unknown top-level member", { ...dual, comment: "added" }],
-    ["a succession that is not a statement", { ...dual, succession: {} }],
     [
       "an unknown member in mlDsaPrivateKey",
       { ...dual, mlDsaPrivateKey: { ...dual.mlDsaPrivateKey, ext: true } },
@@ -496,6 +497,56 @@ describe("a v1 identity file through the migration step", () => {
         version: "alcove-signing-identity/v3",
       }),
     ).rejects.toThrow(/not a signing key file of a recognized format/);
+  });
+});
+
+// The statement v0.9.0-beta.2's upgrade kept in the key file
+// (docs/spec/SIGNED_RECEIPT.md, "The v2 signing identity").
+describe("a signing key file holding a succession", async () => {
+  const written: unknown = JSON.parse(
+    readFileSync(
+      new URL(
+        "../config/fixtures/shipped/v0.9.0-beta.2/upgraded.signing-key.json",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  );
+  const { succession, ...withoutIt } = written as Record<string, unknown>;
+
+  test("as v0.9.0-beta.2 wrote it loads without it, and signs", async () => {
+    expect(succession).toBeDefined();
+    const loaded = await parseSigningIdentity(clone(written));
+    expect(loaded).toEqual(withoutIt);
+    expect(serializeSigningIdentity(loaded)).not.toContain("succession");
+    const handle = await signingKeyHandleFromIdentity(loaded);
+    expect(isDualCertificate(handle.certificate)).toBe(true);
+    await expect(assertSigningKeyHandle(handle)).resolves.toBeUndefined();
+    expect(await certificateFromIdentityDocument(clone(written))).toEqual(
+      withoutIt["certificate"],
+    );
+  });
+
+  test.each([
+    ["an empty object", {}],
+    ["a string", "a statement"],
+    ["null", null],
+    [
+      "a statement with its signature cut",
+      { ...(succession as object), signature: "A" },
+    ],
+  ])("%s there is read past", async (_case, value) => {
+    const document = { ...withoutIt, succession: value };
+    expect(await parseSigningIdentity(clone(document))).toEqual(withoutIt);
+    expect(await certificateFromIdentityDocument(clone(document))).toEqual(
+      withoutIt["certificate"],
+    );
+  });
+
+  test("another member beside it is refused", async () => {
+    await expect(
+      parseSigningIdentity({ ...(written as object), comment: "added" }),
+    ).rejects.toThrow();
   });
 });
 

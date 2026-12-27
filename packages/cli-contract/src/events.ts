@@ -144,62 +144,15 @@ export interface WarningEvent extends EventBase {
   /** Columns taken, more than `columns` lists where it was cut. */
   columnCount?: number;
   /**
-   * The fingerprints of a pin a verified succession moved;
-   * `partnerCertificateMoved` and `partnerCertificateMoveUnrecorded` only.
-   */
-  partnerCertificateMove?: WarningEventPartnerCertificateMove;
-  /**
-   * `"notChecked"` where the partner certificate the run now trusts, the
-   * pinned one or the successor, had only its ECDSA self-signature checked,
-   * since the run cannot verify ML-DSA-87; absent otherwise.
-   * `partnerCertificatePinned`, `partnerCertificateMoved` and
-   * `partnerCertificateMoveUnrecorded` only.
+   * `"notChecked"` where the partner certificate the run pinned had only its
+   * ECDSA self-signature checked, since the run cannot verify ML-DSA-87;
+   * absent otherwise. `partnerCertificatePinned` only.
    */
   mlDsa87SelfSignature?: typeof WARNING_EVENT_ML_DSA_87_NOT_CHECKED;
 }
 
 /** The one value of {@link WarningEvent.mlDsa87SelfSignature}. */
 export const WARNING_EVENT_ML_DSA_87_NOT_CHECKED = "notChecked";
-
-/** The `warning` event's {@link WarningEvent.partnerCertificateMove}. */
-export interface WarningEventPartnerCertificateMove {
-  /** The pin the run met, which the partner's statement replaced. */
-  predecessor: string;
-  /** The certificate the run continued with. */
-  successor: string;
-  /** The replaced fingerprint the recording write dropped, where it kept a
-   * different one; `partnerCertificateMoved` only. */
-  dropped?: string;
-}
-
-/**
- * Whether `value` is a {@link WarningEvent.partnerCertificateMove}:
- * `predecessor` and `successor`, and optionally `dropped`, each a fingerprint
- * in core's canonical form, with `predecessor` and `successor` not equal.
- */
-export function isWarningEventPartnerCertificateMove(
-  value: unknown,
-): value is WarningEventPartnerCertificateMove {
-  if (value === null || typeof value !== "object" || Array.isArray(value))
-    return false;
-  const fields = value as Record<string, unknown>;
-  const keys = Object.keys(fields);
-  const allowed = ["predecessor", "successor", "dropped"];
-  if (
-    !keys.every((key) => allowed.includes(key)) ||
-    !keys.includes("predecessor") ||
-    !keys.includes("successor")
-  )
-    return false;
-  const isFingerprint = (field: unknown): boolean =>
-    typeof field === "string" && FINGERPRINT_REGEX.test(field);
-  return (
-    isFingerprint(fields["predecessor"]) &&
-    isFingerprint(fields["successor"]) &&
-    fields["predecessor"] !== fields["successor"] &&
-    (!keys.includes("dropped") || isFingerprint(fields["dropped"]))
-  );
-}
 
 /**
  * This party's own counters for the run, emitted once just before the

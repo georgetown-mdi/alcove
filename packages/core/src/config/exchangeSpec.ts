@@ -223,9 +223,9 @@ const EXCHANGE_FILE_WIDTH_BOUNDS: WidthBounds = new Map([
  * than stripped, wherever in the document it sits: a consumer writes the parse
  * result back out, so a dropped key is a setting the operator wrote and the next
  * file does not hold ({@link droppedSettingIssues}; docs/spec/EXCHANGE_FILE.md,
- * "What a consumer does with a setting it cannot honor"), except the one
- * removed setting ({@link withoutRemovedSetting}). One key written in
- * both spellings is refused by the case conversion above
+ * "What a consumer does with a setting it cannot honor"), except the removed
+ * settings ({@link withoutRemovedSettings}). One key written in both
+ * spellings is refused by the case conversion above
  * (`keyFoldCollisionIssue`). Every refusal names its keys as the raw document
  * spells them (`unrecognizedKeysAsWritten`), the schema's own included.
  *
@@ -298,7 +298,7 @@ function safeParseWith(
     raw,
     EXCHANGE_FILE_WIDTH_BOUNDS,
     (camelized, parsed) => [
-      ...droppedSettingIssues(raw, withoutRemovedSetting(camelized), parsed),
+      ...droppedSettingIssues(raw, withoutRemovedSettings(camelized), parsed),
       ...exchangeFileVersionIssues(camelized, parsed, policy),
     ],
   );
@@ -307,11 +307,16 @@ function safeParseWith(
 }
 
 /**
- * The document without `connection.options.unexpected_files`, a setting of
- * earlier builds on `sftp` and `filedrop`: such a file that holds it loads, and
- * nothing reads it (docs/spec/EXCHANGE_FILE.md, "A removed setting").
+ * The document without the settings only earlier builds read,
+ * `connection.options.unexpected_files` on `sftp` and `filedrop` and
+ * `signing.partner_predecessor`: a file that holds one loads, and nothing reads
+ * it (docs/spec/EXCHANGE_FILE.md, "Removed settings").
  */
-function withoutRemovedSetting(camelized: unknown): unknown {
+function withoutRemovedSettings(camelized: unknown): unknown {
+  return withoutPartnerPredecessor(withoutUnexpectedFiles(camelized));
+}
+
+function withoutUnexpectedFiles(camelized: unknown): unknown {
   const document = camelized as {
     connection?: { channel?: unknown; options?: Record<string, unknown> };
   };
@@ -322,14 +327,21 @@ function withoutRemovedSetting(camelized: unknown): unknown {
   return { ...document, connection: { ...document.connection, options } };
 }
 
+function withoutPartnerPredecessor(camelized: unknown): unknown {
+  const document = camelized as { signing?: Record<string, unknown> };
+  if (document.signing === undefined) return camelized;
+  const { partnerPredecessor: _removed, ...signing } = document.signing;
+  return { ...document, signing };
+}
+
 /**
  * The format version table of the exchange file. Version 2 adds the two
- * fields `0.9.0-beta.1` refuses, version 3 the replaced fingerprint, and
- * version 4 the `common_id` type in the terms or the metadata, each of which
- * every earlier build refuses. A file declaring an earlier
- * version holding any of them is read too, so an operator who adds one to a
- * file by hand, or a run that writes one in place, need not change its
- * version (docs/spec/EXCHANGE_FILE.md, "The format version").
+ * fields `0.9.0-beta.1` refuses, and version 4 the `common_id` type in the
+ * terms or the metadata, each of which every earlier build refuses. Version 3
+ * added `signing.partner_predecessor`, which this build reads past. A file
+ * declaring an earlier version holding any of them is read too, so an operator
+ * who adds one to a file by hand need not change its version
+ * (docs/spec/EXCHANGE_FILE.md, "The format version").
  */
 export const EXCHANGE_FILE_VERSION_POLICY: FormatVersionPolicy = Object.freeze({
   current: 4,
@@ -344,12 +356,6 @@ export const EXCHANGE_FILE_VERSION_POLICY: FormatVersionPolicy = Object.freeze({
       path: Object.freeze(["keyStore"]),
       name: "key_store",
       version: 2,
-      readUnderEarlierVersions: true,
-    }),
-    Object.freeze({
-      path: Object.freeze(["signing", "partnerPredecessor"]),
-      name: "signing.partner_predecessor",
-      version: 3,
       readUnderEarlierVersions: true,
     }),
     Object.freeze({

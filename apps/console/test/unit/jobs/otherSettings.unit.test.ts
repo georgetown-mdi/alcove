@@ -148,8 +148,6 @@ describe("the settings no card edits", () => {
               "connection.server.host_key_fingerprint",
             ]
           : []),
-        "signing.partner_predecessor.fingerprint",
-        "signing.partner_predecessor.replaced_on",
       ]);
     },
   );

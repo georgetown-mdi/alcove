@@ -17,7 +17,6 @@ import {
   persistFilledPayloadReceive,
   persistHostKeyFingerprint,
   persistInvitationRelay,
-  persistPartnerCertificateMove,
   persistPartnerFingerprint,
   persistStatedPayloadSend,
   persistTermsUpdate,
@@ -29,8 +28,7 @@ import {
 // permission bits; and declining a file or folder this user may not write,
 // naming the file and leaving it unchanged.
 
-const PREDECESSOR = "WiJHb37O9YMHrcF0R6g0UXgzAjW60jWYVSTgqA326yg";
-const SUCCESSOR = "iWD-ZB69Oz6gOpaX_OoC7sD8ohIZj2lETC9qbl-IbPg";
+const FINGERPRINT = "iWD-ZB69Oz6gOpaX_OoC7sD8ohIZj2lETC9qbl-IbPg";
 
 const TERMS = YAML.stringify({
   linkage_terms: snakeizeKeys(getDefaultLinkageTerms("Agency A")),
@@ -80,8 +78,6 @@ interface Writer {
   name: string;
   source: string;
   write: (configPath: string) => unknown;
-  /** Whether the write declines by its return rather than by a throw. */
-  declinesBy?: (result: unknown) => void;
 }
 
 const WRITERS: readonly Writer[] = [
@@ -101,7 +97,7 @@ const WRITERS: readonly Writer[] = [
     name: "alcove accept: the inviter's signing fingerprint",
     source: FILEDROP,
     write: (configPath) =>
-      persistAcceptedPartnerFingerprint(configPath, SUCCESSOR),
+      persistAcceptedPartnerFingerprint(configPath, FINGERPRINT),
   },
   {
     name: "alcove accept: expected_partner_deduplicate",
@@ -141,19 +137,7 @@ const WRITERS: readonly Writer[] = [
   {
     name: "alcove exchange: the first-contact partner pin",
     source: certificate(),
-    write: (configPath) => persistPartnerFingerprint(configPath, SUCCESSOR),
-  },
-  {
-    name: "alcove exchange: the moved pin",
-    source: certificate(PREDECESSOR),
-    write: (configPath) =>
-      persistPartnerCertificateMove(
-        configPath,
-        { predecessor: PREDECESSOR, successor: SUCCESSOR },
-        "2026-12-16",
-      ),
-    declinesBy: (result) =>
-      expect(result).toEqual({ recorded: false, reason: "writeFailed" }),
+    write: (configPath) => persistPartnerFingerprint(configPath, FINGERPRINT),
   },
   {
     name: "alcove exchange: the payload columns filled from the partner's terms",
@@ -188,7 +172,7 @@ function linkedConfig(source: string): { link: string; target: string } {
 
 describe.skipIf(process.platform === "win32").each(WRITERS)(
   "$name",
-  ({ source, write, declinesBy }) => {
+  ({ source, write }) => {
     test("writes through a link to the file it names, and the link stays", () => {
       const { link, target } = linkedConfig(source);
       write(link);
@@ -217,7 +201,7 @@ describe.skipIf(process.platform === "win32").each(WRITERS)(
         const configPath = path.join(dir, "alcove.yaml");
         fs.writeFileSync(configPath, source);
         fs.chmodSync(configPath, 0o444);
-        expectDeclined(configPath, configPath, source, write, declinesBy);
+        expectDeclined(configPath, configPath, source, write);
         expect(fs.statSync(configPath).mode & 0o777).toBe(0o444);
       },
     );
@@ -227,7 +211,7 @@ describe.skipIf(process.platform === "win32").each(WRITERS)(
       () => {
         const { link, target } = linkedConfig(source);
         fs.chmodSync(path.dirname(target), 0o555);
-        expectDeclined(link, target, source, write, declinesBy);
+        expectDeclined(link, target, source, write);
         expect(fs.lstatSync(link).isSymbolicLink()).toBe(true);
       },
     );
@@ -248,13 +232,10 @@ function expectDeclined(
   file: string,
   source: string,
   write: Writer["write"],
-  declinesBy: Writer["declinesBy"],
 ): void {
-  if (declinesBy !== undefined) declinesBy(write(named));
-  else
-    expect(sanitizeErrorForDisplay(thrownBy(() => write(named)))).toContain(
-      named,
-    );
+  expect(sanitizeErrorForDisplay(thrownBy(() => write(named)))).toContain(
+    named,
+  );
   expect(fs.readFileSync(file, "utf8")).toBe(source);
 }
 
@@ -297,7 +278,7 @@ describe.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
     test("the first-contact pin names the link and the file it names", () => {
       const source = certificate();
       const { link, target } = unwritableLink(source);
-      const err = thrownBy(() => persistPartnerFingerprint(link, SUCCESSOR));
+      const err = thrownBy(() => persistPartnerFingerprint(link, FINGERPRINT));
       expectNamesBoth(err, link, target, source);
     });
 
@@ -313,7 +294,7 @@ describe.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
         refuseLocalWriteFault(
           { writingFor: "this acceptance", rerun: "accept again" },
           { what: "the configuration" },
-          () => persistAcceptedPartnerFingerprint(link, SUCCESSOR),
+          () => persistAcceptedPartnerFingerprint(link, FINGERPRINT),
         ),
       );
       expectNamesBoth(err, link, target, FILEDROP);

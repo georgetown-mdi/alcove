@@ -694,25 +694,6 @@ describe("format version 2: connection.sftp_relay and key_store", () => {
   );
 });
 
-test("format version 3: a written file holding signing.partner_predecessor states version 3", () => {
-  const spec = {
-    connection: connectionFromLocator(sftpLocator),
-    linkageTerms: baseTerms,
-    signing: {
-      mode: "certificate",
-      partnerFingerprint: "B".repeat(42) + "A",
-      partnerPredecessor: {
-        fingerprint: "C".repeat(42) + "A",
-        replacedOn: "2026-12-14",
-      },
-    },
-  } as ExchangeSpec;
-  expect(atLowestExchangeFileVersion(spec).formatVersion).toBe(3);
-  const yaml = serializeExchangeDocument({ ...spec, formatVersion: 1 });
-  expect(yaml.startsWith("format_version: 3\n")).toBe(true);
-  expect(parseExchangeSpec(parseYaml(yaml)).signing).toEqual(spec.signing);
-});
-
 test("a declared format_version below what the fields need is refused naming the field and the version", () => {
   const raw = {
     format_version: 1,

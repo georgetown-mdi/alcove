@@ -3049,7 +3049,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
       { identity: "the kept file names", flag: false, named: true },
       { identity: "at the default location", flag: false, named: false },
     ])(
-      "the kept partner_predecessor reaches a first online run signing with the identity $identity",
+      "a first online run signs with the identity $identity",
       async ({ flag, named }) => {
         const identityFile = named
           ? path.join(dir, "signing-identity.json")
@@ -3063,15 +3063,10 @@ describe("alcove accept over a kept configuration and its key file", () => {
           identityFile,
           await generateSigningIdentity("Agency B"),
         );
-        const partnerPredecessor = {
-          fingerprint: PINNED,
-          replacedOn: "2026-12-01",
-        };
         const files = keptFiles({
           extra: {
             signing: {
               mode: "none",
-              partnerPredecessor,
               ...(named && !flag && { identityFile }),
             },
           },
@@ -3091,10 +3086,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
         expect(exitCalls).toEqual([]);
         expect(
           runOnlineBootstrapMock.mock.calls[0]?.[0].acceptorSigning?.persist,
-        ).toMatchObject({
-          identityFilePath: identityFile,
-          partnerPredecessor,
-        });
+        ).toMatchObject({ identityFilePath: identityFile });
       },
     );
 
@@ -4641,7 +4633,7 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
     expect(refused.stderr).toContain(
       "this exchange signs receipts (signing.mode: certificate), but the " +
         "signing key is bound to a name other than the one --identity gives, " +
-        "so your partner would refuse it before any data is sent. Run this " +
+        "so your partner would refuse it. Run this " +
         "command again with --identity giving the name the key is bound to, " +
         "or create a key for the name --identity gives with the command " +
         "below; a new key changes your fingerprint, so your partner " +
@@ -4680,8 +4672,9 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
     const refused = await as("Agency Y");
     expect(refused.exitCalls).toEqual([[64]]);
     expect(refused.stderr).toContain(
-      "before any data is sent. Run this command again without --identity: the " +
-        "key is for the name in linkage_terms.identity. The signing key is " +
+      "so your partner would refuse it. Run this command again without " +
+        "--identity: the key is for the name in linkage_terms.identity. The " +
+        "signing key is " +
         'bound to "Agency B"; --identity is "Agency Y".',
     );
     const { exitCalls, stderr } = await as(undefined);

@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { afterEach, describe, expect, test } from "vitest";
-import { stringify as stringifyYaml } from "yaml";
+import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 
 import {
   camelizeKey,
@@ -59,6 +59,13 @@ import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 // readMountedConfiguration, so the sensitive-parse chokepoint, core's own
 // exchange-file schema (the unread-key refusal included), and the console's
 // own refusals are all in the path under test.
+
+/** The alcove.yaml v0.9.0-beta.2 left after a partner's key was replaced. */
+const BETA_2_MOVED_PIN_FILE = path.resolve(
+  import.meta.dirname,
+  "../../../../packages/core/test/config/fixtures/shipped/v0.9.0-beta.2",
+  "moved-pin-filedrop.alcove.yaml",
+);
 
 /** The host-key fingerprint every sftp fixture pins. Obviously fake, of the
  * canonical OpenSSH SHA256 shape core's schema grades. */
@@ -1420,7 +1427,6 @@ describe("the settings the page has no control for", () => {
         ...REFUSED,
         ...own,
         "expected_partner_deduplicate",
-        "signing.partner_predecessor",
       ]);
     },
   );
@@ -1451,24 +1457,36 @@ describe("the settings the page has no control for", () => {
     expect(response.document?.tokenMaxAgeDays).toBe(30);
   });
 
-  test("a partner's replaced certificate is named by its block, never its value", () => {
-    const fingerprint = "D".repeat(42) + "A";
-    const response = loadDocument(
-      savedSftpDocument({
+  test("a file v0.9.0-beta.2 left after a partner's key was replaced opens, its replaced fingerprint ignored", () => {
+    const text = fs.readFileSync(BETA_2_MOVED_PIN_FILE, "utf8");
+    const { partner_fingerprint: pin, partner_predecessor: replaced } = (
+      parseYaml(text) as {
         signing: {
-          mode: "certificate",
-          partner_fingerprint: PARTNER_FINGERPRINT,
-          identity_file: "/home/operator/.alcove/identity.json",
-          partner_predecessor: { fingerprint, replaced_on: "2026-12-14" },
-        },
-      }),
-    );
-    expect(response.carriedThrough).toEqual([
-      "expected_partner_deduplicate",
-      "signing.partner_predecessor",
-    ]);
-    expect(JSON.stringify(response)).not.toContain(fingerprint);
+          partner_fingerprint: string;
+          partner_predecessor: { fingerprint: string };
+        };
+      }
+    ).signing;
+    const response = readMountedConfiguration(text);
+    expect(response.carriedThrough).toEqual([]);
+    expect(JSON.stringify(response)).toContain(pin);
+    expect(JSON.stringify(response)).not.toContain(replaced.fingerprint);
   });
+
+  test.each([["no block"], [{ fingerprint: 7 }], [null]])(
+    "a malformed replaced fingerprint, %j, is ignored too",
+    (partner_predecessor) => {
+      const signing = {
+        mode: "certificate",
+        partner_fingerprint: PARTNER_FINGERPRINT,
+      };
+      expect(
+        loadDocument(
+          savedSftpDocument({ signing: { ...signing, partner_predecessor } }),
+        ),
+      ).toEqual(loadDocument(savedSftpDocument({ signing })));
+    },
+  );
 
   test("the page names them, and says nothing of what the run applies", async () => {
     const response = loadDocument(savedSftpDocument());

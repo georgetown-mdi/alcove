@@ -276,9 +276,6 @@ export async function acceptSigningIdentity(params: {
   keptSigningMode: SigningConfig["mode"] | undefined;
   /** The acceptance keeps a configuration already at `configPath`. */
   keptConfiguration: boolean;
-  /** The kept configuration's `signing.partner_predecessor`, which the run
-   * reads only to word a refusal. */
-  keptPartnerPredecessor: SigningConfig["partnerPredecessor"];
   /** The acceptance runs the exchange signed with the kept configuration's
    * identity unless it stops later: one without `--no-run`, over a kept
    * configuration that signs, on the URL form or with an input over a kept
@@ -398,7 +395,6 @@ export async function acceptSigningIdentity(params: {
     identity,
     identityFilePath: identityPath,
     partnerFingerprint: inviterSigningFingerprint,
-    partnerPredecessor: params.keptPartnerPredecessor,
     configPath,
   });
   return {
@@ -417,7 +413,6 @@ interface UnflaggedSigningParams {
   keptIdentityFile: string | undefined;
   keptSigningMode: SigningConfig["mode"] | undefined;
   keptConfiguration: boolean;
-  keptPartnerPredecessor: SigningConfig["partnerPredecessor"];
   termsIdentity: string;
   configPath: string;
   log: ReturnType<typeof getLogger>;
@@ -472,7 +467,6 @@ export async function foundAcceptSigningIdentity(
     identity,
     identityFilePath: location.path,
     partnerFingerprint: inviterSigningFingerprint,
-    partnerPredecessor: params.keptPartnerPredecessor,
     configPath,
   });
   return {
@@ -614,7 +608,6 @@ export function signingKeyOffer(
           }),
           identityFilePath: identityPath,
           partnerFingerprint: inviterSigningFingerprint,
-          partnerPredecessor: params.keptPartnerPredecessor,
           configPath,
         });
         reportSigningKey(key, log);
@@ -898,7 +891,6 @@ export async function keptConfigurationSigning(params: {
         identity,
         identityFilePath: location.path,
         partnerFingerprint: params.partnerFingerprint,
-        partnerPredecessor: kept.partnerPredecessor,
         configPath,
       }),
     },

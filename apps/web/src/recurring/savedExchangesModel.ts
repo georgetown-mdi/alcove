@@ -26,14 +26,10 @@ import {
   readManagedFailure,
   storageReach,
 } from "@psi/managed/managedFailureTiers";
-import {
-  recordedPartnerCertificateTrust,
-  replacedPartnerCertificateOn,
-  trustablePartnerCertificate,
-} from "@psi/managed/managedRecordPartnerCertificate";
 import { managedExchangeLapsed } from "@psi/managed/managedExpiry";
 import { managedRunHold } from "@psi/managed/managedRunHold";
 import { raisedStandingCondition } from "@psi/managed/managedRecordLastRun";
+import { recordedPartnerCertificateTrust } from "@psi/managed/managedRecordPartnerCertificate";
 import { runHoldRowLine } from "@psi/managed/managedRunHoldLine";
 import { turnKeyFailureText } from "@psi/transport/providerTurn";
 
@@ -201,9 +197,7 @@ export function relayRegistrationPendingLine(
  * partner-storage tiers' next run can do; `signs` is whether the exchange
  * signs its receipts; `trust` is where the exchange stands on a partner
  * certificate its last run refused: `trustable` where the exchange's page
- * offers to trust its fingerprint, `trusted` once the operator has;
- * `replacedOn` is the date of the exchange's replaced fingerprint where a
- * trustable refusal presented it. */
+ * offers to trust its fingerprint, `trusted` once the operator has. */
 function tierStatus(
   tier: ManagedFailureTier,
   at: string,
@@ -213,7 +207,6 @@ function tierStatus(
   reach: SavedExchangeReach,
   signs: boolean,
   trust: ReturnType<typeof recordedPartnerCertificateTrust>,
-  replacedOn: string | undefined,
   turnKeyFailure: TurnKeyFailure | undefined,
 ): string {
   switch (tier) {
@@ -246,8 +239,6 @@ function tierStatus(
     case "partner-channel-not-reliable":
       return `Last run stopped: your partner's data channel was refused (${at}); ask your partner to connect with the Alcove web app or command-line application`;
     case "refused-partner-certificate":
-      if (trust === "trustable" && replacedOn !== undefined)
-        return `Last run stopped (${at}): your partner presented the signing certificate they replaced; ask them to sign with their current one`;
       if (trust === "trustable")
         return `Last run stopped: your partner presented a different signing certificate (${at}); check it with your partner, then trust it on the exchange's page or ask them to sign with the one on file`;
       if (trust === "trusted")
@@ -403,11 +394,6 @@ function lastRunStatus(
     record.lastRun !== undefined
       ? dateTimeLabel(new Date(record.lastRun.at))
       : "";
-  const refused = trustablePartnerCertificate(record);
-  const replacedOn =
-    refused === undefined
-      ? undefined
-      : replacedPartnerCertificateOn(record, refused);
   return tierStatus(
     tier,
     at,
@@ -417,7 +403,6 @@ function lastRunStatus(
     reach,
     managedSigningFingerprint(record) !== undefined,
     recordedPartnerCertificateTrust(record),
-    replacedOn,
     record.lastRun?.turnKeyFailure,
   );
 }

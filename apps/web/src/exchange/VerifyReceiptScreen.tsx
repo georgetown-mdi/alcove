@@ -38,10 +38,8 @@ import {
   resolveCsvDelimiter,
 } from "@components/csvDelimiterChoice";
 import {
-  REPLACED_OPTION_SUFFIX,
   fingerprintStart,
   listSigningIdentities,
-  replacedFingerprints,
 } from "@psi/signingIdentityStore";
 import {
   getManagedExchange,
@@ -323,7 +321,6 @@ interface SavedExchangeChoice {
 interface HeldSigningKey {
   fingerprint: string;
   name: string;
-  replaced: boolean;
 }
 
 type HeldSigningKeys =
@@ -332,7 +329,6 @@ type HeldSigningKeys =
 async function readHeldSigningKeys(): Promise<HeldSigningKeys> {
   try {
     const entries = await listSigningIdentities();
-    const replaced = replacedFingerprints(entries);
     return {
       kind: "read",
       keys: entries.flatMap((entry) =>
@@ -341,7 +337,6 @@ async function readHeldSigningKeys(): Promise<HeldSigningKeys> {
               {
                 fingerprint: entry.identity.fingerprint,
                 name: sanitizeForDisplay(entry.identity.name),
-                replaced: replaced.has(entry.identity.fingerprint),
               },
             ]
           : [],
@@ -356,12 +351,11 @@ async function readHeldSigningKeys(): Promise<HeldSigningKeys> {
   }
 }
 
-/** The key the page fills in without asking: the only one held, unless a key
- * this browser cannot use has replaced it. */
+/** The key the page fills in without asking: the only one held. */
 function keyToFillIn(
   keys: ReadonlyArray<HeldSigningKey>,
 ): HeldSigningKey | undefined {
-  return keys.length === 1 && !keys[0].replaced ? keys[0] : undefined;
+  return keys.length === 1 ? keys[0] : undefined;
 }
 
 type SavedExchangeChoices =
@@ -434,9 +428,9 @@ function HeldKeyChoice({
       value={chosen?.fingerprint ?? ""}
       data={[
         { value: "", label: "None" },
-        ...held.keys.map(({ fingerprint, name, replaced }) => ({
+        ...held.keys.map(({ fingerprint, name }) => ({
           value: fingerprint,
-          label: `${name} (${fingerprintStart(fingerprint)})${replaced ? ` ${REPLACED_OPTION_SUFFIX}` : ""}`,
+          label: `${name} (${fingerprintStart(fingerprint)})`,
         })),
       ]}
       onChange={(event) => onChoose(event.currentTarget.value)}
@@ -505,7 +499,7 @@ export function VerifyReceiptScreen() {
   const [ownFingerprint, setOwnFingerprint] = useState("");
   const [heldKeys, setHeldKeys] = useState<HeldSigningKeys>();
   const [pinnedFingerprint, setPinnedFingerprint] = useState("");
-  // The saved exchange whose pin and replaced fingerprint anchor the partner's
+  // The saved exchange whose pin anchors the partner's
   // certificate where no fingerprint is typed; "" for none.
   const [savedExchanges, setSavedExchanges] = useState<SavedExchangeChoices>();
   const [savedExchangeId, setSavedExchangeId] = useState("");

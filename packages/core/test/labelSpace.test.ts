@@ -25,6 +25,7 @@ const SINGLE_LABELS: readonly string[] = [
   "alcove-signed-receipt-content/v1",
   "alcove-signing-cert-signature/v2",
   "alcove-signing-cert-fingerprint/v2",
+  // Held back from use: v0.9.0-beta.2's signing keys signed under it.
   "alcove-signing-cert-succession/v1",
 ];
 

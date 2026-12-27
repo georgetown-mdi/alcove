@@ -9,10 +9,7 @@ import type {
 import type { KeyStoreConfig } from "@alcove/core/config/keyStore";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
-import type {
-  PartnerPredecessor,
-  SigningConfig,
-} from "@alcove/core/config/signing";
+import type { SigningConfig } from "@alcove/core/config/signing";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 import { safeParseConnectionConfig } from "@alcove/connection-settings/connection";
 import { safeParseKeyStoreEntry } from "@alcove/core/config/keyStore";
@@ -20,7 +17,6 @@ import { safeParseLinkageTermsTheReaderWrote } from "@alcove/linkage-terms/linka
 import { safeParseMetadataTheReaderWrote } from "@alcove/linkage-terms/metadata";
 import {
   safeParsePartnerFingerprint,
-  safeParsePartnerPredecessor,
   safeParseSigningConfig,
 } from "@alcove/core/config/signing";
 import {
@@ -546,27 +542,11 @@ export function configSigningFields(
 }
 
 /**
- * `signing.partner_predecessor` from the raw signing `block` of the config at
+ * `signing.partner_fingerprint` from the raw signing `block` of the config at
  * `configPath`, for a reader that takes that one key from the block, held to
  * the rules {@link configSigningFrom} holds it to: a value that fails them,
  * null included, or the key written in both spellings, is the
- * {@link UsageError} that function throws.
- */
-export function configPartnerPredecessor(
-  configPath: string,
-  block: unknown,
-): PartnerPredecessor | undefined {
-  const result = safeParsePartnerPredecessor(
-    configSigningFields(configPath, block),
-  );
-  if (!result.success) throw signingKeyRefusal(configPath, result.error);
-  return result.data.partnerPredecessor;
-}
-
-/**
- * `signing.partner_fingerprint` from the raw signing `block` of the config at
- * `configPath`, read as {@link configPartnerPredecessor} reads the replaced
- * fingerprint. A string that is not a fingerprint, the one value written once
+ * {@link UsageError} that function throws. A string that is not a fingerprint, the one value written once
  * under one spelling, is refused with `malformedString()` where it is given.
  */
 export function configPartnerFingerprint(

@@ -168,7 +168,7 @@ are the standing definition of the managed exchange.
 | `ownRelay` | object or absent | The exchange's own relays: `turn` and `stun`, each a list of at most 8 urls (`MAX_RELAY_URLS`), and `websocket`, a WebSocket relay url, validated by `OwnRelaySchema` (`apps/web/src/psi/transport/ownRelaySetting.ts`), and `provider`, a relay provider's TURN key: `provider`, `cloudflare` the one, and `keyId`, validated as a `turn` entry's `key_id` is ([Provider-minted credentials](RELAY_CREDENTIALS.md#provider-minted-credentials)). It names at least one url or a provider's key. It holds no credential: each run mints its TURN credential from the shared secret, and the provider key's servers and credential from the provider with the key's API token, which is kept beside the record and never in it ([CREDENTIAL_STORAGE.md](CREDENTIAL_STORAGE.md#browser-turn-provider-token)). The exchange's runs list it beside the relay the invitation named, its re-invites name it, and its relay key registration and command-line export read its TURN urls. The operator edits it under Connection settings on the exchange's page. A record saved from a run in this browser takes the relays that run's Connection settings set; a pair import takes the `connection.turn` urls the configuration names beside its registrar in place of the stored TURN urls, and the provider key of its `turn` entry naming one, its `key_id` without its `api_token`, in place of the stored key, and keeps the stored STUN and WebSocket relay urls; a backup restore takes the backup's. Absent in a [configuration-only record](#the-configuration-only-record). **`schemaVersion` does not move for it**, as it did not for `relayRegistrar`: a record stored without it has no own relay. Stated limit: no migration fills it, so a record saved before the field existed reads as no own relay with the switch off. Its runs stop using the browser's TURN, STUN and WebSocket relays. Where the invitation names no STUN url either, a run lists the default STUN server, `stun.l.google.com` ([Which relay a run uses](RELAY_CREDENTIALS.md#the-invitations-relay-locator)). A record enrolled at a relay registrar also stops listing that relay and registering its relay key there. The operator sets the exchange's relays under Connection settings on its page to restore them. The export artifact holds it in its `local` block. |
 | `defaultRelayOn` | `true` or absent | Present where the exchange uses the relay server a build offers switched off ([RELAY_CREDENTIALS.md](RELAY_CREDENTIALS.md#enrolling-at-a-default-relay)): its runs list that relay and its re-invites name it. Absent, they leave it off. The operator sets it under Connection settings on the exchange's page. A record saved from a run in this browser takes the switch as that run's Connection settings set it; a backup restore takes the backup's; a pair import keeps the stored value, since a configuration has no field for it. Absent in a configuration-only record. `schemaVersion` does not move for it: a record stored without it has the switch off. The export artifact holds it in its `local` block. |
 | `standingCondition` | object | The unanswered **standing condition**: evidence that this device's secret may no longer be the partnership's, raised by a run and not answered since. It holds one of two forms, neither with free text: a raised condition, `since` (ISO 8601 UTC, the instant of the run that raised it) and `kind` (`"auth"` \| `"storage"` \| `"partner-storage"`), the three `failureKind`s whose remedy is out-of-band rather than an act on this device; or `{"kind": "none"}` while none stands. A condition an earlier build stored may also hold a `response`, which the read drops (see [A record an earlier build put on hold](#a-record-an-earlier-build-put-on-hold)). The field is **required**, so a reader never has to tell a record holding none from one written without the field: a record stored under `alcove-managed-exchange/v1`, which has no such field, is rejected whole and re-established by re-invite, as is one under `alcove-managed-exchange/v2` (see [Versioning](#versioning-a-stored-record-is-migrated-on-read)). It stands BESIDE `lastRun` rather than inside it because `lastRun` holds one run: the next run's stamp replaces it, so a no-show or a later success would otherwise carry the evidence off with the entry that held it and the operator would never again be asked for the confirmation the design requires (see [A standing condition outlives the run that raised it](../MANAGED_EXCHANGE.md#a-standing-condition-outlives-the-run-that-raised-it)). What raises and clears it is [The standing condition](#the-standing-condition). |
-| `signingIdentity` | object | The browser signing identity the exchange signs its receipts with: `{kind: "browser", fingerprint}`, the certificate fingerprint the identity is stored under in this browser ([CREDENTIAL_STORAGE.md](CREDENTIAL_STORAGE.md#browser-signing-identities)), which is also this party's own fingerprint for the exchange, or `{kind: "none"}` where the exchange signs nothing. The key is never in the record. The browser form is held only beside a `sharedSecret` and a document whose `signing` block is in `certificate` mode, the one mode it meets. The partner pin is that block's own `partnerFingerprint`: a run of an exchange holding none adopts the certificate the partner presents at the terms exchange and stores its fingerprint there before the run goes on, a run whose write fails stops, and no run replaces a pin on file except by a verified succession, which keeps the replaced fingerprint beside it ([A partner pin a succession moves](#a-partner-pin-a-succession-moves)). A run loads the identity by its fingerprint before connecting; where this browser holds no usable identity under it, the run stops there, records a `"signing-identity-missing"` failure, and names the fingerprint and the step that loads the identity from its file. Where the exchange signs nothing by the time that failure is read back, its notice says to run the exchange again instead, since that run needs no identity: the one exception to the `lastRun` rule that this kind is not presented as retryable. A scheduled run signs as a run the operator starts does. The exchange page's receipt setting changes the field through the local-fields edit (`signingIdentity`, a fingerprint or `null`): `null` writes `{kind: "none"}` and keeps the partner pin and the replaced fingerprint in a `signing` block of mode `none`, the form the command line holds a pin in while signing is off; a block holding neither is dropped. A fingerprint writes the browser form beside a `certificate` block that keeps the pin and the replaced fingerprint the block holds in either mode, so a run after signing is turned off and on again refuses a partner certificate other than that pin; where there is none, the next run adopts the partner's certificate. Neither a receipt-setting edit nor an inviter's re-invite removes the pin, and an acceptor's take of a partner's invitation replaces it after confirmation or keeps it ([A record that runs over SFTP](#a-record-that-runs-over-sftp)). |
+| `signingIdentity` | object | The browser signing identity the exchange signs its receipts with: `{kind: "browser", fingerprint}`, the certificate fingerprint the identity is stored under in this browser ([CREDENTIAL_STORAGE.md](CREDENTIAL_STORAGE.md#browser-signing-identities)), which is also this party's own fingerprint for the exchange, or `{kind: "none"}` where the exchange signs nothing. The key is never in the record. The browser form is held only beside a `sharedSecret` and a document whose `signing` block is in `certificate` mode, the one mode it meets. The partner pin is that block's own `partnerFingerprint`: a run of an exchange holding none adopts the certificate the partner presents at the terms exchange and stores its fingerprint there before the run goes on, a run whose write fails stops, and no run replaces a pin on file ([The partner's pin](#the-partners-pin)). A run loads the identity by its fingerprint before connecting; where this browser holds no usable identity under it, the run stops there, records a `"signing-identity-missing"` failure, and names the fingerprint and the step that loads the identity from its file. Where the exchange signs nothing by the time that failure is read back, its notice says to run the exchange again instead, since that run needs no identity: the one exception to the `lastRun` rule that this kind is not presented as retryable. A scheduled run signs as a run the operator starts does. The exchange page's receipt setting changes the field through the local-fields edit (`signingIdentity`, a fingerprint or `null`): `null` writes `{kind: "none"}` and keeps the partner pin in a `signing` block of mode `none`, the form the command line holds a pin in while signing is off; a block holding none is dropped. A fingerprint writes the browser form beside a `certificate` block that keeps the pin the block holds in either mode, so a run after signing is turned off and on again refuses a partner certificate other than that pin; where there is none, the next run adopts the partner's certificate. Neither a receipt-setting edit nor an inviter's re-invite removes the pin, and an acceptor's take of a partner's invitation replaces it after confirmation or keeps it ([A record that runs over SFTP](#a-record-that-runs-over-sftp)). |
 | `heldAppUpdate` | object | Whether the last scheduled window that made an attempt started it on the code its page loaded while a newer app version waited, because something held the update back (see [Applying a waiting app version between windows](MANAGED_EXCHANGE_SCHEDULE.md#applying-a-waiting-app-version-between-windows)). It holds one of two forms, neither with free text: a held update, `kind` (`"held"`), `at` (ISO 8601 UTC, the instant the runner found it held) and `holders`, one to four distinct members of the closed enum `"run"` \| `"file"` \| `"results"` \| `"edits"`; or `{"kind": "none"}`. Only the window's own bookkeeping write sets it, and only for a window that made an attempt: the held form where a hold kept a waiting update back before the first attempt, the none form otherwise. A window that made no attempt leaves it as it is. A takeover that did not land within the wait writes the none form, since nothing held the update back (see "The one exception to the holds" there), and so does a lock state the runner could not read where nothing in its own window holds the update, since it names no holder. It is this device's alone: an export does not include it, a new or imported record starts at the none form, and a replace keeps the stored one. Every record this build writes holds the field; a reader takes a stored record lacking it as holding the none form ([Versioning](#versioning-a-stored-record-is-migrated-on-read)). |
 | `defaultRelayRefusal` | object | Why the last scheduled window that made an attempt went ahead without the build's default relay, because its registrar did not enroll the exchange ([Enrolling at a default relay](RELAY_CREDENTIALS.md#enrolling-at-a-default-relay), "What the run says of a failure"). It holds one of two forms, neither with free text: a refusal, `kind` (`"refused"`), `at` (ISO 8601 UTC, the instant the enrollment failed), `cause`, one member of the closed enum `"address-cap"` \| `"rate-limit"` \| `"address-table-full"` \| `"relay-full"` \| `"unreachable"` \| `"other"`, and `retryAfterSeconds`, an integer from 0 to 86400 counted from `at`, present where the registrar's answer gave a `Retry-After` wait; or `{"kind": "none"}`. The registrar's own text is never stored. Only the window's own bookkeeping write sets it, and only for a window that made an attempt: the refusal form where the window's latest attempt that tried to enroll at the default relay failed there, the none form where that attempt's enrollment confirmed or no attempt tried. A window that made no attempt leaves it as it is. It is this device's alone, as `heldAppUpdate` is: an export does not include it, a new or imported record starts at the none form, and a replace keeps the stored one unless it changes the channel, which writes the none form. Every record this build writes holds the field; a reader takes a stored record lacking it as holding the none form, as for `heldAppUpdate`. |
 
@@ -264,10 +264,10 @@ the partner (`apps/web/test/interop/managedSigningExport.test.ts`).
 
 Saving a change to the receipt setting drops an imported `identity_file` path:
 turning receipts on or off, or choosing another key, rebuilds the `signing`
-block from its mode, the partner pin, and the replaced fingerprint
+block from its mode and the partner pin
 (`signingWithIdentity`, `apps/web/src/psi/managed/managedRecordLocalEdits.ts`).
 Turning receipts off and on again with the same key does not bring the path
-back, and moving the exchange to an upgraded key drops it too. A later export
+back. A later export
 then writes the file name this browser offers, as where the configuration
 stated no path.
 
@@ -731,7 +731,7 @@ with the secret, so neither is stored without the other:
   is: the rotation states no pin field, and the take reports the pin as
   kept. An invitation cannot remove
   the pin by itself, so a run still refuses a partner presenting another
-  certificate at the terms exchange, before any records are sent. Before the
+  certificate at the terms exchange, before it sends any records. Before the
   take, the page shows a note, with nothing to confirm, saying the invitation
   names no fingerprint and the exchange keeps the one it has on file.
 
@@ -900,9 +900,9 @@ versions production has served. From that release on:
   its own.
 
 Production served v4 from that release, then v7, v8, v9 and v10.
-v9 also took the partner's replaced
-fingerprint in its document's signing block, with no literal of its own
-([A partner pin a succession moves](#a-partner-pin-a-succession-moves)).
+A document stored at v9 or later can hold a
+`partnerPredecessor` in its signing block, which a reader ignores
+([The partner's pin](#the-partners-pin)).
 
 The persisted document inside the record states its own format version and is
 read under the exchange file's policy (see
@@ -1142,63 +1142,27 @@ raises. They choose which of two runs' **stamps** the record keeps, while the
 condition is not one run's stamp but evidence nobody has answered, so a run that
 met one raises it whether or not its own entry lands.
 
-#### A partner pin a succession moves
+#### The partner's pin
 
-A run of the record, scheduled or started by the operator, that verifies the
-partner's succession statement against the pin
-([SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#the-succession-statement)) records the
-move in one field-scoped store write (`persistManagedRunPartnerCertificateMove`,
-through `applyManagedExchangePartnerCertificateMove` in
-`apps/web/src/psi/managed/managedRecordPartnerCertificate.ts`):
+The document's `signing.partnerFingerprint` is the partner's pin, and the
+record holds one. No run replaces a pin on file: a partner presenting another
+certificate is refused ([SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#changing-a-signing-key)).
+It is written by:
 
-- **What it writes.** The document's `signing.partnerFingerprint` becomes the
-  successor's fingerprint, and `signing.partnerPredecessor` holds the
-  predecessor's, `{fingerprint, replacedOn}`, `replacedOn` the UTC date of the
-  write as `YYYY-MM-DD`: the members and rules of the command line's
-  `signing.partner_predecessor`. A replaced fingerprint already held is
-  replaced, and the run's notice names the one it drops where it differs.
-- **Compare-and-set.** The write reads the stored record in its own
-  transaction and writes only where its document still pins the predecessor in
-  `certificate` mode. The run+rotate lock keeps a second run and a take of the
-  partner's invitation off the record, but a trust of a refused certificate or
-  a receipt-setting edit, in another tab, takes no lock and can land during
-  the run. A trust of a refused certificate, or an edit that turns signing
-  off, makes the write store nothing; an edit that keeps the pin in
-  `certificate` mode does not, and the move is recorded over it with that edit
-  kept.
-- **Not stored.** Where the compare fails or the write fails, the record is
-  unchanged, the run goes on with the successor, and its notice states both
-  fingerprints, why the move was not saved, and the new invitation that pins
-  the successor.
-- **Kept afterwards.** No later write removes or changes
-  `partnerPredecessor` but the next recorded move, an import, and the
-  operator's removal: a
-  receipt-setting edit keeps it in either signing mode, as it keeps the pin,
-  and a trust or a take that replaces the pin leaves it as it is. An import
-  replacing the stored document takes the imported file's replaced fingerprint,
-  or none where the file has none, as it takes the file's pin.
-- **Removed by the operator.** The **Remove** control beside the replaced
-  fingerprint in the exchange page's configuration view deletes
-  `signing.partnerPredecessor` in one field-scoped store write
-  (`removeManagedExchangeReplacedFingerprint`, through
-  `applyManagedExchangeReplacedFingerprintRemoval`), as deleting
-  `signing.partner_predecessor` does on the command line. The write compares
-  the stored value with the one the page showed, fingerprint and
-  `replacedOn`, and where they differ, because a run recorded a newer move or
-  another write removed it, it stores nothing and raises
-  `ManagedReplacedFingerprintChangedError`; the page then reads the record
-  again and says so. Nothing else in the record changes, and no run calls it.
-  An import of an older backup or command-line file holding the removed value
-  brings it back.
+- **A first contact.** A run of an exchange holding no pin stores the
+  fingerprint of the certificate the partner presents, before the run goes on.
+- **A trust of a refused certificate.** The operator's control on the
+  exchange's page replaces the pin with the fingerprint the refusal stated.
+- **A take of the partner's invitation** that states another fingerprint, after
+  confirmation ([A record that runs over SFTP](#a-record-that-runs-over-sftp)).
+- **An import** that replaces the stored document, which takes the imported
+  file's pin.
 
-The field is part of the document, so the command-line export writes it as
-`signing.partner_predecessor`, and the backup artifact's embedded document
-holds it, each at exchange-file format version 3
-([EXCHANGE_FILE.md](EXCHANGE_FILE.md#the-format-version)); both imports keep
-it. It took no `schemaVersion` of its own, under the version rule below:
-production had not served `alcove-managed-exchange/v9` when it was added, so
-v9 took it, and a v8 reader refuses every v9 record by its literal before
-reading its document.
+A document Alcove 0.9.0-beta.2 stored, and the document in a backup it wrote,
+can also hold `signing.partnerPredecessor`, a fingerprint an earlier pin had.
+It is a [removed setting](EXCHANGE_FILE.md#removed-settings): a reader ignores
+it, whatever its value within the limits stated there, and the next store
+write that rewrites the document leaves it out.
 
 #### A refused terms change
 

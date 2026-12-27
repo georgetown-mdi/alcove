@@ -916,7 +916,7 @@ volumes:
       sizeLimit: 1Mi
 ```
 
-**Upgrading it to ML-DSA-87.** `alcove signing fingerprint --upgrade` replaces the file with one that also signs with ML-DSA-87 ([CLI.md](CLI.md#upgrading-to-ml-dsa-87)), so run it as you provisioned the file, against the directory mounted writable, then mount it read-only again. Run it in the default image: the `-fips` image cannot make an ML-DSA-87 key and refuses the upgrade, leaving the file unchanged. On Kubernetes the pod reads a copy of the Secret, so an upgrade run there would change only the copy. Upgrade a copy of the file outside the cluster and replace the Secret's content with the upgraded file; the next run's init container copies it in. Then delete the original file the copy was upgraded from, and every other copy of it, because its key can still move your partners' pins.
+**Replacing it.** `alcove signing fingerprint --force` makes a new key, with a new fingerprint each partner must trust ([what that costs](CLI.md#regenerating)), so run it as you provisioned the file, against the directory mounted writable, then mount it read-only again. The default image makes a key that also signs with ML-DSA-87; the `-fips` image makes one that signs with ECDSA P-256 alone, and refuses one with both. On Kubernetes the pod reads a copy of the Secret, so a key made there would change only the copy: make it outside the cluster and replace the Secret's content with the new file, which the next run's init container copies in.
 
 On any platform:
 

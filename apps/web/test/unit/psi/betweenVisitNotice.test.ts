@@ -217,7 +217,6 @@ describe("betweenVisitNotice: the failures that need the operator", () => {
    * `partnerFingerprint`. */
   const refusedCertificate = (
     partnerFingerprint: string,
-    replacedOn?: string,
     side?: ManagedExchangeRecord["side"],
   ) =>
     noticeFor(
@@ -233,30 +232,19 @@ describe("betweenVisitNotice: the failures that need the operator", () => {
           signing: {
             mode: "certificate",
             partnerFingerprint,
-            ...(replacedOn !== undefined && {
-              partnerPredecessor: { fingerprint: PRESENTED, replacedOn },
-            }),
           },
         }),
         signingIdentity: { kind: "browser", fingerprint: `${"S".repeat(42)}A` },
       },
     );
 
-  test("a scheduled run's refusal of a changed certificate sends the operator to the app to check it with the partner", () => {
-    expect(refusedCertificate(PINNED)?.body).toBe(
-      "Riverbend quarterly: Your partner presented a different signing " +
-        "certificate. Open this app and check its fingerprint with your " +
-        "partner. Later runs stop until this is settled.",
-    );
-  });
-
   test.each(["inviter", "acceptor"] as const)(
-    "the %s's scheduled run that met the certificate its partner replaced asks for the current one",
+    "the %s's scheduled run that refused a changed certificate sends the operator to the app to check it with the partner",
     (side) => {
-      expect(refusedCertificate(PINNED, "2026-06-30", side)?.body).toBe(
-        "Riverbend quarterly: Your partner signed with the key they " +
-          "replaced on 2026-06-30. Ask them to sign with their current one. " +
-          "Later runs stop the same way until this is settled.",
+      expect(refusedCertificate(PINNED, side)?.body).toBe(
+        "Riverbend quarterly: Your partner presented a different signing " +
+          "certificate. Open this app and check its fingerprint with your " +
+          "partner. Later runs stop until this is settled.",
       );
     },
   );

@@ -206,8 +206,8 @@ export function credentialReferencePath(
   return settledPath(resolveWrittenPath(referenceBase, reference));
 }
 
-/** Above any signing identity document the CLI writes, a dual identity with a
- * succession and a long name included; a larger file is not one and is not
+/** Above any signing identity document the CLI writes or has written, a dual
+ * identity with a long name included; a larger file is not one and is not
  * read. */
 const MAX_IDENTITY_SHAPE_READ_BYTES = MAX_SIGNING_IDENTITY_DOCUMENT_BYTES;
 

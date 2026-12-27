@@ -16,7 +16,6 @@ import {
   parseCertificate,
   parseSigningIdentity,
   verifyCertificateSelfSignature,
-  verifyPartnerSuccession,
 } from "../../src/records/signingIdentity.ts";
 import { fromBase64Url, toBase64Url } from "@alcove/crypto-primitives/crypto";
 
@@ -30,13 +29,11 @@ import type {
   SigningCertificate,
   SigningCertificateV2,
   SigningIdentity,
-  SuccessionStatement,
 } from "../../src/records/signingIdentity.ts";
 
-// The v2 vectors: the dual and ECDSA-only certificates, the succession
-// statements and the v2 receipts of signing-cert-vectors.json,
-// signed-receipt-vectors.json and terms-envelope-vectors.json. Every ECDSA
-// signature in them was made by openssl. Every ML-DSA-87 signature was made
+// The v2 vectors: the dual and ECDSA-only certificates of
+// signing-cert-vectors.json and the v2 receipts of
+// signed-receipt-vectors.json. Every ECDSA signature in them was made by openssl. Every ML-DSA-87 signature was made
 // through crypto.subtle, since the generators have no producer outside this
 // codebase: so these tests show the module and crypto.subtle agree on the
 // signed bytes and encodings, and do not show that crypto.subtle signs the pure,
@@ -52,14 +49,6 @@ interface CertVector {
   expected: { publicKeyX: string; publicKeyY: string; fingerprint: string };
   certificate: SigningCertificate;
   identityFile: SigningIdentity;
-}
-
-interface SuccessionVector {
-  name: string;
-  predecessor: string;
-  successor: string;
-  expected: { predecessorFingerprint: string; successorFingerprint: string };
-  statement: SuccessionStatement;
 }
 
 interface ReceiptBundle {
@@ -84,14 +73,13 @@ function readJson<T>(name: string): T {
 
 const certificateFile = readJson<{
   vectors: Array<CertVector>;
-  v2: { vectors: Array<CertVector>; successions: Array<SuccessionVector> };
+  v2: { vectors: Array<CertVector> };
 }>("signing-cert-vectors.json");
 const v1Vectors = certificateFile.vectors;
 const v2Vectors = certificateFile.v2.vectors;
 const dualVectors = v2Vectors.filter(
   (vector) => vector.mlDsaPrivateKey !== undefined,
 );
-const successions = certificateFile.v2.successions;
 const bundles = readJson<{ v2: { bundles: Array<ReceiptBundle> } }>(
   "signed-receipt-vectors.json",
 ).v2.bundles;
@@ -233,128 +221,6 @@ describe("v2 certificate vectors", () => {
       await expect(parseCertificate(certificate)).rejects.toThrow();
     },
   );
-});
-
-describe("v2 succession vectors", () => {
-  test.each(successions)(
-    "$name: the identity file with its statement passes the load checks",
-    async (succession) => {
-      const successor = vectorNamed(succession.successor);
-      const identity = await parseSigningIdentity({
-        ...successor.identityFile,
-        succession: succession.statement,
-      });
-      expect(identity).toMatchObject({ succession: succession.statement });
-    },
-  );
-
-  test.each(successions)(
-    "$name: the statement moves a pin on the predecessor to the successor, all five checks holding",
-    async (succession) => {
-      const successor = vectorNamed(succession.successor);
-      expect(
-        await computeCertificateFingerprint(succession.statement.certificate),
-      ).toBe(succession.expected.predecessorFingerprint);
-      expect(
-        await verifyPartnerSuccession({
-          statement: succession.statement,
-          presented: successor.certificate,
-          pinnedFingerprint: succession.expected.predecessorFingerprint,
-          partnerAgreedIdentity: successor.identity,
-        }),
-      ).toEqual({
-        verified: true,
-        predecessor: succession.expected.predecessorFingerprint,
-        successor: succession.expected.successorFingerprint,
-        successorSelfSignature: "verified",
-      });
-    },
-  );
-
-  test.each(successions)(
-    "$name: the statement with its signature changed fails the load checks and check 5",
-    async (succession) => {
-      const successor = vectorNamed(succession.successor);
-      const statement = {
-        ...succession.statement,
-        signature: flipped(succession.statement.signature),
-      };
-      await expect(
-        parseSigningIdentity({
-          ...successor.identityFile,
-          succession: statement,
-        }),
-      ).rejects.toThrow();
-      expect(
-        await verifyPartnerSuccession({
-          statement,
-          presented: successor.certificate,
-          pinnedFingerprint: succession.expected.predecessorFingerprint,
-          partnerAgreedIdentity: successor.identity,
-        }),
-      ).toEqual({ verified: false, failedCheck: 5 });
-    },
-  );
-
-  test.each(successions)(
-    "$name: the statement is not read against a pin on another certificate",
-    async (succession) => {
-      const successor = vectorNamed(succession.successor);
-      expect(
-        await verifyPartnerSuccession({
-          statement: succession.statement,
-          presented: successor.certificate,
-          pinnedFingerprint: succession.expected.successorFingerprint,
-          partnerAgreedIdentity: successor.identity,
-        }),
-      ).toEqual({ verified: false, failedCheck: 1 });
-    },
-  );
-
-  test("the terms envelope scenario carries a statement that passes the five checks", async () => {
-    const envelopes = readJson<{
-      scenarios: Array<{
-        name: string;
-        frames: Array<{
-          sender: string;
-          envelope: {
-            certificate?: SigningCertificate;
-            succession?: SuccessionStatement;
-          };
-        }>;
-      }>;
-    }>("terms-envelope-vectors.json");
-    const scenario = envelopes.scenarios.find(
-      (entry) => entry.name === "dual-certificate-and-real-succession",
-    );
-    const sent = scenario?.frames.find(
-      (frame) => frame.sender === "initiator",
-    )?.envelope;
-    if (sent?.certificate === undefined || sent.succession === undefined)
-      throw new Error("the scenario's initiator frame has no statement");
-    const pinned = await computeCertificateFingerprint(
-      sent.succession.certificate,
-    );
-    expect(
-      await verifyPartnerSuccession({
-        statement: sent.succession,
-        presented: sent.certificate,
-        pinnedFingerprint: pinned,
-        partnerAgreedIdentity: sent.certificate.identity,
-      }),
-    ).toMatchObject({ verified: true, predecessor: pinned });
-    expect(
-      await verifyPartnerSuccession({
-        statement: {
-          ...sent.succession,
-          signature: flipped(sent.succession.signature),
-        },
-        presented: sent.certificate,
-        pinnedFingerprint: pinned,
-        partnerAgreedIdentity: sent.certificate.identity,
-      }),
-    ).toEqual({ verified: false, failedCheck: 5 });
-  });
 });
 
 describe("v2 receipt vectors", () => {

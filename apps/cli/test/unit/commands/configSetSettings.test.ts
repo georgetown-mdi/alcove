@@ -139,10 +139,6 @@ const CONFIGURATIONS = [
     signing: {
       mode: "none",
       partner_fingerprint: FINGERPRINT,
-      partner_predecessor: {
-        fingerprint: FINGERPRINT,
-        replaced_on: "2026-01-02",
-      },
     },
     key_store: {
       backend: "vault",
@@ -198,8 +194,6 @@ const SAMPLES: Record<string, string> = {
   "key_store.address": "https://other.example.org:8200",
   "key_store.auth.service_account_token": "@./service-account-token",
   "signing.partner_fingerprint": FINGERPRINT,
-  "signing.partner_predecessor.fingerprint": FINGERPRINT,
-  "signing.partner_predecessor.replaced_on": "2026-02-03",
 };
 
 const SPLIT_FOLDERS = ["connection.options.retain_files=true"];

@@ -1,14 +1,8 @@
-import {
-  listSigningIdentities,
-  replacedFingerprints,
-} from "@psi/signingIdentityStore";
 import { fetchHeldSigningKey } from "@psi/jobClient/signingIdentityClient";
+import { listSigningIdentities } from "@psi/signingIdentityStore";
 
-import type {
-  HeldConsoleSigningKey,
-  SigningFingerprintOutcome,
-} from "@psi/jobClient/signingIdentityClient";
 import type { BrowserSigningIdentity } from "@psi/signingIdentityStore";
+import type { HeldConsoleSigningKey } from "@psi/jobClient/signingIdentityClient";
 import type { ReceiptsDraft } from "@psi/receiptsModel";
 
 /** The signing keys this side already has: those in this browser, or the
@@ -19,7 +13,7 @@ export type HeldSigningKeys =
   | { kind: "console"; key: HeldConsoleSigningKey };
 
 /** `held`, with the console's default key as the last step's receipts settings
- * have since read it: an upgrade there replaces the key. */
+ * have since read it: the command line can replace the key meanwhile. */
 export function heldKeysAfterReceipts(
   held: HeldSigningKeys,
   { identityLocation, ownFingerprint, boundIdentity }: ReceiptsDraft,
@@ -37,35 +31,14 @@ export function heldKeysAfterReceipts(
   };
 }
 
-/** What is held once an upgrade of the console's default key is answered,
- * `before` being what was held when it was sent. */
-export function heldKeysAfterUpgrade(
-  before: HeldSigningKeys,
-  outcome: SigningFingerprintOutcome,
-): HeldSigningKeys {
-  if (
-    outcome.kind === "refused" ||
-    outcome.kind === "sharedFolder" ||
-    outcome.kind === "openExchange"
-  )
-    return before;
-  if (outcome.kind !== "ok") return { kind: "none" };
-  const { fingerprint, boundIdentity } = outcome;
-  return { kind: "console", key: { fingerprint, boundIdentity } };
-}
-
-/** This browser's usable signing keys that no other replaced. Empty where the
- * keys could not be read, so the page goes on as with none. */
+/** This browser's usable signing keys. Empty where the keys could
+ * not be read, so the page goes on as with none. */
 export async function browserHeldKeys(): Promise<
   Array<BrowserSigningIdentity>
 > {
   try {
-    const entries = await listSigningIdentities();
-    const replaced = replacedFingerprints(entries);
-    return entries.flatMap((entry) =>
-      entry.kind === "usable" && !replaced.has(entry.identity.fingerprint)
-        ? [entry.identity]
-        : [],
+    return (await listSigningIdentities()).flatMap((entry) =>
+      entry.kind === "usable" ? [entry.identity] : [],
     );
   } catch {
     return [];

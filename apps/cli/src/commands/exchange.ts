@@ -629,7 +629,6 @@ export async function resolveSigningPersist(
     identity,
     identityFilePath: location.path,
     partnerFingerprint: signing.partnerFingerprint,
-    partnerPredecessor: signing.partnerPredecessor,
     configPath,
   });
 }

@@ -6,8 +6,9 @@ import { withCommandsToCopy } from "@alcove/errors/commandsToCopy";
 import { UsageError } from "@alcove/errors/errors";
 import {
   certificateFromIdentityDocument,
+  computeCertificateFingerprint,
   MlDsa87SigningUnavailableError,
-  ownCertificateFingerprints,
+  parseCertificate,
   parseSigningIdentity,
   READABLE_SIGNING_IDENTITY_VERSIONS,
   serializeSigningIdentity,
@@ -20,7 +21,6 @@ import {
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import type { MlDsa87Support } from "@alcove/core/records/mlDsa87";
 import type {
-  OwnCertificateFingerprints,
   SigningCertificate,
   SigningIdentity,
   SigningIdentityV2,
@@ -447,43 +447,19 @@ export async function loadSigningCertificate(
   }
 }
 
-/**
- * The fingerprints of the certificates the signing identity at `identityPath`
- * makes its holder's own: its certificate's, and its `succession`
- * predecessor's where it has one ({@link ownCertificateFingerprints}). Read
- * and refused as {@link loadSigningCertificate} reads and refuses, and a
- * `succession` failing a load check is refused too. Resolves `undefined` if
- * the file does not exist. `asWritten` is as {@link loadSigningIdentity}
- * takes it.
- */
-export async function loadOwnCertificateFingerprints(
-  identityPath: string,
-  asWritten?: string,
-): Promise<OwnCertificateFingerprints | undefined> {
-  const read = readIdentityDocument(identityPath, asWritten);
-  if (read === undefined) return undefined;
-  try {
-    return await ownCertificateFingerprints(read.document);
-  } catch (err: unknown) {
-    throw malformedIdentity(identityPath, err, asWritten);
-  }
-}
-
 /** What replacing an identity with `--force` means for partners. */
 export const FORCE_MAKES_A_NEW_KEY =
   "--force makes a new key, and partners who saved the old fingerprint must " +
   "trust the new one.";
 
 /**
- * The name the certificate in the identity file at `identityPath` is bound to,
- * read without loading the file as an identity, for replacing a file this
- * version cannot load under the name it had: the string at
- * `certificate.identity`, where every identity format Alcove has written keeps
- * it, when linkage terms could state it. `undefined` where the file cannot be
- * read or parsed as JSON, or states no such name. The name is not checked
- * against the certificate's signature, since the file is this party's own.
+ * The `certificate` member of the identity file at `identityPath`, as written
+ * and whatever the file's version, or `undefined` where the file cannot be
+ * read or parsed as JSON, or holds none.
  */
-export function readableBoundLabel(identityPath: string): string | undefined {
+function writtenCertificate(
+  identityPath: string,
+): Record<string, unknown> | undefined {
   let document: unknown;
   try {
     document = parseSensitiveJson(
@@ -497,8 +473,44 @@ export function readableBoundLabel(identityPath: string): string | undefined {
   }
   if (document === null || typeof document !== "object") return undefined;
   const certificate = (document as Record<string, unknown>)["certificate"];
-  if (certificate === null || typeof certificate !== "object") return undefined;
-  const label = (certificate as Record<string, unknown>)["identity"];
+  return certificate !== null && typeof certificate === "object"
+    ? (certificate as Record<string, unknown>)
+    : undefined;
+}
+
+/**
+ * The fingerprint of the certificate in the identity file at `identityPath`,
+ * read without loading the file as an identity, for replacing a file this
+ * version cannot load. `undefined` where no certificate can be read, or its
+ * self-signature does not verify: its fingerprint could then differ from the
+ * one partners hold.
+ */
+export async function readableCertificateFingerprint(
+  identityPath: string,
+  options: { mlDsa87?: MlDsa87Support } = {},
+): Promise<string | undefined> {
+  const written = writtenCertificate(identityPath);
+  if (written === undefined) return undefined;
+  try {
+    return await computeCertificateFingerprint(
+      await parseCertificate(written, options),
+    );
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The name the certificate in the identity file at `identityPath` is bound to,
+ * read without loading the file as an identity, for replacing a file this
+ * version cannot load under the name it had: the string at
+ * `certificate.identity`, where every identity format Alcove has written keeps
+ * it, when linkage terms could state it. `undefined` where the file cannot be
+ * read or parsed as JSON, or states no such name. The name is not checked
+ * against the certificate's signature, since the file is this party's own.
+ */
+export function readableBoundLabel(identityPath: string): string | undefined {
+  const label = writtenCertificate(identityPath)?.["identity"];
   return typeof label === "string" &&
     label.length > 0 &&
     reasonTermsCannotStateIdentity(label) === undefined

@@ -55,6 +55,15 @@ The key files differ from `v0.9.0-beta.1`'s in one way: a key file that came fro
 The last two come from `serializeKeyFile` with the fields a rotation write composes, as `v0.9.0-beta.1`'s did, and keep the verifier a rotation carries forward.
 Each verifier and shared secret was replaced as in `v0.9.0-beta.1`, and the run's scratch folder by `/srv/alcove/exchange`.
 
+Three more files hold the entries only that release wrote, which every later build reads past ([Removed settings](../../../../../../docs/spec/EXCHANGE_FILE.md#removed-settings)).
+They were written by the release's own code, exported from the tag and run in Node, for two parties named Agency A and Agency B:
+
+- `upgraded.signing-key.json`: Agency B's P-256-only key after `alcove signing fingerprint --upgrade`, holding `succession`.
+  Its keys were made for this file and sign nothing else.
+- `moved-pin-filedrop.alcove.yaml`: `exchanged-inviter-filedrop.alcove.yaml` with a `signing` block, after `persistPartnerCertificateMove` recorded the move to that key, holding `signing.partner_predecessor`.
+- `moved-pin.saved-exchange.json`: the web app's saved exchange with Agency B, after `applyManagedExchangePartnerCertificateMove` recorded the same move, holding `partnerPredecessor`.
+  Its backup (`serializeManagedExchangeArtifact`) is the same document.
+
 ## The page's files
 
 Both page directories hold the same six files, written by that commit's own page code run in Node, on the CSVs in its `test_data/`.

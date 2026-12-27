@@ -45,9 +45,9 @@ import type { CapturedChildStop } from "./capturedCliChild";
  * digest. What the console shows of an identity file is that command's
  * answer.
  *
- * The command is create-or-reuse (`apps/cli/src/commands/fingerprint.ts`),
- * a read where no name is given ({@link readSigningKey}), or `--upgrade` at
- * the console's default location; the console never passes `--force`.
+ * The command is create-or-reuse (`apps/cli/src/commands/fingerprint.ts`), and
+ * a read where no name is given ({@link readSigningKey}); the console never
+ * passes `--force`.
  *
  * The child prints its result as the `--json` line (`@alcove/cli-contract`,
  * `FingerprintOutput`), decoded as untrusted input with each fingerprint
@@ -441,19 +441,13 @@ const FINGERPRINT_STDOUT_CAP = 6 * MAX_TEXT_LENGTH + 1024;
  *   party name the identity is bound to, as the child states it. A reused
  *   identity keeps the name it was created with, which the label this request
  *   sent does not rebind, so it is the only way the console can tell the run's
- *   agreed terms and the certificate apart. `upgradable` is set where the
- *   child reported that `alcove signing fingerprint --upgrade` can add an
- *   ML-DSA-87 key. `replacedFingerprint` is set where an upgrade replaced the
- *   identity, and names the one it replaced. An upgrade whose child did not
- *   succeed after replacing the identity file is `ok` too
- *   ({@link failedUpgradeResult}).
+ *   agreed terms and the certificate apart.
  * - `refused`: the CLI exited 64 (usage error). The request is schema-valid
  *   and every path is server-composed, so the cause is a condition in the
  *   console's mounted working directory (an unreadable or unparsable
  *   identity file, a create/delete race, or a malformed default `alcove.yaml`; see
  *   {@link runSigningFingerprint}) -- not distinguishable here since stderr
- *   is discarded, so all are reported as one category. An upgrade answers it
- *   only as {@link failedUpgradeResult} allows.
+ *   is discarded, so all are reported as one category.
  * - `sharedFolder`: no child ran. The identity would have been written into
  *   a folder the exchange the request is for shares with the partner
  *   ({@link JobManager.resolveSigningFingerprint}).
@@ -464,8 +458,8 @@ const FINGERPRINT_STDOUT_CAP = 6 * MAX_TEXT_LENGTH + 1024;
  *   its default location, so a configured one is read and its absence
  *   reported ({@link JobManager.resolveSigningFingerprint}).
  * - `timeout`: the watchdog killed the child.
- * - `error`: any other non-zero exit, no valid fingerprint line, the child
- *   could not be spawned, or a failed upgrade whose outcome is not known.
+ * - `error`: any other non-zero exit, no valid fingerprint line, or the child
+ *   could not be spawned.
  */
 export type SigningFingerprintResult =
   | {
@@ -473,8 +467,6 @@ export type SigningFingerprintResult =
       fingerprint: string;
       created: boolean;
       boundIdentity: string;
-      upgradable?: true;
-      replacedFingerprint?: string;
     }
   | { kind: "refused" }
   | { kind: "sharedFolder" }
@@ -487,16 +479,13 @@ export type SigningFingerprintResult =
 export interface FingerprintReport {
   fingerprint: string;
   boundIdentity: string;
-  upgradable: boolean;
-  replacedFingerprint?: string;
 }
 
 /**
  * Decode the child's stdout as the one `alcove signing fingerprint --json`
  * line, or undefined unless it is a single line holding the version this
- * reader takes, a canonical fingerprint, a `boundIdentity` that is not empty,
- * a boolean `upgradable`, and either no `replacedFingerprint` or a canonical
- * one other than the fingerprint.
+ * reader takes, a canonical fingerprint, and a `boundIdentity` that is not
+ * empty.
  * A field this reader does not know is ignored.
  *
  * @internal exported for testing
@@ -514,29 +503,19 @@ export function parseFingerprintStdout(
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed))
     return undefined;
-  const {
-    version,
-    fingerprint,
-    boundIdentity,
-    upgradable,
-    replacedFingerprint,
-  } = parsed as Record<string, unknown>;
+  const { version, fingerprint, boundIdentity } = parsed as Record<
+    string,
+    unknown
+  >;
   if (
     version !== FINGERPRINT_OUTPUT_VERSION ||
     typeof fingerprint !== "string" ||
     !FINGERPRINT_REGEX.test(fingerprint) ||
     typeof boundIdentity !== "string" ||
-    boundIdentity.length === 0 ||
-    typeof upgradable !== "boolean"
+    boundIdentity.length === 0
   )
     return undefined;
-  const report = { fingerprint, boundIdentity, upgradable };
-  if (replacedFingerprint === undefined) return report;
-  return typeof replacedFingerprint === "string" &&
-    FINGERPRINT_REGEX.test(replacedFingerprint) &&
-    replacedFingerprint !== fingerprint
-    ? { ...report, replacedFingerprint }
-    : undefined;
+  return { fingerprint, boundIdentity };
 }
 
 /**
@@ -562,28 +541,16 @@ export function reconcileFingerprintExit(
     fingerprint: report.fingerprint,
     created: context.created,
     boundIdentity: report.boundIdentity,
-    ...(report.upgradable && { upgradable: true as const }),
-    ...(report.replacedFingerprint !== undefined && {
-      replacedFingerprint: report.replacedFingerprint,
-    }),
   };
 }
 
 /**
- * What a fingerprint run does: create-or-reuse under the operator's identity
- * label, or upgrade the identity there, which keeps the label it has.
- */
-export type FingerprintAction =
-  { identityLabel: string; upgrade?: false } | { upgrade: true };
-
-/**
  * The argv a fingerprint run drives: a fixed template, with `--json` so the
  * result is the contract line, plus a server-composed absolute path and
- * the operator's identity label, or `--upgrade` in its place. Each
- * value-bearing flag is a single `--flag=value` token so a `-`-leading label
- * cannot be misparsed by yargs as its own flag; the label is quoted
- * ({@link identityFlag}) so none reads as absent for the working folder's
- * `alcove.yaml` to supply.
+ * the operator's identity label. Each value-bearing flag is a single
+ * `--flag=value` token so a `-`-leading label cannot be misparsed by yargs as
+ * its own flag; the label is quoted ({@link identityFlag}) so none reads as
+ * absent for the working folder's `alcove.yaml` to supply.
  *
  * No `--config-file`: the CLI falls back to `./alcove.yaml` relative to
  * the child's cwd, bounded by the pinned `cwd` ({@link runSigningFingerprint}).
@@ -591,16 +558,12 @@ export type FingerprintAction =
  *
  * @internal exported for testing
  */
-export function fingerprintArgv(
-  args: {
-    binaryPath: string;
-    identityPath: string;
-  } & FingerprintAction,
-): Array<string> {
-  return [
-    ...signingKeyReadArgv(args),
-    args.upgrade === true ? "--upgrade" : identityFlag(args.identityLabel),
-  ];
+export function fingerprintArgv(args: {
+  binaryPath: string;
+  identityPath: string;
+  identityLabel: string;
+}): Array<string> {
+  return [...signingKeyReadArgv(args), identityFlag(args.identityLabel)];
 }
 
 /**
@@ -715,11 +678,8 @@ export async function readSigningKey(
  * `created` is read from the identity file before and after the child runs
  * ({@link signingIdentityBytes}), not from its stderr banner, which this
  * boundary discards: the child makes a new key where the file was removed after
- * the caller found it. The bound party name, whether the identity can be
- * upgraded, and the fingerprint a successful upgrade replaced are the child's
- * own report on its `--json` line. An upgrade's child that does not succeed prints no line, so the key is
- * read before every upgrade and again after one that failed
- * ({@link failedUpgradeResult}).
+ * the caller found it. The bound party name is the child's own report on its
+ * `--json` line.
  *
  * The child's cwd is `dataRoot` rather than inherited, and rather than the
  * identity's own directory: an inherited cwd would let an unmounted
@@ -766,48 +726,17 @@ function signingIdentityBytes(identityPath: string): Buffer | undefined {
 /** The inputs of {@link runSigningFingerprint}. */
 type SigningFingerprintRun = FingerprintChildRun & {
   dataRoot: string;
+  identityLabel: string;
   /** A folder to make owner-only where it is not there
    * ({@link ownerOnlySigningFolder}). */
   ownerOnlyFolder?: string;
-} & FingerprintAction;
-
-/**
- * The result for an upgrade child that did not succeed, from the key as read
- * before it and as read now. A write can fail after it has replaced the
- * identity file, and the watchdog can stop a child that already has: two
- * fingerprints that differ are the upgraded result.
- * `failed` stands where the two are the same, or no file was there either
- * time. Any other pair leaves the outcome unknown, which is `error` unless the
- * child timed out.
- */
-async function failedUpgradeResult(
-  args: SigningFingerprintRun,
-  before: SigningKeyRead,
-  failed: SigningFingerprintResult,
-): Promise<SigningFingerprintResult> {
-  const after = await readSigningKey(args);
-  if (before.kind === "ok" && after.kind === "ok") {
-    if (after.fingerprint === before.fingerprint) return failed;
-    return {
-      kind: "ok",
-      fingerprint: after.fingerprint,
-      created: false,
-      boundIdentity: after.boundIdentity,
-      replacedFingerprint: before.fingerprint,
-    };
-  }
-  if (before.kind === "absent" && after.kind === "absent") return failed;
-  return failed.kind === "timeout" ? failed : { kind: "error" };
-}
+};
 
 /** The child half of {@link runSigningFingerprint}, once its checks passed. */
 async function runFingerprintChild(
   args: SigningFingerprintRun,
   childCwd: string,
 ): Promise<SigningFingerprintResult> {
-  const before = args.upgrade === true ? await readSigningKey(args) : undefined;
-  if (args.stop?.signal.aborted === true) return { kind: "error" };
-
   const wasThere = jobFileExists(args.identityPath);
   const bytesBefore = signingIdentityBytes(args.identityPath);
   const outcome = await spawnFingerprintChild(
@@ -817,19 +746,14 @@ async function runFingerprintChild(
   );
   const bytesAfter = signingIdentityBytes(args.identityPath);
   const created =
-    args.upgrade !== true &&
-    (!wasThere ||
-      (bytesBefore !== undefined &&
-        bytesAfter !== undefined &&
-        !bytesAfter.equals(bytesBefore)));
+    !wasThere ||
+    (bytesBefore !== undefined &&
+      bytesAfter !== undefined &&
+      !bytesAfter.equals(bytesBefore));
   if (outcome.kind === "spawnFailed") return { kind: "error" };
-  const result: SigningFingerprintResult =
-    outcome.kind === "timedOut"
-      ? { kind: "timeout" }
-      : reconcileFingerprintExit(outcome.code, outcome.stdout, {
-          created,
-        });
-  return before === undefined || result.kind === "ok"
-    ? result
-    : failedUpgradeResult(args, before, result);
+  return outcome.kind === "timedOut"
+    ? { kind: "timeout" }
+    : reconcileFingerprintExit(outcome.code, outcome.stdout, {
+        created,
+      });
 }

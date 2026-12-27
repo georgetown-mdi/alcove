@@ -32,12 +32,11 @@ import {
   checkCertificateSelfSignature,
   computeCertificateFingerprint,
   matchesPinnedFingerprint,
-  verifyPartnerSuccession,
   withPartnerCertificateCondition,
 } from "../records/signingIdentity.ts";
 
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { PartnerPredecessor, SigningConfig } from "../config/signing.ts";
+import type { SigningConfig } from "../config/signing.ts";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { MlDsa87Support } from "../records/mlDsa87.ts";
 import type {
@@ -45,7 +44,6 @@ import type {
   PartnerCertificateCondition,
   SignatureCheck,
   SigningCertificate,
-  SuccessionStatement,
 } from "../records/signingIdentity.ts";
 
 // The receipt-signing checks an exchange applies: the config gates run before
@@ -310,12 +308,12 @@ export const PINNED_PARTNER_CERTIFICATE_CHECK_FAILURE_STEPS = {
  * reason reads correctly from either side -- the frame is a disclosure to the
  * partner like any other, so none of them names a fingerprint, a certificate
  * field, or any other value. The message states that the run stopped before
- * any linkage key or payload row was sent (`absent`'s, in plainer words, that
- * none of this party's data was), which is what the refusal buys over
- * the same failure at the signature swap, and then names its own next step,
+ * any of this party's linkage keys or payload rows were sent (`absent`'s, in
+ * plainer words, any of its data), which is what the refusal buys over the
+ * same failure at the signature swap. It does not speak for the partner, which
+ * may already have sent its masked set. It then names its own next step,
  * but for `divergent`'s, which is the opening of the message
- * {@link divergentPartnerCertificateMessage}, or
- * {@link replacedPartnerCertificateMessage}, completes with both fingerprints,
+ * {@link divergentPartnerCertificateMessage} completes with both fingerprints,
  * and for the two check failures', which are the opening of a message that
  * adds the step for its path ({@link refusePartnerCertificate}).
  *
@@ -330,9 +328,9 @@ const PARTNER_CERTIFICATE_REFUSALS = {
     abortReason: PARTNER_CERTIFICATE_UNREADABLE_ABORT_REASON,
     message:
       "your partner presented a signing certificate this version of Alcove " +
-      "cannot read. The run stopped before any linkage key or payload row " +
-      "was sent. Ask your partner to check that you both run the same " +
-      "Alcove version. If the versions match, their signing key is " +
+      "cannot read. The run stopped before any of your linkage keys or " +
+      "payload rows were sent. Ask your partner to check that you both run " +
+      "the same Alcove version. If the versions match, their signing key is " +
       "damaged: ask them to make a new one and send you only its " +
       "fingerprint, and set signing.partner_fingerprint to it. Or set " +
       'signing.mode to "none" to run unsigned.',
@@ -351,21 +349,23 @@ const PARTNER_CERTIFICATE_REFUSALS = {
     abortReason: PARTNER_CERTIFICATE_UNVERIFIED_ABORT_REASON,
     message:
       "your partner's signing certificate does not verify under its own key, " +
-      "so the run stopped before any linkage key or payload row was sent.",
+      "so the run stopped before any of your linkage keys or payload rows " +
+      "were sent.",
   },
   unauthorizedIdentity: {
     abortReason: PARTNER_CERTIFICATE_UNAUTHORIZED_IDENTITY_ABORT_REASON,
     message:
       "your partner's signing certificate is bound to a name other than the " +
       "identity in their agreed linkage terms. The run stopped before any " +
-      "linkage key or payload row was sent.",
+      "of your linkage keys or payload rows were sent.",
   },
   divergent: {
     abortReason: PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON,
     message:
       "your partner's signing certificate is not the one pinned in " +
-      "signing.partner_fingerprint. The run stopped before any linkage key " +
-      "or payload row was sent, and the pin on file is unchanged.",
+      "signing.partner_fingerprint. The run stopped before any of your " +
+      "linkage keys or payload rows were sent, and the pin on file is " +
+      "unchanged.",
   },
 } as const satisfies Partial<
   Record<
@@ -497,42 +497,6 @@ export function divergentPartnerCertificateMessage({
 }
 
 /**
- * The sentence a `divergent` refusal's message holds, after the fixed literal,
- * where the presented certificate is the one `signing.partner_predecessor`
- * records ({@link replacedPartnerCertificateMessage}), so a display layer
- * composing its own copy tells that case from the message text.
- */
-export const REPLACED_PARTNER_CERTIFICATE_SENTENCE =
-  "Your partner presented the signing certificate they replaced, which " +
-  "signing.partner_predecessor records.";
-
-/**
- * The command-line message of a `divergent` refusal whose presented
- * certificate is the one a verified succession replaced: the fixed literal,
- * {@link REPLACED_PARTNER_CERTIFICATE_SENTENCE}, the date of the move, both
- * fingerprints, the step that sends the partner back to its current identity,
- * and then the trust step, for a partner that went back on purpose. The date
- * is this party's own schema-checked `replaced_on`, and the fingerprints are
- * digests, so the message holds no partner-authored text.
- */
-export function replacedPartnerCertificateMessage(
-  { pinned, presented }: DivergentPartnerCertificate,
-  replacedOn: string,
-): string {
-  return (
-    `${PARTNER_CERTIFICATE_REFUSALS.divergent.message} ` +
-    `${REPLACED_PARTNER_CERTIFICATE_SENTENCE} Your configuration records it ` +
-    `as replaced on ${replacedOn}. Pinned fingerprint: ${pinned}. Presented ` +
-    `fingerprint: ${presented}. Ask your partner to sign with their current ` +
-    "signing key, the one whose fingerprint is pinned, then run the " +
-    "exchange again. The replaced key's signatures are only as strong as P-256. If they tell you they went back to the replaced key on " +
-    "purpose, trust it with " +
-    `'alcove config set signing.partner_fingerprint=${presented}', giving it the ` +
-    "same --config-file if this run was given one."
-  );
-}
-
-/**
  * The two fingerprints of the `divergent` refusal `error`, or a link of its
  * `cause` chain, raised; `undefined` for any other failure. A display layer
  * shows both and binds its trust step to `presented`.
@@ -543,24 +507,17 @@ export function divergentPartnerCertificate(
   return annotationOf(error, DIVERGENT_PARTNER_CERTIFICATE);
 }
 
-/**
- * Send the partner the `divergent` abort and return the refusal to raise.
- * `replacedOn` is the date `signing.partner_predecessor` records where the
- * presented certificate is that predecessor, and selects only the message.
- */
+/** Send the partner the `divergent` abort and return the refusal to raise. */
 async function refuseDivergentPartnerCertificate(
   conn: MessageConnection,
   divergence: DivergentPartnerCertificate,
-  replacedOn: string | undefined,
 ): Promise<ReceiptVerificationError> {
   await sendAbort(conn, [PARTNER_CERTIFICATE_REFUSALS.divergent.abortReason]);
   return annotate(
     withPartnerCertificateCondition(
       markStatesItsOwnNextStep(
         new ReceiptVerificationError(
-          replacedOn === undefined
-            ? divergentPartnerCertificateMessage(divergence)
-            : replacedPartnerCertificateMessage(divergence, replacedOn),
+          divergentPartnerCertificateMessage(divergence),
         ),
       ),
       "divergent",
@@ -584,9 +541,6 @@ export interface PartnerCertificateResolution {
   partnerCertificateMalformed: boolean;
   /** The configured `signing.partner_fingerprint`, absent on a first contact. */
   pinnedFingerprint: string | undefined;
-  /** The configured `signing.partner_predecessor`. Read only to word the
-   * refusal of a certificate other than the pin; never accepted. */
-  partnerPredecessor?: PartnerPredecessor;
   /** The identity under which the partner agreed on the terms, which a
    * certificate adopted on a first contact, or presented in place of the pin,
    * has to authorize: the swap verifies the presented
@@ -601,26 +555,15 @@ export interface PartnerCertificateResolution {
    * run, having sent the partner an abort and disclosed no linkage key or
    * payload row. */
   onPartnerCertificatePinned?: PartnerCertificatePinRecorder;
-  /** The succession statement the partner presented beside its certificate,
-   * shape-validated by the bounded wire schema, or `undefined` when it
-   * presented none or one that failed that parse. */
-  partnerSuccession?: SuccessionStatement;
-  /** Whether that statement was present on the wire and failed the bounded
-   * parse. */
-  partnerSuccessionMalformed?: boolean;
-  /** Records the move a verified succession made, before the run goes on. */
-  onPartnerCertificateMoved?: PartnerCertificateMoveRecorder;
-  /** Tells the operator of a move no caller recorded. */
-  onPartnerCertificateMoveUnrecorded?: PartnerCertificateMoveUnrecordedNotice;
   /** What this runtime does with ML-DSA-87; the process's probes by default. */
   mlDsa87?: MlDsa87Support;
 }
 
 /**
  * How the terms exchange checked the self-signatures of the partner
- * certificate it adopted or moved the pin to: each one verified, or the ECDSA
- * one verified and the ML-DSA-87 one went unchecked, since this runtime does
- * not verify ML-DSA-87 (docs/spec/SIGNED_RECEIPT.md, "Limits").
+ * certificate it adopted: each one verified, or the ECDSA one verified and the
+ * ML-DSA-87 one went unchecked, since this runtime does not verify ML-DSA-87
+ * (docs/spec/SIGNED_RECEIPT.md, "Limits").
  */
 export type PinnedCertificateSelfSignature = Exclude<SignatureCheck, "failed">;
 
@@ -629,85 +572,6 @@ export type PartnerCertificatePinRecorder = (
   fingerprint: string,
   selfSignature: PinnedCertificateSelfSignature,
 ) => void | Promise<void>;
-
-/** Tells the operator of a {@link PartnerCertificateMove} no caller recorded;
- * `successorSelfSignature` is how the successor's self-signatures were
- * checked. */
-export type PartnerCertificateMoveUnrecordedNotice = (
-  move: PartnerCertificateMove,
-  successorSelfSignature: PinnedCertificateSelfSignature,
-) => void;
-
-/** The two fingerprints of a pin a verified succession moved: the
- * predecessor's, which is the pin on file, and the successor's, which the run
- * continues with. */
-export interface PartnerCertificateMove {
-  predecessor: string;
-  successor: string;
-}
-
-/**
- * Records a {@link PartnerCertificateMove} where the caller keeps the pin,
- * replacing it only where the value on file is still `move.predecessor`.
- * `successorSelfSignature` is how the successor's self-signatures were
- * checked. Resolves to whether it recorded the move; a throw or a rejected
- * promise counts as not recorded.
- */
-export type PartnerCertificateMoveRecorder = (
-  move: PartnerCertificateMove,
-  successorSelfSignature: PinnedCertificateSelfSignature,
-) => boolean | Promise<boolean>;
-
-/**
- * The command-line message for a verified succession no caller recorded:
- * the run continues with the successor, the pin on file is unchanged, and the
- * step that records the move, bound to the successor's fingerprint. Both
- * values are digests this party derived, so the message contains no
- * partner-authored text.
- */
-export function partnerCertificateMoveUnrecordedMessage({
-  predecessor,
-  successor,
-}: PartnerCertificateMove): string {
-  return (
-    "your partner's signing certificate changed, and their pinned " +
-    "certificate signed a statement naming the new one, so this run " +
-    "continues with it. The pin on file is unchanged. " +
-    `Pinned fingerprint: ${predecessor}. New ` +
-    `fingerprint: ${successor}. To record the change, run 'alcove config ` +
-    `set signing.partner_fingerprint=${successor}', giving it the same ` +
-    "--config-file if this run was given one."
-  );
-}
-
-/**
- * Hand a verified succession's move to the caller's recorder, and tell the
- * operator where none recorded it. A recorder that throws counts as one that
- * did not record: the statement has authenticated the successor, so a failure
- * to record the move does not stop the run (docs/spec/SIGNED_RECEIPT.md,
- * "Where the moved pin cannot be recorded").
- */
-async function recordPartnerCertificateMove(
-  resolution: PartnerCertificateResolution,
-  move: PartnerCertificateMove,
-  successorSelfSignature: PinnedCertificateSelfSignature,
-): Promise<void> {
-  let recorded = false;
-  try {
-    recorded =
-      (await resolution.onPartnerCertificateMoved?.(
-        Object.freeze({ ...move }),
-        successorSelfSignature,
-      )) === true;
-  } catch {
-    recorded = false;
-  }
-  if (!recorded)
-    resolution.onPartnerCertificateMoveUnrecorded?.(
-      Object.freeze({ ...move }),
-      successorSelfSignature,
-    );
-}
 
 /**
  * Hold a presented partner certificate to the two checks any certificate a pin
@@ -767,24 +631,13 @@ async function assertPartnerCertificatePinnableOrAbort(
  * ({@link assertPartnerCertificatePinnableOrAbort}), and a certificate passing
  * both that diverges from the pin are each a {@link ReceiptVerificationError}: the disagreeing value is the
  * partner's, not this party's config. All five fire at the terms exchange,
- * before the bootstrap frame and before any linkage key or payload row moves.
+ * before this party sends the bootstrap frame, any linkage key or any payload
+ * row.
  *
  * A sixth outcome ends the run without being a refusal of the partner: an
  * `onPartnerCertificatePinned` that throws or rejects, which is a caller that
  * could not record the adopted pin. It sends its own abort and propagates the caller's
  * error unchanged.
- *
- * A certificate diverging from the pin is taken instead where the partner
- * presented a succession statement whose five checks all hold
- * ({@link verifyPartnerSuccession}): the run continues with the successor's
- * fingerprint, handing the move to `onPartnerCertificateMoved` to record, and
- * the pin on file is changed only by that caller. A statement that fails any
- * check, or that failed the bounded parse, is refused as a divergence.
- *
- * A divergent certificate that is the one `partnerPredecessor` records is
- * refused the same way, with the same abort reason and annotation; only the
- * message differs, telling the operator to send the partner back to its
- * current identity ({@link replacedPartnerCertificateMessage}).
  *
  * @returns the fingerprint the signature swap verifies against.
  * @throws {ReceiptVerificationError}
@@ -809,51 +662,16 @@ export async function resolvePartnerCertificateOrAbort(
     // beside that body is weighed.
     if (await matchesPinnedFingerprint(partnerCertificate, pinnedFingerprint))
       return pinnedFingerprint;
-    const succession =
-      resolution.partnerSuccession === undefined ||
-      resolution.partnerSuccessionMalformed === true
-        ? undefined
-        : await verifyPartnerSuccession({
-            statement: resolution.partnerSuccession,
-            presented: partnerCertificate,
-            pinnedFingerprint,
-            partnerAgreedIdentity: resolution.partnerAgreedIdentity,
-            ...(resolution.mlDsa87 !== undefined && {
-              mlDsa87: resolution.mlDsa87,
-            }),
-          });
-    if (succession?.verified === true) {
-      await recordPartnerCertificateMove(
-        resolution,
-        {
-          predecessor: succession.predecessor,
-          successor: succession.successor,
-        },
-        succession.successorSelfSignature,
-      );
-      return succession.successor;
-    }
     await assertPartnerCertificatePinnableOrAbort(
       conn,
       partnerCertificate,
       resolution,
       true,
     );
-    const predecessor = resolution.partnerPredecessor;
-    const presentsPredecessor =
-      predecessor !== undefined &&
-      (await matchesPinnedFingerprint(
-        partnerCertificate,
-        predecessor.fingerprint,
-      ));
-    throw await refuseDivergentPartnerCertificate(
-      conn,
-      {
-        pinned: pinnedFingerprint,
-        presented: await computeCertificateFingerprint(partnerCertificate),
-      },
-      presentsPredecessor ? predecessor.replacedOn : undefined,
-    );
+    throw await refuseDivergentPartnerCertificate(conn, {
+      pinned: pinnedFingerprint,
+      presented: await computeCertificateFingerprint(partnerCertificate),
+    });
   }
   const selfSignature = await assertPartnerCertificatePinnableOrAbort(
     conn,

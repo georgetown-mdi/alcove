@@ -2605,7 +2605,7 @@ test("handler compares the signing identity against --identity when it is given"
     const reported = mockState.errors.join("\n");
     expect(reported).toContain(
       "signing key is bound to a name other than the one --identity gives, " +
-        "so your partner would refuse it before any data is sent. Run this " +
+        "so your partner would refuse it. Run this " +
         "command again without --identity: the key is for the name in " +
         'linkage_terms.identity. The signing key is bound to "Test Party"; ' +
         '--identity is "Overridden Party".',

@@ -11,12 +11,9 @@ import { describeUndeclaredColumns } from "@alcove/linkage-terms/metadata";
 import { SENT_COLUMNS_LABEL } from "./termsUpdateLabels";
 import { dateTimeLabel } from "./formatting";
 
-import type {
-  PartnerCertificateMove,
-  PinnedCertificateSelfSignature,
-} from "@alcove/core/exchange/signingChecks";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { FailureCauseOfKind } from "@alcove/failure-causes/failureCause";
+import type { PinnedCertificateSelfSignature } from "@alcove/core/exchange/signingChecks";
 import type { PreparedExchange } from "@alcove/core/exchange";
 
 /**
@@ -135,21 +132,8 @@ export function finalMessageUnconfirmedRunNotice(
   );
 }
 
-/** The first sentence of every notice of a pin a verified succession moved. */
-const PARTNER_CERTIFICATE_MOVED_LEAD =
-  "Your partner's signing certificate changed, and their pinned " +
-  "certificate signed a statement naming the new one, so this run " +
-  "continues with it.";
-
-/** How an operator pins the new fingerprint where this app recorded no move. */
-const NEW_INVITATION_STEP =
-  "use a new invitation between you and your partner, made by whichever of " +
-  "you makes them: it states the fingerprint.";
-
-const PIN_BY_NEW_INVITATION = `To pin the new fingerprint, ${NEW_INVITATION_STEP}`;
-
 /**
- * The sentences a pin or move notice appends where `certificate` had only its
+ * The sentences a pin notice appends where `certificate` had only its
  * ECDSA self-signature checked, and nothing otherwise
  * (docs/spec/SIGNED_RECEIPT.md, "Limits").
  */
@@ -166,16 +150,6 @@ function mlDsa87NotCheckedQualifier(
         "one. If this run writes no receipt, check the first receipt from " +
         "this partner that way before you rely on them."
     : "";
-}
-
-/** {@link mlDsa87NotCheckedQualifier} for a move notice's new certificate. */
-function successorMlDsa87NotCheckedQualifier(
-  successorSelfSignature: PinnedCertificateSelfSignature,
-): string {
-  return mlDsa87NotCheckedQualifier(
-    "the new certificate",
-    successorSelfSignature,
-  );
 }
 
 /**
@@ -213,83 +187,6 @@ export function partnerCertificatePinnedRunNotice(
     "that does not match it." +
     mlDsa87NotCheckedQualifier("the pinned certificate", selfSignature)
   );
-}
-
-/**
- * The run notice for a pin a verified succession moved, in a one-off run of
- * this app, which keeps no pin to move (docs/spec/SIGNED_RECEIPT.md, "Where
- * the moved pin cannot be recorded"): the run goes on with the new
- * certificate and the pin it was given is unchanged. Each fingerprint is a
- * digest this party derived or was given, so the text contains no
- * partner-authored text.
- */
-export function partnerCertificateMovedRunNotice(
-  { predecessor, successor }: PartnerCertificateMove,
-  successorSelfSignature: PinnedCertificateSelfSignature = "verified",
-): string {
-  return (
-    `${PARTNER_CERTIFICATE_MOVED_LEAD} The pin is unchanged. ` +
-    `Pinned fingerprint: ${predecessor}. New fingerprint: ${successor}. ` +
-    PIN_BY_NEW_INVITATION +
-    successorMlDsa87NotCheckedQualifier(successorSelfSignature)
-  );
-}
-
-/**
- * The run notice for a pin a verified succession moved that a saved
- * exchange's run recorded: the new pin, and the replaced fingerprint kept
- * beside it, in place of `dropped` where the exchange kept another one.
- * Composed as {@link partnerCertificateMovedRunNotice} is.
- */
-export function partnerCertificateMoveRecordedRunNotice(
-  { predecessor, successor }: PartnerCertificateMove,
-  dropped: string | undefined,
-  successorSelfSignature: PinnedCertificateSelfSignature = "verified",
-): string {
-  return (
-    `${PARTNER_CERTIFICATE_MOVED_LEAD} This exchange now pins the new ` +
-    `fingerprint, ${successor}, and keeps the replaced one, ${predecessor}` +
-    (dropped === undefined
-      ? ". "
-      : `, in place of ${dropped}, the replaced fingerprint it kept before. `) +
-    "To verify a receipt signed before the change, choose this exchange " +
-    "under Saved exchange on the Verify page." +
-    (dropped === undefined
-      ? ""
-      : ` For an older receipt, enter ${dropped} as your partner's ` +
-        "fingerprint there.") +
-    " If your partner's old key was compromised, remove the replaced " +
-    "fingerprint under Configuration on this exchange's page." +
-    successorMlDsa87NotCheckedQualifier(successorSelfSignature)
-  );
-}
-
-/**
- * The run notice for a pin a verified succession moved that a saved
- * exchange's run could not record: the stored signing settings no longer pin
- * the certificate the partner moved from (`pinChanged`), or the write failed.
- * The stored record is unchanged either way. Composed as
- * {@link partnerCertificateMovedRunNotice} is.
- */
-export function partnerCertificateMoveUnrecordedRunNotice(
-  { predecessor, successor }: PartnerCertificateMove,
-  reason: "pinChanged" | "writeFailed",
-  successorSelfSignature: PinnedCertificateSelfSignature = "verified",
-): string {
-  const notice =
-    reason === "pinChanged"
-      ? `${PARTNER_CERTIFICATE_MOVED_LEAD} The change was not saved, because ` +
-        "this exchange's signing settings changed during the run and no " +
-        "longer pin the certificate your partner moved from. Fingerprint " +
-        `your partner moved from: ${predecessor}. New fingerprint: ` +
-        `${successor}. Check the change to this exchange's signing settings ` +
-        "first. If it was not deliberate, to pin the new " +
-        `fingerprint, ${NEW_INVITATION_STEP}`
-      : `${PARTNER_CERTIFICATE_MOVED_LEAD} The change could not be saved, so ` +
-        "this exchange's pin is unchanged. Pinned fingerprint: " +
-        `${predecessor}. New fingerprint: ${successor}. ` +
-        PIN_BY_NEW_INVITATION;
-  return notice + successorMlDsa87NotCheckedQualifier(successorSelfSignature);
 }
 
 /**

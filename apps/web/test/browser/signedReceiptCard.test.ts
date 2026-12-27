@@ -524,56 +524,6 @@ describe("the signed-receipt setting on the invite's review step", () => {
     expect(making.started).toBe(0);
   });
 
-  test("a replaced key is not chosen: its usable replacement is", async () => {
-    const old = await createSigningIdentity("Dana Okafor");
-    old.file.discard();
-    const next = await createSigningIdentity("Dana Okafor");
-    next.file.discard();
-    listing.entries = [
-      { kind: "usable", identity: old.identity },
-      {
-        kind: "usable",
-        identity: {
-          ...next.identity,
-          predecessorFingerprint: old.identity.fingerprint,
-        },
-      },
-    ];
-    app.render(createElement(Harness));
-    await turnSigningOn();
-
-    await expect
-      .element(page.getByLabelText("Signer in the run"))
-      .toHaveTextContent(next.identity.fingerprint);
-  });
-
-  test("a replaced key whose replacement cannot be used stays in the list, marked, and is not chosen", async () => {
-    const old = await createSigningIdentity("Dana Okafor");
-    old.file.discard();
-    making.started = 0;
-    listing.entries = [
-      { kind: "usable", identity: old.identity },
-      {
-        kind: "unusable",
-        storedUnder: "N".repeat(43),
-        predecessorFingerprint: old.identity.fingerprint,
-      },
-    ];
-    app.render(createElement(Harness));
-    await turnSigningOn();
-
-    await expect
-      .element(
-        page.getByRole("option", { name: /^Dana Okafor .*\(replaced\)$/ }),
-      )
-      .toBeInTheDocument();
-    await expect.element(makeButton("Dana Okafor")).toBeEnabled();
-    await expect
-      .element(page.getByRole("combobox", { name: "Sign as" }))
-      .toHaveValue("");
-    expect(making.started).toBe(0);
-  });
-
   test("with only keys that cannot be used, says so and makes none", async () => {
     listing.entries = [{ kind: "unusable", storedUnder: "N".repeat(43) }];
     app.render(createElement(Harness));

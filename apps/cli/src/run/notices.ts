@@ -8,16 +8,6 @@ import type { PreparedExchange } from "@alcove/core/exchange";
 import type { PinnedCertificateSelfSignature } from "@alcove/core/exchange/signingChecks";
 
 /**
- * The info line a signing run logs where its identity has no ML-DSA-87 key
- * and this runtime can sign with ML-DSA-87: docs/CLI.md, "Upgrading to
- * ML-DSA-87". Not a warning: the run signs correctly with ECDSA alone.
- */
-export const SIGNING_IDENTITY_WITHOUT_ML_DSA_87_NOTICE =
-  "Your signing key file has no ML-DSA-87 key, so this run signs its " +
-  "receipt with ECDSA only. To add one, run 'alcove signing fingerprint " +
-  "--upgrade' on the same signing key file.";
-
-/**
  * The notice a run writing without renaming logs before it connects, naming
  * the assumption the operator vouches for:
  * docs/EXCHANGE_REFERENCE.md, write_without_renaming.
@@ -181,6 +171,20 @@ export const UNNAMED_PARTNER_ACCOUNTING_NOTE =
   "who this exchange was with.";
 
 /**
+ * What the pin notice appends where the pinned certificate had only its ECDSA
+ * self-signature checked: docs/spec/SIGNED_RECEIPT.md, "Limits". It names only
+ * the check that sends no data. The notice comes before the run knows whether
+ * it writes a receipt, so it covers a run that writes none.
+ */
+const ML_DSA_87_NOT_CHECKED_QUALIFIER =
+  " This run checked the pinned certificate's ECDSA signature only, since it " +
+  "cannot verify ML-DSA-87. To check its ML-DSA-87 signature, run " +
+  "'alcove record verify' on this run's receipt " +
+  "from the standard Alcove image, not the -fips one. If this run " +
+  "writes no receipt, check the first receipt from this partner that " +
+  "way before you rely on them.";
+
+/**
  * The notice for a run that pins the partner's certificate on first contact:
  * docs/CLI.md#pinning-the-partners-certificate. The fingerprint is a digest
  * this party derived, so it contains no partner-authored text.
@@ -195,95 +199,9 @@ export function partnerCertificatePinnedNotice(
     `fingerprint ${fingerprint}, recorded as signing.partner_fingerprint in ` +
     `${configPath}. ` +
     "Every later exchange refuses a certificate that does not match it." +
-    mlDsa87NotCheckedQualifier("the pinned certificate", selfSignature)
-  );
-}
-
-/**
- * The sentences a pin or move notice appends where the certificate the run now
- * trusts had only its ECDSA self-signature checked, and nothing otherwise:
- * docs/spec/SIGNED_RECEIPT.md, "Limits". They name only the check that sends
- * no data. The notice comes before the run knows whether it writes a receipt,
- * so they cover a run that writes none.
- */
-function mlDsa87NotCheckedQualifier(
-  certificate: string,
-  selfSignature: PinnedCertificateSelfSignature,
-): string {
-  return selfSignature === "ml-dsa-87-not-checked"
-    ? ` This run checked ${certificate}'s ECDSA signature only, since it ` +
-        "cannot verify ML-DSA-87. To check its ML-DSA-87 signature, run " +
-        "'alcove record verify' on this run's receipt " +
-        "from the standard Alcove image, not the -fips one. If this run " +
-        "writes no receipt, check the first receipt from this partner that " +
-        "way before you rely on them."
-    : "";
-}
-
-/** What both notices of a moved partner pin open with. */
-const PARTNER_CERTIFICATE_MOVED_LEAD =
-  "Your partner's signing certificate changed, and their pinned certificate " +
-  "signed a statement naming the new one, so this run continues with it.";
-
-/**
- * The notice for a run that recorded the pin a verified succession moved:
- * docs/CLI.md#when-your-partners-certificate-moves. Each fingerprint is a
- * digest this party derived or read from its own configuration, so the text
- * contains no partner-authored text.
- */
-export function partnerCertificateMovedNotice(
-  move: { predecessor: string; successor: string },
-  configPath: string,
-  dropped: string | undefined,
-  successorSelfSignature: PinnedCertificateSelfSignature = "verified",
-): string {
-  return (
-    `${PARTNER_CERTIFICATE_MOVED_LEAD} Recorded the new fingerprint ` +
-    `${move.successor} as signing.partner_fingerprint in ${configPath}, and ` +
-    `the replaced one, ${move.predecessor}, as signing.partner_predecessor` +
-    (dropped === undefined
-      ? ". "
-      : `, in place of ${dropped}, the fingerprint it held before. `) +
-    "Every later exchange refuses a certificate that does not match the new " +
-    "fingerprint." +
-    mlDsa87NotCheckedQualifier("the new certificate", successorSelfSignature)
-  );
-}
-
-/**
- * The warning for a run that could not record the pin a verified succession
- * moved, and goes on with the new certificate: the signing settings no longer
- * name the replaced fingerprint under `certificate` mode (`pinChanged`), or
- * the file could not be written. States both fingerprints and the two
- * settings that record the move. For `pinChanged` it says only what the check
- * measured, and sends the operator to the change before the settings.
- */
-export function partnerCertificateMoveUnrecordedNotice(
-  move: { predecessor: string; successor: string },
-  configPath: string,
-  reason: "pinChanged" | "writeFailed",
-  replacedOn: string,
-  successorSelfSignature: PinnedCertificateSelfSignature = "verified",
-): string {
-  const settings =
-    `signing.partner_fingerprint in that file to ${move.successor}, and ` +
-    `signing.partner_predecessor to fingerprint: ${move.predecessor} and ` +
-    `replaced_on: ${replacedOn}.`;
-  const notice =
-    reason === "pinChanged"
-      ? `${PARTNER_CERTIFICATE_MOVED_LEAD} The change was not recorded, ` +
-        `because the signing settings in ${configPath} no longer name the ` +
-        `certificate your partner moved from. Replaced fingerprint: ` +
-        `${move.predecessor}. New fingerprint: ${move.successor}. Check the ` +
-        "change to those settings first. If it was not deliberate, set " +
-        settings
-      : `${PARTNER_CERTIFICATE_MOVED_LEAD} The change could not be recorded ` +
-        `in ${configPath}, so its pin is unchanged. Pinned fingerprint: ` +
-        `${move.predecessor}. New fingerprint: ${move.successor}. To record ` +
-        `the change, set ${settings}`;
-  return (
-    notice +
-    mlDsa87NotCheckedQualifier("the new certificate", successorSelfSignature)
+    (selfSignature === "ml-dsa-87-not-checked"
+      ? ML_DSA_87_NOT_CHECKED_QUALIFIER
+      : "")
   );
 }
 

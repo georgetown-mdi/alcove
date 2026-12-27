@@ -238,16 +238,6 @@ export const SETTING_HELP: Readonly<Record<string, string>> = {
     "The fingerprint of the signing key you accept from your partner, " +
     "recorded by the first signed run when unset. Check a new value with " +
     "your partner before you set it.",
-  "signing.partner_predecessor":
-    "The partner's earlier signing key, recorded when they upgraded it, so " +
-    "that older receipts can still be checked. Remove it if that key is " +
-    "known to be compromised.",
-  "signing.partner_predecessor.fingerprint":
-    "The fingerprint of the partner's earlier signing key. Alcove records it " +
-    "when the partner upgrades their key.",
-  "signing.partner_predecessor.replaced_on":
-    "The date the partner's earlier signing key was replaced here, as " +
-    "YYYY-MM-DD. Alcove records it when the partner upgrades their key.",
   key_store:
     "Where the shared secret is kept in place of the key file: one secret in " +
     "a Vault or OpenBao server. It is for a scheduled job that has no folder " +

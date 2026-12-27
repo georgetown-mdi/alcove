@@ -33,7 +33,6 @@ import {
   isEventType,
   isOlderVersionSide,
   isProgressPercent,
-  isWarningEventPartnerCertificateMove,
   ownProgressStep,
   unknownEventNotice,
 } from "@alcove/cli-contract";
@@ -690,9 +689,8 @@ function unknownCliEventNotice(value: unknown): string {
  * so the event is still relayed and the seat reads its message instead. Its
  * `olderVersion` is kept only as one of the values the CLI emits, and its
  * `partnerCertificate` only as two distinct canonical fingerprints. A
- * `warning` event's `partnerCertificateMove` is kept, rebuilt, only as the
- * canonical fingerprints the CLI emits there, and dropped otherwise, and its
- * `mlDsa87SelfSignature` only as the one value the CLI emits.
+ * `warning` event's `mlDsa87SelfSignature` is kept only as the one value the
+ * CLI emits.
  *
  * An `ownProgress` event is rebuilt from its known fields, and one that is not
  * the shape the CLI emits becomes the event that clears it.
@@ -737,15 +735,6 @@ export function validateAndSanitizeEvent(value: unknown): RelayEvent | null {
         sanitized[outKey] = {
           pinned: field.pinned,
           presented: field.presented,
-        };
-      continue;
-    }
-    if (type === "warning" && key === "partnerCertificateMove") {
-      if (isWarningEventPartnerCertificateMove(field))
-        sanitized[outKey] = {
-          predecessor: field.predecessor,
-          successor: field.successor,
-          ...(field.dropped !== undefined && { dropped: field.dropped }),
         };
       continue;
     }

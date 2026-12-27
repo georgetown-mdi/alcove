@@ -53,8 +53,6 @@ const mockState = vi.hoisted(() => ({
   // The key-file path whose rotation-in-flight marker write must fail, for the
   // case that drives the run stopping before its key exchange.
   unmarkableKeyFilePath: undefined as string | undefined,
-  // What the mocked RUNTIME_ML_DSA_87_SUPPORT answers for signing.
-  mlDsa87Signs: true,
   // Called with each key-file path whose rotation-in-flight marker was written.
   onRotationMarked: undefined as ((keyFilePath: string) => void) | undefined,
   // Awaited before every transport close, for the case whose partner must
@@ -386,23 +384,6 @@ vi.mock("@alcove/core/auth", async (importActual) => {
   };
 });
 
-vi.mock("@alcove/core/records/mlDsa87", async (importActual) => {
-  const actual =
-    await importActual<typeof import("@alcove/core/records/mlDsa87")>();
-  return {
-    ...actual,
-    // The record a terminated run hands back on its error, and the predicate for
-    // the case where one was owed and its build threw. Core marks the error
-    // inside runExchange, which is mocked here, so both accessors are mocked
-    // alongside it; their defaults are the real ones' answers for an error
-    // holding neither mark, which is every other test in this file.
-    RUNTIME_ML_DSA_87_SUPPORT: {
-      verifies: async () => true,
-      signs: async () => mockState.mlDsa87Signs,
-    },
-  };
-});
-
 vi.mock("@alcove/core/exchange/failureRecords", async (importActual) => {
   const actual =
     await importActual<typeof import("@alcove/core/exchange/failureRecords")>();
@@ -556,7 +537,6 @@ import {
 import { ReceiptVerificationError } from "@alcove/core/records/signedReceipt";
 import {
   generateSigningIdentity,
-  isDualCertificate,
   signingKeyHandleFromIdentity,
 } from "@alcove/core/records/signingIdentity";
 import { getLogger } from "@alcove/untrusted-text/logger";
@@ -594,7 +574,6 @@ import {
 } from "../../src/run/prepare";
 import {
   PARTNER_ML_DSA_87_NOT_CHECKED_WARNING,
-  SIGNING_IDENTITY_WITHOUT_ML_DSA_87_NOTICE,
   SIGNING_WITHOUT_RECORD_WARNING,
   TERMINATED_RECORD_UNBUILT_WARNING,
   UNNAMED_PARTNER_ACCOUNTING_NOTE,
@@ -746,7 +725,6 @@ beforeEach(() => {
   mockState.lastSftpAdapterOptions = undefined;
   mockState.unwritableKeyFilePath = undefined;
   mockState.unmarkableKeyFilePath = undefined;
-  mockState.mlDsa87Signs = true;
   mockState.onRotationMarked = undefined;
   mockState.teardownGate = undefined;
   mockState.keyFileBeforeRotation = {};
@@ -4014,7 +3992,6 @@ test("a completed run ends with one outcome line naming the count, the paths and
     payloadReceiveTaken: record("payloadReceiveTaken"),
     logFileLoss: record("logFileLoss"),
     partnerCertificatePinned: record("partnerCertificatePinned"),
-    partnerCertificateMove: record("partnerCertificateMove"),
     invitationRelayEnrollment: record("invitationRelayEnrollment"),
     metrics: record("metrics"),
     result: record("result"),
@@ -6569,42 +6546,6 @@ test("an unsigned run with records off does not warn", async () => {
   );
 
   expect(mockState.warnings).not.toContain(SIGNING_WITHOUT_RECORD_WARNING);
-});
-
-// --- A signing identity without an ML-DSA-87 key ----------------------------
-
-test("a signing run with an ECDSA-only identity logs the upgrade line on stderr only", async () => {
-  expect(isDualCertificate(signerFixture.certificate)).toBe(false);
-  mockFd3Open();
-  try {
-    await expect(
-      runThroughWarnGate(signingPersistFixture(), true, true),
-    ).rejects.toThrow("key file path is empty");
-  } finally {
-    vi.mocked(fs.fstatSync).mockRestore();
-  }
-
-  expect(
-    mockState.infos.filter(
-      (line) => line === SIGNING_IDENTITY_WITHOUT_ML_DSA_87_NOTICE,
-    ),
-  ).toHaveLength(1);
-  expect(mockState.warnings.join("\n")).not.toContain("ML-DSA-87");
-  expect(takeFd3Lines().map((l) => l.type)).toEqual(["metrics", "error"]);
-});
-
-test.each([
-  ["a runtime that cannot sign ML-DSA-87", false, signingPersistFixture],
-  ["an unsigned run", true, () => null],
-])("%s logs no upgrade line", async (_case, signs, signing) => {
-  mockState.mlDsa87Signs = signs;
-  await expect(runThroughWarnGate(signing(), true)).rejects.toThrow(
-    "key file path is empty",
-  );
-
-  expect(mockState.infos).not.toContain(
-    SIGNING_IDENTITY_WITHOUT_ML_DSA_87_NOTICE,
-  );
 });
 
 // --- The output folder ---------------------------------------------------------
@@ -11376,7 +11317,6 @@ test("an emitter passed instead of the flag receives every event, and no second 
     payloadReceiveTaken: record("payloadReceiveTaken"),
     logFileLoss: record("logFileLoss"),
     partnerCertificatePinned: record("partnerCertificatePinned"),
-    partnerCertificateMove: record("partnerCertificateMove"),
     invitationRelayEnrollment: record("invitationRelayEnrollment"),
     metrics: record("metrics"),
     result: record("result"),
@@ -11459,7 +11399,6 @@ test("a --log-file that stopped taking lines mid-run is counted on the stream on
     payloadReceiveTaken: recordB("payloadReceiveTaken"),
     logFileLoss: recordB("logFileLoss"),
     partnerCertificatePinned: recordB("partnerCertificatePinned"),
-    partnerCertificateMove: recordB("partnerCertificateMove"),
     invitationRelayEnrollment: recordB("invitationRelayEnrollment"),
     metrics: recordB("metrics"),
     result: recordB("result"),

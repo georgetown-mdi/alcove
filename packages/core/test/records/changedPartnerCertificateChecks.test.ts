@@ -5,7 +5,6 @@ import PSI from "@openmined/psi.js";
 import { runExchange } from "../../src/exchange.ts";
 import {
   PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
-  REPLACED_PARTNER_CERTIFICATE_SENTENCE,
   divergentPartnerCertificate,
   divergentPartnerCertificateMessage,
   resolvePartnerCertificateOrAbort,
@@ -17,6 +16,10 @@ import {
   PARTNER_CERTIFICATE_UNAUTHORIZED_IDENTITY_ABORT_REASON,
   PARTNER_CERTIFICATE_UNVERIFIED_ABORT_REASON,
 } from "@alcove/connection/partnerAbortFrame";
+import {
+  COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
+  sanitizeForDisplay,
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
@@ -79,7 +82,6 @@ const PINNED_STEP = {
  * sent the partner first. */
 async function refusalOf(
   presented: SigningCertificate,
-  partnerPredecessor?: { fingerprint: string; replacedOn: string },
 ): Promise<{ raised: unknown; sent: Array<unknown> }> {
   const sent: Array<unknown> = [];
   const [conn] = createMessagePipe();
@@ -96,7 +98,6 @@ async function refusalOf(
     partnerCertificateMalformed: false,
     pinnedFingerprint,
     partnerAgreedIdentity: "Responder Co",
-    ...(partnerPredecessor !== undefined && { partnerPredecessor }),
   }).then(
     () => {
       throw new Error("expected the resolution to refuse");
@@ -159,25 +160,16 @@ describe("a changed partner certificate is checked before the trust step is offe
     },
   );
 
-  test("the replaced certificate is held to the same checks before its own trust step", async () => {
-    const replaced = {
-      fingerprint: changedFingerprint,
-      replacedOn: "2026-06-30",
-    };
-    const passing = await refusalOf(changedPartner.certificate, replaced);
-    expect((passing.raised as Error).message).toContain(
-      REPLACED_PARTNER_CERTIFICATE_SENTENCE,
-    );
-    expect((passing.raised as Error).message).toContain(
-      `${TRUST_STEP}${changedFingerprint}`,
-    );
-
-    const failing = await refusalOf(unverifiedChange, replaced);
-    expect(partnerCertificateCondition(failing.raised)).toBe("unverified");
-    expect((failing.raised as Error).message).not.toContain(
-      REPLACED_PARTNER_CERTIFICATE_SENTENCE,
-    );
-    expect(divergentPartnerCertificate(failing.raised)).toBeUndefined();
+  test("the trust-step message survives the display escape and fits the display bound", () => {
+    const message = divergentPartnerCertificateMessage({
+      pinned: pinnedFingerprint,
+      presented: changedFingerprint,
+    });
+    expect(
+      sanitizeForDisplay(message, {
+        maxLength: COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
+      }),
+    ).toBe(message);
   });
 });
 

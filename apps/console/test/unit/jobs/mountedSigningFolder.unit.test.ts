@@ -154,11 +154,6 @@ describe("a key made for a shared-folder exchange", () => {
     await expect(manager.resolveSigningFingerprint(make)).resolves.toEqual({
       kind: "openExchange",
     });
-    await expect(
-      manager.resolveSigningFingerprint({
-        upgrade: true,
-      }),
-    ).resolves.toEqual({ kind: "openExchange" });
     expect(fs.readdirSync(signingFolder)).not.toContain(FILE_NAME);
   });
 

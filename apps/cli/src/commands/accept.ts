@@ -1921,7 +1921,6 @@ async function checkAcceptance(params: {
     keptIdentityFile: keptSettings?.identityFile,
     keptSigningMode: keptSettings?.mode,
     keptConfiguration: kept !== undefined,
-    keptPartnerPredecessor: keptSettings?.partnerPredecessor,
     termsIdentity: identity,
     suppliedIdentity: options.identity,
     configPath,

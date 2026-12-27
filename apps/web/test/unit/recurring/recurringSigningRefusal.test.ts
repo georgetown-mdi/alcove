@@ -163,37 +163,6 @@ const DIVERGENT_MESSAGE =
   "identity fingerprint' on Alcove 0.9.0-beta.2, or 'alcove fingerprint' on " +
   "Alcove 0.9.0-beta.1.";
 
-const REPLACED_ON = "2026-06-30";
-
-const REPLACED_MESSAGE =
-  `${DIVERGENT} ${STOPPED_BEFORE_DATA} The presented fingerprint is your ` +
-  "partner's replaced one, which this exchange records as replaced on " +
-  `${REPLACED_ON}. Ask them to sign with their current signing key, ` +
-  "whose fingerprint is on file, then run this exchange again. The replaced " +
-  "key's signatures are only as strong as P-256. If they tell you they " +
-  "went back to the replaced key on purpose, choose 'Trust presented " +
-  "fingerprint' on this exchange's page.";
-
-/** {@link signingRecord} whose replaced fingerprint is `replaced`, as a
- * verified succession leaves it. */
-function recordWithPredecessor(
-  replaced: string,
-  overrides: Partial<ManagedExchangeRecord> = {},
-): ManagedExchangeRecord {
-  return signingRecord({
-    exchangeFile: composeManagedExchangeFile({
-      connection: { channel: "webrtc", host: "signaling.example.org" },
-      linkageTerms: managedRecordFixture().exchangeFile.linkageTerms,
-      signing: {
-        mode: "certificate",
-        partnerFingerprint: PARTNER,
-        partnerPredecessor: { fingerprint: replaced, replacedOn: REPLACED_ON },
-      },
-    }),
-    ...overrides,
-  });
-}
-
 /** The refusals of a certificate the partner presented; the refusal of none
  * at all is the partner that stopped signing, below. */
 const PRESENTED_REFUSALS = Object.keys(
@@ -275,69 +244,6 @@ describe("this browser's refusal of the partner's certificate on a recurring run
       expect(failure.reportedCause).toBeUndefined();
     },
   );
-
-  test.each(["inviter", "acceptor"] as const)(
-    "the %s's live alert for the certificate the partner replaced asks for the current identity first, and keeps the trust step",
-    (side) => {
-      const error = divergentRefusal();
-      const atLaunch = recordWithPredecessor(PRESENTED, { side });
-      const failure = classifyManagedRunFailure(
-        error,
-        {
-          atLaunch,
-          afterRun: {
-            ...atLaunch,
-            lastRun: rerunFailureLastRun(error, RUN_AT, false, false),
-          },
-        },
-        undefined,
-        NOW,
-        false,
-      );
-      expect(failure.kind).toBe("refused-partner-certificate");
-      expect(failure.message).toBe(REPLACED_MESSAGE);
-      expect(failure.message).not.toMatch(/invit/);
-      expect(failure.partnerCertificate).toEqual({
-        pinned: PARTNER,
-        presented: PRESENTED,
-      });
-    },
-  );
-
-  test("a replaced fingerprint other than the presented one leaves the plain trust step", () => {
-    const stored = recordWithPredecessor(`${"R".repeat(42)}A`, {
-      lastRun: refusedDivergent,
-    });
-    expect(recordedPartnerCertificateRefusal(stored)?.failure.message).toBe(
-      DIVERGENT_MESSAGE,
-    );
-  });
-
-  test("a scheduled run's refusal of the replaced certificate says so at the next visit and in the list, and trusting it is unchanged", () => {
-    const stored = recordWithPredecessor(PRESENTED, {
-      lastRun: refusedDivergent,
-    });
-    const recorded = recordedPartnerCertificateRefusal(stored);
-    expect(recorded?.failure.message).toBe(REPLACED_MESSAGE);
-    expect(recorded?.failure.partnerCertificate).toEqual({
-      pinned: PARTNER,
-      presented: PRESENTED,
-    });
-    expect(savedExchangeRow(stored, undefined, NOW).status).toMatch(
-      /^Last run stopped \(.*\): your partner presented the signing certificate they replaced; ask them to sign with their current one$/,
-    );
-    const trusted = applyManagedExchangeTrustedPartnerCertificate(
-      runnableManagedExchangeOrRefuse(stored),
-      { pinned: PARTNER, presented: PRESENTED },
-    );
-    expect(trusted.exchangeFile.signing?.partnerFingerprint).toBe(PRESENTED);
-    expect(recordedPartnerCertificateRefusal(trusted)?.failure.recovery).toBe(
-      "retry",
-    );
-    expect(savedExchangeRow(trusted, undefined, NOW).status).toMatch(
-      /you trusted its fingerprint, so run this exchange again$/,
-    );
-  });
 
   test("a refusal holding no fingerprints asks the partner and offers neither a trust nor a re-invite", () => {
     const error = ownRefusal("unverified");

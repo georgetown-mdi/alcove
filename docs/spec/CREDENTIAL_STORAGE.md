@@ -77,16 +77,12 @@ it starts, and the create-if-absent write refuses a file that appeared after
 the check the same way. An `exchange --invitation` run that finds the key
 store already holding that invitation's key writes no key at all
 ([EXCHANGE_FILE.md](EXCHANGE_FILE.md#exchange---invitation-fail-closed-ordering)).
-The rename is what a rotating key file, a regenerated or upgraded
+The rename is what a rotating key file, a regenerated
 signing identity, a rewritten config, an exchange record, and a receipt take,
 each overwriting by design.
-A rotating key file and a regenerated or upgraded signing identity are written
+A rotating key file and a regenerated signing identity are written
 through a symlink at their path to the file it names, as
 [Rewriting a secret file](#rewriting-a-secret-file) sets out.
-An upgraded signing identity (`alcove signing fingerprint --upgrade`) is written only
-when the file still holds the bytes the upgrade read, compared just before the
-temp file is written, and read through a link at the path. The comparison is best-effort: a write landing between it
-and the rename is still replaced.
 
 An offline `accept` that keeps an existing configuration, and an offline
 `invite` from one, write their records into it before the key file: the key
@@ -151,8 +147,7 @@ Every command that edits an existing `alcove.yaml` writes it through one writer
 (`writeFileInPlace`, `packages/party-files/src/fileUtils.ts`): `alcove config set`,
 `alcove accept` into a kept configuration and its write-back of a take that
 fails, `alcove invite` and `alcove terms update` from a configuration, and the pins
-and records `alcove exchange` writes, the moved pin of
-[SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#the-succession-statement) among them. The
+and records `alcove exchange` writes. The
 writer keeps what the operator set on the file:
 
 - **A symlink is written through.** The path is resolved, every link followed,
@@ -173,8 +168,6 @@ writer keeps what the operator set on the file:
   would otherwise replace a file marked read-only. A directory that refuses the
   temp file or the rename is declined at that step. Either way the file is left
   as it was, and the command fails naming the file, and the file a link names.
-  The moved pin, which a run may record unattended, is reported as not recorded
-  instead.
 - **A file that is not there** is created owner-only by the construction above.
 
 The check that refuses a certificate-mode run before it connects, where the
@@ -215,7 +208,7 @@ the key file a run makes -- the rotation-in-flight marker, the rotated key, the
 marker's removal, the write that drops the previous secret, and the one that
 clears a pending relay registration -- the key file `alcove accept` replaces
 in a kept configuration, and the identity `alcove signing fingerprint --force`
-regenerates or `--upgrade` upgrades.
+regenerates.
 
 - **A symlink is written through.** The path is resolved, every link followed,
   to the file it names, and that file is replaced by the construction above: a
@@ -253,7 +246,7 @@ accepted and before it writes the configuration or the key file, and loads one
 put there since it asked. Stated limit: it compares the path of the place it
 asked about with the path that place has then, so a folder unmounted while the
 question waits, whose path stays the same, is not noticed, and the key is made
-at that path on the disk beneath. alcove config set never replaces or upgrades an
+at that path on the disk beneath. alcove config set never replaces an
 identity: it loads one already there, and refuses a file that does not load,
 exiting 64 with the configuration unchanged. It makes the identity after every
 check of the changed configuration and before it writes that configuration, so
@@ -268,7 +261,7 @@ file is inside a folder the configuration's filedrop connection shares (path,
 inbound_path or outbound_path), where a partner could read its private key and
 sign as this party. There alcove signing fingerprint and alcove config set
 write nothing and exit 64, naming /run/signing and signing.identity_file, and
-alcove signing fingerprint refuses a --force regeneration or an upgrade of an
+alcove signing fingerprint refuses a --force regeneration of an
 identity already there the same way. alcove accept makes no offer there: it
 says why, naming /run/signing and signing.identity_file, or, for a new
 configuration, /run/signing and --identity-file with the command that makes the
@@ -897,8 +890,7 @@ certificate, the ML-DSA-87 key. The code is
 `apps/web/src/psi/signingIdentityStore.ts`; the model behind it is
 [web-receipt-signing.md](../notes/web-receipt-signing.md).
 
-- **Storage.** The certificate, each private key's `CryptoKey`, and the
-  identity's succession statement where it has one are kept in
+- **Storage.** The certificate and each private key's `CryptoKey` are kept in
   the `signingIdentities` object store of the managed-exchange IndexedDB
   database, under the certificate's fingerprint. No exchange owns an identity:
   deleting or clearing saved exchanges leaves it, and only its own delete
@@ -907,7 +899,9 @@ certificate, the ML-DSA-87 key. The code is
 - **No version of its own.** The store's entries have no version and take no
   migration step: an entry's certificate version says which members it has. An
   entry with a v1 certificate and a P-256 key alone, as builds that made only
-  v1 identities stored it, is read as it is and stays usable.
+  v1 identities stored it, is read as it is and stays usable. The `succession`
+  an entry Alcove 0.9.0-beta.2 stored may hold is ignored, whatever its value
+  ([SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#changing-a-signing-key)).
 - **Made in the browser.** `createSigningIdentity` builds the command line's
   identity file (`alcove-signing-identity/v2`) from newly generated keys: a
   dual identity where the browser signs with ML-DSA-87 (the signing probe under
@@ -922,40 +916,11 @@ certificate, the ML-DSA-87 key. The code is
   offer it as a download named `alcove-signing-identity-<name>.json`, the name
   reduced by `exchangeLabelFileFragment`, or `alcove-signing-identity.json`
   where the name reduces to nothing. It drops the text when the operator
-  presses Done, when a later make, upgrade, or load succeeds, or when the
-  operator leaves the page; a make, upgrade, or load that is refused or fails
+  presses Done, when a later make or load succeeds, or when the
+  operator leaves the page; a make or load that is refused or fails
   leaves it offered.
   JavaScript cannot erase a string, so the text stays in the page's memory
   until it is collected.
-- **Upgraded in the browser.** `upgradeSigningIdentity` replaces a v1 or
-  ECDSA-only identity with a dual one of the same name. It makes both new
-  keys, signs the succession statement
-  ([SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#the-succession-statement)) with the
-  old identity's stored P-256 key, which signs without being exported, and
-  offers the new identity's file as a newly made identity's is offered. In one
-  IndexedDB transaction it stores the new identity and moves every saved
-  exchange that signed with the old identity to the new one, keeping each
-  exchange's partner pin; a stored exchange this build cannot read is left as
-  it is. The old entry stays until its own delete, so an invitation already
-  sent can still be signed with it. The upgrade's refusals are checked
-  before the keys are made, outside that transaction, so two upgrades of one
-  identity confirmed in two tabs at the same moment can both complete and
-  store two successors; a partner whose pin has moved to one refuses the
-  other. While a held identity's succession statement names an identity as its
-  predecessor, the list marks that identity as replaced, with the first eight
-  characters of the successor's fingerprint, and each identity choice appends
-  "(replaced)" to its option; the mark is absent once the successor is
-  deleted. The replaced identity stays selectable. Its Copy fingerprint, Save
-  certificate, and Delete controls name its fingerprint's first eight
-  characters in their accessible labels, as every identity's do, and the
-  upgrade's result shows the successor's whole fingerprint. The replaced
-  identity's delete confirmation says that an exchange still signing with it,
-  saved or from an invitation already sent, cannot sign once it is deleted. Where the
-  browser signs with ML-DSA-87, the list says of an identity without an ML-DSA-87 key that it has none and
-  offers the upgrade. Where it cannot, the list does not prompt, and the
-  upgrade answers that this browser cannot make an ML-DSA-87 key and names
-  Chromium, a runtime that section lists as signing, as where to load the
-  identity's file and upgrade it.
 - **Loaded from a file.** `loadSigningIdentityFile` reads the command line's
   identity file through the sensitive JSON parse and states no part of the file
   in a refusal. It reads a v1 file, an ECDSA-only v2 file, and a dual v2 file,
@@ -971,9 +936,7 @@ certificate, the ML-DSA-87 key. The code is
 - **Every read is checked.** A read from storage refuses an entry whose
   private keys are not private `CryptoKey`s, are extractable, or do not sign
   for its certificate (`assertSigningKeyHandle`), one whose certificate
-  does not parse or whose fingerprint is not the key it is stored under, and
-  one whose succession statement fails the checks a partner holding the
-  predecessor's fingerprint as its pin runs on it. The
+  does not parse, and one whose fingerprint is not the key it is stored under. The
   list of identities shows a refused entry as unusable, with its delete.
 - **No export path.** Once the offer at creation is dropped, nothing reads the
   private keys: WebCrypto refuses `exportKey` and `wrapKey` on them.
@@ -1003,11 +966,7 @@ certificate, the ML-DSA-87 key. The code is
   list. The run signs with the stored `CryptoKey`, which is not extractable.
   The console withholds the setting, for the reason above. Turning the setting
   on chooses the stored identity whose certificate names exactly the party name,
-  where exactly one such identity is usable and not replaced. An identity is
-  replaced where the succession statement of another stored entry names its
-  certificate, whether or not that entry is usable; an unusable entry's
-  statement is read without its checks, and one that cannot be read replaces
-  nothing. Where the store has entries and no such identity, the operator
+  where exactly one such identity is usable. Where the store has entries and no such identity, the operator
   chooses.
 - **A resumed invitation whose identity is gone.** An invitation kept for a
   resume holds its identity's fingerprint alone. Where no usable entry is
@@ -1047,13 +1006,12 @@ each refused stored entry, and a file for the party stored while another
 party's file stores nothing; a dual or ECDSA-only identity made by the
 browser's ML-DSA-87 support, a dual file loaded where the browser signs and
 refused before any key import where it cannot, a v1 entry stored by an earlier
-build still signing, and the upgrade moving saved exchanges, keeping the old
-identity, refused where the browser cannot sign or the identity is dual, and
-leaving an entry with a damaged succession unusable);
+build still signing, and a file and a stored entry with a `succession`, valid
+or malformed, still signing);
 `apps/web/test/browser/signingIdentities.test.ts`
 (the same in Chromium's IndexedDB, and the list, with the offer kept through a
 refused make or load; an identity made in Chromium is dual with both keys not
-extractable, and a v1 identity upgraded from the list);
+extractable);
 `apps/web/test/interop/signingIdentityFileCli.test.ts` (a file the browser
 offers loads in the built `alcove` under the same fingerprint, and one
 `alcove` made loads in the browser);

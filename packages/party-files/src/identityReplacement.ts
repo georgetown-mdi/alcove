@@ -1,8 +1,5 @@
 import { computeCertificateFingerprint } from "@alcove/core/records/signingIdentity";
-import type {
-  CertificateBody,
-  OwnCertificateFingerprints,
-} from "@alcove/core/records/signingIdentity";
+import type { CertificateBody } from "@alcove/core/records/signingIdentity";
 
 import { configFileArgument } from "./commandLine.ts";
 import { pathsNameOneFile, resolveConfigFilePath } from "./configFilePaths.ts";
@@ -14,7 +11,7 @@ import {
 } from "./editWords.ts";
 import { expandTilde } from "./fileUtils.ts";
 import {
-  loadOwnCertificateFingerprints,
+  loadSigningCertificate,
   loadSigningIdentityFile,
 } from "./signingIdentityFile.ts";
 import {
@@ -32,17 +29,19 @@ const IDENTITY_FILE_SETTING = "signing.identity_file";
 
 /** What reading a signing identity file found. */
 export type IdentityRead =
-  | { kind: "found"; fingerprints: OwnCertificateFingerprints }
-  | UnloadedIdentity;
+  { kind: "found"; fingerprint: string } | UnloadedIdentity;
 
 async function settle(
-  load: () => Promise<OwnCertificateFingerprints | undefined>,
+  load: () => Promise<CertificateBody | undefined>,
 ): Promise<IdentityRead> {
   try {
-    const fingerprints = await load();
-    return fingerprints === undefined
+    const certificate = await load();
+    return certificate === undefined
       ? { kind: "missing" }
-      : { kind: "found", fingerprints };
+      : {
+          kind: "found",
+          fingerprint: await computeCertificateFingerprint(certificate),
+        };
   } catch (error) {
     return { kind: "refused", error };
   }
@@ -53,7 +52,7 @@ export type GivenIdentityRead =
   | UnloadedIdentity
   | {
       kind: "found";
-      fingerprints: OwnCertificateFingerprints;
+      fingerprint: string;
       certificate: CertificateBody;
     };
 
@@ -69,17 +68,10 @@ export async function readGivenIdentity(
       resolveNamedFile(expandTilde(given)),
     );
     if (loaded === undefined) return { kind: "missing" };
-    const { certificate, succession } = loaded.identity;
+    const { certificate } = loaded.identity;
     return {
       kind: "found",
-      fingerprints: {
-        certificate: await computeCertificateFingerprint(certificate),
-        ...(succession !== undefined && {
-          predecessor: await computeCertificateFingerprint(
-            succession.certificate,
-          ),
-        }),
-      },
+      fingerprint: await computeCertificateFingerprint(certificate),
       certificate,
     };
   } catch (error) {
@@ -115,27 +107,12 @@ export function refuseUnloadedReplacement(params: {
 }
 
 /**
- * Whether a partner who pinned `before` takes `after` as the same identity:
- * the same certificate, or one whose succession statement the certificate
- * `before` signed.
- */
-function sameIdentity(
-  before: OwnCertificateFingerprints,
-  after: OwnCertificateFingerprints,
-): boolean {
-  return (
-    after.certificate === before.certificate ||
-    after.predecessor === before.certificate
-  );
-}
-
-/**
  * What the operator is told once `signing.identity_file` in the
  * configuration file `configPath` changed from `before`, as the file wrote
  * it, to `after`, as given, or was removed where `after` is undefined, so a
  * signed exchange uses the identity at the default location. `afterRead` is
  * the identity at `after` where it was read already. Undefined where the two
- * hold the same identity ({@link sameIdentity}).
+ * hold the same certificate.
  */
 export async function identityFileChangeNotice(params: {
   configPath: string;
@@ -147,7 +124,7 @@ export async function identityFileChangeNotice(params: {
   const { configPath, before, after, words = CONFIG_SET_WORDS } = params;
   const { shownPath } = words;
   const beforeRead = await settle(() =>
-    loadOwnCertificateFingerprints(
+    loadSigningCertificate(
       resolveNamedFile(
         resolveConfigFilePath(configPath, IDENTITY_FILE_SETTING, before),
       ),
@@ -175,32 +152,28 @@ export async function identityFileChangeNotice(params: {
         `the configuration names no signing key file, so a signed ` +
         `exchange uses the key at ${shownPath(location.path)} ` +
         `(${signingIdentitySourceWords(location.source)})`;
-      afterRead = await settle(() =>
-        loadOwnCertificateFingerprints(location.path),
-      );
+      afterRead = await settle(() => loadSigningCertificate(location.path));
     }
   }
   const pinned =
     beforeRead.kind === "found"
-      ? beforeRead.fingerprints.certificate
+      ? beforeRead.fingerprint
       : "the fingerprint of the key it named before";
   const consequence =
     `A partner who pinned ${pinned} refuses your signed exchanges until ` +
     `they check your new fingerprint with you and ${words.partnerTrusts}.`;
   if (beforeRead.kind === "found" && afterRead.kind === "found") {
-    if (sameIdentity(beforeRead.fingerprints, afterRead.fingerprints))
-      return undefined;
+    if (beforeRead.fingerprint === afterRead.fingerprint) return undefined;
     return (
       `${now}, a different signing key from the one at ` +
       `${shownPath(before)}: its fingerprint is ` +
-      `${afterRead.fingerprints.certificate}, not ` +
-      `${beforeRead.fingerprints.certificate}. ${consequence}`
+      `${afterRead.fingerprint}, not ${beforeRead.fingerprint}. ${consequence}`
     );
   }
   const nowFound =
     nowUnusable ??
     (afterRead.kind === "found"
-      ? `${now}, fingerprint ${afterRead.fingerprints.certificate}.`
+      ? `${now}, fingerprint ${afterRead.fingerprint}.`
       : afterRead.kind === "missing"
         ? `${now}, where there is no signing key yet.`
         : `${now}, where the signing key ${unloadedIdentityReason(afterRead).reason}.`);

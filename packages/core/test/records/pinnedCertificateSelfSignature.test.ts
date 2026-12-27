@@ -9,27 +9,21 @@ import {
 } from "../../src/records/signedReceipt.ts";
 import {
   computeCertificateFingerprint,
-  createSuccessionStatement,
   generateSigningIdentity,
   partnerCertificateCondition,
   signingKeyHandleFromIdentity,
 } from "../../src/records/signingIdentity.ts";
 
 import type { MlDsa87Support } from "../../src/records/mlDsa87.ts";
-import type {
-  PartnerCertificateMove,
-  PinnedCertificateSelfSignature,
-} from "../../src/exchange/signingChecks.ts";
+import type { PinnedCertificateSelfSignature } from "../../src/exchange/signingChecks.ts";
 import type { ReceiptContent } from "../../src/records/signedReceipt.ts";
 import type {
   DualSigningCertificate,
   SigningCertificate,
-  SuccessionStatement,
 } from "../../src/records/signingIdentity.ts";
 
-// The terms exchange tells its caller how it checked the certificate a pin
-// now names, on a first contact and on a move, without changing what it
-// accepts or refuses (docs/spec/SIGNED_RECEIPT.md, "Limits").
+// The terms exchange tells its caller how it checked the certificate it pins at
+// a first contact, without changing what it accepts or refuses (docs/spec/SIGNED_RECEIPT.md, "Limits").
 
 const VERIFIES: MlDsa87Support = {
   verifies: async () => true,
@@ -40,7 +34,7 @@ const NEITHER: MlDsa87Support = {
   signs: async () => false,
 };
 
-const IDENTITY = "Upgrader Co";
+const IDENTITY = "Dual Co";
 const v1 = await generateSigningIdentity(IDENTITY);
 const dual = await generateSigningIdentity(IDENTITY, { format: "v2" });
 const otherDual = await generateSigningIdentity(IDENTITY, { format: "v2" });
@@ -54,10 +48,6 @@ const mlDsaTampered: DualSigningCertificate = {
     .mlDsaSignature,
 };
 
-const succession = await createSuccessionStatement(
-  await signingKeyHandleFromIdentity(v1),
-  dual.certificate,
-);
 const v1Fingerprint = await computeCertificateFingerprint(v1.certificate);
 const dualFingerprint = await computeCertificateFingerprint(dual.certificate);
 
@@ -65,9 +55,6 @@ interface Resolution {
   presented: SigningCertificate;
   mlDsa87: MlDsa87Support;
   pinnedFingerprint?: string;
-  partnerSuccession?: SuccessionStatement;
-  /** What the move recorder answers. */
-  recordsMove?: boolean;
 }
 
 /** Resolve `presented` at the terms exchange, collecting what each callback
@@ -75,33 +62,20 @@ interface Resolution {
 async function resolve(resolution: Resolution) {
   const [conn] = createMessagePipe();
   const pinned: Array<[string, PinnedCertificateSelfSignature]> = [];
-  const moved: Array<[PartnerCertificateMove, PinnedCertificateSelfSignature]> =
-    [];
-  const unrecorded: Array<
-    [PartnerCertificateMove, PinnedCertificateSelfSignature]
-  > = [];
   const outcome = await resolvePartnerCertificateOrAbort(conn, {
     partnerCertificate: resolution.presented,
     partnerCertificateMalformed: false,
     pinnedFingerprint: resolution.pinnedFingerprint,
     partnerAgreedIdentity: IDENTITY,
-    partnerSuccession: resolution.partnerSuccession,
     mlDsa87: resolution.mlDsa87,
     onPartnerCertificatePinned: (fingerprint, selfSignature) => {
       pinned.push([fingerprint, selfSignature]);
-    },
-    onPartnerCertificateMoved: (move, selfSignature) => {
-      moved.push([{ ...move }, selfSignature]);
-      return resolution.recordsMove ?? true;
-    },
-    onPartnerCertificateMoveUnrecorded: (move, selfSignature) => {
-      unrecorded.push([{ ...move }, selfSignature]);
     },
   }).then(
     (fingerprint) => ({ fingerprint, refusal: undefined }),
     (refusal: unknown) => ({ fingerprint: undefined, refusal }),
   );
-  return { ...outcome, pinned, moved, unrecorded };
+  return { ...outcome, pinned };
 }
 
 describe("a first contact tells the caller how the adopted certificate was checked", () => {
@@ -145,65 +119,6 @@ describe("a first contact tells the caller how the adopted certificate was check
     expect(checked.refusal).toBeInstanceOf(ReceiptVerificationError);
     expect(partnerCertificateCondition(checked.refusal)).toBe("unverified");
     expect(checked.pinned).toEqual([]);
-  });
-});
-
-describe("a move tells the caller how the successor was checked", () => {
-  const move = { predecessor: v1Fingerprint, successor: dualFingerprint };
-
-  const runtimes = [
-    ["cannot verify", NEITHER, "ml-dsa-87-not-checked"],
-    ["verifies", VERIFIES, "verified"],
-  ] as const;
-
-  test.each(runtimes)(
-    "a recorded move on a runtime that %s ML-DSA-87 passes the successor's state",
-    async (_runtime, mlDsa87, selfSignature) => {
-      const result = await resolve({
-        presented: dual.certificate,
-        pinnedFingerprint: v1Fingerprint,
-        partnerSuccession: succession,
-        mlDsa87,
-      });
-      expect(result.fingerprint).toBe(dualFingerprint);
-      expect(result.moved).toEqual([[move, selfSignature]]);
-      expect(result.unrecorded).toEqual([]);
-    },
-  );
-
-  test.each(runtimes)(
-    "a move no caller recorded, on a runtime that %s ML-DSA-87, passes the same state on",
-    async (_runtime, mlDsa87, selfSignature) => {
-      const result = await resolve({
-        presented: dual.certificate,
-        pinnedFingerprint: v1Fingerprint,
-        partnerSuccession: succession,
-        mlDsa87,
-        recordsMove: false,
-      });
-      expect(result.fingerprint).toBe(dualFingerprint);
-      expect(result.unrecorded).toEqual([[move, selfSignature]]);
-    },
-  );
-
-  test("a successor whose ML-DSA-87 self-signature does not verify moves unchecked where it cannot be checked, and is refused where it can", async () => {
-    const unchecked = await resolve({
-      presented: mlDsaTampered,
-      pinnedFingerprint: v1Fingerprint,
-      partnerSuccession: succession,
-      mlDsa87: NEITHER,
-    });
-    expect(unchecked.moved).toEqual([[move, "ml-dsa-87-not-checked"]]);
-
-    const checked = await resolve({
-      presented: mlDsaTampered,
-      pinnedFingerprint: v1Fingerprint,
-      partnerSuccession: succession,
-      mlDsa87: VERIFIES,
-    });
-    expect(partnerCertificateCondition(checked.refusal)).toBe("unverified");
-    expect(checked.moved).toEqual([]);
-    expect(checked.unrecorded).toEqual([]);
   });
 });
 

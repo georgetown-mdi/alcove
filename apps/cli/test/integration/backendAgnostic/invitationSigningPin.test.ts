@@ -14,6 +14,7 @@ import {
   computeCertificateFingerprint,
   generateSigningIdentity,
 } from "@alcove/core/records/signingIdentity";
+import type { SigningIdentity } from "@alcove/core/records/signingIdentity";
 import { PARTNER_REFUSED_EXIT_CODE } from "@alcove/cli-contract";
 import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 
@@ -36,6 +37,10 @@ import { saveConfig } from "../../../src/config";
 const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const cliEntry = path.join(here, "../../../src/index.ts");
+const beta2Fixtures = path.join(
+  here,
+  "../../../../../packages/core/test/config/fixtures/shipped/v0.9.0-beta.2",
+);
 
 const CSV_HEADER = "ssn,last_name,first_name,date_of_birth";
 const CSV_FIELDS = ["ssn", "last_name", "first_name", "date_of_birth"];
@@ -126,20 +131,23 @@ function signingOf(configPath: string): unknown {
 }
 
 /**
- * Write the inviter's signing configuration and identity, and mint its
+ * Write the inviter's signing configuration and identity (a new one by default), and mint its
  * invitation offline into `invitation.txt`. Returns the inviter's identity
  * file, its fingerprint, and the invitation file.
  */
-async function mintSigningInvitation(): Promise<{
+async function mintSigningInvitation(
+  inviterIdentity?: SigningIdentity,
+): Promise<{
   inviterIdentityFile: string;
   inviterFingerprint: string;
   invitationFile: string;
 }> {
   const inviterIdentityFile = path.join(work, "a-identity.json");
-  const inviterIdentity = await generateSigningIdentity("party-a");
-  saveSigningIdentity(inviterIdentityFile, inviterIdentity);
+  const identity =
+    inviterIdentity ?? (await generateSigningIdentity("party-a"));
+  saveSigningIdentity(inviterIdentityFile, identity);
   const inviterFingerprint = await computeCertificateFingerprint(
-    inviterIdentity.certificate,
+    identity.certificate,
   );
   const prepared = prepareForExchange(
     {},
@@ -236,7 +244,7 @@ test(
     ]);
     expect(refused.exitCode, refused.stderr).toBe(PARTNER_REFUSED_EXIT_CODE);
     expect(refused.stderr).toContain(
-      "The run stopped before any linkage key or payload row was sent",
+      "The run stopped before any of your linkage keys or payload rows were sent",
     );
     expect(refused.stderr).toContain(
       `Pinned fingerprint: ${inviterFingerprint}. Presented fingerprint: ` +
@@ -254,15 +262,35 @@ test(
 );
 
 test(
-  "after the inviter runs 'alcove signing fingerprint --upgrade', the acceptor's next signed run moves its pin to the new fingerprint and keeps the replaced one",
+  "files v0.9.0-beta.2 wrote after a key was replaced still run: a P-256-only key signs with a key of both signatures, and no fingerprint changes",
   async () => {
-    const { inviterIdentityFile, inviterFingerprint, invitationFile } =
-      await mintSigningInvitation();
+    const cannotSign = { verifies: async () => true, signs: async () => false };
+    const { invitationFile } = await mintSigningInvitation(
+      await generateSigningIdentity("party-a", { mlDsa87: cannotSign }),
+    );
+    // The inviter's signing block as that release left it, pinning Agency B's
+    // key of both signatures and keeping the fingerprint it replaced.
+    const beta2Signing = YAML.parse(
+      fs.readFileSync(
+        path.join(beta2Fixtures, "moved-pin-filedrop.alcove.yaml"),
+        "utf8",
+      ),
+    ).signing;
+    const inviterConfigPath = path.join(work, "a.yaml");
+    const inviterConfig = YAML.parseDocument(
+      fs.readFileSync(inviterConfigPath, "utf8"),
+    );
+    for (const key of ["partner_fingerprint", "partner_predecessor"])
+      inviterConfig.setIn(["signing", key], beta2Signing[key]);
+    fs.writeFileSync(inviterConfigPath, inviterConfig.toString());
+    const inviterSigning = signingOf(inviterConfigPath);
+    expect(inviterSigning).toHaveProperty("partner_predecessor");
+
     const accept = await runCli([
       "accept",
       `@${invitationFile}`,
       "--identity",
-      "party-b",
+      "Agency B",
       "--consent-to-terms",
       "--no-run",
       "--config-file",
@@ -274,10 +302,11 @@ test(
     ]);
     expect(accept.exitCode, accept.stderr).toBe(0);
     const acceptorIdentityFile = path.join(work, "b-identity.json");
-    saveSigningIdentity(
-      acceptorIdentityFile,
-      await generateSigningIdentity("party-b"),
+    const keyFile = fs.readFileSync(
+      path.join(beta2Fixtures, "upgraded.signing-key.json"),
     );
+    expect(JSON.parse(keyFile.toString())).toHaveProperty("succession");
+    fs.writeFileSync(acceptorIdentityFile, keyFile, { mode: 0o600 });
     const acceptorConfig = YAML.parseDocument(
       fs.readFileSync(path.join(work, "b.yaml"), "utf8"),
     );
@@ -286,21 +315,6 @@ test(
     acceptorConfig.setIn(["signing", "identity_file"], acceptorIdentityFile);
     fs.writeFileSync(path.join(work, "b.yaml"), acceptorConfig.toString());
 
-    const upgrade = await runCli([
-      "signing",
-      "fingerprint",
-      "--identity-file",
-      inviterIdentityFile,
-      "--upgrade",
-    ]);
-    expect(upgrade.exitCode, upgrade.stderr).toBe(0);
-    const upgradedFingerprint = upgrade.stdout.trim();
-    expect(upgradedFingerprint).not.toBe(inviterFingerprint);
-    expect(upgrade.stderr).toContain(
-      `Replaced fingerprint: ${inviterFingerprint}. New fingerprint: ` +
-        `${upgradedFingerprint}.`,
-    );
-
     const [signedA, signedB] = await Promise.all([
       runCli(exchangeArgs("a")),
       runCli(exchangeArgs("b")),
@@ -308,13 +322,8 @@ test(
     expect(signedA.exitCode, signedA.stderr).toBe(0);
     expect(signedB.exitCode, signedB.stderr).toBe(0);
     expect(resultFilesIn(path.join(work, "b-out"))).toHaveLength(1);
-    expect(signingOf(path.join(work, "b.yaml"))).toMatchObject({
-      partner_fingerprint: upgradedFingerprint,
-      partner_predecessor: {
-        fingerprint: inviterFingerprint,
-        replaced_on: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
-      },
-    });
+    expect(signingOf(inviterConfigPath)).toEqual(inviterSigning);
+    expect(fs.readFileSync(acceptorIdentityFile)).toEqual(keyFile);
   },
   CASE_TIMEOUT_MS,
 );

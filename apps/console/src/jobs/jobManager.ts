@@ -2582,7 +2582,7 @@ export class JobManager {
    * {@link SigningFingerprintBusyError} (a 409) rather than a second child
    * racing the same file.
    *
-   * Creating the identity, or upgrading one, is answered `sharedFolder` or
+   * Creating the identity is answered `sharedFolder` or
    * `openExchange` -- no child runs -- where the key would be written into a
    * folder shared with a partner ({@link sharedFolderRefusal}).
    * `sharedFolders` states that the request is for a shared-folder exchange,
@@ -2602,28 +2602,18 @@ export class JobManager {
    * between them is created by the child at the picked path -- the one write
    * into the operator's own mount, closed by mounting it read-only.
    *
-   * With `upgrade` the child runs `alcove signing fingerprint --upgrade`
-   * instead, at the default location only: a picked location is one the console
-   * reads, so its upgrade is the operator's command-line action.
-   *
    * @throws {SigningIdentityLocationError} when `identityLocation` does not
    *   resolve in its folder.
    */
-  async resolveSigningFingerprint(
-    args: { sharedFolders?: JobSharedFolders } & (
-      | {
-          identityLabel: string;
-          upgrade?: false;
-          identityLocation?: JobSigningIdentityLocation;
-        }
-      | { upgrade: true }
-    ),
-  ): Promise<SigningFingerprintResult> {
+  async resolveSigningFingerprint(args: {
+    identityLabel: string;
+    identityLocation?: JobSigningIdentityLocation;
+    sharedFolders?: JobSharedFolders;
+  }): Promise<SigningFingerprintResult> {
     this.refuseAfterShutdown();
     if (this.singleFlightsRunning.has("signingFingerprint"))
       throw new SigningFingerprintBusyError();
-    const identityLocation =
-      args.upgrade === true ? undefined : args.identityLocation;
+    const { identityLocation } = args;
     const identityPath = resolveSigningIdentityPath({
       dataRoot: this.dataRoot,
       secretsDir: this.jobSecretsDir,
@@ -2631,7 +2621,7 @@ export class JobManager {
     });
     if (identityLocation !== undefined) {
       if (!signingIdentityTargetExists(identityPath)) return { kind: "absent" };
-    } else if (args.upgrade === true || !signingIdentityExists(identityPath)) {
+    } else if (!signingIdentityExists(identityPath)) {
       const refusal = this.sharedFolderRefusal(
         identityPath,
         args.sharedFolders,
@@ -2639,7 +2629,7 @@ export class JobManager {
       if (refusal !== undefined) return { kind: refusal };
     }
     const ownerOnlyFolder =
-      identityLocation === undefined && args.upgrade !== true
+      identityLocation === undefined
         ? ownerOnlySigningFolder(this.dataRoot)
         : undefined;
     return this.runSingleFlight("signingFingerprint", (stop) =>
@@ -2647,9 +2637,7 @@ export class JobManager {
         binaryPath: this.binaryPath,
         dataRoot: this.dataRoot,
         identityPath,
-        ...(args.upgrade === true
-          ? { upgrade: true as const }
-          : { identityLabel: args.identityLabel }),
+        identityLabel: args.identityLabel,
         ...(ownerOnlyFolder !== undefined ? { ownerOnlyFolder } : {}),
         ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
         stop,

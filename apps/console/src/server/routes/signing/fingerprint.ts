@@ -81,26 +81,6 @@ const fingerprintBodySchema = z.strictObject({
 });
 
 /**
- * The strict upgrade body: `alcove signing fingerprint --upgrade` on the
- * identity at the console's default location, which keeps the name it is bound
- * to, so the body holds no label and no location. `sharedFolders` is as
- * {@link fingerprintBodySchema} takes it.
- */
-const upgradeBodySchema = z.strictObject({
-  upgrade: z.literal(true),
-  sharedFolders: jobSharedFoldersSchema.optional(),
-});
-
-/** Whether a body asks for the upgrade, so it is held to that schema. */
-function asksForUpgrade(body: unknown): boolean {
-  return (
-    typeof body === "object" &&
-    body !== null &&
-    (body as Record<string, unknown>)["upgrade"] !== undefined
-  );
-}
-
-/**
  * The typed 200 envelope for a fingerprint attempt that RAN: a completed attempt
  * is always a 200 with a discriminated body. Success includes the re-validated
  * fingerprint, whether this call created the identity, the FILE
@@ -131,10 +111,6 @@ function fingerprintEnvelope(
     created: result.created,
     ...place,
     boundIdentity: result.boundIdentity,
-    ...(result.upgradable === true ? { upgradable: true } : {}),
-    ...(result.replacedFingerprint !== undefined
-      ? { replacedFingerprint: result.replacedFingerprint }
-      : {}),
   };
 }
 
@@ -180,8 +156,7 @@ function identityPlace(
  * a location of the operator's own, where nothing there is answered `absent`.
  *
  * It is the console's whole signing-identity surface, narrow by design: it can
- * create-or-reuse, and upgrade the identity at the default location
- * (`{ upgrade: true }`, which partners' pins follow), but cannot regenerate --
+ * create-or-reuse, but cannot regenerate --
  * re-keying invalidates every partner-pinned fingerprint, so that coordinated
  * action stays on the command line (`alcove signing fingerprint --force`).
  *
@@ -225,21 +200,14 @@ export const route = defineJobRoute({
       if (body.kind === "too-large") return jobEmptyResponse(413);
       if (body.kind === "invalid") return jobEmptyResponse(400);
 
-      const upgrade = asksForUpgrade(body.value);
-      const parsed = (
-        upgrade ? upgradeBodySchema : fingerprintBodySchema
-      ).safeParse(body.value);
+      const parsed = fingerprintBodySchema.safeParse(body.value);
       if (!parsed.success)
         return jobJsonResponse(
           { error: formatFirstIssue(parsed.error.issues) },
           400,
         );
 
-      const identityLocation =
-        "identityLocation" in parsed.data
-          ? parsed.data.identityLocation
-          : undefined;
-      const { sharedFolders } = parsed.data;
+      const { identity, identityLocation, sharedFolders } = parsed.data;
       // Read before the run, in the same turn as the manager resolves the path
       // it hands the child, so both are one file.
       const place = identityPlace(identityLocation);
@@ -247,12 +215,8 @@ export const route = defineJobRoute({
       try {
         result = await gate.manager.resolveSigningFingerprint({
           ...(sharedFolders !== undefined ? { sharedFolders } : {}),
-          ...("identity" in parsed.data
-            ? {
-                identityLabel: parsed.data.identity,
-                ...(identityLocation !== undefined ? { identityLocation } : {}),
-              }
-            : { upgrade: true as const }),
+          identityLabel: identity,
+          ...(identityLocation !== undefined ? { identityLocation } : {}),
         });
       } catch (error) {
         // A request already in flight is a 409 (the busy convention), and a

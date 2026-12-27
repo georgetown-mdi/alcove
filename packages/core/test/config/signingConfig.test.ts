@@ -154,109 +154,52 @@ describe("signing.receipt_output", () => {
   );
 });
 
+// The replaced fingerprint v0.9.0-beta.2 kept beside the pin
+// (docs/spec/EXCHANGE_FILE.md, "Removed settings").
 describe("signing.partner_predecessor", () => {
-  const PREDECESSOR = "C".repeat(42) + "A";
-  const withPredecessor = (predecessor: unknown) => ({
-    ...baseSpec,
-    signing: {
-      mode: "certificate",
-      partner_fingerprint: FINGERPRINT,
-      partner_predecessor: predecessor,
-    },
-  });
+  const signing = { mode: "certificate", partner_fingerprint: FINGERPRINT };
+  const written = {
+    fingerprint: "C".repeat(42) + "A",
+    replaced_on: "2026-12-14",
+  };
 
-  test("reads the fingerprint and the date it was replaced", () => {
-    const spec = parseExchangeSpec(
-      withPredecessor({ fingerprint: PREDECESSOR, replaced_on: "2026-12-14" }),
-    );
-    expect(spec.signing?.partnerPredecessor).toEqual({
-      fingerprint: PREDECESSOR,
-      replacedOn: "2026-12-14",
-    });
-  });
-
-  test("is read in a file declaring an earlier format version", () => {
-    for (const formatVersion of [1, 2]) {
+  test.each([
+    ["as v0.9.0-beta.2 wrote it", written],
+    ["with a member beyond the two", { ...written, signed_on: "2026-12-13" }],
+    ["with no date", { fingerprint: written.fingerprint }],
+    ["with neither value one", { fingerprint: "x", replaced_on: 14 }],
+    ["as a bare string", "x"],
+    ["as null", null],
+  ])("%s is read past", (_case, predecessor) => {
+    for (const format_version of [undefined, 1, 3, 4]) {
       const spec = parseExchangeSpec({
-        format_version: formatVersion,
-        ...withPredecessor({
-          fingerprint: PREDECESSOR,
-          replaced_on: "2026-12-14",
-        }),
+        ...(format_version !== undefined && { format_version }),
+        ...baseSpec,
+        signing: { ...signing, partner_predecessor: predecessor },
       });
-      expect(spec.signing?.partnerPredecessor?.fingerprint).toBe(PREDECESSOR);
+      expect(spec.signing).toEqual({
+        mode: "certificate",
+        partnerFingerprint: FINGERPRINT,
+      });
     }
   });
 
-  test("accepts a fingerprint equal to the pin", () => {
-    expect(
-      safeParseExchangeSpec(
-        withPredecessor({
-          fingerprint: FINGERPRINT,
-          replaced_on: "2026-12-14",
-        }),
-      ).success,
-    ).toBe(true);
-  });
-
-  test.each([
-    [
-      "a fingerprint that is not one",
-      { fingerprint: "x", replaced_on: "2026-12-14" },
-      ["signing", "partnerPredecessor", "fingerprint"],
-    ],
-    [
-      "a non-canonical fingerprint",
-      {
-        fingerprint: FINGERPRINT.slice(0, 42) + "h",
-        replaced_on: "2026-12-14",
+  test("a key of the block no build has read is refused beside it", () => {
+    const result = safeParseExchangeSpec({
+      ...baseSpec,
+      signing: {
+        ...signing,
+        partner_predecessor: written,
+        partner_successor: written,
       },
-      ["signing", "partnerPredecessor", "fingerprint"],
-    ],
-    [
-      "a date in another form",
-      { fingerprint: PREDECESSOR, replaced_on: "12/14/2026" },
-      ["signing", "partnerPredecessor", "replacedOn"],
-    ],
-    [
-      "a date that does not exist",
-      { fingerprint: PREDECESSOR, replaced_on: "2026-02-30" },
-      ["signing", "partnerPredecessor", "replacedOn"],
-    ],
-    [
-      "a missing date",
-      { fingerprint: PREDECESSOR },
-      ["signing", "partnerPredecessor", "replacedOn"],
-    ],
-    [
-      "a missing fingerprint",
-      { replaced_on: "2026-12-14" },
-      ["signing", "partnerPredecessor", "fingerprint"],
-    ],
-    ["a bare string", PREDECESSOR, ["signing", "partnerPredecessor"]],
-  ])("refuses %s, at the key", (_case, predecessor, path) => {
-    const result = safeParseExchangeSpec(withPredecessor(predecessor));
-    expect(result.success).toBe(false);
-    if (result.success) return;
-    expect(result.error.issues.map((issue) => issue.path)).toContainEqual(path);
-  });
-
-  test("refuses a member beyond the two, naming it as the file spells it", () => {
-    const result = safeParseExchangeSpec(
-      withPredecessor({
-        fingerprint: PREDECESSOR,
-        replaced_on: "2026-12-14",
-        signed_on: "2026-12-13",
-      }),
-    );
-    expect(result.success).toBe(false);
-    if (result.success) return;
-    expect(result.error.issues).toMatchObject([
+    });
+    expect(result.error?.issues).toMatchObject([
       {
         code: "unrecognized_keys",
-        path: ["signing", "partnerPredecessor"],
+        path: ["signing"],
+        message:
+          'Unrecognized key: "partner_successor"' + NEWER_EXCHANGE_FILE_HINT,
       },
     ]);
-    expect(result.error.issues[0]!.message).toContain('"signed_on"');
   });
 });

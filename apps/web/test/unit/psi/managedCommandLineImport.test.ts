@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { describe, expect, test } from "vitest";
 
 import {
@@ -1501,91 +1503,39 @@ describe("a signing block this app cannot run", () => {
     ).toEqual(parseExchangeSpec(parseSensitiveYaml(source, "import")));
   });
 
-  describe("the partner's replaced fingerprint", () => {
-    const partnerPredecessor = {
-      fingerprint: "1123456789012345678901234567890123456789abA",
-      replacedOn: "2026-12-14",
-    } as const;
-    const withPredecessor = { ...signing, partnerPredecessor };
-
-    test.each([
-      [
-        "on its own",
-        (source: string) => readManagedCommandLineConfiguration(source),
-      ],
-      [
-        "with its key file",
-        (source: string) =>
-          readManagedCommandLinePair(
-            source,
-            JSON.stringify({ sharedSecret: generateSharedSecret() }),
-            {
-              fingerprint: `${"S".repeat(42)}A`,
-              name: "County Health Dept",
-            },
-          ),
-      ],
-    ])(
-      "is held %s, and the export writes it back as the file had it",
-      (_how, read) => {
-        const source = configText(
-          commandLineDocument({ signing: withPredecessor }),
-        );
-        const record = read(source);
-
-        expect(record.exchangeFile.signing).toEqual(withPredecessor);
-        const text = composeManagedCronExportConfig(record).config.text;
-        expect(parseSensitiveYaml(text, "re-export")).toMatchObject({
-          format_version: 3,
-          signing: {
-            partner_predecessor: {
-              fingerprint: partnerPredecessor.fingerprint,
-              replaced_on: partnerPredecessor.replacedOn,
-            },
-          },
-        });
-        expect(
-          parseExchangeSpec(parseSensitiveYaml(text, "re-export")).signing
-            ?.partnerPredecessor,
-        ).toEqual(partnerPredecessor);
-      },
+  describe("the replaced fingerprint v0.9.0-beta.2 kept beside the pin", () => {
+    const PIN = "qrtGOX_zlSFjlyM6-pB5iSagw8B7L-YTbCZB4qCjbDk";
+    const REPLACED = "SfzOxnEXngRzBz_JHoGEVSIIHKtn_ECwKAqq5Wznhxw";
+    const wrote = readFileSync(
+      new URL(
+        "../../../../../packages/core/test/config/fixtures/shipped/v0.9.0-beta.2/moved-pin-filedrop.alcove.yaml",
+        import.meta.url,
+      ),
+      "utf8",
     );
 
-    test("is read under an earlier format version, as the command line reads it", () => {
-      const document = snakeizeKeys(
-        commandLineDocument({ signing: withPredecessor }),
-      ) as Record<string, unknown>;
-      const record = readManagedCommandLineConfiguration(
-        stringifyYaml({ ...document, format_version: 1 }),
-      );
+    test("is left out on import, and the export writes the pin alone", () => {
+      expect(wrote).toContain(REPLACED);
 
-      expect(record.exchangeFile.signing?.partnerPredecessor).toEqual(
-        partnerPredecessor,
-      );
+      const record = readManagedCommandLineConfiguration(wrote);
+
+      expect(record.exchangeFile.signing).toEqual({
+        mode: "certificate",
+        identityFile: "/run/signing/alcove-signing-identity.json",
+        partnerFingerprint: PIN,
+      });
+      const text = composeManagedCronExportConfig(record).config.text;
+      expect(text).toContain(`partner_fingerprint: ${PIN}`);
+      expect(text).not.toContain("partner_predecessor");
+      expect(text).not.toContain(REPLACED);
     });
 
     test.each([
-      [
-        "a malformed fingerprint",
-        { fingerprint: "short", replaced_on: "2026-12-14" },
-      ],
-      [
-        "a malformed date",
-        {
-          fingerprint: partnerPredecessor.fingerprint,
-          replaced_on: "14/12/2026",
-        },
-      ],
-      ["a missing date", { fingerprint: partnerPredecessor.fingerprint }],
-      [
-        "a member beyond the two",
-        {
-          fingerprint: partnerPredecessor.fingerprint,
-          replaced_on: "2026-12-14",
-          note: "kept",
-        },
-      ],
-    ])("refuses %s, naming the key", (_what, value) => {
+      ["a text", "short"],
+      ["an empty value", null],
+      ["a malformed fingerprint", { fingerprint: "short" }],
+      ["an unknown member", { fingerprint: REPLACED, note: "kept" }],
+    ])("is left out where it is %s", (_what, value) => {
       const document = snakeizeKeys(commandLineDocument({ signing })) as Record<
         string,
         unknown
@@ -1598,9 +1548,9 @@ describe("a signing block this app cannot run", () => {
         },
       });
 
-      expect(() => readManagedCommandLineConfiguration(source)).toThrow(
-        /partner_predecessor/,
-      );
+      expect(
+        readManagedCommandLineConfiguration(source).exchangeFile.signing,
+      ).toEqual(signing);
     });
   });
 

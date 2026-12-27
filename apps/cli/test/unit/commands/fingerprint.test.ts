@@ -446,7 +446,11 @@ test("--force over an identity this version cannot move warns once, without the 
     [
       `Replacing the signing key at ${idPath}: it is in an older ` +
         "format this version cannot use. --force makes a new key, and " +
-        "partners who saved the old fingerprint must trust the new one.",
+        "partners who saved the old fingerprint must trust the new one. " +
+        "The previous fingerprint is " +
+        `${await computeCertificateFingerprint(mixed.certificate)}. ` +
+        "Receipts the previous key signed verify only with it, so keep a note " +
+        "of it.",
     ],
   ]);
 });

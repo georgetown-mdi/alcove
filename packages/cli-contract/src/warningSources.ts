@@ -17,8 +17,6 @@ export const WARNING_SOURCES = [
   "termsExchange",
   "hostKeyDivergence",
   "partnerCertificatePinned",
-  "partnerCertificateMoved",
-  "partnerCertificateMoveUnrecorded",
   "unnamedPartnerRecord",
   "resolvedCardinality",
   "pairTableAdvisory",

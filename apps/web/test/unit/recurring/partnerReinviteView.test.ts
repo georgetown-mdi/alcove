@@ -241,7 +241,7 @@ describe("the note before taking an invitation that names no signing fingerprint
     expect(partnerReinviteKeepsPinNote(undefined, true)).toBe(
       "This invitation does not name your partner's signing fingerprint. " +
         "This exchange keeps the one it has on file, so a run stops before " +
-        "any records are sent if your partner signs with a different " +
+        "any of your records are sent if your partner signs with a different " +
         "key.",
     );
     expect(PARTNER_REINVITE_KEEPS_PIN_NOTE).toBe(

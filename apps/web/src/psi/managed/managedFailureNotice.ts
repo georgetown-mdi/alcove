@@ -49,14 +49,11 @@ import {
   sameNameStep,
   tooLargeSetProblem,
 } from "./managedFailureCopy";
-import {
-  partnerCertificateTrust,
-  replacedPartnerCertificateOn,
-} from "./managedRecordPartnerCertificate";
 import { partnerStorageReach, storageReach } from "./managedFailureTiers";
 import { MANAGED_INPUT_FILE_NAME } from "./managedInputHandle";
 import { managedSigningFingerprint } from "./managedExchangeRecord";
 import { meetingPointFromSecret } from "./managedMeetingPoint";
+import { partnerCertificateTrust } from "./managedRecordPartnerCertificate";
 
 import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
 import type { ManagedExchangeRecord } from "./managedExchangeRecord";
@@ -334,45 +331,23 @@ export function refusedPartnerCertificateText(
       },
       group: "run-again",
     };
-  const replacedOn = replacedPartnerCertificateOn(record, refused);
   return {
     cause,
     partnerCertificate: refused,
-    ...(replacedOn === undefined
-      ? {
-          step:
-            "Ask your partner for their fingerprint and check it against the " +
-            "presented one on this exchange's page. If they changed signing keys and the presented fingerprint is theirs, choose " +
-            `'${TRUST_PRESENTED_FINGERPRINT_LABEL}' there. If they did not ` +
-            "change it, ask them to sign with the key whose fingerprint " +
-            "is on file. Then run this exchange again.",
-          onPage:
-            "Where your partner finds their fingerprint: " +
-            `${WHERE_A_PARTNER_FINDS_ITS_FINGERPRINT}.`,
-          notification: {
-            cause: "Your partner presented a different signing certificate.",
-            step: "Open this app and check its fingerprint with your partner.",
-            recurs: "Later runs stop until this is settled.",
-          },
-        }
-      : {
-          step:
-            "The presented fingerprint is your partner's replaced one, which " +
-            `this exchange records as replaced on ${replacedOn}. Ask them to ` +
-            "sign with their current signing key, whose fingerprint is " +
-            "on file, then run this exchange again.",
-          onPage:
-            "The replaced key's signatures are only as strong as P-256. " +
-            "If they tell you they went back to the replaced key on " +
-            `purpose, choose '${TRUST_PRESENTED_FINGERPRINT_LABEL}' on this ` +
-            "exchange's page.",
-          notification: {
-            cause:
-              "Your partner signed with the key they replaced on " +
-              `${replacedOn}.`,
-            step: "Ask them to sign with their current one.",
-          },
-        }),
+    step:
+      "Ask your partner for their fingerprint and check it against the " +
+      "presented one on this exchange's page. If they changed signing keys and the presented fingerprint is theirs, choose " +
+      `'${TRUST_PRESENTED_FINGERPRINT_LABEL}' there. If they did not ` +
+      "change it, ask them to sign with the key whose fingerprint " +
+      "is on file. Then run this exchange again.",
+    onPage:
+      "Where your partner finds their fingerprint: " +
+      `${WHERE_A_PARTNER_FINDS_ITS_FINGERPRINT}.`,
+    notification: {
+      cause: "Your partner presented a different signing certificate.",
+      step: "Open this app and check its fingerprint with your partner.",
+      recurs: "Later runs stop until this is settled.",
+    },
   };
 }
 
