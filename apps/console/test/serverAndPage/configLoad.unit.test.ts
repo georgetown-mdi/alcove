@@ -1175,21 +1175,17 @@ describe("a shared secret or its expiry the file states", () => {
 
   describe.each(["sftp", "filedrop", "webrtc"] as const)("over %s", (name) => {
     test.each([
-      [{ shared_secret: STATED }, ["authentication.shared_secret"]],
-      [{ expires: EXPIRES }, ["authentication.expires"]],
-      [
-        { shared_secret: STATED, expires: EXPIRES, token_max_age_days: 30 },
-        ["authentication.shared_secret", "authentication.expires"],
-      ],
-      [{ sharedSecret: STATED }, ["authentication.sharedSecret"]],
-      [{ shared_secret: "stated-short" }, ["authentication.shared_secret"]],
-      [{ expires: 20310203 }, ["authentication.expires"]],
-    ])("opens with %j, naming the setting and no value", (block, named) => {
+      { shared_secret: STATED },
+      { expires: EXPIRES },
+      { shared_secret: STATED, expires: EXPIRES, token_max_age_days: 30 },
+      { sharedSecret: STATED },
+      { shared_secret: "stated-short" },
+      { expires: 20310203 },
+    ])("opens with %j as it does without either", (block) => {
       const connection = CHANNELS[name];
-      const { unusedAuthentication, ...response } = loadDocument(
+      const response = loadDocument(
         savedSftpDocument({ connection, authentication: block }),
       );
-      expect(unusedAuthentication).toEqual(named);
       const { token_max_age_days: maxAge } = block as {
         token_max_age_days?: number;
       };
@@ -1207,14 +1203,6 @@ describe("a shared secret or its expiry the file states", () => {
     });
   });
 
-  test("a file stating neither names none", () => {
-    expect(
-      loadDocument(
-        savedSftpDocument({ authentication: { token_max_age_days: 30 } }),
-      ),
-    ).not.toHaveProperty("unusedAuthentication");
-  });
-
   test("another setting the schema refuses in the block still refuses the file", () => {
     const message = refusal(
       savedSftpDocument({
@@ -1223,33 +1211,6 @@ describe("a shared secret or its expiry the file states", () => {
     );
     expect(message).toContain("authentication.max_age");
     expect(message).not.toContain("stated-secret");
-  });
-
-  test("reaches the page as one warning naming both", async () => {
-    const answer = await fetchMountedConfiguration(() =>
-      Promise.resolve(
-        new Response(
-          JSON.stringify(
-            loadDocument(
-              savedSftpDocument({
-                authentication: { shared_secret: STATED, expires: EXPIRES },
-              }),
-            ),
-          ),
-          { headers: { "content-type": "application/json" } },
-        ),
-      ),
-    );
-    expect(
-      mountedConfigurationNotices(mountedConfigurationRead(answer).state)
-        .warnings,
-    ).toEqual([
-      "authentication.shared_secret and authentication.expires in " +
-        "alcove.yaml are not used: a run takes the shared secret and its " +
-        "expiration date from the key file, or from the key_store the file " +
-        "names. Remove those lines: anyone who can read alcove.yaml can " +
-        "read the secret written there.",
-    ]);
   });
 });
 

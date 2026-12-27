@@ -910,6 +910,33 @@ describe("what alcove check finds in the opened configuration", () => {
     },
   );
 
+  test("each setting a run does not use is a warning on the file step alone, and Start stays available", async () => {
+    const MESSAGES = ["authentication.expires is not used.", "Remove it."];
+    stubConfigRoute(
+      { status: 200, body: BODY },
+      {
+        check: {
+          ...checkBody(),
+          warnings: MESSAGES.map((message) => ({
+            setting: "authentication.expires",
+            message,
+          })),
+        },
+        files: [CLIENTS_FILE],
+      },
+    );
+    app.render(createElement(InviterScreen));
+    await openConfiguration();
+    for (const message of MESSAGES)
+      await expect.element(page.getByText(message)).toBeInTheDocument();
+    await expect
+      .element(page.getByTestId("mounted-configuration-announcement"))
+      .toHaveTextContent("What this configuration needs from you");
+    await toReview();
+    await expect.element(start()).toBeEnabled();
+    expect(page.getByText(MESSAGES[0]).elements()).toHaveLength(0);
+  });
+
   const SIGNED_BODY = openedBody({
     channel: "filedrop",
     linkageTerms: CONFIG_DOCUMENT.linkageTerms,

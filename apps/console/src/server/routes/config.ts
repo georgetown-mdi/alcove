@@ -51,9 +51,7 @@ const EDIT_REFUSED_MESSAGE = "Your changes were not saved to alcove.yaml.";
  * and `warnings` the credential fields naming a file inside the working
  * folder; `inlineCredentials` and `consoleOwnedCredentials` name those stated
  * inline and those naming one of the console's own files -- names only in
- * each, since a setting's value is what can be the credential.
- * `unusedAuthentication` names a shared secret or an expiry the file states,
- * which no run uses, by name only. The one path
+ * each, since a setting's value is what can be the credential. The one path
  * the body states is `inPlaceSigningIdentity`: the identity file a run of
  * the file signs with, as the file spells it. `sharedFolderHoldsWorkingFolder`
  * and `sharedFolderHoldsKeyFolder` judge a filedrop file's folders without

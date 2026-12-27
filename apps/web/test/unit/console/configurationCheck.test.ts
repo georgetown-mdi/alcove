@@ -5,6 +5,7 @@ import {
   configurationCheckClean,
   configurationCheckNotRun,
   configurationCheckUnfinishedRun,
+  configurationCheckWarnings,
   shownConfigurationProblems,
 } from "@console/configurationCheck";
 import {
@@ -13,6 +14,7 @@ import {
 } from "@alcove/failure-causes/checkProblem";
 import { HANDOFF_SIGNING_IDENTITY_PLACEHOLDER } from "@alcove/printed-run-commands/handoffBindPaths";
 import { RECEIPTS_DEFAULT } from "@psi/receiptsModel";
+import { runWithheldReason } from "@console/mountedConfiguration";
 
 import type {
   ConfigurationCheck,
@@ -312,6 +314,39 @@ describe("whether the page says the check found no problem", () => {
     expect(
       clean({ receipts: RECEIPTS_DEFAULT }, opened({ status: "not-run" })),
     ).toBe(false);
+  });
+});
+
+describe("the settings a run does not use", () => {
+  const warning = (message: string) => ({
+    setting: "connection.stun",
+    message,
+  });
+
+  test("each is shown by its message, escaped, and the check stays clean", () => {
+    const state = opened({
+      status: "checked",
+      problems: [],
+      warnings: [warning("first"), warning("second\u202e")],
+    });
+    const [first, second] = configurationCheckWarnings(state);
+    expect(first).toBe("first");
+    expect(second).toMatch(/^second/);
+    expect(second).not.toContain("\u202e");
+    expect(runWithheldReason(state)).toBeUndefined();
+    expect(
+      configurationCheckClean(state, {
+        ...CONTEXT,
+        receipts: RECEIPTS_DEFAULT,
+      }),
+    ).toBe(true);
+  });
+
+  test.each([
+    ["found none", { status: "checked", problems: [] }],
+    ["did not run", { status: "not-run", cliMessage: null }],
+  ] as const)("none is shown where the check %s", (_case, check) => {
+    expect(configurationCheckWarnings(opened(check))).toEqual([]);
   });
 });
 

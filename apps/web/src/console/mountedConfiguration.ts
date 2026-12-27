@@ -104,8 +104,7 @@ export type MountedConfigurationState =
    * {@link inlineCredentialNotice} and {@link consoleOwnedCredentialNotice}
    * name. `unreadableCredentials` are the credential fields naming a file the
    * run cannot read, and `suppliedCredentials` those the console holds a
-   * credential for ({@link credentialsToSupply}). `unusedAuthentication` is
-   * what {@link unusedAuthenticationNotice} names. */
+   * credential for ({@link credentialsToSupply}). */
   | {
       status: "opened";
       channel: OpenedChannel;
@@ -115,7 +114,6 @@ export type MountedConfigurationState =
       consoleOwnedCredentials?: Array<string>;
       unreadableCredentials?: Array<string>;
       suppliedCredentials?: Array<string>;
-      unusedAuthentication?: Array<string>;
       relayEnrollment?: true;
       check?: ConfigurationCheck;
       sharedFolderHoldsWorkingFolder?: true;
@@ -1254,32 +1252,6 @@ export function inlineCredentialNotice(
   );
 }
 
-/**
- * What the operator is told about a shared secret or an expiration date an
- * opened alcove.yaml states, which no run uses, or undefined where it states
- * neither.
- */
-export function unusedAuthenticationNotice(
-  fields: ReadonlyArray<string>,
-): string | undefined {
-  if (fields.length === 0) return undefined;
-  const one = fields.length === 1;
-  const statesSecret = !one || fields[0] !== "authentication.expires";
-  const taken = !one
-    ? "the shared secret and its expiration date"
-    : statesSecret
-      ? "the shared secret"
-      : "the shared secret's expiration date";
-  return (
-    `${fields.join(" and ")} in alcove.yaml ${one ? "is" : "are"} not used: ` +
-    `a run takes ${taken} from the key file, or from the key_store the file ` +
-    `names. Remove ${one ? "that line" : "those lines"}` +
-    (statesSecret
-      ? ": anyone who can read alcove.yaml can read the secret written there."
-      : ".")
-  );
-}
-
 /** The step that fixes an opened alcove.yaml whose SFTP credential names one
  * of the console's own files, which ends the load's warning. */
 export const OPENED_SFTP_CREDENTIAL_CONSOLE_FILE_STEP =
@@ -1397,8 +1369,7 @@ export function mountedConfigurationOfferable(
 /** What an opened configuration puts beside the control, in two groups. */
 export interface MountedConfigurationNotices {
   /** What the operator acts on: a credential naming a file the console
-   * wrote, one kept in the working folder or written in alcove.yaml, a shared
-   * secret or its expiry written there, a relay
+   * wrote, one kept in the working folder or written in alcove.yaml, a relay
    * url the open left out, the relay enrollment step, a common ID whose
    * column is still to choose, and the matching keys the input cannot supply. */
   warnings: Array<string>;
@@ -1422,7 +1393,6 @@ export function mountedConfigurationNotices(
       consoleOwnedCredentialNotice(state.consoleOwnedCredentials ?? []),
       credentialWarningNotice(state.warnings),
       inlineCredentialNotice(state.inlineCredentials ?? []),
-      unusedAuthenticationNotice(state.unusedAuthentication ?? []),
       state.relayEnrollment === true
         ? RELAY_ENROLLMENT_NOTICE
         : state.relayCredentialMinted === true
@@ -1515,10 +1485,6 @@ export function mountedConfigurationRead(answer: MountedConfigurationAnswer): {
           answer.suppliedCredentials !== undefined &&
           answer.suppliedCredentials.length > 0
             ? { suppliedCredentials: answer.suppliedCredentials }
-            : {}),
-          ...(answer.unusedAuthentication !== undefined &&
-          answer.unusedAuthentication.length > 0
-            ? { unusedAuthentication: answer.unusedAuthentication }
             : {}),
           ...(answer.relayRegistrarNamed === true
             ? { relayEnrollment: true as const }

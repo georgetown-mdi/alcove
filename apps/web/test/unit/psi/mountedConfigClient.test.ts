@@ -440,38 +440,6 @@ describe("saving an opened configuration's settings", () => {
   });
 });
 
-describe("a shared secret or its expiry the opened file states", () => {
-  const body = {
-    configured: true,
-    present: true,
-    document: DOCUMENT,
-    carriedThrough: [],
-    warnings: [],
-  };
-
-  test("the read carries the names", async () => {
-    const names = ["authentication.shared_secret"];
-    const { fetchImpl } = answering(200, {
-      ...body,
-      unusedAuthentication: names,
-    });
-    expect(await fetchMountedConfiguration(fetchImpl)).toMatchObject({
-      kind: "opened",
-      unusedAuthentication: names,
-    });
-  });
-
-  test("a malformed list reads as unavailable", async () => {
-    const { fetchImpl } = answering(200, {
-      ...body,
-      unusedAuthentication: "authentication.shared_secret",
-    });
-    expect(await fetchMountedConfiguration(fetchImpl)).toEqual({
-      kind: "unavailable",
-    });
-  });
-});
-
 describe("a credential the run of the opened file cannot read", () => {
   test("the read carries the unreadable and supplied lists", async () => {
     const { fetchImpl } = answering(200, {

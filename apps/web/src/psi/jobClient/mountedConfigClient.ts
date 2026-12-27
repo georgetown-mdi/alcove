@@ -52,9 +52,6 @@ export type MountedConfigurationAnswer =
       unreadableCredentials?: Array<string>;
       /** The fields among those the console holds a credential for. */
       suppliedCredentials?: Array<string>;
-      /** The shared secret and its expiry where the file states them, which no
-       * run uses. */
-      unusedAuthentication?: Array<string>;
       relayRegistrarNamed?: true;
       /** A shared folder the filedrop configuration names is or holds the
        * working folder. */
@@ -171,10 +168,6 @@ function mountedConfigurationOf(body: unknown): MountedConfigurationAnswer {
     body.suppliedCredentials === undefined
       ? undefined
       : namesOf(body.suppliedCredentials);
-  const unusedAuthentication =
-    body.unusedAuthentication === undefined
-      ? undefined
-      : namesOf(body.unusedAuthentication);
   const {
     relayRegistrarNamed,
     sharedFolderHoldsWorkingFolder,
@@ -193,7 +186,6 @@ function mountedConfigurationOf(body: unknown): MountedConfigurationAnswer {
     consoleOwnedCredentials === null ||
     unreadableCredentials === null ||
     suppliedCredentials === null ||
-    unusedAuthentication === null ||
     (relayRegistrarNamed !== undefined && relayRegistrarNamed !== true) ||
     (sharedFolderHoldsWorkingFolder !== undefined &&
       sharedFolderHoldsWorkingFolder !== true) ||
@@ -212,7 +204,6 @@ function mountedConfigurationOf(body: unknown): MountedConfigurationAnswer {
       : {}),
     ...(unreadableCredentials !== undefined ? { unreadableCredentials } : {}),
     ...(suppliedCredentials !== undefined ? { suppliedCredentials } : {}),
-    ...(unusedAuthentication !== undefined ? { unusedAuthentication } : {}),
     ...(relayRegistrarNamed === true
       ? { relayRegistrarNamed: true as const }
       : {}),

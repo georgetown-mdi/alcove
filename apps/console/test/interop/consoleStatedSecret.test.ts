@@ -35,6 +35,7 @@ import { awaitJobSucceeded } from "../utils/jobFixtures";
 import { jobRoutes } from "../../src/server/routeTable";
 
 import type { Answer } from "../unit/server/serverHarness";
+import type { CheckOutput } from "@alcove/cli-contract";
 import type { CliRun } from "@alcove/testkit/cliParty";
 import type { LoadedConfigurationResponse } from "@jobs/configLoad";
 import type { MintedConsoleInvitation } from "@alcove/console-job-api/consoleInvitation";
@@ -251,10 +252,15 @@ test.each([
     state(partnerDir, secret);
 
     const opened = await openFile();
-    expect(opened.unusedAuthentication).toEqual([
+    const checked = await answered<CheckOutput>(
+      200,
+      ask("GET", "/api/jobs/config/check"),
+    );
+    expect(checked.warnings?.map(({ setting }) => setting)).toEqual([
       "authentication.shared_secret",
       "authentication.expires",
     ]);
+    expect(checked.problems).toEqual([]);
 
     const { id } = await answered<{ id: string }>(
       201,

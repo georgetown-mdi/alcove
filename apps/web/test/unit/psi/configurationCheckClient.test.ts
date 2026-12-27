@@ -28,12 +28,36 @@ describe("fetchConfigurationCheck", () => {
     });
   });
 
-  test("a line with warnings is read as the same line without them", async () => {
-    const warnings = [{ setting: "connection.stun", message: "Not used." }];
-    expect(await read(200, { ...checkBody(), warnings })).toEqual(
-      await read(200, checkBody()),
-    );
+  const WARNING = { setting: "connection.stun", message: "Not used." };
+
+  test("a line's warnings are kept, each with its setting and message", async () => {
+    const warnings = [WARNING, { ...WARNING, later: 1 }];
+    expect(await read(200, { ...checkBody(), warnings })).toEqual({
+      ...(await read(200, checkBody())),
+      warnings: [WARNING, WARNING],
+    });
   });
+
+  test.each([
+    ["no list", WARNING],
+    ["one with no message", [WARNING, { setting: "connection.stun" }]],
+    ["one with no setting", [WARNING, { message: "Not used." }]],
+    ["one that is no object", [WARNING, "Not used."]],
+  ])(
+    "warnings that are %s are dropped, and the problems kept",
+    async (_case, warnings) => {
+      const body = checkBody([
+        {
+          setting: "key_store",
+          cause: { kind: "keyMalformed", path: "/a" },
+          remedy: { kind: "updateAlcove" },
+        },
+      ]);
+      expect(await read(200, { ...body, warnings })).toEqual(
+        await read(200, body),
+      );
+    },
+  );
 
   test.each([
     [

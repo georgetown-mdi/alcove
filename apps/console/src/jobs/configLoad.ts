@@ -17,8 +17,7 @@
  *
  * A shared secret or its expiry in the `authentication` block is taken out
  * before the schema reads the document, as `alcove exchange` takes it out, so
- * no document here holds one. The response names the setting
- * ({@link LoadedConfigurationResponse.unusedAuthentication}).
+ * no document here holds one. `alcove check` warns of the setting.
  *
  * No opened configuration is composed into a job folder: the browser edits
  * its settings, the console writes the edits into the file
@@ -183,10 +182,6 @@ export interface LoadedConfigurationResponse {
   /** The credential fields the operator supplied for the next run in place of
    * the file's unreadable ones. Absent where there are none. */
   suppliedCredentials?: Array<string>;
-  /** The shared secret and its expiry where the file's `authentication` block
-   * states them, each named as the file spells it. No run uses either. Absent
-   * where there are none. */
-  unusedAuthentication?: Array<string>;
   /** The block's own settings are not sent ({@link namesRelayRegistrar}). */
   relayRegistrarNamed?: true;
   /** The identity file a configuration run in place signs with, as the
@@ -550,30 +545,16 @@ export function disclosedDocument(
 
 /**
  * Read one configuration document from its source text: the sensitive-parse
- * chokepoint, then the shared schema.
+ * chokepoint, then the shared schema. The document never holds the shared
+ * secret or its expiry.
  *
  * @throws {ConfigurationLoadRefusedError} when the file is not a configuration
  *   the console can open.
  */
 export function mountedConfigurationDocument(source: string): ExchangeSpec {
-  return openedConfiguration(source).document;
-}
-
-/** A configuration read from its source text. */
-interface OpenedConfiguration {
-  /** Never holds the shared secret or its expiry. */
-  document: ExchangeSpec;
-  /** {@link LoadedConfigurationResponse.unusedAuthentication}, empty where
-   * there are none. */
-  unusedAuthentication: Array<string>;
-}
-
-function openedConfiguration(source: string): OpenedConfiguration {
   const raw = parsedYaml(source);
-  const unusedAuthentication = takeInjectedAuth(raw).map(
-    ({ written }) => `authentication.${written}`,
-  );
-  return { document: parsedDocument(raw), unusedAuthentication };
+  takeInjectedAuth(raw);
+  return parsedDocument(raw);
 }
 
 /**
@@ -587,21 +568,17 @@ function openedConfiguration(source: string): OpenedConfiguration {
 export function readMountedConfiguration(
   source: string,
 ): LoadedConfigurationResponse {
-  return responseFor(openedConfiguration(source));
+  return responseFor(mountedConfigurationDocument(source));
 }
 
 /** The response body stating an opened document. */
-function responseFor({
-  document,
-  unusedAuthentication,
-}: OpenedConfiguration): LoadedConfigurationResponse {
+function responseFor(document: ExchangeSpec): LoadedConfigurationResponse {
   return {
     configured: true,
     present: true,
     document: disclosedDocument(document),
     carriedThrough: settingsWithNoControl(document),
     warnings: [],
-    ...(unusedAuthentication.length > 0 ? { unusedAuthentication } : {}),
     ...(namesRelayRegistrar(document)
       ? { relayRegistrarNamed: true as const }
       : {}),
@@ -656,15 +633,14 @@ export function openMountedConfiguration(
       },
       opened: undefined,
     };
-  const read = openedConfiguration(source);
-  const { document } = read;
+  const document = mountedConfigurationDocument(source);
   const identityFile = runsInPlaceHere(document)
     ? inPlaceSigningIdentityFile(document)
     : undefined;
   const credentials = credentialFieldFindings(document, dataRoot, secretsDir);
   return {
     response: {
-      ...responseFor(read),
+      ...responseFor(document),
       warnings: credentials.inWorkingFolder,
       ...(credentials.inline.length > 0
         ? { inlineCredentials: credentials.inline }
