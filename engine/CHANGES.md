@@ -1,4 +1,17 @@
+# Version 2.0.6-alcove.7
+
+Chore:
+
+- The `win32-x64` addon is linked with the C and C++ runtime inside it, so it
+  loads on a machine without the Microsoft Visual C++ runtime files
+  (`msvcp140.dll`, `vcruntime140.dll` and `vcruntime140_1.dll`). A build step
+  fails if the addon names any of them. No engine source changed.
+
 # Version 2.0.6-alcove.6
+
+Built from this repository by the `PSI Engine Release` workflow at commit
+`49071e619b0a198fbc8c2a933eb380c2317a95ad`, and published as the GitHub Release
+`engine-v2.0.6-alcove.6`.
 
 Breaking:
 
