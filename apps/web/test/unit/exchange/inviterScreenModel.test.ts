@@ -882,18 +882,30 @@ describe("a write of the opened configuration whose answer is lost", () => {
       expect(
         reduce(again, { type: "loaded-configuration-discarded" }).createAlert,
       ).toBeUndefined();
-      // Lost while the read was under way.
-      expect(
-        unconfirmedWriteAlert(
-          reduce(
-            opened(),
-            { type: "loaded-configuration-discarded" },
-            READING,
-            LOST,
-            read,
-          ),
-        ),
-      ).toBeDefined();
+    },
+  );
+
+  test.each([
+    { kind: "refused", error: "Not an Alcove file." },
+    { kind: "absent" },
+    { kind: "unavailable" },
+  ] satisfies Array<MountedConfigurationAnswer>)(
+    "an answer lost on a page whose only read opened no file ($kind) holds nothing, before the first open and after a close",
+    (answer) => {
+      const read = { type: "mounted-configuration-read", answer } as const;
+      const closed = reduce(opened(), {
+        type: "loaded-configuration-discarded",
+      });
+      for (const before of [withFile("Dana Okafor"), closed]) {
+        const failed = reduce(before, READING, read);
+        expect(reduce(failed, LOST)).toBe(failed);
+
+        const lostWhileReading = reduce(before, READING, LOST);
+        expect(unconfirmedWriteAlert(lostWhileReading)).toBeDefined();
+        const ended = reduce(lostWhileReading, read);
+        expect(ended.createAlert).toBeUndefined();
+        expect(ended.mountedConfiguration.status).toBe(answer.kind);
+      }
     },
   );
 

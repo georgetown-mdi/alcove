@@ -722,7 +722,8 @@ export function sftpServerChangedMessage(
 export const USE_CREDENTIAL_FOR_RUN_LABEL = "Use for this run";
 
 /** The title of a start that saved the changes and then stopped: for a
- * credential to be chosen, over what was found of a changed shared folder, or because the saved file did not open again. */
+ * credential to be chosen, over what was found of a changed shared folder, or
+ * because the saved file did not open again. */
 export const OPENED_SAVED_NOT_STARTED_TITLE =
   "Your changes were saved, but the exchange did not start";
 

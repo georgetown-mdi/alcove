@@ -2212,6 +2212,60 @@ describe("the open configuration over the files it is derived across", () => {
       .toBeEnabled();
   });
 
+  test.each<{ ends: string; status: number; body: unknown; shown: string }>([
+    {
+      ends: "found no file",
+      status: 200,
+      body: { configured: true, present: false },
+      shown: NO_CONFIGURATION_IN_FOLDER,
+    },
+    {
+      ends: "was refused",
+      status: 400,
+      body: { error: "Not an Alcove file." },
+      shown: "This configuration cannot be opened",
+    },
+    {
+      ends: "failed",
+      status: 500,
+      body: {},
+      shown: "The console could not read your working folder",
+    },
+  ])(
+    "an unconfirmed terms apply of a run found on the file step holds nothing where the only open $ends",
+    async ({ status, body, shown }) => {
+      writeAttachment({ jobId: "job-7", seat: "inviter", channel: "webrtc" });
+      stubConfigRoute(
+        { status, body },
+        { runConfiguration: OPENED_RUN, runError: TERMS_CHANGED },
+      );
+      app.render(createElement(InviterScreen));
+      await page
+        .getByRole("button", { name: OPEN_CONFIGURATION_LABEL })
+        .click();
+      await expect
+        .element(page.getByText(shown, { exact: false }).first())
+        .toBeInTheDocument();
+      proposalApplyAnswer.status = 500;
+      const apply = page.getByRole("button", { name: APPLY_TERMS_LABEL });
+      await apply.click();
+      await expect
+        .element(page.getByText(/did not confirm that the change was applied/))
+        .toBeInTheDocument();
+      await expect.element(apply).toBeEnabled();
+      await expect
+        .element(page.getByText(UNCONFIRMED_WRITE_HOLD))
+        .not.toBeInTheDocument();
+      await expect
+        .element(page.getByRole("button", { name: CLOSE_CONFIGURATION_LABEL }))
+        .not.toBeInTheDocument();
+      await apply.click();
+      await vi.waitFor(() =>
+        expect(runRewriteRequests).toEqual(["apply-terms", "apply-terms"]),
+      );
+    },
+  );
+
   test("leaving a run found on the file step while trusting the certificate it refused is unanswered holds the start until it is, then shows the new pin", async () => {
     const release = await leaveFoundRun(
       CERTIFICATE_REFUSED,
