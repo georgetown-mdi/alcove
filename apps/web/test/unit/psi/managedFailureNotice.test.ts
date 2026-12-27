@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import { betweenVisitNotice } from "@psi/managed/betweenVisitNotice";
+import { dateTimeLabel } from "@psi/formatting";
 import { managedRunTierFailure } from "@recurring/managedRunLaunchModel";
 
 import {
@@ -145,10 +146,9 @@ const TIERS: Record<
   "partner-data-unusable": [
     ["Your partner's data could not be used", "none"],
     ["failed", "missed"],
-    "The exchange completed, but your partner's data could not be used, " +
-      "so there is no result. Do not run this exchange again until you and " +
-      "your partner have found the cause: a new run sends your records " +
-      "again.",
+    `Your records were sent on ${dateTimeLabel(new Date("2026-07-14T09:00:00.000Z"))}, but ` +
+      "there is no result. Contact your partner: the usual cause is their " +
+      "software or settings. The next run sends your records again.",
   ],
   "partner-stop-at-matching-start": [
     ASK_PARTNER,
@@ -262,7 +262,10 @@ describe("a failure's notice", () => {
         );
         if (notice?.kind !== tier) continue;
         expect(notice.title).toBe(title);
-        expect(notice.tag).toBe(`${record.id}|${tier}`);
+        expect(notice.tag).toBe(
+          `${record.id}|${tier}` +
+            (tier === "partner-data-unusable" ? `:${record.lastRun?.at}` : ""),
+        );
         expect(notice.body).toBe(`${record.label}: ${notification}`);
       }
     },

@@ -29,7 +29,7 @@ from elsewhere.
 
 **Why it cannot be a record field.** The managed record's `lastRun` and
 `recentRuns` are timestamps and closed enums by design, `recentRuns` bounded
-to the last ten runs, so they can hold no disclosure and no complete history;
+to ten runs, so they can hold no disclosure and no complete history;
 and an exchange record holds free text a partner authored, which that field set
 excludes. The accounting is
 therefore its own store, which also keeps it out of the export artifact
@@ -285,7 +285,7 @@ was never filed would put a non-attested row into a log whose rows are attested
 artifacts, and every count drawn from the log would have to be qualified by
 which rows are real. The managed record cannot hold it either, for the reason it
 holds no accounting: `lastRun` and `recentRuns` are timestamps and closed enums
-with no free-text field, and they keep only the last ten runs.
+with no free-text field, and they keep at most ten runs.
 
 **Shape.** One object per exchange: a `version`
 (`alcove-unfiled-disclosure/v4`, its own literal) and

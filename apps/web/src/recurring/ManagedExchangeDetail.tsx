@@ -1097,7 +1097,7 @@ function RunHistory({ record }: { record: ManagedExchangeRecord }) {
       ) : (
         <>
           <p className={`${styles.small} ${styles.sub}`}>
-            The last {MAX_RECENT_RUNS} runs, newest first.
+            Up to {MAX_RECENT_RUNS} runs, newest first.
           </p>
           <ol aria-label="Recent runs" className={styles.runHistoryList}>
             {entries.map((entry, index) => (

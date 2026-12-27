@@ -52,10 +52,10 @@ export function applyManagedExchangeLastRun(
 }
 
 /** `record` with `lastRun` set to `entry` and `entry` put at the head of
- * `recentRuns`, the oldest beyond {@link MAX_RECENT_RUNS} dropped. A record
- * without `recentRuns` starts the list from the `lastRun` it holds. An earlier entry the schema refuses is left out rather than failing
- * the write: `lastRun` is the bookkeeping, and the list only displays it. The
- * input record is not mutated. */
+ * `recentRuns`, cut to the bound by {@link boundedRecentRuns}. A record
+ * without `recentRuns` starts the list from the `lastRun` it holds. An earlier
+ * entry the schema refuses is left out rather than failing the write:
+ * `lastRun` is the bookkeeping. The input record is not mutated. */
 export function withRecordedRun(
   record: ManagedExchangeRecord,
   entry: ManagedExchangeLastRun,
@@ -66,7 +66,7 @@ export function withRecordedRun(
   return {
     ...record,
     lastRun: entry,
-    recentRuns: [entry, ...earlier].slice(0, MAX_RECENT_RUNS),
+    recentRuns: boundedRecentRuns([entry, ...earlier]),
   };
 }
 
@@ -77,6 +77,43 @@ export function recentRunsOf(
 ): ReadonlyArray<ManagedExchangeLastRun> {
   if (record.recentRuns !== undefined) return record.recentRuns;
   return record.lastRun !== undefined ? [record.lastRun] : [];
+}
+
+/** The newest of `runs`, newest first, that sent this party's records and got
+ * partner data it could not use, or `undefined` where a run listed after it
+ * succeeded. Read in list order rather than by stamp, so a stamp from a clock
+ * since corrected cannot outlast the success that answers it. */
+function unusablePartnerDataRunIn(
+  runs: ReadonlyArray<ManagedExchangeLastRun>,
+): ManagedExchangeLastRun | undefined {
+  const latest = runs.find(
+    (run) =>
+      run.outcome === "succeeded" ||
+      run.failureKind === "partner-data-unusable",
+  );
+  return latest?.outcome === "succeeded" ? undefined : latest;
+}
+
+/** The run behind the warning that the partner's data could not be used, which
+ * stays until a run succeeds (docs/spec/MANAGED_EXCHANGE_RUNS.md, "More on
+ * single kinds"), or `undefined` where there is none. */
+export function unusablePartnerDataRun(
+  record: Pick<ManagedExchangeRecord, "lastRun" | "recentRuns">,
+): ManagedExchangeLastRun | undefined {
+  return unusablePartnerDataRunIn(recentRunsOf(record));
+}
+
+/** `runs`, newest first, cut to {@link MAX_RECENT_RUNS}: the oldest go, except
+ * that the run a standing warning is read from
+ * ({@link unusablePartnerDataRun}) keeps the last place. */
+export function boundedRecentRuns(
+  runs: ReadonlyArray<ManagedExchangeLastRun>,
+): Array<ManagedExchangeLastRun> {
+  const kept = runs.slice(0, MAX_RECENT_RUNS);
+  const warned = unusablePartnerDataRunIn(runs);
+  return warned === undefined || kept.includes(warned)
+    ? kept
+    : [...kept.slice(0, -1), warned];
 }
 
 /** Whether a run entry holds a verdict on the secret: a failed save on this

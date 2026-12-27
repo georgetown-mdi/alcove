@@ -65,7 +65,6 @@ import {
   NO_DEFAULT_RELAY_REFUSAL,
   NO_HELD_APP_UPDATE,
   parseStoredInstant,
-  runnableManagedExchange,
 } from "./managedExchangeRecord";
 import {
   advanceManagedScheduleAfterWindow,
@@ -85,7 +84,7 @@ import { ManagedRunStoppedError } from "./managedWindowRuns";
 import { ManagedSignalingEndpointRefusedError } from "./managedRendezvous";
 import { ManagedSigningIdentityMissingError } from "./managedSigningIdentity";
 import { RotationPersistError } from "./managedRunRotate";
-import { managedRunHold } from "./managedRunHold";
+import { managedWindowReadiness } from "./managedWindowReadiness";
 
 import type {
   ManagedDefaultRelayRefusalField,
@@ -358,7 +357,7 @@ async function occupyDueWindow(
   entry: ManagedScheduleTickEntry,
   seams: ManagedScheduleTickSeams,
 ): Promise<ManagedScheduleTickEntry> {
-  const held = windowBlocker(record).blocker === "setting-held";
+  const held = managedWindowReadiness(record).blocker === "setting-held";
   const catchUp = catchUpManagedSchedule(
     stored,
     record.lastRun,
@@ -405,7 +404,7 @@ async function occupyDueWindow(
 
   // A blocker leaves the window unaccounted, for the wake that finds it
   // elapsed: a miss, unless a setting holds the runs at that wake.
-  const readiness = windowBlocker(claimed);
+  const readiness = managedWindowReadiness(claimed);
   if (readiness.blocker !== undefined)
     return { ...entry, skipped: readiness.blocker };
 
@@ -589,7 +588,7 @@ async function occupyWindow(
     if (windowMetByRecordedSuccess(stored, window, startedAtMs))
       return { attempts, disposition: "succeeded" };
     evidenceSharedSecret = stored.sharedSecret;
-    const readiness = windowBlocker(stored);
+    const readiness = managedWindowReadiness(stored);
     if (readiness.blocker !== undefined)
       return { attempts, ended: readiness.blocker };
     attempts += 1;
@@ -951,36 +950,6 @@ function windowMetByRecordedSuccess(
   if (lastRun?.outcome !== "succeeded") return false;
   const atMs = parseStoredInstant(lastRun.at);
   return atMs >= window.opensAtMs && atMs < window.closesAtMs && atMs <= nowMs;
-}
-
-/** Whether `record` can run a window unattended: the first blocker, or the
- * runnable record and its working folder. */
-type WindowReadiness =
-  | {
-      blocker: "configuration-only" | "setting-held" | "no-working-folder";
-    }
-  | {
-      blocker?: undefined;
-      record: RunnableManagedExchangeRecord;
-      directory: FileSystemDirectoryHandle;
-    };
-
-/**
- * What keeps `record` from running a window unattended, in this order: no
- * shared secret, since such a
- * record runs from the command line and nowhere else (the record schema
- * keeps a schedule and a handle off one, so this reports a store hand-edited
- * past that rule); a setting no run can use ({@link managedRunHold}),
- * which holds every run; and no working folder, without which the input cannot
- * be read with nobody present (re-selecting it needs an operator).
- */
-function windowBlocker(record: ManagedExchangeRecord): WindowReadiness {
-  if (!runnableManagedExchange(record))
-    return { blocker: "configuration-only" };
-  if (managedRunHold(record) !== undefined) return { blocker: "setting-held" };
-  const directory = record.workingDirectoryHandle;
-  if (directory === undefined) return { blocker: "no-working-folder" };
-  return { record, directory };
 }
 
 /** Whether a catch-up walk moved the stored plan at all. The planned instant is

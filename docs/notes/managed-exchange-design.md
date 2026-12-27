@@ -134,6 +134,10 @@ If it read as noise the operator learned to ignore, endless quiet retries would 
 So the miss surface is **moment-anchored and escalating**: one informational note per miss at its window, and the actionable coordination state only once the pattern is real.
 A standing warning the operator clicks through would defeat it (the backup surfaces follow the same discipline; see [Moment-anchored backup surfaces](#moment-anchored-backup-surfaces)).
 
+A run whose partner data could not be used does not pause the schedule either, although it sent this party's records and the next run sends them again.
+A month missed because of a data fault is likely the commoner harm, and a pause would add the months after it.
+The warning that stays on the exchange's page and in the list until a run succeeds keeps the fault in view, and turning the schedule off remains the operator's choice.
+
 One thing does stop the attempts, and it is not a heuristic: the operator's own "No, or I'm not sure" answer at a failure check turns the schedule off.
 
 Deleting the exchange stops all attempts.

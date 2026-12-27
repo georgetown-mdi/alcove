@@ -2101,10 +2101,11 @@ describe("catch-up on wake", () => {
     test.each([
       [
         "partner-data-unusable",
-        "The exchange completed, but there is no result. Open this app, turn " +
-          "the schedule off under Local settings on the exchange's page and " +
-          "save. Do not run this exchange again until you and your partner " +
-          "have found the cause: a new run sends your records again.",
+        `Your records were sent on ${dateTimeLabel(new Date("2026-07-22T10:00:00.000Z"))}, ` +
+          "but there is no result. Contact your partner: the usual cause is " +
+          "their software or settings. The next scheduled run, on " +
+          `${dateTimeLabel(new Date("2026-07-28T14:00:00.000Z"))}, sends ` +
+          "your records again.",
       ],
       [
         "other-run-files",
@@ -2207,7 +2208,7 @@ describe("catch-up on wake", () => {
       expect(next.kind).toBe("repeated-misses");
     });
 
-    test("a window missed after it leaves the kind in the run history alone", async () => {
+    test("a window missed after unusable partner data is notified as missed, not as another such run", async () => {
       const first = await wake(
         missedThenFailed("partner-data-unusable"),
         "2026-07-22T12:00:00.000Z",
@@ -2222,7 +2223,8 @@ describe("catch-up on wake", () => {
         "partner-data-unusable",
       ]);
       expect(stored.schedule).toBeDefined();
-      expect(body).not.toContain("Do not run this exchange again");
+      expect(body).toContain("2 scheduled runs in a row have not happened");
+      expect(body).not.toContain("Your records were sent");
     });
   });
 

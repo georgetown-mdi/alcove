@@ -36,8 +36,6 @@ import {
   CLEAR_EXCHANGE_FOLDER_STEP,
   OVERSIZED_INPUT_CLAUSE,
   OWN_LEFTOVER_FILE_STEP,
-  PARTNER_DATA_UNUSABLE_PROBLEM,
-  PARTNER_DATA_UNUSABLE_REMEDY,
   PARTNER_DATA_UNUSABLE_TITLE,
   PARTNER_KEPT_SECRET_NEXT_RUN_REACHES,
   PARTNER_MAY_HAVE_SECRET_NEXT_RUN_MAY_REACH,
@@ -61,9 +59,14 @@ import {
   sameNameStep,
   tooLargeSetProblem,
 } from "./managedFailureCopy";
+import {
+  managedSigningFingerprint,
+  parseStoredInstant,
+} from "./managedExchangeRecord";
 import { partnerStorageReach, storageReach } from "./managedFailureTiers";
 import { MANAGED_INPUT_FILE_NAME } from "./managedInputHandle";
-import { managedSigningFingerprint } from "./managedExchangeRecord";
+import { managedExchangeLapsed } from "./managedExpiry";
+import { managedWindowReadiness } from "./managedWindowReadiness";
 import { meetingPointFromSecret } from "./managedMeetingPoint";
 import { partnerCertificateTrust } from "./managedRecordPartnerCertificate";
 
@@ -286,6 +289,65 @@ export function partnerRefusedCertificateText(
             "Ask your partner to stop signing receipts for this exchange, or " +
             "open this app and turn on 'Sign a receipt' for it.",
         },
+  };
+}
+
+/** Whether `record`'s schedule has a run to come: it is on, the scheduled
+ * runner would run its window ({@link managedWindowReadiness}, which also needs
+ * a working folder), and the secret does not expire before the next window. */
+export function scheduledRunFollows(
+  record: ManagedExchangeRecord,
+  now: number,
+): boolean {
+  if (record.schedule === undefined) return false;
+  const opensAtMs = parseStoredInstant(record.schedule.nextWindow);
+  return (
+    !managedExchangeLapsed(record, Math.max(opensAtMs, now)) &&
+    managedWindowReadiness(record).blocker === undefined
+  );
+}
+
+/** What the next run of `record` is called: the scheduled one, with its date
+ * unless its window has opened, or where none follows, the next run. */
+function nextRunPhrase(record: ManagedExchangeRecord, now: number): string {
+  if (record.schedule === undefined || !scheduledRunFollows(record, now))
+    return "The next run";
+  const opensAtMs = parseStoredInstant(record.schedule.nextWindow);
+  return opensAtMs > now
+    ? `The next scheduled run, on ${dateTimeLabel(new Date(opensAtMs))},`
+    : "The next scheduled run";
+}
+
+/** A run that sent this party's records and could not use the partner's data,
+ * at `at` where the record states it. Its tag is that run's, so each such run
+ * is notified: records went out again. */
+export function partnerDataUnusableText(
+  record: ManagedExchangeRecord,
+  at: string | undefined,
+  now: number,
+): ManagedFailureText {
+  const sent =
+    "Your records were sent" +
+    (at === undefined ? "" : ` on ${dateTimeLabel(new Date(at))}`);
+  const step =
+    "Contact your partner: the usual cause is their software or settings. " +
+    `${nextRunPhrase(record, now)} sends your records again.`;
+  return {
+    title: PARTNER_DATA_UNUSABLE_TITLE,
+    cause:
+      `${sent}, but your partner's data could not be used, so there is no ` +
+      "result.",
+    step,
+    ...(scheduledRunFollows(record, now)
+      ? {
+          onPage:
+            "The schedule stays on unless you turn it off under Local " +
+            "settings.",
+        }
+      : {}),
+    notification: { cause: `${sent}, but there is no result.`, step },
+    recurs: false,
+    ...(at === undefined ? {} : { tag: at }),
   };
 }
 
@@ -840,28 +902,14 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
     group: "ask-partner",
     sent: "unstated",
     notified: "after-either",
-    describe: ({ schedule }) => ({
-      title: PARTNER_DATA_UNUSABLE_TITLE,
-      cause: PARTNER_DATA_UNUSABLE_PROBLEM,
-      step: PARTNER_DATA_UNUSABLE_REMEDY,
-      recurs: false,
-      ...(schedule === undefined
-        ? {}
-        : {
-            onPage:
-              "Scheduled runs still start, so turn the schedule off under " +
-              "Local settings and save.",
-            // The schedule step comes first, since a system cuts a long
-            // notification off at its end.
-            notification: {
-              cause: "The exchange completed, but there is no result.",
-              step:
-                "Open this app, turn the schedule off under Local settings on " +
-                "the exchange's page and save. " +
-                PARTNER_DATA_UNUSABLE_REMEDY,
-            },
-          }),
-    }),
+    describe: (record, _local, now) =>
+      partnerDataUnusableText(
+        record,
+        record.lastRun?.failureKind === "partner-data-unusable"
+          ? record.lastRun.at
+          : undefined,
+        now,
+      ),
   },
   "partner-stop-at-matching-start": {
     group: "ask-partner",

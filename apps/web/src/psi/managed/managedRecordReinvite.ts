@@ -16,6 +16,7 @@ import {
   runnableManagedExchange,
   runnableManagedExchangeOrRefuse,
 } from "./managedExchangeRecord";
+import { recentRunsOf } from "./managedRecordLastRun";
 import { signalingServerLocator } from "./managedRecordConnection";
 import { signingWithIdentity } from "./managedRecordLocalEdits";
 import { withRotatedSecret } from "./managedRecordRotation";
@@ -296,7 +297,8 @@ export function applyManagedExchangeAcceptedReinvite(
 /**
  * `record` rotated to a fresh setup secret ({@link withRotatedSecret}), with
  * what that secret ends dropped: the previous secret, `lastRun`, and the
- * standing condition.
+ * standing condition. Where the record has no run list, as after an import
+ * from a backup, the list is started from `lastRun` before it is deleted.
  */
 function withFreshSetupSecret(
   record: RunnableManagedExchangeRecord,
@@ -304,6 +306,7 @@ function withFreshSetupSecret(
   retired: RetiredSecret,
 ): RunnableManagedExchangeRecord {
   const next = withRotatedSecret(record, rotation, retired, true, undefined);
+  if (next.lastRun !== undefined) next.recentRuns = recentRunsOf(next);
   delete next.lastRun;
   next.standingCondition = NO_STANDING_CONDITION;
   return runnableManagedExchangeOrRefuse(parseManagedExchangeRecord(next));

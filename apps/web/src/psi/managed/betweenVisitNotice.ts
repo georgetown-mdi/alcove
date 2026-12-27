@@ -12,9 +12,10 @@
  *
  * Each notice carries the {@link BetweenVisitNotice.tag} that decides whether it
  * fires. A tag naming one occurrence -- a run that just finished, a window that
- * just passed -- differs at every occurrence, so each fires once; a tag naming a
- * STANDING state -- repeated misses, a hold, a failure tier -- is the same string while
- * that state stands, so the second window that meets it says nothing further
+ * just passed, a run that sent records for no result -- differs at every
+ * occurrence, so each fires once; a tag naming a STANDING state -- repeated
+ * misses, a hold, any other failure tier -- is the same string while that state
+ * stands, so the second window that meets it says nothing further
  * ({@link ./managedScheduleRuntime.ts} holds the comparison).
  */
 
@@ -36,6 +37,7 @@ import { deriveManagedBackupState } from "./managedBackupState";
 import { managedRunHold } from "./managedRunHold";
 import { meetingPointFromSecret } from "./managedMeetingPoint";
 import { parseStoredInstant } from "./managedExchangeRecord";
+import { unusablePartnerDataRun } from "./managedRecordLastRun";
 
 import type { ManagedExchangeRecord } from "./managedExchangeRecord";
 import type { ManagedFailedTier } from "./managedFailureNotice";
@@ -192,7 +194,8 @@ function heldPlace(hold: ManagedRunHold): string {
  * the windows missed over an unexplained failure that only the standing
  * condition holds: the notice's words describe the run that failed, and the
  * missed window met nobody. The tag names the standing state, so a later window
- * that meets it says nothing.
+ * that meets it says nothing, or for unusable partner data the run, so the next
+ * run that ends that way is notified too.
  */
 function failureNotice(
   { record, local, now }: BetweenVisitNoticeInput,
@@ -223,12 +226,14 @@ function failureNotice(
 
 /** Whether the record holds no failure, or one the person only runs again after:
  * the next window is then all the exchange needs. A secret that was not saved is
- * not such a failure, since the next run may not heal it. */
+ * not such a failure, since the next run may not heal it, and neither is
+ * partner data an earlier run could not use ({@link unusablePartnerDataRun}). */
 function needsNothingMore({
   record,
   local,
   now,
 }: BetweenVisitNoticeInput): boolean {
+  if (unusablePartnerDataRun(record) !== undefined) return false;
   const { tier } = readManagedFailure(record, local, now);
   if (tier === "none") return true;
   const text = managedFailureText(tier, record, local, now);
