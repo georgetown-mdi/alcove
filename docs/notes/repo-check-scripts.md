@@ -1204,7 +1204,7 @@ Each rule is pinned by a test on a fixture diff in `scripts/check-changed.test.m
   A file of it that the diff changes runs, in the `corpus` project.
 - Prettier and eslint run on the changed files, and over the whole tree after a change to their configs (eslint's by its relative imports), a tsconfig for eslint, a `package.json` or the lockfile.
   tsc runs each project of `npm run typecheck` owning a changed file or consuming a changed package, and every project after a tsconfig, `package.json` or lockfile change.
-  It also runs a project whose tsconfig `paths`, its own or inherited by `extends`, point into a folder outside the project's own that holds a changed file, as the console's tests of the page's source do with `apps/web/src`.
+  The project of the console's tests that load the page's source owns the files of both `apps/console` and `apps/web`.
 - A `check:all` check runs unless its own script exports what it reads (`CHECK_INPUTS` in `scripts/check-changed.mjs`) and the diff touches none of that ([The declared inputs](#the-declared-inputs)).
   One whose script throws as it loads, or whose inputs cannot be computed, runs, as when a folder it lists has been renamed.
   `test:scripts` is replaced by the script-project selection above.
@@ -1279,7 +1279,7 @@ CI runs every check and every suite on the draft pull request, so each of these 
 ### What is kept by hand
 
 The file kinds `check-changed.mjs` treats as tool configs, which checks export their inputs, core as the package whose importers in other workspaces are left to CI, and the tsc projects (`TYPECHECK_PROJECTS` in `scripts/lib/checkCaches.mjs`), of which the library packages' one takes its folders from `libraryPackageDirs`.
-Everything else is read from the repository on each run: the workspaces and their dependencies, the vitest projects and their unit globs, the folders each tsc project's `paths` point into, the index files cli-contract exports that only re-export, the scripts each check runs, and most of each declared list, held by the test above.
+Everything else is read from the repository on each run: the workspaces and their dependencies, the vitest projects and their unit globs, the index files cli-contract exports that only re-export, the scripts each check runs, and most of each declared list, held by the test above.
 
 ## Check caches
 

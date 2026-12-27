@@ -3,11 +3,10 @@
 // over what a diff reaches. The diff is the merge base of <ref> (default
 // origin/staging) and HEAD against the working tree, plus untracked files. In
 // order it formats, lints and typechecks the
-// changed files and the tsc projects owning them or reaching them through
-// tsconfig `paths` (with the caches in scripts/lib/checkCaches.mjs); runs the
-// check:all checks the diff reaches; and runs the changed test files, those
-// importing a changed file directly, and those the selection rules add. A test
-// the change reaches only
+// changed files and the tsc projects owning them (with the caches in
+// scripts/lib/checkCaches.mjs); runs the check:all checks the diff
+// reaches; and runs the changed test files, those importing a changed file
+// directly, and those the selection rules add. A test the change reaches only
 // through another module is left to CI, as is another workspace's test that
 // imports a changed file of core or of a package taken out of it, or a changed
 // index file of cli-contract, and a workspace's `corpus` project, except the files of it the diff changes.
@@ -50,11 +49,7 @@ import {
   WEB_RULE_PACKAGES,
   libraryPackageDirs,
 } from "./lib/libraryPackages.mjs";
-import {
-  compilerOptions,
-  moduleResolver,
-  pathsFolders,
-} from "./lib/moduleResolution.mjs";
+import { compilerOptions, moduleResolver } from "./lib/moduleResolution.mjs";
 import { loadVitestConfig, projectGlobs } from "./lib/vitestConfigs.mjs";
 import {
   CHECKS,
@@ -441,8 +436,7 @@ export async function checksWithInputs(root, { read, exists, packageSource }) {
 /**
  * The facts the selection reads, derived from the repository: its files, the
  * workspaces and what each consumes, the unit, corpus and script test
- * projects, the tsc projects `npm run typecheck` runs, each with the folders
- * outside its own that its tsconfig `paths` point into (`pathsDirs`), the
+ * projects, the tsc projects `npm run typecheck` runs, the
  * eslint configs and the checks with the scripts each runs.
  */
 export async function repositoryFacts(root = repositoryRoot()) {
@@ -544,18 +538,6 @@ export async function repositoryFacts(root = repositoryRoot()) {
     return resolvers.get(dir)(specifier, from);
   };
 
-  const typecheck = TYPECHECK_PROJECTS.map((project) => {
-    const outside = pathsFolders(realRoot, project.name).filter(
-      (folder) =>
-        !project.dirs.some((dir) => folder === dir || under(folder, dir)),
-    );
-    // A folder inside another one listed adds nothing to it.
-    const pathsDirs = [...new Set(outside)].filter(
-      (folder) => !outside.some((other) => under(folder, other)),
-    );
-    return { ...project, pathsDirs };
-  });
-
   return {
     root,
     files,
@@ -571,7 +553,7 @@ export async function repositoryFacts(root = repositoryRoot()) {
       ),
       config: "vitest.config.mts",
     },
-    typecheck,
+    typecheck: TYPECHECK_PROJECTS,
     eslintConfigs: files
       .filter((path) => ESLINT_CONFIG.test(path))
       .flatMap((path) => importClosure(path, read, exists)),
@@ -723,15 +705,11 @@ export function planChecks(change, facts) {
   const everyProject =
     paths.find((path) => TSCONFIG.test(path)) ?? dependencyChange;
   for (const project of facts.typecheck) {
-    const pathsDirs = project.pathsDirs ?? [];
-    const changedUnder = (dirs) =>
-      paths.find(
-        (path) =>
-          dirs.some((dir) => under(path, dir)) &&
-          hasExtension(path, TYPECHECKED_EXTENSIONS),
-      );
-    const owned = changedUnder(project.dirs);
-    const aliased = changedUnder(pathsDirs);
+    const owned = paths.find(
+      (path) =>
+        project.dirs.some((dir) => under(path, dir)) &&
+        hasExtension(path, TYPECHECKED_EXTENSIONS),
+    );
     const consumed = project.dirs
       .flatMap((dir) => reachedBy.get(dir) ?? [])
       .find((why) => why.startsWith("it consumes"));
@@ -739,14 +717,12 @@ export function planChecks(change, facts) {
       ? `${everyProject} changed`
       : owned
         ? `${owned} changed`
-        : aliased
-          ? `${aliased} changed, in a folder its tsconfig paths point into`
-          : consumed;
+        : consumed;
     if (reason) plan.typecheck.run.push({ ...project, reason });
     else
       plan.typecheck.skipped.push({
         name: project.name,
-        reason: `no changed source under ${[...project.dirs, ...pathsDirs].join(", ")} or a package consumed there`,
+        reason: `no changed source under ${project.dirs.join(", ")} or a package consumed there`,
       });
   }
 
