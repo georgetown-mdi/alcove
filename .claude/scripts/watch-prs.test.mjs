@@ -71,6 +71,7 @@ function workflowRun(overrides = {}) {
   return {
     id: 100,
     workflow_id: 1,
+    event: "workflow_dispatch",
     name: "Nightly Platform Tests",
     status: "completed",
     conclusion: "success",
@@ -1168,11 +1169,24 @@ describe("a workflow run the check list leaves out", () => {
     },
   );
 
-  it("does not count a failure a later run of the same workflow passed", () => {
+  it("does not count a failure a later hand-started run passed", () => {
     const { poll, marked } = armed();
     expect(poll([later(), failed])).toEqual([]);
     expect(marked).toEqual(["12"]);
   });
+
+  it.each(["success", "skipped"])(
+    "counts a hand-started failure past a later listed pull_request run that ended '%s'",
+    (conclusion) => {
+      const { poll, marked } = armed();
+      const pullRequestRun = later({ event: "pull_request", conclusion });
+      const rollup = [
+        listed(101, conclusion.toUpperCase(), "2026-11-10T11:00:00Z"),
+      ];
+      expect(poll([pullRequestRun, failed], rollup)).toEqual([RED]);
+      expect(marked).toEqual([]);
+    },
+  );
 
   it("counts a failure created after the passing run, or of another workflow", () => {
     expect(

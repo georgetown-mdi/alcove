@@ -50,10 +50,11 @@
 // The rollup leaves out a run started by hand (`workflow_dispatch`). A finished
 // run it leaves out, with a conclusion not in PASSING_CONCLUSIONS, is reported
 // as ci-red under the run's name in place of the ci-green or the mark-ready,
-// unless a run of the same workflow created later on that head passed. A rerun
-// replaces its run's earlier attempt. A PR that is ready, or whose ci-green is
-// already recorded, is not read for its workflow runs, so a failure there is
-// not reported.
+// unless a run of the same workflow for the same event, created later on that
+// head, passed: a hand-started run and a pull_request run need not run the same
+// jobs. A rerun replaces its run's earlier attempt. A PR that is ready, or whose
+// ci-green is already recorded, is not read for its workflow runs, so a failure
+// there is not reported.
 //
 // Reported events are recorded in the state file, one key per line:
 // `<owner/repo>#<n> <event> <sha>`, the sha the head's (or, for `merged`, the
@@ -106,7 +107,7 @@ export const VIEW_FIELDS =
 
 /** The fields each read of the head's workflow runs keeps. */
 export const RUN_FIELDS =
-  "id,workflow_id,name,status,conclusion,run_attempt,created_at";
+  "id,workflow_id,event,name,status,conclusion,run_attempt,created_at";
 
 /** Check conclusions that do not count as a failure. */
 export const PASSING_CONCLUSIONS = new Set(["SUCCESS", "SKIPPED", "NEUTRAL"]);
@@ -140,7 +141,10 @@ already reported, printing one line per new event:
   ci-red <pr> <head sha> <failed names>        every check on the head completed, some
                                                failed; or, on a draft, a workflow run
                                                the check list leaves out, such as one
-                                               started by hand, failed
+                                               started by hand, failed. Without
+                                               --mark-ready, such a run is not looked
+                                               for once ci-green has been reported for
+                                               the same check results
   conflict <pr>                                the PR cannot merge because of a conflict
   merged <pr> <merge commit sha>               a --parent PR merged
   closed <pr>                                  a --parent PR closed
@@ -403,7 +407,8 @@ function createdAfter(run, other) {
 
 /**
  * The failures among the head's workflow runs that the rollup lists no check
- * of: each workflow's latest-created run, when it completed without passing.
+ * of: the latest-created run of each workflow and event, when it completed
+ * without passing.
  */
 function unlistedFailures(runs, rollup) {
   const listed = new Set(
@@ -413,9 +418,9 @@ function unlistedFailures(runs, rollup) {
   );
   const latest = new Map();
   for (const run of runs) {
-    const held = latest.get(run.workflow_id);
+    const held = latest.get(`${run.workflow_id} ${run.event}`);
     if (held === undefined || createdAfter(run, held)) {
-      latest.set(run.workflow_id, run);
+      latest.set(`${run.workflow_id} ${run.event}`, run);
     }
   }
   return [...latest.values()].filter(
