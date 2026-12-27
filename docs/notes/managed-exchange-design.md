@@ -6,7 +6,7 @@ title: "Recurring Web Exchange Design"
 
 _Status: decided and built, including the grace window, which is built as the previous secret ([the grace window](#the-grace-window)); its design is in [rotation-hardening.md](rotation-hardening.md).
 The user guide is [MANAGED_EXCHANGE.md](../MANAGED_EXCHANGE.md), which says what an operator does and sees.
-The record's fields are specified in [MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md), and the persist-before-success step sequence and the export artifact's format in [MANAGED_EXCHANGE_CUSTODY.md](../spec/MANAGED_EXCHANGE_CUSTODY.md); none are restated here.
+The record's fields are specified in [MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md), what a run stores in [MANAGED_EXCHANGE_RUNS.md](../spec/MANAGED_EXCHANGE_RUNS.md), and the persist-before-success step sequence and the export artifact's format in [MANAGED_EXCHANGE_CUSTODY.md](../spec/MANAGED_EXCHANGE_CUSTODY.md); none are restated here.
 The browser at-rest threat model is in [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#hosted-at-rest-threat-model-for-managed-exchanges).
 This note records why the recurring (managed) exchange is shaped the way it is.
 See [docs/notes/README.md](README.md)._
@@ -335,7 +335,7 @@ The one exception, the maintainer's decisions of 2026-11-02, is a save failure o
 A handshake that fails closed after that success is then not read as the save failure, and gets the confirmation.
 The first condition stands against later ones because answering it is a single act over everything that stood before it.
 A store failure can span a run's rotation write and its own best-effort bookkeeping write, then recover in time for the schedule's advance, so the window's own write raises the condition a second time.
-The raise sites and what clears the condition are in [MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md#the-standing-condition).
+The raise sites and what clears the condition are in [MANAGED_EXCHANGE_RUNS.md](../spec/MANAGED_EXCHANGE_RUNS.md#the-standing-condition).
 
 ### The grace window
 
@@ -370,7 +370,7 @@ The "No, or I'm not sure" answer turns the schedule off, stops a run in the same
 A run past that point goes on, under the rule every stop follows ([Stopping a waiting run](../spec/MANAGED_EXCHANGE_CUSTODY.md#stopping-a-waiting-run)).
 A scheduled run would be started by a machine with nobody watching, putting the flagged secret back on the flagged channel, while a run by hand, an invitation, and the schedule itself are each the operator's own act, taken with the advice in front of them.
 No invitation is refused: the [compromise response](../SECURITY_DESIGN.md#compromise-response) ends in a re-invite over a channel known to be safe, and only the operator knows which channel that is.
-The answer's rules are in [MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md#the-suspected-compromise-answer).
+The answer's rules are in [MANAGED_EXCHANGE_RUNS.md](../spec/MANAGED_EXCHANGE_RUNS.md#the-suspected-compromise-answer).
 
 A run in flight withholds the controls that create an invitation: a fresh one would replace the secret the run is connecting on.
 The screen's reading of a run in flight is polled and can be stale, so nothing rests on it: creating the invitation takes the run's lock before it reads the record, and a run in the same window still waiting for its partner can be stopped from the control ([Cross-tab single-writer locking](#cross-tab-single-writer-locking-web-locks)).
@@ -379,7 +379,7 @@ The screen's reading of a run in flight is polled and can be stale, so nothing r
 
 A failure takes a `failureKind` of its own where its remedy is not that of the kind it would otherwise share, because a later visit has only the stored entry to choose its advice by.
 For the same reason an entry keeps a reading, such as `singleColumnInput`, that only the launch error held: it tells two remedies of one kind apart, and the error is gone by the next visit.
-The kinds are in [MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md#the-failure-kinds).
+The kinds are in [MANAGED_EXCHANGE_RUNS.md](../spec/MANAGED_EXCHANGE_RUNS.md#the-failure-kinds).
 
 - **A no-show is neither `"transport"` nor `"cancelled"`.**
   Nobody arrived, where the first is a connection that was made and broke, and the second is the operator's own stop.

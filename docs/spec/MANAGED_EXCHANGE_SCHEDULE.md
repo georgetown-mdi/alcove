@@ -5,7 +5,7 @@ title: "Managed Exchange Schedule"
 # Managed exchange schedule
 
 This document specifies the **schedule** of a managed exchange record: the `schedule` object's fields and bounds, what schedule entry writes, how the runner counts and catches up on elapsed windows, how it occupies a due window and what it does about a waiting app version, how the window width absorbs clock skew, the offline reading that holds a run on the exchange's page, and the scheduled lines the command-line export writes, with that export's command rules: its mount paths and its quoting for PowerShell and pasted text.
-It does not cover the rest of the record or how the browser persists it (see [MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md) and, for the secret and the export artifact, [MANAGED_EXCHANGE_CUSTODY.md](MANAGED_EXCHANGE_CUSTODY.md)), the guide to running a recurring exchange (see [MANAGED_EXCHANGE.md](../MANAGED_EXCHANGE.md)), or the design rationale (see [managed-exchange-design.md](../notes/managed-exchange-design.md)).
+It does not cover the rest of the record or how the browser persists it (see [MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md), [MANAGED_EXCHANGE_RUNS.md](MANAGED_EXCHANGE_RUNS.md) for what a run stores, and [MANAGED_EXCHANGE_CUSTODY.md](MANAGED_EXCHANGE_CUSTODY.md) for the secret and the export artifact), the guide to running a recurring exchange (see [MANAGED_EXCHANGE.md](../MANAGED_EXCHANGE.md)), or the design rationale (see [managed-exchange-design.md](../notes/managed-exchange-design.md)).
 Intended readers are security auditors and implementors.
 
 ## The schedule object
@@ -239,7 +239,7 @@ conditioned on the secret: each lands only while the stored record holds the
 secret it is about, the one the window's last attempt last stored, else the one
 the record held at the runner's last read before an attempt, or at the wake
 where no attempt was made. A
-[re-invite](MANAGED_EXCHANGE_RECORD.md#a-re-invite-while-a-run-is-in-flight) can land while a window is
+[re-invite](MANAGED_EXCHANGE_RUNS.md#a-re-invite-while-a-run-is-in-flight) can land while a window is
 occupied, between its attempts or after one it stopped, dropping `lastRun`
 and clearing the standing condition.
 The window's write then advances the plan, since the window was used, and,
@@ -280,7 +280,7 @@ after the Run finds its success stamped inside the window on the record it
 reads (below) and ends the occupancy as `"succeeded"`, as catch-up would
 discharge the same window. An attempt already under way when the Run's success
 landed cannot write over it either: the write rule in [Recording a run
-outcome](MANAGED_EXCHANGE_RECORD.md#recording-a-run-outcome) holds a failing run's entry off a success
+outcome](MANAGED_EXCHANGE_RUNS.md#recording-a-run-outcome) holds a failing run's entry off a success
 stamped after that run began. An attempt that
 instead meets that Run still in flight -- the lock spans its payload exchange --
 is refused rather than queued, since the scheduled path takes the lock
@@ -308,7 +308,7 @@ Two boundaries the occupancy holds:
   attempt's wait is clamped to the close, so a window nobody arrived in ends as
   the partner absence it is. Signalling the close through the run's abort instead
   would record the operator's own cancellation (see the `"cancelled"` row in
-  [The failure kinds](MANAGED_EXCHANGE_RECORD.md#the-failure-kinds)), which is a different
+  [The failure kinds](MANAGED_EXCHANGE_RUNS.md#the-failure-kinds)), which is a different
   fact.
 - **Nothing is re-attempted once the data exchange began.** Past that phase
   boundary this run's payload could already have reached the partner, so a

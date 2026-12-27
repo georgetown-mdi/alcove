@@ -525,7 +525,7 @@ this browser keeps and the exchange has a folder, because a run with nobody
 present lands its result in this browser only when it cannot write to that
 folder. That is the most the terms allow, not what the next run will match: a
 run that matches fewer records may leave a result that fits ([the
-arithmetic](spec/MANAGED_EXCHANGE_RECORD.md#the-parked-results-of-a-scheduled-run)).
+arithmetic](spec/MANAGED_EXCHANGE_RUNS.md#the-parked-results-of-a-scheduled-run)).
 
 Each run writes its own file, named by the exchange's label and the run's date
 and time, so a later run never overwrites an earlier one. A count-only run, or
@@ -1336,7 +1336,7 @@ A run the partner never arrives for is a **no-show, not a failed handshake**:
 nothing was authenticated and nothing failed. A scheduled run records it when a
 window passes with the partner absent; an attended run, when its own wait for
 the partner runs out. It is recorded as a benign `"missed"` outcome
-([MANAGED_EXCHANGE_RECORD.md](spec/MANAGED_EXCHANGE_RECORD.md)) and never leads
+([MANAGED_EXCHANGE_RUNS.md](spec/MANAGED_EXCHANGE_RUNS.md)) and never leads
 to the out-of-band confirmation below. The recovery is another attempt with both
 parties present.
 
@@ -1791,7 +1791,7 @@ progress is made under the secret that run replaces, so once the run finishes
 your partner's apply refuses it and you make a new one. A partner who has not
 applied your update meets the change at their
 next run (below). How each write is stored:
-[MANAGED_EXCHANGE_RECORD.md](spec/MANAGED_EXCHANGE_RECORD.md#a-terms-update).
+[MANAGED_EXCHANGE_RUNS.md](spec/MANAGED_EXCHANGE_RUNS.md#a-terms-update).
 
 ### When your partner's terms change
 
@@ -1819,7 +1819,7 @@ change](CLI.md#when-your-partners-terms-change)).
 **Accept** and **Apply** turn off `include_matching_key` where the new terms
 leave no key to name. Your partner's run ends with a partner refusal when you
 decline or a scheduled run stops
-([MANAGED_EXCHANGE_RECORD.md](spec/MANAGED_EXCHANGE_RECORD.md#a-refused-terms-change)).
+([MANAGED_EXCHANGE_RUNS.md](spec/MANAGED_EXCHANGE_RUNS.md#a-refused-terms-change)).
 
 Where your partner's run refuses your terms instead, your run stops at the same
 point and the exchange states that your partner refused your linkage terms. No
@@ -2153,6 +2153,7 @@ device](#moving-the-exchange-to-another-device)).
 
 - [managed-exchange-design.md](notes/managed-exchange-design.md) - why a recurring web exchange is designed the way it is: who it serves, the automation goal, the durability contract, single-device ownership, and telling a desync from an attack
 - [MANAGED_EXCHANGE_RECORD.md](spec/MANAGED_EXCHANGE_RECORD.md) - the record's shape (the exchange-file document plus local fields)
+- [MANAGED_EXCHANGE_RUNS.md](spec/MANAGED_EXCHANGE_RUNS.md) - what a run stores: its outcome, the standing condition, and the parked results of a scheduled run
 - [MANAGED_EXCHANGE_CUSTODY.md](spec/MANAGED_EXCHANGE_CUSTODY.md) - the persist-before-success step sequence, the export artifact's custody model, and the rules an import follows
 - [SECURITY_DESIGN.md](SECURITY_DESIGN.md#hosted-at-rest-threat-model-for-managed-exchanges) - the browser at-rest threat model, the discard-secret reversal, the rollback and metadata-at-rest analyses, and the egress-hardening limits
 - [SECURITY_DESIGN.md](SECURITY_DESIGN.md#recurring-exchange-authentication) - the shared-secret rotation, `token_max_age_days`, and re-invite recovery the managed lifecycle reuses

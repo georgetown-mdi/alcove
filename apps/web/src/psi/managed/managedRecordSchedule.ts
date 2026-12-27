@@ -80,7 +80,7 @@ export interface ManagedExchangeScheduleAdvance {
 /** A validated copy of `record` with a scheduled window's bookkeeping applied,
  * unchanged where it stores another plan than `advance` starts from: the
  * conditions of docs/spec/MANAGED_EXCHANGE_SCHEDULE.md, "Catch-up on wake", and
- * MANAGED_EXCHANGE_RECORD.md, "Recording a run outcome". */
+ * MANAGED_EXCHANGE_RUNS.md, "Recording a run outcome". */
 export function applyManagedExchangeScheduleAdvance(
   record: ManagedExchangeRecord,
   advance: ManagedExchangeScheduleAdvance,

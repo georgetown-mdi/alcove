@@ -343,7 +343,7 @@ Each note says what happened and has the reader rule out a second copy of the ex
 
 - **On the command line** the run exits 0 ([CLI.md](../CLI.md#out-of-sync-tokens)) and warns on the terminal and the event stream (`rotationHeal`, [CLI_EVENTS.md](../spec/CLI_EVENTS.md#warning-sources)).
   The text is `rotationHealWarning` in `apps/cli/src/protocol.ts`.
-- **In the browser** it is a note on the run and beside the run's history entry (`healedCutRotation`, [MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md#the-other-members-of-an-entry)).
+- **In the browser** it is a note on the run and beside the run's history entry (`healedCutRotation`, [MANAGED_EXCHANGE_RUNS.md](../spec/MANAGED_EXCHANGE_RUNS.md#the-other-members-of-an-entry)).
   The text is in `apps/web/src/psi/managed/managedHealNote.ts`.
   The live note is stated once both sides saved the next secret: by the responder at its own save, and by the initiator once the partner's first frame shows it saved.
 

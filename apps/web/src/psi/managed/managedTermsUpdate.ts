@@ -2,7 +2,7 @@
  * Changing a saved exchange's terms between runs: the operator's choice of the
  * columns this party sends, the terms update `alcove terms update` makes, and
  * applying a partner's update as `alcove terms apply` does
- * (docs/spec/MANAGED_EXCHANGE_RECORD.md, "A terms update").
+ * (docs/spec/MANAGED_EXCHANGE_RUNS.md, "A terms update").
  */
 
 import {

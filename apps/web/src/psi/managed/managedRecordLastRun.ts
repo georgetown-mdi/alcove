@@ -20,7 +20,7 @@ import type {
 
 /** A validated copy of `record` with `lastRun`, the entry of a run that began
  * at `runStartedAtMs`, applied by the rules of
- * docs/spec/MANAGED_EXCHANGE_RECORD.md, "Recording a run outcome". */
+ * docs/spec/MANAGED_EXCHANGE_RUNS.md, "Recording a run outcome". */
 export function applyManagedExchangeLastRun(
   record: ManagedExchangeRecord,
   lastRun: ManagedExchangeLastRun,

@@ -1,7 +1,7 @@
 /**
  * A partner terms change a managed run did not take on, kept as a local
  * sibling of the record until the operator applies or declines it
- * (docs/spec/MANAGED_EXCHANGE_RECORD.md, "A refused terms change").
+ * (docs/spec/MANAGED_EXCHANGE_RUNS.md, "A refused terms change").
  */
 
 import { TermsChangeRefusedError } from "@alcove/core/protocolSetup";

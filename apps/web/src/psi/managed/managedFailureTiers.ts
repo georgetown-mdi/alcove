@@ -28,7 +28,7 @@ import type { ManagedLocalState } from "./managedLocalStateShape";
  * The failure tier a record's bookkeeping resolves to: a recorded failure kind
  * under its own name, except `"auth"` and `"cancelled"`, or a state read from
  * the rest of the record. What each kind means and its remedy:
- * docs/spec/MANAGED_EXCHANGE_RECORD.md, "The failure kinds". Each benign
+ * docs/spec/MANAGED_EXCHANGE_RUNS.md, "The failure kinds". Each benign
  * tier names a recovery; only `"unexplained"` has the out-of-band
  * confirmation. The tiers that are not one kind's own:
  *
