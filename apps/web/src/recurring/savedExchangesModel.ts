@@ -197,7 +197,8 @@ export function relayRegistrationPendingLine(
  * partner-storage tiers' next run can do; `signs` is whether the exchange
  * signs its receipts; `trust` is where the exchange stands on a partner
  * certificate its last run refused: `trustable` where the exchange's page
- * offers to trust its fingerprint, `trusted` once the operator has. */
+ * offers to trust its fingerprint, `trusted` once the operator has;
+ * `scheduled` is whether the exchange's schedule is on. */
 function tierStatus(
   tier: ManagedFailureTier,
   at: string,
@@ -208,6 +209,7 @@ function tierStatus(
   signs: boolean,
   trust: ReturnType<typeof recordedPartnerCertificateTrust>,
   turnKeyFailure: TurnKeyFailure | undefined,
+  scheduled: boolean,
 ): string {
   switch (tier) {
     case "expired":
@@ -257,7 +259,7 @@ function tierStatus(
     case "partner-protocol-refusal":
       return `Last run stopped: your partner's data did not follow the exchange protocol (${at}); check your Alcove versions with your partner`;
     case "partner-data-unusable":
-      return `Last run completed, but your partner's data could not be used (${at}); do not run it again until you both find the cause`;
+      return `Last run completed, but your partner's data could not be used (${at}); ${scheduled ? "turn its schedule off under Local settings on its page, and " : ""}do not run it again until you both find the cause`;
     case "partner-stop-at-matching-start":
       return `Last run stopped: your partner's run stopped (${at}); make sure you both run the current version of Alcove`;
     case "custody-unreadable":
@@ -408,6 +410,7 @@ function lastRunStatus(
     managedSigningFingerprint(record) !== undefined,
     recordedPartnerCertificateTrust(record),
     record.lastRun?.turnKeyFailure,
+    record.schedule !== undefined,
   );
 }
 

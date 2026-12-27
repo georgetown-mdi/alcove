@@ -767,11 +767,27 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
     group: "ask-partner",
     sent: "unstated",
     notified: "after-failure",
-    describe: () => ({
+    describe: ({ schedule }) => ({
       title: PARTNER_DATA_UNUSABLE_TITLE,
       cause: PARTNER_DATA_UNUSABLE_PROBLEM,
       step: PARTNER_DATA_UNUSABLE_REMEDY,
       recurs: false,
+      ...(schedule === undefined
+        ? {}
+        : {
+            onPage:
+              "Scheduled runs still start, so turn the schedule off under " +
+              "Local settings and save.",
+            // The schedule step comes first, since a system cuts a long
+            // notification off at its end.
+            notification: {
+              cause: "The exchange completed, but there is no result.",
+              step:
+                "Open this app, turn the schedule off under Local settings on " +
+                "the exchange's page and save. " +
+                PARTNER_DATA_UNUSABLE_REMEDY,
+            },
+          }),
     }),
   },
   "partner-stop-at-matching-start": {
