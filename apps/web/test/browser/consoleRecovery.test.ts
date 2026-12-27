@@ -620,7 +620,7 @@ describe("console strand recovery panel", () => {
     async ({ events, error }) => {
       expectConsole("error", error);
       persistAttachment("job-live");
-      const api = stubRecoveryApi({
+      stubRecoveryApi({
         jobId: "job-live",
         status: "running",
         events,
@@ -650,12 +650,9 @@ describe("console strand recovery panel", () => {
         )
         .toBeInTheDocument();
       expect(panel.element().textContent).not.toMatch(/discard/);
-      await panel.getByRole("button", { name: "Stop this exchange" }).click();
-      await vi.waitFor(() =>
-        expect(
-          api.captured.some((r) => r.url === "/api/jobs/job-live/cancel"),
-        ).toBe(true),
-      );
+      expect(
+        panel.getByRole("button", { name: "Stop this exchange" }).query(),
+      ).toBeNull();
     },
     20_000,
   );

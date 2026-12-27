@@ -1839,8 +1839,9 @@ export function readWatchedRunError(error: unknown): WatchedRunReading {
  * terminal -- for a finished run in one request, and continues live for a
  * running one, so the same event fold the hooks use drives the recovery
  * surface unchanged. A 404 from the events route (the job was deleted, or a
- * restart forgot it) shows as the existing terminal error the recovery panel
- * maps to "stale". Sends no intent and no cancel: it only reads the stream.
+ * restart forgot it) is raised as a terminal error, which
+ * {@link readWatchedRunError} reads as `gone`. Sends no intent and no cancel:
+ * it only reads the stream.
  */
 export function createServerJobReattachDriver(
   jobId: string,

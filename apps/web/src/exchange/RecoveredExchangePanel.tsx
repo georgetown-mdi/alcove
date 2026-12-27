@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Alert, Button, Group, Modal } from "@mantine/core";
-import { IconAlertCircle, IconAlertTriangle } from "@tabler/icons-react";
+import { IconAlertCircle } from "@tabler/icons-react";
 
 import { whenDiagnostic } from "@utils/diagnostics";
 
@@ -276,7 +276,8 @@ function LeftoverFolderNotice({
  * timeline (replayed through the same run-state fold the hooks use), the
  * console download hrefs on a finished run only, the collapsed "run this on a
  * schedule" graduation hand-off on any run that is not stopped (self-gated away
- * when the hand-off is unavailable), "Stop this exchange" while running, and
+ * when the hand-off is unavailable), "Stop this exchange" while running and
+ * connected, and
  * "Discard" (behind a confirm, since it is an irreversible removal of
  * console-only data -- naming the exchange record instead of the results where
  * the run may have left one standing) always.
@@ -333,6 +334,7 @@ export function RecoveredExchangePanel() {
         return;
       }
       const { target, adoptedFromProbe: fromProbe } = resolved;
+      setAdoptedFromProbe(fromProbe);
       const status = await client.fetchJobStatus(
         target.jobId,
         controller.signal,
@@ -367,7 +369,6 @@ export function RecoveredExchangePanel() {
       setInitialStatus(initial);
       setOpenedConfiguration(configuration.openedConfiguration !== undefined);
       setRun(initialRun(target.seat));
-      setAdoptedFromProbe(fromProbe);
       setAttachment(target);
       const driver = createServerJobReattachDriver(target.jobId, client);
       await driver.run({
@@ -506,9 +507,9 @@ export function RecoveredExchangePanel() {
       <h2 style={{ marginTop: 0 }}>{recoveredExchangeHeading(runState)}</h2>
       {connectionLost ? (
         <Alert
-          role="status"
-          color="warn"
-          icon={<IconAlertTriangle aria-hidden />}
+          role="alert"
+          color="error"
+          icon={<IconAlertCircle aria-hidden />}
           title="This page lost its connection to this exchange"
           mb="md"
         >
@@ -571,7 +572,7 @@ export function RecoveredExchangePanel() {
       <DiagnosticLogPanel jobId={attachment.jobId} settled={!running} />
       {!stopped && <RecurringHandoff jobId={attachment.jobId} collapsible />}
       <Group mt="md">
-        {running && (
+        {running && !connectionLost && (
           <Button variant="default" className={styles.wrapLabel} onClick={stop}>
             Stop this exchange
           </Button>
