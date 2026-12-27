@@ -211,7 +211,7 @@ const TERMS_APPLY_OUTCOMES: ReadonlyArray<{
   {
     outcome: "refused",
     answer: { body: { status: "refused" } },
-    shown: termsApplyOutcomeMessage("refused").message,
+    shown: termsApplyOutcomeMessage("refused", false).message,
   },
 ];
 

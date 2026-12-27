@@ -1,9 +1,10 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
 import { Button, Group, Text } from "@mantine/core";
 
 import { TermsChangeDelta } from "@components/TermsChangeDelta";
 import { applyJobTermsProposal } from "@psi/jobClient/termsProposalClient";
+import { readJobRendezvous } from "@psi/jobClient/workInputClient";
 import styles from "@styles/app.module.css";
 
 import {
@@ -17,7 +18,7 @@ import {
 } from "./termsChangeRecoveryModel";
 import { CliWarningAlert } from "./CliWarningAlert";
 import { ConfigurationRewriteButton } from "./ConfigurationRewriteButton";
-import { WorkingFolderCommandLines } from "./WorkingFolderCommandLines";
+import { OneOffCommandLines } from "./OneOffCommandLines";
 import { termsApplyWarningNotice } from "./termsUpdateModel";
 
 import type { ConfigurationRewrites } from "./ConfigurationRewriteButton";
@@ -34,7 +35,7 @@ function ApplyFailure({ outcome }: { outcome: TermsApplyOutcomeMessage }) {
         {outcome.message}
       </Text>
       {outcome.command !== undefined && (
-        <WorkingFolderCommandLines
+        <OneOffCommandLines
           command={outcome.command}
           ariaLabel="terms apply command"
         />
@@ -87,6 +88,20 @@ export function TermsChangeRecovery({
   const [state, setState] = useState<ApplyState>({ status: "idle" });
   const offersApply =
     canApply && termsChange.proposalWritten && jobId !== undefined;
+  const [onWindows, setOnWindows] = useState(false);
+
+  // Asked before an apply fails, since a console that did not answer the apply
+  // may not answer this either.
+  useEffect(() => {
+    if (!offersApply) return;
+    let cancelled = false;
+    void readJobRendezvous().then((rendezvous) => {
+      if (!cancelled) setOnWindows(rendezvous?.onWindows === true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [offersApply]);
 
   async function apply(): Promise<void> {
     if (jobId === undefined) return;
@@ -116,7 +131,9 @@ export function TermsChangeRecovery({
         />
       )}
       {state.status === "failed" && (
-        <ApplyFailure outcome={termsApplyOutcomeMessage(state.outcome)} />
+        <ApplyFailure
+          outcome={termsApplyOutcomeMessage(state.outcome, onWindows)}
+        />
       )}
       {state.status === "applied" && (
         <>

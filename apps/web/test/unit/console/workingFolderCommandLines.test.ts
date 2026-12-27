@@ -13,9 +13,9 @@ import {
   workingFolderCommand,
 } from "@alcove/printed-run-commands/dockerRunCommand";
 import {
-  PICKED_IDENTITY_CREATE_COMMAND,
   fingerprintCommand,
   identityRegenerationNotice,
+  pickedIdentityCreateCommand,
 } from "@psi/receiptsModel";
 import { PASTED_TEXT_ESCAPING_NOTE } from "@recurring/scheduledRunCommand";
 import { alcoveVersion } from "@utils/clientConfig";
@@ -72,7 +72,7 @@ const COMMANDS: Record<string, WorkingFolderCommandLines> = {
     REPLACE,
   ),
   "fingerprint a picked identity": imageCommand(PICKED),
-  "create a picked identity": PICKED_IDENTITY_CREATE_COMMAND,
+  "create a picked identity": imageCommand(PICKED, [IDENTITY_NAME_ARGUMENT]),
   "replace a picked identity": imageCommand(PICKED, REPLACE),
 };
 
@@ -216,6 +216,18 @@ describe("a command on the signing key names the folder in use", () => {
       installedCommand: `alcove signing fingerprint --identity-file /home/pat/.config/alcove/${FILE}`,
       powerShell: false,
     });
+    const picked = (args: string) => ({
+      installedCommand: `alcove signing fingerprint --identity-file "C:\\path\\to\\your\\secrets-folder\\FILE"${args}`,
+      powerShell: true,
+    });
+    const pickedOnWindows = { ...PICKED, onWindows: true };
+    expect(fingerprintCommand(pickedOnWindows)).toEqual(picked(""));
+    expect(fingerprintCommand(pickedOnWindows, REPLACE)).toEqual(
+      picked(' --force "--identity=NAME"'),
+    );
+    expect(pickedIdentityCreateCommand(true)).toEqual(
+      picked(' "--identity=NAME"'),
+    );
     expect(fingerprintCommand({ onWindows: true })).toEqual({
       installedCommand:
         "alcove signing fingerprint --identity-file .alcove-signing-identity.json",

@@ -26,7 +26,6 @@ import {
   IDENTITY_DEFAULT_PATH_LEFTOVER_CAVEAT,
   IDENTITY_LABEL_REQUIRED_REASON,
   IDENTITY_MISSING_PROBLEM,
-  IDENTITY_PICKED_LOCATION_NOTICE,
   MAX_AGE_PROBLEM,
   RECEIPTS_DEFAULT,
   RECEIPT_LOCATION_NOTICE,
@@ -2010,12 +2009,6 @@ describe("the receipts card's model", () => {
   });
 
   test("the picked-location notice states what the console does there, with the command that makes the key", () => {
-    expect(IDENTITY_PICKED_LOCATION_NOTICE).toMatch(/creates no key there/);
-    expect(IDENTITY_PICKED_LOCATION_NOTICE).toContain(
-      "with the command below for your system, with NAME your name and " +
-        "FILE the file you picked",
-    );
-    expect(IDENTITY_PICKED_LOCATION_NOTICE).toMatch(/your partner syncs/);
     for (const rendezvous of [SEPARATE_RENDEZVOUS, SHARED_RENDEZVOUS]) {
       const notice = receiptsAdvisories(
         {
@@ -2024,10 +2017,33 @@ describe("the receipts card's model", () => {
         },
         rendezvous,
       ).find(({ message }) => message.includes("creates no key there"));
+      expect(notice?.message).toContain(
+        "with the command below for your system, with NAME your name and " +
+          "FILE the file you picked",
+      );
+      expect(notice?.message).toMatch(/your partner syncs/);
       expect(notice?.command).toEqual(
         withArgs(PICKED_IDENTITY_COMMAND, '"--identity=NAME"'),
       );
     }
+  });
+
+  test("the picked-location notice of a Windows console names one command for the installed Alcove", () => {
+    const notice = receiptsAdvisories(
+      {
+        ...draft({ mode: "certificate" }),
+        identityLocation: { mount: "secrets", subPath: ["identity.json"] },
+      },
+      { ...SEPARATE_RENDEZVOUS, onWindows: true },
+    ).find(({ message }) => message.includes("creates no key there"));
+    expect(notice?.message).toContain(
+      "with the command below, with NAME your name and FILE the file you picked",
+    );
+    expect(notice?.command).toEqual({
+      installedCommand:
+        'alcove signing fingerprint --identity-file "C:\\path\\to\\your\\secrets-folder\\FILE" "--identity=NAME"',
+      powerShell: true,
+    });
   });
 
   test("a picked-identity command mounts the secrets folder writable only to create or replace", () => {

@@ -29,13 +29,22 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** The console's apply endpoint, answering `body`. */
-function stubApply(body: object): void {
+/** The console's apply endpoint, answering `body`, on a console that reports
+ * `rendezvous`. */
+function stubApply(
+  body: object,
+  rendezvous: object = { configured: false },
+): void {
+  const answers: Record<string, object | undefined> = {
+    [`/api/jobs/${JOB_ID}/apply-terms`]: body,
+    "/api/jobs/rendezvous": rendezvous,
+  };
   vi.stubGlobal("fetch", (input: RequestInfo | URL): Promise<Response> => {
-    if (String(input) !== `/api/jobs/${JOB_ID}/apply-terms`)
+    const answer = answers[String(input)];
+    if (answer === undefined)
       return Promise.reject(new Error(`unexpected request ${String(input)}`));
     return Promise.resolve(
-      new Response(JSON.stringify(body), {
+      new Response(JSON.stringify(answer), {
         status: 200,
         headers: { "Content-Type": "application/json" },
       }),
@@ -143,6 +152,22 @@ describe("TermsChangeRecovery: an apply not answered as applied", () => {
     expect(page.getByRole("status").element().textContent).not.toContain(
       "docker",
     );
+  });
+
+  test("names the installed alcove in PowerShell, and no container, on Windows", async () => {
+    stubApply({ status: "error" }, { configured: false, onWindows: true });
+    await applyProposal();
+
+    await expect
+      .element(page.getByText('alcove terms apply "@alcove.proposed-terms"'))
+      .toBeInTheDocument();
+    expect(app.container.textContent).toContain(
+      "In PowerShell, from your working folder:",
+    );
+    expect(page.getByRole("status").element().textContent).toContain(
+      "with the command below. Then",
+    );
+    expect(app.container.textContent).not.toMatch(/docker|podman/i);
   });
 
   test.each([
