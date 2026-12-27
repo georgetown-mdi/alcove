@@ -296,10 +296,10 @@ describe("mintConsoleInvitation", () => {
       { kind: "kept-file-refused", detail: "bad key" },
     ],
     [
-      "a refusal that says why",
+      "core's refusal of the settings",
       400,
-      { error: "alcove.yaml changed" },
-      { kind: "stated", error: "alcove.yaml changed" },
+      { error: "connection.path: too long" },
+      { kind: "settings-refused", detail: "connection.path: too long" },
     ],
     [
       "a refusal about the console's state",
@@ -345,15 +345,33 @@ describe("mintConsoleInvitation", () => {
 });
 
 describe("consoleInvitationMintAlert", () => {
-  test("a refusal that says why is shown as the console states it, escaped", () => {
+  test("core's refusal of the settings is shown escaped, with what to do", () => {
     expect(
       consoleInvitationMintAlert({
-        kind: "stated",
-        error: "The alcove.yaml changed. Open it\u202e again.",
+        kind: "settings-refused",
+        detail: "connection.path: too\u202e long",
       }),
     ).toEqual({
       title: "The invitation was not created",
-      message: "The alcove.yaml changed. Open it\\u202e again.",
+      message:
+        "Your settings could not be written into alcove.yaml: " +
+        "connection.path: too\\u202e long. Change them, then choose " +
+        "Create invitation again.",
+    });
+  });
+
+  test("an alcove.yaml that names another signing key is to be opened again", () => {
+    expect(
+      consoleInvitationMintAlert({
+        kind: "console-state",
+        reason: "mounted-signing-identity-mismatch",
+      }),
+    ).toEqual({
+      title: "The invitation was not created",
+      message:
+        "The alcove.yaml in your working folder no longer names the signing " +
+        "key file this page read from it. Choose Open alcove.yaml again on " +
+        "the first step, then choose Create invitation again.",
     });
   });
 

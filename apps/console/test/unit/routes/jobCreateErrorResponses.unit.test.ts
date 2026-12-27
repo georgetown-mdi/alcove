@@ -265,12 +265,7 @@ describe("POST /api/jobs/invitation answers a refused mint as the create does", 
     [
       "a named signing key alcove.yaml names no more",
       new NamedSigningIdentityChangedError(),
-      JSON.stringify({
-        error:
-          "The alcove.yaml in your working folder no longer names the " +
-          "signing key file this page read from it. Open the configuration " +
-          "again, then try again.",
-      }),
+      reason("mounted-signing-identity-mismatch"),
     ],
     [
       "a signing identity location that names nothing",

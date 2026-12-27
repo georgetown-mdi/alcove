@@ -219,10 +219,9 @@ const CREATE_ERROR_RESPONSES: ReadonlyArray<CreateErrorResponse> = [
   answering(JobIntentUncomposableError, (error) =>
     answerJson({ error: error.detail }, 400),
   ),
-  // A mint's identity location is a file alcove.yaml does not name now: the
-  // body says so and what to do. A job's is the mismatch above.
-  answering(NamedSigningIdentityChangedError, (error) =>
-    answerJson({ error: error.message }, 400),
+  // A mint's identity location is a file alcove.yaml does not name now.
+  answering(NamedSigningIdentityChangedError, () =>
+    refusalAnswer(MOUNTED_SIGNING_IDENTITY_MISMATCH_REFUSAL),
   ),
   // A mounted input that names no regular file, a filedrop intent with no
   // rendezvous directory configured, an sftp intent with no connection

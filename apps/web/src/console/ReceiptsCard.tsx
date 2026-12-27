@@ -38,6 +38,7 @@ import {
   maxAgeCadenceNote,
   openExchangeSharesKeyFolder,
   partnerFingerprintStatement,
+  putKeyFileStep,
   readKeyFile,
   receiptsAdvisories,
   receiptsProblems,
@@ -100,18 +101,16 @@ function fingerprintFailureMessage(
   const picked = location?.mount === "secrets";
   const file = location === undefined ? "" : readKeyFile(location);
   const folder = defaultKeyFolderPlace(account);
+  const putKeyFile =
+    location?.mount === "configuration"
+      ? [putKeyFileStep(location.identityFile)]
+      : [];
   switch (outcome.kind) {
     case "absent": {
       const command = fingerprintCommand(key, NEW_IDENTITY_ARGS);
       const none = `There is no signing key at ${file}.`;
       if (command === undefined)
-        return {
-          message:
-            `${none} Copy your signing key file there, then show the ` +
-            "fingerprint again. Or, to have the console make a key, take " +
-            "signing.identity_file out of your alcove.yaml and open the " +
-            "configuration again.",
-        };
+        return { message: [none, ...putKeyFile].join(" ") };
       return {
         message:
           `${none} Create the key at the command line with the ` +
@@ -123,15 +122,20 @@ function fingerprintFailureMessage(
       };
     }
     case "refused": {
+      const command = fingerprintCommand(key);
       if (location !== undefined)
         return {
-          message:
-            `Your signing key could not be read from ${file}. ` +
-            `${cliMessageSentence(outcome.cliMessage ?? null)} Fix that ` +
-            `file, or ${picked ? "pick another one" : "put your signing key file there"}, ` +
-            "then show the fingerprint again.",
+          message: [
+            `Your signing key could not be read from ${file}.`,
+            cliMessageSentence(outcome.cliMessage ?? null),
+            ...(command === undefined
+              ? putKeyFile
+              : [
+                  `Fix that file, or ${picked ? "pick another one" : "put your signing key file there"}, ` +
+                    "then show the fingerprint again.",
+                ]),
+          ].join(" "),
         };
-      const command = fingerprintCommand(key);
       return {
         message:
           (account === undefined

@@ -2021,28 +2021,54 @@ describe("ReceiptsCard: the identity a configuration run in place signs with", (
     );
   });
 
-  test("a file the container command cannot reach shows no command, and says what to do", async () => {
-    stubSigningApi({ responses: [{ body: { status: "absent" } }] });
-    await renderCard(
-      IDENTITY,
-      { kind: "console" },
-      {
-        ...SIGNED_DRAFT,
-        identityLocation: {
-          mount: "configuration",
-          identityFile: "~/keys/agency.json",
+  test.each([
+    [
+      "/keys/agency.json",
+      "Put the key file there, or put it in your working folder and name it in alcove.yaml by its file name, then open alcove.yaml again.",
+    ],
+    [
+      "~/agency.json",
+      "Put the key file in your working folder and name it in alcove.yaml by its file name, then open alcove.yaml again.",
+    ],
+    [
+      "../agency.json",
+      "Put the key file in your working folder and name it in alcove.yaml by its file name, then open alcove.yaml again.",
+    ],
+  ])(
+    "a file named at %s, outside the working and signing folders, shows no command and says what to do",
+    async (identityFile, step) => {
+      stubSigningApi({
+        responses: [
+          { body: { status: "absent" } },
+          { body: { status: "refused", cliMessage: "it is malformed" } },
+        ],
+      });
+      await renderCard(
+        IDENTITY,
+        { kind: "console" },
+        {
+          ...SIGNED_DRAFT,
+          identityLocation: { mount: "configuration", identityFile },
         },
-      },
-    );
-    await page.getByRole("button", { name: "Show my fingerprint" }).click();
-    await expect
-      .element(page.getByRole("alert").first())
-      .toMatchTextContent(
-        "There is no signing key at ~/keys/agency.json, the file your alcove.yaml names. Copy your signing key file there, then show the fingerprint again. Or, to have the console make a key, take signing.identity_file out of your alcove.yaml and open the configuration again.",
       );
-    expect(app.container.textContent).toContain("About your signing key");
-    expect(app.container.textContent).not.toContain("docker run");
-  });
+      const named = `${identityFile}, the file your alcove.yaml names.`;
+      const show = page.getByRole("button", { name: "Show my fingerprint" });
+      const alert = page.getByRole("alert").first();
+
+      await show.click();
+      await expect
+        .element(alert)
+        .toMatchTextContent(`There is no signing key at ${named} ${step}`);
+      await show.click();
+      await expect
+        .element(alert)
+        .toMatchTextContent(
+          `Your signing key could not be read from ${named} It is malformed. ${step}`,
+        );
+      expect(app.container.textContent).toContain("About your signing key");
+      expect(app.container.textContent).not.toContain("docker run");
+    },
+  );
 
   test("a file naming another identity shows its path in place of the console's, escaped", async () => {
     const stub = stubSigningApi();

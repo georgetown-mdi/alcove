@@ -28,8 +28,8 @@ import type { JobInvitationRequest } from "@alcove/console-job-api/intentSchemas
  * - `kept-file-refused`: the console could not read the `alcove.yaml` already
  *   in the working folder; `detail` is why, raw, which the one sink showing it
  *   escapes.
- * - `stated`: another refusal whose body says why, raw, for the one sink that
- *   escapes it.
+ * - `settings-refused`: core refused the `alcove.yaml` composed from the
+ *   request's settings, and why, raw, for the one sink that escapes it.
  * - `console-state`: a refusal token about the console's own state, as a
  *   job create names it.
  * - `busy`: an exchange holds the console, another invitation is being
@@ -50,7 +50,7 @@ export type ConsoleInvitationRefusal =
       filesKept: ReadonlyArray<WorkingFolderExchangeFileName>;
     }
   | { kind: "kept-file-refused"; detail: string }
-  | { kind: "stated"; error: string }
+  | { kind: "settings-refused"; detail: string }
   | { kind: "console-state"; reason: JobCreateRefusalReason }
   | { kind: "busy" }
   | {
@@ -144,7 +144,7 @@ function refusalOf(status: number, body: unknown): ConsoleInvitationRefusal {
   )
     return { kind: "console-state", reason: body.reason };
   if (status === 400 && typeof body.error === "string" && body.error !== "")
-    return { kind: "stated", error: body.error };
+    return { kind: "settings-refused", detail: body.error };
   if (status === 500)
     return { kind: "failed", filesLeft: filesLeftOf(body.filesLeft) };
   return FAILED;

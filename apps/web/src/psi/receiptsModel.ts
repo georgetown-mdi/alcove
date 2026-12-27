@@ -17,7 +17,6 @@ import {
   WINDOWS_SECRETS_FOLDER_PLACEHOLDER,
   WINDOWS_SIGNING_FOLDER_PLACEHOLDER,
   buildImageReference,
-  unmountableBindPaths,
   workingFolderCommand,
 } from "@alcove/printed-run-commands/dockerRunCommand";
 import {
@@ -431,46 +430,20 @@ function leavesItsFolder(path: string): boolean {
   });
 }
 
-/** `path` as a relative path from the absolute `folder`, or undefined where it
- * is not in it. */
-function pathWithin(folder: string, path: string): string | undefined {
+/** Whether the absolute `path` is in the absolute `folder`. */
+function isWithin(folder: string, path: string): boolean {
   const prefix = folder.endsWith("/") ? folder : `${folder}/`;
-  if (!path.startsWith(prefix)) return undefined;
-  const rest = path.slice(prefix.length);
-  return leavesItsFolder(rest) ? undefined : rest;
+  return path.startsWith(prefix) && !leavesItsFolder(path.slice(prefix.length));
 }
 
-/** The image's command on `identityFile`, a path the console in the container
- * reads: under the working folder's own mount, or under the signing folder's or
- * its own folder's, each named by a placeholder on the host. Undefined where no
- * mount of the command holds it: a `~` path, a relative path out of the working
- * folder, and a folder {@link unmountableBindPaths} refuses. */
-function imageFingerprintCommand(
-  identityFile: string,
-  args: ReadonlyArray<string>,
-  signingFolder: string,
-): WorkingFolderCommandLines | undefined {
-  const absolute = identityFile.startsWith("/");
-  if (
-    absolute
-      ? pathWithin(CONTAINER_WORK_FOLDER, identityFile) !== undefined
-      : !/^~(\/|$)/.test(identityFile) && !leavesItsFolder(identityFile)
-  )
-    return workingFolderCommand(fingerprintArgs(identityFile, args), {
-      image: buildImageReference(alcoveVersion()),
-    });
-  if (!absolute) return undefined;
-  const path =
-    pathWithin(signingFolder, identityFile) !== undefined
-      ? signingFolder
-      : identityFile.slice(0, identityFile.lastIndexOf("/")) || "/";
-  if (unmountableBindPaths([{ path, readOnly: true }]).length > 0)
-    return undefined;
-  return mountedFingerprintCommand(identityFile, args, {
-    path,
-    hostPath: SIGNING_FOLDER_PLACEHOLDER,
-    windowsPath: WINDOWS_SIGNING_FOLDER_PLACEHOLDER,
-  });
+/** Whether `identityFile`, as `alcove.yaml` writes it for a console in the
+ * container, is a `~` path or a relative path out of the working folder: a
+ * place there the operator cannot put a file. */
+function outOfOperatorsReach(identityFile: string): boolean {
+  return (
+    /^~(\/|$)/.test(identityFile) ||
+    (!identityFile.startsWith("/") && leavesItsFolder(identityFile))
+  );
 }
 
 /**
@@ -478,8 +451,9 @@ function imageFingerprintCommand(
  * mounting its folder where the command runs from the image. A file picked in
  * the secrets folder is named by FILE, which the sentence naming the command
  * says is that file. The file `alcove.yaml` names is named as it is there, since
- * each command runs from the working folder. Undefined where the image's command
- * cannot reach the file ({@link imageFingerprintCommand}).
+ * each command runs from the working folder. Undefined for one the image would
+ * read outside the working folder and the signing folder, whose place on the
+ * host the page does not know.
  */
 export function fingerprintCommand(
   { location, account, onWindows }: SigningKeyInUse,
@@ -499,7 +473,32 @@ export function fingerprintCommand(
         : SIGNING_IDENTITY_FILE_NAME;
   if (onWindows || (account !== undefined && account.mountedInImage !== true))
     return installedFingerprintCommand(identityFile, args, onWindows);
-  return imageFingerprintCommand(identityFile, args, folder);
+  if (isWithin(folder, identityFile))
+    return mountedFingerprintCommand(identityFile, args, {
+      path: folder,
+      hostPath: SIGNING_FOLDER_PLACEHOLDER,
+      windowsPath: WINDOWS_SIGNING_FOLDER_PLACEHOLDER,
+    });
+  if (
+    identityFile.startsWith("/")
+      ? !isWithin(CONTAINER_WORK_FOLDER, identityFile)
+      : outOfOperatorsReach(identityFile)
+  )
+    return undefined;
+  return workingFolderCommand(fingerprintArgs(identityFile, args), {
+    image: buildImageReference(alcoveVersion()),
+  });
+}
+
+/** What to do about a signing key file `alcove.yaml` names, missing or not
+ * readable, that no command is shown for ({@link fingerprintCommand}). */
+export function putKeyFileStep(identityFile: string): string {
+  const inWorkingFolder =
+    "in your working folder and name it in alcove.yaml by its file name, " +
+    "then open alcove.yaml again.";
+  return outOfOperatorsReach(identityFile)
+    ? `Put the key file ${inWorkingFolder}`
+    : `Put the key file there, or put it ${inWorkingFolder}`;
 }
 
 /** How a sentence names `command` under it, which differs by system only where
@@ -1012,12 +1011,6 @@ export function otherSigningKeyNotice({
   );
 }
 
-/** What to do for a command on a file `alcove.yaml` names where the image's
- * command cannot reach it ({@link fingerprintCommand}). */
-const NAME_KEY_BY_FULL_PATH_STEP =
-  "change signing.identity_file in your alcove.yaml to a full path in the " +
-  "container, such as /keys/my-key.json, and open the configuration again";
-
 /**
  * What the console says about re-keying, so the operator learns it before a
  * partner's verification starts failing. Named, not offered: the console
@@ -1029,24 +1022,31 @@ export function identityRegenerationNotice(
   key: SigningKeyInUse,
 ): IdentityCommandNotice {
   const command = fingerprintCommand(key, ["--force", ...NEW_IDENTITY_ARGS]);
-  const withCommand =
-    command === undefined
-      ? ""
-      : `, with the ${commandBelow(command)} and NAME your name` +
-        (key.location?.mount === "secrets"
-          ? " and FILE the file you picked"
-          : "");
-  const message =
+  const longLived =
     "Your signing key is long-lived: the same key signs every " +
-    "exchange with every partner. Replacing it is a command-line action" +
-    `${withCommand}, because the new key has a new fingerprint, and ` +
-    `${PARTNERS_REFUSE_UNTIL_REPINNED}. Note your fingerprint first: ` +
-    "receipts signed with this key verify only with it.";
-  return command === undefined
-    ? {
-        message: `${message} To see the command, ${NAME_KEY_BY_FULL_PATH_STEP}.`,
-      }
-    : { message, command };
+    "exchange with every partner.";
+  const cost =
+    `new key has a new fingerprint, and ${PARTNERS_REFUSE_UNTIL_REPINNED}. ` +
+    "Note your fingerprint first: receipts signed with this key verify only " +
+    "with it.";
+  if (command === undefined)
+    return {
+      message:
+        `${longLived} To replace it, replace the file where you keep it, or ` +
+        "move it into your working folder, name it in alcove.yaml by its " +
+        "file name, and open alcove.yaml again to see the command. The " +
+        cost,
+    };
+  return {
+    message:
+      `${longLived} Replacing it is a command-line action, with the ` +
+      `${commandBelow(command)} and NAME your name` +
+      (key.location?.mount === "secrets"
+        ? " and FILE the file you picked"
+        : "") +
+      `, because the ${cost}`,
+    command,
+  };
 }
 
 /**

@@ -149,34 +149,6 @@ describe("a command on the signing key names the folder in use", () => {
     });
   });
 
-  test.each([
-    ["/keys/agency.json", "/keys"],
-    ["/run/secrets/ours/id.json", "/run/secrets/ours"],
-  ])(
-    "a key the file names at %s has its folder mounted there, writable only for a command that writes",
-    (identityFile, folder) => {
-      const key: SigningKeyInUse = {
-        ...MOUNTED,
-        location: { mount: "configuration", identityFile },
-      };
-      const shown = imageCommand(key);
-      for (const line of [shown.runCommand, shown.podmanRunCommand])
-        expect(line).toContain(
-          `--mount "type=bind,src=/path/to/your/signing-folder,dst=${folder},readonly"`,
-        );
-      expect(shown.windowsRunCommand).toContain(
-        `src=C:\\path\\to\\your\\signing-folder,dst=${folder},readonly`,
-      );
-      for (const line of Object.values(shown)) {
-        expect(line).toContain(`--identity-file ${identityFile}`);
-        expect(line).not.toContain("dst=/run/signing");
-      }
-      expect(imageCommand(key, REPLACE).runCommand).toContain(
-        `src=/path/to/your/signing-folder,dst=${folder}"`,
-      );
-    },
-  );
-
   test("a key the file names by its full path in the working folder needs no other mount", () => {
     const { runCommand } = imageCommand({
       ...MOUNTED,
@@ -187,13 +159,12 @@ describe("a command on the signing key names the folder in use", () => {
   });
 
   test.each([
+    "/keys/agency.json",
     "~/keys/id.json",
     "../keys/id.json",
     "keys/../../id.json",
     "/work/../keys/id.json",
     "/run/signing/../keys/id.json",
-    "/keys,old/id.json",
-    "/id.json",
   ])("a key the file names at %s has no container command", (identityFile) => {
     const key = {
       ...MOUNTED,
@@ -204,8 +175,10 @@ describe("a command on the signing key names the folder in use", () => {
     expect(command).toBeUndefined();
     expect(message).not.toMatch(/below|NAME/);
     expect(message).toContain(
-      "change signing.identity_file in your alcove.yaml to a full path in " +
-        "the container, such as /keys/my-key.json",
+      "To replace it, replace the file where you keep it, or move it into " +
+        "your working folder, name it in alcove.yaml by its file name, and " +
+        "open alcove.yaml again to see the command. The new key has a new " +
+        "fingerprint, and every partner",
     );
   });
 
