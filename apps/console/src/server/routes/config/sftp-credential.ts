@@ -19,9 +19,11 @@ import { defineJobRoute } from "../../jobRoute";
  * (docs/spec/SERVER_JOB_CONFIGURATION.md, Supplying a credential the run cannot
  * read).
  *
- * - `PUT` holds one, from `{ setting, credential }`: `setting` the field as
- *   the file spells it (`connection.server.password`), `credential` a typed
- *   `@path`, a mount locator, or a pasted value, as the SFTP authoring body's.
+ * - `PUT` holds one, from `{ setting, server, credential }`: `setting` the
+ *   field as the file spells it (`connection.server.password`), `server` the
+ *   file's host, port and username as the page last knew them, refused where
+ *   the file names another, and `credential` a typed `@path`, a mount locator, or a pasted
+ *   value, as the SFTP authoring body's.
  *   It answers `{ supplied, warnings }`: the fields held, as the file spells
  *   them, and the credential's containment warnings. A refusal is a `400 {
  *   error }` naming the setting, never a submitted value or a path.

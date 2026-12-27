@@ -305,11 +305,7 @@ export function useOpenedConfiguration({
   // A credential is given for the file open as it is sent. A later open,
   // close or save can drop it, and each read says which the console holds, so
   // an answer that arrives after a read, a close or such a save is ignored.
-  // None is sent while one of them is under way: the console could take it
-  // for the server the save is writing.
-  function supplyCredential(): ((supplied: Array<string>) => void) | undefined {
-    if (startUnderWay.current || configurationActions.current > 0)
-      return undefined;
+  function supplyCredential(): (supplied: Array<string>) => void {
     const started = opening.current;
     const drops = credentialDrops.current;
     return (supplied) => {
@@ -651,7 +647,7 @@ export function useOpenedConfiguration({
     startHeldReason,
     startSaveWarnings,
     supplyCredential,
-    supplyHeldReason: startHeldReason ?? busyHeldReason,
+    supplyHeldReason: writeHeldReason ?? startHeldReason ?? busyHeldReason,
     termsApplyHeldReason: changesUnsaved
       ? applyOverUnsavedChangesHold({
           terms: save.unsavedTerms,

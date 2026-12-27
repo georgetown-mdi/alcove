@@ -481,6 +481,7 @@ describe("a credential the run of the opened file cannot read", () => {
     expect(
       await supplyOpenedCredential(
         "connection.server.password",
+        { host: "sftp.example.org" },
         { kind: "ref", ref: "@secrets/pw" },
         fetchImpl,
       ),
@@ -497,6 +498,7 @@ describe("a credential the run of the opened file cannot read", () => {
     expect(
       await supplyOpenedCredential(
         "connection.server.password",
+        { host: "sftp.example.org" },
         { kind: "raw", value: "pw" },
         fetchImpl,
       ),
@@ -508,6 +510,7 @@ describe("a credential the run of the opened file cannot read", () => {
     expect(
       await supplyOpenedCredential(
         "connection.server.password",
+        { host: "sftp.example.org" },
         { kind: "raw", value: "pw" },
         fetchImpl,
       ),

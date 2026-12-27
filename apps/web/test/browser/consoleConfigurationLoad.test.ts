@@ -295,9 +295,16 @@ const readHold: { gate?: Promise<void> } = {};
 const credentialDropHold: { gate?: Promise<void> } = {};
 
 /** Holds the answer to a credential given for a run until a test releases it,
- * and counts the credentials given. */
-const credentialSupplyHold: { gate?: Promise<void>; requests: number } = {
+ * counts the credentials given, and lists the server each was given for.
+ * `refusal` refuses each in the console's words. */
+const credentialSupplyHold: {
+  gate?: Promise<void>;
+  refusal?: string;
+  requests: number;
+  servers: Array<unknown>;
+} = {
   requests: 0,
+  servers: [],
 };
 
 /** Hold the answers behind `hold`; the returned function releases them. */
@@ -733,12 +740,17 @@ function stubConfigRoute(
         );
       }
       if (url === "/api/jobs/config/sftp-credential") {
-        const { setting } = JSON.parse(String(init?.body)) as {
+        const { setting, server } = JSON.parse(String(init?.body)) as {
           setting: string;
+          server?: unknown;
         };
         credentialSupplyHold.requests += 1;
+        credentialSupplyHold.servers.push(server);
+        const { refusal } = credentialSupplyHold;
         return (credentialSupplyHold.gate ?? Promise.resolve()).then(() =>
-          json({ supplied: [setting], warnings: [] }),
+          refusal !== undefined
+            ? json({ error: refusal }, 400)
+            : json({ supplied: [setting], warnings: [] }),
         );
       }
       if (url === "/api/jobs/signing/shared") {
@@ -896,7 +908,9 @@ afterEach(() => {
   readHold.gate = undefined;
   credentialDropHold.gate = undefined;
   credentialSupplyHold.gate = undefined;
+  credentialSupplyHold.refusal = undefined;
   credentialSupplyHold.requests = 0;
+  credentialSupplyHold.servers.splice(0);
   applyTermsRoute.answers.splice(0);
   applyTermsRoute.requests = 0;
   applyTermsRoute.given.splice(0);
@@ -5214,6 +5228,65 @@ describe("the open configuration over the files it is derived across", () => {
       .element(page.getByText(CREDENTIAL_SUPPLIED_FOR_RUN))
       .toBeInTheDocument();
     await expect.element(startButton()).toBeEnabled();
+    expect(credentialSupplyHold.servers).toEqual([
+      { host, username: PINNED_SERVER.username },
+    ]);
+  });
+
+  test("a credential for a run names the server shown, and one the console refuses over another is not shown as given", async () => {
+    const setting = "connection.server.password";
+    await reviewOpenedRun("sftp", undefined, undefined, {
+      document: {
+        ...CONFIG_DOCUMENT,
+        server: { ...PINNED_SERVER, port: 2222 },
+        metadata: STATED_COLUMNS,
+      },
+      unreadableCredentials: [setting],
+    });
+    credentialSupplyHold.refusal = "alcove.yaml names another server.";
+    await page.getByLabelText("File reference").fill("@/secrets/password.txt");
+    await page
+      .getByRole("button", { name: USE_CREDENTIAL_FOR_RUN_LABEL })
+      .click();
+    await expect
+      .element(page.getByText(credentialSupplyHold.refusal))
+      .toBeInTheDocument();
+    expect(credentialSupplyHold.servers).toEqual([
+      {
+        host: PINNED_SERVER.host,
+        port: 2222,
+        username: PINNED_SERVER.username,
+      },
+    ]);
+    await expect
+      .element(page.getByText(unreadableCredentialPrompt(setting)))
+      .toBeInTheDocument();
+    await expect.element(startButton()).toBeDisabled();
+  });
+
+  test("a credential for a run waits after a save the console did not confirm, until the file is opened again", async () => {
+    const setting = "connection.server.password";
+    await editOpenedHost("sftp2.partner.example", {
+      unreadableCredentials: [setting],
+    });
+    await page.getByLabelText("File reference").fill("@/secrets/password.txt");
+    const use = page.getByRole("button", {
+      name: USE_CREDENTIAL_FOR_RUN_LABEL,
+    });
+    await expect.element(use).toBeEnabled();
+    laterSaveAnswer.answer = { status: 500, body: {} };
+    await page.getByRole("button", { name: SAVE_CONFIGURATION_LABEL }).click();
+    await expect
+      .element(page.getByText(UNCONFIRMED_WRITE_ALERTS.save.title))
+      .toBeInTheDocument();
+    await expect.element(use).toBeDisabled();
+    await expect
+      .element(use)
+      .toHaveAccessibleDescription(UNCONFIRMED_WRITE_HOLD);
+    await page
+      .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
+      .click();
+    await expect.element(use).toBeEnabled();
   });
 
   test("separate folders on an opened file's connection keep every file, locked until it names one folder again", async () => {

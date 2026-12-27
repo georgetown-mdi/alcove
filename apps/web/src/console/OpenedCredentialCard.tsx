@@ -20,6 +20,7 @@ import { credentialSourceError, fieldCredential } from "./sftpConnectionForm";
 import { CredentialSourceField } from "./CredentialSourceField";
 import { SftpCredentialWarnings } from "./SftpCredentialWarnings";
 
+import type { RefusedSftpServer } from "@alcove/console-job-api/jobCreateRefusal";
 import type { SftpCredentialSource } from "./sftpConnectionForm";
 import type { StatusColour } from "@theme";
 
@@ -34,22 +35,25 @@ const CREDENTIAL_SUPPLY_UNAVAILABLE =
  * credential for this run as the authoring form takes one, and the console
  * holds it for the run without writing it to alcove.yaml. A field the run can
  * read is never listed. `supplied` names the fields the console holds one for.
- * `onSupply` is called as a credential is sent, and what it returns with the
- * fields the console then holds one for; where it returns nothing, none is
- * sent. `heldReason` is why none can be sent yet.
+ * `server` is the one the file names, sent with a credential so the console
+ * holds it for no other. `onSupply` is called as a credential is sent, and what
+ * it returns with the fields the console then holds one for. `heldReason` is
+ * why none can be sent yet.
  */
 export function OpenedCredentialCard({
+  server,
   settings,
   supplied,
   onWindows,
   onSupply,
   heldReason,
 }: {
+  server: RefusedSftpServer | undefined;
   settings: ReadonlyArray<string>;
   supplied: ReadonlyArray<string>;
   /** Whether the console runs on Windows. */
   onWindows: boolean;
-  onSupply: () => ((supplied: Array<string>) => void) | undefined;
+  onSupply: () => (supplied: Array<string>) => void;
   heldReason: string | undefined;
 }) {
   return (
@@ -57,6 +61,7 @@ export function OpenedCredentialCard({
       {settings.map((setting) => (
         <OpenedCredentialPrompt
           key={setting}
+          server={server}
           setting={setting}
           held={supplied.includes(setting)}
           onWindows={onWindows}
@@ -69,16 +74,18 @@ export function OpenedCredentialCard({
 }
 
 function OpenedCredentialPrompt({
+  server,
   setting,
   held,
   onWindows,
   onSupply,
   heldReason,
 }: {
+  server: RefusedSftpServer | undefined;
   setting: string;
   held: boolean;
   onWindows: boolean;
-  onSupply: () => ((supplied: Array<string>) => void) | undefined;
+  onSupply: () => (supplied: Array<string>) => void;
   heldReason: string | undefined;
 }) {
   const [source, setSource] = useState<SftpCredentialSource | undefined>();
@@ -97,10 +104,10 @@ function OpenedCredentialPrompt({
     setRefusal(undefined);
     if (sourceError !== undefined || source === undefined) return;
     const onSupplied = onSupply();
-    if (onSupplied === undefined) return;
     setSending(true);
     const answer = await supplyOpenedCredential(
       setting,
+      server,
       fieldCredential(source),
     );
     setSending(false);

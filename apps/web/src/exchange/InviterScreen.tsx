@@ -98,6 +98,7 @@ import {
   inPlaceSigningIdentityWithheldReason,
   openedChannel,
   openedPartnerFingerprint,
+  openedSftpServer,
   openedSharedFolderHoldsKeyFolder,
   openedSharedFolderHoldsWorkingFolder,
   openedSignalingServer,
@@ -1772,6 +1773,7 @@ export function InviterScreen() {
                 ? {
                     openedCredentials: (
                       <OpenedCredentialCard
+                        server={openedSftpServer(mountedConfiguration)}
                         settings={unreadableCredentials.settings}
                         supplied={unreadableCredentials.supplied}
                         onWindows={rendezvous?.onWindows === true}

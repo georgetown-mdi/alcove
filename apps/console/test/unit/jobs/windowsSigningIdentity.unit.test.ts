@@ -401,6 +401,7 @@ describe("what covers the account's signing identity on Windows", () => {
     expect(() =>
       authored.supplyServerCredential({
         setting: "connection.server.password",
+        server: { host: "sftp.partner.example", username: "agency" },
         credential: { kind: "ref", ref: `@${accountKey}` },
       }),
     ).toThrow("your signing key");

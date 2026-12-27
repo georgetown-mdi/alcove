@@ -43,6 +43,7 @@ import type {
   JobSftpServerEntry,
 } from "@alcove/console-job-api/sftpConnection";
 import type { CredentialFileField } from "@alcove/printed-run-commands/connectionPathFields";
+import type { RefusedSftpServer } from "@alcove/console-job-api/jobCreateRefusal";
 
 /**
  * The strict allowlist of fields the server block may hold -- stricter than
@@ -372,6 +373,25 @@ const FIELD_CREDENTIAL_SCHEMAS: CredentialFormSchemas<FieldCredential> = {
   mountRef: mountRefCredentialSchema.omit({ credType: true }),
   raw: rawCredentialSchema.omit({ credType: true }),
 };
+
+// The file's own spelling, compared and never dialed, so its fields are not
+// checked further.
+const shownServerSchema: z.ZodType<RefusedSftpServer> = z.strictObject({
+  host: z.string(),
+  port: SftpPortSchema.optional(),
+  username: z.string().optional(),
+});
+
+/** Parse the server a supplied credential was chosen for: the file's, as the
+ * page last knew it.
+ *
+ * @throws {JobApiConfigError} naming the field, never a submitted value. */
+export function parseShownServer(rawServer: unknown): RefusedSftpServer {
+  const parsed = shownServerSchema.safeParse(rawServer);
+  if (!parsed.success)
+    throw new JobApiConfigError(formatIssues(parsed.error.issues, "server"));
+  return parsed.data;
+}
 
 /** Parse a credential in the form its `kind` names. A refusal names
  * `fieldPath` only, never a submitted value. */
