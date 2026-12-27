@@ -1789,11 +1789,40 @@ jobs:
           path: ${{ runner.temp }}/windows-installer
           skip-decompress: true
 
-      # Read back here because the post-release verification cannot read a
-      # draft's files.
-      - name: Attach the installer and read it back
+      # The notes say that there is no installer from before the upload until the
+      # file is read back, so a re-run that fails between the two never leaves
+      # them naming a file the release has lost or replaced. Read back here
+      # because the post-release verification cannot read a draft's files.
+      #
+      # The digest line is the form scripts/release-read-back.mjs reads.
+      - name: Attach the installer, read it back and say so in the notes
         run: |
           set -euo pipefail
+          section="${RUNNER_TEMP}/windows-installer.md"
+          notes="${RUNNER_TEMP}/release-notes.md"
+          # Puts the section file in place of the notes' section on the
+          # installer, up to the next heading, and leaves the rest as it is.
+          replace_section() {
+            gh release view "$ALCOVE_TAG" --json body --jq .body >"${notes}.old"
+            awk -v section="${section}" '
+              function write_section(  text) {
+                while ((getline text < section) > 0) print text
+                close(section)
+                written = 1
+              }
+              { line = $0; sub(/\r$/, "", line) }
+              line == "### Windows installer" {
+                if (!written) write_section()
+                skipping = 1
+                next
+              }
+              skipping && /^#/ { skipping = 0; print "" }
+              !skipping { print }
+              END { if (!written) { print ""; write_section() } }
+            ' "${notes}.old" >"${notes}"
+            gh release edit "$ALCOVE_TAG" --notes-file "${notes}"
+          }
+
           file="${RUNNER_TEMP}/windows-installer/alcove-windows-x64.msi"
           if ! [[ "${TESTED_SHA256}" =~ ^[0-9a-f]{64}$ ]]; then
             echo "::error::the packaged-exchange job reported no SHA-256 for the Windows installer, so nothing was attached. See docs/RELEASES.md, step 8." >&2
@@ -1804,6 +1833,13 @@ jobs:
             echo "::error::the Windows installer is not the file the packaged-exchange job tested, so nothing was attached. See docs/RELEASES.md, step 8." >&2
             exit 1
           fi
+
+          {
+            echo "### Windows installer"
+            echo
+            echo "This release has no Windows installer. Use the container image."
+          } >"${section}"
+          replace_section
           gh release upload "$ALCOVE_TAG" "${file}#Alcove for Windows x64, preview, not signed (alcove-windows-x64.msi)" --clobber
           gh release download "$ALCOVE_TAG" --pattern alcove-windows-x64.msi --dir "${RUNNER_TEMP}/read-back"
           digest="$(sha256sum "${RUNNER_TEMP}/read-back/alcove-windows-x64.msi")"
@@ -1812,15 +1848,7 @@ jobs:
             exit 1
           fi
 
-      # Replaces the section the setup-scripts job wrote, up to the next heading,
-      # and leaves the rest of the notes as they are. The digest line is the form
-      # scripts/release-read-back.mjs reads.
-      - name: Say in the release notes that there is an installer
-        run: |
-          set -euo pipefail
           version="${ALCOVE_TAG#v}"
-          section="${RUNNER_TEMP}/windows-installer.md"
-          notes="${RUNNER_TEMP}/release-notes.md"
           {
             echo "### Windows installer"
             echo
@@ -1830,24 +1858,7 @@ jobs:
             echo
             echo 'Check the file before you install it: see `docs/NATIVE_INSTALL.md`, Check the installer.'
           } >"${section}"
-          gh release view "$ALCOVE_TAG" --json body --jq .body >"${notes}.old"
-          awk -v section="${section}" '
-            function write_section(  text) {
-              while ((getline text < section) > 0) print text
-              close(section)
-              written = 1
-            }
-            { line = $0; sub(/\r$/, "", line) }
-            line == "### Windows installer" {
-              if (!written) write_section()
-              skipping = 1
-              next
-            }
-            skipping && /^#/ { skipping = 0; print "" }
-            !skipping { print }
-            END { if (!written) { print ""; write_section() } }
-          ' "${notes}.old" >"${notes}"
-          gh release edit "$ALCOVE_TAG" --notes-file "${notes}"
+          replace_section
 
   # The production deployment of the hosted app and the demo site. It needs the
   # publish job, so a tag that job refuses -- a version that disagrees with
