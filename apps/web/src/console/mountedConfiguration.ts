@@ -1081,11 +1081,12 @@ export const START_UNDER_WAY_HOLD =
   "neither happens, the review step says why.";
 
 /** Why the review step does not open the configuration again over a run the
- * page still watches, or one that finished. */
+ * page still watches, or one that finished, except one re-attached to that
+ * finished without its results. */
 export const RUN_GOING_OR_FINISHED_HOLD =
-  "An exchange started from this console is still running or has finished, " +
-  "so alcove.yaml cannot be opened again here. The start page shows where " +
-  "that exchange stands.";
+  "An exchange started from this console is still running or has finished. " +
+  "Open alcove.yaml again after it stops, or in a new exchange. The start " +
+  "page shows where it stands.";
 
 /** Why the start is held while the console opens, closes, saves, or updates
  * the configuration. */

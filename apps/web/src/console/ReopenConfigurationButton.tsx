@@ -17,8 +17,9 @@ import {
 } from "./mountedConfiguration";
 
 /** The run that holds the review step's terms, or undefined for none:
- * `held` where it is still going or has finished, and `discardedJob` the
- * console job that leaving it deletes, undefined where it stays there. */
+ * `held` where it is still going or has finished, except one re-attached to
+ * that finished without its results, and `discardedJob` the console job that
+ * leaving it deletes, undefined where it stays there. */
 export const RunBehindReviewContext = createContext<
   | {
       held: boolean;
