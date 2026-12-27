@@ -22,18 +22,17 @@ import {
   OPENED_SAVED_NOT_STARTED_TITLE,
   OPENED_SETTINGS_UNREADY,
   OPENED_SIGNALING_SERVER_UNREADABLE,
-  SETTINGS_SAVED_REOPEN_REFUSED,
   SHARED_FOLDER_KEY_STOP,
   SHARED_FOLDER_UNCHECKED_STOP,
   START_UNDER_WAY_HOLD,
   UNCONFIRMED_WRITE_HOLD,
   configurationNotReopenedReason,
   configurationNotSavedLine,
-  mountedConfigurationRead,
   openedChannel,
   openedSignalingServer,
   openedWebrtcEndpoint,
   opensInPlace,
+  savedFileNotOpenedLine,
 } from "./mountedConfiguration";
 import { changesSharedFolder } from "./otherSettingsModel";
 import { editorWithLoadedTerms } from "./loadedConfig";
@@ -467,12 +466,7 @@ export function useOpenedConfiguration({
       if (answer.kind !== "opened")
         return stopStart({
           title: OPENED_SAVED_NOT_STARTED_TITLE,
-          message: [
-            SETTINGS_SAVED_REOPEN_REFUSED,
-            configurationNotReopenedReason(
-              mountedConfigurationRead(answer).state,
-            ),
-          ].join(" "),
+          message: savedFileNotOpenedLine(answer),
           reopensConfiguration: true,
         });
     }

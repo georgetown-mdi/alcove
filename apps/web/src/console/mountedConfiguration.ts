@@ -719,9 +719,9 @@ export function sftpServerChangedMessage(
 /** The label of the control that holds a credential for the run. */
 export const USE_CREDENTIAL_FOR_RUN_LABEL = "Use for this run";
 
-/** The title of a start that saved the changes and then stopped, for a
- * credential to be chosen or over what the check of a changed shared folder
- * answered. */
+/** The title of a start that saved the changes and then stopped: for a
+ * credential to be chosen, over what the check of a changed shared folder
+ * answered, or because the saved file did not open again. */
 export const OPENED_SAVED_NOT_STARTED_TITLE =
   "Your changes were saved, but the exchange did not start";
 
@@ -1084,8 +1084,15 @@ export const START_UNDER_WAY_HOLD =
 export const CONFIGURATION_BUSY_HOLD =
   "Wait until the console has finished with alcove.yaml.";
 
+/** What the operator does where the working folder holds no `alcove.yaml` to
+ * open again, without its full stop. */
+const PUT_CONFIGURATION_BACK =
+  "There is no alcove.yaml in your working folder. Put it back, then open it " +
+  "again";
+
 /** What the review step says where opening the configuration again reached
- * `state`; undefined where the file opened, or no read has answered. */
+ * `state`; undefined where the file opened, or no read has answered. The
+ * configuration is still open here, so it can also be closed. */
 export function configurationNotReopenedReason(
   state: MountedConfigurationState,
 ): string | undefined {
@@ -1095,10 +1102,7 @@ export function configurationNotReopenedReason(
         maxLength: COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
       });
     case "absent":
-      return (
-        "There is no alcove.yaml in your working folder. Put it back, then " +
-        "open it again, or close the configuration on the file step."
-      );
+      return `${PUT_CONFIGURATION_BACK}, or close the configuration on the file step.`;
     case "unavailable":
       return (
         "The console could not read your working folder. Try opening " +
@@ -1106,6 +1110,22 @@ export function configurationNotReopenedReason(
       );
     default:
       return undefined;
+  }
+}
+
+/** What a start says under {@link OPENED_SAVED_NOT_STARTED_TITLE} where the
+ * read after its save did not open the file. */
+export function savedFileNotOpenedLine(
+  answer: Exclude<MountedConfigurationAnswer, { kind: "opened" }>,
+): string {
+  const notOpened = "The console could not open alcove.yaml again";
+  switch (answer.kind) {
+    case "refused":
+      return `${notOpened}. ${sanitizeForDisplay(answer.error, { maxLength: COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH })}`;
+    case "absent":
+      return `${notOpened}. ${PUT_CONFIGURATION_BACK}.`;
+    case "unavailable":
+      return `${notOpened}, because it could not read your working folder. Try opening alcove.yaml again.`;
   }
 }
 

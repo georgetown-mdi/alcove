@@ -3515,25 +3515,31 @@ describe("the open configuration over the files it is derived across", () => {
   test.each<{
     name: string;
     answer?: { status: number; body: unknown };
-    reason: string;
+    message: string;
   }>([
     {
       name: "does not answer",
-      reason: "The console could not read your working folder.",
+      message:
+        "The console could not open alcove.yaml again, because it could not " +
+        "read your working folder. Try opening alcove.yaml again.",
     },
     {
       name: "is refused",
       answer: { status: 400, body: { error: "Set metadata[0].type to ssn." } },
-      reason: "Set metadata[0].type to ssn.",
+      message:
+        "The console could not open alcove.yaml again. " +
+        "Set metadata[0].type to ssn.",
     },
     {
       name: "finds no file",
       answer: { status: 200, body: { present: false } },
-      reason: "There is no alcove.yaml in your working folder.",
+      message:
+        "The console could not open alcove.yaml again. There is no " +
+        "alcove.yaml in your working folder. Put it back, then open it again.",
     },
   ])(
     "a start whose read after its save $name says the save was made, starts nothing, and runs once the file is opened again",
-    async ({ answer, reason }) => {
+    async ({ answer, message }) => {
       await reviewSharedFolder({});
       await openDisclosure(/^Everything else/);
       await page.getByLabelText("about", { exact: true }).fill("a note");
@@ -3544,7 +3550,7 @@ describe("the open configuration over the files it is derived across", () => {
         .getByRole("alert")
         .filter({ hasText: OPENED_SAVED_NOT_STARTED_TITLE });
       await expect
-        .element(alert.getByText(`${SETTINGS_SAVED_REOPEN_REFUSED} ${reason}`))
+        .element(alert.getByText(message, { exact: true }))
         .toBeVisible();
       await flushPendingUpdates();
       expect(writes).toEqual(["save"]);
