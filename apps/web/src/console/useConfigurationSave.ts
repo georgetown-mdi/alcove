@@ -8,8 +8,6 @@ import {
   saveOpenedConfigurationSettings,
 } from "@psi/jobClient/mountedConfigClient";
 
-import { openedTermsSaved } from "@exchange/inviterScreenModel";
-
 import {
   configurationHandBack,
   handBackWithoutTerms,
@@ -31,6 +29,7 @@ import {
 } from "./mountedConfiguration";
 import { openedStepsSettings, unsavedSteps } from "./unsavedSteps";
 import { openedServerChange } from "./sftpConnectionForm";
+import { openedTermsSaved } from "./consoleInviterScreenModel";
 
 import type {
   ConfigurationSaveState,

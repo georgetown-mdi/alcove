@@ -14,7 +14,6 @@ import { fetchConfigurationCheck } from "@psi/jobClient/configurationCheckClient
 import { fetchSharedSigningKeys } from "@psi/jobClient/signingIdentityClient";
 
 import { START_UNDER_WAY_HOLD } from "@psi/inviterModel";
-import { unconfirmedWriteAlert } from "@exchange/inviterScreenModel";
 
 import {
   CONFIGURATION_BUSY_HOLD,
@@ -39,6 +38,7 @@ import {
 } from "./mountedConfiguration";
 import { changesSharedFolder } from "./otherSettingsModel";
 import { editorWithLoadedTerms } from "./loadedConfig";
+import { unconfirmedWriteAlert } from "./consoleInviterScreenModel";
 import { useConfigurationSave } from "./useConfigurationSave";
 import { useOpenedRelay } from "./useOpenedRelay";
 import { useOpenedTerms } from "./useOpenedTerms";

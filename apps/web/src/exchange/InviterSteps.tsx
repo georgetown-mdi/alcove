@@ -49,15 +49,12 @@ import {
 } from "@psi/inviterModel";
 import { inviterLedgerRows, ledgerOutcomeOf } from "@psi/ledger";
 import { TRANSPORT_RAIL_NOTES } from "@psi/transportChooser";
+import { keysFromOpenedConfiguration } from "@console/consoleInviterScreenModel";
 import { matchingKeyWithheldReason } from "@psi/matchingKeyModel";
 import { mintedInvitation } from "@psi/invitation";
 import { ownColumnsActionable } from "@psi/ownColumnsModel";
 
-import {
-  INVITER_SPINE_ORDER,
-  isInviterSpineStep,
-  keysFromOpenedConfiguration,
-} from "./inviterScreenModel";
+import { INVITER_SPINE_ORDER, isInviterSpineStep } from "./inviterScreenModel";
 import { PRE_RUN_TRUST_FOOTER, partnerResultOf } from "./trustFooter";
 import { AgreementTab } from "./AgreementTab";
 import { CleaningTab } from "./CleaningTab";

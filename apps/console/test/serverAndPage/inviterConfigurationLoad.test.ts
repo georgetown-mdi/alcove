@@ -107,11 +107,13 @@ import {
 import {
   INVITER_SCREEN_INITIAL,
   inviterScreenReducer,
+  sectionToRestore,
+} from "@exchange/inviterScreenModel";
+import {
   keysFromOpenedConfiguration,
   openedTermsSaved,
   openedTermsStanding,
-  sectionToRestore,
-} from "@exchange/inviterScreenModel";
+} from "@console/consoleInviterScreenModel";
 
 import {
   TERMS_UPDATE_FILE_TERMS_NOTE,

@@ -5,8 +5,6 @@ import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTe
 import {
   INVITER_SCREEN_INITIAL,
   inviterScreenReducer,
-  openedTermsSaved,
-  openedTermsStanding,
 } from "@exchange/inviterScreenModel";
 import {
   applyOverUnsavedChangesHold,
@@ -28,6 +26,10 @@ import {
   sealEditor,
 } from "@psi/inviterEditor";
 import { openedStepsSettings, unsavedSteps } from "@console/unsavedSteps";
+import {
+  openedTermsSaved,
+  openedTermsStanding,
+} from "@console/consoleInviterScreenModel";
 import { buildAdvancedInvite } from "@psi/authoring/advancedInvite";
 import { editorWithLoadedTerms } from "@console/loadedConfig";
 

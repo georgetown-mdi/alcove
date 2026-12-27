@@ -12,12 +12,10 @@ import { openedChannel, openedSftpServer } from "./mountedConfiguration";
 import { editedSftpServer } from "./sftpConnectionForm";
 import { usesSeparateFolders } from "./sftpConnectionChoice";
 
-import type {
-  InviterScreenState,
-  OpenedTermsStanding,
-} from "@exchange/inviterScreenModel";
 import type { OwnSettings, OwnSettingsDrafts } from "./configurationHandBack";
+import type { InviterScreenState } from "@exchange/inviterScreenModel";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { OpenedTermsStanding } from "./consoleInviterScreenModel";
 
 /** The own settings the steps hold for the open configuration, and what they
  * are read with. */

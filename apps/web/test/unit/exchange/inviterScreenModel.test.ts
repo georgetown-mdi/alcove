@@ -27,10 +27,10 @@ import {
   draftCanBeMatched,
   inviterScreenReducer,
   readFileAnnouncement,
-  unconfirmedWriteAlert,
   unmatchableFileAlert,
 } from "@exchange/inviterScreenModel";
 import { inviterServerJobConfig } from "@exchange/inviterServerJob";
+import { unconfirmedWriteAlert } from "@console/consoleInviterScreenModel";
 
 import type {
   InviterScreenAction,

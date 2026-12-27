@@ -111,7 +111,7 @@ const SHARED_VALUE_CAVEAT =
  * (`highestPrecisionHeldWithoutRules`). The floor is withheld for keys written
  * in Expert authoring, loaded from a document, or stated by an opened
  * configuration on the console (`keysFromOpenedConfiguration`,
- * `@exchange/inviterScreenModel`): no floor selected them. In its place, where
+ * `@console/consoleInviterScreenModel`): no floor selected them. In its place, where
  * the file supplies a built-in rule, an action replaces those keys, fields and
  * cleaning with a new invitation's (`editorOffersUseBuiltInRules`).
  */
@@ -143,7 +143,7 @@ export function KeysTab({
    * invitation's, once the operator confirms. */
   onUseBuiltInRules: () => void;
   /** Whether the keys are an opened configuration's, which the partner
-   * agreed to (`keysFromOpenedConfiguration`, `@exchange/inviterScreenModel`):
+   * agreed to (`keysFromOpenedConfiguration`, `@console/consoleInviterScreenModel`):
    * the floor is withheld over them. */
   keysFromOpenedConfiguration?: boolean;
   onKeyEnabled: (index: number, enabled: boolean) => void;
