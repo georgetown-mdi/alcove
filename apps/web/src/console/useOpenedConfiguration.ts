@@ -36,6 +36,7 @@ import {
   opensInPlace,
   savedFileNotOpenedLine,
   sharedFolderStop,
+  termsPlacedInPart,
 } from "./mountedConfiguration";
 import { changesSharedFolder } from "./otherSettingsModel";
 import { editorWithLoadedTerms } from "./loadedConfig";
@@ -324,7 +325,8 @@ export function useOpenedConfiguration({
     relay: openedRelay,
     writes,
   });
-  const changesUnsaved = openedRunsInPlace && save.unsavedChanges;
+  const changesUnsaved =
+    openedRunsInPlace && (save.unsavedTerms || save.unsavedSettings);
   // What the save a start of the opened configuration makes first warned of,
   // shown with the run, or on the review step where the start then failed.
   const [startSaveWarnings, setStartSaveWarnings] = useState<Array<string>>([]);
@@ -529,8 +531,8 @@ export function useOpenedConfiguration({
   }
 
   // The review step offers a save on its own where the run is withheld, for an
-  // sftp or filedrop configuration, and for an edit of a webrtc one's other
-  // settings or relays. It leaves out terms the steps changed, which it says only where
+  // sftp or filedrop configuration, and for a changed setting of a webrtc
+  // one. It leaves out terms the steps changed, which it says only where
   // the run is withheld: elsewhere the start saves them.
   const configurationSave: ConfigurationSaveAction | undefined = save.offered
     ? {
@@ -612,7 +614,10 @@ export function useOpenedConfiguration({
     startHeldReason,
     startSaveWarnings,
     termsApplyHeldReason: changesUnsaved
-      ? applyOverUnsavedChangesHold({ saveOffered: save.offered })
+      ? applyOverUnsavedChangesHold({
+          terms: save.unsavedTerms,
+          placedInPart: termsPlacedInPart(mountedConfiguration),
+        })
       : undefined,
     termsSaveAndMake,
     termsUpdate,

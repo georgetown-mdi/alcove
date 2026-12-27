@@ -11,7 +11,6 @@ import {
 import { openedTermsSaved } from "@exchange/inviterScreenModel";
 
 import {
-  changedOwnSettings,
   configurationHandBack,
   handBackWithoutTerms,
   ownChoiceFields,
@@ -24,15 +23,13 @@ import {
   configurationSaveShown,
   configurationSaveState,
   openedChannel,
-  openedSftpServer,
   opensInPlace,
   runWithheldReason,
   unsuppliedCredentialWithheldReason,
   withSavedConnection,
 } from "./mountedConfiguration";
-import { editedSftpServer, openedServerChange } from "./sftpConnectionForm";
-import { usesSeparateFolders } from "./sftpConnectionChoice";
-import { withRequiredRetain } from "./exchangeFilesModel";
+import { openedStepsSettings, unsavedSteps } from "./unsavedSteps";
+import { openedServerChange } from "./sftpConnectionForm";
 
 import type {
   ConfigurationSaveState,
@@ -48,6 +45,7 @@ import type { Dispatch } from "react";
 import type { InviterEditor } from "@psi/inviterEditor";
 import type { JobOpenedRelayEdit } from "@alcove/console-job-api/signalingServer";
 import type { OpenedRelay } from "./useOpenedRelay";
+import type { OpenedStepsSettings } from "./unsavedSteps";
 import type { OpenedTerms } from "./useOpenedTerms";
 import type { OtherSettingValues } from "@alcove/console-job-api/otherSettings";
 import type { OtherSettings } from "./useOtherSettings";
@@ -116,14 +114,15 @@ export interface ConfigurationSave {
   ownSettingsHeld: boolean;
   /** Whether the steps hold settings that can be sent. */
   sendable: boolean;
-  /** Whether the steps hold a change of the settings that the file does not,
-   * the terms aside: a changed term withholds the terms updates, and a run
-   * made from the steps seals the terms. */
-  unsavedChanges: boolean;
+  /** Whether the steps hold terms, column roles or cleaning the file does
+   * not, which a save on its own leaves out. */
+  unsavedTerms: boolean;
+  /** Whether they hold any other setting the file does not. */
+  unsavedSettings: boolean;
   /** The server an opened sftp file names, and the same with the change made
    * to it here. */
-  openedServer: ReturnType<typeof openedSftpServer>;
-  shownOpenedServer: ReturnType<typeof openedSftpServer>;
+  openedServer: OpenedStepsSettings["openedServer"];
+  shownOpenedServer: OpenedStepsSettings["shownOpenedServer"];
   /** Save on its own, without the terms. */
   saveSettings: () => Promise<void>;
   write: (options: { savesTerms: boolean }) => Promise<WrittenSave | undefined>;
@@ -131,13 +130,6 @@ export interface ConfigurationSave {
   /** Show no save. */
   clear: () => void;
 }
-
-/** The own settings narrowed to the terms, so compared with the file's only
- * while the steps hold the file's terms. */
-const NARROWED_TO_TERMS: ReadonlySet<string> = new Set([
-  "includeOwnColumns",
-  "includeMatchingKey",
-] satisfies Array<keyof OwnSettings>);
 
 /**
  * The settings the steps edit of the configuration open in `state`, and the
@@ -163,9 +155,7 @@ export function useConfigurationSave({
   writes: ConfigurationWrites;
 }): ConfigurationSave {
   const {
-    connectionTuning,
     editor,
-    exchangeFiles,
     loadedConfiguration,
     loadedSftpForm,
     mountedConfiguration,
@@ -209,44 +199,18 @@ export function useConfigurationSave({
   // place, saves them first, terms included where they changed. A save waits
   // for terms the review step can build, which the two choices narrowed to
   // the terms are read against.
-  const settingsTerms =
-    editor === undefined
-      ? undefined
-      : (standingTerms?.linkageTerms ?? reviewValidation(editor).terms);
-  const stepsOwnChoices =
-    editor === undefined
-      ? undefined
-      : ownChoiceFields({
-          draft: editor.draft,
-          sendsTerms: true,
-          stepsTerms: settingsTerms,
-          fileTerms: undefined,
-        });
-  const openedServer = openedSftpServer(mountedConfiguration);
-  const shownOpenedServer =
-    openedServer !== undefined && openedSftpEdit !== undefined
-      ? editedSftpServer(openedServer, openedSftpEdit)
-      : openedServer;
-  const openedDrafts =
-    openedOwnSettings !== undefined && channel !== undefined
-      ? {
-          channel,
-          connectionTuning,
-          exchangeFiles: withRequiredRetain(
-            exchangeFiles,
-            usesSeparateFolders(shownOpenedServer),
-          ),
-          csvDelimiter,
-          includeOwnColumns: stepsOwnChoices?.includeOwnColumns,
-          includeMatchingKey: stepsOwnChoices?.includeMatchingKey,
-          receipts,
-        }
-      : undefined;
+  const openedSettings = openedStepsSettings(state, terms.standing);
+  const {
+    settingsTerms,
+    openedServer,
+    shownOpenedServer,
+    drafts: openedDrafts,
+  } = openedSettings;
   const ownSettingsDrafts =
     editor !== undefined && channel !== "webrtc" ? openedDrafts : undefined;
   const ownSettingsSaveHeld =
-    ownSettingsDrafts !== undefined &&
-    (ownSettingsHeld(ownSettingsDrafts) || settingsTerms === undefined);
+    (openedDrafts !== undefined && ownSettingsHeld(openedDrafts)) ||
+    (ownSettingsDrafts !== undefined && settingsTerms === undefined);
 
   // An edit of the other settings or the relays still to be saved, as a
   // written save is compared against what the steps hold.
@@ -472,32 +436,21 @@ export function useConfigurationSave({
     );
   }
 
-  const holdsFileTerms =
-    terms.standing !== undefined && editor?.sealed !== true;
-  const ownSettingsUnsaved =
-    openedDrafts !== undefined &&
-    openedOwnSettings !== undefined &&
-    (ownSettingsHeld(openedDrafts) ||
-      Object.keys(
-        changedOwnSettings(openedOwnSettings, ownSettings(openedDrafts)),
-      ).some((name) => holdsFileTerms || !NARROWED_TO_TERMS.has(name)));
+  const unsaved = unsavedSteps(state, terms.standing, openedSettings);
+  const settingsUnsaved =
+    unsaved.settings || Object.keys(unsavedEdits).length > 0;
   return {
-    unsavedChanges:
-      openedSftpEdit !== undefined ||
-      Object.keys(unsavedEdits).length > 0 ||
-      ownSettingsUnsaved,
+    unsavedTerms: unsaved.terms,
+    unsavedSettings: settingsUnsaved,
     shown: configurationSaveShown(save, currentSettings),
     saving: save.status === "saving",
-    // A webrtc configuration's steps are saved at the start; an edit of its
-    // other settings or its relays can also be saved on its own, as its run,
-    // or an enrollment before it, may need one.
+    // A webrtc configuration's steps are saved at the start; a changed setting
+    // can also be saved on its own, as its run, an enrollment before it, or a
+    // terms update may need one.
     offered:
       saveBackOffered ||
       ownSettingsDrafts !== undefined ||
-      (handsBackInPlace &&
-        (otherSettings.toSave !== undefined ||
-          relay.edited ||
-          save.status !== "idle")),
+      (handsBackInPlace && (settingsUnsaved || save.status !== "idle")),
     leavesTermsOut: saveBackOffered && terms.edited,
     savesOwnSettings: ownSettingsDrafts !== undefined,
     ownSettingsHeld: ownSettingsSaveHeld,

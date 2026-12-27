@@ -1139,19 +1139,27 @@ export const UNSAVED_CHANGES_HOLD =
   `${START_OPENED_EXCHANGE_LABEL}, which saves them first, or undo them there.`;
 
 /** Why the review step does not apply a terms update while the steps hold a
- * change the file does not: the file is read again after it. A webrtc file's
- * save on its own is offered for some changes only (`saveOffered`). */
+ * change the file does not: the file is read again after it. A save on its own
+ * writes no terms, column role or cleaning (`terms`), and one of those changed
+ * and set back stays changed where the steps hold the file's terms only in part
+ * (`placedInPart`, {@link termsPlacedInPart}). */
 export function applyOverUnsavedChangesHold({
-  saveOffered,
+  terms,
+  placedInPart,
 }: {
-  saveOffered: boolean;
+  terms: boolean;
+  placedInPart: boolean;
 }): string {
+  const saves = terms
+    ? `${START_OPENED_EXCHANGE_LABEL}, which saves them first`
+    : `${SAVE_CONFIGURATION_LABEL} first`;
+  const undoes =
+    terms && placedInPart
+      ? "close the configuration and open it again without them"
+      : "undo them";
   return (
     "Your changes are not in alcove.yaml yet, and applying this update would " +
-    "drop them. " +
-    (saveOffered
-      ? `Choose ${SAVE_CONFIGURATION_LABEL} first, or undo them.`
-      : `Choose ${START_OPENED_EXCHANGE_LABEL}, which saves them first, or undo them.`)
+    `drop them. Choose ${saves}, or ${undoes}.`
   );
 }
 

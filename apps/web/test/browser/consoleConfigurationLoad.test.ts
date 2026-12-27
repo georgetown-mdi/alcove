@@ -3736,7 +3736,6 @@ describe("the open configuration over the files it is derived across", () => {
     open: () => Promise<void>;
     change: () => Promise<void>;
     undo: () => Promise<void>;
-    savedBy?: "start";
   }>([
     {
       name: "the removal of a webrtc file's relay account",
@@ -3768,14 +3767,12 @@ describe("the open configuration over the files it is derived across", () => {
       open: () => reviewInPlaceRun(),
       change: () => retentionNote("binder 4"),
       undo: () => retentionNote(""),
-      savedBy: "start",
     },
     {
       name: "a webrtc file's own-column choice",
       open: () => reviewInPlaceRun(),
       change: () => ownColumns("all"),
       undo: () => ownColumns("none"),
-      savedBy: "start",
     },
     {
       name: "an sftp file's server",
@@ -3805,7 +3802,7 @@ describe("the open configuration over the files it is derived across", () => {
     },
   ])(
     "a terms update is not applied over $name changed and not saved",
-    async ({ open, change, undo, savedBy }) => {
+    async ({ open, change, undo }) => {
       await open();
       await page.getByLabelText(TERMS_APPLY_INPUT_LABEL).fill("update");
       await expect.element(applyUpdate()).toBeEnabled();
@@ -3813,7 +3810,7 @@ describe("the open configuration over the files it is derived across", () => {
       await expect
         .element(applyUpdate())
         .toHaveAccessibleDescription(
-          applyOverUnsavedChangesHold({ saveOffered: savedBy !== "start" }),
+          applyOverUnsavedChangesHold({ terms: false, placedInPart: false }),
         );
       await expect.element(applyUpdate()).toBeDisabled();
       await applyUpdate().click({ force: true });
@@ -3825,10 +3822,6 @@ describe("the open configuration over the files it is derived across", () => {
       await expect.element(applyUpdate()).toBeEnabled();
       await change();
       await expect.element(applyUpdate()).toBeDisabled();
-      if (savedBy === "start") {
-        await expect.element(saveChanges()).not.toBeInTheDocument();
-        return;
-      }
       await saveChanges().click();
       await expect.element(applyUpdate()).toBeEnabled();
       expect(savedBodies).toHaveLength(1);
@@ -5266,6 +5259,100 @@ describe("an opened configuration over an input no built-in key covers", () => {
       expect(standardization.length).toBeGreaterThan(0);
       expect(savedBodies).toHaveLength(1);
       expect(savedBodies[0]).toMatchObject({ standardization });
+    },
+  );
+
+  /** Remove the first cleaning step of the first cleaned field. */
+  async function removeCleaningStep(): Promise<void> {
+    await page.getByRole("button", { name: /Cleaning/ }).click();
+    await page.getByTestId("field-card-toggle").first().click();
+    await page
+      .getByRole("button", { name: /^Remove / })
+      .first()
+      .click();
+    await page.getByRole("button", { name: /Back to Review & create/ }).click();
+  }
+
+  /** On the matching step, choose `value` in the select `label` names. */
+  async function chooseOnMatching(
+    label: string | RegExp,
+    value: string,
+  ): Promise<void> {
+    window.history.back();
+    await userEvent.selectOptions(page.getByLabelText(label), value);
+    await page
+      .getByRole("button", { name: "Continue to review & create" })
+      .click();
+    await expect.element(start()).toBeInTheDocument();
+  }
+  const OWN_COLUMNS_LABEL =
+    "What your result file holds beside your partner's values";
+  const IDENTIFIER_USE = /How .*client_id.* is used/;
+
+  test.each(
+    CHANNELS.flatMap((channel) =>
+      [
+        {
+          edit: "a cleaning step",
+          make: removeCleaningStep,
+          saved: ["standardization"],
+        },
+        {
+          edit: "a cleaning step and the own-column choice",
+          make: async () => {
+            await chooseOnMatching(OWN_COLUMNS_LABEL, "all");
+            await removeCleaningStep();
+          },
+          saved: ["standardization", "includeOwnColumns"],
+        },
+        {
+          edit: "the role of a column not sent",
+          make: () => chooseOnMatching(IDENTIFIER_USE, "ignored"),
+          undo: () => chooseOnMatching(IDENTIFIER_USE, "identifier"),
+          saved: ["metadata"],
+        },
+      ].map((change) => ({ channel, ...change })),
+    ),
+  )(
+    "a terms update is not applied to a $channel file over $edit changed, which a start saves",
+    async ({ channel, make, saved, ...change }) => {
+      const linkageTerms = getDefaultLinkageTerms(
+        "County Health",
+        STATED_COLUMNS as Metadata,
+      );
+      await openOverUncoveredInput(
+        channel,
+        { document: { ...DOCUMENTS[channel], linkageTerms } },
+        CLIENTS_PROFILE,
+      );
+      await continueToReview();
+      const apply = page.getByRole("button", {
+        name: APPLY_TERMS_LABEL,
+        exact: true,
+      });
+      await page.getByLabelText(TERMS_APPLY_INPUT_LABEL).fill("update");
+      await expect.element(apply).toBeEnabled();
+      await make();
+      await expect.element(apply).toBeDisabled();
+      await expect
+        .element(apply)
+        .toHaveAccessibleDescription(
+          applyOverUnsavedChangesHold({ terms: true, placedInPart: false }),
+        );
+      await apply.click({ force: true });
+      await flushPendingUpdates();
+      expect(applyTermsRoute.requests).toBe(0);
+      if ("undo" in change && change.undo !== undefined) {
+        await change.undo();
+        await expect.element(apply).toBeEnabled();
+        await make();
+        await expect.element(apply).toBeDisabled();
+      }
+
+      await start().click();
+      await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
+      expect(savedBodies).toHaveLength(1);
+      for (const block of saved) expect(savedBodies[0]).toHaveProperty(block);
     },
   );
 
