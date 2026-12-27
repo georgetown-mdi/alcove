@@ -1062,6 +1062,18 @@ describe("the registry read", () => {
     });
   });
 
+  it.each(["{}", "null"])(
+    "marks a token answer holding no token (%s) as not completed",
+    async (body) => {
+      await expect(
+        refusalOf(tokenService(() => new Response(body, { status: 200 }))),
+      ).resolves.toMatchObject({
+        message: "could not read the answer of the registry's token service",
+        incomplete: NOT_FETCHED,
+      });
+    },
+  );
+
   it.each([
     [
       "a missing tag",

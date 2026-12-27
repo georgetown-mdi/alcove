@@ -747,7 +747,7 @@ A scope a pull request adds or widens in any workflow's token, the release workf
   - a tag read cannot reach the registry or its token service, either answers with a server error (5xx), or the token service's answer cannot be read;
   - the release's record or the Windows installer cannot be fetched.
 
-  `cosign`'s own failure to reach a registry is reported as `FAIL`: the script recognizes only its timeout and a pull-limit refusal.
+  `cosign`'s own failure to reach a registry is reported as `FAIL`, including a timeout that `cosign` reports itself: the script recognizes only a `cosign` call it stops at its own time limit, and a pull-limit refusal.
 - **What it holds.** The `verify` job holds `contents: read`, and `actions: read` to download the release run's record. Every published artifact is public, so it has no registry login, secret, or environment. A repository that is missing or not public fails the check, as it fails a partner's pull. The `report` job holds `issues: write` alone, and runs only after a release whose verification did not pass.
 - **If it fails.** The `report` job opens an issue titled with the release's tag, or comments on the open one the workflow's own token opened under that exact title (an issue anyone else opened under it is not taken for the alert), naming each failed check and its reference, and apart from them each check that did not complete; the run's log and summary page give the reason for each. When a step before the checks fails, such as the Cosign install, nothing is verified: the run fails, and its issue says that it did not complete. Do not publish the release in step 10 until the cause is fixed and the verification passes, by a re-run (`gh run rerun <run-id> --failed`) or a dispatch.
 

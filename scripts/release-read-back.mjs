@@ -576,7 +576,14 @@ export async function registryDigest(reference, fetchImpl = fetch) {
         NOT_FETCHED,
       );
     });
-    headers.authorization = `Bearer ${body.token ?? body.access_token}`;
+    const token = body?.token ?? body?.access_token;
+    if (typeof token !== "string") {
+      throw refusal(
+        "could not read the answer of the registry's token service",
+        NOT_FETCHED,
+      );
+    }
+    headers.authorization = `Bearer ${token}`;
     response = await request(url, { method: "HEAD", headers });
   }
   if (response.status === 429) {
