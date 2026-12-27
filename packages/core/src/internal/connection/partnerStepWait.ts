@@ -15,11 +15,11 @@ interface RecordedPsiStep {
 
 /**
  * The slowest PSI step recorded, an element: a browser starter creating its
- * setup on one worker (docs/notes/psi-p384-engine-results.md, "Browser rounds
- * at 2^23 a side").
+ * setup, which one worker does (docs/spec/SINGLE_PASS_CEILING.md, "The
+ * starter's pooled answer on the P-384 suite").
  */
 export const SLOWEST_RECORDED_PSI_STEP = {
-  durationMs: 9_812_700,
+  durationMs: 9_906_500,
   elements: 8_388_608,
 } as const;
 

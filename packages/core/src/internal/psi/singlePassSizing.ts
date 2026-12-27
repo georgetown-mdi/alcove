@@ -9,8 +9,8 @@ import type { SinglePassPartySize } from "@alcove/failure-causes/singlePassSize"
 
 /**
  * The single-pass ceiling on each party's value slots
- * (`effectiveKeyCount * recordCount`, not rows) over WebRTC: the lesser of the
- * two parties' stated receive ceilings where it is under
+ * (`effectiveKeyCount * recordCount`, not rows): the lesser of the two
+ * parties' stated receive ceilings where it is under
  * {@link MAX_PSI_DECODE_ELEMENTS}, which only a browser party states, or
  * `undefined` between two command-line parties, where the memory check at the
  * terms exchange warns instead. Both parties read it from the terms exchange,

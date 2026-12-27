@@ -38,7 +38,7 @@ describe("partnerStepWaitMs", () => {
 
   test("the step time is added to the hour in whole minutes, then in whole hours", () => {
     expect(sameSize(100_000)).toBe(HOUR_MS + 5 * MINUTE_MS);
-    expect(sameSize(1_000_000)).toBe(HOUR_MS + 49 * MINUTE_MS);
+    expect(sameSize(1_000_000)).toBe(HOUR_MS + 50 * MINUTE_MS);
     expect(sameSize(2_000_000)).toBe(3 * HOUR_MS);
     expect(sameSize(BROWSER_PSI_SET_MAX_ELEMENTS)).toBe(8 * HOUR_MS);
   });
@@ -85,17 +85,27 @@ describe("partnerStepWaitMs", () => {
 
   test("at the browser's ceiling, what is left past the hour covers each recorded browser step and the starter's two in a row", () => {
     const pastTheHour = sameSize(BROWSER_PSI_SET_MAX_ELEMENTS) - HOUR_MS;
-    // docs/notes/psi-p384-engine-results.md, Browser rounds at 2^23 a side.
-    const [setup, answer, request, match] = [
-      9_812_700, 9_146_000, 3_730_100, 9_239_200,
+    // docs/notes/psi-p384-engine-results.md, Browser rounds at 2^23 a side,
+    // then docs/spec/SINGLE_PASS_CEILING.md, The starter's pooled answer on
+    // the P-384 suite: cascade, single-pass.
+    const starterRounds = [
+      { setup: 9_812_700, answer: 9_146_000 },
+      { setup: 9_906_500, answer: 3_486_200 },
+      { setup: 9_839_400, answer: 3_602_300 },
     ];
+    const [request, match] = [3_730_100, 9_239_200];
     expect(SLOWEST_RECORDED_PSI_STEP).toEqual({
-      durationMs: Math.max(setup, answer, request, match),
+      durationMs: Math.max(
+        ...starterRounds.flatMap(({ setup, answer }) => [setup, answer]),
+        request,
+        match,
+      ),
       elements: BROWSER_PSI_SET_MAX_ELEMENTS,
     });
-    expect(pastTheHour).toBeGreaterThanOrEqual(
-      PSI_STEP_RATE_MARGIN * (setup + answer),
-    );
+    for (const { setup, answer } of starterRounds)
+      expect(pastTheHour).toBeGreaterThanOrEqual(
+        PSI_STEP_RATE_MARGIN * (setup + answer),
+      );
   });
 
   test("a count over the most a set holds waits no longer than that many", () => {

@@ -88,7 +88,7 @@ The security-relevant properties here:
 - **Between two command-line parties over WebRTC no value-slot budget applies.**
   The limits are the derived caps, each message past the per-frame bound sent in parts, the set maximums, and the memory check before the PSI worker takes a partner's set ([FILE_SYNC_MEMORY.md, Memory an inbound frame takes](FILE_SYNC_MEMORY.md#memory-an-inbound-frame-takes)).
   At the terms exchange each party weighs the message it reads and the message it sends ([Memory a message in parts takes](#memory-a-message-in-parts-takes)), and a shortfall there is a warning.
-- **Over file-sync no value-slot budget applies.**
+- **Between two command-line parties over file-sync no value-slot budget applies.**
   The limits are the derived caps, the AEAD's limit on one frame on an encrypted connection under envelope version 1, the set maximum the reply's `uint32` lengths impose (`MAX_SINGLE_PASS_SET_ELEMENTS`, 87,652,393 distinct values), and the memory checks, specified [in SINGLE_PASS_CEILING.md](SINGLE_PASS_CEILING.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute).
   A set over the maximum is refused before masking, and the partner is told.
   A frame over the AEAD's limit is refused before the write, once masking has built it, and the partner is told.

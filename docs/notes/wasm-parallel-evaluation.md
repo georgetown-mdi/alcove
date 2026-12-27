@@ -8,7 +8,7 @@ failure rules on 2026-10-19
 ([Decision](#decision-2026-10-19-the-key-path-and-a-stopped-worker)), and the
 party answering the request kept on one worker on 2026-10-20
 ([Decision](#decision-2026-10-20-the-party-answering-keeps-one-worker)), then
-pooled up to 4,194,304 values a side on the P-384 engine
+pooled up to 8,388,608 values a side on the P-384 engine
 ([Measurement](#the-answer-on-the-p-384-engine-2026-12-26)). The
 shipped arm is built: the engine that splits a round's request and response
 across engines holding one key (`packages/core/src/psi/shardedPsiEngine.ts`),
@@ -442,11 +442,14 @@ was measured again.
 
 - **Result.** It completed at 1,048,576, 2,097,152, and 4,194,304 values a
   side on the x86-64 host, in 39% of the one-worker time at the smallest.
-- **What the web app does.** The starter answers on the pool up to 4,194,304
+- **At the browser's set ceiling (2026-12-27).** With 21.5 GB of memory the
+  host completed 8,388,608 a side too, in a cascade and in single-pass. The
+  answers took 38% and 39% of the time one worker had taken at that size.
+- **What the web app does.** The starter answers on the pool up to 8,388,608
   values in either party's set, and on one worker above it.
-- **What is open.** The browser's set ceiling, 8,388,608 a side, was not tried
-  on the pool: the host had 8.6 GB of memory, and that round needs more. The
-  cause of the earlier crash is still not established.
+- **What is open.** The cause of the earlier crash is still not established,
+  nor is that of the longest gap between progress reports, 133.4 s at
+  4,194,304 a side and 137.0 s at 8,388,608.
 
 The figures:
 [SINGLE_PASS_CEILING.md](../spec/SINGLE_PASS_CEILING.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute),

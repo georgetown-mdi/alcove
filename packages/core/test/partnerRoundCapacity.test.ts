@@ -629,16 +629,21 @@ describe("single-pass over file-sync, at the terms exchange", () => {
     check: RunExchangeOptions["checkSinglePassPartnerSize"],
     strategy: LinkageStrategy = "single-pass",
     [localRows, partnerRows] = [5, 12],
+    ceiling?: number,
   ) {
     const [local, partner] = createMessagePipe();
     const sent: Array<unknown> = [];
-    const wrap = (conn: MessageConnection, frames: Array<unknown>) => {
-      const wrapped = withCeiling(conn, undefined, frames);
+    const wrap = (
+      conn: MessageConnection,
+      frames: Array<unknown>,
+      stated?: number,
+    ) => {
+      const wrapped = withCeiling(conn, stated, frames);
       return localFileSync ? fileSync(wrapped) : wrapped;
     };
     const outcomes = await Promise.allSettled([
       runExchange(
-        wrap(local, sent),
+        wrap(local, sent, ceiling),
         "initiator",
         preparedRows("Local Co", localRows, strategy),
         {
@@ -684,6 +689,27 @@ describe("single-pass over file-sync, at the terms exchange", () => {
         inboundFrameUse: "stream",
       },
     ]);
+  });
+
+  test("a run over the ceiling one party states is refused by both ahead of the check", async () => {
+    const check = vi.fn();
+    const { local, partner, sent } = await runSinglePass(
+      true,
+      check,
+      "single-pass",
+      [5, 12],
+      11,
+    );
+    expect(check).not.toHaveBeenCalled();
+    for (const outcome of [local, partner])
+      expect(
+        failureCauseOf((outcome as PromiseRejectedResult).reason),
+      ).toMatchObject({
+        kind: "single-pass-over-limit",
+        limit: "value-slots",
+        limitSlots: 11,
+      });
+    expect(binaryFrames(sent)).toEqual([]);
   });
 
   test("a sending party is handed the bound of the request it decodes", async () => {

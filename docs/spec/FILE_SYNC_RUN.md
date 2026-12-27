@@ -272,7 +272,7 @@ A party computing a PSI step sends nothing until the step is done, and over `sft
 
 | Term | Value | What it was set from |
 |---|---|---|
-| Rate, up to 8,388,608 values | 9,812.7 s for 8,388,608 elements, about 1.17 ms an element | The slowest PSI step recorded: a browser starter creating its setup on one worker, on an Intel Core i3-14100 ([psi-p384-engine-results.md](../notes/psi-p384-engine-results.md#browser-rounds-at-223-a-side)). |
+| Rate, up to 8,388,608 values | 9,906.5 s for 8,388,608 elements, about 1.18 ms an element | The slowest PSI step recorded: a browser starter creating its setup, which one worker does, on an Intel Core i3-14100 ([SINGLE_PASS_CEILING.md](SINGLE_PASS_CEILING.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute), "The starter's pooled answer on the P-384 suite"). |
 | Rate, above 8,388,608 values | 0.372 ms an element | The slowest rate recorded for the native engine on one thread: masking a request on an Apple M1 Max ([psi-p384-engine-results.md](../notes/psi-p384-engine-results.md#native-arm64-apple-m1-max)). |
 | Steps | 2 | The most a party runs between two of its messages: a single-pass sender's setup and answer, or a count-only receiver's match and next request. |
 | Margin | 1.25 | A working value for a computer slower than the one each rate was recorded on. It was not set from a measurement: no step has been measured on a slower computer. |
@@ -283,7 +283,7 @@ A party computing a PSI step sends nothing until the step is done, and over `sft
 | Larger set | Wait |
 |---|---|
 | 20,000 | 1 h |
-| 1,000,000 | 1 h 49 min |
+| 1,000,000 | 1 h 50 min |
 | 8,388,608, the most a browser party accepts | 8 h |
 | 16,777,216, the most in one cascade or count-only round | 8 h |
 | 87,652,393, the most in one single-pass set over file-sync | 24 h |

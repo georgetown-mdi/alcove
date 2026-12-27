@@ -7,6 +7,10 @@
  */
 
 import {
+  BROWSER_PSI_SET_MAX_ELEMENTS,
+  KEX_MESSAGE_MAX_BYTES,
+} from "@alcove/connection/frameSize";
+import {
   BilateralModeMismatchError,
   InternalConsistencyError,
   markStatesItsOwnNextStep,
@@ -17,7 +21,6 @@ import {
 } from "@alcove/core/connection/fileSyncNames";
 import { DEFAULT_PEER_INACTIVITY_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
 import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
-import { KEX_MESSAGE_MAX_BYTES } from "@alcove/connection/frameSize";
 import { deriveAbortToken } from "@alcove/core/auth";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { fromEventConnection } from "@alcove/connection/messageConnection";
@@ -187,6 +190,7 @@ export async function openSftpRunConnection(
           DEFAULT_PEER_INACTIVITY_TIMEOUT_MS,
         inactivityTimeoutIsDefault:
           connection.options?.inactivityTimeoutMs === undefined,
+        inboundPsiSetElementCeiling: BROWSER_PSI_SET_MAX_ELEMENTS,
       }),
       release: () => {},
       handshakeRole,

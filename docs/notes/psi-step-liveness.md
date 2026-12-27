@@ -101,7 +101,7 @@ What the figures decide:
   On the receiving side: its own hold, 12 s on the CLI.
   That is 114 s; 120 s is four intervals, the tolerance the relay applies to its own pings.
 - **What bounds a step.**
-  Nothing on the waiting side bounds a step's length: it ends when it completes, after 120 s of silence, on the computing party's own stall check, 9 minutes with no progress from its PSI worker, or on an interrupt.
+  Nothing on the waiting side bounds a step's length: it ends when it completes, after 120 s of silence, on the computing party's own stall check, 10 minutes with no progress from its PSI worker, or on an interrupt.
 - **Both are working values.**
   The figures wanted, each in a real browser on the x86-64 host: the gap between still-working frames sent from a hidden tab through a step of an hour or more, the browser main thread's longest hold at the ceiling, and whether Chrome freezes a tab with an open data channel.
   If the hidden-tab gap exceeds 90 s, the timer moves into a worker, whose timers the page's throttling does not reach.
@@ -123,7 +123,7 @@ Over file-sync a party waits for a time derived from the two parties' counts ([F
   Every 30 s it would be a write, a listing, a read, and a delete on a server or a synced folder the parties may not run.
   The owner, 2026-11-09: "We have users behind file sync services with delays of an hour, so it would break those setups."
 - **The hour alone is too short.**
-  At `BROWSER_PSI_SET_MAX_ELEMENTS` (8,388,608 elements) each step of the P-384 rounds took 3,730 s to 9,813 s ([LINKAGE_MEMORY.md](../spec/LINKAGE_MEMORY.md#what-a-browser-tab-can-match)), above the 1 h (3,600 s) default.
+  At `BROWSER_PSI_SET_MAX_ELEMENTS` (8,388,608 elements) each step of the P-384 rounds of 2026-12-22 took 3,730 s to 9,813 s ([LINKAGE_MEMORY.md](../spec/LINKAGE_MEMORY.md#what-a-browser-tab-can-match)), above the 1 h (3,600 s) default.
   A native step over 2^24 elements takes about 26 minutes on six threads and about 79 on one, by calculation from the bench box's mask rates, 0.0925 ms and 0.281 ms an element ([psi-p384-engine-results.md](psi-p384-engine-results.md)).
 - **A derived wait, though WebRTC dropped its own.**
   WebRTC replaced a wait of this kind because a partner that had stopped looked the same as one still computing until the wait ended.
