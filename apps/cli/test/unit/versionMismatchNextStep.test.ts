@@ -89,8 +89,8 @@ describe("a refusal over a version mismatch", () => {
         "Your partner runs the older version of Alcove: ask them to update " +
         "it, then run the exchange again. In a browser, reloading the page " +
         "updates it; on the command line, updating to the latest version " +
-        "does (in a container, pull the latest image, or move a pinned " +
-        "version to it), and a console also needs a restart.",
+        "does (in a container, by pulling the latest image or moving a " +
+        "pinned version to it), and a console also needs a restart.",
     );
   });
 

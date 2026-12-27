@@ -644,9 +644,9 @@ export const PARTNER_DATA_UNUSABLE_REMEDY =
  * update Alcove: nothing a run receives says which the partner runs. */
 const HOW_EACH_PARTY_UPDATES =
   "In a browser, reloading the page updates it; on the command line, " +
-  "updating to the latest version does (in a container, pull the latest " +
-  "image, or move a pinned version to it), and a console also needs a " +
-  "restart.";
+  "updating to the latest version does (in a container, by pulling the " +
+  "latest image or moving a pinned version to it), and a console also " +
+  "needs a restart.";
 
 const OLDER_VERSION_REMEDY: Record<OlderVersionSide, string> = {
   partner:

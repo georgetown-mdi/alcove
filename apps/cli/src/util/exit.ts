@@ -100,9 +100,9 @@ export const UNUSABLE_PARTNER_DATA_NEXT_STEP =
  * update Alcove: this party cannot tell which its partner runs. */
 const HOW_EACH_PARTY_UPDATES =
   "In a browser, reloading the page updates it; on the command line, " +
-  "updating to the latest version does (in a container, pull the latest " +
-  "image, or move a pinned version to it), and a console also needs a " +
-  "restart.";
+  "updating to the latest version does (in a container, by pulling the " +
+  "latest image or moving a pinned version to it), and a console also " +
+  "needs a restart.";
 
 /**
  * The next step beneath a refusal over a version mismatch, in place of
