@@ -6,8 +6,12 @@ import {
 } from "@psi/runWarnings";
 import { readWatchedRunError } from "@psi/jobClient/serverJobExchangeDriver";
 
+import {
+  goneRunFailure,
+  lostRunFailure,
+  reattachedRunFailure,
+} from "./runFailure";
 import { isExchangeBusyError, reattachOnBusy } from "./reattachOnBusy";
-import { lostRunFailure, reattachedRunFailure } from "./runFailure";
 import {
   runWithCompletion,
   runWithFailure,
@@ -54,8 +58,9 @@ interface RunEventsConfig {
    * -- the pass-through `scripts/run-failure-passthrough.test.mjs` reads.
    * `configuration` is what the console stated of the run that failed; empty
    * for a run in this browser and one refused before its job existed. A run a
-   * busy create re-attached to takes {@link reattachedRunFailure} instead, and
-   * a console run whose events this page lost {@link lostRunFailure}. */
+   * busy create re-attached to takes {@link reattachedRunFailure} instead, a
+   * console run whose events this page lost {@link lostRunFailure}, and one the
+   * console no longer has {@link goneRunFailure}. */
   raiseFailure: (
     category: ExchangeErrorCategory,
     error: unknown,
@@ -77,6 +82,10 @@ interface RunEventsConfig {
   /** Record the job id a re-attach resolved, in both the state the surface
    * renders from and the ref the deliberate-leave paths discard through. */
   setJobId: (jobId: string) => void;
+  /** Drop the job id from the ref the discard paths read, once the console no
+   * longer has the run: its folder may still be there, and no way on from the
+   * failure may delete it. The state the surface renders from keeps the id. */
+  releaseJob: () => void;
   /** Offer the exchange record a failed in-browser run holds, so the seat can
    * download it beside the failure. A seat that conducts no in-browser run
    * omits it. */
@@ -92,8 +101,9 @@ interface RunEventsConfig {
  * SAME surface: it re-attaches to the exchange holding the console's single slot
  * under recovery-style copy (`reattached`) rather than dead-ending on the
  * "already running" alert. A later failure of that run takes
- * {@link reattachedRunFailure}, and a console run started here whose events
- * this page lost takes {@link lostRunFailure}; every other failure goes to
+ * {@link reattachedRunFailure}, a console run started here whose events this
+ * page lost {@link lostRunFailure}, and one the console no longer has
+ * {@link goneRunFailure}; every other failure goes to
  * {@link RunEventsConfig.raiseFailure}, the terminal path.
  */
 export function buildRunEvents({
@@ -111,6 +121,7 @@ export function buildRunEvents({
   setReattached,
   setReattaching,
   setJobId,
+  releaseJob,
   offerRunRecord,
 }: RunEventsConfig): ExchangeDriverEvents<RunOutputs> {
   let configuration: RunConfiguration = {};
@@ -182,13 +193,15 @@ export function buildRunEvents({
         });
         return;
       }
+      const reading = readWatchedRunError(error);
+      if (reading === "gone" && (reattachedRun || jobCreated)) releaseJob();
       if (reattachedRun) {
         setFailure(reattachedRunFailure(category, error));
         setRun(runWithFailure);
         return;
       }
-      if (jobCreated && readWatchedRunError(error) === "lost") {
-        setFailure(lostRunFailure());
+      if (jobCreated && reading !== "stopped") {
+        setFailure(reading === "gone" ? goneRunFailure() : lostRunFailure());
         setRun(runWithFailure);
         return;
       }

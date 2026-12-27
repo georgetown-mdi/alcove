@@ -4,6 +4,7 @@ import {
   CONNECTION_LOST_HEADING,
   FailureAlert,
   FailureRecoveryButton,
+  GoneRunFiles,
   ReattachNotice,
   ReattachedRunFailed,
   SERVER_JOB_KEEP_OPEN_BODY,
@@ -84,6 +85,7 @@ export function DirectRunSection({
 }) {
   const done = outputs !== undefined;
   const connectionLost = failure?.connectionLost === true;
+  const runGone = failure?.runGone === true;
   const settled = done || endedByFailure(failure);
   // Where this run's exchange record stands on the console -- the one ask that
   // both offers the record and decides whether the failure recoveries, each of
@@ -92,7 +94,8 @@ export function DirectRunSection({
     jobId,
     settled && outputs?.record === undefined,
   );
-  const recordConfirm = untakenRecordConfirm(recordOffer);
+  // Leaving a run the console no longer has discards nothing.
+  const recordConfirm = runGone ? undefined : untakenRecordConfirm(recordOffer);
   const discardFolder = useDiscardFolder(jobId, settled);
   const awaiting = awaitingPartner(run);
   // A retryable failure is a transport/exchange fault other than an internal
@@ -155,7 +158,8 @@ export function DirectRunSection({
       />
       {failure !== undefined && (
         <FailureAlert failure={failure}>
-          {connectionLost && <StartPageLink />}
+          {runGone && <GoneRunFiles folder={discardFolder} />}
+          {(connectionLost || runGone) && <StartPageLink />}
           {retryable && (
             <FailureRecoveryButton
               label="Try again"

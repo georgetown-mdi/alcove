@@ -656,6 +656,7 @@ export function useInviterExchange({
         currentJobIdRef.current = id;
         setCurrentJobId(id);
       },
+      releaseJob: releaseRun,
     });
 
     void (async () => {
@@ -716,7 +717,6 @@ export function useInviterExchange({
     abortRef.current?.abort();
     abortRef.current = undefined;
     const runMode = runModeFor(channel);
-    if (failure.runGone === true) currentJobIdRef.current = undefined;
     const failedJobId = currentJobIdRef.current;
     // A server-job retry must DELETE the failed (already-terminal) job before
     // recreating: reject-until-DELETE 409s the create while the prior exchange

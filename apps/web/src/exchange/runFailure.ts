@@ -274,9 +274,10 @@ export interface RunFailure {
   /** Set on a refusal whose way on is opening alcove.yaml again, which the
    * inviter's seat offers in place of its retry and start-over. */
   reopensConfiguration?: true;
-  /** Set where the console no longer has the run a busy create re-attached to
-   * ({@link reattachedRunFailure}). The retry discards nothing: a restart may
-   * have left the run's folder, which is the operator's to keep. */
+  /** Set where the console no longer has the run, one started here
+   * ({@link goneRunFailure}) or one a busy create re-attached to
+   * ({@link reattachedRunFailure}). No way on from it discards anything: a
+   * restart may have left the run's folder, which is the operator's to keep. */
   runGone?: true;
   /** Set where this page lost the events of the console run it started, which
    * may still be going ({@link lostRunFailure}). The seat offers the start
@@ -450,6 +451,12 @@ export function failureFor(
   };
 }
 
+/** What is said of a run the console no longer has: why, and, since nothing says
+ * how far the run came, that its data may have been sent. */
+const RUN_GONE_MESSAGE =
+  "It was discarded, or the console restarted. It may have sent your data " +
+  "to your partner, so check with them before you run it again.";
+
 /**
  * The failure of a run a busy create re-attached a setup screen to. The start
  * page words it from the job's own facts, so this states none beyond how
@@ -474,7 +481,7 @@ export function reattachedRunFailure(
       return {
         category: "exchange",
         title: "The console no longer has that exchange",
-        message: "It was discarded, or the console restarted.",
+        message: RUN_GONE_MESSAGE,
         runGone: true,
         retry: "offered",
       };
@@ -502,6 +509,20 @@ export function lostRunFailure(): RunFailure {
     message: "It may still be running. The start page shows where it stands.",
     connectionLost: true,
     retry: "withheld",
+  };
+}
+
+/**
+ * The failure of a console run started on a setup screen that the console no
+ * longer has ({@link readWatchedRunError} reads `gone`).
+ */
+export function goneRunFailure(): RunFailure {
+  return {
+    category: "exchange",
+    title: "The console no longer has this exchange",
+    message: RUN_GONE_MESSAGE,
+    runGone: true,
+    retry: "offered",
   };
 }
 

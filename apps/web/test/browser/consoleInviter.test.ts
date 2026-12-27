@@ -79,11 +79,14 @@ import {
   LEFT_FOR_START_PAGE,
   conflictHeld,
   expectGoneRunLeavesOwnExchange,
+  expectGoneRunStartedOver,
   expectLostRunLeftForStartPage,
+  expectOwnRunGone,
   expectOwnRunLost,
   expectReattachedRunDiscardedForOwnExchange,
   expectReattachedRunLeftForStartPage,
   failedEvents,
+  forgetOwnRun,
   loseOwnRunEvents,
 } from "./reattachedRun";
 import { clickSettled, openDisclosure } from "./collapsePanels";
@@ -2615,6 +2618,37 @@ describe("console inviter run teardown and abandonment", () => {
     await expectOwnRunLost(api, "Your invitation is ready");
     await expect
       .element(page.getByRole("heading", { name: "Share this invitation" }))
+      .toBeInTheDocument();
+  });
+
+  test("a run the console no longer has says that it may have sent data, and deletes nothing to try again", async () => {
+    const api = stubJobApi({
+      sftp: { configured: true, host: "dr.example.gov", port: 2222 },
+    });
+    forgetOwnRun();
+    app.render(createElement(InviterScreen));
+    await reachReviewCreate();
+    await page
+      .getByRole("button", { name: "Create invitation", exact: true })
+      .click();
+    await expectOwnRunGone(api);
+  });
+
+  test("a run the console no longer has, its invitation lapsed, is started over with nothing deleted", async () => {
+    const api = stubJobApi({
+      sftp: { configured: true, host: "dr.example.gov", port: 2222 },
+    });
+    forgetOwnRun({ invitationLapses: true });
+    app.render(createElement(InviterScreen));
+    await reachReviewCreate();
+    await page
+      .getByRole("button", { name: "Create invitation", exact: true })
+      .click();
+    await expectGoneRunStartedOver(api, { role: "button" });
+    await expect
+      .element(
+        page.getByRole("button", { name: "Create invitation", exact: true }),
+      )
       .toBeInTheDocument();
   });
 

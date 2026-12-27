@@ -81,10 +81,14 @@ import {
 import {
   LEFT_FOR_START_PAGE,
   conflictHeld,
+  expectGoneRunLeavesOwnExchange,
+  expectGoneRunStartedOver,
+  expectOwnRunGone,
   expectOwnRunLost,
   expectReattachedRunDiscardedForOwnExchange,
   expectReattachedRunLeftForStartPage,
   failedEvents,
+  forgetOwnRun,
   loseOwnRunEvents,
 } from "./reattachedRun";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
@@ -2989,6 +2993,11 @@ describe("console acceptor re-attaches on a busy create", () => {
     await expectReattachedRunDiscardedForOwnExchange(app, await reattach());
   });
 
+  test("a re-attached run the console no longer has says that it may have sent data, and leaves the exchange set up here to start", async () => {
+    expectConsole("error", /^JobApiRequestError: .*404/);
+    await expectGoneRunLeavesOwnExchange(app, await reattach("gone"));
+  });
+
   test.each(LEFT_FOR_START_PAGE)(
     "a re-attached run stopped on $failure is left for the start page to explain",
     async (left) => {
@@ -3199,6 +3208,27 @@ describe("console acceptor recoveries against the run's exchange record", () => 
     expect(
       sessionStorage.getItem(ACCEPTED_INVITATION_STORAGE_KEY),
     ).not.toBeNull();
+  });
+
+  test("a run the console no longer has says that it may have sent data, and deletes nothing to try again", async () => {
+    const api = stubServerJobAccept();
+    forgetOwnRun();
+    window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
+    app.render(createElement(AcceptorScreen));
+    await reachAcceptStart();
+    await expectOwnRunGone(api);
+  });
+
+  test("a run the console no longer has, its invitation lapsed, is left for a fresh one with nothing deleted", async () => {
+    const api = stubServerJobAccept();
+    forgetOwnRun({ invitationLapses: true });
+    window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
+    app.render(createElement(AcceptorScreen));
+    await reachAcceptStart();
+    await expectGoneRunStartedOver(api, {
+      role: "link",
+      note: CONSOLE_FRESH_INVITATION_BODY,
+    });
   });
 
   test("a pin changed since a run of an invitation accepted here ends in opening the file, with no Try again", async () => {

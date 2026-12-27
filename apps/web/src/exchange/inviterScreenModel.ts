@@ -15,7 +15,9 @@ import { RECEIPTS_DEFAULT } from "@psi/receiptsModel";
 import {
   MOUNTED_CONFIGURATION_UNREAD,
   UNCONFIRMED_WRITE_ALERTS,
+  configurationNotReopenedAlert,
   mountedConfigurationRead,
+  openedSftpServer,
   opensInPlace,
   receiptsNamingOpenedIdentity,
   receiptsWithoutOpenedIdentity,
@@ -26,6 +28,7 @@ import {
   withSavedConnection,
   withSuppliedCredentials,
   withTermsNotApplied,
+  withWrittenSftpEdit,
 } from "@console/mountedConfiguration";
 
 import { COMMON_ID_NEEDS_KEY_MESSAGE } from "@psi/authoring/advancedInviteValidation";
@@ -660,7 +663,8 @@ export type InviterScreenAction =
   | { type: "configuration-write-unconfirmed"; write: ConfigurationWrite }
   /** A settings save wrote these own settings into the open configuration,
    * and `sftpEdit`, the edit of its connection sent with them; `connection` is
-   * the one the file then names. */
+   * the one the file then names, absent where the console could not open the
+   * file again. */
   | {
       type: "opened-settings-saved";
       settings: OwnSettings;
@@ -1244,9 +1248,11 @@ function applyAction(
             ? { mountedConfiguration: read.state }
             : {}),
           createAlert:
-            unconfirmed === undefined || state.loadedConfiguration === undefined
+            state.loadedConfiguration === undefined
               ? withoutUnconfirmedWrite(state)
-              : { ...unconfirmed, unconfirmedWrite: { read: read.state } },
+              : unconfirmed === undefined
+                ? configurationNotReopenedAlert(read.state)
+                : { ...unconfirmed, unconfirmedWrite: { read: read.state } },
         };
       // The file's own channel against the console's transport matrix -- the
       // build this offer is rendered on (`InviterScreen`). An unresolved mount
@@ -1332,25 +1338,31 @@ function applyAction(
       };
     case "configuration-write-unconfirmed":
       return withUnconfirmedWrite(state, action.write);
-    case "opened-settings-saved":
+    case "opened-settings-saved": {
       if (state.openedOwnSettings === undefined) return state;
+      const { connection, sftpEdit } = action;
+      const mountedConfiguration =
+        connection !== undefined
+          ? withSavedConnection(state.mountedConfiguration, connection)
+          : sftpEdit !== undefined
+            ? withWrittenSftpEdit(state.mountedConfiguration, sftpEdit)
+            : state.mountedConfiguration;
+      const server =
+        connection?.server ??
+        (sftpEdit && openedSftpServer(mountedConfiguration));
       return {
         ...state,
         openedOwnSettings: action.settings,
-        ...(action.connection !== undefined
-          ? {
-              mountedConfiguration: withSavedConnection(
-                state.mountedConfiguration,
-                action.connection,
-              ),
-              loadedSftpForm: sftpFormFromServerBlock(action.connection.server),
-            }
+        mountedConfiguration,
+        ...(server !== undefined
+          ? { loadedSftpForm: sftpFormFromServerBlock(server) }
           : {}),
         // An edit made while the save ran is still to be saved.
         ...(state.openedSftpEdit === action.sftpEdit
           ? { openedSftpEdit: undefined }
           : {}),
       };
+    }
     case "opened-sftp-edited":
       return { ...state, openedSftpEdit: action.edited };
     case "opened-terms-saved": {

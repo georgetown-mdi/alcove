@@ -11,15 +11,16 @@ import {
 import { commonIdColumnNotStated } from "@psi/authoring/advancedInvite";
 import { receiptsWithField } from "@psi/receiptsModel";
 import { runsInPlace } from "@alcove/console-job-api/intentSchemas";
+import { sftpServerIdentity } from "@alcove/console-job-api/jobCreateRefusal";
 
 import {
   HELD_TERMS_SETTINGS,
   authoringStateFromDocument,
   termsSettingsWithNoControl,
 } from "./loadedConfig";
+import { editedSftpServer, passphraseChosen } from "./sftpConnectionForm";
 import { OPENED_SHARED_FOLDER_EXPOSURE } from "./filedropRendezvousChoice";
 import { OTHER_SETTINGS_HEADING } from "./otherSettingsModel";
-import { passphraseChosen } from "./sftpConnectionForm";
 
 import type {
   ConfigurationCheck,
@@ -654,11 +655,25 @@ export function withSuppliedCredentials(
     : { ...rest, suppliedCredentials: [...supplied] };
 }
 
+/** The credential fields of `settings` that still stand once `edit` of the
+ * SFTP connection is saved: a chosen credential replaces the file's primary one
+ * and its passphrase, and a passphrase chosen alone the passphrase. */
+function credentialsNotReplaced(
+  settings: ReadonlyArray<string> = [],
+  edit: Pick<SftpConnectionFormValues, "source" | "passphrase">,
+): Array<string> {
+  if (edit.source !== undefined) return [];
+  return settings.filter(
+    (setting) =>
+      setting !== "connection.server.private_key_passphrase" ||
+      !passphraseChosen(edit.passphrase),
+  );
+}
+
 /**
  * The opened state with the unreadable credential fields that still stand once
- * `edit`, the pending change of its SFTP connection, is saved: a chosen
- * credential replaces the file's primary one and its passphrase, and a
- * passphrase chosen alone the passphrase. What the review step asks for, and
+ * `edit`, the pending change of its SFTP connection, is saved
+ * ({@link credentialsNotReplaced}). What the review step asks for, and
  * withholds the run over, is read off this. Any other state is returned
  * unchanged.
  */
@@ -667,14 +682,8 @@ export function withPendingCredentials(
   edit: Pick<SftpConnectionFormValues, "source" | "passphrase"> | undefined,
 ): MountedConfigurationState {
   if (state.status !== "opened" || edit === undefined) return state;
-  const { unreadableCredentials = [], ...rest } = state;
-  const replaced = (setting: string): boolean =>
-    edit.source !== undefined ||
-    (setting === "connection.server.private_key_passphrase" &&
-      passphraseChosen(edit.passphrase));
-  const standing = unreadableCredentials.filter(
-    (setting) => !replaced(setting),
-  );
+  const { unreadableCredentials, ...rest } = state;
+  const standing = credentialsNotReplaced(unreadableCredentials, edit);
   return standing.length === 0
     ? rest
     : { ...rest, unreadableCredentials: standing };
@@ -695,6 +704,40 @@ export function withSavedConnection(
     ...rest
   } = state;
   return { ...rest, ...credentials, sftpServer: server };
+}
+
+/** The opened state once a save wrote `edit` of its SFTP connection into a
+ * file the console could not open again, so that no answer states the
+ * connection, the credentials to warn of, or those the console still holds:
+ * none for another server ({@link sftpServerIdentity}), and none for a field
+ * the save replaced. Any other state is returned unchanged. */
+export function withWrittenSftpEdit(
+  state: MountedConfigurationState,
+  edit: SftpConnectionFormValues,
+): MountedConfigurationState {
+  const written = withPendingCredentials(state, edit);
+  if (written.status !== "opened") return written;
+  const { sftpServer, inlineCredentials, consoleOwnedCredentials } = written;
+  const savedServer = sftpServer && editedSftpServer(sftpServer, edit);
+  const namesAnotherServer =
+    sftpServer !== undefined &&
+    savedServer !== undefined &&
+    sftpServerIdentity(sftpServer) !== sftpServerIdentity(savedServer);
+  return withSuppliedCredentials(
+    {
+      ...written,
+      warnings: credentialsNotReplaced(written.warnings, edit),
+      inlineCredentials: credentialsNotReplaced(inlineCredentials, edit),
+      consoleOwnedCredentials: credentialsNotReplaced(
+        consoleOwnedCredentials,
+        edit,
+      ),
+      ...(savedServer !== undefined ? { sftpServer: savedServer } : {}),
+    },
+    namesAnotherServer
+      ? []
+      : credentialsNotReplaced(written.suppliedCredentials, edit),
+  );
 }
 
 /** What the review step says beside a credential field whose file the run
@@ -1255,6 +1298,25 @@ export function configurationNotReopenedReason(
     default:
       return undefined;
   }
+}
+
+/** The review step's alert where opening the configuration again reached
+ * `state` with no hold standing; undefined where the file opened. Closing is
+ * not offered then, so the alert does not name it. */
+export function configurationNotReopenedAlert(
+  state: MountedConfigurationState,
+): { title: string; message: string; reopensConfiguration: true } | undefined {
+  const reason =
+    state.status === "absent"
+      ? `${PUT_CONFIGURATION_BACK}.`
+      : configurationNotReopenedReason(state);
+  return reason === undefined
+    ? undefined
+    : {
+        title: "The console could not open alcove.yaml again",
+        message: reason,
+        reopensConfiguration: true,
+      };
 }
 
 /** What a start says under {@link OPENED_SAVED_NOT_STARTED_TITLE} where the

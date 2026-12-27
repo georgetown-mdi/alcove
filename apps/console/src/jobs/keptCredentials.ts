@@ -9,6 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
+import { SIGNING_IDENTITY_FILE_NAME } from "@alcove/cli-contract/signing-identity-location";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
 import { writeFileOwnerOnly } from "@alcove/party-files/fileUtils";
@@ -215,9 +216,10 @@ export function recordIfNamed(entryPath: string, dataRoot: string): boolean {
 
 /**
  * Whether a sweep keeps the file at `entryPath` in the folder of pasted
- * credentials: a credential among `held` or that an `alcove.yaml` may name, or
- * a record of one. A credential the `alcove.yaml` in `dataRoot` names is
- * recorded and kept. Anything else is what an interrupted write left.
+ * credentials: a credential among `held` or that an `alcove.yaml` may name, a
+ * record of one, or the signing key of a signing folder used for credentials
+ * too. A credential the `alcove.yaml` in `dataRoot` names is recorded and kept.
+ * Anything else is what an interrupted write left.
  */
 export function isKeptCredentialEntry(
   entryPath: string,
@@ -225,6 +227,7 @@ export function isKeptCredentialEntry(
   held: ReadonlyArray<string>,
 ): boolean {
   const name = path.basename(entryPath);
+  if (name === SIGNING_IDENTITY_FILE_NAME) return true;
   const recorded = RECORD_NAME.exec(name)?.[1];
   if (recorded !== undefined) {
     const credential = path.join(path.dirname(entryPath), recorded);

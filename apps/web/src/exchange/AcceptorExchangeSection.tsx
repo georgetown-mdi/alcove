@@ -15,6 +15,7 @@ import {
   CONNECTION_LOST_HEADING,
   FailureAlert,
   FailureRecoveryButton,
+  GoneRunFiles,
   ReattachNotice,
   ReattachedRunFailed,
   SERVER_JOB_KEEP_OPEN_BODY,
@@ -180,6 +181,7 @@ export function AcceptorExchangeSection({
 }) {
   const phase = outputs !== undefined ? "done" : "running";
   const connectionLost = failure?.connectionLost === true;
+  const runGone = failure?.runGone === true;
   const settled = phase === "done" || endedByFailure(failure);
 
   // Where this run's exchange record stands on the console -- the one ask that
@@ -189,7 +191,10 @@ export function AcceptorExchangeSection({
     serverJob ? jobId : undefined,
     settled && outputs?.record === undefined,
   );
-  const recordConfirm = untakenRecordConfirm(jobRecordOffer);
+  // Leaving a run the console no longer has discards nothing.
+  const recordConfirm = runGone
+    ? undefined
+    : untakenRecordConfirm(jobRecordOffer);
   const discardFolder = useDiscardFolder(
     serverJob ? jobId : undefined,
     settled,
@@ -308,7 +313,8 @@ export function AcceptorExchangeSection({
       {serverRefusalNotice}
       {failure !== undefined && (
         <FailureAlert failure={failure}>
-          {connectionLost && <StartPageLink />}
+          {runGone && <GoneRunFiles folder={discardFolder} />}
+          {(connectionLost || runGone) && <StartPageLink />}
           {serverJob &&
             jobId !== undefined &&
             failure.partnerCertificate !== undefined && (

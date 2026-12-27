@@ -32,6 +32,7 @@ import {
   CopyRow,
   FailureAlert,
   FailureRecoveryButton,
+  GoneRunFiles,
   ReattachNotice,
   ReattachedRunFailed,
   SERVER_JOB_KEEP_OPEN_BODY,
@@ -245,8 +246,8 @@ export function InviterExchangeSection({
    * server, for Review & create, with that configuration opened again so the
    * next run is composed from what it now holds. */
   onReopenConfiguration: () => void;
-  /** Why the configuration cannot be opened again yet: a start is under
-   * way. */
+  /** Why a stopped run cannot yet be left for Review & create, with the
+   * configuration opened again or not: a start is under way. */
   reopenHeldReason?: string | undefined;
   /** How the page makes the writes to the opened configuration that a
    * stopped run's step offers. */
@@ -277,6 +278,7 @@ export function InviterExchangeSection({
   const phase =
     outputs !== undefined ? "done" : awaitingPartner(run) ? "share" : "running";
   const connectionLost = failure?.connectionLost === true;
+  const runGone = failure?.runGone === true;
   const settled = phase === "done" || endedByFailure(failure);
 
   // Where this run's exchange record stands on the console. Asked only once the
@@ -288,7 +290,10 @@ export function InviterExchangeSection({
     serverJob ? jobId : undefined,
     settled && outputs?.record === undefined,
   );
-  const recordConfirm = untakenRecordConfirm(jobRecordOffer);
+  // Leaving a run the console no longer has discards nothing.
+  const recordConfirm = runGone
+    ? undefined
+    : untakenRecordConfirm(jobRecordOffer);
   const discardFolder = useDiscardFolder(
     serverJob ? jobId : undefined,
     settled,
@@ -415,7 +420,8 @@ export function InviterExchangeSection({
       {serverRefusalNotice}
       {failure !== undefined && (
         <FailureAlert failure={failure}>
-          {connectionLost && <StartPageLink />}
+          {runGone && <GoneRunFiles folder={discardFolder} />}
+          {(connectionLost || runGone) && <StartPageLink />}
           {failure.termsChange !== undefined && (
             <TermsChangeRecovery
               termsChange={failure.termsChange}
@@ -490,6 +496,7 @@ export function InviterExchangeSection({
                   : "Start over with a fresh invitation"
               }
               onAct={onStartOver}
+              heldReason={reopenHeldReason}
               recordConfirm={recordConfirm}
               folder={discardFolder}
             />
@@ -500,6 +507,7 @@ export function InviterExchangeSection({
               <FailureRecoveryButton
                 label={CHANGE_SFTP_CONNECTION_LABEL}
                 onAct={onStartOver}
+                heldReason={reopenHeldReason}
                 recordConfirm={recordConfirm}
                 folder={discardFolder}
               />

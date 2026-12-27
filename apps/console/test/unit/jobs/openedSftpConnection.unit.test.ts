@@ -5,11 +5,15 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 
 import {
+  JobManager,
+  SUPPLIED_CREDENTIAL_DURING_SAVE_MESSAGE,
+} from "@jobs/jobManager";
+import {
   setupSftpCredentialScratchDir,
   sweepPastedCredentials,
 } from "@jobs/sftpScratch";
+import { ConfigurationLoadRefusedError } from "@jobs/configLoad";
 import { JobApiConfigError } from "@jobs/gate";
-import { JobManager } from "@jobs/jobManager";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
@@ -597,5 +601,64 @@ describe("changing the SFTP connection of an opened configuration", () => {
       connection: { unreadableCredentials: ["connection.server.password"] },
     });
     expect(changed).not.toHaveProperty("connection.suppliedCredentials");
+  });
+
+  const KEY = "connection.server.private_key";
+  const PASSPHRASE = "connection.server.private_key_passphrase";
+  const paste = (manager: JobManager, setting: string) =>
+    manager.supplyServerCredential({
+      setting,
+      credential: { kind: "raw", value: "pasted-one" },
+    });
+  /** An opened file whose key and passphrase the run cannot read, with one
+   * pasted for each. */
+  function openedHoldingBoth(): Opened {
+    const file = opened(() =>
+      [
+        'private_key: "@/no/such/id_key"',
+        'private_key_passphrase: "@/no/such/phrase"',
+      ].join("\n"),
+    );
+    for (const setting of [KEY, PASSPHRASE]) paste(file.manager, setting);
+    expect(credentialsIn(file.pasted)).toHaveLength(2);
+    return file;
+  }
+
+  test.each([
+    { changed: "host", server: { host: "sftp2.example.org" }, held: 0 },
+    { changed: "port", server: { port: 2200 }, held: 0 },
+    { changed: "username", server: { username: "other" }, held: 0 },
+    { changed: "directory alone", server: { path: "/other" }, held: 2 },
+  ])(
+    "a saved $changed the console cannot open again leaves $held credentials held",
+    async ({ server, held }) => {
+      const { manager, pasted } = openedHoldingBoth();
+      vi.spyOn(
+        manager as unknown as { openAndKeepConfiguration: () => unknown },
+        "openAndKeepConfiguration",
+      ).mockImplementationOnce(() => {
+        throw new ConfigurationLoadRefusedError("Fix it, then open it again.");
+      });
+      expect(
+        await manager.saveOpenedConfigurationSettings({ server }),
+      ).toMatchObject({ kind: "saved", reopenRefusal: expect.any(String) });
+      expect(credentialsIn(pasted)).toHaveLength(held);
+      expect(paste(manager, KEY).supplied).toEqual(
+        held === 0 ? [KEY] : [KEY, PASSPHRASE],
+      );
+    },
+  );
+
+  test("a credential supplied while a save runs is refused, and nothing of it is kept", async () => {
+    const { manager, pasted } = openedHoldingBoth();
+    const saving = manager.saveOpenedConfigurationSettings({
+      server: { host: "sftp2.example.org" },
+    });
+    expect(() => paste(manager, KEY)).toThrow(
+      new JobApiConfigError(SUPPLIED_CREDENTIAL_DURING_SAVE_MESSAGE),
+    );
+    expect(await saving).toMatchObject({ kind: "saved" });
+    expect(credentialsIn(pasted)).toEqual([]);
+    expect(paste(manager, KEY).supplied).toEqual([KEY]);
   });
 });

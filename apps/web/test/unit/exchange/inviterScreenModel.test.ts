@@ -15,6 +15,10 @@ import { reviewValidation } from "@psi/inviterModel";
 import {
   UNCONFIRMED_WRITE_ALERTS,
   configurationNotReopenedReason,
+  mountedConfigurationNotices,
+  openedSftpServer,
+  openedUnreadableCredentials,
+  unsuppliedCredentialWithheldReason,
 } from "@console/mountedConfiguration";
 import { RUN_DIAGNOSTICS_DEFAULT } from "@psi/runDiagnosticsModel";
 
@@ -37,6 +41,7 @@ import type { AlertContent } from "@components/csvIntake";
 import type { GeneratedInvitation } from "@psi/invitation";
 import type { MountedConfigurationAnswer } from "@psi/jobClient/mountedConfigClient";
 import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
+import type { SftpConnectionFormValues } from "@console/sftpConnectionForm";
 import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
 
 // Headers chosen from inferMetadata's exact-match alias table, as the inviter
@@ -718,6 +723,156 @@ describe("what a voided commit can still compose", () => {
   });
 });
 
+describe("a save of the opened configuration's SFTP connection", () => {
+  const SETTING = "connection.server.password";
+  const KEY = "connection.server.private_key";
+  const PASSPHRASE = "connection.server.private_key_passphrase";
+  const SERVER = {
+    host: "old.example.org",
+    username: "alcove",
+    path: "/drop",
+    credentialMethod: "password" as const,
+  };
+  function saved(
+    edit: Partial<SftpConnectionFormValues>,
+    credentials: Pick<
+      Extract<MountedConfigurationAnswer, { kind: "opened" }>,
+      | "warnings"
+      | "inlineCredentials"
+      | "consoleOwnedCredentials"
+      | "unreadableCredentials"
+      | "suppliedCredentials"
+    > = { warnings: [], unreadableCredentials: [SETTING] },
+  ): InviterScreenState {
+    const opened = withFile("Dana Okafor", {
+      type: "mounted-configuration-read",
+      answer: {
+        kind: "opened",
+        document: {
+          channel: "sftp",
+          linkageTerms: getDefaultLinkageTerms("County Health"),
+          server: SERVER,
+        },
+        carriedThrough: [],
+        ...credentials,
+      },
+    });
+    const { loadedSftpForm, openedOwnSettings } = opened;
+    if (loadedSftpForm === undefined || openedOwnSettings === undefined)
+      throw new Error("the fixture opens an SFTP configuration");
+    const sftpEdit = { ...loadedSftpForm, ...edit };
+    return [
+      { type: "opened-sftp-edited", edited: sftpEdit } as const,
+      {
+        type: "opened-settings-saved",
+        settings: openedOwnSettings,
+        sftpEdit,
+      } as const,
+    ].reduce(inviterScreenReducer, opened);
+  }
+
+  test("shows the saved server as the file's where the console could not open the file again", () => {
+    const state = saved({ host: "new.example.org" });
+    expect(state.openedSftpEdit).toBeUndefined();
+    expect(openedSftpServer(state.mountedConfiguration)).toMatchObject({
+      ...SERVER,
+      host: "new.example.org",
+    });
+    expect(state.loadedSftpForm?.host).toBe("new.example.org");
+    expect(state.mountedConfiguration).toMatchObject({
+      unreadableCredentials: [SETTING],
+    });
+  });
+
+  test("asks no more for a credential the save replaced", () => {
+    const state = saved({
+      source: { kind: "path", ref: "@/secrets/password.txt" },
+    });
+    expect(state.mountedConfiguration).not.toHaveProperty(
+      "unreadableCredentials",
+    );
+  });
+
+  test.each([
+    { changed: "host", edit: { host: "new.example.org" }, held: [] },
+    { changed: "port", edit: { port: "2222" }, held: [] },
+    { changed: "username", edit: { username: "county" }, held: [] },
+    {
+      changed: "directory alone",
+      edit: { remoteDirectory: "/other" },
+      held: [SETTING],
+    },
+  ])(
+    "a save that changed the $changed keeps a credential held for the run only for the same server",
+    ({ edit, held }) => {
+      const { mountedConfiguration } = saved(edit, {
+        warnings: [],
+        unreadableCredentials: [SETTING],
+        suppliedCredentials: [SETTING],
+      });
+      expect(openedUnreadableCredentials(mountedConfiguration)).toEqual({
+        settings: [SETTING],
+        supplied: held,
+      });
+      expect(
+        unsuppliedCredentialWithheldReason(mountedConfiguration) === undefined,
+      ).toBe(held.length > 0);
+    },
+  );
+
+  const chosen = { kind: "path", ref: "@/secrets/chosen.txt" } as const;
+  test.each([
+    { chose: "a credential", edit: { source: chosen }, left: [] },
+    {
+      chose: "a key passphrase alone",
+      edit: { passphrase: chosen },
+      left: [KEY],
+    },
+    {
+      chose: "another host alone",
+      edit: { host: "new.example.org" },
+      left: [KEY, PASSPHRASE],
+    },
+  ])(
+    "a save that chose $chose leaves the notices of the other credentials",
+    ({ edit, left }) => {
+      for (const list of [
+        "warnings",
+        "inlineCredentials",
+        "consoleOwnedCredentials",
+      ] as const) {
+        const noticesOf = (named: Array<string>) =>
+          mountedConfigurationNotices(
+            saved({}, { warnings: [], [list]: named }).mountedConfiguration,
+          ).warnings;
+        const state = saved(edit, {
+          warnings: [],
+          [list]: [KEY, PASSPHRASE],
+        });
+        expect(
+          mountedConfigurationNotices(state.mountedConfiguration).warnings,
+        ).toEqual(noticesOf(left));
+        expect(noticesOf([KEY])).toHaveLength(1);
+      }
+    },
+  );
+
+  test("a save that chose a key passphrase alone keeps only the key held for the run", () => {
+    const { mountedConfiguration } = saved(
+      { passphrase: chosen },
+      {
+        warnings: [],
+        unreadableCredentials: [KEY, PASSPHRASE],
+        suppliedCredentials: [KEY, PASSPHRASE],
+      },
+    );
+    expect(openedUnreadableCredentials(mountedConfiguration)).toEqual({
+      settings: [KEY],
+      supplied: [KEY],
+    });
+  });
+});
+
 describe("a write of the opened configuration whose answer is lost", () => {
   function openedAs(name: string): MountedConfigurationAnswer {
     return {
@@ -787,6 +942,40 @@ describe("a write of the opened configuration whose answer is lost", () => {
       const reopened = reduce(failed, READING, REOPENED);
       expect(reopened.createAlert).toBeUndefined();
       expect(heldName(reopened)).toBe("State Health");
+    },
+  );
+
+  test.each([
+    {
+      answer: { kind: "refused", error: "Not an\u202e Alcove file." },
+      reason: "Not an\\u202e Alcove file.",
+    },
+    {
+      answer: { kind: "absent" },
+      reason:
+        "There is no alcove.yaml in your working folder. Put it back, then " +
+        "open it again.",
+    },
+    {
+      answer: { kind: "unavailable" },
+      reason:
+        "The console could not read your working folder. Try opening " +
+        "alcove.yaml again.",
+    },
+  ] satisfies Array<{ answer: MountedConfigurationAnswer; reason: string }>)(
+    "with no answer lost, a reopening that opens no file ($answer.kind) says why, and one that opens it ends that",
+    ({ answer, reason }) => {
+      const read = { type: "mounted-configuration-read", answer } as const;
+      const failed = reduce(opened(), READING, read);
+      expect(failed.createAlert).toEqual({
+        title: "The console could not open alcove.yaml again",
+        message: reason,
+        reopensConfiguration: true,
+      });
+      expect(reduce(failed, READING, REOPENED).createAlert).toBeUndefined();
+      expect(
+        reduce(withFile("Dana Okafor"), READING, read).createAlert,
+      ).toBeUndefined();
     },
   );
 

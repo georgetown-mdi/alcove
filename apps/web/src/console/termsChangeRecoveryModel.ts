@@ -76,14 +76,18 @@ export interface TermsApplyOutcomeMessage {
 }
 
 /**
- * What the run step says after an apply of a run's proposal not answered as
- * applied, by outcome. Each states what happened and what to do. `onWindows` is
- * whether the console runs on Windows.
+ * What the page says after an apply of a run's proposal not answered as
+ * applied, by outcome. Each states what happened and what to do, naming the
+ * control that `wayBack` says the page offers: Start over on the run step,
+ * Discard on the start page. `onWindows` is whether the console runs on
+ * Windows.
  */
 export function termsApplyOutcomeMessage(
   outcome: TermsProposalApplyFailure,
   onWindows: boolean,
+  wayBack: "start over" | "discard" = "start over",
 ): TermsApplyOutcomeMessage {
+  const discards = wayBack === "discard";
   switch (outcome) {
     case "busy":
       return {
@@ -95,21 +99,24 @@ export function termsApplyOutcomeMessage(
       return {
         message:
           "The alcove.yaml in your working folder changed after this run " +
-          "started, so nothing was applied. Start over, and open it again if " +
-          "the step asks you to.",
+          "started, so nothing was applied. " +
+          (discards
+            ? "Choose Discard, then open it again."
+            : "Start over, and open it again if the step asks you to."),
       };
     case "proposal-changed":
       return {
         message:
           "Your partner's proposed terms changed after this run showed " +
-          "them, so nothing was applied. Start over and run the exchange " +
-          "again to see the change.",
+          `them, so nothing was applied. ${discards ? "Choose Discard" : "Start over"} ` +
+          "and run the exchange again to see the change.",
       };
     case "refused":
       return {
         message:
           "The command-line tool refused the change and alcove.yaml was not " +
-          "changed. Start over, or ask your partner about the change.",
+          `changed. ${discards ? "Choose Discard" : "Start over"}, or ask ` +
+          "your partner about the change.",
       };
     case "unavailable":
     case "error": {
@@ -119,7 +126,8 @@ export function termsApplyOutcomeMessage(
           "The console did not confirm that the change was applied to " +
           "alcove.yaml. Check the terms in that file. If they do not show " +
           `the change, apply it from the command line with the ${commandBelow(command)}. ` +
-          "Then start over and open alcove.yaml again.",
+          `Then ${discards ? "choose Discard" : "start over"} and open ` +
+          "alcove.yaml again.",
         command,
       };
     }

@@ -172,6 +172,7 @@ import { openedServerEdit, savedSftpConnection } from "./openedSftpConnection";
 import { relayCheckOffer, runRelayCheck } from "./relayCheck";
 import { resolveVerifyFiles, runVerifyChild } from "./verifyChild";
 import { runTermsProposalApply, termsProposalDigest } from "./termsProposal";
+import { JobApiConfigError } from "./gate";
 import { consoleOwnedCredentialField } from "./consoleOwnedFiles";
 import { mountedRunKeyFilePath } from "./mountedKeyFile";
 import { probeSftpHostKey } from "./sftpProbe";
@@ -372,6 +373,13 @@ export const CONFIGURATION_INVITATION_MINT_MESSAGE =
 export const CONFIGURATION_TERMS_UPDATE_MESSAGE =
   "A terms update is being made from alcove.yaml, so your changes were not " +
   "saved. Save again once it finishes.";
+
+/** The message reaching the operator when a credential for a run is supplied
+ * while a save of `alcove.yaml` runs. */
+export const SUPPLIED_CREDENTIAL_DURING_SAVE_MESSAGE =
+  "Your credential was not used, because the console was saving " +
+  "alcove.yaml. Check the SFTP server shown here, then choose the " +
+  "credential again.";
 
 /** The message reaching the operator when a settings save is sent for an
  * opened configuration on another channel than sftp or filedrop. */
@@ -2389,15 +2397,20 @@ export class JobManager {
   }
 
   /**
-   * {@link AuthoredResources.supplyServerCredential}
+   * {@link AuthoredResources.supplyServerCredential}. Refused while a save of
+   * `alcove.yaml` runs: the credential was chosen for the server the page
+   * showed, and the save may write another.
    *
    * @throws {ConsoleShuttingDownError} after {@link shutdown}.
+   * @throws {JobApiConfigError} during a save, and for a refused credential.
    */
   supplyServerCredential(rawBody: unknown): {
     supplied: Array<string>;
     warnings: Array<string>;
   } {
     this.refuseAfterShutdown();
+    if (this.workingFolderFilesHolder() === "configSave")
+      throw new JobApiConfigError(SUPPLIED_CREDENTIAL_DURING_SAVE_MESSAGE);
     return this.authoredResources.supplyServerCredential(rawBody);
   }
 
@@ -3063,16 +3076,10 @@ export class JobManager {
       this.jobSecretsDir,
     );
     this.openedConfiguration = opened;
-    const serverIdentity = mountedInPlaceConfiguration(
-      this.dataRoot,
-      "sftp",
-    )?.serverIdentity;
-    if (
-      [...this.authoredResources.suppliedServerCredentials.values()].some(
-        (held) => held.serverIdentity !== serverIdentity,
-      )
-    )
-      this.authoredResources.clearSuppliedServerCredentials();
+    // The file may have been edited outside the console since the last open.
+    this.authoredResources.dropCredentialsForAnotherServer(
+      mountedInPlaceConfiguration(this.dataRoot, "sftp")?.serverIdentity,
+    );
     const supplied = this.authoredResources
       .suppliedCredentialSettings()
       .filter((setting) => response.unreadableCredentials?.includes(setting));
@@ -3286,9 +3293,13 @@ export class JobManager {
       if (mountedConfigurationUnchanged(this.dataRoot, opened.source))
         return { kind: "unchanged" };
       const { warnings } = result;
-      // Before the reopen, whose answer lists the credentials still held.
+      // Before the reopen, whose answer lists the credentials still held, and
+      // which may refuse the file.
       this.authoredResources.dropReplacedServerCredentials(
         save.edit.server ?? {},
+      );
+      this.authoredResources.dropCredentialsForAnotherServer(
+        result.serverIdentity,
       );
       let connection: SavedSftpConnection | undefined;
       let reopened: LoadedConfigurationResponse;

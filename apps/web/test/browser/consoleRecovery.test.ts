@@ -89,6 +89,8 @@ interface RecoveryStubOptions {
   events?: "lost" | "drops" | "gone";
   /** The answer to a trust of the presented fingerprint; absent, `trusted`. */
   trustAnswer?: PartnerCertificateTrustEnding;
+  /** The status an apply of the partner's terms answers; absent, `applied`. */
+  applyAnswer?: string;
   /** The code the job's DELETE answers with; absent answers 204. */
   deleteStatus?: number;
 }
@@ -200,7 +202,9 @@ function stubRecoveryApi(options: RecoveryStubOptions = {}): {
         );
       }
       if (url === `/api/jobs/${jobId}/apply-terms`)
-        return Promise.resolve(json({ status: "applied" }));
+        return Promise.resolve(
+          json({ status: options.applyAnswer ?? "applied" }),
+        );
       if (url === `/api/jobs/${jobId}/trust-partner-certificate`)
         return Promise.resolve(
           json({ status: options.trustAnswer ?? "trusted" }),
@@ -559,6 +563,7 @@ describe("console strand recovery panel", () => {
     event: { category: string; message: string; [field: string]: unknown },
     configuration?: RunConfiguration,
     trustAnswer?: PartnerCertificateTrustEnding,
+    applyAnswer?: string,
   ) {
     expectConsole(
       "error",
@@ -570,6 +575,7 @@ describe("console strand recovery panel", () => {
       status: "failed",
       configuration,
       trustAnswer,
+      applyAnswer,
     });
     app.render(createElement(InviterScreen));
     await vi.waitFor(() =>
@@ -732,6 +738,25 @@ describe("console strand recovery panel", () => {
     ).toHaveLength(1);
     for (const name of [APPLY_TERMS_LABEL, REVIEW_APPLIED_TERMS_LABEL])
       expect(page.getByRole("button", { name }).query()).toBeNull();
+  });
+
+  test("an apply the console did not confirm names the panel's Discard", async () => {
+    await recoverFailedRun(
+      TERMS_CHANGE_FAILURE,
+      { openedConfiguration: { keyStoreNamed: false } },
+      undefined,
+      "error",
+    );
+    await page.getByRole("button", { name: APPLY_TERMS_LABEL }).click();
+    await expect
+      .element(
+        page.getByText("Then choose Discard and open alcove.yaml again."),
+      )
+      .toBeInTheDocument();
+    expect(
+      page.getByRole("button", { name: "Discard", exact: true }).elements(),
+    ).toHaveLength(1);
+    expect(page.getByRole("button", { name: "Start over" }).query()).toBeNull();
   });
 
   test("a terms change that stopped any other run offers no apply", async () => {

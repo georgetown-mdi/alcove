@@ -44,6 +44,7 @@ import { BROWSER_HOST_KEY_MISMATCH_GUIDANCE } from "@psi/transport/browserSsh/br
 import { BrowserHostKeyFirstUseRefusedError } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import { BrowserSftpPasswordMissingError } from "@psi/transport/browserSsh/browserSftpSignInRefusal";
 import { CHANGE_SFTP_CONNECTION_LABEL } from "@exchange/RunSurface";
+import { START_UNDER_WAY_HOLD } from "@console/mountedConfiguration";
 import { initialRun } from "@exchange/exchangeRun";
 import { runPasswordError } from "@exchange/hostedSftpConnection";
 
@@ -88,7 +89,13 @@ function alertButtons(): Array<string> {
 /** Render the inviter's section on `failure`. With `runPassword`, it is a
  * browser SFTP run whose password the page holds in state, starting empty, and
  * each retry records the password it was given. */
-function renderInviter(failure: RunFailure, { runPassword = false } = {}) {
+function renderInviter(
+  failure: RunFailure,
+  {
+    runPassword = false,
+    reopenHeldReason,
+  }: { runPassword?: boolean; reopenHeldReason?: string } = {},
+) {
   const onStartOver = vi.fn();
   const retriedWith: Array<string | undefined> = [];
   const onTryAgain = vi.fn();
@@ -129,6 +136,7 @@ function renderInviter(failure: RunFailure, { runPassword = false } = {}) {
       onStartOver,
       onReplaceInvitation: onStartOver,
       onReopenConfiguration: () => {},
+      reopenHeldReason,
       onPartnerCertificateAnswered: () => {},
       onAbandon: () => {},
     });
@@ -205,6 +213,33 @@ describe("a host-key mismatch's recovery", () => {
       .click();
     expect(onFixColumns).toHaveBeenCalledTimes(1);
     expect(onAbandon).not.toHaveBeenCalled();
+  });
+});
+
+describe("while a start is under way", () => {
+  test.each([
+    {
+      label: CHANGE_SFTP_CONNECTION_LABEL,
+      failure: () => failureFor("security", mismatch(), { seat: "inviter" }),
+    },
+    {
+      label: "Start over with a fresh invitation",
+      failure: () =>
+        failureFor("exchange", new BrowserSshPasswordNotOfferedError("ana"), {
+          seat: "inviter",
+        }),
+    },
+  ])("$label waits, and says why", async ({ label, failure }) => {
+    const { onStartOver } = renderInviter(failure(), {
+      reopenHeldReason: START_UNDER_WAY_HOLD,
+    });
+    const recovery = page.getByRole("button", { name: label });
+    await expect.element(recovery).toBeDisabled();
+    await expect
+      .element(recovery)
+      .toHaveAccessibleDescription(START_UNDER_WAY_HOLD);
+    await recovery.click({ force: true });
+    expect(onStartOver).not.toHaveBeenCalled();
   });
 });
 

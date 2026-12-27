@@ -1051,8 +1051,9 @@ export const CHANGE_SFTP_CONNECTION_LABEL = "Change SFTP connection";
  * One recovery a failure surface offers -- Try again, Start over, Back to
  * your columns -- with the confirm the console's discard hazard calls for.
  *
- * Every recovery here discards the console's exchange for this run: the
- * run's folder is DELETEd to free the single slot, which is irreversible.
+ * Every recovery here discards the console's exchange for this run, unless
+ * the console no longer has it: the run's folder is DELETEd to free the
+ * single slot, which is irreversible.
  * It acts straight through except where the run may have left an exchange
  * record standing untaken ({@link untakenRecordConfirm}), which it confirms
  * first, since that record cannot be recreated.
@@ -1357,6 +1358,33 @@ export function StartPageLink() {
   );
 }
 
+/** Where the files of a run the console no longer has are, where the console
+ * says it left any. The next run started here takes the place of the only
+ * pointer the start page has to that folder, so the alert names it. */
+function LeftRunFolder({ folder }: { folder: DiscardFolder | undefined }) {
+  if (folder === undefined) return null;
+  return (
+    <p>
+      Its files are still in the folder <code>{folder.name}</code> in the
+      console&apos;s working directory.
+    </p>
+  );
+}
+
+/** Where to find the files of a run started on this screen that the console no
+ * longer has: their folder, or the start page where no folder is known. */
+export function GoneRunFiles({
+  folder,
+}: {
+  folder: DiscardFolder | undefined;
+}) {
+  return folder === undefined ? (
+    <p>The start page shows any files it left.</p>
+  ) : (
+    <LeftRunFolder folder={folder} />
+  );
+}
+
 /**
  * The run column once the run a busy create re-attached it to has failed, the
  * page has lost that run's events, or the console no longer has it: a fixed
@@ -1386,12 +1414,7 @@ export function ReattachedRunFailed({
     <>
       <h1 tabIndex={-1}>This console already held another exchange</h1>
       <FailureAlert failure={failure}>
-        {gone && folder !== undefined && (
-          <p>
-            Its files are still in the folder <code>{folder.name}</code> in the
-            console&apos;s working directory.
-          </p>
-        )}
+        {gone && <LeftRunFolder folder={folder} />}
         {(!gone || onStartOwn === undefined) && <StartPageLink />}
         {onStartOwn !== undefined &&
           (gone ? (

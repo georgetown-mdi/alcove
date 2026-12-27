@@ -26,6 +26,7 @@ import {
   CONFIGURATION_SAVED,
   CONFIGURATION_SAVE_WARNED_TITLE,
   CREATE_INVITATION_LABEL,
+  CREDENTIAL_SUPPLIED_FOR_RUN,
   EDITED_TERMS_TITLE,
   IN_PLACE_IDENTITY_FILE_NOTICE,
   IN_PLACE_IDENTITY_WRITTEN_NOTICE,
@@ -3393,7 +3394,11 @@ describe("the open configuration over the files it is derived across", () => {
     saveRefusal?: { error: string; reason?: string; detail?: string },
     answered: Record<string, unknown> = {},
     rendezvous: unknown = { configured: true, locator: "rendezvous-folder" },
-    saveAnswer?: { written: true; connection?: unknown },
+    saveAnswer?: {
+      written: true;
+      connection?: unknown;
+      reopenRefusal?: string;
+    },
     sharedKeys: Array<SharedSigningKey> = [],
   ): Promise<void> {
     stubConfigRoute(
@@ -3708,7 +3713,11 @@ describe("the open configuration over the files it is derived across", () => {
   async function editOpenedHost(
     host: string,
     answered: Record<string, unknown> = {},
-    saveAnswer?: { written: true; connection?: unknown },
+    saveAnswer?: {
+      written: true;
+      connection?: unknown;
+      reopenRefusal?: string;
+    },
   ): Promise<void> {
     await reviewOpenedRun(
       "sftp",
@@ -4849,12 +4858,16 @@ describe("the open configuration over the files it is derived across", () => {
     name: string;
     answer?: { status: number; body: unknown };
     message: string;
+    reason: string;
   }>([
     {
       name: "does not answer",
       message:
         "The console could not open alcove.yaml again, because it could not " +
         "read your working folder. Try opening alcove.yaml again.",
+      reason:
+        "The console could not read your working folder. Try opening " +
+        "alcove.yaml again.",
     },
     {
       name: "is refused",
@@ -4862,6 +4875,7 @@ describe("the open configuration over the files it is derived across", () => {
       message:
         "The console could not open alcove.yaml again. " +
         "Set metadata[0].type to ssn.",
+      reason: "Set metadata[0].type to ssn.",
     },
     {
       name: "finds no file",
@@ -4869,10 +4883,13 @@ describe("the open configuration over the files it is derived across", () => {
       message:
         "The console could not open alcove.yaml again. There is no " +
         "alcove.yaml in your working folder. Put it back, then open it again.",
+      reason:
+        "There is no alcove.yaml in your working folder. Put it back, then " +
+        "open it again.",
     },
   ])(
-    "a start whose read after its save $name says the save was made, starts nothing, and runs once the file is opened again",
-    async ({ answer, message }) => {
+    "a start whose read after its save $name says the save was made, starts nothing, says why a reopening fails, and runs once the file is opened again",
+    async ({ answer, message, reason }) => {
       await reviewSharedFolder({});
       await openDisclosure(/^Everything else/);
       await page.getByLabelText("about", { exact: true }).fill("a note");
@@ -4888,11 +4905,21 @@ describe("the open configuration over the files it is derived across", () => {
       await flushPendingUpdates();
       expect(writes).toEqual(["save"]);
       expect(createdBodies).toEqual([]);
-      failingRead.on = false;
       await alert
         .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
         .click();
+      const notReopened = page.getByRole("alert").filter({
+        hasText: "The console could not open alcove.yaml again",
+      });
+      await expect
+        .element(notReopened.getByText(reason, { exact: true }))
+        .toBeVisible();
       await expect.element(alert).not.toBeInTheDocument();
+      failingRead.on = false;
+      await notReopened
+        .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
+        .click();
+      await expect.element(notReopened).not.toBeInTheDocument();
       await startRuns();
       expect(createdBodies).toEqual([
         expect.objectContaining({ mountedConfigurationOpened: true }),
@@ -4953,6 +4980,52 @@ describe("the open configuration over the files it is derived across", () => {
         },
       },
     ]);
+  });
+
+  test("a saved SFTP server stands as the file's where the console could not open the file again", async () => {
+    const reopenRefusal = "Set metadata[0].type to ssn.";
+    await editOpenedHost(
+      "new-server.example.org",
+      {},
+      {
+        written: true,
+        reopenRefusal,
+      },
+    );
+    await page.getByRole("button", { name: SAVE_CONFIGURATION_LABEL }).click();
+    await expect
+      .element(page.getByText(reopenRefusal, { exact: false }))
+      .toBeVisible();
+    expect(savedBodies).toEqual([
+      { server: { host: "new-server.example.org" } },
+    ]);
+    await expect
+      .element(page.getByRole("button", { name: "Undo connection changes" }))
+      .not.toBeInTheDocument();
+    expect(app.container.textContent).toContain("new-server.example.org");
+    expect(app.container.textContent).not.toContain(PINNED_SERVER.host);
+  });
+
+  test("a saved SFTP server whose file did not open again asks again for the credential chosen for the old one", async () => {
+    const setting = "connection.server.password";
+    await editOpenedHost(
+      "new-server.example.org",
+      { unreadableCredentials: [setting], suppliedCredentials: [setting] },
+      {
+        written: true,
+        reopenRefusal: "Set metadata[0].type to ssn.",
+      },
+    );
+    const held = page.getByText(CREDENTIAL_SUPPLIED_FOR_RUN);
+    await expect.element(held).toBeInTheDocument();
+    await page.getByRole("button", { name: SAVE_CONFIGURATION_LABEL }).click();
+    await expect
+      .element(page.getByText(unreadableCredentialPrompt(setting)))
+      .toBeInTheDocument();
+    await expect.element(held).not.toBeInTheDocument();
+    await expect
+      .element(page.getByRole("button", { name: START_OPENED_EXCHANGE_LABEL }))
+      .toBeDisabled();
   });
 
   test("separate folders on an opened file's connection keep every file, locked until it names one folder again", async () => {

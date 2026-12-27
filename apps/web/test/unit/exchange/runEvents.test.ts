@@ -116,6 +116,7 @@ function seat(
     reattached: undefined as JobRunStatus | undefined,
     reattaching: false,
     jobId: undefined as string | undefined,
+    released: false,
   };
   const raiseFailure = vi.fn();
   const offerRunRecord = vi.fn();
@@ -152,6 +153,9 @@ function seat(
     },
     setJobId: (id) => {
       state.jobId = id;
+    },
+    releaseJob: () => {
+      state.released = true;
     },
     offerRunRecord,
   });
@@ -352,8 +356,41 @@ describe("buildRunEvents", () => {
       connectionLost: true,
       retry: "withheld",
     });
+    expect(state.released).toBe(false);
     expect(state.run.failed).toBe(true);
     expect(raiseFailure).not.toHaveBeenCalled();
+  });
+
+  test("a console run started here that the console no longer has does not read as failed", () => {
+    const { state, events, raiseFailure } = seat();
+
+    events.onRunConfiguration?.({});
+    events.onError({
+      category: "exchange",
+      error: new JobApiRequestError(404, "no such job"),
+    });
+
+    expect(state.failure).toEqual({
+      category: "exchange",
+      title: "The console no longer has this exchange",
+      message:
+        "It was discarded, or the console restarted. It may have sent your " +
+        "data to your partner, so check with them before you run it again.",
+      runGone: true,
+      retry: "offered",
+    });
+    expect(state.released).toBe(true);
+    expect(state.run.failed).toBe(true);
+    expect(raiseFailure).not.toHaveBeenCalled();
+  });
+
+  test("a create the console answers 404 made no run to lose", () => {
+    const { events, raiseFailure } = seat();
+    const error = new JobApiRequestError(404, "no such route");
+
+    events.onError({ category: "exchange", error });
+
+    expect(raiseFailure).toHaveBeenCalledWith("exchange", error, {});
   });
 
   test("a run the console no longer has once re-attached to leaves the retry offered", async () => {
@@ -372,11 +409,15 @@ describe("buildRunEvents", () => {
       expect(state.failure).toEqual({
         category: "exchange",
         title: "The console no longer has that exchange",
-        message: "It was discarded, or the console restarted.",
+        message:
+          "It was discarded, or the console restarted. It may have sent your " +
+          "data to your partner, so check with them before you run it again.",
         runGone: true,
         retry: "offered",
       }),
     );
+    expect(state.released).toBe(true);
+    expect(state.jobId).toBe("job-live");
     expect(raiseFailure).not.toHaveBeenCalled();
   });
 
@@ -443,6 +484,7 @@ describe("buildRunEvents", () => {
       setReattached: vi.fn(),
       setReattaching: vi.fn(),
       setJobId: vi.fn(),
+      releaseJob: vi.fn(),
     });
 
     expect(events.onNotice).toBeUndefined();

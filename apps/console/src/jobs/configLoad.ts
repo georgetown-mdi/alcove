@@ -82,6 +82,7 @@ import {
   runsInPlace,
 } from "@alcove/console-job-api/intentSchemas";
 import { HANDOFF_SIGNING_IDENTITY_PLACEHOLDER } from "@alcove/printed-run-commands/handoffBindPaths";
+import { sftpServerIdentity } from "@alcove/console-job-api/jobCreateRefusal";
 
 import {
   MAX_CONFIGURATION_FILE_BYTES,
@@ -890,8 +891,7 @@ export function mountedInPlaceConfiguration(
   const namesKeyStore = document.keyStore !== undefined;
   const serverCredentials = documentServerCredentials(document);
   const server = sftpServerOf(document);
-  const serverIdentity =
-    server === undefined ? undefined : sftpServerIdentity(server);
+  const serverIdentity = documentServerIdentity(document);
   const sharedFolders = sharedFoldersOf(document);
   return {
     source,
@@ -989,13 +989,13 @@ function sftpServerOf(document: ExchangeSpec): RefusedSftpServer | undefined {
   };
 }
 
-/** `server` as one comparable string of its host, port, and username. */
-function sftpServerIdentity({
-  host,
-  port,
-  username,
-}: RefusedSftpServer): string {
-  return JSON.stringify([host, port ?? null, username ?? null]);
+/** The {@link sftpServerIdentity} of the server an sftp document connects to;
+ * undefined for any other channel. */
+export function documentServerIdentity(
+  document: ExchangeSpec,
+): string | undefined {
+  const server = sftpServerOf(document);
+  return server === undefined ? undefined : sftpServerIdentity(server);
 }
 
 /** The credential fields an sftp document's server block states; empty for

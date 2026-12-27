@@ -17,8 +17,9 @@ import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
  * command. */
 function termsApplyOutcomeText(
   outcome: Parameters<typeof termsApplyOutcomeMessage>[0],
+  wayBack?: Parameters<typeof termsApplyOutcomeMessage>[2],
 ): string {
-  return termsApplyOutcomeMessage(outcome, false).message;
+  return termsApplyOutcomeMessage(outcome, false, wayBack).message;
 }
 
 const RELAYED_EVENT: RelayEvent = {
@@ -185,6 +186,24 @@ describe("applying the proposal from the run step", () => {
       expect(text).toContain("did not confirm");
       expect(text).not.toMatch(/not changed|nothing was applied/);
     }
+  });
+
+  test("names Discard, and no Start over, where the page offers only that", () => {
+    for (const outcome of [
+      "configuration-changed",
+      "proposal-changed",
+      "refused",
+      "unavailable",
+      "error",
+    ] as const) {
+      const text = termsApplyOutcomeText(outcome, "discard");
+      expect(text).toMatch(/choose Discard/i);
+      expect(text).not.toMatch(/start over/i);
+      expect(termsApplyOutcomeText(outcome)).toMatch(/start over/i);
+    }
+    expect(termsApplyOutcomeMessage("busy", false, "discard")).toEqual(
+      termsApplyOutcomeMessage("busy", false),
+    );
   });
 
   test("says the partner's proposed terms changed, and names no command", () => {

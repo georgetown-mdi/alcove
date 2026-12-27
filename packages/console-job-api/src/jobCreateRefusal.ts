@@ -99,6 +99,15 @@ export interface RefusedSftpServer {
   username?: string;
 }
 
+/** `server` as one comparable string of its host, port, and username. */
+export function sftpServerIdentity({
+  host,
+  port,
+  username,
+}: RefusedSftpServer): string {
+  return JSON.stringify([host, port ?? null, username ?? null]);
+}
+
 /** The longest host or username a refusal body's server may state, which a
  * body holding more is read as naming no server. */
 const REFUSED_SFTP_SERVER_FIELD_MAX_CODE_UNITS = 512;
