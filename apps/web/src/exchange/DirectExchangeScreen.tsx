@@ -387,7 +387,6 @@ export function DirectExchangeScreen() {
               note={CSV_DELIMITER_LOCAL_NOTICE}
             />
             <ServerFilePicker
-              onWindows={rendezvous?.onWindows === true}
               committed={
                 consoleSource !== undefined
                   ? { name: consoleSource.name }

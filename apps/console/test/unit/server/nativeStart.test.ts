@@ -264,12 +264,29 @@ describe("the shared folder", () => {
   const report = async (): Promise<unknown> =>
     JSON.parse((await send(portOf(0), { path: "/api/jobs/rendezvous" })).body);
 
-  test("is the working folder where none is set", async () => {
+  test("is the working folder where none is set, and so is the input folder", async () => {
     await start(exchange);
+    const inputs = await send(portOf(0), { path: "/api/jobs/inputs" });
+    expect(JSON.parse(inputs.body)).toMatchObject({
+      configured: true,
+      readable: true,
+    });
     expect(await report()).toMatchObject({
       configured: true,
       folderName: "exchange",
       sharesDataRoot: true,
+    });
+  });
+
+  test("is reported unusable only with the reason, as with an outbound folder alone", async () => {
+    vi.stubEnv(
+      "JOB_RENDEZVOUS_OUTBOUND_DIR",
+      path.join(path.dirname(exchange), "to-partner"),
+    );
+    await start(exchange);
+    expect(await report()).toMatchObject({
+      configured: false,
+      problem: expect.stringContaining("no inbound one") as string,
     });
   });
 

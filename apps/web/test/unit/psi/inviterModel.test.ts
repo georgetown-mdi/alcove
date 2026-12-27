@@ -1801,56 +1801,41 @@ describe("transport chooser copy by deployment", () => {
 
   test.each([
     [
-      "no shared folder",
-      false,
-      { onWindows: true },
-      "Unavailable: this console has no shared folder. To run a " +
-        "shared-folder exchange here, start the console again with " +
-        "JOB_RENDEZVOUS_DIR set to a folder both parties can reach.",
-    ],
-    [
       "one shared folder",
-      true,
       { onWindows: true },
       "Runs the exchange here against this console's shared folder. Your",
     ],
     [
       "separate folders",
-      true,
       { onWindows: true, split: true },
       "Runs the exchange here against this console's two shared folders: it",
     ],
     [
       "one shared folder in a container",
-      true,
       {},
       "Runs the exchange here against the shared folder mounted on this " +
         "console. Your",
     ],
     [
       "separate folders in a container",
-      true,
       { split: true },
       "Runs the exchange here against the two shared folders mounted on this " +
         "console: it",
     ],
-  ])(
-    "the shared-folder card's description with %s",
-    (_case, configured, shape, start) => {
-      const { filedropDescription } = transportChooserCopy(
-        true,
-        false,
-        configured,
-        false,
-        shape,
+  ])("the shared-folder card's description with %s", (_case, shape, start) => {
+    const { filedropDescription } = transportChooserCopy(
+      true,
+      false,
+      true,
+      false,
+      shape,
+    );
+    expect(filedropDescription.slice(0, start.length)).toBe(start);
+    if ("onWindows" in shape)
+      expect(filedropDescription).not.toMatch(
+        /\/rendezvous|\/input|mount|docker/i,
       );
-      expect(filedropDescription.slice(0, start.length)).toBe(start);
-      if ("onWindows" in shape)
-        expect(filedropDescription).not.toMatch(
-          /\/rendezvous|\/input|mount|docker/i,
-        );
-    },
-  );
+  });
 
   test("an unavailable console relays its own reason over the generic one", () => {
     const problem =

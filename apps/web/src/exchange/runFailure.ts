@@ -634,8 +634,8 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
     title: "The console could not write to your working folder",
     message:
       "The console could not write alcove.yaml and .alcove.key into the " +
-      "working folder. Check that the folder is mounted writable, then try " +
-      "again.",
+      "working folder. Check that the folder is there and that the console " +
+      "has permission to write to it, then try again.",
   }),
   // A WebRTC run whose invitation names a coordination server or relay other
   // than the one the console holds: it was changed or cleared since the

@@ -4,7 +4,6 @@ import { Alert, Button, Group, Radio, Stack, Text } from "@mantine/core";
 import { IconAlertCircle, IconAlertTriangle } from "@tabler/icons-react";
 
 import {
-  WINDOWS_SHARED_FOLDER_SETTING,
   consoleSharedFolder,
   consoleSharedFolderPair,
 } from "@psi/sharedFolderWords";
@@ -102,6 +101,7 @@ export function DirectServerSection({
 }) {
   const blockedReasonId = useId();
   const rendezvousConfigured = rendezvous?.configured === true;
+  const sharedFolderProblem = rendezvous?.problem;
   const onWindows = rendezvous?.onWindows === true;
   const sftpReady = sftpConnection != null;
   const transportReady =
@@ -123,7 +123,7 @@ export function DirectServerSection({
   const blockedReason = directServerBlockedReason({
     transport,
     transportReady,
-    onWindows,
+    sharedFolderProblem,
     exchangeFilesBlocked:
       exchangeFilesProblems(withRequiredRetain(exchangeFiles, separateFolders))
         .length > 0,
@@ -164,10 +164,11 @@ export function DirectServerSection({
             label={
               rendezvousConfigured
                 ? "A shared folder on this console"
-                : onWindows
-                  ? "A shared folder (this console has none)"
+                : sharedFolderProblem !== undefined
+                  ? "A shared folder (this console's shared folders cannot be used)"
                   : "A shared folder (no shared folder is mounted on this console)"
             }
+            description={transport === "sftp" ? sharedFolderProblem : undefined}
           />
         </Stack>
       </Radio.Group>
@@ -229,8 +230,8 @@ export function DirectServerSection({
           color="info"
           icon={<IconAlertCircle aria-hidden />}
           title={
-            onWindows
-              ? "No shared folder is set"
+            sharedFolderProblem !== undefined
+              ? "The shared folders cannot be used"
               : "No shared folder is mounted"
           }
         >
@@ -238,10 +239,8 @@ export function DirectServerSection({
               pair of mounts reports itself unconfigured, and the generic
               sentence would send an operator who already mounted two folders to
               add a third. */}
-          {rendezvous?.problem ??
-            (onWindows
-              ? `This console has no shared folder, so a shared-folder exchange cannot run here. Choose SFTP, or start the console again with ${WINDOWS_SHARED_FOLDER_SETTING}.`
-              : "This console has no shared folder mounted, so a shared-folder exchange cannot run here. Choose SFTP, or mount a shared folder and start the console again.")}
+          {sharedFolderProblem ??
+            "This console has no shared folder mounted, so a shared-folder exchange cannot run here. Choose SFTP, or mount a shared folder and start the console again."}
         </Alert>
       )}
 

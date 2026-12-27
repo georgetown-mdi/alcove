@@ -138,15 +138,12 @@ function profileLiveMessage(
  */
 export function ServerFilePicker({
   committed,
-  onWindows,
   delimiter,
   commitWithheld,
   refreshKey,
   onUse,
   onInvalidate,
 }: {
-  /** Whether the console runs on Windows, where no folder is mounted. */
-  onWindows: boolean;
   /** A value the parent changes when it has put files in the folder itself,
    * so the listing is read again. */
   refreshKey?: number;
@@ -298,7 +295,6 @@ export function ServerFilePicker({
         ) : (
           <ListingView
             listing={listing}
-            onWindows={onWindows}
             committed={committed}
             selectionClosed={delimiterRefused}
             onRefresh={refresh}
@@ -314,14 +310,12 @@ export function ServerFilePicker({
  * refresh control. */
 function ListingView({
   listing,
-  onWindows,
   committed,
   selectionClosed,
   onRefresh,
   onSelect,
 }: {
   listing: JobInputsResult | "loading";
-  onWindows: boolean;
   committed: WorkInputReference | undefined;
   /** Set while the delimiter choice is refused: no file is profiled by a value the
    * rule rejects, so the row actions are closed until the choice resolves. */
@@ -369,12 +363,9 @@ function ListingView({
         title="No input folder configured"
         action={refreshButton}
       >
-        {"This console has no folder to list your input files from. " +
-          (onWindows
-            ? "Start the console again with JOB_INPUT_DIR set to the folder " +
-              "holding them."
-            : `Mount the folder holding them at ${CONSOLE_MOUNT_POINTS.input}, ` +
-              "then start the console again.")}
+        {"This console has no folder to list your input files from. Mount " +
+          `the folder holding them at ${CONSOLE_MOUNT_POINTS.input}, then ` +
+          "start the console again."}
       </MountStateNotice>
     );
 
@@ -390,10 +381,8 @@ function ListingView({
         title={`Could not read ${folder}`}
         action={refreshButton}
       >
-        {onWindows
-          ? `Check that ${folder} opens in File Explorer, then refresh.`
-          : `Check that ${folder} is mounted and readable on this console, ` +
-            "then refresh."}
+        {`Check that ${folder} is there and that the console has permission ` +
+          "to read it, then refresh."}
       </MountStateNotice>
     );
 

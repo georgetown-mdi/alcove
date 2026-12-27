@@ -32,6 +32,10 @@ import {
   prepareAcceptedInvitation,
 } from "@psi/acceptInvitation";
 import {
+  consoleSharedFolder,
+  consoleSharedFolderPair,
+} from "@psi/sharedFolderWords";
+import {
   emptyColumnPositions,
   overlongCoverageColumns,
   refusedColumnNames,
@@ -2260,7 +2264,6 @@ function AcceptorInvitationScreen({
                   note={CSV_DELIMITER_LOCAL_NOTICE}
                 />
                 <ServerFilePicker
-                  onWindows={rendezvous?.onWindows === true}
                   committed={
                     consoleSource !== undefined
                       ? { name: consoleSource.name }
@@ -2387,9 +2390,10 @@ function AcceptorInvitationScreen({
                     though the other did not exist. */}
                 {rendezvous?.split === true ? (
                   <>
-                    This exchange runs through the two shared folders mounted on
-                    this console: it reads your partner&apos;s files out of one
-                    and writes yours into the other.{" "}
+                    This exchange runs through{" "}
+                    {consoleSharedFolderPair(rendezvous.onWindows === true)}: it
+                    reads your partner&apos;s files out of one and writes yours
+                    into the other.{" "}
                     {rendezvous.folderName !== undefined &&
                     rendezvous.outboundFolderName !== undefined ? (
                       <>
@@ -2410,20 +2414,19 @@ function AcceptorInvitationScreen({
                 ) : (
                   <>
                     {rendezvous?.folderName === undefined ? (
-                      <>
-                        This exchange runs through the shared folder mounted on
-                      </>
+                      <>This exchange runs through </>
                     ) : (
                       <>
                         This exchange runs through{" "}
                         <span className={styles.mono}>
                           {rendezvous.folderName}
                         </span>
-                        , the shared folder mounted on
+                        ,{" "}
                       </>
-                    )}{" "}
-                    this console. Check with your partner that you are both
-                    using the same shared folder.
+                    )}
+                    {consoleSharedFolder(rendezvous?.onWindows === true)}. Check
+                    with your partner that you are both using the same shared
+                    folder.
                   </>
                 )}
               </Alert>

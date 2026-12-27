@@ -1099,6 +1099,56 @@ describe("console acceptor shared-folder confirmation", () => {
 
   test.each([
     {
+      shape: "one named folder",
+      endpoint: FILEDROP_ENDPOINT,
+      body: {
+        configured: true,
+        locator: APPLIANCE_FOLDER_NAME,
+        folderName: APPLIANCE_FOLDER_NAME,
+      },
+      sentence:
+        `This exchange runs through ${APPLIANCE_FOLDER_NAME}, this console's ` +
+        "shared folder. Check with your partner",
+    },
+    {
+      shape: "one folder it cannot name",
+      endpoint: FILEDROP_ENDPOINT,
+      body: { configured: true, locator: "rendezvous-folder" },
+      sentence:
+        "This exchange runs through this console's shared folder. Check with " +
+        "your partner",
+    },
+    {
+      shape: "two folders",
+      endpoint: SPLIT_FILEDROP_ENDPOINT,
+      body: splitRendezvousBody(),
+      sentence:
+        "This exchange runs through this console's two shared folders: it " +
+        "reads your partner's files",
+    },
+  ])(
+    "on Windows, the confirmation of $shape does not call it mounted",
+    async ({ endpoint, body, sentence }) => {
+      stubRendezvousReport({ ...body, onWindows: true });
+      window.location.hash = await encodeToken(endpoint);
+      app.render(createElement(AcceptorScreen));
+
+      await page
+        .getByRole("button", { name: "Continue: consent & your file" })
+        .click();
+
+      await expect
+        .element(page.getByText(/^Confirm the shared folders?$/))
+        .toBeInTheDocument();
+      expect(app.container.textContent).toContain(sentence);
+      expect(app.container.textContent).not.toMatch(
+        /folders? mounted on this console/,
+      );
+    },
+  );
+
+  test.each([
+    {
       shape: "a two-folder invitation against one mounted folder",
       endpoint: SPLIT_FILEDROP_ENDPOINT,
       body: { configured: true, locator: "rendezvous-folder" },

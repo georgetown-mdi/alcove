@@ -770,7 +770,7 @@ describe("failureFor", () => {
     );
   });
 
-  test("a WebRTC run whose working folder refused its files names the files and the mount, and offers a retry", () => {
+  test("a WebRTC run whose working folder refused its files names the files and the folder, and offers a retry", () => {
     const failure = failureFor(
       "exchange",
       new JobApiRequestError(
@@ -785,8 +785,8 @@ describe("failureFor", () => {
     expect(failure.retry).toBe("offered");
     expect(failure.message).toBe(
       "The console could not write alcove.yaml and .alcove.key into the " +
-        "working folder. Check that the folder is mounted writable, then try " +
-        "again.",
+        "working folder. Check that the folder is there and that the console " +
+        "has permission to write to it, then try again.",
     );
   });
 

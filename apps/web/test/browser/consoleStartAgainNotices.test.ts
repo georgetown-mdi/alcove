@@ -15,6 +15,9 @@ import { ServerFilePicker } from "@console/ServerFilePicker";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 
+import type { DirectTransport } from "@exchange/directExchangeModel";
+import type { JobRendezvousConfig } from "@psi/jobClient/workInputClient";
+
 // The notices for a folder this console was started without, whose step is
 // starting it again with the folder mounted.
 
@@ -26,117 +29,89 @@ vi.mock("@utils/clientConfig", async (importOriginal) =>
 
 const app = createAppMount();
 
-/** What only a container's operator can do. */
-const CONTAINER_WORDS = /\/rendezvous|\/input|mount|docker/i;
-
 afterEach(async () => {
   await flushPendingUpdates();
   app.unmount();
   vi.unstubAllGlobals();
 });
 
-test.each([
-  {
-    where: "in a container",
-    rendezvous: { configured: false },
-    notice:
-      "This console has no shared folder mounted, so a shared-folder " +
-      "exchange cannot run here. Choose SFTP, or mount a shared folder " +
-      "and start the console again.",
-  },
-  {
-    where: "on Windows",
-    rendezvous: { configured: false, onWindows: true as const },
-    notice:
-      "This console has no shared folder, so a shared-folder exchange cannot " +
-      "run here. Choose SFTP, or start the console again with " +
-      "JOB_RENDEZVOUS_DIR set to a folder both parties can reach.",
-  },
-])(
-  "a console with no shared folder $where says how to give it one",
-  async ({ rendezvous, notice }) => {
-    app.render(
-      createElement(DirectServerSection, {
-        transport: "filedrop",
-        onTransport: () => {},
-        sftpConnection: null,
-        rendezvous,
-        exchangeFiles: EXCHANGE_FILES_DEFAULT,
-        separateFolders: false,
-        onExchangeFiles: () => {},
-        connectionTuning: CONNECTION_TUNING_DEFAULT,
-        onConnectionTuning: () => {},
-        runDiagnostics: RUN_DIAGNOSTICS_DEFAULT,
-        onRunDiagnostics: () => {},
-        onAuthorConnection: () => {},
-        onClearConnection: () => {},
-        onContinue: () => {},
-        onBack: () => {},
-      }),
-    );
-    await expect
-      .element(page.getByText(notice, { exact: true }))
-      .toBeInTheDocument();
-    if (rendezvous.onWindows === true)
-      expect(app.container.textContent).not.toMatch(CONTAINER_WORDS);
-  },
-);
+const serverSection = (
+  transport: DirectTransport,
+  rendezvous: JobRendezvousConfig,
+) =>
+  createElement(DirectServerSection, {
+    transport,
+    onTransport: () => {},
+    sftpConnection: null,
+    rendezvous,
+    exchangeFiles: EXCHANGE_FILES_DEFAULT,
+    separateFolders: false,
+    onExchangeFiles: () => {},
+    connectionTuning: CONNECTION_TUNING_DEFAULT,
+    onConnectionTuning: () => {},
+    runDiagnostics: RUN_DIAGNOSTICS_DEFAULT,
+    onRunDiagnostics: () => {},
+    onAuthorConnection: () => {},
+    onClearConnection: () => {},
+    onContinue: () => {},
+    onBack: () => {},
+  });
 
-test.each([
-  {
-    listing: "no input folder",
-    body: { configured: false, readable: true, files: [] },
-    onWindows: false,
-    notice:
-      "This console has no folder to list your input files from. Mount the " +
-      "folder holding them at /input, then start the console again.",
-  },
-  {
-    listing: "no input folder on Windows",
-    body: { configured: false, readable: true, files: [] },
-    onWindows: true,
-    notice:
-      "This console has no folder to list your input files from. Start the " +
-      "console again with JOB_INPUT_DIR set to the folder holding them.",
-  },
-  {
-    listing: "a folder it cannot read",
-    body: { configured: true, readable: false, files: [] },
-    onWindows: false,
-    notice:
-      "Check that your folder is mounted and readable on this console, then " +
-      "refresh.",
-  },
-  {
-    listing: "a folder it cannot read on Windows",
-    body: { configured: true, readable: false, files: [] },
-    onWindows: true,
-    notice: "Check that your folder opens in File Explorer, then refresh.",
-  },
-])(
-  "the file picker with $listing says what to do",
-  async ({ body, onWindows, notice }) => {
-    vi.stubGlobal("fetch", () =>
-      Promise.resolve(
-        new Response(JSON.stringify(body), {
-          headers: { "Content-Type": "application/json" },
-        }),
+test("a console with no shared folder says to mount one and start the console again", async () => {
+  app.render(serverSection("filedrop", { configured: false }));
+  await expect
+    .element(
+      page.getByText(
+        "This console has no shared folder mounted, so a shared-folder " +
+          "exchange cannot run here. Choose SFTP, or mount a shared folder " +
+          "and start the console again.",
+        { exact: true },
       ),
-    );
-    app.render(
-      createElement(ServerFilePicker, {
-        committed: undefined,
-        onWindows,
-        onUse: () => {},
-      }),
-    );
-    await expect
-      .element(page.getByText(notice, { exact: true }))
-      .toBeInTheDocument();
-    if (onWindows)
-      expect(app.container.textContent).not.toMatch(CONTAINER_WORDS);
-  },
-);
+    )
+    .toBeInTheDocument();
+});
+
+test("shared folders the console cannot use are not called missing, and the reason is under the disabled choice", async () => {
+  const problem =
+    "This console has an outbound shared folder but no inbound one. Set " +
+    "JOB_RENDEZVOUS_DIR to the folder your partner writes into and start the " +
+    "console again.";
+  app.render(
+    serverSection("sftp", { configured: false, onWindows: true, problem }),
+  );
+  const choice = page.getByRole("radio", {
+    name: "A shared folder (this console's shared folders cannot be used)",
+  });
+  await expect.element(choice).toBeDisabled();
+  await expect.element(page.getByText(problem, { exact: true })).toBeVisible();
+  expect(app.container.textContent).not.toContain("no shared folder");
+});
+
+test("a file picker whose folder cannot be read says what to check", async () => {
+  vi.stubGlobal("fetch", () =>
+    Promise.resolve(
+      new Response(
+        JSON.stringify({ configured: true, readable: false, files: [] }),
+        { headers: { "Content-Type": "application/json" } },
+      ),
+    ),
+  );
+  app.render(
+    createElement(ServerFilePicker, {
+      committed: undefined,
+      onUse: () => {},
+    }),
+  );
+  await expect
+    .element(
+      page.getByText(
+        "Check that your folder is there and that the console has permission " +
+          "to read it, then refresh.",
+        { exact: true },
+      ),
+    )
+    .toBeInTheDocument();
+});
 
 test("a console with no secrets folder says to mount one and start the console again", async () => {
   vi.stubGlobal("fetch", () =>

@@ -575,7 +575,6 @@ describe("the agreed-server step's continue gate", () => {
   ): DirectServerGates => ({
     transport: "sftp",
     transportReady: true,
-    onWindows: false,
     exchangeFilesBlocked: false,
     connectionTuningBlocked: false,
     runDiagnosticsBlocked: false,
@@ -605,13 +604,10 @@ describe("the agreed-server step's continue gate", () => {
         gates({
           transport: "filedrop",
           transportReady: false,
-          onWindows: true,
+          sharedFolderProblem: "Set both shared folders.",
         }),
       ),
-    ).toBe(
-      "Start the console again with JOB_RENDEZVOUS_DIR set to a folder both " +
-        "parties can reach, or choose SFTP, to continue.",
-    );
+    ).toBe("Set both shared folders.");
   });
 
   test("a refused connection-tuning value names that card rather than the file-handling one", () => {

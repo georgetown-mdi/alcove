@@ -68,7 +68,6 @@ export function YourFileSection({
   alert,
   notice,
   committed,
-  onWindows,
   onCommit,
   onInvalidate,
   onContinue,
@@ -102,8 +101,6 @@ export function YourFileSection({
   /** The file committed to the host on the console (its profiled reference), so the
    * picker marks its row; unused off the console. */
   committed?: WorkInputReference;
-  /** Whether the console runs on Windows; false off the console. */
-  onWindows: boolean;
   /** Commit a profiled console file to the host (the picker's "Use this file");
    * unused off the console. */
   onCommit?: (profile: ProfiledJobInput) => void;
@@ -166,7 +163,6 @@ export function YourFileSection({
           />
           <ServerFilePicker
             committed={committed}
-            onWindows={onWindows}
             delimiter={delimiterResolution}
             refreshKey={samplesAdded}
             onUse={(profile) => onCommit?.(profile)}

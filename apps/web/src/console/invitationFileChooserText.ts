@@ -22,8 +22,8 @@ export const INVITATION_FILE_CHOOSER_TEXT: WorkingFolderFileChooserText = {
     unreadable: {
       title: `Could not read ${WORKING_FOLDER_PHRASE}`,
       body:
-        "Check that it is mounted and readable on this console, then " +
-        "refresh. Or paste the invitation above.",
+        "Check that it is there and that the console has permission to read " +
+        "it, then refresh. Or paste the invitation above.",
     },
     empty: {
       title: `No files in ${WORKING_FOLDER_PHRASE}`,

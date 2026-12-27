@@ -11,7 +11,6 @@ import { CONFIG_SETTING_PROBLEM_TEXT } from "@alcove/cli-contract";
 import { CONSOLE_MOUNT_POINTS } from "@alcove/printed-run-commands/containerMountPoints";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
-import { WINDOWS_SHARED_FOLDER_SETTING } from "@psi/sharedFolderWords";
 import { fileRefusalSentence } from "@console/consoleInvitationModel";
 
 import type {
@@ -225,12 +224,6 @@ export const KEPT_SHARED_FOLDER_UNMOUNTED =
   "console. Start the console again with the shared folder mounted at " +
   `${CONSOLE_MOUNT_POINTS.sharedFolder}, then create the invitation.`;
 
-/** {@link KEPT_SHARED_FOLDER_UNMOUNTED} on a console running on Windows. */
-export const KEPT_SHARED_FOLDER_UNSET_ON_WINDOWS =
-  "Your alcove.yaml runs over a shared folder, and this console has none. " +
-  `Start the console again with ${WINDOWS_SHARED_FOLDER_SETTING}, then ` +
-  "create the invitation.";
-
 /** Why Create invitation is held over a kept file on a shared folder while
  * the console's report of its mount has not arrived. */
 export const KEPT_SHARED_FOLDER_LOADING = "Checking the shared folder.";
@@ -250,12 +243,7 @@ export function keptRunWithheld(
   if (keptConfigurationTransport(kept) !== "filedrop") return undefined;
   if (rendezvous === undefined) return KEPT_SHARED_FOLDER_LOADING;
   if (rendezvous.configured) return undefined;
-  return (
-    rendezvous.problem ??
-    (rendezvous.onWindows === true
-      ? KEPT_SHARED_FOLDER_UNSET_ON_WINDOWS
-      : KEPT_SHARED_FOLDER_UNMOUNTED)
-  );
+  return rendezvous.problem ?? KEPT_SHARED_FOLDER_UNMOUNTED;
 }
 
 /** What the page says where the console could not read the kept file. */

@@ -24,10 +24,6 @@ import {
   TRANSPORT_LEDGER_LABELS,
   TRANSPORT_RAIL_NOTES,
 } from "@psi/transportChooser";
-import {
-  WINDOWS_SHARED_FOLDER_PAIR_SETTINGS,
-  WINDOWS_SHARED_FOLDER_SETTING,
-} from "@psi/sharedFolderWords";
 import { acceptedSignalingServer } from "@console/signalingServerModel";
 
 import { CONSOLE_MOUNT_POINTS } from "@alcove/printed-run-commands/containerMountPoints";
@@ -609,17 +605,12 @@ export function acceptUnsupported(
         (split
           ? "This invitation runs over separate inbound and outbound folders, but " +
             "this console has no shared folders. Start the console again with " +
-            (rendezvous.onWindows === true
-              ? `${WINDOWS_SHARED_FOLDER_PAIR_SETTINGS}.`
-              : "the folder your partner writes into mounted at " +
-                `${CONSOLE_MOUNT_POINTS.sharedFolder} and the one you write into ` +
-                `at ${CONSOLE_MOUNT_POINTS.outboundSharedFolder}.`)
+            "the folder your partner writes into mounted at " +
+            `${CONSOLE_MOUNT_POINTS.sharedFolder} and the one you write into ` +
+            `at ${CONSOLE_MOUNT_POINTS.outboundSharedFolder}.`
           : "This invitation runs over a shared folder, but this console has no " +
-            "shared folder. Start the console again with " +
-            (rendezvous.onWindows === true
-              ? `${WINDOWS_SHARED_FOLDER_SETTING}.`
-              : "a folder both parties can reach mounted at " +
-                `${CONSOLE_MOUNT_POINTS.sharedFolder}.`)),
+            "shared folder. Start the console again with a folder both parties " +
+            `can reach mounted at ${CONSOLE_MOUNT_POINTS.sharedFolder}.`),
     };
   return undefined;
 }
@@ -652,7 +643,8 @@ export function acceptFoldersMismatch(
         "Your partner reads from one folder and writes to another, and this " +
         "console has one shared folder. Start the console again with " +
         (rendezvous.onWindows === true
-          ? WINDOWS_SHARED_FOLDER_PAIR_SETTINGS
+          ? "JOB_RENDEZVOUS_DIR set to the folder your partner writes into " +
+            "and JOB_RENDEZVOUS_OUTBOUND_DIR set to the one you write into"
           : "the folder you write into mounted at " +
             CONSOLE_MOUNT_POINTS.outboundSharedFolder) +
         ", or ask your partner for an invitation over one shared folder.",

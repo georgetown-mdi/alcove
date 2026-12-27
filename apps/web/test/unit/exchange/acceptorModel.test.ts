@@ -960,32 +960,6 @@ describe("acceptUnsupported (runnability by endpoint shape)", () => {
     );
   });
 
-  test.each([
-    [
-      "one shared folder",
-      SINGLE_DIR_FILEDROP,
-      "This invitation runs over a shared folder, but this console has no " +
-        "shared folder. Start the console again with JOB_RENDEZVOUS_DIR set " +
-        "to a folder both parties can reach.",
-    ],
-    [
-      "separate folders",
-      SPLIT_FILEDROP,
-      "This invitation runs over separate inbound and outbound folders, but " +
-        "this console has no shared folders. Start the console again with " +
-        "JOB_RENDEZVOUS_DIR set to the folder your partner writes into and " +
-        "JOB_RENDEZVOUS_OUTBOUND_DIR set to the one you write into.",
-    ],
-  ] as const)(
-    "on Windows, an invitation over %s names the settings",
-    (_folders, endpoint, message) => {
-      expect(
-        acceptUnsupported(endpoint, { ...NO_MOUNT, onWindows: true })?.message,
-      ).toBe(message);
-      expect(message).not.toMatch(CONTAINER_WORDS);
-    },
-  );
-
   test("a filedrop accept relays the console's own reason for an unusable pair", () => {
     // An incoherent pair reports itself unconfigured with a reason; relaying it is
     // what keeps an operator who already mounted two folders from being told to
