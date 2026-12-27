@@ -6,7 +6,7 @@ import type { FingerprintOutput } from "../src/fingerprintOutput.ts";
 import { expectSpecTableLists } from "../src/testSupport.ts";
 
 const SPEC_PATH = fileURLToPath(
-  new URL("../../../docs/spec/CLI_EVENTS.md", import.meta.url),
+  new URL("../../../docs/spec/CLI_STDOUT_LINES.md", import.meta.url),
 );
 
 const OUTPUT_FIELDS: Record<keyof FingerprintOutput, true> = {
@@ -15,7 +15,7 @@ const OUTPUT_FIELDS: Record<keyof FingerprintOutput, true> = {
   boundIdentity: true,
 };
 
-it("the CLI_EVENTS.md fingerprint line table lists exactly the fields FingerprintOutput declares", () => {
+it("the CLI_STDOUT_LINES.md fingerprint line table lists exactly the fields FingerprintOutput declares", () => {
   expectSpecTableLists(
     SPEC_PATH,
     "## The fingerprint line",

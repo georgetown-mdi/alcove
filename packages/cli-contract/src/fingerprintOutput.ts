@@ -1,5 +1,5 @@
 // The line `alcove signing fingerprint --json` prints on stdout. Contract:
-// docs/spec/CLI_EVENTS.md#the-fingerprint-line.
+// docs/spec/CLI_STDOUT_LINES.md#the-fingerprint-line.
 
 /** The `version` of the line `alcove signing fingerprint --json` prints. */
 export const FINGERPRINT_OUTPUT_VERSION = 1;

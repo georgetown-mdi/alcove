@@ -1,7 +1,7 @@
 // The checks `alcove accept` runs before its prompt whose outcome depends on
 // the decoded invitation alone, shared with `accept --review-only` so the two
 // refuse the same invitations
-// (docs/spec/CLI_EVENTS.md#the-invitation-review-line).
+// (docs/spec/CLI_STDOUT_LINES.md#the-invitation-review-line).
 
 import { UsageError } from "@alcove/errors/errors";
 import type { InvitationToken } from "@alcove/core/config/invitation";

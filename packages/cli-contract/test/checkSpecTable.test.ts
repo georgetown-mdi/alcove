@@ -23,7 +23,7 @@ import {
 import { expectSpecTableLists, specTableRows } from "../src/testSupport.ts";
 
 const SPEC_PATH = fileURLToPath(
-  new URL("../../../docs/spec/CLI_EVENTS.md", import.meta.url),
+  new URL("../../../docs/spec/CLI_STDOUT_LINES.md", import.meta.url),
 );
 
 const OUTPUT_FIELDS: Record<keyof CheckOutput, true> = {
@@ -118,7 +118,7 @@ const REMEDY_MEMBERS: {
   trustCertificateAuthority: [],
 };
 
-describe("the CLI_EVENTS.md configuration check tables", () => {
+describe("the CLI_STDOUT_LINES.md configuration check tables", () => {
   it("lists exactly the fields CheckOutput declares", () => {
     expectSpecTableLists(
       SPEC_PATH,

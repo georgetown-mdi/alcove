@@ -1,5 +1,5 @@
 // The line `alcove check --json` prints on stdout. Contract:
-// docs/spec/CLI_EVENTS.md#the-configuration-check-line.
+// docs/spec/CLI_STDOUT_LINES.md#the-configuration-check-line.
 
 /** The `version` of the line `alcove check --json` prints. */
 export const CHECK_OUTPUT_VERSION = 1;

@@ -2,7 +2,7 @@
  * What the console's accept page shows over an `alcove.yaml` kept in the
  * working folder: the CLI's own account, from its review line, of what
  * accepting would change in that file and which of its settings govern the
- * runs (docs/spec/CLI_EVENTS.md, The invitation review line). Read at render
+ * runs (docs/spec/CLI_STDOUT_LINES.md, The invitation review line). Read at render
  * from the reviewed invitation, so no copy of it can go stale; nothing here
  * works out a setting the CLI did not state.
  */

@@ -1,5 +1,5 @@
 // The line `alcove config show --json` prints on stdout. Contract:
-// docs/spec/CLI_EVENTS.md#the-configuration-settings-line.
+// docs/spec/CLI_STDOUT_LINES.md#the-configuration-settings-line.
 
 import { CONFIG_PLACEHOLDER_PREFIX } from "@alcove/core/config/configPlaceholder";
 
