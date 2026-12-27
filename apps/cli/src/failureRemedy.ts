@@ -93,6 +93,7 @@ import {
   vaultSecretForNewKeyStep,
   type KeyStoreKind,
 } from "./keyStoreWords";
+import { missingDrive, noDriveFact, NO_DRIVE_STEP } from "./missingDrive";
 import { TRUST_THE_NETWORK_CA } from "./outboundAccess";
 
 /**
@@ -595,10 +596,14 @@ export const CLI_FAILURE_REMEDIES: {
     | undefined;
 } = {
   "partner-never-arrived": partnerNeverArrived,
-  "folder-missing": ({ code }, { folderSource }) =>
-    code === "ENOENT"
+  "folder-missing": ({ path: folder, code }, { folderSource }) => {
+    if (code !== "ENOENT")
+      return `Correct ${folderSource ?? "the path"} so it names a folder, then run again.`;
+    const drive = missingDrive(folder);
+    return drive === undefined
       ? `Create or mount the folder, or correct ${folderSource ?? "its path"}, then run again.`
-      : `Correct ${folderSource ?? "the path"} so it names a folder, then run again.`,
+      : `${sentenceStart(noDriveFact(drive))} ${sentenceStart(NO_DRIVE_STEP)} Then run again.`;
+  },
   "relay-registrar-unreachable": (cause) => {
     switch (cause.failure) {
       case "no-connection":

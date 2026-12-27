@@ -109,7 +109,8 @@ import {
 } from "../keyFilePreflight";
 import { classifyKeyPath } from "../keyPathClassification";
 import { fileKeyStore } from "../keyStore";
-import { keyFileStep } from "../keyStoreWords";
+import { keyFileStep, sentenceStart } from "../keyStoreWords";
+import { missingDrive, noDriveFact, NO_DRIVE_STEP } from "../missingDrive";
 import {
   askRelays,
   RELAY_CHECK_ROLE_REQUIRED,
@@ -1502,20 +1503,27 @@ export function problemsReport(
   );
   for (const found of problems) {
     const { setting, cause, remedy } = found;
+    const drive =
+      cause.kind === "folderMissing" && "path" in cause
+        ? missingDrive(cause.path)
+        : undefined;
+    const happened = causeText(setting, cause.kind)(shownCause(cause, relays));
     lines.push(
-      `  ${sanitizeForDisplay(setting)}: ${causeText(
-        setting,
-        cause.kind,
-      )(shownCause(cause, relays))}`,
-      `    To fix, ${remedyText(
-        remedy,
-        setting,
-        cause,
-        configFile,
-        given,
-        relays?.otherKeyHeld?.has(found) === true,
-        newInvitation,
-      )}`,
+      `  ${sanitizeForDisplay(setting)}: ${happened}` +
+        (drive === undefined ? "" : ` ${sentenceStart(noDriveFact(drive))}`),
+      `    To fix, ${
+        drive === undefined
+          ? remedyText(
+              remedy,
+              setting,
+              cause,
+              configFile,
+              given,
+              relays?.otherKeyHeld?.has(found) === true,
+              newInvitation,
+            )
+          : NO_DRIVE_STEP
+      }`,
     );
     if (replacesIdentity(remedy, cause.kind))
       lines.push(`    ${FORCE_MAKES_A_NEW_KEY}`);
