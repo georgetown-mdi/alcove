@@ -33,6 +33,14 @@
 //     that digest, for every image.
 //   - signature: `cosign verify` by that digest.
 //
+// A release may also have the Windows installer, a file of its GitHub Release
+// alone, whose line release.yaml's windows-installer-publish job adds to the
+// notes. A record with no such line is a release without the installer, which
+// is not a failure:
+//
+//   - file: the file downloaded from the GitHub Release has the recorded
+//     digest.
+//
 // Both cosign calls pin the exact signer of that version, release.yaml at the
 // tag `vX.Y.Z`, and GitHub Actions' issuer, rather than the regexp
 // docs/RELEASES.md publishes, which any release's signature satisfies. Every
@@ -40,11 +48,11 @@
 // check failed, did not complete (a request timed out, or a registry refused
 // it under its pull limit), or the arguments are refused. Needs `cosign` on
 // the PATH and the network; no login, since every artifact and every published
-// release's notes are public. GH_TOKEN, when set, is sent with the read of the
-// notes alone, which GitHub limits per address without one.
+// release's notes and files are public. GH_TOKEN, when set, is sent with the
+// read of the notes alone, which GitHub limits per address without one.
 
 import { spawnSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { appendFileSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -122,6 +130,13 @@ export const RELEASES_WITHOUT_RECORDED_DIGESTS = {
   "0.9.0-beta.2": ["chart"],
 };
 
+/** The Windows installer, a file of a release's GitHub Release, when it has one. */
+export const WINDOWS_INSTALLER = {
+  title: "Windows installer",
+  file: "alcove-windows-x64.msi",
+  recordPrefix: "Windows installer ",
+};
+
 const VERSION = /^v?([0-9]+\.[0-9]+\.[0-9]+(?:-(?:beta|rc)\.[0-9]+)?)$/;
 const DIGEST = /^sha256:[0-9a-f]{64}$/;
 
@@ -133,6 +148,10 @@ const REPOSITORY = "georgetown-mdi/alcove";
 /** The page of the GitHub Release whose notes hold `version`'s record. */
 export const releasePage = (version) =>
   `https://github.com/${REPOSITORY}/releases/tag/v${version}`;
+
+/** Where a published release of `version` serves the Windows installer. */
+export const installerUrl = (version) =>
+  `https://github.com/${REPOSITORY}/releases/download/v${version}/${WINDOWS_INSTALLER.file}`;
 
 /** The exact certificate identity a release of `version` is signed under. */
 export const certificateIdentity = (version) =>
@@ -180,6 +199,31 @@ export function releaseContents(version) {
 
 const RECORDED_DIGEST = /^`(sha256:[0-9a-f]{64})`$/;
 
+// What the lines of `record` that start with `start`, after their list
+// marker, say of the artifact `title` names, as recordedDigests gives it.
+function recordedDigest(record, start, title) {
+  const values = record
+    .split(/\r?\n/)
+    .map((line) => /^\s*[-*+]\s+(.*?)\s*$/.exec(line)?.[1])
+    .filter((item) => item?.startsWith(start))
+    .map((item) => item.slice(start.length).trim());
+  if (values.length === 0) return { missing: true };
+  const malformed = values.find((value) => !RECORDED_DIGEST.test(value));
+  if (malformed !== undefined) {
+    return {
+      problem: `gives \`${malformed}\` for the ${title}, not sha256: followed by 64 lowercase hex characters`,
+    };
+  }
+  const digests = [
+    ...new Set(values.map((value) => RECORDED_DIGEST.exec(value)[1])),
+  ];
+  return digests.length > 1
+    ? {
+        problem: `names more than one digest for the ${title}, ${digests.join(" and ")}`,
+      }
+    : { digest: digests[0] };
+}
+
 /**
  * What `record`, the text of `version`'s release notes, says of each artifact
  * of the release, by artifact name: `{digest}`, `{missing: true}` when no line
@@ -189,37 +233,29 @@ const RECORDED_DIGEST = /^`(sha256:[0-9a-f]{64})`$/;
  * the whole tag must match, so no artifact's line is read as another's.
  */
 export function recordedDigests(version, record) {
-  const items = record
-    .split(/\r?\n/)
-    .map((line) => /^\s*[-*+]\s+(.*?)\s*$/.exec(line)?.[1])
-    .filter((item) => item !== undefined);
-  const recorded = new Map();
-  for (const artifact of releaseContents(version)) {
-    const { name, title, recordPrefix, tagSuffix } = artifact;
-    const start = `${recordPrefix}\`${version}${tagSuffix}\`:`;
-    const values = items
-      .filter((item) => item.startsWith(start))
-      .map((item) => item.slice(start.length).trim());
-    const malformed = values.find((value) => !RECORDED_DIGEST.test(value));
-    const digests = [
-      ...new Set(values.map((value) => RECORDED_DIGEST.exec(value)?.[1])),
-    ];
-    if (values.length === 0) {
-      recorded.set(name, { missing: true });
-    } else if (malformed !== undefined) {
-      recorded.set(name, {
-        problem: `gives \`${malformed}\` for the ${title}, not sha256: followed by 64 lowercase hex characters`,
-      });
-    } else if (digests.length > 1) {
-      recorded.set(name, {
-        problem: `names more than one digest for the ${title}, ${digests.join(" and ")}`,
-      });
-    } else {
-      recorded.set(name, { digest: digests[0] });
-    }
-  }
-  return recorded;
+  return new Map(
+    releaseContents(version).map(({ name, title, recordPrefix, tagSuffix }) => [
+      name,
+      recordedDigest(
+        record,
+        `${recordPrefix}\`${version}${tagSuffix}\`:`,
+        title,
+      ),
+    ]),
+  );
 }
+
+/**
+ * What `record` says of `version`'s Windows installer, in the form
+ * recordedDigests gives an artifact's: `{missing: true}` is a release without
+ * the installer.
+ */
+export const recordedInstaller = (version, record) =>
+  recordedDigest(
+    record,
+    `${WINDOWS_INSTALLER.recordPrefix}\`${version}\`:`,
+    WINDOWS_INSTALLER.title,
+  );
 
 /** The arguments of the `cosign` call a check makes against a reference. */
 export function cosignArguments(kind, reference, version) {
@@ -250,14 +286,18 @@ export const NOT_FETCHED = "could not be fetched";
 
 const PULL_LIMIT_OUTPUT = /toomanyrequests|too many requests/i;
 
-// The check of the record itself, as `{result, recorded}`: its row of the
-// report, with the titles of the artifacts it may lack and does in
-// `unrecorded`, and what recordedDigests read, empty when nothing was read.
+// The check of the record itself, as `{result, recorded, installer}`: its row
+// of the report, with the titles of the artifacts it may lack and does in
+// `unrecorded`, and what recordedDigests and recordedInstaller read, empty and
+// undefined when nothing was read.
 async function checkRecord(version, readRecord) {
   const row = { kind: "record", reference: releasePage(version) };
   let recorded;
+  let installer;
   try {
-    recorded = recordedDigests(version, await readRecord(version));
+    const record = await readRecord(version);
+    recorded = recordedDigests(version, record);
+    installer = recordedInstaller(version, record);
   } catch (error) {
     return {
       recorded: new Map(),
@@ -278,18 +318,20 @@ async function checkRecord(version, readRecord) {
       ? [`names no digest for the ${title}`]
       : [];
   });
+  if (installer.problem !== undefined) problems.push(installer.problem);
   const unrecorded = artifacts
     .filter(({ name }) => recorded.get(name).missing && mayLack.includes(name))
     .map(({ title }) => title);
   return {
     recorded,
+    installer,
     result: {
       ...row,
       passed: problems.length === 0,
       detail:
         problems.length > 0
           ? `the release's record ${problems.join("; it ")}`
-          : `names one digest for each of ${artifacts.length - unrecorded.length} artifacts${unrecorded.map((title) => `, and none for the ${title}`).join("")}`,
+          : `names one digest for each of ${artifacts.length - unrecorded.length} artifacts${unrecorded.map((title) => `, and none for the ${title}`).join("")}; ${installer.missing ? "no digest for a" : "one for the"} Windows installer`,
       ...(unrecorded.length > 0 && { unrecorded }),
     },
   };
@@ -302,17 +344,20 @@ async function checkRecord(version, readRecord) {
  * record could not be fetched, which says nothing about the release, also has
  * `incomplete`, TIMED_OUT, PULL_LIMIT, REQUEST_LIMIT or NOT_FETCHED.
  * `readRecord(version)` returns the text recordedDigests reads and
- * `resolveDigest(tagReference)` the digest a tag names; each throws, the
- * error's `incomplete` set for one of those four. `runCosign(args)` returns `{status, output}`, `incomplete` set for a timeout.
+ * `resolveDigest(tagReference)` the digest a tag names, and
+ * `downloadDigest(url)` a file's; each throws, the error's `incomplete` set for
+ * one of those four. `runCosign(args)` returns `{status, output}`, `incomplete`
+ * set for a timeout.
  */
 export async function verifyRelease(
   version,
-  { readRecord, resolveDigest, runCosign },
+  { readRecord, resolveDigest, downloadDigest, runCosign },
 ) {
-  const { result: recordResult, recorded } = await checkRecord(
-    version,
-    readRecord,
-  );
+  const {
+    result: recordResult,
+    recorded,
+    installer,
+  } = await checkRecord(version, readRecord);
   const results = [recordResult];
   for (const artifact of releaseContents(version)) {
     const expected = recorded.get(artifact.name)?.digest;
@@ -406,7 +451,34 @@ export async function verifyRelease(
       }
     }
   }
+  if (installer?.digest !== undefined) {
+    results.push(
+      await checkInstaller(version, installer.digest, downloadDigest),
+    );
+  }
   return results;
+}
+
+async function checkInstaller(version, expected, downloadDigest) {
+  const row = { kind: "file", reference: installerUrl(version) };
+  try {
+    const digest = await downloadDigest(row.reference);
+    return {
+      ...row,
+      passed: digest === expected,
+      detail:
+        digest === expected
+          ? `has ${digest}`
+          : `has ${digest}, not ${expected}, the digest the release recorded for the ${WINDOWS_INSTALLER.title}`,
+    };
+  } catch (error) {
+    return {
+      ...row,
+      passed: false,
+      detail: error.message,
+      ...(error.incomplete && { incomplete: error.incomplete }),
+    };
+  }
 }
 
 const MANIFEST_TYPES = [
@@ -582,6 +654,53 @@ export async function publishedRecord(
   }
 }
 
+// An arbitrary working value, for a file of about 50 MB.
+const DOWNLOAD_TIMEOUT_MS = 300_000;
+
+/**
+ * The digest of the file a published GitHub Release serves at `url`, as
+ * `sha256:<hex>`, read without a login. Throws a message naming what GitHub
+ * answered, with `incomplete` set to TIMED_OUT, REQUEST_LIMIT or NOT_FETCHED
+ * unless GitHub answered that there is no such file.
+ */
+export async function releaseFileDigest(url, fetchImpl = fetch) {
+  try {
+    const response = await fetchImpl(url, {
+      signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
+    });
+    if (response.status === 404) {
+      throw new Error("the release has no such file");
+    }
+    if (response.status === 429) {
+      throw refusal("GitHub answered 429 to the download", REQUEST_LIMIT);
+    }
+    if (!response.ok) {
+      throw refusal(
+        `GitHub answered ${response.status} to the download`,
+        NOT_FETCHED,
+      );
+    }
+    const hash = createHash("sha256");
+    for await (const chunk of response.body) hash.update(chunk);
+    return `sha256:${hash.digest("hex")}`;
+  } catch (error) {
+    if (isTimeout(error)) {
+      throw refusal(
+        `the download timed out after ${DOWNLOAD_TIMEOUT_MS / 1000} seconds`,
+        TIMED_OUT,
+      );
+    }
+    // fetch reports a failed connection, and a body cut short, as a TypeError.
+    if (error instanceof TypeError) {
+      throw refusal(
+        `could not download the file: ${[error.cause?.code, error.cause?.message].filter(Boolean).join(" ") || error.message}`,
+        NOT_FETCHED,
+      );
+    }
+    throw error;
+  }
+}
+
 /**
  * The record in `file`, or an Error, its `incomplete` NOT_FETCHED, saying that
  * it could not be read.
@@ -647,6 +766,7 @@ export async function verifyCommand(
   {
     readRecord = publishedRecord,
     resolveDigest = registryDigest,
+    downloadDigest = releaseFileDigest,
     runCosign: cosign = runCosign,
   } = {},
 ) {
@@ -673,6 +793,7 @@ export async function verifyCommand(
         : recordFromFile(recordFile);
     },
     resolveDigest,
+    downloadDigest,
     runCosign: cosign,
   });
   const lines = reportLines(results);

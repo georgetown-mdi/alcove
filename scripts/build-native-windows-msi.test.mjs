@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import {
   mkdirSync,
   mkdtempSync,
@@ -91,9 +92,40 @@ describe("the MSI's version", () => {
     );
   });
 
-  it("is read from the CLI's own version", () => {
+  it("is read from the CLI's own version, and printed for the launcher's build", () => {
     const { version } = JSON.parse(readRepoFile("apps/cli/package.json"));
     expect(version.startsWith(msiProductVersion(version))).toBe(true);
+    const printed = spawnSync(
+      process.execPath,
+      [
+        join(repoRoot, "scripts/build-native-windows-msi.mjs"),
+        "--print-version",
+      ],
+      { encoding: "utf8" },
+    );
+    expect(printed).toMatchObject({
+      status: 0,
+      stdout: `${msiProductVersion(version)}\n`,
+    });
+  });
+});
+
+describe("the launcher's version resource", () => {
+  it("names NOTICE's copyright and the installer's manufacturer", () => {
+    const values = Object.fromEntries(
+      [
+        ...readRepoFile("native/windows/launcher/alcove.rc").matchAll(
+          /VALUE "(\w+)", "([^"]*)"/g,
+        ),
+      ].map(([, name, value]) => [name, value]),
+    );
+    const manufacturer = /Manufacturer="([^"]*)"/.exec(
+      readRepoFile(INSTALLER_DEFINITION_PATH),
+    )?.[1];
+    expect(values.LegalCopyright).toBe(
+      readRepoFile("NOTICE").split(/\r?\n/)[0],
+    );
+    expect(values.CompanyName).toBe(manufacturer);
   });
 });
 

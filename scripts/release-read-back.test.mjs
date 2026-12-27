@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   chmodSync,
   mkdtempSync,
@@ -28,11 +29,13 @@ import {
   TIMED_OUT,
   certificateIdentity,
   cosignArguments,
+  installerUrl,
   parseArguments,
   publishedRecord,
   recordedDigests,
   registryDigest,
   releaseContents,
+  releaseFileDigest,
   releasePage,
   reportLines,
   verifyCommand,
@@ -180,7 +183,8 @@ describe("a verification of a good release", () => {
       kind: "record",
       reference: "https://github.com/georgetown-mdi/alcove/releases/tag/v1.2.3",
       passed: true,
-      detail: "names one digest for each of 4 artifacts",
+      detail:
+        "names one digest for each of 4 artifacts; no digest for a Windows installer",
     });
     expect(
       results.slice(1).map(({ kind, reference }) => `${kind} ${reference}`),
@@ -392,7 +396,7 @@ describe("the comparison with the release's record", () => {
       "Release 0.9.0-beta.2 recorded no digest for the Helm chart, so its two tags were compared with each other alone.",
     );
     expect(without.lines[0]).toBe(
-      `PASS  record      ${releasePage(version)}: names one digest for each of 3 artifacts, and none for the Helm chart`,
+      `PASS  record      ${releasePage(version)}: names one digest for each of 3 artifacts, and none for the Helm chart; no digest for a Windows installer`,
     );
     expect(
       without.lines.filter((line) => line.includes("no recorded digest")),
@@ -729,6 +733,102 @@ describe("a verification that could not complete", () => {
     expect(outcome.lines.some((line) => line.startsWith("FAIL"))).toBe(false);
     expect(outcome.errors).toHaveLength(1);
     expect(outcome.errors[0]).toContain("2 of 23 checks did not complete");
+  });
+});
+
+describe("a release with the Windows installer", () => {
+  const MSI = `sha256:${"f".repeat(64)}`;
+  const URL_123 =
+    "https://github.com/georgetown-mdi/alcove/releases/download/v1.2.3/alcove-windows-x64.msi";
+  const line = (digest, version = "1.2.3") =>
+    `\n- Windows installer \`${version}\`: \`${digest}\``;
+  const run = (added, downloadDigest) =>
+    verifyCommand(["--version", "1.2.3"], {
+      ...registry({ record: recordOf("1.2.3") + added }),
+      downloadDigest,
+    });
+
+  it("downloads the file the release serves and compares its digest", async () => {
+    const asked = [];
+    const outcome = await run(line(MSI), async (url) => {
+      asked.push(url);
+      return MSI;
+    });
+    expect(outcome.exitCode).toBe(0);
+    expect(asked).toEqual([URL_123]);
+    expect(outcome.lines[0]).toMatch(/; one for the Windows installer$/);
+    expect(outcome.lines).toContain(`PASS  file        ${URL_123}: has ${MSI}`);
+    expect(outcome.lines.at(-1)).toBe(
+      "All 24 checks passed for release 1.2.3.",
+    );
+  });
+
+  it("downloads nothing for a release whose record names no installer", async () => {
+    const refuse = async () => {
+      throw new Error("downloaded");
+    };
+    expect((await run("", refuse)).exitCode).toBe(0);
+    expect((await run(line(MSI, "1.2.2"), refuse)).exitCode).toBe(0);
+  });
+
+  it("fails on another file, a missing one and a malformed line, and marks a download that did not complete", async () => {
+    const other = await run(line(MSI), async () => OTHER);
+    expect(other.exitCode).toBe(1);
+    expect(other.results.filter(({ passed }) => !passed)).toEqual([
+      {
+        kind: "file",
+        reference: URL_123,
+        passed: false,
+        detail: `has ${OTHER}, not ${MSI}, the digest the release recorded for the Windows installer`,
+      },
+    ]);
+
+    const fetched = (answer) =>
+      run(line(MSI), (url) => releaseFileDigest(url, answer));
+    const missing = await fetched(
+      async () => new Response("", { status: 404 }),
+    );
+    expect(missing.results.at(-1)).toEqual({
+      kind: "file",
+      reference: URL_123,
+      passed: false,
+      detail: "the release has no such file",
+    });
+    const incomplete = async (answer) => {
+      const { exitCode, results } = await fetched(answer);
+      expect(exitCode).toBe(1);
+      return results.at(-1).incomplete;
+    };
+    const answering = (status) => async () => new Response("", { status });
+    expect(await incomplete(answering(429))).toBe(REQUEST_LIMIT);
+    expect(await incomplete(answering(503))).toBe(NOT_FETCHED);
+    expect(
+      await incomplete(async () => {
+        throw new TypeError("fetch failed");
+      }),
+    ).toBe(NOT_FETCHED);
+    expect(
+      await incomplete(async () => {
+        throw new DOMException("timed out", "TimeoutError");
+      }),
+    ).toBe(TIMED_OUT);
+
+    for (const added of [line("sha256:abc"), line(MSI) + line(OTHER)]) {
+      const bad = await run(added, async () => MSI);
+      expect(failures(bad.results)).toEqual([`record ${releasePage("1.2.3")}`]);
+    }
+  });
+
+  it("reads the digest of the bytes served, with no login", async () => {
+    expect(installerUrl("1.2.3")).toBe(URL_123);
+    const digest = await releaseFileDigest(URL_123, async (url, init) => {
+      expect(url).toBe(URL_123);
+      expect(init.headers).toBeUndefined();
+      return new Response("the installer");
+    });
+    expect(digest).toBe(
+      `sha256:${createHash("sha256").update("the installer").digest("hex")}`,
+    );
   });
 });
 

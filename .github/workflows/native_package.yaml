@@ -32,8 +32,12 @@ name: Native Package
 #
 # Not a required check, as native_launcher.yaml is not, so it runs only on
 # pull requests that change the packaging or what the staging reads, nightly,
-# and on manual dispatch. On a pull request the exchange job runs only for a
-# change to the packaging itself, not for one to the dependencies.
+# on manual dispatch, and as a release's call. On a pull request the exchange
+# job runs only for a change to the packaging itself, not for one to the
+# dependencies.
+#
+# release.yaml calls the whole workflow, and publishes the MSI only when its
+# SHA-256 is the one the exchange job reports.
 #
 # The nightly run tests main: a workflow with a pull_request trigger checks out
 # its event's own ref (scripts/check-checkout-ref-override.mjs), which for a
@@ -67,10 +71,28 @@ on:
     # workflows.
     - cron: "17 5 * * *"
   workflow_dispatch:
+  # In a called run the github context is the caller's: a tag push, or the
+  # dispatch of a release dry run.
+  workflow_call:
+    inputs:
+      release:
+        description: "Run every job, each on a clean install of the lockfile"
+        type: boolean
+        required: true
+    outputs:
+      # Empty when the exchange job was skipped, which does not fail a call.
+      sha256:
+        description: "SHA-256 of the MSI the exchange job tested"
+        value: ${{ jobs.exchange.outputs.sha256 }}
 
-# Cancel a superseded run when a newer commit lands on the same PR/branch.
+# Cancel a superseded run when a newer commit lands on the same PR/branch. Not
+# keyed on github.workflow, which in a called run is the caller's name. As
+# committed here, a release's run gets a group no other run shares. A pull
+# request that adds or edits a workflow, this one or another, can name any
+# group, and at worst cancels a release's installer build: that run turns red,
+# and a re-run mends it.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  group: native-package-${{ github.event_name }}-${{ inputs.release && format('run-{0}', github.run_id) || format('ref-{0}', github.head_ref || github.ref) }}
   cancel-in-progress: true
 
 # Least privilege: the jobs only need their own checkout.
@@ -88,6 +110,8 @@ jobs:
           persist-credentials: false
       # Pins Node and installs from the lockfile.
       - uses: ./.github/actions/setup
+        with:
+          cache: ${{ !inputs.release }}
       - name: Build the CLI
         run: npm run build -w apps/cli
       # The Dockerfile's console build: the release version read from the
@@ -110,7 +134,9 @@ jobs:
             apps/cli/dist
             apps/console/dist/console
             apps/console/dist/console-server
-          retention-days: 1
+          # On a release, as long as the MSI, so that a re-run of a failed tree
+          # job still finds them.
+          retention-days: ${{ inputs.release && 7 || 1 }}
           if-no-files-found: error
 
   tree:
@@ -215,6 +241,8 @@ jobs:
     # Room for an uncached install, then more than the sum of the driver's own
     # time limits, which name what was stuck.
     timeout-minutes: 45
+    outputs:
+      sha256: ${{ steps.tested.outputs.sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -222,6 +250,8 @@ jobs:
       # For the driver and the SFTP and coordination servers it starts, which
       # run from the checkout. The parties use nothing from it.
       - uses: ./.github/actions/setup
+        with:
+          cache: ${{ !inputs.release }}
       - name: Download the MSI
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -229,6 +259,12 @@ jobs:
           path: ${{ runner.temp }}/download
           # The artifact is the MSI itself, not a zip of it.
           skip-decompress: true
+      - name: Report the MSI's SHA-256
+        id: tested
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath "$env:RUNNER_TEMP\download\alcove-windows-x64.msi").Hash.ToLowerInvariant()
+          "sha256=$hash" >> $env:GITHUB_OUTPUT
       - name: Install the MSI
         shell: pwsh
         run: native\windows\installer\smoke.ps1 install "$env:RUNNER_TEMP\download\alcove-windows-x64.msi"

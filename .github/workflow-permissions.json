@@ -157,7 +157,10 @@
     "setup-scripts": "contents: write",
     "test": "none",
     "verify-tag": "contents: read",
-    "web": "contents: read"
+    "web": "contents: read",
+    "windows-installer": "contents: read",
+    "windows-installer-attest": "attestations: write, id-token: write",
+    "windows-installer-publish": "contents: write"
   },
   "site_deploy.yaml": {
     "build": "contents: read",

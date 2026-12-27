@@ -91,7 +91,7 @@ The v2 signing certificate, signing identity and signed receipt add an ML-DSA-87
 ### What stays and what goes when a beta or release candidate is removed
 
 - **The git tag.** It stays, signed, and checks as under [Source integrity](#source-integrity).
-- **The GitHub Release's files** go with the release: the setup scripts, the SBOM, and the hosted application's manifest and its bundle.
+- **The GitHub Release's files** go with the release: the setup scripts, the SBOM, the hosted application's manifest and its bundle, and the Windows installer if it has one.
 - **The SBOM** is neither signed nor attested. It can be written again from the tag ([SBOM](#software-bill-of-materials-sbom)).
 - **Signatures and provenance.** The steps delete no signature or signed build provenance: not the entries under ghcr.io's `sha256-<hex>` tags, what Docker Hub serves on the OCI referrers route, GitHub's attestation store, or the entry in Rekor's public log. Whether a registry drops a signature it holds for an image when that image is deleted has not been tried. The provenance BuildKit attaches inside an image's index goes with the image.
 
@@ -114,6 +114,7 @@ Each release produces:
 | GitHub Release | GitHub Releases                | Tag `vX.Y.Z`                                                             |
 | Setup scripts | GitHub Release assets | `Setup-AlcoveFileDrop.ps1`, `cmd_Setup-AlcoveFileDrop.cmd`, `cmd_alcove-credcheck.sh` |
 | SBOM | GitHub Release assets | `alcove-X.Y.Z.cdx.json` ([SBOM](#software-bill-of-materials-sbom)) |
+| Windows installer, a preview and not signed, only when [its test passed](#the-windows-installer) | GitHub Release assets, and its build provenance in the GitHub attestation store | `alcove-windows-x64.msi` ([Windows installer](#windows-installer)) |
 | Build provenance | GitHub attestation store, and each registry beside the image's signature | Subject `ghcr.io/georgetown-mdi/alcove` for the two Alcove images and `ghcr.io/georgetown-mdi/alcove-sftp-relay` for the SFTP relay image, one attestation per released manifest digest; the Docker Hub copies have their own, under their `docker.io` names ([Build provenance](#build-provenance)) |
 | Hosted web application | Cloudflare Pages, with the demo site | The production deployment of tag `vX.Y.Z` on the newest release line, its footer showing `Version X.Y.Z`, until the next push to `main` replaces it |
 | Hosted web application manifest | GitHub Release assets, and its build provenance in the GitHub attestation store | `alcove-hosted-web-X.Y.Z.manifest.json` and its Sigstore bundle, `alcove-hosted-web-X.Y.Z.manifest.json.sigstore.json` ([Hosted web application](#hosted-web-application)) |
@@ -206,7 +207,7 @@ An organisation that allows only one registry sets `ALCOVE_IMAGE_REGISTRY` to `d
 
 **How a setup script is updated.** A setup script runs the image of its own release and no other. To run a newer Alcove, download the setup script from the newer release; there is no in-place update.
 
-**What a release publishes.** The `setup-scripts` job attaches the two stamped files, `cmd_alcove-credcheck.sh`, which the Command Prompt script pipes into the image to check the password and name the volume, and the release's [SBOM](#software-bill-of-materials-sbom), as assets on the release for this tag, creating it as a draft if the tag has none yet, with the [digest record](#the-digest-record) as its first notes. That job and the `hosted-manifest-publish` job, which attaches the [hosted web application's manifest](#hosted-web-application) to the same draft after it, are the only two in the workflow holding `contents: write`.
+**What a release publishes.** The `setup-scripts` job attaches the two stamped files, `cmd_alcove-credcheck.sh`, which the Command Prompt script pipes into the image to check the password and name the volume, and the release's [SBOM](#software-bill-of-materials-sbom), as assets on the release for this tag, creating it as a draft if the tag has none yet, with the [digest record](#the-digest-record) as its first notes. Two more jobs add to the same draft after it: `hosted-manifest-publish` attaches the [hosted web application's manifest](#hosted-web-application), and `windows-installer-publish` attaches the [Windows installer](#the-windows-installer) and says so in the notes. These three are the only jobs in the workflow holding `contents: write`.
 
 **How an organisation verifies a copy.** Read the digest out of the setup script (`ALCOVE_IMAGE_DIGEST` in the Command Prompt script, `$SetupImageDigest` in the PowerShell one) and verify the signature over that exact reference:
 
@@ -433,7 +434,7 @@ The `dockerhub` job then pushes the same package to `docker.io/gumdi/alcove-char
 - A failure in the `sbom` job stops `publish` and every job that waits on it, so no image is signed or tagged, no chart is pushed, no draft release is created, and the hosted application is not deployed. The `build` and `scan` jobs do not wait on `sbom`, so they still run.
 - If `setup-scripts` reports that the file does not match the digest, or that the artifact holds no file of that name, it attached nothing. Re-run the failed jobs, which downloads the file again. If it still fails, find what replaced the run's `sbom` artifact, then re-run the `sbom` job alone (the re-run icon beside the job, or `gh run rerun --job <job id>`): that writes the file again and then runs `publish` and the jobs after it, which sign and tag the same images again and rebuild none. The artifact is kept for seven days, so a later re-run of `setup-scripts` starts from the `sbom` job in the same way. Do not re-run `sbom` once a newer release has moved the floating tags (`X.Y`, `latest`): `publish` would move them back to this release.
 - If the `sbom` job reports that `npm sbom` left packages out, it wrote no file, so nothing was signed or tagged. A re-run with the same npm does the same: fix `scripts/release-sbom.mjs` and release a new version, whose tag holds the fix.
-- A re-run of `setup-scripts` replaces the assets already attached, and leaves the notes of a release that exists as they are. After "Re-run all jobs", which builds new images, replace the digest section of the draft's notes with the one on the run's summary page.
+- A re-run of `setup-scripts` replaces the assets already attached, and leaves the notes of a release that exists as they are. After "Re-run all jobs", which builds new images, replace the "Container images and Helm chart" section of the draft's notes with the one on the run's summary page. Copy that section alone: the summary page's "Windows installer" section always says that there is none, and the `windows-installer-publish` job updates the draft's own.
 
 The default image's base and the builder image come from Docker Hub, which limits anonymous pulls per source IP. The release jobs, like every CI job that pulls from the Hub, log in first with a read-only Docker Hub access token held in the `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` secrets (in both the Actions and the Dependabot secret stores). Without the secrets the jobs pull anonymously and can fail with `429 Too Many Requests`. The token has an expiry: once it lapses, the "Log in to Docker Hub" step fails in every job that has it, a release included, until a new token replaces the `DOCKERHUB_TOKEN` value in both stores. The release jobs pull from Docker Hub itself; most other CI jobs ask a mirror first (`.github/actions/docker-hub-mirror`).
 
@@ -469,7 +470,9 @@ Right before the upload, a step of the upload job asks GitHub how `main` compare
 
 Each site is built once, from a clean install of the lockfile rather than a restored cache, and the manifest is made from the same build artifacts the upload takes. The build reports each artifact's id and a SHA-256 over its files; the `hosted-manifest` job and the upload download each artifact by that id and stop on a tree whose digest differs. The `hosted-manifest` job lists every file of both builds with its SHA-256. The `hosted-manifest-sign` job then signs that list with Cosign, verifies the signature with the command under [Hosted web application](#hosted-web-application), and attests its build provenance. The upload waits for that job, so production never serves a release build without a signed manifest. The `hosted-manifest-publish` job attaches the manifest and its bundle to the draft release once the setup scripts are attached.
 
-**Dry run.** Dispatching the workflow from a branch (`gh workflow run release.yaml --ref <branch>`, or "Run workflow" on the Actions page) runs the same test suites as a tag ([The test suites](#the-test-suites)), the hosted application's build, its `hosted-manifest` job, the `sbom` job, and a separate dry-run job. It skips the prepare, scan, build, publish, setup-scripts, Docker Hub, Helm chart, manifest signing and attaching, and deploy jobs. The `hosted-manifest` job writes the manifest from the dry run's builds, naming the version `apps/cli/package.json` holds, checks both sites against it, and keeps it unsigned as the run artifact `hosted-manifest-unsigned`. The `sbom` job writes the SBOM under that same version and keeps it as the run artifact `sbom`, and nothing attaches it. The dry-run job holds read access to the repository and nothing else: it verifies the vendored tarball, then builds the three images without pushing them, each platform on a runner of its own architecture, as a release does. It builds on Ubuntu 26.04, where a release builds on 24.04, and it does not merge the builds or run the publish job's steps. Apart from the Docker Hub pull login above, it runs no scan, FIPS probe, setup-script stamp, login, signature, or release step. Use it to prove a runner-image or action change to the build before a tag depends on it; `scripts/release-dry-run.test.mjs` checks that the prepare, scan, build, publish, setup-scripts, chart, manifest signing and attaching, and deploy jobs run on a tag push only, that the hosted application's deploy needs the publish job and the manifest's signature and runs in the Production environment, that the Docker Hub copy runs in the `Release` environment, and that the dry-run job and the jobs a dispatch shares with a release hold no write permission or publishing step. It also checks that the `dockerhub` job signs each image on Docker Hub after copying it and verifies it there with the published command after that, that the job holds `packages: read`, `id-token: write`, and `attestations: write` alone, and that every Cosign installer step pins the same release, so a release whose Docker Hub copy would go unsigned fails the test rather than the partner's check. It checks that all six image attestations, three per registry, are pushed to the registry by the pinned attest action, under the subject names the [release verification](#the-release-verification) reads. It runs the publish job's merge and tag steps with `docker` stubbed: a missing build, a missing or misplaced provenance attestation, a wrong platform, and an index pushed under a digest other than the one checked each fail before any image is signed.
+**The Windows installer.** Beside all of this the workflow builds and tests the Windows installer, and attaches it if the test passes. Nothing else waits for it ([The Windows installer](#the-windows-installer)).
+
+**Dry run.** Dispatching the workflow from a branch (`gh workflow run release.yaml --ref <branch>`, or "Run workflow" on the Actions page) runs the same test suites as a tag ([The test suites](#the-test-suites)), the hosted application's build, its `hosted-manifest` job, the `sbom` job, the `windows-installer` job, and a separate dry-run job. It skips the prepare, scan, build, publish, setup-scripts, Docker Hub, Helm chart, manifest signing and attaching, installer attesting and attaching, and deploy jobs. The `hosted-manifest` job writes the manifest from the dry run's builds, naming the version `apps/cli/package.json` holds, checks both sites against it, and keeps it unsigned as the run artifact `hosted-manifest-unsigned`. The `sbom` job writes the SBOM under that same version and keeps it as the run artifact `sbom`, and nothing attaches it. The `windows-installer` job builds and tests the installer as a release does, and keeps it as the run artifact `alcove-windows-x64.msi`. The dry-run job holds read access to the repository and nothing else: it verifies the vendored tarball, then builds the three images without pushing them, each platform on a runner of its own architecture, as a release does. It builds on Ubuntu 26.04, where a release builds on 24.04, and it does not merge the builds or run the publish job's steps. Apart from the Docker Hub pull login above, it runs no scan, FIPS probe, setup-script stamp, login, signature, or release step. Use it to prove a runner-image or action change to the build before a tag depends on it; `scripts/release-dry-run.test.mjs` checks that the prepare, scan, build, publish, setup-scripts, chart, manifest signing and attaching, installer attesting and attaching, and deploy jobs run on a tag push only, that the hosted application's deploy needs the publish job and the manifest's signature and runs in the Production environment, that the Docker Hub copy runs in the `Release` environment, and that the dry-run job and the jobs a dispatch shares with a release hold no write permission or publishing step. It also checks that the `dockerhub` job signs each image on Docker Hub after copying it and verifies it there with the published command after that, that the job holds `packages: read`, `id-token: write`, and `attestations: write` alone, and that every Cosign installer step pins the same release, so a release whose Docker Hub copy would go unsigned fails the test rather than the partner's check. It checks that all six image attestations, three per registry, are pushed to the registry by the pinned attest action, under the subject names the [release verification](#the-release-verification) reads. It runs the publish job's merge and tag steps with `docker` stubbed: a missing build, a missing or misplaced provenance attestation, a wrong platform, and an index pushed under a digest other than the one checked each fail before any image is signed.
 
 A dry run packages and pushes no Helm chart. Two tests stand in for it before a tag:
 
@@ -477,6 +480,8 @@ A dry run packages and pushes no Helm chart. Two tests stand in for it before a 
 - `scripts/release-helm-chart.test.mjs` runs the chart steps of the `chart` and `dockerhub` jobs with `helm`, `cosign` and `git` stubbed: a chart version other than the tag's, a push that reports no digest, a modification time that is not a number of seconds, and a Docker Hub digest other than ghcr.io's each fail, both jobs set the package's modification time, and each signature is made and verified by digest with the published command.
 
 What only a release shows: that ghcr.io and Docker Hub accept the push and the signature, that ghcr.io accepts an image and an index pushed by digest alone, that the scan and the FIPS probe can read an image from ghcr.io by that digest on a runner of each architecture, and that Docker Hub reports the same digest.
+
+For the Windows installer, `scripts/release-windows-installer.test.mjs` runs the steps that check it, attach it and write its section of the notes, with `gh` stubbed. Only a release shows that GitHub accepts its attestation, and that a draft release serves the attached file back.
 
 `scripts/release-dry-run.test.mjs` also checks the SFTP relay image's part of the release: it is built for both platforms from `packages/sftp-relay/Dockerfile`, whose every base is pinned by digest, scanned, signed by its digest, verified and attested before it is tagged, then copied to Docker Hub by that digest and signed, attested and verified there, under the default image's tag rules on both. It also checks that this document's verification commands name its package on both registries.
 
@@ -497,6 +502,27 @@ The `setup-scripts` job writes the digest of each artifact the release publishes
 - **Where it is kept.** It is the first text of the draft release's notes, a section titled "Container images and Helm chart". The run keeps the same text as its `release-digests` artifact, for 90 days, and shows it on its summary page.
 - **What reads it.** The [release verification](#the-release-verification) compares each version tag with its line, from the run's artifact before the release is published, and from the published notes after that.
 - **Who can write it.** The notes take `contents: write` on this repository, and the artifact only a job of the release run can write. The `setup-scripts` job holds no registry write.
+
+A release with the [Windows installer](#the-windows-installer) has one more line, in a section of its own titled "Windows installer":
+
+```
+- Windows installer `X.Y.Z`: `sha256:...`
+```
+
+The `windows-installer-publish` job adds it to the draft's notes. The run's `release-digests` artifact, written before that, does not have it.
+
+#### The Windows installer
+
+Three jobs make the installer, `alcove-windows-x64.msi`:
+
+1. `windows-installer` calls `native_package.yaml` whole, on the tag's commit. It builds the installer, installs it on a fresh Windows runner, and runs exchanges and the console from it. It reports the SHA-256 of the file it tested, and can only read the repository.
+2. `windows-installer-attest` checks that the file has that SHA-256 and attests its build provenance, once the `publish` job has accepted the release.
+3. `windows-installer-publish` checks the SHA-256 again, sets the notes' "Windows installer" section to say that the release has none, attaches the file to the draft release, downloads it back and compares it. Only then does the section name the file and its SHA-256.
+
+- **It is a preview and is not signed.** The file's label on the release and the notes both say so. No Authenticode signature is made.
+- **Nothing else waits for it.** The images, the chart, the setup scripts and the hosted application are published whether or not there is an installer. A failed installer job turns the run red and leaves the rest as it is. The [release verification](#the-release-verification) starts only when the whole run completes, so a slow installer job delays it.
+- **If a job fails,** read its log first. If the cause was outside the tag, re-run the failed jobs (`gh run rerun <run-id> --failed`) within 7 days, while the run still has the files they need. If the cause is in the tag, publish the release without an installer: the notes already say that it has none, and the next version can have one.
+- **If `windows-installer-publish` fails,** the draft can hold the file while the notes say there is none, on a re-run too. Re-run the job, or delete the file from the draft before you publish.
 
 #### The test suites
 
@@ -588,7 +614,9 @@ While step 8's run builds, draft the CHANGELOG section for this version.
 
 Step 8 leaves a draft release for tag `vX.Y.Z` with the stamped setup scripts and the SBOM, whose notes hold the [digest record](#the-digest-record). Publish it only once the `dockerhub` job and the [release verification](#the-release-verification) have passed.
 
-Add the CHANGELOG section above the digest record in the draft's notes, and publish. Keep the record's four lines exactly as the release wrote them: the [daily re-check](#the-daily-re-check) reads them from the published notes, and a release whose notes lack one, or name another digest, fails it. Each digest is the same on both registries, so it is recorded once and names the artifact on both. Leave the setup-script assets in place: they are the copy an operator downloads. A hotfix on an older release line is published with "Set as the latest release" unticked. A prerelease's draft is created marked "Set as a pre-release" and not as the latest release; publish it with both left as they are. Where this release leaves an earlier finished release unsupported, mark that one as [How long a release stays published](#how-long-a-release-stays-published) says.
+Edit the draft's notes only once the run has finished, since the `windows-installer-publish` job edits them too. Check that the draft has `alcove-windows-x64.msi` if its "Windows installer" section names the file, and does not have it if the section says there is none ([The Windows installer](#the-windows-installer)).
+
+Add the CHANGELOG section above the digest record in the draft's notes, and publish. Keep the record's four lines, and the Windows installer's if there is one, exactly as the release wrote them: the [daily re-check](#the-daily-re-check) reads them from the published notes. A release whose notes lack one of the four, or name another digest on any of these lines, fails it; notes that lack the installer's line pass, and the installer is then not checked. Each digest is the same on both registries, so it is recorded once and names the artifact on both. Leave the setup-script assets in place: they are the copy an operator downloads. A hotfix on an older release line is published with "Set as the latest release" unticked. A prerelease's draft is created marked "Set as a pre-release" and not as the latest release; publish it with both left as they are. Where this release leaves an earlier finished release unsupported, mark that one as [How long a release stays published](#how-long-a-release-stays-published) says.
 
 ### 11. Publish the project site
 
@@ -664,7 +692,8 @@ These checks verify, from where a partner or a cluster reads them, the artifacts
 | Each Docker Hub tag names the signed digest, and each Docker Hub copy's signature verifies | `dockerhub` in `release.yaml` | fails the copy, which a re-run repeats |
 | The chart's signature on ghcr.io, and Docker Hub receiving the chart under the same digest | `chart`, `dockerhub` in `release.yaml` | fails that job |
 | Each artifact's version tag on both registries, naming the digest the release [recorded](#the-digest-record) for that artifact; each image's build provenance attestation and signature, the FIPS variant and the SFTP relay image included, and the chart's signature, on both registries, under the exact identity of that release | `verify` in `verify-release.yaml`, once the release run completes ([The release verification](#the-release-verification)) | opens an issue naming the version and each failed reference |
-| The same checks of every published release in the supported majors, for a tag moved or a signature removed after its release | `reverify` in `verify-release.yaml`, daily ([The daily re-check](#the-daily-re-check)) | opens or comments on the issue of each failed release, naming each failed reference, and each run that did not complete apart from them |
+| The Windows installer the draft serves, against the file that was tested | `windows-installer-publish` in `release.yaml` | leaves the notes saying that the release has no installer |
+| The same checks of every published release in the supported majors, for a tag moved or a signature removed after its release, and the Windows installer's SHA-256 against its line in the notes | `reverify` in `verify-release.yaml`, daily ([The daily re-check](#the-daily-re-check)) | opens or comments on the issue of each failed release, naming each failed reference, and each run that did not complete apart from them |
 | The served `security.txt` of the production deployment | `check-security-txt` in `release.yaml` | turns the run red |
 
 **Manual:**
@@ -704,6 +733,7 @@ A scope a pull request adds or widens in any workflow's token, the release workf
   - the version tag, `X.Y.Z` or the FIPS variant's `X.Y.Z-fips`, resolves on each registry to that recorded digest, and a failure names both digests;
   - for each image, `cosign verify-attestation` of the SLSA build provenance by that digest;
   - `cosign verify` by that digest.
+- **The Windows installer.** When the record has a [line for it](#the-digest-record), the file is downloaded from the published release and must have the SHA-256 on that line. A record with no line is a release without an installer, which passes, and the report says that there is no digest for one. After a release run there is never a line, because that run's artifact does not have it and a draft's files are not readable with a read-only token; the `windows-installer-publish` job has compared the file by then. The file's attestation is not checked here.
 - **Where it reads the record.** After a release run, from the `release-digests` artifact of that run, since the draft's notes are not readable with a read-only token. On a dispatch, from the published release's notes, or, while the release is unpublished, from the artifact of the tag's latest release run. The run fails without a record, still makes every other check, and tells two cases apart:
   - **The release left no record**, since its release run holds none, or the tag has neither a published release nor a release run: a failed check of the release. Re-run the release run's `setup-scripts` job, which writes one.
   - **The record could not be fetched**, on an error or a timeout from GitHub: a check that did not complete, which says nothing about the release. Run the verification again later.
@@ -731,7 +761,7 @@ A registry tag can be moved, or a signature removed, after a release passed its 
 
 - **What it reads.** Every published release in the supported majors ([SECURITY.md](../SECURITY.md#supported-versions)): each GitHub Release that is not a draft, on a release tag, in the major of the newest final release or the one before it. A 0.x release is not a previous major: once a 1.x final release is published, 0.x releases are not read. Until then every published release is read, prereleases included. A release still a draft, which step 10 publishes only after its verification passes, is not read.
 - **How it reads them.** The `reverify` job runs `scripts/release-reverify.mjs`, which lists the GitHub Releases and runs `scripts/release-read-back.mjs --version X.Y.Z` on each, oldest first, one after another, with the same checks and exact signer as [the release verification](#the-release-verification). Each release's tags are compared with the digests in its published notes. The job's token, `contents: read`, lists the releases and their notes; the read-back runs without it.
-- **Registry reads.** The releases are read in sequence from one runner, once a day. On Docker Hub a release of all four artifacts takes four tag reads, each a manifest `HEAD` request, and seven Cosign verifications; v0.9.0-beta.1 takes two of each. A request that times out, or that a registry refuses under its anonymous pull limit, is not a failed verification: it says nothing about the release, so the run reports it as a run failure, the run's own, apart from the failed checks.
+- **Registry reads.** The releases are read in sequence from one runner, once a day. On Docker Hub a release of all four artifacts takes four tag reads, each a manifest `HEAD` request, and seven Cosign verifications; v0.9.0-beta.1 takes two of each. A release with the Windows installer adds one download of it from GitHub. A request that times out, or that a registry refuses under its anonymous pull limit, is not a failed verification: it says nothing about the release, so the run reports it as a run failure, the run's own, apart from the failed checks.
 - **Which copy runs.** GitHub fires a schedule from the workflow file on `main`, so the schedule follows a change to the workflow or the scripts from the time it is promoted there.
 - **How the alert reaches the maintainer.** On a failure the `reverify-report` job, holding `issues: write` alone, opens or comments on the issue titled with each failed release's tag, the same issue a failure at release time opens, naming each failed check and its reference. A check that timed out or was refused under a pull limit, and a release whose read-back stopped before it named a failed check, get that issue too, each as a line apart from the failed checks saying that the run did not complete and pointing to the run's log; a release with only such lines has no failed check, and its issue says so. A run that names no release at all, such as one that cannot list the releases or lists none, opens or comments on an issue titled "The daily verification of the published releases failed". A failure that persists comments on its open issue each day until the cause is fixed and the issue closed.
 
@@ -1018,6 +1048,32 @@ node scripts/hosted-site-manifest.mjs check-served "alcove-hosted-web-${commit}.
 ```
 
 The signature and the attestation show that `pages_deploy.yaml` built these files from that commit on `main`. What else the comparison does and does not show is as for a release, above.
+
+### Windows installer
+
+A release's notes say whether it has the Windows installer, `alcove-windows-x64.msi`, and give its SHA-256. It has no Authenticode signature. Its build provenance attestation shows that this repository's release workflow built the file, and from which release. With the [GitHub CLI](https://cli.github.com/), signed in to a GitHub account with `gh auth login`:
+
+```sh
+gh release download vX.Y.Z --repo georgetown-mdi/alcove --pattern alcove-windows-x64.msi
+gh attestation verify alcove-windows-x64.msi \
+  --repo georgetown-mdi/alcove \
+  --signer-workflow georgetown-mdi/alcove/.github/workflows/release.yaml \
+  --source-ref refs/tags/vX.Y.Z
+```
+
+- **`--source-ref`** names the release the file must come from. Without it, the installer of any release passes.
+- **The other notes** on this command are under [Build provenance](#build-provenance).
+- **What it does not show.** The attestation says how the file was built, not that the program is safe, and Windows does not read it.
+
+It has not yet run against an installer, since no release up to v0.9.0-beta.2 has one.
+
+Without the GitHub CLI, compare the file's SHA-256 with the notes. In PowerShell:
+
+```powershell
+Get-FileHash alcove-windows-x64.msi
+```
+
+This shows that the file is the one the notes name. Whoever can edit the release can change both, so it does not replace the attestation.
 
 ### Verifying without internet access
 

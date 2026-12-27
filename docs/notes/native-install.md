@@ -9,7 +9,7 @@ The project does not audit the native install, because it lacks the resources to
 It chooses a packaging route, names the platforms, lists what the container does that a native install must do itself, and splits the build into items.
 The owner asked for the install and ruled its open decisions on 2026-12-21, the code-signing route excepted, which stays open under [The code-signing route](#the-code-signing-route).
 The resolutions those rulings do not cover, and the build split, are agent-written and are proposals until the owner ratifies them.
-Items 1 to 3 and 5 of [The build split](#the-build-split) are built: the launcher's dispatch and heap ceiling, built and smoke-tested on the Windows runner; the Windows tree, staged by the script that stages the image's `/app` and assembled with a `node.exe` from a release zip pinned by SHA-256 ([How the Windows tree is assembled](#how-the-windows-tree-is-assembled)); the MSI built from that tree and installed on the runner in both scopes ([How the MSI is built](#how-the-msi-is-built)); and the job that runs three two-party exchanges from the installed copy ([The CI job on the packaged artifact](#the-ci-job-on-the-packaged-artifact)), whose exchanges have been run on Linux and on the Windows runner. Of item 6, how the console starts and stops the CLI is built and has been run on the runner ([How the console starts the CLI child](#how-the-console-starts-the-cli-child)), and the rest of it is built: the credential folder ([The console's credential scratch folder](#the-consoles-credential-scratch-folder)), the signing key's place ([The signing identity's location](#the-signing-identitys-location)), and the working folder, the port, the record of consoles and the Start-menu entry ([The working folder](#the-working-folder)). Item 7, the Change folder control, is built, and its dialog has been seen on a Windows desktop. Items 4 and 11, the product wording and [the native page](../NATIVE_INSTALL.md), are done, except what the page and [RELEASES.md](../RELEASES.md) say once the installer is published. Items 8 and 9 are built. Items 12 and 14, the runs on a real Windows host, are done except for what [What a Windows 11 desktop showed](#what-a-windows-11-desktop-showed-measured) lists as not measured. Nothing else is.
+Items 1 to 3 and 5 of [The build split](#the-build-split) are built: the launcher's dispatch and heap ceiling, built and smoke-tested on the Windows runner; the Windows tree, staged by the script that stages the image's `/app` and assembled with a `node.exe` from a release zip pinned by SHA-256 ([How the Windows tree is assembled](#how-the-windows-tree-is-assembled)); the MSI built from that tree and installed on the runner in both scopes ([How the MSI is built](#how-the-msi-is-built)); and the job that runs three two-party exchanges from the installed copy ([The CI job on the packaged artifact](#the-ci-job-on-the-packaged-artifact)), whose exchanges have been run on Linux and on the Windows runner. Of item 6, how the console starts and stops the CLI is built and has been run on the runner ([How the console starts the CLI child](#how-the-console-starts-the-cli-child)), and the rest of it is built: the credential folder ([The console's credential scratch folder](#the-consoles-credential-scratch-folder)), the signing key's place ([The signing identity's location](#the-signing-identitys-location)), and the working folder, the port, the record of consoles and the Start-menu entry ([The working folder](#the-working-folder)). Item 7, the Change folder control, is built, and its dialog has been seen on a Windows desktop. Items 4 and 11, the product wording and [the native page](../NATIVE_INSTALL.md), are done. Items 8 and 9 are built. Item 10, publishing the installer unsigned, is built and has not run on a release; signing is item 15. Items 12 and 14, the runs on a real Windows host, are done except for what [What a Windows 11 desktop showed](#what-a-windows-11-desktop-showed-measured) lists as not measured. Nothing else is.
 See [docs/notes/README.md](README.md)._
 
 ## The request
@@ -195,6 +195,9 @@ What the image has that the tree leaves out:
 - The image's environment settings and its writable folders `/work` and `/run/alcove`, which the console items take over ([What the native install must do itself](#what-the-native-install-must-do-itself)).
 
 The tree ships the image's `NOTICE` files unchanged, the OS-package lists among them, though they describe the images' Linux packages rather than anything in the tree.
+`NOTICE` also credits the Microsoft code the linker puts into `alcove.exe` and the addon, and says that whoever passes them on must keep to Microsoft's terms, which linking the runtime does not remove. Part of that code is under the Windows SDK's terms and part under Visual Studio's.
+In the project's own release, the notice is in `NOTICE`, which the installer carries, and on the install page, and the installer asks for no click. The owner chose this on 2026-12-27 from three options, after Python's example. It is the project's choice, not a legal conclusion.
+The Windows SDK's terms also ask for the project's own copyright notice on its programs: `alcove.exe` shows it in its version resource (`native/windows/launcher/alcove.rc`), and the addon has none.
 
 ### How the MSI is built
 
@@ -208,6 +211,7 @@ What the MSI does:
 - **Uninstall.** It removes the files it installed, their folders, its PATH entry and its Start-menu entry. A file a person added to the install folder stays, and so does the folder then. It leaves `%LOCALAPPDATA%\alcove`, which holds the account's signing key, and every working folder.
 - **Upgrade.** A newer MSI removes the earlier version in the same transaction, so a failed upgrade puts the earlier version back (advisory). An older MSI is refused with a message to uninstall the newer version first.
 - **The version** is the CLI's without its prerelease suffix, which Windows Installer has no field for. Two MSIs that differ only in the suffix therefore have equal versions, and either replaces the other.
+- **The launcher's version** is the MSI's: `build.ps1` asks `build-native-windows-msi.mjs` for it. Two such MSIs therefore hold launchers of equal version and different bytes, and Windows Installer by default leaves an installed file of equal version in place. The new launcher is still expected to be installed, because the earlier product is removed before any file is copied (advisory). The job's upgrade fails if the earlier launcher stays or none is left.
 
 Windows Installer looks for an earlier version only in the scope it is installing for (advisory). A user who changes from one scope to the other uninstalls the first install, or has both.
 
@@ -335,7 +339,7 @@ It states plainly what the native install gives up:
 - **Read-only program files.** A per-user install puts Alcove's code where the operator's account can change it.
 - **A machine of its own.** On a shared Remote Desktop or virtual-desktop machine, other signed-in users can reach the console, so it is for a machine only the operator uses.
 - **The `-fips` variant.** The native install embeds no validated cryptographic module, as the default image does not.
-- **`doctor probe` and the image's supply-chain checks.** It ships the Windows addon, which the engine's rebuild check does not compare. How a user checks the installer itself is added when it is published.
+- **`doctor probe` and the image's supply-chain checks.** It ships the Windows addon, which the engine's rebuild check does not compare. How a user checks the installer itself is in [RELEASES.md](../RELEASES.md#windows-installer).
 
 It also states that the native console keeps the signing key in `%LOCALAPPDATA%\alcove` where the container console keeps it in the working folder, that a key already in the working folder is used while the account's folder has none, and that Windows on ARM is untested, until item 12 tests it.
 
@@ -354,12 +358,12 @@ Measured in part ([What a Windows 11 desktop showed](#what-a-windows-11-desktop-
 
 ### Existing docs that change
 
-- [COMPLIANCE.md](../COMPLIANCE.md): the plan table's "A native Windows artifact" row and the FIPS answers say that the native install has no validated module. The row's FIPS deferral and its triggers are unchanged. SI-7 adds the installer's attestation and signature once each exists.
-- [RELEASES.md](../RELEASES.md), once the installer is published: the artifact table, and verifying and updating the native install.
+- [COMPLIANCE.md](../COMPLIANCE.md): the plan table's "A native Windows artifact" row and the FIPS answers say that the native install has no validated module. The row's FIPS deferral and its triggers are unchanged. SI-7, Release integrity and the "Release signatures and build provenance" row name the installer's build provenance attestation and say that it has no signature; item 15 changes that when it signs.
+- [RELEASES.md](../RELEASES.md): the artifact table, the jobs that make the installer, and how to verify it.
 - [SECURITY_DESIGN.md](../SECURITY_DESIGN.md): the console's trust boundary on a native install, including that other users of a shared host can reach it.
 - [THIRD_PARTY_CODE.md](../spec/THIRD_PARTY_CODE.md) and [DEPENDENCY_PINS.md](../spec/DEPENDENCY_PINS.md): the shipped Windows addon and the pinned Node runtime.
 - [DESIGN.md](../DESIGN.md), Architecture, and the opening of [CONSOLE.md](../CONSOLE.md), which call the CLI containerized.
-- `CHANGELOG.md`: an entry under Unreleased, as a new capability ([CONTRIBUTING.md](../../CONTRIBUTING.md#changelog)). It says the installer is not in a release yet, and its words are updated when a release first includes the installer, as are the pointers to the page that say the same (`grep -rn 'not in a release yet' README.md docs`).
+- `CHANGELOG.md`: an entry under Unreleased, as a new capability ([CONTRIBUTING.md](../../CONTRIBUTING.md#changelog)). It calls the installer a preview, as do the pointers to the page.
 
 ### The product wording
 
@@ -398,7 +402,7 @@ The native entry is not a launcher revived:
 ### Steps that need an owner account or a host
 
 - **Code signing.** An Authenticode identity for the launcher and the MSI, by a route not yet chosen ([The code-signing route](#the-code-signing-route)). Its credential becomes a release secret, or a federated identity the release workflow assumes. A new certificate builds SmartScreen reputation over time, so early downloads may warn (advisory).
-- **The addon's signature.** Whether the packaging job also signs the shipped `.node` addon, which changes its bytes from the attested tarball's, is not decided. How application control treats the unsigned addon is [measured](#what-a-windows-11-desktop-showed-measured). The first signed release (item 10) ships it as attested.
+- **The addon's signature.** Whether the packaging job also signs the shipped `.node` addon, which changes its bytes from the attested tarball's, is not decided. How application control treats the unsigned addon is [measured](#what-a-windows-11-desktop-showed-measured). The first signed release (item 15) ships it as attested.
 - **winget.** A pull request to the winget package repository per release, from an account the owner holds (advisory).
 - **MSIX or the Microsoft Store.** Not in this plan. It needs a Partner Center account if taken later.
 - **Apple notarization.** Only once macOS is taken up: an Apple Developer account and notarization per release.
@@ -406,7 +410,7 @@ The native entry is not a launcher revived:
 
 ### How a user verifies and updates
 
-- **Verify.** The release attaches the MSI with a build provenance attestation, which a user checks with `gh attestation verify <file> --repo georgetown-mdi/alcove`, and its Authenticode signature, which Windows shows in the installer's prompt and `Get-AuthenticodeSignature` prints.
+- **Verify.** The release attaches the MSI with a build provenance attestation, which a user checks with the command in [RELEASES.md](../RELEASES.md#windows-installer). Once item 15 is built it also has an Authenticode signature, which Windows shows in the installer's prompt and `Get-AuthenticodeSignature` prints.
 - **Update.** There is no `docker pull` of a signed digest. A user or their IT runs `winget upgrade` or installs the newer MSI over the old one. The install does not update itself.
 
 ## The CI job on the packaged artifact
@@ -444,9 +448,9 @@ The install without administrator rights, `native/windows/installer/standard-acc
 
 The install over an earlier version, `native/windows/installer/upgrade-smoke.ps1`:
 
-- The earlier version is the installed MSI's own files, with version 0.0.1 in the CLI's manifest and one file more, built into an MSI of version 0.0.1 without compression, which saves time. It therefore has the same `node.exe` and packages as the current one, and does not show an upgrade between two releases that differ in them.
+- The earlier version is the installed MSI's own files, with version 0.0.1 in the CLI's manifest, bytes added to the end of `alcove.exe`, which leave its file version as it was, and one file more, built into an MSI of version 0.0.1 without compression, which saves time. It therefore has the same `node.exe` and packages as the current one, and does not show an upgrade between two releases that differ in them.
 - `alcove --version` prints 0.0.1 before the upgrade and the current version after it, and Apps has one entry, with the current version.
-- The upgraded install has the same list of files as a clean one, and PATH has the folder once.
+- The upgraded install has the same list of files as a clean one and the same `alcove.exe`, byte for byte, which has the MSI's version. PATH has the folder once.
 - A file in `%LOCALAPPDATA%\alcove` and one in a working folder are unchanged after the upgrade and after the uninstall.
 
 `scripts/packaged-exchange-smoke.mjs` drives the three exchanges. In each, one party invites and the other accepts, each fills in its connection, and the matched rows in both result files are compared with the ten records the two `test_data/` files share.
@@ -479,7 +483,7 @@ What a runner cannot stand in for goes to the real-host items: an SFTP server of
 
 When it runs, as the owner chose on 2026-12-21 ("Releases shouldn't contain issues that would prevent the installer from working, but we don't need to test the thing all the time."):
 
-- It gates attaching the installer to a release: the release does not attach the MSI unless the job passed on the tag's commit. It does not gate the container images.
+- It gates attaching the installer to a release: the release calls the whole workflow on the tag's commit, and attaches the MSI only when its SHA-256 is the one the job reports ([RELEASES.md](../RELEASES.md#the-windows-installer)). It does not gate the container images.
 - It runs nightly, and on pull requests that change the packaging (the launcher, the installer definition, the packaging workflow and its scripts), not on other pull requests. A pull request that changes only the dependencies the tree installs runs the assembly job without the exchanges.
 - The nightly run tests `main`, since the workflow also has a pull-request trigger and `scripts/check-checkout-ref-override.mjs` lets no such workflow check out another branch. A manual dispatch on `staging` tests `staging`.
 - It is not a required check on pull requests into `staging`, in line with the nightly Windows leg, which is not a required check (the header of `.github/workflows/nightly_platform.yaml`).
@@ -488,7 +492,7 @@ When it runs, as the owner chose on 2026-12-21 ("Releases shouldn't contain issu
 
 - There is no CLI-only native release. The owner, 2026-12-21: "it's not really worth much to potential users unless it has parity since they've been suffering through Docker". The installer is published only once the console runs natively.
 - The CLI items come first in the build order, since the console items wait on the console's rebuild as a view over the CLI ([console-cli-view.md](console-cli-view.md)). That rebuild shrinks the console code to port: it removes the folder substitution, path conversion and console-side reads that assume mounts. The native console items wait on its steps 1 and 2.
-- Publication, meaning signing and release attachment, the native install page and winget, depends on the console items.
+- Publication, meaning release attachment, the native install page and winget, depends on the console items. Signing follows it.
 
 ## The build split
 
@@ -505,20 +509,22 @@ Sizes are estimates of changed lines.
 | 7 | Run the console natively, part 2: the Change folder control, the launcher's Windows folder dialog, the paste-a-path fallback, and the restart that moves the running console. Built, and the dialog seen on a Windows desktop on 2026-12-25 | 300-500 | 6 |
 | 8 | Run the console natively, part 3: native hand-off and graduation lines (`alcove exchange` and Task Scheduler), remedy copy naming folders, not mounts. Built: the receipts card's commands for the key in the account's folder, and its remedies; the schedule step's command and Task Scheduler line; the command for applying a partner's changed terms; the messages about a shared folder, a credential file and the signing folder. The failure remedies have one wording for both installs, with the container's step qualified | 400-800 | 6 |
 | 9 | Add the console to the packaged-exchange job: `alcove serve`, the job API, one console-started exchange, a second console, Change folder by pasted path. Built, in `scripts/packaged-console-smoke.mjs`; what it covers and its timings are in [The CI job on the packaged artifact](#the-ci-job-on-the-packaged-artifact). Installing over an earlier version and without administrator rights, in `native/windows/installer/`, are built and have run on Windows | 300-500 | 3, 7 |
-| 10 | Sign and publish: choose the code-signing route, Authenticode on the launcher and MSI, the release attaches the MSI with an attestation, gated on the packaged-exchange job | 300-600 | 5, 8, 9, owner's signing arrangement |
-| 11 | Write the native install page and change the existing docs ([The documentation posture](#the-documentation-posture)), with the changelog entry. Built, before item 10: what the page says about downloading, checking and updating by winget is added when that ships | 400-800 | 10 |
+| 10 | Publish: the release attaches the MSI, unsigned and called a preview, with an attestation, gated on the packaged-exchange job. Built: three jobs in `release.yaml` ([RELEASES.md](../RELEASES.md#the-windows-installer)). No release has run them yet | 300-600 | 5, 8, 9 |
+| 11 | Write the native install page and change the existing docs ([The documentation posture](#the-documentation-posture)), with the changelog entry. Built. What the page says about updating by winget is added with item 13 | 400-800 | 10 |
 | 12 | Measure the CLI install on a real Windows host: the hardening recipe's install and account steps for a scheduled `alcove exchange`, SMB through the redirector with `doctor mount`, application control on the addon, the x64 install on Windows on ARM, an SFTP exchange with a server off the machine and a WebRTC exchange through the host's network and the relay; record the results and correct the native page. Measured on 2026-12-26, and the page corrected, except for Windows on ARM, a completed SFTP exchange, a scheduled exchange through a network folder and the recipe's firewall rule ([What a Windows 11 desktop showed](#what-a-windows-11-desktop-showed-measured)) | 200-400 | 10, 11 |
 | 13 | Submit to winget per release, as a release-checklist step | 150-300 | 10, owner's account |
 | 14 | Measure the console on a real Windows host: the console under the hardening recipe, the multi-user loopback check, the per-user console record, and a remembered folder on a disconnected drive; record the results and correct the native page. Measured on 2026-12-26, and the page corrected, except for a console exchange through a network folder and the recipe's firewall rule ([What a Windows 11 desktop showed](#what-a-windows-11-desktop-showed-measured)) | 150-300 | 7, 12 |
+| 15 | Sign: choose the code-signing route, and put an Authenticode signature on the launcher and the MSI | 150-300 | 10, owner's signing arrangement |
 
 Items 1 to 5 build and test the CLI install, and items 6 to 9 add the console.
 Items 10, 11 and 13 publish it, after the console items; items 12 and 14 measure it on a real host.
+Item 15 signs it. The owner ruled on 2026-12-25 that 0.9.0 does not wait for a signature and 1.0.0 does.
 A macOS build, if taken, is a separate split after item 14.
 
 ## The code-signing route
 
 This is the one decision still open.
-The owner, 2026-12-21: "Don't pick now." The choice waits on the owner's arrangement for the project, and item 10 makes it when it starts.
+The owner, 2026-12-21: "Don't pick now." The choice waits on the owner's arrangement for the project, and item 15 makes it when it starts.
 The routes, none picked, and no university IT account assumed:
 
 - **Microsoft's Trusted Signing,** possibly as an individual developer (advisory).

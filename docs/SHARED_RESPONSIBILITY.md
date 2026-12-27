@@ -65,7 +65,7 @@ An agency that deploys the web application on its own infrastructure takes every
 
 The [native install for Windows](NATIVE_INSTALL.md) runs the command line and the console with no container engine.
 The container image is the recommended default.
-No release includes the Windows installer yet, and the project does not audit this install.
+The Windows installer is a preview, and the project does not audit this install.
 Where the table above relies on the container, the agency has this instead ([what you give up](NATIVE_INSTALL.md#what-you-give-up)):
 
 - **Confinement.** Alcove can reach every file the Windows account running it can reach, and whatever network the computer allows. Which account runs it, and what that computer can reach, are the agency's to restrict.

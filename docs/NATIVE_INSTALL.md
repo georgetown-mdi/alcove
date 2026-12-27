@@ -12,8 +12,9 @@ The commands themselves are in [CLI.md](CLI.md), and the console's screens are i
 
 ## What is available today
 
-No release includes the Windows installer yet.
-Until one does, use the container image, or the [web app](WEB_APP.md), which needs no install.
+A release's notes, on the [releases page](https://github.com/georgetown-mdi/alcove/releases), say whether it has the Windows installer.
+No release up to 0.9.0-beta.2 has it.
+If the release you want has none, use the container image, or the [web app](WEB_APP.md), which needs no install.
 
 - **It is a preview.** The installer is not signed, so Windows will warn you when you install it.
 - **It is for x64 computers**, those with an Intel or AMD processor.
@@ -42,9 +43,32 @@ There, use the command line.
 
 ## Install
 
+### Check the installer
+
+The installer is not signed, so check that the file is the one the project's release built.
+With the [GitHub CLI](https://cli.github.com/), signed in to a GitHub account with `gh auth login`, run this in PowerShell from the folder that holds the file, with your release's version in place of `X.Y.Z`:
+
+```powershell
+gh attestation verify alcove-windows-x64.msi --repo georgetown-mdi/alcove --signer-workflow georgetown-mdi/alcove/.github/workflows/release.yaml --source-ref refs/tags/vX.Y.Z
+```
+
+If it fails, do not install the file.
+
+Without the GitHub CLI, compare the file's SHA-256 with the one in the release's notes.
+Capital and small letters count as the same:
+
+```powershell
+Get-FileHash alcove-windows-x64.msi
+```
+
+What each check shows: [RELEASES.md](RELEASES.md#windows-installer).
+
+`alcove.exe` and the matching engine's file, `node.napi.node`, hold code of Microsoft's, whose terms limit how they are passed on.
+If you package Alcove for others or give them the installer, first read the Microsoft entry in `app\NOTICE`, in the folder where Alcove is installed.
+
 ### For your account
 
-1. Get `alcove-windows-x64.msi` ([What is available today](#what-is-available-today)).
+1. Download `alcove-windows-x64.msi` from the release ([What is available today](#what-is-available-today)) and [check it](#check-the-installer).
 2. Double-click it, or run this in PowerShell from the folder that holds it:
 
    ```powershell
@@ -225,8 +249,8 @@ What the checks mean: [Checking a network shared folder](CLI.md#checking-a-netwo
 
 ## Update or remove Alcove
 
-- **Update:** install the newer version the same way, for your account or for every user, as before. Alcove does not update itself.
-- **Remove:** stop every running console first, because uninstalling does not stop it. To stop one that has no window, end `alcove.exe` in Task Manager, as an administrator if another account runs it. Then uninstall Alcove from Windows' list of installed apps.
+- **Update:** download the newer version, [check it](#check-the-installer), and install it the same way, for your account or for every user, as before. Alcove does not update itself.
+- **Remove:** stop every running console first, because uninstalling does not stop it. To stop one that has no window, end `alcove.exe` on the **Details** tab of Task Manager, as an administrator if another account runs it. Then uninstall Alcove from Windows' list of installed apps.
 
 Removing Alcove leaves your working folders and `%LOCALAPPDATA%\alcove`.
 Keep that folder if you will sign receipts again: a new signing key has a new fingerprint, which your partners must check and trust.
