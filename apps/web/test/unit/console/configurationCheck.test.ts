@@ -9,12 +9,18 @@ import {
   shownConfigurationProblems,
 } from "@console/configurationCheck";
 import {
+  runWithheldReason,
+  withConfigurationCheck,
+  withReopenedFile,
+  withRewrittenFile,
+} from "@console/mountedConfiguration";
+import {
   signInToShareStep,
   unfinishedRunSentences,
 } from "@alcove/failure-causes/checkProblem";
 import { HANDOFF_SIGNING_IDENTITY_PLACEHOLDER } from "@alcove/printed-run-commands/handoffBindPaths";
 import { RECEIPTS_DEFAULT } from "@psi/receiptsModel";
-import { runWithheldReason } from "@console/mountedConfiguration";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 import type {
   ConfigurationCheck,
@@ -347,6 +353,58 @@ describe("the settings a run does not use", () => {
     ["did not run", { status: "not-run", cliMessage: null }],
   ] as const)("none is shown where the check %s", (_case, check) => {
     expect(configurationCheckWarnings(opened(check))).toEqual([]);
+  });
+
+  describe("once the console wrote the file", () => {
+    const checked = (
+      problems: ReadonlyArray<ConfigurationProblem>,
+    ): ConfigurationCheck => ({
+      status: "checked",
+      problems,
+      signing: { mode: "certificate" },
+      warnings: [warning("first")],
+    });
+    const unsigned = { ...CONTEXT, receipts: RECEIPTS_DEFAULT };
+
+    test("each stays, and the check is no longer said to find no problem", () => {
+      const once = withRewrittenFile(opened(checked([])));
+      const reopened = withReopenedFile(once, {
+        kind: "opened",
+        document: {
+          channel: "sftp",
+          server: { host: "sftp.partner.example" },
+          linkageTerms: getDefaultLinkageTerms("County Health"),
+        },
+        carriedThrough: [],
+        warnings: [],
+      });
+      expect(reopened).not.toBe(once);
+      for (const state of [once, withRewrittenFile(once), reopened]) {
+        expect(configurationCheckWarnings(state)).toEqual(["first"]);
+        expect(state).toMatchObject({ status: "opened", check: undefined });
+        expect(configurationCheckClean(state, unsigned)).toBe(false);
+      }
+    });
+
+    test("each stays beside the problems", () => {
+      const state = withRewrittenFile(opened(checked([IDENTITY_MISSING])));
+      expect(configurationCheckWarnings(state)).toEqual(["first"]);
+      expect(shownConfigurationProblems(state, CONTEXT)).toHaveLength(1);
+    });
+
+    test.each([
+      ["found none", { status: "checked", problems: [] }],
+      ["did not run", { status: "not-run", cliMessage: null }],
+    ] as const)("none stays once the next check %s", (_case, next) => {
+      const answered = withConfigurationCheck(
+        withRewrittenFile(opened(checked([]))),
+        next,
+      );
+      expect(configurationCheckWarnings(answered)).toEqual([]);
+      expect(configurationCheckWarnings(withRewrittenFile(answered))).toEqual(
+        [],
+      );
+    });
   });
 });
 
