@@ -4025,6 +4025,8 @@ describe("the rotation-in-flight marker", () => {
     "shared-name": false,
     "message-write-unconfirmed": false,
     "sftp-connections-refused": false,
+    "other-run-files": false,
+    "partner-data-unusable": false,
     cancelled: false,
   } satisfies Record<ManagedExchangeFailureKind, boolean>;
 

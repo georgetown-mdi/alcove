@@ -197,7 +197,8 @@ export function relayRegistrationPendingLine(
  * partner-storage tiers' next run can do; `signs` is whether the exchange
  * signs its receipts; `trust` is where the exchange stands on a partner
  * certificate its last run refused: `trustable` where the exchange's page
- * offers to trust its fingerprint, `trusted` once the operator has. */
+ * offers to trust its fingerprint, `trusted` once the operator has;
+ * `scheduled` is whether the exchange's schedule is on. */
 function tierStatus(
   tier: ManagedFailureTier,
   at: string,
@@ -208,6 +209,7 @@ function tierStatus(
   signs: boolean,
   trust: ReturnType<typeof recordedPartnerCertificateTrust>,
   turnKeyFailure: TurnKeyFailure | undefined,
+  scheduled: boolean,
 ): string {
   switch (tier) {
     case "expired":
@@ -256,6 +258,8 @@ function tierStatus(
     }
     case "partner-protocol-refusal":
       return `Last run stopped: your partner's data did not follow the exchange protocol (${at}); check your Alcove versions with your partner`;
+    case "partner-data-unusable":
+      return `Last run completed, but your partner's data could not be used (${at}); ${scheduled ? "turn its schedule off under Local settings on its page, and " : ""}do not run it again until you both find the cause`;
     case "partner-stop-at-matching-start":
       return `Last run stopped: your partner's run stopped (${at}); make sure you both run the current version of Alcove`;
     case "custody-unreadable":
@@ -274,6 +278,8 @@ function tierStatus(
       return `Last run stopped: encrypting or matching the data made no progress (${at}); run the exchange again`;
     case "sftp-connections-refused":
       return `Last run stopped: the SFTP server was refusing connections (${at}); wait a few minutes, then try again`;
+    case "other-run-files":
+      return `Last run stopped: files from another run were in the exchange folder (${at}); run it from its page to see which`;
     case "shared-name":
       return `Last run stopped: the exchange folder holds a file with this side's name (${at}); ask your partner to change peer_id in their alcove.yaml`;
     case "message-write-unconfirmed":
@@ -404,6 +410,7 @@ function lastRunStatus(
     managedSigningFingerprint(record) !== undefined,
     recordedPartnerCertificateTrust(record),
     record.lastRun?.turnKeyFailure,
+    record.schedule !== undefined,
   );
 }
 

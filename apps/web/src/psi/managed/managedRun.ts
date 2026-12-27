@@ -21,6 +21,7 @@
 import {
   InternalConsistencyError,
   LinkageTermsUnsatisfiableError,
+  OtherRunFilesAtEntryError,
   PeerAbortError,
   RoundCapacityError,
   isSetTooLargeError,
@@ -520,6 +521,22 @@ function ownPartnerCertificateRefusal(error: unknown): string | undefined {
 }
 
 /**
+ * A run whose exchange completed, and whose result could not be built because
+ * this party refused the partner's data (`cause`, a refusal
+ * {@link isPartnerProtocolRefusal} reads). It is a class of its own since the
+ * same refusal raised before completion says nothing of what a new run sends.
+ */
+export class ManagedPartnerDataUnusableError extends Error {
+  constructor(options: { cause: unknown }) {
+    super(
+      "the exchange completed, but the partner's data could not be used",
+      options,
+    );
+    this.name = "ManagedPartnerDataUnusableError";
+  }
+}
+
+/**
  * The `lastRun` bookkeeping for a failed run the runner (not the critical
  * section) classifies, or `undefined` for a failure whose bookkeeping is owned
  * elsewhere or absent by design:
@@ -552,6 +569,9 @@ function ownPartnerCertificateRefusal(error: unknown): string | undefined {
  * - {@link ManagedSigningIdentityMissingError}: records
  *   `signing-identity-missing` -- the run stopped before connecting, and it
  *   stops the same way until the identity is loaded here.
+ * - {@link ManagedPartnerDataUnusableError}: records `partner-data-unusable`,
+ *   ahead of the `aborted` check: a teardown cannot raise it, and `cancelled`
+ *   would lose the warning that a new run sends this party's records again.
  * - {@link ProviderTurnMintError} for no saved token or a refused token or
  *   key id: records `turn-provider-credential` with its
  *   {@link turnKeyFailureOf} -- the run stopped before connecting, and it
@@ -564,7 +584,10 @@ function ownPartnerCertificateRefusal(error: unknown): string | undefined {
  * before the data exchange began records the benign `missed` outcome
  * ({@link missedRun}), and a run that found a file with this side's own name in
  * the exchange folder ({@link isSharedNameFailure}) records `shared-name` under
- * the same bound. A set too large to send
+ * the same bound, as a run refused over another run's files
+ * ({@link OtherRunFilesAtEntryError}) records `other-run-files`, with the age
+ * past which a run ignores them where the refusal states one and no name. A
+ * set too large to send
  * ({@link isSetTooLargeError}) records `too-large`, with what it found
  * ({@link tooLargeReadingOf}), on either side of the data exchange boundary: the
  * same files refuse identically at every window. A
@@ -611,10 +634,10 @@ function ownPartnerCertificateRefusal(error: unknown): string | undefined {
  * `message-write-unconfirmed` cause records `message-write-unconfirmed`, on
  * either side of the data exchange boundary. A failure holding the catalog's
  * `sftp-connections-refused` cause before the data exchange began records
- * `sftp-connections-refused`. Everything else -- including the five kinds
+ * `sftp-connections-refused`. Everything else -- including the six kinds
  * below once the data exchange began -- records `transport`.
  *
- * `terms-shortfall`, `auth`, `missed`, `shared-name`, and
+ * `terms-shortfall`, `auth`, `missed`, `shared-name`, `other-run-files`, and
  * `sftp-connections-refused` require `!dataExchangeStarted`: each tells the
  * operator nothing left this device.
  * Every outcome here is `failed` apart from `missed`; `desynced` is stamped
@@ -642,6 +665,8 @@ export function rerunFailureLastRun(
     return failedRun(at, "failed", "custody-unreadable");
   if (error instanceof ManagedSigningIdentityMissingError)
     return failedRun(at, "failed", "signing-identity-missing");
+  if (error instanceof ManagedPartnerDataUnusableError)
+    return failedRun(at, "failed", "partner-data-unusable");
   if (error instanceof ProviderTurnMintError && !error.retryable) {
     const turnKeyFailure = turnKeyFailureOf(error);
     return {
@@ -654,6 +679,13 @@ export function rerunFailureLastRun(
   if (isPartnerNoShow(error) && !dataExchangeStarted) return missedRun(at);
   if (isSharedNameFailure(error) && !dataExchangeStarted)
     return failedRun(at, "failed", "shared-name");
+  if (error instanceof OtherRunFilesAtEntryError && !dataExchangeStarted)
+    return {
+      ...failedRun(at, "failed", "other-run-files"),
+      ...(error.ignoredPastAgeMs !== undefined && {
+        filesIgnoredPastAgeMs: error.ignoredPastAgeMs,
+      }),
+    };
   if (isSetTooLargeError(error))
     return {
       ...failedRun(at, "failed", "too-large"),
@@ -727,7 +759,8 @@ export function rerunFailureLastRun(
  * exchange,
  * `"partner-protocol-refusal"` at any point from the
  * version hello on (a version refusal is unauthenticated, so whoever passes
- * frames between the parties can cause it), `"relay-registration"` before
+ * frames between the parties can cause it), `"partner-data-unusable"` once the
+ * exchange completed, `"relay-registration"` before
  * connecting, once the registrar
  * did not confirm a pending registration, and `"stopped"` before the
  * rotation-in-flight marker, once this window's re-invite or relay
@@ -751,6 +784,7 @@ export type BenignRerunOutcome =
   | "partner-stopped-signing"
   | "signing-identity-missing"
   | "partner-protocol-refusal"
+  | "partner-data-unusable"
   | "relay-registration"
   | "stopped";
 
@@ -822,6 +856,8 @@ export function benignRerunOutcome(
   if (isRefusedPartnerCertificate(error)) return "refused-partner-certificate";
   if (error instanceof ManagedSigningIdentityMissingError)
     return "signing-identity-missing";
+  if (error instanceof ManagedPartnerDataUnusableError)
+    return "partner-data-unusable";
   if (isPartnerProtocolRefusal(error)) return "partner-protocol-refusal";
   if (error instanceof ManagedRelayRegistrationError)
     return "relay-registration";

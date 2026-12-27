@@ -134,7 +134,7 @@ export function betweenVisitNotice(
   }
   if ((input.heldWindows ?? 0) > 0) return heldNotice(record, name);
   if (disposition !== "missed" && caughtUpMisses === 0) return undefined;
-  return failureNotice(input, "miss", name) ?? missNotice(record, name);
+  return failureNotice(input, "miss", name) ?? missNotice(input, name);
 }
 
 /**
@@ -188,15 +188,18 @@ function heldPlace(hold: ManagedRunHold): string {
  * reads it, and there the recurring exchanges list names its cause. The title
  * and the text come from the table a run's alert is composed from
  * ({@link managedFailureNotice}). A partner's failed save a run has succeeded
- * since is answered, so the windows missed after it are plain misses. The tag
- * names the standing state, so a later window that meets it says nothing.
+ * since is answered, so the windows missed after it are plain misses. So are
+ * the windows missed over an unexplained failure that only the standing
+ * condition holds: the notice's words describe the run that failed, and the
+ * missed window met nobody. The tag names the standing state, so a later window
+ * that meets it says nothing.
  */
 function failureNotice(
   { record, local, now }: BetweenVisitNoticeInput,
   after: "failure" | "miss",
   name: string,
 ): BetweenVisitNotice | undefined {
-  const { tier } = readManagedFailure(record, local, now);
+  const { tier, standing } = readManagedFailure(record, local, now);
   if (tier === "none" || !managedFailureNotified(tier, after)) return undefined;
   if (
     after === "miss" &&
@@ -204,6 +207,7 @@ function failureNotice(
     partnerStorageReach(record, now) === "succeeded-since"
   )
     return undefined;
+  if (after === "miss" && tier === "unexplained" && standing) return undefined;
   const text = managedFailureText(tier, record, local, now);
   const { title, notification } = managedFailureNotice(tier, text);
   return {
@@ -217,19 +221,36 @@ function failureNotice(
   };
 }
 
+/** Whether the record holds no failure, or one the person only runs again after:
+ * the next window is then all the exchange needs. A secret that was not saved is
+ * not such a failure, since the next run may not heal it. */
+function needsNothingMore({
+  record,
+  local,
+  now,
+}: BetweenVisitNoticeInput): boolean {
+  const { tier } = readManagedFailure(record, local, now);
+  if (tier === "none") return true;
+  const text = managedFailureText(tier, record, local, now);
+  return managedFailureNotice(tier, text).recovery === "retry";
+}
+
 /**
  * The notice a passed window earns: the coordination prompt once the consecutive
  * misses reach the escalation threshold, and the quiet informational line below
- * it. The escalated tag names the standing state rather than the window, so the
- * misses after it say nothing further while that state stands.
+ * it. That line says that no action is needed only where the record holds
+ * nothing to act on ({@link needsNothingMore}). The escalated tag names the
+ * standing state rather than the window, so the misses after it say nothing
+ * further while that state stands.
  *
  * A wake that finds several windows elapsed reaches this once, with the count the
  * catch-up walk wrote, rather than once per window.
  */
 function missNotice(
-  record: ManagedExchangeRecord,
+  input: BetweenVisitNoticeInput,
   name: string,
 ): BetweenVisitNotice | undefined {
+  const { record } = input;
   const schedule = record.schedule;
   if (schedule === undefined) return undefined;
   const fromSecret = meetingPointFromSecret(record);
@@ -244,16 +265,18 @@ function missNotice(
       tag: noticeTag(record.id, "repeated-misses"),
     };
   const next = instantLabel(schedule.nextWindow);
+  const step = needsNothingMore(input)
+    ? `${fromSecret ? "Otherwise no" : "No"} action is needed; the next ` +
+      "window runs as scheduled."
+    : "Open this app to see what this exchange needs.";
   return {
     kind: "missed",
     title: "A scheduled run did not happen",
     body:
       `${name} missed a scheduled run window.` +
       (next === undefined ? "" : ` The next window opens ${next}.`) +
-      (fromSecret
-        ? ` ${RAN_ELSEWHERE_IMPORT_REMEDY} Otherwise no action is needed; `
-        : " No action is needed; ") +
-      `the next window runs as scheduled.`,
+      (fromSecret ? ` ${RAN_ELSEWHERE_IMPORT_REMEDY}` : "") +
+      ` ${step}`,
     tag: noticeTag(record.id, `missed:${schedule.nextWindow}`),
   };
 }

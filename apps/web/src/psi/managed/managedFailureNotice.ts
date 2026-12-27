@@ -14,6 +14,7 @@ import {
   SFTP_CONNECTIONS_REFUSED_LINE,
   SFTP_CONNECTIONS_REFUSED_REMEDY,
   failureCauseSentence,
+  formatWaitDuration,
 } from "@alcove/failure-causes/failureCause";
 import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
 import { PARTNER_SILENCE_BOUND_MS } from "@alcove/connection-settings/waitDefaults";
@@ -27,6 +28,9 @@ import {
   CLEAR_EXCHANGE_FOLDER_STEP,
   OVERSIZED_INPUT_CLAUSE,
   OWN_LEFTOVER_FILE_STEP,
+  PARTNER_DATA_UNUSABLE_PROBLEM,
+  PARTNER_DATA_UNUSABLE_REMEDY,
+  PARTNER_DATA_UNUSABLE_TITLE,
   PARTNER_KEPT_SECRET_NEXT_RUN_REACHES,
   PARTNER_MAY_HAVE_SECRET_NEXT_RUN_MAY_REACH,
   PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY,
@@ -131,6 +135,9 @@ const SENT_LINES: Readonly<Record<FailureSent, string>> = {
 /** A failure's own lines, and where one reading of a tier differs from the
  * tier's entry in {@link KINDS}. */
 export interface ManagedFailureText {
+  /** A title in place of the group's, where the group's does not say what a
+   * reader who stops at the title must know. */
+  title?: string;
   /** What happened, in one line. */
   cause: string;
   /** What to do. */
@@ -153,9 +160,12 @@ export interface ManagedFailureText {
   tag?: string;
 }
 
-/** Which scheduled window's end notifies of a tier: a failed run's, a missed
- * window's, either, or none, which leaves the tier to the next visit. */
-type FailureNotified = "after-failure" | "after-miss" | "after-either" | "no";
+/** Which scheduled window's end notifies of a tier: a missed window's alone, a
+ * failed run's or a missed window's, or none, which leaves the tier to the
+ * next visit. A tier a failed run notifies of is notified after a miss too: a
+ * wake can count a window missed before the run that failed, and the plain
+ * miss does not say what that failure needs. */
+type FailureNotified = "after-miss" | "after-either" | "no";
 
 /** A tier that records a failure. */
 export type ManagedFailedTier = Exclude<ManagedFailureTier, "none">;
@@ -484,6 +494,30 @@ function partnerStorageText(
   };
 }
 
+/** The exchange folder held another run's files, `ignoredPastAgeMs` being the
+ * age past which a run ignores them, where it is known. */
+function otherRunFilesRecordedText(
+  ignoredPastAgeMs: number | undefined,
+): ManagedFailureText {
+  const wait =
+    ignoredPastAgeMs === undefined
+      ? ""
+      : "A run ignores such files once they are more than " +
+        `${formatWaitDuration(ignoredPastAgeMs)} old. `;
+  const named =
+    "if the files are still there, the run stops again, names them, and says " +
+    "what to do.";
+  return {
+    cause:
+      "Files from another run were in the exchange folder on the server, so " +
+      "this run stopped.",
+    step: `${wait}Run the exchange again from this page: ${named}`,
+    notification: {
+      step: `${wait}Open this app and run the exchange from its page: ${named}`,
+    },
+  };
+}
+
 const TEMPORARY_PROBLEM =
   "This is usually a temporary connection problem, not a problem with your " +
   "data.";
@@ -495,7 +529,7 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
   input: {
     group: "fix-here",
     sent: "unstated",
-    notified: "after-failure",
+    notified: "after-either",
     describe: ({ lastRun }) =>
       lastRun?.oversizedInput === true
         ? oversizedInputText()
@@ -512,14 +546,14 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
   "terms-shortfall": {
     group: "fix-here",
     sent: "nothing-left",
-    notified: "after-failure",
+    notified: "after-either",
     describe: ({ lastRun }) =>
       termsShortfallText(lastRun?.singleColumnInput === true),
   },
   "too-large": {
     group: "fix-here",
     sent: "unstated",
-    notified: "after-failure",
+    notified: "after-either",
     describe: ({ lastRun }) => ({
       cause:
         "The set of values built from your input file for a linkage key " +
@@ -536,13 +570,13 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
   "signing-identity-missing": {
     group: "fix-here",
     sent: "nothing-left",
-    notified: "after-failure",
+    notified: "after-either",
     describe: (record) => signingIdentityMissingText(record),
   },
   "turn-provider-credential": {
     group: "fix-here",
     sent: "nothing-sent",
-    notified: "after-failure",
+    notified: "after-either",
     describe: ({ ownRelay, lastRun }) => {
       const recorded = lastRun?.turnKeyFailure;
       if (recorded !== undefined) {
@@ -577,7 +611,7 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
   "terms-change": {
     group: "fix-here",
     sent: "unstated",
-    notified: "after-failure",
+    notified: "after-either",
     describe: (_record, local) =>
       local?.termsProposal !== undefined
         ? {
@@ -617,7 +651,7 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
   "message-write-unconfirmed": {
     group: "fix-here",
     sent: "unstated",
-    notified: "after-failure",
+    notified: "after-either",
     describe: () => ({
       cause: "A message may or may not have reached your partner.",
       step: CLEAR_EXCHANGE_FOLDER_STEP,
@@ -637,7 +671,7 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
   "partner-set-too-large": {
     group: "ask-partner",
     sent: "unstated",
-    notified: "after-failure",
+    notified: "after-either",
     describe: () => ({
       cause: sentence(PARTNER_SET_TOO_LARGE_PROBLEM),
       step: PARTNER_SET_TOO_LARGE_REMEDY,
@@ -646,7 +680,7 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
   "partner-refused-set": {
     group: "ask-partner",
     sent: "unstated",
-    notified: "after-failure",
+    notified: "after-either",
     describe: () => ({
       cause: sentence(PARTNER_REFUSED_SET_PROBLEM),
       step: PARTNER_REFUSED_SET_REMEDY,
@@ -655,7 +689,7 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
   "partner-refused-terms": {
     group: "ask-partner",
     sent: "no-key-or-payload",
-    notified: "after-failure",
+    notified: "after-either",
     describe: () => ({
       cause:
         "Your partner's run refused your linkage terms, which differ from " +
@@ -674,7 +708,7 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
   "partner-refused-certificate": {
     group: "ask-partner",
     sent: "unstated",
-    notified: "after-failure",
+    notified: "after-either",
     describe: (record) =>
       partnerRefusedCertificateText(
         managedSigningFingerprint(record) !== undefined,
@@ -683,7 +717,7 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
   "partner-channel-not-reliable": {
     group: "ask-partner",
     sent: "nothing-sent",
-    notified: "after-failure",
+    notified: "after-either",
     describe: () => ({
       cause:
         "Your partner opened a data channel that can lose or reorder " +
@@ -699,14 +733,14 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
   "refused-partner-certificate": {
     group: "ask-partner",
     sent: "terms-may-be-sent",
-    notified: "after-failure",
+    notified: "after-either",
     describe: (record) =>
       refusedPartnerCertificateText(record, record.lastRun?.partnerCertificate),
   },
   "partner-stopped-signing": {
     group: "ask-partner",
     sent: "terms-may-be-sent",
-    notified: "after-failure",
+    notified: "after-either",
     describe: () => ({
       cause:
         "Your partner's run did not sign, and this exchange signs receipts.",
@@ -724,7 +758,7 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
   "partner-protocol-refusal": {
     group: "ask-partner",
     sent: "unstated",
-    notified: "after-failure",
+    notified: "after-either",
     describe: () => ({
       cause: sentence(PARTNER_PROTOCOL_REFUSAL_PROBLEM),
       step:
@@ -732,10 +766,37 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
         "whoever runs the older one updates it.",
     }),
   },
+  "partner-data-unusable": {
+    group: "ask-partner",
+    sent: "unstated",
+    notified: "after-either",
+    describe: ({ schedule }) => ({
+      title: PARTNER_DATA_UNUSABLE_TITLE,
+      cause: PARTNER_DATA_UNUSABLE_PROBLEM,
+      step: PARTNER_DATA_UNUSABLE_REMEDY,
+      recurs: false,
+      ...(schedule === undefined
+        ? {}
+        : {
+            onPage:
+              "Scheduled runs still start, so turn the schedule off under " +
+              "Local settings and save.",
+            // The schedule step comes first, since a system cuts a long
+            // notification off at its end.
+            notification: {
+              cause: "The exchange completed, but there is no result.",
+              step:
+                "Open this app, turn the schedule off under Local settings on " +
+                "the exchange's page and save. " +
+                PARTNER_DATA_UNUSABLE_REMEDY,
+            },
+          }),
+    }),
+  },
   "partner-stop-at-matching-start": {
     group: "ask-partner",
     sent: "unstated",
-    notified: "after-failure",
+    notified: "after-either",
     describe: () => ({
       cause: "Your partner's run stopped as matching started.",
       step: PARTNER_STOPPED_AT_MATCHING_REMEDY,
@@ -752,13 +813,13 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
   "shared-name": {
     group: "ask-partner",
     sent: "unstated",
-    notified: "after-failure",
+    notified: "after-either",
     describe: () => sharedNameText(OWN_LEFTOVER_FILE_STEP),
   },
   "sftp-connections-refused": {
     group: "run-again",
     sent: "unstated",
-    notified: "after-failure",
+    notified: "after-either",
     // Past tense: a later visit reads this once the refusal has ended.
     describe: () => ({
       cause:
@@ -769,6 +830,14 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
       step: SFTP_CONNECTIONS_REFUSED_WEB_REMEDY,
       notification: { step: SFTP_CONNECTIONS_REFUSED_REMEDY },
     }),
+  },
+  // The record holds no name, which only the live error states.
+  "other-run-files": {
+    group: "run-again",
+    sent: "unstated",
+    notified: "after-either",
+    describe: ({ lastRun }) =>
+      otherRunFilesRecordedText(lastRun?.filesIgnoredPastAgeMs),
   },
   // The record holds no wait, so the time is stated only for a WebRTC run,
   // whose wait is fixed: an SFTP run's follows from the two record counts.
@@ -877,7 +946,7 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
   unexplained: {
     group: "confirm",
     sent: "unstated",
-    notified: "after-failure",
+    notified: "after-either",
     describe: () => ({
       cause: "This run could not verify your partner.",
       step:
@@ -899,10 +968,7 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
 /** A failure that only the run's live error names. The record holds the run as
  * another kind, so no scheduled window's end notifies of one. */
 export type ManagedLiveFailureKind =
-  | "partner-file-too-old"
-  | "earlier-attempt-file"
-  | "other-run-files"
-  | "role-taken";
+  "partner-file-too-old" | "earlier-attempt-file" | "role-taken";
 
 /** The group of every kind of failure, and what its run sent. */
 const LAYOUTS: Readonly<
@@ -914,7 +980,6 @@ const LAYOUTS: Readonly<
   ...KINDS,
   "partner-file-too-old": { group: "run-again", sent: "unstated" },
   "earlier-attempt-file": { group: "fix-here", sent: "unstated" },
-  "other-run-files": { group: "run-again", sent: "unstated" },
   "role-taken": { group: "run-again", sent: "unstated" },
 };
 
@@ -938,7 +1003,7 @@ export function managedFailureNotified(
   after: "failure" | "miss",
 ): boolean {
   const { notified } = KINDS[tier];
-  return notified === "after-either" || notified === `after-${after}`;
+  return after === "miss" ? notified !== "no" : notified === "after-either";
 }
 
 /** The lines `record` gives a tier. */
@@ -975,7 +1040,7 @@ export function managedFailureNotice(
   const joined = (lines: ReadonlyArray<string | undefined>) =>
     lines.filter((line) => line !== undefined && line !== "").join(" ");
   return {
-    title,
+    title: text.title ?? title,
     recovery,
     message: joined([
       cause,

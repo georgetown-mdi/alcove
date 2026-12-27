@@ -395,6 +395,8 @@ const FAILURE_KIND_LABELS: Record<
     "the TURN key's API token was not saved in this browser or was refused",
   "partner-protocol-refusal":
     "your partner's data did not follow the exchange protocol",
+  "partner-data-unusable":
+    "the exchange completed, but your partner's data could not be used",
   "partner-stop-at-matching-start": "your partner's run stopped",
   "partner-stopped-responding": "your partner stopped responding",
   "shard-stalled": "encrypting or matching the data made no progress",
@@ -404,6 +406,7 @@ const FAILURE_KIND_LABELS: Record<
   "sftp-connections-refused":
     "the SFTP server was refusing connections from the SFTP relay's address " +
     "for a short time",
+  "other-run-files": "files from another run were in the exchange folder",
   "terms-change": "your partner's terms changed",
   cancelled: "you stopped the run",
 };
@@ -419,7 +422,7 @@ function failureLabel(entry: ManagedExchangeLastRun): string | undefined {
     : FAILURE_KIND_LABELS[kind];
 }
 
-/** The disclosure line for a succeeded run. */
+/** The disclosure line for a run that completed. */
 const SUCCEEDED_DISCLOSURE =
   "Disclosed the agreed terms; the accounting of disclosures below records exactly what this run sent.";
 
@@ -460,9 +463,11 @@ const OUTCOME_UNCERTAIN = `The run did not complete. ${DELIVERY_NOT_RECORDED}; c
  *   `refusedInRound`, where sets of this party's may have been sent.
  * - `"send-not-ruled-out"` -- the kind can be recorded after a linkage key or
  *   payload was sent.
+ * - `"completed"` -- the kind is recorded only after the exchange completed,
+ *   so everything this run had to send was sent.
  */
 type FailureDisclosurePosition =
-  "nothing-sent" | "terms-may-be-sent" | "send-not-ruled-out";
+  "nothing-sent" | "terms-may-be-sent" | "send-not-ruled-out" | "completed";
 
 /** The {@link FailureDisclosurePosition} of each kind. */
 const FAILURE_DISCLOSURE_POSITIONS: Readonly<
@@ -479,6 +484,7 @@ const FAILURE_DISCLOSURE_POSITIONS: Readonly<
   auth: "nothing-sent",
   "shared-name": "nothing-sent",
   "sftp-connections-refused": "nothing-sent",
+  "other-run-files": "nothing-sent",
   // As the partner's data channel opens, before any frame of the run on it.
   "partner-channel-not-reliable": "nothing-sent",
   // At the terms exchange, which includes the rotation persist.
@@ -506,6 +512,8 @@ const FAILURE_DISCLOSURE_POSITIONS: Readonly<
   "message-write-unconfirmed": "send-not-ruled-out",
   transport: "send-not-ruled-out",
   cancelled: "send-not-ruled-out",
+  // As the result is built, once the exchange completed.
+  "partner-data-unusable": "completed",
 };
 
 /**
@@ -537,6 +545,7 @@ const NON_SUCCEEDED_DISCLOSURES: Readonly<
   "nothing-sent": NOTHING_DISCLOSED,
   "terms-may-be-sent": TERMS_MAY_BE_DISCLOSED,
   "send-not-ruled-out": OUTCOME_UNCERTAIN,
+  completed: SUCCEEDED_DISCLOSURE,
 };
 
 /**
@@ -640,7 +649,8 @@ export function defaultRelayRefusalLine(
 
 /**
  * Whether the record's own bookkeeping records a run that COMPLETED -- a run
- * that certainly filed an entry in the accounting of disclosures.
+ * that certainly filed an entry in the accounting of disclosures, whether it
+ * succeeded or the partner's data could not then be used.
  *
  * The accounting view reads this to keep its empty state accurate: an empty
  * accounting is not evidence nothing was disclosed, since a reset clears stored
@@ -657,7 +667,12 @@ export function defaultRelayRefusalLine(
 export function completedRunRecorded(
   record: Pick<ManagedExchangeRecord, "lastRun">,
 ): boolean {
-  return record.lastRun?.outcome === "succeeded";
+  const { lastRun } = record;
+  if (lastRun === undefined) return false;
+  return (
+    lastRun.outcome === "succeeded" ||
+    disclosurePosition(lastRun) === "completed"
+  );
 }
 
 /**
@@ -666,7 +681,7 @@ export function completedRunRecorded(
  * ({@link disclosurePosition}), read by the accounting view so an empty accounting
  * states that same limit instead of denying the send.
  *
- * A succeeded run answers `true`: it certainly sent. The accounting view reads
+ * A completed run answers `true`: it certainly sent. The accounting view reads
  * {@link completedRunRecorded} first, so a completed run takes its own reading
  * there and never this one.
  *
@@ -679,7 +694,7 @@ export function lastRunMayHaveSentPayload(
 ): boolean {
   const { lastRun } = record;
   if (lastRun === undefined) return false;
-  if (lastRun.outcome === "succeeded") return true;
+  if (completedRunRecorded(record)) return true;
   return disclosurePosition(lastRun) === "send-not-ruled-out";
 }
 

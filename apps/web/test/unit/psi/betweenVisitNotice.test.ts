@@ -5,7 +5,9 @@ import { REPEATED_MISS_TITLE } from "@psi/managed/managedFailureCopy";
 import { betweenVisitNotice } from "@psi/managed/betweenVisitNotice";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { dateTimeLabel } from "@psi/formatting";
+import { managedFailureNotified } from "@psi/managed/managedFailureNotice";
 
+import { MANAGED_FAILURE_TIER_EVIDENCE } from "../../utils/managedFailureTierEvidence";
 import { SFTP_RECORD_FIELDS } from "../../utils/sftpNoShow";
 import { heldRecordFields } from "../../utils/heldRecords";
 import { managedRecordFixture } from "../../utils/managedRecordFixture";
@@ -15,6 +17,7 @@ import type {
   ManagedExchangeRecord,
   ManagedExchangeSchedule,
 } from "@psi/managed/managedExchangeRecord";
+import type { ManagedFailureTier } from "@psi/managed/managedFailureTiers";
 import type { ManagedLocalState } from "@psi/managed/managedLocalStateShape";
 
 // What the installed runtime says between visits, read off the same bookkeeping the
@@ -699,6 +702,107 @@ describe("betweenVisitNotice: a missed window over SFTP", () => {
     );
     expect(overWebrtc?.kind).toBe("imported");
     expect(missedOverSftp(1, fields, RESTORED)).toEqual(overWebrtc);
+  });
+});
+
+describe("betweenVisitNotice: what the plain miss asks for", () => {
+  const MISSED: ManagedExchangeLastRun = { at: RUN_AT, outcome: "missed" };
+  const EARLIER = "2026-07-13T09:00:00.000Z";
+  const OPENS =
+    "Riverbend quarterly missed a scheduled run window. The next window " +
+    `opens ${dateTimeLabel(new Date(NEXT_WINDOW))}.`;
+  const ELSEWHERE =
+    "If you ran this exchange elsewhere, import it again here to make it " +
+    "runnable.";
+  const OPEN_APP = "Open this app to see what this exchange needs.";
+
+  const UNNOTIFIED: Partial<Record<ManagedFailureTier, "nothing" | "open">> = {
+    none: "nothing",
+    missed: "nothing",
+    transport: "nothing",
+    "shard-stalled": "nothing",
+    "partner-stopped-responding": "nothing",
+    "custody-unreadable": "open",
+    storage: "open",
+    expired: "open",
+  };
+
+  function expectMiss(
+    fields: Partial<ManagedExchangeRecord>,
+    needs: "nothing" | "open",
+  ): void {
+    const bodyOf = (channel: Partial<ManagedExchangeRecord>) => {
+      const notice = betweenVisitNotice({
+        record: record({
+          ...fields,
+          ...channel,
+          schedule: schedule({ consecutiveMisses: 1 }),
+        }),
+        local: undefined,
+        caughtUpMisses: 1,
+        now: NOW,
+      });
+      expect(notice?.kind).toBe("missed");
+      expect(notice?.title).toBe("A scheduled run did not happen");
+      expect(notice?.tag).toBe(`riverbend|missed:${NEXT_WINDOW}`);
+      return notice?.body;
+    };
+    expect(bodyOf({})).toBe(
+      needs === "nothing"
+        ? `${OPENS} ${ELSEWHERE} Otherwise no action is needed; the next ` +
+            "window runs as scheduled."
+        : `${OPENS} ${ELSEWHERE} ${OPEN_APP}`,
+    );
+    expect(bodyOf(SFTP_RECORD_FIELDS)).toBe(
+      needs === "nothing"
+        ? `${OPENS} No action is needed; the next window runs as scheduled.`
+        : `${OPENS} ${OPEN_APP}`,
+    );
+  }
+
+  test("the cases below hold every tier no window's end notifies of", () => {
+    const tiers = Object.keys(
+      MANAGED_FAILURE_TIER_EVIDENCE,
+    ) as Array<ManagedFailureTier>;
+    expect(Object.keys(UNNOTIFIED).sort()).toEqual(
+      tiers
+        .filter(
+          (tier) => tier === "none" || !managedFailureNotified(tier, "miss"),
+        )
+        .sort(),
+    );
+  });
+
+  test.each(
+    Object.entries(UNNOTIFIED).map(([tier, needs]) => ({ tier, needs })),
+  )("over a $tier reading: $needs", ({ tier, needs }) => {
+    const [{ lastRun, expires }] =
+      MANAGED_FAILURE_TIER_EVIDENCE[tier as ManagedFailureTier];
+    expectMiss({ lastRun, expires }, needs);
+  });
+
+  test.each(["auth", "storage"] as const)(
+    "over a standing %s condition, says to open the app",
+    (kind) => {
+      expectMiss(
+        { lastRun: MISSED, standingCondition: { since: EARLIER, kind } },
+        "open",
+      );
+    },
+  );
+
+  test("over a partner's failed save a run has succeeded since, says to open the app", () => {
+    expectMiss(
+      {
+        lastRun: MISSED,
+        recentRuns: [
+          MISSED,
+          { at: "2026-07-13T10:00:00.000Z", outcome: "succeeded" },
+        ],
+        standingCondition: { since: EARLIER, kind: "partner-storage" },
+      },
+      "open",
+    );
   });
 });
 

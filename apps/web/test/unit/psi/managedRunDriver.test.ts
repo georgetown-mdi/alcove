@@ -5,6 +5,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   ConnectionError,
   InternalConsistencyError,
+  PartnerProtocolRefusalError,
   RoundSetLimitError,
 } from "@alcove/errors/errors";
 import {
@@ -50,6 +51,10 @@ import {
   runMayHaveSentNotice,
   undeclaredColumnsRunNotice,
 } from "../../../src/psi/runWarnings.js";
+import {
+  ManagedPartnerDataUnusableError,
+  runManagedRerun,
+} from "../../../src/psi/managed/managedRun.js";
 import {
   PartnerNoShowError,
   waitForIncomingConnection,
@@ -102,7 +107,6 @@ import { openPeerMessageConnection } from "../../../src/psi/transport/peerMessag
 import { parkWebSocketRelayConnection } from "../../../src/psi/transport/websocketRelayConnection.js";
 import { partnerChannelRefusal } from "../../../src/psi/transport/partnerChannel.js";
 import { prepareManagedRerunExchange } from "../../../src/psi/managed/managedPreparedExchange.js";
-import { runManagedRerun } from "../../../src/psi/managed/managedRun.js";
 import { signedRunReceipt } from "../../../src/psi/signedRunReceipt.js";
 import { webFailureMessage } from "../../../src/exchange/webFailureRemedy.js";
 
@@ -2007,6 +2011,36 @@ describe("a run of an exchange saved over SFTP", () => {
     expect(abortMarker.write).not.toHaveBeenCalled();
   });
 
+  test("the partner's data refused after the exchange completed is raised as unusable, with no abort marker", async () => {
+    const { abortMarker } = sftpConnection("initiator");
+    const refusal = new PartnerProtocolRefusalError("a missing row");
+    mockedBuildRunOutputs.mockImplementationOnce(() => {
+      throw refusal;
+    });
+
+    const error: unknown = await runDriver(
+      new AbortController().signal,
+      undefined,
+      SFTP_RECORD,
+    ).catch((raised: unknown) => raised);
+
+    expect(error).toBeInstanceOf(ManagedPartnerDataUnusableError);
+    expect((error as Error).cause).toBe(refusal);
+    expect(abortMarker.write).not.toHaveBeenCalled();
+  });
+
+  test("the partner's data refused before the exchange completed is raised unchanged", async () => {
+    const { abortMarker } = sftpConnection("initiator");
+    const refusal = new PartnerProtocolRefusalError("a missing row");
+    mockedRunExchange.mockRejectedValueOnce(refusal);
+
+    await expect(
+      runDriver(new AbortController().signal, undefined, SFTP_RECORD),
+    ).rejects.toBe(refusal);
+
+    expect(abortMarker.write).toHaveBeenCalledTimes(1);
+  });
+
   test("a connection that assigned no role stops the run before the key exchange, without taking one from the side", async () => {
     const { close, release } = sftpConnection(undefined);
 
@@ -2446,6 +2480,22 @@ describe("filing the run's disclosure", () => {
     // nothing for the next visit to read, which a note would assert.
     expect(onWarning).not.toHaveBeenCalled();
     expect(mockedNoteUnfiled).not.toHaveBeenCalled();
+  });
+
+  test("files the record of a completed run whose partner's data could not be used", async () => {
+    const { mc } = makeParkedCloseMc();
+    mockedOpen.mockResolvedValue(mc);
+    acquireResources();
+    const record = await exchangeYieldsRecord();
+    mockedBuildRunOutputs.mockImplementationOnce(() => {
+      throw new PartnerProtocolRefusalError("a missing row");
+    });
+
+    await expect(
+      runDriver(new AbortController().signal),
+    ).rejects.toBeInstanceOf(ManagedPartnerDataUnusableError);
+
+    expect(mockedAppendDisclosure.mock.calls).toEqual([[RECORD.id, record]]);
   });
 
   test("files the disclosure before the run yields its outputs", async () => {

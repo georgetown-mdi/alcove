@@ -202,6 +202,32 @@ describe("savedExchangeRow", () => {
     );
   });
 
+  test.each([
+    [
+      "partner-data-unusable",
+      "Last run completed, but your partner's data could not be used",
+      "do not run it again until you both find the cause",
+    ],
+    [
+      "other-run-files",
+      "Last run stopped: files from another run were in the exchange folder",
+      "run it from its page to see which",
+    ],
+  ] as const)(
+    "a %s run states what happened and the step",
+    (failureKind, happened, step) => {
+      const at = "2026-07-14T09:00:00.000Z";
+      const row = savedExchangeRow(
+        record({ lastRun: { at, outcome: "failed", failureKind } }),
+        undefined,
+        NOW,
+      );
+      expect(row.status).toBe(
+        `${happened} (${dateTimeLabel(new Date(at))}); ${step}`,
+      );
+    },
+  );
+
   test("a linkage shortfall displays as its own quiet line, not the input file's", () => {
     const row = savedExchangeRow(
       record({

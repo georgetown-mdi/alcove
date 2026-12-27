@@ -422,6 +422,7 @@ const MANAGED_EXCHANGE_FAILURE_KINDS = [
   "partner-storage",
   "partner-refused-terms",
   "partner-protocol-refusal",
+  "partner-data-unusable",
   "partner-refused-certificate",
   "partner-channel-not-reliable",
   "refused-partner-certificate",
@@ -434,6 +435,7 @@ const MANAGED_EXCHANGE_FAILURE_KINDS = [
   "shared-name",
   "message-write-unconfirmed",
   "sftp-connections-refused",
+  "other-run-files",
   "terms-change",
   "cancelled",
 ] as const;
@@ -473,6 +475,10 @@ const MANAGED_EXCHANGE_FAILURE_KINDS = [
  * from the version hello on and is
  * benign too; a version refusal comes before the key exchange authenticates
  * anything, so whoever passes frames between the parties can cause it. A
+ * `"partner-data-unusable"` failure (the exchange completed, and this party
+ * then refused the partner's data as it built the result) is met only after
+ * this party's records were sent, and is not retryable: a new run sends them
+ * again. A
  * `"partner-refused-certificate"` stop (the partner's run signs receipts and
  * stopped this one, which presents no signing certificate) is met after the
  * terms exchange and is benign
@@ -516,6 +522,8 @@ const MANAGED_EXCHANGE_FAILURE_KINDS = [
  * the exchange's files removed from that folder. A
  * `"sftp-connections-refused"` stop (the SFTP server is refusing connections
  * from the SFTP relay's address for a short time) is met as the run connects,
+ * and is retried as `"transport"` is. An `"other-run-files"` stop (the exchange
+ * folder held files of another run) is met as an SFTP run enters that folder,
  * and is retried as `"transport"` is. */
 export type ManagedExchangeFailureKind =
   (typeof MANAGED_EXCHANGE_FAILURE_KINDS)[number];
@@ -529,9 +537,9 @@ const TOO_LARGE_BOUNDS = ["partner-ceiling", "webrtc-message"] as const;
 type TooLargeBound = (typeof TOO_LARGE_BOUNDS)[number];
 
 /** Run bookkeeping the backup state and the desync UX read. Every field is a
- * timestamp, a closed enum, a marker present only as `true`, or a signing
- * certificate fingerprint -- no free-text field, so the record structurally
- * cannot hold a match result, a count, or a row value. */
+ * timestamp, a duration, a closed enum, a marker present only as `true`, or a
+ * signing certificate fingerprint -- no free-text field, so the record
+ * structurally cannot hold a match result, a count, or a row value. */
 export interface ManagedExchangeLastRun {
   /** ISO 8601 UTC instant of the run. */
   at: string;
@@ -591,6 +599,11 @@ export interface ManagedExchangeLastRun {
    * the pin is still `pinned` (`trustablePartnerCertificate`,
    * {@link ./managedRecordPartnerCertificate.ts}). */
   partnerCertificate?: DivergentPartnerCertificate;
+  /** Present only on an `"other-run-files"` failure where the run stated the
+   * age, in milliseconds, past which a run ignores the files that stopped it.
+   * The next visit's summary and the between-visit notification state it, and
+   * no wait where it is absent. No field holds a file's or a folder's name. */
+  filesIgnoredPastAgeMs?: number;
 }
 
 /** What a `"too-large"` failure records about the set it refused. */
@@ -939,6 +952,7 @@ export const lastRunSchema: ZodType<ManagedExchangeLastRun> = z.object({
       presented: z.string().regex(FINGERPRINT_REGEX),
     })
     .optional(),
+  filesIgnoredPastAgeMs: z.int().positive().optional(),
 });
 
 /** The canonical `standingCondition` validator. Exported so the export/import

@@ -71,6 +71,9 @@ import type { ManagedLocalState } from "./managedLocalStateShape";
  * - `"partner-protocol-refusal"` -- this party refused what the partner sent
  *   as not following the exchange protocol (the two parties compare their
  *   versions of Alcove).
+ * - `"partner-data-unusable"` -- the exchange completed, and the partner's
+ *   data could not be used for a result (the two parties find the cause
+ *   before another run, which sends this party's records again).
  * - `"partner-stop-at-matching-start"` -- the partner's first message of
  *   matching was its local-fault abort (both run the current version, then
  *   run again).
@@ -99,6 +102,8 @@ import type { ManagedLocalState } from "./managedLocalStateShape";
  *   from it, then both parties start again).
  * - `"sftp-connections-refused"` -- the SFTP server is refusing connections
  *   from the SFTP relay's address for a short time (wait, then retry).
+ * - `"other-run-files"` -- an SFTP run found files of another run in the
+ *   exchange folder as it started (retry, where the page names the files).
  * - `"transport"` -- a connection drop that is not a failed-closed handshake, or a
  *   cancelled run (retry).
  * - `"unexplained"` -- a failed-closed (`auth`) handshake with no benign

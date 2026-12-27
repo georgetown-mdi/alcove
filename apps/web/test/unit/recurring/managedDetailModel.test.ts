@@ -463,6 +463,22 @@ describe("completedRunRecorded reads the record's own bookkeeping", () => {
     expect(completedRunRecorded(record("inviter", { lastRun }))).toBe(true);
   });
 
+  test("a run whose partner's data could not be used is a completed one that sent", () => {
+    const lastRun: ManagedExchangeLastRun = {
+      at: "2026-07-01T09:00:00.000Z",
+      outcome: "failed",
+      failureKind: "partner-data-unusable",
+    };
+    const stored = record("inviter", { lastRun });
+    expect(completedRunRecorded(stored)).toBe(true);
+    expect(lastRunMayHaveSentPayload(stored)).toBe(true);
+    const [entry] = runHistoryEntries(stored);
+    expect(entry.failure).toBe(
+      "the exchange completed, but your partner's data could not be used",
+    );
+    expect(entry.disclosure).toMatch(/records exactly what this run sent\.$/);
+  });
+
   // One-way: the record keeps only the most recent run, so a completed run
   // followed by a non-completing one is treated as false. The copy this
   // drives is written to that -- the completed-run reading appears only
@@ -556,6 +572,7 @@ describe("lastRunMayHaveSentPayload matches the run history's own line", () => {
       failureKind: "partner-channel-not-reliable" as const,
     },
     { outcome: "failed" as const, failureKind: "shared-name" as const },
+    { outcome: "failed" as const, failureKind: "other-run-files" as const },
   ])(
     "a $outcome run ($failureKind) that predates the terms exchange rules a send out",
     ({ outcome, failureKind }) => {

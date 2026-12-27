@@ -625,6 +625,21 @@ export const PARTNER_PROTOCOL_REFUSAL_TITLE =
 export const PARTNER_PROTOCOL_REFUSAL_PROBLEM =
   "your partner's data did not follow the exchange protocol";
 
+/** The title over a run that completed and has no result, since the partner's
+ * data could not be used. */
+export const PARTNER_DATA_UNUSABLE_TITLE =
+  "Your partner's data could not be used";
+
+/** What such a run came to. */
+export const PARTNER_DATA_UNUSABLE_PROBLEM =
+  "The exchange completed, but your partner's data could not be used, so " +
+  "there is no result.";
+
+/** Why such a run is not run again yet. */
+export const PARTNER_DATA_UNUSABLE_REMEDY =
+  "Do not run this exchange again until you and your partner have found the " +
+  "cause: a new run sends your records again.";
+
 /** How a party in a browser and a party on the command line or a console each
  * update Alcove: nothing a run receives says which the partner runs. */
 const HOW_EACH_PARTY_UPDATES =
