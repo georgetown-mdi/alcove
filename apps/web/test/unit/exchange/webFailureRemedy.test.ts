@@ -35,6 +35,7 @@ import { BrowserSshConnectionsRefusedError } from "@psi/transport/browserSsh/bro
 import { DEFAULT_RELAY_SWITCH_LABEL } from "@psi/transport/defaultRelaySwitch";
 import { TEMPORARY_CONNECTION_PROBLEM } from "@console/consoleFailureCause";
 import { failureFor } from "@exchange/runFailure";
+import { savedRelayStep } from "@psi/transport/relayStep";
 
 import { relayUnansweredError } from "../../utils/relayUnanswered";
 
@@ -43,6 +44,7 @@ import type {
   NoDirectConnectionRelay,
 } from "@alcove/failure-causes/failureCause";
 import type { NoDirectConnectionSeat } from "@exchange/webFailureRemedy";
+import type { RelayFix } from "@psi/transport/relayStep";
 
 const SPLIT =
   "Split the input into smaller files and run one exchange for each.";
@@ -193,42 +195,6 @@ describe("the step for a run whose networks let no direct connection open", () =
         `relay too. Start again when they do. ${ACCEPT_THE_NEW_ONE}set your ` +
         "relay there.",
     },
-    {
-      seat: "saved",
-      relay: "none",
-      siteRelayOff: true,
-      step:
-        "On this exchange's page, turn on \"Use this site's relay server\" " +
-        `under Connection settings, ${SAVE}${RUN_AND_ASK}`,
-    },
-    {
-      seat: "saved",
-      relay: "none",
-      step:
-        'On this exchange\'s page, choose "Set a relay" under Connection ' +
-        `settings, ${SAVE}${RUN_AND_ASK}`,
-    },
-    {
-      seat: "saved",
-      relay: "left-out",
-      step:
-        "On this exchange's page, add your relay's host to Allowed relays, " +
-        `save it, ${RUN_AND_ASK}`,
-    },
-    {
-      seat: "saved",
-      relay: "turn",
-      step:
-        "On this exchange's page, check your relay's address under " +
-        `Connection settings or set another, ${SAVE}${RUN_AND_ASK}`,
-    },
-    {
-      seat: "saved",
-      relay: "websocket",
-      step:
-        "On this exchange's page, check the WebSocket relay url under " +
-        `Connection settings or add a TURN server, ${SAVE}${RUN_AND_ASK}`,
-    },
   ])(
     "reads as expected for the $seat with relay $relay, this site's switched off $siteRelayOff, and agrees with the partner's",
     ({ seat, relay, siteRelayOff, step }) => {
@@ -240,15 +206,53 @@ describe("the step for a run whose networks let no direct connection open", () =
       expect(shown.split(" ").length).toBeLessThanOrEqual(
         RELAY_ALERT_MAX_WORDS,
       );
-      if (seat !== "saved")
-        expect(
-          relayStepFaults(seat === "inviter" ? "inviting" : "accepting", step),
-        ).toEqual([]);
+      expect(
+        relayStepFaults(seat === "inviter" ? "inviting" : "accepting", step),
+      ).toEqual([]);
     },
   );
 
+  test.each<{ fix: RelayFix; step: string }>([
+    {
+      fix: "site-relay-off",
+      step:
+        "On this exchange's page, turn on \"Use this site's relay server\" " +
+        `under Connection settings, ${SAVE}${RUN_AND_ASK}`,
+    },
+    {
+      fix: "none",
+      step:
+        'On this exchange\'s page, choose "Set a relay" under Connection ' +
+        `settings, ${SAVE}${RUN_AND_ASK}`,
+    },
+    {
+      fix: "left-out",
+      step:
+        "On this exchange's page, add your relay's host to Allowed relays, " +
+        `save it, ${RUN_AND_ASK}`,
+    },
+    {
+      fix: "turn",
+      step:
+        "On this exchange's page, check your relay's address under " +
+        `Connection settings or set another, ${SAVE}${RUN_AND_ASK}`,
+    },
+    {
+      fix: "websocket",
+      step:
+        "On this exchange's page, check the WebSocket relay url under " +
+        `Connection settings or add a TURN server, ${SAVE}${RUN_AND_ASK}`,
+    },
+  ])("reads as expected for a saved exchange with $fix", ({ fix, step }) => {
+    expect(savedRelayStep(fix)).toBe(step);
+    const relay = fix === "site-relay-off" ? "none" : fix;
+    const cause = { kind: "no-direct-connection", relay } as const;
+    const shown = `${failureCauseSentence(cause)} ${step}`;
+    expect(shown.split(" ").length).toBeLessThanOrEqual(RELAY_ALERT_MAX_WORDS);
+  });
+
   test("a run that did not connect for a cause the browser cannot name takes the same step, after saying what may have happened", () => {
-    for (const seat of ["inviter", "acceptor", "saved"] as const)
+    for (const seat of ["inviter", "acceptor"] as const)
       expect(defaultRelayOffStep(seat)).toBe(
         "A network may have blocked a direct connection. " +
           noDirectConnectionStep(

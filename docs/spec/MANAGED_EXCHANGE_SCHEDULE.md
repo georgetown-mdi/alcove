@@ -387,9 +387,12 @@ The two sides' last attempts rarely end together, so a window whose networks let
 no direct connection open often ends on a no-show or a dropped connection, whose
 entry would hide that a relay is needed. Where the window's last attempt ended
 that way, its advance writes the latest `"no-direct-connection"` entry again,
-stamped as the last attempt ended, so the run history lists it once more. An
-attempt that a relay enrollment or a re-invite stopped drops the entry, and an
-attempt whose failure ends the occupancy keeps its own.
+stamped as the last attempt ended, so the run history lists it once more. It
+does so only where the record, read again as the window ends, holds the secret,
+connection, `ownRelay`, `defaultRelayOn`, and `relayRegistrar` that attempt ran
+with, so a relay turned on or a re-invite during the window is not answered with
+the earlier advice. An attempt whose failure ends the occupancy keeps its own
+entry.
 
 `"unattempted"` is the one disposition that is not an outcome the record can
 hold. For a window closed under the lock, another context was running this very

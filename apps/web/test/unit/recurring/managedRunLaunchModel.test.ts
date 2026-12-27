@@ -42,9 +42,8 @@ import {
 } from "@psi/managed/managedInputGuard";
 import {
   NO_DIRECT_CONNECTION_TITLE,
-  defaultRelayOffStep,
-  noDirectConnectionStep,
-} from "@exchange/webFailureRemedy";
+  savedRelayStep,
+} from "@psi/transport/relayStep";
 import {
   RUN_SUCCEEDED_SINCE_SAME_SECRET,
   otherRunFilesCopy,
@@ -2150,10 +2149,11 @@ describe("classifyManagedRunFailure: the recorded tiers from the record's bookke
       false,
     );
     expect(failure.kind).toBe("transport");
-    expect(failure.message.endsWith(` ${defaultRelayOffStep("saved")}`)).toBe(
-      true,
-    );
-    expect(failure.message.split(defaultRelayOffStep("saved"))).toHaveLength(2);
+    const step =
+      "A network may have blocked a direct connection. " +
+      savedRelayStep("site-relay-off");
+    expect(failure.message.endsWith(` ${step}`)).toBe(true);
+    expect(failure.message.split(step)).toHaveLength(2);
     expect(failure.reportedCause).toBe("Negotiation of connection failed.");
   });
 });
@@ -2202,7 +2202,7 @@ describe("classifyManagedRunFailure: no direct connection between the two networ
         title: NO_DIRECT_CONNECTION_TITLE,
         message:
           `${failureCauseSentence(cause)} ` +
-          noDirectConnectionStep(cause, "saved", switchedOff),
+          savedRelayStep(switchedOff ? "site-relay-off" : relay),
         recovery: "retry",
         reportedCause: "connection open timed out",
       };

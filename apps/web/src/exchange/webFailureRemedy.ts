@@ -33,7 +33,6 @@ import {
   DIRECT_CONNECTION_MAY_BE_BLOCKED,
   RELAY_FIXES,
   relayFix,
-  savedRelayStep,
 } from "@psi/transport/relayStep";
 import {
   PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY,
@@ -71,9 +70,10 @@ export { PARTNER_CHANNEL_NOT_RELIABLE_TITLE } from "@psi/managed/managedFailureC
 export const COORDINATION_SERVER_CONNECTION_FAILED_TITLE =
   "The connection to the coordination server failed";
 
-/** The page a run whose networks let no direct connection open was started
- * from, which decides where its relay is turned on. */
-export type NoDirectConnectionSeat = "inviter" | "acceptor" | "saved";
+/** The side of a one-shot exchange whose networks let no direct connection
+ * open, which decides where its relay is turned on. A saved exchange's step is
+ * `savedRelayStep` ({@link ../psi/transport/relayStep.ts}). */
+export type NoDirectConnectionSeat = "inviter" | "acceptor";
 
 /** The label of the acceptor's control that goes back to the review step,
  * where the Connection settings are. */
@@ -126,7 +126,6 @@ function acceptorRelayStep(fix: RelayFix): string {
 const RELAY_STEPS: Record<NoDirectConnectionSeat, (fix: RelayFix) => string> = {
   inviter: inviterRelayStep,
   acceptor: acceptorRelayStep,
-  saved: savedRelayStep,
 };
 
 /**
@@ -304,8 +303,8 @@ const WEB_FAILURE_REMEDIES: {
   // cannot tell a certificate that did not verify from any other failure.
   "coordination-certificate-unverified": undefined,
   "partner-left-before-start": () => PARTNER_LEFT_BEFORE_START_REMEDY,
-  // Each seat states this in noDirectConnectionStep, which names where that
-  // run's relay is turned on.
+  // A one-shot exchange states this in noDirectConnectionStep and a saved one
+  // in savedRelayStep, each naming where that run's relay is turned on.
   "no-direct-connection": undefined,
   // A saved exchange's, whose key is set on its own page. A one-off run states
   // this in its own copy (oneOffTurnKeyFailure).

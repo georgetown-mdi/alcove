@@ -182,8 +182,10 @@ export interface ManagedScheduleTickSeams {
    * this returns, and reads the plan through it before it connects, so a write
    * landing while the window is being
    * occupied is met by the attempt after it rather than only by the next
-   * window (see {@link occupyWindow}). A read returning nothing is the record
-   * deleted, which ends the occupancy the same way. A read that rejects ends the
+   * window (see {@link occupyWindow}). A window that would write an earlier
+   * attempt's entry again reads it once more as it ends. A read returning
+   * nothing is the record deleted, which ends the occupancy the same way. A read
+   * that rejects ends the
    * tick's bookkeeping, leaving the window unaccounted: an attempt whose answer
    * cannot be read does not connect. */
   readRecord: (id: string) => Promise<ManagedExchangeRecord | undefined>;
@@ -546,9 +548,9 @@ interface WindowOccupancy {
  * An attempt that ended with no direct connection leaves its entry to the
  * window where a later attempt of the window ended otherwise and could be
  * retried: the two sides' last attempts rarely end together, so one side often
- * ends on a no-show, whose stamp would hide that a relay is needed. A stopped
- * attempt drops the entry, since a relay enrollment is one of the operations
- * that stop one.
+ * ends on a no-show, whose stamp would hide that a relay is needed. The entry
+ * is left out where the record no longer holds the secret and the connection
+ * settings that attempt ran with ({@link sameConnectionSetup}).
  */
 async function occupyWindow(
   id: string,
@@ -563,8 +565,10 @@ async function occupyWindow(
   let disposition: ManagedScheduleWindowDisposition | undefined;
   let standingCondition: ManagedStandingCondition | undefined;
   let evidenceSharedSecret: string | undefined;
-  let noDirectConnection: ManagedExchangeLastRun | undefined;
-  let replacedLastRun: ManagedExchangeLastRun | undefined;
+  let noDirectConnection:
+    | { record: ManagedExchangeRecord; lastRun: ManagedExchangeLastRun }
+    | undefined;
+  let replacedAtMs: number | undefined;
   for (;;) {
     // A runtime going away mid-window leaves the window UNRESOLVED: it is still
     // open, and recording a miss for one this runner simply stopped occupying
@@ -615,8 +619,6 @@ async function occupyWindow(
         // suspected-compromise answer queues nothing; the loop head's read
         // finds its schedule off.
         disposition ??= "unattempted";
-        noDirectConnection = undefined;
-        replacedLastRun = undefined;
         await seams.awaitLockTurn(id);
         continue;
       }
@@ -661,13 +663,9 @@ async function occupyWindow(
           dataExchangeStarted,
         );
         if (stamped?.failureKind === "no-direct-connection") {
-          noDirectConnection = stamped;
-          replacedLastRun = undefined;
-        } else if (noDirectConnection !== undefined)
-          replacedLastRun = {
-            ...noDirectConnection,
-            at: new Date(endedAtMs).toISOString(),
-          };
+          noDirectConnection = { record: stored, lastRun: stamped };
+          replacedAtMs = undefined;
+        } else if (noDirectConnection !== undefined) replacedAtMs = endedAtMs;
       }
     }
     // Paced from the failed attempt's start, and clamped to the window's own
@@ -685,6 +683,18 @@ async function occupyWindow(
       ),
     );
   }
+  let lastRun: ManagedExchangeLastRun | undefined;
+  if (noDirectConnection !== undefined && replacedAtMs !== undefined) {
+    const atClose = await seams.readRecord(id);
+    if (
+      atClose !== undefined &&
+      sameConnectionSetup(atClose, noDirectConnection.record)
+    )
+      lastRun = {
+        ...noDirectConnection.lastRun,
+        at: new Date(replacedAtMs).toISOString(),
+      };
+  }
   return {
     attempts,
     ...(disposition !== undefined
@@ -697,9 +707,27 @@ async function occupyWindow(
         }
       : {}),
     ...(standingCondition !== undefined ? { standingCondition } : {}),
-    ...(replacedLastRun !== undefined ? { lastRun: replacedLastRun } : {}),
+    ...(lastRun !== undefined ? { lastRun } : {}),
     ...(evidenceSharedSecret !== undefined ? { evidenceSharedSecret } : {}),
   };
+}
+
+/** Whether two readings of one record hold the same secret, connection, and
+ * relays: what a run that let no direct connection open ran with. */
+function sameConnectionSetup(
+  left: ManagedExchangeRecord,
+  right: ManagedExchangeRecord,
+): boolean {
+  // Every stored record is the schema's own output, which fixes the key order.
+  const setup = (record: ManagedExchangeRecord): string =>
+    JSON.stringify([
+      record.sharedSecret,
+      record.exchangeFile.connection,
+      record.ownRelay,
+      record.defaultRelayOn,
+      record.relayRegistrar,
+    ]);
+  return setup(left) === setup(right);
 }
 
 /**
