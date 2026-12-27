@@ -242,6 +242,8 @@ export function useOpenedConfiguration({
     setStartSaveWarnings([]);
     termsUpdate.clearOutcomes();
   }
+  // Counts the saves that dropped a credential held for the run.
+  const credentialDrops = useRef(0);
   const writes: ConfigurationWrites = {
     generationNow: () => generation.current,
     unconfirmedNow: () => writeUnconfirmedNow.current,
@@ -249,6 +251,9 @@ export function useOpenedConfiguration({
     onRewritten: () => {
       nextGeneration();
       dispatch({ type: "opened-configuration-rewritten" });
+    },
+    onCredentialsDropped: () => {
+      credentialDrops.current += 1;
     },
     openingNow: () => opening.current,
     onRewrittenSinceOpened: readAfterRunWrite,
@@ -297,13 +302,14 @@ export function useOpenedConfiguration({
     if (openedRunsInPlace && !writeUnconfirmedNow.current)
       rereadConfiguration();
   }
-  // A credential is given for the file open as it is sent. A later open or
-  // close drops it, and each read says which the console holds, so an answer
-  // that arrives after one of them is ignored.
+  // A credential is given for the file open as it is sent. A later open,
+  // close or save can drop it, and each read says which the console holds, so
+  // an answer that arrives after a read, a close or such a save is ignored.
   function supplyCredential(): (supplied: Array<string>) => void {
     const started = opening.current;
+    const drops = credentialDrops.current;
     return (supplied) => {
-      if (started === opening.current)
+      if (started === opening.current && drops === credentialDrops.current)
         dispatch({ type: "opened-credentials-supplied", supplied });
     };
   }

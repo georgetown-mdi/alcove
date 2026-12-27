@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 import { jobConfigurationSettingsSaveSchema } from "@alcove/console-job-api/intentSchemas";
 
 import {
+  dropsSuppliedCredentials,
   editedSftpServer,
   openedServerChange,
   sftpFormError,
@@ -141,6 +142,33 @@ describe("the change a save sends for an opened connection", () => {
       inboundPath: null,
       outboundPath: null,
     });
+  });
+});
+
+describe("whether a save drops a credential held for the run", () => {
+  const change = (
+    edit: Partial<SftpConnectionFormValues>,
+  ): ReturnType<typeof openedServerChange> =>
+    openedServerChange(OPENED, { ...OPENED, ...edit });
+
+  test.each<[string, Partial<SftpConnectionFormValues>]>([
+    ["the host", { host: "b.example" }],
+    ["the port", { port: "22" }],
+    ["no port", { port: "" }],
+    ["the username", { username: "x" }],
+    ["a credential", { source: { kind: "path", ref: "@/secrets/p" } }],
+    ["a passphrase", { passphrase: { kind: "path", ref: "@/secrets/p" } }],
+  ])("it does where it writes %s", (_name, edit) => {
+    expect(dropsSuppliedCredentials(change(edit))).toBe(true);
+  });
+
+  test.each<[string, Partial<SftpConnectionFormValues>]>([
+    ["nothing of the connection", {}],
+    ["the folder", { remoteDirectory: "/b" }],
+    ["the fingerprint", { hostKeyFingerprint: OTHER_FINGERPRINT }],
+    ["answering prompts", { keyboardInteractive: true }],
+  ])("it does not where it writes %s", (_name, edit) => {
+    expect(dropsSuppliedCredentials(change(edit))).toBe(false);
   });
 });
 

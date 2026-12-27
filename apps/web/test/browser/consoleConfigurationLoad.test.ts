@@ -5081,6 +5081,103 @@ describe("the open configuration over the files it is derived across", () => {
     await expect.element(startButton()).toBeEnabled();
   });
 
+  test.each<{
+    name: string;
+    label: RegExp;
+    value: string;
+    server: Record<string, string>;
+    taken: boolean;
+    reopenRefusal?: string;
+  }>([
+    {
+      name: "ignored once a new host is saved",
+      label: /^SFTP server address/,
+      value: "sftp2.partner.example",
+      server: { host: "sftp2.partner.example" },
+      taken: false,
+    },
+    {
+      name: "ignored once a new host is saved and not reopened",
+      label: /^SFTP server address/,
+      value: "sftp2.partner.example",
+      server: { host: "sftp2.partner.example" },
+      taken: false,
+      reopenRefusal: "alcove.yaml could not be read",
+    },
+    {
+      name: "taken once a new folder is saved",
+      label: /^Folder$/,
+      value: "/exchange2",
+      server: { path: "/exchange2" },
+      taken: true,
+    },
+  ])(
+    "the late answer to a credential given for a run is $name",
+    async ({ label, value, server, taken, reopenRefusal }) => {
+      const setting = "connection.server.password";
+      await reviewOpenedRun(
+        "sftp",
+        undefined,
+        undefined,
+        {
+          document: {
+            ...CONFIG_DOCUMENT,
+            server: PINNED_SERVER,
+            metadata: STATED_COLUMNS,
+          },
+          unreadableCredentials: [setting],
+        },
+        undefined,
+        {
+          written: true,
+          ...(reopenRefusal !== undefined
+            ? { reopenRefusal }
+            : {
+                connection: {
+                  server: { ...PINNED_SERVER, ...server },
+                  warnings: [],
+                  unreadableCredentials: [setting],
+                },
+              }),
+        },
+      );
+      const release = holdAnswers(credentialSupplyHold);
+      await page
+        .getByLabelText("File reference")
+        .fill("@/secrets/password.txt");
+      await page
+        .getByRole("button", { name: USE_CREDENTIAL_FOR_RUN_LABEL })
+        .click();
+      await vi.waitFor(() => expect(credentialSupplyHold.requests).toBe(1));
+      await page.getByRole("button", { name: "Edit connection" }).click();
+      await page.getByLabelText(label).fill(value);
+      await page.getByRole("button", { name: "Use this connection" }).click();
+      await page
+        .getByRole("button", { name: "Save changes to alcove.yaml" })
+        .click();
+      await vi.waitFor(() => expect(writes).toEqual(["save"]));
+      expect(savedBodies).toEqual([{ server }]);
+      await expect
+        .element(page.getByText(OPENED_SFTP_SERVER_EDITED_NOTE))
+        .not.toBeInTheDocument();
+      const prompt = page.getByText(unreadableCredentialPrompt(setting));
+      await expect.element(prompt).toBeInTheDocument();
+      await expect.element(startButton()).toBeDisabled();
+
+      release();
+      if (taken) {
+        await expect
+          .element(page.getByText(CREDENTIAL_SUPPLIED_FOR_RUN))
+          .toBeInTheDocument();
+        await expect.element(startButton()).toBeEnabled();
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      await expect.element(prompt).toBeInTheDocument();
+      await expect.element(startButton()).toBeDisabled();
+    },
+  );
+
   test("separate folders on an opened file's connection keep every file, locked until it names one folder again", async () => {
     await reviewOpenedRun("sftp", undefined, undefined, {
       document: {
