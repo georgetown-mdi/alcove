@@ -3939,7 +3939,7 @@ describe("the open configuration over the files it is derived across", () => {
       await expect
         .element(applyUpdate())
         .toHaveAccessibleDescription(unsavedHold());
-      if ("note" in row)
+      if (row.note !== undefined)
         await expect.element(page.getByText(row.note)).toBeVisible();
       laterSaveRefusal.body = "refusal" in row ? row.refusal : undefined;
       laterSaveAnswer.answer = "answer" in row ? row.answer : undefined;
@@ -3956,7 +3956,7 @@ describe("the open configuration over the files it is derived across", () => {
             "hold" in row ? row.hold : unsavedHold(),
           );
       else await expect.element(applyUpdate()).toBeEnabled();
-      if ("note" in row)
+      if (row.note !== undefined)
         expect(page.getByText(row.note).query() !== null).toBe(row.unsaved);
       if ("answer" in row) {
         await expect
