@@ -6025,6 +6025,31 @@ describe("the review step of an opened configuration's run", () => {
     },
   );
 
+  test("save and make: an answer from before the configuration was closed and opened again leaves both saves waiting", async () => {
+    await goToReview();
+    await editTerms();
+    const releaseEarlier = holdAnswers(saveHold);
+    await saveAndMakeButton().click();
+    await expect.poll(() => savedBodies.length).toBe(1);
+    await page.getByRole("button", { name: /Your file/ }).click();
+    await page.getByRole("button", { name: CLOSE_CONFIGURATION_LABEL }).click();
+    await openConfiguration();
+    await returnToReview();
+    await editTerms();
+    laterSaveRefusal.body = { error: "The console could not write it." };
+    const releaseOpen = holdAnswers(saveHold);
+    await saveAndMakeButton().click();
+    await expect.poll(() => savedBodies.length).toBe(2);
+    const footer = page.getByRole("button", { name: SAVE_CONFIGURATION_LABEL });
+    releaseEarlier();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await expect.element(saveAndMakeButton()).toHaveAttribute("data-loading");
+    await expect.element(footer).toBeDisabled();
+    releaseOpen();
+    await expect.element(saveAndMakeButton()).toBeEnabled();
+    await expect.element(footer).toBeEnabled();
+  });
+
   test("a refused apply reads nothing again and keeps an unsaved edit", async () => {
     await goToReview({ tokenMaxAgeDays: 30 }, openedBody(appliedTerms()));
     await page

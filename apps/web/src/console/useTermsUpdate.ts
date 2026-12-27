@@ -169,7 +169,9 @@ export function useTermsUpdate({
   // written and opened again takes the steps' terms as the file's, which clears
   // the warning and shows the update action, and the update is made at once. A
   // save that ends otherwise shows its own state in the warning and makes no
-  // update.
+  // update. One that ends once the configuration was opened again or closed
+  // leaves the warning as it is by then, and where that came before the save,
+  // nothing is saved.
   const [saveAndMake, setSaveAndMake] = useState<TermsSaveAndMakeState>(
     TERMS_SAVE_AND_MAKE_IDLE,
   );
@@ -182,18 +184,26 @@ export function useTermsUpdate({
     });
     const check = editedTermsCheck();
     if (check === undefined) return;
-    setSaveAndMake({ status: "saving" });
+    const saving: TermsSaveAndMakeState = { status: "saving" };
+    const opening = writes.openingNow();
+    const late = (): boolean => opening !== writes.openingNow();
+    const settle = (next: TermsSaveAndMakeState): void => {
+      const dropped = late();
+      setSaveAndMake((held) => (dropped && held !== saving ? held : next));
+    };
+    setSaveAndMake(saving);
     onSaveStarted();
-    const written = (await check())
-      ? await save.write({ savesTerms: true })
-      : undefined;
+    const written =
+      (await check()) && !late()
+        ? await save.write({ savesTerms: true })
+        : undefined;
     if (written === undefined) {
-      setSaveAndMake(TERMS_SAVE_AND_MAKE_IDLE);
+      settle(TERMS_SAVE_AND_MAKE_IDLE);
       return;
     }
     const notMade = termsSaveAndMakeAfterSave(written.save);
     if (notMade !== undefined) {
-      setSaveAndMake(notMade);
+      settle(notMade);
       return;
     }
     save.show(written.save);
