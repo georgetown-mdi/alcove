@@ -43,7 +43,7 @@ import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
 
 import { CHANGE_CONNECTION_SETTINGS_LABEL } from "@exchange/webFailureRemedy";
 import { CLOUDFLARE_RELAY_NOT_CHECKED } from "@exchange/exchangeRelayCheckModel";
-import { InviterScreen } from "@exchange/InviterScreen";
+import { WebInviterScreen as InviterScreen } from "@exchange/WebInviterScreen";
 import { PENDING_INVITATION_STORAGE_KEY } from "@exchange/pendingInvitationKey";
 import { WebAcceptorScreen } from "@exchange/WebAcceptorScreen";
 import { composeManagedCronExport } from "@psi/managed/managedCronExport";

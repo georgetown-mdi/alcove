@@ -14,7 +14,7 @@ import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import { BrowserSshConnectionsRefusedError } from "@psi/transport/browserSsh/browserSshErrors";
 import { CONFIRMING_PROTOCOL_STAGE_ID } from "@alcove/core/exchange";
-import { InviterScreen } from "@exchange/InviterScreen";
+import { WebInviterScreen as InviterScreen } from "@exchange/WebInviterScreen";
 import { PARTNER_FILE_TOO_OLD_RUN_NOTICE } from "@psi/runWarnings";
 import { RETRY_PASSWORD_LABEL } from "@exchange/useRunSecretRetry";
 import { SERVER_REFUSAL_TEXT } from "@psi/transport/serverRefusalRetry";

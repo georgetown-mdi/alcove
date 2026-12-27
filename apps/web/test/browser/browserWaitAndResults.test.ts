@@ -17,7 +17,7 @@ import {
 } from "@psi/transport/waitForConnection";
 import { dialAsAcceptor, listenAsInviter } from "@psi/transport/rendezvous";
 import { HELD_ID_RUN_NOTICE } from "@psi/runWarnings";
-import { InviterScreen } from "@exchange/InviterScreen";
+import { WebInviterScreen as InviterScreen } from "@exchange/WebInviterScreen";
 import { WebAcceptorScreen } from "@exchange/WebAcceptorScreen";
 import { guardInboundConnections } from "@psi/transport/inboundConnections";
 import { timeOfDayLabel } from "@exchange/exchangeRun";

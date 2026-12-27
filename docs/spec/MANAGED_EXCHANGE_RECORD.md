@@ -571,7 +571,7 @@ A record holding `sftpRelayUrl` runs over SFTP in this browser, through that
 relay, attended or on a schedule. Three routes write one:
 
 - **The save** an exchange page offers once its own SFTP run has completed
-  (`manageExchange` in `apps/web/src/exchange/InviterScreen.tsx` and
+  (`manageExchange` in `apps/web/src/exchange/WebInviterScreen.tsx` and
   `AcceptorSaveOffer.tsx`), offered only after that run signed in. It writes the
   connection the run signed in over with no credential:
   `sftpConnectionWithoutCredential` keeps `server.host`, `server.port`,

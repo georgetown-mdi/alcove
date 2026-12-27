@@ -3,7 +3,6 @@ import { describe, expect, test } from "vitest";
 import {
   APPLIANCE_FILE_ASSURANCE,
   HOSTED_FILE_ASSURANCE,
-  fileAssuranceLine,
 } from "@exchange/fileAssurance";
 import { parseClientConfig } from "@utils/clientConfig";
 
@@ -20,16 +19,6 @@ describe("APPLIANCE_FILE_ASSURANCE", () => {
     expect(APPLIANCE_FILE_ASSURANCE).toBe(
       "Files are read from your working folder on this console; your browser does not upload them.",
     );
-  });
-});
-
-describe("fileAssuranceLine", () => {
-  test("renders the hosted claim when the server does not receive files", () => {
-    expect(fileAssuranceLine(false)).toBe(HOSTED_FILE_ASSURANCE);
-  });
-
-  test("omits the claim rather than substituting copy when the server receives files", () => {
-    expect(fileAssuranceLine(true)).toBeUndefined();
   });
 });
 

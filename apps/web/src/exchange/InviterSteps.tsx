@@ -140,10 +140,8 @@ export function InviterSteps({
   /** What the steps hold the create over. */
   openProblems: ReadonlyArray<SpineProblem>;
   /** What the ledger and the top bar state of the exchange. */
-  shareStatements: Pick<
-    ShareStepStatements,
-    "ledgerTerms" | "transport" | "partnerResult"
-  >;
+  shareStatements: Pick<ShareStepStatements, "transport"> &
+    Partial<Pick<ShareStepStatements, "ledgerTerms" | "partnerResult">>;
   /** An opened configuration's terms, which the steps show in place of the
    * draft's. */
   openedTermsShown?: StatedTerms | undefined;

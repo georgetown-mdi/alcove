@@ -36,7 +36,7 @@ import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTe
 
 import { DefaultCatchBoundary } from "@components/DefaultCatchBoundary";
 import { DirectExchangeScreen } from "@exchange/DirectExchangeScreen";
-import { InviterScreen } from "@exchange/InviterScreen";
+import { WebInviterScreen as InviterScreen } from "@exchange/WebInviterScreen";
 import { Lobby } from "@exchange/Lobby";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
 import { NotFound } from "@components/NotFound";

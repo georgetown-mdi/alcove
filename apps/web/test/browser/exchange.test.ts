@@ -44,7 +44,7 @@ import {
 } from "@psi/sftpServerFields";
 import { COUNT_ONLY_CHOICE_CAVEAT } from "@psi/formatting";
 import { InvitationFileError } from "@psi/invitation";
-import { InviterScreen } from "@exchange/InviterScreen";
+import { WebInviterScreen as InviterScreen } from "@exchange/WebInviterScreen";
 import { stagesFor } from "@exchange/exchangeRun";
 import styles from "@styles/app.module.css";
 

@@ -18,7 +18,7 @@ import {
   listManagedExchanges,
 } from "@psi/managed/managedExchangeStore";
 import { ACCEPTED_INVITATION_STORAGE_KEY } from "@exchange/acceptedInvitation";
-import { InviterScreen } from "@exchange/InviterScreen";
+import { WebInviterScreen as InviterScreen } from "@exchange/WebInviterScreen";
 import { WebAcceptorScreen } from "@exchange/WebAcceptorScreen";
 import { managedAllowedRelays } from "@psi/managed/managedExchangeRecord";
 import { stagesFor } from "@exchange/exchangeRun";

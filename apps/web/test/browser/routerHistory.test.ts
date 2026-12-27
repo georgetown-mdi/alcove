@@ -20,7 +20,7 @@ import "@mantine/core/styles.css";
 // history layer is plain JS and holds the whole index contract.
 import { createBrowserHistory } from "@tanstack/react-router";
 
-import { InviterScreen } from "@exchange/InviterScreen";
+import { WebInviterScreen as InviterScreen } from "@exchange/WebInviterScreen";
 
 import { createAppMount } from "./renderApp";
 

@@ -26,7 +26,7 @@ import {
   deleteSigningIdentity,
   listSigningIdentities,
 } from "@psi/signingIdentityStore";
-import { InviterScreen } from "@exchange/InviterScreen";
+import { WebInviterScreen as InviterScreen } from "@exchange/WebInviterScreen";
 import { WebAcceptorScreen } from "@exchange/WebAcceptorScreen";
 
 import { createAppMount, flushPendingUpdates } from "../browser/renderApp";
