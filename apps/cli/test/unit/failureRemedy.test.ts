@@ -198,6 +198,7 @@ const SAMPLES: {
       local: { effectiveKeyCount: 2, recordCount: 5 },
       partner: { effectiveKeyCount: 2, recordCount: 2 },
       limitSlots: 6,
+      cascadeFits: true,
     },
     {
       kind: "single-pass-over-limit",
@@ -635,7 +636,9 @@ test("a single-pass refusal and a matched-list refusal state the catalog's sente
       "above the single-pass limit of 6 value slots per party in an exchange " +
       "with a browser.\nReduce the record count or split the dataset into " +
       "smaller batches, or agree on new terms with fewer linkage keys with " +
-      "your partner.",
+      "your partner. The two of you can also agree on new terms with the " +
+      "cascade linkage strategy. It finds the same matches in more round " +
+      "trips, so it is slower over a shared folder or SFTP.",
   );
   expect(rendered(SAMPLES["matches-over-limit"][0])).toBe(
     "This exchange found more matches than it can send, so it stopped and " +

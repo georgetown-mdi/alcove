@@ -888,6 +888,10 @@ export function prepareForExchange(
       }) || dataset.declaresFanOut
         ? { fansOut: true as const }
         : {}),
+      ...(widestRoundValues(declaredRecordCount, linkageTerms) <=
+      singlePassValueSlotCeiling
+        ? { cascadeFits: true as const }
+        : {}),
     } as const;
     throw markFailureCause(
       new OperatorConfigError(failureCauseSentence(cause)),
@@ -1481,6 +1485,24 @@ export interface RunExchangeOptions {
 export { PAYLOAD_RECEIVE_NOT_ACCEPTED_REASON };
 
 /**
+ * The most values a party's set for one linkage key can hold: its declared
+ * record count, which includes its own fan-out, times the widest key's declared
+ * width ({@link declaredKeyWidth}). Not held to the per-set maximum.
+ */
+function widestRoundValues(
+  declaredRecordCount: number,
+  { linkageKeys }: Pick<LinkageTerms, "linkageKeys">,
+): number {
+  return (
+    declaredRecordCount *
+    Math.max(
+      0,
+      ...linkageKeys.map((key, keyIndex) => declaredKeyWidth(key, keyIndex)),
+    )
+  );
+}
+
+/**
  * An upper bound on the values a conforming partner's set for one linkage key
  * holds: its declared record count, which includes its own fan-out, times the
  * widest key's declared width ({@link declaredKeyWidth}), held to
@@ -1501,13 +1523,10 @@ export function partnerRoundValues(
   partnerRecordCount: number,
   linkageTerms: Pick<LinkageTerms, "linkageKeys">,
 ): number {
-  const widest = Math.max(
-    0,
-    ...linkageTerms.linkageKeys.map((key, keyIndex) =>
-      declaredKeyWidth(key, keyIndex),
-    ),
+  return Math.min(
+    widestRoundValues(partnerRecordCount, linkageTerms),
+    MAX_PSI_DECODE_ELEMENTS,
   );
-  return Math.min(partnerRecordCount * widest, MAX_PSI_DECODE_ELEMENTS);
 }
 
 /**
@@ -2004,6 +2023,12 @@ export async function runExchange(
     keyWidths,
     localFanOutFactor: localFactor,
     ...(valueSlotCeiling === undefined ? {} : { valueSlotCeiling }),
+    // Each party's sets in a cascade are held to the other's receive ceiling.
+    cascadeFits:
+      widestRoundValues(declaredRecordCount, linkageTerms) <=
+        partnerReceiveCeiling &&
+      widestRoundValues(partnerRecordCount, linkageTerms) <=
+        localReceiveCeiling,
   };
   const localSize = {
     effectiveKeyCount,
@@ -2058,7 +2083,7 @@ export async function runExchange(
       localSize,
       partyFansOut(keyCount, { effectiveKeyCount }) || localFactor > 1,
       partnerSize,
-      valueSlotCeiling,
+      singlePassBounds,
     );
     await options.checkSinglePassPartnerSize?.({
       partnerValueSlots: valueSlots(partnerSize),

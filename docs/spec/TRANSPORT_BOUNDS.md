@@ -100,7 +100,8 @@ The security-relevant properties here:
   The derived caps apply to single-pass over every file-sync transport, SFTP included.
   File-sync gets the derived bound, held to the AEAD's limit on an encrypted connection under envelope version 1; the WebRTC data channel keeps its fixed per-frame bound [`MAX_WEBRTC_FRAME_BYTES`](#webrtc-data-channel-inbound-bound) at its reassembly read gate, and a message whose derived cap passes it is sent in parts, each a frame within it ([LINKAGE_MESSAGES.md, Single-pass messages in parts](LINKAGE_MESSAGES.md#single-pass-messages-in-parts)).
   The receiver holds each part to the per-frame bound and the whole message to its derived cap, so a legitimate single-pass message is never rejected by the WebRTC bound.
-  An over-ceiling exchange fails closed with actionable guidance that does not recommend cascade.
+  An over-ceiling exchange fails closed with guidance, and never switches strategy by itself.
+  Where a browser is a party and cascade would fit, the guidance also says that the two can agree on new terms with it ([SINGLE_PASS_CEILING.md](SINGLE_PASS_CEILING.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute)).
 - **Decoded counts are validated against authenticated state before allocation.**
   The receiver checks the row count packed into the reply against the record count the sender sent on the terms exchange -- no greater, and dividing it into a whole fan-out factor -- and checks the index-table length the frame actually holds, both before either count drives any allocation.
   Combined with the truncated/oversized-length decode guards, the reply decode stays bounded against malformed or adversarial framing.

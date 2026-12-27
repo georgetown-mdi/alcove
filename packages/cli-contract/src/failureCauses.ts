@@ -143,6 +143,7 @@ function singlePassFailureFields(
         recordCount: toStreamCount(cause.recordCount),
         linkageKeyCount: toStreamCount(cause.linkageKeyCount),
         ...(cause.fansOut === true ? { fansOut: true } : {}),
+        ...(cause.cascadeFits === true ? { cascadeFits: true } : {}),
       };
     case "value-slots":
       return {
@@ -152,6 +153,7 @@ function singlePassFailureFields(
         limitSlots: toStreamCount(cause.limitSlots),
         ...(cause.localFansOut === true ? { localFansOut: true } : {}),
         ...(cause.partnerFansOut === true ? { partnerFansOut: true } : {}),
+        ...(cause.cascadeFits === true ? { cascadeFits: true } : {}),
       };
     case "frame":
       return {

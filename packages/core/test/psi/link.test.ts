@@ -1473,11 +1473,11 @@ async function singlePassRefusal(run: Promise<unknown>): Promise<string> {
 
 test("single-pass aborts symmetrically when the exchange exceeds the ceiling", async () => {
   // Both parties compute the over-ceiling verdict from the exchanged counts alone,
-  // before any single-pass frame moves, and both abort -- with guidance that does
-  // not recommend cascade. Drive a tiny local dataset against a partner whose own
-  // declared width times record count exceeds the budget. The class is asserted
-  // with the guidance: every remedy the message offers is a configuration change,
-  // so the CLI must exit 64 rather than treat the refusal as a transport fault.
+  // before any single-pass frame moves, and both abort. Drive a tiny local
+  // dataset against a partner whose own declared width times record count exceeds
+  // the budget. The class is asserted with the guidance: every remedy the message
+  // offers is a configuration change, so the CLI must exit 64 rather than treat
+  // the refusal as a transport fault.
   //
   // The cause here is the PARTNER's declaration, so the diagnosis attributes it
   // there and states the product the gate weighed on that side. Both halves matter
@@ -1515,6 +1515,7 @@ test("single-pass aborts symmetrically when the exchange exceeds the ceiling", a
       "their record count or split their dataset.",
   );
   expect(text).not.toMatch(/Reduce the record count/);
+  // The bounds do not state that cascade fits, so it is not offered.
   expect(text).not.toMatch(/cascade/);
   // The abort happened before any frame was exchanged: the peer saw nothing.
   void peer;
@@ -1546,10 +1547,36 @@ test("single-pass aborts symmetrically from the starter side too", async () => {
       `${formatCount(CEILING + 1)} records`,
   );
   expect(text).not.toMatch(/Reduce the record count/);
+  // The bounds do not state that cascade fits, so it is not offered.
   expect(text).not.toMatch(/cascade/);
   // The starter aborted before receiving the request: the peer saw nothing.
   void peer;
 });
+
+test.each(["starter", "joiner"] as const)(
+  "a %s whose partner alone is over the ceiling is offered cascade where the bounds state that it fits",
+  async (role) => {
+    const [conn] = createMessagePipe();
+    const run = linkViaSinglePassPSI(
+      { cardinality: "one-to-one" },
+      makeParticipant(psiLibrary, role),
+      conn,
+      [
+        ["a", "b"],
+        ["c", "d"],
+      ],
+      { ...inBrowser(fanOutFreeBounds(2, CEILING)), cascadeFits: true },
+      false,
+      -1,
+    );
+    expect(await singlePassRefusal(run)).toContain(
+      "Ask your partner to reduce their record count or split their dataset. " +
+        "The two of you can also agree on new terms with the cascade linkage " +
+        "strategy. It finds the same matches in more round trips, so it is " +
+        "slower over a shared folder or SFTP.",
+    );
+  },
+);
 
 test("a run whose own declared size is over the ceiling keeps the local diagnosis", async () => {
   // The other orientation: this party's own width times its own row count is what
@@ -1593,6 +1620,7 @@ test("a run whose own declared size is over the ceiling keeps the local diagnosi
     "Removing a step that splits values or expands a key also lowers the count",
   );
   expect(text).not.toMatch(/your partner declared/);
+  // The bounds do not state that cascade fits, so it is not offered.
   expect(text).not.toMatch(/cascade/);
   void peer;
 });
@@ -1774,6 +1802,7 @@ test("an exchange over the ceiling on both sides names both declarations", async
   expect(text).toContain(
     "Ask your partner to reduce their record count or split their dataset too.",
   );
+  // The bounds do not state that cascade fits, so it is not offered.
   expect(text).not.toMatch(/cascade/);
   void peer;
 });

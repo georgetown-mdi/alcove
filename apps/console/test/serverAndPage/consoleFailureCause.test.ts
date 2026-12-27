@@ -192,6 +192,14 @@ const SAMPLES: {
       limit: "distinct-values",
       limitValues: 122_713_351,
     },
+    {
+      kind: "single-pass-over-limit",
+      limit: "value-slots",
+      local: { effectiveKeyCount: 2, recordCount: 2 },
+      partner: { effectiveKeyCount: 2, recordCount: 5 },
+      limitSlots: 6,
+      cascadeFits: true,
+    },
   ],
   "matches-over-limit": [{ kind: "matches-over-limit", list: "grouping" }],
   "shared-secret-unusable": [
@@ -2090,7 +2098,7 @@ describe("a console run that failed on a catalog cause", () => {
   });
 
   test("a single-pass or matched-list refusal takes a title naming the limit and the catalog's remedy", () => {
-    const [frame, distinct] = SAMPLES["single-pass-over-limit"];
+    const [frame, distinct, slots] = SAMPLES["single-pass-over-limit"];
     const tooLargeFrame = failureFor(
       "exchange",
       relayed("the CLI's text", { failureCause: frame, exitCode: 64 }),
@@ -2111,6 +2119,16 @@ describe("a console run that failed on a catalog cause", () => {
         relayed("the CLI's text", { failureCause: distinct, exitCode: 64 }),
       ).title,
     ).toBe("Your file is too large to send");
+    expect(
+      failureFor(
+        "exchange",
+        relayed("the CLI's text", { failureCause: slots, exitCode: 64 }),
+      ).message,
+    ).toContain(
+      "Ask your partner to reduce their record count or split their dataset. " +
+        "The two of you can also agree on new terms with the cascade linkage " +
+        "strategy.",
+    );
     const matches = failureFor(
       "exchange",
       relayed("the CLI's text", {
