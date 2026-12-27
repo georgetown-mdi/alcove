@@ -145,7 +145,6 @@ import {
   openMountedConfiguration,
   runsInPlaceHere,
 } from "./configLoad";
-import { buildJobHandoff, withCredentialPlaceholders } from "./handoff";
 import {
   NamedSigningIdentityChangedError,
   consoleSigningIdentityPaths,
@@ -160,6 +159,7 @@ import {
   signingIdentityDirectories,
   signingIdentityExists,
 } from "./signingIdentity";
+import { buildJobHandoff, withCredentialPlaceholders } from "./handoff";
 import {
   buildSynthesizedWarningEvent,
   exitAfterCancel,
