@@ -1407,9 +1407,7 @@ file's score reads.
 `apps/cli/stryker.config.mjs` mutates `apps/cli/src/commands/accept.ts` and
 `acceptSigning.ts`, which holds its signing code, against the CLI unit tier,
 through `apps/cli/vitest.stryker.config.mts`. As in the core
-leg, only the test files whose imports reach a mutated file run, 32 of the
-tier's 246 on 2026-12-23, measured before the signing code moved to
-`acceptSigning.ts`. That tier runs
+leg, only the test files whose imports reach a mutated file run. That tier runs
 without the integration suites' SFTP server or broker, so accept behavior only
 they exercise counts as surviving. Stryker's vitest runner forces the threads
 pool, where `process.chdir` and `process.umask` throw and a worker's
@@ -1434,26 +1432,17 @@ the same refusal.
 The nightly workflow runs the leg in eight jobs, each on its own part of the two
 files, so every mutant is tested every night. A last job, "CLI accept command
 mutation score", checks the floors over all of their reports and fails when one
-is missing. One part runs locally with:
+is missing. One part runs locally with the first command, and the floors are
+checked over a directory holding every part's report with the second:
 
 ```sh
 npm run test:mutation:cli -- --shard 1/8
+npm run test:mutation:cli -- --merge <directory>
 ```
 
-The leg's time grows with the mutants and with the test files whose imports
-reach the command, since each mutant runs the tests that reach it until one
-fails:
-
-| Date | Mutants | Tests | Time in one job |
-| --- | --- | --- | --- |
-| 2026-12-23 | 2379 | 1316 | 89 minutes |
-| 2026-12-25 | 2732 | 1525 | 138 minutes |
-| 2026-12-26 | 3007 | 1668 | 147 minutes |
-| 2026-12-27 | 3121 | 2790 | cancelled at 180 with 1990 tested, about 270 for all |
-
-The largest of the eight parts has under a quarter of the work, about 65
-minutes at the last rate, against a limit of 150. When a part nears its limit,
-add a number to the workflow's `shard` list.
+When a part nears its job's time limit, add a number to the workflow's `shard`
+list. The measured times and how the parts are cut are in
+[docs/notes/repo-check-scripts.md](notes/repo-check-scripts.md#why-the-cli-leg-is-split).
 
 ### The floors
 

@@ -719,8 +719,17 @@ The score follows the mutation-testing report definition; mutants Stryker could 
 
 ### Why the CLI leg is split
 
-The CLI leg's time grows with the accept command's mutants and with the test files whose imports reach it:
-2379 mutants against 1316 tests took 89 minutes on 2026-12-23, and 3121 against 2790 were on course for about 270 on 2026-12-27.
+The CLI leg's time grows with the accept command's mutants and with the test files whose imports reach it,
+since each mutant runs the tests that reach it until one fails:
+
+| Date | Mutants | Tests | Time in one job |
+| --- | --- | --- | --- |
+| 2026-12-23 | 2379 | 1316 | 89 minutes |
+| 2026-12-25 | 2732 | 1525 | 138 minutes |
+| 2026-12-26 | 3007 | 1668 | 147 minutes |
+| 2026-12-27 | 3121 | 2790 | cancelled at 180 with 1990 tested, about 270 for all |
+
+The largest of the eight parts has under a quarter of the work, about 65 minutes at the last rate, against a limit of 150.
 `--shard <k>/<n>` runs one of n parts, and `--merge <directory>` checks the per-file floors over every part's report, failing when a part is missing.
 A Stryker line range drops a mutant that reaches outside it, so a cut inside a function loses the mutants spanning the cut:
 measured on `accept.ts` on 2026-12-27 with Stryker 10.0.0, halves cut at line 1700 made 2736 of the file's 2738 mutants.

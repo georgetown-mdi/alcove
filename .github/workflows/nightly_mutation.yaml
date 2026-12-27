@@ -93,11 +93,9 @@ jobs:
   mutation-cli:
     name: CLI accept command mutants (${{ matrix.shard }} of ${{ strategy.job-total }})
     runs-on: ubuntu-26.04
-    # Upper bound on a hung run. As one job on 2026-12-27 the leg tested 1990 of
-    # 3121 mutants in 174 minutes, about 270 minutes for all of them. The
-    # largest of eight parts has under a quarter of the work, about 65 minutes;
-    # the bound is over twice that. The time grows with the mutants and with the
-    # test files whose imports reach accept.ts: add a shard number to add a job.
+    # Upper bound on a hung run, over twice the largest part's expected time.
+    # When a part nears it, add a shard number to add a job. The times are in
+    # docs/notes/repo-check-scripts.md, "Why the CLI leg is split".
     timeout-minutes: 150
     strategy:
       # The floors need every part, so one failure leaves the others running for
@@ -128,6 +126,7 @@ jobs:
   mutation-cli-floors:
     name: CLI accept command mutation score
     needs: mutation-cli
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
