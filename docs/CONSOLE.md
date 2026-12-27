@@ -490,7 +490,7 @@ A directory holding a **retain-mode transcript** refuses the sweep. The console 
 - **The receipt** is written as `alcove-receipt-<time>.json` with the run's files and offered as a download beside the result, beside a failure (the receipt is written before the result, so it can survive a failed write), and on the reconnect panel. A run that produced none says so. Discarding the run removes it.
 - **Where your signing key is kept** (`signing.identity_file`): the default, the file your opened `alcove.yaml` names, or a file you pick in the secrets directory ([Where your signing key is](#where-your-signing-key-is)). Changing the location clears the fingerprint shown.
 - **Your fingerprint** shows the key's fingerprint. Its button runs the `alcove signing fingerprint` that choosing the signed receipt ran, so it shows the same value again, or tries again after a failure.
-- **Your partner's fingerprint** is shown, not entered: it comes from the invitation you accept, the `alcove.yaml` you open, or your partner's first exchange.
+- **Your partner's fingerprint** is shown here, not entered: it comes from the invitation you accept, the `alcove.yaml` you open, or your partner's first exchange. To change it in a file you opened, use `signing.partner_fingerprint` under **Other settings in alcove.yaml**.
   - The card and the closed section state where the fingerprint came from (the invitation you accepted or the `alcove.yaml` you opened), or that there is none yet.
   - Accepting an invitation that states your partner's fingerprint pins it in `alcove.yaml`, and a save of your settings keeps it.
   - With nothing pinned, the run pins the certificate your partner presents and reports its fingerprint.
