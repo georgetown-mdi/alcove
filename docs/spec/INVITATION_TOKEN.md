@@ -157,9 +157,12 @@ An invitation is neither made nor accepted where a host, a `path`, `inboundPath`
 - a zero-width character: `U+200B`, `U+200C`, `U+200D`, `U+2060` or `U+FEFF`.
 
 `isBareSftpHost` (`packages/connection-settings/src/sftpUrl.ts`) applies the same function to an SFTP server's address wherever one is read.
-The rule is one of the [settings no exchange can use](#accepting): `refuseUnusableInvitation` applies it where an invitation is opened and `encodeUsableInvitation` where one is made, each naming the setting and quoting no value.
-`decodeInvitation` does not apply it, so `alcove exchange --invitation` over a key already stored still runs.
-The endpoint's other urls (`relayUrl`, and the relay's `websocket` and `registrar`) are held to their own grammars, which refuse these characters at decode.
+`refuseUnusableInvitation` applies the rule where an invitation is opened and `encodeUsableInvitation` where one is made, beside [settings no exchange can use](#accepting).
+The refusal says that the invitation cannot be used and names each setting holding such a character, quoting no value.
+`decodeInvitation` does not apply it.
+
+The `relay`'s TURN and STUN urls, `websocket` and `registrar` are trimmed at decode (`packages/connection-settings/src/connection.ts`): white space, a tab or a line break included, or `U+FEFF` at either end of one is removed, and the invitation is not refused for it.
+The trimmed `websocket` and `registrar`, and `relayUrl`, which is not trimmed, are held to their own grammars, which refuse at decode any of these characters that remain.
 
 The rule is the invitation's alone.
 A configuration may name a folder holding such a character, and an exchange runs over it; only an invitation made from that configuration is refused.
@@ -167,9 +170,11 @@ A configuration may name a folder holding such a character, and an exchange runs
 **Limits**:
 - A folder whose name is spelled with a joiner or a non-joiner (`U+200C`, `U+200D`), as some scripts' names are, or that holds a line break, cannot be named in an invitation.
   The inviter names another folder, or the parties agree the folder outside the invitation and each write it in their own configuration.
+- `alcove exchange --invitation` over a key already stored does not apply this rule, but still decodes the invitation.
+  A token whose `relayUrl` or `websocket` url its grammar refuses stops that run, with a message that can quote the url, percent-encoded.
 - The implicit marks `U+200E`, `U+200F` and `U+061C`, and other characters with no visible form such as `U+00AD`, are admitted, as they are in a name.
 
-**Held by**: `packages/core/test/config/unusableInvitation.test.ts` ("is refused holding %s, on opening and where it is made", "a setting refused for a character alone is named once, stating that"); `packages/core/test/config/invitation.test.ts` ("a zero-width character in %s is refused by that url's own rule"); `packages/core/test/config/unusableSettings.test.ts` ("a zero-width or text-direction character in an sftp folder"); `apps/cli/test/unit/commands/acceptUnusableInvitation.test.ts`; `apps/cli/test/unit/commands/exchangeInvitationProvisioning.test.ts` ("an invitation whose folder holds a zero-width character is refused before the key is written", "a run over the key an invitation with such a folder already provided goes on"); `apps/web/test/unit/psi/unusableInvitation.test.ts`; `apps/console/test/serverAndPage/invitationFileRoute.unit.test.ts` ("an invitation whose folder holds a zero-width character shows the CLI's refusal alone and writes nothing").
+**Held by**: `packages/core/test/config/unusableInvitation.test.ts` ("is refused holding %s, on opening and where it is made", "a character in %s is stated, with any other reason after it"); `packages/core/test/config/invitation.test.ts` ("a zero-width character in %s is refused by that url's own rule"); `packages/core/test/config/unusableSettings.test.ts` ("a zero-width or text-direction character in an sftp folder"); `apps/cli/test/unit/commands/acceptUnusableInvitation.test.ts`; `apps/cli/test/unit/commands/exchangeInvitationProvisioning.test.ts` ("an invitation whose folder holds a zero-width character is refused before the key is written", "a run over the key an invitation with such a folder already provided goes on"); `apps/web/test/unit/psi/unusableInvitation.test.ts`; `apps/console/test/serverAndPage/invitationFileRoute.unit.test.ts` ("an invitation whose folder holds a zero-width character shows the CLI's refusal alone and writes nothing").
 
 ### The SFTP relay url
 
@@ -366,10 +371,11 @@ The CLI applies it in `decodeAndValidateInvitation` (`apps/cli/src/invitationDec
 `refuseUnusableInvitation` (`packages/core/src/config/unusableInvitation.ts`) refuses a token holding any of these:
 
 - a connection setting `unusableSettings` refuses in an `alcove.yaml` ([EXCHANGE_FILE.md](EXCHANGE_FILE.md#settings-no-run-can-use)): the SFTP host, the coordination server's host or path, a shared folder, or the url of a TURN or STUN server;
-- one of those settings holding [a character an endpoint may not hold](#characters-an-endpoint-may-not-hold), which the refusal states beside its name;
+- one of those settings holding [a character an endpoint may not hold](#characters-an-endpoint-may-not-hold), which is the reason the refusal gives for that setting even where the rule above refuses it too;
 - a transform step of the linkage keys that the same rule refuses in a `standardization` step: a `parse_date` format that reads or writes no date, a parameter the function does not take, a `substring` that reads nothing from any value, or a step that cannot be built.
 
-The refusal names each setting in words, a step by the position of its linkage key, up to three and then their number, and says to ask the partner for a new invitation.
+The refusal names each setting in words, a step by the position of its linkage key, and says to ask the partner for a new invitation.
+It first names every setting refused for a character, saying that the invitation cannot be used, then the settings no exchange can use, up to three and then their number.
 It holds no text of the token.
 The CLI applies it with the expiry check, and the web application in `prepareAcceptedInvitation` and where a saved exchange takes a new invitation from the partner (`apps/web/src/psi/managed/managedReinviteAcceptDriver.ts`).
 `alcove exchange --invitation` applies it only where it writes the key, so a run over a key an earlier invitation provided is not refused for it.

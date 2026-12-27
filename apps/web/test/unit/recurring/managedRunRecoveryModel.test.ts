@@ -334,6 +334,16 @@ describe("the re-invite mint", () => {
         "exchange's page. To correct a transform step, set up a new exchange.",
     },
     {
+      form: "a server's character",
+      endpoint: { channel: "webrtc", host: "peers\u200b.example.org" },
+      badStep: false,
+      message:
+        "The invitation cannot be used: the coordination server's address " +
+        "holds a control, text-direction, or zero-width character. Your " +
+        "partner's Alcove would refuse it. Correct the server under " +
+        "Connection settings on this exchange's page. Then try again.",
+    },
+    {
       form: "an SFTP server, which Connection settings does not edit",
       endpoint: { channel: "sftp", host: "sftp://sftp.example.org" },
       badStep: false,

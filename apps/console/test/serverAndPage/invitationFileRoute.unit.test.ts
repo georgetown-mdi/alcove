@@ -453,9 +453,9 @@ describe("POST /api/jobs/invitation/file", () => {
       },
     });
     const message =
-      "This invitation holds a setting no exchange can use: the shared " +
-      "folder, which holds a control, text-direction, or zero-width " +
-      "character. Ask your partner for a new invitation.";
+      "This invitation cannot be used: the shared folder holds a control, " +
+      "text-direction, or zero-width character. Ask your partner for a new " +
+      "invitation.";
     cliRefuses("unusableSetting", message);
     const answer = await readPaste(refused);
     expect(answer).toEqual({
@@ -464,6 +464,10 @@ describe("POST /api/jobs/invitation/file", () => {
       cliMessage: expect.stringContaining(message),
     });
     expect(JSON.stringify(answer)).not.toContain(folder);
+    expect(invitationPasteReview(clientRead(answer), false)).toEqual({
+      kind: "refused",
+      message: `The CLI refused this invitation. The CLI wrote on stderr: ${message}`,
+    });
     expect(fs.readdirSync(root)).toEqual([]);
   });
 

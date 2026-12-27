@@ -386,9 +386,9 @@ test("an invitation whose folder holds a zero-width character is refused before 
     argvWith(await invitationFor(INVITER_TERMS, undefined, REFUSED_FOLDER)),
   );
   expect(reported).toContain(
-    "This invitation holds a setting no exchange can use: the shared folder, " +
-      "which holds a control, text-direction, or zero-width character. Ask " +
-      "your partner for a new invitation.",
+    "This invitation cannot be used: the shared folder holds a control, " +
+      "text-direction, or zero-width character. Ask your partner for a new " +
+      "invitation.",
   );
   expect(fs.readFileSync(configFile, "utf8")).toBe(before);
 });

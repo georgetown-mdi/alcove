@@ -59,15 +59,6 @@ const ENDPOINTS: Array<[string, ConnectionEndpoint]> = [
     { channel: "sftp", host: "sftp://sftp.example.org" },
   ],
   [
-    "the shared folder",
-    { channel: "sftp", host: "sftp.example.org", path: "/drop\0in" },
-  ],
-  [
-    "the shared folder, which holds a control, text-direction, or zero-width " +
-      "character",
-    { channel: "sftp", host: "sftp.example.org", path: "/dr\u200b\u202eop" },
-  ],
-  [
     "the coordination server's address",
     { channel: "webrtc", host: "example.org:9000" },
   ],
@@ -109,26 +100,50 @@ const STEPS: Array<[string, Step]> = [
   ],
 ];
 
-const CASES: Array<[string, () => Promise<string>]> = [
-  ...ENDPOINTS.map(([named, endpoint]): [string, () => Promise<string>] => [
-    named,
-    () => opened(endpoint),
-  ]),
-  ...STEPS.map(([named, step]): [string, () => Promise<string>] => [
-    named,
-    () => opened(WEBRTC, withStep(step)),
-  ]),
-];
-
 const refusalOf = (named: string) =>
   `This invitation holds a setting no exchange can use: ${named}. Ask your ` +
   "partner for a new invitation.";
 
-describe.each(CASES)("an invitation holding %s", (named, encode) => {
+const characterIn = (named: string) =>
+  `cannot be used: ${named} holds a control, text-direction, or zero-width ` +
+  "character.";
+
+const CASES: Array<[string, () => Promise<string>]> = [
+  ...ENDPOINTS.map(([named, endpoint]): [string, () => Promise<string>] => [
+    refusalOf(named),
+    () => opened(endpoint),
+  ]),
+  ...STEPS.map(([named, step]): [string, () => Promise<string>] => [
+    refusalOf(named),
+    () => opened(WEBRTC, withStep(step)),
+  ]),
+  [
+    `This invitation ${characterIn("the shared folder")} Ask your partner for ` +
+      "a new invitation.",
+    () =>
+      opened({
+        channel: "sftp",
+        host: "sftp.example.org",
+        path: "/dr\u200b\u202eop",
+      }),
+  ],
+  [
+    `This invitation ${characterIn("the SFTP server's address")} It also holds ` +
+      "a setting no exchange can use: a transform step of its linkage keys " +
+      "that Alcove cannot run. Ask your partner for a new invitation.",
+    () =>
+      opened(
+        { channel: "sftp", host: "sftp\u200b.example.org" },
+        withStep({ function: "pad_left" }),
+      ),
+  ],
+];
+
+describe.each(CASES)("an invitation refused as: %s", (refusal, encode) => {
   test("is refused on opening, before the review", async () => {
     await expect(
       prepareAcceptedInvitation(await encode(), { profile: "hosted" }),
-    ).rejects.toThrow(refusalOf(named));
+    ).rejects.toThrow(refusal);
   });
 
   test("is refused in a saved exchange, which is neither read nor written", async () => {
@@ -148,9 +163,7 @@ describe.each(CASES)("an invitation holding %s", (named, encode) => {
       deps,
     );
     if (result.kind !== "unreadable") throw new Error(result.kind);
-    expect(partnerReinviteUnreadableParagraphs(result)).toEqual([
-      refusalOf(named),
-    ]);
+    expect(partnerReinviteUnreadableParagraphs(result)).toEqual([refusal]);
     expect(deps.withLock).not.toHaveBeenCalled();
     expect(deps.readRecord).not.toHaveBeenCalled();
     expect(deps.persist).not.toHaveBeenCalled();
@@ -206,6 +219,19 @@ describe("an invitation its partner would refuse is not made", () => {
     ).rejects.toThrow(
       "no exchange can use: the SFTP server's address. Your partner's Alcove " +
         "would refuse it.",
+    );
+  });
+
+  test("holding a zero-width character in its shared folder", async () => {
+    await expect(
+      make(TERMS, {
+        channel: "sftp",
+        host: "sftp.example.org",
+        path: "/dr\u200bop",
+      }),
+    ).rejects.toThrow(
+      `The invitation ${characterIn("the shared folder")} Your partner's ` +
+        "Alcove would refuse it.",
     );
   });
 });
