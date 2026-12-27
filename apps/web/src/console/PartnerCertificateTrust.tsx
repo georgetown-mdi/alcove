@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { Button, Group, Text } from "@mantine/core";
+import { Text } from "@mantine/core";
 
 import {
   endsPartnerCertificateTrust,
@@ -13,8 +13,10 @@ import {
   TRUST_PRESENTED_FINGERPRINT_LABEL,
   trustAnsweredStep,
 } from "./partnerCertificateRefusal";
+import { ConfigurationRewriteButton } from "./ConfigurationRewriteButton";
 import { configurationNotSavedLine } from "./mountedConfiguration";
 
+import type { ConfigurationRewrites } from "./ConfigurationRewriteButton";
 import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
 
 import type {
@@ -47,7 +49,7 @@ export function PartnerCertificateTrust({
   refused,
   answer,
   openedRun,
-  changeConfiguration = (action) => action(),
+  rewrites,
   onAnswered,
 }: {
   jobId: string;
@@ -58,9 +60,9 @@ export function PartnerCertificateTrust({
   /** Whether the run was of the `alcove.yaml` the operator opened, whose retry
    * reads the changed file. */
   openedRun: boolean;
-  /** Runs the trust request, on a page that starts nothing from the opened
-   * configuration until it is answered. */
-  changeConfiguration?: (action: () => Promise<void>) => Promise<void>;
+  /** How a page that holds the opened configuration makes the trust
+   * request. */
+  rewrites?: ConfigurationRewrites;
   /** Called with the answer that ends the trust step. */
   onAnswered: (outcome: PartnerCertificateTrustEnding) => void;
 }) {
@@ -93,15 +95,12 @@ export function PartnerCertificateTrust({
         </Text>
       ) : (
         <>
-          <Group mt="sm">
-            <Button
-              className={styles.wrapLabel}
-              loading={state.status === "trusting"}
-              onClick={() => void changeConfiguration(trust)}
-            >
-              {TRUST_PRESENTED_FINGERPRINT_LABEL}
-            </Button>
-          </Group>
+          <ConfigurationRewriteButton
+            label={TRUST_PRESENTED_FINGERPRINT_LABEL}
+            loading={state.status === "trusting"}
+            rewrites={rewrites}
+            write={trust}
+          />
           {state.status === "failed" && (
             <Text size="sm" mt="xs" role="status">
               {configurationNotSavedLine({

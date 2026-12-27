@@ -56,6 +56,7 @@ import { StatusPanel } from "./StatusPanel";
 import { reattachedRunState } from "./reattachedRunState";
 import { useJobExchangeRecordOffer } from "./useJobExchangeRecordOffer";
 
+import type { ConfigurationRewrites } from "@console/ConfigurationRewriteButton";
 import type { ConsoleJobSeat } from "@psi/jobClient/consoleJobAttachment";
 import type { DiscardFolder } from "./discardFolder";
 import type { ExchangeRun } from "./exchangeRun";
@@ -284,13 +285,13 @@ function LeftoverFolderNotice({
  * panel creates no object URLs and there is nothing to revoke.
  */
 export function RecoveredExchangePanel({
-  changeConfiguration,
+  rewrites,
   onTermsApplyUnconfirmed,
   onConfigurationWritten,
 }: {
-  /** Runs what can rewrite the opened configuration, whose steps start
-   * nothing until it is answered, also once this panel is left. */
-  changeConfiguration?: (action: () => Promise<void>) => Promise<void>;
+  /** How a page that holds an opened configuration makes the writes to it
+   * this panel offers. */
+  rewrites?: ConfigurationRewrites;
   /** Told of an apply the console did not confirm. */
   onTermsApplyUnconfirmed?: () => void;
   /** Told that the console applied the run's terms to alcove.yaml, or pinned
@@ -548,7 +549,7 @@ export function RecoveredExchangePanel({
               termsChange={failure.termsChange}
               jobId={attachment.jobId}
               canApply={openedConfiguration}
-              changeConfiguration={changeConfiguration}
+              rewrites={rewrites}
               onApplied={onConfigurationWritten}
               onUnconfirmed={onTermsApplyUnconfirmed}
             />
@@ -564,7 +565,7 @@ export function RecoveredExchangePanel({
                 refused={failure.partnerCertificate}
                 answer={undefined}
                 openedRun={openedConfiguration}
-                changeConfiguration={changeConfiguration}
+                rewrites={rewrites}
                 onAnswered={(outcome) => {
                   setTrustAnswer(outcome);
                   if (outcome !== "pin-changed") onConfigurationWritten?.();

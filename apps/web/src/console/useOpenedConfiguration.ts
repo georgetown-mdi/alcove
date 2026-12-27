@@ -173,6 +173,11 @@ export function useOpenedConfiguration({
     if (configurationActions.current === 0 && !writeUnconfirmedNow.current)
       retry();
   }
+  // What a stopped run's step writes into the file waits for a write that is
+  // not confirmed, as every step's action does.
+  async function rewriteForRun(write: () => Promise<void>): Promise<void> {
+    if (!writeUnconfirmedNow.current) await changeConfiguration(write);
+  }
 
   // The settings of an alcove.yaml in the working folder, which an invitation
   // made here takes in place of these steps', read each time the operator
@@ -532,6 +537,7 @@ export function useOpenedConfiguration({
     reopenHeld: minting,
   };
 
+  const writeHeldReason = writeUnconfirmed ? UNCONFIRMED_WRITE_HOLD : undefined;
   return {
     askSharedSigningKeys,
     changeConfiguration,
@@ -558,6 +564,7 @@ export function useOpenedConfiguration({
     rereadAfterOwnRun,
     rereadConfiguration,
     retryRun,
+    runRewrites: { run: rewriteForRun, heldReason: writeHeldReason },
     runStart,
     saveBeforeStart,
     sharedFolderStops,
@@ -567,7 +574,7 @@ export function useOpenedConfiguration({
     termsSaveAndMake,
     termsUpdate,
     workingFolderSettings,
-    writeHeldReason: writeUnconfirmed ? UNCONFIRMED_WRITE_HOLD : undefined,
+    writeHeldReason,
     writeUnconfirmed,
   };
 }

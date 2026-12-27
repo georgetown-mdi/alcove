@@ -16,9 +16,11 @@ import {
   termsApplyUnconfirmed,
 } from "./termsChangeRecoveryModel";
 import { CliWarningAlert } from "./CliWarningAlert";
+import { ConfigurationRewriteButton } from "./ConfigurationRewriteButton";
 import { WorkingFolderCommandLines } from "./WorkingFolderCommandLines";
 import { termsApplyWarningNotice } from "./termsUpdateModel";
 
+import type { ConfigurationRewrites } from "./ConfigurationRewriteButton";
 import type { RelayedTermsChange } from "@psi/jobClient/serverJobExchangeDriver";
 import type { TermsApplyOutcomeMessage } from "./termsChangeRecoveryModel";
 import type { TermsProposalApplyFailure } from "@psi/jobClient/termsProposalClient";
@@ -59,7 +61,7 @@ export function TermsChangeRecovery({
   termsChange,
   jobId,
   canApply,
-  changeConfiguration = (action) => action(),
+  rewrites,
   onApplied,
   onUnconfirmed,
   onReviewApplied,
@@ -69,9 +71,8 @@ export function TermsChangeRecovery({
   /** Whether this run's proposal is one the console can apply: a run of the
    * opened configuration that wrote one. */
   canApply: boolean;
-  /** Runs the apply, on a page that starts nothing from the opened
-   * configuration until it is answered. */
-  changeConfiguration?: (action: () => Promise<void>) => Promise<void>;
+  /** How a page that holds the opened configuration makes the apply. */
+  rewrites?: ConfigurationRewrites;
   onApplied?: () => void;
   /** Told of an apply the console did not confirm, so the page reads
    * alcove.yaml only once the operator opens it. */
@@ -103,15 +104,12 @@ export function TermsChangeRecovery({
     <>
       <TermsChangeDelta delta={termsChange.delta} escaped />
       {offersApply && state.status !== "applied" && (
-        <Group mt="sm">
-          <Button
-            className={styles.wrapLabel}
-            loading={state.status === "applying"}
-            onClick={() => void changeConfiguration(apply)}
-          >
-            {APPLY_TERMS_LABEL}
-          </Button>
-        </Group>
+        <ConfigurationRewriteButton
+          label={APPLY_TERMS_LABEL}
+          loading={state.status === "applying"}
+          rewrites={rewrites}
+          write={apply}
+        />
       )}
       {state.status === "failed" && (
         <ApplyFailure outcome={termsApplyOutcomeMessage(state.outcome)} />

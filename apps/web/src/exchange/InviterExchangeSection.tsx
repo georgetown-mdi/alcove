@@ -53,6 +53,7 @@ import { useJobExchangeRecordOffer } from "./useJobExchangeRecordOffer";
 import { useRunSecretRetry } from "./useRunSecretRetry";
 
 import type { AvailableRecordOffer, RunOutputs } from "@psi/runOutputs";
+import type { ConfigurationRewrites } from "@console/ConfigurationRewriteButton";
 import type { ExchangeRun } from "./exchangeRun";
 import type { InviterRunBasis } from "@psi/invitation";
 import type { JobRunStatus } from "@psi/jobClient/serverJobExchangeDriver";
@@ -133,7 +134,7 @@ export function InviterExchangeSection({
   onStartOver,
   onReplaceInvitation,
   onReopenConfiguration,
-  changeConfiguration,
+  rewrites,
   onTermsApplied,
   onTermsApplyUnconfirmed,
   onPartnerCertificateAnswered,
@@ -241,9 +242,9 @@ export function InviterExchangeSection({
    * server, for Review & create, with that configuration opened again so the
    * next run is composed from what it now holds. */
   onReopenConfiguration: () => void;
-  /** Runs what can rewrite the opened configuration, whose steps start
-   * nothing until it is answered, also once this section is left. */
-  changeConfiguration?: (action: () => Promise<void>) => Promise<void>;
+  /** How the page makes the writes to the opened configuration that a
+   * stopped run's step offers. */
+  rewrites?: ConfigurationRewrites;
   /** Told that the console applied the partner's changed terms to the file,
    * also once this section is left. */
   onTermsApplied?: () => void;
@@ -411,7 +412,7 @@ export function InviterExchangeSection({
               termsChange={failure.termsChange}
               jobId={jobId}
               canApply={serverJob && continuesOpenedExchange}
-              changeConfiguration={changeConfiguration}
+              rewrites={rewrites}
               onApplied={() => {
                 setTermsApplied(true);
                 onTermsApplied?.();
@@ -428,7 +429,7 @@ export function InviterExchangeSection({
                 refused={failure.partnerCertificate}
                 answer={failure.partnerCertificateAnswer}
                 openedRun={failure.openedConfigurationRun === true}
-                changeConfiguration={changeConfiguration}
+                rewrites={rewrites}
                 onAnswered={onPartnerCertificateAnswered}
               />
             )}

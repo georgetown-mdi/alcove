@@ -344,6 +344,10 @@ function textChecked(body: BodyInit | null | undefined): string {
 /** The status of the answer to applying a run's terms proposal. */
 const proposalApplyAnswer = { status: 200 };
 
+/** Each apply of a run's proposal and trust of its partner's certificate
+ * sent. */
+const runRewriteRequests: Array<"apply-terms" | "trust"> = [];
+
 /** Holds that answer until a test releases it. */
 const proposalApplyHold: { gate?: Promise<void> } = {};
 
@@ -764,16 +768,20 @@ function stubConfigRoute(
             },
           ),
         );
-      if (url === `${jobRoute}/apply-terms`)
+      if (url === `${jobRoute}/apply-terms`) {
+        runRewriteRequests.push("apply-terms");
         return (proposalApplyHold.gate ?? Promise.resolve()).then(() => {
           if (proposalApplyAnswer.status === 200) applied = true;
           return json({ status: "applied" }, proposalApplyAnswer.status);
         });
-      if (url === `${jobRoute}/trust-partner-certificate`)
+      }
+      if (url === `${jobRoute}/trust-partner-certificate`) {
+        runRewriteRequests.push("trust");
         return (certificateTrustHold.gate ?? Promise.resolve()).then(() => {
           trusted = true;
           return json({ status: "trusted" });
         });
+      }
       if (
         url === `${jobRoute}/cancel` ||
         (url === jobRoute && init?.method === "DELETE")
@@ -836,6 +844,7 @@ afterEach(() => {
   discardedJobs.splice(0);
   credentialDrops.requests = 0;
   proposalApplyAnswer.status = 200;
+  runRewriteRequests.splice(0);
   proposalApplyHold.gate = undefined;
   certificateTrustHold.gate = undefined;
   saveHold.gate = undefined;
@@ -1988,6 +1997,63 @@ describe("the open configuration over the files it is derived across", () => {
     expect(configReads.length).toBe(reads + 1);
   });
 
+  /** What a stopped run's step offers to write is held, with the reason. */
+  async function expectRewriteHeld(label: string): Promise<void> {
+    const rewrite = page.getByRole("button", { name: label });
+    await expect.element(rewrite).toBeDisabled();
+    await expect
+      .element(rewrite)
+      .toHaveAccessibleDescription(UNCONFIRMED_WRITE_HOLD);
+    await rewrite.click({ force: true });
+    await flushPendingUpdates();
+  }
+
+  test("an unconfirmed apply of a run's proposal is not sent again before the file is opened", async () => {
+    await stopRun();
+    proposalApplyAnswer.status = 500;
+    await page.getByRole("button", { name: APPLY_TERMS_LABEL }).click();
+    await expect
+      .element(page.getByText(/did not confirm that the change was applied/))
+      .toBeInTheDocument();
+    await expectRewriteHeld(APPLY_TERMS_LABEL);
+    expect(runRewriteRequests).toEqual(["apply-terms"]);
+  });
+
+  test.each<{ name: string; runError: object; label: string }>([
+    {
+      name: "an apply of its proposal",
+      runError: TERMS_CHANGED,
+      label: APPLY_TERMS_LABEL,
+    },
+    {
+      name: "a trust of its partner's certificate",
+      runError: CERTIFICATE_REFUSED,
+      label: TRUST_PRESENTED_FINGERPRINT_LABEL,
+    },
+  ])(
+    "after a review step's update is not confirmed, a stopped run's step holds $name, and the configuration can still be closed",
+    async ({ runError, label }) => {
+      await stopRun(runError);
+      const rewrite = page.getByRole("button", { name: label });
+      await expect.element(rewrite).toBeEnabled();
+      window.history.back();
+      await page.getByLabelText(TERMS_APPLY_INPUT_LABEL).fill("update");
+      await loseTermsApply();
+      window.history.forward();
+      await expectRewriteHeld(label);
+      expect(runRewriteRequests).toEqual([]);
+
+      await page.getByRole("button", { name: "Start over" }).click();
+      await page.getByRole("button", { name: /Your file/ }).click();
+      await page
+        .getByRole("button", { name: CLOSE_CONFIGURATION_LABEL })
+        .click();
+      await expect
+        .element(page.getByRole("button", { name: OPEN_CONFIGURATION_LABEL }))
+        .toBeEnabled();
+    },
+  );
+
   test("starting over while a run's terms apply is unanswered shows the new terms before the start is offered", async () => {
     const start = await stopRun();
     const release = holdAnswers(proposalApplyHold);
@@ -2090,6 +2156,23 @@ describe("the open configuration over the files it is derived across", () => {
       .click();
     await expect.element(startOpened()).toBeEnabled();
     expect(configReads).toHaveLength(2);
+  });
+
+  test("an unconfirmed terms apply of a run found on the file step is not sent again while a file is open", async () => {
+    writeAttachment({ jobId: "job-7", seat: "inviter", channel: "webrtc" });
+    stubConfigRoute(
+      { status: 200, body: inPlaceBody() },
+      { runConfiguration: OPENED_RUN, runError: TERMS_CHANGED },
+    );
+    app.render(createElement(InviterScreen));
+    await openConfiguration();
+    proposalApplyAnswer.status = 500;
+    await page.getByRole("button", { name: APPLY_TERMS_LABEL }).click();
+    await expectRewriteHeld(APPLY_TERMS_LABEL);
+    expect(runRewriteRequests).toEqual(["apply-terms"]);
+    await expect
+      .element(page.getByRole("button", { name: CLOSE_CONFIGURATION_LABEL }))
+      .toBeEnabled();
   });
 
   test("leaving a run found on the file step while trusting the certificate it refused is unanswered holds the start until it is, then shows the new pin", async () => {

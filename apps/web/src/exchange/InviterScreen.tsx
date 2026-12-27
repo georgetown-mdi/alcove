@@ -634,6 +634,7 @@ export function InviterScreen() {
     rereadAfterOwnRun,
     rereadConfiguration,
     retryRun,
+    runRewrites,
     runStart,
     saveBeforeStart,
     sharedFolderStops,
@@ -2277,7 +2278,7 @@ export function InviterScreen() {
           acquired === undefined &&
           !minting && (
             <RecoveredExchangePanel
-              changeConfiguration={changeConfiguration}
+              rewrites={runRewrites}
               onTermsApplyUnconfirmed={() =>
                 holdUnconfirmedWrite("terms-proposal")
               }
@@ -2931,7 +2932,7 @@ export function InviterScreen() {
               onStartOver={startOver}
               onReplaceInvitation={startOver}
               onReopenConfiguration={reopenConfiguration}
-              changeConfiguration={changeConfiguration}
+              rewrites={runRewrites}
               onTermsApplied={readAfterLeftRunWrite}
               onTermsApplyUnconfirmed={() =>
                 holdUnconfirmedWrite("terms-proposal")
