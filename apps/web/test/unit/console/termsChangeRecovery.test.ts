@@ -170,7 +170,8 @@ describe("applying the proposal from the run step", () => {
       expect(termsApplyOutcomeText(outcome)).toMatch(/\.$/);
     expect(termsApplyOutcomeText("configuration-changed")).toBe(
       "The alcove.yaml in your working folder changed after this run " +
-        "started, so nothing was applied. Start over to open it again.",
+        "started, so nothing was applied. Start over, and open it again if " +
+        "the step asks you to.",
     );
   });
 

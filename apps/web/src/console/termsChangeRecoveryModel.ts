@@ -80,7 +80,8 @@ export function termsApplyOutcomeMessage(
       return {
         message:
           "The alcove.yaml in your working folder changed after this run " +
-          "started, so nothing was applied. Start over to open it again.",
+          "started, so nothing was applied. Start over, and open it again if " +
+          "the step asks you to.",
       };
     case "proposal-changed":
       return {
