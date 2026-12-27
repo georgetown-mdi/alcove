@@ -59,13 +59,13 @@ In step 4, add `--folder-name plan-coc` to `alcove invite`, with your folder's n
 alcove init --identity "Northside Health Plan" input.csv
 ```
 
-Then replace the whole `connection:` block at the top of `alcove.yaml` with this one, which names the coordination server of the hosted web app. `signal.data-bridge.org` is the coordination server of the web app at `psi.alcoveproject.org`.
+Then replace the whole `connection:` block at the top of `alcove.yaml` with this one, which names the coordination server of the hosted web app. `signal.alcoveproject.org` is the coordination server of the web app at `psi.alcoveproject.org`.
 
 ```yaml
 connection:
   channel: webrtc
   server:
-    host: signal.data-bridge.org
+    host: signal.alcoveproject.org
     path: /api/
   role: inviter
 ```
