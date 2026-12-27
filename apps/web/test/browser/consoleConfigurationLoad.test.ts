@@ -1333,6 +1333,43 @@ describe("the open configuration over the files it is derived across", () => {
     );
   });
 
+  test("an sftp configuration with no usable key file beside it is saved back without its changed terms, which the step says", async () => {
+    stubConfigRoute(
+      {
+        status: 200,
+        body: openedBody({ ...CONFIG_DOCUMENT, metadata: STATED_COLUMNS }),
+      },
+      { check: KEYLESS_CHECK, files: [CLIENTS_FILE] },
+    );
+    app.render(createElement(InviterScreen));
+    await openConfiguration();
+    await commitFile();
+    await page
+      .getByRole("button", { name: "Continue to matching & sharing" })
+      .click();
+    await page
+      .getByRole("button", { name: "Continue to review & create" })
+      .click();
+    await expect
+      .element(
+        page.getByText(/without a usable \.alcove\.key beside it/).first(),
+      )
+      .toBeInTheDocument();
+    const save = page.getByRole("button", {
+      name: "Save changes to alcove.yaml",
+    });
+    await save.click();
+    await expect.element(page.getByText(SETTINGS_SAVED)).toBeInTheDocument();
+    expect(page.getByText(CONFIGURATION_TERMS_NOT_SAVED).query()).toBeNull();
+
+    await changeTerms();
+    await save.click();
+    await expect
+      .element(page.getByText(CONFIGURATION_TERMS_NOT_SAVED))
+      .toBeInTheDocument();
+    expect(savedBodies).toEqual([{}, {}]);
+  });
+
   test("a webrtc configuration's save and make a terms update sends the changed terms, which its plain save never does", async () => {
     await reviewInPlaceRun();
     await changeTerms();
