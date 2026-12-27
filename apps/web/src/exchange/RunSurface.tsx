@@ -1008,7 +1008,7 @@ export const NO_RECORD_CONFIRM_BODY =
   "cannot be undone.";
 
 /** The heading and body of one untaken-record confirm. */
-interface UntakenRecordConfirm {
+export interface UntakenRecordConfirm {
   title: string;
   body: string;
 }
@@ -1522,15 +1522,6 @@ export function ReattachNotice({
   );
 }
 
-/** The confirm a console run owes before leaving: its results are on the
- * console, and leaving removes them there. */
-const CONSOLE_LEAVE_CONFIRM = {
-  title: "Start another exchange?",
-  body:
-    "Starting another exchange removes this one's results from this " +
-    "console - download anything you need first.",
-};
-
 /** The workfoot link out to a fresh exchange, shown at completion and after
  * an output failure (whose exchange already succeeded). `onNavigate` fires
  * as the operator leaves for a new exchange -- the console seat passes its
@@ -1541,29 +1532,25 @@ const CONSOLE_LEAVE_CONFIRM = {
  *
  * On a server-job completion the result/record/keys exist only as console
  * endpoint hrefs, with no browser blob, so the discard is an irreversible
- * removal of data the operator may not have downloaded. `confirmBeforeLeave`
- * gates the leave behind a confirm there. A browser run keeps its files only
- * in this page, so its seat passes `leaveConfirm` naming the files not yet
- * downloaded ({@link leftBehindConfirm}), and nothing once every one is. */
+ * removal of data the operator may not have downloaded, and its seat always
+ * passes a `leaveConfirm`. A browser run keeps its files only in this page, so
+ * its seat passes one naming the files not yet downloaded
+ * ({@link leftBehindConfirm}), and nothing once every one is. */
 export function AnotherExchangeFoot({
   onNavigate,
-  confirmBeforeLeave = false,
   leaveConfirm,
   folder,
 }: {
   onNavigate?: () => void;
-  confirmBeforeLeave?: boolean;
-  /** The confirm leaving owes, in place of the console's; undefined where it
-   * owes none. */
+  /** The confirm shown before leaving; undefined where leaving loses
+   * nothing. */
   leaveConfirm?: { title: string; body: string };
   /** The run's folder and the files in it leaving deletes, named in the
    * confirm; undefined where the console did not say. */
   folder?: DiscardFolder;
 }) {
   const [confirming, setConfirming] = useState(false);
-  const confirm =
-    leaveConfirm ?? (confirmBeforeLeave ? CONSOLE_LEAVE_CONFIRM : undefined);
-  if (confirm === undefined)
+  if (leaveConfirm === undefined)
     return (
       <div className={styles.workFoot}>
         <Button component={Link} to="/quick" onClick={() => onNavigate?.()}>
@@ -1579,11 +1566,11 @@ export function AnotherExchangeFoot({
       <Modal
         opened={confirming}
         onClose={() => setConfirming(false)}
-        title={confirm.title}
+        title={leaveConfirm.title}
         centered
         transitionProps={{ duration: 0 }}
       >
-        <p>{confirm.body}</p>
+        <p>{leaveConfirm.body}</p>
         {folder !== undefined && <DiscardFolderList folder={folder} />}
         <Group mt="md">
           <Button variant="default" onClick={() => setConfirming(false)}>

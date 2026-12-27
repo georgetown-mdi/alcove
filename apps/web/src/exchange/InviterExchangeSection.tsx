@@ -17,6 +17,7 @@ import { TermsChangeRecovery } from "@console/TermsChangeRecovery";
 import { mintedInvitation } from "@psi/invitation";
 import { moveOutOfWorkingFolderStep } from "@console/consoleInvitationModel";
 import styles from "@styles/app.module.css";
+import { useConsoleRunParts } from "@console/useConsoleRunParts";
 
 import { isConsoleBuild } from "@utils/clientConfig";
 
@@ -28,30 +29,18 @@ import { inviterRelayCheckShown } from "./inviterRelayCheckModel";
 import {
   BROWSER_RUN_KEEP_OPEN_BODY,
   CHANGE_SFTP_CONNECTION_LABEL,
-  CONNECTION_LOST_HEADING,
   CopyRow,
   FailureAlert,
   FailureRecoveryButton,
-  GoneRunFiles,
-  ReattachNotice,
-  ReattachedRunFailed,
   SERVER_JOB_KEEP_OPEN_BODY,
-  StartPageLink,
   browserListeningBody,
-  leftBehindConfirm,
-  untakenRecordConfirm,
-  useDownloadsLeftBehind,
 } from "./RunSurface";
 import { RunSectionTail, useRunHeadingFocus } from "./RunSectionTail";
-import { reattachHeading, runReattachView } from "./reattachedRunState";
 import { CLOUDFLARE_RELAY_NOT_CHECKED } from "./exchangeRelayCheckModel";
 import { InvitationFileDownload } from "./InvitationFileDownload";
 import { InviterRelayCheck } from "./InviterRelayCheck";
-import { endedByFailure } from "./runFailure";
-import { useBeforeUnloadPrompt } from "./useUnloadGuard";
-import { useDiscardFolder } from "./discardFolder";
-import { useJobExchangeRecordOffer } from "./useJobExchangeRecordOffer";
 import { useRunSecretRetry } from "./useRunSecretRetry";
+import { useWebRunParts } from "./useWebRunParts";
 
 import type { AvailableRecordOffer, RunOutputs } from "@psi/runOutputs";
 import type { ConfigurationRewrites } from "@console/ConfigurationRewriteButton";
@@ -278,38 +267,17 @@ export function InviterExchangeSection({
   const phase =
     outputs !== undefined ? "done" : awaitingPartner(run) ? "share" : "running";
   const connectionLost = failure?.connectionLost === true;
-  const runGone = failure?.runGone === true;
-  const settled = phase === "done" || endedByFailure(failure);
-
-  // Where this run's exchange record stands on the console. Asked only once the
-  // run has settled and only where the completion downloads are not already
-  // holding the pair, so the ordinary successful run makes no second request. The
-  // one answer drives both the record panel and whether the failure recoveries --
-  // each of which DELETEs the run's folder -- confirm before doing so.
-  const jobRecordOffer = useJobExchangeRecordOffer(
-    serverJob ? jobId : undefined,
-    settled && outputs?.record === undefined,
-  );
-  // Leaving a run the console no longer has discards nothing.
-  const recordConfirm = runGone
-    ? undefined
-    : untakenRecordConfirm(jobRecordOffer);
-  const discardFolder = useDiscardFolder(
-    serverJob ? jobId : undefined,
-    settled,
-  );
-  // A failed browser run's record confirms nothing on recovery: the confirm
-  // speaks of the console's folder, and the panel itself states what discards
-  // this page's copy.
-  const recordOffer = runRecord ?? jobRecordOffer;
-
-  const reattach = runReattachView({
+  const { parts: consoleParts, lostRunSteps } = useConsoleRunParts({
+    jobId: serverJob ? jobId : undefined,
     reattached,
     reattaching,
-    failed: failure !== undefined,
-    hasOutputs: outputs !== undefined,
+    outputs,
+    failure,
+    startOwnHeldReason: tryAgainHeldReason,
   });
-  const { reattachedRun, reattachState, recovering } = reattach;
+  const webParts = useWebRunParts(serverJob ? undefined : outputs, runRecord);
+  const { heldRun, recordConfirm, discardFolder } = consoleParts;
+  const recovering = reattaching || reattached !== undefined;
 
   // A retry is genuine only while the invitation can still be accepted:
   // re-listening on a lapsed credential cannot succeed, so an expired
@@ -334,10 +302,6 @@ export function InviterExchangeSection({
   useEffect(() => {
     setTermsApplied(false);
   }, [failure]);
-  const { leftBehind, onDownload } = useDownloadsLeftBehind(outputs);
-  useBeforeUnloadPrompt(
-    !serverJob && phase === "done" && leftBehind.length > 0,
-  );
 
   // An unanswered coordination server also offers a fresh invitation beside
   // the retry: changing it and starting over names a server that answers,
@@ -368,8 +332,7 @@ export function InviterExchangeSection({
   const headingRef = useRunHeadingFocus({
     phase,
     failure,
-    reattaching,
-    reattachedRun,
+    heldRun,
   });
 
   const invitationShown =
@@ -378,29 +341,19 @@ export function InviterExchangeSection({
     (failure === undefined || retryable || connectionLost) &&
     !recovering;
   const title =
-    reattachHeading(reattach) ??
+    heldRun?.heading ??
     (phase === "done"
       ? "Exchange complete"
       : failure !== undefined && !invitationShown
-        ? connectionLost
-          ? CONNECTION_LOST_HEADING
-          : "Exchange stopped"
+        ? (consoleParts.stoppedHeading ?? "Exchange stopped")
         : phase === "running"
           ? "Exchange in progress"
           : continuesOpenedExchange || resumed
             ? "Waiting for your partner"
             : "Your invitation is ready");
 
-  if (reattachedRun && failure !== undefined)
-    return (
-      <ReattachedRunFailed
-        failure={failure}
-        onStartOwn={retryable ? onTryAgain : undefined}
-        startOwnHeldReason={tryAgainHeldReason}
-        recordConfirm={recordConfirm}
-        folder={discardFolder}
-      />
-    );
+  if (heldRun?.reattachedRun === true && failure !== undefined)
+    return heldRun.failed(retryable ? onTryAgain : undefined);
 
   return (
     <>
@@ -413,16 +366,11 @@ export function InviterExchangeSection({
       {phase !== "done" && run.matching !== undefined && (
         <p className={styles.sub}>{describeResolvedMatching(run.matching)}</p>
       )}
-      <ReattachNotice
-        reattaching={reattaching}
-        reattachedRun={reattachedRun}
-        state={reattachState}
-      />
+      {consoleParts.runNotice}
       {serverRefusalNotice}
       {failure !== undefined && (
         <FailureAlert failure={failure}>
-          {runGone && <GoneRunFiles folder={discardFolder} />}
-          {(connectionLost || runGone) && <StartPageLink />}
+          {lostRunSteps}
           {failure.termsChange !== undefined && (
             <TermsChangeRecovery
               termsChange={failure.termsChange}
@@ -690,13 +638,13 @@ export function InviterExchangeSection({
         failure={failure}
         warnings={warnings}
         notices={notices}
-        done={phase === "done"}
-        serverJob={serverJob}
-        jobId={jobId}
-        recordOffer={recordOffer}
-        discardFolder={discardFolder}
-        onDownload={onDownload}
-        leaveConfirm={leftBehindConfirm(leftBehind)}
+        {...(serverJob
+          ? {
+              runFiles: consoleParts.runFiles,
+              leaveConfirm: consoleParts.leaveConfirm,
+              discardFolder,
+            }
+          : webParts)}
         onAbandon={onAbandon}
       />
     </>

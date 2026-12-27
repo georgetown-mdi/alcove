@@ -4,7 +4,7 @@ import { askJobReceiptOffer } from "@psi/jobClient/jobReceipt";
 
 import styles from "@styles/app.module.css";
 
-import { DownloadRow, RECEIPT_DOWNLOAD_LABEL } from "./RunSurface";
+import { DownloadRow, RECEIPT_DOWNLOAD_LABEL } from "@exchange/RunSurface";
 
 import type { JobReceiptOffer } from "@psi/jobClient/jobReceipt";
 

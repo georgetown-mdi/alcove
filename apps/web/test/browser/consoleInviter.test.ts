@@ -57,7 +57,7 @@ import { ConsoleInviterScreen } from "@console/ConsoleInviterScreen";
 import { DISCARD_KEEPS_EXCHANGE_FILES } from "@exchange/discardFolder";
 import { INVITATION_REFUSED_REASON } from "@alcove/console-job-api/consoleInvitation";
 import { KEPT_SHARED_FOLDER_UNMOUNTED } from "@exchange/keptConfigurationSettingsModel";
-import { RECEIPT_MISSING_LEAD } from "@exchange/ReceiptDownload";
+import { RECEIPT_MISSING_LEAD } from "@console/ReceiptDownload";
 import { SHARED_SIGNING_KEY_TITLE } from "@console/sharedSigningKeyModel";
 import { generateInvitation } from "@psi/invitation";
 import { isolatedColumnName } from "@components/ColumnName";

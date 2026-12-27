@@ -5,7 +5,7 @@ import { afterEach, describe, expect, test } from "vitest";
 import {
   DIAGNOSTIC_LOG_UNANSWERED_LEAD,
   DIAGNOSTIC_LOG_UNANSWERED_NOTICE,
-} from "@exchange/DiagnosticLogPanel";
+} from "@console/DiagnosticLogPanel";
 import {
   JOB_FILE_NAMES,
   jobCreateIntentSchema,

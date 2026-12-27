@@ -18,13 +18,13 @@ import {
 import "@mantine/core/styles.css";
 
 import {
-  AcceptorExchangeSection,
-  CHANGE_SFTP_CONNECTION_ACCEPTOR_BODY,
-} from "@exchange/AcceptorExchangeSection";
-import {
   BrowserSshPasswordNotOfferedError,
   BrowserSshPasswordRefusedError,
 } from "@psi/transport/browserSsh/browserSshErrors";
+import {
+  CHANGE_SFTP_CONNECTION_ACCEPTOR_BODY,
+  WebAcceptorExchangeSection,
+} from "@exchange/WebAcceptorExchangeSection";
 import {
   CHANGE_SFTP_CONNECTION_INVITER_BODY,
   InviterExchangeSection,
@@ -157,23 +157,17 @@ function renderAcceptor(failure: RunFailure) {
     invitationReference: "00000000-0000-4000-8000-000000000001",
   } as unknown as AcceptableInvitation;
   app.render(
-    createElement(AcceptorExchangeSection, {
+    createElement(WebAcceptorExchangeSection, {
       invitation,
       run: initialRun("acceptor"),
       outputs: undefined,
       failure,
       runRecord: undefined,
       runWarnings: [],
-      serverJob: false,
-      peerTimeoutMs: undefined,
-      jobId: undefined,
-      reattached: undefined,
-      reattaching: false,
       onTryAgain,
       onTryAgainWithDefaultRelay: () => undefined,
       onFixColumns,
       onChangeConnectionSettings: () => undefined,
-      onPartnerCertificateAnswered: () => {},
       onAbandon,
     }),
   );

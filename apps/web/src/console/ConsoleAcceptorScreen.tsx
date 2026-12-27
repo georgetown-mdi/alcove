@@ -64,6 +64,7 @@ import {
 } from "./connectionTuningModel";
 import { ConsoleAcceptorColumnsStep } from "./ConsoleAcceptorColumnsStep";
 import { ConsoleAcceptorConsentStep } from "./ConsoleAcceptorConsentStep";
+import { ConsoleAcceptorExchangeSection } from "./ConsoleAcceptorExchangeSection";
 import { ConsoleAcceptorReviewStep } from "./ConsoleAcceptorReviewStep";
 import { acceptedSignalingServer } from "./signalingServerModel";
 import { acceptorSftpLocator } from "./sftpConnectionForm";
@@ -548,6 +549,16 @@ function ConsoleInvitationScreen({ encoded }: { encoded: string | undefined }) {
           ? undefined
           : (payload) => dispatch({ type: "exchange-launched", ...payload })
       }
+      runStep={(shared) => (
+        <ConsoleAcceptorExchangeSection
+          {...shared}
+          jobId={exchange.jobId}
+          reattached={exchange.reattached}
+          reattaching={exchange.reattaching}
+          peerTimeoutMs={launch?.options?.peerTimeoutMs}
+          onPartnerCertificateAnswered={exchange.partnerCertificateAnswered}
+        />
+      )}
     />
   );
 }

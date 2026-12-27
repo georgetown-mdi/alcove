@@ -40,6 +40,7 @@ import { AcceptorScreen } from "./AcceptorScreen";
 import { TURN_TOKEN_CLEARED_SINCE_CONTINUE } from "./TurnProviderFields";
 import { WebAcceptorColumnsStep } from "./WebAcceptorColumnsStep";
 import { WebAcceptorConsentStep } from "./WebAcceptorConsentStep";
+import { WebAcceptorExchangeSection } from "./WebAcceptorExchangeSection";
 import { WebAcceptorReviewStep } from "./WebAcceptorReviewStep";
 import { acceptOffersAllowedRelays } from "./acceptorScreenModel";
 import { acceptorHostedSftpValues } from "./AcceptorHostedSftpCard";
@@ -505,26 +506,35 @@ function WebInvitationScreen({ encoded }: { encoded: string | undefined }) {
       }
       onStartReturned={setTurnTokenClearedAtStart}
       onRunLeft={() => setTurnToken("")}
-      runSecret={
-        runNeedsTurnToken(launched)
-          ? {
-              kind: "turn-token",
-              value: turnKeyText.token,
-              onChange: setTurnToken,
-            }
-          : hostedSftp.run !== undefined
-            ? {
-                kind: "sftp-password",
-                value: hostedSftp.password,
-                onChange: hostedSftp.setPassword,
-              }
-            : undefined
-      }
-      onTryAgainWithDefaultRelay={() => {
-        if (acceptorRetryAllowed(launch?.invitation.terms.expires, new Date()))
-          dispatch({ type: "default-relay-turned-on-for-retry" });
-      }}
-      serverRefusalNotice={hostedSftp.serverRefusalNotice}
+      runStep={(shared, onChangeConnectionSettings) => (
+        <WebAcceptorExchangeSection
+          {...shared}
+          runRecord={exchange.runRecord}
+          onChangeConnectionSettings={onChangeConnectionSettings}
+          runSecret={
+            runNeedsTurnToken(launched)
+              ? {
+                  kind: "turn-token",
+                  value: turnKeyText.token,
+                  onChange: setTurnToken,
+                }
+              : hostedSftp.run !== undefined
+                ? {
+                    kind: "sftp-password",
+                    value: hostedSftp.password,
+                    onChange: hostedSftp.setPassword,
+                  }
+                : undefined
+          }
+          onTryAgainWithDefaultRelay={() => {
+            if (
+              acceptorRetryAllowed(launch?.invitation.terms.expires, new Date())
+            )
+              dispatch({ type: "default-relay-turned-on-for-retry" });
+          }}
+          serverRefusalNotice={hostedSftp.serverRefusalNotice}
+        />
+      )}
       saveOffer={
         <AcceptorSaveOffer
           state={state}
