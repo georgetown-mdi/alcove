@@ -37,6 +37,7 @@ export function windowsProgramPath(
 export function windowsProgramOnPath(name: string): string | undefined {
   return (process.env["PATH"] ?? "")
     .split(path.delimiter)
+    .map((entry) => entry.replace(/^"(.*)"$/, "$1"))
     .filter((folder) => path.isAbsolute(folder))
     .map((folder) => path.join(folder, `${name}.exe`))
     .find((program) => fs.existsSync(program));

@@ -63,6 +63,12 @@ test("a program on PATH is found in an absolute entry alone", () => {
   expect(windowsProgramOnPath("tool")).toBeUndefined();
 });
 
+test("a quoted PATH entry names the folder inside the quotes", () => {
+  fs.writeFileSync(path.join(root, "tool.exe"), "");
+  vi.stubEnv("PATH", `"${root}"`);
+  expect(windowsProgramOnPath("tool")).toBe(path.join(root, "tool.exe"));
+});
+
 test("without PATH, no program is found", () => {
   vi.stubEnv("PATH", undefined);
   expect(windowsProgramOnPath("tool")).toBeUndefined();
