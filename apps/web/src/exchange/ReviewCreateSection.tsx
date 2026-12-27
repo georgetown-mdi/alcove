@@ -45,7 +45,6 @@ import {
   OPENED_NO_ALLOWED_RELAYS,
   OPENED_SIGNALING_SERVER_NOTE,
   OPENED_SIGNALING_SERVER_UNREADABLE,
-  REOPEN_CONFIGURATION_LABEL,
   START_OPENED_EXCHANGE_LABEL,
   configurationNotSavedLine,
   configurationSavedLine,
@@ -76,6 +75,7 @@ import { ExchangeFilesCard } from "@console/ExchangeFilesCard";
 import { OpenedSftpConnection } from "@console/OpenedSftpConnection";
 import { ReceiptsCard } from "@console/ReceiptsCard";
 import { RelayCheckPanel } from "@console/RelayCheckPanel";
+import { ReopenConfigurationButton } from "@console/ReopenConfigurationButton";
 import { RunDiagnosticsCard } from "@console/RunDiagnosticsCard";
 import { SftpConnectionCard } from "@console/SftpConnectionCard";
 import { SharedSigningKeyWarning } from "@console/SharedSigningKeyWarning";
@@ -1088,13 +1088,10 @@ export function ReviewCreateSection({
           </p>
           {((saveState?.status === "failed" && saveState.reopens === true) ||
             saveReopenRefused) && (
-            <Button
-              variant="default"
-              disabled={minting}
-              onClick={configurationSave.onReopen}
-            >
-              {REOPEN_CONFIGURATION_LABEL}
-            </Button>
+            <ReopenConfigurationButton
+              held={minting}
+              onReopen={configurationSave.onReopen}
+            />
           )}
         </div>
       )}

@@ -22,7 +22,7 @@ import {
 } from "./termsUpdateModel";
 import { APPLY_TERMS_LABEL } from "./termsChangeRecoveryModel";
 import { CliWarningAlert } from "./CliWarningAlert";
-import { REOPEN_CONFIGURATION_LABEL } from "./mountedConfiguration";
+import { ReopenConfigurationButton } from "./ReopenConfigurationButton";
 import { WorkingFolderFileChooser } from "./WorkingFolderFileChooser";
 
 import type {
@@ -198,9 +198,7 @@ export function TermsUpdateApply({
         <CliWarningAlert notice={warningNotice} />
       )}
       {reopenOffered && (
-        <Button variant="default" disabled={starting} onClick={onReopen}>
-          {REOPEN_CONFIGURATION_LABEL}
-        </Button>
+        <ReopenConfigurationButton held={starting} onReopen={onReopen} />
       )}
     </div>
   );

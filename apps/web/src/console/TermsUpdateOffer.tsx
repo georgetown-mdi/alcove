@@ -15,7 +15,7 @@ import {
   termsUpdateWarningNotice,
 } from "./termsUpdateModel";
 import { CliWarningAlert } from "./CliWarningAlert";
-import { REOPEN_CONFIGURATION_LABEL } from "./mountedConfiguration";
+import { ReopenConfigurationButton } from "./ReopenConfigurationButton";
 
 import type { ConsoleTermsUpdateState } from "./termsUpdateModel";
 
@@ -81,9 +81,7 @@ export function TermsUpdateOffer({
           {statusLine ?? ""}
         </p>
         {outcome?.kind === "configuration-changed" && (
-          <Button variant="default" disabled={starting} onClick={onReopen}>
-            {REOPEN_CONFIGURATION_LABEL}
-          </Button>
+          <ReopenConfigurationButton held={starting} onReopen={onReopen} />
         )}
       </div>
       {outcome?.kind === "made" && (

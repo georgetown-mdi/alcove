@@ -164,10 +164,11 @@ export function useOpenedConfiguration({
       dispatch({ type: "mint-finished" });
     }
   }
-  // Another try of a stopped run runs the file again, so it waits for what is
-  // changing the file as a start does.
+  // Another try of a stopped run runs the file again, so what holds a start
+  // over a change to the file holds it too.
   function retryRun(retry: () => void): void {
-    if (configurationActions.current === 0) retry();
+    if (configurationActions.current === 0 && !writeUnconfirmedNow.current)
+      retry();
   }
 
   // The settings of an alcove.yaml in the working folder, which an invitation

@@ -9,8 +9,10 @@ import { loadPsiBackend } from "@alcove/core/psi/psiBackend";
 import { prepareForExchange } from "@alcove/core/exchange";
 
 import {
+  JobApiRequestError,
   createFetchJobApiClient,
   createServerJobExchangeDriver,
+  readWatchedRunError,
 } from "@psi/jobClient/serverJobExchangeDriver";
 import {
   discardServerJob,
@@ -225,6 +227,9 @@ export function useInviterExchange({
    * completes and on a console-conducted run. */
   rotatedSecret: string | undefined;
   failure: RunFailure | undefined;
+  /** Whether the failed run is known to have stopped without finishing: false
+   * where the page lost contact with it, since it may still be going. */
+  runStopped: boolean;
   /** The exchange record a failed in-browser run holds, offered for download
    * beside the failure; undefined on every other run. */
   runRecord: AvailableRecordOffer | undefined;
@@ -262,6 +267,7 @@ export function useInviterExchange({
   const [outputs, setOutputs] = useState<RunOutputs>();
   const [rotatedSecret, setRotatedSecret] = useState<string>();
   const [failure, setFailure] = useState<RunFailure>();
+  const [ownRunStopped, setOwnRunStopped] = useState(false);
   const { runRecord, offerRunRecord, clearRunRecord } = useFailedRunRecord();
   const [warnings, setWarnings] = useState<Array<string>>([]);
   const [notices, setNotices] = useState<Array<string>>([]);
@@ -289,6 +295,7 @@ export function useInviterExchange({
     setOutputs(undefined);
     setRotatedSecret(undefined);
     setFailure(undefined);
+    setOwnRunStopped(false);
     clearRunRecord();
     setWarnings([]);
     setNotices([]);
@@ -622,6 +629,13 @@ export function useInviterExchange({
           ...configuration,
         }),
       );
+      // With no job, only a create the console answered, or one refused
+      // before it was sent, is known to have started none.
+      setOwnRunStopped(
+        currentJobIdRef.current === undefined
+          ? category === "config" || error instanceof JobApiRequestError
+          : readWatchedRunError(error) !== "lost",
+      );
       setRun((current) => runWithFailure(current));
       dropRunSecrets();
     };
@@ -658,6 +672,7 @@ export function useInviterExchange({
         if (controller.signal.aborted) return;
         whenDiagnostic(() => console.error(error));
         setFailure(failureFor("exchange", error));
+        setOwnRunStopped(true);
         setRun((current) => runWithFailure(current));
         dropRunSecrets();
         return;
@@ -732,6 +747,7 @@ export function useInviterExchange({
   // slot for the next exchange.
   function abandonRun() {
     retryGeneration.invalidate();
+    if (failure?.runGone === true) currentJobIdRef.current = undefined;
     const jobId = currentJobIdRef.current;
     if (jobId === undefined) return;
     currentJobIdRef.current = undefined;
@@ -743,6 +759,11 @@ export function useInviterExchange({
     outputs,
     rotatedSecret,
     failure,
+    runStopped:
+      failure !== undefined &&
+      outputs === undefined &&
+      failure.category !== "output" &&
+      (reattached === undefined ? ownRunStopped : failure.retry === "offered"),
     runRecord,
     warnings,
     notices,

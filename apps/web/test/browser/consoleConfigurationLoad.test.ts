@@ -41,6 +41,7 @@ import {
   OPEN_CONFIGURATION_LABEL,
   RELAY_ENROLLMENT_NOTICE,
   REOPEN_CONFIGURATION_LABEL,
+  RUN_NOT_STOPPED_HOLD,
   SETTINGS_ALREADY_SAVED,
   SETTINGS_SAVED,
   SETTINGS_SAVED_REOPEN_REFUSED,
@@ -49,6 +50,7 @@ import {
   START_OPENED_EXCHANGE_LABEL,
   START_UNDER_WAY_HOLD,
   UNCONFIRMED_WRITE_ALERTS,
+  UNCONFIRMED_WRITE_HOLD,
   unreadableCredentialPrompt,
 } from "@console/mountedConfiguration";
 import {
@@ -83,6 +85,7 @@ import { APPLY_TERMS_LABEL } from "@console/termsChangeRecoveryModel";
 import { CONSOLE_ALGORITHM_GUIDE_URL } from "@exchange/userGuide";
 import { InviterScreen } from "@exchange/InviterScreen";
 import { OPENED_SHARED_FOLDER_EXPOSURE_NOTICE } from "@console/filedropRendezvousChoice";
+import { RECORD_NOT_OFFERED_CONFIRM } from "@exchange/RunSurface";
 import { SHARED_SIGNING_KEYS_TIMEOUT_MS } from "@psi/jobClient/signingIdentityClient";
 import { TERMS_UPDATE_BROWSE_PURPOSE } from "@alcove/console-job-api/mountBrowsePurpose";
 import { TRUST_PRESENTED_FINGERPRINT_LABEL } from "@console/partnerCertificateRefusal";
@@ -243,6 +246,9 @@ const failingRead: {
   on: boolean;
   answer?: { status: number; body: unknown };
 } = { on: false };
+
+/** The jobs the page deleted. */
+const deletedJobs: Array<string> = [];
 
 /** The refusal the next saves of `/api/jobs/config` answer, where a test sets
  * one after the screen opened. */
@@ -493,13 +499,24 @@ function stubConfigRoute(
     check?: unknown;
     /** The `error` event the run ends on; the run stays open by default. */
     runError?: object;
-    /** The status `GET /api/jobs/job-7` answers, `running` by default. */
+    /** The created run's job, `job-7` by default. An earlier test's discard
+     * can still be polling that one. */
+    jobId?: string;
+    /** Whether the run's event stream cannot be opened. */
+    runLost?: boolean;
+    /** Whether the create answers that the job holds the console's slot. */
+    slotTaken?: boolean;
+    /** The status the job answers, `running` by default. */
     jobStatus?: "failed";
+    /** When the run's exchange record was made; it left none by default. */
+    recordCreatedAt?: string;
     /** The `alcove.yaml` the created run used, which the create states. */
     runConfiguration?: RunConfiguration;
   } = {},
 ): void {
   const realFetch = window.fetch.bind(window);
+  const jobId = mount.jobId ?? "job-7";
+  const jobRoute = `/api/jobs/${jobId}`;
   let signalingServerSet = false;
   let saved = false;
   let applied = false;
@@ -721,34 +738,40 @@ function stubConfigRoute(
         writes.push("create");
         if (mount.createRefusal !== undefined)
           return json({ reason: mount.createRefusal }, 400);
-        return json({ id: "job-7", ...mount.runConfiguration }, 201);
+        if (mount.slotTaken === true) return json({ id: jobId }, 409);
+        return json({ id: jobId, ...mount.runConfiguration }, 201);
       }
-      if (url === "/api/jobs/job-7/events")
+      if (url === `${jobRoute}/events`)
         return Promise.resolve(
           new Response(
-            mount.runError === undefined
-              ? new ReadableStream<Uint8Array>()
-              : `data: ${JSON.stringify(mount.runError)}\n\n`,
+            mount.runError !== undefined
+              ? `data: ${JSON.stringify(mount.runError)}\n\n`
+              : new ReadableStream<Uint8Array>(),
             {
-              status: 200,
+              status: mount.runLost === true ? 500 : 200,
               headers: { "Content-Type": "text/event-stream" },
             },
           ),
         );
-      if (url === "/api/jobs/job-7/apply-terms")
+      if (url === `${jobRoute}/apply-terms`)
         return (proposalApplyHold.gate ?? Promise.resolve()).then(() => {
           if (proposalApplyAnswer.status === 200) applied = true;
           return json({ status: "applied" }, proposalApplyAnswer.status);
         });
-      if (url === "/api/jobs/job-7/trust-partner-certificate")
+      if (url === `${jobRoute}/trust-partner-certificate`)
         return (certificateTrustHold.gate ?? Promise.resolve()).then(() => {
           trusted = true;
           return json({ status: "trusted" });
         });
-      if (url === "/api/jobs/job-7")
+      if (url === jobRoute && init?.method === "DELETE") {
+        deletedJobs.push(jobId);
+        return Promise.resolve(new Response(null, { status: 204 }));
+      }
+      if (url === jobRoute)
         return json({
           status: mount.jobStatus ?? "running",
-          recordAvailable: false,
+          recordAvailable: mount.recordCreatedAt !== undefined,
+          recordCreatedAt: mount.recordCreatedAt,
           ...mount.runConfiguration,
         });
       return json({ configured: false });
@@ -796,6 +819,7 @@ afterEach(() => {
   failingRead.on = false;
   failingRead.answer = undefined;
   laterSaveRefusal.body = undefined;
+  deletedJobs.splice(0);
   proposalApplyAnswer.status = 200;
   proposalApplyHold.gate = undefined;
   certificateTrustHold.gate = undefined;
@@ -1506,6 +1530,10 @@ describe("the open configuration over the files it is derived across", () => {
       rendezvous?: unknown;
       runError?: object;
       jobStatus?: "failed";
+      jobId?: string;
+      runLost?: boolean;
+      slotTaken?: boolean;
+      recordCreatedAt?: string;
       runConfiguration?: RunConfiguration;
       afterTrust?: unknown;
       afterApply?: unknown;
@@ -2021,24 +2049,177 @@ describe("the open configuration over the files it is derived across", () => {
     expect(createdBodies).toEqual([]);
   });
 
-  test("a stopped run cannot be tried again until the console has applied a terms update", async () => {
+  const tryAgainButton = () => page.getByRole("button", { name: "Try again" });
+
+  const DROPPED_RUN = {
+    jobId: "job-8",
+    runConfiguration: OPENED_RUN,
+    jobStatus: "failed" as const,
+    runError: {
+      v: 1,
+      type: "error",
+      category: "exchange",
+      message: "the connection dropped",
+    },
+  };
+
+  /** Start a run of the opened configuration, which stops on a dropped
+   * connection, then go Back to the review step and give a terms update. */
+  async function updateTermsBehindStoppedRun(
+    recordCreatedAt?: string,
+  ): Promise<void> {
     expectConsole("error", "RelayedTerminalError: the connection dropped");
     await reviewInPlaceRun({
-      runConfiguration: OPENED_RUN,
-      jobStatus: "failed",
-      runError: {
-        v: 1,
-        type: "error",
-        category: "exchange",
-        message: "the connection dropped",
-      },
+      ...DROPPED_RUN,
+      ...(recordCreatedAt !== undefined ? { recordCreatedAt } : {}),
     });
     await startOpened().click();
-    const tryAgain = page.getByRole("button", { name: "Try again" });
-    await expect.element(tryAgain).toBeEnabled();
-
+    await expect.element(tryAgainButton()).toBeEnabled();
     window.history.back();
     await page.getByLabelText(TERMS_APPLY_INPUT_LABEL).fill("update");
+  }
+
+  const unconfirmedApply = () =>
+    page.getByText(UNCONFIRMED_WRITE_ALERTS["terms-apply"].title);
+
+  const reopenButton = () =>
+    page.getByRole("button", { name: REOPEN_CONFIGURATION_LABEL });
+
+  /** Apply the update given on the review step, whose answer is lost. */
+  async function loseTermsApply(): Promise<void> {
+    applyTermsRoute.answers.push({ status: "timeout" });
+    await page
+      .getByRole("button", { name: APPLY_TERMS_LABEL, exact: true })
+      .click();
+    await expect.element(unconfirmedApply()).toBeInTheDocument();
+  }
+
+  test("a stopped run cannot be tried again after an unconfirmed terms update, and opening the file again leaves it and starts from the file", async () => {
+    await updateTermsBehindStoppedRun();
+    await loseTermsApply();
+    window.history.forward();
+    await expect.element(tryAgainButton()).toBeDisabled();
+    await expect
+      .element(tryAgainButton())
+      .toHaveAccessibleDescription(UNCONFIRMED_WRITE_HOLD);
+
+    window.history.back();
+    const reads = configReads.length;
+    await reopenButton().click();
+    await expect.element(unconfirmedApply()).not.toBeInTheDocument();
+    expect(deletedJobs).toEqual(["job-8"]);
+    expect(configReads).toHaveLength(reads + 1);
+    expect(createdBodies).toHaveLength(1);
+    await expect.element(startOpened()).toBeEnabled();
+    expectConsole("error", "RelayedTerminalError: the connection dropped");
+    await startOpened().click();
+    await vi.waitFor(() => expect(createdBodies).toHaveLength(2));
+    await expect.element(tryAgainButton()).toBeEnabled();
+  });
+
+  test("opening the file again after an update it changed under leaves the stopped run", async () => {
+    await updateTermsBehindStoppedRun();
+    applyTermsRoute.answers.push({ status: "configuration-changed" });
+    await page
+      .getByRole("button", { name: APPLY_TERMS_LABEL, exact: true })
+      .click();
+    const reads = configReads.length;
+    await reopenButton().click();
+    await expect.element(startOpened()).toBeEnabled();
+    expect(deletedJobs).toEqual(["job-8"]);
+    expect(configReads).toHaveLength(reads + 1);
+  });
+
+  test("opening the file again over a stopped run that left an exchange record asks first", async () => {
+    await updateTermsBehindStoppedRun("2026-01-02T03:04:05.000Z");
+    await loseTermsApply();
+    const reads = configReads.length;
+    await expect
+      .element(reopenButton())
+      .toHaveAttribute("aria-haspopup", "dialog");
+    await reopenButton().click();
+    const dialog = page.getByRole("dialog");
+    await expect
+      .element(dialog.getByText(RECORD_NOT_OFFERED_CONFIRM.body))
+      .toBeInTheDocument();
+    expect(deletedJobs).toEqual([]);
+    expect(configReads).toHaveLength(reads);
+    await dialog
+      .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
+      .click();
+    await expect.element(unconfirmedApply()).not.toBeInTheDocument();
+    expect(deletedJobs).toEqual(["job-8"]);
+  });
+
+  test.each([
+    ["is still going", {}],
+    ["this page lost contact with", { runLost: true }],
+    [
+      "held the console before it, and this page lost contact with",
+      { runLost: true, slotTaken: true },
+    ],
+  ])("the review step does not leave a run that %s", async (_, run) => {
+    if ("slotTaken" in run)
+      expectConsole(
+        "error",
+        "JobApiRequestError: POST /api/jobs failed with status 409",
+      );
+    if ("runLost" in run)
+      expectConsole(
+        "error",
+        "JobApiRequestError: GET /api/jobs/job-8/events failed with status 500",
+      );
+    await reviewInPlaceRun({
+      jobId: "job-8",
+      runConfiguration: OPENED_RUN,
+      ...run,
+    });
+    await startOpened().click();
+    await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
+    if ("runLost" in run)
+      await expect.element(page.getByRole("alert").first()).toBeInTheDocument();
+    window.history.back();
+    await page.getByLabelText(TERMS_APPLY_INPUT_LABEL).fill("update");
+    await loseTermsApply();
+    await expect.element(reopenButton()).toBeDisabled();
+    await expect
+      .element(reopenButton())
+      .toHaveAccessibleDescription(RUN_NOT_STOPPED_HOLD);
+    expect(deletedJobs).toEqual([]);
+  });
+
+  test.each([
+    ["fails", undefined, "The console could not read your working folder."],
+    [
+      "finds no file",
+      { status: 200, body: { present: false } },
+      "or close the configuration on the file step.",
+    ],
+  ])(
+    "a read that %s once the stopped run is left keeps the start held, and can be asked for again",
+    async (_, answer, reason) => {
+      await updateTermsBehindStoppedRun();
+      await loseTermsApply();
+      failingRead.on = true;
+      if (answer !== undefined) failingRead.answer = answer;
+      await reopenButton().click();
+      await expect.element(page.getByText(reason)).toBeInTheDocument();
+      expect(deletedJobs).toEqual(["job-8"]);
+      await expect.element(unconfirmedApply()).toBeInTheDocument();
+      await expect.element(startOpened()).toBeDisabled();
+      expect(createdBodies).toHaveLength(1);
+
+      failingRead.on = false;
+      await reopenButton().click();
+      await expect.element(unconfirmedApply()).not.toBeInTheDocument();
+      await expect.element(startOpened()).toBeEnabled();
+      expect(deletedJobs).toEqual(["job-8"]);
+    },
+  );
+
+  test("a stopped run cannot be tried again until the console has applied a terms update", async () => {
+    await updateTermsBehindStoppedRun();
+    const tryAgain = tryAgainButton();
     const release = holdApplyTerms();
     await page
       .getByRole("button", { name: APPLY_TERMS_LABEL, exact: true })

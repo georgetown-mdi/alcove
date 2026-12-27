@@ -1332,9 +1332,9 @@ function ReattachedRunNotice({ state }: { state: ReattachedRunState }) {
   );
 }
 
-/** The confirm discarding a stopped re-attached run owes where it may have
- * left an exchange record. This screen offers no download of it. */
-const REATTACHED_RECORD_CONFIRM: UntakenRecordConfirm = {
+/** The confirm discarding a stopped run owes where it may have left an
+ * exchange record, on a screen that offers no download of it. */
+export const RECORD_NOT_OFFERED_CONFIRM: UntakenRecordConfirm = {
   title: UNKNOWN_RECORD_CONFIRM_TITLE,
   body:
     "If you continue, this console deletes that run and anything it wrote. An " +
@@ -1410,7 +1410,7 @@ export function ReattachedRunFailed({
               label="Discard this run and start the one you set up here"
               onAct={onStartOwn}
               heldReason={startOwnHeldReason}
-              recordConfirm={recordConfirm && REATTACHED_RECORD_CONFIRM}
+              recordConfirm={recordConfirm && RECORD_NOT_OFFERED_CONFIRM}
               folder={folder}
             />
           ))}

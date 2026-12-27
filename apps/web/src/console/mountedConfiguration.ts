@@ -1079,6 +1079,12 @@ export const START_UNDER_WAY_HOLD =
   "Wait until the exchange has started or the invitation is created. If " +
   "neither happens, the review step says why.";
 
+/** Why the review step does not open the configuration again over a run that
+ * is not known to have stopped, or that finished. */
+export const RUN_NOT_STOPPED_HOLD =
+  "The exchange you started here may still be running, or has finished. You " +
+  "can open alcove.yaml again after it stops, or in a new exchange.";
+
 /** Why the start is held while the console opens, closes, saves, or updates
  * the configuration. */
 export const CONFIGURATION_BUSY_HOLD =

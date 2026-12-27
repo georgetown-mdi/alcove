@@ -27,7 +27,6 @@ import {
   NO_CONFIGURATION_IN_FOLDER,
   OPEN_CONFIGURATION_INVITATION,
   OPEN_CONFIGURATION_LABEL,
-  REOPEN_CONFIGURATION_LABEL,
   configurationSaveWarnings,
   keyFileNotice,
   mountedConfigurationNotices,
@@ -42,6 +41,7 @@ import {
 } from "./configurationCheck";
 import { termsSaveNotSavedLine, termsSaveReopens } from "./termsUpdateModel";
 import { ConfigurationCheckNotice } from "./ConfigurationCheckNotice";
+import { ReopenConfigurationButton } from "./ReopenConfigurationButton";
 
 import type {
   EditedTermsWarning,
@@ -225,13 +225,10 @@ export function EditedTermsNotice({
                     : termsSaveNotSavedLine(notSaved, action.savesOwnSettings)}
                 </p>
                 {notSaved !== undefined && termsSaveReopens(notSaved) && (
-                  <Button
-                    variant="default"
-                    disabled={action.reopenHeld}
-                    onClick={action.onReopen}
-                  >
-                    {REOPEN_CONFIGURATION_LABEL}
-                  </Button>
+                  <ReopenConfigurationButton
+                    held={action.reopenHeld}
+                    onReopen={action.onReopen}
+                  />
                 )}
               </>
             )}

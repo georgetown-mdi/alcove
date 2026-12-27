@@ -7,7 +7,7 @@ import {
   useState,
 } from "react";
 
-import { Alert, Button, Group, Text, VisuallyHidden } from "@mantine/core";
+import { Alert, Group, Text, VisuallyHidden } from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
 
 import { FIRST_ROWS_LIMIT } from "@alcove/console-job-api/workInputResponses";
@@ -174,7 +174,6 @@ import { consoleAcquiredCsv } from "@console/consoleAcquiredCsv";
 
 import {
   CONFIGURATION_BUSY_HOLD,
-  REOPEN_CONFIGURATION_LABEL,
   connectionSettingsHeldNotice,
   editedTermsWarning,
   inPlaceSigningIdentityShown,
@@ -192,6 +191,10 @@ import {
   unsuppliedCredentialWithheldReason,
   withPendingCredentials,
 } from "@console/mountedConfiguration";
+import {
+  ReopenConfigurationButton,
+  RunBehindReviewContext,
+} from "@console/ReopenConfigurationButton";
 import { ConfigurationCheckNotice } from "@console/ConfigurationCheckNotice";
 import { MountedConfigurationCard } from "@console/MountedConfigurationCard";
 import { OpenedCredentialCard } from "@console/OpenedCredentialCard";
@@ -882,6 +885,7 @@ export function InviterScreen() {
     outputs,
     rotatedSecret,
     failure,
+    runStopped,
     runRecord,
     warnings,
     notices,
@@ -2421,7 +2425,17 @@ export function InviterScreen() {
         {section === "review" &&
           editor !== undefined &&
           acquired !== undefined && (
-            <>
+            <RunBehindReviewContext
+              value={
+                sealed
+                  ? {
+                      stopped: runStopped,
+                      jobId: failure?.runGone === true ? undefined : jobId,
+                      leaveAndReopen: reopenConfiguration,
+                    }
+                  : undefined
+              }
+            >
               <ReviewCreateSection
                 editor={editor}
                 {...(openedTermsShown !== undefined
@@ -2689,18 +2703,15 @@ export function InviterScreen() {
                   )}
                   {createAlert.reopensConfiguration === true && (
                     <Group mt="sm">
-                      <Button
-                        variant="default"
+                      <ReopenConfigurationButton
                         loading={reopening}
-                        onClick={openConfiguration}
-                      >
-                        {REOPEN_CONFIGURATION_LABEL}
-                      </Button>
+                        onReopen={openConfiguration}
+                      />
                     </Group>
                   )}
                 </Alert>
               )}
-            </>
+            </RunBehindReviewContext>
           )}
         {section === "cleaning" &&
           editor !== undefined &&
@@ -2902,7 +2913,8 @@ export function InviterScreen() {
                 : {})}
               onTryAgain={() => retryRun(tryAgain)}
               tryAgainHeldReason={
-                configurationBusy ? CONFIGURATION_BUSY_HOLD : undefined
+                writeHeldReason ??
+                (configurationBusy ? CONFIGURATION_BUSY_HOLD : undefined)
               }
               onStartOver={startOver}
               onReplaceInvitation={startOver}
