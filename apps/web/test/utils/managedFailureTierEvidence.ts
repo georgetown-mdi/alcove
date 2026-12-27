@@ -50,6 +50,8 @@ export const MANAGED_FAILURE_TIER_EVIDENCE: Record<
   "shared-name": failed("shared-name"),
   "message-write-unconfirmed": failed("message-write-unconfirmed"),
   "sftp-connections-refused": failed("sftp-connections-refused"),
+  "other-run-files": failed("other-run-files"),
+  "partner-data-unusable": failed("partner-data-unusable"),
   "custody-unreadable": failed("custody-unreadable"),
   storage: failed("storage"),
   transport: failed("transport"),

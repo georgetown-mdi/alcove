@@ -126,6 +126,9 @@ import { ProviderTurnMintError } from "@psi/transport/providerTurn";
 import { tooLargeReadingOf } from "@psi/managed/managedRun";
 
 import {
+  PARTNER_DATA_UNUSABLE_PROBLEM,
+  PARTNER_DATA_UNUSABLE_REMEDY,
+  PARTNER_DATA_UNUSABLE_TITLE,
   PARTNER_REFUSED_SET_PROBLEM,
   PARTNER_REFUSED_SET_REMEDY,
   PARTNER_REFUSED_SET_TITLE,
@@ -820,15 +823,12 @@ function unusablePartnerDataContent(
   error: unknown,
 ): FailureContent | undefined {
   if (category !== "output") return undefined;
-  const title = "Your partner's data could not be used";
+  const title = PARTNER_DATA_UNUSABLE_TITLE;
   if (isPartnerProtocolRefusal(error))
     return {
       category,
       title,
-      message:
-        "The exchange completed, but your partner's data could not be used, " +
-        "so there is no result. Do not run this exchange again until you and " +
-        "your partner have found the cause: a new run sends your records again.",
+      message: `${PARTNER_DATA_UNUSABLE_PROBLEM} ${PARTNER_DATA_UNUSABLE_REMEDY}`,
       ...reportedCauseFields(sanitizedFailureMessage(error)),
     };
   if (

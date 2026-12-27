@@ -98,9 +98,21 @@ describe("the page of an exchange whose scheduled run failed over its SFTP folde
       "The run could not be completed",
       "Wait a few minutes, then try again.",
     ],
+    [
+      "other-run-files",
+      "The run could not be completed",
+      "Files from another run were in the exchange folder on the server",
+    ],
+    [
+      "partner-data-unusable",
+      "Your partner's data could not be used",
+      "Do not run this exchange again until you and your partner have found the cause",
+    ],
   ] as const)("shows the %s step", async (failureKind, title, step) => {
     await visitAfter(failureKind);
-    await expect.element(page.getByText(title)).toBeInTheDocument();
+    await expect
+      .element(page.getByText(title, { exact: true }))
+      .toBeInTheDocument();
     await expect.element(page.getByText(step)).toBeInTheDocument();
     expect(app.container.textContent).not.toContain(
       "temporary connection problem",

@@ -1548,15 +1548,49 @@ describe("classifyManagedRunFailure: another run's files in the folder", () => {
     expect(JSON.stringify(failure)).not.toContain("--sweep-exchange-files");
   });
 
-  test("a record stores the run as a transport failure, which names no file", () => {
-    const { lastRun } = record({
-      lastRun: rerunFailureLastRun(refusal(), NOW, false, false),
-    });
-    expect(lastRun).toEqual({
-      at: new Date(NOW).toISOString(),
-      outcome: "failed",
-      failureKind: "transport",
-    });
+  test.each([
+    [undefined, {}, ""],
+    [
+      3_600_000,
+      { filesIgnoredPastAgeMs: 3_600_000 },
+      "A run ignores such files once they are more than 1 hour old. ",
+    ],
+  ])(
+    "the next visit states the cause and the step where the age is %s, and the record names no file",
+    (ignoredPastAgeMs, age, wait) => {
+      const stored = record({
+        lastRun: rerunFailureLastRun(
+          refusal({ ignoredPastAgeMs }),
+          NOW,
+          false,
+          false,
+        ),
+      });
+      expect(stored.lastRun).toEqual({
+        at: new Date(NOW).toISOString(),
+        outcome: "failed",
+        failureKind: "other-run-files",
+        ...age,
+      });
+      expect(recordedRunFailure(stored, undefined, NOW, false)).toEqual({
+        kind: "other-run-files",
+        title: "The run could not be completed",
+        message:
+          "Files from another run were in the exchange folder on the " +
+          `server, so this run stopped. ${wait}Run the exchange again from ` +
+          "this page: if the files are still there, the run stops again, " +
+          "names them, and says what to do.",
+        recovery: "retry",
+      });
+      expect(recordedRunFailure(stored, undefined, NOW, true)).toBeUndefined();
+    },
+  );
+
+  test("a stopped run records its cancel only past the entry check", () => {
+    const kind = (dataExchangeStarted: boolean) =>
+      rerunFailureLastRun(refusal(), NOW, true, dataExchangeStarted)
+        ?.failureKind;
+    expect([kind(false), kind(true)]).toEqual(["other-run-files", "cancelled"]);
   });
 });
 
@@ -2570,6 +2604,7 @@ describe("the launch error a classified state shows", () => {
     transport: "attributed",
     "partner-refused-terms": "attributed",
     "partner-protocol-refusal": "attributed",
+    "partner-data-unusable": "attributed",
     "custody-unreadable": "withheld",
     expired: "withheld",
     input: "withheld",

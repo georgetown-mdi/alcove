@@ -47,6 +47,7 @@ import {
 } from "@alcove/core/exchange/failureRecords";
 import { assertFirstRoundWithinSetMaximum } from "@alcove/core/exchange/firstRoundCapacity";
 import { getLogger } from "@alcove/untrusted-text/logger";
+import { isPartnerProtocolRefusal } from "@alcove/core/failureClass";
 import { loadPsiBackend } from "@alcove/core/psi/psiBackend";
 import { payloadReceiveFilledNotice } from "@alcove/linkage-terms/recurringTerms";
 import { runExchange } from "@alcove/core/exchange";
@@ -79,6 +80,7 @@ import { openPeerRunConnection } from "../transport/runConnection";
 import { openRunConnectionWithRelayFallback } from "../transport/relayFallback";
 import { waitForIncomingConnection } from "../transport/waitForConnection";
 
+import { ManagedPartnerDataUnusableError, runManagedRerun } from "./managedRun";
 import {
   ManagedTermsChangeTakenOnError,
   declineManagedTermsProposal,
@@ -98,7 +100,6 @@ import { managedSentColumnsEditable } from "./managedRecordTerms";
 import { managedSftpRunTarget } from "./managedExchangeRecord";
 import { openManagedSftpRunConnection } from "./managedSftpRun";
 import { prepareManagedRerunExchange } from "./managedPreparedExchange";
-import { runManagedRerun } from "./managedRun";
 
 import {
   assertManagedProviderTurnTokenSaved,
@@ -582,7 +583,7 @@ export function runManagedExchangeInBrowser(
             },
           }),
         });
-        let abortMarkerLive = true;
+        let exchangeCompleted = false;
         // The instant of the entry this run leaves before it sends, until the
         // run's own record or outcome settles it.
         let mayHaveSentAt: string | undefined;
@@ -699,7 +700,7 @@ export function runManagedExchangeInBrowser(
               },
             },
           );
-          abortMarkerLive = false;
+          exchangeCompleted = true;
           // The disclosure has happened, so its record is appended BEFORE the
           // outputs are built and reported: nobody takes an unattended run's
           // completion download, an attended run's tab can close on it, and a
@@ -742,7 +743,7 @@ export function runManagedExchangeInBrowser(
           const { abortMarker } = carried.runConnection;
           if (
             abortMarker !== undefined &&
-            abortMarkerLive &&
+            !exchangeCompleted &&
             !signal.aborted &&
             !causeChainSome(error, (link) => link instanceof PeerAbortError)
           )
@@ -753,6 +754,8 @@ export function runManagedExchangeInBrowser(
             takeMayHaveSentAt(),
             onWarning,
           );
+          if (exchangeCompleted && isPartnerProtocolRefusal(error))
+            throw new ManagedPartnerDataUnusableError({ cause: error });
           // Core refuses a change it cannot continue under even once the
           // stored exchange took it on; that run's account is the new terms.
           throw termsTakenOnRef.current &&

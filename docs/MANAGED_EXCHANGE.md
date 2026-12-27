@@ -600,6 +600,9 @@ A failed run's title is one of these:
   you both set the same one; or their data [did not follow the exchange
   protocol](#partner-data-that-does-not-follow-the-protocol) or their run
   stopped as matching started.
+- **Your partner's data could not be used.** The exchange completed, so your
+  records were sent, but there is no result (see [Partner data that does not
+  follow the protocol](#partner-data-that-does-not-follow-the-protocol)).
 - **This exchange needs a fresh invitation.** Your partner could not save the
   new secret, and this device holds no earlier one to reach them with.
 - **This exchange may need a fresh invitation.** Your partner could not save the
@@ -613,8 +616,9 @@ A failed run's title is one of these:
   only where a change you made since has cleared the cause, where your
   partner's terms changed and the change was declined, or, over SFTP, where the
   server was refusing connections for a short time, usually after failed
-  sign-ins (wait a few minutes, then try again); other failures of this kind
-  wait for your next visit.
+  sign-ins (wait a few minutes, then try again), or files from another run were
+  in the exchange folder (run the exchange from its page, which names the files
+  still there); other failures of this kind wait for your next visit.
 
 Where every later run stops the same way until you act, the text says so. The
 run control stays enabled throughout.
@@ -906,6 +910,13 @@ different protocol versions it says so, naming which runs the older one where it
 can tell. The next visit and the notification say to check with the partner
 which version each runs, and that whoever runs the older one updates it. The run
 history states the same uncertain disclosure line as above.
+
+Where the exchange completed and the result then could not be built from the
+partner's data, the run screen, the next visit, and the notification say so,
+and say not to run the exchange again until you and your partner have found the
+cause, since a new run sends your records again. No retry is offered. A
+schedule keeps running the exchange, so turn it off under **Local settings**
+until then. The accounting of disclosures holds what the run sent.
 
 A partner whose run stopped as matching started is a state of its own: the run
 screen, the next visit, and the notification say that the partner's run stopped,

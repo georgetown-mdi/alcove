@@ -49,6 +49,7 @@ import {
 import {
   ManagedExchangeExpiredError,
   ManagedInputError,
+  ManagedPartnerDataUnusableError,
   ManagedRelayRegistrationError,
   RotationPersistError,
   benignRerunOutcome,
@@ -186,8 +187,8 @@ function wholeMessage(message: string): ManagedFailureText {
 }
 
 /** The text of a run refused over another run's files, or `undefined` for any
- * other failure. Only this live error names the files: the record holds the
- * run as a transport failure. */
+ * other failure. Only this live error names the files: the record holds no
+ * name. */
 function otherRunFilesText(
   error: unknown,
   { schedule }: ManagedExchangeRecord,
@@ -407,13 +408,14 @@ export function recordedPartnerCertificateRefusal(
 /**
  * The failure `record`'s last run left for this visit to answer, shown where no
  * live failure is: a refused partner certificate
- * ({@link recordedPartnerCertificateRefusal}), or an SFTP run's shared name,
- * unconfirmed message write, or refused connection. `undefined` for any other
- * last run, and for those three once the secret expired, which has a state of
- * its own.
+ * ({@link recordedPartnerCertificateRefusal}), a completed run whose partner's
+ * data could not be used, or an SFTP run's shared name, unconfirmed message
+ * write, refused connection, or folder holding another run's files. `undefined`
+ * for any other last run, and for all but the refusal once the secret expired,
+ * which has a state of its own.
  *
- * Those three are also `undefined` while `runInProgress`; the refusal stays,
- * with its trust control.
+ * All but the refusal are also `undefined` while `runInProgress`; the refusal
+ * stays, with its trust control.
  */
 export function recordedRunFailure(
   record: ManagedExchangeRecord,
@@ -425,7 +427,9 @@ export function recordedRunFailure(
   if (refusal !== undefined) return refusal.failure;
   if (runInProgress) return undefined;
   const tier = deriveManagedFailureTier(record, local, now);
-  return tier === "shared-name" ||
+  return tier === "partner-data-unusable" ||
+    tier === "other-run-files" ||
+    tier === "shared-name" ||
     tier === "message-write-unconfirmed" ||
     tier === "sftp-connections-refused"
     ? managedRunTierFailure(tier, record, local, now)
@@ -592,7 +596,8 @@ export type ManagedRunCausePlacement = "attributed" | "withheld";
  * catalog's sentence ({@link withShownCause}), which no copy names. The
  * partner-protocol-refusal state shows it as the one-shot exchange's alert does
  * too: the error names what in the partner's data was refused, for the partner
- * to act on.
+ * to act on. The partner-data-unusable state shows that same refusal, beneath
+ * the link that says the exchange completed ({@link withShownCause}).
  */
 const MANAGED_RUN_CAUSE_PLACEMENT: Record<
   ManagedRunFailure["kind"],
@@ -604,6 +609,7 @@ const MANAGED_RUN_CAUSE_PLACEMENT: Record<
   "shard-stalled": "withheld",
   "partner-refused-terms": "attributed",
   "partner-protocol-refusal": "attributed",
+  "partner-data-unusable": "attributed",
   "custody-unreadable": "withheld",
   expired: "withheld",
   input: "withheld",
@@ -674,7 +680,8 @@ function errorBehindCatalogSentence(error: unknown): unknown {
  * cause that gets no block promising an account the state has none of. A
  * rejection that is not an `Error` has no chain to show. For an unconfirmed
  * message write the chain shown starts beneath the link that states the
- * catalog's sentence, as the console's does.
+ * catalog's sentence, as the console's does, and for partner data that could
+ * not be used it is the refusal's.
  *
  * @internal exported for the unit test.
  */
@@ -686,7 +693,9 @@ export function withShownCause(
   const reported =
     failure.kind === "message-write-unconfirmed"
       ? errorBehindCatalogSentence(error)
-      : error;
+      : error instanceof ManagedPartnerDataUnusableError
+        ? error.cause
+        : error;
   const cause: string =
     placement === "attributed" && reported instanceof Error
       ? webFailureMessage(reported)
@@ -846,6 +855,7 @@ function classifyLaunchState(
     case "partner-refused-terms":
     case "partner-channel-not-reliable":
     case "partner-stopped-signing":
+    case "partner-data-unusable":
       return recorded(benign);
     case "partner-refused-certificate": {
       const cause = failureCauseOf(error);

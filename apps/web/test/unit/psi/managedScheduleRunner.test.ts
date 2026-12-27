@@ -1455,6 +1455,29 @@ describe("a window whose run could not confirm a message write", () => {
     expect(entry.attempts).toBe(2);
     expect(entry.disposition).toBe("succeeded");
   });
+
+  test("a window another run's files stopped throughout stores that kind, the age, and no name", async () => {
+    const { entry, stored } = await tickStamped([
+      {
+        kind: "fail",
+        error: new OtherRunFilesAtEntryError("the directory must be empty", {
+          folders: ["/exchange"],
+          fileNames: ["a-000001-9.json"],
+          ignoredPastAgeMs: 3_600_000,
+        }),
+      },
+    ]);
+
+    expect(entry.disposition).toBe("failed");
+    expect(stored?.schedule?.consecutiveMisses).toBe(0);
+    expect(stored?.lastRun).toEqual({
+      at: expect.any(String),
+      outcome: "failed",
+      failureKind: "other-run-files",
+      filesIgnoredPastAgeMs: 3_600_000,
+    });
+    expect(JSON.stringify(stored?.recentRuns)).not.toContain("a-000001-9");
+  });
 });
 
 describe("a window the single-writer lock was held through", () => {

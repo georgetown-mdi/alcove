@@ -142,6 +142,14 @@ const TIERS: Record<
       "whoever runs the older one updates it. " +
       "Later runs stop the same way until this is settled.",
   ],
+  "partner-data-unusable": [
+    ["Your partner's data could not be used", "none"],
+    ["failed"],
+    "The exchange completed, but your partner's data could not be used, " +
+      "so there is no result. Do not run this exchange again until you and " +
+      "your partner have found the cause: a new run sends your records " +
+      "again.",
+  ],
   "partner-stop-at-matching-start": [
     ASK_PARTNER,
     ["failed"],
@@ -181,6 +189,14 @@ const TIERS: Record<
       "time, usually after failed sign-ins: it answered " +
       '"Not allowed at this time" where it should have identified itself. ' +
       "Wait a few minutes, then try again.",
+  ],
+  "other-run-files": [
+    RUN_AGAIN,
+    ["failed"],
+    "Files from another run were in the exchange folder on the server, so " +
+      "this run stopped. Open this app and run the exchange from its page: " +
+      "if the files are still there, the run stops again, names them, and " +
+      "says what to do.",
   ],
   transport: [RUN_AGAIN, []],
   missed: [RUN_AGAIN, []],

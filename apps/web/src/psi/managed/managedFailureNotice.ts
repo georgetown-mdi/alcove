@@ -14,6 +14,7 @@ import {
   SFTP_CONNECTIONS_REFUSED_LINE,
   SFTP_CONNECTIONS_REFUSED_REMEDY,
   failureCauseSentence,
+  formatWaitDuration,
 } from "@alcove/failure-causes/failureCause";
 import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
 import { PARTNER_SILENCE_BOUND_MS } from "@alcove/connection-settings/waitDefaults";
@@ -27,6 +28,9 @@ import {
   CLEAR_EXCHANGE_FOLDER_STEP,
   OVERSIZED_INPUT_CLAUSE,
   OWN_LEFTOVER_FILE_STEP,
+  PARTNER_DATA_UNUSABLE_PROBLEM,
+  PARTNER_DATA_UNUSABLE_REMEDY,
+  PARTNER_DATA_UNUSABLE_TITLE,
   PARTNER_KEPT_SECRET_NEXT_RUN_REACHES,
   PARTNER_MAY_HAVE_SECRET_NEXT_RUN_MAY_REACH,
   PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY,
@@ -131,6 +135,9 @@ const SENT_LINES: Readonly<Record<FailureSent, string>> = {
 /** A failure's own lines, and where one reading of a tier differs from the
  * tier's entry in {@link KINDS}. */
 export interface ManagedFailureText {
+  /** A title in place of the group's, where the group's does not say what a
+   * reader who stops at the title must know. */
+  title?: string;
   /** What happened, in one line. */
   cause: string;
   /** What to do. */
@@ -484,6 +491,30 @@ function partnerStorageText(
   };
 }
 
+/** The exchange folder held another run's files, `ignoredPastAgeMs` being the
+ * age past which a run ignores them, where it is known. */
+function otherRunFilesRecordedText(
+  ignoredPastAgeMs: number | undefined,
+): ManagedFailureText {
+  const wait =
+    ignoredPastAgeMs === undefined
+      ? ""
+      : "A run ignores such files once they are more than " +
+        `${formatWaitDuration(ignoredPastAgeMs)} old. `;
+  const named =
+    "if the files are still there, the run stops again, names them, and says " +
+    "what to do.";
+  return {
+    cause:
+      "Files from another run were in the exchange folder on the server, so " +
+      "this run stopped.",
+    step: `${wait}Run the exchange again from this page: ${named}`,
+    notification: {
+      step: `${wait}Open this app and run the exchange from its page: ${named}`,
+    },
+  };
+}
+
 const TEMPORARY_PROBLEM =
   "This is usually a temporary connection problem, not a problem with your " +
   "data.";
@@ -732,6 +763,17 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
         "whoever runs the older one updates it.",
     }),
   },
+  "partner-data-unusable": {
+    group: "ask-partner",
+    sent: "unstated",
+    notified: "after-failure",
+    describe: () => ({
+      title: PARTNER_DATA_UNUSABLE_TITLE,
+      cause: PARTNER_DATA_UNUSABLE_PROBLEM,
+      step: PARTNER_DATA_UNUSABLE_REMEDY,
+      recurs: false,
+    }),
+  },
   "partner-stop-at-matching-start": {
     group: "ask-partner",
     sent: "unstated",
@@ -769,6 +811,14 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
       step: SFTP_CONNECTIONS_REFUSED_WEB_REMEDY,
       notification: { step: SFTP_CONNECTIONS_REFUSED_REMEDY },
     }),
+  },
+  // The record holds no name, which only the live error states.
+  "other-run-files": {
+    group: "run-again",
+    sent: "unstated",
+    notified: "after-failure",
+    describe: ({ lastRun }) =>
+      otherRunFilesRecordedText(lastRun?.filesIgnoredPastAgeMs),
   },
   // The record holds no wait, so the time is stated only for a WebRTC run,
   // whose wait is fixed: an SFTP run's follows from the two record counts.
@@ -899,10 +949,7 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
 /** A failure that only the run's live error names. The record holds the run as
  * another kind, so no scheduled window's end notifies of one. */
 export type ManagedLiveFailureKind =
-  | "partner-file-too-old"
-  | "earlier-attempt-file"
-  | "other-run-files"
-  | "role-taken";
+  "partner-file-too-old" | "earlier-attempt-file" | "role-taken";
 
 /** The group of every kind of failure, and what its run sent. */
 const LAYOUTS: Readonly<
@@ -914,7 +961,6 @@ const LAYOUTS: Readonly<
   ...KINDS,
   "partner-file-too-old": { group: "run-again", sent: "unstated" },
   "earlier-attempt-file": { group: "fix-here", sent: "unstated" },
-  "other-run-files": { group: "run-again", sent: "unstated" },
   "role-taken": { group: "run-again", sent: "unstated" },
 };
 
@@ -975,7 +1021,7 @@ export function managedFailureNotice(
   const joined = (lines: ReadonlyArray<string | undefined>) =>
     lines.filter((line) => line !== undefined && line !== "").join(" ");
   return {
-    title,
+    title: text.title ?? title,
     recovery,
     message: joined([
       cause,
