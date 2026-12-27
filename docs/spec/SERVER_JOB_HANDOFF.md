@@ -65,8 +65,6 @@ The panel withholds a line it cannot write correctly, and says why:
 
 **Limit: what has run on Windows.** `support/maintainer-notes/ScheduleLines.Tests.ps1` registers and runs the task line in Windows CI with a stand-in for `alcove` on the `PATH`, and checks that a program of the same name in the task's folder is not the one run. No test runs `cmd.exe` in a network path.
 
-**Limit: a network path as the shared folder.** The CLI refuses a `file:` URL that names a server, so a quick exchange over a `\\server\share` folder fails when it is run, before it is scheduled. A mapped drive's letter has a URL.
-
 **Limit: a kept pasted credential.** The file a quick exchange's line names is deleted once the working folder's `alcove.yaml` names another, and the scheduled run then fails.
 
 **Limit: no answer.** Where the working folder's request fails, the panel shows the container's lines.
