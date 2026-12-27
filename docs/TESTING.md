@@ -1422,10 +1422,8 @@ npm run test:mutation:cli
 ```
 
 It keeps its sandbox and reports under `cli/` in the same work directory, so
-the two legs' reports do not overwrite each other. On 2026-12-26 `accept.ts`
-scored 77.26% against its floor of 75%, and `acceptSigning.ts` 86.73% against a
-floor of 0, with no mutant timed out. Most of the survivors in `accept.ts` are
-help and message text, and the rest include a removed call to the count-only
+the two legs' reports do not overwrite each other. The survivors in `accept.ts`
+include help and message text, and a removed call to the count-only
 column check on the online path, which `prepareForOnlineExchange` repeats with
 the same refusal.
 
