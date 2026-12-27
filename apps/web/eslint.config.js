@@ -227,9 +227,9 @@ const dynamicImportLiteralBan = {
 // controller's own field).
 const rawRowsConsumers = [
   "src/exchange/WebInviterScreen.tsx",
+  "src/exchange/browserInviterRun.ts",
   "src/exchange/pendingInvitation.ts",
   "src/exchange/useFileCoverage.ts",
-  "src/exchange/useInviterExchange.ts",
   "src/psi/inviterEditor.ts",
   "src/psi/runOutputs.ts",
   "src/psi/workers/nonEmptyAggregate.worker.ts",
