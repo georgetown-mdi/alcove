@@ -630,6 +630,7 @@ export function InviterScreen() {
     notReopenedReason,
     rereadAfterOwnRun,
     rereadConfiguration,
+    retryRun,
     runStart,
     saveBeforeStart,
     sharedFolderStops,
@@ -2899,7 +2900,10 @@ export function InviterScreen() {
                     },
                   }
                 : {})}
-              onTryAgain={tryAgain}
+              onTryAgain={() => retryRun(tryAgain)}
+              tryAgainHeldReason={
+                configurationBusy ? CONFIGURATION_BUSY_HOLD : undefined
+              }
               onStartOver={startOver}
               onReplaceInvitation={startOver}
               onReopenConfiguration={reopenConfiguration}

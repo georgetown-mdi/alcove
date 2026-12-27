@@ -164,6 +164,11 @@ export function useOpenedConfiguration({
       dispatch({ type: "mint-finished" });
     }
   }
+  // Another try of a stopped run runs the file again, so it waits for what is
+  // changing the file as a start does.
+  function retryRun(retry: () => void): void {
+    if (configurationActions.current === 0) retry();
+  }
 
   // The settings of an alcove.yaml in the working folder, which an invitation
   // made here takes in place of these steps', read each time the operator
@@ -538,6 +543,7 @@ export function useOpenedConfiguration({
         : configurationNotReopenedReason(unconfirmedWrite.read),
     rereadAfterOwnRun,
     rereadConfiguration,
+    retryRun,
     runStart,
     saveBeforeStart,
     sharedFolderStops,

@@ -489,6 +489,8 @@ function stubConfigRoute(
     check?: unknown;
     /** The `error` event the run ends on; the run stays open by default. */
     runError?: object;
+    /** The status `GET /api/jobs/job-7` answers, `running` by default. */
+    jobStatus?: "failed";
     /** The `alcove.yaml` the created run used, which the create states. */
     runConfiguration?: RunConfiguration;
   } = {},
@@ -741,7 +743,7 @@ function stubConfigRoute(
         });
       if (url === "/api/jobs/job-7")
         return json({
-          status: "running",
+          status: mount.jobStatus ?? "running",
           recordAvailable: false,
           ...mount.runConfiguration,
         });
@@ -1498,6 +1500,7 @@ describe("the open configuration over the files it is derived across", () => {
       secretsEntries?: Array<{ name: string; kind: "dir" | "file" }>;
       rendezvous?: unknown;
       runError?: object;
+      jobStatus?: "failed";
       runConfiguration?: RunConfiguration;
       afterTrust?: unknown;
       afterApply?: unknown;
@@ -2011,6 +2014,46 @@ describe("the open configuration over the files it is derived across", () => {
     await createSigningKey();
     await expect.element(startOpened()).toBeEnabled();
     expect(createdBodies).toEqual([]);
+  });
+
+  test("a stopped run cannot be tried again until the console has applied a terms update", async () => {
+    expectConsole("error", "RelayedTerminalError: the connection dropped");
+    await reviewInPlaceRun({
+      runConfiguration: OPENED_RUN,
+      jobStatus: "failed",
+      runError: {
+        v: 1,
+        type: "error",
+        category: "exchange",
+        message: "the connection dropped",
+      },
+    });
+    await startOpened().click();
+    const tryAgain = page.getByRole("button", { name: "Try again" });
+    await expect.element(tryAgain).toBeEnabled();
+
+    window.history.back();
+    await page.getByLabelText(TERMS_APPLY_INPUT_LABEL).fill("update");
+    const release = holdApplyTerms();
+    await page
+      .getByRole("button", { name: APPLY_TERMS_LABEL, exact: true })
+      .click();
+    await vi.waitFor(() => expect(applyTermsRoute.requests).toBe(1));
+    window.history.forward();
+    await expect.element(tryAgain).toBeDisabled();
+    await expect
+      .element(tryAgain)
+      .toHaveAccessibleDescription(CONFIGURATION_BUSY_HOLD);
+    expect(createdBodies).toHaveLength(1);
+
+    await release();
+    await expect.element(tryAgain).toBeEnabled();
+    await expect
+      .element(page.getByText(CONFIGURATION_BUSY_HOLD))
+      .not.toBeInTheDocument();
+    expectConsole("error", "RelayedTerminalError: the connection dropped");
+    await tryAgain.click();
+    await vi.waitFor(() => expect(createdBodies).toHaveLength(2));
   });
 
   test("a trust answered on its run's own step reads the file no further", async () => {

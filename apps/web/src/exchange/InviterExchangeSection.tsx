@@ -129,6 +129,7 @@ export function InviterExchangeSection({
   resumed = false,
   runSecret,
   onTryAgain,
+  tryAgainHeldReason,
   onStartOver,
   onReplaceInvitation,
   onReopenConfiguration,
@@ -226,6 +227,9 @@ export function InviterExchangeSection({
    * key's API token; omitted where the run takes none. */
   runSecret?: RunSecret;
   onTryAgain: () => void;
+  /** Why the run cannot be tried again yet: the console is still changing the
+   * opened configuration. */
+  tryAgainHeldReason?: string | undefined;
   onStartOver: () => void;
   /** Discard the invitation while it waits for the partner, so its link no
    * longer connects, and return to Review & create with the settings kept.
@@ -376,6 +380,7 @@ export function InviterExchangeSection({
       <ReattachedRunFailed
         failure={failure}
         onStartOwn={retryable ? onTryAgain : undefined}
+        startOwnHeldReason={tryAgainHeldReason}
         recordConfirm={recordConfirm}
         folder={discardFolder}
       />
@@ -450,6 +455,7 @@ export function InviterExchangeSection({
                 failure.partnerNoShow === true ? "Keep waiting" : "Try again"
               }
               onAct={secretRetry.retry}
+              heldReason={tryAgainHeldReason}
               recordConfirm={recordConfirm}
               folder={discardFolder}
             />
