@@ -177,6 +177,17 @@ describe("an address pasted into the server field", () => {
     expect(shownAndHeldText()).not.toContain("hunter2");
   });
 
+  test("fills the username and server from user@host, and no other field", async () => {
+    const host = renderFields();
+    await expect.element(host).toBeVisible();
+    expect(pasteText(host.element(), "ana@sftp.example.org")).toBe(false);
+    await expect.element(host).toHaveValue("sftp.example.org");
+    await expect
+      .element(page.getByRole("textbox", { name: "Username", exact: true }))
+      .toHaveValue("ana");
+    expect(changes).toEqual([{ host: "sftp.example.org", username: "ana" }]);
+  });
+
   test("is cleared where it is refused, with an alert the field is described by until something is typed", async () => {
     const host = renderFields();
     await expect.element(host).toBeVisible();

@@ -3129,7 +3129,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
           "run this command again; otherwise create a signing key for " +
           '"Agency B" at another path with the command below, with PATH ' +
           "replaced by that path, and name that path in " +
-          "signing.identity_file, and in --identity-file if you give it.\n",
+          "signing.identity_file.\n",
       );
       expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
       expect(fs.readFileSync(options.configFile, "utf8")).toBe(before);

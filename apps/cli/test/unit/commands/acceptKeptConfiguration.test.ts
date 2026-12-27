@@ -3506,9 +3506,46 @@ describe("a re-invite after a completed run, into a kept configuration whose pay
         input,
       });
       expect(exitCalls, stderr).toEqual([]);
-      expect(stderr).toContain("does not send");
+      expect(stderr).toContain(
+        " does not send these:\n" +
+          "  - county\n" +
+          "In its metadata block, set is_payload: true on each one you " +
+          "agreed to send, with a role other than ignored, adding an entry " +
+          "with role: payload for one it does not list. Your partner's run " +
+          "also refuses a column it does not request, and that configuration " +
+          "sends these:\n" +
+          "  - program\n" +
+          "Set is_payload: false on each of these, then run 'alcove " +
+          "exchange' with your input file at the agreed time.",
+      );
       expect(storedKey(files).sharedSecret).toBe(token.sharedSecret);
       expect(runExchangeMock).not.toHaveBeenCalled();
+    });
+
+    test("is taken without a run, naming every column to correct", async () => {
+      const files = stale();
+      const { exitCalls, stderr } = await accept(files, asking("county"));
+      expect(exitCalls, stderr).toEqual([]);
+      expect(stderr).toContain(" does not send:\n  - county\nIn its metadata");
+      expect(stderr).toContain(
+        "sends these:\n  - program\nSet is_payload: false",
+      );
+    });
+
+    test("names no column to stop sending where the metadata sends only requested ones", async () => {
+      const edited = keptFiles({
+        extra: {
+          linkageTerms: {
+            ...sampleTerms("Agency B"),
+            payload: { send: [{ name: "county" }], receive: [] },
+          },
+          metadata: columns,
+        },
+      });
+      const after = await accept(edited, asking("county"));
+      expect(after.exitCalls, after.stderr).toEqual([]);
+      expect(after.stderr).toContain(" does not send:\n  - county\n");
+      expect(after.stderr).not.toContain("is_payload: false");
     });
   });
 
@@ -3562,9 +3599,23 @@ describe("a re-invite after a completed run, into a kept configuration whose pay
       line: 'existing send=(unset) vs required send=["program"]',
     },
     {
-      name: "asks for other columns than a stated send",
+      name: "asks for other columns than a stated send, the metadata sending none",
       kept: { send: [{ name: "county" }], receive: [] },
       metadata: columns,
+      invitation: { send: [], receive: [{ name: "program" }] },
+      line: 'existing send=[] vs required send=["program"]',
+    },
+    {
+      name: "asks for neither the stated column nor the one the metadata sends",
+      kept: { send: [{ name: "county" }], receive: [] },
+      metadata: [...columns, PROGRAM],
+      invitation: { send: [], receive: [{ name: "town" }] },
+      line: 'existing send=["program"] vs required send=["town"]',
+    },
+    {
+      name: "asks for other columns than a stated send, the configuration holding no metadata",
+      kept: { send: [{ name: "county" }], receive: [] },
+      metadata: undefined,
       invitation: { send: [], receive: [{ name: "program" }] },
       line: 'existing send=["county"] vs required send=["program"]',
     },
@@ -5160,14 +5211,17 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
             "log-level": "silent",
           });
         else expect(namedIn, refused.stderr).toBe("--identity-file");
-        const inFlagToo = refused.stderr.includes(
-          "and in --identity-file if you give it",
-        );
+        // The flag has no effect where the configuration names another key.
+        if (byConfiguration)
+          expect(refused.stderr).not.toContain("in --identity-file");
+        const { "identity-file": _dropped, ...withoutFlag } = flags;
         const taken = await as(first.files, {
-          ...flags,
-          ...((namedIn === "--identity-file" || (inFlagToo && byFlag)) && {
-            "identity-file": another,
-          }),
+          ...(refused.stderr.includes(
+            "run this command again without --identity-file",
+          )
+            ? withoutFlag
+            : flags),
+          ...(namedIn === "--identity-file" && { "identity-file": another }),
         });
         expect(taken.exitCalls, taken.stderr).toEqual([]);
         expect(keysAt(first.identityFile)).toEqual(before);

@@ -61,11 +61,11 @@ function SftpServerInput({
 }
 
 /**
- * The server's address. A pasted `sftp://` address, or pasted text that may
- * hold a password, never reaches the input: the form is given the fields the
- * address states ({@link readPastedSftpAddress}), and a refused paste clears
- * the field, which says why until something is entered. Any other paste is
- * typed text, and a read-only field takes none.
+ * The server's address. The input does not take a pasted `sftp://` address, or
+ * other pasted text with an `@`, as it stands: the form is given the fields
+ * {@link readPastedSftpAddress} reads from it, and a refused paste clears the
+ * field, which says why until something is entered. Any other paste is typed
+ * text, and a read-only field takes none.
  */
 export function SftpServerAddressField({
   value,

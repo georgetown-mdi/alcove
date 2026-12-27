@@ -920,6 +920,8 @@ interface OfflineAcceptReady extends AcceptReadyShared {
    * configuration holds no metadata to read it from.
    */
   unsentRequestedColumns: ReadonlyArray<string>;
+  /** The columns that configuration sends beside the requested ones. */
+  unrequestedSentColumns: ReadonlyArray<string>;
   /**
    * What the operator sets on the columns of the configuration this
    * acceptance writes before it can run; empty where nothing is missing.
@@ -1018,6 +1020,17 @@ function requestedColumnsNotSent(
   if (metadata === undefined) return [];
   const sent = new Set(disclosedColumnNames(metadata));
   return requestedColumns.filter((name) => !sent.has(name));
+}
+
+/** The columns `metadata` sends beside any of `requestedColumns`. */
+function sentColumnsNotRequested(
+  requestedColumns: ReadonlyArray<string>,
+  metadata: Metadata | undefined,
+): Array<string> {
+  const requested = new Set(requestedColumns);
+  return disclosedColumnNames(metadata ?? []).filter(
+    (name) => !requested.has(name),
+  );
 }
 
 /**
@@ -2190,6 +2203,10 @@ async function validateOnlineAccept(
     requestedColumns,
     dataSpec.metadata,
   );
+  const unrequestedSentColumns = sentColumnsNotRequested(
+    requestedColumns,
+    dataSpec.metadata,
+  );
   const stop = acceptStop(
     run,
     columnSettingsToMake,
@@ -2238,6 +2255,7 @@ async function validateOnlineAccept(
       ...(endpointDirectories !== undefined ? { endpointDirectories } : {}),
       dataSpec,
       unsentRequestedColumns,
+      unrequestedSentColumns,
       columnSettingsToMake,
       stop,
       ...(refusedRuns !== undefined && { refusedRuns }),
@@ -2303,6 +2321,7 @@ async function validateOnlineAccept(
         : {}),
       dataSpec,
       unsentRequestedColumns,
+      unrequestedSentColumns,
       columnSettingsToMake,
       keptConfigurationTake: keptTake,
       keptRun,
@@ -2474,6 +2493,10 @@ async function validateOfflineAccept(
     csvDelimiter,
   });
   const unsentRequestedColumns = requestedColumnsNotSent(
+    requestedColumns,
+    dataSpec.metadata,
+  );
+  const unrequestedSentColumns = sentColumnsNotRequested(
     requestedColumns,
     dataSpec.metadata,
   );
@@ -2670,6 +2693,7 @@ async function validateOfflineAccept(
     ...(endpointDirectories !== undefined ? { endpointDirectories } : {}),
     dataSpec,
     unsentRequestedColumns,
+    unrequestedSentColumns,
     columnSettingsToMake,
     ...((endpointCanRunExchange || keptCanRunExchange) && stop !== undefined
       ? { stop }
@@ -3294,18 +3318,23 @@ function columnTypesNote(params: {
 /**
  * The next step of an acceptance whose configuration -- the one it wrote, or
  * the one it kept -- does not send a column the inviting party requests: name
- * each such column and the edit that sends it, then `alcove exchange`. Where
- * that is what stopped an acceptance that would have run, it says so first.
- * Each name is the partner's, escaped here at the log sink, one per line so a
- * name holding a separator stays one.
+ * each such column and the edit that sends it, and each column it sends that
+ * the inviting party does not request and the edit that stops it, then `alcove
+ * exchange`. Where that is what stopped an acceptance that would have run, it
+ * says so first. Each name is escaped here at the log sink, since the partner
+ * chose the requested ones, and is on a line of its own so a name holding a
+ * separator stays one.
  */
 function requestedColumnsNote(params: {
   unsentRequestedColumns: ReadonlyArray<string>;
+  unrequestedSentColumns: ReadonlyArray<string>;
   configPath: string;
   stoppedForThem: boolean;
   keptConfiguration: boolean;
 }): string {
-  const { unsentRequestedColumns, configPath, stoppedForThem } = params;
+  const { unrequestedSentColumns, configPath, stoppedForThem } = params;
+  const listed = (names: ReadonlyArray<string>): string =>
+    names.map((name) => `  - ${redactAndSanitizeForDisplay(name)}\n`).join("");
   const configuration =
     (params.keptConfiguration
       ? "the existing configuration at "
@@ -3324,10 +3353,14 @@ function requestedColumnsNote(params: {
         `from you, and ${configuration} does not send these:\n`
       : `the invitation requests columns from you that ${configuration} ` +
         "does not send:\n") +
-    unsentRequestedColumns
-      .map((name) => `  - ${redactAndSanitizeForDisplay(name)}\n`)
-      .join("") +
-    `${edit}, then run 'alcove exchange' with your input file at the agreed ` +
+    listed(params.unsentRequestedColumns) +
+    edit +
+    (unrequestedSentColumns.length > 0
+      ? ". Your partner's run also refuses a column it does not request, and " +
+        `that configuration sends these:\n${listed(unrequestedSentColumns)}` +
+        "Set is_payload: false on each of these"
+      : "") +
+    `, then run 'alcove exchange' with your input file at the agreed ` +
     "time."
   );
 }
@@ -4084,6 +4117,7 @@ async function takeIntoKeptConfiguration(
     log.info(
       requestedColumnsNote({
         unsentRequestedColumns: ready.unsentRequestedColumns,
+        unrequestedSentColumns: ready.unrequestedSentColumns,
         configPath: options.configFile,
         stoppedForThem: ready.stop === "requestedColumns",
         keptConfiguration: true,
@@ -4283,6 +4317,7 @@ async function writeAcceptedFiles(
     log.info(
       requestedColumnsNote({
         unsentRequestedColumns: ready.unsentRequestedColumns,
+        unrequestedSentColumns: ready.unrequestedSentColumns,
         configPath,
         stoppedForThem: ready.stop === "requestedColumns",
         keptConfiguration: ready.reuseExistingConfig,

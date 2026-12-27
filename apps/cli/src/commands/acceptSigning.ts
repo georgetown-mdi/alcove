@@ -211,11 +211,16 @@ function acceptWrongNameRefusal(params: {
   termsIdentity: string;
   keptConfiguration: boolean;
   configPath: string;
+  dropsFlag: boolean;
 }): UsageError {
   const { identityFile, namedBy, boundName, termsIdentity, configPath } =
     params;
   const file = namedIdentityFile(identityFile, params.resolvedFile);
-  const create = `create a signing key for "${termsIdentity}" at another path with the command below, with PATH replaced by that path, and name that path in ${identityFileSetting(namedBy)}${namedBy === "keptConfiguration" ? ", and in --identity-file if you give it" : ""}`;
+  const setting = identityFileSetting(namedBy);
+  const named = params.dropsFlag
+    ? `name that path in ${setting}, and run this command again without --identity-file`
+    : `and name that path in ${setting}`;
+  const create = `create a signing key for "${termsIdentity}" at another path with the command below, with PATH replaced by that path, ${named}`;
   const origin = identityFileOrigin(namedBy, configPath);
   const stateName = params.keptConfiguration
     ? messageWithOperatorText`set linkage_terms.identity in ${operatorSuppliedText(
@@ -369,6 +374,7 @@ export async function acceptSigningIdentity(params: {
     shownFile: identityFile,
     asWritten: undefined,
     namedBy: keptIdentityFile === undefined ? "flag" : "keptConfiguration",
+    flagNamesKeptFile: keptIdentityFile !== undefined,
     termsIdentity,
     keptConfiguration: params.keptConfiguration,
     configPath,
@@ -702,6 +708,9 @@ interface AcceptIdentityFile {
   /** The path as the configuration file writes it, where it came from one. */
   asWritten: string | undefined;
   namedBy: IdentityFileNamedBy;
+  /** `--identity-file` names the file the kept configuration names. Once the
+   * configuration names another, the flag's file no longer turns signing on. */
+  flagNamesKeptFile?: boolean;
   termsIdentity: string;
   /** The acceptance keeps a configuration already at `configPath`. */
   keptConfiguration: boolean;
@@ -737,6 +746,7 @@ function refuseWrongName(
     termsIdentity: file.termsIdentity,
     keptConfiguration: file.keptConfiguration,
     configPath: file.configPath,
+    dropsFlag: file.flagNamesKeptFile === true,
   });
 }
 

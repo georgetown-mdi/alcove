@@ -7,6 +7,7 @@ import {
   countOnlyTransmitsColumn,
   disclosedColumnNames,
   payloadSendStatedFromMetadata,
+  termsStatingDeclaredPayloadSend,
   termsStatingPayloadSendForRequest,
   type Metadata,
 } from "@alcove/linkage-terms/metadata";
@@ -686,8 +687,9 @@ export function diffLinkageTerms(
 
   // Under the output the acceptance requires, which decides whether a run
   // sends any column; an output that differs is reported on its own.
+  const existingAsRun = { ...existing, output: incoming.output };
   const { payload: existingPayload } = termsStatingPayloadSendForRequest(
-    { ...existing, output: incoming.output },
+    existingAsRun,
     metadata,
     incoming.payload?.send,
   );
@@ -718,9 +720,14 @@ export function diffLinkageTerms(
       ...(comparesReceive && receive !== undefined && { receive }),
     };
   };
-  // The list the metadata sends is shown only where the exchange refuses it.
+  // Where the exchange refuses the columns sent, the list shown is the one the
+  // metadata sends, so each column to stop sending is named.
+  const existingRefused =
+    metadata === undefined
+      ? existingPayload
+      : termsStatingDeclaredPayloadSend(existingAsRun, metadata).payload;
   const existingStated =
-    sentMessage === undefined ? existing.payload : existingPayload;
+    sentMessage === undefined ? existing.payload : existingRefused;
   const existingLists = comparedLists(existingStated);
   const incomingLists = comparedLists(incoming.payload);
   const differing = (["send", "receive"] as const).filter((list) =>
