@@ -10,6 +10,9 @@
 import { snakeizeKeyForDisplay } from "@alcove/document-schema/camelizeKeys";
 import { UsageError } from "@alcove/errors/errors";
 import { patternConformsToDialect } from "@alcove/linkage-terms/linearRegex";
+import { keyNameForMessage } from "@alcove/untrusted-text/describeDecodeError";
+import { clipToRenderedCost } from "@alcove/untrusted-text/sanitizeForDisplay";
+import { redactPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type {
   Standardization,
@@ -187,6 +190,66 @@ export function unusableStandardizationParts(
   ]);
 }
 
+/** One transform step fault of the linkage terms. */
+export interface UnusableTransformStep {
+  /** The fault in words, with the position of its linkage key. */
+  name: string;
+  /** A setting the step's function does not take, which a run ignores. */
+  ignoredSetting?: true;
+}
+
+// Arbitrary working values, so a refusal's list leaves room for its next step
+// within one displayed message.
+const MAX_NAMED_PARAMS = 3;
+const MAX_NAMED_PARAM_DISPLAY_COST = 40;
+
+/** `names` for a refusal, the first few and then their number. */
+function spelledParams(names: string[]): string {
+  const more = names.length - MAX_NAMED_PARAMS;
+  return (
+    names
+      .slice(0, MAX_NAMED_PARAMS)
+      .map((name) =>
+        clipToRenderedCost(
+          // A leading capital is shown as loaded, so a miscased `Length` can
+          // be found in the file.
+          /^[A-Z]/.test(name)
+            ? redactPrivateKeyMaterial(keyNameForMessage(name))
+            : snakeizeKeyForDisplay(name),
+          MAX_NAMED_PARAM_DISPLAY_COST,
+        ),
+      )
+      .join(", ") + (more > 0 ? `, and ${more} more` : "")
+  );
+}
+
+/** `terms` without the transform step settings their functions do not take. */
+export function withoutIgnoredTransformSettings(
+  terms: LinkageTerms,
+): LinkageTerms {
+  const linkageKeys = terms.linkageKeys.map((key) => ({
+    ...key,
+    elements: key.elements.map((element) => {
+      if (element.transform === undefined) return element;
+      const transform = element.transform.map((step) => {
+        const ignored =
+          descriptorFor(step.function) === undefined ? [] : unknownParams(step);
+        if (ignored.length === 0) return step;
+        const params = Object.fromEntries(
+          Object.entries(step.params ?? {}).filter(
+            ([name]) => !ignored.includes(name),
+          ),
+        );
+        return Object.keys(params).length > 0
+          ? { ...step, params }
+          : { function: step.function };
+      });
+      return { ...element, transform };
+    }),
+  }));
+  return { ...terms, linkageKeys };
+}
+
 const FAULT_NAMES: Record<StepFault, string> = {
   inputFormat: "the input date format",
   outputFormat: "the output date format",
@@ -197,32 +260,51 @@ const FAULT_NAMES: Record<StepFault, string> = {
 /**
  * The transform steps of `terms` no run can use, by the rules
  * {@link unusableStandardizationParts} applies to a standardization step, each
- * named in words with the position of its linkage key and holding no text of
- * the terms.
+ * named in words with the position of its linkage key. A name holds no text of
+ * the terms, unless `nameIgnoredSettings` adds the names of the settings a
+ * function does not take; pass it only over the operator's own terms.
  * Empty where compiling the steps ran past its time budget, which the
  * acceptance refuses itself ({@link assertTransformsCompile}).
  */
-export function unusableTransformSteps(terms: LinkageTerms): string[] {
+export function unusableTransformSteps(
+  terms: LinkageTerms,
+  { nameIgnoredSettings = false }: { nameIgnoredSettings?: boolean } = {},
+): UnusableTransformStep[] {
   const named = terms.linkageKeys.flatMap(({ elements }, index) =>
     elements
       .flatMap(({ transform = [] }) => transform)
       .filter((step) => descriptorFor(step.function) !== undefined)
-      .flatMap(stepFaults)
-      .map(
-        (fault) =>
-          `${FAULT_NAMES[fault]} in a transform step of linkage key ${index + 1}`,
+      .flatMap((step) =>
+        stepFaults(step).map((fault): UnusableTransformStep => {
+          const ignored = fault === "unknownParams";
+          const spelled =
+            ignored && nameIgnoredSettings
+              ? ` (${spelledParams(unknownParams(step))})`
+              : "";
+          return {
+            name:
+              `${FAULT_NAMES[fault]}${spelled} in a transform step of ` +
+              `linkage key ${index + 1}`,
+            ...(ignored && { ignoredSetting: true }),
+          };
+        }),
       ),
   );
-  if (named.length > 0) return [...new Set(named)];
+  if (named.length > 0)
+    return [...new Map(named.map((step) => [step.name, step])).values()];
   try {
     assertTransformsCompile(terms);
     return [];
   } catch (error) {
     switch (transformRefusalIn(error)?.reason) {
       case "uncompilable-step":
-        return ["a transform step of its linkage keys that Alcove cannot run"];
+        return [
+          {
+            name: "a transform step of its linkage keys that Alcove cannot run",
+          },
+        ];
       case "too-many-steps":
-        return ["more transform steps than an exchange can run"];
+        return [{ name: "more transform steps than an exchange can run" }];
       default:
         if (error instanceof UsageError) return [];
         throw error;

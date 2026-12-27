@@ -86,7 +86,7 @@ The steps are in [Accept the invitation](../site/guides/web-accept.md#accept-the
 - **"This link looks incomplete or changed in transit."** Copy the whole link from your partner's message again and paste it on the start page, or ask your partner to send it again.
 - **"This invitation could not be read."** Ask your partner for a new one.
 - **The invitation has expired.** Ask your partner to create a new one.
-- **The invitation holds a setting no exchange can use.** The page names the setting, such as the SFTP server's address or a step of a linkage key. Ask your partner for a new invitation.
+- **The invitation holds a setting no exchange can use.** The page names the setting, such as the SFTP server's address or a step of a linkage key. Ask your partner for a new invitation. Where it is a step setting Alcove ignores, ask your partner to set up a new exchange and send you its invitation.
 - **The invitation cannot be used.** The page names the setting, such as the shared folder, that holds a control, text-direction, or zero-width character. Ask your partner for a new invitation.
 
 A partner whose IT staff run the command line app accepts a web invitation with `alcove accept` instead; see [Accepting and running a WebRTC exchange](CLI.md#accepting-and-running-a-webrtc-exchange).
@@ -131,6 +131,8 @@ The section on a signed receipt checks the receipt of an exchange that signed on
 ## Running it again
 
 To exchange with the same partner on a schedule, choose **Save as a recurring exchange** on the exchange screen once the exchange completes, before you leave it. In a practice run with sample data, a side that loaded the sample in place is not offered it. A side that chose a downloaded sample file is still offered it; do not save it there. An exchange saved from a run that signed a receipt keeps signing: each run signs with the same key and checks your partner's certificate against the one they presented on that run ([An exchange that signs receipts](MANAGED_EXCHANGE.md#an-exchange-that-signs-receipts)). An exchange saved from a run that signed nothing signs nothing; if your partner signs receipts, each run stops and says what to do. The exchange's page turns signing on or off later ([The receipt setting](MANAGED_EXCHANGE.md#the-receipt-setting)). Scheduled runs happen only in the web app installed on your computer and left running; see [Installing the app](MANAGED_EXCHANGE.md#installing-the-app) and [MANAGED_EXCHANGE.md](MANAGED_EXCHANGE.md).
+
+If a saved exchange needs a new invitation, the side that invited creates one on the exchange's page ([Recovery: fast re-invite](MANAGED_EXCHANGE.md#recovery-fast-re-invite)). A saved exchange whose matching keys hold a step setting Alcove ignores makes no new invitation: set up a new exchange.
 
 ### Exchanges saved at psi.data-bridge.org
 

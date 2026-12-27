@@ -354,7 +354,8 @@ test("an invitation holding a setting no exchange can use is refused before the 
   expect(reported).toContain(
     "This invitation holds a setting no exchange can use: a setting " +
       "Alcove does not have in a transform step of linkage key 1. Ask your " +
-      "partner for a new invitation.",
+      "partner to delete each such setting and invite again. If your " +
+      "alcove.yaml has it too, delete it there.",
   );
   expect(fs.readFileSync(configFile, "utf8")).toBe(before);
 });

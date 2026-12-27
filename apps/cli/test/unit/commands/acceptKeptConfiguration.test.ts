@@ -461,6 +461,117 @@ describe("alcove accept over a kept configuration and its key file", () => {
     expectUnchanged(files);
   });
 
+  /** {@link sampleTerms} with `names`, settings Alcove ignores, on each
+   * transform step of the linkage keys `onKey` picks by position. */
+  function termsWithIgnoredSetting(
+    names: string[] = ["fillChar"],
+    onKey: (index: number) => boolean = (index) => index === 1,
+  ): LinkageTerms {
+    const terms = sampleTerms("Agency B");
+    const ignored = Object.fromEntries(names.map((name) => [name, "x"]));
+    const linkageKeys = terms.linkageKeys.map((key, index) =>
+      !onKey(index)
+        ? key
+        : {
+            ...key,
+            elements: key.elements.map((element) =>
+              element.transform === undefined
+                ? element
+                : {
+                    ...element,
+                    transform: element.transform.map((step) => ({
+                      ...step,
+                      params: { ...step.params, ...ignored },
+                    })),
+                  },
+            ),
+          },
+    );
+    return { ...terms, linkageKeys };
+  }
+
+  const DELETE_STEP =
+    "Delete every setting Alcove does not have, and any params line left " +
+    "empty, from linkage_terms in this file, then retry with the same " +
+    "invitation.";
+  const DELETE_IGNORED =
+    `${DELETE_STEP} The file holds a setting Alcove does not have ` +
+    "(fill_char) in a transform step of linkage key 2.";
+
+  test("a step shared by many linkage keys is listed in part, with the step to take and the differences whole", async () => {
+    const terms = termsWithIgnoredSetting(["fillChar"], () => true);
+    const keys = terms.linkageKeys.filter(({ elements }) =>
+      elements.some((element) => element.transform !== undefined),
+    ).length;
+    expect(keys).toBeGreaterThan(10);
+    const files = keptFiles({ extra: { linkageTerms: terms } });
+    const { exitCalls, stderr } = await accept(files, takeToken());
+    expect(exitCalls).toEqual([[64]]);
+    expect(stderr).toContain(DELETE_STEP);
+    expect(stderr).toContain(`; and ${keys - 3} more. The differences:`);
+    expect(stderr).toContain("  - linkage_keys: existing");
+  });
+
+  test("three long setting names on a step leave the step to take whole", async () => {
+    const names = ["a", "b", "c"].map((letter) => letter.repeat(255));
+    const files = keptFiles({
+      extra: { linkageTerms: termsWithIgnoredSetting(names) },
+    });
+    const { exitCalls, stderr } = await accept(files, takeToken());
+    expect(exitCalls).toEqual([[64]]);
+    expect(stderr).toContain(DELETE_STEP);
+    expect(stderr).toContain(
+      `(${"a".repeat(26)}...[truncated], ${"b".repeat(26)}...[truncated], `,
+    );
+    expect(stderr).toContain("  - linkage_keys: existing");
+  });
+
+  test.each([
+    ["beside its key file", true],
+    ["with no key file", false],
+  ])(
+    "a configuration %s that differs only in an ignored step setting is told to delete it",
+    async (_label, keyFile) => {
+      const files = keptFiles({
+        extra: { linkageTerms: termsWithIgnoredSetting() },
+        keyFile,
+      });
+      const { exitCalls, stderr } = await accept(files, takeToken());
+      expect(exitCalls).toEqual([[64]]);
+      expect(stderr).toContain(DELETE_IGNORED);
+      expect(stderr).not.toContain("is not taken into it");
+      expect(fs.readFileSync(files.configFile, "utf8")).toBe(files.config);
+    },
+  );
+
+  test("an ignored step setting beside another difference keeps the usual next step", async () => {
+    const terms = termsWithIgnoredSetting();
+    terms.algorithm = "psi-c";
+    const files = keptFiles({ extra: { linkageTerms: terms } });
+    const { exitCalls, stderr } = await accept(files, takeToken());
+    expect(exitCalls).toEqual([[64]]);
+    expect(stderr).not.toContain("Delete every setting");
+    expect(stderr).toContain("This invitation is not taken into it");
+    expectUnchanged(files);
+  });
+
+  test("an ignored step setting beside a difference only the run refuses keeps the usual next step", async () => {
+    // The configuration records the partner's deduplicate as true; the
+    // invitation declares false.
+    const files = keptFiles({
+      extra: {
+        linkageTerms: termsWithIgnoredSetting(),
+        expectedPartnerDeduplicate: true,
+      },
+    });
+    const { exitCalls, stderr } = await accept(files, takeToken());
+    expect(exitCalls).toEqual([[64]]);
+    expect(stderr).toContain("expected_partner_deduplicate: existing true");
+    expect(stderr).not.toContain("Delete every setting");
+    expect(stderr).toContain("This invitation is not taken into it");
+    expectUnchanged(files);
+  });
+
   test("an invitation the configuration's runs would meet as a terms change is refused and writes nothing", async () => {
     // The configuration records the partner's deduplicate as true; the
     // invitation declares false.

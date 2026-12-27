@@ -1217,6 +1217,11 @@ async function validateOnlineInvite(
   };
 }
 
+const IGNORED_SETTING_IN_CONFIG_REMEDY =
+  "Delete every such setting, and any params line left empty, from " +
+  "linkage_terms in your alcove.yaml, then invite again. If your partner " +
+  "has an alcove.yaml for this exchange, they delete the same there.";
+
 /**
  * {@link validateInvite} for an offline invitation whose linkage terms come from
  * the configuration file already at the config path; only the key file is
@@ -1351,7 +1356,7 @@ async function validateInviteFromConfig(
   // exchange would refuse, so the partner never accepts an invitation the
   // first run refuses, or that the partner's side would refuse on opening it.
   assertTermsRunnable(configTerms, linkageSource);
-  assertInvitationTermsUsable(configTerms);
+  assertInvitationTermsUsable(configTerms, IGNORED_SETTING_IN_CONFIG_REMEDY);
   const inviterSigningFingerprint = await configuredSigningFingerprint(
     configSource.signing(),
     options.configFile,

@@ -10,6 +10,7 @@ import {
   webSocketRelayUrlIsAllowed,
 } from "@alcove/connection-settings/connection";
 import { CONNECTION_BLOCK_NOTICE } from "@alcove/core/config/connectionGuidance";
+import { listedSettings } from "@alcove/core/config/unusableInvitation";
 import { parseUsableExchangeSpec } from "@alcove/core/config/unusableSettings";
 import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import {
@@ -22,6 +23,10 @@ import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { defaultStepsForType } from "@alcove/standardization/builtInStandardization";
 import { matchedFieldColumns } from "@alcove/standardization/standardization";
+import {
+  unusableTransformSteps,
+  withoutIgnoredTransformSettings,
+} from "@alcove/standardization/unusableSteps";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import {
   keepOperatorSuppliedText,
@@ -3031,6 +3036,41 @@ function keptOutputRemedy(takesInvitation: boolean, retryWith: string): string {
 }
 
 /**
+ * The step settings Alcove ignores in `existing`'s linkage terms, each named
+ * with its linkage key, where deleting them leaves no difference from
+ * `accepted`; otherwise none.
+ */
+function ignoredSettingsAloneDiffer(
+  existing: ExchangeSpec,
+  accepted: LinkageTerms,
+): string[] {
+  const named = unusableTransformSteps(existing.linkageTerms, {
+    nameIgnoredSettings: true,
+  })
+    .filter(({ ignoredSetting }) => ignoredSetting)
+    .map(({ name }) => name);
+  if (named.length === 0) return [];
+  const left = diffKeptLinkageTerms({
+    existing: {
+      ...existing,
+      linkageTerms: withoutIgnoredTransformSettings(existing.linkageTerms),
+    },
+    accepted,
+    log: { info: () => {} },
+  });
+  return left.length === 0 ? named : [];
+}
+
+/** The step comes first, since a long list is cut at its end. */
+function ignoredSettingRemedy(named: string[], retryWith: string): string {
+  return (
+    "Delete every setting Alcove does not have, and any params line left " +
+    "empty, from linkage_terms in this file, then retry with " +
+    `${retryWith}. The file holds ${listedSettings(named)}`
+  );
+}
+
+/**
  * Reconcile a pre-existing configuration file against an acceptance, which
  * keeps it where it agrees with the invitation (and, online, the URL).
  *
@@ -3103,6 +3143,12 @@ function reconcileAcceptConfig(params: {
           takenInvitation.linkageTerms,
         )),
   ];
+  const ignored =
+    conn.conflicts.length === 0 &&
+    conflicts.length > 0 &&
+    listed.length === conflicts.length
+      ? ignoredSettingsAloneDiffer(existing, myTerms)
+      : [];
   // The invitation's own refusal goes first: the other remedies are edits to
   // the file, which do not change it.
   if (conflicts.length + conn.conflicts.length > 0)
@@ -3113,15 +3159,17 @@ function reconcileAcceptConfig(params: {
         against,
         retryWith,
         diffs: [...listed, ...conn.conflicts],
-        ...(takenInvitation !== undefined && conn.conflicts.length === 0
-          ? {
-              remedy: conflicts.some(({ step }) => step !== undefined)
-                ? `${KEPT_TERMS_DIFFER_REMEDY} To take it into this file ` +
-                  `instead, resolve the differences below, then retry with ` +
-                  `${retryWith}.`
-                : KEPT_TERMS_DIFFER_REMEDY,
-            }
-          : {}),
+        ...(ignored.length > 0
+          ? { remedy: ignoredSettingRemedy(ignored, retryWith) }
+          : takenInvitation !== undefined && conn.conflicts.length === 0
+            ? {
+                remedy: conflicts.some(({ step }) => step !== undefined)
+                  ? `${KEPT_TERMS_DIFFER_REMEDY} To take it into this file ` +
+                    `instead, resolve the differences below, then retry with ` +
+                    `${retryWith}.`
+                  : KEPT_TERMS_DIFFER_REMEDY,
+              }
+            : {}),
       })
     );
   // After the comparisons above, which name the difference where there is one,

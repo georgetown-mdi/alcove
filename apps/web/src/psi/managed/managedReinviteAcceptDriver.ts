@@ -28,6 +28,7 @@ import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { defaultRelayBuild } from "@utils/clientConfig";
 
+import { IGNORED_SETTING_IN_INVITATION_REMEDY } from "../acceptInvitation";
 import { INVITATION_TEXT_REFUSAL_TEXT } from "../invitationToken";
 
 import {
@@ -220,7 +221,7 @@ export async function takePartnerReinvite(
   let token;
   try {
     token = await deps.decode(encoded);
-    refuseUnusableInvitation(token);
+    refuseUnusableInvitation(token, IGNORED_SETTING_IN_INVITATION_REMEDY);
   } catch (error) {
     return {
       kind: "unreadable",

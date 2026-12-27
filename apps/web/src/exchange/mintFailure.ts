@@ -112,7 +112,7 @@ export function mintFailureAlert(
   if (error instanceof InvitationFileError)
     return invitationFileAlert(error.failure);
   if (error instanceof UnusableInvitationError)
-    return { title, message: error.message };
+    return { title, message: sanitizeErrorForDisplay(error) };
   // The tag is read after the class tests rather than before them: the read
   // walks `.cause` links, and an accessor that throws there propagates out
   // of this function, which must not cost a file error its alert.

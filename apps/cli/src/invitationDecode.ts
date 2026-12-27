@@ -125,6 +125,10 @@ export async function readInvitation(
   return read;
 }
 
+const IGNORED_SETTING_IN_INVITATION_REMEDY =
+  "Ask your partner to delete each such setting and invite again. If your " +
+  "alcove.yaml has it too, delete it there.";
+
 /**
  * Refuse `token` by name where its expiry has passed, or where it holds a
  * setting no exchange can use.
@@ -137,7 +141,7 @@ export function refuseUnprovidingInvitation(token: InvitationToken): void {
         "new invitation",
     );
   try {
-    refuseUnusableInvitation(token);
+    refuseUnusableInvitation(token, IGNORED_SETTING_IN_INVITATION_REMEDY);
   } catch (err) {
     if (!(err instanceof UnusableInvitationError)) throw err;
     throw new InvitationRefusedError("unusableSetting", err.message);

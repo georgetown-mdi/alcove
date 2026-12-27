@@ -1,10 +1,12 @@
 import { describe, expect, test } from "vitest";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
+import { camelizeKeys } from "@alcove/document-schema/camelizeKeys";
 import type {
   LinkageTerms,
   TransformStep,
 } from "@alcove/linkage-terms/linkageTermsSchema";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import {
   decodeInvitation,
@@ -130,11 +132,6 @@ const UNUSABLE: Array<[string, InvitationToken, string]> = [
         "a date output format that holds no part of a date",
         { function: "parse_date", params: { outputFormat: "x" } },
         `the output date format ${OF_KEY_2}`,
-      ],
-      [
-        "a setting the step does not take",
-        { function: "trim_whitespace", params: { [AUTHORED]: 1 } },
-        `a setting Alcove does not have ${OF_KEY_2}`,
       ],
       [
         "a substring that reads nothing",
@@ -348,6 +345,104 @@ test.each<[string, InvitationToken, string, string | undefined]>([
     });
   },
 );
+
+const IGNORED = { function: "trim_whitespace", params: { fillChar: "x" } };
+
+describe("a step setting Alcove ignores", () => {
+  const opened = `This invitation holds a setting no exchange can use: a setting Alcove does not have ${OF_KEY_2}.`;
+  const made =
+    "The invitation would hold a setting no exchange can use: " +
+    `a setting Alcove does not have (fill_char) ${OF_KEY_2}.`;
+
+  test("is named as the file spells it only where the invitation is made", async () => {
+    await expectRefusals(token(undefined, termsWithSteps(IGNORED)), {
+      opening: opened,
+      making: made,
+    });
+  });
+
+  test("takes the app's next step where it is all that is refused", () => {
+    const terms = termsWithSteps(IGNORED);
+    expect(() =>
+      refuseUnusableInvitation(token(undefined, terms), "Go on."),
+    ).toThrow(`${opened} Go on.`);
+    expect(() => assertInvitationTermsUsable(terms, "Go on.")).toThrow(
+      `${made} Go on.`,
+    );
+  });
+
+  test("keeps the usual next step beside any other refusal", () => {
+    const terms = termsWithSteps(IGNORED, { function: "pad_left" });
+    const both = termsWithSteps(IGNORED, {
+      function: "substring",
+      params: { start: 0, length: 4 },
+    });
+    expect(() => assertInvitationTermsUsable(both, "Go on.")).toThrow(CORRECT);
+    expect(() =>
+      refuseUnusableInvitation(token(sftp({ host: "a/b" }), terms), "Go on."),
+    ).toThrow(ASK);
+  });
+
+  test("names three settings of a step, then how many more", () => {
+    const terms = termsWithSteps({
+      function: "trim_whitespace",
+      params: { a: 1, b: 2, c: 3, d: 4, e: 5 },
+    });
+    expect(() => assertInvitationTermsUsable(terms)).toThrow(
+      "(a, b, c, and 2 more)",
+    );
+  });
+
+  test.each([
+    "Length",
+    "LENGTH",
+    "Output_Format",
+    "fill_char",
+    "use_a_prefix",
+    "a_b_c",
+    "fill__char",
+  ])("shows the setting %s as the file writes it", (written) => {
+    const terms = termsWithSteps({
+      function: "trim_whitespace",
+      params: camelizeKeys({ [written]: 1 }) as Record<string, number>,
+    });
+    expect(() => assertInvitationTermsUsable(terms)).toThrow(`(${written})`);
+  });
+
+  test.each([
+    ["letters", "n"],
+    ["characters the display escapes", "\u00e9"],
+  ])(
+    "leaves its next step whole beside three long names of %s on each of three keys",
+    (_label, character) => {
+      const names = ["a", "b", "c"].map(
+        (first) => first + character.repeat(254),
+      );
+      const step = {
+        function: "trim_whitespace",
+        params: Object.fromEntries(names.map((name) => [name, 1])),
+      };
+      const terms = getDefaultLinkageTerms("Agency A");
+      const linkageKeys = terms.linkageKeys.map((key) => ({
+        ...key,
+        elements: key.elements.map((element) => ({
+          ...element,
+          transform: [step],
+        })),
+      }));
+      const remedy = "r".repeat(240);
+      let shown = "";
+      try {
+        assertInvitationTermsUsable({ ...terms, linkageKeys }, remedy);
+      } catch (error) {
+        shown = sanitizeErrorForDisplay(error);
+      }
+      expect(shown).toContain(
+        `; and ${linkageKeys.length - 3} more. ${remedy}`,
+      );
+    },
+  );
+});
 
 describe("an invitation holding a setting no exchange can use", () => {
   test.each(UNUSABLE)(

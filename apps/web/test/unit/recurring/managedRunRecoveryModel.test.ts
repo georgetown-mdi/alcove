@@ -83,16 +83,28 @@ const BAD_SERVERS: ConnectionEndpoint = {
 };
 
 /** Core's refusal to make an invitation holding `connectionEndpoint` and,
- * where `badStep`, a transform step that cannot run. */
+ * where `badStep`, a transform step that cannot run, or one with a setting
+ * Alcove ignores. */
 async function mintRefusal(
   connectionEndpoint: ConnectionEndpoint,
-  badStep: boolean,
+  badStep: boolean | "ignored-setting",
 ): Promise<UnusableInvitationError> {
   const linkageTerms = structuredClone(getDefaultLinkageTerms("Agency A"));
-  if (badStep)
-    linkageTerms.linkageKeys[0].elements[0].transform = [
-      { function: "pad_left" },
+  if (badStep) {
+    // The default terms share an element between keys, so one is replaced.
+    const [element, ...elements] = linkageTerms.linkageKeys[0].elements;
+    linkageTerms.linkageKeys[0].elements = [
+      {
+        ...element,
+        transform: [
+          badStep === "ignored-setting"
+            ? { function: "trim_whitespace", params: { fillChar: "x" } }
+            : { function: "pad_left" },
+        ],
+      },
+      ...elements,
     ];
+  }
   try {
     await encodeUsableInvitation({
       version: "1",
@@ -299,7 +311,7 @@ describe("the re-invite mint", () => {
   test.each<{
     form: string;
     endpoint: ConnectionEndpoint;
-    badStep: boolean;
+    badStep: boolean | "ignored-setting";
     message: string;
   }>([
     {
@@ -321,6 +333,15 @@ describe("the re-invite mint", () => {
         "The invitation would hold a setting no exchange can use: a " +
         "transform step of its linkage keys that Alcove cannot run. Your " +
         "partner's Alcove would refuse it. Set up a new exchange.",
+    },
+    {
+      form: "a step setting Alcove ignores",
+      endpoint: { channel: "webrtc", host: "peers.example.org" },
+      badStep: "ignored-setting",
+      message:
+        "The invitation would hold a setting no exchange can use: a setting " +
+        "Alcove does not have (fill_char) in a transform step of linkage key " +
+        "1. Your partner's Alcove would refuse it. Set up a new exchange.",
     },
     {
       form: "servers, and a transform step past those named",
@@ -366,6 +387,22 @@ describe("the re-invite mint", () => {
       });
     },
   );
+
+  test("a long refused sentence is shown whole", () => {
+    const stated = `The invitation would hold settings: ${"s".repeat(600)}.`;
+    const failed = fold([
+      { type: "reinvite-started", site: "recovery" },
+      {
+        type: "reinvite-failed",
+        cause: "unusable-setting",
+        stated,
+        kinds: ["transformStep"],
+      },
+    ]);
+    expect(managedReinviteFailureAt(failed, "recovery")?.message).toBe(
+      `${stated} Your partner's Alcove would refuse it. Set up a new exchange.`,
+    );
+  });
 
   test("a failed mint's alert goes at the next mint or run start", () => {
     const failed = fold([
