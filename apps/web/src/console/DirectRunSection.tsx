@@ -10,17 +10,17 @@ import {
   SERVER_JOB_KEEP_OPEN_BODY,
   StartPageLink,
   untakenRecordConfirm,
-} from "./RunSurface";
-import { RunSectionTail, useRunHeadingFocus } from "./RunSectionTail";
-import { reattachHeading, runReattachView } from "./reattachedRunState";
-import { awaitingPartner } from "./exchangeRun";
-import { endedByFailure } from "./runFailure";
-import { useDiscardFolder } from "./discardFolder";
-import { useJobExchangeRecordOffer } from "./useJobExchangeRecordOffer";
+} from "@exchange/RunSurface";
+import { RunSectionTail, useRunHeadingFocus } from "@exchange/RunSectionTail";
+import { reattachHeading, runReattachView } from "@exchange/reattachedRunState";
+import { awaitingPartner } from "@exchange/exchangeRun";
+import { endedByFailure } from "@exchange/runFailure";
+import { useDiscardFolder } from "@exchange/discardFolder";
+import { useJobExchangeRecordOffer } from "@exchange/useJobExchangeRecordOffer";
 
-import type { ExchangeRun } from "./exchangeRun";
+import type { ExchangeRun } from "@exchange/exchangeRun";
 import type { JobRunStatus } from "@psi/jobClient/serverJobExchangeDriver";
-import type { RunFailure } from "./runFailure";
+import type { RunFailure } from "@exchange/runFailure";
 import type { RunOutputs } from "@psi/runOutputs";
 
 /**

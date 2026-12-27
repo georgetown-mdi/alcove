@@ -9,33 +9,33 @@ import {
 } from "@psi/sharedFolderWords";
 import { runDiagnosticsProblems } from "@psi/runDiagnosticsModel";
 
+import styles from "@styles/app.module.css";
+
 import {
   FILEDROP_CONNECTION_TUNING,
   SFTP_CONNECTION_TUNING,
   connectionTuningProblems,
-} from "@console/connectionTuningModel";
+} from "./connectionTuningModel";
 import {
   SPLIT_PAIR_RETAIN_LOCKED_REASON,
   exchangeFilesProblems,
   withRequiredRetain,
-} from "@console/exchangeFilesModel";
+} from "./exchangeFilesModel";
 import {
   SPLIT_RETAIN_REQUIRED_TITLE,
   splitRendezvousRetainProblem,
-} from "@console/filedropRendezvousChoice";
-import { ConnectionTuningCard } from "@console/ConnectionTuningCard";
-import { ExchangeFilesCard } from "@console/ExchangeFilesCard";
-import { RunDiagnosticsCard } from "@console/RunDiagnosticsCard";
-import { SftpConnectionCard } from "@console/SftpConnectionCard";
-import { SharedFolderExposureNotice } from "@console/SharedFolderExposureNotice";
-import { quickExchangeSftpRefusal } from "@console/quickExchangeSftpRefusal";
-import styles from "@styles/app.module.css";
-
+} from "./filedropRendezvousChoice";
+import { ConnectionTuningCard } from "./ConnectionTuningCard";
+import { ExchangeFilesCard } from "./ExchangeFilesCard";
+import { RunDiagnosticsCard } from "./RunDiagnosticsCard";
+import { SftpConnectionCard } from "./SftpConnectionCard";
+import { SharedFolderExposureNotice } from "./SharedFolderExposureNotice";
 import { directServerBlockedReason } from "./directExchangeModel";
+import { quickExchangeSftpRefusal } from "./quickExchangeSftpRefusal";
 
-import type { ConnectionTuningDraft } from "@console/connectionTuningModel";
+import type { ConnectionTuningDraft } from "./connectionTuningModel";
 import type { DirectTransport } from "./directExchangeModel";
-import type { ExchangeFilesDraft } from "@console/exchangeFilesModel";
+import type { ExchangeFilesDraft } from "./exchangeFilesModel";
 import type { JobRendezvousConfig } from "@psi/jobClient/workInputClient";
 import type { RunDiagnosticsDraft } from "@psi/runDiagnosticsModel";
 import type { SftpConnectionProjection } from "@alcove/console-job-api/sftpConnection";

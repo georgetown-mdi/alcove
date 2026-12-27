@@ -10,9 +10,9 @@ import {
 } from "@psi/jobClient/consoleJobAttachment";
 import { useRequestGeneration } from "@utils/requestGeneration";
 
-import { initialRun, runWithFailure } from "./exchangeRun";
-import { buildRunEvents } from "./runEvents";
-import { failureFor } from "./runFailure";
+import { initialRun, runWithFailure } from "@exchange/exchangeRun";
+import { buildRunEvents } from "@exchange/runEvents";
+import { failureFor } from "@exchange/runFailure";
 
 import type {
   JobExchangeOptions,
@@ -24,10 +24,10 @@ import type {
 } from "@psi/jobClient/serverJobExchangeDriver";
 import type { DirectTransport } from "./directExchangeModel";
 import type { ExchangeErrorCategory } from "@psi/exchangeLifecycle";
-import type { ExchangeRun } from "./exchangeRun";
+import type { ExchangeRun } from "@exchange/exchangeRun";
 import type { RunConfiguration } from "@alcove/console-job-api/runConfiguration";
 import type { RunDiagnosticsIntentFields } from "@psi/runDiagnosticsModel";
-import type { RunFailure } from "./runFailure";
+import type { RunFailure } from "@exchange/runFailure";
 import type { RunOutputs } from "@psi/runOutputs";
 
 /**

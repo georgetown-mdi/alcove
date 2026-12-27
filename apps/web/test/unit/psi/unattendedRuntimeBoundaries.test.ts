@@ -783,9 +783,9 @@ const BACKUP_WRITER = "writeBackupToWorkingFolder";
  * grant to write through. */
 const ONE_OFF_EXCHANGE_SURFACES = [
   "exchange/AcceptorExchangeSection.tsx",
-  "exchange/DirectRunSection.tsx",
+  "console/DirectRunSection.tsx",
   "exchange/InviterExchangeSection.tsx",
-  "exchange/RecoveredExchangePanel.tsx",
+  "console/RecoveredExchangePanel.tsx",
   "exchange/RunSectionTail.tsx",
 ];
 
@@ -842,7 +842,7 @@ describe("writing a run's results into the granted folder", () => {
     // A guard nothing can fail asserts nothing: a one-off surface calling the
     // writer, calling it through a namespace import, renaming it on import, or
     // handing it on as a value is each reported.
-    const file = "exchange/DirectRunSection.tsx";
+    const file = "console/DirectRunSection.tsx";
     expect(
       symbolSites(
         file,

@@ -19,32 +19,28 @@ import {
 } from "@psi/runDiagnosticsModel";
 
 import {
-  CONNECTION_TUNING_DEFAULT,
-  FILEDROP_CONNECTION_TUNING,
-  SFTP_CONNECTION_TUNING,
-  connectionTuningOptions,
-  withConnectionTuning,
-} from "@console/connectionTuningModel";
-import {
   CSV_DELIMITER_LOCAL_NOTICE,
   CsvDelimiterField,
 } from "@components/CsvDelimiterField";
-import {
-  EXCHANGE_FILES_DEFAULT,
-  exchangeFilesOptions,
-  withRequiredRetain,
-} from "@console/exchangeFilesModel";
 import {
   INITIAL_CSV_DELIMITER_CHOICE,
   resolveCsvDelimiter,
 } from "@components/csvDelimiterChoice";
 import { AppPage } from "@components/AppPage";
+import { CONSOLE_INSTRUCTIONS_URL } from "@exchange/userGuide";
 import { NewTabLink } from "@components/NewTabLink";
-import { ServerFilePicker } from "@console/ServerFilePicker";
-import { SharedSigningKeyWarning } from "@console/SharedSigningKeyWarning";
+import { TopBar } from "@exchange/TopBar";
+import { WorkShell } from "@exchange/WorkShell";
+import { serverJobPeerWindowBody } from "@exchange/RunSurface";
 import styles from "@styles/app.module.css";
-import { usesSeparateFolders } from "@console/sftpConnectionChoice";
 
+import {
+  CONNECTION_TUNING_DEFAULT,
+  FILEDROP_CONNECTION_TUNING,
+  SFTP_CONNECTION_TUNING,
+  connectionTuningOptions,
+  withConnectionTuning,
+} from "./connectionTuningModel";
 import {
   DIRECT_DEDUPLICATE_DEFAULT,
   DIRECT_LINKAGE_STRATEGY_DEFAULT,
@@ -57,15 +53,19 @@ import {
   directFileSanitizedNotice,
   directLinkageStrategyIntentFields,
 } from "./directExchangeModel";
-import { WorkShell } from "./WorkShell";
+import {
+  EXCHANGE_FILES_DEFAULT,
+  exchangeFilesOptions,
+  withRequiredRetain,
+} from "./exchangeFilesModel";
+import { ServerFilePicker } from "./ServerFilePicker";
+import { SharedSigningKeyWarning } from "./SharedSigningKeyWarning";
+import { usesSeparateFolders } from "./sftpConnectionChoice";
 
-import { CONSOLE_INSTRUCTIONS_URL } from "./userGuide";
 import { DirectConfirmSection } from "./DirectConfirmSection";
 import { DirectRunSection } from "./DirectRunSection";
 import { DirectServerSection } from "./DirectServerSection";
 import { RecoveredExchangePanel } from "./RecoveredExchangePanel";
-import { TopBar } from "./TopBar";
-import { serverJobPeerWindowBody } from "./RunSurface";
 import { useDirectExchange } from "./useDirectExchange";
 
 import type { DirectStep, DirectTransport } from "./directExchangeModel";
@@ -77,9 +77,9 @@ import type {
   JobRendezvousConfig,
   ProfiledJobInput,
 } from "@psi/jobClient/workInputClient";
-import type { ConnectionTuningDraft } from "@console/connectionTuningModel";
+import type { ConnectionTuningDraft } from "./connectionTuningModel";
 import type { CsvDelimiterChoice } from "@components/csvDelimiterChoice";
-import type { ExchangeFilesDraft } from "@console/exchangeFilesModel";
+import type { ExchangeFilesDraft } from "./exchangeFilesModel";
 import type { LinkageStrategy } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { RailStep } from "@psi/rail";
 import type { RunDiagnosticsDraft } from "@psi/runDiagnosticsModel";

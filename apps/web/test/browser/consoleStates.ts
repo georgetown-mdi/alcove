@@ -14,10 +14,10 @@ import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTe
 import { ConsoleAcceptorScreen } from "@console/ConsoleAcceptorScreen";
 import { ConsoleInviterScreen } from "@console/ConsoleInviterScreen";
 import { ConsoleVerifyScreen } from "@console/ConsoleVerifyScreen";
-import { DirectExchangeScreen } from "@exchange/DirectExchangeScreen";
+import { DirectExchangeScreen } from "@console/DirectExchangeScreen";
 import { Lobby } from "@exchange/Lobby";
 import { NotFound } from "@components/NotFound";
-import { RecoveredExchangePanel } from "@exchange/RecoveredExchangePanel";
+import { RecoveredExchangePanel } from "@console/RecoveredExchangePanel";
 import { RecurringHandoff } from "@console/RecurringHandoff";
 
 import {

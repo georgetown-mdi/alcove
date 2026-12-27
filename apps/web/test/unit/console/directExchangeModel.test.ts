@@ -39,7 +39,7 @@ import {
   directRecordIdentifierNotice,
   directServerBlockedReason,
   previewInferredTerms,
-} from "@exchange/directExchangeModel";
+} from "@console/directExchangeModel";
 import {
   EXCHANGE_FILES_DEFAULT,
   exchangeFilesProblems,
@@ -55,7 +55,7 @@ import type {
 import type {
   DirectFileState,
   DirectServerGates,
-} from "@exchange/directExchangeModel";
+} from "@console/directExchangeModel";
 import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
 
 const LINKABLE_COLUMNS = [

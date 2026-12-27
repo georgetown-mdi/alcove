@@ -2,7 +2,7 @@
  * The one copy for a linkage-strategy authoring control, shared by the two
  * surfaces that offer the choice: the invitation flow's key editor
  * ({@link ../exchange/KeysTab}) and the console's Direct-exchange confirm screen
- * ({@link ../exchange/DirectConfirmSection}).
+ * ({@link ../console/DirectConfirmSection}).
  *
  * The disclosure note is the consent-critical half of the choice -- its body
  * is {@link SINGLE_PASS_TERMS_STATEMENT}, the words the partner reads again on

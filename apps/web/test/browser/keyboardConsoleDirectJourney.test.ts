@@ -8,7 +8,7 @@ import { createElement } from "react";
 
 import "@mantine/core/styles.css";
 
-import { DirectExchangeScreen } from "@exchange/DirectExchangeScreen";
+import { DirectExchangeScreen } from "@console/DirectExchangeScreen";
 
 import { AUTHORED_SFTP, stubConsoleJobApi } from "./consoleStates";
 import {

@@ -18,7 +18,7 @@ import {
   UNTAKEN_RECORD_CONFIRM_BODY,
 } from "@exchange/RunSurface";
 import { ConsoleInviterScreen } from "@console/ConsoleInviterScreen";
-import { DISCARD_CONFIRM_BODY } from "@exchange/RecoveredExchangePanel";
+import { DISCARD_CONFIRM_BODY } from "@console/RecoveredExchangePanel";
 import { DISCARD_KEEPS_EXCHANGE_FILES } from "@exchange/discardFolder";
 import { PARTNER_CERTIFICATE_REFUSAL_MESSAGES } from "@alcove/core/exchange/signingChecks";
 import { TRUST_PRESENTED_FINGERPRINT_LABEL } from "@console/partnerCertificateRefusal";

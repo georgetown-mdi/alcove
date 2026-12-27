@@ -36,18 +36,18 @@ import { Lobby } from "@exchange/Lobby";
 import {
   DIRECT_DEDUPLICATE_SIDE_NOTICE,
   DIRECT_LINKAGE_STRATEGY_AGREEMENT_NOTICE,
-} from "@exchange/directExchangeModel";
+} from "@console/directExchangeModel";
 import {
   RETAIN_MODE_BILATERAL_NOTICE,
   SPLIT_PAIR_RETAIN_LOCKED_REASON,
   WRITE_WITHOUT_RENAMING_NOTICE,
 } from "@console/exchangeFilesModel";
-import { DirectExchangeScreen } from "@exchange/DirectExchangeScreen";
+import { DirectExchangeScreen } from "@console/DirectExchangeScreen";
 import { SHARED_SIGNING_KEY_TITLE } from "@console/sharedSigningKeyModel";
 import { SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT } from "@psi/sftpServerFields";
 import { SPLIT_RENDEZVOUS_RETAIN_REQUIREMENT } from "@console/filedropRendezvousChoice";
 import { UNDESCRIBABLE_RECORD_LEAD } from "@exchange/RecordDownload";
-import { useDirectExchange } from "@exchange/useDirectExchange";
+import { useDirectExchange } from "@console/useDirectExchange";
 
 import { CONTROLS_ONLY_HEADER_PROFILE } from "../utils/unnamedColumnProfiles";
 

@@ -7,7 +7,7 @@ import { page } from "vitest/browser";
 import { createElement } from "react";
 
 import { CONNECTION_TUNING_DEFAULT } from "@console/connectionTuningModel";
-import { DirectServerSection } from "@exchange/DirectServerSection";
+import { DirectServerSection } from "@console/DirectServerSection";
 import { EXCHANGE_FILES_DEFAULT } from "@console/exchangeFilesModel";
 import { RUN_DIAGNOSTICS_DEFAULT } from "@psi/runDiagnosticsModel";
 import { SecretsFilePicker } from "@console/SecretsFilePicker";
@@ -15,7 +15,7 @@ import { ServerFilePicker } from "@console/ServerFilePicker";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 
-import type { DirectTransport } from "@exchange/directExchangeModel";
+import type { DirectTransport } from "@console/directExchangeModel";
 import type { JobRendezvousConfig } from "@psi/jobClient/workInputClient";
 
 // The notices for a folder this console was started without, whose step is

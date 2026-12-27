@@ -70,7 +70,6 @@ import { APPLIANCE_FILE_ASSURANCE } from "@exchange/fileAssurance";
 import { CreateAlertNotice } from "@exchange/CreateAlertNotice";
 import { InviterExchangeSection } from "@exchange/InviterExchangeSection";
 import { InviterSteps } from "@exchange/InviterSteps";
-import { RecoveredExchangePanel } from "@exchange/RecoveredExchangePanel";
 import { YourFileSection } from "@exchange/YourFileSection";
 import { mintPlanFor } from "@exchange/mintPlan";
 
@@ -95,6 +94,7 @@ import {
   mintedAcceptKitExchange,
   mintedOverKeptConfiguration,
 } from "./keptConfigurationAcceptKit";
+import { RecoveredExchangePanel } from "./RecoveredExchangePanel";
 import { consoleAcquiredCsv } from "./consoleAcquiredCsv";
 import { keptFilesMintNotice } from "./consoleInvitationModel";
 import { usesSeparateFolders } from "./sftpConnectionChoice";

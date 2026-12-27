@@ -770,7 +770,7 @@ test("handler: an --identity still holding the init placeholder exits 64", async
 
 test("handler: a file with ZIP, state and county columns runs the geography rules", async () => {
   // The same keys and fields the web app's direct exchange previews
-  // for this header (apps/web/test/unit/exchange/directExchangeModel.test.ts),
+  // for this header (apps/web/test/unit/console/directExchangeModel.test.ts),
   // so the two parties of a CLI-to-browser quick exchange present equal terms.
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-zerogeo-"));
   const exitSpy = captureProcessExit();
@@ -818,7 +818,7 @@ test("handler: a file with ZIP, state and county columns runs the geography rule
 
 test("handler: a file with house number and ZIP columns runs the street number rule", async () => {
   // The same keys and fields the web app's direct exchange previews
-  // for this header (apps/web/test/unit/exchange/directExchangeModel.test.ts),
+  // for this header (apps/web/test/unit/console/directExchangeModel.test.ts),
   // so the two parties of a CLI-to-browser quick exchange present equal terms.
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-zerostreet-"));
   const exitSpy = captureProcessExit();

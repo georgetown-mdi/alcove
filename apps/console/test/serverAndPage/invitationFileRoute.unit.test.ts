@@ -46,7 +46,7 @@ import {
 import { HeldInvitations } from "@jobs/heldInvitations";
 import { INVITATION_REVIEW_OUTPUT_VERSION } from "@alcove/cli-contract";
 import { JobManager } from "@jobs/jobManager";
-import { consoleAcceptReview } from "@exchange/consoleAcceptReview";
+import { consoleAcceptReview } from "@console/consoleAcceptReview";
 import { deepLinkFor } from "@psi/invitation";
 import { workingFolderExchangeFilePaths } from "@jobs/workingFolderExchangeFiles";
 

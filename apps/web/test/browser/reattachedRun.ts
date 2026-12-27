@@ -3,7 +3,7 @@ import { page } from "vitest/browser";
 
 import { createElement } from "react";
 
-import { RecoveredExchangePanel } from "@exchange/RecoveredExchangePanel";
+import { RecoveredExchangePanel } from "@console/RecoveredExchangePanel";
 import { readAttachment } from "@psi/jobClient/consoleJobAttachment";
 
 import { alertStatus } from "./alertStatus";

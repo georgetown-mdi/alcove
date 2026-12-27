@@ -8,7 +8,7 @@
 import { everyExchangeRefusedText } from "@psi/acceptInvitation";
 
 import type { AcceptableInvitation } from "@psi/acceptInvitation";
-import type { KeptReviewLine } from "./keptConfigurationReviewModel";
+import type { KeptReviewLine } from "@exchange/keptConfigurationReviewModel";
 import type { ReviewedRefusedRuns } from "@alcove/cli-contract";
 
 /** The heading over the warning. */

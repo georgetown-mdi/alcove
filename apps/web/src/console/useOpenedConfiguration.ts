@@ -14,7 +14,7 @@ import { fetchConfigurationCheck } from "@psi/jobClient/configurationCheckClient
 import { fetchSharedSigningKeys } from "@psi/jobClient/signingIdentityClient";
 
 import { unconfirmedWriteAlert } from "@exchange/inviterScreenModel";
-import { useWorkingFolderSettings } from "@exchange/useWorkingFolderSettings";
+import { useWorkingFolderSettings } from "./useWorkingFolderSettings";
 
 import {
   CONFIGURATION_BUSY_HOLD,

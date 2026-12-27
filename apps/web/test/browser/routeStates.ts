@@ -35,7 +35,7 @@ import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 import { DefaultCatchBoundary } from "@components/DefaultCatchBoundary";
-import { DirectExchangeScreen } from "@exchange/DirectExchangeScreen";
+import { DirectExchangeScreen } from "@console/DirectExchangeScreen";
 import { WebInviterScreen as InviterScreen } from "@exchange/WebInviterScreen";
 import { Lobby } from "@exchange/Lobby";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";

@@ -8,7 +8,7 @@ import {
   INVITATION_NOT_HELD_TEXT,
   consoleAcceptPageReview,
   consoleAcceptReview,
-} from "@exchange/consoleAcceptReview";
+} from "@console/consoleAcceptReview";
 import {
   INVITATION_PASTE_NOT_READ_TEXT,
   heldInvitationFragment,

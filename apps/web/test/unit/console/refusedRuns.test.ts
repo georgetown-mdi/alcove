@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
-import { refusedRunsOf, refusedRunsWarning } from "@exchange/refusedRunsModel";
-import { consoleAcceptReview } from "@exchange/consoleAcceptReview";
+import { refusedRunsOf, refusedRunsWarning } from "@console/refusedRunsModel";
+import { consoleAcceptReview } from "@console/consoleAcceptReview";
 
 import { REVIEWED_TERMS } from "@alcove/testkit/reviewedInvitation";
 
