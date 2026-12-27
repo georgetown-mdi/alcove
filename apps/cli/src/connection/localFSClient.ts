@@ -10,6 +10,10 @@ import {
   UsageError,
 } from "@alcove/errors/errors";
 import {
+  SHARE_SIGN_IN_POSSIBLE_CAUSE,
+  SHARE_SIGN_IN_STEP,
+} from "@alcove/failure-causes/checkProblem";
+import {
   failureCauseOf,
   failureCauseSentence,
   markFailureCause,
@@ -30,6 +34,8 @@ import type {
 import type { FolderMissingCode } from "@alcove/failure-causes/failureCause";
 import { pathForSystem } from "@alcove/party-files/realPath";
 
+import { NATIVE_SHARE_CHECK_DOC_URL } from "../docLinks";
+import { isUnnamedNetworkFolderError } from "../networkFolder";
 import { InputNotFoundError } from "../util/exit";
 import { markFolderSource } from "./folderSources";
 import type { FolderSources } from "./folderSources";
@@ -160,8 +166,13 @@ export async function checkFiledropDirectory(
         : code === "EROFS"
           ? "Mount the folder writable (in a container, drop :ro from its " +
             "mount), then run again."
-          : "Mount the folder so this process can reach it (in a container, " +
-            "mount it at that path), then run again.";
+          : isUnnamedNetworkFolderError(dirPath, err)
+            ? `${SHARE_SIGN_IN_POSSIBLE_CAUSE} To check, run 'alcove doctor ` +
+              "mount' on the folder as the account that will run the " +
+              `exchange. ${SHARE_SIGN_IN_STEP} See ` +
+              NATIVE_SHARE_CHECK_DOC_URL
+            : "Mount the folder so this process can reach it (in a container, " +
+              "mount it at that path), then run again.";
     throw markStatesItsOwnNextStep(
       new Error(
         `Cannot read or write the folder ${redactPrivateKeyMaterial(dirPath)}` +

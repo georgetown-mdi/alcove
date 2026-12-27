@@ -9,8 +9,9 @@ export const CHECK_OUTPUT_VERSION = 1;
  * configuration (`changeSetting`), run a command (`runCommand`), ask the
  * partner (`askPartner`), mount a folder where this process can reach it
  * (`mountFolder`), give the user this process runs as access to a file or
- * folder (`grantAccess`), run the newer version of Alcove that wrote a file
- * (`updateAlcove`), open outbound access from this host to a host and port
+ * folder (`grantAccess`), give the account that runs the exchange its own
+ * sign-in to a network share (`signInToShare`), run the newer version of
+ * Alcove that wrote a file (`updateAlcove`), open outbound access from this host to a host and port
  * (`openOutboundAccess`), make the signing identity under a name the
  * operator gives (`nameIdentity`), make a new shared secret with the
  * partner through an invitation (`newInvitation`), correct this computer's
@@ -26,6 +27,7 @@ export const CHECK_REMEDY_KINDS = [
   "askPartner",
   "mountFolder",
   "grantAccess",
+  "signInToShare",
   "updateAlcove",
   "openOutboundAccess",
   "nameIdentity",
@@ -50,7 +52,8 @@ export type CheckOutboundProtocol = "tcp" | "udp";
  * the partner's invitation or names the same relay as it; the `folder` to
  * mount, as an absolute path, and where the image has a fixed mount point to
  * offer in its place, that `mountPoint`; the `path` of the
- * file or folder to give this process access to; nothing for the newer
+ * file or folder to give this process access to; the `path` of the network
+ * folder the account may have no sign-in to; nothing for the newer
  * version of Alcove, for the name, for a new invitation, for the clock, for
  * running the check again, for the network path, for the relay's operator,
  * or for the certificate authority to trust; or the `host`, `port` and
@@ -62,6 +65,7 @@ export type CheckRemedy =
   | { kind: "askPartner"; setting: string }
   | { kind: "mountFolder"; folder: string; mountPoint?: string }
   | { kind: "grantAccess"; path: string }
+  | { kind: "signInToShare"; path: string }
   | { kind: "updateAlcove" }
   | {
       kind: "openOutboundAccess";

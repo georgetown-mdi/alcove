@@ -40,6 +40,7 @@ import {
   mountFolderStep,
   mountPointStep,
   NEW_SHARED_SECRET_STEP,
+  signInToShareStep,
   UPDATE_ALCOVE_STEP,
 } from "@alcove/failure-causes/checkProblem";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
@@ -125,6 +126,7 @@ import {
   configFileFlag,
   keyFileFlag,
 } from "../optionDefinitions";
+import { isUnnamedNetworkFolderError } from "../networkFolder";
 import { isUnnamedSuppliedIdentity } from "../partyIdentity";
 import { ownTermsRefusals } from "../refusedRuns";
 import {
@@ -310,18 +312,20 @@ async function fileProblem({
 }
 
 /**
- * Whether this process is refused read and write access to `folder`. The
- * run's folder check reports such a failure without its code, so its calls
- * are made again to read it.
+ * The remedy for a `folder` the run's folder check could not use. That check
+ * reports the failure without its code, so its calls are made again to read
+ * it.
  */
-async function folderAccessRefused(folder: string): Promise<boolean> {
+async function unreachableFolderRemedy(folder: string): Promise<CheckRemedy> {
   try {
     await fs.access(folder, fs.constants.R_OK | fs.constants.W_OK);
     await assertFolderLists(folder);
-    return false;
   } catch (err) {
-    return accessRefused(err);
+    if (accessRefused(err)) return { kind: "grantAccess", path: folder };
+    if (isUnnamedNetworkFolderError(folder, err))
+      return { kind: "signInToShare", path: folder };
   }
+  return { kind: "mountFolder", folder };
 }
 
 /** The fixed mount point each shared folder setting's folder goes at in a
@@ -379,9 +383,7 @@ async function folderProblem({
       setting,
       "folderUnreachable",
       folder,
-      (await folderAccessRefused(folder))
-        ? { kind: "grantAccess", path: folder }
-        : { kind: "mountFolder", folder },
+      await unreachableFolderRemedy(folder),
     );
   }
 }
@@ -1387,6 +1389,8 @@ function remedyText(
       );
     case "grantAccess":
       return grantAccessStep(cause.kind, shownPath(remedy.path));
+    case "signInToShare":
+      return signInToShareStep(shownPath(remedy.path));
     case "updateAlcove":
       return UPDATE_ALCOVE_STEP;
     case "openOutboundAccess":

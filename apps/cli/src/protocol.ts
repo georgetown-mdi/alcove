@@ -198,6 +198,7 @@ import {
 import {
   PARTNER_ML_DSA_87_NOT_CHECKED_WARNING,
   partnerCertificatePinnedNotice,
+  slowerMatchingWarning,
   TERMINATED_RECORD_UNBUILT_WARNING,
   UNNAMED_PARTNER_ACCOUNTING_NOTE,
 } from "./run/notices";
@@ -2621,15 +2622,17 @@ export async function runProtocol(
       await loadCliPsiBackend({
         onNativeUnavailable: ({ error }) => {
           if (error) {
-            // A prebuild for this platform loaded far enough to fail -- an ABI or
-            // libc mismatch (e.g. ERR_DLOPEN_FAILED from a glibc-linked addon on
-            // musl, or a host glibc older than the prebuild requires). The native
-            // accelerator is off when we expected it on, so say so at info; the
-            // ordinary "no prebuild ships for this platform" case stays at debug.
-            log.info(
-              "native PSI addon failed to load, using WASM:",
-              sanitizeErrorForDisplay(error),
+            // A prebuild for this platform is there and did not load: a missing
+            // library, a policy that blocks it, or a libc older than it needs.
+            // The ordinary "no prebuild ships for this platform" case stays at
+            // debug, since nothing is broken there.
+            const notice = slowerMatchingWarning(error);
+            log.warn(
+              redactAndSanitizeForDisplay(notice, {
+                maxLength: WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
+              }),
             );
+            emit((e) => e.warning("slowerMatching", notice));
           } else {
             log.debug(
               "native PSI addon unavailable (no prebuild for this platform), using WASM",

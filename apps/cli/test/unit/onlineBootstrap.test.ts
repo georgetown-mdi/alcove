@@ -88,7 +88,6 @@ import {
 } from "@alcove/core/config/invitationFileHandling";
 import {
   applyEndpointSplitDirectories,
-  isNetworkFolderPath,
   connectionFromEndpoint,
   endpointFoldersRefusal,
   retainModeFlagsOverridden,
@@ -2473,21 +2472,6 @@ describe("endpointFoldersRefusal", () => {
       access.mockRestore();
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  });
-});
-
-describe("isNetworkFolderPath", () => {
-  test.each([
-    ["//host/share", true],
-    ["\\\\host\\share", true],
-    ["/\\host\\share", true],
-    ["\\/host/share", true],
-    ["/srv/share", false],
-    ["/srv//share", false],
-    ["C:\\share", false],
-    ["C:/share", false],
-  ])("%s -> %s", (folderPath, expected) => {
-    expect(isNetworkFolderPath(folderPath)).toBe(expected);
   });
 });
 

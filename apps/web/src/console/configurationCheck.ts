@@ -11,6 +11,7 @@ import {
   grantAccessStep,
   mountFolderStep,
   mountPointStep,
+  signInToShareStep,
   unfinishedRunSentences,
 } from "@alcove/failure-causes/checkProblem";
 import { HANDOFF_SIGNING_IDENTITY_PLACEHOLDER } from "@alcove/printed-run-commands/handoffBindPaths";
@@ -141,6 +142,8 @@ function remedyStep(
       );
     case "grantAccess":
       return grantAccessStep(cause, shownPath(remedy.path));
+    case "signInToShare":
+      return signInToShareStep(shownPath(remedy.path));
     case "updateAlcove":
       return UPDATE_ALCOVE_STEP;
     case "newInvitation":

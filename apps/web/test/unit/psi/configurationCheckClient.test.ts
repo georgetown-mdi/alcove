@@ -126,6 +126,23 @@ describe("fetchConfigurationCheck", () => {
     },
   );
 
+  test("a share the account may have no sign-in to is kept with its path", async () => {
+    const remedy = { kind: "signInToShare" as const, path: "//host/share" };
+    const answer = await read(
+      200,
+      checkBody([
+        {
+          setting: "connection.path",
+          cause: { kind: "folderUnreachable", path: "//host/share" },
+          remedy,
+        },
+      ]),
+    );
+    expect(answer).toMatchObject({
+      problems: [{ setting: "connection.path", found: { remedy } }],
+    });
+  });
+
   test("a mount point beside a folder to mount is kept", async () => {
     const remedy = {
       kind: "mountFolder" as const,

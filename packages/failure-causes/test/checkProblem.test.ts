@@ -6,6 +6,8 @@ import {
   LOCAL_CHECK_CAUSE_SENTENCES,
   mountFolderStep,
   mountPointStep,
+  SHARE_SIGN_IN_STEP,
+  signInToShareStep,
   unfinishedRunSentences,
 } from "../src/checkProblem.ts";
 
@@ -79,6 +81,13 @@ describe("the steps", () => {
     );
     expect(grantAccessStep("fileUnreadable", "/work/f")).toContain(
       "to read /work/f",
+    );
+  });
+
+  test("a share's sign-in is asked for of the account that runs the exchange", () => {
+    expect(signInToShareStep("//host/share")).toBe(
+      "run 'alcove doctor mount' on //host/share as the account that will " +
+        `run the exchange. ${SHARE_SIGN_IN_STEP}`,
     );
   });
 });

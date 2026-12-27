@@ -68,6 +68,18 @@ export const DECLARE_COLUMN_TYPE_DOC_URL = docsSectionUrl(
   "declaring-a-columns-type",
 );
 
+/** The CLI guide's section on a run that matches on the slower engine. */
+export const SLOWER_MATCHING_DOC_URL = docsSectionUrl(
+  "CLI",
+  "when-the-faster-matching-engine-does-not-load",
+);
+
+/** The native install page's section on `alcove doctor mount` for a share. */
+export const NATIVE_SHARE_CHECK_DOC_URL = docsSectionUrl(
+  "NATIVE_INSTALL",
+  "check-a-network-shared-folder",
+);
+
 /**
  * The native install page's section on a file server `alcove doctor probe`
  * cannot find or connect to.

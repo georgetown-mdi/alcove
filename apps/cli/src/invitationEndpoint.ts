@@ -30,6 +30,7 @@ import type { FolderMissingCode } from "@alcove/failure-causes/failureCause";
 
 import { checkFiledropDirectory } from "./connection/localFSClient";
 import type { RunnableConnectionConfig } from "./connectionFromUrl";
+import { isNetworkFolderPath } from "./networkFolder";
 import { filedropFolders } from "./resultFile";
 import { InputNotFoundError } from "./util/exit";
 
@@ -434,17 +435,6 @@ export const OWN_SPLIT_FOLDER_ARGUMENTS_TEMPLATE = ownSplitFolderArguments(
   "<YOUR PATH TO THE FOLDER YOU READ FROM>",
   "<YOUR PATH TO THE FOLDER YOU WRITE TO>",
 );
-
-/**
- * Whether `folderPath` is written as a network path: two leading separators
- * of either kind, which Windows opens as a UNC path on the host it names.
- * Decided by the text alone, the same on every platform.
- *
- * @internal exported for testing
- */
-export function isNetworkFolderPath(folderPath: string): boolean {
-  return /^[/\\]{2}/.test(folderPath);
-}
 
 /**
  * The folders a shared-folder `endpoint` names, to compare as paths. On Windows

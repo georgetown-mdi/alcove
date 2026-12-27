@@ -2,8 +2,16 @@ import fs from "node:fs";
 
 import { pathInFolder } from "@alcove/cli-contract/config-paths";
 import { defaultSigningFolder } from "@alcove/cli-contract/signing-identity-location";
+import {
+  SHARE_SIGN_IN_POSSIBLE_CAUSE,
+  SHARE_SIGN_IN_STEP,
+} from "@alcove/failure-causes/checkProblem";
 
-import { windowsTroubleshootingSection } from "../docLinks";
+import {
+  NATIVE_SHARE_CHECK_DOC_URL,
+  windowsTroubleshootingSection,
+} from "../docLinks";
+import { isUnnamedNetworkFolderError } from "../networkFolder";
 import type { SmbMountInput } from "./smbEnvironment";
 import type { DoctorCheckRecord, DoctorReport } from "./verdict";
 import { fail, ok, padSkipped, skipped, warn } from "./verdict";
@@ -181,6 +189,27 @@ function wordingFor(inImage: boolean) {
   };
 }
 
+/** What the check says of a folder it could not list, `err` being why. */
+function unreadableWording(
+  directory: string,
+  err: unknown,
+  wording: ReturnType<typeof wordingFor>,
+): { meaning: string; action: string } {
+  if (!isUnnamedNetworkFolderError(directory, err))
+    return {
+      meaning: wording.unreadableMeaning,
+      action: wording.unreadableAction,
+    };
+  return {
+    meaning:
+      "nothing about the share itself has been established. " +
+      SHARE_SIGN_IN_POSSIBLE_CAUSE,
+    action:
+      "run this check as the account that will run the exchange. " +
+      `${SHARE_SIGN_IN_STEP} See ${NATIVE_SHARE_CHECK_DOC_URL}`,
+  };
+}
+
 /** The marker cross-check: is the mounted folder the one the probe tested? */
 function markerCheck(
   directory: string,
@@ -266,12 +295,13 @@ export function runMountChecks(
   try {
     mountFs.readDirectory(directory);
   } catch (err) {
+    const { meaning, action } = unreadableWording(directory, err, wording);
     checks.push(
       fail(
         "mount_readable",
         `${directory} could not be read (${errorCode(err)}).`,
-        wording.unreadableMeaning,
-        wording.unreadableAction,
+        meaning,
+        action,
         { blocksRun: true },
       ),
     );

@@ -15,6 +15,7 @@ import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { TimeoutError } from "@alcove/connection-settings/promise";
 
 import {
+  checkFiledropDirectory,
   LocalFSClient,
   MAX_BYTES_PER_IO_CALL,
 } from "../../../src/connection/localFSClient";
@@ -30,6 +31,7 @@ import {
   MAX_DIRECTORY_ENTRIES,
   MAX_FILENAME_BYTES,
 } from "../../../src/connection/listingGuard";
+import { setPlatform } from "../../stubPlatform";
 
 // A lazily-generated stand-in for fs.opendir's Dir, read with raw (Buffer)
 // entry names as list() reads it: yields `total` synthetic entries one at a time and records how many were actually pulled. Generating
@@ -1437,6 +1439,39 @@ describe("connect retry and timeout", () => {
       expect(exitCodeForError(err)).toBe(69);
     } finally {
       spy.mockRestore();
+    }
+  });
+
+  test("a network folder Windows gives an unnamed error for gets the sign-in step, and exits 69", async () => {
+    const restore = setPlatform("win32");
+    const spy = vi.spyOn(fs, "access").mockRejectedValue(
+      Object.assign(new Error("UNKNOWN: unknown error, access"), {
+        code: "UNKNOWN",
+      }),
+    );
+    try {
+      const err: unknown = await checkFiledropDirectory(
+        "//host/share/folder",
+        "connection.path",
+      ).catch((e: unknown) => e);
+      expect((err as Error).message).toBe(
+        "Cannot read or write the folder //host/share/folder (from " +
+          "connection.path): UNKNOWN: unknown error, access. The account " +
+          "running Alcove may have no sign-in to the share. Windows gave an " +
+          "error that Alcove has no name for, so the cause may be something " +
+          "else. To check, run 'alcove doctor mount' on the folder as the " +
+          "account that will run the exchange. That account needs its own " +
+          "sign-in to the share, even if the folder opens for you in File " +
+          "Explorer. If it has none, ask whoever runs the file server to " +
+          "give it one. If it has one, check the path, and that this " +
+          "computer can reach the file server. See " +
+          "https://alcoveproject.org/docs/NATIVE_INSTALL#check-a-network-shared-folder",
+      );
+      expect(errorStatesItsOwnNextStep(err)).toBe(true);
+      expect(exitCodeForError(err)).toBe(69);
+    } finally {
+      spy.mockRestore();
+      restore();
     }
   });
 
