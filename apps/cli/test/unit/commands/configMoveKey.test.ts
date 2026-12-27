@@ -358,13 +358,21 @@ describe("alcove config move-key", () => {
       await faulted;
       expect(exit).toBe("exit:64");
       expect(stderr).toContain(
-        `the key is stored in the Vault secret secret/${vault.path} at ` +
-          `${vault.address}, but the key file at ${keyFile} could not be ` +
-          "read again, so this command did not remove it. Do not delete the " +
-          "key in Vault: it may be the only good copy. Once an exchange with " +
-          "this configuration has completed, remove the key file if it is " +
-          "still there.",
+        problem === "newer"
+          ? "a newer version of Alcove changed the key file while this " +
+              `command copied it to the Vault secret secret/${vault.path} at ` +
+              `${vault.address}, and the key file at ${keyFile} was left in ` +
+              "place. The key in Vault may be out of date. Make sure no " +
+              "exchange runs with this key file, then run this command again " +
+              "with that newer version."
+          : `the key is stored in the Vault secret secret/${vault.path} at ` +
+              `${vault.address}, but the key file at ${keyFile} could not be ` +
+              "read again, so this command did not remove it. Do not delete " +
+              "the key in Vault: it may be the only good copy. Once an " +
+              "exchange with this configuration has completed, remove the " +
+              "key file if it is still there.",
       );
+      expect(stderr.includes("only good copy")).toBe(problem !== "newer");
       expect(stderr).not.toContain("the key file changed");
       expect(stderr).not.toContain("current version");
       for (const part of CATALOG_STEP_PARTS) expect(stderr).not.toContain(part);

@@ -763,8 +763,9 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
       "The console did not start this exchange. It continues the exchange " +
       "your alcove.yaml set up, under the .alcove.key beside it, and " +
       "there is none in your working folder. Put this exchange's " +
-      ".alcove.key back beside alcove.yaml, then start the run again. If " +
-      "you no longer have it, start again with alcove invite.",
+      ".alcove.key, not an older copy, back beside alcove.yaml, then start " +
+      "the run again. If you no longer have it, start again with alcove " +
+      "invite.",
   }),
   [MOUNTED_KEY_FILE_INVALID_REFUSAL]: () => ({
     category: "config",
@@ -772,9 +773,11 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
     message:
       "The console did not start this exchange. The .alcove.key beside " +
       "alcove.yaml in your working folder is not a key file Alcove can " +
-      "read. Check that it is a regular file with read permission, holding " +
-      "the key Alcove wrote for this exchange, then start the run again. " +
-      "If you no longer have that key, start again with alcove invite.",
+      "read. Check that it is a regular file with read permission, and " +
+      "repair it if its contents are damaged. Do not put an older copy in " +
+      "its place. Then start the run again. If you cannot repair it, move " +
+      ".alcove.key out of your working folder and start again with alcove " +
+      "invite.",
   }),
   [MOUNTED_KEY_FILE_NEWER_REFUSAL]: () => ({
     category: "config",

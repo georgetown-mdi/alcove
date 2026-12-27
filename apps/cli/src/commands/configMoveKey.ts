@@ -125,6 +125,21 @@ function keyFileChanged(keyFilePath: string, location: string): Error {
 }
 
 /**
+ * {@link leftInPlace} for a key file a newer Alcove rewrote after this command
+ * read it. This version cannot tell which copy holds the current key, and that
+ * one compares the two.
+ */
+function keyFileRewrittenByNewer(keyFilePath: string, location: string): Error {
+  return leftInPlace(
+    UsageError,
+    `a newer version of Alcove changed the key file while this command copied it to ${location}`,
+    keyFilePath,
+    "The key in Vault may be out of date. Make sure no exchange runs with " +
+      "this key file, then run this command again with that newer version.",
+  );
+}
+
+/**
  * The failure where the key file is gone or could not be read once its key was
  * stored (`cause`, where a read says why): the store's copy was read back, and
  * nothing shows another good one, so it is kept.
@@ -268,7 +283,10 @@ export async function moveKeyFileToStore(
   try {
     current = loadKeyFile(target, { warnOnPermissive: false });
   } catch (err) {
-    if (keyFileUnusableCauseOf(err) === undefined) throw err;
+    const cause = keyFileUnusableCauseOf(err);
+    if (cause === undefined) throw err;
+    if (cause.problem === "newer")
+      throw keyFileRewrittenByNewer(keyFilePath, store.location);
     throw keyFileUnread(keyFilePath, store.location, err);
   }
   if (current === undefined) throw keyFileUnread(keyFilePath, store.location);

@@ -510,7 +510,7 @@ A reused configuration keeps its connection block and linkage terms, its `linkag
 - **[`expected_partner_deduplicate`](EXCHANGE_REFERENCE.md#expected_partner_deduplicate)** is set to the `deduplicate` the invitation states for your partner. An acceptance that [takes the invitation into a stored key](#taking-a-new-invitation-into-a-kept-configuration) refuses one stating a value other than the one recorded, so there it changes only a configuration that records none.
 - **[`connection.invitation_relay`](EXCHANGE_REFERENCE.md#connectioninvitation_relay)** is set to the relay the invitation names, or removed when it names none, and the line reporting the reused configuration says which. Your own `turn`, `stun`, and other connection keys are unchanged. Where the relay names a registrar, the review says a run registers there only when your side sets up its own connection on this relay ([the stated limit](spec/RELAY_CREDENTIALS.md#the-invitations-relay-locator)). Where the configuration sets [`allowed_relays`](EXCHANGE_REFERENCE.md#connectionallowed_relays), the review marks each TURN url `kept by connection.allowed_relays` or `left out by connection.allowed_relays`.
 
-A key file with no configuration beside it is never reused. If `--key-file` is not used and one already exists at the default path, acceptance fails, telling you to delete it or pass a different path.
+A key file with no configuration beside it is never reused. If `--key-file` is not used and one already exists at the default path, acceptance fails, telling you to move or remove it, or to pass a different path.
 
 #### Taking a new invitation into a kept configuration
 
@@ -704,7 +704,7 @@ A failure that states its own next step keeps it, and the line beneath it adds o
 
 Two of those checks run on one side only: the acceptor's check of its partner's `deduplicate` against the invitation, and the question about a partner's first payload columns, on the side that receives them. So a run that wrote or kept its configuration and then ends because its partner stopped the exchange cannot tell whether its partner has a configuration, and it states both steps. If your partner's run says to start again from a new invitation, the inviter deletes its key file (or, with the key in a Vault secret, sets `key_store.path` to a secret that holds no key and that its Vault policy covers, or has the current version deleted in Vault) and runs `alcove invite` without a URL, which makes a new invitation from the configuration it saved ([Offline invitation](#offline-invitation)), and the acceptor accepts that invitation with `alcove accept`, which keeps its configuration and replaces the secret in its key file ([Taking a new invitation into a kept configuration](#taking-a-new-invitation-into-a-kept-configuration)). Otherwise, retry with `alcove exchange`.
 
-The online path does not read terms from an existing configuration. A configuration file at the configuration path, or a key file at the key path, is a conflict, and the command aborts before any token is created or connection opened; delete it or pass `--config-file` or `--key-file`. The linkage keys, metadata, and cleaning are inferred from the input file, and that configuration is saved only if the partner accepts. An input whose columns support no linkage key (none of the field types the built-in rules match on, such as name, date of birth, or SSN) stops the command (exit 64) before the token is created.
+The online path does not read terms from an existing configuration. A configuration file at the configuration path, or a key file at the key path, is a conflict, and the command aborts before any token is created or connection opened; move or remove it, or pass `--config-file` or `--key-file`. The linkage keys, metadata, and cleaning are inferred from the input file, and that configuration is saved only if the partner accepts. An input whose columns support no linkage key (none of the field types the built-in rules match on, such as name, date of birth, or SSN) stops the command (exit 64) before the token is created.
 
 ## Online acceptance
 
@@ -935,7 +935,7 @@ alcove config move-key
 - It removes the key file only once the secret holds the same contents; the order of its steps is in [Vault key store](spec/CREDENTIAL_STORAGE.md#vault-key-store).
 - A secret already holding the same contents is not written again, and the key file is removed.
 - Where the key file path is a symbolic link, it removes the file the link names, then the link. Where that file has another hard link, it warns that the other name still holds the shared secret; remove the other name yourself.
-- Each failure leaves the key file where it was and says what happened and what to do: a secret holding another key (exit 64), a key stored by another command between the read and the write (exit 64), a write Vault refused or could not take, a read back that does not match, and a key file that changed meanwhile. Where the key file is gone or can no longer be read once its key is in the secret (exit 64), the message says to keep the key in Vault, which may be the only good copy, and to remove the key file only after an exchange has completed. No message shows the key.
+- Each failure leaves the key file where it was and says what happened and what to do: a secret holding another key (exit 64), a key stored by another command between the read and the write (exit 64), a write Vault refused or could not take, a read back that does not match, and a key file that changed meanwhile. Where the key file is gone or can no longer be read once its key is in the secret (exit 64), the message says to keep the key in Vault, which may be the only good copy, and to remove the key file only after an exchange has completed; where a newer Alcove rewrote the key file meanwhile (exit 64), it says to run the command again with that version. No message shows the key.
 - A configuration with no `key_store` block, and a missing key file, are refused (exit 64) before Vault is contacted.
 - Until the move succeeds, runs read the empty secret and stop. To run from the key file meanwhile, remove the block with `alcove config set --unset key_store`.
 
@@ -1927,7 +1927,7 @@ Before its key exchange starts, `alcove exchange` records in the key file that a
 
 ### Token loss
 
-If a key file is lost and no backup is available, reset as in [Out-of-sync tokens](#out-of-sync-tokens).
+If a key file is lost, and you have no backup that your partner confirms is from the exchange you last completed, reset as in [Out-of-sync tokens](#out-of-sync-tokens).
 
 ### Token compromise
 

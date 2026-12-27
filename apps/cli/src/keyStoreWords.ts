@@ -141,7 +141,8 @@ export function newSetupRemedy(kind: KeyStoreKind = "file"): string {
     : NEW_INVITATION_REMEDY;
 }
 
-const KEY_FILE_ELSEWHERE_STEP =
+/** The clause for a key file that is not at the path the command read. */
+export const KEY_FILE_ELSEWHERE_STEP =
   "if your key file is elsewhere, name it with --key-file";
 
 /** The start of the step for something at the key file's path that is no key

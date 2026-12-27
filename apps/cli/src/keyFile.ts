@@ -668,7 +668,7 @@ export class InvitationKeyRefusalError extends UsageError {
  * saved after the run found the store empty. For an unreadable entry,
  * `detail` states why the run cannot read it (the field and rule that failed,
  * or the error code), never a value, and the refusal then ends with the
- * remedy for an entry to fix or remove, unless the detail states its own.
+ * remedy for an entry to fix or move aside, unless the detail states its own.
  * `cause` is the error the refusal reports.
  */
 export function invitationKeyRefusalError(
@@ -860,7 +860,9 @@ async function loadStoredKey(keyStore: KeyStore): Promise<KeyFile | undefined> {
   } catch (err) {
     const failure = annotationOf(err, KEY_FILE_LOAD_FAILURE) ?? err;
     const detail =
-      keyStore.kind === "file" ? unreadableEntryDetail(failure) : undefined;
+      keyStore.kind === "file"
+        ? unreadableEntryDetail(failure, keyStore.location)
+        : undefined;
     if (detail === undefined) throw err;
     throw withKeyFileCause(
       invitationKeyRefusalError(
@@ -914,6 +916,7 @@ const MAKE_KEY_FILE_READABLE =
  */
 function unreadableEntryDetail(
   err: unknown,
+  keyFilePath: string,
 ): UnreadableEntryDetail | undefined {
   if (err instanceof InternalConsistencyError) return undefined;
   if (err instanceof UsageError)
@@ -946,7 +949,7 @@ function unreadableEntryDetail(
         text: `It could not be read (${err.code}). ${MAKE_KEY_FILE_READABLE}`,
         statesRemedy: true,
       }
-    : err.code === "EISDIR" || err.code === "ELOOP"
+    : err.code === "EISDIR" || (err.code === "ELOOP" && isLink(keyFilePath))
       ? { text: `It could not be read (${err.code}).` }
       : {
           text: `It could not be read (${err.code}). ${MAKE_KEY_FILE_REACHABLE}`,

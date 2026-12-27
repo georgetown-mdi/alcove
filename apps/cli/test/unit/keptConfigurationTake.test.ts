@@ -51,12 +51,14 @@ describe("a kept key file that does not load", () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
-  const REPLACE =
-    "If your key file is elsewhere, name it with --key-file; otherwise " +
-    "move what is at that path aside, then accept the invitation again.";
   const STEPS = {
-    malformed: REPLACE,
-    "not-a-file": REPLACE,
+    malformed:
+      "If your key file is elsewhere, name it with --key-file; otherwise " +
+      "repair the key file (do not put an older copy in its place), or move " +
+      "it aside if you cannot, then accept the invitation again.",
+    "not-a-file":
+      "If your key file is elsewhere, name it with --key-file; otherwise " +
+      "move what is at that path aside, then accept the invitation again.",
     newer:
       "Run the newer version of Alcove that wrote the key file, then accept " +
       "the invitation again.",

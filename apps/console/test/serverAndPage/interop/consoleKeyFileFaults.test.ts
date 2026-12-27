@@ -192,7 +192,9 @@ function openedFolder() {
 const ABSENT = {
   fault: "absent",
   title: "Your working folder has no .alcove.key",
-  step: "Put this exchange's .alcove.key back beside alcove.yaml",
+  step:
+    "Put this exchange's .alcove.key, not an older copy, back beside " +
+    "alcove.yaml",
 } as const;
 const INVALID = {
   fault: "invalid",

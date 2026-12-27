@@ -49,7 +49,12 @@ import {
 } from "./connection/webrtc/brokerClient";
 import { keyFileRepairStep } from "./failureRemedy";
 import { fileKeyStore, type KeyStore } from "./keyStore";
-import { NO_KEY_FILE_AT_PATH_STEP, sentenceStart } from "./keyStoreWords";
+import {
+  KEY_FILE_ELSEWHERE_STEP,
+  NO_KEY_FILE_AT_PATH_STEP,
+  REPAIR_KEY_FILE_STEP,
+  sentenceStart,
+} from "./keyStoreWords";
 import { keyFileUnusableCauseOf, loadKeyFile, type KeyFile } from "./keyFile";
 import { connectionFromEndpoint } from "./invitationEndpoint";
 import { configFileVaultKeyStore } from "./vaultKeyStore";
@@ -114,8 +119,12 @@ function keptKeyFileStep(
     case "missing":
       return "name the key file with --key-file";
     case "not-a-file":
-    case "malformed":
       return NO_KEY_FILE_AT_PATH_STEP;
+    case "malformed":
+      return (
+        `${KEY_FILE_ELSEWHERE_STEP}; otherwise ${REPAIR_KEY_FILE_STEP}, or ` +
+        "move it aside if you cannot"
+      );
     case "unreadable":
     case "newer":
       return keyFileRepairStep(cause);

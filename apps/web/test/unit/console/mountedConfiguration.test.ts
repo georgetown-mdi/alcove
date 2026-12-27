@@ -1281,6 +1281,16 @@ describe("an opened configuration whose key file would refuse its run", () => {
             "Alcove on the command line there",
         );
         expect(notice?.message).toContain("start again with alcove invite");
+        expect(notice?.message).toContain(
+          fault === "absent"
+            ? "Put that key file, not an older copy, back beside alcove.yaml"
+            : "repair it if its contents are damaged. Do not put an older " +
+                "copy in its place.",
+        );
+        if (fault === "invalid")
+          expect(notice?.message).toContain(
+            "If you cannot repair it, move .alcove.key out of your folder",
+          );
         expect(runWithheldReason(state)).toContain(".alcove.key");
       }
     },

@@ -245,6 +245,9 @@ test.skipIf(process.platform === "win32")(
     expect((await refusalOver(loop)).message).toContain(
       `It could not be read (ELOOP). ${FIX_OR_MOVE_ASIDE}`,
     );
+    expect(
+      (await refusalOver(path.join(loop, ".alcove.key"))).message,
+    ).toContain("Make the folder holding the key file reachable again");
   },
 );
 
@@ -561,7 +564,7 @@ const UNREADABLE_FILE_CONTENTS: ReadonlyArray<{
   name: string;
   contents: string;
   says: string;
-  /** The refusal's own remedy, where it is not to fix or remove the entry. */
+  /** The refusal's own remedy, where it is not FIX_OR_MOVE_ASIDE. */
   remedy?: string;
 }> = [
   {
@@ -796,7 +799,7 @@ test.each(UNREADABLE_FILE_CONTENTS)(
   },
 );
 
-test("a malformed secret is refused with the fix-or-remove remedy alone, not core's request for a new invitation", async () => {
+test("a malformed secret is refused with the fix-or-move-aside remedy alone, not core's request for a new invitation", async () => {
   const keyPath = path.join(dir, ".alcove.key");
   fs.writeFileSync(keyPath, JSON.stringify({ sharedSecret: "too-short" }));
   const refusal = await refusalOver(keyPath);

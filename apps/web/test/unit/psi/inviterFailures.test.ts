@@ -879,14 +879,21 @@ describe("failureFor", () => {
   });
 
   test.each([
-    [MOUNTED_KEY_FILE_ABSENT_REFUSAL, "Your working folder has no .alcove.key"],
+    [
+      MOUNTED_KEY_FILE_ABSENT_REFUSAL,
+      "Your working folder has no .alcove.key",
+      "Put this exchange's .alcove.key, not an older copy, back beside",
+    ],
     [
       MOUNTED_KEY_FILE_INVALID_REFUSAL,
       "The .alcove.key in your working folder cannot be read",
+      "repair it if its contents are damaged. Do not put an older copy in " +
+        "its place. Then start the run again. If you cannot repair it, move " +
+        ".alcove.key out of your working folder",
     ],
   ] as const)(
     "a run refused over the key file beside the configuration (%s) names that file",
-    (reason, title) => {
+    (reason, title, step) => {
       // Above the mounted-file copy: the input file is not at fault, and the
       // copy says what to put back and what to do without it.
       const failure = failureFor(
@@ -902,6 +909,7 @@ describe("failureFor", () => {
       expect(failure.category).toBe("config");
       expect(failure.title).toBe(title);
       expect(failure.message).toContain("beside alcove.yaml");
+      expect(failure.message).toContain(step);
       expect(failure.message).toContain("start again with alcove invite");
     },
   );
