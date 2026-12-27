@@ -254,7 +254,7 @@ export type ConsoleInviterScreenAction =
       editor: InviterEditor;
       notice?: AlertContent;
       alert?: AlertContent;
-      /** As for `file-acquired`. */
+      /** What the live region says of the file; absent, it is cleared. */
       announcement?: string;
     }
   /** The delimiter moved under the file the console holds: the commit and the
@@ -686,7 +686,6 @@ function withColumnsReadByCurrentDelimiter(
     section: "file",
     lastSpineStep: "file",
     sanitizedNotice: undefined,
-    savedExchange: undefined,
     intakeAlert: alert,
   };
 }
@@ -741,7 +740,6 @@ function applyAction(
         consoleSourceDelimiter: action.delimiter,
         acquired: action.acquired,
         editor: action.editor,
-        savedExchange: undefined,
         intakeAlert: action.alert,
         editorAnnouncement: action.announcement ?? "",
       };
@@ -766,7 +764,6 @@ function applyAction(
           state.loadedTermsFile === state.acquired
             ? action.acquired
             : state.loadedTermsFile,
-        savedExchange: undefined,
         editorAnnouncement: action.announcement,
       };
     case "terms-check-started":

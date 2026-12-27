@@ -200,7 +200,6 @@ export function ConsoleInviterScreen() {
     mountedConfiguration,
     name,
     openedSftpEdit,
-    reading,
     receipts,
     rendezvous,
     runDiagnostics,
@@ -938,7 +937,7 @@ export function ConsoleInviterScreen() {
             }
             assuranceLine={APPLIANCE_FILE_ASSURANCE}
             delimiter={delimiterChoice}
-            reading={reading}
+            reading={false}
             acquired={acquired}
             linkable={linkable}
             usesDefaults={

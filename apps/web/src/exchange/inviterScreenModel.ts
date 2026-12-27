@@ -3,44 +3,37 @@ import {
   sealEditor,
   unsealEditor,
 } from "@psi/inviterEditor";
-import { BROWSER_SIGNING_OFF } from "@psi/browserSigning";
 import { COMMON_ID_NEEDS_KEY_MESSAGE } from "@psi/authoring/advancedInviteValidation";
 import { INITIAL_CSV_DELIMITER_CHOICE } from "@components/csvDelimiterChoice";
 import { commonIdFields } from "@psi/authoring/advancedInvite";
 
-import { EMPTY_SAVE_FIELDS } from "./saveExchangeModel";
 import { EXCHANGE_FILES_DEFAULT } from "./exchangeFilesModel";
-import { MANAGE_OFFER_IDLE } from "./manageOfferModel";
 import { restorableSection } from "./stepRestore";
 
 import type { AcquiredCsv, InviterEditor } from "@psi/inviterEditor";
 import type { AdvancedInviteDraft } from "@psi/authoring/advancedInvite";
 import type { AlertContent } from "@components/csvIntake";
-import type { BrowserSigningChoice } from "@psi/browserSigning";
 import type { CsvDelimiterChoice } from "@components/csvDelimiterChoice";
 import type { InviterRunBasis } from "@psi/invitation";
 
-import type { ManageOfferAction, ManageOfferState } from "./manageOfferModel";
 import type { AcceptKitExchange } from "./acceptKit";
 import type { ExchangeFilesDraft } from "./exchangeFilesModel";
-import type { SaveExchangeFields } from "./saveExchangeModel";
-import type { SavedExchange } from "./SaveExchangeSection";
 import type { Section } from "./stepRestore";
 
 /**
  * The create screen's state that both apps hold, and the transitions that move
  * it: the step the work column shows, the read file and the draft terms derived
- * from it, and the minted invitation and the accept kit fixed beside it. The
- * console adds its own fields and actions (`consoleInviterScreenModel.ts`). No
- * rendering and no I/O -- the parse, the mint, the save, and the console fetches
- * run in the screens and report their outcomes here as actions -- so the
- * consent-and-mint path is one value that can be read and tested without a
- * browser.
+ * from it, and the minted invitation and the accept kit fixed beside it. Each app
+ * adds its own fields and actions (`webInviterScreenModel.ts`,
+ * `consoleInviterScreenModel.ts`). No rendering and no I/O -- the parse, the
+ * mint, the save, and the console fetches run in the screens and report their
+ * outcomes here as actions -- so the consent-and-mint path is one value that
+ * can be read and tested without a browser.
  *
  * Fields that must agree move in one action rather than as separate writes: a name
  * edit carries the draft's identity with it, a mint seals the terms beside the
- * invitation it minted, and a discarded read drops the file, the draft, and the
- * sample marker together. No transition can leave the ledger describing a file, a
+ * invitation it minted, and a discarded read drops the file and the draft
+ * together. No transition can leave the ledger describing a file, a
  * party, or an invitation the screen no longer holds.
  */
 
@@ -83,8 +76,6 @@ export interface InviterScreenState {
   lastSpineStep: InviterSpineStep;
   /** The read file the terms derive from, and the file card's subject. */
   acquired: AcquiredCsv | undefined;
-  /** The retained browser File the mint re-parses at its fail-closed parse boundary. */
-  sourceFile: File | undefined;
   /** The draft terms seeded from the file and edited by every step-2 and step-3
    * control; sealed once an invitation is minted from them. */
   editor: InviterEditor | undefined;
@@ -93,8 +84,6 @@ export interface InviterScreenState {
   /** The boundary's column-name sanitation, held apart from intakeAlert: it is an
    * advisory about the file just read, not a refusal, and both can apply at once. */
   sanitizedNotice: AlertContent | undefined;
-  /** Whether a parse is in flight. */
-  reading: boolean;
   /** The matching-and-sharing step's live region. */
   announcement: string;
   /** The minted invitation the partner accepts, and the value the live run
@@ -117,46 +106,16 @@ export interface InviterScreenState {
   expertMode: boolean;
   /** The console's live region for edits that report what they changed. */
   editorAnnouncement: string;
-  /** The save surface's authored rendezvous fields. */
-  saveFields: SaveExchangeFields;
-  /** The minted code and file name the save surface reports back, dropped
-   * whenever the file or its profile changes: an exchange file saved for the
-   * prior read no longer describes the terms. */
-  savedExchange: SavedExchange | undefined;
-  /** Whether a save-and-mint is in flight. */
-  saving: boolean;
-  /** What a refused save was about. */
-  saveAlert: AlertContent | undefined;
-  /** The hosted operator's deliberate choice to run SFTP through their own
-   * command-line tool (save-a-file) instead of in this tab. Reset on a new
-   * file. */
-  sftpSaveFilePreferred: boolean;
   /** The operator's file-handling choices for a console server-job run (retain mode
    * and the toggles that travel with it). Held here, beside the transport, because
    * the review step authors them and the run hook consumes them. */
   exchangeFiles: ExchangeFilesDraft;
-  /** Whether a browser run signs a receipt, and with which identity. */
-  browserSigning: BrowserSigningChoice;
-  /** The Allowed relays field in the review step's browser transport card, as
-   * typed, one entry per line. It starts empty: nothing pre-fills it. Creating
-   * the invitation commits its parse, which the minted invitation holds as
-   * `allowedRelays` for the run and a save as a recurring exchange. */
-  inviterAllowedRelays: string;
-  /** Whether the Allowed relays field was edited, Remove included, which
-   * keeps it offered so its line's action can take focus after Remove empties
-   * it. */
-  allowedRelaysEdited: boolean;
   /** How this party's own file is read and its own result file written. Held
    * here rather than beside the file step's controls because a loaded
    * configuration states it: a read that the seal refuses must leave it where
    * the sealed terms had it, which only the guard this reducer applies can
    * decide. */
   delimiterChoice: CsvDelimiterChoice;
-  /** Whether the live spine holds the synthetic sample rather than a real file. */
-  demoActive: boolean;
-  /** The offer's progress and, for a failed deposit, what it was about when a
-   * column name explains it. */
-  manageOffer: ManageOfferState;
 }
 
 /** The screen before a visitor has done anything: step 1, no file, no draft, and
@@ -166,11 +125,9 @@ export const INVITER_SCREEN_INITIAL: InviterScreenState = {
   section: "file",
   lastSpineStep: "file",
   acquired: undefined,
-  sourceFile: undefined,
   editor: undefined,
   intakeAlert: undefined,
   sanitizedNotice: undefined,
-  reading: false,
   announcement: "",
   invitation: undefined,
   acceptKitExchange: undefined,
@@ -178,18 +135,8 @@ export const INVITER_SCREEN_INITIAL: InviterScreenState = {
   createAlert: undefined,
   expertMode: false,
   editorAnnouncement: "",
-  saveFields: EMPTY_SAVE_FIELDS,
-  savedExchange: undefined,
-  saving: false,
-  saveAlert: undefined,
-  sftpSaveFilePreferred: false,
   exchangeFiles: EXCHANGE_FILES_DEFAULT,
-  browserSigning: BROWSER_SIGNING_OFF,
-  inviterAllowedRelays: "",
-  allowedRelaysEdited: false,
   delimiterChoice: INITIAL_CSV_DELIMITER_CHOICE,
-  demoActive: false,
-  manageOffer: MANAGE_OFFER_IDLE,
 };
 
 /** What moves the create screen in both apps. */
@@ -200,28 +147,9 @@ export type InviterScreenAction =
   /** The operator typed a party name, which is also the draft's identity: the two
    * move together so the ledger cannot name a party the terms do not declare. */
   | { type: "name-changed"; name: string }
-  /** A read began, over a dropped file or the sample seed (which names the party
-   * it seeds, so step 1 lands complete). */
-  | { type: "read-started"; seedName?: string }
   /** A read failed or was refused: the prior read goes with it, since the file
    * card, the recommended-terms callout, and the Continue gate all vouch for it. */
   | { type: "read-discarded"; alert: AlertContent; notice?: AlertContent }
-  /** A read settled into a file and the draft terms seeded from it. */
-  | {
-      type: "file-acquired";
-      acquired: AcquiredCsv;
-      file: File;
-      editor: InviterEditor;
-      notice?: AlertContent;
-      alert?: AlertContent;
-      /** What the live region says of the file ({@link readFileAnnouncement});
-       * absent, it is cleared. */
-      announcement?: string;
-    }
-  /** The parse settled (or was refused); the file step's spinner stops. */
-  | { type: "read-finished" }
-  /** The sample was cleared back to a fresh exchange. */
-  | { type: "sample-cleared" }
   /** A step-2 or step-3 edit that announces nothing of its own. */
   | { type: "editor-applied"; editor: InviterEditor }
   /** An edit that reports what it changed (a reset, an import, a reordering). */
@@ -257,47 +185,22 @@ export type InviterScreenAction =
   /** The mint was refused, and settled either way. */
   | { type: "mint-failed"; alert: CreateAlert }
   | { type: "mint-finished" }
-  /** The terms were sealed and routed to the save surface, which mints the code
-   * and the config file together rather than minting here. Carries the editor
-   * the seal bound to, the same way invitation-minted does, so this case never
-   * has to read state.editor to know what it sealed. */
-  | { type: "save-routed"; editor: InviterEditor }
   /** The operator left a finalized exchange for a fresh one: the seal lifts with
    * every input intact and the minted artifacts are discarded. */
   | { type: "started-over" }
-  /** The save surface's rendezvous fields were edited. */
-  | { type: "save-fields-changed"; fields: SaveExchangeFields }
-  /** The save-and-mint began, landed with the code and file it wrote, was
-   * refused, and settled either way. */
-  | { type: "save-started" }
-  | { type: "exchange-file-saved"; saved: SavedExchange }
-  | { type: "save-failed"; alert: AlertContent }
-  | { type: "save-finished" }
-  /** The operator chose between authoring a connection here and saving a file for
-   * their own command-line tool. */
-  | { type: "sftp-save-file-preferred"; preferred: boolean }
   /** A per-run authoring draft was edited. */
   | { type: "exchange-files-chosen"; draft: ExchangeFilesDraft }
-  /** The browser run's signed-receipt setting changed; a chosen identity
-   * sets the party name to the one its certificate states. */
-  | { type: "browser-signing-chosen"; choice: BrowserSigningChoice }
-  /** The review step's Allowed relays field was typed in. */
-  | { type: "allowed-relays-changed"; value: string }
   /** The field delimiter this party's file is read by was chosen. The screen
    * re-reads the file by it; nothing else here depends on the read. */
   | { type: "delimiter-chosen"; choice: CsvDelimiterChoice }
   /** The keys tab's expert authoring switch moved. */
-  | { type: "expert-mode-chosen"; expertMode: boolean }
-  /** The managed-exchange deposit began, landed, or failed. */
-  | ManageOfferAction;
+  | { type: "expert-mode-chosen"; expertMode: boolean };
 
-/** The state a discarded or cleared read leaves: no file, no draft, and no
- * sample marker, so nothing downstream vouches for a file that is gone. */
+/** The state a discarded read leaves: no file and no draft, so nothing
+ * downstream vouches for a file that is gone. */
 export const NO_FILE = {
   acquired: undefined,
-  sourceFile: undefined,
   editor: undefined,
-  demoActive: false,
 } as const;
 
 /** The section a browser Back or Forward naming `requested` settles on, read
@@ -340,51 +243,12 @@ export function inviterScreenReducer<TState extends InviterScreenState>(
             ? undefined
             : editorWithIdentity(state.editor, action.name),
       };
-    case "read-started":
-      return {
-        ...state,
-        // A real drop clears the sample marker; the sample seed sets it. Editing
-        // the sample's terms never re-reads, so the marker survives edits.
-        demoActive: action.seedName !== undefined,
-        ...(action.seedName !== undefined ? { name: action.seedName } : {}),
-        reading: true,
-        intakeAlert: undefined,
-        sanitizedNotice: undefined,
-        // So the next file's announcement is spoken where it is the same.
-        editorAnnouncement: "",
-      };
     case "read-discarded":
       return {
         ...state,
         ...NO_FILE,
         sanitizedNotice: action.notice,
         intakeAlert: action.alert,
-      };
-    case "file-acquired":
-      return {
-        ...state,
-        sanitizedNotice: action.notice,
-        acquired: action.acquired,
-        sourceFile: action.file,
-        editor: action.editor,
-        savedExchange: undefined,
-        intakeAlert: action.alert,
-        editorAnnouncement: action.announcement ?? "",
-      };
-    case "read-finished":
-      return { ...state, reading: false };
-    case "sample-cleared":
-      return {
-        ...state,
-        ...NO_FILE,
-        name: "",
-        intakeAlert: undefined,
-        sanitizedNotice: undefined,
-        reading: false,
-        savedExchange: undefined,
-        invitation: undefined,
-        acceptKitExchange: undefined,
-        manageOffer: MANAGE_OFFER_IDLE,
       };
     case "editor-applied":
       // Non-announcing edits clear the live region, so a stale notice never
@@ -421,20 +285,12 @@ export function inviterScreenReducer<TState extends InviterScreenState>(
         minting: true,
         createAlert: undefined,
       };
-    case "save-routed":
-      return {
-        ...state,
-        editor: sealEditor(action.editor),
-        savedExchange: undefined,
-        saveAlert: undefined,
-      };
     case "invitation-minted":
       return {
         ...state,
         editor: sealEditor(action.editor),
         invitation: action.invitation,
         acceptKitExchange: action.acceptKitExchange,
-        manageOffer: MANAGE_OFFER_IDLE,
       };
     case "mint-failed":
       return {
@@ -450,73 +306,13 @@ export function inviterScreenReducer<TState extends InviterScreenState>(
           state.editor === undefined ? undefined : unsealEditor(state.editor),
         invitation: undefined,
         acceptKitExchange: undefined,
-        savedExchange: undefined,
-        manageOffer: MANAGE_OFFER_IDLE,
       };
-    case "save-fields-changed":
-      return { ...state, saveFields: action.fields };
-    case "save-started":
-      return { ...state, saving: true, saveAlert: undefined };
-    case "exchange-file-saved":
-      return { ...state, savedExchange: action.saved };
-    case "save-failed":
-      return { ...state, saveAlert: action.alert };
-    case "save-finished":
-      return { ...state, saving: false };
-    case "sftp-save-file-preferred":
-      return { ...state, sftpSaveFilePreferred: action.preferred };
     case "exchange-files-chosen":
       return { ...state, exchangeFiles: action.draft };
-    case "browser-signing-chosen": {
-      const signs = { ...state, browserSigning: action.choice };
-      return action.choice.kind === "on" && action.choice.identity !== undefined
-        ? inviterScreenReducer(signs, {
-            type: "name-changed",
-            name: action.choice.identity.name,
-          })
-        : signs;
-    }
-    case "allowed-relays-changed":
-      return {
-        ...state,
-        inviterAllowedRelays: action.value,
-        allowedRelaysEdited: true,
-      };
     case "delimiter-chosen":
       return { ...state, delimiterChoice: action.choice };
     case "expert-mode-chosen":
       return { ...state, expertMode: action.expertMode };
-    case "manage-offer-started":
-      return {
-        ...state,
-        manageOffer: {
-          status: "depositing",
-          ...(action.turnToken !== undefined && {
-            turnToken: action.turnToken,
-          }),
-        },
-      };
-    case "manage-offer-deposited":
-      return {
-        ...state,
-        manageOffer: {
-          status: "deposited",
-          ...(action.turnToken !== undefined && {
-            turnToken: action.turnToken,
-          }),
-          ...(action.authorizedKeysLine !== undefined && {
-            authorizedKeysLine: action.authorizedKeysLine,
-          }),
-        },
-      };
-    case "manage-offer-failed":
-      return {
-        ...state,
-        manageOffer: {
-          status: "error",
-          ...(action.refusal !== undefined ? { refusal: action.refusal } : {}),
-        },
-      };
   }
 }
 

@@ -23,10 +23,14 @@ import {
 import { RUN_DIAGNOSTICS_DEFAULT } from "@psi/runDiagnosticsModel";
 
 import {
-  CONSOLE_INVITER_SCREEN_INITIAL as INVITER_SCREEN_INITIAL,
-  consoleInviterScreenReducer as inviterScreenReducer,
+  CONSOLE_INVITER_SCREEN_INITIAL,
+  consoleInviterScreenReducer,
   unconfirmedWriteAlert,
 } from "@console/consoleInviterScreenModel";
+import {
+  WEB_INVITER_SCREEN_INITIAL,
+  webInviterScreenReducer,
+} from "@exchange/webInviterScreenModel";
 import {
   draftCanBeMatched,
   readFileAnnouncement,
@@ -35,12 +39,17 @@ import {
 import { inviterServerJobConfig } from "@exchange/inviterServerJob";
 
 import type {
-  ConsoleInviterScreenAction as InviterScreenAction,
-  ConsoleInviterScreenState as InviterScreenState,
+  ConsoleInviterScreenAction,
+  ConsoleInviterScreenState,
 } from "@console/consoleInviterScreenModel";
+import type {
+  WebInviterScreenAction,
+  WebInviterScreenState,
+} from "@exchange/webInviterScreenModel";
 import type { AcquiredCsv } from "@psi/inviterEditor";
 import type { AlertContent } from "@components/csvIntake";
 import type { GeneratedInvitation } from "@psi/invitation";
+import type { InviterScreenState } from "@exchange/inviterScreenModel";
 import type { MountedConfigurationAnswer } from "@psi/jobClient/mountedConfigClient";
 import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
 import type { SftpConnectionFormValues } from "@console/sftpConnectionForm";
@@ -73,22 +82,48 @@ const csv: AcquiredCsv = {
   rowCount: 1,
 };
 
+const PROFILE: ProfiledJobInput = {
+  name: csv.fileName,
+  sizeBytes: csv.sizeBytes,
+  modifiedAt: 1_700_000_000_000,
+  rowCount: csv.rowCount,
+  columns: csv.columns,
+  sanitizedColumnPositions: [],
+  columnSamples: new Map(),
+  dateInputFormats: new Map(),
+};
+
 const ALERT: AlertContent = { title: "Refused", message: "Pick another file." };
 const NOTICE: AlertContent = { title: "Changed", message: "A header moved." };
 
 /** The state a file read has settled into: the file, its draft terms, and the
- * step the operator continues from -- the state every mint transition starts on. */
+ * step a visitor continues from -- the state every mint transition starts on. */
 function withFile(
   name = "Dana Okafor",
-  ...actions: Array<InviterScreenAction>
-): InviterScreenState {
-  const start = inviterScreenReducer(INVITER_SCREEN_INITIAL, {
+  ...actions: Array<WebInviterScreenAction>
+): WebInviterScreenState {
+  const start = webInviterScreenReducer(WEB_INVITER_SCREEN_INITIAL, {
     type: "file-acquired",
     acquired: csv,
     file: new File(["client_id\n1\n"], csv.fileName, { type: "text/csv" }),
     editor: editorFromCsv(name, csv),
   });
-  return actions.reduce(inviterScreenReducer, start);
+  return actions.reduce(webInviterScreenReducer, start);
+}
+
+/** The same for the console, whose file is one of the working folder's. */
+function withConsoleFile(
+  name = "Dana Okafor",
+  ...actions: Array<ConsoleInviterScreenAction>
+): ConsoleInviterScreenState {
+  const start = consoleInviterScreenReducer(CONSOLE_INVITER_SCREEN_INITIAL, {
+    type: "console-file-seeded",
+    source: PROFILE,
+    delimiter: ",",
+    acquired: csv,
+    editor: editorFromCsv(name, csv),
+  });
+  return actions.reduce(consoleInviterScreenReducer, start);
 }
 
 /** A minted invitation, composed from the draft's own validated terms so the
@@ -111,7 +146,7 @@ function mintedFrom(state: InviterScreenState): GeneratedInvitation {
 
 describe("the step the work column shows", () => {
   test("a spine step becomes the step a Customize tab returns to", () => {
-    const state = inviterScreenReducer(INVITER_SCREEN_INITIAL, {
+    const state = webInviterScreenReducer(WEB_INVITER_SCREEN_INITIAL, {
       type: "section-shown",
       section: "review",
     });
@@ -144,7 +179,7 @@ describe("what the terms declare", () => {
   });
 
   test("a name edit before any file moves the field alone", () => {
-    const state = inviterScreenReducer(INVITER_SCREEN_INITIAL, {
+    const state = webInviterScreenReducer(WEB_INVITER_SCREEN_INITIAL, {
       type: "name-changed",
       name: "Sam Rivera",
     });
@@ -173,7 +208,7 @@ describe("what the terms declare", () => {
       choice: { kind: "on", identity: undefined },
     });
     expect(on.editor?.draft.identity).toBe("Dana Okafor");
-    const off = inviterScreenReducer(on, {
+    const off = webInviterScreenReducer(on, {
       type: "browser-signing-chosen",
       choice: { kind: "off" },
     });
@@ -194,7 +229,7 @@ describe("what the terms declare", () => {
       "program_code",
       "payload",
     );
-    const state = inviterScreenReducer(seeded, {
+    const state = webInviterScreenReducer(seeded, {
       type: "column-edited",
       editor: edited.editor,
       announcement: "Demoted client_id.",
@@ -217,7 +252,7 @@ describe("what the terms declare", () => {
     });
     if (announced.editor === undefined)
       throw new Error("the fixture read no file");
-    const state = inviterScreenReducer(announced, {
+    const state = webInviterScreenReducer(announced, {
       type: "column-edited",
       editor: announced.editor,
       announcement: "",
@@ -230,7 +265,7 @@ describe("what the terms declare", () => {
     const seeded = withFile();
     if (seeded.editor === undefined)
       throw new Error("the fixture read no file");
-    const state = inviterScreenReducer(seeded, {
+    const state = webInviterScreenReducer(seeded, {
       type: "editor-applied",
       editor: editorWithIncludeOwnColumns(seeded.editor, "all"),
     });
@@ -242,7 +277,7 @@ describe("what the terms declare", () => {
     const seeded = withFile();
     if (seeded.editor === undefined)
       throw new Error("the fixture read no file");
-    const state = inviterScreenReducer(seeded, {
+    const state = webInviterScreenReducer(seeded, {
       type: "editor-replaced",
       editor: seeded.editor,
       announcement: "Reset to the default settings.",
@@ -251,13 +286,13 @@ describe("what the terms declare", () => {
   });
 
   test("a transport choice re-asks the sweep confirmation", () => {
-    const confirmed = withFile("Dana Okafor", {
+    const confirmed = withConsoleFile("Dana Okafor", {
       type: "run-diagnostics-chosen",
       draft: { ...RUN_DIAGNOSTICS_DEFAULT, sweepConfirmed: true },
     });
     if (confirmed.editor === undefined)
       throw new Error("the fixture read no file");
-    const state = inviterScreenReducer(confirmed, {
+    const state = consoleInviterScreenReducer(confirmed, {
       type: "transport-chosen",
       editor: editorWithTransport(confirmed.editor, "filedrop"),
     });
@@ -282,7 +317,6 @@ describe("whether the mint may proceed", () => {
       notice: NOTICE,
     });
     expect(state.acquired).toBeUndefined();
-    expect(state.consoleSource).toBeUndefined();
     expect(state.sourceFile).toBeUndefined();
     expect(state.editor).toBeUndefined();
     expect(state.demoActive).toBe(false);
@@ -291,7 +325,7 @@ describe("whether the mint may proceed", () => {
   });
 
   test("a sample seed names the party and marks the sample", () => {
-    const state = inviterScreenReducer(INVITER_SCREEN_INITIAL, {
+    const state = webInviterScreenReducer(WEB_INVITER_SCREEN_INITIAL, {
       type: "read-started",
       seedName: "Sample County Health Dept",
     });
@@ -305,7 +339,7 @@ describe("whether the mint may proceed", () => {
       type: "read-started",
       seedName: "Sample County Health Dept",
     });
-    const state = inviterScreenReducer(seeded, { type: "read-started" });
+    const state = webInviterScreenReducer(seeded, { type: "read-started" });
     expect(state.demoActive).toBe(false);
     expect(state.name).toBe("Sample County Health Dept");
     expect(state.intakeAlert).toBeUndefined();
@@ -316,12 +350,12 @@ describe("whether the mint may proceed", () => {
     const minted = withFile();
     if (minted.editor === undefined)
       throw new Error("the fixture read no file");
-    const shared = inviterScreenReducer(minted, {
+    const shared = webInviterScreenReducer(minted, {
       type: "invitation-minted",
       editor: minted.editor,
       invitation: mintedFrom(minted),
     });
-    const state = inviterScreenReducer(shared, { type: "sample-cleared" });
+    const state = webInviterScreenReducer(shared, { type: "sample-cleared" });
     expect(state.name).toBe("");
     expect(state.acquired).toBeUndefined();
     expect(state.editor).toBeUndefined();
@@ -336,7 +370,7 @@ describe("whether the mint may proceed", () => {
     if (seeded.editor === undefined)
       throw new Error("the fixture read no file");
     const invitation = mintedFrom(seeded);
-    const state = inviterScreenReducer(seeded, {
+    const state = webInviterScreenReducer(seeded, {
       type: "invitation-minted",
       editor: seeded.editor,
       invitation,
@@ -353,11 +387,11 @@ describe("whether the mint may proceed", () => {
   });
 
   test("a mint over a kept alcove.yaml holds its line beside the invitation until it is started over, and a mint over none holds no line", () => {
-    const seeded = withFile();
+    const seeded = withConsoleFile();
     if (seeded.editor === undefined)
       throw new Error("the fixture read no file");
     const notice = "This invitation was created from the alcove.yaml.";
-    const kept = inviterScreenReducer(seeded, {
+    const kept = consoleInviterScreenReducer(seeded, {
       type: "invitation-minted",
       editor: seeded.editor,
       invitation: mintedFrom(seeded),
@@ -365,10 +399,11 @@ describe("whether the mint may proceed", () => {
     });
     expect(kept.keptFilesNotice).toBe(notice);
     expect(
-      inviterScreenReducer(kept, { type: "started-over" }).keptFilesNotice,
+      consoleInviterScreenReducer(kept, { type: "started-over" })
+        .keptFilesNotice,
     ).toBeUndefined();
     expect(
-      inviterScreenReducer(seeded, {
+      consoleInviterScreenReducer(seeded, {
         type: "invitation-minted",
         editor: seeded.editor,
         invitation: mintedFrom(seeded),
@@ -381,11 +416,11 @@ describe("whether the mint may proceed", () => {
     if (seeded.editor === undefined)
       throw new Error("the fixture read no file");
     const bound = seeded.editor;
-    const edited = inviterScreenReducer(seeded, {
+    const edited = webInviterScreenReducer(seeded, {
       type: "editor-applied",
       editor: editorWithIncludeOwnColumns(bound, "all"),
     });
-    const state = inviterScreenReducer(edited, {
+    const state = webInviterScreenReducer(edited, {
       type: "invitation-minted",
       editor: bound,
       invitation: mintedFrom(seeded),
@@ -403,7 +438,7 @@ describe("whether the mint may proceed", () => {
     });
     if (seeded.editor === undefined)
       throw new Error("the fixture read no file");
-    const state = inviterScreenReducer(seeded, {
+    const state = webInviterScreenReducer(seeded, {
       type: "save-routed",
       editor: seeded.editor,
     });
@@ -414,7 +449,7 @@ describe("whether the mint may proceed", () => {
   });
 
   test("the review's Allowed relays start empty and hold the text typed, through a mint and a start-over", () => {
-    expect(INVITER_SCREEN_INITIAL.inviterAllowedRelays).toBe("");
+    expect(WEB_INVITER_SCREEN_INITIAL.inviterAllowedRelays).toBe("");
     const seeded = withFile("Dana Okafor", {
       type: "allowed-relays-changed",
       value: "Relay.Example.org\nbackup.example.org:443",
@@ -424,7 +459,7 @@ describe("whether the mint may proceed", () => {
     expect(seeded.inviterAllowedRelays).toBe(
       "Relay.Example.org\nbackup.example.org:443",
     );
-    const minted = inviterScreenReducer(seeded, {
+    const minted = webInviterScreenReducer(seeded, {
       type: "invitation-minted",
       editor: seeded.editor,
       invitation: {
@@ -436,7 +471,7 @@ describe("whether the mint may proceed", () => {
       "relay.example.org",
       "backup.example.org:443",
     ]);
-    const restarted = inviterScreenReducer(minted, { type: "started-over" });
+    const restarted = webInviterScreenReducer(minted, { type: "started-over" });
     expect(restarted.invitation).toBeUndefined();
     expect(restarted.inviterAllowedRelays).toBe(
       "Relay.Example.org\nbackup.example.org:443",
@@ -444,13 +479,13 @@ describe("whether the mint may proceed", () => {
   });
 
   test("the review's Allowed relays count as edited from the first change, an emptying one included, so the field stays offered", () => {
-    expect(INVITER_SCREEN_INITIAL.allowedRelaysEdited).toBe(false);
-    const typed = inviterScreenReducer(INVITER_SCREEN_INITIAL, {
+    expect(WEB_INVITER_SCREEN_INITIAL.allowedRelaysEdited).toBe(false);
+    const typed = webInviterScreenReducer(WEB_INVITER_SCREEN_INITIAL, {
       type: "allowed-relays-changed",
       value: "relay.example.org",
     });
     expect(typed.allowedRelaysEdited).toBe(true);
-    const emptied = inviterScreenReducer(typed, {
+    const emptied = webInviterScreenReducer(typed, {
       type: "allowed-relays-changed",
       value: "",
     });
@@ -462,7 +497,7 @@ describe("whether the mint may proceed", () => {
     const seeded = withFile();
     if (seeded.editor === undefined)
       throw new Error("the fixture read no file");
-    const shared = inviterScreenReducer(seeded, {
+    const shared = webInviterScreenReducer(seeded, {
       type: "invitation-minted",
       editor: seeded.editor,
       invitation: mintedFrom(seeded),
@@ -472,7 +507,7 @@ describe("whether the mint may proceed", () => {
         locklessRendezvous: false,
       },
     });
-    const state = inviterScreenReducer(shared, { type: "started-over" });
+    const state = webInviterScreenReducer(shared, { type: "started-over" });
     expect(state.editor?.sealed).toBeUndefined();
     expect(state.invitation).toBeUndefined();
     expect(state.acceptKitExchange).toBeUndefined();
@@ -486,20 +521,20 @@ describe("whether the mint may proceed", () => {
       alert: ALERT,
     });
     expect(refused.createAlert).toBe(ALERT);
-    const minting = inviterScreenReducer(refused, { type: "mint-started" });
+    const minting = webInviterScreenReducer(refused, { type: "mint-started" });
     expect(minting.minting).toBe(true);
     expect(minting.createAlert).toBeUndefined();
     expect(
-      inviterScreenReducer(minting, { type: "mint-finished" }).minting,
+      webInviterScreenReducer(minting, { type: "mint-finished" }).minting,
     ).toBe(false);
   });
 
   test("a check of the terms for a save alone clears it too, and is no mint", () => {
-    const refused = withFile("Dana Okafor", {
+    const refused = withConsoleFile("Dana Okafor", {
       type: "mint-failed",
       alert: ALERT,
     });
-    const checking = inviterScreenReducer(refused, {
+    const checking = consoleInviterScreenReducer(refused, {
       type: "terms-check-started",
     });
     expect(checking.createAlert).toBeUndefined();
@@ -508,30 +543,19 @@ describe("whether the mint may proceed", () => {
 });
 
 describe("the console's mounted-file commit", () => {
-  const PROFILE: ProfiledJobInput = {
-    name: csv.fileName,
-    sizeBytes: csv.sizeBytes,
-    modifiedAt: 1_700_000_000_000,
-    rowCount: csv.rowCount,
-    columns: csv.columns,
-    sanitizedColumnPositions: [],
-    columnSamples: new Map(),
-    dateInputFormats: new Map(),
-  };
-
   test("a delimiter change voids the commit and the draft it seeded", () => {
-    const named = inviterScreenReducer(INVITER_SCREEN_INITIAL, {
+    const named = consoleInviterScreenReducer(CONSOLE_INVITER_SCREEN_INITIAL, {
       type: "name-changed",
       name: "Dana Okafor",
     });
-    const committed = inviterScreenReducer(named, {
+    const committed = consoleInviterScreenReducer(named, {
       type: "console-file-seeded",
       source: PROFILE,
       delimiter: ",",
       acquired: csv,
       editor: editorFromCsv("Dana Okafor", csv),
     });
-    const voided = inviterScreenReducer(committed, {
+    const voided = consoleInviterScreenReducer(committed, {
       type: "console-file-voided",
     });
     expect(voided.consoleSource).toBeUndefined();
@@ -543,9 +567,23 @@ describe("the console's mounted-file commit", () => {
     expect(voided.name).toBe("Dana Okafor");
   });
 
+  test("a refused read drops the file, its profile, and the delimiter it was read by", () => {
+    const state = withConsoleFile("Dana Okafor", {
+      type: "read-discarded",
+      alert: ALERT,
+      notice: NOTICE,
+    });
+    expect(state.acquired).toBeUndefined();
+    expect(state.editor).toBeUndefined();
+    expect(state.consoleSource).toBeUndefined();
+    expect(state.consoleSourceDelimiter).toBeUndefined();
+    expect(state.intakeAlert).toBe(ALERT);
+    expect(state.sanitizedNotice).toBe(NOTICE);
+  });
+
   test("two consecutive refusals do not share an alert reference", () => {
     expect(unmatchableFileAlert()).not.toBe(unmatchableFileAlert());
-    const first = inviterScreenReducer(INVITER_SCREEN_INITIAL, {
+    const first = consoleInviterScreenReducer(CONSOLE_INVITER_SCREEN_INITIAL, {
       type: "console-file-seeded",
       source: PROFILE,
       delimiter: ",",
@@ -553,7 +591,7 @@ describe("the console's mounted-file commit", () => {
       editor: editorFromCsv("Dana Okafor", csv),
       alert: unmatchableFileAlert(),
     });
-    const second = inviterScreenReducer(first, {
+    const second = consoleInviterScreenReducer(first, {
       type: "console-file-seeded",
       source: PROFILE,
       delimiter: ",",
@@ -607,7 +645,7 @@ describe("whether a read file can go past step 1", () => {
   });
 
   test("a file's announcement is cleared as the next one is read", () => {
-    const announced = inviterScreenReducer(INVITER_SCREEN_INITIAL, {
+    const announced = webInviterScreenReducer(WEB_INVITER_SCREEN_INITIAL, {
       type: "file-acquired",
       acquired: csv,
       file: new File(["client_id\n1\n"], csv.fileName, { type: "text/csv" }),
@@ -616,7 +654,7 @@ describe("whether a read file can go past step 1", () => {
     });
     expect(announced.editorAnnouncement).toBe(COMMON_ID_NEEDS_KEY_MESSAGE);
     expect(
-      inviterScreenReducer(announced, { type: "read-started" })
+      webInviterScreenReducer(announced, { type: "read-started" })
         .editorAnnouncement,
     ).toBe("");
   });
@@ -624,7 +662,7 @@ describe("whether a read file can go past step 1", () => {
 
 describe("the console's own rendezvous", () => {
   test("an authored connection is held, and asks the sweep to be confirmed again", () => {
-    const state = inviterScreenReducer(INVITER_SCREEN_INITIAL, {
+    const state = consoleInviterScreenReducer(CONSOLE_INVITER_SCREEN_INITIAL, {
       type: "sftp-connection-authored",
       connection: { host: "sftp.example.test", path: "/exchange" },
     });
@@ -636,7 +674,7 @@ describe("the console's own rendezvous", () => {
   });
 
   test("clearing the connection reports none rather than an unresolved fetch", () => {
-    const state = inviterScreenReducer(INVITER_SCREEN_INITIAL, {
+    const state = consoleInviterScreenReducer(CONSOLE_INVITER_SCREEN_INITIAL, {
       type: "sftp-connection-cleared",
     });
     expect(state.sftpInfo).toEqual({ connection: null });
@@ -645,11 +683,11 @@ describe("the console's own rendezvous", () => {
 
 describe("the managed-exchange offer", () => {
   test("a failed deposit holds the refusal beside the error", () => {
-    const depositing = inviterScreenReducer(INVITER_SCREEN_INITIAL, {
+    const depositing = webInviterScreenReducer(WEB_INVITER_SCREEN_INITIAL, {
       type: "manage-offer-started",
     });
     expect(depositing.manageOffer.status).toBe("depositing");
-    const state = inviterScreenReducer(depositing, {
+    const state = webInviterScreenReducer(depositing, {
       type: "manage-offer-failed",
       refusal: ALERT,
     });
@@ -657,7 +695,7 @@ describe("the managed-exchange offer", () => {
   });
 
   test("a failure no column explains leaves the generic copy standing", () => {
-    const state = inviterScreenReducer(INVITER_SCREEN_INITIAL, {
+    const state = webInviterScreenReducer(WEB_INVITER_SCREEN_INITIAL, {
       type: "manage-offer-failed",
     });
     expect(state.manageOffer).toEqual({ status: "error" });
@@ -665,19 +703,8 @@ describe("the managed-exchange offer", () => {
 });
 
 describe("what a voided commit can still compose", () => {
-  const PROFILE: ProfiledJobInput = {
-    name: csv.fileName,
-    sizeBytes: csv.sizeBytes,
-    modifiedAt: 1_700_000_000_000,
-    rowCount: csv.rowCount,
-    columns: csv.columns,
-    sanitizedColumnPositions: [],
-    columnSamples: new Map(),
-    dateInputFormats: new Map(),
-  };
-
-  function seeded(state: InviterScreenState): InviterScreenState {
-    return inviterScreenReducer(state, {
+  function seeded(state: ConsoleInviterScreenState): ConsoleInviterScreenState {
+    return consoleInviterScreenReducer(state, {
       type: "console-file-seeded",
       source: PROFILE,
       delimiter: ",",
@@ -690,7 +717,10 @@ describe("what a voided commit can still compose", () => {
    * current delimiter: the mounted-file reference ConsoleInviterScreen derives from
    * `consoleSource`, over the terms the draft validates to. Undefined where the
    * screen derives no source and has no draft to mint from. */
-  function serverJobConfigFor(state: InviterScreenState, csvDelimiter: string) {
+  function serverJobConfigFor(
+    state: ConsoleInviterScreenState,
+    csvDelimiter: string,
+  ) {
     if (state.consoleSource === undefined || state.editor === undefined)
       return undefined;
     return inviterServerJobConfig({
@@ -702,14 +732,14 @@ describe("what a voided commit can still compose", () => {
   }
 
   test("nothing until a fresh commit, and then the delimiter it was read by", () => {
-    const named = inviterScreenReducer(INVITER_SCREEN_INITIAL, {
+    const named = consoleInviterScreenReducer(CONSOLE_INVITER_SCREEN_INITIAL, {
       type: "name-changed",
       name: "Dana Okafor",
     });
     const committed = seeded(named);
     expect(serverJobConfigFor(committed, ",")?.csvDelimiter).toBe(",");
 
-    const voided = inviterScreenReducer(committed, {
+    const voided = consoleInviterScreenReducer(committed, {
       type: "console-file-voided",
     });
     // Cancelling the confirm stage the delimiter change opened leaves the void
@@ -745,8 +775,8 @@ describe("a save of the opened configuration's SFTP connection", () => {
       | "unreadableCredentials"
       | "suppliedCredentials"
     > = { warnings: [], unreadableCredentials: [SETTING] },
-  ): InviterScreenState {
-    const opened = withFile("Dana Okafor", {
+  ): ConsoleInviterScreenState {
+    const opened = withConsoleFile("Dana Okafor", {
       type: "mounted-configuration-read",
       answer: {
         kind: "opened",
@@ -770,7 +800,7 @@ describe("a save of the opened configuration's SFTP connection", () => {
         settings: openedOwnSettings,
         sftpEdit,
       } as const,
-    ].reduce(inviterScreenReducer, opened);
+    ].reduce(consoleInviterScreenReducer, opened);
   }
 
   test("shows the saved server as the file's where the console could not open the file again", () => {
@@ -901,13 +931,13 @@ describe("a write of the opened configuration whose answer is lost", () => {
     type: "configuration-write-unconfirmed",
     write: "terms-apply",
   } as const;
-  const opened = () => withFile("Dana Okafor", READING, OPENED);
-  const heldName = (state: InviterScreenState) =>
+  const opened = () => withConsoleFile("Dana Okafor", READING, OPENED);
+  const heldName = (state: ConsoleInviterScreenState) =>
     state.loadedConfiguration?.linkageTerms.identity;
   const reduce = (
-    state: InviterScreenState,
-    ...actions: Array<InviterScreenAction>
-  ) => actions.reduce(inviterScreenReducer, state);
+    state: ConsoleInviterScreenState,
+    ...actions: Array<ConsoleInviterScreenAction>
+  ) => actions.reduce(consoleInviterScreenReducer, state);
 
   test.each([
     "save",
@@ -976,7 +1006,7 @@ describe("a write of the opened configuration whose answer is lost", () => {
       });
       expect(reduce(failed, READING, REOPENED).createAlert).toBeUndefined();
       expect(
-        reduce(withFile("Dana Okafor"), READING, read).createAlert,
+        reduce(withConsoleFile("Dana Okafor"), READING, read).createAlert,
       ).toBeUndefined();
     },
   );
@@ -993,7 +1023,7 @@ describe("a write of the opened configuration whose answer is lost", () => {
         mount: "configuration" as const,
         identityFile: "keys/id.json",
       };
-      const before = withFile("Dana Okafor", READING, {
+      const before = withConsoleFile("Dana Okafor", READING, {
         type: "mounted-configuration-read",
         answer: {
           ...named,
@@ -1093,7 +1123,7 @@ describe("a write of the opened configuration whose answer is lost", () => {
       const closed = reduce(opened(), {
         type: "loaded-configuration-discarded",
       });
-      for (const before of [withFile("Dana Okafor"), closed]) {
+      for (const before of [withConsoleFile("Dana Okafor"), closed]) {
         const failed = reduce(before, READING, read);
         expect(reduce(failed, LOST)).toBe(failed);
 

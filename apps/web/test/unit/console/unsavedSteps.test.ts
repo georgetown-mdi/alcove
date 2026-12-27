@@ -38,6 +38,7 @@ import type { DisclosedExchangeDocument } from "@alcove/console-job-api/disclose
 import type { ExchangeFilesDraft } from "@exchange/exchangeFilesModel";
 import type { ConsoleInviterScreenState as InviterScreenState } from "@console/consoleInviterScreenModel";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
+import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
 import type { ReceiptsDraft } from "@psi/receiptsModel";
 import type { UnsavedSteps } from "@console/unsavedSteps";
 
@@ -67,6 +68,17 @@ const CSV: AcquiredCsv = {
   ],
   columns: COLUMNS.map(({ name }) => name),
   rowCount: 1,
+};
+
+const PROFILE: ProfiledJobInput = {
+  name: CSV.fileName,
+  sizeBytes: CSV.sizeBytes,
+  modifiedAt: 1_700_000_000_000,
+  rowCount: CSV.rowCount,
+  columns: CSV.columns,
+  sanitizedColumnPositions: [],
+  columnSamples: new Map(),
+  dateInputFormats: new Map(),
 };
 
 const DOCUMENT: DisclosedExchangeDocument = {
@@ -112,9 +124,10 @@ function opened(
 ): InviterScreenState {
   return termsPlaced(
     inviterScreenReducer(read(INVITER_SCREEN_INITIAL, document), {
-      type: "file-acquired",
+      type: "console-file-seeded",
+      source: PROFILE,
+      delimiter: ",",
       acquired: csv,
-      file: new File(["client_id\n1\n"], csv.fileName, { type: "text/csv" }),
       editor: editorFromCsv("County Health", csv),
     }),
     csv,
@@ -286,29 +299,17 @@ const STATE: Record<
   acquired: "the input file, which a read keeps",
   consoleSource: "the input file, which a read keeps",
   consoleSourceDelimiter: "the input file, which a read keeps",
-  sourceFile: "the input file, which a read keeps",
   runDiagnostics: "for one run, which a read keeps",
-  browserSigning: "for a run in the browser",
-  inviterAllowedRelays: "for a run in the browser",
-  allowedRelaysEdited: "for a run in the browser",
   sftpInfo: "the console's connection for new invitations",
-  sftpSaveFilePreferred: "for the hosted web app",
   rendezvous: "the console's report of its shared folder",
-  saveFields: "for a file saved from an invitation",
-  savedExchange: "for a file saved from an invitation",
-  saving: "for a file saved from an invitation",
-  saveAlert: "for a file saved from an invitation",
   invitation: "what a start gives",
   acceptKitExchange: "what a start gives",
   keptFilesNotice: "what a start gives",
   mintedOverKeptConfiguration: "what a start gives",
-  manageOffer: "what a run gives",
   minting: "what the page is doing",
-  reading: "what the page is doing",
   section: "what the page shows",
   lastSpineStep: "what the page shows",
   expertMode: "what the page shows",
-  demoActive: "what the page shows",
   createAlert: "what the page shows",
   intakeAlert: "what the page shows",
   sanitizedNotice: "what the page shows",

@@ -77,6 +77,7 @@ import type { InviterEditor } from "@psi/inviterEditor";
 import type { RailStep } from "@psi/rail";
 import type { ReviewCreateStep } from "./ReviewCreateSection";
 import type { RunOutputs } from "@psi/runOutputs";
+import type { SavedExchange } from "./SaveExchangeSection";
 import type { Section } from "./stepRestore";
 import type { SemanticType } from "@alcove/linkage-terms/semanticType";
 import type { ShareStepStatements } from "./keptConfigurationShareStep";
@@ -121,6 +122,7 @@ export function InviterSteps({
   reviewStep,
   shareStep,
   saveStep,
+  savedExchange,
   dialog,
 }: {
   state: InviterScreenState;
@@ -163,6 +165,8 @@ export function InviterSteps({
   /** The saving of an exchange file, where the app saves one for the
    * transport. */
   saveStep?: ReactNode;
+  /** The file that step saved. */
+  savedExchange?: SavedExchange | undefined;
   /** What the app asks over whichever step is shown. */
   dialog?: ReactNode;
 }) {
@@ -175,7 +179,6 @@ export function InviterSteps({
     invitation,
     lastSpineStep,
     minting,
-    savedExchange,
     section,
   } = state;
   const {
