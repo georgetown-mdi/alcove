@@ -220,7 +220,7 @@ A create for an SFTP or WebRTC exchange proceeds on a single-mount console, whos
 
 - `workingFolder`, the data root's fixed name;
 - `signingFolder`, the signing folder's, where that is the default;
-- `configuration`, the file the working folder's `alcove.yaml` names, whether or not the browser has it open, in any `signing.mode`, and read without the configuration's schema, so a file the console refuses to open is covered too;
+- `configuration`, the file the working folder's `alcove.yaml` names, whether or not the browser has it open, in any `signing.mode`, and read without the configuration's schema, so a file the console refuses to open over its settings is covered too, but not one that is over 1,000,000 bytes or is not YAML;
 - `picked`, the file a `secrets` `identityLocation` names, where it is none of those.
 
 A key is listed where a file is at its name and one of the exchange's folders IS or HOLDS the directory it is in. Presence counts, not readability: a file the console's own uid cannot open is a file the partner's sync copies. A key the run does not sign with is listed too, and the answer does not tell which it signs with. A file under more than one of these names is listed once, where the folder of either name, or of the file itself, is one the exchange shares, under the first name for which that holds. The route runs no child, changes nothing, and sends no path. A `secrets` `identityLocation` that does not resolve is a `400` naming the field. A `configuration` one adds nothing: the server reads the name from `alcove.yaml`.

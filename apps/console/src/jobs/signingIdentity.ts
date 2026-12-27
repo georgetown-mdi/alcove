@@ -148,9 +148,9 @@ function isMapping(value: unknown): value is Record<string, unknown> {
 /**
  * The `signing.identity_file` the working folder's `alcove.yaml` states now, as
  * it spells it, under either spelling of the key and in any signing mode. Read
- * without the schema, so a key named in a file the console refuses to open is
- * covered too. Undefined where the file names none, names the hand-off's
- * placeholder, or cannot be read as YAML.
+ * without the schema, so a key named in a file whose settings the console
+ * refuses is covered too. Undefined where the file names none, names the
+ * hand-off's placeholder, is over the size bound, or is not YAML.
  */
 export function namedIdentityFile(dataRoot: string): string | undefined {
   const read = readBoundedMountedFile(
