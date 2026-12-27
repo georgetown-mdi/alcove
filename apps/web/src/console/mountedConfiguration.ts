@@ -156,12 +156,6 @@ export const DISCARD_AND_OPEN_THE_CONFIGURATION =
   "discard this run on the start page, choose Create an invitation there, " +
   `and choose "${OPEN_CONFIGURATION_LABEL}"`;
 
-/** {@link DISCARD_AND_OPEN_THE_CONFIGURATION} beside the Discard control of a
- * run found again, on the start page or another page that shows it. */
-export const DISCARD_HERE_AND_OPEN_THE_CONFIGURATION =
-  "discard this run, choose Create an invitation on the start page, " +
-  `and choose "${OPEN_CONFIGURATION_LABEL}"`;
-
 /** What the control says while nothing has been read. */
 export const OPEN_CONFIGURATION_INVITATION =
   "If you already run this exchange with Alcove on the command line, open " +

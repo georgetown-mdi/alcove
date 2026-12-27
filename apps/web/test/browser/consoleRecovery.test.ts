@@ -741,50 +741,57 @@ describe("console strand recovery panel", () => {
     ).toBeNull();
   });
 
-  const TRUSTED_STEP =
+  const TRUSTED_LEAD =
     "You trusted the presented fingerprint, and the alcove.yaml in your " +
-    "working folder now pins it. Discard this run, then run the exchange " +
-    "again.";
+    "working folder now pins it. ";
   const PIN_CHANGED_LEAD =
     "The pin on file in your working folder changed since this run, so the " +
     "fingerprint was not written. Check that signing.partner_fingerprint in " +
     "the alcove.yaml there is the fingerprint your partner gives you, then ";
-  const RERUN = "discard this run and run the exchange again.";
-  const OPEN_THE_FILE =
-    "discard this run, choose Create an invitation on the start page, and " +
-    'choose "Open configuration in my folder".';
+  const RERUN = {
+    trusted: "Discard this run, then run the exchange again.",
+    changed: "discard this run and run the exchange again.",
+  };
+  const OPEN_THE_FILE = {
+    trusted:
+      "Discard this run on the start page, choose Create an invitation " +
+      'there, and choose "Open configuration in my folder".',
+    changed:
+      "discard this run on the start page, choose Create an invitation " +
+      'there, and choose "Open configuration in my folder".',
+  };
 
   test.each<{
     run: string;
     configuration: RunConfiguration | undefined;
-    changedStep: string;
+    steps: { trusted: string; changed: string };
   }>([
     {
       run: "the opened file",
       configuration: { openedConfiguration: { keyStoreNamed: false } },
-      changedStep: RERUN,
+      steps: RERUN,
     },
     {
       run: "an invitation created here",
       configuration: undefined,
-      changedStep: OPEN_THE_FILE,
+      steps: OPEN_THE_FILE,
     },
     {
       run: "an invitation created over a kept file",
       configuration: { keptConfiguration: true },
-      changedStep: OPEN_THE_FILE,
+      steps: OPEN_THE_FILE,
     },
     {
       run: "an invitation accepted here",
       configuration: { acceptedInvitation: true },
-      changedStep: OPEN_THE_FILE,
+      steps: OPEN_THE_FILE,
     },
   ])(
     "a trust of a certificate refused by a run of $run says what each answer leaves to do",
-    async ({ configuration, changedStep }) => {
+    async ({ configuration, steps }) => {
       for (const [answer, step] of [
-        ["trusted", TRUSTED_STEP],
-        ["pin-changed", PIN_CHANGED_LEAD + changedStep],
+        ["trusted", TRUSTED_LEAD + steps.trusted],
+        ["pin-changed", PIN_CHANGED_LEAD + steps.changed],
       ] as const) {
         const api = await recoverFailedRun(
           {

@@ -42,7 +42,7 @@ export function PartnerCertificateTrust({
   refused,
   trusted,
   pinChanged,
-  openedRun = false,
+  openedRun,
   onAnswered,
 }: {
   jobId: string;
@@ -54,8 +54,8 @@ export function PartnerCertificateTrust({
    * none it could read. */
   pinChanged: boolean;
   /** Whether the run was of the `alcove.yaml` the operator opened, whose retry
-   * reads the changed file. Read with `pinChanged` alone. */
-  openedRun?: boolean;
+   * reads the changed file. */
+  openedRun: boolean;
   /** Called with the answer that ends the trust step. */
   onAnswered: (outcome: "trusted" | "pin-changed") => void;
 }) {

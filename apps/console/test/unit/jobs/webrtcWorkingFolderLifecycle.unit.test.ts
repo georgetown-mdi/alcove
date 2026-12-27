@@ -604,6 +604,30 @@ describe("before the handshake", () => {
     });
   });
 
+  test("an accepted pair runs as the opened configuration once a trust is discarded, on the new pin", async () => {
+    const { manager, dataRoot, id, argvFile, acceptRecord } =
+      await certificateRefusedRun();
+    expect(await manager.trustPresentedPartnerCertificate(id)).toEqual({
+      kind: "trusted",
+    });
+    await discard(manager, id);
+    expect(manager.openMountedConfiguration().present).toBe(true);
+    const opened = await manager.createJob(
+      validWebrtcIntent({
+        side: "acceptor",
+        sharedSecret: undefined,
+        mountedConfigurationOpened: true,
+      }),
+    );
+    await exited(manager, opened);
+    expect(argvFlag(argvFile, "--config-file")).toBe(configPathIn(dataRoot));
+    expect(argvFlag(argvFile, "--key-file")).toBe(keyPathIn(dataRoot));
+    expect(fs.existsSync(acceptRecord)).toBe(false);
+    expect(configurationIn(dataRoot).signing).toMatchObject({
+      partner_fingerprint: PRESENTED_FINGERPRINT,
+    });
+  });
+
   test("a pin changed since the run is not written over, and the accepted pair's retry is refused", async () => {
     const { manager, dataRoot, id } = await certificateRefusedRun();
     fs.writeFileSync(

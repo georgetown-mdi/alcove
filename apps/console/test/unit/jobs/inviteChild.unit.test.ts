@@ -820,7 +820,10 @@ describe("an sftp inviter's run", () => {
     const id = await manager.createJob(runIntent());
     await exited(manager, id);
     delete childEnv.STUB_PARTNER_PIN;
+    const argvFile = path.join(scratchDir("run-argv"), "argv.json");
+    childEnv.STUB_ARGV_FILE = argvFile;
     return {
+      argvFile,
       manager,
       id,
       configPath: path.join(dataRoot, JOB_FILE_NAMES.config),
@@ -835,6 +838,27 @@ describe("an sftp inviter's run", () => {
     await discard(manager, id);
     const retry = await manager.createJob(runIntent());
     await exited(manager, retry);
+    const config = fs.readFileSync(configPath, "utf8");
+    expect(config).toContain(`partner_fingerprint: ${PRESENTED}`);
+    expect(config).not.toContain(PINNED);
+  });
+
+  test("runs its minted pair as the opened configuration once a trust is discarded, on the new pin", async () => {
+    const { manager, id, configPath, argvFile } = await certificateRefusedRun();
+    expect(await manager.trustPresentedPartnerCertificate(id)).toEqual({
+      kind: "trusted",
+    });
+    await discard(manager, id);
+    expect(manager.openMountedConfiguration().present).toBe(true);
+    const { sharedSecret: _omitted, ...intent } = runIntent();
+    const opened = await manager.createJob({
+      ...intent,
+      mountedConfigurationOpened: true,
+    });
+    await exited(manager, opened);
+    const argv = argvOf(argvFile);
+    expect(argv[2]).toBe("exchange");
+    expect(argv[argv.indexOf("--config-file") + 1]).toBe(configPath);
     const config = fs.readFileSync(configPath, "utf8");
     expect(config).toContain(`partner_fingerprint: ${PRESENTED}`);
     expect(config).not.toContain(PINNED);

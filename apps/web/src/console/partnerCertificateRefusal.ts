@@ -4,10 +4,10 @@ import {
 } from "@alcove/core/exchange/signingChecks";
 
 import {
-  DISCARD_AND_OPEN_THE_CONFIGURATION,
-  DISCARD_HERE_AND_OPEN_THE_CONFIGURATION,
-} from "./mountedConfiguration";
-import { moveOutOfWorkingFolderStep } from "./consoleInvitationModel";
+  moveOutOfWorkingFolderStep,
+  upperFirst,
+} from "./consoleInvitationModel";
+import { DISCARD_AND_OPEN_THE_CONFIGURATION } from "./mountedConfiguration";
 
 import type {
   DivergentPartnerCertificate,
@@ -107,16 +107,17 @@ const PIN_ON_FILE_CHANGED =
   "the alcove.yaml there is the fingerprint your partner gives you, then";
 
 /** What the start page says once the trust step has its answer, for a stopped
- * run it found again, which it discards rather than retries. After a changed
- * pin the console runs only the opened file: it refuses an invitation it
- * created or accepted over files changed since their run. */
+ * run it found again, which it discards rather than retries. An invitation
+ * created or accepted here runs again as the opened file: the page holds
+ * nothing to start it from. */
 export const foundRunTrustAnsweredStep = (
   answer: "trusted" | "pin-changed",
   openedRun: boolean,
-): string =>
-  answer === "trusted"
-    ? `${PRESENTED_FINGERPRINT_TRUSTED} Discard this run, then run the exchange again.`
-    : `${PIN_ON_FILE_CHANGED} ${openedRun ? "discard this run and run the exchange again" : DISCARD_HERE_AND_OPEN_THE_CONFIGURATION}.`;
+): string => {
+  if (answer === "trusted")
+    return `${PRESENTED_FINGERPRINT_TRUSTED} ${openedRun ? "Discard this run, then run the exchange again" : upperFirst(DISCARD_AND_OPEN_THE_CONFIGURATION)}.`;
+  return `${PIN_ON_FILE_CHANGED} ${openedRun ? "discard this run and run the exchange again" : DISCARD_AND_OPEN_THE_CONFIGURATION}.`;
+};
 
 /** What the console says on a run's own screen once it found neither
  * fingerprint pinned. Only a run of the `alcove.yaml` the operator opened is
