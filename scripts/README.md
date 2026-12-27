@@ -39,11 +39,7 @@ check off it. Beside them:
   `image_smoke.yaml` and `fips-base-smoke.mjs` run between two containers of
   each image they build;
 - `fips-base-smoke.mjs`, which `fips_base_image.yaml` runs to build Alcove on
-  FIPS base images and check what it built, and `release.yaml`'s dry run to
-  build the one on Red Hat's UBI 9;
-- `fips-ubi9-labels.mjs`, the labels of the FIPS image on UBI 9, which
-  `release.yaml` runs for the image it publishes and `fips-base-smoke.mjs` for
-  the one it builds;
+  FIPS base images and check what it built;
 - `docker-hub-repositories.mjs`, the check that each Docker Hub repository a
   release copies to exists and is public, which `image_smoke.yaml` runs on a
   release pull request;
@@ -96,8 +92,8 @@ check off it. Beside them:
   `release-read-back-live.mjs`, its test against a past release, which that
   workflow runs on a pull request touching either;
 - `release-publishes-image.mjs`, the decision `published_images.yaml`'s weekly
-  scans of the published SFTP relay image and FIPS image on UBI 9 make, from
-  the release tags' workflows, on whether a release has published each yet;
+  scan of the published SFTP relay image makes, from the release tags'
+  workflows, on whether a release has published it yet;
 - `release-sbom.mjs`, the release SBOM's writer, which `release.yaml` and a
   release done by hand run;
 - `hosted-site-manifest.mjs`, the hosted web application's manifest writer,

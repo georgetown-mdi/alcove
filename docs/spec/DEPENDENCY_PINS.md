@@ -80,8 +80,7 @@ section each row links.
 | Default image base | `Dockerfile`, both stages | The `node:26-alpine` index digest | automatic | The `docker` block at `/`. The freeze literal and the attribution list move in the same diff ([Bumping the default base image](#bumping-the-default-base-image)). |
 | FIPS image base | `Dockerfile.fips` | The ECR Public `amazonlinux` index digest, `AL2023_RELEASEVER`, and the certified provider's NVR pins | scheduled | Bumped through [Bumping the FIPS base image](#bumping-the-fips-base-image) at each release, from the dependency step of the release checklist ([RELEASES.md](../RELEASES.md#4-review-and-audit-dependencies)), and when `image_smoke.yaml`'s weekly scan flags a base CVE with a fix. The `docker` block at `/` ignores its three names. |
 | FIPS image Node runtime | `Dockerfile.fips` | `ARG NODE_VERSION` (`v26.15.1`) and the two tarball sha256 values | scheduled | No Dependabot block reads it. Each FIPS base bump moves it to the current Node 26 release ([Bumping the FIPS base image](#bumping-the-fips-base-image)), so a Node release waits for the next base rebuild. |
-| Red Hat bases of the agency base-image test | `scripts/fips-base-smoke.mjs` | The `registry.access.redhat.com` index digests of `ubi9/ubi` and `ubi10/ubi`, each with the module name and version expected on it | none | No Dependabot block reads them. They ship in no image. Each moves by hand, with the module name and version the new base reports, and `fips_base_image.yaml` runs on the pull request that moves it. |
-| UBI 9 FIPS image base | `support/fips-ubi9/Dockerfile` | The `registry.access.redhat.com/ubi9/nodejs-26-minimal` index digest | automatic | The `docker` block at `/support/fips-ubi9`. Whether Dependabot can read Red Hat's registry is unverified, so until it has opened a pull request the move by hand is the route ([Moving the UBI 9 base](#moving-the-ubi-9-base)). |
+| Red Hat bases of the agency base-image test | `scripts/fips-base-smoke.mjs` | The `registry.access.redhat.com` index digests of `ubi9/ubi`, `ubi10/ubi` and `ubi9/nodejs-26-minimal`, each with the module name and version expected on it | none | No Dependabot block reads them. They ship in no image. Each moves by hand, with the module name and version the new base reports and, on UBI 9, the package that holds it ([What certificate 5573 attests](CONTAINER_IMAGES.md#what-certificate-5573-attests)), and `fips_base_image.yaml` runs on the pull request that moves it. |
 | SFTP relay image base | `packages/sftp-relay/Dockerfile`, both stages | The `node:26-alpine` index digest | automatic | The `docker` block at `/packages/sftp-relay`. The attribution list `NOTICE-os-packages-sftp-relay.tsv` moves in the same diff. |
 | TURN relay image | `infra/relay/Dockerfile` | The `coturn/coturn:4.19.2` index digest | automatic | The `docker` block at `/infra/relay`. |
 | Broker TLS front image | `infra/broker/Dockerfile` | The `nginx:1.31-alpine` index digest | automatic | The `docker` block at `/infra/broker`. |
@@ -116,8 +115,6 @@ These resolve at build or run time, so they have no pin to route:
   is the one `check-libc-floor.sh` holds in the same workflow's build legs.
 - The default image's `apk add samba-client`, against the Alpine mirror
   ([CONTAINER_IMAGES.md](CONTAINER_IMAGES.md#the-docker-images-dependency-freeze)).
-- Red Hat's `openssl` package, which the build of the FIPS image on UBI 9
-  installs in a stage it discards ([What the build installs](#what-the-build-installs)).
 - The development container's `node:26-bookworm` base and its Claude Code
   install at `latest`.
 - The development container's apt archive keys for the GitHub CLI and, in the
@@ -592,9 +589,7 @@ What it is for: the image vulnerability scan reads every language package in
 the image, and an npm CLI in one brings a bundled dependency tree that no pin in
 this repository moves. Without a package manager that scan has exactly two
 remedies, and the package path in the report says which. A system package moves
-with the base pin, by the procedure in
-[Bumping the default base image](#bumping-the-default-base-image) or
-[Bumping the FIPS base image](#bumping-the-fips-base-image). A package under
+with the base pin, by the procedure in the two sections below. A package under
 `/app` moves with `package-lock.json`. A finding in a tree neither reaches is
 one this repository cannot clear at all, which leaves exempting it or switching
 the gate off as the only ways past it.
@@ -606,75 +601,6 @@ command and refuses any other runtime-stage command naming npm or npx, and
 putting one back on a path the removal does not name. Nothing in either role
 needs one: both entrypoints exec `node` directly, and the console server spawns
 the CLI entry the same way (`apps/console/src/jobs/cliDriver.ts`).
-
-**The image on Red Hat's UBI 9 is the exception.** The recipe in
-`support/fips-base/` removes no package from the base it is given, so the image
-built on the base `support/fips-ubi9/Dockerfile` pins keeps that base's
-`microdnf`, `npm` and `npx`. They are Red Hat's packages, so a finding in any of
-them is cleared by moving that digest. The release publishes this image as
-`X.Y.Z-fips-ubi9`, and the two checks above do not read it.
-
-## Moving the UBI 9 base
-
-`support/fips-ubi9/Dockerfile` holds the one pin, and the image's Node and
-OpenSSL are both that base's own packages, so they move with it. In one diff:
-
-1. Set the digest, resolved as the multi-arch index digest:
-   `docker buildx imagetools inspect registry.access.redhat.com/ubi9/nodejs-26-minimal:latest`.
-2. Regenerate `NOTICE-os-packages-fips-ubi9.tsv` from an image built on it. When
-   the comparison in `fips_base_image.yaml` fails, that run keeps the list its
-   image yields as the artifact `fips-ubi9-os-packages`.
-3. Where the new base reports another module, set the name and version
-   `scripts/fips-base-smoke.mjs` expects, and read the module's certificate
-   before stating anything about it. What this repository states of the present
-   one is in
-   [CONTAINER_IMAGES.md](CONTAINER_IMAGES.md#what-certificate-5573-attests).
-   `scripts/fips-base.test.mjs` fails until the package version there is the one
-   in the regenerated list: read the certificate's sources again before changing
-   it.
-4. Where the new base has a label `scripts/fips-ubi9-labels.mjs` does not know,
-   the check fails and names it: set it to Alcove's value, empty it, or keep it.
-5. Where Red Hat has changed the license of its base images, replace
-   `NOTICE-ubi-eula.txt` with the new text, unmodified, and its hash in
-   `scripts/fips-ubi9-labels.test.mjs`. No check reads Red Hat's page for this.
-
-`fips_base_image.yaml` runs on the pull request and scans the image, on amd64.
-The release workflow's dry run builds it on both architectures, prints each
-one's packages, and checks its labels and packages against the base's. A fix Red
-Hat has not shipped has no route but its next image.
-
-### What the build installs
-
-The pinned base has no `openssl` command, so `support/fips-base/read-module.sh`
-installs one to ask the base's module for its name and version. This happens on
-every build of the image, a release's included.
-
-- **What and from where:** the `openssl` package, with `microdnf`, from the
-  repositories the base names, at whatever version they serve. On 2026-12-26 that
-  was `openssl-1:3.5.10-1.el9_9` from `ubi-9-baseos-rpms`, and no other package.
-  A repository that does not answer fails the build, and so the release.
-- **What vouches for it:** Red Hat's package signature. No digest or version is
-  pinned here. `scripts/fips-base-smoke.mjs` reads `/etc/dnf/dnf.conf` and
-  `/etc/yum.repos.d/*.repo` in the pinned base, prints them, and fails when an
-  enabled repository has `gpgcheck` off or stated nowhere, or names no `gpgkey`.
-  `fips_base_image.yaml` runs that on amd64, and the release workflow's dry run
-  on amd64 and arm64; a release does not repeat it. It reads the settings alone:
-  no build has tried a package with a bad signature.
-- **What reaches the image:** one file, `/etc/alcove/fips-module.env`, holding the
-  module's name, version, package and sha256. The rest of the stage is discarded.
-  The build and the entrypoint read that file as shell assignments, so a hostile
-  package could put commands in it: the signature is what stands against that.
-- **What holds the file's text:** `scripts/fips-base-smoke.mjs` compares the name
-  and version a started image reports with the ones it expects, on amd64, in
-  `fips_base_image.yaml`. The dry run and the release print the file and compare
-  nothing. The build stops if installing the package, or anything after it,
-  changed the module itself.
-
-Node's `crypto` has no call that returns a provider's name or version, so the
-Node already in the base cannot take the command's place.
-
-Red Hat is a trademark of Red Hat, LLC, registered in the United States and
-other countries.
 
 ## Bumping the FIPS base image
 

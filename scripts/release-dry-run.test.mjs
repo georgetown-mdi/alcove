@@ -1,12 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -17,8 +11,6 @@ import {
   certificateFlags,
   publishedCertificatePair,
 } from "./check-release-signing.mjs";
-import { ubi9Labels } from "./fips-ubi9-labels.mjs";
-import { basePin } from "./generate-os-package-attribution.mjs";
 import {
   IMAGE_SCAN_ACTION,
   IMAGE_SCAN_ACTION_FILE,
@@ -127,9 +119,6 @@ const IMAGE_FILES = [
   ["fips", "Dockerfile.fips"],
   ["sftp_relay", SFTP_RELAY_DOCKERFILE],
 ];
-// The image the build job's fips legs build after their own.
-const UBI9_IMAGE = "fips_ubi9";
-const UBI9_PIN_FILE = "support/fips-ubi9/Dockerfile";
 
 /**
  * A matrix job's legs as `[image, arch, <property>, runner]`, with each
@@ -267,22 +256,6 @@ describe("the release workflow's dry run", () => {
     expect(build.with?.platforms).toBe("linux/${{ matrix.arch }}");
   });
 
-  it("builds the UBI 9 image from the -fips image it loaded, in the fips legs alone", () => {
-    const [build] = buildSteps(dryRunSteps);
-    const ubi9 = dryRunSteps.filter((step) =>
-      step.run?.includes("scripts/fips-base-smoke.mjs"),
-    );
-    expect(ubi9).toHaveLength(1);
-    expect(ubi9[0].if).toBe("${{ matrix.image == 'fips' }}");
-    expect(build.with?.load).toBe(ubi9[0].if);
-    expect(ubi9[0].run).toBe(
-      `node scripts/fips-base-smoke.mjs ${build.with?.tags} --build-only`,
-    );
-    expect(dryRunSteps.indexOf(ubi9[0])).toBeGreaterThan(
-      dryRunSteps.indexOf(build),
-    );
-  });
-
   it("pushes nothing to a registry from a dry-run build", () => {
     for (const step of buildSteps(dryRunSteps)) {
       expect(step.with?.outputs ?? "").not.toMatch(/type=registry/);
@@ -365,7 +338,7 @@ describe("the images built per architecture", () => {
   const stepIn = (job, name) => job.steps.find((step) => step.name === name);
   const merge = publish.steps.find((step) => step.id === "index");
   const tag = stepIn(publish, "Tag the signed images");
-  const LEGS = ["default", "fips", UBI9_IMAGE, "sftp_relay"].flatMap((image) =>
+  const LEGS = ["default", "fips", "sftp_relay"].flatMap((image) =>
     ["amd64", "arm64"].map((arch) => ({
       output: `${image}_${arch}`,
       variable: `${image}_${arch}`.toUpperCase(),
@@ -402,8 +375,8 @@ describe("the images built per architecture", () => {
   }
 `;
 
-  /** A step's run under bash with docker stubbed, in the folder `cwd`. */
-  function runStep(run, env, cwd = repoRoot) {
+  /** A step's run under bash with docker stubbed. */
+  function runStep(run, env) {
     const scratch = mkdtempSync(join(tmpdir(), "release-images-"));
     const log = join(scratch, "docker");
     const output = join(scratch, "output");
@@ -412,7 +385,6 @@ describe("the images built per architecture", () => {
     // --norc: bash also reads ~/.bashrc when its input is a socket, as it is
     // on macOS.
     const result = spawnSync("bash", ["--norc", "-c", DOCKER_STUB + run], {
-      cwd,
       env: {
         PATH: process.env.PATH,
         RUNNER_TEMP: scratch,
@@ -459,8 +431,7 @@ describe("the images built per architecture", () => {
       ]),
     );
     const [step, ...rest] = buildSteps(build.steps);
-    expect(rest).toHaveLength(1);
-    expect(step.if).toBeUndefined();
+    expect(rest).toEqual([]);
     expect(step.with).toEqual({
       context: ".",
       file: "${{ matrix.file }}",
@@ -483,116 +454,8 @@ describe("the images built per architecture", () => {
     });
   });
 
-  describe("the FIPS image on UBI 9", () => {
-    const [push, ubi9] = buildSteps(build.steps);
-    const base = build.steps.find((step) => step.id === "ubi9_base");
-    const FIPS_LEG = "${{ matrix.image == 'fips' }}";
-
-    it("is built by the fips legs alone, with the recipe, over the image the leg just pushed", () => {
-      expect(push.id).toBe("push");
-      expect(ubi9.uses).toBe(push.uses);
-      expect(ubi9.with).toEqual({
-        context: "support/fips-base",
-        file: "support/fips-base/Dockerfile",
-        platforms: push.with.platforms,
-        "build-args":
-          "BASE_IMAGE=${{ steps.ubi9_base.outputs.image }}\n" +
-          "ALCOVE_IMAGE=${{ matrix.repository }}@${{ steps.push.outputs.digest }}\n",
-        labels: "${{ needs.prepare.outputs.fips_ubi9_labels }}",
-        outputs: push.with.outputs,
-      });
-      const added = build.steps.slice(build.steps.indexOf(base));
-      expect(added.map((step) => step.id)).toEqual([
-        "ubi9_base",
-        "push_ubi9",
-        "ubi9_leg",
-      ]);
-      for (const step of added) expect(step.if).toBe(FIPS_LEG);
-      expect(build.steps.indexOf(base)).toBeGreaterThan(
-        build.steps.indexOf(push),
-      );
-    });
-
-    it("is built on the base support/fips-ubi9/Dockerfile pins", () => {
-      const pinned = basePin(
-        readFileSync(resolve(repoRoot, UBI9_PIN_FILE), "utf8"),
-        UBI9_PIN_FILE,
-      );
-      const { status, stderr, outputs } = runStep(base.run, {});
-      expect(stderr).toBe("");
-      expect(status).toBe(0);
-      expect(outputs).toEqual({ image: pinned });
-    });
-
-    it.each([
-      ["no FROM line", "# nothing\n"],
-      ["a tag", "FROM registry.access.redhat.com/ubi9/nodejs-26-minimal:1\n"],
-      [
-        "another registry's image",
-        `FROM docker.io/ubi9/nodejs-26-minimal@${digestOf("base")}\n`,
-      ],
-      [
-        "two images",
-        `FROM registry.access.redhat.com/ubi9/a@${digestOf("a")}\nFROM registry.access.redhat.com/ubi9/b@${digestOf("b")}\n`,
-      ],
-    ])("is not built when that file names %s", (_what, text) => {
-      const folder = mkdtempSync(join(tmpdir(), "release-ubi9-"));
-      mkdirSync(dirname(join(folder, UBI9_PIN_FILE)), { recursive: true });
-      writeFileSync(join(folder, UBI9_PIN_FILE), text);
-      const { status, stderr, outputs } = runStep(base.run, {}, folder);
-      rmSync(folder, { recursive: true, force: true });
-      expect(status).toBe(1);
-      expect(stderr).toContain("nothing is published");
-      expect(outputs).toEqual({});
-    });
-
-    it("is labeled by fips-ubi9-labels.mjs from the labels of the other Alcove images", () => {
-      const step = document.jobs.prepare.steps.find(
-        ({ id }) => id === "fips_ubi9_meta",
-      );
-      expect(step.env).toEqual({
-        OCI_LABELS: "${{ steps.meta.outputs.labels }}",
-      });
-      const oci = [
-        ["created", "2027-01-05T10:00:00.000Z"],
-        ["revision", "0123456789012345678901234567890123456789"],
-        ["source", "https://github.com/georgetown-mdi/alcove"],
-        ["version", "1.4.3"],
-      ].map(([name, value]) => `org.opencontainers.image.${name}=${value}`);
-      const folder = mkdtempSync(join(tmpdir(), "release-ubi9-"));
-      const output = join(folder, "output");
-      const run = (labels) => {
-        writeFileSync(output, "");
-        const { status } = spawnSync("bash", ["--norc", "-c", step.run], {
-          cwd: repoRoot,
-          env: {
-            PATH: process.env.PATH,
-            GITHUB_OUTPUT: output,
-            OCI_LABELS: labels.join("\n"),
-          },
-          encoding: "utf8",
-        });
-        return { status, written: readFileSync(output, "utf8") };
-      };
-      const written = run(oci);
-      const unlabeled = run([]);
-      rmSync(folder, { recursive: true, force: true });
-      expect(written).toEqual({
-        status: 0,
-        written: `labels<<ALCOVE_FIPS_UBI9_LABELS\n${ubi9Labels(oci).join("\n")}\nALCOVE_FIPS_UBI9_LABELS\n`,
-      });
-      expect(unlabeled.status).not.toBe(0);
-    });
-  });
-
   it("hands every leg's digest to the merge step under the leg's own name", () => {
     const leg = build.steps.find((step) => step.id === "leg");
-    const ubi9Leg = build.steps.find((step) => step.id === "ubi9_leg");
-    expect(ubi9Leg.run).toBe(leg.run);
-    expect(ubi9Leg.env).toEqual({
-      LEG: "fips_ubi9_${{ matrix.arch }}",
-      DIGEST: "${{ steps.push_ubi9.outputs.digest }}",
-    });
     const { outputs } = runStep(leg.run, {
       LEG: "fips_arm64",
       DIGEST: legDigests.FIPS_ARM64,
@@ -606,7 +469,7 @@ describe("the images built per architecture", () => {
       Object.fromEntries(
         LEGS.map(({ output }) => [
           output,
-          `\${{ steps.${output.startsWith(UBI9_IMAGE) ? "ubi9_leg" : "leg"}.outputs.${output} }}`,
+          `\${{ steps.leg.outputs.${output} }}`,
         ]),
       ),
     );
@@ -641,18 +504,9 @@ describe("the images built per architecture", () => {
     });
 
     it("has a leg for every image the build job pushes, on a runner of its architecture", () => {
-      const scanned = legsOf("scan", "repository");
-      expect(scanned.map(([name, arch]) => `${name}_${arch}`)).toEqual(
-        LEGS.map(({ output }) => output),
-      );
-      const isUbi9 = ([name]) => name === UBI9_IMAGE;
-      expect(scanned.filter((leg) => !isUbi9(leg))).toEqual(
+      expect(legsOf("scan", "repository")).toEqual(
         legsOf("build", "repository"),
       );
-      // Pushed by the build job's fips legs, to the fips image's repository.
-      expect(
-        scanned.filter(isUbi9).map(([, ...leg]) => ["fips", ...leg]),
-      ).toEqual(legsOf("build", "repository").filter(([n]) => n === "fips"));
       expect(Object.keys(scan.strategy.matrix).sort()).toEqual([
         "arch",
         "image",
@@ -725,13 +579,10 @@ describe("the images built per architecture", () => {
       );
     });
 
-    it("runs the FIPS probe inside each pushed FIPS image, on both architectures", () => {
+    it("runs the FIPS probe inside the pushed FIPS image, on both architectures", () => {
       expect(probe.if).toBe(
-        "${{ !cancelled() && startsWith(matrix.image, 'fips') && steps.image.outcome == 'success' }}",
+        "${{ !cancelled() && matrix.image == 'fips' && steps.image.outcome == 'success' }}",
       );
-      expect(
-        scan.strategy.matrix.image.filter((name) => name.startsWith("fips")),
-      ).toEqual(["fips", UBI9_IMAGE]);
       expect(probe.env).toEqual({
         IMAGE: "${{ steps.image.outputs.reference }}",
       });
@@ -749,12 +600,7 @@ describe("the images built per architecture", () => {
       });
       expect(
         scan.strategy.matrix.include.flatMap(({ title }) => title ?? []),
-      ).toEqual([
-        "Default image",
-        "FIPS variant image",
-        "FIPS image on UBI 9",
-        "SFTP relay image",
-      ]);
+      ).toEqual(["Default image", "FIPS variant image", "SFTP relay image"]);
       const summarize = (env) =>
         runStep(`GITHUB_STEP_SUMMARY=/dev/null\n${summary.run}`, {
           TITLE: "FIPS variant image (linux/arm64)",
@@ -780,14 +626,12 @@ describe("the images built per architecture", () => {
     expect(Object.keys(outputs)).toEqual([
       "default_digest",
       "fips_digest",
-      "fips_ubi9_digest",
       "sftp_relay_digest",
     ]);
-    expect(new Set(Object.values(outputs)).size).toBe(4);
+    expect(new Set(Object.values(outputs)).size).toBe(3);
     const expected = [
       ["DEFAULT", ALCOVE_REPOSITORY, outputs.default_digest],
       ["FIPS", ALCOVE_REPOSITORY, outputs.fips_digest],
-      ["FIPS_UBI9", ALCOVE_REPOSITORY, outputs.fips_ubi9_digest],
       ["SFTP_RELAY", SFTP_RELAY_REPOSITORY, outputs.sftp_relay_digest],
     ].flatMap(([image, repository, digest]) => {
       const sources = `${repository}@${legDigests[`${image}_AMD64`]} ${repository}@${legDigests[`${image}_ARM64`]}`;
@@ -856,7 +700,6 @@ describe("the images built per architecture", () => {
     const DIGESTS = {
       default_digest: digestOf("default"),
       fips_digest: digestOf("fips"),
-      fips_ubi9_digest: digestOf("fips ubi9"),
       sftp_relay_digest: digestOf("relay"),
     };
     const run = tag.run.replace(
@@ -866,7 +709,6 @@ describe("the images built per architecture", () => {
     const TAGS = {
       DEFAULT_TAGS: `${ALCOVE_REPOSITORY}:1.4.3\n${ALCOVE_REPOSITORY}:latest`,
       FIPS_TAGS: `${ALCOVE_REPOSITORY}:1.4.3-fips`,
-      FIPS_UBI9_TAGS: `${ALCOVE_REPOSITORY}:1.4.3-fips-ubi9`,
       SFTP_RELAY_TAGS: `${SFTP_RELAY_REPOSITORY}:1.4.3`,
     };
 
@@ -875,15 +717,12 @@ describe("the images built per architecture", () => {
       expect(tag.env).toEqual({
         DEFAULT_TAGS: "${{ needs.prepare.outputs.tags }}",
         FIPS_TAGS: "${{ needs.prepare.outputs.fips_tags }}",
-        FIPS_UBI9_TAGS: "${{ needs.prepare.outputs.fips_ubi9_tags }}",
         SFTP_RELAY_TAGS: "${{ needs.prepare.outputs.sftp_relay_tags }}",
       });
       expect(document.jobs.prepare.outputs).toEqual({
         labels: "${{ steps.meta.outputs.labels }}",
         tags: "${{ steps.meta.outputs.tags }}",
         fips_tags: "${{ steps.fips_meta.outputs.tags }}",
-        fips_ubi9_tags: "${{ steps.fips_meta.outputs.ubi9_tags }}",
-        fips_ubi9_labels: "${{ steps.fips_ubi9_meta.outputs.labels }}",
         sftp_relay_tags: "${{ steps.sftp_relay_meta.outputs.tags }}",
       });
       const { status, stderr, calls } = runStep(run, TAGS);
@@ -892,7 +731,6 @@ describe("the images built per architecture", () => {
       expect(calls).toEqual([
         `buildx imagetools create --tag ${ALCOVE_REPOSITORY}:1.4.3 --tag ${ALCOVE_REPOSITORY}:latest ${ALCOVE_REPOSITORY}@${DIGESTS.default_digest}`,
         `buildx imagetools create --tag ${ALCOVE_REPOSITORY}:1.4.3-fips ${ALCOVE_REPOSITORY}@${DIGESTS.fips_digest}`,
-        `buildx imagetools create --tag ${ALCOVE_REPOSITORY}:1.4.3-fips-ubi9 ${ALCOVE_REPOSITORY}@${DIGESTS.fips_ubi9_digest}`,
         `buildx imagetools create --tag ${SFTP_RELAY_REPOSITORY}:1.4.3 ${SFTP_RELAY_REPOSITORY}@${DIGESTS.sftp_relay_digest}`,
       ]);
     });
@@ -920,7 +758,6 @@ describe("the Docker Hub copy's signature", () => {
   const COPIED_DIGESTS = {
     DEFAULT_DIGEST: "${{ needs.publish.outputs.digest }}",
     FIPS_DIGEST: "${{ needs.publish.outputs.fips_digest }}",
-    FIPS_UBI9_DIGEST: "${{ needs.publish.outputs.fips_ubi9_digest }}",
     SFTP_RELAY_DIGEST: "${{ needs.publish.outputs.sftp_relay_digest }}",
   };
   const REPOSITORIES = {
@@ -933,13 +770,11 @@ describe("the Docker Hub copy's signature", () => {
   const DIGESTS = {
     DEFAULT_DIGEST: `sha256:${"a".repeat(64)}`,
     FIPS_DIGEST: `sha256:${"b".repeat(64)}`,
-    FIPS_UBI9_DIGEST: `sha256:${"e".repeat(64)}`,
     SFTP_RELAY_DIGEST: `sha256:${"c".repeat(64)}`,
   };
   const EXPECTED_REFERENCES = [
     `docker.io/gumdi/alcove@${DIGESTS.DEFAULT_DIGEST}`,
     `docker.io/gumdi/alcove@${DIGESTS.FIPS_DIGEST}`,
-    `docker.io/gumdi/alcove@${DIGESTS.FIPS_UBI9_DIGEST}`,
     `docker.io/gumdi/alcove-sftp-relay@${DIGESTS.SFTP_RELAY_DIGEST}`,
   ];
   const published = publishedCertificatePair(
@@ -1003,7 +838,7 @@ describe("the Docker Hub copy's signature", () => {
       SFTP_RELAY_DIGEST: "",
     });
     expect(status).not.toBe(0);
-    expect(references).toEqual(EXPECTED_REFERENCES.slice(0, -1));
+    expect(references).toEqual(EXPECTED_REFERENCES.slice(0, 2));
   });
 
   it("verifies each signature on Docker Hub after it is made", () => {
@@ -1328,7 +1163,7 @@ describe("the provenance attestations in the registries", () => {
 
   it("pushes every image attestation to the registry with the pinned action, and creates no storage record", () => {
     const attests = [...publishSteps, ...dockerhubSteps].filter(isAttest);
-    expect(attests).toHaveLength(8);
+    expect(attests).toHaveLength(6);
     for (const step of attests) {
       expect(step.uses).toBe(ATTEST_ACTION);
       expect(step.with?.["push-to-registry"]).toBe(true);
@@ -1347,7 +1182,6 @@ describe("the provenance attestations in the registries", () => {
     ).toEqual([
       [ALCOVE_REPOSITORY, "${{ steps.index.outputs.default_digest }}"],
       [ALCOVE_REPOSITORY, "${{ steps.index.outputs.fips_digest }}"],
-      [ALCOVE_REPOSITORY, "${{ steps.index.outputs.fips_ubi9_digest }}"],
       [SFTP_RELAY_REPOSITORY, "${{ steps.index.outputs.sftp_relay_digest }}"],
     ]);
   });
@@ -1359,7 +1193,7 @@ describe("the provenance attestations in the registries", () => {
     const attests = dockerhubSteps
       .map((step, index) => ({ step, index }))
       .filter(({ step }) => isAttest(step));
-    expect(attests).toHaveLength(4);
+    expect(attests).toHaveLength(3);
     for (const { index } of attests) {
       expect(index).toBeGreaterThan(signatureVerify);
     }
@@ -1376,10 +1210,6 @@ describe("the provenance attestations in the registries", () => {
       [
         "${{ env.DOCKERHUB_REPOSITORY }}",
         "${{ needs.publish.outputs.fips_digest }}",
-      ],
-      [
-        "${{ env.DOCKERHUB_REPOSITORY }}",
-        "${{ needs.publish.outputs.fips_ubi9_digest }}",
       ],
       [
         "${{ env.SFTP_RELAY_DOCKERHUB_REPOSITORY }}",

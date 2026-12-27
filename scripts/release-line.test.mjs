@@ -363,9 +363,7 @@ describe("the release-line script run against a repository", () => {
     expect(result.stdout).toBe(
       "newest=false\nprerelease=true\nmoves_latest=true\n",
     );
-    expect(result.stderr).toMatch(
-      /moves latest, latest-fips and latest-fips-ubi9/,
-    );
+    expect(result.stderr).toMatch(/moves latest and latest-fips/);
     expect(ghArguments()).toBe(
       "api\n--paginate\n--slurp\nrepos/georgetown-mdi/alcove/releases?per_page=100\n",
     );
@@ -573,19 +571,9 @@ describe("the release workflow's use of the answer", () => {
         ...answerEnv(answer),
       },
     });
-    const text = readFileSync(output, "utf8");
+    const lines = readFileSync(output, "utf8").trim().split("\n");
     rmSync(dirname(output), { recursive: true, force: true });
-    const outputs = Object.fromEntries(
-      [...text.matchAll(/^(\w+)<<(\w+)\n([^]*?)^\2\n/gm)].map(
-        ([, name, , tags]) => [name, tags.trimEnd().split("\n")],
-      ),
-    );
-    expect(Object.keys(outputs)).toEqual(["tags", "ubi9_tags"]);
-    // The FIPS image on UBI 9 has a tag for each of the FIPS variant's.
-    expect(outputs.ubi9_tags).toEqual(
-      outputs.tags.map((name) => `${name}-ubi9`),
-    );
-    return outputs.tags;
+    return lines.slice(1, -1);
   };
 
   it("names `latest-fips` only on the moves_latest answer, and `X.Y-fips` only for a release", () => {
@@ -622,7 +610,6 @@ describe("the release workflow's use of the answer", () => {
     );
   const DEFAULT_DIGEST = `sha256:${"a".repeat(64)}`;
   const FIPS_DIGEST = `sha256:${"b".repeat(64)}`;
-  const FIPS_UBI9_DIGEST = `sha256:${"d".repeat(64)}`;
   const SFTP_RELAY_DIGEST = `sha256:${"c".repeat(64)}`;
   const HUB_REPOSITORY = "docker.io/gumdi/alcove";
   const HUB_RELAY_REPOSITORY = "docker.io/gumdi/alcove-sftp-relay";
@@ -633,7 +620,7 @@ describe("the release workflow's use of the answer", () => {
     '  if [ "$3" = "create" ]; then',
     '    for argument in "$@"; do echo "$argument"; done >>"$ALCOVE_DOCKER_LOG"',
     '  elif [ "$3" = "inspect" ]; then',
-    `    case "$4" in *alcove-sftp-relay*) echo "${SFTP_RELAY_DIGEST}" ;; *-fips-ubi9) echo "${FIPS_UBI9_DIGEST}" ;; *-fips) echo "${FIPS_DIGEST}" ;; *) echo "${DEFAULT_DIGEST}" ;; esac`,
+    `    case "$4" in *alcove-sftp-relay*) echo "${SFTP_RELAY_DIGEST}" ;; *-fips) echo "${FIPS_DIGEST}" ;; *) echo "${DEFAULT_DIGEST}" ;; esac`,
     "  fi",
     "}",
     "jq() { cat; }",
@@ -656,7 +643,6 @@ describe("the release workflow's use of the answer", () => {
         ...answerEnv(answer),
         DEFAULT_DIGEST,
         FIPS_DIGEST,
-        FIPS_UBI9_DIGEST,
         SFTP_RELAY_DIGEST,
       },
     });
@@ -679,7 +665,7 @@ describe("the release workflow's use of the answer", () => {
       const relayTags = copiedFor(tag, answer, HUB_RELAY_REPOSITORY);
       expect(relayTags.length).toBeGreaterThan(0);
       expect(relayTags).toEqual(
-        copiedFor(tag, answer).filter((copied) => !copied.includes("-fips")),
+        copiedFor(tag, answer).filter((copied) => !copied.endsWith("-fips")),
       );
     }
   });
@@ -696,36 +682,24 @@ describe("the release workflow's use of the answer", () => {
       "1.4.3-fips",
       "1.4-fips",
       "latest-fips",
-      "1.4.3-fips-ubi9",
-      "1.4-fips-ubi9",
-      "latest-fips-ubi9",
     ]);
     expect(copiedFor("v1.4.3", OLDER_RELEASE)).toEqual([
       "1.4.3",
       "1.4",
       "1.4.3-fips",
       "1.4-fips",
-      "1.4.3-fips-ubi9",
-      "1.4-fips-ubi9",
     ]);
     expect(copiedFor("v0.9.0-beta.1", PRERELEASE_STAYING)).toEqual([
       "0.9.0-beta.1",
       "0.9.0-beta.1-fips",
-      "0.9.0-beta.1-fips-ubi9",
     ]);
     expect(copiedFor("v0.9.0-beta.1", PRERELEASE_MOVING)).toEqual([
       "0.9.0-beta.1",
       "latest",
       "0.9.0-beta.1-fips",
       "latest-fips",
-      "0.9.0-beta.1-fips-ubi9",
-      "latest-fips-ubi9",
     ]);
-    expect(copiedFor("v1.4.3", NO_ANSWER)).toEqual([
-      "1.4.3",
-      "1.4.3-fips",
-      "1.4.3-fips-ubi9",
-    ]);
+    expect(copiedFor("v1.4.3", NO_ANSWER)).toEqual(["1.4.3", "1.4.3-fips"]);
   });
 
   const attachStep = () =>
@@ -836,8 +810,6 @@ describe("the release workflow's use of the answer", () => {
           ...floating(""),
           `${version}-fips`,
           ...floating("-fips"),
-          `${version}-fips-ubi9`,
-          ...floating("-fips-ubi9"),
         ]);
         expect(createdWith(answer)).toEqual(DRAFT_PRERELEASE);
         expect(deploysProduction(answer)).toBe(true);
@@ -887,7 +859,7 @@ describe("the release workflow's use of the answer", () => {
     ]);
     expect(readers[MOVES_LATEST]).toEqual([
       "prepare: Extract image metadata",
-      "prepare: Derive the FIPS images' tags",
+      "prepare: Derive the FIPS variant's tags",
       "prepare: Extract the SFTP relay image's metadata",
       "dockerhub: Copy each image by digest and compare the digests read back",
     ]);

@@ -3,9 +3,8 @@
 // release.yaml's release-line job.
 //
 // A release tag on the newest line deploys the hosted app to production, moves
-// the `latest`, `latest-fips` and `latest-fips-ubi9` image tags, and is marked
-// the latest GitHub Release. A tag on an older line, such as a hotfix of the
-// previous major,
+// the `latest` and `latest-fips` image tags, and is marked the latest GitHub
+// Release. A tag on an older line, such as a hotfix of the previous major,
 // publishes everything else as any release does, and none of those three, so
 // production and `latest` never move back to an older line. The one move down
 // is a first final release on a lower version than a prerelease that already
@@ -23,9 +22,8 @@
 // too, which keeps the floating `X.Y` tags where they are and marks its GitHub
 // release as a prerelease.
 //
-// The third answer, `moves_latest`, is the one the `latest`, `latest-fips` and
-// `latest-fips-ubi9` image tags read. For a final tag it is the newest answer.
-// A prerelease moves
+// The third answer, `moves_latest`, is the one the `latest` and `latest-fips`
+// image tags read. For a final tag it is the newest answer. A prerelease moves
 // them while the repository has no final release, read from its published
 // GitHub Releases: a release that is neither a draft nor a prerelease, on a
 // final `vX.Y.Z` tag. A pushed tag with no published release, such as
@@ -159,7 +157,7 @@ export function readRepositoryReleases() {
 function reason(tag, { newest, prerelease, movesLatest }) {
   if (prerelease) {
     return movesLatest
-      ? `${tag} is a prerelease, no final release is published, and no release tag names a higher version: it moves latest, latest-fips and latest-fips-ubi9 but not the X.Y tags; it deploys production if main has been promoted to it.`
+      ? `${tag} is a prerelease, no final release is published, and no release tag names a higher version: it moves latest and latest-fips but not the X.Y tags; it deploys production if main has been promoted to it.`
       : `${tag} is a prerelease, and a final release is published or a release tag names a higher version: it does not move latest or the X.Y tags; it deploys production if main has been promoted to it.`;
   }
   return newest

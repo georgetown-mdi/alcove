@@ -9,10 +9,10 @@
 //   node scripts/release-read-back.mjs --version X.Y.Z
 //
 // For each artifact the release published -- the default image, the `-fips`
-// and `-fips-ubi9` images, the SFTP relay image and the Helm chart -- on
-// ghcr.io and on Docker Hub:
+// image, the SFTP relay image and the Helm chart -- on ghcr.io and on Docker
+// Hub:
 //
-//   - tag: the version tag (`X.Y.Z`, or that with an image's suffix) resolves to
+//   - tag: the version tag (`X.Y.Z`, the FIPS image's `X.Y.Z-fips`) resolves to
 //     a digest, and the two registries' digests are the same. The floating tags
 //     are not read: a later release moves them.
 //   - attestation: `cosign verify-attestation` of the SLSA build provenance, by
@@ -62,12 +62,6 @@ export const RELEASE_ARTIFACTS = [
     attested: true,
   },
   {
-    name: "fips-ubi9",
-    repositories: ["ghcr.io/georgetown-mdi/alcove", "docker.io/gumdi/alcove"],
-    tagSuffix: "-fips-ubi9",
-    attested: true,
-  },
-  {
     name: "sftp-relay",
     repositories: [
       "ghcr.io/georgetown-mdi/alcove-sftp-relay",
@@ -90,14 +84,9 @@ export const RELEASE_ARTIFACTS = [
 /**
  * Releases that published the two Alcove images alone, signed, with their
  * build provenance in GitHub's attestation store and none in the registries.
+ * Every other version is held to all of RELEASE_ARTIFACTS.
  */
 export const IMAGES_ONLY_RELEASES = ["0.9.0-beta.1"];
-
-/**
- * Releases that published everything but the FIPS image on UBI 9, which came
- * after them. A version in neither list is held to all of RELEASE_ARTIFACTS.
- */
-export const RELEASES_BEFORE_UBI9 = ["0.9.0-beta.2"];
 
 const VERSION = /^v?([0-9]+\.[0-9]+\.[0-9]+(?:-(?:beta|rc)\.[0-9]+)?)$/;
 const DIGEST = /^sha256:[0-9a-f]{64}$/;
@@ -131,8 +120,6 @@ export function parseArguments(argv) {
 
 /** The artifacts a release of `version` published, each as RELEASE_ARTIFACTS holds it. */
 export function releaseContents(version) {
-  if (RELEASES_BEFORE_UBI9.includes(version))
-    return RELEASE_ARTIFACTS.filter(({ name }) => name !== "fips-ubi9");
   if (!IMAGES_ONLY_RELEASES.includes(version)) return RELEASE_ARTIFACTS;
   return RELEASE_ARTIFACTS.filter(({ name }) =>
     ["image", "fips"].includes(name),

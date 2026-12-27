@@ -837,13 +837,10 @@ so failing on a version would fail builds nobody changed; a package set or licen
 ### Why each refusal
 
 - rpm exits 0 when its format string names a tag that does not exist, printing nothing, so a run that parses no row fails rather than reporting an empty package set.
-- [COMPLIANCE.md](../COMPLIANCE.md)'s Section 889 paragraph and [CONTAINER_IMAGES.md](../spec/CONTAINER_IMAGES.md) state that neither the release SBOM nor the lists of the default, FIPS and SFTP relay images cover the Node.js runtime,
-  which each of those images installs outside its package manager, so a row naming it would falsify both.
-  They state the opposite of the published image on Red Hat's UBI 9, whose base installs Node.js as a package, so that list must name it.
+- [COMPLIANCE.md](../COMPLIANCE.md)'s Section 889 paragraph and [CONTAINER_IMAGES.md](../spec/CONTAINER_IMAGES.md) state that neither the release SBOM nor these lists cover the Node.js runtime,
+  which each image installs outside its package manager, so a row naming it would falsify both.
 - A license disjunction is a licensing call, not a measurement, and the two distributions mix legacy Fedora shorthand with SPDX expressions, so no string is rewritten.
 - A package recording no license fails rather than landing with an empty cell; rpm's literal "(none)" is the same absence in another shape.
-- A package installed twice fails, because a list has one row per name. The exception is `gpg-pubkey`, the name rpm records every vendor signing key under:
-  a key is not a package, Red Hat's UBI 9 has two, and their one row names both. A change among them is therefore a moved version, which only reports.
 
 ## Pull-request checklist
 

@@ -222,22 +222,6 @@ updates:
       # ecosystems; the semver-*-days keys are supported for npm only.
       default-days: 7
 
-  # The Red Hat image the published UBI 9 FIPS image is built on. A bump here fails
-  # fips_base_image.yaml until NOTICE-os-packages-fips-ubi9.tsv is regenerated
-  # in the same pull request. Whether Dependabot can read Red Hat's registry is
-  # unverified; docs/spec/DEPENDENCY_PINS.md gives the move by hand.
-  - package-ecosystem: docker
-    directory: "/support/fips-ubi9"
-    target-branch: "staging"
-    schedule:
-      interval: weekly
-      day: monday
-    open-pull-requests-limit: 5
-    cooldown:
-      # Only default-days is valid for the docker and github-actions
-      # ecosystems; the semver-*-days keys are supported for npm only.
-      default-days: 7
-
   # The wrangler the Cloudflare Pages upload jobs install from
   # scripts/wrangler/package-lock.json before cloudflare/wrangler-action runs.
   # A bump here does not move the wranglerVersion those steps pass:
