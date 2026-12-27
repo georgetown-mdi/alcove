@@ -5,6 +5,11 @@
  * docs/spec/SFTP_CONNECTION.md, The browser SFTP path.
  */
 
+import {
+  annotate,
+  annotationKey,
+  annotationOf,
+} from "@alcove/errors/failureAnnotation";
 import { causeChainSome } from "@alcove/errors/errors";
 
 import {
@@ -17,11 +22,13 @@ import {
  * another code. */
 const RELAY_TARGET_FAILED = 4000;
 
-/** How long (ms) a refused run waits before it connects again. */
+/** How long (ms) a refused run waits before it connects again.
+ * An arbitrary working value. */
 export const SERVER_REFUSAL_WAIT_MS = 30_000;
 
 /** The most times one run connects again after a refusal, over both of its
- * dials: the read of the server's key and the sign-in. */
+ * dials: the read of the server's key and the sign-in.
+ * An arbitrary working value. */
 export const SERVER_REFUSAL_RETRIES = 4;
 
 /** How a refusal arrived: `stated` in the server's own line, or `unstated`,
@@ -64,17 +71,13 @@ export function serverRefusalOf(error: unknown): ServerRefusal | undefined {
     : undefined;
 }
 
-const retriesBefore = new WeakMap<object, number>();
+const RETRIES_BEFORE = annotationKey<number>("retries before a refusal");
 
 /** The sentence a failure's alert adds where the run had connected again
  * before the refusal that ended it; undefined for any other failure. */
 export function serverRefusalRetriedNote(error: unknown): string | undefined {
-  let retries = 0;
-  causeChainSome(error, (link) => {
-    retries = retriesBefore.get(link) ?? 0;
-    return retries > 0;
-  });
-  if (retries === 0) return undefined;
+  const retries = annotationOf(error, RETRIES_BEFORE);
+  if (retries === undefined) return undefined;
   return `This page tried again ${retries === 1 ? "once" : `${retries} times`}.`;
 }
 
@@ -105,7 +108,7 @@ export function serverRefusalRetry({
           retries === SERVER_REFUSAL_RETRIES ||
           !(await waited(refusal, retries + 1, signal, onWait))
         ) {
-          if (retries > 0) retriesBefore.set(error as object, retries);
+          if (retries > 0) annotate(error as object, RETRIES_BEFORE, retries);
           throw error;
         }
         retries += 1;

@@ -19,11 +19,11 @@ export const STOP_TRYING_LABEL = "Stop trying";
 export const SERVER_REFUSAL_TEXT: Readonly<Record<ServerRefusal, string>> = {
   stated:
     "The SFTP server is refusing connections from the SFTP relay for a short " +
-    "time. This can follow someone else's failed sign-ins.",
+    "time, usually after failed sign-ins.",
   unstated:
     "The SFTP server dropped the SFTP relay's connection before answering. " +
-    "It may be refusing connections for a short time, which can follow " +
-    "someone else's failed sign-ins.",
+    "It may be refusing connections for a short time, usually after " +
+    "failed sign-ins.",
 };
 
 const RETRY_TIME = new Intl.DateTimeFormat("en-US", {

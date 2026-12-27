@@ -1283,7 +1283,8 @@ describe("classifyManagedRunFailure: an SFTP server refusing connections", () =>
     });
   });
 
-  test("says the page tried again, where it did", async () => {
+  /** The refusal a run ends with after every further try. */
+  async function refusalAfterRetries(): Promise<Error> {
     vi.useFakeTimers();
     try {
       const run = serverRefusalRetry({
@@ -1293,12 +1294,16 @@ describe("classifyManagedRunFailure: an SFTP server refusing connections", () =>
         (error: unknown) => error as Error,
       );
       await vi.runAllTimersAsync();
-      expect(shown(await run).message).toMatch(
-        /which this page connects through\. This page tried again 4 times\.$/,
-      );
+      return await run;
     } finally {
       vi.useRealTimers();
     }
+  }
+
+  test("says the page tried again, where it did", async () => {
+    expect(shown(await refusalAfterRetries()).message).toMatch(
+      /which this page connects through\. This page tried again 4 times\.$/,
+    );
   });
 
   test("states the same through the wrap of a host key that was not read", () => {
@@ -1366,15 +1371,15 @@ describe("classifyManagedRunFailure: an SFTP server refusing connections", () =>
     },
   );
 
-  test("shows the expiry state once the secret lapsed during the run", () => {
+  test("shows the expiry state once the secret lapsed during the run, without the further tries", async () => {
     const lapsed = record({
       ...SFTP_RECORD_FIELDS,
       expires: "2026-07-01T00:00:00.000Z",
       lastRun: failed("transport"),
     });
-    expect(shown(new BrowserSshConnectionsRefusedError(), lapsed).kind).toBe(
-      "expired",
-    );
+    const failure = shown(await refusalAfterRetries(), lapsed);
+    expect(failure.kind).toBe("expired");
+    expect(failure.message).not.toContain("This page tried again");
   });
 });
 

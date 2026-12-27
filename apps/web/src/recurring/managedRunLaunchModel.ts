@@ -784,7 +784,11 @@ export function classifyManagedRunFailure(
     now,
     dataExchangeStarted,
   );
-  const retriedNote = serverRefusalRetriedNote(error);
+  // Any other kind is not about the refusal that ended the retries.
+  const retriedNote =
+    state.kind === "sftp-connections-refused" || state.kind === "transport"
+      ? serverRefusalRetriedNote(error)
+      : undefined;
   return withShownCause(
     retriedNote === undefined
       ? state
