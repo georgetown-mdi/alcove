@@ -16,7 +16,9 @@
 #   reading fails, names the grant in other words, read with icacls and whoami;
 # - loading it from a folder with a curly quote in its name names the grant as
 #   PowerShell reads it;
-# - doctor probe on this machine's own file server finds no smbclient.
+# - doctor probe on this machine's own file server finds no smbclient;
+# - doctor mount on a folder on a drive letter this machine does not have says
+#   that this session has no such drive (it starts no program).
 #
 # It sets a machine-wide variable and removes it: run it only on a machine that
 # is thrown away.
@@ -97,6 +99,9 @@ public static class AlcoveStandIn {
     Move-Item -LiteralPath $key -Destination $quoted
     $moved = @('signing', 'fingerprint', '--identity-file', (Join-Path $quoted 'signing-key.json'))
     Invoke-Alcove 0 'has ACL entries granting read access to other users' $moved
+
+    $letter = [char[]] (81..90) | Where-Object { -not [IO.Directory]::Exists("${_}:\") } | Select-Object -First 1
+    Invoke-Alcove 69 'this session has no drive' @('doctor', 'mount', "${letter}:\folder")
 
     $env:SMB_SERVER = '127.0.0.1'
     $env:SMB_SHARE = 'none'
