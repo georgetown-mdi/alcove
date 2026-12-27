@@ -3137,6 +3137,26 @@ describe("runOnlineBootstrap", () => {
     },
   );
 
+  test("records no source for a folder pair taken from the invitation", async () => {
+    vi.mocked(runProtocol).mockImplementation((async () => ({})) as never);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-bootstrap-"));
+    try {
+      await runOnlineBootstrap({
+        ...onlineBootstrapParams(path.join(dir, "alcove.yaml")),
+        connection: {
+          channel: "filedrop",
+          inboundPath: "/tmp/alcove-from-partner",
+          outboundPath: "/tmp/alcove-to-partner",
+        },
+      }).catch(() => undefined);
+      const runtime = vi.mocked(runProtocol).mock.lastCall?.[0].fileSyncRuntime;
+      expect(runtime).toBeDefined();
+      expect(runtime?.folderSources).toBeUndefined();
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test("records what named each shared folder, the URL and --outbound-path", async () => {
     vi.mocked(runProtocol).mockImplementation((async () => ({})) as never);
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-bootstrap-"));

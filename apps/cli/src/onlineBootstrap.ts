@@ -462,12 +462,15 @@ export async function runOnlineBootstrap(
       forceRetainSweep: params.forceRetainSweep,
       meetLonePartnerOfAnyAge: params.meetLonePartnerOfAnyAge,
       writeWithoutRenamingNoticeShown: params.writeWithoutRenamingNoticeShown,
-      ...(params.connection.channel === "filedrop" && {
-        folderSources: folderSourcesFromUrl(
-          params.connection,
-          params.outboundPathFlag,
-        ),
-      }),
+      // A split pair without the flag is the invitation's, which has no source.
+      ...(params.connection.channel === "filedrop" &&
+        (params.connection.path !== undefined ||
+          params.outboundPathFlag !== undefined) && {
+          folderSources: folderSourcesFromUrl(
+            params.connection,
+            params.outboundPathFlag,
+          ),
+        }),
       eventStream,
     },
     recordPayloadReceiveFill: (columns) =>
