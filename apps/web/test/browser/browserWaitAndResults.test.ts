@@ -16,9 +16,9 @@ import {
   waitForIncomingConnection,
 } from "@psi/transport/waitForConnection";
 import { dialAsAcceptor, listenAsInviter } from "@psi/transport/rendezvous";
-import { WebAcceptorScreen as AcceptorScreen } from "@exchange/WebAcceptorScreen";
 import { HELD_ID_RUN_NOTICE } from "@psi/runWarnings";
 import { InviterScreen } from "@exchange/InviterScreen";
+import { WebAcceptorScreen } from "@exchange/WebAcceptorScreen";
 import { guardInboundConnections } from "@psi/transport/inboundConnections";
 import { timeOfDayLabel } from "@exchange/exchangeRun";
 
@@ -152,7 +152,7 @@ async function createInvitation() {
 /** Walk the accepting seat from its invitation link to a launched run. */
 async function launchAccept() {
   window.location.hash = await encodeAcceptToken({ expiresInMs: 3600 * 1000 });
-  app.render(createElement(AcceptorScreen));
+  app.render(createElement(WebAcceptorScreen));
   await expect
     .element(page.getByText("Invitation from County Health Department"))
     .toBeInTheDocument();

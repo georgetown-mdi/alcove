@@ -11,7 +11,7 @@ import {
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
-import { ConsoleAcceptorScreen as AcceptorScreen } from "@console/ConsoleAcceptorScreen";
+import { ConsoleAcceptorScreen } from "@console/ConsoleAcceptorScreen";
 import { ConsoleVerifyScreen } from "@console/ConsoleVerifyScreen";
 import { DirectExchangeScreen } from "@exchange/DirectExchangeScreen";
 import { InviterScreen } from "@exchange/InviterScreen";
@@ -435,7 +435,7 @@ export const CONSOLE_ROUTE_STATES: ReadonlyArray<ConsoleState> = [
     heading: /County Health Department/,
     node: async () => {
       window.location.hash = await acceptToken();
-      return createElement(AcceptorScreen);
+      return createElement(ConsoleAcceptorScreen);
     },
   },
   {
@@ -444,7 +444,7 @@ export const CONSOLE_ROUTE_STATES: ReadonlyArray<ConsoleState> = [
     heading: "Accept an invitation",
     node: () => {
       window.location.hash = "not-an-invitation";
-      return Promise.resolve(createElement(AcceptorScreen));
+      return Promise.resolve(createElement(ConsoleAcceptorScreen));
     },
   },
   {
@@ -595,7 +595,7 @@ export const CONSOLE_CARD_STATES: ReadonlyArray<ConsoleState> = [
     jobApi: { inputs: { configured: true, files: [COHORT_FILE] } },
     node: async () => {
       window.location.hash = await sftpAcceptToken();
-      return createElement(AcceptorScreen);
+      return createElement(ConsoleAcceptorScreen);
     },
   },
   {

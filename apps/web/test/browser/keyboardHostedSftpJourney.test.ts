@@ -11,9 +11,9 @@ import "@mantine/core/styles.css";
 import { encodeInvitation } from "@alcove/core/config/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
-import { WebAcceptorScreen as AcceptorScreen } from "@exchange/WebAcceptorScreen";
 import { HOST_KEY_CONFIRM_TITLE } from "@exchange/HostKeyConfirmDialog";
 import { InviterScreen } from "@exchange/InviterScreen";
+import { WebAcceptorScreen } from "@exchange/WebAcceptorScreen";
 import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 
 import { BROWSER_CSV } from "../liveWebrtc/browserPeer";
@@ -200,7 +200,7 @@ async function startAcceptByKeyboard(): Promise<void> {
       relayUrl: RELAY,
     },
   });
-  app.render(createElement(AcceptorScreen));
+  app.render(createElement(WebAcceptorScreen));
   await expect
     .element(page.getByText("Invitation from County Health Department"))
     .toBeInTheDocument();

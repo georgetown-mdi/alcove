@@ -12,7 +12,7 @@ import { encodeInvitation } from "@alcove/core/config/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import { ACCEPTED_INVITATION_STORAGE_KEY } from "@exchange/acceptedInvitation";
-import { WebAcceptorScreen as AcceptorScreen } from "@exchange/WebAcceptorScreen";
+import { WebAcceptorScreen } from "@exchange/WebAcceptorScreen";
 
 import { createAppMount } from "./renderApp";
 
@@ -78,7 +78,7 @@ describe("the acceptor's invitation in the address", () => {
   test("is cleared from the address once read, and kept for a reload", async () => {
     const encoded = await invitationFrom("County Health Department");
     window.location.hash = encoded;
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(WebAcceptorScreen));
 
     await expect
       .element(page.getByText("Invitation from County Health Department"))
@@ -93,7 +93,7 @@ describe("the acceptor's invitation in the address", () => {
       ACCEPTED_INVITATION_STORAGE_KEY,
       await invitationFrom("County Health Department"),
     );
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(WebAcceptorScreen));
 
     await expect
       .element(page.getByText("Invitation from County Health Department"))
@@ -102,7 +102,7 @@ describe("the acceptor's invitation in the address", () => {
 
   test("leaving the screen removes the kept copy", async () => {
     window.location.hash = await invitationFrom("County Health Department");
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(WebAcceptorScreen));
     await expect
       .element(page.getByText("Invitation from County Health Department"))
       .toBeInTheDocument();
@@ -113,7 +113,7 @@ describe("the acceptor's invitation in the address", () => {
 
   test("a refused invitation is not kept", async () => {
     window.location.hash = "not-an-invitation";
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(WebAcceptorScreen));
 
     await expect.element(page.getByRole("alert")).toBeInTheDocument();
     expect(window.location.hash).toBe("");
@@ -122,7 +122,7 @@ describe("the acceptor's invitation in the address", () => {
 
   test("a second invitation in the same tab replaces the first one's terms", async () => {
     window.location.hash = await invitationFrom("County Health Department");
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(WebAcceptorScreen));
     await expect
       .element(page.getByText("Invitation from County Health Department"))
       .toBeInTheDocument();

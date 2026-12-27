@@ -18,8 +18,8 @@ import {
   listManagedExchanges,
 } from "@psi/managed/managedExchangeStore";
 import { ACCEPTED_INVITATION_STORAGE_KEY } from "@exchange/acceptedInvitation";
-import { WebAcceptorScreen as AcceptorScreen } from "@exchange/WebAcceptorScreen";
 import { InviterScreen } from "@exchange/InviterScreen";
+import { WebAcceptorScreen } from "@exchange/WebAcceptorScreen";
 import { managedAllowedRelays } from "@psi/managed/managedExchangeRecord";
 import { stagesFor } from "@exchange/exchangeRun";
 
@@ -187,7 +187,7 @@ describe("the managed record a one-shot hand-off deposits", () => {
   test("the acceptor's record holds the run's rotated secret, not the invitation's", async () => {
     const token = acceptorToken();
     window.location.hash = await encodeInvitation(token);
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(WebAcceptorScreen));
     await page
       .getByRole("button", { name: "Continue: consent & your file" })
       .click();
@@ -211,7 +211,7 @@ describe("the managed record a one-shot hand-off deposits", () => {
     );
     try {
       window.location.hash = await encodeInvitation(acceptorToken());
-      app.render(createElement(AcceptorScreen));
+      app.render(createElement(WebAcceptorScreen));
       await setOwnRelay({ turn: ["turn:own.example.org"] });
       await page.getByRole("button", { name: "Set Allowed relays" }).click();
       await userEvent.fill(

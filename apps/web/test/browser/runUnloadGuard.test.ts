@@ -11,8 +11,8 @@ import { createElement } from "react";
 // bar, intercepting the clicks this walk makes.
 import "@mantine/core/styles.css";
 
-import { WebAcceptorScreen as AcceptorScreen } from "@exchange/WebAcceptorScreen";
 import { InviterScreen } from "@exchange/InviterScreen";
+import { WebAcceptorScreen } from "@exchange/WebAcceptorScreen";
 
 import { createAppMount } from "./renderApp";
 import { encodeAcceptToken } from "./acceptFixtures";
@@ -125,7 +125,7 @@ describe("leaving the page during a live browser exchange", () => {
     window.location.hash = await encodeAcceptToken({
       expiresInMs: 3600 * 1000,
     });
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(WebAcceptorScreen));
     await expect
       .element(page.getByText("Invitation from County Health Department"))
       .toBeInTheDocument();

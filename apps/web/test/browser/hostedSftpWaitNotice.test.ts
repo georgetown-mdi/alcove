@@ -12,7 +12,6 @@ import "@mantine/core/styles.css";
 import { encodeInvitation } from "@alcove/core/config/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
-import { WebAcceptorScreen as AcceptorScreen } from "@exchange/WebAcceptorScreen";
 import { BrowserSshConnectionsRefusedError } from "@psi/transport/browserSsh/browserSshErrors";
 import { CONFIRMING_PROTOCOL_STAGE_ID } from "@alcove/core/exchange";
 import { InviterScreen } from "@exchange/InviterScreen";
@@ -20,6 +19,7 @@ import { PARTNER_FILE_TOO_OLD_RUN_NOTICE } from "@psi/runWarnings";
 import { RETRY_PASSWORD_LABEL } from "@exchange/useRunSecretRetry";
 import { SERVER_REFUSAL_TEXT } from "@psi/transport/serverRefusalRetry";
 import { STOP_TRYING_LABEL } from "@exchange/ServerRefusalNotice";
+import { WebAcceptorScreen } from "@exchange/WebAcceptorScreen";
 import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 
 import { BROWSER_CSV } from "../liveWebrtc/browserPeer";
@@ -189,7 +189,7 @@ describe("a hosted SFTP page while its run waits for the partner", () => {
         relayUrl: RELAY,
       },
     });
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(WebAcceptorScreen));
     await page
       .getByRole("button", { name: "Continue: consent & your file" })
       .click();

@@ -26,8 +26,8 @@ import {
   deleteSigningIdentity,
   listSigningIdentities,
 } from "@psi/signingIdentityStore";
-import { WebAcceptorScreen as AcceptorScreen } from "@exchange/WebAcceptorScreen";
 import { InviterScreen } from "@exchange/InviterScreen";
+import { WebAcceptorScreen } from "@exchange/WebAcceptorScreen";
 
 import { createAppMount, flushPendingUpdates } from "../browser/renderApp";
 import { captureDownloads } from "../browser/captureDownloads";
@@ -325,7 +325,7 @@ describe("a signed exchange through the web app's screens and a signing CLI", ()
     const invitation = await commands.startSignedCliInviter();
 
     window.location.hash = invitation;
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(WebAcceptorScreen));
     await expect
       .element(page.getByText(`Invitation from ${CLI_IDENTITY}`))
       .toBeInTheDocument();

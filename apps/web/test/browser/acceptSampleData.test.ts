@@ -23,7 +23,7 @@ import {
   SAMPLE_PARTNER_CSV,
   SAMPLE_PARTNER_FILE_NAME,
 } from "@alcove/sample-data/sampleData";
-import { WebAcceptorScreen as AcceptorScreen } from "@exchange/WebAcceptorScreen";
+import { WebAcceptorScreen } from "@exchange/WebAcceptorScreen";
 import { stagesFor } from "@exchange/exchangeRun";
 
 import { isolatedColumnName } from "@components/ColumnName";
@@ -129,7 +129,7 @@ const unloadPrompted = () =>
 /** Open `encoded` on the acceptor screen and continue to the consent step. */
 async function reachConsent(encoded: string) {
   window.location.hash = encoded;
-  app.render(createElement(AcceptorScreen));
+  app.render(createElement(WebAcceptorScreen));
   await page
     .getByRole("button", { name: "Continue: consent & your file" })
     .click();

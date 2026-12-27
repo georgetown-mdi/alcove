@@ -34,7 +34,6 @@ import { encodeInvitation } from "@alcove/core/config/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
-import { WebAcceptorScreen as AcceptorScreen } from "@exchange/WebAcceptorScreen";
 import { DefaultCatchBoundary } from "@components/DefaultCatchBoundary";
 import { DirectExchangeScreen } from "@exchange/DirectExchangeScreen";
 import { InviterScreen } from "@exchange/InviterScreen";
@@ -42,6 +41,7 @@ import { Lobby } from "@exchange/Lobby";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
 import { NotFound } from "@components/NotFound";
 import { VerifyReceiptScreen } from "@exchange/VerifyReceiptScreen";
+import { WebAcceptorScreen } from "@exchange/WebAcceptorScreen";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { createManagedSftpExchange } from "@psi/managed/managedSftpClientKey";
 
@@ -296,7 +296,7 @@ export const ROUTE_STATES: ReadonlyArray<RouteState> = [
     heading: /County Health Department/,
     node: async () => {
       window.location.hash = await acceptToken();
-      return createElement(AcceptorScreen);
+      return createElement(WebAcceptorScreen);
     },
   },
   {
@@ -305,7 +305,7 @@ export const ROUTE_STATES: ReadonlyArray<RouteState> = [
     heading: "Accept an invitation",
     node: () => {
       window.location.hash = "not-an-invitation";
-      return Promise.resolve(createElement(AcceptorScreen));
+      return Promise.resolve(createElement(WebAcceptorScreen));
     },
   },
   {

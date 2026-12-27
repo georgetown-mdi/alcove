@@ -19,7 +19,7 @@ import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTe
 import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
 
 import { WAITING_STAGE_ID, stagesFor } from "@exchange/exchangeRun";
-import { WebAcceptorScreen as AcceptorScreen } from "@exchange/WebAcceptorScreen";
+import { WebAcceptorScreen } from "@exchange/WebAcceptorScreen";
 
 import { acceptorTerms } from "./acceptFixtures";
 import { createAppMount } from "./renderApp";
@@ -129,7 +129,7 @@ afterEach(() => {
 
 test("acceptor journey reaches Done with a downloadable result driven only through the UI", async () => {
   window.location.hash = await encodeRunToken();
-  app.render(createElement(AcceptorScreen));
+  app.render(createElement(WebAcceptorScreen));
 
   // Review the terms -> Continue. The decode-to-terms handoff is the acquire
   // phase's own state reaching the first rendered screen.
@@ -199,7 +199,7 @@ test("acceptor journey reaches Done with a downloadable result driven only throu
 
 test("a file the operator names a delimiter for runs the same journey to a result", async () => {
   window.location.hash = await encodeRunToken();
-  app.render(createElement(AcceptorScreen));
+  app.render(createElement(WebAcceptorScreen));
 
   await userEvent.click(
     page.getByRole("button", { name: "Continue: consent & your file" }),
@@ -244,7 +244,7 @@ test("a file the operator names a delimiter for runs the same journey to a resul
 
 test("a separator the rule refuses holds the accept and states the rule", async () => {
   window.location.hash = await encodeRunToken();
-  app.render(createElement(AcceptorScreen));
+  app.render(createElement(WebAcceptorScreen));
 
   await userEvent.click(
     page.getByRole("button", { name: "Continue: consent & your file" }),

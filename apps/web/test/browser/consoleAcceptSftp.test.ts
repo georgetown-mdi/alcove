@@ -15,7 +15,7 @@ import {
 } from "@alcove/core/config/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
-import { ConsoleAcceptorScreen as AcceptorScreen } from "@console/ConsoleAcceptorScreen";
+import { ConsoleAcceptorScreen } from "@console/ConsoleAcceptorScreen";
 import { INVITATION_REFERENCE_PATTERN } from "@alcove/console-job-api/invitationFile";
 import { SERVER_JOB_KEEP_OPEN_BODY } from "@exchange/RunSurface";
 import { SFTP_DIRECTORIES_MISMATCH_TITLE } from "@console/SftpAuthoringForm";
@@ -298,7 +298,7 @@ describe("console SFTP accept: a split-directory invitation", () => {
   test("pre-fills the pair from this party's side, and one click restores it", async () => {
     stubSftpAccept();
     window.location.hash = await encodeToken(SPLIT_SFTP_ENDPOINT);
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
     await reachColumnsStep();
 
     // The partner writes to /out and reads from /in, so this party reads from
@@ -347,7 +347,7 @@ describe("console SFTP accept: a split-directory invitation", () => {
   test("saves the pair with retain mode off, then shows retain on and locked and runs keeping every file", async () => {
     const api = stubSftpAccept();
     window.location.hash = await encodeToken(SPLIT_SFTP_ENDPOINT);
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
     await reachColumnsStep();
 
     await page.getByRole("button", { name: "Set up connection" }).click();
@@ -405,7 +405,7 @@ describe("console SFTP accept: author-then-launch", () => {
       ...SFTP_ENDPOINT,
       path: "/data\u3164",
     });
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
     await reachColumnsStep();
     await page.getByRole("button", { name: "Set up connection" }).click();
     await expect
@@ -421,7 +421,7 @@ describe("console SFTP accept: author-then-launch", () => {
   test("blocks launch until the operator authors a connection with a fingerprint", async () => {
     stubSftpAccept();
     window.location.hash = await encodeToken(SFTP_ENDPOINT);
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
     await reachColumnsStep();
 
     // The partner-named server is shown, and launch is blocked with an explanatory
@@ -444,7 +444,7 @@ describe("console SFTP accept: author-then-launch", () => {
   test("authors from the operator's own fields and runs on the console", async () => {
     const api = stubSftpAccept();
     window.location.hash = await encodeToken(SFTP_ENDPOINT);
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
     await reachColumnsStep();
 
     // The partner-supplied locator is shown before authoring.
@@ -540,7 +540,7 @@ describe("console SFTP accept: author-then-launch", () => {
   test("a split-provisioned console does not gate a single-directory SFTP accept", async () => {
     stubSftpAccept(SPLIT_RENDEZVOUS);
     window.location.hash = await encodeToken(SFTP_ENDPOINT);
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
     await reachColumnsStep();
 
     await page.getByRole("button", { name: "Set up connection" }).click();
@@ -603,7 +603,7 @@ describe("console SFTP accept: the connection the console holds", () => {
   test("accepting a new invitation clears the connection held for the last one", async () => {
     const api = stubSftpAccept();
     window.location.hash = await encodeToken(SFTP_ENDPOINT);
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
     await reachColumnsStep();
     await authorConnection();
     const putIndex = api.captured.findIndex(isSftpPut);
@@ -616,7 +616,7 @@ describe("console SFTP accept: the connection the console holds", () => {
       host: "sftp.next-partner.example",
       path: "/drop",
     });
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
 
     await vi.waitFor(() =>
       expect(api.captured.map(isSftpDelete).lastIndexOf(true)).toBeGreaterThan(
@@ -640,7 +640,7 @@ describe("console SFTP accept: the connection the console holds", () => {
     );
     const api = stubSftpAccept(undefined, "failed");
     window.location.hash = await encodeToken(SFTP_ENDPOINT);
-    app.render(createElement(AcceptorScreen));
+    app.render(createElement(ConsoleAcceptorScreen));
     await reachColumnsStep();
     await authorConnection();
     const putIndex = api.captured.findIndex(isSftpPut);

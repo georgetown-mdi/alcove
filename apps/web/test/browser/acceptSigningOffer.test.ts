@@ -17,11 +17,11 @@ import {
   deleteSigningIdentity,
   listSigningIdentities,
 } from "@psi/signingIdentityStore";
-import { WebAcceptorScreen as AcceptorScreen } from "@exchange/WebAcceptorScreen";
 import { OFFER_NOT_TAKEN_TEXT } from "@exchange/partnerSignsOfferModel";
 import { PARTNER_SIGNS } from "@alcove/core/consent/partnerSigns";
 import { TURN_KEY_UNFINISHED_TEXT } from "@exchange/TurnProviderFields";
 import { TURN_PROVIDER_KEY_ID_LABEL } from "@psi/transport/providerTurn";
+import { WebAcceptorScreen } from "@exchange/WebAcceptorScreen";
 import { encodeInvitation } from "@alcove/core/config/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
@@ -87,7 +87,7 @@ async function openInvitation(partnerSigns = true): Promise<void> {
       path: "/api/",
     },
   });
-  app.render(createElement(AcceptorScreen));
+  app.render(createElement(WebAcceptorScreen));
   await expect.element(next()).toBeInTheDocument();
 }
 
