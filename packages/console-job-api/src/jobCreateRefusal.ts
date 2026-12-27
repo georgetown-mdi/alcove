@@ -99,9 +99,7 @@ export interface RefusedSftpServer {
   username?: string;
 }
 
-/** `server` as one comparable string of its host, port, and username. A
- * credential held for a run belongs to the server it was supplied for, so one
- * held for another identity is dropped. */
+/** `server` as one comparable string of its host, port, and username. */
 export function sftpServerIdentity({
   host,
   port,

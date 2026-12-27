@@ -891,8 +891,7 @@ export function mountedInPlaceConfiguration(
   const namesKeyStore = document.keyStore !== undefined;
   const serverCredentials = documentServerCredentials(document);
   const server = sftpServerOf(document);
-  const serverIdentity =
-    server === undefined ? undefined : sftpServerIdentity(server);
+  const serverIdentity = documentServerIdentity(document);
   const sharedFolders = sharedFoldersOf(document);
   return {
     source,
@@ -988,6 +987,15 @@ function sftpServerOf(document: ExchangeSpec): RefusedSftpServer | undefined {
     ...(port !== undefined ? { port } : {}),
     ...(username !== undefined ? { username } : {}),
   };
+}
+
+/** The {@link sftpServerIdentity} of the server an sftp document connects to;
+ * undefined for any other channel. */
+export function documentServerIdentity(
+  document: ExchangeSpec,
+): string | undefined {
+  const server = sftpServerOf(document);
+  return server === undefined ? undefined : sftpServerIdentity(server);
 }
 
 /** The credential fields an sftp document's server block states; empty for

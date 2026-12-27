@@ -109,9 +109,10 @@ export class AuthoredResources {
    * cannot read, with the server the file named when it was supplied. Held in
    * memory only and never written to `alcove.yaml`; set by
    * {@link supplyServerCredential} and dropped by
-   * {@link clearSuppliedServerCredentials}, by opening a file naming another
-   * server ({@link JobManager.openMountedConfiguration}), or by a save that
-   * writes or removes its field ({@link dropReplacedServerCredentials}).
+   * {@link clearSuppliedServerCredentials}, by a save or an open of a file
+   * naming another server ({@link dropCredentialsForAnotherServer}), or by a
+   * save that writes or removes its field
+   * ({@link dropReplacedServerCredentials}).
    */
   readonly suppliedServerCredentials = new Map<
     CredentialFileField,
@@ -318,6 +319,22 @@ export class AuthoredResources {
       this.dropSuppliedServerCredential(field);
   }
 
+  /** Whether a credential is held that was supplied for another server than
+   * `serverIdentity`, the one `alcove.yaml` names. */
+  private holdsForAnotherServer(serverIdentity: string | undefined): boolean {
+    return [...this.suppliedServerCredentials.values()].some(
+      (held) => held.serverIdentity !== serverIdentity,
+    );
+  }
+
+  /** Drop every held credential once `alcove.yaml` names the server
+   * `serverIdentity` and one was supplied for another: a credential belongs to
+   * the server the file named when it was supplied. */
+  dropCredentialsForAnotherServer(serverIdentity: string | undefined): void {
+    if (this.holdsForAnotherServer(serverIdentity))
+      this.clearSuppliedServerCredentials();
+  }
+
   /** Drop the credential held for each field a save of the configuration wrote
    * or removed (`saved`): the line it stood in for is gone. */
   dropReplacedServerCredentials(
@@ -358,10 +375,7 @@ export class AuthoredResources {
     serverIdentity: string | undefined,
     server: RefusedSftpServer | undefined,
   ): Array<string> {
-    const suppliedForAnotherServer = [
-      ...this.suppliedServerCredentials.values(),
-    ].some((held) => held.serverIdentity !== serverIdentity);
-    if (suppliedForAnotherServer)
+    if (this.holdsForAnotherServer(serverIdentity))
       throw new HeldCredentialServerChangedError(server);
     return unreadableCredentialFields(credentials, this.dataRoot).flatMap(
       (field) => {

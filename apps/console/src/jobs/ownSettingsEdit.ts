@@ -37,6 +37,7 @@ import { redactAndFitUnescaped } from "@alcove/untrusted-text/sanitizeErrorForDi
 import { unloadedIdentityReason } from "@alcove/party-files/editWords";
 
 import { CARD_SETTING_KEYS } from "./cardSettings";
+import { documentServerIdentity } from "./configLoad";
 import { otherSettingRequests } from "./otherSettings";
 import { sharedCodeRefusalDetail } from "./consoleRelayRewrite";
 
@@ -304,13 +305,14 @@ function keyStoreChangeNotice(
 }
 
 /**
- * How an edit ended: `set` with what it warns of, or `refused` with why. A
- * refused edit leaves the file unchanged, except where flushing its folder
- * failed after the new file was in place. Each text is raw apart from redacted
- * key material: the screen showing it escapes it.
+ * How an edit ended: `set` with what it warns of and the identity of the SFTP
+ * server the written file names, if any, or `refused` with why. A refused edit
+ * leaves the file unchanged, except where flushing its folder failed after the
+ * new file was in place. Each text is raw apart from redacted key material: the
+ * screen showing it escapes it.
  */
 export type OwnSettingsEditResult =
-  | { kind: "set"; warnings: Array<string> }
+  | { kind: "set"; warnings: Array<string>; serverIdentity?: string }
   | { kind: "refused"; reason: string };
 
 /**
@@ -333,6 +335,7 @@ export async function editOwnSettings(
 ): Promise<OwnSettingsEditResult> {
   const warnings: Array<string> = [];
   const log = { warn: (message: string) => void warnings.push(message) };
+  let serverIdentity: string | undefined;
   try {
     const change = await changeOwnSettings({
       configPath,
@@ -351,6 +354,7 @@ export async function editOwnSettings(
       log,
       beforeRead,
     });
+    serverIdentity = documentServerIdentity(change.spec);
     for (const setting of change.unusable)
       log.warn(`No run can use the configuration until you correct ${setting}`);
     const keyStoreNotice = keyStoreChangeNotice(
@@ -362,7 +366,11 @@ export async function editOwnSettings(
   } catch (error) {
     return { kind: "refused", reason: sharedCodeRefusalDetail(error) };
   }
-  return { kind: "set", warnings };
+  return {
+    kind: "set",
+    warnings,
+    ...(serverIdentity !== undefined ? { serverIdentity } : {}),
+  };
 }
 
 /** `terms` as `alcove.yaml` spells them, an absent block left out. */

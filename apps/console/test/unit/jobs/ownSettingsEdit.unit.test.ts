@@ -379,6 +379,7 @@ test("a card's edit warns of an unusable setting it leaves alone, and is refused
         /^No run can use the configuration until you correct connection\.server\.private_key: (?!.*typed-key-value)/,
       ),
     ],
+    serverIdentity: JSON.stringify(["sftp.example.org:22", null, "agency-a"]),
   });
   expect(
     await editOwnSettings(configPath, {
