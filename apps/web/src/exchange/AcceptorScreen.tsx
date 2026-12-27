@@ -269,12 +269,16 @@ import { SavedExchangeOffer } from "./SavedExchangeOffer";
 import { TopBar } from "./TopBar";
 import { acceptorTimelineSteps } from "./exchangeRun";
 import { refusedRunsOf } from "./refusedRunsModel";
-import { restorablePosition } from "./stepRestore";
 
 import {
   acceptorRetryAllowed,
   useAcceptorExchange,
 } from "./useAcceptorExchange";
+import {
+  formatAcceptorPosition,
+  parseAcceptorPosition,
+  restorablePosition,
+} from "./stepRestore";
 
 import { useServerRefusalNotice } from "./ServerRefusalNotice";
 import { useStepHistory } from "./useStepHistory";
@@ -337,19 +341,6 @@ const EMPTY_COVERAGE_INPUT: CoverageInput = {
   rows: EMPTY_ROWS,
 };
 const EMPTY_COLUMN_SAMPLES: ColumnSamples = new Map();
-
-// Exhaustive over AcceptorStep (the Record keying enforces it): the steps a
-// history entry restored by Back/Forward is allowed to name.
-const ACCEPTOR_STEP_SET: Record<AcceptorStep, true> = {
-  review: true,
-  consent: true,
-  columns: true,
-  launched: true,
-};
-
-function isAcceptorStep(value: string): value is AcceptorStep {
-  return value in ACCEPTOR_STEP_SET;
-}
 
 /**
  * The acceptor's screen for the invitation the address carries
@@ -798,17 +789,6 @@ function AcceptorInvitationScreen({
 
   const csvRead = useSupersedingCsvRead();
 
-  // The acceptor's position is a step plus, on the columns step, its
-  // sub-section (confirm vs. the Cleaning tab). Both fold into one opaque token
-  // so a browser Back/Forward restores the exact surface, including the tab.
-  const positionToken = (
-    nextStep: AcceptorStep,
-    nextColumnsSection: AcceptorColumnsSection,
-  ): string =>
-    nextStep === "columns" && nextColumnsSection === "cleaning"
-      ? "columns:cleaning"
-      : nextStep;
-
   // Apply a position arriving from a browser Back/Forward: set the step and its
   // sub-section without pushing a new history entry (the browser already moved
   // the cursor). The console stays mounted, so the loaded file, the confirmed
@@ -826,20 +806,9 @@ function AcceptorInvitationScreen({
       reviewCommitted: committedAllowedRelays !== undefined,
       hasAcquired: acquired !== undefined,
     });
-    if (settled === "columns:cleaning") {
-      dispatch({
-        type: "step-shown",
-        step: "columns",
-        columnsSection: "cleaning",
-      });
-      return settled;
-    }
-    if (!isAcceptorStep(settled)) return;
-    dispatch({
-      type: "step-shown",
-      step: settled,
-      columnsSection: "columns",
-    });
+    const place = parseAcceptorPosition(settled);
+    if (place === undefined) return;
+    dispatch({ type: "step-shown", ...place });
     return settled;
   }
 
@@ -857,7 +826,7 @@ function AcceptorInvitationScreen({
       step: nextStep,
       columnsSection: nextColumnsSection,
     });
-    pushStep(positionToken(nextStep, nextColumnsSection));
+    pushStep(formatAcceptorPosition(nextStep, nextColumnsSection));
   }
 
   // The review step's Continue: commit its Allowed relays and move on, or stay

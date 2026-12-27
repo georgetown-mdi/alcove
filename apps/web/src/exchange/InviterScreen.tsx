@@ -269,6 +269,7 @@ import { SamplePartnerFileStatus } from "./SamplePartnerFileStatus";
 import { SaveExchangeSection } from "./SaveExchangeSection";
 import { TopBar } from "./TopBar";
 import { YourFileSection } from "./YourFileSection";
+import { isSection } from "./stepRestore";
 import { timelineSteps } from "./exchangeRun";
 import { useConfirmedHostKeyMemory } from "./hostedSftpRun";
 import { useHostKeyConfirmation } from "./HostKeyConfirmDialog";
@@ -476,25 +477,6 @@ function typedFieldErrors(
         values[field as keyof HostedSftpConnectionValues]?.trim() !== "",
     ),
   );
-}
-
-// Exhaustive over Section (the Record keying enforces it), so a history entry
-// restored by Back/Forward is admitted only when it names a live section -- a
-// stale entry from before a deploy renamed a section is ignored rather than
-// rendered as an empty work column.
-const SECTION_SET: Record<Section, true> = {
-  file: true,
-  columns: true,
-  review: true,
-  cleaning: true,
-  keys: true,
-  agreement: true,
-  share: true,
-  save: true,
-};
-
-function isSection(value: string): value is Section {
-  return value in SECTION_SET;
 }
 
 // The inviter name the sample seeds, so step 1 lands complete without the
