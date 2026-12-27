@@ -39,8 +39,8 @@ export function YourFileSection({
   onNameChange: (name: string) => void;
   /** The app's file intake, with its delimiter control. */
   intake: ReactNode;
-  /** Where the file is read; none where no claim can be made. */
-  assuranceLine: string | undefined;
+  /** Where the file is read. */
+  assuranceLine: string;
   /** How this party's file separates its fields. */
   delimiter: CsvDelimiterChoice;
   reading: boolean;
@@ -86,9 +86,7 @@ export function YourFileSection({
         onChange={(event) => onNameChange(event.currentTarget.value)}
       />
       {intake}
-      {assuranceLine !== undefined && (
-        <p className={`${styles.small} ${styles.sub}`}>{assuranceLine}</p>
-      )}
+      <p className={`${styles.small} ${styles.sub}`}>{assuranceLine}</p>
       {alert !== undefined && (
         <Alert
           role="alert"

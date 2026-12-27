@@ -19,7 +19,6 @@ import type { Transport, TransportRunMode } from "@psi/transportChooser";
 import type { GeneratedInvitation } from "@psi/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { PartnerResult } from "./trustFooter";
-import type { SavedExchange } from "./SaveExchangeSection";
 
 /** The share step's statements about the exchange. */
 export interface ShareStepStatements {
@@ -35,34 +34,6 @@ export interface ShareStepStatements {
   /** The peer-coordination callout's body, or undefined where the run has
    * none. */
   peerWindowBody: string | undefined;
-}
-
-/**
- * The minted invitation the screen states, and whether its mint ran over a
- * kept `alcove.yaml`: the share flow's where it minted, otherwise the save
- * flow's, which is the hosted build's and never runs over one.
- */
-export function committedMint({
-  shareInvitation,
-  shareMintedOverKeptConfiguration,
-  saved,
-}: {
-  shareInvitation: GeneratedInvitation | undefined;
-  shareMintedOverKeptConfiguration: boolean;
-  saved: SavedExchange | undefined;
-}): {
-  invitation: GeneratedInvitation | undefined;
-  mintedOverKeptConfiguration: boolean;
-} {
-  if (shareInvitation !== undefined)
-    return {
-      invitation: shareInvitation,
-      mintedOverKeptConfiguration: shareMintedOverKeptConfiguration,
-    };
-  return {
-    invitation: saved?.invitation,
-    mintedOverKeptConfiguration: false,
-  };
 }
 
 /**

@@ -8,7 +8,6 @@ import {
   checkInviterSettings,
   generateInvitation,
   generateInvitationOverKeptConfiguration,
-  invitationDeclaresRetainedFiles,
   mintedInvitation,
 } from "@psi/invitation";
 import {
@@ -24,10 +23,7 @@ import { invitationLocation } from "@psi/invitationLocation";
 import { keptFilesMintNotice } from "@console/consoleInvitationModel";
 import { mintConsoleInvitation } from "@psi/jobClient/consoleInvitationClient";
 
-import { alcoveVersion } from "@utils/clientConfig";
-
 import { resolveCsvDelimiter } from "@components/csvDelimiterChoice";
-import { triggerBlobDownload } from "@components/blobDownload";
 
 import styles from "@styles/app.module.css";
 
@@ -104,12 +100,6 @@ import {
   readFileAnnouncement,
   unmatchableFileAlert,
 } from "./inviterScreenModel";
-import { acceptKitFileName, buildAcceptKit } from "./acceptKit";
-import {
-  committedMint,
-  shareStepStatements,
-  sharesInvitationLink,
-} from "./keptConfigurationShareStep";
 import {
   invitationTransport,
   keptConfiguration,
@@ -119,9 +109,18 @@ import {
   mintedAcceptKitExchange,
   mintedOverKeptConfiguration,
 } from "./keptConfigurationAcceptKit";
+import {
+  shareStepStatements,
+  sharesInvitationLink,
+} from "./keptConfigurationShareStep";
 import { createFailureAlert } from "./mintFailure";
 
-import { stepsSettings, termsHoldCreate } from "./createFromSteps";
+import {
+  downloadAcceptKit,
+  partnerFileHandling,
+  stepsSettings,
+  termsHoldCreate,
+} from "./createFromSteps";
 import { APPLIANCE_FILE_ASSURANCE } from "./fileAssurance";
 import { CreateAlertNotice } from "./CreateAlertNotice";
 import { InviterExchangeSection } from "./InviterExchangeSection";
@@ -321,15 +320,10 @@ export function InviterScreen() {
     configurationChannel,
   );
   const invitationMinted = mintedInvitation(invitation);
-  const committed = committedMint({
-    shareInvitation: invitationMinted,
-    shareMintedOverKeptConfiguration: mintedOverKeptConfigurationState,
-    saved: undefined,
-  });
   const pageMint: PageMint | undefined =
-    committed.invitation === undefined
+    invitationMinted === undefined
       ? undefined
-      : { mintedOverKeptConfiguration: committed.mintedOverKeptConfiguration };
+      : { mintedOverKeptConfiguration: mintedOverKeptConfigurationState };
   // An opened configuration's flow already runs from the file.
   const keptConfigurationShown =
     mountedConfiguration.status === "opened"
@@ -401,8 +395,8 @@ export function InviterScreen() {
     tuningCapabilities,
   );
   const shareStatements = shareStepStatements({
-    invitation: committed.invitation,
-    mintedOverKeptConfiguration: committed.mintedOverKeptConfiguration,
+    invitation: invitationMinted,
+    mintedOverKeptConfiguration: mintedOverKeptConfigurationState,
     pageTransport: transport,
     runMode: chosenRunMode,
     pagePeerTimeoutMs: runOptions?.peerTimeoutMs,
@@ -782,17 +776,8 @@ export function InviterScreen() {
       !overKeptConfiguration
     )
       consoleMint = consoleInvitationMint(transport, recordMint);
-    // One value behind both partner-facing statements of the mode -- the
-    // token's declaration and the accept kit's file-handling disclosure --
-    // derived by the rule the mint applies: the options block the run itself
-    // holds, ORed with the endpoint's own shape. Gated on a file-sync endpoint
-    // because retain mode is a file-sync setting; a webrtc mint declares
-    // nothing.
-    const declaresRetainedFiles = invitationDeclaresRetainedFiles({
-      connectionEndpoint,
-      retainsFiles:
-        connectionEndpoint !== undefined && runOptions?.retainFiles === true,
-    });
+    const { retainsFiles, acceptKitExchange: pageAcceptKitExchange } =
+      partnerFileHandling({ connectionEndpoint, kitEndpoint, runOptions });
     try {
       const minted: InviterRunBasis =
         openedRun !== undefined
@@ -811,29 +796,18 @@ export function InviterScreen() {
                 ...(connectionEndpoint !== undefined
                   ? { connectionEndpoint }
                   : {}),
-                retainsFiles: declaresRetainedFiles,
+                retainsFiles,
                 ...(consoleMint !== undefined ? { mint: consoleMint } : {}),
               });
-      // The bilateral file-handling choices are captured beside the locator:
-      // the lockless rendezvous from the options block the run itself holds
-      // rather than from the raw toggles -- retain mode's implication of it
-      // included -- and retain mode from the value the token declares, so the
-      // sheet cannot state a mode the partner's invitation does not. A mint
-      // over a kept alcove.yaml takes all of them from what it reported.
+      // A mint over a kept alcove.yaml takes the accept kit's file handling
+      // from what it reported.
       const consoleMinted = mintReport.minted;
       dispatch({
         type: "invitation-minted",
         editor,
         invitation: minted,
         acceptKitExchange: mintedAcceptKitExchange({
-          pageExchange:
-            kitEndpoint === undefined
-              ? undefined
-              : {
-                  endpoint: kitEndpoint,
-                  retainFiles: declaresRetainedFiles,
-                  locklessRendezvous: runOptions?.locklessRendezvous === true,
-                },
+          pageExchange: pageAcceptKitExchange,
           mint:
             consoleMinted === undefined
               ? undefined
@@ -852,24 +826,6 @@ export function InviterScreen() {
     } catch (error) {
       dispatch({ type: "mint-failed", alert: createFailureAlert(error) });
     }
-  }
-
-  // Write the partner's accept kit to disk through a blob download. The sheet
-  // is composed from the minted exchange and this build's own release version
-  // alone: it contains no secret, no invitation token (the partner saves their
-  // own copy in the file the accept command names), and nothing else from this
-  // machine. The retain-mode flag selects fixed text and a fixed command flag
-  // rather than reaching the sheet as a value.
-  function downloadAcceptKit() {
-    if (acceptKitExchange === undefined) return;
-    triggerBlobDownload(
-      acceptKitFileName(new Date()),
-      buildAcceptKit({
-        ...acceptKitExchange,
-        version: alcoveVersion(),
-      }),
-      "text/plain",
-    );
   }
 
   // Over a kept alcove.yaml, or an opened one, the CLI decides whether the
@@ -1188,14 +1144,15 @@ export function InviterScreen() {
             }
             shareLink={sharesInvitationLink({
               transport: shareStatements.transport,
-              mintedOverKeptConfiguration:
-                committed.mintedOverKeptConfiguration,
+              mintedOverKeptConfiguration: mintedOverKeptConfigurationState,
               deepLink: invitationMinted?.deepLink,
               pageOrigin: window.location.origin,
             })}
             webAppPartner={shareStatements.transport === "webrtc"}
             onDownloadAcceptKit={
-              acceptKitExchange === undefined ? undefined : downloadAcceptKit
+              acceptKitExchange === undefined
+                ? undefined
+                : () => downloadAcceptKit(acceptKitExchange)
             }
             {...(keptFilesNotice !== undefined ? { keptFilesNotice } : {})}
             startSaveWarnings={startSaveWarnings}

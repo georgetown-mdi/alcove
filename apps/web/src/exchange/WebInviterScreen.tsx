@@ -5,18 +5,12 @@ import { firstRowsOf } from "@alcove/csv/file";
 import { mintExchangeFile } from "@alcove/core/config/exchangeFile";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
-import {
-  generateInvitation,
-  invitationDeclaresRetainedFiles,
-  mintedInvitation,
-} from "@psi/invitation";
+import { generateInvitation, mintedInvitation } from "@psi/invitation";
 import {
   sanitizedColumnsAlert,
   unnameableColumnsAlert,
 } from "@psi/columnNames";
 import { invitationLocation } from "@psi/invitationLocation";
-
-import { alcoveVersion } from "@utils/clientConfig";
 
 import {
   INITIAL_CSV_DELIMITER_CHOICE,
@@ -66,7 +60,6 @@ import {
   readFileAnnouncement,
   unmatchableFileAlert,
 } from "./inviterScreenModel";
-import { acceptKitFileName, buildAcceptKit } from "./acceptKit";
 import { createFailureAlert, mintFailureAlert } from "./mintFailure";
 import { depositOffer, webrtcLocatorFromEndpoint } from "./manageOfferModel";
 import {
@@ -83,10 +76,15 @@ import { recordSampleInvitation } from "./sampleInvitationRecord";
 
 import { useBeforeUnloadPrompt } from "./useUnloadGuard";
 
-import { stepsSettings, termsHoldCreate } from "./createFromSteps";
+import {
+  downloadAcceptKit,
+  partnerFileHandling,
+  stepsSettings,
+  termsHoldCreate,
+} from "./createFromSteps";
 import { CreateAlertNotice } from "./CreateAlertNotice";
 import { DroppedFileIntake } from "./DroppedFileIntake";
-import { FILE_ASSURANCE_LINE } from "./fileAssurance";
+import { HOSTED_FILE_ASSURANCE } from "./fileAssurance";
 import { InviterExchangeSection } from "./InviterExchangeSection";
 import { InviterSteps } from "./InviterSteps";
 import { ManageExchangeOffer } from "./ManageExchangeOffer";
@@ -720,17 +718,8 @@ export function WebInviterScreen() {
       ({ connectionEndpoint, kitEndpoint } = plan);
       if (plan.hostedSftp !== undefined) commitHostedSftp(plan.hostedSftp);
     }
-    // One value behind both partner-facing statements of the mode -- the
-    // token's declaration and the accept kit's file-handling disclosure --
-    // derived by the rule the mint applies: the options block the run itself
-    // holds, ORed with the endpoint's own shape. Gated on a file-sync endpoint
-    // because retain mode is a file-sync setting; a webrtc mint declares
-    // nothing.
-    const declaresRetainedFiles = invitationDeclaresRetainedFiles({
-      connectionEndpoint,
-      retainsFiles:
-        connectionEndpoint !== undefined && runOptions?.retainFiles === true,
-    });
+    const { retainsFiles, acceptKitExchange: pageAcceptKitExchange } =
+      partnerFileHandling({ connectionEndpoint, kitEndpoint, runOptions });
     setCommittedConnection(
       connection === undefined
         ? undefined
@@ -752,28 +741,16 @@ export function WebInviterScreen() {
         location,
         lifetimeSeconds: editor.draft.lifetimeSeconds,
         ...(connectionEndpoint !== undefined ? { connectionEndpoint } : {}),
-        retainsFiles: declaresRetainedFiles,
+        retainsFiles,
         ...(signingFingerprint !== undefined
           ? { inviterSigningFingerprint: signingFingerprint }
           : {}),
       });
-      // The bilateral file-handling choices are captured beside the locator:
-      // the lockless rendezvous from the options block the run itself holds
-      // rather than from the raw toggles -- retain mode's implication of it
-      // included -- and retain mode from the value the token declares, so the
-      // sheet cannot state a mode the partner's invitation does not.
       dispatch({
         type: "invitation-minted",
         editor,
         invitation: minted,
-        acceptKitExchange:
-          kitEndpoint === undefined
-            ? undefined
-            : {
-                endpoint: kitEndpoint,
-                retainFiles: declaresRetainedFiles,
-                locklessRendezvous: runOptions?.locklessRendezvous === true,
-              },
+        acceptKitExchange: pageAcceptKitExchange,
         keptFilesNotice: undefined,
         mintedOverKeptConfiguration: false,
       });
@@ -824,25 +801,6 @@ export function WebInviterScreen() {
     } finally {
       dispatch({ type: "save-finished" });
     }
-  }
-
-  // Write the partner's accept kit to disk through the same blob download the
-  // exchange-file save uses. The sheet is composed from the minted exchange
-  // and this build's own release version alone: it contains no secret, no
-  // invitation token (the partner saves their own copy in the file the
-  // accept command names), and nothing else from this machine. The
-  // retain-mode flag selects fixed text and a fixed command flag rather than
-  // reaching the sheet as a value.
-  function downloadAcceptKit() {
-    if (acceptKitExchange === undefined) return;
-    triggerBlobDownload(
-      acceptKitFileName(new Date()),
-      buildAcceptKit({
-        ...acceptKitExchange,
-        version: alcoveVersion(),
-      }),
-      "text/plain",
-    );
   }
 
   const linkable = editor !== undefined && draftCanBeMatched(editor.draft);
@@ -903,7 +861,7 @@ export function WebInviterScreen() {
                 onLoadSample={loadSample}
               />
             }
-            assuranceLine={FILE_ASSURANCE_LINE}
+            assuranceLine={HOSTED_FILE_ASSURANCE}
             delimiter={delimiterChoice}
             reading={reading}
             acquired={acquired}
@@ -1034,7 +992,9 @@ export function WebInviterScreen() {
               notices={notices}
               partnerAcceptsByCli={isCliTransport(transport)}
               onDownloadAcceptKit={
-                acceptKitExchange === undefined ? undefined : downloadAcceptKit
+                acceptKitExchange === undefined
+                  ? undefined
+                  : () => downloadAcceptKit(acceptKitExchange)
               }
               serverJob={false}
               jobId={undefined}

@@ -3,14 +3,13 @@ import { describe, expect, test } from "vitest";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 import {
-  committedMint,
-  shareStepStatements,
-  sharesInvitationLink,
-} from "@exchange/keptConfigurationShareStep";
-import {
   keptConfigurationPeerWindowBody,
   serverJobPeerWindowBody,
 } from "@exchange/RunSurface";
+import {
+  shareStepStatements,
+  sharesInvitationLink,
+} from "@exchange/keptConfigurationShareStep";
 import { editorFromCsv } from "@psi/inviterEditor";
 import { inviterLedgerRows } from "@psi/ledger";
 
@@ -18,7 +17,6 @@ import type { AcquiredCsv, InviterEditor } from "@psi/inviterEditor";
 import type { ConnectionEndpoint } from "@alcove/core/config/invitation";
 import type { GeneratedInvitation } from "@psi/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { SavedExchange } from "@exchange/SaveExchangeSection";
 import type { Transport } from "@psi/transportChooser";
 
 const csv: AcquiredCsv = {
@@ -191,66 +189,6 @@ describe("the share step over a kept alcove.yaml", () => {
       keptConfigurationPeerWindowBody("webrtc"),
     );
     expect(webrtc.peerWindowBody).toContain("their Alcove web app page");
-  });
-});
-
-function savedOf(invitation: GeneratedInvitation): SavedExchange {
-  return { invitation, fileName: "alcove.yaml" };
-}
-
-/** The statements the screen derives for a save, as `InviterScreen` does. */
-function saveStatements(
-  saved: SavedExchange | undefined,
-  pageTransport: Transport,
-): ReturnType<typeof shareStepStatements> {
-  const committed = committedMint({
-    shareInvitation: undefined,
-    shareMintedOverKeptConfiguration: false,
-    saved,
-  });
-  return shareStepStatements({
-    invitation: committed.invitation,
-    mintedOverKeptConfiguration: committed.mintedOverKeptConfiguration,
-    pageTransport,
-    runMode: "server-job",
-    pagePeerTimeoutMs: undefined,
-  });
-}
-
-describe("the save step of a fresh save", () => {
-  const editor = pageEditor();
-
-  test.each<[Exclude<Transport, "browser" | "webrtc">]>([
-    ["sftp"],
-    ["filedrop"],
-  ])("states the page's own values: %s", (pageTransport) => {
-    const fresh = savedOf(
-      invitationOf(keptTerms(), {
-        channel: "webrtc",
-        host: "signal.example.org",
-        path: "/",
-      }),
-    );
-    const statements = saveStatements(fresh, pageTransport);
-    expect(statements.ledgerTerms).toBeUndefined();
-    expect(statements.transport).toBe(pageTransport);
-    expect(ledgerFor(editor, statements)).toEqual(
-      inviterLedgerRows(editor, pageTransport, "server-job", EXPIRES),
-    );
-  });
-
-  test("before any save, the page's values", () => {
-    expect(saveStatements(undefined, "filedrop").transport).toBe("filedrop");
-  });
-
-  test("the share flow's mint, where it holds one, is what is stated", () => {
-    const committed = committedMint({
-      shareInvitation: invitationOf(keptTerms()),
-      shareMintedOverKeptConfiguration: true,
-      saved: savedOf(invitationOf(getDefaultLinkageTerms("Saved Org"))),
-    });
-    expect(committed.mintedOverKeptConfiguration).toBe(true);
-    expect(committed.invitation?.linkageTerms).toEqual(keptTerms());
   });
 });
 
