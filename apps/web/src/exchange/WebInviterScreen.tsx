@@ -101,8 +101,6 @@ import {
   hostedSftpCreateHeld,
 } from "./hostedSftpConnection";
 
-import { useInviterExchange } from "./useInviterExchange";
-
 import {
   RECURRING_SETUP_NOTE,
   arrivedForRecurringSetup,
@@ -111,6 +109,7 @@ import {
 import { useInviterSteps } from "./useInviterSteps";
 import { useResumableInvitation } from "./useResumableInvitation";
 import { useSupersedingCsvRead } from "./useSupersedingCsvRead";
+import { useWebInviterExchange } from "./useWebInviterExchange";
 
 import type {
   ConnectionSettingsText,
@@ -360,11 +359,10 @@ export function WebInviterScreen() {
     relayWatch,
     tryAgain,
     abandonRun,
-  } = useInviterExchange({
+  } = useWebInviterExchange({
     invitation: chosenRunMode === "browser" ? invitation : undefined,
     inviterName: editor?.draft.identity ?? "",
     channel: transport,
-    inputSource: undefined,
     options: runOptions,
     signer: transport === "browser" ? browserSigner(browserSigning) : undefined,
     ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),

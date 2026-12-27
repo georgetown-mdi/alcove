@@ -38,7 +38,7 @@ import { WebInviterExchangeSection } from "./WebInviterExchangeSection";
 import { WorkShell } from "./WorkShell";
 import { timelineSteps } from "./exchangeRun";
 import { useBeforeUnloadPrompt } from "./useUnloadGuard";
-import { useInviterExchange } from "./useInviterExchange";
+import { useWebInviterExchange } from "./useWebInviterExchange";
 
 import type { AlertContent } from "@components/csvIntake";
 import type { BrowserSigningIdentity } from "@psi/signingIdentityStore";
@@ -448,11 +448,10 @@ export function ResumedInvitationRun({
     notices,
     listeningUntil,
     tryAgain,
-  } = useInviterExchange({
+  } = useWebInviterExchange({
     invitation,
     inviterName,
     channel: "browser",
-    inputSource: undefined,
     ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
     ...(signer !== undefined ? { signer: signer.handle } : {}),
     turnToken: { token: turnToken, dropToken: () => onTurnTokenChange("") },
