@@ -50,6 +50,7 @@ import {
   receiptsWithoutOpenedIdentity,
   runWithheldReason,
   runsOpenedConfiguration,
+  savedFileNotOpenedLine,
   termsNotAppliedNotice,
   unsuppliedCredentialWithheldReason,
   withConfigurationCheck,
@@ -448,6 +449,12 @@ describe("a webrtc configuration stating a relay", () => {
     if (saved.status !== "saved") throw new Error("the save is not saved");
     expect(configurationSavedLine(saved, false)).toBe(
       `${SETTINGS_SAVED_REOPEN_REFUSED} ${reason}`,
+    );
+  });
+
+  test("a start's refused read after its save shows the refusal escaped", () => {
+    expect(savedFileNotOpenedLine({ kind: "refused", error: "a\u202eb" })).toBe(
+      "The console could not open alcove.yaml again. a\\u202eb",
     );
   });
 

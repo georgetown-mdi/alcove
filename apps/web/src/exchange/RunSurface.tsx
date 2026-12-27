@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import {
   Alert,
@@ -1069,6 +1069,7 @@ export const CHANGE_SFTP_CONNECTION_LABEL = "Change SFTP connection";
 export function FailureRecoveryButton({
   label,
   onAct,
+  heldReason,
   to,
   recordConfirm,
   folder,
@@ -1077,6 +1078,9 @@ export function FailureRecoveryButton({
   /** Fires once the operator has committed to the recovery -- immediately when
    * nothing is at risk, or from the confirm when something is. */
   onAct: () => void;
+  /** Why a recovery that acts in place cannot be chosen yet, shown beside
+   * it. */
+  heldReason?: string | undefined;
   /** The route the recovery navigates to, for a recovery that leaves this seat.
    * Omitted for one that acts in place. */
   to?: "/quick";
@@ -1088,9 +1092,18 @@ export function FailureRecoveryButton({
   folder?: DiscardFolder;
 }) {
   const [confirming, setConfirming] = useState(false);
+  const heldReasonId = useId();
+  const hold =
+    heldReason === undefined
+      ? {}
+      : { disabled: true, "aria-describedby": heldReasonId };
+  const heldLine = heldReason !== undefined && (
+    <p id={heldReasonId}>{heldReason}</p>
+  );
   const commit = (marginTop: string | undefined) =>
     to === undefined ? (
       <Button
+        {...hold}
         color="error"
         variant="light"
         className={styles.wrapLabel}
@@ -1112,7 +1125,13 @@ export function FailureRecoveryButton({
         {label}
       </Button>
     );
-  if (recordConfirm === undefined && !confirming) return commit("sm");
+  if (recordConfirm === undefined && !confirming)
+    return (
+      <>
+        {commit("sm")}
+        {heldLine}
+      </>
+    );
   // The dialog is open and the ask it was opened over has since answered that
   // there is no record: it closes out the interruption on that answer instead of
   // unmounting under the operator.
@@ -1123,6 +1142,7 @@ export function FailureRecoveryButton({
   return (
     <>
       <Button
+        {...hold}
         color="error"
         variant="light"
         className={styles.wrapLabel}
@@ -1132,6 +1152,7 @@ export function FailureRecoveryButton({
       >
         {label}
       </Button>
+      {heldLine}
       <Modal
         opened={confirming}
         onClose={() => setConfirming(false)}
@@ -1311,9 +1332,9 @@ function ReattachedRunNotice({ state }: { state: ReattachedRunState }) {
   );
 }
 
-/** The confirm discarding a stopped re-attached run owes where it may have
- * left an exchange record. This screen offers no download of it. */
-const REATTACHED_RECORD_CONFIRM: UntakenRecordConfirm = {
+/** The confirm discarding a stopped run owes where it may have left an
+ * exchange record, on a screen that offers no download of it. */
+export const RECORD_NOT_OFFERED_CONFIRM: UntakenRecordConfirm = {
   title: UNKNOWN_RECORD_CONFIRM_TITLE,
   body:
     "If you continue, this console deletes that run and anything it wrote. An " +
@@ -1347,16 +1368,20 @@ export function StartPageLink() {
 export function ReattachedRunFailed({
   failure,
   onStartOwn,
+  startOwnHeldReason,
   recordConfirm,
   folder,
 }: {
   failure: RunFailure;
   /** Undefined where the screen's own exchange cannot be started here. */
   onStartOwn: (() => void) | undefined;
+  /** Why it cannot be started yet. */
+  startOwnHeldReason?: string | undefined;
   recordConfirm: UntakenRecordConfirm | undefined;
   folder: DiscardFolder | undefined;
 }) {
   const gone = failure.runGone === true;
+  const startOwnHeldReasonId = useId();
   return (
     <>
       <h1 tabIndex={-1}>This console already held another exchange</h1>
@@ -1370,14 +1395,30 @@ export function ReattachedRunFailed({
         {(!gone || onStartOwn === undefined) && <StartPageLink />}
         {onStartOwn !== undefined &&
           (gone ? (
-            <Button className={styles.wrapLabel} mt="sm" onClick={onStartOwn}>
-              Start the exchange you set up here
-            </Button>
+            <>
+              <Button
+                className={styles.wrapLabel}
+                mt="sm"
+                disabled={startOwnHeldReason !== undefined}
+                aria-describedby={
+                  startOwnHeldReason === undefined
+                    ? undefined
+                    : startOwnHeldReasonId
+                }
+                onClick={onStartOwn}
+              >
+                Start the exchange you set up here
+              </Button>
+              {startOwnHeldReason !== undefined && (
+                <p id={startOwnHeldReasonId}>{startOwnHeldReason}</p>
+              )}
+            </>
           ) : (
             <FailureRecoveryButton
               label="Discard this run and start the one you set up here"
               onAct={onStartOwn}
-              recordConfirm={recordConfirm && REATTACHED_RECORD_CONFIRM}
+              heldReason={startOwnHeldReason}
+              recordConfirm={recordConfirm && RECORD_NOT_OFFERED_CONFIRM}
               folder={folder}
             />
           ))}

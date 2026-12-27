@@ -215,8 +215,10 @@ function alertOnceOpened(state: InviterScreenState): CreateAlert | undefined {
 }
 
 /** `state` once `write` was sent for the opened configuration and its answer
- * did not say whether it was made. Unchanged where the configuration was
- * closed since. */
+ * did not say whether it was made. Unchanged where the page holds no
+ * configuration: none was opened, or it was closed since. One whose reopen
+ * failed is still held, and one being read for the first time is until that
+ * read opens no file. */
 function withUnconfirmedWrite(
   state: InviterScreenState,
   write: ConfigurationWrite,
@@ -229,7 +231,7 @@ function withUnconfirmedWrite(
     mountedConfiguration.status === "reading"
       ? (mountedConfiguration.reopened ?? mountedConfiguration)
       : mountedConfiguration;
-  if (configuration.status !== "opened" && !reading) return state;
+  if (state.loadedConfiguration === undefined && !reading) return state;
   return {
     ...state,
     mountedConfiguration: withRewrittenFile(configuration),
@@ -1240,22 +1242,18 @@ function applyAction(
       const unconfirmed = unconfirmedWriteAlert(state);
       const receipts = receiptsNamingOpenedIdentity(state.receipts, read.state);
       if (loaded === undefined)
-        return unconfirmed !== undefined &&
-          state.mountedConfiguration.status === "opened"
-          ? {
-              ...state,
-              receipts,
-              createAlert: {
-                ...unconfirmed,
-                unconfirmedWrite: { read: read.state },
-              },
-            }
-          : {
-              ...state,
-              receipts,
-              mountedConfiguration: read.state,
-              createAlert: withoutUnconfirmedWrite(state),
-            };
+        return {
+          ...state,
+          receipts,
+          ...(unconfirmed === undefined ||
+          state.mountedConfiguration.status !== "opened"
+            ? { mountedConfiguration: read.state }
+            : {}),
+          createAlert:
+            unconfirmed === undefined || state.loadedConfiguration === undefined
+              ? withoutUnconfirmedWrite(state)
+              : { ...unconfirmed, unconfirmedWrite: { read: read.state } },
+        };
       // The file's own channel against the console's transport matrix -- the
       // build this offer is rendered on (`InviterScreen`). An unresolved mount
       // reads as no mount, the same conservative reading the chooser itself

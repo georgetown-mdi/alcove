@@ -17,6 +17,7 @@ import {
   authoringStateFromDocument,
   termsSettingsWithNoControl,
 } from "./loadedConfig";
+import { OPENED_SHARED_FOLDER_EXPOSURE } from "./filedropRendezvousChoice";
 import { OTHER_SETTINGS_HEADING } from "./otherSettingsModel";
 import { passphraseChosen } from "./sftpConnectionForm";
 
@@ -42,6 +43,7 @@ import type { CheckWarning } from "@alcove/cli-contract";
 import type { LoadedAuthoringState } from "./loadedConfig";
 import type { RefusedSftpServer } from "@alcove/console-job-api/jobCreateRefusal";
 import type { SftpConnectionFormValues } from "./sftpConnectionForm";
+import type { SharedSigningKeysAnswer } from "@psi/jobClient/signingIdentityClient";
 import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
 
 /**
@@ -719,23 +721,43 @@ export function sftpServerChangedMessage(
 /** The label of the control that holds a credential for the run. */
 export const USE_CREDENTIAL_FOR_RUN_LABEL = "Use for this run";
 
-/** The title of a start that saved the changes and then stopped, for a
- * credential to be chosen or over what the check of a changed shared folder
- * answered. */
+/** The title of a start that saved the changes and then stopped: for a
+ * credential to be chosen, over what was found of a changed shared folder, or
+ * because the saved file did not open again. */
 export const OPENED_SAVED_NOT_STARTED_TITLE =
   "Your changes were saved, but the exchange did not start";
+
+const READ_WARNING_THEN_START =
+  `Read the warning above ${START_OPENED_EXCHANGE_LABEL}, then choose ` +
+  `${START_OPENED_EXCHANGE_LABEL} again if you still want to start.`;
 
 /** What a start says under that title where its save changed a shared folder
  * and a folder the exchange shares holds a signing key. */
 export const SHARED_FOLDER_KEY_STOP =
   "Your signing key is in a folder this exchange shares with your partner. " +
-  `Read the warning above ${START_OPENED_EXCHANGE_LABEL}, then choose ` +
-  `${START_OPENED_EXCHANGE_LABEL} again if you still want to start.`;
+  READ_WARNING_THEN_START;
 
 /** What it says there where the console did not answer whether one does. */
 export const SHARED_FOLDER_UNCHECKED_STOP =
   "The console could not check the shared folder for your signing key. Make " +
   `sure your key is not in it, then choose ${START_OPENED_EXCHANGE_LABEL} again.`;
+
+/** Why a start whose save changed a shared folder stops once, or undefined
+ * where nothing found of the folder stops it. */
+export function sharedFolderStop(
+  holdsWorkingFolder: boolean,
+  keys: SharedSigningKeysAnswer,
+): string | undefined {
+  const keyStop =
+    keys.kind !== "answered"
+      ? SHARED_FOLDER_UNCHECKED_STOP
+      : keys.sharedKeys.length > 0
+        ? SHARED_FOLDER_KEY_STOP
+        : undefined;
+  return holdsWorkingFolder
+    ? `${OPENED_SHARED_FOLDER_EXPOSURE} ${keyStop ?? READ_WARNING_THEN_START}`
+    : keyStop;
+}
 
 /** Why a run of the opened configuration is withheld while a credential it
  * cannot read is not chosen, or undefined where none is missing. */
@@ -1025,10 +1047,14 @@ export const REOPEN_CONFIGURATION_LABEL = "Open alcove.yaml again";
 
 /** A request that can write the opened configuration's `alcove.yaml`: a save
  * of the steps, a terms update made from the file, a partner's terms update
- * applied to it, and a partner's changed terms a run stopped on applied to
- * it. */
+ * applied to it, a partner's changed terms a run stopped on applied to it, and
+ * the fingerprint of a partner certificate a run refused, pinned in it. */
 export type ConfigurationWrite =
-  "save" | "terms-update" | "terms-apply" | "terms-proposal";
+  | "save"
+  | "terms-update"
+  | "terms-apply"
+  | "terms-proposal"
+  | "partner-certificate";
 
 /** What the review step says of a write whose answer did not say whether it
  * was made. The file is opened again only when the operator chooses to, since
@@ -1065,27 +1091,51 @@ export const UNCONFIRMED_WRITE_ALERTS: Readonly<
       "not show the change, start the exchange, which stops on it again, and " +
       "apply it there.",
   },
+  "partner-certificate": {
+    title: "Your partner's fingerprint may not have been saved",
+    message:
+      "The console did not confirm that the fingerprint was written to " +
+      "alcove.yaml. Open alcove.yaml again and check it under Receipts and " +
+      "record keeping. If it is still the earlier one, start the exchange, " +
+      "which stops on it again, and trust the new one there.",
+  },
 };
 
-/** Why the review step withholds the start and the applying of an update
- * after a write the console did not confirm. */
+/** Why a start, another try of a stopped run, and a write to alcove.yaml are
+ * held after a write the console did not confirm. */
 export const UNCONFIRMED_WRITE_HOLD =
   "The console did not confirm a change to alcove.yaml. Open alcove.yaml " +
-  "again before you go on.";
+  "again on the review step before you go on.";
 
-/** Why what closes, opens again, or rewrites the opened configuration is held
- * while an exchange is being started or an invitation created. */
+/** Why another try of a stopped run, and what closes, opens again, or rewrites
+ * the opened configuration, are held while an exchange is being started or an
+ * invitation created. */
 export const START_UNDER_WAY_HOLD =
   "Wait until the exchange has started or the invitation is created. If " +
   "neither happens, the review step says why.";
+
+/** Why the review step does not open the configuration again over a run the
+ * page still watches, or one that finished, except one re-attached to that
+ * finished without its results. */
+export const RUN_GOING_OR_FINISHED_HOLD =
+  "An exchange started from this console is still running or has finished. " +
+  "Open alcove.yaml again after it stops, or in a new exchange. The start " +
+  "page shows where it stands.";
 
 /** Why the start is held while the console opens, closes, saves, or updates
  * the configuration. */
 export const CONFIGURATION_BUSY_HOLD =
   "Wait until the console has finished with alcove.yaml.";
 
+/** What the operator does where the working folder holds no `alcove.yaml` to
+ * open again, without its full stop. */
+const PUT_CONFIGURATION_BACK =
+  "There is no alcove.yaml in your working folder. Put it back, then open it " +
+  "again";
+
 /** What the review step says where opening the configuration again reached
- * `state`; undefined where the file opened, or no read has answered. */
+ * `state`; undefined where the file opened, or no read has answered. The
+ * hold it is shown under can also be ended by closing the configuration. */
 export function configurationNotReopenedReason(
   state: MountedConfigurationState,
 ): string | undefined {
@@ -1095,10 +1145,7 @@ export function configurationNotReopenedReason(
         maxLength: COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
       });
     case "absent":
-      return (
-        "There is no alcove.yaml in your working folder. Put it back, then " +
-        "open it again, or close the configuration on the file step."
-      );
+      return `${PUT_CONFIGURATION_BACK}, or close the configuration on the file step.`;
     case "unavailable":
       return (
         "The console could not read your working folder. Try opening " +
@@ -1106,6 +1153,22 @@ export function configurationNotReopenedReason(
       );
     default:
       return undefined;
+  }
+}
+
+/** What a start says under {@link OPENED_SAVED_NOT_STARTED_TITLE} where the
+ * read after its save did not open the file. */
+export function savedFileNotOpenedLine(
+  answer: Exclude<MountedConfigurationAnswer, { kind: "opened" }>,
+): string {
+  const notOpened = "The console could not open alcove.yaml again";
+  switch (answer.kind) {
+    case "refused":
+      return `${notOpened}. ${sanitizeForDisplay(answer.error, { maxLength: COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH })}`;
+    case "absent":
+      return `${notOpened}. ${PUT_CONFIGURATION_BACK}.`;
+    case "unavailable":
+      return `${notOpened}, because it could not read your working folder. Try opening alcove.yaml again.`;
   }
 }
 

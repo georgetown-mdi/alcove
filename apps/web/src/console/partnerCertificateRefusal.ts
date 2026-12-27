@@ -150,6 +150,12 @@ export const trustAnsweredStep = (
   }
 };
 
+/** All the page says of a trust not confirmed where it holds the control. */
+export const TRUST_NOT_CONFIRMED =
+  "The console could not confirm whether the fingerprint was saved.";
+
+const TRUST_NOT_CONFIRMED_RETRY = `${TRUST_NOT_CONFIRMED} Choose '${TRUST_PRESENTED_FINGERPRINT_LABEL}' again.`;
+
 /** Why a trust of the presented fingerprint changed nothing, by the console's
  * answer, where the control stays. */
 export const PARTNER_CERTIFICATE_TRUST_FAILURE: Record<
@@ -167,9 +173,8 @@ export const PARTNER_CERTIFICATE_TRUST_FAILURE: Record<
   unavailable:
     "The console no longer holds this run's refusal, so nothing was " +
     "changed. Choose Start over to run the exchange again.",
-  error:
-    "The console could not confirm whether the fingerprint was saved. " +
-    `Choose '${TRUST_PRESENTED_FINGERPRINT_LABEL}' again.`,
+  failed: TRUST_NOT_CONFIRMED_RETRY,
+  error: TRUST_NOT_CONFIRMED_RETRY,
 };
 
 /**

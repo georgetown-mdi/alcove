@@ -296,7 +296,7 @@ export function ReceiptsCard({
   chosenOnReview?: boolean;
   /** Told whether a request that makes the missing key is running. */
   onMakingKey?: (making: boolean) => void;
-  /** Counts the starts stopped over the signing key check of a changed shared
+  /** Counts the starts stopped over what was found of a changed shared
    * folder, each of which opens this card, since it can hold a warning about
    * the folder. */
   sharedFolderStops?: number;

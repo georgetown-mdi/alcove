@@ -395,6 +395,12 @@ export const TERMS_APPLY_APPLIED_TEXT =
   "Your partner's terms were written to alcove.yaml and opened here. Review " +
   "them before you start the exchange.";
 
+/** What it says where the file was not opened again, since the console did not
+ * confirm another write of it. */
+export const TERMS_APPLY_APPLIED_UNOPENED_TEXT =
+  "Your partner's terms were written to alcove.yaml. Open alcove.yaml again " +
+  "to review them before you start the exchange.";
+
 const TERMS_APPLY_REFUSED_LEAD =
   "The command line did not apply the terms update.";
 
@@ -413,11 +419,17 @@ export const TERMS_APPLY_NOT_APPLIED_TEXT = {
   error: "The terms update could not be applied. Try again.",
 } as const;
 
-/** The line a finished apply shows, the CLI's own message escaped here. */
-export function termsApplyStatusLine(outcome: ShownTermsApplyOutcome): string {
+/** The line a finished apply shows, the CLI's own message escaped here.
+ * `writeUnconfirmed` where the console did not confirm another write. */
+export function termsApplyStatusLine(
+  outcome: ShownTermsApplyOutcome,
+  writeUnconfirmed = false,
+): string {
   switch (outcome.kind) {
     case "applied":
-      return TERMS_APPLY_APPLIED_TEXT;
+      return writeUnconfirmed
+        ? TERMS_APPLY_APPLIED_UNOPENED_TEXT
+        : TERMS_APPLY_APPLIED_TEXT;
     case "refused":
       return [
         TERMS_APPLY_REFUSED_LEAD,

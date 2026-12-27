@@ -19,10 +19,17 @@ import {
  * - `busy`: another change to the working folder's files is running, or the
  *   run has not finished closing.
  * - `unavailable`: the console holds no such refusal for this run.
- * - `error`: anything else, a request that did not complete included.
+ * - `failed`: the console could not resolve that file, so it wrote nothing.
+ * - `error`: anything else, a request that did not complete included, so the
+ *   file may have been written.
  */
 export type PartnerCertificateTrustOutcome =
-  PartnerCertificateTrustEnding | "refused" | "busy" | "unavailable" | "error";
+  | PartnerCertificateTrustEnding
+  | "refused"
+  | "busy"
+  | "unavailable"
+  | "failed"
+  | "error";
 
 /** The outcomes that end the trust step: nothing is left to trust. */
 export type PartnerCertificateTrustEnding =
@@ -49,6 +56,7 @@ const ANSWERED_STATUSES: ReadonlySet<string> = new Set([
   "trusted-file-changed",
   "refused",
   "pin-changed",
+  "failed",
 ]);
 
 /**

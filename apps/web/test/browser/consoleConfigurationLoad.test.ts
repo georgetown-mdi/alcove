@@ -41,6 +41,7 @@ import {
   OPEN_CONFIGURATION_LABEL,
   RELAY_ENROLLMENT_NOTICE,
   REOPEN_CONFIGURATION_LABEL,
+  RUN_GOING_OR_FINISHED_HOLD,
   SETTINGS_ALREADY_SAVED,
   SETTINGS_SAVED,
   SETTINGS_SAVED_REOPEN_REFUSED,
@@ -49,6 +50,7 @@ import {
   START_OPENED_EXCHANGE_LABEL,
   START_UNDER_WAY_HOLD,
   UNCONFIRMED_WRITE_ALERTS,
+  UNCONFIRMED_WRITE_HOLD,
   unreadableCredentialPrompt,
 } from "@console/mountedConfiguration";
 import {
@@ -57,6 +59,10 @@ import {
   CONFIGURATION_CHECK_RUNNING,
   configurationProblemsTitle,
 } from "@console/configurationCheck";
+import {
+  OPENED_SHARED_FOLDER_EXPOSURE,
+  OPENED_SHARED_FOLDER_EXPOSURE_NOTICE,
+} from "@console/filedropRendezvousChoice";
 import { OWN_FOLDER_LABEL, PARTNER_FOLDER_LABEL } from "@psi/sftpServerFields";
 import {
   RETAIN_FILES_LABEL,
@@ -68,6 +74,7 @@ import {
 } from "@console/sharedSigningKeyModel";
 import {
   TERMS_APPLY_APPLIED_TEXT,
+  TERMS_APPLY_APPLIED_UNOPENED_TEXT,
   TERMS_APPLY_INPUT_LABEL,
   TERMS_APPLY_NOT_APPLIED_TEXT,
   TERMS_APPLY_OFFER_TEXT,
@@ -79,13 +86,16 @@ import {
   termsApplyWithheldReason,
   termsUpdateFileUseLabel,
 } from "@console/termsUpdateModel";
+import {
+  TRUST_NOT_CONFIRMED,
+  TRUST_PRESENTED_FINGERPRINT_LABEL,
+} from "@console/partnerCertificateRefusal";
 import { APPLY_TERMS_LABEL } from "@console/termsChangeRecoveryModel";
 import { CONSOLE_ALGORITHM_GUIDE_URL } from "@exchange/userGuide";
 import { InviterScreen } from "@exchange/InviterScreen";
-import { OPENED_SHARED_FOLDER_EXPOSURE_NOTICE } from "@console/filedropRendezvousChoice";
+import { RECORD_NOT_OFFERED_CONFIRM } from "@exchange/RunSurface";
 import { SHARED_SIGNING_KEYS_TIMEOUT_MS } from "@psi/jobClient/signingIdentityClient";
 import { TERMS_UPDATE_BROWSE_PURPOSE } from "@alcove/console-job-api/mountBrowsePurpose";
-import { TRUST_PRESENTED_FINGERPRINT_LABEL } from "@console/partnerCertificateRefusal";
 import { isolatedColumnName } from "@components/ColumnName";
 import { writeAttachment } from "@psi/jobClient/consoleJobAttachment";
 
@@ -237,8 +247,23 @@ const termsUpdateAnswer: { body?: unknown; requests: number } = {
   requests: 0,
 };
 
-/** Whether `GET /api/jobs/config` fails. */
-const failingRead = { on: false };
+/** Whether `GET /api/jobs/config` fails, and what it then answers where a
+ * test sets it. */
+const failingRead: {
+  on: boolean;
+  answer?: { status: number; body: unknown };
+} = { on: false };
+
+/** The jobs the page cancelled or deleted, where the test names its job: an
+ * earlier test's discard of the default one can still be under way. */
+const discardedJobs: Array<string> = [];
+
+/** How many times the page asked the console to drop supplied credentials. */
+const credentialDrops = { requests: 0 };
+
+/** The refusal the next saves of `/api/jobs/config` answer, where a test sets
+ * one after the screen opened. */
+const laterSaveRefusal: { body?: { error: string } } = {};
 
 /** Holds the answer of a `PUT` or `POST` to `/api/jobs/config` until a test
  * releases it. */
@@ -321,6 +346,14 @@ function textChecked(body: BodyInit | null | undefined): string {
 
 /** The status of the answer to applying a run's terms proposal. */
 const proposalApplyAnswer = { status: 200 };
+
+/** The status of the answer to trusting a run's presented certificate, which
+ * is written whatever the status. */
+const certificateTrustAnswer = { status: 200 };
+
+/** Each apply of a run's proposal and trust of its partner's certificate
+ * sent. */
+const runRewriteRequests: Array<"apply-terms" | "trust"> = [];
 
 /** Holds that answer until a test releases it. */
 const proposalApplyHold: { gate?: Promise<void> } = {};
@@ -485,11 +518,24 @@ function stubConfigRoute(
     check?: unknown;
     /** The `error` event the run ends on; the run stays open by default. */
     runError?: object;
+    /** The created run's job, `job-7` by default. */
+    jobId?: string;
+    /** Whether the run's event stream cannot be opened. */
+    runLost?: boolean;
+    /** The create, counted from 1, from which the console answers that the
+     * job holds its slot. */
+    busyFrom?: number;
+    /** The status the job answers, `running` by default. */
+    jobStatus?: "failed";
+    /** When the run's exchange record was made; it left none by default. */
+    recordCreatedAt?: string;
     /** The `alcove.yaml` the created run used, which the create states. */
     runConfiguration?: RunConfiguration;
   } = {},
 ): void {
   const realFetch = window.fetch.bind(window);
+  const jobId = mount.jobId ?? "job-7";
+  const jobRoute = `/api/jobs/${jobId}`;
   let signalingServerSet = false;
   let saved = false;
   let applied = false;
@@ -514,8 +560,8 @@ function stubConfigRoute(
       ) {
         savedBodies.push(JSON.parse(String(init.body)) as unknown);
         return (saveHold.gate ?? Promise.resolve()).then(() => {
-          if (mount.saveRefusal !== undefined)
-            return json(mount.saveRefusal, 400);
+          const refusal = laterSaveRefusal.body ?? mount.saveRefusal;
+          if (refusal !== undefined) return json(refusal, 400);
           writes.push("save");
           saved = true;
           if (mount.saveAnswerLost === true) return json({}, 500);
@@ -619,7 +665,11 @@ function stubConfigRoute(
         configReads.push(url);
         if (readHold.gate !== undefined)
           return readHold.gate.then(() => json(folder?.opened ?? answer.body));
-        if (failingRead.on) return json({}, 500);
+        if (failingRead.on)
+          return json(
+            failingRead.answer?.body ?? {},
+            failingRead.answer?.status ?? 500,
+          );
         if (applied && mount.afterApply !== undefined)
           return json(mount.afterApply);
         if (trusted && mount.afterTrust !== undefined)
@@ -651,10 +701,12 @@ function stubConfigRoute(
       if (
         url === "/api/jobs/config/sftp-credential" &&
         init?.method === "DELETE"
-      )
+      ) {
+        credentialDrops.requests += 1;
         return (credentialDropHold.gate ?? Promise.resolve()).then(() =>
           json({}),
         );
+      }
       if (url === "/api/jobs/signing/shared") {
         sharedKeyRequests.push(JSON.parse(String(init?.body)) as unknown);
         const sharedKeys = folder?.sharedKeys ?? mount.sharedKeys ?? [];
@@ -707,34 +759,48 @@ function stubConfigRoute(
         writes.push("create");
         if (mount.createRefusal !== undefined)
           return json({ reason: mount.createRefusal }, 400);
-        return json({ id: "job-7", ...mount.runConfiguration }, 201);
+        if (createdBodies.length >= (mount.busyFrom ?? Infinity))
+          return json({ id: jobId }, 409);
+        return json({ id: jobId, ...mount.runConfiguration }, 201);
       }
-      if (url === "/api/jobs/job-7/events")
+      if (url === `${jobRoute}/events`)
         return Promise.resolve(
           new Response(
-            mount.runError === undefined
-              ? new ReadableStream<Uint8Array>()
-              : `data: ${JSON.stringify(mount.runError)}\n\n`,
+            mount.runError !== undefined
+              ? `data: ${JSON.stringify(mount.runError)}\n\n`
+              : new ReadableStream<Uint8Array>(),
             {
-              status: 200,
+              status: mount.runLost === true ? 500 : 200,
               headers: { "Content-Type": "text/event-stream" },
             },
           ),
         );
-      if (url === "/api/jobs/job-7/apply-terms")
+      if (url === `${jobRoute}/apply-terms`) {
+        runRewriteRequests.push("apply-terms");
         return (proposalApplyHold.gate ?? Promise.resolve()).then(() => {
           if (proposalApplyAnswer.status === 200) applied = true;
           return json({ status: "applied" }, proposalApplyAnswer.status);
         });
-      if (url === "/api/jobs/job-7/trust-partner-certificate")
+      }
+      if (url === `${jobRoute}/trust-partner-certificate`) {
+        runRewriteRequests.push("trust");
         return (certificateTrustHold.gate ?? Promise.resolve()).then(() => {
           trusted = true;
-          return json({ status: "trusted" });
+          return json({ status: "trusted" }, certificateTrustAnswer.status);
         });
-      if (url === "/api/jobs/job-7")
+      }
+      if (
+        url === `${jobRoute}/cancel` ||
+        (url === jobRoute && init?.method === "DELETE")
+      ) {
+        if (mount.jobId !== undefined) discardedJobs.push(jobId);
+        return Promise.resolve(new Response(null, { status: 204 }));
+      }
+      if (url === jobRoute)
         return json({
-          status: "running",
-          recordAvailable: false,
+          status: mount.jobStatus ?? "running",
+          recordAvailable: mount.recordCreatedAt !== undefined,
+          recordCreatedAt: mount.recordCreatedAt,
           ...mount.runConfiguration,
         });
       return json({ configured: false });
@@ -780,7 +846,13 @@ afterEach(() => {
   termsUpdateAnswer.body = undefined;
   termsUpdateAnswer.requests = 0;
   failingRead.on = false;
+  failingRead.answer = undefined;
+  laterSaveRefusal.body = undefined;
+  discardedJobs.splice(0);
+  credentialDrops.requests = 0;
   proposalApplyAnswer.status = 200;
+  certificateTrustAnswer.status = 200;
+  runRewriteRequests.splice(0);
   proposalApplyHold.gate = undefined;
   certificateTrustHold.gate = undefined;
   saveHold.gate = undefined;
@@ -804,6 +876,48 @@ afterEach(() => {
 });
 
 describe("the load offer on the file step", () => {
+  test("of two reads asked for together, the one asked for last fills the steps, whichever answers last", async () => {
+    const named = (name: string): unknown =>
+      openedBody({
+        ...CONFIG_DOCUMENT,
+        linkageTerms: getDefaultLinkageTerms(name),
+      });
+    const answer = { status: 200, body: named("Second Read") };
+    stubConfigRoute(answer, { files: [CLIENTS_FILE] });
+    app.render(createElement(InviterScreen));
+    const releaseDrops = holdAnswers(credentialDropHold);
+    const open = page.getByRole("button", { name: OPEN_CONFIGURATION_LABEL });
+    await open.click();
+    await open.click();
+    await expect.poll(() => credentialDrops.requests).toBe(2);
+    let releaseFirst = (): void => undefined;
+    const first = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    const stubbed = window.fetch;
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) !== "/api/jobs/config" || configReads.length > 0)
+        return stubbed(input, init);
+      configReads.push("first");
+      return first.then(
+        () =>
+          new Response(JSON.stringify(named("First Read")), {
+            headers: { "Content-Type": "application/json" },
+          }),
+      );
+    });
+    releaseDrops();
+    const name = page.getByRole("textbox", { name: /name/i }).first();
+    await expect.element(name).toHaveValue("Second Read");
+    expect(configReads).toHaveLength(2);
+    releaseFirst();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await expect.element(name).toHaveValue("Second Read");
+    await expect
+      .element(page.getByRole("button", { name: CLOSE_CONFIGURATION_LABEL }))
+      .toBeEnabled();
+  });
+
   test("a mount holding no configuration says so and keeps authoring here", async () => {
     stubConfigRoute({
       status: 200,
@@ -1333,6 +1447,43 @@ describe("the open configuration over the files it is derived across", () => {
     );
   });
 
+  test("an sftp configuration with no usable key file beside it is saved back without its changed terms, which the step says", async () => {
+    stubConfigRoute(
+      {
+        status: 200,
+        body: openedBody({ ...CONFIG_DOCUMENT, metadata: STATED_COLUMNS }),
+      },
+      { check: KEYLESS_CHECK, files: [CLIENTS_FILE] },
+    );
+    app.render(createElement(InviterScreen));
+    await openConfiguration();
+    await commitFile();
+    await page
+      .getByRole("button", { name: "Continue to matching & sharing" })
+      .click();
+    await page
+      .getByRole("button", { name: "Continue to review & create" })
+      .click();
+    await expect
+      .element(
+        page.getByText(/without a usable \.alcove\.key beside it/).first(),
+      )
+      .toBeInTheDocument();
+    const save = page.getByRole("button", {
+      name: "Save changes to alcove.yaml",
+    });
+    await save.click();
+    await expect.element(page.getByText(SETTINGS_SAVED)).toBeInTheDocument();
+    expect(page.getByText(CONFIGURATION_TERMS_NOT_SAVED).query()).toBeNull();
+
+    await changeTerms();
+    await save.click();
+    await expect
+      .element(page.getByText(CONFIGURATION_TERMS_NOT_SAVED))
+      .toBeInTheDocument();
+    expect(savedBodies).toEqual([{}, {}]);
+  });
+
   test("a webrtc configuration's save and make a terms update sends the changed terms, which its plain save never does", async () => {
     await reviewInPlaceRun();
     await changeTerms();
@@ -1452,6 +1603,11 @@ describe("the open configuration over the files it is derived across", () => {
       secretsEntries?: Array<{ name: string; kind: "dir" | "file" }>;
       rendezvous?: unknown;
       runError?: object;
+      jobStatus?: "failed";
+      jobId?: string;
+      runLost?: boolean;
+      busyFrom?: number;
+      recordCreatedAt?: string;
       runConfiguration?: RunConfiguration;
       afterTrust?: unknown;
       afterApply?: unknown;
@@ -1849,6 +2005,129 @@ describe("the open configuration over the files it is derived across", () => {
     expect(configReads.length).toBe(reads + 1);
   });
 
+  /** What a stopped run's step offers to write is held, with the reason. */
+  async function expectRewriteHeld(label: string): Promise<void> {
+    const rewrite = page.getByRole("button", { name: label });
+    await expect.element(rewrite).toBeDisabled();
+    await expect
+      .element(rewrite)
+      .toHaveAccessibleDescription(UNCONFIRMED_WRITE_HOLD);
+    await rewrite.click({ force: true });
+    await flushPendingUpdates();
+  }
+
+  test("an unconfirmed apply of a run's proposal is not sent again before the file is opened", async () => {
+    await stopRun();
+    proposalApplyAnswer.status = 500;
+    await page.getByRole("button", { name: APPLY_TERMS_LABEL }).click();
+    await expect
+      .element(page.getByText(/did not confirm that the change was applied/))
+      .toBeInTheDocument();
+    await expectRewriteHeld(APPLY_TERMS_LABEL);
+    expect(runRewriteRequests).toEqual(["apply-terms"]);
+  });
+
+  test("an unconfirmed trust of a run's refused certificate holds the start until the operator opens the file, which then shows the new pin", async () => {
+    const start = await stopRun(CERTIFICATE_REFUSED);
+    certificateTrustAnswer.status = 500;
+    await page
+      .getByRole("button", { name: TRUST_PRESENTED_FINGERPRINT_LABEL })
+      .click();
+    await expect
+      .element(page.getByText(TRUST_NOT_CONFIRMED, { exact: true }))
+      .toBeInTheDocument();
+    await expectRewriteHeld(TRUST_PRESENTED_FINGERPRINT_LABEL);
+    expect(runRewriteRequests).toEqual(["trust"]);
+    const reads = configReads.length;
+
+    await page.getByRole("button", { name: "Start over" }).click();
+    const { title } = UNCONFIRMED_WRITE_ALERTS["partner-certificate"];
+    await expect.element(page.getByText(title)).toBeInTheDocument();
+    await expect.element(start).toBeDisabled();
+    await expectPinShown(pinned);
+    expect(configReads).toHaveLength(reads);
+
+    await page
+      .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
+      .click();
+    await expectPinShown(presented);
+    await expect.element(page.getByText(title)).not.toBeInTheDocument();
+    await expect.element(start).toBeEnabled();
+    expect(createdBodies).toHaveLength(1);
+  });
+
+  test.each<{ name: string; runError: object; label: string }>([
+    {
+      name: "an apply of its proposal",
+      runError: TERMS_CHANGED,
+      label: APPLY_TERMS_LABEL,
+    },
+    {
+      name: "a trust of its partner's certificate",
+      runError: CERTIFICATE_REFUSED,
+      label: TRUST_PRESENTED_FINGERPRINT_LABEL,
+    },
+  ])(
+    "after a review step's update is not confirmed, a stopped run's step holds $name, and the configuration can still be closed",
+    async ({ runError, label }) => {
+      const start = await stopRun(runError);
+      const rewrite = page.getByRole("button", { name: label });
+      await expect.element(rewrite).toBeEnabled();
+      window.history.back();
+      await page.getByLabelText(TERMS_APPLY_INPUT_LABEL).fill("update");
+      await loseTermsApply();
+      window.history.forward();
+      await expect.element(start).not.toBeInTheDocument();
+      await expectRewriteHeld(label);
+      expect(runRewriteRequests).toEqual([]);
+
+      await page.getByRole("button", { name: "Start over" }).click();
+      await page.getByRole("button", { name: /Your file/ }).click();
+      await page
+        .getByRole("button", { name: CLOSE_CONFIGURATION_LABEL })
+        .click();
+      await expect
+        .element(page.getByRole("button", { name: OPEN_CONFIGURATION_LABEL }))
+        .toBeEnabled();
+    },
+  );
+
+  test.each<{ name: string; runError: object; label: string }>([
+    {
+      name: "applied to the file",
+      runError: TERMS_CHANGED,
+      label: APPLY_TERMS_LABEL,
+    },
+    {
+      name: "trusted",
+      runError: CERTIFICATE_REFUSED,
+      label: TRUST_PRESENTED_FINGERPRINT_LABEL,
+    },
+  ])(
+    "while a start saves, what a stopped run refused cannot be $name from its own step",
+    async ({ runError, label }) => {
+      const start = await stopRun(runError);
+      const rewrite = page.getByRole("button", { name: label });
+      await expect.element(rewrite).toBeEnabled();
+      window.history.back();
+      const release = holdSave();
+      const saves = savedBodies.length;
+      await start.click();
+      await vi.waitFor(() => expect(savedBodies).toHaveLength(saves + 1));
+      window.history.forward();
+      // The review step has an Apply of the same name.
+      await expect.element(start).not.toBeInTheDocument();
+      await expect.element(rewrite).toBeDisabled();
+      await expect
+        .element(rewrite)
+        .toHaveAccessibleDescription(START_UNDER_WAY_HOLD);
+      expect(runRewriteRequests).toEqual([]);
+      expect(createdBodies).toHaveLength(1);
+      app.unmount();
+      release();
+    },
+  );
+
   test("starting over while a run's terms apply is unanswered shows the new terms before the start is offered", async () => {
     const start = await stopRun();
     const release = holdAnswers(proposalApplyHold);
@@ -1953,6 +2232,77 @@ describe("the open configuration over the files it is derived across", () => {
     expect(configReads).toHaveLength(2);
   });
 
+  test("an unconfirmed terms apply of a run found on the file step is not sent again while a file is open", async () => {
+    writeAttachment({ jobId: "job-7", seat: "inviter", channel: "webrtc" });
+    stubConfigRoute(
+      { status: 200, body: inPlaceBody() },
+      { runConfiguration: OPENED_RUN, runError: TERMS_CHANGED },
+    );
+    app.render(createElement(InviterScreen));
+    await openConfiguration();
+    proposalApplyAnswer.status = 500;
+    await page.getByRole("button", { name: APPLY_TERMS_LABEL }).click();
+    await expectRewriteHeld(APPLY_TERMS_LABEL);
+    expect(runRewriteRequests).toEqual(["apply-terms"]);
+    await expect
+      .element(page.getByRole("button", { name: CLOSE_CONFIGURATION_LABEL }))
+      .toBeEnabled();
+  });
+
+  test.each<{ ends: string; status: number; body: unknown; shown: string }>([
+    {
+      ends: "found no file",
+      status: 200,
+      body: { configured: true, present: false },
+      shown: NO_CONFIGURATION_IN_FOLDER,
+    },
+    {
+      ends: "was refused",
+      status: 400,
+      body: { error: "Not an Alcove file." },
+      shown: "This configuration cannot be opened",
+    },
+    {
+      ends: "failed",
+      status: 500,
+      body: {},
+      shown: "The console could not read your working folder",
+    },
+  ])(
+    "an unconfirmed terms apply of a run found on the file step holds nothing where the only open $ends",
+    async ({ status, body, shown }) => {
+      writeAttachment({ jobId: "job-7", seat: "inviter", channel: "webrtc" });
+      stubConfigRoute(
+        { status, body },
+        { runConfiguration: OPENED_RUN, runError: TERMS_CHANGED },
+      );
+      app.render(createElement(InviterScreen));
+      await page
+        .getByRole("button", { name: OPEN_CONFIGURATION_LABEL })
+        .click();
+      await expect
+        .element(page.getByText(shown, { exact: false }).first())
+        .toBeInTheDocument();
+      proposalApplyAnswer.status = 500;
+      const apply = page.getByRole("button", { name: APPLY_TERMS_LABEL });
+      await apply.click();
+      await expect
+        .element(page.getByText(/did not confirm that the change was applied/))
+        .toBeInTheDocument();
+      await expect.element(apply).toBeEnabled();
+      await expect
+        .element(page.getByText(UNCONFIRMED_WRITE_HOLD))
+        .not.toBeInTheDocument();
+      await expect
+        .element(page.getByRole("button", { name: CLOSE_CONFIGURATION_LABEL }))
+        .not.toBeInTheDocument();
+      await apply.click();
+      await vi.waitFor(() =>
+        expect(runRewriteRequests).toEqual(["apply-terms", "apply-terms"]),
+      );
+    },
+  );
+
   test("leaving a run found on the file step while trusting the certificate it refused is unanswered holds the start until it is, then shows the new pin", async () => {
     const release = await leaveFoundRun(
       CERTIFICATE_REFUSED,
@@ -1965,6 +2315,311 @@ describe("the open configuration over the files it is derived across", () => {
     await createSigningKey();
     await expect.element(startOpened()).toBeEnabled();
     expect(createdBodies).toEqual([]);
+  });
+
+  const tryAgainButton = () => page.getByRole("button", { name: "Try again" });
+
+  const RECORD_CREATED_AT = "2026-01-02T03:04:05.000Z";
+
+  const DROPPED_RUN = {
+    jobId: "job-8",
+    runConfiguration: OPENED_RUN,
+    jobStatus: "failed" as const,
+    runError: {
+      v: 1,
+      type: "error",
+      category: "exchange",
+      message: "the connection dropped",
+    },
+  };
+
+  /** Start a run of the opened configuration, which stops on a dropped
+   * connection, then go Back to the review step and give a terms update. */
+  async function updateTermsBehindStoppedRun(
+    recordCreatedAt?: string,
+  ): Promise<void> {
+    expectConsole("error", "RelayedTerminalError: the connection dropped");
+    await reviewInPlaceRun({
+      ...DROPPED_RUN,
+      ...(recordCreatedAt !== undefined ? { recordCreatedAt } : {}),
+    });
+    await startOpened().click();
+    await expect.element(tryAgainButton()).toBeEnabled();
+    window.history.back();
+    await page.getByLabelText(TERMS_APPLY_INPUT_LABEL).fill("update");
+  }
+
+  const unconfirmedApply = () =>
+    page.getByText(UNCONFIRMED_WRITE_ALERTS["terms-apply"].title);
+
+  const reopenButton = () =>
+    page.getByRole("button", { name: REOPEN_CONFIGURATION_LABEL });
+
+  /** Apply the update given on the review step, whose answer is lost. */
+  async function loseTermsApply(): Promise<void> {
+    applyTermsRoute.answers.push({ status: "timeout" });
+    await page
+      .getByRole("button", { name: APPLY_TERMS_LABEL, exact: true })
+      .click();
+    await expect.element(unconfirmedApply()).toBeInTheDocument();
+  }
+
+  test("a stopped run cannot be tried again after an unconfirmed terms update, and opening the file again leaves it and starts from the file", async () => {
+    await updateTermsBehindStoppedRun();
+    await loseTermsApply();
+    window.history.forward();
+    await expect.element(tryAgainButton()).toBeDisabled();
+    await expect
+      .element(tryAgainButton())
+      .toHaveAccessibleDescription(UNCONFIRMED_WRITE_HOLD);
+
+    window.history.back();
+    const reads = configReads.length;
+    const drops = credentialDrops.requests;
+    await reopenButton().click();
+    await expect.element(unconfirmedApply()).not.toBeInTheDocument();
+    expect(discardedJobs).toEqual(["job-8"]);
+    expect(configReads).toHaveLength(reads + 1);
+    expect(credentialDrops.requests).toBe(drops + 1);
+    expect(createdBodies).toHaveLength(1);
+    await expect.element(startOpened()).toBeEnabled();
+    expectConsole("error", "RelayedTerminalError: the connection dropped");
+    await startOpened().click();
+    await vi.waitFor(() => expect(createdBodies).toHaveLength(2));
+    await expect.element(tryAgainButton()).toBeEnabled();
+  });
+
+  test("while a start saves, a stopped run cannot be tried again from its own step", async () => {
+    await updateTermsBehindStoppedRun();
+    const release = holdSave();
+    const saves = savedBodies.length;
+    await startOpened().click();
+    await vi.waitFor(() => expect(savedBodies).toHaveLength(saves + 1));
+    window.history.forward();
+    await expect.element(tryAgainButton()).toBeDisabled();
+    await expect
+      .element(tryAgainButton())
+      .toHaveAccessibleDescription(START_UNDER_WAY_HOLD);
+    await tryAgainButton().click({ force: true });
+    await flushPendingUpdates();
+    expect(createdBodies).toHaveLength(1);
+    expect(discardedJobs).toEqual([]);
+    expectConsole("error", "RelayedTerminalError: the connection dropped");
+    release();
+    await vi.waitFor(() => expect(createdBodies).toHaveLength(2));
+    await expect.element(tryAgainButton()).toBeEnabled();
+  });
+
+  test("while a start saves, a refused run's step cannot open the file again", async () => {
+    expectConsole(
+      "error",
+      "JobApiRequestError: POST /api/jobs failed with status 400",
+    );
+    await reviewInPlaceRun({ createRefusal: "sftp-server-changed" });
+    await startOpened().click();
+    await expect.element(reopenButton()).toBeEnabled();
+    window.history.back();
+    const release = holdSave();
+    const saves = savedBodies.length;
+    await startOpened().click();
+    await vi.waitFor(() => expect(savedBodies).toHaveLength(saves + 1));
+    const reads = configReads.length;
+    window.history.forward();
+    await expect.element(startOpened()).not.toBeInTheDocument();
+    await expect.element(reopenButton()).toBeDisabled();
+    await expect
+      .element(reopenButton())
+      .toHaveAccessibleDescription(START_UNDER_WAY_HOLD);
+    await reopenButton().click({ force: true });
+    await flushPendingUpdates();
+    await expect.element(startOpened()).not.toBeInTheDocument();
+    expect(configReads).toHaveLength(reads);
+    app.unmount();
+    release();
+  });
+
+  test("opening the file again after an update it changed under leaves the stopped run", async () => {
+    await updateTermsBehindStoppedRun();
+    applyTermsRoute.answers.push({ status: "configuration-changed" });
+    await page
+      .getByRole("button", { name: APPLY_TERMS_LABEL, exact: true })
+      .click();
+    const reads = configReads.length;
+    await reopenButton().click();
+    await expect.element(startOpened()).toBeEnabled();
+    expect(discardedJobs).toEqual(["job-8"]);
+    expect(configReads).toHaveLength(reads + 1);
+  });
+
+  test("opening the file again over a stopped run that left an exchange record asks first", async () => {
+    await updateTermsBehindStoppedRun(RECORD_CREATED_AT);
+    await loseTermsApply();
+    const reads = configReads.length;
+    await expect
+      .element(reopenButton())
+      .toHaveAttribute("aria-haspopup", "dialog");
+    await reopenButton().click();
+    const dialog = page.getByRole("dialog");
+    await expect
+      .element(dialog.getByText(RECORD_NOT_OFFERED_CONFIRM.body))
+      .toBeInTheDocument();
+    expect(discardedJobs).toEqual([]);
+    expect(configReads).toHaveLength(reads);
+    await dialog
+      .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
+      .click();
+    await expect.element(unconfirmedApply()).not.toBeInTheDocument();
+    expect(discardedJobs).toEqual(["job-8"]);
+  });
+
+  const BUSY_CREATE =
+    "JobApiRequestError: POST /api/jobs failed with status 409";
+  const LOST_EVENTS =
+    "JobApiRequestError: GET /api/jobs/job-8/events failed with status 500";
+  const FINISHED_WITHOUT_RESULTS = {
+    v: 1,
+    type: "error",
+    category: "output",
+    message: "the results were not written",
+  };
+
+  test.each([
+    ["is still going", {}, []],
+    [
+      "finished without its results written",
+      { jobStatus: "failed" as const, runError: FINISHED_WITHOUT_RESULTS },
+      ["RelayedTerminalError: the results were not written"],
+    ],
+  ])("the review step does not leave a run that %s", async (_, run, logged) => {
+    expectConsole("error", ...logged);
+    await reviewInPlaceRun({
+      jobId: "job-8",
+      runConfiguration: OPENED_RUN,
+      ...run,
+    });
+    await startOpened().click();
+    await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
+    if (logged.length > 0)
+      await expect.element(page.getByRole("alert").first()).toBeInTheDocument();
+    window.history.back();
+    await page.getByLabelText(TERMS_APPLY_INPUT_LABEL).fill("update");
+    await loseTermsApply();
+    await expect.element(reopenButton()).toBeDisabled();
+    await expect
+      .element(reopenButton())
+      .toHaveAccessibleDescription(RUN_GOING_OR_FINISHED_HOLD);
+    expect(discardedJobs).toEqual([]);
+  });
+
+  test.each([
+    [
+      "of its own that this page lost contact with",
+      { runLost: true, busyFrom: 2, recordCreatedAt: RECORD_CREATED_AT },
+      [LOST_EVENTS],
+    ],
+    [
+      "it re-attached to, which stopped",
+      {
+        ...DROPPED_RUN,
+        busyFrom: 1,
+        recordCreatedAt: RECORD_CREATED_AT,
+      },
+      [BUSY_CREATE, "RelayedTerminalError: the connection dropped"],
+    ],
+    [
+      "it re-attached to, which this page then lost contact with",
+      { runLost: true, busyFrom: 1 },
+      [BUSY_CREATE, LOST_EVENTS],
+    ],
+  ])(
+    "opening the file again leaves a run %s on the console, and the next start is shown it",
+    async (_, run, logged) => {
+      expectConsole("error", ...logged);
+      await reviewInPlaceRun({
+        jobId: "job-8",
+        runConfiguration: OPENED_RUN,
+        ...run,
+      });
+      await startOpened().click();
+      await expect.element(page.getByRole("alert").first()).toBeInTheDocument();
+      window.history.back();
+      await page.getByLabelText(TERMS_APPLY_INPUT_LABEL).fill("update");
+      await loseTermsApply();
+      const reads = configReads.length;
+      const drops = credentialDrops.requests;
+      await expect.element(reopenButton()).not.toHaveAttribute("aria-haspopup");
+      await reopenButton().click();
+      await expect.element(unconfirmedApply()).not.toBeInTheDocument();
+      expect(configReads).toHaveLength(reads + 1);
+      expect(credentialDrops.requests).toBe(drops + 1);
+
+      expectConsole("error", BUSY_CREATE);
+      await expect.element(startOpened()).toBeEnabled();
+      await startOpened().click();
+      await expect
+        .element(
+          page.getByRole("heading", {
+            name: "This console already held another exchange",
+          }),
+        )
+        .toBeInTheDocument();
+      expect(createdBodies).toHaveLength(2);
+      expect(discardedJobs).toEqual([]);
+    },
+  );
+
+  test.each([
+    ["fails", undefined, "The console could not read your working folder."],
+    [
+      "finds no file",
+      { status: 200, body: { present: false } },
+      "or close the configuration on the file step.",
+    ],
+  ])(
+    "a read that %s once the stopped run is left keeps the start held, and can be asked for again",
+    async (_, answer, reason) => {
+      await updateTermsBehindStoppedRun();
+      await loseTermsApply();
+      failingRead.on = true;
+      if (answer !== undefined) failingRead.answer = answer;
+      await reopenButton().click();
+      await expect.element(page.getByText(reason)).toBeInTheDocument();
+      expect(discardedJobs).toEqual(["job-8"]);
+      await expect.element(unconfirmedApply()).toBeInTheDocument();
+      await expect.element(startOpened()).toBeDisabled();
+      expect(createdBodies).toHaveLength(1);
+
+      failingRead.on = false;
+      await reopenButton().click();
+      await expect.element(unconfirmedApply()).not.toBeInTheDocument();
+      await expect.element(startOpened()).toBeEnabled();
+      expect(discardedJobs).toEqual(["job-8"]);
+    },
+  );
+
+  test("a stopped run cannot be tried again until the console has applied a terms update", async () => {
+    await updateTermsBehindStoppedRun();
+    const tryAgain = tryAgainButton();
+    const release = holdApplyTerms();
+    await page
+      .getByRole("button", { name: APPLY_TERMS_LABEL, exact: true })
+      .click();
+    await vi.waitFor(() => expect(applyTermsRoute.requests).toBe(1));
+    window.history.forward();
+    await expect.element(tryAgain).toBeDisabled();
+    await expect
+      .element(tryAgain)
+      .toHaveAccessibleDescription(CONFIGURATION_BUSY_HOLD);
+    expect(createdBodies).toHaveLength(1);
+
+    await release();
+    await expect.element(tryAgain).toBeEnabled();
+    await expect
+      .element(page.getByText(CONFIGURATION_BUSY_HOLD))
+      .not.toBeInTheDocument();
+    expectConsole("error", "RelayedTerminalError: the connection dropped");
+    await tryAgain.click();
+    await vi.waitFor(() => expect(createdBodies).toHaveLength(2));
   });
 
   test("a trust answered on its run's own step reads the file no further", async () => {
@@ -2468,9 +3123,13 @@ describe("the open configuration over the files it is derived across", () => {
     expect(
       notice.getByText("--env JOB_RENDEZVOUS_NAME", { exact: false }).query(),
     ).toBeNull();
-    await expect
-      .element(page.getByRole("button", { name: START_OPENED_EXCHANGE_LABEL }))
-      .toBeEnabled();
+    const start = page.getByRole("button", {
+      name: START_OPENED_EXCHANGE_LABEL,
+    });
+    await expect.element(start).toBeEnabled();
+    start.element().scrollIntoView({ block: "end" });
+    await expect.element(start).toBeInViewport();
+    await expect.element(notice).toBeInViewport();
   });
 
   test("a shared-folder file whose folder is apart from the working folder is not warned of", async () => {
@@ -2942,10 +3601,6 @@ describe("the open configuration over the files it is derived across", () => {
       opened: openedFolder(),
       readFails: true,
     },
-    {
-      name: "a shared folder that holds the working folder",
-      opened: openedFolder({ sharedFolderHoldsWorkingFolder: true }),
-    },
   ])(
     "a start that saves $name runs in one click once the signing key check finds nothing",
     async ({ opened, readFails }) => {
@@ -2964,9 +3619,33 @@ describe("the open configuration over the files it is derived across", () => {
     name: string;
     sharedKeys: SharedFolderAnswers["sharedKeys"];
     readFails?: true;
+    holdsWorkingFolder?: true;
     stop: string;
     shown: string;
   }>([
+    {
+      name: "holds the working folder",
+      sharedKeys: [],
+      holdsWorkingFolder: true,
+      stop:
+        `${OPENED_SHARED_FOLDER_EXPOSURE} Read the warning above Start ` +
+        "exchange, then choose Start exchange again if you still want to start.",
+      shown: OPENED_SHARED_FOLDER_EXPOSURE_NOTICE,
+    },
+    {
+      name: "holds the working folder and a signing key",
+      sharedKeys: [{ place: "workingFolder" }],
+      holdsWorkingFolder: true,
+      stop: `${OPENED_SHARED_FOLDER_EXPOSURE} ${SHARED_FOLDER_KEY_STOP}`,
+      shown: OPENED_SHARED_FOLDER_EXPOSURE_NOTICE,
+    },
+    {
+      name: "holds the working folder and cannot be checked for a signing key",
+      sharedKeys: "unanswered",
+      holdsWorkingFolder: true,
+      stop: `${OPENED_SHARED_FOLDER_EXPOSURE} ${SHARED_FOLDER_UNCHECKED_STOP}`,
+      shown: OPENED_SHARED_FOLDER_EXPOSURE_NOTICE,
+    },
     {
       name: "holds a signing key",
       sharedKeys: [{ place: "workingFolder" }],
@@ -2988,9 +3667,16 @@ describe("the open configuration over the files it is derived across", () => {
     },
   ])(
     "a start that saves a shared folder that $name stops once, and the next one runs",
-    async ({ sharedKeys, readFails, stop, shown }) => {
+    async ({ sharedKeys, readFails, holdsWorkingFolder, stop, shown }) => {
       await reviewSharedFolder({
-        "/new": { opened: openedFolder(), sharedKeys },
+        "/new": {
+          opened: openedFolder(
+            holdsWorkingFolder === true
+              ? { sharedFolderHoldsWorkingFolder: true }
+              : {},
+          ),
+          sharedKeys,
+        },
       });
       await changeFolder("/new");
       if (readFails === true) failingRead.on = true;
@@ -3000,6 +3686,7 @@ describe("the open configuration over the files it is derived across", () => {
       expect(sharedKeyRequests.slice(asked)).toEqual([
         { sharedFolders: "configuration" },
       ]);
+      expect(configReads).toHaveLength(1);
       await startRuns();
       expect(writes).toEqual(["save", "save", "create"]);
     },
@@ -3417,6 +4104,61 @@ describe("the open configuration over the files it is derived across", () => {
     await flushPendingUpdates();
     expect(createdBodies).toEqual([]);
   });
+
+  test.each<{
+    name: string;
+    answer?: { status: number; body: unknown };
+    message: string;
+  }>([
+    {
+      name: "does not answer",
+      message:
+        "The console could not open alcove.yaml again, because it could not " +
+        "read your working folder. Try opening alcove.yaml again.",
+    },
+    {
+      name: "is refused",
+      answer: { status: 400, body: { error: "Set metadata[0].type to ssn." } },
+      message:
+        "The console could not open alcove.yaml again. " +
+        "Set metadata[0].type to ssn.",
+    },
+    {
+      name: "finds no file",
+      answer: { status: 200, body: { present: false } },
+      message:
+        "The console could not open alcove.yaml again. There is no " +
+        "alcove.yaml in your working folder. Put it back, then open it again.",
+    },
+  ])(
+    "a start whose read after its save $name says the save was made, starts nothing, and runs once the file is opened again",
+    async ({ answer, message }) => {
+      await reviewSharedFolder({});
+      await openDisclosure(/^Everything else/);
+      await page.getByLabelText("about", { exact: true }).fill("a note");
+      failingRead.on = true;
+      failingRead.answer = answer;
+      await startButton().click();
+      const alert = page
+        .getByRole("alert")
+        .filter({ hasText: OPENED_SAVED_NOT_STARTED_TITLE });
+      await expect
+        .element(alert.getByText(message, { exact: true }))
+        .toBeVisible();
+      await flushPendingUpdates();
+      expect(writes).toEqual(["save"]);
+      expect(createdBodies).toEqual([]);
+      failingRead.on = false;
+      await alert
+        .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
+        .click();
+      await expect.element(alert).not.toBeInTheDocument();
+      await startRuns();
+      expect(createdBodies).toEqual([
+        expect.objectContaining({ mountedConfigurationOpened: true }),
+      ]);
+    },
+  );
 
   test("a start whose save of a shared folder changes nothing runs in one click", async () => {
     await reviewSharedFolder({
@@ -4221,6 +4963,7 @@ describe("the review step of an opened configuration's run", () => {
       written: true;
       unchanged?: true;
       warnings?: Array<string>;
+      connection?: unknown;
     },
     saveRefusal?: { error: string; reason?: string; detail?: string },
     lost: { saveAnswerLost?: true } = {},
@@ -4633,6 +5376,31 @@ describe("the review step of an opened configuration's run", () => {
     expect(app.container.textContent).not.toContain("\u001b");
   });
 
+  test("a start whose save is refused shows no warning of an earlier start's save", async () => {
+    await goToReview({}, undefined, {
+      written: true,
+      warnings: ["the identity file is outside this folder"],
+    });
+    failingRead.on = true;
+    await startButton().click();
+    const warned = page.getByText(CONFIGURATION_SAVE_WARNED_TITLE);
+    await expect.element(warned).toBeInTheDocument();
+    failingRead.on = false;
+    await page
+      .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
+      .click();
+    await expect.element(startButton()).toBeEnabled();
+    expect(warned.query()).toBeNull();
+
+    laterSaveRefusal.body = { error: "The file changed since you opened it." };
+    await startButton().click();
+    await expect
+      .element(page.getByText("Your changes were not saved to alcove.yaml"))
+      .toBeInTheDocument();
+    expect(warned.query()).toBeNull();
+    expect(createdBodies).toEqual([]);
+  });
+
   test("a refused settings save shows why after the console's line", async () => {
     await goToReview({}, undefined, undefined, {
       error: "Your changes were not saved to alcove.yaml.",
@@ -4756,6 +5524,42 @@ describe("the review step of an opened configuration's run", () => {
     await expect.element(saveAndMakeButton()).toBeEnabled();
     expect(savedBodies[0]).toHaveProperty("linkageTerms");
     expect(termsUpdateAnswer.requests).toBe(0);
+  });
+
+  test("save and make: an edit undone and made again while it saves leaves the action waiting, and sends no second save", async () => {
+    await goToReview();
+    const direction = page.getByLabelText("Who receives the matched results");
+    const stepsOn = page.getByRole("button", {
+      name: "Continue to review & create",
+    });
+    const change = page.getByRole("button", { name: "Change results go to" });
+    await change.click();
+    const opened = (direction.element() as HTMLSelectElement).value;
+    await stepsOn.click();
+    await editTerms();
+    const release = holdSave();
+    await saveAndMakeButton().click();
+    await expect.poll(() => savedBodies.length).toBe(1);
+
+    await change.click();
+    await userEvent.selectOptions(direction, opened);
+    await stepsOn.click();
+    await expect.element(startButton()).toBeInTheDocument();
+    await expect
+      .element(page.getByText(EDITED_TERMS_TITLE).first())
+      .not.toBeInTheDocument();
+    await editTerms();
+    await expect.element(saveAndMakeButton()).toHaveAttribute("data-loading");
+    await saveAndMakeButton().click({ force: true });
+    await flushPendingUpdates();
+    expect(savedBodies).toHaveLength(1);
+    // The steps hold the terms that save wrote, so the update is made of them.
+    release();
+    await expect
+      .element(page.getByRole("button", { name: "Show full update" }))
+      .toBeInTheDocument();
+    expect(saveAndMakeButton().query()).toBeNull();
+    expect(savedBodies).toHaveLength(1);
   });
 
   /** A file the terms update browse lists. */
@@ -5240,6 +6044,223 @@ describe("the review step of an opened configuration's run", () => {
       .element(page.getByLabelText(TERMS_APPLY_INPUT_LABEL))
       .toHaveValue("PASTED-UPDATE");
     expect(createdBodies).toEqual([]);
+  });
+
+  test.each<{ name: string; together: boolean }>([
+    { name: "after the save's", together: false },
+    { name: "with the save's", together: true },
+  ])(
+    "an applied update answered $name lost answer opens nothing and says the file must be opened",
+    async ({ together }) => {
+      await goToReview({}, openedBody(appliedTerms()), undefined, undefined, {
+        saveAnswerLost: true,
+      });
+      const releaseSave = holdSave();
+      const releaseApply = holdApplyTerms();
+      await userEvent.fill(
+        page.getByLabelText(TERMS_APPLY_INPUT_LABEL),
+        "PASTED-UPDATE",
+      );
+      await expect.element(applyButton()).toBeEnabled();
+      await page
+        .getByRole("button", { name: SAVE_CONFIGURATION_LABEL })
+        .click();
+      await expect.poll(() => savedBodies.length).toBe(1);
+      await applyButton().click();
+      await expect.poll(() => applyTermsRoute.requests).toBe(1);
+      const unconfirmed = page.getByText(UNCONFIRMED_WRITE_ALERTS.save.title);
+      const reads = configReads.length;
+      releaseSave();
+      if (!together) await expect.element(unconfirmed).toBeInTheDocument();
+      await releaseApply();
+      await expect
+        .element(page.getByText(TERMS_APPLY_APPLIED_UNOPENED_TEXT))
+        .toBeInTheDocument();
+      expect(app.container.textContent).not.toContain(TERMS_APPLY_APPLIED_TEXT);
+      await expect.element(unconfirmed).toBeInTheDocument();
+      await expect.element(startButton()).toBeDisabled();
+      expect(configReads.length).toBe(reads);
+
+      await page
+        .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
+        .click();
+      await expect.element(appliedKeysLine()).toBeInTheDocument();
+      await expect.element(startButton()).toBeEnabled();
+      expect(app.container.textContent).not.toContain(
+        TERMS_APPLY_APPLIED_UNOPENED_TEXT,
+      );
+    },
+  );
+
+  test("an update applied while the operator's read is under way has the file read again before it fills the steps", async () => {
+    await goToReview({}, openedBody(appliedTerms()), undefined, undefined, {
+      saveAnswerLost: true,
+    });
+    const releaseSave = holdSave();
+    const releaseApply = holdApplyTerms();
+    await userEvent.fill(
+      page.getByLabelText(TERMS_APPLY_INPUT_LABEL),
+      "PASTED-UPDATE",
+    );
+    await expect.element(applyButton()).toBeEnabled();
+    await page.getByRole("button", { name: SAVE_CONFIGURATION_LABEL }).click();
+    await applyButton().click();
+    await expect.poll(() => applyTermsRoute.requests).toBe(1);
+    releaseSave();
+    const reads = configReads.length;
+    // The held read answers the file as it was before the update.
+    const releaseRead = holdAnswers(readHold);
+    await page
+      .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
+      .click();
+    await expect.poll(() => configReads.length).toBe(reads + 1);
+    await releaseApply();
+    readHold.gate = undefined;
+    releaseRead();
+    await expect.element(appliedKeysLine()).toBeInTheDocument();
+    await expect.element(startButton()).toBeEnabled();
+    expect(configReads.length).toBe(reads + 2);
+    await expect
+      .element(page.getByText(TERMS_APPLY_APPLIED_TEXT))
+      .toBeInTheDocument();
+  });
+
+  const OPEN_SERVER = { host: "open.example", username: "county" };
+
+  test("a save answered after the configuration was closed and opened again leaves the open file's server, and reads the file again", async () => {
+    await goToReview({ server: OPEN_SERVER }, undefined, {
+      written: true,
+      connection: {
+        server: { ...OPEN_SERVER, host: "earlier.example" },
+        warnings: [],
+      },
+    });
+    const release = holdSave();
+    const saveButton = page.getByRole("button", {
+      name: SAVE_CONFIGURATION_LABEL,
+    });
+    await saveButton.click();
+    await expect.poll(() => savedBodies.length).toBe(1);
+    await closeFromReview();
+    await openConfiguration();
+    await returnToReview();
+    const reads = configReads.length;
+    release();
+    await expect.poll(() => configReads.length).toBe(reads + 1);
+    await expect.element(startButton()).toBeEnabled();
+    await expect.element(saveButton).toBeEnabled();
+    expect(app.container.textContent).toContain("open.example");
+    expect(app.container.textContent).not.toContain("earlier.example");
+  });
+
+  test("a save whose answer is lost after the configuration was closed and opened again holds the steps", async () => {
+    await goToReview({}, undefined, undefined, undefined, {
+      saveAnswerLost: true,
+    });
+    const release = holdSave();
+    await page.getByRole("button", { name: SAVE_CONFIGURATION_LABEL }).click();
+    await expect.poll(() => savedBodies.length).toBe(1);
+    await closeFromReview();
+    await openConfiguration();
+    await returnToReview();
+    const reads = configReads.length;
+    release();
+    await expect
+      .element(page.getByText(UNCONFIRMED_WRITE_ALERTS.save.title))
+      .toBeInTheDocument();
+    await expect.element(startButton()).toBeDisabled();
+    expect(configReads.length).toBe(reads);
+  });
+
+  test.each<{ ends: string; close: boolean }>([
+    { ends: "opened again", close: false },
+    { ends: "closed", close: true },
+  ])(
+    "a save whose answer is lost after a reopen that failed holds everything until the file is $ends",
+    async ({ close }) => {
+      await goToReview({}, undefined, undefined, undefined, {
+        saveAnswerLost: true,
+      });
+      const release = holdSave();
+      await page
+        .getByRole("button", { name: SAVE_CONFIGURATION_LABEL })
+        .click();
+      await expect.poll(() => savedBodies.length).toBe(1);
+      termsUpdateAnswer.body = { status: "configuration-changed" };
+      await page
+        .getByRole("button", { name: MAKE_TERMS_UPDATE_LABEL, exact: true })
+        .click();
+      failingRead.on = true;
+      failingRead.answer = {
+        status: 200,
+        body: { configured: true, present: false },
+      };
+      const reopen = page.getByRole("button", {
+        name: REOPEN_CONFIGURATION_LABEL,
+      });
+      await reopen.click();
+      const create = page.getByRole("button", { name: /^Create invitation/ });
+      await expect.element(create).toBeInTheDocument();
+      release();
+      const alert = page.getByText(UNCONFIRMED_WRITE_ALERTS.save.title);
+      await expect.element(alert).toBeInTheDocument();
+      const main = page.getByRole("button", {
+        name: /^(Create invitation|Start exchange)/,
+      });
+      await expect.element(main).toBeDisabled();
+      await reopen.click();
+      await expect
+        .element(page.getByText(/close the configuration on the file step/))
+        .toBeInTheDocument();
+      await expect.element(alert).toBeInTheDocument();
+
+      if (close) {
+        await closeFromReview();
+        await page
+          .getByRole("textbox", { name: /name/i })
+          .first()
+          .fill("County Health");
+        await commitFile();
+        await page
+          .getByRole("button", { name: "Continue to matching & sharing" })
+          .click();
+        await page
+          .getByRole("button", { name: "Continue to review & create" })
+          .click();
+        await expect.element(main).toBeInTheDocument();
+        await expect.element(main).not.toBeDisabled();
+      } else {
+        failingRead.on = false;
+        await reopen.click();
+        await expect.element(startButton()).toBeEnabled();
+      }
+      await expect.element(alert).not.toBeInTheDocument();
+    },
+  );
+
+  test("save and make: an answer from before the configuration was closed and opened again leaves both saves waiting", async () => {
+    await goToReview();
+    await editTerms();
+    const releaseEarlier = holdAnswers(saveHold);
+    await saveAndMakeButton().click();
+    await expect.poll(() => savedBodies.length).toBe(1);
+    await page.getByRole("button", { name: /Your file/ }).click();
+    await page.getByRole("button", { name: CLOSE_CONFIGURATION_LABEL }).click();
+    await openConfiguration();
+    await returnToReview();
+    await editTerms();
+    laterSaveRefusal.body = { error: "The console could not write it." };
+    const releaseOpen = holdAnswers(saveHold);
+    await saveAndMakeButton().click();
+    await expect.poll(() => savedBodies.length).toBe(2);
+    const footer = page.getByRole("button", { name: SAVE_CONFIGURATION_LABEL });
+    releaseEarlier();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await expect.element(saveAndMakeButton()).toHaveAttribute("data-loading");
+    await expect.element(footer).toBeDisabled();
+    releaseOpen();
+    await expect.element(saveAndMakeButton()).toBeEnabled();
+    await expect.element(footer).toBeEnabled();
   });
 
   test("a refused apply reads nothing again and keeps an unsaved edit", async () => {

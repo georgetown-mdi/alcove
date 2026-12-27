@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { Button, Group, Text } from "@mantine/core";
+import { Text } from "@mantine/core";
 
 import {
   endsPartnerCertificateTrust,
@@ -10,11 +10,14 @@ import styles from "@styles/app.module.css";
 
 import {
   PARTNER_CERTIFICATE_TRUST_FAILURE,
+  TRUST_NOT_CONFIRMED,
   TRUST_PRESENTED_FINGERPRINT_LABEL,
   trustAnsweredStep,
 } from "./partnerCertificateRefusal";
+import { ConfigurationRewriteButton } from "./ConfigurationRewriteButton";
 import { configurationNotSavedLine } from "./mountedConfiguration";
 
+import type { ConfigurationRewrites } from "./ConfigurationRewriteButton";
 import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
 
 import type {
@@ -47,8 +50,9 @@ export function PartnerCertificateTrust({
   refused,
   answer,
   openedRun,
-  changeConfiguration = (action) => action(),
+  rewrites,
   onAnswered,
+  onUnconfirmed,
 }: {
   jobId: string;
   /** The two fingerprints the run's refusal stated. */
@@ -58,11 +62,14 @@ export function PartnerCertificateTrust({
   /** Whether the run was of the `alcove.yaml` the operator opened, whose retry
    * reads the changed file. */
   openedRun: boolean;
-  /** Runs the trust request, on a page that starts nothing from the opened
-   * configuration until it is answered. */
-  changeConfiguration?: (action: () => Promise<void>) => Promise<void>;
+  /** How a page that holds the opened configuration makes the trust
+   * request. */
+  rewrites?: ConfigurationRewrites;
   /** Called with the answer that ends the trust step. */
   onAnswered: (outcome: PartnerCertificateTrustEnding) => void;
+  /** Told of a trust the console did not confirm, so the page reads
+   * alcove.yaml only once the operator opens it. */
+  onUnconfirmed?: () => void;
 }) {
   const [state, setState] = useState<TrustState>({ status: "idle" });
 
@@ -72,7 +79,10 @@ export function PartnerCertificateTrust({
     if (endsPartnerCertificateTrust(outcome)) {
       setState({ status: "idle" });
       onAnswered(outcome);
-    } else setState({ status: "failed", outcome, detail });
+    } else {
+      setState({ status: "failed", outcome, detail });
+      if (outcome === "error") onUnconfirmed?.();
+    }
   }
 
   return (
@@ -93,19 +103,20 @@ export function PartnerCertificateTrust({
         </Text>
       ) : (
         <>
-          <Group mt="sm">
-            <Button
-              className={styles.wrapLabel}
-              loading={state.status === "trusting"}
-              onClick={() => void changeConfiguration(trust)}
-            >
-              {TRUST_PRESENTED_FINGERPRINT_LABEL}
-            </Button>
-          </Group>
+          <ConfigurationRewriteButton
+            label={TRUST_PRESENTED_FINGERPRINT_LABEL}
+            loading={state.status === "trusting"}
+            rewrites={rewrites}
+            write={trust}
+          />
           {state.status === "failed" && (
             <Text size="sm" mt="xs" role="status">
               {configurationNotSavedLine({
-                message: PARTNER_CERTIFICATE_TRUST_FAILURE[state.outcome],
+                message:
+                  state.outcome === "error" &&
+                  rewrites?.heldReason !== undefined
+                    ? TRUST_NOT_CONFIRMED
+                    : PARTNER_CERTIFICATE_TRUST_FAILURE[state.outcome],
                 detail: state.detail,
               })}
             </Text>

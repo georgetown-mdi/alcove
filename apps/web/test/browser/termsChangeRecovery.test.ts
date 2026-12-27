@@ -10,9 +10,11 @@ import "@mantine/core/styles.css";
 
 import {
   APPLY_TERMS_LABEL,
+  REVIEW_APPLIED_TERMS_LABEL,
   TERMS_APPLIED_TEXT,
   TERMS_APPLIED_WARNED_TEXT,
 } from "@console/termsChangeRecoveryModel";
+import { START_UNDER_WAY_HOLD } from "@console/mountedConfiguration";
 import { TermsChangeRecovery } from "@console/TermsChangeRecovery";
 
 import { createAppMount } from "./renderApp";
@@ -44,6 +46,7 @@ function stubApply(body: object): void {
 /** Render the recovery over a proposal the console can apply, and apply it. */
 async function applyProposal(
   onUnconfirmed: () => void = () => undefined,
+  review: { onReviewApplied?: () => void; reviewHeldReason?: string } = {},
 ): Promise<void> {
   app.render(
     createElement(TermsChangeRecovery, {
@@ -61,6 +64,7 @@ async function applyProposal(
       onApplied: () => undefined,
       onUnconfirmed,
       onReviewApplied: () => undefined,
+      ...review,
     }),
   );
   await page.getByRole("button", { name: APPLY_TERMS_LABEL }).click();
@@ -93,6 +97,25 @@ describe("TermsChangeRecovery: an applied change", () => {
       .element(page.getByText(TERMS_APPLIED_TEXT))
       .toBeInTheDocument();
     expect(app.container.textContent).not.toContain("The command line warned");
+  });
+
+  test("the applied terms cannot be reviewed while a start is under way", async () => {
+    stubApply({ status: "applied" });
+    const onReviewApplied = vi.fn();
+    await applyProposal(undefined, {
+      onReviewApplied,
+      reviewHeldReason: START_UNDER_WAY_HOLD,
+    });
+
+    const review = page.getByRole("button", {
+      name: REVIEW_APPLIED_TERMS_LABEL,
+    });
+    await expect.element(review).toBeDisabled();
+    await expect
+      .element(review)
+      .toHaveAccessibleDescription(START_UNDER_WAY_HOLD);
+    await review.click({ force: true });
+    expect(onReviewApplied).not.toHaveBeenCalled();
   });
 });
 

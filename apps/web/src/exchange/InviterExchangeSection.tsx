@@ -53,6 +53,7 @@ import { useJobExchangeRecordOffer } from "./useJobExchangeRecordOffer";
 import { useRunSecretRetry } from "./useRunSecretRetry";
 
 import type { AvailableRecordOffer, RunOutputs } from "@psi/runOutputs";
+import type { ConfigurationRewrites } from "@console/ConfigurationRewriteButton";
 import type { ExchangeRun } from "./exchangeRun";
 import type { InviterRunBasis } from "@psi/invitation";
 import type { JobRunStatus } from "@psi/jobClient/serverJobExchangeDriver";
@@ -129,13 +130,16 @@ export function InviterExchangeSection({
   resumed = false,
   runSecret,
   onTryAgain,
+  tryAgainHeldReason,
   onStartOver,
   onReplaceInvitation,
   onReopenConfiguration,
-  changeConfiguration,
+  reopenHeldReason,
+  rewrites,
   onTermsApplied,
   onTermsApplyUnconfirmed,
   onPartnerCertificateAnswered,
+  onPartnerCertificateUnconfirmed,
   onAbandon,
   serverRefusalNotice,
 }: {
@@ -226,6 +230,10 @@ export function InviterExchangeSection({
    * key's API token; omitted where the run takes none. */
   runSecret?: RunSecret;
   onTryAgain: () => void;
+  /** Why the run cannot be tried again yet: a start is under way, or the
+   * console is still changing the opened configuration, or did not confirm a
+   * change to it. */
+  tryAgainHeldReason?: string | undefined;
   onStartOver: () => void;
   /** Discard the invitation while it waits for the partner, so its link no
    * longer connects, and return to Review & create with the settings kept.
@@ -237,9 +245,12 @@ export function InviterExchangeSection({
    * server, for Review & create, with that configuration opened again so the
    * next run is composed from what it now holds. */
   onReopenConfiguration: () => void;
-  /** Runs what can rewrite the opened configuration, whose steps start
-   * nothing until it is answered, also once this section is left. */
-  changeConfiguration?: (action: () => Promise<void>) => Promise<void>;
+  /** Why the configuration cannot be opened again yet: a start is under
+   * way. */
+  reopenHeldReason?: string | undefined;
+  /** How the page makes the writes to the opened configuration that a
+   * stopped run's step offers. */
+  rewrites?: ConfigurationRewrites;
   /** Told that the console applied the partner's changed terms to the file,
    * also once this section is left. */
   onTermsApplied?: () => void;
@@ -251,6 +262,9 @@ export function InviterExchangeSection({
   onPartnerCertificateAnswered: (
     outcome: PartnerCertificateTrustEnding,
   ) => void;
+  /** Hold the opened configuration's steps: the console did not confirm
+   * whether it pinned the presented fingerprint in the file. */
+  onPartnerCertificateUnconfirmed?: () => void;
   /** Discard the current server-job exchange (cancel-if-running + DELETE), fired
    * as the operator leaves for a fresh exchange from the completion workfoot, so
    * the console's single slot frees for the next one. A no-op on a browser run
@@ -376,6 +390,7 @@ export function InviterExchangeSection({
       <ReattachedRunFailed
         failure={failure}
         onStartOwn={retryable ? onTryAgain : undefined}
+        startOwnHeldReason={tryAgainHeldReason}
         recordConfirm={recordConfirm}
         folder={discardFolder}
       />
@@ -406,13 +421,14 @@ export function InviterExchangeSection({
               termsChange={failure.termsChange}
               jobId={jobId}
               canApply={serverJob && continuesOpenedExchange}
-              changeConfiguration={changeConfiguration}
+              rewrites={rewrites}
               onApplied={() => {
                 setTermsApplied(true);
                 onTermsApplied?.();
               }}
               onUnconfirmed={onTermsApplyUnconfirmed}
               onReviewApplied={onReopenConfiguration}
+              reviewHeldReason={reopenHeldReason}
             />
           )}
           {serverJob &&
@@ -423,8 +439,9 @@ export function InviterExchangeSection({
                 refused={failure.partnerCertificate}
                 answer={failure.partnerCertificateAnswer}
                 openedRun={failure.openedConfigurationRun === true}
-                changeConfiguration={changeConfiguration}
+                rewrites={rewrites}
                 onAnswered={onPartnerCertificateAnswered}
+                onUnconfirmed={onPartnerCertificateUnconfirmed}
               />
             )}
           {failure.partnerNoShow === true && (
@@ -450,6 +467,7 @@ export function InviterExchangeSection({
                 failure.partnerNoShow === true ? "Keep waiting" : "Try again"
               }
               onAct={secretRetry.retry}
+              heldReason={tryAgainHeldReason}
               recordConfirm={recordConfirm}
               folder={discardFolder}
             />
@@ -459,6 +477,7 @@ export function InviterExchangeSection({
             <FailureRecoveryButton
               label={REOPEN_CONFIGURATION_LABEL}
               onAct={onReopenConfiguration}
+              heldReason={reopenHeldReason}
               recordConfirm={recordConfirm}
               folder={discardFolder}
             />

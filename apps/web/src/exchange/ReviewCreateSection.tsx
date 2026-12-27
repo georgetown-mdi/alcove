@@ -45,7 +45,6 @@ import {
   OPENED_NO_ALLOWED_RELAYS,
   OPENED_SIGNALING_SERVER_NOTE,
   OPENED_SIGNALING_SERVER_UNREADABLE,
-  REOPEN_CONFIGURATION_LABEL,
   START_OPENED_EXCHANGE_LABEL,
   configurationNotSavedLine,
   configurationSavedLine,
@@ -76,6 +75,7 @@ import { ExchangeFilesCard } from "@console/ExchangeFilesCard";
 import { OpenedSftpConnection } from "@console/OpenedSftpConnection";
 import { ReceiptsCard } from "@console/ReceiptsCard";
 import { RelayCheckPanel } from "@console/RelayCheckPanel";
+import { ReopenConfigurationButton } from "@console/ReopenConfigurationButton";
 import { RunDiagnosticsCard } from "@console/RunDiagnosticsCard";
 import { SftpConnectionCard } from "@console/SftpConnectionCard";
 import { SharedSigningKeyWarning } from "@console/SharedSigningKeyWarning";
@@ -112,19 +112,19 @@ import type { Transport } from "@psi/transportChooser";
 import type { TurnKeyEntry } from "./ExchangeConnectionSettings";
 
 import type {
-  ConfigurationSaveState,
-  EditedTermsWarning,
-  InPlaceSigningIdentityShown,
-} from "@console/mountedConfiguration";
-import type {
   DisclosedSftpServer,
   OpenedChannel,
 } from "@alcove/console-job-api/disclosedConfiguration";
+import type {
+  EditedTermsWarning,
+  InPlaceSigningIdentityShown,
+} from "@console/mountedConfiguration";
 import type {
   ReceiptsDraft,
   ReceiptsPartnerFingerprint,
 } from "@psi/receiptsModel";
 import type { AskSharedSigningKeys } from "@console/SharedSigningKeyWarning";
+import type { ConfigurationSaveAction } from "@console/useOpenedConfiguration";
 import type { ConnectionTuningDraft } from "@console/connectionTuningModel";
 import type { ExchangeFilesDraft } from "@console/exchangeFilesModel";
 import type { JobRendezvousConfig } from "@psi/jobClient/workInputClient";
@@ -216,14 +216,8 @@ export function ReviewCreateSection({
   onNavigate,
   configurationSave,
   startSaveWarnings,
-  onSaveConfiguration,
-  savesOwnSettings = false,
-  termsNotSaved = false,
-  configurationSaveHeld = false,
   otherSettings,
   otherSettingsBlocked = false,
-  savesOtherSettings = false,
-  onReopenConfiguration,
   allowedRelays,
   connectionSettings,
   keptConfiguration,
@@ -265,7 +259,7 @@ export function ReviewCreateSection({
   configurationGeneration?: number;
   /** Passed to it too: how it asks. */
   askSharedSigningKeys?: AskSharedSigningKeys;
-  /** Counts the starts stopped over the signing key check of a changed shared
+  /** Counts the starts stopped over what was found of a changed shared
    * folder, each of which opens {@link ReceiptsCard}. */
   sharedFolderStops?: number;
   /** The coordination server address that configuration names, shown in
@@ -381,37 +375,16 @@ export function ReviewCreateSection({
   onReset: () => void;
   onCreate: () => void;
   onNavigate: (target: SpineTarget) => void;
-  /** Where saving the opened configuration back to the folder stands, beside
-   * {@link onSaveConfiguration}. */
-  configurationSave?: ConfigurationSaveState;
+  /** The save of the settings these steps edit into the opened
+   * configuration's file, undefined where it is not offered. */
+  configurationSave?: ConfigurationSaveAction | undefined;
   /** What the save of a start that then failed warned of. */
   startSaveWarnings?: ReadonlyArray<string>;
-  /** Save the settings these steps edit into the opened configuration's file.
-   * Offered where that configuration withholds the run ({@link runWithheld}),
-   * since a run hands back its own configuration, and for an opened sftp or
-   * filedrop configuration ({@link savesOwnSettings}). */
-  onSaveConfiguration?: () => void;
-  /** The save writes an sftp or filedrop configuration's own settings through
-   * its settings save, which its saved copy states. */
-  savesOwnSettings?: boolean;
-  /** The steps hold terms the opened file does not, and the save leaves them
-   * out: a written save says so after its saved line. */
-  termsNotSaved?: boolean;
-  /** The save cannot be sent yet: the steps hold a setting it cannot write,
-   * which its card reports as a problem, or the edited-terms warning's own
-   * save is running. */
-  configurationSaveHeld?: boolean;
   /** The opened configuration's settings no card here edits
    * (`OtherSettingsCard`). */
   otherSettings?: ReactNode;
   /** One of them holds a value a save cannot send. */
   otherSettingsBlocked?: boolean;
-  /** A save of them is offered, or was made, on a configuration whose steps
-   * are otherwise saved only at the start. */
-  savesOtherSettings?: boolean;
-  /** Open the configuration again, offered beside a save refused over a file
-   * that changed since it was opened. */
-  onReopenConfiguration?: () => void;
   /** The hosted browser exchange's Allowed relays, shown in the browser
    * transport card: the text the field shows, its error, and whether it is
    * fixed on the list the press of Create took. A line the field refuses
@@ -676,13 +649,9 @@ export function ReviewCreateSection({
   // Voiced when the create gate flips either way; deferred so a blocked state
   // present when the section mounts still announces.
   const readiness = useDeferredAnnouncement(createStatus.announcement);
-  const saveOffered =
-    (runWithheld !== undefined || savesOwnSettings || savesOtherSettings) &&
-    onSaveConfiguration !== undefined;
-  const configurationSaving = configurationSave?.status === "saving";
+  const saveState = configurationSave?.state;
   const saveReopenRefused =
-    configurationSave?.status === "saved" &&
-    configurationSave.reopenRefusal !== undefined;
+    saveState?.status === "saved" && saveState.reopenRefusal !== undefined;
   return (
     <>
       <p className={styles.eyebrow}>Step 3 of 3</p>
@@ -856,16 +825,12 @@ export function ReviewCreateSection({
             />
             {transport === "filedrop" &&
               consoleRun &&
-              (runsOpenedSharedFolders ? (
-                <OpenedSharedFolderExposureNotice
-                  holdsWorkingFolder={openedSharedFolderHoldsWorkingFolder}
-                />
-              ) : (
+              !runsOpenedSharedFolders && (
                 <SharedFolderExposureNotice
                   rendezvous={rendezvous}
                   mintsInvitation
                 />
-              ))}
+              )}
           </div>
           {webrtcOffered && (
             <div
@@ -1087,51 +1052,48 @@ export function ReviewCreateSection({
           {readiness}
         </p>
       </VisuallyHidden>
-      {saveOffered && (
+      {configurationSave !== undefined && (
         <div className={styles.workFoot}>
           <Button
-            disabled={problems.length > 0 || configurationSaveHeld}
-            loading={configurationSaving}
-            onClick={onSaveConfiguration}
+            disabled={problems.length > 0 || configurationSave.held}
+            loading={saveState?.status === "saving"}
+            onClick={configurationSave.onSave}
           >
             Save changes to alcove.yaml
           </Button>
           <p
             role="status"
             className={
-              configurationSave?.status === "failed" || saveReopenRefused
+              saveState?.status === "failed" || saveReopenRefused
                 ? `${styles.statusLine} ${styles.statusLineDanger}`
                 : `${styles.statusLine} ${styles.statusLineOk}`
             }
           >
-            {configurationSave?.status === "saved"
+            {saveState?.status === "saved"
               ? configurationSavedLine(
-                  configurationSave,
-                  runWithheld === undefined || savesOwnSettings,
-                ) + (termsNotSaved ? ` ${CONFIGURATION_TERMS_NOT_SAVED}` : "")
-              : configurationSave?.status === "failed"
-                ? configurationNotSavedLine(configurationSave)
+                  saveState,
+                  runWithheld === undefined ||
+                    configurationSave.savesOwnSettings,
+                ) +
+                (configurationSave.termsNotSaved
+                  ? ` ${CONFIGURATION_TERMS_NOT_SAVED}`
+                  : "")
+              : saveState?.status === "failed"
+                ? configurationNotSavedLine(saveState)
                 : ""}
           </p>
-          {((configurationSave?.status === "failed" &&
-            configurationSave.reopens === true) ||
-            saveReopenRefused) &&
-            onReopenConfiguration !== undefined && (
-              <Button
-                variant="default"
-                disabled={minting}
-                onClick={onReopenConfiguration}
-              >
-                {REOPEN_CONFIGURATION_LABEL}
-              </Button>
-            )}
+          {((saveState?.status === "failed" && saveState.reopens === true) ||
+            saveReopenRefused) && (
+            <ReopenConfigurationButton
+              held={minting}
+              onReopen={configurationSave.onReopen}
+            />
+          )}
         </div>
       )}
       <ConfigurationSaveWarnings
         warnings={
-          configurationSave?.status === "saved"
-            ? configurationSave.warnings
-            : startSaveWarnings
+          saveState?.status === "saved" ? saveState.warnings : startSaveWarnings
         }
       />
       <div role="status">{configurationCheck}</div>
@@ -1148,6 +1110,11 @@ export function ReviewCreateSection({
             ? OPENED_EXCHANGE_RUNS_IN_PLACE
             : OPENED_EXCHANGE_CONTINUES}
         </p>
+      )}
+      {consoleRun && transport === "filedrop" && runsOpenedSharedFolders && (
+        <OpenedSharedFolderExposureNotice
+          holdsWorkingFolder={openedSharedFolderHoldsWorkingFolder}
+        />
       )}
       {consoleRun && transport === "filedrop" && (
         <SharedSigningKeyWarning

@@ -752,7 +752,13 @@ describe("a write of the opened configuration whose answer is lost", () => {
     ...actions: Array<InviterScreenAction>
   ) => actions.reduce(inviterScreenReducer, state);
 
-  test.each(["save", "terms-update", "terms-apply", "terms-proposal"] as const)(
+  test.each([
+    "save",
+    "terms-update",
+    "terms-apply",
+    "terms-proposal",
+    "partner-certificate",
+  ] as const)(
     "a lost %s holds the steps, a read that fails keeps the hold, and one that opens the file ends it",
     (write) => {
       const before = opened();
@@ -858,6 +864,56 @@ describe("a write of the opened configuration whose answer is lost", () => {
     const closed = reduce(opened(), { type: "loaded-configuration-discarded" });
     expect(reduce(closed, LOST)).toBe(closed);
   });
+
+  test.each([
+    { kind: "refused", error: "Not an Alcove file." },
+    { kind: "absent" },
+    { kind: "unavailable" },
+  ] satisfies Array<MountedConfigurationAnswer>)(
+    "an answer lost after a read that opened no file ($kind) holds the steps until one does, or the operator closes",
+    (answer) => {
+      const read = { type: "mounted-configuration-read", answer } as const;
+      const held = reduce(opened(), READING, read, LOST);
+      expect(held.mountedConfiguration.status).toBe(answer.kind);
+      expect(held.createAlert).toMatchObject({
+        ...UNCONFIRMED_WRITE_ALERTS["terms-apply"],
+        reopensConfiguration: true,
+      });
+      const again = reduce(held, READING, read);
+      expect(again.mountedConfiguration.status).toBe(answer.kind);
+      expect(unconfirmedWriteAlert(again)?.unconfirmedWrite.read.status).toBe(
+        answer.kind,
+      );
+      expect(reduce(again, READING, REOPENED).createAlert).toBeUndefined();
+      expect(
+        reduce(again, { type: "loaded-configuration-discarded" }).createAlert,
+      ).toBeUndefined();
+    },
+  );
+
+  test.each([
+    { kind: "refused", error: "Not an Alcove file." },
+    { kind: "absent" },
+    { kind: "unavailable" },
+  ] satisfies Array<MountedConfigurationAnswer>)(
+    "an answer lost on a page whose only read opened no file ($kind) holds nothing, before the first open and after a close",
+    (answer) => {
+      const read = { type: "mounted-configuration-read", answer } as const;
+      const closed = reduce(opened(), {
+        type: "loaded-configuration-discarded",
+      });
+      for (const before of [withFile("Dana Okafor"), closed]) {
+        const failed = reduce(before, READING, read);
+        expect(reduce(failed, LOST)).toBe(failed);
+
+        const lostWhileReading = reduce(before, READING, LOST);
+        expect(unconfirmedWriteAlert(lostWhileReading)).toBeDefined();
+        const ended = reduce(lostWhileReading, read);
+        expect(ended.createAlert).toBeUndefined();
+        expect(ended.mountedConfiguration.status).toBe(answer.kind);
+      }
+    },
+  );
 
   test("a read begun before the answer was lost does not end it", () => {
     const held = reduce(opened(), READING, LOST);

@@ -27,7 +27,6 @@ import {
   NO_CONFIGURATION_IN_FOLDER,
   OPEN_CONFIGURATION_INVITATION,
   OPEN_CONFIGURATION_LABEL,
-  REOPEN_CONFIGURATION_LABEL,
   configurationSaveWarnings,
   keyFileNotice,
   mountedConfigurationNotices,
@@ -42,6 +41,7 @@ import {
 } from "./configurationCheck";
 import { termsSaveNotSavedLine, termsSaveReopens } from "./termsUpdateModel";
 import { ConfigurationCheckNotice } from "./ConfigurationCheckNotice";
+import { ReopenConfigurationButton } from "./ReopenConfigurationButton";
 
 import type {
   EditedTermsWarning,
@@ -225,13 +225,10 @@ export function EditedTermsNotice({
                     : termsSaveNotSavedLine(notSaved, action.savesOwnSettings)}
                 </p>
                 {notSaved !== undefined && termsSaveReopens(notSaved) && (
-                  <Button
-                    variant="default"
-                    disabled={action.reopenHeld}
-                    onClick={action.onReopen}
-                  >
-                    {REOPEN_CONFIGURATION_LABEL}
-                  </Button>
+                  <ReopenConfigurationButton
+                    held={action.reopenHeld}
+                    onReopen={action.onReopen}
+                  />
                 )}
               </>
             )}
@@ -332,6 +329,25 @@ export function MountedConfigurationCard({
       {heldReason}
     </Text>
   );
+  const closeOffer = !sealed && (
+    <>
+      <Button
+        size="xs"
+        variant="default"
+        {...held}
+        onClick={heldReason === undefined ? onClose : undefined}
+      >
+        {CLOSE_CONFIGURATION_LABEL}
+      </Button>
+      {heldLine}
+    </>
+  );
+  // Closing ends the hold, so it stays offered where a read opened no file.
+  const closesHold =
+    writeUnconfirmed &&
+    (state.status === "absent" ||
+      state.status === "refused" ||
+      state.status === "unavailable");
   return (
     <Stack gap="xs">
       <VisuallyHidden
@@ -376,6 +392,7 @@ export function MountedConfigurationCard({
       {state.status === "absent" && (
         <Text size="sm">{NO_CONFIGURATION_IN_FOLDER}</Text>
       )}
+      {closesHold && closeOffer}
       {state.status === "opened" && (
         <>
           <Alert
@@ -386,19 +403,7 @@ export function MountedConfigurationCard({
           >
             <Text size="sm">{CONFIGURATION_OPENED}</Text>
           </Alert>
-          {!sealed && (
-            <>
-              <Button
-                size="xs"
-                variant="default"
-                {...held}
-                onClick={heldReason === undefined ? onClose : undefined}
-              >
-                {CLOSE_CONFIGURATION_LABEL}
-              </Button>
-              {heldLine}
-            </>
-          )}
+          {closeOffer}
           {keyFile !== undefined && (
             <Alert
               color="warn"
