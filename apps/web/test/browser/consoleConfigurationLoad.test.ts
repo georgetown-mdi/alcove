@@ -237,8 +237,12 @@ const termsUpdateAnswer: { body?: unknown; requests: number } = {
   requests: 0,
 };
 
-/** Whether `GET /api/jobs/config` fails. */
-const failingRead = { on: false };
+/** Whether `GET /api/jobs/config` fails, and what it then answers where a
+ * test sets it. */
+const failingRead: {
+  on: boolean;
+  answer?: { status: number; body: unknown };
+} = { on: false };
 
 /** Holds the answer of a `PUT` or `POST` to `/api/jobs/config` until a test
  * releases it. */
@@ -619,7 +623,11 @@ function stubConfigRoute(
         configReads.push(url);
         if (readHold.gate !== undefined)
           return readHold.gate.then(() => json(folder?.opened ?? answer.body));
-        if (failingRead.on) return json({}, 500);
+        if (failingRead.on)
+          return json(
+            failingRead.answer?.body ?? {},
+            failingRead.answer?.status ?? 500,
+          );
         if (applied && mount.afterApply !== undefined)
           return json(mount.afterApply);
         if (trusted && mount.afterTrust !== undefined)
@@ -780,6 +788,7 @@ afterEach(() => {
   termsUpdateAnswer.body = undefined;
   termsUpdateAnswer.requests = 0;
   failingRead.on = false;
+  failingRead.answer = undefined;
   proposalApplyAnswer.status = 200;
   proposalApplyHold.gate = undefined;
   certificateTrustHold.gate = undefined;
@@ -3454,6 +3463,55 @@ describe("the open configuration over the files it is derived across", () => {
     await flushPendingUpdates();
     expect(createdBodies).toEqual([]);
   });
+
+  test.each<{
+    name: string;
+    answer?: { status: number; body: unknown };
+    reason: string;
+  }>([
+    {
+      name: "does not answer",
+      reason: "The console could not read your working folder.",
+    },
+    {
+      name: "is refused",
+      answer: { status: 400, body: { error: "Set metadata[0].type to ssn." } },
+      reason: "Set metadata[0].type to ssn.",
+    },
+    {
+      name: "finds no file",
+      answer: { status: 200, body: { present: false } },
+      reason: "There is no alcove.yaml in your working folder.",
+    },
+  ])(
+    "a start whose read after its save $name says the save was made, starts nothing, and runs once the file is opened again",
+    async ({ answer, reason }) => {
+      await reviewSharedFolder({});
+      await openDisclosure(/^Everything else/);
+      await page.getByLabelText("about", { exact: true }).fill("a note");
+      failingRead.on = true;
+      failingRead.answer = answer;
+      await startButton().click();
+      const alert = page
+        .getByRole("alert")
+        .filter({ hasText: OPENED_SAVED_NOT_STARTED_TITLE });
+      await expect
+        .element(alert.getByText(`${SETTINGS_SAVED_REOPEN_REFUSED} ${reason}`))
+        .toBeVisible();
+      await flushPendingUpdates();
+      expect(writes).toEqual(["save"]);
+      expect(createdBodies).toEqual([]);
+      failingRead.on = false;
+      await alert
+        .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
+        .click();
+      await expect.element(alert).not.toBeInTheDocument();
+      await startRuns();
+      expect(createdBodies).toEqual([
+        expect.objectContaining({ mountedConfigurationOpened: true }),
+      ]);
+    },
+  );
 
   test("a start whose save of a shared folder changes nothing runs in one click", async () => {
     await reviewSharedFolder({

@@ -22,12 +22,14 @@ import {
   OPENED_SAVED_NOT_STARTED_TITLE,
   OPENED_SETTINGS_UNREADY,
   OPENED_SIGNALING_SERVER_UNREADABLE,
+  SETTINGS_SAVED_REOPEN_REFUSED,
   SHARED_FOLDER_KEY_STOP,
   SHARED_FOLDER_UNCHECKED_STOP,
   START_UNDER_WAY_HOLD,
   UNCONFIRMED_WRITE_HOLD,
   configurationNotReopenedReason,
   configurationNotSavedLine,
+  mountedConfigurationRead,
   openedChannel,
   openedSignalingServer,
   openedWebrtcEndpoint,
@@ -52,6 +54,7 @@ import type {
 import type { AskSharedSigningKeys } from "./SharedSigningKeyWarning";
 import type { ConfigurationWrites } from "./useConfigurationSave";
 import type { Dispatch } from "react";
+import type { MountedConfigurationAnswer } from "@psi/jobClient/mountedConfigClient";
 import type { SharedSigningKeysAnswer } from "@psi/jobClient/signingIdentityClient";
 import type { TermsSaveAndMakeAction } from "./MountedConfigurationCard";
 import type { Transport } from "@psi/transportChooser";
@@ -130,7 +133,7 @@ export function useOpenedConfiguration({
   const configurationActions = useRef(0);
   const [configurationBusy, setConfigurationBusy] = useState(false);
   async function changeConfiguration(
-    action: () => Promise<void>,
+    action: () => Promise<unknown>,
   ): Promise<void> {
     if (startUnderWay.current) return;
     configurationActions.current += 1;
@@ -212,17 +215,16 @@ export function useOpenedConfiguration({
   // Read the configuration again after the console wrote it, keeping any
   // credential held for the run that follows. The read answers here and the
   // reducer decides what it may change, the delimiter included.
-  async function reread(): Promise<void> {
+  async function reread(): Promise<MountedConfigurationAnswer> {
     nextGeneration();
-    await readConfiguration();
+    return readConfiguration();
   }
-  async function readConfiguration(): Promise<void> {
+  async function readConfiguration(): Promise<MountedConfigurationAnswer> {
     otherSettings.reset();
     dispatch({ type: "mounted-configuration-reading" });
-    dispatch({
-      type: "mounted-configuration-read",
-      answer: await fetchMountedConfiguration(),
-    });
+    const answer = await fetchMountedConfiguration();
+    dispatch({ type: "mounted-configuration-read", answer });
+    return answer;
   }
   function openConfiguration(): void {
     void changeConfiguration(async () => {
@@ -454,7 +456,20 @@ export function useOpenedConfiguration({
       }
       // The save's own answer already shows the file as it is, so the start
       // goes on with no further read between the check and the run.
-    } else if (written.save.unchanged !== true) await reread();
+    } else if (written.save.unchanged !== true) {
+      const answer = await reread();
+      if (answer.kind !== "opened")
+        return stopStart({
+          title: OPENED_SAVED_NOT_STARTED_TITLE,
+          message: [
+            SETTINGS_SAVED_REOPEN_REFUSED,
+            configurationNotReopenedReason(
+              mountedConfigurationRead(answer).state,
+            ),
+          ].join(" "),
+          reopensConfiguration: true,
+        });
+    }
     if (written.credentialMissing !== undefined)
       return stopStart({
         title: OPENED_SAVED_NOT_STARTED_TITLE,
