@@ -19,7 +19,8 @@ function namesDriveOrShare(folder: string): boolean {
 
 /**
  * Windows' own folder: `%SystemRoot%`, or `C:\Windows` where the variable is
- * unset or not a full path with its drive or network share.
+ * unset, not a full path with its drive or network share, or a `\\?\` or
+ * `\\.\` path.
  */
 export function windowsFolder(): string {
   const named = process.env["SystemRoot"];
@@ -42,7 +43,8 @@ export function windowsProgramPath(
  * The full path of `<name>.exe` in the first folder on PATH that has it, for a
  * program that is not Windows' own and so has no fixed place. A PATH entry that
  * is not a full path with its drive or network share is skipped, since the
- * folder it names depends on the working one. Undefined where no folder has it.
+ * folder it names depends on the working one, and so is a `\\?\` or `\\.\`
+ * entry. Undefined where no folder has it.
  */
 export function windowsProgramOnPath(name: string): string | undefined {
   return (process.env["PATH"] ?? "")
