@@ -405,7 +405,7 @@ To diagnose a failing rendezvous or connect against a deployed client without a 
 localStorage.setItem("alcove:diagnostics", "1");  // then reload the page
 ```
 
-With the flag set, the client raises PeerJS to its most verbose level, and re-enables the app's own diagnostic console output -- the raw exchange-failure `Error` object, with its stack and cause chain, and the acceptor's dial target. Clear it to return to the errors-only default:
+With the flag set, the client raises PeerJS to its most verbose level, and re-enables the app's own diagnostic console output -- the raw `Error` object behind an exchange failure or a page that could not be shown, with its stack and cause chain, and the acceptor's dial target. Clear it to return to the errors-only default:
 
 ```js
 localStorage.removeItem("alcove:diagnostics");     // then reload the page
@@ -413,7 +413,7 @@ localStorage.removeItem("alcove:diagnostics");     // then reload the page
 
 The flag is read once per page load, applies to the one browser that sets it, and persists across reloads until cleared. A development build (`npm run dev`) is in this diagnostic mode by default.
 
-Rendezvous peer ids are redacted from the PeerJS output even with the flag on. A verbose capture still contains SDP and ICE candidates, which include the machine's private and LAN IP addresses, and the app's failure errors contain the partner's signaling host and port. It contains no invitation secrets, session keys, or record data. Share a capture only with trusted support, and review it first if your network layout is sensitive.
+Rendezvous peer ids are redacted from the PeerJS output even with the flag on. A verbose capture still contains SDP and ICE candidates, which include the machine's private and LAN IP addresses, and the app's failure errors contain the partner's signaling host and port. The connection output and those failure errors contain no invitation secrets, session keys, or record data. That does not cover the error behind a page that could not be shown, which can also hold text from the partner or a server. Share a capture only with trusted support, and review it first if it holds a page error or your network layout is sensitive.
 
 ### A relay that could not be reached
 

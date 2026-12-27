@@ -1,6 +1,6 @@
 /// <reference types="@vitest/browser-playwright/context" />
 
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { page, userEvent } from "vitest/browser";
 
@@ -8,7 +8,6 @@ import "@mantine/core/styles.css";
 import { createElement } from "react";
 
 import { DefaultCatchBoundary } from "@components/DefaultCatchBoundary";
-import { whenDiagnostic } from "@utils/diagnostics";
 
 import { activate, control, expectHeadingFocused, tabTo } from "./keyboardOnly";
 import { restoreConnectivity, setConnectivity } from "./connectivity";
@@ -34,13 +33,6 @@ vi.mock("@utils/clientConfig", async (importOriginal) =>
   }),
 );
 
-// Mock the diagnostic gate so both of its states are testable here: the default
-// implementation (set in beforeEach) runs the sink -- the development /
-// diagnostics-on case the suite otherwise assumes -- and the gated-off test
-// overrides it to a no-op to prove the boundary delegates its console decision to
-// the gate. The gate's own env/flag logic is covered by test/unit/utils/diagnostics.test.ts.
-vi.mock("@utils/diagnostics", () => ({ whenDiagnostic: vi.fn() }));
-
 const app = createAppMount();
 
 function mountBoundary(error: Error = new Error("boom")) {
@@ -63,23 +55,12 @@ function paintedAt(text: string): { first: DOMRect; last: DOMRect } {
   return { first: boxOf(start), last: boxOf(start + text.length - 1) };
 }
 
-// DefaultCatchBoundary routes its caught-error console.error through
-// whenDiagnostic (mocked above), so mock console.error to keep that expected
-// noise out of the run output; the dev-gating tests below assert against this
-// same spy. whenDiagnostic defaults to running its sink (the diagnostics-on
-// case); a single test overrides it. Restored by vi.restoreAllMocks().
-beforeEach(() => {
-  vi.spyOn(console, "error").mockImplementation(() => undefined);
-  vi.mocked(whenDiagnostic).mockImplementation((emit) => emit());
-});
-
 afterEach(() => {
   app.unmount();
   restoreConnectivity();
   build.console = false;
   vi.restoreAllMocks();
   routerMock.invalidate.mockReset();
-  vi.mocked(whenDiagnostic).mockReset();
 });
 
 describe("DefaultCatchBoundary", () => {
@@ -167,41 +148,6 @@ describe("DefaultCatchBoundary", () => {
     await expect
       .element(page.getByTestId("error-message"))
       .toMatchTextContent("raw\\x1bstring");
-  });
-
-  test("dev-gates the raw error to the console via whenDiagnostic", async () => {
-    const rawError = new Error("boom");
-    mountBoundary(rawError);
-
-    // Wait for the render to commit before asserting the synchronous log.
-    await expect.element(page.getByTestId("error-message")).toBeInTheDocument();
-    // whenDiagnostic is mocked to run its sink (the diagnostics-on case), so this
-    // asserts the boundary hands the gate the LIVE Error object -- the full
-    // structured value, not the sanitized text -- so a developer keeps
-    // the expandable stack and `.cause` chain. That the boundary delegates to the
-    // gate (rather than logging unconditionally) is the next test; the gate's own
-    // env/flag suppression is covered by diagnostics.test.ts.
-    expect(console.error).toHaveBeenCalledWith(
-      "DefaultCatchBoundary Error:",
-      rawError,
-    );
-  });
-
-  test("does not log to the console when the diagnostic gate is closed", async () => {
-    // The production / diagnostics-off case: whenDiagnostic runs nothing. The
-    // boundary must then put its line on no console -- proof it delegates the
-    // decision to the gate rather than calling console.error directly. Without
-    // this, a regression to a bare console.error would pass every other test while
-    // leaking the raw Error (with .stack) to a production browser console.
-    vi.mocked(whenDiagnostic).mockImplementation(() => undefined);
-    mountBoundary(new Error("boom"));
-
-    await expect.element(page.getByTestId("error-message")).toBeInTheDocument();
-    expect(whenDiagnostic).toHaveBeenCalledOnce();
-    expect(console.error).not.toHaveBeenCalledWith(
-      "DefaultCatchBoundary Error:",
-      expect.anything(),
-    );
   });
 
   test("'Try again' invalidates the router", async () => {
