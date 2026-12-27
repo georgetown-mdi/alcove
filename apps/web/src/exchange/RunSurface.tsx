@@ -22,6 +22,7 @@ import { describeKexSuite } from "@alcove/core/kex";
 import { formatCount } from "@alcove/failure-causes/formatCount";
 import { replaceControlCharactersForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
+import { DisclosureSection } from "@components/DisclosureSection";
 import { NewTabNote } from "@components/NewTabLink";
 import { RESULT_DOWNLOAD_NAME } from "@psi/exchangeLifecycle";
 import { dateTimeLabel } from "@psi/formatting";
@@ -413,8 +414,9 @@ export function completionKeyExchangeReport(
  * where a party agrees to the exchange, and a deduplicating pair raises its
  * cardinality notice through the run's warnings.
  *
- * The entity-cluster line beneath it is {@link completionClusterReport}, and
- * the key-exchange line {@link completionKeyExchangeReport}. */
+ * The entity-cluster line beneath it is {@link completionClusterReport}. The
+ * key-exchange line ({@link completionKeyExchangeReport}) is in a section
+ * closed at first: it asks nothing of the reader, and is there for an audit. */
 export function DonePanel({
   outputs,
   finishedAt,
@@ -425,6 +427,7 @@ export function DonePanel({
   const outcome = completionOutcome(outputs);
   const clusters = completionClusterReport(outputs);
   const keyExchange = completionKeyExchangeReport(outputs);
+  const [detailOpen, setDetailOpen] = useState(false);
   return (
     <div className={styles.donePanel}>
       <p className={styles.bigCount}>
@@ -446,13 +449,19 @@ export function DonePanel({
       {clusters !== undefined && (
         <p className={`${styles.small} ${styles.sub}`}>{clusters}</p>
       )}
-      {keyExchange !== undefined && (
-        <p className={`${styles.small} ${styles.sub}`}>{keyExchange}</p>
-      )}
       {finishedAt !== undefined && (
         <p className={`${styles.small} ${styles.sub} ${styles.mono}`}>
           Finished {dateTimeLabel(finishedAt)}
         </p>
+      )}
+      {keyExchange !== undefined && (
+        <DisclosureSection
+          label="Technical detail"
+          open={detailOpen}
+          onToggle={setDetailOpen}
+        >
+          <p className={`${styles.small} ${styles.sub}`}>{keyExchange}</p>
+        </DisclosureSection>
       )}
     </div>
   );
