@@ -562,7 +562,10 @@ fires for each of these:
   them once ([catch-up on
   wake](spec/MANAGED_EXCHANGE_SCHEDULE.md#catch-up-on-wake)). Once consecutive
   misses reach the escalation threshold, it becomes the coordination prompt, and
-  further misses are not notified while that state stands.
+  further misses are not notified while that state stands. Where a run made
+  after the missed window failed and needs you, the notification is that
+  failure's instead. The same holds, below the threshold, after a failure to
+  verify your partner that you have not yet answered on the exchange's page.
 - **A window was missed, probably from a desync.** Over WebRTC, after a key
   exchange that never saved its rotated secret, or a restore from a backup, it
   names the cause and the re-invite, once (see [A missed window is neither
@@ -916,9 +919,9 @@ partner's data, the run screen, the next visit, and the notification say so,
 and say not to run the exchange again until you and your partner have found the
 cause, since a new run sends your records again. No retry is offered. A
 schedule keeps running the exchange, so while it is on they also say to turn
-it off under **Local settings**. Turn it off when you see the message, since a
-later missed run replaces it, and only the run history then names the cause.
-The accounting of disclosures holds what the run sent.
+it off under **Local settings**. Turn it off when you see the message, since any
+later run or missed window replaces it, and only the run history then names the
+cause. The accounting of disclosures holds what the run sent.
 
 A partner whose run stopped as matching started is a state of its own: the run
 screen, the next visit, and the notification say that the partner's run stopped,

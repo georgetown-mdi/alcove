@@ -188,20 +188,32 @@ function heldPlace(hold: ManagedRunHold): string {
  * reads it, and there the recurring exchanges list names its cause. The title
  * and the text come from the table a run's alert is composed from
  * ({@link managedFailureNotice}). A partner's failed save a run has succeeded
- * since is answered, so the windows missed after it are plain misses. The tag
- * names the standing state, so a later window that meets it says nothing.
+ * since is answered, so the windows missed after it are plain misses. An
+ * unexplained failure that only the standing condition holds gives way to the
+ * coordination prompt once the misses reach its threshold: the failure was
+ * reported when it stood alone, and the misses are the newer thing to act on.
+ * The tag names the standing state, so a later window that meets it says
+ * nothing.
  */
 function failureNotice(
   { record, local, now }: BetweenVisitNoticeInput,
   after: "failure" | "miss",
   name: string,
 ): BetweenVisitNotice | undefined {
-  const { tier } = readManagedFailure(record, local, now);
+  const { tier, standing } = readManagedFailure(record, local, now);
   if (tier === "none" || !managedFailureNotified(tier, after)) return undefined;
   if (
     after === "miss" &&
     tier === "partner-storage" &&
     partnerStorageReach(record, now) === "succeeded-since"
+  )
+    return undefined;
+  if (
+    after === "miss" &&
+    tier === "unexplained" &&
+    standing &&
+    record.schedule !== undefined &&
+    repeatedMissCoordination(record.schedule, record) !== undefined
   )
     return undefined;
   const text = managedFailureText(tier, record, local, now);

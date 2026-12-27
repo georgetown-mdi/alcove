@@ -58,6 +58,7 @@ import { applyManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalE
 import { applyManagedExchangeReinviteRotation } from "@psi/managed/managedRecordReinvite";
 import { applyManagedExchangeScheduleAdvance } from "@psi/managed/managedRecordSchedule";
 import { betweenVisitNotice } from "@psi/managed/betweenVisitNotice";
+import { managedFailureNotified } from "@psi/managed/managedFailureNotice";
 import { managedScheduleWindow } from "@psi/managed/managedSchedule";
 import { rerunFailureLastRun } from "@psi/managed/managedRun";
 
@@ -67,6 +68,7 @@ import {
   sftpNoShowError,
   sftpSharedNameError,
 } from "../../utils/sftpNoShow";
+import { MANAGED_FAILURE_TIER_EVIDENCE } from "../../utils/managedFailureTierEvidence";
 import { relayUnansweredError } from "../../utils/relayUnanswered";
 
 import type {
@@ -80,6 +82,7 @@ import type {
 } from "@psi/managed/managedScheduleRunner";
 import type { DefaultRelayRefusal } from "@psi/transport/defaultRelayRefusal";
 import type { ManagedExchangeScheduleAdvance } from "@psi/managed/managedRecordSchedule";
+import type { ManagedFailedTier } from "@psi/managed/managedFailureNotice";
 import type { ManagedLocalState } from "@psi/managed/managedLocalStateShape";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 import type { WaitingAppUpdateOutcome } from "@psi/managed/managedAppUpdate";
@@ -1859,7 +1862,11 @@ describe("catch-up on wake", () => {
     const wake = async (
       record: ManagedExchangeRecord,
       startAt: string,
-    ): Promise<{ stored: ManagedExchangeRecord; body?: string }> => {
+    ): Promise<{
+      stored: ManagedExchangeRecord;
+      kind?: string;
+      body?: string;
+    }> => {
       const runner = harness({ records: [record], startAt });
       const [entry] = await tickManagedSchedules(runner.seams);
       expect(entry).toMatchObject({ caughtUpMisses: 1, attempts: 0 });
@@ -1871,7 +1878,7 @@ describe("catch-up on wake", () => {
         caughtUpMisses: entry.caughtUpMisses,
         now: runner.nowMs(),
       });
-      return { stored, body: notice?.body };
+      return { stored, kind: notice?.kind, body: notice?.body };
     };
     const missedThenFailed = (
       failureKind: "partner-data-unusable" | "other-run-files",
@@ -1907,6 +1914,86 @@ describe("catch-up on wake", () => {
         "2026-07-22T12:00:00.000Z",
       );
       expect(body).toBe(`Riverbend quarterly: ${text}`);
+    });
+
+    test.each(
+      Object.entries(MANAGED_FAILURE_TIER_EVIDENCE).flatMap(
+        ([tier, [{ lastRun }]]) =>
+          tier !== "none" &&
+          managedFailureNotified(tier as ManagedFailedTier, "failure") &&
+          lastRun !== undefined
+            ? [{ tier, lastRun }]
+            : [],
+      ),
+    )(
+      "a $tier run is notified as after its own window, not as a plain miss",
+      async ({ tier, lastRun }) => {
+        const { stored, kind, body } = await wake(
+          recordWith({
+            schedule: { ...weekly, nextWindow: "2026-07-21T14:00:00.000Z" },
+            lastRun: { ...lastRun, at: "2026-07-22T10:00:00.000Z" },
+          }),
+          "2026-07-22T12:00:00.000Z",
+        );
+        expect(kind).toBe(tier);
+        expect(body).not.toMatch(/no action is needed/i);
+        expect(body).toBe(
+          betweenVisitNotice({
+            record: stored,
+            local: undefined,
+            caughtUpMisses: 0,
+            disposition: "failed",
+            now: at("2026-07-22T12:00:00.000Z"),
+          })?.body,
+        );
+      },
+    );
+
+    test("a failed run at the miss threshold is notified first, and the next miss gives the coordination prompt", async () => {
+      const first = await wake(
+        recordWith({
+          schedule: {
+            ...weekly,
+            nextWindow: "2026-07-21T14:00:00.000Z",
+            consecutiveMisses: 1,
+          },
+          lastRun: {
+            at: "2026-07-22T10:00:00.000Z",
+            outcome: "failed",
+            failureKind: "input",
+          },
+        }),
+        "2026-07-22T12:00:00.000Z",
+      );
+      expect(first.stored.schedule?.consecutiveMisses).toBe(2);
+      expect(first.kind).toBe("input");
+      const next = await wake(first.stored, "2026-07-29T12:00:00.000Z");
+      expect(next.kind).toBe("repeated-misses");
+    });
+
+    test("an unexplained failure still standing is notified over a miss, until the misses reach the threshold", async () => {
+      const first = await wake(
+        recordWith({
+          schedule: { ...weekly, nextWindow: "2026-07-28T14:00:00.000Z" },
+          lastRun: {
+            at: "2026-07-22T10:00:00.000Z",
+            outcome: "failed",
+            failureKind: "auth",
+          },
+          standingCondition: {
+            since: "2026-07-22T10:00:00.000Z",
+            kind: "auth",
+          },
+        }),
+        "2026-07-29T12:00:00.000Z",
+      );
+      expect(first.stored.lastRun?.outcome).toBe("missed");
+      expect(first.kind).toBe("unexplained");
+      expect(first.body).not.toMatch(/no action is needed/i);
+      const next = await wake(first.stored, "2026-08-05T12:00:00.000Z");
+      expect(next.stored.schedule?.consecutiveMisses).toBe(2);
+      expect(next.stored.standingCondition.kind).toBe("auth");
+      expect(next.kind).toBe("repeated-misses");
     });
 
     test("a window missed after it leaves the kind in the run history alone", async () => {

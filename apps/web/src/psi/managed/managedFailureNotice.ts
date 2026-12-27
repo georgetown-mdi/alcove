@@ -160,9 +160,12 @@ export interface ManagedFailureText {
   tag?: string;
 }
 
-/** Which scheduled window's end notifies of a tier: a failed run's, a missed
- * window's, either, or none, which leaves the tier to the next visit. */
-type FailureNotified = "after-failure" | "after-miss" | "after-either" | "no";
+/** Which scheduled window's end notifies of a tier: a missed window's alone, a
+ * failed run's or a missed window's, or none, which leaves the tier to the
+ * next visit. A tier a failed run notifies of is notified after a miss too: a
+ * wake can count a window missed before the run that failed, and the plain
+ * miss says that no action is needed. */
+type FailureNotified = "after-miss" | "after-either" | "no";
 
 /** A tier that records a failure. */
 export type ManagedFailedTier = Exclude<ManagedFailureTier, "none">;
@@ -526,7 +529,7 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
   input: {
     group: "fix-here",
     sent: "unstated",
-    notified: "after-failure",
+    notified: "after-either",
     describe: ({ lastRun }) =>
       lastRun?.oversizedInput === true
         ? oversizedInputText()
@@ -543,14 +546,14 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
   "terms-shortfall": {
     group: "fix-here",
     sent: "nothing-left",
-    notified: "after-failure",
+    notified: "after-either",
     describe: ({ lastRun }) =>
       termsShortfallText(lastRun?.singleColumnInput === true),
   },
   "too-large": {
     group: "fix-here",
     sent: "unstated",
-    notified: "after-failure",
+    notified: "after-either",
     describe: ({ lastRun }) => ({
       cause:
         "The set of values built from your input file for a linkage key " +
@@ -567,13 +570,13 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
   "signing-identity-missing": {
     group: "fix-here",
     sent: "nothing-left",
-    notified: "after-failure",
+    notified: "after-either",
     describe: (record) => signingIdentityMissingText(record),
   },
   "turn-provider-credential": {
     group: "fix-here",
     sent: "nothing-sent",
-    notified: "after-failure",
+    notified: "after-either",
     describe: ({ ownRelay, lastRun }) => {
       const recorded = lastRun?.turnKeyFailure;
       if (recorded !== undefined) {
@@ -608,7 +611,7 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
   "terms-change": {
     group: "fix-here",
     sent: "unstated",
-    notified: "after-failure",
+    notified: "after-either",
     describe: (_record, local) =>
       local?.termsProposal !== undefined
         ? {
@@ -648,7 +651,7 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
   "message-write-unconfirmed": {
     group: "fix-here",
     sent: "unstated",
-    notified: "after-failure",
+    notified: "after-either",
     describe: () => ({
       cause: "A message may or may not have reached your partner.",
       step: CLEAR_EXCHANGE_FOLDER_STEP,
@@ -668,7 +671,7 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
   "partner-set-too-large": {
     group: "ask-partner",
     sent: "unstated",
-    notified: "after-failure",
+    notified: "after-either",
     describe: () => ({
       cause: sentence(PARTNER_SET_TOO_LARGE_PROBLEM),
       step: PARTNER_SET_TOO_LARGE_REMEDY,
@@ -677,7 +680,7 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
   "partner-refused-set": {
     group: "ask-partner",
     sent: "unstated",
-    notified: "after-failure",
+    notified: "after-either",
     describe: () => ({
       cause: sentence(PARTNER_REFUSED_SET_PROBLEM),
       step: PARTNER_REFUSED_SET_REMEDY,
@@ -686,7 +689,7 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
   "partner-refused-terms": {
     group: "ask-partner",
     sent: "no-key-or-payload",
-    notified: "after-failure",
+    notified: "after-either",
     describe: () => ({
       cause:
         "Your partner's run refused your linkage terms, which differ from " +
@@ -705,7 +708,7 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
   "partner-refused-certificate": {
     group: "ask-partner",
     sent: "unstated",
-    notified: "after-failure",
+    notified: "after-either",
     describe: (record) =>
       partnerRefusedCertificateText(
         managedSigningFingerprint(record) !== undefined,
@@ -714,7 +717,7 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
   "partner-channel-not-reliable": {
     group: "ask-partner",
     sent: "nothing-sent",
-    notified: "after-failure",
+    notified: "after-either",
     describe: () => ({
       cause:
         "Your partner opened a data channel that can lose or reorder " +
@@ -730,14 +733,14 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
   "refused-partner-certificate": {
     group: "ask-partner",
     sent: "terms-may-be-sent",
-    notified: "after-failure",
+    notified: "after-either",
     describe: (record) =>
       refusedPartnerCertificateText(record, record.lastRun?.partnerCertificate),
   },
   "partner-stopped-signing": {
     group: "ask-partner",
     sent: "terms-may-be-sent",
-    notified: "after-failure",
+    notified: "after-either",
     describe: () => ({
       cause:
         "Your partner's run did not sign, and this exchange signs receipts.",
@@ -755,7 +758,7 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
   "partner-protocol-refusal": {
     group: "ask-partner",
     sent: "unstated",
-    notified: "after-failure",
+    notified: "after-either",
     describe: () => ({
       cause: sentence(PARTNER_PROTOCOL_REFUSAL_PROBLEM),
       step:
@@ -793,7 +796,7 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
   "partner-stop-at-matching-start": {
     group: "ask-partner",
     sent: "unstated",
-    notified: "after-failure",
+    notified: "after-either",
     describe: () => ({
       cause: "Your partner's run stopped as matching started.",
       step: PARTNER_STOPPED_AT_MATCHING_REMEDY,
@@ -810,13 +813,13 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
   "shared-name": {
     group: "ask-partner",
     sent: "unstated",
-    notified: "after-failure",
+    notified: "after-either",
     describe: () => sharedNameText(OWN_LEFTOVER_FILE_STEP),
   },
   "sftp-connections-refused": {
     group: "run-again",
     sent: "unstated",
-    notified: "after-failure",
+    notified: "after-either",
     // Past tense: a later visit reads this once the refusal has ended.
     describe: () => ({
       cause:
@@ -943,7 +946,7 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
   unexplained: {
     group: "confirm",
     sent: "unstated",
-    notified: "after-failure",
+    notified: "after-either",
     describe: () => ({
       cause: "This run could not verify your partner.",
       step:
@@ -1000,7 +1003,7 @@ export function managedFailureNotified(
   after: "failure" | "miss",
 ): boolean {
   const { notified } = KINDS[tier];
-  return notified === "after-either" || notified === `after-${after}`;
+  return after === "miss" ? notified !== "no" : notified === "after-either";
 }
 
 /** The lines `record` gives a tier. */

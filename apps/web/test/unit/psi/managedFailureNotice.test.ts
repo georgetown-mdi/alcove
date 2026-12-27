@@ -36,7 +36,7 @@ const TIERS: Record<
 > = {
   input: [
     FIX_HERE,
-    ["failed"],
+    ["failed", "missed"],
     "The input file is missing, unreadable, or lacks the columns this " +
       "exchange needs. Put a file with those columns in place (input.csv " +
       "in this exchange's folder, where it has one). " +
@@ -44,14 +44,14 @@ const TIERS: Record<
   ],
   "terms-shortfall": [
     FIX_HERE,
-    ["failed"],
+    ["failed", "missed"],
     "Your input file cannot supply every agreed linkage key. Use a file " +
       "that can, or open this app and set the exchange up again. " +
       "Later runs stop the same way until this is fixed.",
   ],
   "too-large": [
     FIX_HERE,
-    ["failed"],
+    ["failed", "missed"],
     "The set of values built from your input file for a linkage key was " +
       "too large, so that set was not sent. Split your input into smaller " +
       "files, then open this app and set up one exchange for each. " +
@@ -60,7 +60,7 @@ const TIERS: Record<
   // The evidence's change was declined, so running again is the step.
   "terms-change": [
     RUN_AGAIN,
-    ["failed"],
+    ["failed", "missed"],
     "Your partner's linkage terms changed and the change was declined, " +
       "so this exchange is unchanged. Open this app and run it again to " +
       "see the change, then accept or decline it. Scheduled runs stop " +
@@ -68,7 +68,7 @@ const TIERS: Record<
   ],
   "turn-provider-credential": [
     FIX_HERE,
-    ["failed"],
+    ["failed", "missed"],
     "This browser had no API token saved for this exchange's TURN key, " +
       "or the relay provider refused the key id or API token. Open this " +
       "app and check both under Connection settings on this exchange's " +
@@ -78,7 +78,7 @@ const TIERS: Record<
   "custody-unreadable": [FIX_HERE, []],
   "partner-set-too-large": [
     ASK_PARTNER,
-    ["failed"],
+    ["failed", "missed"],
     "Your partner's set of values for a linkage key is larger than this " +
       "browser can match. Ask your partner to split their input into " +
       "smaller files and set up one exchange for each. Or run your side " +
@@ -87,7 +87,7 @@ const TIERS: Record<
   ],
   "partner-refused-set": [
     ASK_PARTNER,
-    ["failed"],
+    ["failed", "missed"],
     "Your partner's run refused to send its set of values. Their run " +
       "reported why it refused; ask your partner to fix the cause on " +
       "their side. " +
@@ -95,7 +95,7 @@ const TIERS: Record<
   ],
   "partner-refused-terms": [
     ASK_PARTNER,
-    ["failed"],
+    ["failed", "missed"],
     "Your partner's run refused your linkage terms, which differ from " +
       "theirs. Agree on the terms with your partner, then open this app " +
       "to send yours or apply theirs. " +
@@ -103,7 +103,7 @@ const TIERS: Record<
   ],
   "partner-refused-certificate": [
     ASK_PARTNER,
-    ["failed"],
+    ["failed", "missed"],
     "Your partner stopped the exchange because they sign receipts and " +
       "this exchange does not. Ask your partner to stop signing receipts " +
       "for this exchange, or open this app and turn on 'Sign a receipt' " +
@@ -112,7 +112,7 @@ const TIERS: Record<
   ],
   "partner-channel-not-reliable": [
     ASK_PARTNER,
-    ["failed"],
+    ["failed", "missed"],
     "Your partner opened a data channel that can lose or reorder " +
       "messages, so this run refused it. Ask your partner to connect with " +
       "the Alcove web app or command-line application. " +
@@ -120,7 +120,7 @@ const TIERS: Record<
   ],
   "refused-partner-certificate": [
     ASK_PARTNER,
-    ["failed"],
+    ["failed", "missed"],
     "The signing certificate your partner presented is damaged, for " +
       "another name, or not the one this exchange holds for them. Ask " +
       "your partner to check how they sign. " +
@@ -128,7 +128,7 @@ const TIERS: Record<
   ],
   "partner-stopped-signing": [
     ASK_PARTNER,
-    ["failed"],
+    ["failed", "missed"],
     "Your partner's run did not sign, and this exchange signs receipts. " +
       "Ask your partner to sign receipts for this exchange again, or open " +
       "this app and turn off 'Sign a receipt' for it. " +
@@ -136,7 +136,7 @@ const TIERS: Record<
   ],
   "partner-protocol-refusal": [
     ASK_PARTNER,
-    ["failed"],
+    ["failed", "missed"],
     "Your partner's data did not follow the exchange protocol. Check " +
       "with your partner which version of Alcove each of you runs: " +
       "whoever runs the older one updates it. " +
@@ -152,7 +152,7 @@ const TIERS: Record<
   ],
   "partner-stop-at-matching-start": [
     ASK_PARTNER,
-    ["failed"],
+    ["failed", "missed"],
     "Your partner's run stopped as matching started. Make sure you both " +
       "run the current version of Alcove, then open this app and run the " +
       "exchange again.",
@@ -160,14 +160,14 @@ const TIERS: Record<
   // The evidence's exchange signs nothing, so running again is the step.
   "signing-identity-missing": [
     RUN_AGAIN,
-    ["failed"],
+    ["failed", "missed"],
     "This browser did not hold the signing key this exchange used " +
       "for that run. This exchange signs nothing now, so open this app " +
       "and run it again.",
   ],
   "shared-name": [
     ASK_PARTNER,
-    ["failed"],
+    ["failed", "missed"],
     "The exchange folder holds a file with this side's name, so the run " +
       "stopped without meeting your partner. The likely cause is that both " +
       "sides set the same name: ask your partner to change peer_id in their " +
@@ -175,7 +175,7 @@ const TIERS: Record<
   ],
   "message-write-unconfirmed": [
     FIX_HERE,
-    ["failed"],
+    ["failed", "missed"],
     "A message may or may not have reached your partner. Remove this " +
       "exchange's files from the exchange folder on the server. Then you and " +
       "your partner both start the exchange again.",
@@ -184,7 +184,7 @@ const TIERS: Record<
   "shard-stalled": [RUN_AGAIN, []],
   "sftp-connections-refused": [
     RUN_AGAIN,
-    ["failed"],
+    ["failed", "missed"],
     "The SFTP server was refusing connections from the SFTP relay's address for a short " +
       "time, usually after failed sign-ins: it answered " +
       '"Not allowed at this time" where it should have identified itself. ' +
@@ -225,7 +225,7 @@ const TIERS: Record<
   ],
   unexplained: [
     CONFIRM,
-    ["failed"],
+    ["failed", "missed"],
     "This run could not verify your partner. Open this app and send your " +
       "partner the message on this exchange's page over your usual trusted " +
       "channel. Confirm with them before you re-invite.",
