@@ -40,9 +40,8 @@ export interface ManagedReinviteTermsRefusal {
   takesTermsUpdate: boolean;
 }
 
-/** A mint refused because the invitation would hold a setting no exchange can
- * use, as core states it, and the kinds of setting it holds
- * (`UnusableInvitationError`). */
+/** A mint refused for settings the invitation would hold, in core's sentences,
+ * and the kinds of those settings (`UnusableInvitationError`). */
 interface ManagedReinviteUnusableSetting {
   cause: "unusable-setting";
   stated: string;
@@ -123,8 +122,8 @@ function reinviteFailureAlert(
     return {
       title: "Could not create a fresh invitation",
       message:
-        `The invitation would hold ${failure.stated}. Your partner's Alcove ` +
-        `would refuse it. ${unusableSettingRemedy(failure.kinds)}`,
+        `${failure.stated} Your partner's Alcove would refuse it. ` +
+        unusableSettingRemedy(failure.kinds),
     };
   if (failure.cause !== "terms-refused")
     return MANAGED_REINVITE_FAILURE_ALERTS[failure.cause];

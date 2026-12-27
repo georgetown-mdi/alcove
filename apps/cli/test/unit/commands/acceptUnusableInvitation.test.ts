@@ -21,7 +21,6 @@ vi.mock("../../../src/onlineBootstrap", async () => {
 });
 
 import { handler as acceptHandler } from "../../../src/commands/accept";
-import { readUsableConfigAsWritten } from "../../../src/config/exchangeConfig";
 import { dialedBrokerHostAndPort } from "../../../src/connection/webrtc/brokerClient";
 import { brokerLocationFromConnection } from "../../../src/connection/webrtc/weriftPeer";
 import { runOnlineBootstrap } from "../../../src/onlineBootstrap";
@@ -68,13 +67,20 @@ function withStep(step: {
   };
 }
 
+/** What a refusal states of a setting no exchange can use. */
+const unusable = (named: string) =>
+  `This invitation holds a setting no exchange can use: ${named}.`;
+const characterIn = (named: string) =>
+  `This invitation cannot be used: ${named} holds a control, ` +
+  "text-direction, or zero-width character.";
+
 const UNUSABLE: Array<[string, () => InvitationToken]> = [
   [
-    "the SFTP server's address",
+    unusable("the SFTP server's address"),
     () => withEndpoint({ channel: "sftp", host: "sftp://sftp.example.org" }),
   ],
   [
-    "the shared folder",
+    characterIn("the shared folder"),
     () =>
       withEndpoint({
         channel: "sftp",
@@ -83,11 +89,24 @@ const UNUSABLE: Array<[string, () => InvitationToken]> = [
       }),
   ],
   [
-    "the coordination server's address",
+    characterIn("the shared folder"),
+    () =>
+      withEndpoint({
+        channel: "sftp",
+        host: "sftp.example.org",
+        path: "/dr\u200b\u202eop",
+      }),
+  ],
+  [
+    characterIn("the shared folder"),
+    () => withEndpoint({ channel: "filedrop", path: "/srv/drop\nin" }),
+  ],
+  [
+    unusable("the coordination server's address"),
     () => withEndpoint({ channel: "webrtc", host: "peer.example.org:9000" }),
   ],
   [
-    "the address of a TURN server",
+    unusable("the address of a TURN server"),
     () =>
       withEndpoint({
         channel: "webrtc",
@@ -96,20 +115,38 @@ const UNUSABLE: Array<[string, () => InvitationToken]> = [
       }),
   ],
   [
-    "the input date format in a transform step of linkage key 1",
+    unusable("the input date format in a transform step of linkage key 1"),
     () => withStep({ function: "parse_date", params: { inputFormat: "yyyy" } }),
   ],
   [
-    "a setting Alcove does not have in a transform step of linkage key 1",
+    unusable(
+      "a setting Alcove does not have in a transform step of linkage key 1",
+    ),
     () => withStep({ function: "trim_whitespace", params: { chars: "x" } }),
   ],
   [
-    "the start and length of the text to keep in a transform step of linkage key 1",
+    unusable(
+      "the start and length of the text to keep in a transform step of linkage key 1",
+    ),
     () => withStep({ function: "substring", params: { start: 0, length: 4 } }),
   ],
   [
-    "a transform step of its linkage keys that Alcove cannot run",
+    unusable("a transform step of its linkage keys that Alcove cannot run"),
     () => withStep({ function: "pad_left" }),
+  ],
+  [
+    characterIn("the SFTP server's address"),
+    () => withEndpoint({ channel: "sftp", host: "sftp\u200b.example.org" }),
+  ],
+  [
+    `${characterIn("the shared folder")} It also holds a setting no exchange ` +
+      "can use: the SFTP server's address.",
+    () =>
+      withEndpoint({
+        channel: "sftp",
+        host: "sftp://sftp.example.org",
+        path: "/dr\u200bop",
+      }),
   ],
 ];
 
@@ -138,8 +175,8 @@ const FORMS: Array<[string, (invitation: string) => Record<string, unknown>]> =
 
 describe.each(FORMS)("alcove %s", (_form, argsFor) => {
   test.each(UNUSABLE)(
-    "refuses an invitation holding %s and writes nothing",
-    async (named, token) => {
+    "writes nothing where it states: %s",
+    async (stated, token) => {
       const reviews = "review-only" in argsFor("");
       const argv = {
         _: [],
@@ -164,8 +201,7 @@ describe.each(FORMS)("alcove %s", (_form, argsFor) => {
 
       expect(exits).toEqual([64]);
       expect(stdio.stderrWrites.join("")).toContain(
-        `This invitation holds a setting no exchange can use: ${named}. Ask ` +
-          "your partner for a new invitation.",
+        `${stated} Ask your partner for a new invitation.`,
       );
       const stdout = stdio.stdoutWrites.join("");
       if (reviews)
@@ -178,38 +214,6 @@ describe.each(FORMS)("alcove %s", (_form, argsFor) => {
       expect(runOnlineBootstrap).not.toHaveBeenCalled();
     },
   );
-});
-
-test("an invitation whose shared folder holds a line break is accepted", async () => {
-  const folder = "/srv/drop\nin";
-  const configFile = path.join(dir, "alcove.yaml");
-  const keyFile = path.join(dir, ".alcove.key");
-  const stdio = captureStdio();
-  try {
-    await acceptHandler({
-      _: [],
-      $0: "alcove",
-      args: [
-        await encodeInvitation(
-          withEndpoint({ channel: "filedrop", path: folder }),
-        ),
-      ],
-      "consent-to-terms": true,
-      identity: "Agency B",
-      "config-file": configFile,
-      "key-file": keyFile,
-      "log-level": "info",
-      record: false,
-    } as unknown as Arguments);
-  } finally {
-    stdio.restore();
-  }
-  expect(
-    readUsableConfigAsWritten({ configFile, keyFile }).spec.connection,
-  ).toMatchObject({
-    channel: "filedrop",
-    path: folder,
-  });
 });
 
 // `accept` has no refusal of its own for a coordination server the dial

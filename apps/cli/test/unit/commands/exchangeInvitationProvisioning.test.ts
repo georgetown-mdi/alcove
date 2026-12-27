@@ -11,7 +11,10 @@ import {
   computeCertificateFingerprint,
   generateSigningIdentity,
 } from "@alcove/core/records/signingIdentity";
-import type { InvitationToken } from "@alcove/core/config/invitation";
+import type {
+  ConnectionEndpoint,
+  InvitationToken,
+} from "@alcove/core/config/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 
@@ -188,6 +191,7 @@ async function seedSignedConfig(
 async function invitationFor(
   terms: LinkageTerms,
   inviterSigningFingerprint?: string,
+  connectionEndpoint?: ConnectionEndpoint,
 ): Promise<string> {
   const token: InvitationToken = {
     version: inviterSigningFingerprint !== undefined ? "3" : "1",
@@ -196,6 +200,7 @@ async function invitationFor(
     ...(inviterSigningFingerprint !== undefined && {
       inviterSigningFingerprint,
     }),
+    ...(connectionEndpoint !== undefined && { connectionEndpoint }),
   };
   return encodeInvitation(token);
 }
@@ -364,6 +369,39 @@ test("a run over the key such an invitation already provided is not refused for 
     invitationVerifier: await deriveHistoryVerifier(INVITE_SECRET),
   });
   await handler(argvWith(await invitationFor(UNUSABLE_TERMS)));
+  expect(logged.errors).toEqual([]);
+  expect(vi.mocked(runProtocol)).toHaveBeenCalledOnce();
+});
+
+const REFUSED_FOLDER: ConnectionEndpoint = {
+  channel: "sftp",
+  host: "sftp.example.org",
+  path: "/dr\u200bop",
+};
+
+test("an invitation whose folder holds a zero-width character is refused before the key is written", async () => {
+  await seedSignedConfig(ACCEPTOR_TERMS);
+  const before = fs.readFileSync(configFile, "utf8");
+  const reported = await refusedRun(
+    argvWith(await invitationFor(INVITER_TERMS, undefined, REFUSED_FOLDER)),
+  );
+  expect(reported).toContain(
+    "This invitation cannot be used: the shared folder holds a control, " +
+      "text-direction, or zero-width character. Ask your partner for a new " +
+      "invitation.",
+  );
+  expect(fs.readFileSync(configFile, "utf8")).toBe(before);
+});
+
+test("a run over the key an invitation with such a folder already provided goes on", async () => {
+  await seedSignedConfig(ACCEPTOR_TERMS);
+  saveKeyFile(keyFile, {
+    sharedSecret: INVITE_SECRET,
+    invitationVerifier: await deriveHistoryVerifier(INVITE_SECRET),
+  });
+  await handler(
+    argvWith(await invitationFor(INVITER_TERMS, undefined, REFUSED_FOLDER)),
+  );
   expect(logged.errors).toEqual([]);
   expect(vi.mocked(runProtocol)).toHaveBeenCalledOnce();
 });

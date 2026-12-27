@@ -626,6 +626,35 @@ test("decodeInvitation refuses a bidi override in a name", async () => {
   ).rejects.toThrow(NAME_SHAPE_MESSAGE);
 });
 
+test.each([
+  ["sftp relayUrl", { channel: "sftp", host: "h", relayUrl: "wss://r\u200b/" }],
+  [
+    "relay websocket",
+    { channel: "webrtc", host: "h", relay: { websocket: "wss://r\u200b/" } },
+  ],
+  [
+    "relay registrar",
+    {
+      channel: "webrtc",
+      host: "h",
+      relay: { turn: ["turn:r.example"], registrar: "https://r\u200b" },
+    },
+  ],
+])(
+  "a zero-width character in %s is refused by that url's own rule",
+  async (_field, connectionEndpoint) => {
+    await expect(
+      decodeInvitation(
+        await encodeRawInvitation({
+          ...baseToken,
+          version: "2",
+          connectionEndpoint,
+        }),
+      ),
+    ).rejects.toThrow(ZodError);
+  },
+);
+
 // A single-pass `psi` invitation handing the result to the accepting party
 // alone, where an empty `payload.send` is what selects the withheld-table fact
 // (withholdsInviterAssociationTable).

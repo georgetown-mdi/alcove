@@ -61,6 +61,12 @@ const OF_KEY_2 = "in a transform step of linkage key 2";
 const CANNOT_RUN =
   "a transform step of its linkage keys that Alcove cannot run";
 
+const A_CHARACTER = "a control, text-direction, or zero-width character";
+const ASK = "Ask your partner for a new invitation.";
+const CORRECT =
+  "Your partner's Alcove would refuse it. Correct this, then make the " +
+  "invitation again.";
+
 const sftp = (fields: object): ConnectionEndpoint => ({
   channel: "sftp",
   host: "sftp.example.org",
@@ -82,24 +88,6 @@ const UNUSABLE: Array<[string, InvitationToken, string]> = [
     "an sftp host with a port",
     token(sftp({ host: `${AUTHORED}.example:22` })),
     SFTP_ADDRESS,
-  ],
-  [
-    "a NUL in the sftp folder",
-    token(sftp({ path: `/${AUTHORED}\0in` })),
-    "the shared folder",
-  ],
-  [
-    "a NUL in one of two sftp folders",
-    {
-      ...token(sftp({ inboundPath: "/in", outboundPath: `/${AUTHORED}\0` })),
-      inviterRetainsFiles: true,
-    },
-    "a shared folder",
-  ],
-  [
-    "a NUL in a shared folder",
-    token({ channel: "filedrop", path: `/${AUTHORED}\0x` }),
-    "the shared folder",
   ],
   [
     "a coordination server host with a path",
@@ -171,34 +159,204 @@ const UNUSABLE: Array<[string, InvitationToken, string]> = [
   ]),
 ];
 
+const CHARACTER_FIELDS: Array<
+  [string, (text: string) => ConnectionEndpoint, string]
+> = [
+  ["an sftp host", (text) => sftp({ host: `h${text}.example` }), SFTP_ADDRESS],
+  ["an sftp path", (text) => sftp({ path: `/d${text}p` }), "the shared folder"],
+  [
+    "an sftp inboundPath",
+    (text) => sftp({ inboundPath: `/i${text}n`, outboundPath: "/out" }),
+    "a shared folder",
+  ],
+  [
+    "an sftp outboundPath",
+    (text) => sftp({ inboundPath: "/in", outboundPath: `/o${text}t` }),
+    "a shared folder",
+  ],
+  [
+    "a filedrop path",
+    (text) => ({ channel: "filedrop", path: `/d${text}p` }),
+    "the shared folder",
+  ],
+  [
+    "a filedrop inboundPath",
+    (text) => ({
+      channel: "filedrop",
+      inboundPath: `/i${text}n`,
+      outboundPath: "/out",
+    }),
+    "a shared folder",
+  ],
+  [
+    "a filedrop outboundPath",
+    (text) => ({
+      channel: "filedrop",
+      inboundPath: "/in",
+      outboundPath: `/o${text}t`,
+    }),
+    "a shared folder",
+  ],
+  [
+    "a webrtc host",
+    (text) => webrtc({ host: `h${text}.example` }),
+    BROKER_ADDRESS,
+  ],
+  ["a webrtc path", (text) => webrtc({ path: `/a${text}i` }), BROKER_PATH],
+  [
+    "a TURN url",
+    (text) =>
+      webrtc({
+        relay: { turn: ["turn:a.example", `turn:b${text}.example`] },
+      }),
+    TURN,
+  ],
+  [
+    "a STUN url",
+    (text) => webrtc({ relay: { stun: [`stun:a${text}.example`] } }),
+    STUN,
+  ],
+];
+
+function endpointToken(connectionEndpoint: ConnectionEndpoint) {
+  return {
+    ...token(connectionEndpoint),
+    ...("inboundPath" in connectionEndpoint && { inviterRetainsFiles: true }),
+  };
+}
+
+const REFUSED_CHARACTERS: Array<[string, string]> = [
+  ["U+0000", "\0"],
+  ["U+0007", "\u0007"],
+  ["U+000A", "\n"],
+  ["U+0085", "\u0085"],
+  ["U+200B", "\u200b"],
+  ["U+200C", "\u200c"],
+  ["U+200D", "\u200d"],
+  ["U+2060", "\u2060"],
+  ["U+FEFF", "\ufeff"],
+  ["U+202E", "\u202e"],
+  ["U+2066", "\u2066"],
+];
+
+describe.each(CHARACTER_FIELDS)(
+  "an invitation with %s",
+  (_field, endpointWith, named) => {
+    const isRelayUrl = named === TURN || named === STUN;
+    test.each(
+      // The schema already refuses white space inside a relay url.
+      REFUSED_CHARACTERS.filter(([, text]) => !isRelayUrl || !/\s/.test(text)),
+    )(
+      "is refused holding %s, on opening and where it is made",
+      async (_name, character) => {
+        await expectRefusals(endpointToken(endpointWith(character)), {
+          opening: `This invitation cannot be used: ${named} holds ${A_CHARACTER}.`,
+          making: `The invitation cannot be used: ${named} holds ${A_CHARACTER}.`,
+        });
+      },
+    );
+  },
+);
+
+/** The whole message of `unusable`'s refusal on opening and on making, each
+ * given without its remedy, quoting none of the invitation. */
+async function expectRefusals(
+  unusable: InvitationToken,
+  { opening, making }: { opening: string; making: string },
+): Promise<void> {
+  const opened = await decodeInvitation(await encodeInvitation(unusable));
+  expect(messageOf(() => refuseUnusableInvitation(opened))).toBe(
+    `${opening} ${ASK}`,
+  );
+  const made: unknown = await encodeUsableInvitation(unusable).catch(
+    (error: unknown) => error,
+  );
+  expect(made).toBeInstanceOf(UnusableInvitationError);
+  expect((made as Error).message).toBe(`${making} ${CORRECT}`);
+  expect(opening + making).not.toContain(AUTHORED);
+}
+
+function messageOf(refuse: () => void): string {
+  try {
+    refuse();
+  } catch (error) {
+    if (error instanceof UnusableInvitationError) return error.message;
+    throw error;
+  }
+  throw new Error("not refused");
+}
+
+const BOTH_FOLDERS = sftp({
+  inboundPath: "/i\u200bn",
+  outboundPath: `/${AUTHORED}\u200b`,
+});
+
+test.each<[string, InvitationToken, string, string | undefined]>([
+  [
+    "two folders, named once",
+    endpointToken(BOTH_FOLDERS),
+    `a shared folder holds ${A_CHARACTER}`,
+    undefined,
+  ],
+  [
+    "a folder and the server's address",
+    token(sftp({ host: "h\u200b.example", path: "/d\u202ep" })),
+    `${SFTP_ADDRESS} and the shared folder each hold ${A_CHARACTER}`,
+    undefined,
+  ],
+  [
+    "a TURN url whose port cannot be dialed either",
+    token(webrtc({ relay: { turn: ["turn:h\u200b.example:0"] } })),
+    `${TURN} holds ${A_CHARACTER}`,
+    undefined,
+  ],
+  [
+    "a folder, beside a server address no exchange can use",
+    token(sftp({ host: `${AUTHORED}.example:22`, path: "/d\u200bp" })),
+    `the shared folder holds ${A_CHARACTER}`,
+    `a setting no exchange can use: ${SFTP_ADDRESS}`,
+  ],
+  [
+    "one TURN url, beside another whose port cannot be dialed",
+    token(
+      webrtc({
+        relay: { turn: ["turn:h\u200b.example", `turn:${AUTHORED}.example:0`] },
+      }),
+    ),
+    `${TURN} holds ${A_CHARACTER}`,
+    `a setting no exchange can use: ${TURN}`,
+  ],
+  [
+    "a folder, beside a transform step",
+    token(
+      sftp({ path: "/d\u200bp" }),
+      termsWithSteps({ function: "pad_left" }),
+    ),
+    `the shared folder holds ${A_CHARACTER}`,
+    `a setting no exchange can use: ${CANNOT_RUN}`,
+  ],
+])(
+  "a character in %s is stated, with any other reason after it",
+  async (_label, unusable, characters, settings) => {
+    await expectRefusals(unusable, {
+      opening:
+        `This invitation cannot be used: ${characters}.` +
+        (settings === undefined ? "" : ` It also holds ${settings}.`),
+      making:
+        `The invitation cannot be used: ${characters}.` +
+        (settings === undefined ? "" : ` It would also hold ${settings}.`),
+    });
+  },
+);
+
 describe("an invitation holding a setting no exchange can use", () => {
   test.each(UNUSABLE)(
-    "%s is refused on opening, naming it and quoting none of the invitation",
+    "%s is refused on opening and where it is made, naming it and quoting none of the invitation",
     async (_label, unusable, named) => {
-      const opened = await decodeInvitation(await encodeInvitation(unusable));
-      let refusal: unknown;
-      try {
-        refuseUnusableInvitation(opened);
-      } catch (error) {
-        refusal = error;
-      }
-      expect(refusal).toBeInstanceOf(UnusableInvitationError);
-      expect((refusal as Error).message).toBe(
-        `This invitation holds a setting no exchange can use: ${named}. Ask ` +
-          "your partner for a new invitation.",
-      );
-      expect((refusal as Error).message).not.toContain(AUTHORED);
-    },
-  );
-
-  test.each(UNUSABLE)(
-    "%s is refused where it is made",
-    async (_label, unusable, named) => {
-      await expect(encodeUsableInvitation(unusable)).rejects.toThrow(
-        `The invitation would hold a setting no exchange can use: ${named}. ` +
-          "Your partner's Alcove would refuse it. Correct this, then make the " +
-          "invitation again.",
-      );
+      await expectRefusals(unusable, {
+        opening: `This invitation holds a setting no exchange can use: ${named}.`,
+        making: `The invitation would hold a setting no exchange can use: ${named}.`,
+      });
     },
   );
 
@@ -240,10 +398,13 @@ test.each<[string, ConnectionEndpoint | undefined]>([
     { channel: "filedrop", path: "/srv/my drop" },
   ],
   [
-    "a shared folder with a line break",
-    { channel: "filedrop", path: "/srv/drop\nin" },
+    "an sftp folder with an accented letter",
+    sftp({ path: "/d\u00e9p\u00f4t" }),
   ],
-  ["an sftp folder with a line break", sftp({ path: "/drop\r\nin" })],
+  [
+    "an sftp folder with a right-to-left mark",
+    sftp({ path: "/\u05d0\u200f/in" }),
+  ],
   [
     "a webrtc endpoint with relays",
     webrtc({

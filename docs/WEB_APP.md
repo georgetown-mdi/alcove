@@ -86,6 +86,7 @@ The steps are in [Accept the invitation](../site/guides/web-accept.md#accept-the
 - **"This invitation could not be read."** Ask your partner for a new one.
 - **The invitation has expired.** Ask your partner to create a new one.
 - **The invitation holds a setting no exchange can use.** The page names the setting, such as the SFTP server's address or a step of a linkage key. Ask your partner for a new invitation.
+- **The invitation cannot be used.** The page names the setting, such as the shared folder, that holds a control, text-direction, or zero-width character. Ask your partner for a new invitation.
 
 A partner whose IT staff run the command line app accepts a web invitation with `alcove accept` instead; see [Accepting and running a WebRTC exchange](CLI.md#accepting-and-running-a-webrtc-exchange).
 

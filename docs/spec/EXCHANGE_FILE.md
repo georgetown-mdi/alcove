@@ -1269,7 +1269,8 @@ are the ordering authority for that path, and it is fail-closed at each step:
    readable by the account the run uses and run the same command again,
    never to remove it, for a permission error.
 3. **Check the expiry and the settings before a write.** Where the store holds
-   no key, an expired code, or one holding a setting no exchange can use
+   no key, an expired code, or one holding a setting no exchange can use or a
+   character its connection endpoint may not hold
    ([INVITATION_TOKEN.md](INVITATION_TOKEN.md#accepting)), raises its
    `UsageError` with nothing written.
 4. **Run on the decoded key, then write it.** The decoded shared secret and

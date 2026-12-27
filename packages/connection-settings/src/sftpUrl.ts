@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { UsageError } from "@alcove/errors/errors";
 import { decodeUrlComponent, redactUrlCredentials } from "./urlComponents.ts";
-import { NAME_CONTROL_CHAR_PATTERN } from "@alcove/untrusted-text/nameControls";
+import { holdsControlOrZeroWidthChar } from "@alcove/untrusted-text/nameControls";
 import { DialPortSchema } from "./dialPort.ts";
 
 // The URL form: docs/CLI.md#configuration.
@@ -33,11 +33,8 @@ export function isBareIpv6Address(host: string): boolean {
 
 // Userinfo (`@`), a scheme or path separator (`/`, which also rules out `://`),
 // the delimiters a WHATWG hostname setter truncates at or rejects (`#`, `?`,
-// `\`), the percent-encoding introducer, whitespace and control characters.
-// The C1 controls and bidi formatting characters come from
-// NAME_CONTROL_CHAR_PATTERN; the zero-width characters are added here.
-const SFTP_HOST_DISALLOWED_CHAR =
-  /[@/\\#?%\s\x00-\x1f\x7f\u200b-\u200d\u2060\ufeff]/;
+// `\`), the percent-encoding introducer, and whitespace.
+const SFTP_HOST_DISALLOWED_CHAR = /[@/\\#?%\s]/;
 
 const BRACKETED_HOST = /^\[([^[\]]*)\]$/;
 
@@ -52,7 +49,7 @@ export function isBareSftpHost(host: string): boolean {
   if (
     host === "" ||
     SFTP_HOST_DISALLOWED_CHAR.test(host) ||
-    NAME_CONTROL_CHAR_PATTERN.test(host)
+    holdsControlOrZeroWidthChar(host)
   ) {
     return false;
   }

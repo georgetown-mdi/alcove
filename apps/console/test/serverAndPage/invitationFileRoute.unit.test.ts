@@ -439,6 +439,38 @@ describe("POST /api/jobs/invitation/file", () => {
     }
   });
 
+  test("an invitation whose folder holds a zero-width character shows the CLI's refusal alone and writes nothing", async () => {
+    const root = seedFolder();
+    const folder = "/dr\u200bop";
+    const refused = await encodeInvitation({
+      version: "1",
+      linkageTerms: getDefaultLinkageTerms("County Health Department"),
+      sharedSecret: generateSharedSecret(),
+      connectionEndpoint: {
+        channel: "sftp",
+        host: "sftp.example.org",
+        path: folder,
+      },
+    });
+    const message =
+      "This invitation cannot be used: the shared folder holds a control, " +
+      "text-direction, or zero-width character. Ask your partner for a new " +
+      "invitation.";
+    cliRefuses("unusableSetting", message);
+    const answer = await readPaste(refused);
+    expect(answer).toEqual({
+      status: "refused",
+      reason: "unusableSetting",
+      cliMessage: expect.stringContaining(message),
+    });
+    expect(JSON.stringify(answer)).not.toContain(folder);
+    expect(invitationPasteReview(clientRead(answer), false)).toEqual({
+      kind: "refused",
+      message: `The CLI refused this invitation. The CLI wrote on stderr: ${message}`,
+    });
+    expect(fs.readdirSync(root)).toEqual([]);
+  });
+
   test("a demo-site link answers the flag the CLI's review states, which the start page refuses it by", async () => {
     const root = seedFolder();
     cliReviews(true);

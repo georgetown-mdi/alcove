@@ -95,7 +95,8 @@ export type DecodedInvitation = Extract<
 /**
  * Decode and validate an encoded invitation for acceptance, failing closed
  * before the consent screen or any connection: an expired token (or an
- * unparseable `expires`), a setting no exchange can use, an endpoint this
+ * unparseable `expires`), a setting no exchange can use or a
+ * character its connection endpoint may not hold, an endpoint this
  * build cannot drive, a `deduplicate`
  * the run cannot honor, a linkage-key transform that does not compile, and
  * terms every run refuses are each refused.
@@ -108,7 +109,8 @@ export type DecodedInvitation = Extract<
  * @throws {Error} on an expired token, an endpoint this build cannot drive, or
  *   terms under which neither party expects output or whose legal agreement
  *   has expired.
- * @throws {UnusableInvitationError} on a setting no exchange can use.
+ * @throws {UnusableInvitationError} on a setting no exchange can use, or a
+ *   character its connection endpoint may not hold.
  * @throws {UsageError} from `deriveAcceptedLinkageTerms`, on terms no run can
  *   use.
  * @throws whatever `decodeInvitation` throws; the accept route renders every

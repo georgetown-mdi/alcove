@@ -64,6 +64,14 @@ test.each<[string, object, LinkageTerms, string]>([
     "connection.server.path",
   ],
   [
+    "a folder with a zero-width character",
+    { ...SFTP, server: { ...SFTP.server, path: "/dr\u200bop" } },
+    TERMS,
+    "The invitation cannot be used: the shared folder holds a control, " +
+      "text-direction, or zero-width character. Your partner's Alcove would " +
+      "refuse it. Correct this, then make the invitation again.",
+  ],
+  [
     "a date format that matches no date",
     SFTP,
     withStep({ function: "parse_date", params: { inputFormat: "yyyy" } }),

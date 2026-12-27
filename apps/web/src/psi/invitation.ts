@@ -507,7 +507,7 @@ export interface InviterSettingsInput {
  *
  * @throws as {@link checkInviterSettings} throws.
  * @throws {UnusableInvitationError} (from core) when the invitation would hold a
- *   setting no exchange can use.
+ *   setting no exchange can use or a character no endpoint may hold.
  */
 export async function generateInvitation(
   params: InviterSettingsInput & {
