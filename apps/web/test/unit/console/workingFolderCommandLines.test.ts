@@ -60,7 +60,7 @@ const COMMANDS: Record<string, WorkingFolderCommandLines> = {
     image: buildImageReference(alcoveVersion()),
   }),
   "apply a run's proposal": workingFolderCommand(
-    ["terms", "apply", "alcove.proposed-terms"],
+    ["terms", "apply", "@alcove.proposed-terms"],
     { interactive: true, image: buildImageReference(alcoveVersion()) },
   ),
   "fingerprint the working folder's identity": imageCommand({

@@ -145,7 +145,7 @@ describe("TermsChangeRecovery: an apply not answered as applied", () => {
       .toBeInTheDocument();
     expectWorkingFolderCommandPerShell(
       app.container,
-      " apply alcove.proposed-terms",
+      " apply @alcove.proposed-terms",
       { interactive: true },
     );
     // The announced sentence stays the sentence alone.

@@ -42,6 +42,7 @@ import { connectionTuningOptions } from "@console/connectionTuningModel";
 import { openMountedConfiguration } from "@jobs/configLoad";
 import { payloadReceiveTakenConsoleNotice } from "@jobs/payloadReceiveTakenNotice";
 import { relayedTermsChangeOf } from "@psi/jobClient/serverJobExchangeDriver";
+import { termsApplyOutcomeMessage } from "@console/termsChangeRecoveryModel";
 
 import {
   cliEntry,
@@ -809,17 +810,15 @@ describe("a partner's terms change, met by a console run of the opened configura
     expectTermsChangeRefusal(refused);
     const beforeApply = readFileSync(workspace.mountedConfig, "utf8");
 
-    // The proposal applied on the command line without --consent-to-terms
-    // and nothing to answer the question: refused, and the configuration is
-    // not changed.
+    // The image's command the page shows, run in the working folder with
+    // nothing to answer the question: the proposal is read and shown, the
+    // apply refused, and the configuration not changed.
+    const { command } = termsApplyOutcomeMessage("error", false);
+    if (command === undefined || "installedCommand" in command)
+      throw new Error("expected the image's command");
+    const words = command.runCommand.split(" ");
     const refusedApply = await startCli({
-      args: [
-        "terms",
-        "apply",
-        `--config-file=${workspace.mountedConfig}`,
-        `--key-file=${path.join(workspace.mount, ".alcove.key")}`,
-        `@${proposalPath()}`,
-      ],
+      args: words.slice(words.indexOf("terms")),
       cwd: workspace.mount,
       timeoutMs: CLI_DEADLINE_MS,
     });

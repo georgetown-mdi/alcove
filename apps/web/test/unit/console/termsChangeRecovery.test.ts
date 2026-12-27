@@ -205,15 +205,15 @@ describe("applying the proposal from the run step", () => {
         runCommand:
           'docker run --rm -it --user "$(id -u):$(id -g)" --mount ' +
           '"type=bind,src=/path/to/your/working-folder,dst=/work" ' +
-          `${image} terms apply alcove.proposed-terms`,
+          `${image} terms apply @alcove.proposed-terms`,
         windowsRunCommand:
           "docker run --rm -it --mount " +
           '"type=bind,src=C:\\path\\to\\your\\working-folder,dst=/work" ' +
-          `${image} terms apply alcove.proposed-terms`,
+          `${image} terms apply "@alcove.proposed-terms"`,
         podmanRunCommand:
           "podman run --rm -it --userns=keep-id:uid=1000,gid=1000 --mount " +
           '"type=bind,src=/path/to/your/working-folder,dst=/work" ' +
-          `${image} terms apply alcove.proposed-terms`,
+          `${image} terms apply @alcove.proposed-terms`,
       });
     }
     for (const outcome of [

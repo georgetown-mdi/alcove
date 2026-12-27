@@ -37,6 +37,10 @@ export const TERMS_APPLIED_ELSEWHERE_TEXT =
   "open it: choose Create an invitation on the start page, then " +
   `"${OPEN_CONFIGURATION_LABEL}".`;
 
+/** The proposal is named as an `@path`: `terms apply` reads a bare name as the
+ * update's own text. */
+const TERMS_APPLY_ARGS = ["terms", "apply", `@${TERMS_PROPOSAL_FILE_NAME}`];
+
 /**
  * The command applying the proposal a run left beside the alcove.yaml in the
  * operator's working folder to that file, for the installed Alcove on Windows
@@ -45,11 +49,8 @@ export const TERMS_APPLIED_ELSEWHERE_TEXT =
  */
 function termsApplyCommand(onWindows: boolean): OneOffCommand {
   return onWindows
-    ? installedCommandLine(
-        ["terms", "apply", `@${TERMS_PROPOSAL_FILE_NAME}`],
-        true,
-      )
-    : workingFolderCommand(["terms", "apply", TERMS_PROPOSAL_FILE_NAME], {
+    ? installedCommandLine(TERMS_APPLY_ARGS, true)
+    : workingFolderCommand(TERMS_APPLY_ARGS, {
         interactive: true,
         image: buildImageReference(alcoveVersion()),
       });
