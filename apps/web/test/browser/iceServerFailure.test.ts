@@ -9,6 +9,10 @@ import { deriveRendezvousPeerId } from "@alcove/core/rendezvous";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
+import {
+  PartnerNoShowError,
+  waitForIncomingConnection,
+} from "@psi/transport/waitForConnection";
 import { DEFAULT_RELAY_SWITCH_LABEL } from "@psi/transport/defaultRelaySwitch";
 import { NO_DIRECT_CONNECTION_TITLE } from "@exchange/webFailureRemedy";
 import { dialAsAcceptor } from "@psi/transport/rendezvous";
@@ -16,7 +20,6 @@ import { failedWithDefaultRelayOff } from "@psi/transport/iceGathering";
 import { failureFor } from "@exchange/runFailure";
 import { guardInboundConnections } from "@psi/transport/inboundConnections";
 import { openPeerMessageConnection } from "@psi/transport/peerMessageConnection";
-import { waitForIncomingConnection } from "@psi/transport/waitForConnection";
 
 import { canReachServer } from "../utils/pspiFixtures.js";
 
@@ -101,7 +104,10 @@ test(
         inviterPeer.once("open", () => resolve());
         inviterPeer.once("error", reject);
       });
-      const inviterSide = waitForIncomingConnection(inviterPeer).then((conn) =>
+      const reached: Array<string> = [];
+      const inviterSide = waitForIncomingConnection(inviterPeer, {
+        onPartnerReached: () => reached.push("inviter"),
+      }).then((conn) =>
         openPeerMessageConnection(conn, { openTimeoutMs: OPEN_TIMEOUT_MS }),
       );
       const acceptorSide = dialAsAcceptor(
@@ -115,6 +121,7 @@ test(
         {
           relay,
           openTimeoutMs: OPEN_TIMEOUT_MS,
+          onPartnerReached: () => reached.push("acceptor"),
           peerFactory: (id, options) => new Peer(id, relayOnly(options)),
         },
       );
@@ -128,9 +135,39 @@ test(
         expectNamesRelay(inviterResult.reason);
       if (acceptorResult.status === "rejected")
         expectNamesRelay(acceptorResult.reason);
+      // Each seat was told of a partner no connection opened to.
+      expect(reached.sort()).toEqual(["acceptor", "inviter"]);
     } finally {
       inviterPeer.destroy();
     }
+  },
+);
+
+test(
+  "a dial to an inviter that never registers reaches no partner",
+  { timeout: 60_000 },
+  async (ctx) => {
+    if (!(await canReachServer(hostString)))
+      return ctx.skip(
+        `PeerJS coordination server at ${hostString} unreachable`,
+      );
+    let reached = 0;
+    const failure: unknown = await dialAsAcceptor(
+      generateSharedSecret(),
+      {
+        channel: "webrtc",
+        host: brokerHost,
+        port: brokerPort,
+        path: "/api/",
+      },
+      {
+        retryDelayMs: 120_000,
+        totalTimeoutMs: 40_000,
+        onPartnerReached: () => (reached += 1),
+      },
+    ).catch((err: unknown) => err);
+    expect(failure).toBeInstanceOf(PartnerNoShowError);
+    expect(reached).toBe(0);
   },
 );
 

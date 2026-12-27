@@ -112,6 +112,9 @@ export interface ManagedRunState {
   /** What the agreed `deduplicate` values resolved to, reported once the terms
    * are agreed on, so the running copy can state the pair. */
   matching: ResolvedMatching | undefined;
+  /** Whether the partner was online with no connection to it open. Shown until
+   * {@link partnerMet} ({@link managedRunConnectingToPartner}). */
+  partnerReached: boolean;
   /** Whether the run has met the partner and started the data exchange. */
   partnerMet: boolean;
   termsChangeQuestion: ManagedTermsChangeQuestion | undefined;
@@ -123,6 +126,7 @@ export const MANAGED_RUN_INITIAL: ManagedRunState = {
   warnings: [],
   notices: [],
   matching: undefined,
+  partnerReached: false,
   partnerMet: false,
   termsChangeQuestion: undefined,
 };
@@ -137,6 +141,7 @@ export type ManagedRunAction =
   | { type: "warning-withdrawn"; message: string }
   /** Escaped as a warning is, at the `onNotice` call. */
   | { type: "notice-raised"; escapedNotice: Displayable }
+  | { type: "partner-reached" }
   | { type: "data-exchange-started" }
   | { type: "matching-resolved"; matching: ResolvedMatching }
   | { type: "terms-change-asked"; question: ManagedTermsChangeQuestion }
@@ -181,6 +186,7 @@ export function managedRunReducer(
         warnings: [],
         notices: [],
         matching: undefined,
+        partnerReached: false,
         partnerMet: false,
       };
     case "warning-raised":
@@ -192,6 +198,8 @@ export function managedRunReducer(
         ...state,
         warnings: withdrawRunWarning(state.warnings, action.message),
       };
+    case "partner-reached":
+      return state.partnerReached ? state : { ...state, partnerReached: true };
     case "data-exchange-started":
       return { ...state, partnerMet: true };
     case "matching-resolved":
@@ -365,6 +373,7 @@ export function managedRunSurfaceReducer(
     case "warning-raised":
     case "warning-withdrawn":
     case "notice-raised":
+    case "partner-reached":
     case "data-exchange-started":
     case "matching-resolved":
     case "terms-change-asked":
@@ -433,6 +442,13 @@ export function managedRunSurfaceReducer(
  * into the working folder. */
 export function managedRunInProgress(state: ManagedRunState): boolean {
   return state.phase.kind === "running" || state.phase.kind === "finishing";
+}
+
+/** Whether the run has reached the partner and is still connecting to it. */
+export function managedRunConnectingToPartner(state: ManagedRunState): boolean {
+  return (
+    state.phase.kind === "running" && state.partnerReached && !state.partnerMet
+  );
 }
 
 /** The finished run's completion, from the moment its outputs arrive. */

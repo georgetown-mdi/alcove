@@ -2001,6 +2001,11 @@ On a large dataset one matching operation can run for minutes with nothing sent 
 
 Under `psi-c`, a completion line's figure is the values the round masks, not the matches.
 
+Before the exchange itself starts, on a WebRTC run, the live line says `Reached your partner. Trying to connect to them` once your partner is online and until the connection to them opens or the attempt ends.
+If the run then fails to connect, your partner was there, and the network between you is what to look at.
+It appears under the same conditions as the live line above and is never logged.
+A partner met only at a WebSocket relay, and an SFTP or shared-folder run, show nothing here.
+
 ### When the faster matching engine does not load
 
 Alcove has two matching engines, a faster one and a slower one that runs everywhere. They give the same result, and your partner can use either.

@@ -91,6 +91,7 @@ Emitted when a protocol stage completes, stating how long it ran so a supervisor
 The partner is online and no connection to it has opened yet, on a `webrtc` connection: its session description arrived through the coordination server, and this party is trying to connect to it directly or through a TURN relay.
 It is emitted at most once a run, when the first description arrives, and later attempts emit no other.
 The first `stage` event after it, or the terminal event, ends what it states.
+At a terminal, the CLI's live line states the same until the connection opens ([CLI.md](../CLI.md#progress-while-a-long-run-works)).
 A partner that this party meets only at a WebSocket relay raises none, and neither does a file-sync run.
 The event has no field of its own.
 

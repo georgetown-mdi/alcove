@@ -199,6 +199,7 @@ async function runListen() {
       onPsiProgress: () => undefined,
       onRunNotice: (notice) => notices.push(notice),
       onExchangePath: () => {},
+      onPartnerReached: () => {},
     })
     .catch(() => undefined);
   const options = vi.mocked(listenAsInviter).mock.lastCall?.[2];

@@ -9,6 +9,7 @@ import {
   MANAGED_RUN_INITIAL,
   MANAGED_RUN_SURFACE_INITIAL,
   managedRunCompletion,
+  managedRunConnectingToPartner,
   managedRunInProgress,
   managedRunInputSource,
   managedRunLiveFailure,
@@ -233,6 +234,27 @@ describe("a run that produces its outputs", () => {
     expect(managedRunLiveFailure(state)).toBeUndefined();
     expect(managedRunCompletion(state)?.outputs).toBe(OUTPUTS);
     expect(managedRunInProgress(state)).toBe(false);
+  });
+});
+
+describe("a partner that is reached", () => {
+  const reached = fold([{ type: "run-started" }, { type: "partner-reached" }]);
+
+  test("is being connected to until the data exchange starts", () => {
+    expect(managedRunConnectingToPartner(fold([{ type: "run-started" }]))).toBe(
+      false,
+    );
+    expect(managedRunConnectingToPartner(reached)).toBe(true);
+    expect(fold([{ type: "partner-reached" }], reached)).toBe(reached);
+    const exchanging = fold([{ type: "data-exchange-started" }], reached);
+    expect(managedRunConnectingToPartner(exchanging)).toBe(false);
+  });
+
+  test("is not carried past the run's failure into the next one", () => {
+    const failed = fold([failedRun(1), { type: "run-settled" }], reached);
+    expect(managedRunConnectingToPartner(failed)).toBe(false);
+    const restarted = fold([{ type: "run-started" }], failed);
+    expect(managedRunConnectingToPartner(restarted)).toBe(false);
   });
 });
 
@@ -832,6 +854,7 @@ const ROUTING: {
     action: { type: "notice-raised", escapedNotice: displayText`notice` },
     owns: ["run"],
   },
+  "partner-reached": { action: { type: "partner-reached" }, owns: ["run"] },
   "data-exchange-started": {
     action: { type: "data-exchange-started" },
     owns: ["run"],

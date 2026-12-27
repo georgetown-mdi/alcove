@@ -425,7 +425,9 @@ export function managedRelayCheckSubject(
  * Absent, both flows keep their shared defaults.
  *
  * Both flows gather against `relayPlan`, the run's {@link managedRunRelayPlan},
- * and report a failure of the path to the partner to `onPathFailed`.
+ * and report a failure of the path to the partner to `onPathFailed`. The
+ * acceptor's dial calls `onPartnerReached` once the inviter answers, before the
+ * channel opens; the inviter's half is the caller's wait.
  *
  * An acceptor given `previousSharedSecret`
  * ({@link managedRendezvousPreviousSecret}) dials under both secrets at once
@@ -444,6 +446,7 @@ export async function beginManagedRendezvous(
     onIdHeld?: () => void;
     onIdFreed?: () => void;
     onPathFailed?: (failure: WebRtcPathFailure) => void;
+    onPartnerReached?: () => void;
     previousSharedSecret?: string;
   },
 ): Promise<ManagedRendezvousAcquisition> {
@@ -489,6 +492,7 @@ export async function beginManagedRendezvous(
       onIdHeld,
       onIdFreed,
       onPathFailed,
+      onPartnerReached: options.onPartnerReached,
     });
   const previous = options.previousSharedSecret;
   const [peer, conn] =

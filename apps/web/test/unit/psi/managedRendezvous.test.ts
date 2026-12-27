@@ -250,6 +250,19 @@ describe("beginManagedRendezvous: side dispatch", () => {
     expect(acceptorCalls[0].options?.totalTimeoutMs).toBe(90_000);
   });
 
+  test("hands the partner's arrival to the acceptor's dial", async () => {
+    stubAppLocation();
+    const { flows, acceptorCalls } = recordingFlows();
+    const onPartnerReached = vi.fn();
+
+    await begin("acceptor", generateSharedSecret(), exchangeFile(), {
+      flows,
+      onPartnerReached,
+    });
+
+    expect(acceptorCalls[0].options?.onPartnerReached).toBe(onPartnerReached);
+  });
+
   test("supplies no dial budget of its own when none is given", async () => {
     stubAppLocation();
     const { flows, acceptorCalls } = recordingFlows();

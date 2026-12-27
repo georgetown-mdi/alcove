@@ -170,6 +170,7 @@ async function acquire(
       onStages: () => {},
       onRunNotice: () => {},
       onExchangePath: () => {},
+      onPartnerReached: () => {},
     })
     .catch((error: unknown) => error);
   if (answer !== undefined) {

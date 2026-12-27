@@ -93,8 +93,8 @@ export interface ExchangeDriverEvents<
    * Reported for a console run alone. Optional, and never terminal. */
   onRunConfiguration?: (configuration: RunConfiguration) => void;
   /** The partner is online and no connection to it has opened yet. Reported by
-   * the console driver alone, from the CLI's `partnerReached` event. Optional
-   * on both sides and never terminal. */
+   * the in-browser driver over WebRTC, and by the console driver from the CLI's
+   * `partnerReached` event. Optional on both sides and never terminal. */
   onPartnerReached?: () => void;
   /** The partner's progress through its current crypto operation while this
    * party waits for it, an integer from 0 to 100, or `undefined` when the
@@ -175,6 +175,7 @@ export function createBrowserExchangeDriver<
       onNotice,
       onResolvedMatching,
       onPsiProgress,
+      onPartnerReached,
       onPartnerProgress,
       onPartnerWait,
     }) =>
@@ -196,6 +197,7 @@ export function createBrowserExchangeDriver<
         onNotice,
         onResolvedMatching,
         onPsiProgress,
+        onPartnerReached,
         onPartnerProgress,
         onPartnerWait,
       }),

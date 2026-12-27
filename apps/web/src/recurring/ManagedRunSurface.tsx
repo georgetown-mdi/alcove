@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import { Alert, Button, FileButton, Loader } from "@mantine/core";
 import { useNavigate } from "@tanstack/react-router";
 
+import { PARTNER_REACHED_TEXT } from "@alcove/core/exchange/stepTimeLeft";
 import { describeResolvedMatching } from "@alcove/core/pairTableProjection";
 
 import {
@@ -81,7 +82,10 @@ import {
   managedReinviteFailureAt,
   managedStandingConditionShown,
 } from "./managedRunRecoveryModel";
-import { managedSurfaceView } from "./managedRunSurfaceModel";
+import {
+  managedRunConnectingToPartner,
+  managedSurfaceView,
+} from "./managedRunSurfaceModel";
 import { managedUnrecordedRunFlagged } from "./managedSurfaceReadsModel";
 
 /**
@@ -572,6 +576,15 @@ export function ManagedRunSurface({ id }: { id: string }) {
               <p className={styles.sub}>
                 Connecting to your partner and running the exchange. Keep this
                 tab open.
+              </p>
+            )}
+            {running && (
+              // Mounted, empty, from the run's start, because a region mounted
+              // together with its text is often not announced.
+              <p className={styles.sub} role="status" aria-atomic="true">
+                {managedRunConnectingToPartner(runState)
+                  ? PARTNER_REACHED_TEXT
+                  : ""}
               </p>
             )}
             {running && matching !== undefined && (

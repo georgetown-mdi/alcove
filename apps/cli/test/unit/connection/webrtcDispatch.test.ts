@@ -2,7 +2,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { vi, test, expect, beforeEach, afterEach } from "vitest";
+import { vi, describe, test, expect, beforeEach, afterEach } from "vitest";
+import logLibrary from "loglevel";
 
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type {
@@ -1108,6 +1109,87 @@ test("a run whose partner is reached says so on the event stream before its conn
   expect(emitted.indexOf("partnerReached")).toBeLessThan(
     emitted.indexOf("error"),
   );
+});
+
+describe("the terminal's line for a partner that is reached", () => {
+  const REACHED = "\rReached your partner. Trying to connect to them\x1b[K";
+  const CLEARED = "\r\x1b[K";
+  const original = {
+    isTTY: process.stderr.isTTY,
+    columns: process.stderr.columns,
+    term: process.env.TERM,
+    level: logLibrary.getLevel(),
+  };
+
+  afterEach(() => {
+    process.stderr.isTTY = original.isTTY;
+    process.stderr.columns = original.columns;
+    if (original.term === undefined) delete process.env.TERM;
+    else process.env.TERM = original.term;
+    logLibrary.setDefaultLevel(original.level);
+  });
+
+  /** What a run whose dial is `dial` writes to a stderr that is, or is not,
+   * a terminal. */
+  async function stderrOf(
+    isTTY: boolean,
+    dial: (options: { onPartnerReached?: () => void }) => void,
+  ): Promise<Array<string>> {
+    const keyFilePath = path.join(tmpDir, "line.key");
+    saveKeyFile(keyFilePath, { sharedSecret: SECRET });
+    process.stderr.isTTY = isTTY;
+    process.stderr.columns = 80;
+    process.env.TERM = "xterm-256color";
+    logLibrary.setDefaultLevel(logLibrary.levels.INFO);
+    vi.mocked(openWebRtcMessageConnection).mockImplementationOnce(
+      async (options) => {
+        dial(options);
+        throw new ConnectionError("no path", "transport");
+      },
+    );
+    const written: Array<string> = [];
+    const write = vi
+      .spyOn(process.stderr, "write")
+      .mockImplementation((chunk: string | Uint8Array) => {
+        written.push(String(chunk));
+        return true;
+      });
+    try {
+      await expect(
+        runProtocol({
+          connection: webrtcConnection("inviter"),
+          auth: { sharedSecret: SECRET, keyStore: fileKeyStore(keyFilePath) },
+          prepared: minimalPrepared,
+          output: path.join(tmpDir, "line.csv"),
+          verbosity: 0,
+          loggerName: "test",
+        }),
+      ).rejects.toThrow("no path");
+    } finally {
+      write.mockRestore();
+    }
+    return written;
+  }
+
+  test("is drawn once for a run that reaches the partner twice, and cleared as the dial fails", async () => {
+    const written = await stderrOf(true, (options) => {
+      options.onPartnerReached?.();
+      options.onPartnerReached?.();
+    });
+    expect(written).toStrictEqual([REACHED, CLEARED]);
+    expect(mockState.logLines.join("\n")).not.toContain("Reached your partner");
+  });
+
+  test("is not drawn where the partner is never reached", async () => {
+    expect(await stderrOf(true, () => {})).toStrictEqual([]);
+  });
+
+  test("is not written to a stderr that is not a terminal", async () => {
+    expect(
+      await stderrOf(false, (options) => options.onPartnerReached?.()),
+    ).toStrictEqual([]);
+    expect(mockState.logLines.join("\n")).not.toContain("Reached your partner");
+  });
 });
 
 test("the notice of a held id states the retry window and what else it can mean", () => {

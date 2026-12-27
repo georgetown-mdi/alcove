@@ -61,6 +61,8 @@ vi.mock("../../src/psiProgressDisplay", () => ({
     report: () => {},
     partnerWait: () => {},
     stage: () => {},
+    partnerReached: () => {},
+    connectionSettled: () => {},
     close: () => runEvents.ordered.push("progress display closed"),
   }),
   terminalPsiStatusLine: () => undefined,

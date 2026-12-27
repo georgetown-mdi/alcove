@@ -370,6 +370,49 @@ describe("dialAsAcceptor", () => {
     expect(fake.destroy).toHaveBeenCalledTimes(1);
   });
 
+  test("reports the partner once, on the attempt the inviter answers", async () => {
+    stubWindow();
+    const fake = new FakePeer();
+    const cap = captureFactory(fake);
+    const onPartnerReached = vi.fn();
+    const promise = dialAsAcceptor(generateSharedSecret(), endpoint, {
+      peerFactory: cap.factory,
+      retryDelayMs: 1,
+      onPartnerReached,
+    });
+    const peerConnections: Array<
+      EventTarget & { remoteDescription: object | null }
+    > = [];
+    fake.connect.mockImplementation(() => {
+      const pc = Object.assign(new EventTarget(), {
+        remoteDescription: null,
+        iceGatheringState: "new",
+        getConfiguration: () => ({ iceServers: [] }),
+      });
+      peerConnections.push(pc);
+      const conn = Object.assign(new FakeConn(), { peerConnection: pc });
+      fake.conns.push(conn);
+      return conn as unknown as DataConnection;
+    });
+
+    await vi.waitFor(() =>
+      expect(fake.listenerCount("open")).toBeGreaterThan(0),
+    );
+    fake.emit("open", "acceptor");
+    await vi.waitFor(() => expect(fake.connect).toHaveBeenCalledTimes(1));
+    fake.emit("error", { type: "peer-unavailable" });
+    await vi.waitFor(() => expect(fake.connect).toHaveBeenCalledTimes(2));
+    expect(onPartnerReached).not.toHaveBeenCalled();
+
+    peerConnections[1].remoteDescription = { type: "answer" };
+    peerConnections[1].dispatchEvent(new Event("signalingstatechange"));
+    expect(onPartnerReached).toHaveBeenCalledTimes(1);
+    fake.conns[1].emit("open");
+    await promise;
+    peerConnections[1].dispatchEvent(new Event("signalingstatechange"));
+    expect(onPartnerReached).toHaveBeenCalledTimes(1);
+  });
+
   test("a channel that will not open is a transport fault, not a no-show", async () => {
     stubWindow();
     const fake = new FakePeer();

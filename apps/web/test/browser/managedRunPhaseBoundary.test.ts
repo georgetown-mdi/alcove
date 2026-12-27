@@ -28,7 +28,11 @@ import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 // `false` would show the no-show state for the post-boundary run, and a literal
 // `true` would show the neutral transport state for the pre-boundary one.
 
-const phase = vi.hoisted(() => ({ dataExchangeStarted: false }));
+const phase = vi.hoisted(() => ({
+  dataExchangeStarted: false,
+  /** When set, the run stays in flight until it resolves. */
+  held: undefined as Promise<void> | undefined,
+}));
 
 /** The configs the surface handed the driver, so a check can read what an
  * attended run asks for as well as how it classifies what comes back. */
@@ -53,14 +57,13 @@ vi.mock("@psi/managed/managedRunDriver", async () => {
   const { PartnerNoShowError } =
     await import("@psi/transport/waitForConnection");
   return {
-    runManagedExchangeInBrowser: (config: {
+    runManagedExchangeInBrowser: async (config: {
       options?: { onDataExchangeStart?: () => void };
     }) => {
       driverConfigs.seen.push(config);
       if (phase.dataExchangeStarted) config.options?.onDataExchangeStart?.();
-      return Promise.reject(
-        new PartnerNoShowError("timed out waiting for the other party"),
-      );
+      await phase.held;
+      throw new PartnerNoShowError("timed out waiting for the other party");
     },
   };
 });
@@ -109,6 +112,7 @@ async function runUntilItFails(): Promise<void> {
 
 beforeEach(async () => {
   phase.dataExchangeStarted = false;
+  phase.held = undefined;
   driverConfigs.seen.length = 0;
   await clearManagedExchanges();
 });
@@ -156,6 +160,42 @@ describe("the run surface reports its own data-exchange boundary", () => {
     expect(app.container.textContent).not.toContain(
       "none of your records left this device",
     );
+  });
+
+  test("a partner reached is announced in a region mounted before it, until the data exchange starts", async () => {
+    expectConsole(
+      "error",
+      "PartnerNoShowError: timed out waiting for the other party",
+    );
+    let release = () => {};
+    phase.held = new Promise((resolve) => (release = resolve));
+    await runUntilItFails();
+    const config = driverConfigs.seen[0] as {
+      onPartnerReached: () => void;
+      options: { onDataExchangeStart: () => void };
+    };
+    const regions = () => [
+      ...app.container.querySelectorAll('p[role="status"]'),
+    ];
+    await vi.waitFor(() => expect(regions()).toHaveLength(1));
+    const [region] = regions();
+    expect(region.textContent).toBe("");
+
+    config.onPartnerReached();
+    await vi.waitFor(() =>
+      expect(region.textContent).toBe(
+        "Reached your partner. Trying to connect to them",
+      ),
+    );
+    config.options.onDataExchangeStart();
+    await vi.waitFor(() => expect(region.textContent).toBe(""));
+    expect(region.isConnected).toBe(true);
+
+    release();
+    await expect
+      .element(page.getByText("The run could not be completed"))
+      .toBeInTheDocument();
+    expect(app.container.textContent).not.toContain("Reached your partner");
   });
 
   test("asks for no peer-wait bound of its own", async () => {

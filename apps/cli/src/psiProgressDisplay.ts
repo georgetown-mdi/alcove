@@ -6,7 +6,9 @@
 //
 // While this party waits on its partner, the live line states the partner's
 // progress through its own operation instead (onPartnerProgress), or only that
-// this party is waiting where the partner sends none (onPartnerWait).
+// this party is waiting where the partner sends none (onPartnerWait). Before
+// the PSI phase, it states that the partner is online while the WebRTC
+// connection to it is still opening.
 //
 // The same step and time go to `onOwnProgress`, terminal or not, which the
 // callers wire to the event stream (docs/spec/CLI_EVENTS.md, ownProgress).
@@ -19,6 +21,7 @@
 import logLibrary from "loglevel";
 
 import {
+  PARTNER_REACHED_TEXT,
   partnerProgressText,
   settledPartnerWait,
   shownStepProgress,
@@ -89,6 +92,14 @@ export interface PsiStatusLine {
 /** Takes core's PSI progress reports and renders them. */
 export interface PsiProgressDisplay {
   report(progress: PsiProgress): void;
+  /**
+   * The partner is online and the connection to it is still opening, drawn on
+   * the live line until {@link connectionSettled}, after which a call draws
+   * nothing.
+   */
+  partnerReached(): void;
+  /** The connection to the partner opened, or the run stopped trying. */
+  connectionSettled(): void;
   /**
    * The partner's progress figure, drawn on the live line while no operation
    * of this party's runs, or `undefined` to clear it.
@@ -200,6 +211,8 @@ export function createPsiProgressDisplay(
   let stageId: string | undefined;
   let partnerPercent: number | undefined;
   let waiting = false;
+  let reachedPartner = false;
+  let connectionIsSettled = false;
   let ticker: ReturnType<typeof setInterval> | undefined;
   let drawn = false;
   let reportedText: string | undefined;
@@ -217,7 +230,10 @@ export function createPsiProgressDisplay(
     if (ticker !== undefined) return;
     const draws =
       statusLine !== undefined &&
-      (running !== undefined || partnerPercent !== undefined || waiting);
+      (running !== undefined ||
+        partnerPercent !== undefined ||
+        waiting ||
+        reachedPartner);
     const reports =
       options.onOwnProgress !== undefined && running !== undefined;
     if (!draws && !reports) return;
@@ -250,6 +266,9 @@ export function createPsiProgressDisplay(
     } else if (waiting) {
       drawn = true;
       statusLine.draw(WAITING_FOR_PARTNER_TEXT);
+    } else if (reachedPartner) {
+      drawn = true;
+      statusLine.draw(PARTNER_REACHED_TEXT);
     }
   };
 
@@ -301,6 +320,20 @@ export function createPsiProgressDisplay(
       if (line !== undefined) options.milestone(line);
       startTickerIfNeeded();
     },
+    partnerReached(): void {
+      if (closed || connectionIsSettled || reachedPartner) return;
+      reachedPartner = true;
+      draw();
+      startTickerIfNeeded();
+    },
+    connectionSettled(): void {
+      connectionIsSettled = true;
+      if (!reachedPartner) return;
+      reachedPartner = false;
+      if (running !== undefined) return;
+      stopTicker();
+      clearLine();
+    },
     partnerProgress(percent: number | undefined): void {
       if (closed) return;
       partnerPercent = isProgressPercent(percent) ? percent : undefined;
@@ -325,6 +358,7 @@ export function createPsiProgressDisplay(
       partnerWaitLine.end();
       running = undefined;
       partnerPercent = undefined;
+      reachedPartner = false;
       stopTicker();
       clearLine();
       removeLogLineHook?.();

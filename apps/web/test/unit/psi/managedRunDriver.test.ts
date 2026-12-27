@@ -2136,9 +2136,11 @@ describe("the peer-wait bound", () => {
       relayPlan: { relaysLeftOut: [], websocketRelays: [] },
       onIdHeld: expect.any(Function),
       onIdFreed: expect.any(Function),
+      onPartnerReached: expect.any(Function),
     });
     expect(rendezvousOptions().inboundWait).toEqual({
       signal: expect.any(AbortSignal),
+      onPartnerReached: expect.any(Function),
     });
   });
 
@@ -2163,10 +2165,12 @@ describe("the peer-wait bound", () => {
       relayPlan: { relaysLeftOut: [], websocketRelays: [] },
       onIdHeld: expect.any(Function),
       onIdFreed: expect.any(Function),
+      onPartnerReached: expect.any(Function),
       peerWaitTimeoutMs: 90_000,
     });
     expect(rendezvousOptions().inboundWait).toEqual({
       signal: expect.any(AbortSignal),
+      onPartnerReached: expect.any(Function),
       timeoutMs: 90_000,
     });
   });
@@ -2206,6 +2210,37 @@ describe("the peer-wait bound", () => {
     expect(notices).toEqual([HELD_ID_RUN_NOTICE]);
     expect(rendezvousOptions().inboundWait?.timeoutMs).toBe(90_000 - heldMs);
   });
+});
+
+describe("a partner that is reached", () => {
+  test.each([
+    { run: "live", cancelled: false, calls: 1 },
+    { run: "cancelled", cancelled: true, calls: 0 },
+  ])(
+    "by the inviter's wait is reported $calls times to the caller of a $run run",
+    async ({ cancelled, calls }) => {
+      const { mc } = makeParkedCloseMc();
+      mockedOpen.mockResolvedValue(mc);
+      acquireResources("inviter");
+      const controller = new AbortController();
+      const onPartnerReached = vi.fn();
+      mockedWaitForIncoming.mockImplementationOnce((_peer, options) => {
+        if (cancelled) controller.abort();
+        options?.onPartnerReached?.();
+        return Promise.reject(new Error("stopped there"));
+      });
+
+      await runManagedExchangeInBrowser({
+        record: recordForSide("inviter"),
+        source: SOURCE,
+        signal: controller.signal,
+        urls: URLS,
+        onPartnerReached,
+      }).catch(() => undefined);
+
+      expect(onPartnerReached).toHaveBeenCalledTimes(calls);
+    },
+  );
 });
 
 describe("naming the input columns a saved run does not send", () => {

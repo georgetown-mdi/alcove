@@ -32,6 +32,7 @@ import {
 import {
   recordRelaysLeftOut,
   watchIceGathering,
+  watchPartnerAnswer,
   withIceServerFailure,
   withPeerRelaysLeftOut,
 } from "./iceGathering";
@@ -650,6 +651,8 @@ function delay(
  * timeout is a plain error instead, since reaching it means the id IS
  * registered but the channel will not open. `onPathFailed` takes that
  * timeout, a channel error, and a lost coordination server as path failures.
+ * `onPartnerReached` is called once the inviter answers an attempt, before its
+ * channel opens.
  */
 async function dialInviterWithRetry(
   peer: Peer,
@@ -660,6 +663,7 @@ async function dialInviterWithRetry(
     totalTimeoutMs: number;
     signal?: AbortSignal;
     onPathFailed?: (failure: WebRtcPathFailure) => void;
+    onPartnerReached?: () => void;
   },
 ): Promise<DataConnection> {
   const { retryDelayMs, openTimeoutMs, totalTimeoutMs, signal, onPathFailed } =
@@ -694,10 +698,14 @@ async function dialInviterWithRetry(
     new Promise<DialAttempt>((resolve, reject) => {
       const conn = peer.connect(inviterId, { reliable: true });
       watchIceGathering(conn);
+      const stopAnswerWatch = watchPartnerAnswer(conn, () =>
+        options.onPartnerReached?.(),
+      );
       let settled = false;
       const settle = (action: () => void) => {
         if (settled) return;
         settled = true;
+        stopAnswerWatch();
         conn.off("open", onOpen);
         conn.off("error", onConnError);
         clearTimeout(timer);
@@ -882,6 +890,8 @@ async function registerPastHeldId(
  *                      an unanswered
  *                      registration, a lost coordination server, a channel
  *                      error and a spent channel-open bound as path failures;
+ *                      `onPartnerReached` is called once the inviter
+ *                      answers, before the channel opens;
  *                      `relaySecret` is the secret the relay credential is
  *                      minted from where it is not `sharedSecret`: a managed
  *                      run's current secret, while it also dials under its
@@ -894,6 +904,7 @@ export async function dialAsAcceptor(
     relaySecret?: string;
     retryDelayMs?: number;
     openTimeoutMs?: number;
+    onPartnerReached?: () => void;
   },
 ): Promise<[Peer, DataConnection]> {
   const signal = options?.signal;
@@ -942,6 +953,7 @@ export async function dialAsAcceptor(
         deadline === undefined ? totalTimeoutMs : deadline - Date.now(),
       signal,
       onPathFailed: options?.onPathFailed,
+      onPartnerReached: options?.onPartnerReached,
     });
     return [peer, conn];
   } catch (err) {

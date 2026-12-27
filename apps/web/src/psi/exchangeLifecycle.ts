@@ -183,6 +183,9 @@ interface AcquireContext {
   /** State which path carries the exchange, shown as information rather than
    * as a warning. */
   onExchangePath: (message: string) => void;
+  /** Report that the partner is online over WebRTC, before any connection to
+   * it has opened. */
+  onPartnerReached: () => void;
 }
 
 /**
@@ -450,6 +453,10 @@ interface RunExchangeLifecycleOptions<
    * it settles, for an owner showing a live progress line through the minutes
    * one of them can run. Optional. */
   onPsiProgress?: (progress: PsiProgress) => void;
+  /** The partner is online over WebRTC and no connection to it has opened
+   * yet. Not called for a partner met only at a WebSocket relay or over SFTP.
+   * Optional. */
+  onPartnerReached?: () => void;
   /** The partner's progress through its current crypto operation while this
    * party waits for it, an integer from 0 to 100, or `undefined` when the
    * figure no longer applies. Optional. */
@@ -513,6 +520,7 @@ export async function runExchangeLifecycle<
     onNotice,
     onResolvedMatching,
     onPsiProgress,
+    onPartnerReached,
     onPartnerProgress,
     onPartnerWait,
   } = options;
@@ -585,6 +593,7 @@ export async function runExchangeLifecycle<
       onRunNotice: emitRunNotice,
       onRunNoticeWithdrawn: withdrawRunNotice,
       onExchangePath: emitExchangePath,
+      onPartnerReached: ifLive(() => onPartnerReached?.()),
     });
   } catch (error) {
     // acquire is atomic: it has already torn down anything it built, so there is

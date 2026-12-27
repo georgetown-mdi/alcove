@@ -269,6 +269,10 @@ export interface ManagedRunDriverConfig {
    * the exchange. Optional: a caller that omits it gets the line through
    * {@link onWarning}. */
   onNotice?: (message: string) => void;
+  /** The partner is online over WebRTC and no connection to it has opened
+   * yet. Not called for a partner met only at a WebSocket relay or over SFTP.
+   * Optional: a scheduled run has nobody reading it and omits it. */
+  onPartnerReached?: () => void;
   /** What the two parties' agreed `deduplicate` values resolved to, reported
    * once the terms are agreed on and before the first round. It states the run's
    * own terms rather than raising a notice, so an attended re-run shows it as
@@ -340,6 +344,7 @@ export function runManagedExchangeInBrowser(
     onWarning,
     onWarningWithdrawn,
     onNotice,
+    onPartnerReached,
     onResolvedMatching,
     onPairTableFactors,
     onDefaultRelayEnrollment,
@@ -373,6 +378,9 @@ export function runManagedExchangeInBrowser(
   const emitExchangePath = (message: string) => {
     if (signal.aborted) return;
     (onNotice ?? onWarning)?.(message);
+  };
+  const emitPartnerReached = () => {
+    if (!signal.aborted) onPartnerReached?.();
   };
 
   // How the operator's cancel reaches the exchange itself: @alcove/connection's
@@ -877,6 +885,7 @@ export function runManagedExchangeInBrowser(
             if (!signal.aborted) onWarningWithdrawn?.(HELD_ID_RUN_NOTICE);
           },
           onPathFailed,
+          onPartnerReached: emitPartnerReached,
           ...previousOption,
           ...(peerWaitTimeoutMs !== undefined ? { peerWaitTimeoutMs } : {}),
         });
@@ -889,6 +898,7 @@ export function runManagedExchangeInBrowser(
             conn = await waitForIncomingConnection(peer, {
               signal: webRtcSignal,
               onPathFailed,
+              onPartnerReached: emitPartnerReached,
               ...(peerWaitTimeoutMs !== undefined
                 ? { timeoutMs: Math.max(1, peerWaitTimeoutMs - heldMs) }
                 : {}),

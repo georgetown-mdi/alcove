@@ -3792,6 +3792,7 @@ describe("a hosted SFTP invite run in this tab", () => {
         onStages: () => {},
         onRunNotice: () => {},
         onExchangePath: () => {},
+        onPartnerReached: () => {},
       })
       .catch((error: unknown) => error);
     if (confirm)
