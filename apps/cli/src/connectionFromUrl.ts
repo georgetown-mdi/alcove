@@ -133,20 +133,22 @@ export function channelFromURL(url: URL): ConnectionConfig["channel"] {
 
 // The directory a file:// URL names on THIS platform. `fileURLToPath` rejects
 // a URL whose pathname is not an absolute path here -- on Windows that is any
-// URL naming no drive, so file:///mnt/share (the form a POSIX host takes) has
-// no Windows path at all, and a percent-encoded separator is rejected
-// everywhere. Each is the operator's own argument, so it is a usage error
-// rather than the raw TypeError, which would leave the run reporting an
-// internal failure.
+// URL naming neither a drive nor a server, so file:///mnt/share (the form a
+// POSIX host takes) has no Windows path at all, and a percent-encoded
+// separator is rejected everywhere. Each is the operator's own argument, so it
+// is a usage error rather than the raw TypeError, which would leave the run
+// reporting an internal failure.
 function localDirectoryFromFileURL(url: URL): string {
+  const windows = process.platform === "win32";
   try {
-    return fileURLToPath(url);
+    return fileURLToPath(url, { windows });
   } catch (cause) {
     throw new UsageError(
       `file:// URL names no directory on this system: ` +
         `${redactUrlCredentials(url)}` +
-        (process.platform === "win32"
-          ? "; on Windows name a drive, e.g. file:///C:/share/drop"
+        (windows
+          ? "; on Windows name a drive or a network share, e.g. " +
+            "file:///C:/share/drop or file://server/share/drop"
           : ""),
       { cause },
     );
@@ -172,11 +174,19 @@ export function connectionFromURL(
   const channel = channelFromURL(url);
 
   if (channel === "filedrop") {
-    if (url.hostname && url.hostname !== "localhost")
-      throw new UsageError(
-        `file:// URLs must use three slashes (e.g. file:///mnt/share/drop) ` +
-          `or file://localhost/path; got: ${redactUrlCredentials(url)}`,
-      );
+    if (url.hostname && url.hostname !== "localhost") {
+      if (process.platform !== "win32")
+        throw new UsageError(
+          `file:// URLs must use three slashes (e.g. file:///mnt/share/drop) ` +
+            `or file://localhost/path; got: ${redactUrlCredentials(url)}`,
+        );
+      // Without a share, `\\server\` resolves to a folder on the current drive.
+      if (/^\/*$/.test(url.pathname))
+        throw new UsageError(
+          "a file:// URL that names a server must also name a share, e.g. " +
+            `file://server/share/drop; got: ${redactUrlCredentials(url)}`,
+        );
+    }
     if (url.href.includes("?") || url.href.includes("#"))
       throw new UsageError(
         "a file:// URL takes no ? or # after the folder; for a folder whose " +

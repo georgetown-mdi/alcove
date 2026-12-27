@@ -106,6 +106,7 @@ import {
   platformAbsolutePath,
   platformFileUrl,
 } from "../../platformPaths";
+import { setPlatform } from "../../stubPlatform";
 import {
   configuredIdentityRequired,
   configuredIdentityStillPlaceholder,
@@ -2004,6 +2005,29 @@ async function onlineInvite(
     infos: infoSpy.mock.calls.map((call) => String(call[0])),
   };
 }
+
+test("validateInvite: online over a network share URL on Windows discloses the folder's name alone", async () => {
+  const restore = setPlatform("win32");
+  try {
+    const { ready, token } = await onlineInvite(
+      new URL("file://fileserver.invalid/agencyshare/drop"),
+    );
+    expect(token.connectionEndpoint).toEqual({
+      channel: "filedrop",
+      path: "drop",
+    });
+    const disclosed = JSON.stringify(token);
+    expect(disclosed).not.toContain("fileserver");
+    expect(disclosed).not.toContain("agencyshare");
+    if (ready.mode !== "online" || ready.connection.channel !== "filedrop")
+      throw new Error("expected an online filedrop invite");
+    expect(ready.connection.path).toBe(
+      "\\\\fileserver.invalid\\agencyshare\\drop",
+    );
+  } finally {
+    restore();
+  }
+});
 
 test("validateInvite: online filedrop names the shared folder by the last part of its path", async () => {
   const { ready, token, infos } = await onlineInvite(

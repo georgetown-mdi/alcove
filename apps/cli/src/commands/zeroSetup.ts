@@ -71,6 +71,7 @@ import {
   connectionFromURL,
 } from "../connectionFromUrl";
 import { folderSourcesFromUrl } from "../connection/folderSources";
+import { isNetworkFolderPath } from "../networkFolder";
 import {
   addCommonBootstrapOptions,
   addCsvDelimiterOption,
@@ -418,10 +419,12 @@ export function resolvePositionals(positionals: Array<unknown>): {
     "",
     "[options] URL INPUT_FILE [OUTPUT_FOLDER]",
   );
-  if (isWindowsDrivePath(arg0))
+  const windows = process.platform === "win32";
+  if (isWindowsDrivePath(arg0) || (windows && isNetworkFolderPath(arg0)))
     throw new UsageError(
       "the first argument is a Windows path, not a server URL; name a " +
-        "folder as a file:// URL, e.g. file:///C:/share/drop",
+        "folder as a file:// URL, e.g. file:///C:/share/drop" +
+        (windows ? " or file://server/share/drop" : ""),
     );
 
   const server = tryParseURL(
