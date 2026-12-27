@@ -42,7 +42,7 @@ import type { RunConfiguration } from "@alcove/console-job-api/runConfiguration"
 import type { RunFailure } from "./runFailure";
 import type { RunOutputs } from "@psi/runOutputs";
 
-/** What one console run's callbacks are built over: the run state each hook
+/** What one run's callbacks are built over: the run state each hook
  * holds as `useState` setters, plus the few values that differ between the
  * seats. */
 export interface RunEventsConfig {

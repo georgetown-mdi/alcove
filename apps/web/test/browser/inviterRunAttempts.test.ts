@@ -164,8 +164,8 @@ describe("a run on the console", () => {
     return null;
   }
 
-  /** The job API, giving each create the next job id. A job's event stream
-   * ignores the page's abort, so a test can have it speak late. */
+  /** The job API, giving each create the next job id. A job's event stream and
+   * a held status read ignore the page's abort, so a test can answer late. */
   function stubJobs() {
     const requests: Array<string> = [];
     const streams = new Map<
@@ -173,6 +173,7 @@ describe("a run on the console", () => {
       ReadableStreamDefaultController<Uint8Array>
     >();
     const statuses = new Map<string, string>();
+    const heldReads = new Map<string, Promise<Response>>();
     const realFetch = window.fetch.bind(window);
     let created = 0;
     const answer = (url: string, method: string): Response => {
@@ -205,11 +206,26 @@ describe("a run on the console", () => {
       if (!url.startsWith("/api/jobs")) return realFetch(input, init);
       const method = init?.method ?? "GET";
       if (method !== "GET") requests.push(`${method} ${url}`);
-      return Promise.resolve(answer(url, method));
+      const held = method === "GET" ? heldReads.get(url) : undefined;
+      if (held === undefined) return Promise.resolve(answer(url, method));
+      heldReads.delete(url);
+      return held;
     });
     return {
       requests,
       setStatus: (id: string, status: string) => statuses.set(id, status),
+      /** Leave the next read of the job's status waiting for `answerWith`. */
+      holdNextStatusRead: (id: string) => {
+        const url = `/api/jobs/${id}`;
+        let answerWith: (body: object) => void = () => {};
+        heldReads.set(
+          url,
+          new Promise((resolve) => {
+            answerWith = (body) => resolve(Response.json(body));
+          }),
+        );
+        return { started: () => !heldReads.has(url), answerWith };
+      },
       emit: (id: string, ...events: Array<object>) => {
         const lines = events.map(
           (event) => `data: ${JSON.stringify({ v: 1, ...event })}\n\n`,
@@ -226,18 +242,21 @@ describe("a run on the console", () => {
 
   const RESULT = { type: "result", resultWritten: true };
 
-  test("a retry deletes the failed job first, and its late result is not shown", async () => {
+  test("a retry deletes the failed job first, and its late warning is not shown", async () => {
     expectConsole("error", "RelayedTerminalError: temporary problem");
     const api = stubJobs();
     app.render(createElement(ConsoleRun, { invitation: invitation }));
     await api.streaming("job-1");
     api.setStatus("job-1", "failed");
-    api.emit(
-      "job-1",
-      { type: "error", category: "exchange", message: "temporary problem" },
-      RESULT,
-    );
+    // A failed job is asked once more whether its transport closed in time.
+    const teardownRead = api.holdNextStatusRead("job-1");
+    api.emit("job-1", {
+      type: "error",
+      category: "exchange",
+      message: "temporary problem",
+    });
     await vi.waitFor(() => expect(current.failure?.retry).toBe("offered"));
+    await vi.waitFor(() => expect(teardownRead.started()).toBe(true));
     expect(current.ownRunStopped).toBe(true);
 
     current.tryAgain();
@@ -249,23 +268,27 @@ describe("a run on the console", () => {
     ]);
     expect(current.failure).toBeUndefined();
     expect(current.ownRunStopped).toBe(false);
-    expect(current.outputs).toBeUndefined();
+
+    teardownRead.answerWith({
+      status: "failed",
+      transportTeardownOverran: true,
+    });
     api.emit("job-2", RESULT);
     await vi.waitFor(() => expect(current.outputs).toBeDefined());
+    expect(current.warnings).toEqual([]);
   });
 
-  test("a new invitation starts a new job, and the late result of the one before it is not shown", async () => {
+  test("a new invitation starts a new job, and the late warning of the one before it is not shown", async () => {
     const api = stubJobs();
     app.render(createElement(ConsoleRun, { invitation }));
     await api.streaming("job-1");
     app.render(createElement(ConsoleRun, { invitation: { ...invitation } }));
     await api.streaming("job-2");
 
-    api.emit("job-1", RESULT);
-    await flushPendingUpdates();
-    expect(current.outputs).toBeUndefined();
+    api.emit("job-1", { type: "warning", message: "said too late" });
     api.emit("job-2", RESULT);
     await vi.waitFor(() => expect(current.outputs).toBeDefined());
+    expect(current.warnings).toEqual([]);
   });
 
   test("leaving stops and deletes the job, and its late result is not shown", async () => {
