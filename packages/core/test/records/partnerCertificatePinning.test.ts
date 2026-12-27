@@ -188,7 +188,7 @@ function abortReasons(sent: Array<unknown>): unknown {
 /** Every frame outside the three a refusing party legitimately sends: its terms
  * envelope, the bare proceed decision, and the abort. Classified by exclusion
  * because a linkage-round frame is a raw `Uint8Array` (psi/participant.ts,
- * psi/link.ts), which a list of disclosing object shapes matches none of --
+ * psi/cascadeLink.ts, psi/singlePassLink.ts), which a list of disclosing object shapes matches none of --
  * and that leak is what these assertions exist to catch. */
 function disclosingFrames(sent: Array<unknown>): Array<unknown> {
   return sent.filter(

@@ -13,7 +13,7 @@ vi.mock("@alcove/linkage-terms/linkageTermsPolicy", async (importOriginal) => {
   return { ...original, candidateSetIsImplementedForStrategy: () => true };
 });
 
-import { linkViaSinglePassPSI } from "../../src/psi/link.ts";
+import { linkViaSinglePassPSI } from "../../src/psi/singlePassLink.ts";
 import type { LinkageCardinality } from "@alcove/linkage-terms/linkageTermsPolicy";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
 import type { AssociationTable } from "../../src/psi/associationTable.ts";

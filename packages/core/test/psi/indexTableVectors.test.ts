@@ -6,19 +6,24 @@ import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { FAN_OUT_CANDIDATES_PER_ELEMENT } from "@alcove/linkage-terms/fanOutFunctions";
 import {
   decodeFixedWidthIndexTable,
-  decodeInt32LE,
   decodeRaggedIndexTable,
+  getSortedDistinctValueIndices,
+} from "../../src/psi/singlePassIndexTable.ts";
+import {
+  decodeInt32LE,
   decodeSinglePassReply,
   decodeSinglePassReplyTail,
   encodeInt32LE,
   encodeSinglePassReply,
   encodeSinglePassReplyTail,
-  getSortedDistinctValueIndices,
   singlePassReplyParts,
-} from "../../src/psi/link.ts";
+} from "../../src/psi/singlePassReplyCodec.ts";
 import { receivePsiSet } from "../../src/psi/psiSetParts.ts";
 
-import type { KeyCells, LocalKeyColumn } from "../../src/psi/link.ts";
+import type {
+  KeyCells,
+  LocalKeyColumn,
+} from "../../src/psi/singlePassIndexTable.ts";
 
 /**
  * Conformance replay of packages/testkit/vectors/index-table-vectors.json: the wire

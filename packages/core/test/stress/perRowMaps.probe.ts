@@ -10,7 +10,7 @@ import {
   assertRoundDiagonalClosure,
   entityClusters,
 } from "../../src/psi/entityClosure.ts";
-import { linkViaPSI } from "../../src/psi/link.ts";
+import { linkViaPSI } from "../../src/psi/cascadeLink.ts";
 import { describeLocalRoundGrouping } from "../../src/internal/psi/roundGrouping.ts";
 
 import type { ClosureBlock } from "../../src/psi/entityClosure.ts";

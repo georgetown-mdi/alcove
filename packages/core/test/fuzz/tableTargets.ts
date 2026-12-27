@@ -14,11 +14,13 @@ import {
 import {
   decodeFixedWidthIndexTable,
   decodeRaggedIndexTable,
+} from "../../src/psi/singlePassIndexTable.ts";
+import {
   decodeSinglePassReply,
   decodeSinglePassReplyTail,
-  mappedElementEntryBytes,
-  receiveResolvedTable,
-} from "../../src/psi/link.ts";
+} from "../../src/psi/singlePassReplyCodec.ts";
+import { mappedElementEntryBytes } from "../../src/psi/cascadeLink.ts";
+import { receiveResolvedTable } from "../../src/psi/singlePassLink.ts";
 import {
   receivePsiSet,
   receivePsiSetInPieces,
@@ -320,7 +322,8 @@ const matchedListInParts: FuzzTarget = {
     "packages/core/src/internal/psi/uint32ListParts.ts",
     "packages/core/src/internal/psi/roundTableParts.ts",
     "packages/core/src/internal/psi/psiBinaryFrame.ts",
-    "packages/core/src/psi/link.ts",
+    "packages/core/src/psi/cascadeLink.ts",
+    "packages/core/src/psi/singlePassLink.ts",
   ],
   pullRequestCases: 60_000,
   async run(random) {
@@ -896,7 +899,10 @@ function referenceCells(
 
 const singlePassReply: FuzzTarget = {
   name: "single-pass-reply",
-  sources: ["packages/core/src/psi/link.ts"],
+  sources: [
+    "packages/core/src/psi/singlePassIndexTable.ts",
+    "packages/core/src/psi/singlePassReplyCodec.ts",
+  ],
   pullRequestCases: 60_000,
   async run(random) {
     const records = random.below(6);

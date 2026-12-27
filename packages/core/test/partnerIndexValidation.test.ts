@@ -35,7 +35,7 @@ async function withCandidateSetGate<T>(
   }
 }
 
-import { linkViaSinglePassPSI } from "../src/psi/link.ts";
+import { linkViaSinglePassPSI } from "../src/psi/singlePassLink.ts";
 import type { LinkageCardinality } from "@alcove/linkage-terms/linkageTermsPolicy";
 import { readPartnerRoundGrouping } from "../src/internal/psi/roundGrouping.ts";
 import { MAX_RECORD_COUNT } from "@alcove/connection/frameSize";

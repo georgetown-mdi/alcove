@@ -26,7 +26,7 @@ export function singlePassValueSlotCeiling(
 }
 
 // Byte weights of the reply cap, each an upper bound on the serialized cost of
-// `encodeSinglePassReply` (link.ts): undershooting rejects a legitimate frame
+// `encodeSinglePassReply` (singlePassReplyCodec.ts): undershooting rejects a legitimate frame
 // (docs/spec/SINGLE_PASS_CEILING.md, The single-pass dataset ceiling). A
 // masked value is weighed at the encoded element plus headroom, so the weight
 // follows the masking suite.
@@ -38,7 +38,7 @@ const SINGLE_PASS_REPLY_OVERHEAD_BYTES = 256;
 
 /**
  * Whether the party's effective key count exceeds the agreed key count: the one
- * discriminant for the index-table layout (link.ts), the ragged term of
+ * discriminant for the index-table layout (singlePassLink.ts), the ragged term of
  * {@link singlePassReplyByteCap}, and the fan-out remedy. A divergence between
  * them rejects a legitimate reply or misreads a frame.
  */

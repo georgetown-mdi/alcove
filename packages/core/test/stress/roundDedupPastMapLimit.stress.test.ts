@@ -4,7 +4,7 @@ import {
   groupDuplicatesAndRemoveUndefineds,
   removeDuplicatesAndUndefineds,
   RoundSetCounter,
-} from "../../src/psi/link.ts";
+} from "../../src/psi/roundSet.ts";
 import { MAX_MAP_SHARD_ENTRIES } from "@alcove/large-collections/shardedMap";
 
 // A round's deduplication past the entries one V8 Map holds: 2^24 + 1

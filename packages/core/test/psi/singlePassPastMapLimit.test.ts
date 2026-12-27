@@ -2,13 +2,15 @@ import { describe, expect, test } from "vitest";
 
 import {
   decodeRaggedIndexTable,
-  encodeSinglePassReply,
   getDistinctValuesAndIndices,
+  type KeyCells,
+} from "../../src/psi/singlePassIndexTable.ts";
+import { encodeSinglePassReply } from "../../src/psi/singlePassReplyCodec.ts";
+import {
   MatchedValues,
   replaySinglePassCascade,
-  singlePassOwnSetMaximum,
-  type KeyCells,
-} from "../../src/psi/link.ts";
+} from "../../src/psi/singlePassReplay.ts";
+import { singlePassOwnSetMaximum } from "../../src/psi/singlePassLink.ts";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
 import {
   MAX_PSI_DECODE_ELEMENTS,

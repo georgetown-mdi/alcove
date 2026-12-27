@@ -18,7 +18,7 @@ import {
   countOnlyWidthsOfRounds,
   type CountOnlyRoundWidths,
 } from "../internal/psi/countOnlyRounds.ts";
-import { RoundSetCounter, requireSingleCandidate } from "../psi/link.ts";
+import { RoundSetCounter, requireSingleCandidate } from "../psi/roundSet.ts";
 import {
   declaredKeyWidth,
   localFanOutFactor,

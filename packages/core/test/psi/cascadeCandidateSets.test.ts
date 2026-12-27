@@ -18,7 +18,7 @@ vi.mock("@alcove/linkage-terms/linkageTermsPolicy", async (importOriginal) => {
 import {
   groupDuplicatesAndRemoveUndefineds,
   removeDuplicatesAndUndefineds,
-} from "../../src/psi/link.ts";
+} from "../../src/psi/roundSet.ts";
 import type { LinkageCardinality } from "@alcove/linkage-terms/linkageTermsPolicy";
 import type { AssociationTable } from "../../src/psi/associationTable.ts";
 import { sortAssociationTable } from "../../src/testing/associationTableOrder.ts";

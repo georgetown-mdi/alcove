@@ -51,7 +51,7 @@ import { prepared } from "../utils/support.ts";
 // pair resolves to. A pair a strategy does not match must be refused before the
 // PSI rounds with the actionable UsageError -- never silently collapsed onto a
 // narrower cardinality, and never left to the generic mid-run cardinality throw
-// in link.ts -- which is what these drive the strategy table to show.
+// in singlePassLink.ts -- which is what these drive the strategy table to show.
 
 // --- resolveLinkageCardinality: the mapping -----------------------------------
 
@@ -178,7 +178,7 @@ test("a strategy pairing no both-sided cardinality is refused, naming it", () =>
   // Not the per-party guard's message either: that one answers `true` for
   // every strategy, so it is not the boundary this refusal comes from.
   expect(message).not.toMatch(/deduplicated matching is not implemented/);
-  // Not the generic mid-run throw from link.ts.
+  // Not the generic mid-run throw from singlePassLink.ts.
   expect(message).not.toMatch(/psi for cardinality/);
 });
 

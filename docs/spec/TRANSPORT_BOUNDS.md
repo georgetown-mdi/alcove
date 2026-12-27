@@ -558,7 +558,7 @@ Single-pass message 2 in parts is its setup, response and tail sent back to back
 Between two command-line parties no value-slot ceiling bounds it, so it can be longer than the crossing; the reply cap the agreed counts derive bounds it instead.
 Once the receiver of the reply has sent the request's last part, it holds the queue's byte bound to at least the frames that cap takes, and restores the bound the queue was built with once the reply is read (`holdInboundQueueBytes`, `packages/connection/src/messageConnection.ts`).
 The sender reads the whole request before it sends any part of the reply, so no part of the reply arrives before the bound is raised.
-The frames are `floor((cap - 8) / part) + 3`, where `part` is the set bytes one part holds and the three sets together take at most three parts more than their bytes fill whole, and one frame more for the frame in hand, each at the stated per-frame bound (`singlePassReplyQueueBytes`, `packages/core/src/psi/link.ts`).
+The frames are `floor((cap - 8) / part) + 3`, where `part` is the set bytes one part holds and the three sets together take at most three parts more than their bytes fill whole, and one frame more for the frame in hand, each at the stated per-frame bound (`singlePassReplyQueueBytes`, `packages/core/src/psi/singlePassLink.ts`).
 The bound is never lowered below the default.
 It passes the default only when the reply's sets fill four parts or more, and there it is under twice the reply cap, which the terms-exchange memory check weighs at three times the cap while the reply is read ([Memory a message in parts takes](#memory-a-message-in-parts-takes)).
 That check only warns.

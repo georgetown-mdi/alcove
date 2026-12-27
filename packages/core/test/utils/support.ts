@@ -28,7 +28,8 @@ import {
 import type { CSVRow } from "@alcove/csv/file";
 import { PSIParticipant } from "../../src/psi/participant.ts";
 import type { EntityClusterSummary } from "../../src/psi/entityClosure.ts";
-import { linkViaPSI, linkViaSinglePassPSI } from "../../src/psi/link.ts";
+import { linkViaPSI } from "../../src/psi/cascadeLink.ts";
+import { linkViaSinglePassPSI } from "../../src/psi/singlePassLink.ts";
 import {
   type LinkageCardinality,
   candidateSetIsImplementedForStrategy,

@@ -7,9 +7,9 @@ import { boundedInboundFramesWithBounds } from "@alcove/core/connection/webrtcIn
 import {
   decodeSinglePassReplyTail,
   encodeSinglePassReplyTail,
-  linkViaSinglePassPSI,
   singlePassReplyParts,
-} from "@alcove/core/psi/link";
+} from "@alcove/core/psi/singlePassReplyCodec";
+import { linkViaSinglePassPSI } from "@alcove/core/psi/singlePassLink";
 import { PSIParticipant } from "@alcove/core/psi/participant";
 import {
   PSI_SET_PART_HEADER_BYTES,

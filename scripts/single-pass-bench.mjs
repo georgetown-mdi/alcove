@@ -499,7 +499,8 @@ async function runChildRole(role, rows, keys, overlap, groupSize) {
   installWasmHeapProbe();
   const { default: PSI } = await import("@openmined/psi.js");
   const { PSIParticipant } = await import("@alcove/core/psi/participant");
-  const { linkViaSinglePassPSI } = await import("@alcove/core/psi/link");
+  const { linkViaSinglePassPSI } =
+    await import("@alcove/core/psi/singlePassLink");
   const lib = await PSI();
 
   const bothSided = groupSize > 0;

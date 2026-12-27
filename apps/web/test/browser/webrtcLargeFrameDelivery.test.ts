@@ -32,7 +32,7 @@ const hostString = `http://${addressInfo.address}:${String(addressInfo.port)}`;
 const serverUnreachableNote = `PeerJS coordination server at ${hostString} unreachable`;
 
 /** One entry per matched record, the shape the PSI round's iteration map takes
- * (packages/core/src/psi/link.ts). */
+ * (packages/core/src/psi/cascadeLink.ts). */
 function iterationMap(
   records: number,
 ): Array<{ theirIndex: number; iteration: number }> {

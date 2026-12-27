@@ -25,6 +25,7 @@ import {
   PACED_STRETCH_RECORDS,
 } from "@alcove/large-collections/eventLoop";
 import { drawBlockOrders, HeldPermutation } from "./countOnlyPermutation.ts";
+import { receiveCountReport, sendCountReport } from "./countReport.ts";
 import { MAX_MAP_SHARD_ENTRIES } from "@alcove/large-collections/shardedMap";
 
 import type {
@@ -32,6 +33,7 @@ import type {
   LinkageTerms,
 } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { PSIParticipant } from "../../psi/participant.ts";
+import type { IndexableIterable } from "../../psi/roundSet.ts";
 
 const DUMMY_BYTES = 32;
 // The platform generator fills at most 65,536 bytes a call.
@@ -310,4 +312,70 @@ export async function runCountOnlyRounds(
   } finally {
     requestOrder?.discard();
   }
+}
+
+/**
+ * The count-only (`psi-c`) counterpart to {@link linkViaPSI}, resolving to the
+ * size of the intersection and to nothing that names a match: one round for
+ * each entry of `data`, in order, each set holding one block of the round's
+ * width per record, under the sender's permutation (docs/spec/PSI_C.md,
+ * PSI-C, The count-only rounds, and Candidate sets under count-only).
+ *
+ * Returns the count this party holds at the end of the rounds, or
+ * `undefined` when it holds none -- the sender of a run whose agreed terms
+ * entitle only the receiver. The receiver computes the count inside its
+ * engine; the sender learns nothing from the rounds themselves, so its only
+ * route to the count is the count-report frame this function sends when
+ * `reportCountToSender` is set. Both parties derive that flag from the same
+ * agreed terms ({@link ./countReport.reportsCountToSender}), so the frame
+ * is sent exactly when it is awaited.
+ *
+ * @param participant - Must have a resolved role, and its engine must be
+ *   built `count-only-permuted`.
+ * @param data - One entry per round, in round order (`linkageRounds`), a
+ *   record the round is not built for holding no value.
+ * @param reportCountToSender - Whether the count-report frame is exchanged
+ *   (see {@link ./countReport.reportsCountToSender}); both parties pass
+ *   the same value.
+ * @param maxCount - The largest legitimate count, for bounding the reported figure
+ *   on the sender: the smaller of the two exchanged record counts.
+ * @param declared - The record counts the terms exchange stated.
+ * @param widths - Each round's widths (`countOnlyWidthsOfRounds`), one entry
+ *   per entry of `data`; omitted, every round has width 1.
+ */
+export async function linkViaCountOnlyPSI(
+  participant: PSIParticipant,
+  conn: MessageConnection,
+  data: Array<IndexableIterable<KeyCandidates>>,
+  reportCountToSender: boolean,
+  maxCount: number,
+  declared: CountOnlyDeclaredCounts,
+  setStage?: (id: string) => void,
+  widths?: ReadonlyArray<CountOnlyRoundWidths>,
+): Promise<number | undefined> {
+  if (participant.config.role === "either")
+    throw new InternalConsistencyError("the participant's role is unresolved");
+
+  const count = await runCountOnlyRounds(
+    participant,
+    conn,
+    data,
+    declared,
+    setStage ?? (() => {}),
+    widths,
+  );
+
+  if (!reportCountToSender) return count;
+  // The receiver holds the count and reports it; the sender awaits exactly the frame
+  // the receiver sends. Which side we are is the participant's resolved role, and the
+  // flag is derived from the agreed terms, so the two never diverge.
+  if (participant.config.role === "joiner") {
+    if (count === undefined)
+      throw new InternalConsistencyError(
+        `${participant.id}: the count-only round produced no count to report`,
+      );
+    await sendCountReport(conn, count);
+    return count;
+  }
+  return receiveCountReport(conn, maxCount);
 }

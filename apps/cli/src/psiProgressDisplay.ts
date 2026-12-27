@@ -29,7 +29,7 @@ import {
   type ShownStepProgress,
   type StepReports,
 } from "@alcove/core/exchange/stepTimeLeft";
-import { SINGLE_PASS_STAGE_IDS } from "@alcove/core/psi/link";
+import { SINGLE_PASS_STAGE_IDS } from "@alcove/core/psi/singlePassLink";
 import {
   type PsiOperation,
   type PsiProgress,

@@ -448,7 +448,7 @@ test("receiveParsed: resolves with the validated message", async () => {
 // --- parseOrProtocolError ----------------------------------------------------
 // The send-before-parse half of receiveParsed: the part parses of a round's
 // original-index list (roundTableParts.ts numberArrayMessage) and of the
-// returned list (link.ts associationAndIterationArray) report a refusal only
+// returned list (cascadeLink.ts associationAndIterationArray) report a refusal only
 // after this party's own send, so they call this rather than receiveParsed. It raises a parse failure as the same clean
 // ConnectionError("protocol") -- never the validator's raw throw escaping bare.
 

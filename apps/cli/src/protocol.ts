@@ -40,7 +40,7 @@ import {
   releasableTermsRotation,
   breaksRoleTieOnIdentity,
 } from "@alcove/core/protocolSetup";
-import { SINGLE_PASS_STAGE_IDS } from "@alcove/core/psi/link";
+import { SINGLE_PASS_STAGE_IDS } from "@alcove/core/psi/singlePassLink";
 import { redactAndDisplayPartyIdentity } from "@alcove/core/records/partyIdentityDisplay";
 import { ReceiptVerificationError } from "@alcove/core/records/signedReceipt";
 import { signingKeyHandleFromIdentity } from "@alcove/core/records/signingIdentity";

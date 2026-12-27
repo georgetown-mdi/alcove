@@ -68,7 +68,7 @@ function expectSameBytes(value: unknown, label: string): void {
 }
 
 /** The iteration map Alcove sends after the PSI round: one entry per matched
- * record (packages/core/src/psi/link.ts, `exchangeMappedElements`). */
+ * record (packages/core/src/psi/cascadeLink.ts, `exchangeMappedElements`). */
 function iterationMap(
   n: number,
 ): Array<{ theirIndex: number; iteration: number }> {

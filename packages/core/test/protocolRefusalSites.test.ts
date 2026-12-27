@@ -85,13 +85,14 @@ const RECORDED_SITES: Readonly<Record<string, readonly string[]>> = {
   "apps/web/src/psi/managed/managedTermsProposal.ts :: managedTermsChangeHandler":
     [TERMS_CHANGE, TERMS_CHANGE],
   // The partner's single-pass reply frame cannot be read.
-  "packages/core/src/psi/link.ts :: decodeInt32LE": [PARTNER],
-  "packages/core/src/psi/link.ts :: decodeSinglePassReply": [PARTNER],
-  "packages/core/src/psi/link.ts :: decodeSinglePassReply > readSlice": [
-    PARTNER,
+  "packages/core/src/psi/singlePassReplyCodec.ts :: decodeInt32LE": [PARTNER],
+  "packages/core/src/psi/singlePassReplyCodec.ts :: decodeSinglePassReply": [
     PARTNER,
   ],
-  "packages/core/src/psi/link.ts :: decodeSinglePassReplyTail": [PARTNER],
+  "packages/core/src/psi/singlePassReplyCodec.ts :: decodeSinglePassReply > readSlice":
+    [PARTNER, PARTNER],
+  "packages/core/src/psi/singlePassReplyCodec.ts :: decodeSinglePassReplyTail":
+    [PARTNER],
   // The partner's PSI frames: unreadable, over the ceiling, a response with no
   // request, or a response larger than the request or of another element count.
   "packages/core/src/psi/participant.ts :: PSIParticipant.assertResponseMatchesRequest":

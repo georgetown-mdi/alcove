@@ -363,7 +363,7 @@ describe("getDefaultStandardization — structure", () => {
 
 describe('default chains: a blank input yields null, never ""', () => {
   // Assumes default per-type cleaning maps a blank value to null, so a
-  // fully-default exchange never emits "" as a key (link.ts
+  // fully-default exchange never emits "" as a key (roundSet.ts
   // removeDuplicatesAndUndefineds drops only undefined). docs/spec/PROTOCOL.md
   // and the CHANGELOG state this as prose; pinned here as a check so a chain
   // that lets a blank fall through does not silently widen default matching.

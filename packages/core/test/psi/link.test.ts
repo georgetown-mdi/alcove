@@ -5,21 +5,25 @@ import PSI from "@openmined/psi.js";
 import type { PSIParticipant } from "../../src/psi/participant.ts";
 import {
   linkViaPSI,
-  linkViaSinglePassPSI,
   exchangeMappedElements,
   mappedElementEntryBytes,
   mappedElementSource,
+  returnedElementSource,
+} from "../../src/psi/cascadeLink.ts";
+import {
+  linkViaSinglePassPSI,
   receiveResolvedTable,
   resolvedTableSource,
   sendResolvedTable,
-  returnedElementSource,
+  type SinglePassSessionBounds,
+} from "../../src/psi/singlePassLink.ts";
+import {
   encodeInt32LE,
   decodeInt32LE,
   encodeSinglePassReply,
   decodeSinglePassReply,
-  getDistinctValuesAndIndices,
-  type SinglePassSessionBounds,
-} from "../../src/psi/link.ts";
+} from "../../src/psi/singlePassReplyCodec.ts";
+import { getDistinctValuesAndIndices } from "../../src/psi/singlePassIndexTable.ts";
 import {
   withholdsSenderAssociationTable,
   type LinkageCardinality,

@@ -44,7 +44,7 @@ The measurement scripts are not kept;
 Where a round's candidate pairs admit more than one largest pairing, the sweep keeps the first in (sender rank, receiver rank) order,
 so the role, and each party's row order, decide which largest pairing the table holds.
 Code: `roundCandidatePairSweep` and `firstLargestPairing` in `packages/core/src/internal/psi/roundResolution.ts`,
-fed ranks from the two groupings under the cascade and rows by `replaySinglePassCascade` (`packages/core/src/psi/link.ts`) under single-pass.
+fed ranks from the two groupings under the cascade and rows by `replaySinglePassCascade` (`packages/core/src/psi/singlePassReplay.ts`) under single-pass.
 Spec: the stated limit in [Record-level resolution: canonical order and tiebreak](../spec/FAN_OUT_MATCHING.md#record-level-resolution-canonical-order-and-tiebreak).
 
 **Driven input.**
@@ -91,7 +91,7 @@ It costs nothing in disclosure or traffic, and leaves the row-order dependence i
 and the within-round uniqueness rule then reads the expanded candidates,
 so a variant can collide with another of a party's own records only when that party receives.
 Code: `expandsOnReceiverOnly` and `expandFuzzyComparisons` (`packages/linkage-terms/src/fuzzyComparisons.ts`);
-the drop in `SingleHolderRoundSet` and `RoundValueParticipation` (`packages/core/src/psi/link.ts`).
+the drop in `SingleHolderRoundSet` (`packages/core/src/psi/roundSet.ts`) and `RoundValueParticipation` (`packages/core/src/psi/singlePassReplay.ts`).
 Spec: the stated limit in [Which party expands](../spec/FAN_OUT_MATCHING.md#which-party-expands-full-variant-and-deletion-neighbourhood-expansions),
 and its count-only reading in [Candidate sets under count-only](../spec/PSI_C.md#candidate-sets-under-count-only).
 

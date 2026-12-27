@@ -21,7 +21,7 @@ import {
   mappedElementEntryBytes,
   mappedElementSource,
   returnedElementSource,
-} from "../../src/psi/link.ts";
+} from "../../src/psi/cascadeLink.ts";
 import {
   MAPPED_ELEMENT_LAYOUT,
   RETURNED_ELEMENT_LAYOUT,

@@ -1,5 +1,5 @@
 import { FAN_OUT_CANDIDATES_PER_ELEMENT } from "@alcove/linkage-terms/fanOutFunctions";
-import type { SessionBounds } from "../../src/psi/link.ts";
+import type { SessionBounds } from "../../src/psi/cascadeLink.ts";
 import type { LinkageCardinality } from "@alcove/linkage-terms/linkageTermsPolicy";
 
 /**

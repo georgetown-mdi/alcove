@@ -80,7 +80,7 @@ import {
   refuseSinglePassOverCeiling,
   singlePassMessageInParts,
   singlePassOwnSetMaximum,
-} from "./psi/link.ts";
+} from "./psi/singlePassLink.ts";
 import {
   psiSetPartPayloadBytes,
   type JoinedSetCheck,
@@ -953,7 +953,7 @@ export interface ExchangeStageDefinition {
  * the encrypt/match stages it emits pass through the caller's onStage unlabeled.
  * Their ids -- which of them a party emits depends on the role the handshake
  * resolves, so no list can enumerate them here -- are `SINGLE_PASS_STAGE_IDS`
- * in psi/link.ts, for a caller that labels them. A count-only (`psi-c`) run
+ * in psi/singlePassLink.ts, for a caller that labels them. A count-only (`psi-c`) run
  * declaring single-pass runs the cascade's rounds, so it has the cascade's
  * stages.
  */
@@ -1950,7 +1950,7 @@ export async function runExchange(
   // payload, it needs nothing back, so the receiver suppresses its
   // association-table half entirely and the sender skips awaiting it -- keeping a
   // blind helper blind to its own membership. The verdict below is consulted on
-  // the single-pass path alone (see withholdsSenderAssociationTable and link.ts);
+  // the single-pass path alone (see withholdsSenderAssociationTable and singlePassLink.ts);
   // the disclosure it reads is resolved for every strategy, since the refusal it
   // raises is about what the agreed terms admit rather than about a frame.
   const senderExpectsOutput = isReceiver

@@ -5,11 +5,13 @@ import PSI from "@openmined/psi.js";
 import type { PSIParticipant } from "../../src/psi/participant.ts";
 import {
   attributableRoundMatches,
-  groupDuplicatesAndRemoveUndefineds,
   linkViaPSI,
-  linkViaSinglePassPSI,
+} from "../../src/psi/cascadeLink.ts";
+import {
+  groupDuplicatesAndRemoveUndefineds,
   removeDuplicatesAndUndefineds,
-} from "../../src/psi/link.ts";
+} from "../../src/psi/roundSet.ts";
+import { linkViaSinglePassPSI } from "../../src/psi/singlePassLink.ts";
 import {
   type LinkageCardinality,
   MANY_TO_MANY_IMPLEMENTED_BY_STRATEGY,

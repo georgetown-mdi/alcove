@@ -4,7 +4,7 @@ import PSI from "@openmined/psi.js";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import { createMessagePipe } from "@alcove/connection/messageConnection";
-import { linkViaCountOnlyPSI } from "../../src/psi/link.ts";
+import { linkViaCountOnlyPSI } from "../../src/internal/psi/countOnlyRounds.ts";
 import { PSIParticipant } from "../../src/psi/participant.ts";
 import { InProcessPsiEngine } from "../../src/psi/psiEngine.ts";
 import {

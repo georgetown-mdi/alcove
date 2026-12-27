@@ -22,7 +22,7 @@ import type { Packable, Unpackable } from "peerjs-js-binarypack";
 // accept it.
 
 /** The frames whose size follows the matched-record count, built as their send
- * sites build them (packages/core/src/psi/link.ts,
+ * sites build them (packages/core/src/psi/cascadeLink.ts,
  * packages/core/src/psi/participant.ts, packages/core/src/payloadExchange.ts). */
 const RECORD_SCALING_FRAMES = [
   {

@@ -7,9 +7,9 @@ import { createMessagePipe } from "@alcove/connection/messageConnection";
 import {
   mappedElementEntryBytes,
   mappedElementSource,
-  resolvedTableSource,
   returnedElementSource,
-} from "../../src/psi/link.ts";
+} from "../../src/psi/cascadeLink.ts";
+import { resolvedTableSource } from "../../src/psi/singlePassLink.ts";
 import {
   MATCHED_LIST_PART_HEADER_BYTES,
   matchedListParts,

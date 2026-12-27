@@ -263,7 +263,7 @@ export const MANY_TO_MANY_IMPLEMENTED_BY_STRATEGY: Record<
 /**
  * Whether an exchange on `strategy` pairs the many-to-many cardinality; the
  * one predicate behind {@link assertBothSidedDeduplicateImplemented} and
- * `singlePassResolves` (`link.ts`).
+ * `singlePassResolves` (`linkageCardinality.ts`).
  */
 export function manyToManyIsImplementedForStrategy(
   strategy: LinkageStrategy,

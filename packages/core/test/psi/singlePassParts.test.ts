@@ -33,12 +33,14 @@ import {
   decodeSinglePassReplyTail,
   encodeSinglePassReply,
   encodeSinglePassReplyTail,
+  singlePassReplyParts,
+  SINGLE_PASS_REPLY_LENGTH_FIELDS_BYTES,
+} from "../../src/psi/singlePassReplyCodec.ts";
+import {
   linkViaSinglePassPSI,
   singlePassMessageInParts,
-  singlePassReplyParts,
   singlePassReplyQueueBytes,
-  SINGLE_PASS_REPLY_LENGTH_FIELDS_BYTES,
-} from "../../src/psi/link.ts";
+} from "../../src/psi/singlePassLink.ts";
 import {
   PSI_SET_PART_HEADER_BYTES,
   psiSetPartPayloadBytes,

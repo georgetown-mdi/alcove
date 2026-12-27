@@ -12,7 +12,7 @@ import {
 } from "@alcove/connection/messageConnection";
 import { PSI_ELEMENT_BYTES } from "@alcove/connection/psiElementScan";
 import { PartnerProtocolRefusalError } from "@alcove/errors/errors";
-import { linkViaSinglePassPSI } from "../../src/psi/link.ts";
+import { linkViaSinglePassPSI } from "../../src/psi/singlePassLink.ts";
 import { PSIParticipant } from "../../src/psi/participant.ts";
 import { InProcessPsiEngine } from "../../src/psi/psiEngine.ts";
 import {

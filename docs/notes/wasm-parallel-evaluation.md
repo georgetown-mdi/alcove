@@ -75,7 +75,7 @@ The sharded output is byte-identical to the single-engine output for the same ke
 and inputs, with one condition: the engine's setup sort is **not stable**, so
 where a value repeats, which input index a sorted position takes is an artifact
 of that sort and no merge reproduces it. The element bytes are identical either
-way, and the starter masks distinct values (`link.ts` passes `distinctValues` to
+way, and the starter masks distinct values (`singlePassLink.ts` passes `distinctValues` to
 `createServerSetup`), which is the condition under which the merged permutation
 is the engine's own. `packages/core/test/bench/shardedPsiWasmBench.test.ts` pins
 both halves: full identity on distinct values at 1, 2, 3 and 5 shards, and, for a

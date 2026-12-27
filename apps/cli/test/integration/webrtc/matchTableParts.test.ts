@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { EncryptedMessageConnection } from "@alcove/core/connection/encryptedMessageConnection";
 import { boundedInboundFramesWithBounds } from "@alcove/core/connection/webrtcInboundBounds";
-import { linkViaPSI } from "@alcove/core/psi/link";
+import { linkViaPSI } from "@alcove/core/psi/cascadeLink";
 import { PSIParticipant } from "@alcove/core/psi/participant";
 
 import { openWebRtcMessageConnection } from "../../../src/connection/webrtc/webrtcMessageConnection";
