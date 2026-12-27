@@ -953,7 +953,7 @@ export async function handler(argv: Arguments): Promise<void> {
       // The last refusal decided from local inputs, ahead of the wake call and
       // the host-key probe, the run's first network contact.
       assertHostKeyTrustCanBeEstablished(connection, hostKeyPersistence);
-      await wakeServerThrough(provision, log);
+      await wakeServerThrough(provision, connection, log);
       await establishHostKeyTrust(connection, {
         verbosity,
         loggerName: "alcove",

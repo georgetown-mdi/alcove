@@ -25,15 +25,16 @@ The refusal names the field, not the value.
 
 **How long the run waits.**
 The run asks, and asks again after a pause while the server may still be starting, until a `2xx` answer or a limit on the whole wait.
+On `sftp` it then tries the server's port under the same limit, counted from the first ask ([After the `2xx` answer](#server-provisioning-endpoint-call), below).
 Three constants bound it, independent of every other connection or liveness bound:
 
 | Constant | Value | Bounds |
 |----------|-------|--------|
-| `PROVISION_WAIT_LIMIT_MS` | 660,000 (11 min) | The whole wait: every ask and every pause |
+| `PROVISION_WAIT_LIMIT_MS` | 660,000 (11 min) | The whole wait: every ask, every try of the SFTP port, and every pause |
 | `PROVISION_REQUEST_TIMEOUT_MS` | 120,000 (120 s) | One ask, via `AbortSignal.timeout`, or the time left of the whole wait where that is shorter |
-| `PROVISION_ASK_PAUSE_MS` | 15,000 (15 s) | The pause between two asks |
+| `PROVISION_ASK_PAUSE_MS` | 15,000 (15 s) | The pause between two asks, or two tries of the port |
 
-The run ends when the time left after an ask is no longer than one pause.
+The run ends when the time left after an ask, or after a try of the port, is no longer than one pause.
 All three are working values.
 The limit is ten minutes for the start and one more for the ask that follows it.
 
@@ -54,7 +55,7 @@ The limit is ten minutes for the start and one more for the ask that follows it.
 
 The providers' pages were read on 26 December 2026.
 
-`wakeServerThrough` logs, at `info`, that the run is waiting and for how long at most, before the first ask, and once more the first time it asks again, with what the ask met.
+`wakeServerThrough` logs, at `info`, that the run is waiting and for how long at most, before the first ask, once more the first time it asks again, with what the ask met, and once more the first time it tries the port again, with what the try met.
 
 **Status-to-exit-code classification.**
 Only the response status is read:
@@ -66,7 +67,7 @@ Only the response status is read:
 | Any other `5xx`, a TLS failure, or an answer that is not HTTP | 69, at once | A later run can succeed |
 | `401` or `403` | 64 (`UsageError`) | The endpoint refused the credential in `auth` |
 | A redirect (3xx, or `opaqueredirect`), or any other non-2xx status | 64 (`UsageError`) | Fix `host`, `port`, or `path` |
-| `2xx`, `202` included | none | The server now accepts connections |
+| `2xx`, `202` included | none | The start is under way or done: the asking ends, and on `sftp` the run waits for the port |
 
 Every failure message names the endpoint by host and port alone (`provisionEndpointLabel`) -- never the path, which may hold a token, and never the credential.
 
@@ -82,17 +83,35 @@ A `REPLACE_WITH_...` placeholder left in the block still stops `alcove exchange`
 An online `alcove invite` or `alcove accept`, and a zero-setup run, send the same call (`wakeServerThrough`) from the block `--server-provision` states, its auth `@path` references read at argument parsing, before an invitation is printed or any file written.
 Without that flag, an online `alcove accept` over a kept configuration whose SFTP host and port are the ones it connects to (`namesKeptSftpServer`) sends the call from that configuration's block, unless it states `mode: create`, its auth `@path` references read before the terms are shown.
 No part of the block comes from the invitation.
-An `alcove invite` over `sftp` that sends the call prints its invitation after the `2xx` answer and before the host-key probe (`onServerUp`), and only where the shared secret, whose lifetime runs during the wait, has not expired; over `webrtc` it prints it at the first registration ([WEBRTC_TRANSPORT.md](WEBRTC_TRANSPORT.md#when-a-cli-inviter-prints-its-invitation)).
+An `alcove invite` over `sftp` that sends the call prints its invitation once the server's port answers and before the host-key probe (`onServerUp`), and only where the shared secret, whose lifetime runs during the wait, has not expired; over `webrtc` it prints it at the first registration ([WEBRTC_TRANSPORT.md](WEBRTC_TRANSPORT.md#when-a-cli-inviter-prints-its-invitation)).
 The online paths run `preflightRun` and `assertHostKeyTrustCanBeEstablished` inside `runOnlineBootstrap` ahead of it; the zero-setup run has no shared secret or key file, so its local checks are the dataset preparation, the memory report, the first round's size, the output folder, and the host-key refusal.
 
 An offline `alcove invite` or `alcove accept` sends no call.
 
 **After the `2xx` answer.**
-The run connects at once, and each connection waits only its own short time, so a `2xx` answer sent while the server is still starting can end the run with exit 69:
+On `sftp` the run waits for the server's port (`waitForSftpPort`, `apps/cli/src/serverProvision.ts`) before anything else connects to it, so the endpoint may answer `2xx` while the server is still starting.
+Each try opens one TCP connection to `connection.server`'s host and port, writes nothing on it, and reads until the server sends its SSH identification string (`observePeerAnswer`).
+A TCP connection alone does not end the wait: a load balancer or port forwarder in front of the server can accept one while the server is down.
+A try is bounded by `server_connect_timeout_ms` (30 s by default), or by the time left of the whole wait where that is shorter.
 
-- **An SFTP connect** with a pinned host key is tried `max_reconnect_attempts` + 1 times, a second apart, each try bounded by `server_connect_timeout_ms`: about 3 seconds at the defaults where the port refuses the connection, and about 2 minutes where nothing answers.
-- **The first-use host-key probe** connects once, bounded by `server_connect_timeout_ms` (30 s by default).
-- **A WebRTC run's first registration** with the coordination server is tried once, bounded by `BROKER_OPEN_TIMEOUT_MS` (30 s).
+| A try meets | What follows |
+|-------------|--------------|
+| Connection refused or timed out, host or network unreachable, or no bytes within the time for one try | Tried again |
+| A connection closed or reset before the server sent anything | Tried again |
+| A host name that does not resolve | Tried again |
+| An SSH identification string | The run goes on to its host-key check and sign-in |
+| Any other bytes, the line a server sends an address it refuses included, or any other local network error | The wait ends, and the run's own connection reports the failure |
+
+- **At the limit** the run ends with exit 69 (`ConnectionError`, kind `transport`), saying what the last try met. The configured host and port are a cause link of their own.
+- **A host name that does not resolve is waited out** because a name whose record exists only while the server runs comes back during the start. A mistyped host name therefore also takes the whole limit to fail, and the log line at the first try names the cause.
+- **A refused sign-in and a wrong server key are not waited out.** Both come after the identification string, on the run's own connections, which behave as in a run that starts no server.
+- **The tries do not get the sign-in refused.** OpenSSH 9.8 and later counts a connection that ends without a sign-in against its address (`PerSourcePenalties`). The wait makes at most one connection that a server identifies itself on. `apps/cli/test/integration/sshdRefusedAddress.test.ts` drives that try, the host-key probe, and a sign-in against a real `sshd` at its default penalties.
+- **No proxy is involved.** The SFTP connection itself goes directly to the host and port, and no setting sends it through a proxy.
+
+After the wait, each connection has only its own short time: an SFTP connect is tried `max_reconnect_attempts` + 1 times, a second apart, and the first-use host-key probe connects once, each bounded by `server_connect_timeout_ms`.
+
+On `webrtc` the run connects at once after the `2xx` answer.
+Its first registration with the coordination server is tried once, bounded by `BROKER_OPEN_TIMEOUT_MS` (30 s), so a `2xx` answer sent while that server is still starting can end the run with exit 69.
 
 **Repeated calls.**
 Each party's run asks independently, in either order and possibly at the same time, and each may ask many times: at most one ask every 15 seconds for 11 minutes.

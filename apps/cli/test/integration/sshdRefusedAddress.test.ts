@@ -46,6 +46,25 @@ afterEach(async () => {
   );
 });
 
+/** Sign in with the key the server has authorized. */
+async function signIn(handle: NativeSshdHandle): Promise<void> {
+  await new Promise<void>((resolve, reject) => {
+    const client = new ssh2.Client();
+    client.once("ready", () => {
+      client.end();
+      resolve();
+    });
+    client.on("error", reject);
+    client.connect({
+      host: handle.host,
+      port: handle.port,
+      username: handle.usera.username,
+      privateKey: handle.usera.privateKey,
+      readyTimeout: 15_000,
+    });
+  });
+}
+
 /** Sign in with a key the server has not authorized. */
 async function failToSignIn(handle: NativeSshdHandle): Promise<void> {
   const dir = await fsp.mkdtemp(path.join(os.tmpdir(), "alcove-refused-"));
@@ -118,6 +137,40 @@ nativeBaselineOnly(
     expect(probeDiagnosisJsonLine(peerIdentificationDiagnosisOf(raised)!)).toBe(
       '{"diagnosis":"connections_refused"}',
     );
+  },
+  60_000,
+);
+
+nativeBaselineOnly(
+  "trying the port and reading the host key do not get the sign-in that follows refused",
+  async (context) => {
+    if (!(await nativeSshdSourcePenaltiesSupported()))
+      context.skip(
+        "this sshd has no PerSourcePenalties (OpenSSH before 9.8), so it " +
+          "refuses no address",
+      );
+    const server = await startNativeSshdServer({
+      extraDirectives: ["PerSourcePenalties yes"],
+    });
+    started.push(server);
+    const { handle } = server;
+
+    // What a first run against a server it starts does before it signs in.
+    expect(await observePeerAnswer(handle, 10_000)).toEqual({
+      kind: "identified",
+    });
+    await probeHostKeyLines({
+      sftpUrl: `sftp://${handle.host}:${handle.port}`,
+      connectTimeoutSeconds: 10,
+      json: true,
+      verbosity: -1,
+    });
+    // sshd records a penalty once the session's process has exited.
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    await signIn(handle);
+    expect(await observePeerAnswer(handle, 10_000)).toEqual({
+      kind: "identified",
+    });
   },
   60_000,
 );

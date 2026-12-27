@@ -60,9 +60,10 @@ export type PeerAnswer =
   /** The peer accepted the connection and then closed or reset it having sent
    * nothing at all. */
   | { kind: "closed-unanswered" }
-  /** Nothing was established: no connection, or one that stayed silent until
-   * the budget ran out, which a slow server cannot be told apart from. */
-  | { kind: "unobserved" };
+  /** Nothing was established: no connection, `code` being the network error
+   * code it failed with, or one that stayed silent until the budget ran out,
+   * which a slow server cannot be told apart from. */
+  | { kind: "unobserved"; code?: string };
 
 /**
  * The rejection fragments the pinned stack raises for a dial that ended
@@ -130,7 +131,8 @@ function classifyPeerAnswer(bytes: Uint8Array): PeerAnswer {
 
 /**
  * Open one TCP connection to `host:port` and classify what the peer sends
- * within `budgetMs`. Writes nothing, since the host-key probe presents
+ * within `budgetMs`, settling as soon as it identifies itself as an SSH
+ * server. Writes nothing, since the host-key probe presents
  * nothing to an unverified server. Best-effort: a second connection may reach
  * a different peer behind a load balancer.
  *
@@ -163,8 +165,12 @@ export function observePeerAnswer(
         observed,
         chunk.subarray(0, PEER_ANSWER_READ_MAX_BYTES - observed.length),
       ]);
-      if (observed.length >= PEER_ANSWER_READ_MAX_BYTES)
-        settle(classifyPeerAnswer(observed));
+      const answer = classifyPeerAnswer(observed);
+      if (
+        answer.kind === "identified" ||
+        observed.length >= PEER_ANSWER_READ_MAX_BYTES
+      )
+        settle(answer);
     });
     socket.on("end", () => settle(classifyPeerAnswer(observed)));
     socket.on("close", () => settle(classifyPeerAnswer(observed)));
@@ -177,7 +183,7 @@ export function observePeerAnswer(
         settle(
           err.code === "ECONNRESET"
             ? { kind: "closed-unanswered" }
-            : { kind: "unobserved" },
+            : { kind: "unobserved", code: err.code },
         );
     });
   });

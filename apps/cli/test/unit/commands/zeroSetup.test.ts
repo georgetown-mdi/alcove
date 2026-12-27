@@ -55,6 +55,7 @@ import {
 } from "../../../src/util/atSignRefs";
 import { redactUrlCredentials } from "@alcove/connection-settings/urlComponents";
 import { PLACEHOLDER_IDENTITY } from "../../../src/partyIdentity";
+import { observePeerAnswer } from "../../../src/connection/sftpPeerIdentification";
 import { runProtocol } from "../../../src/protocol";
 import type { RunProtocolOptions } from "../../../src/protocol";
 import {
@@ -85,6 +86,16 @@ import { setPlatform } from "../../stubPlatform";
 // Hoisted above the imports by vitest. Only runProtocol is stubbed -- the
 // refusal messages the handler raises are the module's real constants, so an
 // assertion here matches what the operator actually sees, not a copy of it.
+// The wake call's tries of the SFTP port, which reach no server here.
+vi.mock(
+  "../../../src/connection/sftpPeerIdentification",
+  async (importActual) => ({
+    ...(await importActual<
+      typeof import("../../../src/connection/sftpPeerIdentification")
+    >()),
+    observePeerAnswer: vi.fn(async () => ({ kind: "identified" })),
+  }),
+);
 vi.mock("../../../src/protocol", async (importActual) => {
   const actual = await importActual<typeof import("../../../src/protocol")>();
   return { ...actual, runProtocol: vi.fn() };
@@ -2825,6 +2836,7 @@ test("handler: --server-provision wakes the server once, after the dataset is pr
   try {
     const argv = provisionedZeroSetupRun(dir, true);
     vi.mocked(prepareForExchange).mockClear();
+    vi.mocked(observePeerAnswer).mockClear();
     vi.mocked(establishHostKeyTrust).mockClear();
     vi.mocked(runProtocol).mockClear();
     vi.mocked(runProtocol).mockImplementationOnce((async (
@@ -2845,8 +2857,14 @@ test("handler: --server-provision wakes the server once, after the dataset is pr
     const [woke] = fetch.mock.invocationCallOrder;
     const [trusted] = vi.mocked(establishHostKeyTrust).mock.invocationCallOrder;
     const [ran] = vi.mocked(runProtocol).mock.invocationCallOrder;
+    const [tried] = vi.mocked(observePeerAnswer).mock.invocationCallOrder;
+    expect(vi.mocked(observePeerAnswer)).toHaveBeenCalledExactlyOnceWith(
+      { host: "localhost", port: 2222 },
+      expect.any(Number),
+    );
     expect(prepared).toBeLessThan(woke);
-    expect(woke).toBeLessThan(trusted);
+    expect(woke).toBeLessThan(tried);
+    expect(tried).toBeLessThan(trusted);
     expect(trusted).toBeLessThan(ran);
     const saved = fs.readFileSync(path.join(dir, "alcove.yaml"), "utf8");
     expect(YAML.parse(saved).connection.server.provision).toEqual({

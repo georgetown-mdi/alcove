@@ -224,6 +224,17 @@ describe("observePeerAnswer reads what answered the port", () => {
     expect(answer.excerpt.length).toBe(PEER_EXCERPT_MAX_BYTES);
   });
 
+  test("settles on an identification string without waiting out the budget", async () => {
+    const endpoint = await peerAnswering((socket) => {
+      socket.write("authorized use only\r\nSSH-2.0-OpenSSH_9.6p1\r\n");
+    });
+    const started = performance.now();
+    expect(await observePeerAnswer(endpoint, 8_000)).toEqual({
+      kind: "identified",
+    });
+    expect(performance.now() - started).toBeLessThan(4_000);
+  });
+
   test("establishes nothing when the connection is refused", async () => {
     // A port nothing listens on: bound, then released before the read.
     const endpoint = await peerAnswering(() => {});
@@ -232,6 +243,7 @@ describe("observePeerAnswer reads what answered the port", () => {
     );
     expect(await observePeerAnswer(endpoint, BUDGET_MS)).toEqual({
       kind: "unobserved",
+      code: "ECONNREFUSED",
     });
   });
 

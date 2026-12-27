@@ -54,6 +54,7 @@ import {
 } from "../../../src/keyFile";
 import { preflightKeyFilePath } from "../../../src/keyFilePreflight";
 import { loadInputRows } from "../../../src/inputRows";
+import { observePeerAnswer } from "../../../src/connection/sftpPeerIdentification";
 import { runProtocol } from "../../../src/protocol";
 import { preflightRun } from "../../../src/run/prepare";
 import { captureFd3 } from "../../eventStreamTestSupport";
@@ -183,6 +184,16 @@ vi.mock("@alcove/core/exchange", async (importActual) => {
 // success, reject = failed exchange) deterministically, without opening a real
 // connection. protocol.test.ts covers the real runProtocol. The local checks
 // the handler runs ahead of it (preflightRun) stay real, spy-wrapped.
+// The wake call's tries of the SFTP port, which reach no server here.
+vi.mock(
+  "../../../src/connection/sftpPeerIdentification",
+  async (importActual) => ({
+    ...(await importActual<
+      typeof import("../../../src/connection/sftpPeerIdentification")
+    >()),
+    observePeerAnswer: vi.fn(async () => ({ kind: "identified" })),
+  }),
+);
 vi.mock("../../../src/protocol", async (importActual) => ({
   ...(await importActual<typeof import("../../../src/protocol")>()),
   runProtocol: vi.fn(),
@@ -4180,6 +4191,7 @@ test.each([
     const argv = provisionedRun(connection);
     const fetch = stubProvisionFetch(200);
     vi.mocked(prepareForExchange).mockClear();
+    vi.mocked(observePeerAnswer).mockClear();
     vi.mocked(establishHostKeyTrust).mockClear();
     vi.mocked(runProtocol).mockReset();
     vi.mocked(runProtocol).mockResolvedValueOnce({ outcome: "completed" });
@@ -4188,6 +4200,12 @@ test.each([
       await handler(argv);
       expect(exitSpy).not.toHaveBeenCalled();
       expect(fetch).toHaveBeenCalledTimes(1);
+      const tries = vi.mocked(observePeerAnswer).mock;
+      expect(tries.calls.map(([target]) => target)).toEqual(
+        connection.channel === "sftp"
+          ? [{ host: "sftp.example.org", port: 22 }]
+          : [],
+      );
       const [url, init] = fetch.mock.calls[0];
       expect(String(url)).toBe("https://wake.example.org/start");
       expect(init?.method).toBe("POST");
@@ -4202,6 +4220,10 @@ test.each([
       const [ran] = vi.mocked(runProtocol).mock.invocationCallOrder;
       expect(prepared).toBeLessThan(woke);
       expect(woke).toBeLessThan(trusted);
+      for (const tried of tries.invocationCallOrder) {
+        expect(woke).toBeLessThan(tried);
+        expect(tried).toBeLessThan(trusted);
+      }
       expect(trusted).toBeLessThan(ran);
     } finally {
       exitSpy.mockRestore();
@@ -4209,6 +4231,32 @@ test.each([
     }
   },
 );
+
+test("handler: an sftp config stating no server.provision has its port left to the run", async () => {
+  const argv = provisionedRun(minimalSFTPConfig.connection);
+  fs.writeFileSync(
+    configFile,
+    YAML.stringify({
+      connection: minimalSFTPConfig.connection,
+      linkageTerms: minimalLinkageTerms,
+    }),
+  );
+  const fetch = stubProvisionFetch(200);
+  vi.mocked(observePeerAnswer).mockClear();
+  vi.mocked(runProtocol).mockReset();
+  vi.mocked(runProtocol).mockResolvedValueOnce({ outcome: "completed" });
+  const exitSpy = captureProcessExit();
+  try {
+    await handler(argv);
+    expect(exitSpy).not.toHaveBeenCalled();
+    expect(vi.mocked(runProtocol)).toHaveBeenCalledOnce();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(vi.mocked(observePeerAnswer)).not.toHaveBeenCalled();
+  } finally {
+    exitSpy.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});
 
 test("handler: the wake call follows the signing-identity load", async () => {
   const identityFile = await seedSigningIdentity("Test Party");

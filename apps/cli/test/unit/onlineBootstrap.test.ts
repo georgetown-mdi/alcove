@@ -51,6 +51,7 @@ import type { ConnectionEndpoint } from "@alcove/core/config/invitation";
 
 import { saveConfig } from "../../src/config";
 import { checkFiledropDirectory } from "../../src/connection/localFSClient";
+import { observePeerAnswer } from "../../src/connection/sftpPeerIdentification";
 import { brokerLocationFromConnection } from "../../src/connection/webrtc/weriftPeer";
 import {
   connectionFromURL,
@@ -147,6 +148,16 @@ function vaultStoreStub(): KeyStore {
 // The preflight that raises the undeclared-columns notice stays real,
 // spy-wrapped so the ordering test below can place it against the host-key step.
 vi.mock("../../src/protocol", () => ({ runProtocol: vi.fn() }));
+// The wake call's tries of the SFTP port, which reach no server here.
+vi.mock(
+  "../../src/connection/sftpPeerIdentification",
+  async (importActual) => ({
+    ...(await importActual<
+      typeof import("../../src/connection/sftpPeerIdentification")
+    >()),
+    observePeerAnswer: vi.fn(async () => ({ kind: "identified" })),
+  }),
+);
 vi.mock("../../src/run/prepare", async (importActual) => {
   const actual = await importActual<typeof import("../../src/run/prepare")>();
   return { ...actual, preflightRun: vi.fn(actual.preflightRun) };
@@ -5775,12 +5786,19 @@ describe("runOnlineBootstrap: the server.provision wake call", () => {
       const { dir, tokenFile, params } = provisionedBootstrap(connection);
       const fetch = stubProvisionFetch(200);
       vi.mocked(preflightRun).mockClear();
+      vi.mocked(observePeerAnswer).mockClear();
       vi.mocked(establishHostKeyTrust).mockClear();
       vi.mocked(runProtocol).mockClear();
       mockSuccessfulExchange(undefined);
       try {
         await runOnlineBootstrap(params);
         expect(fetch).toHaveBeenCalledTimes(1);
+        const tries = vi.mocked(observePeerAnswer).mock;
+        expect(tries.calls.map(([target]) => target)).toEqual(
+          connection.channel === "sftp"
+            ? [{ host: "sftp.example.org", port: 22 }]
+            : [],
+        );
         const [url, init] = fetch.mock.calls[0];
         expect(String(url)).toBe("https://wake.example.org/start");
         expect(init?.method).toBe("POST");
@@ -5794,6 +5812,10 @@ describe("runOnlineBootstrap: the server.provision wake call", () => {
         const [ran] = vi.mocked(runProtocol).mock.invocationCallOrder;
         expect(preflighted).toBeLessThan(woke);
         expect(woke).toBeLessThan(trusted);
+        for (const tried of tries.invocationCallOrder) {
+          expect(woke).toBeLessThan(tried);
+          expect(tried).toBeLessThan(trusted);
+        }
         expect(trusted).toBeLessThan(ran);
         const raw = fs.readFileSync(params.configPath, "utf8");
         expect(YAML.parse(raw).connection.server.provision).toEqual({
