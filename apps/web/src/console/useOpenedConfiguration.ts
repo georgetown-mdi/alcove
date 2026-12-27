@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import {
   editorFromCsv,
@@ -317,7 +317,10 @@ export function useOpenedConfiguration({
   // and matched-key choices go on first, because the import reads them off the
   // draft it rebuilds from. The transport the file's channel selects goes on in
   // the reducer, which holds it.
-  useEffect(() => {
+  //
+  // A layout effect, so that no start is offered before these terms are shown:
+  // the render that takes in a read can also end the hold on the start.
+  useLayoutEffect(() => {
     if (
       loadedConfiguration === undefined ||
       editor === undefined ||

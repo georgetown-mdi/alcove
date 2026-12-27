@@ -1902,18 +1902,35 @@ describe("the open configuration over the files it is derived across", () => {
   const keyCount = (count: number) =>
     page.getByText(`${count} keys, tried in order`);
 
-  /** Release a held apply, and expect the new terms on the review step by the
-   * time `start` is offered. */
+  /** Release a held apply, and expect the review step to show the new terms
+   * whenever it offers `start`, however briefly. */
   async function expectNewTermsBeforeStart(
     release: () => void,
     start: ReturnType<typeof page.getByRole>,
   ): Promise<void> {
     await expect.element(keyCount(FILE_KEYS.length)).toBeInTheDocument();
     await expect.element(start).toBeDisabled();
+    const shownWithStart = new Set<string | undefined>();
+    const observer = new MutationObserver(() => {
+      const button = start.query();
+      if (button instanceof HTMLButtonElement && !button.disabled)
+        shownWithStart.add(
+          /\d+ keys, tried in order/.exec(app.container.textContent)?.[0],
+        );
+    });
+    observer.observe(app.container, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      characterData: true,
+    });
+    onTestFinished(() => observer.disconnect());
     release();
     await expect.element(start).toBeEnabled();
-    expect(keyCount(FILE_KEYS.length - 1).query()).not.toBeNull();
-    expect(keyCount(FILE_KEYS.length).query()).toBeNull();
+    await expect.element(keyCount(FILE_KEYS.length - 1)).toBeInTheDocument();
+    expect([...shownWithStart]).toEqual([
+      `${FILE_KEYS.length - 1} keys, tried in order`,
+    ]);
   }
 
   /** Create this party's signing key, which a signed run waits for. */
