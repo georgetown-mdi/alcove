@@ -198,6 +198,50 @@ describe("the url-only entries", () => {
       ).toBe(`  turn:\n${entry("turn:c.example.org")}${a}${b}`);
     });
 
+    test("goes with it where the two are swapped", async () => {
+      expect(
+        await edited(`  turn:\n${a}${ACCOUNT}${b}`, {
+          urls: ["turn:b.example.org", "turn:a.example.org"],
+        }),
+      ).toBe(`  turn:\n${ACCOUNT}${b}${a}`);
+      expect(
+        await edited(`  turn:\n${a}${b}${entry("turn:c.example.org")}`, {
+          urls: [
+            "turn:new.example.org",
+            "turn:b.example.org",
+            "turn:a.example.org",
+          ],
+        }),
+      ).toBe(`  turn:\n${entry("turn:new.example.org")}${b}${a}`);
+    });
+
+    test.each([
+      { over: "a comment of the entry", first: a },
+      { over: "no comment of the entry", first: entry("turn:a.example.org") },
+      {
+        over: "a comment with an empty line of its own",
+        first: `    # first\n    #\n    # and more\n${entry("turn:a.example.org")}`,
+      },
+    ])(
+      "is the list's where a blank line follows it, over $over",
+      async ({ first }) => {
+        const top = "  turn:\n    # our relays\n    # since March\n\n";
+        expect(
+          await edited(`${top}${first}${b}`, { urls: ["turn:b.example.org"] }),
+        ).toBe(`${top}${b}`);
+        expect(
+          await edited(`${top}${first}${b}`, {
+            urls: [
+              "turn:c.example.org",
+              "turn:a.example.org",
+              "turn:b.example.org",
+            ],
+          }),
+        ).toBe(`${top}${entry("turn:c.example.org")}${first}${b}`);
+        expect(await edited(`${top}${first}`, {})).toBe("");
+      },
+    );
+
     test("goes with an account, and leaves the one beside the list's name", async () => {
       expect(
         await edited(`  turn: # our relays\n${ACCOUNT}${a}`, {

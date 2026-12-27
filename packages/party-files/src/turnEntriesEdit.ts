@@ -80,51 +80,78 @@ function keptUrls(
   return kept;
 }
 
+/** One url the list is to hold: in `item`, the entry of the file that keeps
+ * its place, or in an entry put there, which is `moved` where the file has
+ * one. */
+interface PlacedUrl {
+  url: string;
+  item?: number;
+  moved?: number;
+}
+
 /**
  * Each of `urls` with the entry of the file that is to hold it: the entries
- * whose urls stay keep them ({@link keptUrls}), those between two of them take
- * the urls between in order, and a url past the last of those has no entry.
+ * whose urls stay in order keep them ({@link keptUrls}), an entry of one url
+ * moves with it, those left between two kept ones take the urls between in
+ * order, and a url past the last of those has no entry.
  */
 function placedUrls(
   written: readonly WrittenUrl[],
   urls: readonly string[],
-): Array<{ url: string; item: number | undefined }> {
+): PlacedUrl[] {
   const kept = keptUrls(written, urls);
+  const alone = ({ item }: WrittenUrl) =>
+    written.filter((other) => other.item === item).length === 1;
+  const moves = new Map<number, number>();
+  const taken = new Set(kept.map(({ from }) => from));
+  urls.forEach((url, index) => {
+    if (kept.some(({ to }) => to === index)) return;
+    const from = written.findIndex(
+      (entry, place) => entry.url === url && !taken.has(place) && alone(entry),
+    );
+    if (from === -1) return;
+    moves.set(from, index);
+    taken.add(from);
+  });
   let free = 0;
   return urls.map((url, index) => {
+    const from = [...moves].find(([, to]) => to === index)?.[0];
+    if (from !== undefined) return { url, moved: written[from].item };
     const next = kept.find(({ to }) => to >= index);
     if (next?.to === index) free = next.from;
-    else if (free >= (next?.from ?? written.length))
-      return { url, item: undefined };
+    while (moves.has(free)) free += 1;
+    if (free >= (next?.from ?? written.length) && next?.to !== index)
+      return { url };
     free += 1;
     return { url, item: written[free - 1].item };
   });
 }
 
 /**
- * Hold the comment above the first entry of `list` as that entry's, as every
- * other entry's is held: the parser gives it to the list. A comment on the
- * line of the list's own key stays the list's.
+ * Hold the comment lines directly above the first entry of `list` as that
+ * entry's, as every other entry's are held: the parser gives them to the list.
+ * What stands above a blank line, or on the line of the list's own key, stays
+ * the list's.
  */
-function giveFirstEntryItsComment(
-  doc: Document,
-  source: string,
-  list: YAMLSeq,
-): void {
+function giveFirstEntryItsComment(source: string, list: YAMLSeq): void {
   const first = list.items[0];
   const above = list.commentBefore;
   if (above == null || list.flow === true || !isNode(first)) return;
-  const connection: unknown = doc.getIn(TURN.slice(0, -1), true);
-  const key = isMap(connection)
-    ? connection.items.find(({ value }) => value === list)?.key
-    : undefined;
-  const afterKey = isNode(key) ? source.slice(key.range?.[1]) : "";
+  const linesAbove = source.slice(0, list.range?.[0]).split("\n").slice(0, -1);
+  let directlyAbove = 0;
+  while (
+    linesAbove
+      .at(-1 - directlyAbove)
+      ?.trimStart()
+      .startsWith("#")
+  )
+    directlyAbove += 1;
+  if (directlyAbove === 0) return;
   const lines = above.split("\n");
-  const onKeyLine = /^[ \t]*:[ \t]+#/.test(afterKey) ? lines.splice(0, 1) : [];
-  if (lines.length === 0) return;
-  list.commentBefore = onKeyLine[0];
+  const own = lines.splice(-directlyAbove);
+  list.commentBefore = lines.length > 0 ? lines.join("\n") : undefined;
   first.commentBefore = [
-    ...lines,
+    ...own,
     ...(first.commentBefore == null ? [] : [first.commentBefore]),
   ].join("\n");
 }
@@ -133,8 +160,9 @@ function giveFirstEntryItsComment(
  * Change the `connection.turn` list of `doc` as `edit` asks. `loaded` is that
  * list as the configuration loads, where an entry joining several urls with
  * commas reads as one for each. An entry that keeps its urls keeps its values
- * and comments, a changed one has its `url` alone rewritten, and the list is
- * removed with its last entry. Undefined where nothing changes.
+ * and comments, also where one of a single url moves, a changed one has its
+ * `url` alone rewritten, and the list is removed with its last entry.
+ * Undefined where nothing changes.
  *
  * @throws {UsageError} where the list, or an entry to change, holds a YAML
  *   anchor, alias, or merge key, or `edit` removes an account that is not at
@@ -187,17 +215,18 @@ export function applyTurnEntriesEdit(
   // What each entry of the file is to hold, a provider entry naming no url.
   const before = items.map((): Array<string | undefined> => []);
   const after = items.map((): Array<string | undefined> => []);
-  const added = new Map<number, string[]>();
+  const added = new Map<number, PlacedUrl[]>();
   for (const { url, item } of [...own, ...accounts]) before[item].push(url);
   accounts.forEach(({ url, item }, account) => {
     if (!removed.has(account)) after[item].push(url);
   });
   const placed = placedUrls(own, edit.urls);
   let at = own.length > 0 ? own[0].item - 1 : items.length - 1;
-  placed.forEach(({ url, item }, index) => {
+  placed.forEach((place, index) => {
+    const { url, item } = place;
     const next = placed.slice(index).find((other) => other.item !== undefined);
     if (item === undefined && (next === undefined || next.item !== at)) {
-      added.set(at, [...(added.get(at) ?? []), url]);
+      added.set(at, [...(added.get(at) ?? []), place]);
       return;
     }
     at = item ?? at;
@@ -216,8 +245,9 @@ export function applyTurnEntriesEdit(
       TURN_LABEL,
       anchorRefusal,
     );
-  if (isSeq(list)) giveFirstEntryItsComment(doc, source, list);
-  const entryFor = (url: string): unknown => doc.createNode({ url });
+  if (isSeq(list)) giveFirstEntryItsComment(source, list);
+  const entryFor = ({ url, moved }: PlacedUrl): unknown =>
+    moved === undefined ? doc.createNode({ url }) : items[moved];
   const kept = [
     ...(added.get(-1) ?? []).map(entryFor),
     ...items.flatMap((item, index) => {
