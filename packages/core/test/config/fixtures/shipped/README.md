@@ -64,6 +64,23 @@ They were written by the release's own code, exported from the tag and run in No
 - `moved-pin.saved-exchange.json`: the web app's saved exchange with Agency B, after `applyManagedExchangePartnerCertificateMove` recorded the same move, holding `partnerPredecessor`.
   Its backup (`serializeManagedExchangeArtifact`) is the same document.
 
+## v0.9.0-beta.3
+
+Written by the release's CLI, built from the release branch's head and run on the two CSVs in `test_data/`, as `v0.9.0-beta.1` was.
+It holds the same eleven files, made the same way, with these differences:
+
+- The offline pair (`invite-offline.alcove.key`, `accept-offline.alcove.yaml` and its key file) comes from an invitation that names no connection, for which the release writes the sftp placeholder.
+  From a filedrop invitation it writes the shared folder's name alone, which it refuses to read until the operator gives its full path.
+- `initiator-rotation.alcove.key` takes its fields from the CLI's `rotationWriteContents`, on obviously fake secrets, before `serializeKeyFile`.
+
+Two more files hold what only this release writes, each at the `format_version` it needs:
+
+- `accept-common-id.alcove.yaml`: an offline `alcove accept` of terms with a `common_id` field, on `fake_data_2.csv` with a made-up `Medicaid ID` column added, at version 4.
+  The inviter's terms had the field and a key that reads it added by hand.
+- `invite-allowed-blank-column.alcove.yaml`: an offline `alcove invite --allow-blank-column Zip` on `fake_data_1.csv` with that column emptied, at version 5, holding `allowed_blank_columns`.
+
+Each verifier and shared secret was replaced as in `v0.9.0-beta.1`, and the run's scratch folder by `/srv/alcove/exchange`.
+
 ## The page's files
 
 Each page directory holds the same six files, written by that commit's own page code run in Node, on the CSVs in its `test_data/`.
