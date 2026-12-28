@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -30,7 +31,10 @@ import {
 import { buildCli } from "../../../src/cliParser";
 import { validateAccept } from "../../../src/commands/accept";
 import { prepareDataset } from "../../../src/commands/exchange";
-import { validateInvite } from "../../../src/commands/invite";
+import {
+  builder as inviteBuilder,
+  validateInvite,
+} from "../../../src/commands/invite";
 import { saveConfig } from "../../../src/config";
 import { allowedBlankNotInInput } from "../../../src/config/unusedSettings";
 import { buildErrorEvent } from "../../../src/eventStream";
@@ -170,7 +174,7 @@ describe("refuseBlankMatchingColumns", () => {
     });
     expect(failureRemedy(error)).toBe(
       "Correct the input file. If this column may be blank, run again with " +
-        "--allow-blank-column=ssn.",
+        "this option:\n  --allow-blank-column=ssn",
     );
     expect(failureRemedy(await refusal(["ssn"], "configuration"))).toBe(
       "Correct the input file. If this column may be blank, add it to " +
@@ -181,7 +185,7 @@ describe("refuseBlankMatchingColumns", () => {
   test("gives one option for each of several columns", async () => {
     expect(failureRemedy(await refusal(["a", "b"], "command-line"))).toBe(
       "Correct the input file. If these columns may be blank, run again with " +
-        "--allow-blank-column=a --allow-blank-column=b.",
+        "these options:\n  --allow-blank-column=a --allow-blank-column=b",
     );
     expect(failureRemedy(await refusal(["a", "b"], "configuration"))).toBe(
       "Correct the input file. If these columns may be blank, add them to " +
@@ -189,11 +193,31 @@ describe("refuseBlankMatchingColumns", () => {
     );
   });
 
-  test("a name of several words is quoted for the shell", async () => {
-    expect(
-      failureRemedy(await refusal(["home phone"], "command-line")),
-    ).toMatch(/--allow-blank-column=(['"])home phone\1\.$/);
-  });
+  // The words of the printed line as a POSIX shell hands them on, read by the
+  // command's own option table.
+  const namesReadBack = async (...names: string[]) => {
+    const remedy = failureRemedy(await refusal(names, "command-line")) ?? "";
+    const line = remedy.split("\n")[1] ?? "";
+    const shell = spawnSync("sh", ["-c", `printf '%s\\n' ${line}`], {
+      encoding: "utf8",
+    });
+    expect(shell.status, shell.stderr).toBe(0);
+    return allowBlankColumnFlag(
+      inviteBuilder(yargs().exitProcess(false)).parseSync(
+        shell.stdout.split("\n").slice(0, -1),
+      ),
+    );
+  };
+  const AWKWARD_NAMES = ['"phone"', "'phone'", '"', "-phone", "it's", "a b"];
+
+  test.skipIf(process.platform === "win32")(
+    "the printed option names exactly the header",
+    async () => {
+      for (const name of AWKWARD_NAMES)
+        expect(await namesReadBack(name), name).toEqual([name]);
+      expect(await namesReadBack(...AWKWARD_NAMES)).toEqual(AWKWARD_NAMES);
+    },
+  );
 });
 
 test("an allowed_blank_columns entry the input lacks is a warning naming it", () => {

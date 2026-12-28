@@ -72,6 +72,7 @@ import {
   shownCommandWord,
   shownOperatorText,
   shownPath,
+  wholeCommandArgument,
 } from "@alcove/party-files/commandLine";
 
 import { FILE_URL_SOURCE, folderSourceOf } from "./connection/folderSources";
@@ -797,22 +798,26 @@ export function keyFileStepBeforeNextRun(err: unknown): string | undefined {
     : `${step} ${keyFileLostStep(problem)}`;
 }
 
+// The option parser strips the quotes from a `--flag=value` word whose value
+// begins and ends with one, so such a name is passed as a word of its own.
+const allowBlankColumnWords = (name: string): string =>
+  /^["']/.test(name) && name.endsWith(name.charAt(0))
+    ? `--allow-blank-column ${wholeCommandArgument(name)}`
+    : shownCommandWord(`--allow-blank-column=${name}`);
+
 function matchingColumnBlank(
   { columns }: FailureCauseOfKind<"matching-column-blank">,
   { blankColumnsAllowedIn }: RemedyContext,
 ): string {
-  const [these, them] =
-    columns.length === 1 ? ["this column", "it"] : ["these columns", "them"];
-  return (
-    `Correct the input file. If ${these} may be blank, ` +
-    (blankColumnsAllowedIn === "command-line"
-      ? "run again with " +
-        columns
-          .map(({ name }) => shownCommandWord(`--allow-blank-column=${name}`))
-          .join(" ")
-      : `add ${them} to allowed_blank_columns in alcove.yaml`) +
-    "."
-  );
+  const [these, them, options] =
+    columns.length === 1
+      ? ["this column", "it", "this option"]
+      : ["these columns", "them", "these options"];
+  const correct = `Correct the input file. If ${these} may be blank, `;
+  return blankColumnsAllowedIn === "command-line"
+    ? `${correct}run again with ${options}:\n  ` +
+        columns.map(({ name }) => allowBlankColumnWords(name)).join(" ")
+    : `${correct}add ${them} to allowed_blank_columns in alcove.yaml.`;
 }
 
 /**
