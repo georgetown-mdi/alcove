@@ -10,15 +10,15 @@ Revised Section 508 Edition
 
 (Based on VPAT® Version 2.5Rev)
 
-**This is a self-assessment, and no screen reader has been used for it yet.** [Notes](#notes) says more.
+**This is a self-assessment. One screen reader, NVDA, has been used for it, and the faults it found are not fixed in this version.** [Notes](#notes) says more.
 
 ## Name of Product/Version
 
-Alcove, in the version this report is published with. The first release to include it is the one after 0.9.0-beta.2 ([releases](https://github.com/georgetown-mdi/alcove/releases)).
+Alcove, in the version this report is published with. The first release to include it is 0.9.0-beta.3 ([releases](https://github.com/georgetown-mdi/alcove/releases)).
 
 ## Report Date
 
-December 27, 2026
+December 28, 2026
 
 ## Product Description
 
@@ -36,10 +36,11 @@ Open a [GitHub issue](https://github.com/georgetown-mdi/alcove/issues) with "eva
 
 ## Notes
 
-This is a self-assessment, and no screen reader has been used for it yet.
+This is a self-assessment. One screen reader, NVDA, has been used for it, and the faults it found are not fixed in this version.
 
 - **Who wrote it.** The project that makes Alcove wrote it, and no third party has audited it. AI agents working for the project read the code, ran the tests, and wrote the answers.
-- **Screen readers.** Passes with NVDA on Windows and VoiceOver on a Mac are planned before release 0.9.0 and have not been run. A remark says so where a criterion depends on how a screen reader speaks a page.
+- **Screen readers.** On December 28, 2026, AI agents went through the web application and the console with NVDA 2026.3.3 and Microsoft Edge on Windows 11, and completed exchanges by keyboard and speech. They read from NVDA's log what it sent to be spoken; no person listened. Some screens were not reached, among them the web application's SFTP connection. The checkbox for a column that may be blank was added after the version they used. A pass with VoiceOver on a Mac is planned before release 0.9.0 and has not been run.
+- **Faults found with NVDA.** The remarks in Tables 1 and 2 name the main ones. The conformance levels beside those remarks were set before the pass and have not been changed for it.
 - **"Partially Supports" is used more widely than the template defines it.** It also marks a criterion that part of the product has not been shown to meet, with no failure known. The remark in each such row says what has not been shown.
 - **What each table answers for.** Tables 1 and 2 answer for the web application and the console only. The command line application is answered in Chapters 3 and 5, and the documentation and support channels in Chapter 6. The command line application was assessed against each WCAG 2.0 criterion, and 501.1 sums up the result; the documentation was not. So 501.1 and 602.3, which the template answers through the WCAG tables, have answers of their own here. Where one row covers several parts, its level is that of the part that meets the criterion least, and a part the provision does not reach is left out.
 - **WCAG 2.0.** Tables 1 and 2 answer every Level A and Level AA criterion of WCAG 2.0, the version the Section 508 standards ask for. 4.1.1 Parsing is among them, and its remark gives the rule W3C's errata set for it. The 12 Level A and Level AA criteria WCAG 2.1 added are not part of this report. The [WCAG 2.1 report](ACCESSIBILITY_REPORT_WCAG.md) answers them, with those of WCAG 2.0.
@@ -50,15 +51,16 @@ This is a self-assessment, and no screen reader has been used for it yet.
 - **Automated tests in a real browser (Chromium).** They run the axe-core accessibility rules and the project's own checks of names, structure, contrast, reflow, and text spacing on the screens of the web application and the console. They run again on changes to those applications. The checks of contrast, reflow, and text spacing do not reach these parts:
   - the optional matching, data cleaning, and legal agreement screens;
   - resuming an open invitation;
-  - a saved recurring exchange while it runs and after a run ends;
+  - a saved recurring exchange while it runs and after a run ends, other than one that stopped on a blank column;
   - a recurring exchange that holds only an imported configuration;
   - open menus, most dialogs, and sections that start closed and that no test opens, such as the web application's signed receipt settings.
 - **Keyboard-only tests.** Without a pointer, they create and accept an invitation, directly between browsers and over SFTP, verify a record, save a recurring exchange, and run the console's exchanges, and they check that focus is visible at every stop. No keyboard test reaches these parts of the web application:
   - the home and start pages, the list of recurring exchanges with the signing keys kept there, and the pages shown for a quick exchange, an unknown address, and an invitation that cannot be read;
-  - running a saved recurring exchange, its question about an SFTP server's key included, and its schedule and settings;
+  - running a saved recurring exchange, its question about an SFTP server's key included, and its schedule and settings, other than allowing a column to be blank;
   - resuming an open invitation;
   - an exchange's connection settings, the SFTP relay setting, and signing key, and typing an SFTP password again after a failed run;
-  - the optional matching and data cleaning screens.
+  - the optional matching and data cleaning screens, other than opening them and turning matching keys on and off.
+- **A pass with one screen reader**, NVDA, on December 28, 2026, as Notes describes.
 - **Reading the code**, for a criterion no automated check can decide and for the command line application.
 - **Running the command line application** on December 26, 2026, in terminals 80 and 40 characters wide, and reading what it printed. The runs covered help, setting up and running exchanges over a shared folder, checking a configuration and a folder, interrupted questions, and refused input. No run used an SFTP server or a direct connection between the parties.
 - **An automated scan of the documentation site**, on December 26, 2026.
@@ -101,11 +103,11 @@ Notes: Tables 1 and 2 answer for the web application and the console only.
 
 | Criteria | Conformance Level | Remarks and Explanations |
 | --- | --- | --- |
-| 1.1.1 Non-text Content (Level A) | Supports | Images and icons that carry meaning have a text name, and decorative icons are hidden from assistive technology. This was checked in the page's code and has not been confirmed by listening with a screen reader. |
+| 1.1.1 Non-text Content (Level A) | Supports | Images and icons that carry meaning have a text name, and decorative icons are hidden from assistive technology. This was checked in the page's code, and NVDA met no image or icon button without a name. |
 | 1.2.1 Audio-only and Video-only (Prerecorded) (Level A) | Not Applicable | The applications contain no audio or video. |
 | 1.2.2 Captions (Prerecorded) (Level A) | Not Applicable | The applications contain no audio or video. |
 | 1.2.3 Audio Description or Media Alternative (Prerecorded) (Level A) | Not Applicable | The applications contain no audio or video. |
-| 1.3.1 Info and Relationships (Level A) | Supports | Headings, lists, tables, and the labels and descriptions of fields are marked up as what they are. This was checked in the page's code and has not been confirmed by listening with a screen reader. |
+| 1.3.1 Info and Relationships (Level A) | Supports | Headings, lists, tables, and the labels and descriptions of fields are marked up as what they are, and NVDA spoke them so. It found exceptions: the configuration and run history of a saved recurring exchange are read as one run of words, the console shows the settings of a configuration file it keeps as one long list, and some neighboring labels are read with no space between them. |
 | 1.3.2 Meaningful Sequence (Level A) | Supports | The order of the content in the page's code is the order in which it is meant to be read, at wide and narrow window sizes. |
 | 1.3.3 Sensory Characteristics (Level A) | Supports | Instructions name a control by its label, not only by its shape, color, position, or sound. |
 | 1.4.1 Use of Color (Level A) | Supports | Links are underlined, and status messages and alerts state their meaning in words as well as in color. |
@@ -116,16 +118,16 @@ Notes: Tables 1 and 2 answer for the web application and the console only.
 | 2.2.2 Pause, Stop, Hide (Level A) | Supports | The only moving content is the spinner and progress bar of a run in progress. They stop when the run ends, and do not move when the operating system is set to reduce motion. |
 | 2.3.1 Three Flashes or Below Threshold (Level A) | Supports | Nothing in the applications flashes. |
 | 2.4.1 Bypass Blocks (Level A) | Supports | Each page marks its main content and its navigation as landmarks and has headings, so assistive technology can go straight to the content. |
-| 2.4.2 Page Titled (Level A) | Supports | Every page has a title that describes it. |
-| 2.4.3 Focus Order (Level A) | Supports | The keyboard moves through controls in reading order. Focus goes to the new heading when a step changes, and into and back out of dialogs. |
+| 2.4.2 Page Titled (Level A) | Supports | Every page has a title that describes it, except the page shown for an unknown address, which has the start page's title. |
+| 2.4.3 Focus Order (Level A) | Supports | The keyboard moves through controls in reading order. Focus goes to the new heading when a step changes, and into and back out of dialogs. The pass with NVDA found exceptions: after some buttons, such as Run exchange and Save settings on a saved recurring exchange, focus falls back to the top of the page, and in the console, choosing a file moves focus to a box around the whole list. |
 | 2.4.4 Link Purpose (In Context) (Level A) | Supports | Each link's purpose is clear from its text or the sentence it is in. A link that opens a new tab says so in its name. |
 | 3.1.1 Language of Page (Level A) | Supports | Every page states that its language is English. |
 | 3.2.1 On Focus (Level A) | Supports | Moving focus to a control never changes the page or submits anything. |
-| 3.2.2 On Input (Level A) | Supports | Choosing a file or an option updates the current step. The step changes only when the user presses a button. |
-| 3.3.1 Error Identification (Level A) | Supports | An error is described in text, beside the field it is about or in an alert. This was checked in the page's code and has not been confirmed by listening with a screen reader. |
+| 3.2.2 On Input (Level A) | Supports | Choosing a file or an option updates the current step. The step changes only when the user presses a button. One control moves focus: changing the field separator with the arrow keys while its list is closed can move focus to a failure message. |
+| 3.3.1 Error Identification (Level A) | Supports | An error is described in text, beside the field it is about or in an alert, and NVDA spoke most errors. It found exceptions: a line that says a problem must be resolved before an invitation can be created does not name the problem, and in the console a wrong value for connection tuning is described at the end of its card and its field is not marked. |
 | 3.3.2 Labels or Instructions (Level A) | Supports | Every field has a visible label, and fields that need more explanation have a description. |
 | 4.1.1 Parsing (Level A) | Supports | This criterion is always met for pages written in HTML: the September 2023 errata to WCAG 2.0 say so for WCAG 2.0 and the Section 508 standards. Alcove's pages also have no duplicate ids. |
-| 4.1.2 Name, Role, Value (Level A) | Supports | Controls have a name, a role, and a state that assistive technology can read. This was checked in the page's code and has not been confirmed by listening with a screen reader. |
+| 4.1.2 Name, Role, Value (Level A) | Supports | Controls have a name, a role, and a state that assistive technology can read, and NVDA spoke them for fields, lists, checkboxes, radio buttons, and dialogs. It found exceptions: the web application's file buttons are named only by "No file chosen", steps in the bar at the top are spoken as buttons and most do nothing, and after going back from the web application's saved exchange file, the choices no longer change and do not say so. |
 
 ### Table 2: Success Criteria, Level AA
 
@@ -137,12 +139,12 @@ Notes: Tables 1 and 2 answer for the web application and the console only.
 | 1.4.4 Resize text (Level AA) | Supports | The browser's zoom is left on, and the pages were checked at a width equal to 400% zoom on a 1280-pixel-wide window without loss of content. The screens Evaluation Methods Used lists as not reached by the reflow check were not checked. |
 | 1.4.5 Images of Text (Level AA) | Supports | The applications show no images of text. |
 | 2.4.5 Multiple Ways (Level AA) | Supports | Each page outside the steps of an exchange can be reached in more than one way. The other pages are steps in a process, which the criterion excepts. |
-| 2.4.6 Headings and Labels (Level AA) | Supports | Each page has one main heading, and headings and field labels say what they are for. |
+| 2.4.6 Headings and Labels (Level AA) | Supports | Each page has one main heading, and headings and field labels say what they are for. Two sets of buttons in the web application do not: file buttons do not say which file they take, and the buttons in the list of recurring exchanges do not say which exchange they act on. |
 | 2.4.7 Focus Visible (Level AA) | Supports | Every control the tests reached with the keyboard shows a visible focus indicator. |
 | 3.1.2 Language of Parts (Level AA) | Supports | The interface is in English throughout. Text a partner supplies, such as an agency or column name, is shown as the partner wrote it, and its language is not known to the application. |
 | 3.2.3 Consistent Navigation (Level AA) | Supports | The footer has the same links in the same order on every page. On the screens that create, resume, or accept an invitation, and in the console's quick exchange, the top bar shows the product name, the steps, how the exchange connects once that is set, and Help, in that order; in a narrow window, Help moves below the bar. The other pages have no top bar, among them the recurring exchange pages, the page that verifies a record, and the page for an invitation that cannot be read. |
 | 3.2.4 Consistent Identification (Level AA) | Supports | Controls that do the same thing, such as copying a command, have the same name and look across screens. |
-| 3.3.3 Error Suggestion (Level AA) | Supports | An error message says what happened and what to do about it. |
+| 3.3.3 Error Suggestion (Level AA) | Supports | An error message says what happened and what to do about it. One the pass with NVDA met cannot be followed: when the console refuses a configuration file, it says to open the file again, and the button for that is gone until the page is reloaded. |
 | 3.3.4 Error Prevention (Legal, Financial, Data) (Level AA) | Supports | Data goes to a partner only after a review step, and an accepting party must also give consent. Removing a saved exchange asks for confirmation first. |
 
 ## Revised Section 508 Report
@@ -153,7 +155,7 @@ Notes: Each row answers for the web application, the console, and the command li
 
 | Criteria | Conformance Level | Remarks and Explanations |
 | --- | --- | --- |
-| 302.1 Without Vision | Partially Supports | The main tasks of the web application and the console were completed in tests with the keyboard alone, and their controls and messages have the names and roles a screen reader needs. The command line application reads and writes plain text; its one line that redraws itself during a long run can be turned off. No screen-reader pass has been run on any of them, so use without vision is not confirmed. |
+| 302.1 Without Vision | Partially Supports | The main tasks of the web application and the console were completed in tests with the keyboard alone. AI agents also completed exchanges in both with the NVDA screen reader, except over SFTP in the web application, and found faults, which the remarks in Tables 1 and 2 name. The command line application reads and writes plain text; its one line that redraws itself during a long run can be turned off. It has not been tried with a screen reader, and nobody who uses one has tested any of the three. |
 | 302.2 With Limited Vision | Supports | On the screens measured, text and controls meet the minimum contrast ratios, and the pages work at a width equal to 400% zoom and with wider text spacing. Evaluation Methods Used lists the screens that were not measured. The pages follow the operating system's light or dark setting. The command line application's text takes the terminal's size and colors. Screen magnifiers and high contrast modes have not been tried. |
 | 302.3 Without Perception of Color | Supports | No information is given by color alone. The command line application prints no color. |
 | 302.4 Without Hearing | Not Applicable | Alcove has no audible mode of operation. Everything it reports is text. |
@@ -175,23 +177,24 @@ Notes: Alcove includes no hardware, so one row answers the whole chapter.
 
 Notes: Section 501.1 excepts a web application from 502 and 503 on two conditions: neither it nor any of its components has access to platform accessibility services, and it conforms to the Level A and Level AA success criteria and the conformance requirements of WCAG 2.0.
 The web application and the console meet the first: they are pages a browser displays, with no plug-in or other component that reaches those services.
-For the second, the project relies on the exception on the basis of its own assessment: what it holds for each of WCAG 2.0's five conformance requirements is listed here, and the fourth has not been confirmed.
-A failure found later would end the exception, and 502 and 503 would then need answers for both applications.
+For the second, the project relies on the exception on the basis of its own assessment: what it holds for each of WCAG 2.0's five conformance requirements is listed here.
+A failure to conform would end the exception, and 502 and 503 would then need answers for both applications.
+The faults found with NVDA, which the remarks in Tables 1 and 2 name, bear on this. The project has not yet judged whether they are such failures.
 The exception does not cover the command line application, which every row below answers for.
-- **Conformance level**: every row of Tables 1 and 2 is Supports or Not Applicable.
+- **Conformance level**: every row of Tables 1 and 2 is Supports or Not Applicable, levels set before the pass with NVDA.
 - **Full pages**: the automated checks ran on whole screens, with no part left out, and the title, language, and zoom setting of the pages were checked in the code.
 - **Complete processes**: browser tests followed creating and accepting an invitation directly between browsers, verifying a record, and the console's exchanges from the first step to the result, and checked the screens on the way. Over SFTP in the web application they stop before the result. They did not follow running a saved recurring exchange or resuming an open invitation, or open the other screens Evaluation Methods Used lists as not reached.
-- **Only accessibility-supported ways of using technologies**: the pages are built from HTML and ARIA, and their names, roles, and states were checked in one browser, Chromium. That assistive technology can use them has not been shown, because no screen reader has been used.
+- **Only accessibility-supported ways of using technologies**: the pages are built from HTML and ARIA, and their names, roles, and states were checked in one browser, Chromium. NVDA could use them in Microsoft Edge, with the exceptions the remarks name. No other screen reader or browser was tried.
 - **Non-interference**: the four criteria that apply to all content on a page are answered in Table 1: 1.4.2 is Not Applicable, since nothing plays sound, and 2.1.2, 2.2.2, and 2.3.1 are Supports.
 
 | Criteria | Conformance Level | Remarks and Explanations |
 | --- | --- | --- |
-| 501.1 Scope - Incorporation of WCAG 2.0 AA | Partially Supports | The web application and the console meet the WCAG 2.0 Level A and Level AA criteria that apply to them, as the WCAG tables show. The command line application was assessed against all 38: it supports 23, and 12 do not apply. It supports 2.2.1 Timing Adjustable and 3.3.4 Error Prevention in part, and does not support 3.1.1 Language of Page. For 2.2.1, a run that asks about a partner's columns or changed terms has a limited time for the answer, which the user cannot extend. For 3.3.4, accepting an invitation shows its terms and asks before anything is written, but a quick exchange, a recurring exchange, and an invitation that runs the exchange itself send data without asking first. For 3.1.1, the text it prints is English and does not state its language to assistive technology. The [self-assessment](ACCESSIBILITY.md#the-command-line-application) has the answer to each criterion. |
+| 501.1 Scope - Incorporation of WCAG 2.0 AA | Partially Supports | The web application and the console are rated as meeting the WCAG 2.0 Level A and Level AA criteria that apply to them, as the WCAG tables show; the remarks there name faults a screen-reader pass found after the rating. The command line application was assessed against all 38: it supports 23, and 12 do not apply. It supports 2.2.1 Timing Adjustable and 3.3.4 Error Prevention in part, and does not support 3.1.1 Language of Page. For 2.2.1, a run that asks about a partner's columns or changed terms has a limited time for the answer, which the user cannot extend. For 3.3.4, accepting an invitation shows its terms and asks before anything is written, but a quick exchange, a recurring exchange, and an invitation that runs the exchange itself send data without asking first. For 3.1.1, the text it prints is English and does not state its language to assistive technology. The [self-assessment](ACCESSIBILITY.md#the-command-line-application) has the answer to each criterion. |
 | 502 Interoperability with Assistive Technology | Heading cell - no response required | Heading cell - no response required |
 | 502.2.1 User Control of Accessibility Features | Not Applicable | This applies to platform software, which Alcove is not. |
 | 502.2.2 No Disruption of Accessibility Features | Supports | Alcove changes no accessibility setting of the browser, the terminal, or the operating system. During a long run the command line application redraws one line each second, which can interrupt a screen reader; the documentation says how to turn it off. |
 | 502.3 Accessibility Services | Heading cell - no response required | Heading cell - no response required |
-| 502.3.1 Object Information | Not Applicable | For the web application and the console, the project relies on the exception for web applications. One of its conditions has not been confirmed, since no screen reader has been used yet, as the notes above state. The command line application has no interface objects; the terminal gives its text to assistive technology. |
+| 502.3.1 Object Information | Not Applicable | For the web application and the console, the project relies on the exception for web applications. The faults found with a screen reader bear on one of its conditions, as the notes above state. The command line application has no interface objects; the terminal gives its text to assistive technology. |
 | 502.3.2 Modification of Object Information | Not Applicable | As for 502.3.1. |
 | 502.3.3 Row, Column, and Headers | Not Applicable | As for 502.3.1. |
 | 502.3.4 Values | Not Applicable | As for 502.3.1. |

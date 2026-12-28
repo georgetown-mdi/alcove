@@ -8,6 +8,8 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 
 ## [Unreleased]
 
+## [0.9.0-beta.3] - 2026-12-28
+
 ### Added
 
 - `alcove config show` prints each setting of a configuration with its value, where the value comes from, and any problem, and a `--json` form for a program. See `docs/CLI.md`.
@@ -15,13 +17,14 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 - Alcove builds on a FIPS base image your agency has approved, such as Amazon Linux 2023 or Red Hat UBI, with one `docker build` command, and names that base's module at every start. See `docs/DEPLOYMENT.md`.
 - `alcove check` reports, before a run, each file or folder a configuration names that this machine cannot use, with the setting and what to do, and a `--json` form for a program. See `docs/CLI.md`.
 - The web app creates and accepts an SFTP invitation that uses separate folders, or whose inviter keeps the exchange files, and saves the exchange as recurring. It imports an `alcove.yaml` with either setting to run here. See `docs/WEB_APP.md`.
-- Preview: a Windows installer for Alcove without a container, with the `alcove` command and the console. It is not signed, so Windows warns you when you install it. The container image stays the recommended default. See `docs/NATIVE_INSTALL.md`.
+- Preview: a Windows installer for Alcove without a container, with the `alcove` command and the console. The release's notes say whether it has the installer. It is not signed, so Windows warns you when you install it. The container image stays the recommended default. See `docs/NATIVE_INSTALL.md`.
 - In the console, the review step of an opened WebRTC `alcove.yaml` sets, changes, or removes your own relay: TURN servers, a WebSocket relay, and a relay registrar. A TURN entry with a username and credential keeps its values and comments. See `docs/CONSOLE.md`.
 - `alcove config set signing.mode=certificate` turns signed receipts on in one step: it makes your signing key if you have none, and prints where it is and its fingerprint. See `docs/CLI.md`.
 
 ### Changed
 
 - BREAKING: the private set intersection masks linkage values on P-384, with the RFC 9380 hash to the curve, in place of P-256. A party on an earlier release and one on this release cannot exchange: both stop before any linkage data is sent, with a message that the party on the older version must update. Update both parties. See `docs/spec/PROTOCOL.md`.
+- BREAKING: 0.9.0-beta.2 refuses some configuration files and invitations this release writes. Update every machine that runs the exchange. See `docs/spec/EXCHANGE_FILE.md`.
 - BREAKING: `--allow-memory-shortfall` is removed, so take it out of saved commands. A run that may need more memory than it has warns and goes on instead of being refused. An input that cannot fit the heap limit is still refused before connecting. See `docs/CLI.md`.
 - BREAKING: `alcove config set` takes each setting as `NAME=VALUE`, named as `alcove.yaml` holds it, and `--unset NAME` takes the same names. It changes most settings of the file, credentials by the file that holds them. Its flags for single settings, the `--vault-*` ones included, and `--terms-file` are removed, so update saved commands. See `docs/CLI.md`.
 - BREAKING: the CLI refuses an `alcove.yaml` holding a value no run can use, or one that would quietly give wrong results, before it connects. A file that ran before can stop, such as one with a relay port out of range or a cleaning step in `standardization` that gives every record no value. Run `alcove check` to list what to correct. See `docs/spec/EXCHANGE_FILE.md`.
@@ -30,10 +33,12 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 - BREAKING: `alcove identity fingerprint` is now `alcove signing fingerprint`, and `alcove receipt verify` is now `alcove record verify`. An old name exits 64 and prints the new one, so update saved commands. See `docs/CLI.md`.
 - BREAKING: `alcove record verify --partner-terms` is removed, and the web app's Verify page no longer takes pasted linkage terms, so update saved commands. The agreed-terms hash is checked with the agreed-terms file (`alcove-record-<time>.terms.json`) from either party's run, or, on the command line, with a signed receipt (`--signed-record`) and your configuration (`--config-file`). See `docs/CLI.md`.
 - BREAKING: an on/off flag takes `yes`, `no`, `true`, `false`, `1`, or `0` after `=`. Another value, or one of those words after a space (`--retain-files true`), is refused, so update saved commands. Before, any word but `true` after `=` turned a flag off. `--verbose` cannot be turned off, so `--verbose=no`, `--no-verbose`, and a value after `-vv`, which all turned verbose logging on, are refused: remove them from saved commands. See `docs/CLI.md`.
-- BREAKING: `alcove invite` no longer has a provisioning endpoint make a new server: `mode: create` of `connection.server.provision` is removed. A configuration that has it keeps working where it has the server's address, and nothing calls the endpoint. For a new server, make it with your own script, run `alcove config set connection.server.host=ADDRESS`, then `alcove invite`. Where the file has no server address, put it there by hand, since `alcove config set` refuses such a file. See `docs/EXCHANGE_REFERENCE.md`.
+- BREAKING: `alcove invite` no longer has a provisioning endpoint make a new server: `mode: create` of `connection.server.provision` is removed. A configuration that has it keeps working where it has the server's address. For a new server, make it with your own script and put its address in the file before you run `alcove invite`. See `docs/EXCHANGE_REFERENCE.md`.
 - BREAKING: `alcove signing fingerprint --export-certificate` is removed and refused as an unknown option, so update saved commands. The console and the web app no longer save the certificate file, and the web app's Verify page no longer takes it: it checks a signed receipt with each party's fingerprint. See `docs/CLI.md` and `docs/WEB_APP.md`.
-- BREAKING: `alcove identity fingerprint --upgrade`, and **Upgrade** in the console and the web app, are removed, and a partner's saved fingerprint no longer moves to their new signing key by itself. To add an ML-DSA-87 key, make a new signing key; in the web app, choose it on each exchange. The next run with each partner stops until they check the new fingerprint with you and trust it. Keep a note of the old fingerprint, which `alcove signing fingerprint --force` now prints: receipts the old key signed verify only with it, and Alcove no longer keeps a partner's earlier one. Files 0.9.0-beta.2 wrote still open. See `docs/CLI.md` and `docs/WEB_APP.md`.
+- BREAKING: `alcove identity fingerprint --upgrade`, and **Upgrade** in the console and the web app, are removed, and a partner's saved fingerprint no longer moves to their new signing key by itself. To add an ML-DSA-87 key, make a new signing key and, in the web app, choose it on each exchange. The next run with each partner stops until they check the new fingerprint with you and trust it. Both of you keep a note of the old fingerprint: receipts the old key signed verify only with it. See `docs/CLI.md` and `docs/WEB_APP.md`.
 - BREAKING: the hosted web app's coordination server and relays are at `signal.`, `turn.`, `relay.` and `registrar.alcoveproject.org`. A network that allows their `data-bridge.org` names must add these. Change those names in each `alcove.yaml` and saved exchange, and replace invitations that hold them, within 90 days of this release. See `docs/DEPLOYMENT.md`.
+- Birth dates written as `MMDDYYYY` numbers are read, also where a spreadsheet dropped the leading zero. Before, a column of them gave no usable value. See `docs/spec/DEFAULT_STANDARDIZATION.md`.
+- More column names are recognized, such as `Surname`, `Given Name`, `Birth Date`, and `Patient Last Name`. A quick exchange matches on those columns and no longer sends them to the partner. See `docs/spec/DEFAULT_STANDARDIZATION.md`.
 - The command line and the console use the proxy `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY` name without `NODE_USE_ENV_PROXY=1`; `NODE_USE_ENV_PROXY=0` turns it off. See `docs/CLI.md`.
 - A signed receipt whose copy of your partner's terms a later version cannot read is no longer refused: `alcove record verify` and the web app verify its signatures and report the agreed-terms hash as not checked, naming the cause. See `docs/spec/SIGNED_RECEIPT.md`.
 - A result the CLI shows on a terminal has control characters, line breaks, and text-direction controls in its cells replaced with codes such as `<0a>`, and one line on stderr counts the cells changed. A pipe, a redirect, and `OUTPUT_FOLDER` get the exact bytes. See `docs/CLI.md`.
@@ -47,6 +52,10 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 - On the -fips image, the CLI processes the console starts run under the image's OpenSSL configuration, and so use its FIPS provider. See `docs/spec/SERVER_JOB_SUBPROCESS.md`.
 - The key store block of `alcove.yaml` is read in both spellings, `key_store` and `keyStore`, as other settings are. See `docs/EXCHANGE_REFERENCE.md`.
 - On Windows, create each scheduled task for Alcove again from the current line in `docs/CLI.md`, the guides or the web app's export. A task made from an earlier line runs a program named `alcove` or `docker` from the folder it starts in, when that folder holds one. The current line runs the program on your `PATH` only.
+
+### Security
+
+- The default image and the SFTP relay image move from Node.js 26.14.0 to 26.15.1, past Node.js's security release of 2026-12-09 (26.15.0), and from Alpine 3.25.0 to 3.25.1. The `-fips` image moves from Node.js 26.15.0 to 26.15.1, and to Amazon Linux 2023.12.20261219. See `docs/spec/CONTAINER_IMAGES.md` and `docs/spec/THIRD_PARTY_CODE.md`.
 
 ## [0.9.0-beta.2] - 2026-12-17
 
