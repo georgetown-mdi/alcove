@@ -1,5 +1,6 @@
 import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
+  WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   sanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
 import {
@@ -344,7 +345,7 @@ export function sanitizedFailureMessage(error: unknown): string {
     ? report
     : `${report}\n${sanitizeKeepingLineBreaks(
         error.nextStep,
-        COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
+        WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
       )}`;
 }
 
@@ -1031,7 +1032,7 @@ function unusablePartnerDataContent(
         title,
         message: sanitizeKeepingLineBreaks(
           error.nextStep,
-          COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
+          WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
         ),
         ...reportedCauseFields(relayedReport(error)),
       };

@@ -70,7 +70,7 @@ import {
 } from "@psi/jobClient/serverJobExchangeDriver";
 import { OPEN_CONFIGURATION_LABEL } from "@console/mountedConfiguration";
 import { consoleFailureForCause } from "@console/consoleFailureCause";
-import { failureFor } from "@exchange/runFailure";
+import { failureFor, sanitizedFailureMessage } from "@exchange/runFailure";
 
 import type {
   FailureCause,
@@ -2524,6 +2524,42 @@ describe("the CLI's next step, relayed in its own field", () => {
     );
     expect(failure.reportedCause).toBe(`${report}\n${termsStep}`);
     expect(failure.reportedCause).not.toContain("x0a");
+  });
+
+  test("reaches the page whole for unsent columns at a long configuration path", () => {
+    const configPath = `/work/${"d".repeat(182)}/alcove.yaml`;
+    expect(configPath).toHaveLength(200);
+    const columns = Array.from({ length: 10 }, (_, i) => `column_${i}`);
+    const step = [
+      "Your partner asked for columns that your configuration does not send.",
+      "If you agreed to send them, run:",
+      "  alcove init --config-file=columns.yaml --csv-delimiter=';' INPUT_FILE",
+      "Then copy the metadata block of columns.yaml into " +
+        `${configPath} and set is_payload: true for each there, ` +
+        "uncommenting an entry that is commented out. Your input file must " +
+        "have them too. If you decided not to send them, ask your partner " +
+        "to go on without them. Either way, ask your partner to start their " +
+        "side again, then run the exchange again. An invitation made in the " +
+        "web app for a single exchange cannot run again: ask for a new one " +
+        "and accept it.",
+      "Agree on the linkage terms with your partner: to have them take on " +
+        "yours, make an update with alcove terms update and send it to them, " +
+        "or change your configuration to match theirs, then run the same " +
+        "command again. Your partner applies the update. They run the " +
+        "command for their version of Alcove:",
+      '  alcove terms apply "@<file>"',
+      '  alcove apply "@<file>"         (Alcove 0.9.0-beta.1)',
+      "The columns:",
+      ...columns.map((name) => `  - ${name}`),
+    ].join("\n");
+    const error = relayedFromCli({
+      report,
+      nextStep: step,
+      exitCode: PARTNER_REFUSED_EXIT_CODE,
+    });
+    expect(error.nextStep).toBe(step);
+    expect(sanitizedFailureMessage(error)).toBe(`${report}\n${step}`);
+    expect(failureFor("output", error).message).toBe(step);
   });
 
   test("is dropped where the message does not end with it", () => {

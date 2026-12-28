@@ -5,7 +5,7 @@ import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTe
 import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { exchangeTerms } from "@alcove/core/protocolSetup";
 import { sanitizeKeepingLineBreaks } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import { COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
+import { WARNING_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { TermsStanding } from "@alcove/core/termsDeltaDisplay";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
@@ -338,10 +338,8 @@ describe("the next step beneath a terms refusal", () => {
         // The relay cuts the step so (apps/console/src/jobs/cliDriver.ts), and
         // the page again (apps/web/src/exchange/runFailure.ts).
         const cut = (step: string): string =>
-          sanitizeKeepingLineBreaks(step, COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH);
-        const shown = cut(cut(nextStep));
-        expect(shown.length).toBeLessThan(nextStep.length);
-        expect(shown.startsWith(`${instructions}\n`)).toBe(true);
+          sanitizeKeepingLineBreaks(step, WARNING_MESSAGE_MAX_DISPLAY_LENGTH);
+        expect(cut(cut(nextStep))).toBe(nextStep);
       },
     );
 
