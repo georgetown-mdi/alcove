@@ -161,7 +161,7 @@ attestation policy to `Audit`. Both matched pod creation only and had no
 `matchConditions` entry. With each identity naming `refs/heads/main`, the
 signature policy refused both pods, and the attestation policy recorded a
 `PolicyViolation` event for each, its check having found no matching
-certificate identity. The attestation policy has not been run set to `Deny`
+certificate identity. That run did not set the attestation policy to `Deny`
 under a branch identity.
 
 A run on the maintainer's machine on 2026-12-23 applied an attestation policy
@@ -295,6 +295,28 @@ linux/arm64):
 The release's signature is a Cosign 3 bundle. The run did not establish why the
 policy found no signature. It tried no image that the policy admits, so a fault
 in the policy as written is not ruled out.
+
+A run on GitHub's linux/amd64 runners on 2026-12-28 (run 52356525283) applied
+each policy on its own to release v0.9.0-beta.3's default image on both
+registries: Kubernetes 1.37.0 (kind), Kyverno chart 3.10.0 (app v1.20.0). The
+policies were the guide's, `matchConditions` entry included, with one more image
+pattern and `allowInsecureRegistry: true` for the run's own registry, and, for
+the branch cases, the identity naming `refs/heads/main`. All 13 cases passed
+under each policy:
+
+- The release image was admitted by digest from each registry, and as a
+  container and init container. The copy with both was admitted.
+- The copy with neither was refused with the policy's own message in a new pod,
+  in a new pod's init container, and by `kubectl set image` on a running pod's
+  container and init container.
+- A label change was accepted, and a Job running the release image completed.
+- Each registry's image was refused under the branch identity, the message
+  giving the release tag's identity as the one found.
+- The attestation-only copy was refused by the signature policy and admitted by
+  the attestation policy.
+
+It did not run the FIPS variant or SFTP relay image, arm64, Kyverno 1.19, or
+OpenShift.
 
 ### Where each registry serves a signature
 

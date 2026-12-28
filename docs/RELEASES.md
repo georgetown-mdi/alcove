@@ -50,7 +50,7 @@ Alcove has one product version, held in `apps/cli/package.json`, the canonical r
 
 Compatibility between the CLI and its core dependency is recorded by the lockfile and embedded in the Docker image; no separate compatibility matrix is maintained.
 
-The canonical release version is `0.9.0-beta.3`, the third prerelease of `0.9.0`. `0.9.0-beta.1` and `0.9.0-beta.2`, the first two, are published as GitHub prereleases, and no final release is published yet. The release checks read a prerelease of `0.9.0` as `0.9.0`, so `0.9.0-beta.1` reset the six record-format literals to their `v1` forms ([Reset the exchange-record format at 0.9.0](#reset-the-exchange-record-format-at-090)), and from it a record-format change bumps its version and adds a migration step. The wire format stays at its pre-release footing until the `1.0.0` release rather than ending it at publication, as specified in `docs/spec/FAN_OUT_MATCHING.md` (Wire-format deltas). The release checks below enforce both.
+The canonical release version is `0.9.0-beta.3`, the third prerelease of `0.9.0`. All three are published as GitHub prereleases, and no final release is published yet. The release checks read a prerelease of `0.9.0` as `0.9.0`, so `0.9.0-beta.1` reset the six record-format literals to their `v1` forms ([Reset the exchange-record format at 0.9.0](#reset-the-exchange-record-format-at-090)), and from it a record-format change bumps its version and adds a migration step. The wire format stays at its pre-release footing until the `1.0.0` release rather than ending it at publication, as specified in `docs/spec/FAN_OUT_MATCHING.md` (Wire-format deltas). The release checks below enforce both.
 
 ### Moving the signing formats to v2
 
@@ -86,7 +86,8 @@ The v2 signing certificate, signing identity and signed receipt add an ML-DSA-87
 | Beta or release candidate | Replaced by | Remove on or after |
 | ------------------------- | ----------- | ------------------ |
 | v0.9.0-beta.1 | v0.9.0-beta.2, published 2026-12-17 | 2027-03-17 |
-| v0.9.0-beta.2 | Not replaced yet | 90 days after the version that replaces it is published |
+| v0.9.0-beta.2 | v0.9.0-beta.3, published 2026-12-28 | 2027-03-28 |
+| v0.9.0-beta.3 | Not replaced yet | 90 days after the version that replaces it is published |
 
 ### What stays and what goes when a beta or release candidate is removed
 
@@ -718,8 +719,8 @@ These checks verify, from where a partner or a cluster reads them, the artifacts
   - **Attestation only.** Under the signature policy, an image with the release's attestation and no signature, pushed to the same registry, must be refused.
   - **Pod updates.** With `kubectl set image`, change a running release pod's container, and then its init container, to the image with neither: both must be refused. A label change on the pod must be accepted, and a Job running the release image must complete.
 
-  On v0.9.0-beta.2, under Kyverno 1.20, the default image was admitted from both registries under each policy. The signature policy refused it under a branch's identity. The attestation policy's own refusal under a branch's identity has not been run: its check failed there while it was set to `Audit` beside the signature policy, which did the refusing. The attestation-only and pod update steps passed under the policies they name. Both branch-identity runs and the attestation-only step were on policies without the `matchConditions` entry. A new pod with an unsigned init container was refused under the attestation policy; under the signature policy that image was tried only as a change to a running pod.
-- **GitHub's attestation store on a Docker Hub reference.** After a change to the attest steps, on the next release: run `gh attestation verify` on each image's Docker Hub reference ([On a Docker Hub reference](#build-provenance)). It needs a logged-in GitHub CLI. On v0.9.0-beta.2 it passed for all three images.
+  On v0.9.0-beta.3's default image, under Kyverno 1.20 on amd64, every step above passed under each policy, applied one at a time ([the evidence](notes/cosign-keyless-signing.md#admission)).
+- **GitHub's attestation store on a Docker Hub reference.** After a change to the attest steps, on the next release: run `gh attestation verify` on each image's Docker Hub reference ([On a Docker Hub reference](#build-provenance)). It needs a logged-in GitHub CLI. On v0.9.0-beta.2 and v0.9.0-beta.3 it passed for all three images.
 
 A scope a pull request adds or widens in any workflow's token, the release workflow's included, shows in that pull request's static checks: `npm run check:workflow-permissions` compares each job's effective `permissions:` with `.github/workflow-permissions.json`, which the pull request updates with `npm run check:workflow-permissions -- --write`.
 
@@ -764,7 +765,7 @@ A scope a pull request adds or widens in any workflow's token, the release workf
 - the same release with its `-fips` tags pointed at its default image's digest must fail those two tags alone, naming both digests;
 - a version other than v0.9.0-beta.2 (the test uses 0.9.0-beta.3), its tags pointed at v0.9.0-beta.2's signed digests, must fail every signature and attestation check, since those name v0.9.0-beta.2's tag. The published pattern would accept them.
 
-v0.9.0-beta.2 is the first release that publishes all four artifacts, with the three images' attestations in the registries, so the passing case covers every check the verification makes of those four. No release up to v0.9.0-beta.2 has the Windows installer, so the test runs neither of the installer's checks.
+v0.9.0-beta.2 is the first release that publishes all four artifacts, with the three images' attestations in the registries, so the passing case covers every check the verification makes of those four. The test's release, v0.9.0-beta.2, has no Windows installer, so the test runs neither of the installer's checks.
 
 `scripts/release-read-back.test.mjs` also holds the workflow's triggers, permissions, and each `run` command as an exact string, so any change to them fails that test and comes to review with the test's change. `.github/CODEOWNERS` names the maintainer as the owner of the scripts, their tests, and the workflow.
 
@@ -898,7 +899,7 @@ gh attestation verify oci://docker.io/gumdi/alcove@sha256:... \
   --signer-workflow georgetown-mdi/alcove/.github/workflows/release.yaml
 ```
 
-It passed on the Docker Hub reference of both Alcove images, the default and the FIPS variant, on v0.9.0-beta.1 and v0.9.0-beta.2, and on the [SFTP relay image](#sftp-relay-image)'s on v0.9.0-beta.2. Running the command on `oci://ghcr.io/georgetown-mdi/alcove@sha256:...` with the same digest checks the same attestation, from any machine that can reach ghcr.io.
+It passed on the Docker Hub reference of both Alcove images, the default and the FIPS variant, on v0.9.0-beta.1, v0.9.0-beta.2 and v0.9.0-beta.3, and on the [SFTP relay image](#sftp-relay-image)'s on v0.9.0-beta.2 and v0.9.0-beta.3. Running the command on `oci://ghcr.io/georgetown-mdi/alcove@sha256:...` with the same digest checks the same attestation, from any machine that can reach ghcr.io.
 
 Notes on the command:
 
@@ -965,7 +966,7 @@ gh attestation verify oci://ghcr.io/georgetown-mdi/alcove-sftp-relay@sha256:... 
   --signer-workflow georgetown-mdi/alcove/.github/workflows/release.yaml
 ```
 
-Its attestation's subject is `ghcr.io/georgetown-mdi/alcove-sftp-relay`. The command also finds it on the Docker Hub reference, `oci://docker.io/gumdi/alcove-sftp-relay@sha256:...`, where it passed on v0.9.0-beta.2 ([On a Docker Hub reference](#build-provenance)). The release runs the `cosign verify` command on the digest it just signed, and the [release verification](#the-release-verification) runs `cosign verify-attestation` and `cosign verify` on it on both registries, as for the other images.
+Its attestation's subject is `ghcr.io/georgetown-mdi/alcove-sftp-relay`. The command also finds it on the Docker Hub reference, `oci://docker.io/gumdi/alcove-sftp-relay@sha256:...`, where it passed on v0.9.0-beta.2 and v0.9.0-beta.3 ([On a Docker Hub reference](#build-provenance)). The release runs the `cosign verify` command on the digest it just signed, and the [release verification](#the-release-verification) runs `cosign verify-attestation` and `cosign verify` on it on both registries, as for the other images.
 
 ### Helm chart
 
@@ -1078,7 +1079,7 @@ gh attestation verify alcove-windows-x64.msi \
 - **The other notes** on this command are under [Build provenance](#build-provenance).
 - **What it does not show.** The attestation says how the file was built, not that the program is safe, and Windows does not read it.
 
-It has not yet run against an installer, since no release up to v0.9.0-beta.2 has one.
+It passed on v0.9.0-beta.3's installer, the first release to have one.
 
 Without the GitHub CLI, compare the file's SHA-256 with the notes. In PowerShell:
 
