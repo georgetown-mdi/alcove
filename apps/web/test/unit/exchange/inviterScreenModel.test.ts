@@ -1057,10 +1057,11 @@ describe("a write of the opened configuration whose answer is lost", () => {
     },
   );
 
-  test("no other alert replaces it, and a mint does not clear it", () => {
+  test("no other alert replaces it, and neither a mint nor a check of the terms clears it", () => {
     const state = reduce(
       opened(),
       LOST,
+      { type: "terms-check-started" },
       { type: "mint-started" },
       { type: "mint-failed", alert: ALERT },
       { type: "mint-finished" },
