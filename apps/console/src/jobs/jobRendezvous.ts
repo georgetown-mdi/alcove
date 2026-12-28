@@ -10,7 +10,11 @@ import {
   parsePeerIdTemplate,
 } from "@alcove/connection-settings/peerIdTemplate";
 import { isPeerHelloName } from "@alcove/core/connection/fileSyncRendezvous";
-import { isProtocolGrammarName } from "@alcove/core/connection/fileSyncNames";
+import {
+  isAbortMarkerName,
+  isProtocolGrammarName,
+  isProtocolTempName,
+} from "@alcove/core/connection/fileSyncNames";
 import { lastPathSegment } from "@alcove/core/config/folderName";
 import { pathsResolveToSameDir } from "@alcove/connection-settings/pathCompare";
 
@@ -894,6 +898,26 @@ function startingPartnerHello(
   return partnerHellos.length === 1 ? partnerHellos[0] : undefined;
 }
 
+/**
+ * Whether the exchange's entry guard starts with `entry` in the folder: a
+ * temporary file of an interrupted write, or, unless the run keeps its files, a
+ * stopped run's abort marker in a folder it reads.
+ */
+function toleratedAtStart(
+  entry: string,
+  leg: RendezvousLeg,
+  retainFiles: boolean,
+): boolean {
+  return (
+    isProtocolTempName(entry) ||
+    (!retainFiles &&
+      leg !== "outbound" &&
+      isAbortMarkerName(entry) &&
+      // A marker that names no writer is refused.
+      !entry.startsWith("-"))
+  );
+}
+
 /** The operator's own directories a rendezvous mount is compared against. */
 type OverlapSubject = "dataRoot" | "inputDir";
 
@@ -1070,7 +1094,10 @@ export function rendezvousStartupWarnings(
         entries === undefined
           ? undefined
           : startingPartnerHello(entries, leg, sweepExchangeFiles, ownPeerId);
-      const leftovers = entries?.filter((entry) => entry !== partnerHello);
+      const leftovers = entries?.filter(
+        (entry) =>
+          entry !== partnerHello && !toleratedAtStart(entry, leg, retainFiles),
+      );
       if (leftovers !== undefined && leftovers.length > 0)
         warnings.push(
           notEmptyLead(rendezvousDir, leg, sweepExchangeFiles, retainFiles),
