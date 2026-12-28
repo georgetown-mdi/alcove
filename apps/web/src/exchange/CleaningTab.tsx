@@ -19,12 +19,11 @@ import { commonIdNames, commonIdsToBind } from "@psi/authoring/advancedInvite";
 import { CleaningErrorBoundary } from "@components/CleaningErrorBoundary";
 import { StandardizationCards } from "@components/StandardizationCards";
 
-import { blankNotAllowed } from "@psi/blankColumns";
 import { declaredFieldsFor } from "@psi/inviterEditor";
+import { draftBlankFieldStates } from "@psi/inviterModel";
 import { fieldLabels } from "@psi/authoring/linkageFieldLabel";
 import { isolatedColumnName } from "@components/ColumnName";
 import styles from "@styles/app.module.css";
-import { transformationsChecked } from "@psi/inviterModel";
 
 import type { CleaningSettings } from "@psi/standardizationAuthoring";
 import type { ColumnSamples } from "@psi/columnSamples";
@@ -110,21 +109,19 @@ export function CleaningTab({
     .map((transformation) => `${transformation.output}=${transformation.input}`)
     .join(",");
 
-  const { allowedBlankColumns } = editor.draft;
-  const checked = useMemo(
-    () => transformationsChecked(editor.draft),
-    [editor.draft],
+  const blankStates = useMemo(
+    () => draftBlankFieldStates(editor.draft, rates),
+    [editor.draft, rates],
   );
   const silentEmpty = useMemo(
     () =>
       silentEmptyAnnouncement({
-        rates,
-        standardization: checked,
+        blankStates,
+        standardization: editor.draft.standardization,
         declaredFields,
         commonIdNames: names,
-        allowedBlankColumns,
       }),
-    [rates, checked, declaredFields, names, allowedBlankColumns],
+    [blankStates, editor.draft.standardization, declaredFields, names],
   );
   const unavailableMessage = coverageUnavailableMessage(coverageRefusedColumns);
   const coverageAnnouncement = coverageUnavailable
@@ -211,19 +208,12 @@ export function CleaningTab({
             <FieldCoverage
               rate={rates?.get(output)}
               type={type}
-              allowedBlankColumns={allowedBlankColumns}
+              blankState={blankStates.get(output)}
               pending={rates !== null && pending}
               pendingLabel={coveragePendingLabel}
             />
           )}
-          isFieldSilentEmpty={(output) => {
-            const rate = rates?.get(output);
-            return (
-              rate !== undefined &&
-              blankNotAllowed(rate, allowedBlankColumns) &&
-              checked.some((transformation) => transformation.output === output)
-            );
-          }}
+          isFieldSilentEmpty={(output) => blankStates.get(output) === "stops"}
           onMissingField="skip"
           onCleaningSettingsChange={onFieldCleaningSettings}
         />

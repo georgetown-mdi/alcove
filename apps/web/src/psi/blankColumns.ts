@@ -72,13 +72,68 @@ function sweptWithoutValue(
   return rate !== undefined && rate.input === input && producesNoValue(rate);
 }
 
-/** Whether the sweep `rate` found no value in any row of a column not allowed
- * to be blank: what a Cleaning tab warns of. */
-export function blankNotAllowed(
-  rate: FieldValueCoverage,
-  allowed: ReadonlyArray<string> | undefined,
-): boolean {
-  return producesNoValue(rate) && allowed?.includes(rate.input) !== true;
+/** What a Cleaning tab says of a field with no value in any row. A run stops
+ * over it (`stops`), or would but its column is marked to be blank (`marked`).
+ * A run does not stop over a field no key reads to match on: `unused`, or
+ * `condition-only` where a key's condition reads it. */
+export type BlankFieldState = "stops" | "marked" | "unused" | "condition-only";
+
+/**
+ * The state of each field of `cleaning` the sweep `rates` found no value for,
+ * by its name there; none before the first sweep. `terms`, `standardization`
+ * and `metadata` are the run's, and `termsNames` holds the name `terms` give a
+ * field that `cleaning` knows by another.
+ */
+export function blankFieldStates({
+  terms,
+  standardization,
+  metadata,
+  allowedBlankColumns,
+  rates,
+  cleaning = standardization,
+  termsNames,
+}: {
+  terms: LinkageTerms;
+  standardization: Standardization;
+  metadata: Metadata;
+  allowedBlankColumns: ReadonlyArray<string> | undefined;
+  rates: ReadonlyMap<string, FieldValueCoverage> | null;
+  cleaning?: Standardization;
+  termsNames?: ReadonlyMap<string, string>;
+}): Map<string, BlankFieldState> {
+  const states = new Map<string, BlankFieldState>();
+  if (rates === null) return states;
+  // The fields a run judges: the ones it asks about.
+  const judged = new Set<string>();
+  blankMatchingColumns({
+    terms,
+    standardization,
+    metadata,
+    allowedBlankColumns: [],
+    hasValue: (field) => {
+      judged.add(field);
+      return true;
+    },
+  });
+  const conditions = new Set(
+    terms.linkageKeys.map(({ condition }) => condition?.missingField),
+  );
+  for (const { output } of cleaning) {
+    const rate = rates.get(output);
+    if (rate === undefined || !producesNoValue(rate)) continue;
+    const name = termsNames?.get(output) ?? output;
+    states.set(
+      output,
+      judged.has(name)
+        ? allowedBlankColumns?.includes(rate.input) === true
+          ? "marked"
+          : "stops"
+        : conditions.has(name)
+          ? "condition-only"
+          : "unused",
+    );
+  }
+  return states;
 }
 
 /** The columns an element of one of `terms`' keys reads: the ones a run stops
@@ -156,15 +211,18 @@ function capitalized(clause: string): string {
   return clause.charAt(0).toUpperCase() + clause.slice(1);
 }
 
-/** What is said of blank `columns` allowed to be, which stop nothing. */
-export function allowedBlankColumnsNote(
-  columns: ReadonlyArray<BlankMatchingColumn>,
+const UNSTOPPED_REASON = {
+  marked: `It is marked "${BLANK_COLUMN_LABEL}".`,
+  unused: "No matching key that is turned on uses it.",
+  "condition-only": "No matching key uses it to match.",
+} satisfies Record<Exclude<BlankFieldState, "stops">, string>;
+
+/** What is said of a blank `column` no run stops over. */
+export function unstoppedBlankColumnNote(
+  column: BlankMatchingColumn,
+  state: Exclude<BlankFieldState, "stops">,
 ): string {
-  return (
-    `${capitalized(blankColumnsClause(columns))}. ` +
-    `${columns.length === 1 ? "It is" : "They are"} marked ` +
-    `"${BLANK_COLUMN_LABEL}".`
-  );
+  return `${capitalized(blankColumnsClause([column]))}. ${UNSTOPPED_REASON[state]}`;
 }
 
 /** {@link blankColumnsClause} as a sentence that says what it stops. */

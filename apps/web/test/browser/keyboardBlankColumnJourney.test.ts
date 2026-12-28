@@ -41,6 +41,7 @@ import { expectConsole } from "./expectedConsole";
 import { expectStepAccessible } from "./stepChecks";
 
 import type * as FileCoverageModule from "@exchange/useFileCoverage";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 // A file whose ssn column is blank in every row, driven from the keyboard
 // alone (keyboardOnly.ts): each setup page stops at it, "May be blank" beside
@@ -94,6 +95,10 @@ const CSV =
   "first_name,last_name,dob,ssn\n" +
   "Ann,Lee,01/02/1990,\n" +
   "Bo,Ray,03/04/1985,\n";
+const BLANK_DOB_CSV =
+  "first_name,last_name,dob,ssn\n" +
+  "Ann,Lee,,123456780\n" +
+  "Bo,Ray,,234567801\n";
 const PROBLEM =
   'Column "\u2068ssn\u2069" produces no Social Security number in any row, ' +
   "so it cannot be used for matching.";
@@ -104,7 +109,7 @@ const mayBeBlank = control("checkbox", /^May be blank: \u2068?ssn\u2069?$/);
 const checkbox = () => page.getByRole("checkbox", { name: /May be blank/ });
 
 /** Chooses the file with the blank column in the page's own file field. */
-async function chooseFile(): Promise<void> {
+async function chooseFile(csv = CSV): Promise<void> {
   await tabTo(
     (focused) => focused.getAttribute("aria-label") === "Your data file",
   );
@@ -112,7 +117,7 @@ async function chooseFile(): Promise<void> {
   expect(fileInput).not.toBeNull();
   await userEvent.upload(
     page.elementLocator(fileInput as HTMLElement),
-    new File([CSV], "clients.csv", { type: "text/csv" }),
+    new File([csv], "clients.csv", { type: "text/csv" }),
   );
   await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
 }
@@ -126,13 +131,45 @@ async function inviteToColumns(): Promise<void> {
   await expectHeadingFocused("Matching & sharing");
 }
 
-async function acceptToColumns(): Promise<void> {
+const defaultTerms = () =>
+  getDefaultLinkageTerms(
+    "County Health Department",
+    inferMetadata(COLUMNS, []),
+  );
+
+const readsSsn = (key: LinkageTerms["linkageKeys"][number]) =>
+  key.elements.some(({ field }) => field.startsWith("ssn"));
+
+/** Terms that declare the SSN fields and match on them with no key. */
+function termsNotMatchingOnSsn(): LinkageTerms {
+  const terms = defaultTerms();
+  const linkageKeys = terms.linkageKeys.filter((key) => !readsSsn(key));
+  expect(linkageKeys.length).toBeGreaterThan(0);
+  return { ...terms, linkageKeys };
+}
+
+/** Terms that match on the date of birth with no key, one of whose keys runs
+ * where it is missing. */
+function termsOnlyConditionReadingDob(): LinkageTerms {
+  const terms = defaultTerms();
+  const linkageKeys = [
+    { name: "SSN alone", elements: [{ field: "ssn" }] },
+    {
+      name: "Names where no date of birth",
+      elements: [{ field: "first_name" }, { field: "last_name" }],
+      condition: { missingField: "date_of_birth" },
+    },
+  ];
+  return { ...terms, linkageKeys };
+}
+
+async function acceptToColumns(
+  linkageTerms: LinkageTerms = defaultTerms(),
+  csv = CSV,
+): Promise<void> {
   window.location.hash = await encodeInvitation({
     version: "1",
-    linkageTerms: getDefaultLinkageTerms(
-      "County Health Department",
-      inferMetadata(COLUMNS, []),
-    ),
+    linkageTerms,
     sharedSecret: generateSharedSecret(),
     expires: new Date(Date.now() + 3600 * 1000).toISOString(),
     connectionEndpoint: {
@@ -148,7 +185,7 @@ async function acceptToColumns(): Promise<void> {
     .toBeInTheDocument();
   await activate(control("button", "Continue: consent & your file"));
   await expectHeadingFocused("Consent & your file");
-  await chooseFile();
+  await chooseFile(csv);
   await toggle(control("checkbox", /./));
   await typeInto(control("textbox", "Your name or agency"), "Sam Alvarez");
   await activate(control("button", "Accept and continue"));
@@ -233,51 +270,108 @@ async function openSsnCard(): Promise<void> {
 const alarm = () => page.getByTestId("coverage-silent-empty");
 const headerWarning = () => page.getByTestId("field-card-coverage-warning");
 
-/** What the Cleaning tab says of the blank column, allowed to be or not. */
-async function expectCleaningTabWarns(warns: boolean): Promise<void> {
-  if (warns) {
+/** What the Cleaning tab says of the blank column, by why no run stops over it;
+ * `stops` is the column a run does stop over. */
+type Shown = "stops" | "marked" | "unused" | "condition-only";
+
+const NOTES = {
+  marked: 'It is marked "May be blank".',
+  unused: "No matching key that is turned on uses it.",
+  "condition-only": "No matching key uses it to match.",
+};
+
+const unstopped = () => page.getByTestId("coverage-unstopped-blank");
+const cleaningRow = () => page.getByRole("button", { name: /^Cleaning/ });
+
+/** The Cleaning tab's card, announcement and count, once the file is swept. */
+async function expectCleaningTab(shown: Shown): Promise<void> {
+  if (shown === "stops") {
     await expect.element(alarm()).toMatchTextContent(PROBLEM);
     await expect.element(headerWarning().first()).toBeInTheDocument();
     await expect
       .element(page.getByText(/Coverage warning: Social Security number/))
       .toBeInTheDocument();
+    await expect.element(cleaningRow()).toMatchTextContent("2 fields failing");
     return;
   }
   await expect
-    .element(page.getByTestId("coverage-allowed-blank"))
+    .element(unstopped())
     .toMatchTextContent(
-      'produces no Social Security number in any row. It is marked "May be blank".',
+      `produces no Social Security number in any row. ${NOTES[shown]}`,
     );
   expect(alarm().query()).toBeNull();
   expect(headerWarning().query()).toBeNull();
   expect(page.getByText(/Coverage warning/).query()).toBeNull();
+  expect(cleaningRow().element().textContent).not.toContain("failing");
 }
 
-test.each([false, true])(
-  "invite: the Cleaning tab, with the column allowed to be blank: %s",
-  async (allowed) => {
+/** Turns every key that reads an SSN field on or off, on the keys tab, and
+ * returns to Review & create. */
+async function toggleSsnKeys(): Promise<void> {
+  await activate(control("button", /^Matching keys/));
+  await expectHeadingFocused("Matching keys");
+  const numbers = defaultTerms().linkageKeys.flatMap((key, index) =>
+    readsSsn(key) ? [index + 1] : [],
+  );
+  expect(numbers.length).toBeGreaterThan(0);
+  for (const number of numbers)
+    await toggle(control("checkbox", new RegExp(`^Key ${number} - .*SSN`)));
+  await activate(control("button", /Back to Review/));
+  await expectHeadingFocused(/Review/);
+}
+
+test.each([
+  ["matched on and not marked", false, false, "stops"],
+  ["matched on and marked", true, false, "marked"],
+  ["read by no key turned on", false, true, "unused"],
+  ["read by no key turned on, and marked", true, true, "unused"],
+] as const)(
+  "invite: the Cleaning tab of a blank column %s",
+  async (_, mark, keysOff, shown) => {
     await inviteToColumns();
     await expect.element(checkbox()).toBeInTheDocument();
-    if (allowed) await toggle(mayBeBlank);
+    if (mark) await toggle(mayBeBlank);
     await activate(control("button", "Continue to review & create"));
     await expectHeadingFocused(/Review/);
+    if (keysOff) await toggleSsnKeys();
     await activate(control("button", /^Cleaning/));
     await openSsnCard();
-    await expectCleaningTabWarns(!allowed);
+    await expectCleaningTab(shown);
   },
 );
 
-test.each([false, true])(
-  "accept: the Cleaning tab, with the column allowed to be blank: %s",
-  async (allowed) => {
-    await acceptToColumns();
-    await expect.element(checkbox()).toBeInTheDocument();
-    if (allowed) await toggle(mayBeBlank);
+test.each([
+  ["matched on and not marked", defaultTerms, false, "stops"],
+  ["matched on and marked", defaultTerms, true, "marked"],
+  ["read by no key", termsNotMatchingOnSsn, false, "unused"],
+] as const)(
+  "accept: the Cleaning tab of a blank column %s",
+  async (_, terms, mark, shown) => {
+    await acceptToColumns(terms());
+    if (shown === "unused") expect(checkbox().query()).toBeNull();
+    if (mark) await toggle(mayBeBlank);
     await activate(control("button", /^Cleaning/));
     await openSsnCard();
-    await expectCleaningTabWarns(!allowed);
+    await expectCleaningTab(shown);
   },
 );
+
+test("accept: the Cleaning tab of a blank column only a key's condition reads", async () => {
+  await acceptToColumns(termsOnlyConditionReadingDob(), BLANK_DOB_CSV);
+  expect(checkbox().query()).toBeNull();
+  await activate(control("button", /^Cleaning/));
+  await expectHeadingFocused("Cleaning");
+  await page.getByRole("button", { name: /^Date of birth/ }).click();
+  await expect
+    .element(unstopped())
+    .toMatchTextContent(
+      `produces no date of birth in any row. ${NOTES["condition-only"]}`,
+    );
+  expect(alarm().query()).toBeNull();
+  expect(headerWarning().query()).toBeNull();
+  expect(page.getByText(/Coverage warning/).query()).toBeNull();
+  expect(cleaningRow().element().textContent).not.toContain("failing");
+});
 
 test("accept: the blank column holds the start until it may be blank", async () => {
   await acceptToColumns();
@@ -347,6 +441,36 @@ test("invite: starting over after a stopped run keeps the file and offers the ch
   await expectHeadingFocused(/Review/);
   await activate(control("button", "Matching & sharing"));
   await expectHeadingFocused("Matching & sharing");
+  await toggle(mayBeBlank);
+  await expect.element(checkbox()).toBeChecked();
+});
+
+test("invite: a stopped run's column is listed only while a key turned on reads it", async () => {
+  expectConsole("error", "MatchingColumnBlankError: blank");
+  sweep.held = "failed";
+  await inviteToColumns();
+  await activate(control("button", "Continue to review & create"));
+  await activate(control("button", "Create invitation"));
+  await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(1));
+  lifecycleCall(0).onError({ category: "config", error: ssnBlank() });
+  await expect
+    .element(page.getByText("A column used for matching is blank"))
+    .toBeInTheDocument();
+  await activate(control("button", /^Start over/));
+  await expectHeadingFocused(/Review/);
+
+  await toggleSsnKeys();
+  await activate(control("button", "Matching & sharing"));
+  await expectHeadingFocused("Matching & sharing");
+  expect(checkbox().query()).toBeNull();
+  expect(page.getByText(PROBLEM).query()).toBeNull();
+
+  await activate(control("button", "Continue to review & create"));
+  await expectHeadingFocused(/Review/);
+  await toggleSsnKeys();
+  await activate(control("button", "Matching & sharing"));
+  await expectHeadingFocused("Matching & sharing");
+  await expect.element(checkbox()).not.toBeChecked();
   await toggle(mayBeBlank);
   await expect.element(checkbox()).toBeChecked();
 });

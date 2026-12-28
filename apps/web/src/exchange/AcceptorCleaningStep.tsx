@@ -11,13 +11,13 @@ import {
 import { CleaningErrorBoundary } from "@components/CleaningErrorBoundary";
 import { StandardizationCards } from "@components/StandardizationCards";
 
-import { blankNotAllowed } from "@psi/blankColumns";
 import styles from "@styles/app.module.css";
 
 import type {
   Standardization,
   StandardizationStep,
 } from "@alcove/linkage-terms/standardizationSchema";
+import type { BlankFieldState } from "@psi/blankColumns";
 import type { CleaningSettings } from "@psi/standardizationAuthoring";
 import type { ColumnSamples } from "@psi/columnSamples";
 import type { FieldValueCoverage } from "@alcove/standardization/fieldCoverage";
@@ -49,7 +49,7 @@ export function AcceptorCleaningStep({
   coverageUnavailable,
   coverageRefusedColumns,
   cleaningResetKey,
-  allowedBlankColumns,
+  blankStates,
   coveragePendingLabel,
   withholdFanOut,
   onFieldSteps,
@@ -82,8 +82,8 @@ export function AcceptorCleaningStep({
   /** A signature of each field's input binding, so a remap or reset auto-recovers
    * the cleaning error boundary. */
   cleaningResetKey: string;
-  /** The columns this party allows to hold no value in any row. */
-  allowedBlankColumns: ReadonlyArray<string> | undefined;
+  /** The state of each field with no value in any row. */
+  blankStates: ReadonlyMap<string, BlankFieldState>;
   /** The coverage pending-placeholder copy: the console passes the whole-file
    * console-sweep phrasing, so the readout does not look like an instant local
    * check. Undefined keeps the default local copy. */
@@ -105,12 +105,11 @@ export function AcceptorCleaningStep({
   const silentEmpty = useMemo(
     () =>
       silentEmptyAnnouncement({
-        rates,
+        blankStates,
         standardization,
         declaredFields,
-        allowedBlankColumns,
       }),
-    [rates, standardization, declaredFields, allowedBlankColumns],
+    [blankStates, standardization, declaredFields],
   );
   const unavailableMessage = coverageUnavailableMessage(coverageRefusedColumns);
   const coverageAnnouncement = coverageUnavailable
@@ -157,19 +156,14 @@ export function AcceptorCleaningStep({
             <FieldCoverage
               rate={rates?.get(output)}
               type={type}
-              allowedBlankColumns={allowedBlankColumns}
+              blankState={blankStates.get(output)}
               pending={rates !== null && ratesPending}
               {...(coveragePendingLabel !== undefined
                 ? { pendingLabel: coveragePendingLabel }
                 : {})}
             />
           )}
-          isFieldSilentEmpty={(output) => {
-            const rate = rates?.get(output);
-            return (
-              rate !== undefined && blankNotAllowed(rate, allowedBlankColumns)
-            );
-          }}
+          isFieldSilentEmpty={(output) => blankStates.get(output) === "stops"}
           onMissingField="throw"
           withholdFanOut={withholdFanOut}
           onCleaningSettingsChange={onFieldCleaningSettings}

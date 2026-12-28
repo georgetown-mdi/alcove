@@ -1225,12 +1225,29 @@ describe("inviter cleaning attention", () => {
       "nickname",
       "match",
     ).editor;
-    const editor = editorWithFieldAdded(matched, "first_name");
+    const added = editorWithFieldAdded(matched, "first_name");
     expect(
-      editor.draft.standardization.some(
+      added.draft.standardization.some(
         (transformation) => transformation.input === "nickname",
       ),
     ).toBe(true);
+    // A run stops over the added field only where a key reads it.
+    const editor = {
+      ...added,
+      draft: {
+        ...added.draft,
+        keys: [
+          ...added.draft.keys,
+          {
+            enabled: true,
+            key: {
+              name: "Nickname",
+              elements: [{ field: "first_name_2" }],
+            },
+          },
+        ],
+      },
+    };
 
     const bothFailing = new Map<string, FieldValueCoverage>([
       ["first_name", collapsed("first_name", "first_name")],

@@ -24,8 +24,15 @@ import {
   blankColumnProblems,
   cleaningCoverageProblems,
   draftBlankColumns,
+  draftBlankFieldStates,
   inviterCleaningAttention,
 } from "@psi/inviterModel";
+import {
+  blankFieldStates,
+  notAllowedBlank,
+  sweptBlankColumns,
+  withBlankColumnAllowed,
+} from "@psi/blankColumns";
 import {
   buildAdvancedInvite,
   buildAdvancedTerms,
@@ -38,11 +45,6 @@ import {
   editorWithImportedTerms,
   editorWithKeyEnabled,
 } from "@psi/inviterEditor";
-import {
-  notAllowedBlank,
-  sweptBlankColumns,
-  withBlankColumnAllowed,
-} from "@psi/blankColumns";
 import { failureFor } from "@exchange/runFailure";
 import { runExchangeLifecycle } from "@psi/exchangeLifecycle";
 import { silentEmptyAnnouncement } from "@components/FieldCoverage";
@@ -178,6 +180,27 @@ describe("the invite screen", () => {
     ]);
   });
 
+  test.each([
+    ["on and unmarked", true, false, "stops", 2],
+    ["on and marked", true, true, "marked", 0],
+    ["off and unmarked", false, false, "unused", 0],
+    ["off and marked", false, true, "unused", 0],
+  ] as const)(
+    "counts a blank field on the Cleaning tab with its keys %s",
+    (_, enabled, mark, state, count) => {
+      const { editor, rates } = invited(fileWith("", ""));
+      const marked = mark
+        ? editorWithBlankColumnAllowed(editor, "ssn", true)
+        : editor;
+      const next = withSsnKeys(marked, enabled);
+      expect(draftBlankFieldStates(next.draft, rates).get("ssn")).toBe(state);
+      expect(
+        inviterCleaningAttention(next, rates, false).failingFieldCount,
+      ).toBe(count);
+      expect(cleaningCoverageProblems(next, rates)).toHaveLength(count);
+    },
+  );
+
   test("an invitation takes no mark for a column no key turned on reads", () => {
     const file = fileWith("", "");
     const allowed = editorWithBlankColumnAllowed(
@@ -245,12 +268,20 @@ describe("the invite screen", () => {
         draft: { ...editor.draft, standardization },
       };
       const rates = sweep(standardization, file.rawRows);
+      const terms = buildAdvancedTerms(cleaned.draft);
+      const states = (allowedBlankColumns?: Array<string>) =>
+        blankFieldStates({
+          terms,
+          standardization,
+          metadata: cleaned.draft.metadata,
+          allowedBlankColumns,
+          rates,
+        });
       const announced = (allowedBlankColumns?: Array<string>) =>
         silentEmptyAnnouncement({
-          rates,
+          blankStates: states(allowedBlankColumns),
           standardization,
-          declaredFields: buildAdvancedTerms(cleaned.draft).linkageFields,
-          allowedBlankColumns,
+          declaredFields: terms.linkageFields,
         });
 
       expect(inviterCleaningAttention(cleaned, rates, false)).toMatchObject({
@@ -258,7 +289,7 @@ describe("the invite screen", () => {
         failingFieldCount: 2,
       });
       expect(
-        acceptorCleaningAttention(standardization, rates, false),
+        acceptorCleaningAttention(standardization, states(), false),
       ).toMatchObject({ needsAttention: true, failingFieldCount: 2 });
       expect(
         cleaningCoverageProblems(cleaned, rates).map(({ key }) => key),
@@ -331,15 +362,60 @@ describe("the accept screen", () => {
 
   test("raises no cleaning attention over a column allowed to be blank", () => {
     const { editorState, rates } = accepted(fileWith("", ""));
-    const attention = (allowed?: Array<string>) =>
+    const { metadata, standardization } = editorState;
+    const attention = (allowedBlankColumns?: Array<string>) =>
       acceptorCleaningAttention(
-        editorState.standardization,
-        rates,
+        standardization,
+        blankFieldStates({
+          terms,
+          standardization,
+          metadata,
+          allowedBlankColumns,
+          rates,
+        }),
         false,
-        allowed,
       ).needsAttention;
     expect(attention()).toBe(true);
     expect(attention(["ssn"])).toBe(false);
+  });
+
+  /** The states of the ssn fields where `linkageKeys` are the terms' keys. */
+  function ssnStates(
+    linkageKeys: LinkageTerms["linkageKeys"],
+    allowedBlankColumns?: Array<string>,
+  ) {
+    const { editorState, rates } = accepted(fileWith("", ""));
+    const { metadata, standardization } = editorState;
+    return blankFieldStates({
+      terms: { ...terms, linkageKeys },
+      standardization,
+      metadata,
+      allowedBlankColumns,
+      rates,
+    });
+  }
+
+  const ssnKey = { name: "SSN", elements: [{ field: "ssn" }] };
+  const nameKey = { name: "Name", elements: [{ field: "last_name" }] };
+  // Only the states are read here: the terms' schema admits a condition on
+  // a date of birth alone.
+  const conditionKey = { ...nameKey, condition: { missingField: "ssn" } };
+
+  test.each([
+    ["a key matches on it", [ssnKey], undefined, "stops"],
+    ["a key matches on it and it is marked", [ssnKey], ["ssn"], "marked"],
+    ["no key reads it", [nameKey], undefined, "unused"],
+    ["no key reads it and it is marked", [nameKey], ["ssn"], "unused"],
+    ["only a condition reads it", [conditionKey], undefined, "condition-only"],
+    [
+      "only a condition reads it and it is marked",
+      [conditionKey],
+      ["ssn"],
+      "condition-only",
+    ],
+    ["a key matches on it too", [conditionKey, ssnKey], undefined, "stops"],
+  ] as const)("says of a blank field, where %s", (_, keys, marked, state) => {
+    expect(ssnStates([...keys], marked && [...marked]).get("ssn")).toBe(state);
   });
 });
 

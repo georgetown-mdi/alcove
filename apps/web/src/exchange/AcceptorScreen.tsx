@@ -5,6 +5,7 @@ import { IconAlertCircle } from "@tabler/icons-react";
 
 import {
   allowedBlankColumnsField,
+  blankFieldStates,
   notAllowedBlank,
   sweptBlankColumns,
 } from "@psi/blankColumns";
@@ -425,13 +426,22 @@ export function AcceptorScreen({
       acquired !== undefined ? committedCsvDelimiter : draft.csvDelimiter,
     standardization: editorState?.standardization,
   });
+  const blankStates =
+    editorState !== undefined && decode.status === "ready"
+      ? blankFieldStates({
+          terms: decode.invitation.terms.linkageTerms,
+          standardization: editorState.standardization,
+          metadata: editorState.metadata,
+          allowedBlankColumns,
+          rates,
+        })
+      : new Map<never, never>();
   const cleaningAttention =
     editorState !== undefined && verdict !== undefined
       ? acceptorCleaningAttention(
           editorState.standardization,
-          rates,
+          blankStates,
           ratesUnavailable,
-          allowedBlankColumns,
         )
       : undefined;
   const sweptBlank =
@@ -782,7 +792,7 @@ export function AcceptorScreen({
               coverageUnavailable={ratesUnavailable}
               coverageRefusedColumns={coverageRefusedColumns}
               cleaningResetKey={cleaningResetKey}
-              allowedBlankColumns={allowedBlankColumns}
+              blankStates={blankStates}
               withholdFanOut={cleaningFanOutRefusedUnder(linkageTerms)}
               {...(file.consoleSource !== undefined
                 ? { coveragePendingLabel: CONSOLE_COVERAGE_PENDING_LABEL }

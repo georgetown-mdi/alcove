@@ -43,6 +43,7 @@ import {
 import {
   draftAllowedBlankColumns,
   draftBlankColumns,
+  draftStoppedColumns,
   inviterCleaningAttention,
   inviterRailFacts,
   methodChangeAnnouncement,
@@ -428,7 +429,7 @@ export function InviterSteps({
               {...(offersBlankColumns && {
                 blankColumns: {
                   blank: ratesUnavailable
-                    ? runBlankColumns
+                    ? draftStoppedColumns(editor.draft, runBlankColumns)
                     : draftBlankColumns(editor, rates),
                   allowed: draftAllowedBlankColumns(editor.draft) ?? [],
                   onAllowed: (column, allowed) =>

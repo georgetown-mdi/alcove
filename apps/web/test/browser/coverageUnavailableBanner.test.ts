@@ -119,7 +119,7 @@ describe("the Cleaning surfaces' coverage-unavailable banner", () => {
         coverageUnavailable: true,
         coverageRefusedColumns: [],
         cleaningResetKey: "",
-        allowedBlankColumns: undefined,
+        blankStates: new Map(),
         withholdFanOut: false,
         onFieldSteps: () => undefined,
         onFieldInput: () => undefined,

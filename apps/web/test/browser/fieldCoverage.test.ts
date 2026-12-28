@@ -23,7 +23,7 @@ describe("FieldCoverage pending copy", () => {
       createElement(FieldCoverage, {
         rate: undefined,
         type: "ssn",
-        allowedBlankColumns: undefined,
+        blankState: undefined,
         pending: true,
       }),
     );
@@ -41,7 +41,7 @@ describe("FieldCoverage pending copy", () => {
       createElement(FieldCoverage, {
         rate: undefined,
         type: "ssn",
-        allowedBlankColumns: undefined,
+        blankState: undefined,
         pending: true,
         pendingLabel: CONSOLE_COVERAGE_PENDING_LABEL,
       }),

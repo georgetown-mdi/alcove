@@ -36,7 +36,7 @@ import {
   refusedCleaningFanOut,
 } from "@psi/standardizationAuthoring";
 
-import { blankColumnsProblem, blankNotAllowed } from "@psi/blankColumns";
+import { blankColumnsProblem } from "@psi/blankColumns";
 import { defaultStandardizationForRows } from "@psi/authoring/advancedInvite";
 import { fieldLabels } from "@psi/authoring/linkageFieldLabel";
 
@@ -65,6 +65,7 @@ import type {
 } from "@psi/standardizationAuthoring";
 import type { AcceptorDataEdits } from "@psi/acceptInvitation";
 import type { AlertContent } from "@components/csvIntake";
+import type { BlankFieldState } from "@psi/blankColumns";
 import type { BlankMatchingColumn } from "@alcove/failure-causes/failureCause";
 import type { DisclosureChoice } from "@psi/metadataEditing";
 import type { ProfiledDateInputFormats } from "@psi/authoring/advancedInvite";
@@ -1182,26 +1183,23 @@ interface AcceptorCleaningAttention {
 
 /**
  * Derive the Cleaning tab's attention state from the effective standardization, the
- * full-CSV coverage, and whether the coverage sweep failed for
- * good. A field is "failing" when no row has a value for it ({@link blankNotAllowed})
- * or an authored step is invalid; the count de-duplicates by field name. A dead key
+ * state of each field the full-CSV coverage found blank, and whether the coverage
+ * sweep failed for good. A field is "failing" when a run would stop over it
+ * ({@link BlankFieldState}) or an authored step is invalid; the count
+ * de-duplicates by field name. A dead key
  * raises none: the columns step states it, and the acceptor cannot fix it on
  * this tab. A `coverageUnavailable` sweep (a deterministic coverage failure)
  * raises attention as the lowest-priority reason -- with no field count -- so
- * the rail flags that the check could not run rather than staying silent. A
- * column in `allowedBlankColumns` is not failing for having no value.
+ * the rail flags that the check could not run rather than staying silent.
  */
 export function acceptorCleaningAttention(
   standardization: Standardization,
-  rates: ReadonlyMap<string, FieldValueCoverage> | null,
+  blankStates: ReadonlyMap<string, BlankFieldState>,
   coverageUnavailable: boolean,
-  allowedBlankColumns: ReadonlyArray<string> = [],
 ): AcceptorCleaningAttention {
   const failing = new Set<string>();
   for (const transformation of standardization) {
-    const rate = rates?.get(transformation.output);
-    const blank =
-      rate !== undefined && blankNotAllowed(rate, allowedBlankColumns);
+    const blank = blankStates.get(transformation.output) === "stops";
     const invalid = (transformation.steps ?? []).some(
       (step) => !isStepValid(step),
     );
