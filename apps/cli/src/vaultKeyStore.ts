@@ -1,7 +1,7 @@
+import { ZodError } from "zod";
 import { SHARED_SECRET_REGEX } from "@alcove/connection-settings/connection";
 import {
   KEY_FILE_SHARED_SECRET_FORMAT_MESSAGE,
-  KeyFileSchema,
   serializeKeyFile,
 } from "@alcove/core/config/keyFile";
 import {
@@ -12,6 +12,10 @@ import {
   type VaultKeyStoreConfig,
 } from "@alcove/core/config/keyStore";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
+import {
+  KEY_FORMAT_NEWER_FACT,
+  KEY_MALFORMED_FACT,
+} from "@alcove/failure-causes/checkProblem";
 import { readBoundedJsonBody } from "@alcove/untrusted-text/boundedJsonBody";
 import {
   messageWithOperatorText,
@@ -21,6 +25,7 @@ import { resolveKeyStorePaths } from "@alcove/party-files/configFilePaths";
 
 import {
   invitationKeyRefusalError,
+  readKeyDocument,
   withoutPreviousSecret,
   withoutRelayRegistrationPending,
   withoutRotationInFlight,
@@ -31,10 +36,9 @@ import type { KeyStore } from "./keyStore";
 import {
   KeyStoreWriteConflictError,
   markKeyStoreFailure,
-  vaultStep,
+  vaultRunSteps,
   type KeyStoreFailureCause,
 } from "./keyStoreWords";
-import { parseSensitiveJson } from "./sensitiveFile";
 import { resolveAtSignRef } from "./util/atSignRefs";
 
 /** How long one request to Vault may take before the run stops waiting. */
@@ -170,14 +174,38 @@ function field(value: unknown, ...path: string[]): unknown {
   return node;
 }
 
-/** A failure of `cause`: what `happened`, then the step for that cause. */
+/**
+ * The refusal of the key stored in the secret at `location`, in the words used
+ * of a key file, from `refused`, the read of it that failed. It states nothing
+ * read from the secret, and holds no cause.
+ */
+function storedKeyError(
+  location: string,
+  refused: Exclude<ReturnType<typeof readKeyDocument>, { keyFile: KeyFile }>,
+): UsageError {
+  if (refused.problem === "newer")
+    return vaultFailure(
+      UsageError,
+      "stored-key-newer",
+      `the key stored in ${location} ${KEY_FORMAT_NEWER_FACT}`,
+    );
+  return vaultFailure(
+    UsageError,
+    "stored-key-unreadable",
+    refused.failure instanceof ZodError
+      ? `the key stored in ${location} ${KEY_MALFORMED_FACT}`
+      : `the ${VAULT_KEY_FILE_FIELD} field of ${location} is not JSON`,
+  );
+}
+
+/** A failure of `cause`: what `happened`, then a run's steps for that cause. */
 function vaultFailure<E extends Error>(
   make: new (message: string) => E,
   cause: KeyStoreFailureCause,
   happened: string,
 ): E {
   return markKeyStoreFailure(
-    new make(`${happened}. ${vaultStep(cause)}.`),
+    new make(`${happened}. ${vaultRunSteps(cause)}`),
     cause,
     happened,
   );
@@ -346,44 +374,18 @@ export function vaultKeyStore(
         `could not read ${location} (${reasonOf(answer)})`,
       );
     const document = field(answer.body, "data", "data", VAULT_KEY_FILE_FIELD);
-    if (typeof document !== "string" || typeof storedVersion !== "number") {
-      const happened = `${location} holds no ${VAULT_KEY_FILE_FIELD} field`;
-      throw markKeyStoreFailure(
-        new UsageError(
-          `${happened}. Store the key file's contents in it, as ` +
-            `${VAULT_KEY_FILE_FIELD}=@.alcove.key.`,
-        ),
+    if (typeof document !== "string" || typeof storedVersion !== "number")
+      throw vaultFailure(
+        UsageError,
         "stored-contents",
-        happened,
+        `${location} holds no ${VAULT_KEY_FILE_FIELD} field`,
       );
-    }
-    let raw: unknown;
-    try {
-      raw = parseSensitiveJson(
-        document,
-        messageWithOperatorText`key stored in ${operatorSuppliedText(location)}`,
-      );
-    } catch (err) {
-      if (!(err instanceof UsageError)) throw err;
-      throw markKeyStoreFailure(
-        err,
-        "stored-contents",
-        `the key stored in ${location} could not be parsed as JSON`,
-      );
-    }
-    const parsed = KeyFileSchema.safeParse(raw);
-    // Zod's issue text names the field and its rule, never the value.
-    if (!parsed.success) {
-      const happened =
-        `the key stored in ${location} is malformed: ` +
-        parsed.error.issues.map((issue) => issue.message).join("; ");
-      throw markKeyStoreFailure(
-        new UsageError(happened),
-        "stored-contents",
-        happened,
-      );
-    }
-    return { keyFile: parsed.data, version: storedVersion };
+    const stored = readKeyDocument(
+      document,
+      messageWithOperatorText`key stored in ${operatorSuppliedText(location)}`,
+    );
+    if (!("keyFile" in stored)) throw storedKeyError(location, stored);
+    return { keyFile: stored.keyFile, version: storedVersion };
   }
 
   async function save(

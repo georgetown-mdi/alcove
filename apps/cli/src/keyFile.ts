@@ -44,7 +44,7 @@ import {
   readInvitation,
   refuseUnprovidingInvitation,
 } from "./invitationDecode";
-import { parseSensitiveJson } from "./sensitiveFile";
+import { parseSensitiveJson, type SensitiveFileLabel } from "./sensitiveFile";
 
 import type { InvitationToken } from "@alcove/core/config/invitation";
 import type { KeyFile } from "@alcove/core/config/keyFile";
@@ -242,29 +242,42 @@ export function loadKeyFile(
 }
 
 /**
+ * The key in `source`, a key file's contents wherever they are stored, or the
+ * problem that leaves none to read. `failure` names the fields refused, and
+ * is not for a message about the problem. `label` names `source` in it.
+ */
+export function readKeyDocument(
+  source: string,
+  label: SensitiveFileLabel,
+):
+  | { keyFile: KeyFile }
+  | { problem: "malformed" | "newer"; failure: UsageError | ZodError } {
+  try {
+    // A JSON parse can echo a span of the source, which holds the shared
+    // secret, so it goes through the sensitive-file chokepoint.
+    return { keyFile: KeyFileSchema.parse(parseSensitiveJson(source, label)) };
+  } catch (err) {
+    if (!(err instanceof UsageError || err instanceof ZodError)) throw err;
+    const newer = err instanceof ZodError && keyFileRefusedAsNewer(err);
+    return { problem: newer ? "newer" : "malformed", failure: err };
+  }
+}
+
+/**
  * The key file `source`, read from `keyFilePath`. The parse failure and the
  * schema's issues are left out of the refusal's cause chain, which is shown.
  */
 function parseKeyFile(source: string, keyFilePath: string): KeyFile {
-  try {
-    // A JSON parse can echo a span of the source, which holds the shared
-    // secret, so it goes through the sensitive-file chokepoint.
-    const raw = parseSensitiveJson(
-      source,
-      messageWithOperatorText`key file at ${operatorSuppliedText(keyFilePath)}`,
-    );
-    return KeyFileSchema.parse(raw);
-  } catch (err) {
-    if (!(err instanceof UsageError || err instanceof ZodError)) throw err;
-    const newer = err instanceof ZodError && keyFileRefusedAsNewer(err);
-    throw annotate(
-      keyFileUnusableError(keyFilePath, {
-        problem: newer ? "newer" : "malformed",
-      }),
-      KEY_FILE_LOAD_FAILURE,
-      err,
-    );
-  }
+  const read = readKeyDocument(
+    source,
+    messageWithOperatorText`key file at ${operatorSuppliedText(keyFilePath)}`,
+  );
+  if ("keyFile" in read) return read.keyFile;
+  throw annotate(
+    keyFileUnusableError(keyFilePath, { problem: read.problem }),
+    KEY_FILE_LOAD_FAILURE,
+    read.failure,
+  );
 }
 
 /**

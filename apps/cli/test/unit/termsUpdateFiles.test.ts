@@ -21,8 +21,10 @@ test("readPartnershipConfig refuses a configuration it cannot read as a usage er
   // the operator's path to fix, not a transport failure to retry.
   const configPath = path.join(dir, "alcove.yaml");
   fs.mkdirSync(configPath);
-  expect(() => readPartnershipConfig(configPath)).toThrow(UsageError);
-  expect(() => readPartnershipConfig(configPath)).toThrow(
+  expect(() => readPartnershipConfig(configPath, { warn: () => {} })).toThrow(
+    UsageError,
+  );
+  expect(() => readPartnershipConfig(configPath, { warn: () => {} })).toThrow(
     /config file .*alcove\.yaml could not be read/,
   );
 });

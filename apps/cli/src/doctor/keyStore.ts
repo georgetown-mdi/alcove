@@ -8,7 +8,7 @@
 import type { KeyFile } from "../keyFile";
 import {
   keyStoreFailureOf,
-  vaultStep,
+  vaultRunSteps,
   type KeyStoreFailureCause,
 } from "../keyStoreWords";
 import type { VaultKeyStore } from "../vaultKeyStore";
@@ -36,7 +36,7 @@ export type KeyStoreChecking = Pick<
   "location" | "policyPath" | "signIn" | "load" | "secretCapabilities"
 >;
 
-const RUN_AGAIN = "then run this check again.";
+const RUN_AGAIN = "then run this check again";
 
 const CAUSE_MEANINGS: { readonly [C in KeyStoreFailureCause]: string } = {
   "sign-in":
@@ -48,6 +48,8 @@ const CAUSE_MEANINGS: { readonly [C in KeyStoreFailureCause]: string } = {
     "host trusts.",
   policy: "the Vault policy does not allow this run to read the secret.",
   "stored-contents": "the secret does not hold a key file a run can read.",
+  "stored-key-unreadable": "a run has no key to start from.",
+  "stored-key-newer": "a run of this version has no key to start from.",
   conflict: "Vault did not complete the request.",
   other: "Vault did not complete the request.",
 };
@@ -69,7 +71,7 @@ function failureCheck(
     id,
     `${failure.happened}.`,
     meanings[failure.cause] ?? CAUSE_MEANINGS[failure.cause],
-    actions[failure.cause] ?? `${vaultStep(failure.cause)}, ${RUN_AGAIN}`,
+    actions[failure.cause] ?? vaultRunSteps(failure.cause, RUN_AGAIN),
   );
 }
 
@@ -95,7 +97,7 @@ async function readCheck(store: KeyStoreChecking): Promise<ReadOutcome> {
       "a run has no key to start from.",
       "Run 'alcove exchange --invitation INVITATION' with your partner's " +
         "invitation to store its key there, or store the contents of a key " +
-        `file you already have in the secret's key_file field, ${RUN_AGAIN}`,
+        `file you already have in the secret's key_file field, ${RUN_AGAIN}.`,
     ),
     found: false,
   };
@@ -125,7 +127,7 @@ function writePermissionCheck(
       : "the Vault policy does not allow the create that stores the " +
           "secret's first key.",
     `Add ${required} to the policy's capabilities on ${store.policyPath}, ` +
-      RUN_AGAIN,
+      `${RUN_AGAIN}.`,
   );
 }
 
@@ -172,7 +174,7 @@ export async function runKeyStoreChecks(
         {
           policy:
             "Check that the role's token policies allow update on " +
-            `sys/capabilities-self, ${RUN_AGAIN}`,
+            `sys/capabilities-self, ${RUN_AGAIN}.`,
         },
       ),
     );

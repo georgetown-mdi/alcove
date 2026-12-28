@@ -641,11 +641,11 @@ describe("a console run that failed on a catalog cause", () => {
     {
       cause: SAMPLES["folder-missing"][0],
       opened:
-        "Create or mount the folder, or correct its path in your working " +
-        "folder's alcove.yaml, then try again.",
+        "Create the folder (in a container, mount it), or correct its path " +
+        "in your working folder's alcove.yaml, then try again.",
       kept:
-        "Create or mount the folder, then try again. If its path is wrong, " +
-        "correct it in your working folder's alcove.yaml, then " +
+        "Create the folder (in a container, mount it), then try again. If " +
+        "its path is wrong, correct it in your working folder's alcove.yaml, then " +
         AFTER_EDIT_ON_A_CREATED_RUN,
       created:
         "Check that the shared folder is in place, and mounted if the console " +

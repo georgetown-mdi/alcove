@@ -8,21 +8,26 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { inspect } from "node:util";
 
 import { serializeKeyFile } from "@alcove/core/config/keyFile";
 import { UsageError } from "@alcove/errors/errors";
 import { describe, expect, test, vi } from "vitest";
 
+import { keyFileWriteFailure } from "../../src/failureRemedy";
 import {
   KeyStoreWriteConflictError,
   keyStoreFailureOf,
 } from "../../src/keyStoreWords";
-import { exitCodeForError } from "../../src/util/exit";
+import {
+  exitCodeForError,
+  renderFailureForOperator,
+} from "../../src/util/exit";
 import {
   configFileVaultKeyStore,
   vaultKeyStore,
 } from "../../src/vaultKeyStore";
-import { fakeVault, type VaultServer } from "../fakeVault";
+import { fakeVault, type FakeVault, type VaultServer } from "../fakeVault";
 import { describeAgainstOpenBao } from "../openBaoVault";
 
 const SECRET_A = "A".repeat(42) + "A";
@@ -346,6 +351,103 @@ describeAgainstOpenBao(vaultServerTests);
 const ADDRESS = "https://vault.example.org:8200";
 const LOCATION = `the Vault secret secret/alcove/agency-b at ${ADDRESS}`;
 const SERVICE_ACCOUNT_TOKEN = "eyJfake-service-account-token-for-tests";
+
+const STORE_STEP =
+  "Store the exchange's current key file in the secret's key_file field, as " +
+  "key_file=@PATH with the file's path (do not store an older copy: your " +
+  "partner no longer accepts it)";
+const LOST_STEP =
+  "If you cannot, have the secret's current version deleted in Vault, then " +
+  "run 'alcove exchange --invitation INVITATION' with a new invitation from " +
+  "your partner, which writes the key to the secret.";
+
+test.each([
+  ["a shared secret of the wrong form", { sharedSecret: `${SECRET_A}?` }],
+  ["no shared secret", { expires: "2099-01-01T00:00:00.000Z" }],
+  [
+    "a malformed previous secret",
+    { sharedSecret: SECRET_A, previousSharedSecret: SECRET_B.slice(0, 20) },
+  ],
+  ["a malformed expiry", { sharedSecret: SECRET_A, expires: SECRET_B }],
+  ["text that is not JSON", `{"sharedSecret": ${SECRET_A}`],
+  ["the key file's path, its @ left out,", ".alcove.key"],
+])(
+  "read failure: a stored key with %s is reported as a key file is, with nothing read from it",
+  async (_what, stored) => {
+    const server = fakeVault();
+    server.seed(typeof stored === "string" ? stored : JSON.stringify(stored));
+    const err = await failureOf(() => storeOn(server).store.load());
+    expect(err).toBeInstanceOf(UsageError);
+    expect(exitCodeForError(err)).toBe(64);
+    const happened =
+      typeof stored === "string"
+        ? `the key_file field of ${LOCATION} is not JSON`
+        : `the key stored in ${LOCATION} is not a key file this version of ` +
+          "Alcove can read";
+    expect(err.message).toBe(`${happened}. ${STORE_STEP}. ${LOST_STEP}`);
+    expect(err.cause).toBeUndefined();
+    expect(keyStoreFailureOf(err)).toEqual({
+      cause: "stored-key-unreadable",
+      happened,
+    });
+    // Eight characters of either secret are a part of it.
+    const shown = [
+      renderFailureForOperator(err),
+      inspect(err, { depth: null }),
+    ].join("\n");
+    for (const letter of ["A", "B"])
+      expect(shown).not.toContain(letter.repeat(8));
+  },
+);
+
+test.each<[string, (server: FakeVault) => void]>([
+  [
+    "a malformed key",
+    (server) => server.seed('{"sharedSecret":"not-a-secret-value"}'),
+  ],
+  [
+    "a key_file field that is not JSON",
+    (server) => server.seed("not-a-secret-value"),
+  ],
+  [
+    "no key_file field",
+    (server) => server.seedOtherFields({ other: "not-a-secret-value" }),
+  ],
+])(
+  "a write during a run that finds %s asks for the current key file",
+  async (_what, damage) => {
+    const server = fakeVault();
+    server.seed(serializeKeyFile({ sharedSecret: SECRET_A }));
+    const { store } = storeOn(server);
+    await store.open();
+    damage(server);
+    const failure = await failureOf(() =>
+      store.markRotationInFlight(SECRET_A, Date.now()),
+    );
+    const { message } = keyFileWriteFailure("rotation-mark", store, failure);
+    expect(message).toContain(
+      `${STORE_STEP.replace("Store", "store")} and run the exchange again.`,
+    );
+    expect(message).not.toContain("not-a-secret-value");
+  },
+);
+
+test("read failure: a stored key a newer Alcove wrote asks for that version alone", async () => {
+  const server = fakeVault();
+  server.seed(
+    JSON.stringify({
+      version: 99,
+      sharedSecret: SECRET_A,
+    }),
+  );
+  const err = await failureOf(() => storeOn(server).store.load());
+  expect(err.message).toBe(
+    `the key stored in ${LOCATION} was written by a newer version of Alcove, ` +
+      "in a format this version cannot read. Run the newer version of Alcove " +
+      "that wrote the key.",
+  );
+  expect(keyStoreFailureOf(err)?.cause).toBe("stored-key-newer");
+});
 
 test("write failure: a refused write is an error naming the status and its step, never the key", async () => {
   const server = fakeVault();

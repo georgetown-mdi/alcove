@@ -57,6 +57,8 @@ export interface VaultServer {
 export interface FakeVault extends VaultServer {
   stored(): string | undefined;
   seed(keyFile: string): void;
+  /** Store a new version holding `fields` and no `key_file`. */
+  seedOtherFields(fields: Record<string, string>): void;
   deleteCurrent(): void;
   /** Answer the next requests with these instead of the server's own. */
   failNext(...answers: Array<{ status: number; body: unknown }>): void;
@@ -90,7 +92,7 @@ export function fakeVault(
   const clientToken = options.clientToken ?? "fake-vault-client-token";
   const validTokens = new Set([clientToken]);
   let signIns = 0;
-  const versions: Array<string | undefined> = [];
+  const versions: Array<Record<string, string> | undefined> = [];
   const requests: FakeVaultRequest[] = [];
   const injected: Array<{ status: number; body: unknown }> = [];
   const secretPolicyPath = secretPath.replace(/^\/v1\//, "");
@@ -151,7 +153,7 @@ export function fakeVault(
             });
       return json(200, {
         data: {
-          data: { key_file: value },
+          data: value,
           metadata: { version: versions.length },
         },
       });
@@ -161,7 +163,7 @@ export function fakeVault(
       return json(400, {
         errors: ["check-and-set parameter did not match the current version"],
       });
-    versions.push(body?.data?.key_file);
+    versions.push(body?.data);
     return json(200, { data: { version: versions.length } });
   }
 
@@ -176,8 +178,9 @@ export function fakeVault(
     ],
     fetch: answer as typeof fetch,
     requests,
-    stored: current,
-    seed: (keyFile) => void versions.push(keyFile),
+    stored: () => current()?.key_file,
+    seed: (keyFile) => void versions.push({ key_file: keyFile }),
+    seedOtherFields: (fields) => void versions.push(fields),
     deleteCurrent: () => {
       versions[versions.length - 1] = undefined;
     },

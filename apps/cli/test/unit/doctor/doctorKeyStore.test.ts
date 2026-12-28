@@ -273,40 +273,21 @@ test("a token that may not ask for its capabilities fails the write permission a
   expect(writesToSecret(server)).toEqual([]);
 });
 
-test("a secret whose key is malformed fails the read with the step to store the key file's contents", async () => {
+test("a secret whose key a newer Alcove wrote fails the read with the step to run that version", async () => {
   const server = fakeVault();
-  server.seed('{"sharedSecret":"not-a-secret-value"}');
+  server.seed(JSON.stringify({ version: 99, sharedSecret: SECRET }));
 
   const report = await runKeyStoreChecks(storeOn(server));
 
   const read = checkOf(report, "read");
   expect(read?.status).toBe("fail");
-  expect(read?.meaning).toBe(
-    "the secret does not hold a key file a run can read.",
-  );
+  expect(read?.summary).toContain("was written by a newer version of Alcove");
+  expect(read?.meaning).toBe("a run of this version has no key to start from.");
   expect(read?.action).toBe(
-    "Store the key file's contents in the secret's key_file field, as " +
-      "key_file=@.alcove.key, then run this check again.",
+    "Run the newer version of Alcove that wrote the key, then run this check " +
+      "again.",
   );
-  expect(checkOf(report, "write_permission")?.status).toBe("ok");
-});
-
-test("a secret whose key_file is not JSON fails the read with the step to store the key file's contents", async () => {
-  const server = fakeVault();
-  server.seed(".alcove.key");
-
-  const report = await runKeyStoreChecks(storeOn(server));
-
-  const read = checkOf(report, "read");
-  expect(read?.status).toBe("fail");
-  expect(read?.meaning).toBe(
-    "the secret does not hold a key file a run can read.",
-  );
-  expect(read?.action).toBe(
-    "Store the key file's contents in the secret's key_file field, as " +
-      "key_file=@.alcove.key, then run this check again.",
-  );
-  expect(checkOf(report, "write_permission")?.status).toBe("ok");
+  expectNoCredentialShown(report, server);
 });
 
 let dir: string;

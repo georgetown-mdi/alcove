@@ -510,6 +510,9 @@ const usesOperatorsFile = ({
 }: ConsoleRunContext): boolean =>
   openedConfiguration !== undefined || keptConfiguration === true;
 
+// One wording for both installs: a native one has nothing to mount.
+const CREATE_THE_FOLDER = "Create the folder (in a container, mount it)";
+
 const folderMissingRemedy = (
   code: FailureCauseOfKind<"folder-missing">["code"],
   context: ConsoleRunContext,
@@ -526,9 +529,9 @@ const folderMissingRemedy = (
       `folder, then ${afterFileEdit(context)}.`
     );
   return context.openedConfiguration !== undefined
-    ? "Create or mount the folder, or correct its path " +
+    ? `${CREATE_THE_FOLDER}, or correct its path ` +
         `${IN_WORKING_FOLDER_CONFIGURATION}, then try again.`
-    : "Create or mount the folder, then try again. If its path is wrong, " +
+    : `${CREATE_THE_FOLDER}, then try again. If its path is wrong, ` +
         `correct it ${IN_WORKING_FOLDER_CONFIGURATION}, then ` +
         `${DISCARD_AND_OPEN_THE_CONFIGURATION}.`;
 };

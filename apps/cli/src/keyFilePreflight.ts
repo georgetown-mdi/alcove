@@ -22,6 +22,7 @@ import { systemRealPath } from "@alcove/party-files/realPath";
 
 import { classifyKeyPath } from "./keyPathClassification";
 import type { NotRegularEntry } from "./keyPathClassification";
+import { missingDrive, noDriveSentences } from "./missingDrive";
 
 /** The consequence every pre-flight rejection states. */
 const FAILS_AFTER_KEY_EXCHANGE =
@@ -242,6 +243,11 @@ export function preflightKeyFilePath(
     if ((err as NodeJS.ErrnoException).code !== "ENOENT")
       throw refusal(
         messageWithOperatorText`key file parent directory ${parentText} is not accessible: ${operatorSuppliedText(err instanceof Error ? err.message : String(err))}. Make the directory reachable, or choose a key file path elsewhere, before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`,
+      );
+    const drive = missingDrive(parent);
+    if (drive !== undefined)
+      throw refusal(
+        messageWithOperatorText`key file parent directory ${parentText} does not exist. ${noDriveSentences(drive, "file")}`,
       );
     try {
       fs.mkdirSync(parent, { recursive: true });

@@ -512,7 +512,7 @@ export async function handler(argv: Arguments): Promise<void> {
       const dryRun = argv["dry-run"] === true;
       if (dryRun && consentToTerms) throw new UsageError(DRY_RUN_WITH_CONSENT);
 
-      const existing = readPartnershipConfig(configPath);
+      const existing = readPartnershipConfig(configPath, log);
       const identity = resolveTermsUpdateIdentity(
         existing.linkageTerms.identity,
         configPath,

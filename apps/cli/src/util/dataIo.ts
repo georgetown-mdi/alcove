@@ -19,6 +19,7 @@ import { replaceControlsInResultCell } from "@alcove/untrusted-text/sanitizeForD
 
 import { settleWithinCeiling, type CeilingOutcome } from "./ceiling";
 import { redactUrlCredentials } from "@alcove/connection-settings/urlComponents";
+import { missingDrive, noDriveSentences } from "../missingDrive";
 import { InputNotFoundError, withExitCode } from "./exit";
 import { writePromptLine } from "./prompt";
 import { UNAVAILABLE_EXIT_CODE } from "@alcove/cli-contract";
@@ -37,9 +38,10 @@ import { createOwnerOnlyWriteStream } from "@alcove/party-files/fileUtils";
  * A path that does not resolve to anything -- a missing file or directory
  * component, or a symbolic link whose target is missing -- throws an
  * {@link InputNotFoundError} (exit 66), since a scheduled run can wait for it
- * to land. Any other stat failure, such as a parent directory the process
- * cannot search, throws an `Error` annotated with exit 69 and naming the OS
- * error code, since waiting will not fix it.
+ * to land. On Windows its message also names a drive this session does not
+ * have ({@link missingDrive}). Any other stat failure, such as a parent
+ * directory the process cannot search, throws an `Error` annotated with exit
+ * 69 and naming the OS error code, since waiting will not fix it.
  *
  * `allowStdin` gates the `-` case. Every input command supports stdin;
  * `accept` supports it only with `--consent-to-terms`, since otherwise it
@@ -89,9 +91,13 @@ function inputStatError(rawInput: string, err: unknown): Error {
   const input = withoutUrlCredentials(rawInput);
   const code = (err as NodeJS.ErrnoException | undefined)?.code;
   if (code === "ENOENT" || code === "ENOTDIR") {
-    const message = isSymbolicLink(rawInput)
-      ? messageWithOperatorText`${operatorSuppliedText(input)} is a symbolic link to a file that does not exist`
-      : messageWithOperatorText`${operatorSuppliedText(input)} does not exist`;
+    const drive = code === "ENOENT" ? missingDrive(rawInput) : undefined;
+    const message =
+      drive !== undefined
+        ? messageWithOperatorText`${operatorSuppliedText(input)} does not exist. ${noDriveSentences(drive, "file")}`
+        : isSymbolicLink(rawInput)
+          ? messageWithOperatorText`${operatorSuppliedText(input)} is a symbolic link to a file that does not exist`
+          : messageWithOperatorText`${operatorSuppliedText(input)} does not exist`;
     return keepOperatorSuppliedText(
       new InputNotFoundError(message.text),
       message,

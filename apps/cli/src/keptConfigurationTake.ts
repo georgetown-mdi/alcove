@@ -50,10 +50,13 @@ import {
 import { keyFileRepairStep } from "./failureRemedy";
 import { fileKeyStore, type KeyStore } from "./keyStore";
 import {
+  emptySecretClause,
   KEY_FILE_ELSEWHERE_STEP,
   NO_KEY_FILE_AT_PATH_STEP,
   REPAIR_KEY_FILE_STEP,
+  secretContentsFailureOf,
   sentenceStart,
+  vaultStep,
 } from "./keyStoreWords";
 import { keyFileUnusableCauseOf, loadKeyFile, type KeyFile } from "./keyFile";
 import { connectionFromEndpoint } from "./invitationEndpoint";
@@ -70,7 +73,7 @@ export interface KeptKey {
  * key from, opened: the secret its `key_store` names, or else the key file at
  * `keyPath`; and the key it holds, `undefined` where it holds none.
  *
- * @throws {UsageError} where the key file is there but cannot be read.
+ * @throws {UsageError} where a key is there but cannot be read.
  */
 export async function openKeptKey(
   kept: ExchangeSpec,
@@ -79,28 +82,45 @@ export async function openKeptKey(
 ): Promise<{ store: KeyStore; current: KeyFile | undefined }> {
   if (kept.keyStore !== undefined) {
     const store = configFileVaultKeyStore(kept.keyStore, configPath);
-    await store.open();
+    try {
+      await store.open();
+    } catch (err) {
+      throw keptKeyError(store.location, err);
+    }
     return { store, current: store.startingContents() };
   }
   let current: KeyFile | undefined;
   try {
     current = loadKeyFile(keyPath);
   } catch (err) {
-    throw keptKeyFileError(keyPath, err);
+    throw keptKeyError(keyPath, err);
   }
   return { store: fileKeyStore(keyPath), current };
 }
 
 /**
- * The refusal of a take whose key file at `keyPath` failed to load with `err`,
- * stating the step for its problem: a key a newer Alcove wrote, or one this
- * process may not read, stays where it is. Any other `err` is returned as is.
+ * The refusal of a take whose key, in the key file at `location` or the Vault
+ * secret there, failed to load with `err`, stating the step for its problem: a
+ * key a newer Alcove wrote, or one this process may not read, stays where it
+ * is. Any other `err` is returned as is.
  */
-function keptKeyFileError(keyPath: string, err: unknown): unknown {
+function keptKeyError(location: string, err: unknown): unknown {
+  const secret = secretContentsFailureOf(err);
+  if (secret !== undefined) {
+    const ifNot = emptySecretClause(secret.cause);
+    return markStatesItsOwnNextStep(
+      new UsageError(
+        `${secret.happened}, so this invitation cannot be taken into the ` +
+          `secret. ${vaultStep(secret.cause)}` +
+          `${ifNot === undefined ? "" : `, or, ${ifNot}`}, then accept the ` +
+          "invitation again.",
+      ),
+    );
+  }
   const cause = keyFileUnusableCauseOf(err);
   if (cause === undefined) return err;
   const message = messageWithOperatorText`the key file at ${operatorSuppliedText(
-    keyPath,
+    location,
   )} could not be read, so this invitation cannot be taken into it. ${sentenceStart(
     keptKeyFileStep(cause),
   )}, then accept the invitation again.`;
@@ -559,7 +579,7 @@ export async function writeKeptConfigurationTake(params: {
   const stored = await store
     .load({ warnOnPermissive: false })
     .catch((err: unknown) => {
-      throw keptKeyFileError(store.location, err);
+      throw keptKeyError(store.location, err);
     });
   if (stored?.sharedSecret !== current.sharedSecret) {
     const message = messageWithOperatorText`${operatorSuppliedText(

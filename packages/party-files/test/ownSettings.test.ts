@@ -19,6 +19,7 @@ import {
   settingToChange,
   warnOfIdentityChange,
 } from "../src/ownSettings.ts";
+import { takeInjectedAuth } from "../src/configAsWritten.ts";
 import { localPathsNamed } from "../src/configFilePaths.ts";
 import { saveSigningIdentity } from "../src/signingIdentityFile.ts";
 import type { EditWords } from "../src/editWords.ts";
@@ -420,3 +421,36 @@ test.each(["ssn", "dob"])(
     ).toEqual([cleaning(kept)]);
   },
 );
+
+test("a shared secret and expiry no run reads are passed over, kept and named without their values", async () => {
+  const lines =
+    "authentication:\n" +
+    "  sharedSecret: hunter2-not-a-secret # kept by hand\n" +
+    "  expires: hunter2-not-a-date\n" +
+    "  token_max_age_days: 30\n";
+  fs.writeFileSync(configPath, FILEDROP + lines);
+  const change = await changeOwnSettings({
+    configPath,
+    requests: [request("connection.options.peer_timeout_ms", 120_000)],
+  });
+  expect(change.ignoredAuthentication).toEqual([
+    { key: "shared_secret", written: "sharedSecret" },
+    { key: "expires", written: "expires" },
+  ]);
+  expect(change.changes).toHaveLength(1);
+  expect(change.spec.authentication).toEqual({ tokenMaxAgeDays: 30 });
+  expect(JSON.stringify(change)).not.toContain("hunter2");
+  expect(read()).toBe((FILEDROP + lines).replace("60000", "120000"));
+});
+
+test("an expiry stays refused where an alias repeats the authentication block at another setting", () => {
+  const document: unknown = YAML.parse(
+    "authentication: &a { expires: x }\n" +
+      "connection: { channel: filedrop, options: *a }\n",
+  );
+  expect(takeInjectedAuth(document)).toHaveLength(1);
+  expect(document).toEqual({
+    authentication: {},
+    connection: { channel: "filedrop", options: { expires: "x" } },
+  });
+});

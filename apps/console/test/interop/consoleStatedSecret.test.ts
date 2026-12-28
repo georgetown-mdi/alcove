@@ -291,11 +291,11 @@ test.each([
 );
 
 test.each([
-  ["the schema takes is written, its lines kept", WELL_FORMED, 0],
-  ["the schema does not take is refused", MALFORMED, 64],
+  ["the schema takes", WELL_FORMED],
+  ["the schema does not take", MALFORMED],
 ])(
-  "a save over a file stating a secret %s, as alcove config set does",
-  async (_what, secret, exitCode) => {
+  "a save over a file stating a secret %s is written, its lines kept, as alcove config set does",
+  async (_what, secret) => {
     await establishPartnership();
     state(dataRoot, secret);
     const stated = fs.readFileSync(configPath, "utf8");
@@ -303,7 +303,7 @@ test.each([
     const saved = await ask("POST", "/api/jobs/config", {
       retentionDisposition: "Filed in 2026.",
     });
-    expect(saved.status, saved.body).toBe(exitCode === 0 ? 200 : 400);
+    expect(saved.status, saved.body).toBe(200);
     const afterSave = fs.readFileSync(configPath, "utf8");
     expectValueNowhereElse();
 
@@ -313,7 +313,9 @@ test.each([
       cwd: dataRoot,
       timeoutMs: CLI_DEADLINE_MS,
     });
-    expect(set.exitCode, set.output).toBe(exitCode);
+    expect(set.exitCode, set.output).toBe(0);
+    expect(set.output).toContain("authentication.shared_secret is not used");
+    expect(set.output).not.toContain(MARK);
     expect(fs.readFileSync(configPath, "utf8")).toBe(afterSave);
     expect(afterSave).toContain(linesStating(secret));
   },
@@ -356,76 +358,64 @@ async function newInvitation(): Promise<string> {
   return invitationFrom(await alcove(partnerDir, "invite"));
 }
 
-test("an acceptance over a kept file stating a secret takes the invitation's, as alcove accept does, and runs", async () => {
-  await establishPartnership();
-  const invitation = await newInvitation();
-  const lines = state(dataRoot, WELL_FORMED);
-  const cliDir = scratchDir("stated-cli");
-  fs.cpSync(dataRoot, cliDir, { recursive: true });
-  await alcove(cliDir, "accept", "--consent-to-terms", "--no-run", invitation);
-  expect(sharedSecretIn(cliDir)).toBe(sharedSecretIn(partnerDir));
+test.each([
+  ["the schema takes", WELL_FORMED],
+  ["the schema does not take", MALFORMED],
+])(
+  "an acceptance over a kept file stating a secret %s is made as alcove accept makes one, and runs",
+  async (_what, secret) => {
+    await establishPartnership();
+    const invitation = await newInvitation();
+    const lines = state(dataRoot, secret);
+    const cliDir = scratchDir("stated-cli");
+    fs.cpSync(dataRoot, cliDir, { recursive: true });
+    await alcove(
+      cliDir,
+      "accept",
+      "--consent-to-terms",
+      "--no-run",
+      invitation,
+    );
+    expect(sharedSecretIn(cliDir)).toBe(sharedSecretIn(partnerDir));
 
-  const reviewed = await answered<{
-    status: string;
-    invitationReference: string;
-  }>(200, ask("POST", "/api/jobs/invitation/paste", { invitation }));
-  expect(reviewed.status).toBe("read");
-  const { id } = await answered<{ id: string }>(
-    201,
-    ask("POST", "/api/jobs", {
-      channel: "filedrop",
-      side: "acceptor",
-      invitationReference: reviewed.invitationReference,
-      inputFile: { name: "input.csv" },
-      diagnosticRun: true,
-    }),
-  );
-  const partner = alcove(partnerDir, "exchange", "input.csv", "out/");
-  await awaitJobSucceeded(manager, id, CLI_DEADLINE_MS);
-  await partner;
-  await askEveryGet(id);
+    const reviewed = await answered<{
+      status: string;
+      invitationReference: string;
+    }>(200, ask("POST", "/api/jobs/invitation/paste", { invitation }));
+    expect(reviewed.status).toBe("read");
+    const { id } = await answered<{ id: string }>(
+      201,
+      ask("POST", "/api/jobs", {
+        channel: "filedrop",
+        side: "acceptor",
+        invitationReference: reviewed.invitationReference,
+        inputFile: { name: "input.csv" },
+        diagnosticRun: true,
+      }),
+    );
+    const partner = alcove(partnerDir, "exchange", "input.csv", "out/");
+    await awaitJobSucceeded(manager, id, CLI_DEADLINE_MS);
+    await partner;
+    await askEveryGet(id);
 
-  const configPaths = [dataRoot, cliDir].map((folder) =>
-    path.join(folder, JOB_FILE_NAMES.config),
-  );
-  const [afterConsole, afterCli] = configPaths.map((file) =>
-    fs.readFileSync(file, "utf8"),
-  );
-  expect(afterConsole).toBe(afterCli);
-  expect(afterConsole).toContain(lines);
-  expectValueNowhereElse();
-});
-
-test("an acceptance over a kept file stating a secret the schema does not take is refused at review, as alcove accept refuses it", async () => {
-  await establishPartnership();
-  const invitation = await newInvitation();
-  state(dataRoot, MALFORMED);
-  const before = fs.readFileSync(configPath, "utf8");
-  const reason = "authentication: sharedSecret must be a base64url-encoded";
-  const cli = await startCli({
-    args: ["accept", "--consent-to-terms", "--no-run", invitation],
-    cwd: dataRoot,
-    timeoutMs: CLI_DEADLINE_MS,
-  });
-  expect(cli.exitCode, cli.output).toBe(64);
-  expect(cli.output).toContain(reason);
-
-  const reviewed = await answered<{ status: string; cliMessage: string }>(
-    200,
-    ask("POST", "/api/jobs/invitation/paste", { invitation }),
-  );
-  expect(reviewed.status).toBe("refused");
-  expect(reviewed.cliMessage).toContain(reason);
-  expect(fs.readFileSync(configPath, "utf8")).toBe(before);
-  expectValueNowhereElse();
-});
+    const configPaths = [dataRoot, cliDir].map((folder) =>
+      path.join(folder, JOB_FILE_NAMES.config),
+    );
+    const [afterConsole, afterCli] = configPaths.map((file) =>
+      fs.readFileSync(file, "utf8"),
+    );
+    expect(afterConsole).toBe(afterCli);
+    expect(afterConsole).toContain(lines);
+    expectValueNowhereElse();
+  },
+);
 
 test.each([
-  ["the schema takes", WELL_FORMED, true],
-  ["the schema does not take", MALFORMED, false],
+  ["the schema takes", WELL_FORMED],
+  ["the schema does not take", MALFORMED],
 ])(
-  "over a file stating a secret %s, a terms update is made and a partner's applied where alcove terms apply takes it",
-  async (_what, secret, taken) => {
+  "over a file stating a secret %s, a terms update is made and a partner's applied, as alcove terms apply takes it",
+  async (_what, secret) => {
     await establishPartnership();
     const partnerConfig = path.join(partnerDir, JOB_FILE_NAMES.config);
     const agreed = fs.readFileSync(partnerConfig, "utf8");
@@ -446,7 +436,7 @@ test.each([
       cwd: dataRoot,
       timeoutMs: CLI_DEADLINE_MS,
     });
-    expect(cli.exitCode, cli.output).toBe(taken ? 0 : 64);
+    expect(cli.exitCode, cli.output).toBe(0);
 
     await openFile();
     const made = await answered<{ status: string }>(
@@ -459,15 +449,15 @@ test.each([
       update: string;
       previewDigest: string;
     }>(200, ask("POST", "/api/jobs/config/preview-terms", { update }));
-    expect(previewed.status).toBe(taken ? "preview" : "refused");
+    expect(previewed.status).toBe("preview");
     const applied = await answered<{ status: string }>(
       200,
       ask("POST", "/api/jobs/config/apply-terms", {
         update,
-        previewDigest: taken ? previewed.previewDigest : "0".repeat(64),
+        previewDigest: previewed.previewDigest,
       }),
     );
-    expect(applied.status).toBe(taken ? "applied" : "refused");
+    expect(applied.status).toBe("applied");
     expect(fs.readFileSync(configPath, "utf8")).toContain(lines);
     expectValueNowhereElse();
   },

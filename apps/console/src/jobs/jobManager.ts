@@ -16,6 +16,7 @@ import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sftpUrlDirectoryFault } from "@alcove/connection-settings/sftpUrl";
+import { takeInjectedAuth } from "@alcove/party-files/configAsWritten";
 
 import {
   CONFIGURATION_CHANGED_SAVE_REFUSAL,
@@ -1803,11 +1804,9 @@ export class JobManager {
   /** The working folder's `alcove.yaml`, loaded. */
   private workingFolderConfiguration(): ExchangeSpec {
     return composedFromIntent(() =>
-      parseExchangeSpec(
-        parseSensitiveYaml(
-          workingFolderConfigurationText(this.dataRoot),
-          "the accepted exchange configuration",
-        ),
+      workingFolderExchangeSpec(
+        this.dataRoot,
+        "the accepted exchange configuration",
       ),
     );
   }
@@ -2749,11 +2748,9 @@ export class JobManager {
     // the review's need not match, so its hand-off is built from the file.
     const keptDocument =
       workingFolderPair?.overKeptFiles === true
-        ? parseExchangeSpec(
-            parseSensitiveYaml(
-              workingFolderConfigurationText(this.dataRoot),
-              "the working folder's exchange configuration",
-            ),
+        ? workingFolderExchangeSpec(
+            this.dataRoot,
+            "the working folder's exchange configuration",
           )
         : undefined;
     // Only a certificate-mode exchange writes one. A zero-setup run has no
@@ -4352,6 +4349,23 @@ function runArtifactsOf(record: JobRecord): RunArtifactPaths | null {
   return record.runStamp === null
     ? null
     : runArtifactPaths(record.workdir, record.runStamp);
+}
+
+/**
+ * The working folder's `alcove.yaml`, loaded as a run loads it: without the
+ * shared secret or expiry it may state, which a run ignores. A refusal names
+ * the file as `label`.
+ */
+function workingFolderExchangeSpec(
+  dataRoot: string,
+  label: string,
+): ExchangeSpec {
+  const document = parseSensitiveYaml(
+    workingFolderConfigurationText(dataRoot),
+    label,
+  );
+  takeInjectedAuth(document);
+  return parseExchangeSpec(document);
 }
 
 /** Which `alcove.yaml` a run used. */

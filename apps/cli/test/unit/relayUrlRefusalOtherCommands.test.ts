@@ -97,7 +97,10 @@ const READS: ReadonlyArray<[string, () => unknown]> = [
       }),
   ],
   ["alcove terms update", () => readPartnershipTermsSource(configFile)],
-  ["alcove terms apply", () => readPartnershipConfig(configFile)],
+  [
+    "alcove terms apply",
+    () => readPartnershipConfig(configFile, { warn: () => {} }),
+  ],
   ["alcove check", () => readConfigAsWritten(configFile)],
 ];
 

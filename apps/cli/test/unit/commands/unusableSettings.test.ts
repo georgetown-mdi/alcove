@@ -614,7 +614,7 @@ describe("alcove accept, an existing configuration", () => {
 describe("a terms update", () => {
   test("reads and writes a file with a setting no run can use beside the terms", () => {
     writeConfig(sftpConfig({ username: "" }));
-    expect(readPartnershipConfig(configFile)).toBeDefined();
+    expect(readPartnershipConfig(configFile, { warn: () => {} })).toBeDefined();
   });
 });
 

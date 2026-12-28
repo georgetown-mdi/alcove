@@ -45,7 +45,8 @@ const INJECTED_AUTH_FORMS: ReadonlySet<string> = new Set([
  * Remove the {@link INJECTED_AUTH_FORMS} fields from the top-level
  * `authentication` block of `document`, a configuration as its YAML parses,
  * in place, and return them as {@link ConfigAsWritten.injectedAuth}. Every
- * other field is left for the schema to take or refuse.
+ * other field is left for the schema to take or refuse, the same names
+ * included where a YAML alias repeats the block at another setting.
  */
 export function takeInjectedAuth(
   document: unknown,
@@ -54,7 +55,7 @@ export function takeInjectedAuth(
     "authentication"
   ];
   if (typeof block !== "object" || block === null) return [];
-  const rawAuth = block as Record<string, unknown>;
+  const rawAuth = { ...(block as Record<string, unknown>) };
   const injectedAuth: ConfigAsWritten["injectedAuth"] = [];
   for (const key of Object.keys(rawAuth)) {
     if (!INJECTED_AUTH_FORMS.has(key)) continue;
@@ -63,6 +64,8 @@ export function takeInjectedAuth(
       injectedAuth.push({ key: name, written: key, value: rawAuth[key] });
     delete rawAuth[key];
   }
+  if (injectedAuth.length > 0)
+    (document as Record<string, unknown>)["authentication"] = rawAuth;
   return injectedAuth;
 }
 

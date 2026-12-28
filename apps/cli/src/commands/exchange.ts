@@ -700,8 +700,9 @@ interface ConfiguredExchangeContext {
   inputRows?: InputRows;
   /** The caller has already reported the connection flags and a
    * `--csv-delimiter` that differs from the configuration's `csv_delimiter`,
-   * and shown the retain-mode, disclosure and write-without-renaming notices
-   * for the connection this run uses, so this run does not repeat them. */
+   * shown the retain-mode, disclosure and write-without-renaming notices for
+   * the connection this run uses, and warned of a shared secret or expiry the
+   * configuration states, so this run does not repeat them. */
   noticesShownBeforeRun?: boolean;
 }
 
