@@ -25,7 +25,7 @@ const TOLD_WITHIN_MS = 5_000;
 const FIELDS = ["ssn", "last_name", "first_name", "date_of_birth"];
 const ROWS = [
   {
-    ssn: "123456789",
+    ssn: "223456789",
     last_name: "SMITH",
     first_name: "JOHN",
     date_of_birth: "19900115",
