@@ -340,7 +340,7 @@ A diagnostic run routes the CLI's whole log to `--log-file` and leaves the stder
 2. `SIGTERM` after a 5000 ms grace, if the child is still running.
 3. `SIGKILL` after a further 5000 ms grace, if still running.
 
-On `SIGINT` over `sftp` or `filedrop`, the child also tells a waiting partner that the run was stopped, for at most 3 seconds, so that this fits before step 2, which ends it at once ([CHANNEL_SECURITY.md](CHANNEL_SECURITY.md#authenticated-abort-marker)).
+On `SIGINT` over `sftp` or `filedrop`, a child whose run has a shared secret also tells a waiting partner that the run was stopped, for at most 3 seconds, so that this fits before step 2, which ends it at once. A run with no shared secret tells the partner nothing ([CHANNEL_SECURITY.md](CHANNEL_SECURITY.md#authenticated-abort-marker)).
 
 The escalation timers are cleared when the child exits, so a child that stops on `SIGINT` is never over-signaled; the timers are `unref`ed so they never hold the process open. The job's `terminal` records which signal took effect (a `SIGINT`-ignoring child that only stops on `SIGTERM` records exit `143`), and the job is `cancelled` whichever did, unless the run had ended by itself first ([Exit-code reconciliation](#exit-code-reconciliation)).
 

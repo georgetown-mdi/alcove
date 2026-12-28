@@ -13,9 +13,9 @@ import { describeCliRun, startCli } from "../../cliProcess";
 import type { FinishedCli, RunningCli } from "../../cliProcess";
 
 // Two real `alcove` processes exchange over one folder and one of them gets a
-// real signal, as from Ctrl-C or a supervisor. The other's silence timeout is
-// far past the time these tests allow it, so it ends in time only by reading
-// what the stopped run left.
+// real signal, as from Ctrl-C or a supervisor. On a run with a shared secret the
+// other's silence timeout is far past the time these tests allow it, so it ends
+// in time only by reading what the stopped run left.
 
 const INITIAL_SECRET = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const RUN_BUDGET_MS = 60_000;
@@ -99,8 +99,7 @@ const quick = (party: Party): string[] => [
   path.join(work, `${party}-out`),
   `--identity=${party}`,
   "--polling-frequency=20ms",
-  // Bounds how long a told run then waits, in closing, for its last message to
-  // be taken: the abort message is not authenticated, so it does not end that.
+  // How long the partner of a stopped run waits: nothing tells it of the stop.
   "--inactivity-timeout=8s",
 ];
 
@@ -195,17 +194,22 @@ test.each([
   CASE_TIMEOUT_MS,
 );
 
-test.each(["first", "second"] as const)(
-  "a quick exchange the %s party stops ends the partner's run at once",
-  async (party) => {
-    const ended = await stopInMatching(quick, party, "SIGINT");
+test(
+  "a quick exchange one party stops leaves the partner to its inactivity timeout",
+  async () => {
+    const ended = await stopInMatching(quick, "first", "SIGINT");
     expect(
       ended.stopped.exitCode,
       describeCliRun("stopped", ended.stopped),
     ).toBe(130);
-    expectToldByStop(ended.partner);
-    expect(ended.toldMs).toBeLessThan(TOLD_WITHIN_MS);
+    expect(
+      ended.partner.exitCode,
+      describeCliRun("partner", ended.partner),
+    ).toBe(69);
+    expect(ended.partner.stderr).not.toContain(PARTNER_STOPPED);
     expect(markers()).toEqual([]);
+    expect(results("first")).toEqual([]);
+    expect(results("second")).toEqual([]);
   },
   CASE_TIMEOUT_MS,
 );

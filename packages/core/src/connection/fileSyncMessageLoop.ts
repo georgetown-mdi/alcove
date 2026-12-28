@@ -519,8 +519,6 @@ export class FileSyncMessageLoop {
   // on every successful send regardless of mode; only the reader differs. Public
   // because close() reads it through the connection's delegating getter.
   lastSentFile: string | undefined;
-  // The message send() is writing, or waiting on the partner to write.
-  private sendInFlight: Promise<void> | undefined;
   private consecutiveEnoentCount = 0;
   // The Date.now() of the first failure in an unbroken run of failed
   // cycle-start reconnections; undefined while the last one succeeded.
@@ -586,21 +584,7 @@ export class FileSyncMessageLoop {
    * Writes one message to the shared directory for the peer to consume. The
    * connection's public send() delegates here.
    */
-  async send(data: unknown): Promise<void> {
-    // A stopped run sends its abort frame while a send of its own may still
-    // be in flight, and the two would otherwise take one seq.
-    while (this.sendInFlight !== undefined)
-      await this.sendInFlight.catch(() => {});
-    const sending = this.sendMessage(data);
-    this.sendInFlight = sending;
-    try {
-      await sending;
-    } finally {
-      this.sendInFlight = undefined;
-    }
-  }
-
-  private async sendMessage(data: unknown): Promise<void> {
+  async send(data: unknown) {
     const { deps } = this;
     if (!deps.connected() || deps.path() === undefined)
       throw new InternalConsistencyError("not connected");

@@ -63,7 +63,7 @@ The cost is that this party's own crash residue -- a hello temp left by a kill b
 
 **Abort-marker lifetime (one writer, one remover, and the reader is neither).** The marker is the one protocol file whose removal belongs to a *later* exchange, so its lifetime is stated here rather than inferred from the sweeps that touch it.
 
-- **Written** by the party whose run ended, best-effort, on a terminal post-handshake fault or a stop with its directory still writable -- one `<writerId>-abort-<bytes>.json` per party.
+- **Written** by the party whose run ended, best-effort, on a terminal fault or a stop after the key exchange, with its directory still writable -- one `<writerId>-abort-<bytes>.json` per party.
 - **Not removed by the session that wrote it.** It is absent from `responsibleFiles`, so `cleanup()` leaves it: a peer that has not yet polled must still find it after the writer has closed.
 - **Not removed by the peer that reads it, either.** Consuming a marker is a read; the peer that verifies one stops its poller and reports a `PeerAbortError`, leaving the file exactly as it found it. So a fast-failed peer leaves no on-disk trace of having read it, and the writer cannot observe whether it was read.
 - **Removed** by the entry scan of the next delete-mode exchange to use the directory (site 1(d)), which sweeps any well-formed marker whichever id wrote it -- including one named by neither party of that exchange, the shape a retry after a failed exchange always presents, since both parties draw fresh ids. In retain mode the entry scan ignores a marker under a non-empty id for the run and never deletes it; only `--sweep-exchange-files --force-retain-sweep` removes it.

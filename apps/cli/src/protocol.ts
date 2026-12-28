@@ -1762,46 +1762,46 @@ async function authenticateRun(params: {
 const LOCAL_FAULT_ABORT_WAIT_MS = 10_000;
 
 /**
- * How long a run ending on a signal waits to tell its partner, by the marker or
- * the abort frame. An arbitrary working value, below the 5 s after which the
- * console sends its second signal, which ends the process at once
+ * How long the whole abort-marker write may take on a run ending on a signal.
+ * An arbitrary working value, below the 5 s after which the console sends its
+ * second signal, which ends the process at once
  * (docs/spec/SERVER_JOB_SUBPROCESS.md#cancellation-escalation).
  */
-const STOPPED_RUN_NOTICE_WAIT_MS = 3_000;
+const STOPPED_RUN_MARKER_BUDGET_MS = 3_000;
 
 /**
  * Tell a waiting partner that this run has ended, unless the exchange completed
- * or the partner ended it: the abort marker once the key exchange armed it, else
- * the abort frame once the terms exchange agreed
- * (docs/spec/CHANNEL_SECURITY.md#authenticated-abort-marker). Best-effort, and it
- * never rejects. A WebRTC run sends nothing: its close tells the partner.
+ * or the partner ended it: the abort marker once the key exchange armed it, else,
+ * on a fault, the abort frame once the terms exchange agreed. A signal sends no
+ * frame: that is a message of the connection, and waiting for it would hold the
+ * run open (docs/spec/CHANNEL_SECURITY.md#authenticated-abort-marker).
+ * Best-effort, and it never rejects. A WebRTC run sends nothing: its close tells
+ * the partner.
  */
 async function tellPartnerRunEnded(params: {
   build: PreparedTransport;
   run: RunLifecycle;
   log: ReturnType<typeof getLogger>;
-  /** Bounds the whole marker write; without it, each operation's own does. */
-  markerBudgetMs?: number;
-  frameWaitMs: number;
 }): Promise<void> {
-  const { build, run, log, markerBudgetMs, frameWaitMs } = params;
+  const { build, run, log } = params;
   if (
     build.fileSync === undefined ||
     run.exchangeComplete ||
     run.partnerEndedRun
   )
     return;
+  const stopped = run.signalReceived !== undefined;
   if (build.fileSync.abortArmed)
     await build.fileSync
-      .writeAbortMarker(markerBudgetMs)
+      .writeAbortMarker(stopped ? STOPPED_RUN_MARKER_BUDGET_MS : undefined)
       .catch((err: unknown) =>
         log.debug(
           "could not tell the partner that this run ended:",
           sanitizeErrorForDisplay(err),
         ),
       );
-  else if (build.transport !== undefined && run.termsAgreed)
-    await sendLocalFaultAbort(build.transport, frameWaitMs);
+  else if (!stopped && build.transport !== undefined && run.termsAgreed)
+    await sendLocalFaultAbort(build.transport, LOCAL_FAULT_ABORT_WAIT_MS);
 }
 
 /**
@@ -2463,7 +2463,10 @@ export async function runProtocol(
     // with nothing left to remove them, and they accumulate where a caller
     // drives runProtocol in-process.
     try {
-      if (run.signalReceived !== undefined) await tellPartnerOfStop();
+      // Started and not awaited: the close stops the run at once, and waits
+      // for the marker write itself.
+      if (run.signalReceived !== undefined)
+        void tellPartnerRunEnded({ build, run, log });
       const teardown = await closeRunLayers({
         build,
         run,
@@ -2499,20 +2502,6 @@ export async function runProtocol(
       // external adjustment intact and undoes only our own +2.
       if (maxListenersIncremented) process.setMaxListeners(prevMaxListeners);
     }
-  }
-  // The marker write is started and not awaited: the close behind it stops the
-  // run at once and waits for that write itself. The frame is a message of the
-  // connection, so it goes out before the close.
-  async function tellPartnerOfStop(): Promise<void> {
-    const markerArmed = build.fileSync?.abortArmed === true;
-    const told = tellPartnerRunEnded({
-      build,
-      run,
-      log,
-      markerBudgetMs: STOPPED_RUN_NOTICE_WAIT_MS,
-      frameWaitMs: STOPPED_RUN_NOTICE_WAIT_MS,
-    });
-    if (!markerArmed) await told;
   }
   // SIGINT and SIGTERM share one helper, stating the key-file state through
   // the builder the catch block's failure path uses.
@@ -2734,7 +2723,7 @@ export async function runProtocol(
     // The two-party exchange is complete: runExchange has returned, so this
     // side has received everything and already sent the peer its terminal
     // payload (durable before runExchange resolved). Mark it so the
-    // catch's abort-marker gate excludes a failure in the purely-local
+    // gate in tellPartnerRunEnded excludes a failure in the purely-local
     // output stage below: a fault there must not write a cross-party
     // abort marker telling a peer whose exchange succeeded to fail fast --
     // at worst an exit-76 PeerAbortError while its results sit readable on
@@ -3079,10 +3068,10 @@ export async function runProtocol(
       if (rotationLine !== undefined) log.error(rotationLine);
     }
     // Tell a waiting partner at once, so it does not wait out its full
-    // inactivity timeout. A signal's own cleanup tells it, so this fires only on
-    // an organic fault. The await resolves the connection's abort decision to
-    // "write", which a teardown close() parked on that decision then awaits, so
-    // the marker lands before the shared transport is ended.
+    // inactivity timeout. On a signal, doCleanup makes this call, so it fires
+    // here only on an organic fault. The await resolves the connection's abort
+    // decision to "write", which a teardown close() parked on that decision
+    // then awaits, so the marker lands before the shared transport is ended.
     //
     // Fires for every terminal post-arm fault, a post-arm UsageError (an
     // over-cap inbound frame, a hostile directory, a stalled server, a
@@ -3096,12 +3085,7 @@ export async function runProtocol(
     // party sees its specific error and exits 64, while the peer sees the
     // cause-free "peer aborted" and exits 76.
     if (run.signalReceived === undefined)
-      await tellPartnerRunEnded({
-        build,
-        run,
-        log,
-        frameWaitMs: LOCAL_FAULT_ABORT_WAIT_MS,
-      });
+      await tellPartnerRunEnded({ build, run, log });
 
     // If a signal handler is mid-cleanup, it owns the exit code (130/143).
     // Swallowing the error here resolves runProtocol normally so the CLI

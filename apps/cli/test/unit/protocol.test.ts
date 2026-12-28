@@ -5665,6 +5665,106 @@ test(
   },
 );
 
+/** The messages in the exchange folder, without its control files. */
+const messagesInFolder = (): string[] =>
+  fs
+    .readdirSync(dropDir)
+    .filter(
+      (name) =>
+        /-\d+\.json$/.test(name) && !/-(hello|joining|abort)-\d+/.test(name),
+    );
+
+test(
+  "a signal on an unauthenticated run sends nothing more, though the partner then takes the message a send was waiting on",
+  { timeout: 20_000 },
+  async () => {
+    const output = path.join(tmpDir, "out");
+    let waitingSend: Promise<void> | undefined;
+    vi.mocked(runExchange).mockImplementation((async (
+      conn: { send: (message: unknown) => Promise<void> },
+      _role: unknown,
+      _prepared: unknown,
+      options: {
+        onProtocolConfirmed: (
+          terms: { identity: string },
+          resolvedRole: string,
+          shape: unknown,
+        ) => void;
+      },
+    ) => {
+      options.onProtocolConfirmed({ identity: "p" }, "sender", {
+        deduplicate: { local: false, partner: false },
+        cardinality: "one-to-one",
+      });
+      await conn.send({ message: "first" });
+      waitingSend = conn.send({ message: "the second, of another length" });
+      await waitingSend;
+      return {
+        associationTable: [[], []],
+        partnerPayload: {},
+        matching: STUB_MATCHING,
+      };
+    }) as never);
+
+    const exitSpy = recordProcessExit();
+    const stopped = runProtocol({
+      connection: {
+        channel: "filedrop",
+        path: dropDir,
+        // Bounds the close of a run that did send a later message.
+        options: { ...TWO_PARTY_OPTIONS, inactivityTimeoutMs: 5_000 },
+      },
+      auth: null,
+      prepared: minimalPrepared,
+      output,
+      verbosity: -1,
+      loggerName: "test-a",
+    });
+    // Its poller never starts, so it takes a message only as the test deletes
+    // one.
+    const partner = new FileSyncConnection(new LocalFSClient(), {
+      verbose: -1,
+      pollingFrequency: 1,
+    });
+    try {
+      await waitForFirstPartyHello(dropDir);
+      await partner.open({ channel: "filedrop", path: dropDir });
+      await partner.synchronize({ selectVersions: true });
+      await vi.waitFor(() => expect(waitingSend).toBeDefined(), {
+        timeout: 5_000,
+      });
+      const [first, ...others] = messagesInFolder();
+      expect(others).toEqual([]);
+
+      process.emit("SIGINT");
+      // The stop ends the waiting send; the bound is for a run that leaves it.
+      await Promise.race([
+        waitingSend?.catch(() => {}),
+        new Promise((resolve) => setTimeout(resolve, 1_000)),
+      ]);
+      fs.unlinkSync(path.join(dropDir, first));
+
+      const later = new Set<string>();
+      await vi.waitFor(
+        () => {
+          for (const name of messagesInFolder()) later.add(name);
+          expect(exitSpy).toHaveBeenCalled();
+        },
+        { timeout: 10_000, interval: 1 },
+      );
+      expect({
+        laterMessages: [...later],
+        results: fs.readdirSync(output),
+        exits: exitSpy.mock.calls,
+      }).toEqual({ laterMessages: [], results: [], exits: [[130]] });
+    } finally {
+      await partner.close().catch(() => {});
+      await Promise.allSettled([stopped]);
+      exitSpy.mockRestore();
+    }
+  },
+);
+
 // --- Abort-marker echo suppression via runProtocol ---------------------------
 //
 // These pin the orchestrator-side gate that DECIDES whether to write an abort
@@ -6262,7 +6362,7 @@ test(
   { timeout: BOTH_ARMED_HANG_BACKSTOP_MS + 5_000 },
   async () => {
     // isReceiptVerificationFailure walks the error's cause chain, mirroring the
-    // sibling isHintTagged/errIsPeerAbort predicates in the same catch, so a
+    // sibling isHintTagged and PeerAbortError checks in the same catch, so a
     // future wrap of the security failure cannot downgrade it to the soft warn.
     const keyFileA = path.join(tmpDir, "a.key");
     const keyFileB = path.join(tmpDir, "b.key");

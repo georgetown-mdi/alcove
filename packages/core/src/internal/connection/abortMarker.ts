@@ -199,8 +199,8 @@ export class AbortMarkerSubsystem {
   }
 
   // True once arm() has run (derived, not stored): only an armed connection
-  // writes or verifies abort markers. Read by the orchestrator's catch gate and
-  // by close()/poll().
+  // writes or verifies abort markers. Read by tellPartnerRunEnded
+  // (apps/cli/src/protocol.ts) and by close()/poll().
   get armed(): boolean {
     return this.selfAbortToken !== undefined;
   }

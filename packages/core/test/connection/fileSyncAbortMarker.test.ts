@@ -276,7 +276,7 @@ test("the echo path seals without writing a marker (the waiting party does not e
   // fire-and-forgets close(), which parks on the decision.
   const mc = driveFault(conn, new PeerAbortError());
 
-  // The catch gate sees a PeerAbortError (errIsPeerAbort) and does NOT write.
+  // The CLI writes no marker in answer to a PeerAbortError.
   // doCleanup seals; close() proceeds promptly with no marker.
   conn.sealAbort();
   await mc.close();
