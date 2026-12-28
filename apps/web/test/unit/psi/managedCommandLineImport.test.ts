@@ -952,7 +952,7 @@ describe("refusing what this app cannot hold", () => {
       const row = {
         first_name: "Ada",
         last_name: "Lovelace",
-        date_of_birth: "12/10/1815",
+        date_of_birth: "12/10/1985",
       };
       // The keys these columns can produce, so nothing else refuses the run.
       const terms = getDefaultLinkageTerms(

@@ -4,7 +4,10 @@ import { blankMatchingColumns, fieldHasValue } from "../src/blankColumns.ts";
 import type { BlankColumn } from "../src/blankColumns.ts";
 import { getDefaultLinkageTerms } from "../src/builtInLinkageTerms.ts";
 import { getDefaultStandardization } from "../src/builtInStandardization.ts";
-import { buildStandardizedDataset } from "../src/standardization.ts";
+import {
+  StandardizedField,
+  buildStandardizedDataset,
+} from "../src/standardization.ts";
 
 import type { CSVRow } from "@alcove/csv/file";
 import type {
@@ -256,22 +259,52 @@ describe("which columns are reported", () => {
   });
 });
 
-test("the scan stops at the first value", () => {
-  let read = 0;
-  const rows = Array.from({ length: 100 }, (_, index) => ({
-    get c() {
-      read += 1;
-      return index < 2 ? "" : "Ana";
-    },
-  }));
-  const terms = termsOver([{ name: "first", type: "first_name" }]);
-  const field = buildStandardizedDataset(
-    [{ output: "first", input: "c", steps: [] }],
-    rows,
-    linkageColumns({ c: "first_name" }),
-    terms,
-    [],
-  ).getField("first");
-  expect(field && fieldHasValue(field, rows)).toBe(true);
-  expect(read).toBe(3);
+describe("the scan", () => {
+  /** Scan a column of `cells`, each a first name that no cleaning changes,
+   * noting the rows read and the cells cleaned. */
+  function scan(cells: Array<string | undefined>) {
+    const rowsRead = new Set<number>();
+    const rows = cells.map((cell, index) => ({
+      get c() {
+        rowsRead.add(index);
+        return cell as string;
+      },
+    }));
+    const field = new StandardizedField("first", "c", [], rows);
+    const cleaned: Array<string | undefined> = [];
+    const hasValue = fieldHasValue(
+      {
+        rawCell: (row) => field.rawCell(row),
+        evaluateRow: (row) => {
+          cleaned.push(field.rawCell(row));
+          return field.evaluateRow(row);
+        },
+      } as StandardizedField,
+      rows,
+    );
+    return { hasValue, rowsRead: rowsRead.size, cleaned };
+  }
+
+  test("stops at the first value", () => {
+    const cells = Array.from({ length: 100 }, (_, i) => (i < 2 ? "" : "Ana"));
+    expect(scan(cells)).toEqual({
+      hasValue: true,
+      rowsRead: 3,
+      cleaned: ["", "Ana"],
+    });
+  });
+
+  test("cleans a repeated cell once, and reads every row for a value", () => {
+    const blank = Array<string | undefined>(100).fill("");
+    expect(scan(blank)).toEqual({
+      hasValue: false,
+      rowsRead: 100,
+      cleaned: [""],
+    });
+    expect(scan([...blank, undefined, "", "Ana"])).toEqual({
+      hasValue: true,
+      rowsRead: 103,
+      cleaned: ["", undefined, "Ana"],
+    });
+  });
 });

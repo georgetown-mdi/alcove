@@ -887,7 +887,7 @@ describe("a declared width under a strategy that matches one value per record", 
         metadata,
       },
       "Party",
-      [{ last_name: "SMITH", ssn: "123456789" }],
+      [{ last_name: "SMITH", ssn: "223456789" }],
       ["last_name", "ssn"],
     );
     prepared.linkageTerms = unlistedStrategyTerms(fuzzyTerms);

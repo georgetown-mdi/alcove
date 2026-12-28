@@ -113,10 +113,10 @@ describe("assessManagedInputColumns: the standing-terms guard", () => {
 
 describe("assessManagedInputColumns agrees with the run's own refusal", () => {
   const VALUES: Record<string, string> = {
-    ssn: "123456789",
+    ssn: "223456789",
     first_name: "Ann",
     last_name: "Lee",
-    date_of_birth: "1990-01-02",
+    date_of_birth: "01/02/1990",
   };
 
   function exchangeFiles(): Array<{ name: string; file: ExchangeSpec }> {
@@ -156,7 +156,7 @@ describe("assessManagedInputColumns agrees with the run's own refusal", () => {
   function runRefuses(file: ExchangeSpec, columns: Array<string>): boolean {
     const rows = [
       Object.fromEntries(
-        columns.map((column) => [column, VALUES[column] ?? "x"]),
+        columns.map((column) => [column, VALUES[column.toLowerCase()] ?? "x"]),
       ),
     ];
     try {

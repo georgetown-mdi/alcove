@@ -1,48 +1,27 @@
-// The stop for a column this party matches on that has no value in any row, and
-// what a run says of the columns the person allowed to be blank. Every command
-// that conducts an exchange refuses here, straight after it prepares its input
-// and before it connects to anything the partner reads.
+// What a command says of the columns the person allowed to be blank, and of
+// where to allow one that stopped the run (core's prepareForExchange refuses
+// it, before the run connects to anything the partner reads).
 
-import type { PreparedExchange } from "@alcove/core/exchange";
-import { MatchingColumnBlankError, UsageError } from "@alcove/errors/errors";
-import {
-  failureCauseSentence,
-  markFailureCause,
-} from "@alcove/failure-causes/failureCause";
-import type { FailureCauseOfKind } from "@alcove/failure-causes/failureCause";
-import { redactPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { UsageError } from "@alcove/errors/errors";
 
 import { markRemedyContext } from "./failureRemedy";
 import type { BlankColumnsAllowedIn } from "./failureRemedy";
 import { listedColumnNames } from "./run/notices";
 
 /**
- * Refuse a run whose input has no value in any row of a column its keys match
- * on, unless the person allowed that column to be blank. `allowedIn` is where
- * the person allows one for this run, which the remedy names.
- *
- * @throws {MatchingColumnBlankError} naming each column.
+ * What `prepare` returns. A refusal it throws over a blank matching column is
+ * marked with `allowedIn`, where the person allows one for this run, which the
+ * remedy names.
  */
-export function refuseBlankMatchingColumns(
-  prepared: Pick<PreparedExchange, "blankMatchingColumns">,
+export function preparedWhereBlankAllowedIn<T>(
   allowedIn: BlankColumnsAllowedIn,
-): void {
-  const blank = prepared.blankMatchingColumns?.() ?? [];
-  if (blank.length === 0) return;
-  const cause: FailureCauseOfKind<"matching-column-blank"> = {
-    kind: "matching-column-blank",
-    columns: blank.map(({ name, types: [type] }) => ({
-      name: redactPrivateKeyMaterial(name),
-      type,
-    })),
-  };
-  throw markRemedyContext(
-    markFailureCause(
-      new MatchingColumnBlankError(failureCauseSentence(cause)),
-      cause,
-    ),
-    { blankColumnsAllowedIn: allowedIn },
-  );
+  prepare: () => T,
+): T {
+  try {
+    return prepare();
+  } catch (error) {
+    throw markRemedyContext(error, { blankColumnsAllowedIn: allowedIn });
+  }
 }
 
 /**

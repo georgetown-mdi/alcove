@@ -239,7 +239,7 @@ describe("an expert-authored key over a recognized type cleans as its partner do
     {
       first_name: "Ada",
       last_name: "Lovelace",
-      dob: "12/10/1815",
+      dob: "12/10/1985",
       zip: "20001-1234",
       phone: "(202) 555-0143",
       email: "  Ada@Example.ORG  ",
@@ -463,7 +463,7 @@ describe("a key over a street number cleans as its partner does", () => {
     {
       first_name: "Ada",
       last_name: "Lovelace",
-      dob: "12/10/1815",
+      dob: "12/10/1985",
       house_number: "0042",
     },
   ];
@@ -472,7 +472,7 @@ describe("a key over a street number cleans as its partner does", () => {
     {
       first_name: "Ada",
       last_name: "Lovelace",
-      dob: "12/10/1815",
+      dob: "12/10/1985",
       address: "42-B Main St Apt 4",
     },
   ];
@@ -660,7 +660,7 @@ describe("a key over a Common ID cleans as its partner does", () => {
     {
       first_name: "Ada",
       last_name: "Lovelace",
-      dob: "12/10/1815",
+      dob: "12/10/1985",
       member_number: "ab-12 34",
     },
   ];

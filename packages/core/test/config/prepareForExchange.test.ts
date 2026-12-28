@@ -1084,7 +1084,7 @@ describe("prepareForExchange: certificate mode with no local identity is refused
       prepareForExchange(
         { metadata: derivableMetadata },
         undefined,
-        [{ ...rawRows[0], ssn: "123456789" }],
+        [{ ...rawRows[0], ssn: "223456789" }],
         [...columns, "ssn"],
       ).linkageTerms.identity,
     ).toBeUndefined();

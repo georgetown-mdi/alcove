@@ -1,7 +1,11 @@
 import type { Argv, Arguments } from "yargs";
 
 import { matchingKeyUnavailableReason } from "@alcove/linkage-terms/matchingKeyAvailability";
-import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
+import {
+  InternalConsistencyError,
+  MatchingColumnBlankError,
+  UsageError,
+} from "@alcove/errors/errors";
 import {
   prepareForExchange,
   resolveExchangeInputs,
@@ -116,7 +120,6 @@ import {
   payloadSendNotInInput,
   warnUnusedSettings,
 } from "../config/unusedSettings";
-import { refuseBlankMatchingColumns } from "../blankColumns";
 import { warnOnValueConstraints } from "./valueConstraintWarnings";
 import {
   runProtocol,
@@ -525,22 +528,32 @@ export async function prepareDataset(
       unattended: !stdinAnswersPrompts(input),
     });
 
-  const prepared = prepareForExchange(
-    exchangeDataSpec,
-    identity,
-    rawRows,
-    columns,
-    sanitizedColumnPositions,
-  );
-  // Ahead of the refusal, which a mistyped name here can explain.
-  warnUnusedSettings(
-    [
-      ...payloadSendNotInInput(exchangeDataSpec.linkageTerms, columns),
-      ...allowedBlankNotInInput(exchangeDataSpec.allowedBlankColumns, columns),
-    ],
-    log,
-  );
-  refuseBlankMatchingColumns(prepared, "configuration");
+  const warnOfNamesNotInInput = () =>
+    warnUnusedSettings(
+      [
+        ...payloadSendNotInInput(exchangeDataSpec.linkageTerms, columns),
+        ...allowedBlankNotInInput(
+          exchangeDataSpec.allowedBlankColumns,
+          columns,
+        ),
+      ],
+      log,
+    );
+  let prepared: PreparedExchange;
+  try {
+    prepared = prepareForExchange(
+      exchangeDataSpec,
+      identity,
+      rawRows,
+      columns,
+      sanitizedColumnPositions,
+    );
+  } catch (error) {
+    // A mistyped name in allowed_blank_columns can explain this refusal.
+    if (error instanceof MatchingColumnBlankError) warnOfNamesNotInInput();
+    throw error;
+  }
+  warnOfNamesNotInInput();
   warnOnValueConstraints(prepared, log);
   // The terms-side enforcement of an acceptance: the `deduplicate`
   // the invitation declared for the inviting party's own side, written by the

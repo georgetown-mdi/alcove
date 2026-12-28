@@ -74,7 +74,10 @@ const person = (
 // dataset a party builds does not depend on the algorithm.
 function preparedParty(identity: string, rows: Array<Row>): PreparedExchange {
   return prepareForExchange(
-    { linkageTerms: { ...PSI_TERMS, identity } },
+    {
+      linkageTerms: { ...PSI_TERMS, identity },
+      allowedBlankColumns: ["dob"],
+    },
     identity,
     rows,
     COLUMNS,

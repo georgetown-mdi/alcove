@@ -115,6 +115,7 @@ import {
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
+import type { FailureCauseOfKind } from "@alcove/failure-causes/failureCause";
 import type { InboundPsiFrameUse } from "@alcove/connection/inboundFrameMemory";
 import {
   preparePayload,
@@ -138,6 +139,7 @@ import {
 } from "./records/signedReceipt.ts";
 import {
   InternalConsistencyError,
+  MatchingColumnBlankError,
   OperatorConfigError,
   UsageError,
   AlgorithmDivergenceError,
@@ -151,7 +153,6 @@ import type {
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 import { safeParseLinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { BlankColumn } from "@alcove/standardization/blankColumns";
 import type { StandardizedDataset } from "@alcove/standardization/standardization";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { AssociationTable } from "./psi/associationTable.ts";
@@ -293,16 +294,6 @@ export interface PreparedExchange {
    * authored block that leaves a column out keeps it out of the result.
    */
   metadataInferred?: boolean;
-  /**
-   * The input columns the keys match on that have no value in any row, but
-   * for those the local config's `allowed_blank_columns` names
-   * ({@link blankMatchingColumns}). A front end that stops a run on them asks
-   * before it connects. A function because a blank column costs a read of
-   * every row, which a front end that does not ask need not pay. Set by
-   * {@link prepareForExchange}; absent on a {@link PreparedExchange}
-   * assembled without it.
-   */
-  blankMatchingColumns?: () => Array<BlankColumn>;
   /**
    * The original parsed CSV rows, retained for payload extraction after
    * linkage. Held in memory from ingestion through the end of
@@ -676,6 +667,9 @@ export function undeclaredColumnsForOwnResult(
  *   the linkage terms.
  * - Fails closed when the input cannot satisfy every linkage key the agreed terms
  *   declare (see {@link assertLinkageTermsSatisfiable}).
+ * - Fails closed when a column the keys match on has no value in any row and the
+ *   exchange data spec's `allowedBlankColumns` does not name it (see
+ *   {@link blankMatchingColumns}).
  *
  * Call this before the exchange's connection is opened. After the handshake role
  * and PSI role are resolved, {@link runExchange} builds the key iterables and
@@ -703,6 +697,8 @@ export function undeclaredColumnsForOwnResult(
  *                receive ceiling, `BROWSER_PSI_SET_MAX_ELEMENTS`. Absent for a
  *                command-line party, for which the memory check at the terms
  *                exchange warns instead.
+ * @throws {MatchingColumnBlankError} naming each blank column, with the
+ *                `matching-column-blank` cause.
  */
 export function prepareForExchange(
   exchangeDataSpec: ExchangeDataSpec,
@@ -914,6 +910,32 @@ export function prepareForExchange(
     );
   }
 
+  // Last, so every refusal above keeps its own words: a column that is not in
+  // the input at all is refused as missing rather than as blank.
+  const blank = blankMatchingColumns({
+    terms: linkageTerms,
+    standardization,
+    metadata,
+    allowedBlankColumns: exchangeDataSpec.allowedBlankColumns ?? [],
+    hasValue: (name) => {
+      const field = dataset.getField(name);
+      return field !== undefined && fieldHasValue(field, rawRows);
+    },
+  });
+  if (blank.length > 0) {
+    const cause: FailureCauseOfKind<"matching-column-blank"> = {
+      kind: "matching-column-blank",
+      columns: blank.map(({ name, types: [type] }) => ({
+        name: redactPrivateKeyMaterial(name),
+        type,
+      })),
+    };
+    throw markFailureCause(
+      new MatchingColumnBlankError(failureCauseSentence(cause)),
+      cause,
+    );
+  }
+
   return {
     metadata,
     linkageTerms,
@@ -937,17 +959,6 @@ export function prepareForExchange(
     signing: exchangeDataSpec.signing,
     undeclaredColumns,
     metadataInferred,
-    blankMatchingColumns: () =>
-      blankMatchingColumns({
-        terms: linkageTerms,
-        standardization,
-        metadata,
-        allowedBlankColumns: exchangeDataSpec.allowedBlankColumns ?? [],
-        hasValue: (name) => {
-          const field = dataset.getField(name);
-          return field !== undefined && fieldHasValue(field, rawRows);
-        },
-      }),
     dataset,
     rawRows,
     rowCount: rawRows.length,

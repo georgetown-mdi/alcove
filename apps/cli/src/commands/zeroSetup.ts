@@ -98,8 +98,8 @@ import {
   provisionLeftConfigOnDisk,
 } from "./provision";
 import {
+  preparedWhereBlankAllowedIn,
   refuseAllowedColumnsNotInInput,
-  refuseBlankMatchingColumns,
 } from "../blankColumns";
 import { warnOnValueConstraints } from "./valueConstraintWarnings";
 import { BareInvocationError, unknownCommandMessage } from "../usageHints";
@@ -495,13 +495,15 @@ async function prepareDataset(
   // this read's changed positions with them: a header the removal emptied is
   // refused naming the removal rather than the header-row causes. The direct
   // mode declares every column, so the run raises no undeclared-columns notice.
-  const prepared = prepareForExchange(
-    allowedBlankColumns !== undefined ? { allowedBlankColumns } : {},
-    identity,
-    rawRows,
-    columns,
-    sanitizedColumnPositions,
-    "direct",
+  const prepared = preparedWhereBlankAllowedIn("command-line", () =>
+    prepareForExchange(
+      allowedBlankColumns !== undefined ? { allowedBlankColumns } : {},
+      identity,
+      rawRows,
+      columns,
+      sanitizedColumnPositions,
+      "direct",
+    ),
   );
   // Apply the operator's --linkage-strategy and --deduplicate onto the terms
   // prepareForExchange authored (a no-op for cascade and for the closed
@@ -516,7 +518,6 @@ async function prepareDataset(
   // inferred terms, so the pair they leave is put back through the one that
   // reads them together rather than left unasserted.
   assertDeduplicateImplemented(prepared.linkageTerms);
-  refuseBlankMatchingColumns(prepared, "command-line");
   warnOnValueConstraints(prepared, log);
   return prepared;
 }

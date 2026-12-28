@@ -13,7 +13,7 @@ import type { CSVRow } from "@alcove/csv/file";
 
 const columns = ["first_name", "last_name", "date_of_birth"];
 const rows: Array<CSVRow> = [
-  { first_name: "Ada", last_name: "Lovelace", date_of_birth: "12/10/1815" },
+  { first_name: "Ada", last_name: "Lovelace", date_of_birth: "12/10/1985" },
 ];
 
 // The terms a deposit composed from this party's own file: the built-in rule set
