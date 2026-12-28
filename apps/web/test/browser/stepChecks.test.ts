@@ -5,6 +5,9 @@ import { page, userEvent } from "vitest/browser";
 
 import { createElement } from "react";
 
+// The step checks read the page's background, which this stylesheet paints.
+import "@mantine/core/styles.css";
+
 import { WorkShell } from "@exchange/WorkShell";
 
 import { axeViolations } from "./axeScan";
@@ -78,3 +81,45 @@ test("the step checks leave focus on the control the journey reached", async () 
 
   await expect.element(button).toHaveFocus();
 });
+
+const DARK_ONLY_FAILURES = [
+  {
+    what: "text under 4.5:1",
+    css: `.step-checks-probe { color: #333333; background: #222222; }`,
+    failure: /color-contrast/,
+  },
+  {
+    what: "a field boundary under 3:1",
+    css: `.step-checks-probe { border: 1px solid #333333; background: #222222; }`,
+    failure: /failures: \[ \{/,
+  },
+];
+
+for (const { what, css, failure } of DARK_ONLY_FAILURES)
+  test(`the step checks report ${what} in the dark scheme of a page rendered light`, async () => {
+    app.render(
+      createElement(
+        "main",
+        null,
+        createElement(
+          "style",
+          null,
+          `:root[data-mantine-color-scheme="dark"] ${css}`,
+        ),
+        createElement("h1", null, "Confirm your columns"),
+        what.startsWith("text")
+          ? createElement("p", { className: "step-checks-probe" }, "Probe")
+          : createElement("input", {
+              "aria-label": "Probe",
+              className: "step-checks-probe",
+            }),
+      ),
+      { forceColorScheme: "light" },
+    );
+    await expect
+      .element(page.getByRole("heading", { level: 1 }))
+      .toBeInTheDocument();
+
+    await expect(expectStepAccessible(app.container)).rejects.toThrow(failure);
+    expect(document.documentElement.dataset.mantineColorScheme).toBe("light");
+  });

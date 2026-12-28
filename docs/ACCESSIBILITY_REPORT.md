@@ -133,7 +133,7 @@ Notes: Tables 1 and 2 answer for the web application and the console only.
 | --- | --- | --- |
 | 1.2.4 Captions (Live) (Level AA) | Not Applicable | The applications contain no audio or video. |
 | 1.2.5 Audio Description (Prerecorded) (Level AA) | Not Applicable | The applications contain no audio or video. |
-| 1.4.3 Contrast (Minimum) (Level AA) | Supports | Text meets the 4.5:1 contrast ratio (3:1 for large text) in the light and dark color schemes on the screens and states the project measures. Some later steps of both applications were measured in the light scheme only, and their dark colors were judged from the same colors measured on other screens. |
+| 1.4.3 Contrast (Minimum) (Level AA) | Supports | Text meets the 4.5:1 contrast ratio (3:1 for large text) in the light and dark color schemes on the screens and states the project measures. |
 | 1.4.4 Resize text (Level AA) | Supports | The browser's zoom is left on, and the pages were checked at a width equal to 400% zoom on a 1280-pixel-wide window without loss of content. The screens Evaluation Methods Used lists as not reached by the reflow check were not checked. |
 | 1.4.5 Images of Text (Level AA) | Supports | The applications show no images of text. |
 | 2.4.5 Multiple Ways (Level AA) | Supports | Each page outside the steps of an exchange can be reached in more than one way. The other pages are steps in a process, which the criterion excepts. |

@@ -32,10 +32,27 @@ export async function axeViolations(
     rules: { "label-content-name-mismatch": { enabled: true } },
     resultTypes: ["violations"],
   });
+  return describeViolations(results);
+}
+
+function describeViolations(results: axe.AxeResults): Array<AxeViolation> {
   return results.violations.map((violation) => ({
     rule: violation.id,
     targets: violation.nodes.map((node) => node.target.join(" ")),
   }));
+}
+
+/** Fails the test with every text contrast violation axe finds under `root`,
+ * for a second reading in the other color scheme: the other rules do not
+ * depend on the colors. */
+export async function expectNoAxeContrastViolations(
+  root: Element,
+): Promise<void> {
+  const results = await axe.run(root, {
+    runOnly: { type: "rule", values: ["color-contrast"] },
+    resultTypes: ["violations"],
+  });
+  expect(describeViolations(results)).toEqual([]);
 }
 
 /** Fails the test with every WCAG 2.1 A or AA violation axe finds under `root`. */

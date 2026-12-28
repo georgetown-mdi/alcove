@@ -61,7 +61,7 @@ function rgba(color: string): [number, number, number, number] {
  * luminance()), matching the byte-for-byte copy in themeContrast.test.ts; kept
  * duplicated so the sweep does not churn or merge-conflict the token harness for
  * a ten-line formula. */
-function relativeLuminance([r, g, b]: [number, number, number]): number {
+export function relativeLuminance([r, g, b]: [number, number, number]): number {
   const linear = (v: number) =>
     v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
   return (
@@ -101,7 +101,7 @@ function composite(
  * element. Used as the base an ancestor walk composites onto when the walk itself
  * never reaches an opaque paint. Returns undefined only if even the canvas
  * resolves transparent. */
-function pageCanvas(): [number, number, number] | undefined {
+export function pageCanvas(): [number, number, number] | undefined {
   const body = getComputedStyle(document.documentElement).getPropertyValue(
     "--mantine-color-body",
   );
