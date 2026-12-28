@@ -526,7 +526,7 @@ describe("explainPeerIdentificationFailure partitions the peer's bytes", () => {
       "first bytes the peer sent; PEM private-key blocks replaced: HTTP/1.0 403 Forbidden",
     );
     expect(
-      failureRemedy(explained)?.startsWith("Check that the configured"),
+      failureRemedy(explained)?.startsWith("Check that the host and port"),
     ).toBe(true);
   });
 
@@ -553,7 +553,7 @@ describe("explainPeerIdentificationFailure partitions the peer's bytes", () => {
       expect(summary).toContain("not an SSH identification string");
       expect(summary.length).toBeLessThanOrEqual(DEFAULT_MAX_DISPLAY_LENGTH);
       const guidance = failureRemedy(explained);
-      expect(guidance?.startsWith("Check that the configured")).toBe(true);
+      expect(guidance?.startsWith("Check that the host and port")).toBe(true);
       // The recovery step names the read bound the verdict rests on, so an
       // operator whose server has a long banner can recognize their own case.
       expect(guidance).toContain(String(PEER_ANSWER_READ_MAX_BYTES));
