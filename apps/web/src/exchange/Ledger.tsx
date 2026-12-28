@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react";
+import { Fragment, useId, useState } from "react";
 
 import { IconInfoCircle } from "@tabler/icons-react";
 
@@ -18,8 +18,8 @@ import {
 } from "./ledgerHeadingInfo";
 import { useNarrowViewport } from "./narrowViewport";
 
+import type { ComponentPropsWithRef, ReactNode } from "react";
 import type { RailFact } from "@psi/rail";
-import type { ReactNode } from "react";
 
 /** The sample-data notice: its label, its Clear action, and a line shown
  * under them. */
@@ -69,24 +69,42 @@ function headingInfoFor(label: string): string | undefined {
 
 /** The info icon beside a ledger heading: a focusable control whose tooltip
  * explains the heading in plain language. Hover, keyboard focus, and touch all
- * open it; the accessible name says which heading it explains, and the open
- * tooltip is associated as the control's description. */
+ * open it; the accessible name says which heading it explains, and the
+ * explanation is the control's description whether or not the tooltip is
+ * open. */
 function HeadingInfo({ label, info }: { label: string; info: string }) {
+  const infoId = useId();
   return (
-    <Tooltip
-      label={info}
-      multiline
-      w={250}
-      events={{ hover: true, focus: true, touch: true }}
-    >
-      <button
-        type="button"
-        className={styles.ledgerInfo}
-        aria-label={`What "${label}" means`}
+    <>
+      <Tooltip
+        label={info}
+        multiline
+        w={250}
+        events={{ hover: true, focus: true, touch: true }}
       >
-        <IconInfoCircle size={13} aria-hidden="true" />
-      </button>
-    </Tooltip>
+        <HeadingInfoButton
+          className={styles.ledgerInfo}
+          aria-label={`What "${label}" means`}
+          infoId={infoId}
+        />
+      </Tooltip>
+      <span id={infoId} hidden>
+        {info}
+      </span>
+    </>
+  );
+}
+
+/** The button of a {@link HeadingInfo}. The tooltip would describe it only
+ * while it is open. */
+function HeadingInfoButton({
+  infoId,
+  ...props
+}: ComponentPropsWithRef<"button"> & { infoId: string }) {
+  return (
+    <button {...props} type="button" aria-describedby={infoId}>
+      <IconInfoCircle size={13} aria-hidden="true" />
+    </button>
   );
 }
 

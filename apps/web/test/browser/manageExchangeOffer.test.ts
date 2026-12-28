@@ -73,6 +73,27 @@ describe("manage-exchange offer refusal", () => {
       .toBeDisabled();
   });
 
+  test.each([true, false])(
+    "its title is a heading, with the browser's storage open: %s",
+    async (storeOpens) => {
+      probeStoreOpen.mockResolvedValue(storeOpens);
+      app.render(
+        createElement(ManageExchangeOffer, {
+          status: "idle",
+          onManage: () => undefined,
+        }),
+      );
+      await expect
+        .element(
+          page.getByRole("heading", {
+            level: 2,
+            name: "Save as a recurring exchange",
+          }),
+        )
+        .toBeVisible();
+    },
+  );
+
   test("leaves the retry open for a failure no column explains", async () => {
     probeStoreOpen.mockResolvedValue(true);
     app.render(

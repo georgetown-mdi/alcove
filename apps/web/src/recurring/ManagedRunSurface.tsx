@@ -339,7 +339,10 @@ export function ManagedRunSurface({ id }: { id: string }) {
           </Fragment>
         ) : outputs !== undefined ? (
           <>
-            <CompletionHeading outputs={outputs} />
+            <CompletionHeading
+              outputs={outputs}
+              warnings={shownWarnings.length}
+            />
             <DonePanel
               outputs={outputs}
               finishedAt={finishedAt}
@@ -355,7 +358,11 @@ export function ManagedRunSurface({ id }: { id: string }) {
                 <div>Reason: {runOutcomeUnsavedReason}.</div>
               </Alert>
             )}
-            <RunWarningsAlert warnings={shownWarnings} notices={runNotices} />
+            <RunWarningsAlert
+              warnings={shownWarnings}
+              notices={runNotices}
+              spoken={false}
+            />
             <RunDownloads
               outputs={outputs}
               resultNote={

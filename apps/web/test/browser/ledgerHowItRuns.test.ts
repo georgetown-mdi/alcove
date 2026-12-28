@@ -37,6 +37,29 @@ async function openHowItRunsTooltip(): Promise<void> {
   await page.getByRole("button", { name: 'What "How it runs" means' }).hover();
 }
 
+describe("a ledger heading's explanation", () => {
+  test("describes its button while the tooltip is closed, and once while it is open", async () => {
+    build.console = false;
+    app.render(
+      createElement(Ledger, {
+        rows: [{ label: "How it runs", value: "SFTP" }],
+      }),
+    );
+    const button = page.getByRole("button", {
+      name: 'What "How it runs" means',
+    });
+    const explanation =
+      /^How the exchange runs: live between your two browsers/;
+    await expect.element(button).toHaveAccessibleDescription(explanation);
+    expect(page.getByRole("tooltip").query()).toBeNull();
+    const closed = button.element().getAttribute("aria-describedby");
+    await button.hover();
+    await expect.element(page.getByRole("tooltip")).toBeVisible();
+    await expect.element(button).toHaveAccessibleDescription(explanation);
+    expect(button.element().getAttribute("aria-describedby")).toBe(closed);
+  });
+});
+
 describe("the ledger's How it runs tooltip", () => {
   test("the hosted app names the browser transport", async () => {
     build.console = false;

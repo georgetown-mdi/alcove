@@ -50,7 +50,9 @@ export function AcceptorSignalingServerNotice({
     "thisComputer";
   return (
     <fieldset className={styles.fieldset}>
-      <legend>How this console connects</legend>
+      <legend>
+        <h2>How this console connects</h2>
+      </legend>
       <Stack gap="xs">
         {keptServer === undefined ? (
           <Text size="sm">

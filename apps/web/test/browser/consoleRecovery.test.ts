@@ -26,6 +26,7 @@ import { TRUST_PRESENTED_FINGERPRINT_LABEL } from "@console/partnerCertificateRe
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { expectAnswerFocused } from "./failureArea";
 import { expectConsole } from "./expectedConsole";
+import { listenForStatus } from "./spokenStatus";
 
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
 import type { PartnerCertificateTrustEnding } from "@psi/jobClient/partnerCertificateTrustClient";
@@ -1604,6 +1605,7 @@ describe("console strand recovery panel run warnings", () => {
     expect(app.container.textContent).not.toContain("q1\\\\\\\\cohort");
 
     // The replayed terminal does not take the warning off screen.
+    const status = listenForStatus();
     api.emit({ v: 1, type: "result", resultWritten: true });
     api.close();
     await expect
@@ -1612,6 +1614,11 @@ describe("console strand recovery panel run warnings", () => {
       )
       .toBeInTheDocument();
     await expect.element(page.getByText(NOT_EMPTY_LEAD)).toBeInTheDocument();
+    // The one line spoken of the finished run has its warnings in it.
+    await expect
+      .poll(() => status.heard().join("\n"), { timeout: 5000 })
+      .toMatch(/has finished\. The exchange reported warnings \(2\)\.$/m);
+    status.stop();
   });
 
   test("states an event outside the schema as a run warning and keeps the run going", async () => {

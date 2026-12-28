@@ -181,7 +181,7 @@ test("acceptor journey reaches Done with a downloadable result driven only throu
     .element(page.getByRole("heading", { level: 1 }))
     .toMatchTextContent("Exchange complete");
   await expect
-    .element(page.getByText(/1,847.*matched records/))
+    .element(page.getByText(/^Exchange complete.*1,847.*matched records/))
     .toBeInTheDocument();
 
   // The downloadable result points at the run's own results blob: the

@@ -2787,7 +2787,7 @@ describe("acceptor screen: run and completion", () => {
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Exchange complete");
     await expect
-      .element(page.getByText(/1,847.*matched records/))
+      .element(page.getByText(/^Exchange complete.*1,847.*matched records/))
       .toBeInTheDocument();
     // The panel states no deduplicate pair, a deduplicating one included.
     expect(page.getByText(/Deduplication as agreed/).query()).toBeNull();
@@ -2883,7 +2883,10 @@ describe("acceptor screen: run and completion", () => {
       const shareBar = document.querySelector(`.${styles.shareBar}`) as Element;
       const rows = Array.from(
         shareBar.querySelectorAll(`.${styles.ledgerRow}`),
-      ).map((row) => row.querySelector("dt")?.textContent);
+      ).map(
+        (row) =>
+          row.querySelector("dt")?.childNodes[0].childNodes[0].textContent,
+      );
       expect(rows).toEqual(["You sent", "You received", "Matched on"]);
       const sentRow = Array.from(
         shareBar.querySelectorAll(`.${styles.ledgerRow}`),

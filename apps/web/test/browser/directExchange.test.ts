@@ -1021,7 +1021,7 @@ describe("direct exchange confirm and start", () => {
     // pressing the confirming form.
     await expect
       .element(page.getByRole("button", { name: "Start over" }))
-      .not.toHaveAttribute("aria-haspopup");
+      .not.toHaveAttribute("data-asks-first");
     await page.getByRole("button", { name: "Start over" }).click();
 
     // Start over returns to the file step AND discards the failed job, freeing the

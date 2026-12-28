@@ -578,7 +578,7 @@ describe("inviter screen", () => {
 
     const rowLabels = Array.from(
       (ledger as Element).querySelectorAll("dt"),
-    ).map((label) => label.childNodes[0].textContent);
+    ).map((label) => label.childNodes[0].childNodes[0].textContent);
     expect(rowLabels).toEqual([
       "You will send",
       "You will receive",
@@ -632,7 +632,9 @@ describe("inviter screen", () => {
       document.querySelector('aside[aria-label="This exchange"]') as Element;
     const ledgerRow = (label: string) =>
       Array.from(ledger().querySelectorAll(`.${styles.ledgerRow}`)).find(
-        (row) => row.querySelector("dt")?.childNodes[0].textContent === label,
+        (row) =>
+          row.querySelector("dt")?.childNodes[0].childNodes[0].textContent ===
+          label,
       );
     // program_code is not recognized, so the seed lists it as not sent.
     expect(
@@ -1193,7 +1195,9 @@ describe("inviter screen", () => {
     const expiresRow = Array.from(
       (ledger as Element).querySelectorAll(`.${styles.ledgerRow}`),
     ).find(
-      (row) => row.querySelector("dt")?.childNodes[0].textContent === "Expires",
+      (row) =>
+        row.querySelector("dt")?.childNodes[0].childNodes[0].textContent ===
+        "Expires",
     );
     expect(expiresRow?.querySelector("dd")?.textContent).not.toBe(
       "1 hour after you share",
@@ -2020,7 +2024,9 @@ describe("inviter screen", () => {
           `aside[aria-label="This exchange"] .${styles.ledgerRow}`,
         ),
       ).find(
-        (row) => row.querySelector("dt")?.childNodes[0].textContent === label,
+        (row) =>
+          row.querySelector("dt")?.childNodes[0].childNodes[0].textContent ===
+          label,
       );
 
     // The ledger's Customize rows are plain buttons once the file is read;
@@ -3141,7 +3147,7 @@ describe("inviter screen", () => {
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Exchange complete");
     await expect
-      .element(page.getByText(/1,847.*matched records/))
+      .element(page.getByText(/^Exchange complete.*1,847.*matched records/))
       .toBeInTheDocument();
     // The panel states no deduplicate pair, a deduplicating one included.
     expect(page.getByText(/Deduplication as agreed/).query()).toBeNull();
@@ -4208,7 +4214,9 @@ describe("exchange screen at a narrow viewport", () => {
     const shareBar = document.querySelector(`.${styles.shareBar}`) as Element;
     const rows = Array.from(
       shareBar.querySelectorAll(`.${styles.ledgerRow}`),
-    ).map((row) => row.querySelector("dt")?.childNodes[0].textContent);
+    ).map(
+      (row) => row.querySelector("dt")?.childNodes[0].childNodes[0].textContent,
+    );
     expect(rows).toEqual(["You will send", "Matched on", "Expires"]);
 
     // Collapsing again reports the closed state.

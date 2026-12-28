@@ -194,7 +194,7 @@ export function ManageExchangeOffer({
   if (!storeAvailable)
     return (
       <div className={styles.callout}>
-        <p className={styles.calloutLead}>Save as a recurring exchange</p>
+        <h2 className={styles.calloutLead}>Save as a recurring exchange</h2>
         <p className={styles.small}>
           This browser cannot store recurring exchanges - private browsing may
           be blocking storage, or this browser does not support it. Your one-off
@@ -229,7 +229,7 @@ export function ManageExchangeOffer({
 
   return (
     <div className={styles.callout}>
-      <p className={styles.calloutLead}>Save as a recurring exchange</p>
+      <h2 className={styles.calloutLead}>Save as a recurring exchange</h2>
       <p className={styles.small}>
         Save this exchange in this browser to run it again with the same
         partner, without a new invitation.

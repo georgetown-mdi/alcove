@@ -185,7 +185,7 @@ test("accept: review, consent, columns and the result, from the keyboard", async
   await acceptByKeyboard();
   await expectHeadingFocused("Exchange complete");
   await expect
-    .element(page.getByText(/12.*matched records/))
+    .element(page.getByText(/^Exchange complete.*12.*matched records/))
     .toBeInTheDocument();
   await expectStepAccessible(app.container);
   await tabTo(control("link", "Download result: results.csv"));

@@ -24,6 +24,7 @@ import {
 import { ErrorAfterLeavingField } from "@components/ErrorAfterLeavingField";
 import { alertRoleFor } from "@theme";
 import { dateTimeLabel } from "@psi/formatting";
+import { focusHeadingWhenGone } from "@components/focusWhenGone";
 import styles from "@styles/app.module.css";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 
@@ -315,6 +316,7 @@ export function ResumeInvitationOffer({
         )}
         <Button
           variant="default"
+          ref={focusHeadingWhenGone}
           disabled={reading || loadingIdentity}
           onClick={onDiscard}
         >

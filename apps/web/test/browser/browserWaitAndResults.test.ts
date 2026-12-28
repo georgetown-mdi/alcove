@@ -17,15 +17,18 @@ import {
 } from "@psi/transport/waitForConnection";
 import { dialAsAcceptor, listenAsInviter } from "@psi/transport/rendezvous";
 import { HELD_ID_RUN_NOTICE } from "@psi/runWarnings";
+import { INVITATION_DISCARDED } from "@web/useResumableInvitation";
 import { WebInviterScreen as InviterScreen } from "@web/WebInviterScreen";
 import { WebAcceptorScreen } from "@web/WebAcceptorScreen";
 import { guardInboundConnections } from "@psi/transport/inboundConnections";
 import { timeOfDayLabel } from "@exchange/exchangeRun";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
+import { clickAsSafari } from "./safariClicks";
 import { encodeAcceptToken } from "./acceptFixtures";
 import { expectConsole } from "./expectedConsole";
 import { failureArea } from "./failureArea";
+import { listenForStatus } from "./spokenStatus";
 
 import {
   TEST_RUN_COMPLETION,
@@ -441,6 +444,34 @@ describe("waiting again on an invitation after a reload", () => {
     ).toBeNull();
     expect(window.sessionStorage.getItem(PENDING_KEY)).toBeNull();
   });
+
+  test.each([
+    ["by key", "key"],
+    ["by click", "click"],
+    ["by click in Safari, which gives a clicked button no focus", "safari"],
+  ])(
+    "discarding %s says so and gives the focus to the page's heading",
+    async (_name, way) => {
+      await createInvitation();
+      app.unmount();
+      app.render(createElement(InviterScreen));
+      const discard = page.getByRole("button", { name: "Discard invitation" });
+      await expect.element(discard).toBeEnabled();
+      const undo = way === "safari" ? clickAsSafari() : () => undefined;
+      const status = listenForStatus();
+      if (way === "key") {
+        (discard.element() as HTMLElement).focus();
+        await userEvent.keyboard("{Enter}");
+      } else await userEvent.click(discard);
+      undo();
+      expect(discard.query()).toBeNull();
+      await expect
+        .element(page.getByRole("heading", { level: 1 }))
+        .toHaveFocus();
+      expect(status.heard()).toContain(INVITATION_DISCARDED);
+      status.stop();
+    },
+  );
 
   test("a failure the invitation cannot retry removes it before any start over, and a reload offers nothing", async () => {
     expectConsole("error", "Error: kex failed");

@@ -841,6 +841,11 @@
   margin-bottom: 4px;
 }
 
+.page .fieldset legend h2 {
+  font-size: inherit;
+  margin: 0;
+}
+
 .dataTable .rowHeader {
   text-transform: none;
   letter-spacing: 0;

@@ -196,6 +196,28 @@ describe("a line that asks nothing of the operator", () => {
   });
 });
 
+describe("a warning a completed run reported", () => {
+  test("is in the heading that takes the focus, and not spoken a second time", async () => {
+    raised.notice = STOPPED_DISCLOSURE_NOT_FILED_WARNING;
+    const end = holdRun();
+
+    await startRun();
+    end("complete");
+
+    const heading = page.getByRole("heading", { level: 1 });
+    await expect
+      .element(heading)
+      .toMatchTextContent(
+        /^Exchange complete.*The exchange reported a warning\.$/,
+      );
+    await expect.element(heading).toHaveFocus();
+    expect(copiesOf(STOPPED_DISCLOSURE_NOT_FILED_WARNING)).toBe(1);
+    expect(
+      page.getByTestId("run-warnings-announcement").element().textContent,
+    ).toBe("");
+  });
+});
+
 describe("a notice raised by a run that then failed", () => {
   test("shows beside the failure, so a disclosure that could not be filed is not lost with the run", async () => {
     expectConsole("error", "Error: the data channel closed");
