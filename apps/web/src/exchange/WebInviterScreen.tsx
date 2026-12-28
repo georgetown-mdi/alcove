@@ -53,14 +53,16 @@ import {
 import { exchangeFilesOptions, withRequiredRetain } from "./exchangeFilesModel";
 
 import {
-  INVITER_SCREEN_INITIAL,
+  WEB_INVITER_SCREEN_INITIAL,
+  webInviterScreenReducer,
+} from "./webInviterScreenModel";
+import { createFailureAlert, mintFailureAlert } from "./mintFailure";
+import { depositOffer, webrtcLocatorFromEndpoint } from "./manageOfferModel";
+import {
   draftCanBeMatched,
-  inviterScreenReducer,
   readFileAnnouncement,
   unmatchableFileAlert,
 } from "./inviterScreenModel";
-import { createFailureAlert, mintFailureAlert } from "./mintFailure";
-import { depositOffer, webrtcLocatorFromEndpoint } from "./manageOfferModel";
 import {
   endpointRequestFor,
   exchangeFileInputFor,
@@ -183,15 +185,15 @@ const SAMPLE_INVITER_NAME = "Sample County Agency";
  * exchange this browser runs, over WebRTC or over SFTP through a relay, or saves
  * as a file for the command-line tool.
  *
- * What the steps hold lives in one reducer ({@link inviterScreenReducer}); this
+ * What the steps hold lives in one reducer ({@link webInviterScreenReducer}); this
  * component holds the settings and secrets of a run in this tab and the I/O --
  * the parse, the mint and the save -- and reports each outcome to the reducer
  * as an action.
  */
 export function WebInviterScreen() {
   const [screenState, dispatch] = useReducer(
-    inviterScreenReducer,
-    INVITER_SCREEN_INITIAL,
+    webInviterScreenReducer,
+    WEB_INVITER_SCREEN_INITIAL,
   );
   const {
     acceptKitExchange,
@@ -382,6 +384,8 @@ export function WebInviterScreen() {
     dispatch,
     csvDelimiter,
     savesFile: isCliTransport(transport),
+    fileSaved: savedExchange !== undefined,
+    demoActive,
     runEnded: outputs !== undefined || failure !== undefined,
   });
 
@@ -747,8 +751,6 @@ export function WebInviterScreen() {
         editor,
         invitation: minted,
         acceptKitExchange: pageAcceptKitExchange,
-        keptFilesNotice: undefined,
-        mintedOverKeptConfiguration: false,
       });
       goTo("share");
     } catch (error) {
@@ -1070,6 +1072,7 @@ export function WebInviterScreen() {
           />
         ) : undefined
       }
+      savedExchange={savedExchange}
       dialog={hostKeyDialog}
     />
   );

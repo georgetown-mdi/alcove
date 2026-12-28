@@ -58,7 +58,7 @@ import { COMMON_ID_NEEDS_KEY_MESSAGE } from "@psi/authoring/advancedInviteValida
 import { KeysTab } from "@exchange/KeysTab";
 import { canonicalLinkageKeysAndFields } from "@console/loadedConfig";
 import { consoleAcquiredCsv } from "@console/consoleAcquiredCsv";
-import { keysFromOpenedConfiguration as derivedKeysFromOpenedConfiguration } from "@exchange/inviterScreenModel";
+import { keysFromOpenedConfiguration as derivedKeysFromOpenedConfiguration } from "@console/consoleInviterScreenModel";
 import { lessCertainInfoLabel } from "@components/LessCertainInfo";
 
 import { activate, control } from "./keyboardOnly";

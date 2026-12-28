@@ -12,6 +12,7 @@ import type {
   InviterScreenState,
 } from "./inviterScreenModel";
 import type { Dispatch } from "react";
+import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
 import type { Section } from "./stepRestore";
 
 /**
@@ -23,29 +24,30 @@ import type { Section } from "./stepRestore";
 export function useInviterSteps({
   state,
   dispatch,
+  consoleSource,
   csvDelimiter,
   savesFile,
+  fileSaved = false,
+  demoActive = false,
   runEnded,
 }: {
   state: InviterScreenState;
   dispatch: Dispatch<InviterScreenAction>;
+  /** The console's profile of the file, where the console reads it. */
+  consoleSource?: ProfiledJobInput | undefined;
   /** The delimiter the file is read by; undefined detects it. */
   csvDelimiter: string | undefined;
   /** Whether the chosen transport has a step that saves an exchange file, which
    * Back and Forward can then return to. */
   savesFile: boolean;
+  /** Whether that step saved one. */
+  fileSaved?: boolean;
+  /** Whether the file is the synthetic sample. */
+  demoActive?: boolean;
   /** Whether the page's run has finished or failed. */
   runEnded: boolean;
 }) {
-  const {
-    acquired,
-    consoleSource,
-    demoActive,
-    editor,
-    invitation,
-    savedExchange,
-    section,
-  } = state;
+  const { acquired, editor, invitation, section } = state;
 
   // One sweep for the Cleaning tab, the Customize menu's Cleaning-attention
   // value, and the coverage Problems entry, so the fact and the create gate
@@ -81,7 +83,7 @@ export function useInviterSteps({
   // exchange file saved. A console server-job run is NOT armed: leaving the page
   // does not abandon it (the console keeps running it and the recovery panel is
   // the way back), so a prompt would assert a loss that does not happen.
-  const finalized = invitation !== undefined || savedExchange !== undefined;
+  const finalized = invitation !== undefined || fileSaved;
   useUnloadGuard({ hasFile: acquired !== undefined, finalized, demoActive });
   // From the file on, everything here -- a sample run included, and the
   // results, the record and the offer to keep the exchange after a run -- is

@@ -20,11 +20,11 @@ import {
   NO_SIGNING_IDENTITY_PROBLEM,
   browserSigningFingerprint,
 } from "@psi/browserSigning";
-import {
-  INVITER_SCREEN_INITIAL,
-  inviterScreenReducer,
-} from "@exchange/inviterScreenModel";
 import { RECEIPT_DOWNLOAD_LABEL, RunDownloads } from "@exchange/RunSurface";
+import {
+  WEB_INVITER_SCREEN_INITIAL,
+  webInviterScreenReducer,
+} from "@exchange/webInviterScreenModel";
 import {
   createSigningIdentity,
   deleteSigningIdentity,
@@ -144,8 +144,8 @@ const START_OVER = "Stand in for starting over";
  * in for an invitation minted and for starting over. The signer the state
  * holds is shown, as the run reads it. */
 function Harness() {
-  const [state, dispatch] = useReducer(inviterScreenReducer, undefined, () =>
-    inviterScreenReducer(INVITER_SCREEN_INITIAL, {
+  const [state, dispatch] = useReducer(webInviterScreenReducer, undefined, () =>
+    webInviterScreenReducer(WEB_INVITER_SCREEN_INITIAL, {
       type: "file-acquired",
       acquired: csv,
       file: new File(["client_id\n1\n"], csv.fileName, { type: "text/csv" }),

@@ -4,8 +4,6 @@ import { VisuallyHidden } from "@mantine/core";
 
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
-import { CONSOLE_COVERAGE_PENDING_LABEL } from "@components/FieldCoverage";
-
 import {
   columnEditKeysAnnouncement,
   demotionNotice,
@@ -53,11 +51,7 @@ import { matchingKeyWithheldReason } from "@psi/matchingKeyModel";
 import { mintedInvitation } from "@psi/invitation";
 import { ownColumnsActionable } from "@psi/ownColumnsModel";
 
-import {
-  INVITER_SPINE_ORDER,
-  isInviterSpineStep,
-  keysFromOpenedConfiguration,
-} from "./inviterScreenModel";
+import { INVITER_SPINE_ORDER, isInviterSpineStep } from "./inviterScreenModel";
 import { PRE_RUN_TRUST_FOOTER, partnerResultOf } from "./trustFooter";
 import { AgreementTab } from "./AgreementTab";
 import { CleaningTab } from "./CleaningTab";
@@ -83,6 +77,7 @@ import type { InviterEditor } from "@psi/inviterEditor";
 import type { RailStep } from "@psi/rail";
 import type { ReviewCreateStep } from "./ReviewCreateSection";
 import type { RunOutputs } from "@psi/runOutputs";
+import type { SavedExchange } from "./SaveExchangeSection";
 import type { Section } from "./stepRestore";
 import type { SemanticType } from "@alcove/linkage-terms/semanticType";
 import type { ShareStepStatements } from "./keptConfigurationShareStep";
@@ -119,12 +114,15 @@ export function InviterSteps({
   shareStatements,
   openedTermsShown,
   openedTermsUnedited = false,
+  keysFromOpenedConfiguration = false,
+  coveragePendingLabel,
   keptTermsStep,
   demoNotice,
   fileStep,
   reviewStep,
   shareStep,
   saveStep,
+  savedExchange,
   dialog,
 }: {
   state: InviterScreenState;
@@ -148,6 +146,12 @@ export function InviterSteps({
   /** Whether the run takes the terms as that configuration's file states
    * them, so the tabs show no error of the draft's. */
   openedTermsUnedited?: boolean;
+  /** Whether the draft's keys are an opened configuration's, which the partner
+   * agreed to. */
+  keysFromOpenedConfiguration?: boolean;
+  /** What the cleaning step says while the file's coverage is counted, where
+   * the app words it. */
+  coveragePendingLabel?: string;
   /** The step that shows the terms of a kept `alcove.yaml`, which an
    * invitation made here takes, in place of the steps that edit them. */
   keptTermsStep?: ReactNode;
@@ -161,20 +165,20 @@ export function InviterSteps({
   /** The saving of an exchange file, where the app saves one for the
    * transport. */
   saveStep?: ReactNode;
+  /** The file that step saved. */
+  savedExchange?: SavedExchange | undefined;
   /** What the app asks over whichever step is shown. */
   dialog?: ReactNode;
 }) {
   const {
     acquired,
     announcement,
-    consoleSource,
     editor,
     editorAnnouncement,
     expertMode,
     invitation,
     lastSpineStep,
     minting,
-    savedExchange,
     section,
   } = state;
   const {
@@ -478,11 +482,7 @@ export function InviterSteps({
                   ? undefined
                   : reviewValidation(editor).errors.standardization
               }
-              coveragePendingLabel={
-                consoleSource !== undefined
-                  ? CONSOLE_COVERAGE_PENDING_LABEL
-                  : undefined
-              }
+              coveragePendingLabel={coveragePendingLabel}
               onBack={() => goTo("review")}
             />
           )}
@@ -492,7 +492,7 @@ export function InviterSteps({
           keptTermsStep === undefined && (
             <KeysTab
               editor={editor}
-              keysFromOpenedConfiguration={keysFromOpenedConfiguration(state)}
+              keysFromOpenedConfiguration={keysFromOpenedConfiguration}
               csv={acquired}
               expertMode={expertMode}
               onExpertMode={(on) =>

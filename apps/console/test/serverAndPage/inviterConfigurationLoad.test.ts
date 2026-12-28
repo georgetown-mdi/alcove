@@ -105,13 +105,13 @@ import {
 } from "@psi/authoring/advancedInvite";
 
 import {
-  INVITER_SCREEN_INITIAL,
-  inviterScreenReducer,
+  CONSOLE_INVITER_SCREEN_INITIAL as INVITER_SCREEN_INITIAL,
+  consoleInviterScreenReducer as inviterScreenReducer,
   keysFromOpenedConfiguration,
   openedTermsSaved,
   openedTermsStanding,
-  sectionToRestore,
-} from "@exchange/inviterScreenModel";
+} from "@console/consoleInviterScreenModel";
+import { sectionToRestore } from "@exchange/inviterScreenModel";
 
 import {
   TERMS_UPDATE_FILE_TERMS_NOTE,
@@ -153,7 +153,7 @@ import type {
 } from "@psi/jobClient/serverJobExchangeDriver";
 import type { ConfigurationCheck } from "@psi/jobClient/configurationCheckClient";
 import type { DisclosedExchangeDocument } from "@alcove/console-job-api/disclosedConfiguration";
-import type { InviterScreenState } from "@exchange/inviterScreenModel";
+import type { ConsoleInviterScreenState as InviterScreenState } from "@console/consoleInviterScreenModel";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { MountedConfigurationAnswer } from "@psi/jobClient/mountedConfigClient";
 import type { OutputDirection } from "@psi/authoring/advancedInvite";

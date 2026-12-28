@@ -13,9 +13,9 @@ import { editedSftpServer } from "./sftpConnectionForm";
 import { usesSeparateFolders } from "./sftpConnectionChoice";
 
 import type {
-  InviterScreenState,
+  ConsoleInviterScreenState,
   OpenedTermsStanding,
-} from "@exchange/inviterScreenModel";
+} from "./consoleInviterScreenModel";
 import type { OwnSettings, OwnSettingsDrafts } from "./configurationHandBack";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
@@ -37,7 +37,7 @@ export interface OpenedStepsSettings {
 /** The {@link OpenedStepsSettings} of the configuration open in `state`, whose
  * terms stand as `standing`. */
 export function openedStepsSettings(
-  state: InviterScreenState,
+  state: ConsoleInviterScreenState,
   standing: OpenedTermsStanding | undefined,
 ): OpenedStepsSettings {
   const { editor, mountedConfiguration, openedSftpEdit } = state;
@@ -107,7 +107,7 @@ const NARROWED_TO_TERMS: ReadonlySet<string> = new Set([
  * and choices, which it saved, and a read changes none of them.
  */
 export function unsavedSteps(
-  state: InviterScreenState,
+  state: ConsoleInviterScreenState,
   standing: OpenedTermsStanding | undefined,
   { drafts }: Pick<OpenedStepsSettings, "drafts">,
 ): UnsavedSteps {

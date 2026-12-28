@@ -257,7 +257,7 @@ export function editorOffersBuiltInKeys(editor: InviterEditor): boolean {
  * {@link editorWithBuiltInKeys}: wherever it withholds the built-in rule
  * choice -- keys written in Expert authoring, loaded from a document, or
  * stated by an opened configuration (`keysFromOpenedConfiguration`,
- * `@exchange/inviterScreenModel`) -- and the columns supply a built-in key. */
+ * `@console/consoleInviterScreenModel`) -- and the columns supply a built-in key. */
 export function editorOffersUseBuiltInRules(
   editor: InviterEditor,
   keysFromOpenedConfiguration: boolean,

@@ -3,14 +3,13 @@ import { useMemo } from "react";
 import { buildAdvancedInvite } from "@psi/authoring/advancedInvite";
 import { openedTermsStated } from "@psi/inviterModel";
 
-import { openedTermsStanding } from "@exchange/inviterScreenModel";
-
 import { canonicalPartnerBoundTerms } from "./loadedConfig";
+import { openedTermsStanding } from "./consoleInviterScreenModel";
 
 import type {
-  InviterScreenState,
+  ConsoleInviterScreenState,
   OpenedTermsStanding,
-} from "@exchange/inviterScreenModel";
+} from "./consoleInviterScreenModel";
 import type { ConfigurationTerms } from "./configurationHandBack";
 
 /** The opened configuration's terms beside those the steps hold. */
@@ -42,7 +41,7 @@ export function useOpenedTerms({
   loadedTermsBaseline,
   loadedTermsFile,
   mountedConfiguration,
-}: InviterScreenState): OpenedTerms {
+}: ConsoleInviterScreenState): OpenedTerms {
   const standing = useMemo(
     () =>
       openedTermsStanding({
