@@ -44,7 +44,10 @@ import {
   webrtcLocatorFromEndpoint,
 } from "@exchange/manageOfferModel";
 import { MANAGED_RELAY_REENROLLMENT_STEP } from "@psi/managed/managedFailureCopy";
+import { MAX_RELAY_URLS } from "@psi/transport/ownRelaySetting";
+import { applyManagedExchangeImportReplace } from "@psi/managed/managedRecordImport";
 import { importManagedExchangeArtifact } from "@psi/managed/managedExchangeArtifact";
+import { readManagedCommandLinePair } from "@psi/managed/managedCommandLineImport";
 
 import type {
   ExchangeLocator,
@@ -1238,6 +1241,70 @@ describe("the exchange's own relay settings", () => {
     expect(connection.turn).toEqual([{ url: OWN_TURN }]);
     expect(connection).not.toHaveProperty("websocketRelay");
     expect(leavesOut).toBe(true);
+  });
+
+  test.each<[string, string, Array<string>, boolean]>([
+    ["this site's", DEFAULT_REGISTRAR, [DEFAULT_TURN, OWN_TURN], false],
+    ["another", "https://registrar.example.org", [OWN_TURN], true],
+  ])(
+    "with a key registered at %s registrar, this site's TURN url is written only for this site's",
+    (_case, url, written, leftOut) => {
+      const { connection, leavesOut } = exported(
+        managedRecord({
+          relayRegistrar: { url, exchangeId: "riverbend-q3" },
+          ownRelay: { turn: [DEFAULT_TURN, OWN_TURN], stun: [] },
+        }),
+        siteRelay("opt-in"),
+      );
+      expect(connection.turn).toEqual(written.map((own) => ({ url: own })));
+      expect(leavesOut).toBe(leftOut);
+    },
+  );
+
+  test.each<[string, Array<string>]>([
+    ["first", [DEFAULT_TURN, OWN_TURN]],
+    ["last", [OWN_TURN, DEFAULT_TURN]],
+  ])(
+    "a pair exported and imported back unedited keeps this site's relay, listed %s",
+    (_case, turn) => {
+      const stored = managedRecord({
+        ownRelay: { turn, stun: [], websocket: DEFAULT_WEBSOCKET },
+      });
+      const files = composeManagedCronExport(stored, siteRelay("opt-in"));
+      expect(files.config.text).not.toContain(DEFAULT_TURN);
+
+      const replaced = applyManagedExchangeImportReplace(
+        stored,
+        readManagedCommandLinePair(files.config.text, files.key.text),
+        "command-line",
+        siteRelay("opt-in"),
+      );
+
+      expect(replaced.ownRelay).toEqual(stored.ownRelay);
+    },
+  );
+
+  test("a pair naming as many TURN urls as one list takes leaves this site's out", () => {
+    const named = Array.from(
+      { length: MAX_RELAY_URLS },
+      (_, index) => `turn:relay-${index}.example.org`,
+    );
+    const stored = managedRecord({
+      ownRelay: { turn: [DEFAULT_TURN, OWN_TURN], stun: [] },
+    });
+    const files = composeManagedCronExport(
+      managedRecord({ ownRelay: { turn: named, stun: [] } }),
+      siteRelay("opt-in"),
+    );
+
+    const replaced = applyManagedExchangeImportReplace(
+      stored,
+      readManagedCommandLinePair(files.config.text, files.key.text),
+      "command-line",
+      siteRelay("opt-in"),
+    );
+
+    expect(replaced.ownRelay?.turn).toEqual(named);
   });
 
   test("this site's relay stays where the invitation names it with its registrar", () => {

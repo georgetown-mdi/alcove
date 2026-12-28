@@ -124,10 +124,36 @@ function ownRelaySentence(record: ManagedExchangeRecord): string | undefined {
   );
 }
 
+/** The line naming the relay addresses the landed exchange holds from its
+ * partner's invitation, each escaped, or `undefined` where it holds none. */
+function invitationRelaySentence(
+  record: ManagedExchangeRecord,
+): string | undefined {
+  const { connection } = record.exchangeFile;
+  if (connection.channel !== "webrtc") return undefined;
+  const { invitationRelay } = connection;
+  if (invitationRelay === undefined) return undefined;
+  const { registrar } = invitationRelay;
+  const settings = [
+    ...relayUrlRows(invitationRelay).map(
+      ({ label, values = [] }) => `${label}: ${values.join(", ")}`,
+    ),
+    ...(registrar !== undefined
+      ? [`Relay registrar url: ${sanitizeForDisplay(registrar)}`]
+      : []),
+  ];
+  return (
+    "The file names these relay addresses as coming from your partner's " +
+    `invitation, and runs of this exchange can use them. ${settings.join("; ")}. ` +
+    "If your partner does not recognize them, remove this exchange and ask " +
+    "your partner for a new invitation."
+  );
+}
+
 /** The notice a landed pair import shows: {@link PAIR_IMPORTED_NOTICE}, and a
- * line each for the identity it signs with, its own relay addresses, the
- * settings the imported document states that this app keeps unchanged without
- * a control, and what it did not keep. */
+ * line each for the identity it signs with, its own relay addresses, those of
+ * its partner's invitation, the settings the imported document states that
+ * this app keeps unchanged without a control, and what it did not keep. */
 export function pairImportedNotice(
   record: ManagedExchangeRecord,
   dropped: PairImportDropped = {},
@@ -135,6 +161,7 @@ export function pairImportedNotice(
   const lines = [
     pairSigningIdentitySentence(record),
     ownRelaySentence(record),
+    invitationRelaySentence(record),
     heldSettingsSentence(record),
     dropped.turnProvider === true ? UNUSED_TURN_PROVIDER_SENTENCE : undefined,
     unreadKeyFileFieldsSentence(dropped.keyFileFields ?? []),

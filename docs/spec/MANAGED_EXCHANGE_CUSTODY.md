@@ -355,10 +355,11 @@ The code: `encodeManagedExchangeArtifact` and `reconstructRecordFromArtifact`
 - **This build's default relay is left out** (`defaultRelayUrlsLeftOut`,
   `apps/web/src/psi/managed/managedCronExport.ts`), even where `ownRelay` names
   it. A run here enrolls at its registrar; a command-line run enrolls only where
-  the invitation names the url and a registrar, or the record holds a
-  `relayRegistrar` and names the url in `ownRelay`, and the export keeps an own
-  url in those two cases. The export panel states when a run here uses the
-  default relay and a command-line run does not. Stated limit: a STUN url
+  the invitation names the url and a registrar, or the record's
+  `relayRegistrar` is the default relay's (`registrarUrl`) and `ownRelay` names
+  the url, and the export keeps an own url in those two cases. The export
+  panel states when a run here uses the default relay and a command-line run
+  does not. Stated limit: a STUN url
   `ownRelay` names is written whatever host it names.
 - **The command-line export** writes the registrar as
   `connection.relay_registrar`, and the marker as the key file's
@@ -400,8 +401,9 @@ The code: `encodeManagedExchangeArtifact` and `reconstructRecordFromArtifact`
   `relayRegistrar`, and, with or without one, the urls of `connection.turn`,
   `connection.stun` and `connection.websocket_relay` into the record's
   `ownRelay`, which the export writes back. The notice of a landed pair lists
-  every address `ownRelay` then holds, escaped. Stated limit: it does not list
-  the addresses of the file's `invitation_relay`. The key file's marker becomes
+  every address `ownRelay` then holds, escaped, and, as coming from the
+  partner's invitation, every address of the file's `invitation_relay`, its
+  `registrar` included. The key file's marker becomes
   `relayRegistrationPendingSince`, and a fresh install keeps all three.
 - **Relay settings an import refuses** (`refuseRelaySettings`,
   `apps/web/src/psi/managed/managedCommandLineImport.ts`), with or without the
@@ -937,6 +939,10 @@ The replaced record holds:
   two share once, at most `MAX_RECENT_RUNS`. From a pair import, `ownRelay` is
   the pair's TURN servers (its TURN urls and provider key together), STUN urls
   and WebSocket relay url, each kind the pair names none of kept as stored.
+  This build's default TURN url, which the export can leave out of the file,
+  also stays at its stored place where the pair's TURN list does not name it,
+  unless that list already holds as many urls as `ownRelay` holds; its default
+  WebSocket relay url stays where the pair names no WebSocket relay url.
 - **Across a channel change**: a pair on another channel than the stored
   record's keeps none of the stored `ownRelay` or `defaultRelayOn`, which the
   schema refuses beside `sftpRelayUrl`, nor its `defaultRelayRefusal`, which

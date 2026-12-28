@@ -255,6 +255,57 @@ describe("what the pair import says", () => {
     ]);
   });
 
+  test("a landed pair names every address of the invitation's relay as the partner's, escaped", () => {
+    const pair = importedPair({});
+    const { connection } = pair.exchangeFile;
+    if (connection.channel !== "webrtc") throw new Error("expected webrtc");
+
+    expect(
+      pairImportedNotice({
+        ...pair,
+        exchangeFile: {
+          ...pair.exchangeFile,
+          connection: {
+            ...connection,
+            invitationRelay: {
+              turn: ["turn:b\u202e.example.org"],
+              stun: ["stun:stun.partner.example.org:3478"],
+              websocket: "wss://relay.partner.example.org/relay",
+              registrar: "https://registrar.partner.example.org\u202e",
+            },
+          },
+        },
+      }).consequences,
+    ).toEqual([
+      "The file names these relay addresses as coming from your partner's " +
+        "invitation, and runs of this exchange can use them. TURN server urls: " +
+        "turn:b\\u202e.example.org; STUN server urls: " +
+        "stun:stun.partner.example.org:3478; WebSocket relay url: " +
+        "wss://relay.partner.example.org/relay; Relay registrar url: " +
+        "https://registrar.partner.example.org\\u202e. If your partner does " +
+        "not recognize them, remove this exchange and ask your partner for a " +
+        "new invitation.",
+    ]);
+  });
+
+  test("a pair import lists the invitation's relay its file sets", () => {
+    const notice = pairImportedNotice(
+      importedPair({
+        connection: {
+          ...connectionFromLocator(webrtcLocator),
+          role: "acceptor",
+          invitationRelay: { turn: ["turn:relay.partner.example.org"] },
+        },
+      }),
+    );
+
+    expect(notice.consequences).toEqual([
+      expect.stringContaining(
+        "TURN server urls: turn:relay.partner.example.org.",
+      ),
+    ]);
+  });
+
   test("a landed pair names a TURN key its file lists and no run would use", () => {
     expect(
       pairImportedNotice(importedPair({}), { turnProvider: true }).consequences,

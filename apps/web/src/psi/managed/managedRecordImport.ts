@@ -3,6 +3,11 @@
  * configuration-only record, and replacing a saved copy.
  */
 
+import { defaultRelayBuild } from "@utils/clientConfig";
+
+import { MAX_RELAY_URLS } from "../transport/ownRelaySetting";
+import { defaultRelayOffered } from "../transport/defaultRelay";
+
 import {
   NO_DEFAULT_RELAY_REFUSAL,
   lastRunSchema,
@@ -23,6 +28,7 @@ import type {
   ManagedExchangeRecord,
   RunnableManagedExchangeRecord,
 } from "./managedExchangeRecord";
+import type { DefaultRelayBuild } from "@utils/clientConfig";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { OwnRelay } from "../transport/ownRelaySetting";
 
@@ -97,13 +103,30 @@ export function applyManagedExchangeCommandLinePair(
  * `alcove.yaml` with its `.alcove.key`. */
 export type ManagedImportSource = "backup" | "command-line";
 
+/** `imported`, the pair's TURN urls, with this build's default TURN url at
+ * its place in `stored` where `stored` holds it and the pair does not, unless
+ * `imported` already holds {@link MAX_RELAY_URLS}. */
+function keepingDefaultTurnUrl(
+  stored: ReadonlyArray<string>,
+  imported: Array<string>,
+  defaultTurnUrl: string | undefined,
+): Array<string> {
+  if (defaultTurnUrl === undefined || imported.length >= MAX_RELAY_URLS)
+    return imported;
+  const at = stored.indexOf(defaultTurnUrl);
+  if (at === -1 || imported.includes(defaultTurnUrl)) return imported;
+  return [...imported.slice(0, at), defaultTurnUrl, ...imported.slice(at)];
+}
+
 /** The own relays a pair import leaves: the pair's TURN servers (its TURN
  * urls and a provider's TURN key), its STUN urls, and its WebSocket relay
  * each take the place of the stored ones, which stay where the pair names
- * none of that kind. */
+ * none of that kind. This build's default TURN url, which the export can
+ * leave out of the file, stays too ({@link keepingDefaultTurnUrl}). */
 function ownRelayAfterPairImport(
   stored: OwnRelay | undefined,
   imported: OwnRelay | undefined,
+  build: () => DefaultRelayBuild,
 ): OwnRelay | undefined {
   if (imported === undefined || stored === undefined) return imported ?? stored;
   const turnServers =
@@ -112,7 +135,11 @@ function ownRelayAfterPairImport(
       : stored;
   const websocket = imported.websocket ?? stored.websocket;
   return {
-    turn: turnServers.turn,
+    turn: keepingDefaultTurnUrl(
+      stored.turn,
+      turnServers.turn,
+      defaultRelayOffered(build)?.turnUrl,
+    ),
     stun: imported.stun.length > 0 ? imported.stun : stored.stun,
     ...(websocket !== undefined && { websocket }),
     ...(turnServers.provider !== undefined && {
@@ -136,7 +163,8 @@ function ownRelayAfterPairImport(
  *   pair has no field for.
  * - Merged: `lastRun` is the newer of the two, and the run list holds both
  *   copies' entries, newest first. A pair import's own relays are the
- *   pair's, with `stored`'s of each kind the pair names none of
+ *   pair's, with `stored`'s of each kind the pair names none of, and `build`'s
+ *   default TURN url where `stored` holds it
  *   ({@link ownRelayAfterPairImport}).
  * - Across a channel change: a pair on another channel than `stored`'s keeps
  *   none of `stored`'s own relays, use of this site's relay server, or
@@ -155,6 +183,7 @@ export function applyManagedExchangeImportReplace(
   stored: ManagedExchangeRecord,
   imported: RunnableManagedExchangeRecord,
   source: ManagedImportSource,
+  build: () => DefaultRelayBuild = defaultRelayBuild,
 ): RunnableManagedExchangeRecord {
   const schedule = source === "backup" ? imported.schedule : stored.schedule;
   const sameChannel =
@@ -166,6 +195,7 @@ export function applyManagedExchangeImportReplace(
       : ownRelayAfterPairImport(
           sameChannel ? stored.ownRelay : undefined,
           imported.ownRelay,
+          build,
         );
   const defaultRelayOn =
     source === "backup" || !sameChannel

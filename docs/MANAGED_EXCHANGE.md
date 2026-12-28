@@ -1304,7 +1304,9 @@ copy that falls behind can no longer connect to your partner. The pair import:
   add the files as a new exchange. Where the files do not list the columns you
   receive, completing or replacing keeps the list stored here. Replacing takes
   the files' TURN, STUN and WebSocket relay addresses, and keeps the copy's own
-  for each kind the files name none of.
+  for each kind the files name none of. It also keeps this site's own TURN
+  server where the copy's Connection settings name it, since `alcove.yaml` can
+  leave it out, unless the file already names 8 TURN addresses.
 
 The secret is kept only in this browser's stored copy of the exchange. The
 import marks the exchange as restored, and it shows as needing a backup until
@@ -1331,8 +1333,9 @@ What the import accepts:
   the relay addresses in `turn`, `stun` and `websocket_relay`. A PeerJS server
   key is refused by field name. A filedrop or sftp connection is held whole.
 - **Relay addresses, without a credential.** With the key file, they become the
-  exchange's Connection settings, and the import lists each one, so check that
-  you know them: they decide which servers see the exchange's traffic and
+  exchange's Connection settings, and the import lists each one, and those the
+  file gives under `invitation_relay` as your partner's, so check that you know
+  them: they decide which servers see the exchange's traffic and
   connection details. Imported alone, they stay in the configuration, its page
   shows them, and it exports them back. A `turn` entry with a `username` or
   `credential` is refused: this app makes a relay's sign-in from the shared

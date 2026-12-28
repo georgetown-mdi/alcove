@@ -1557,7 +1557,8 @@ describe("the exchange's own relay settings across the command-line files", () =
     [
       "a url longer than the settings page takes",
       `  stun:\n    - stun:${"s".repeat(1100)}.example.org\n`,
-      "In connection.stun, counting each url: url 1: ",
+      "In connection.stun, counting each url: url 1: this url is longer than " +
+        "1024 characters; shorten it.",
       "sssss",
     ],
     [

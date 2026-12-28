@@ -283,7 +283,10 @@ function heldConnectionOrRefuse({
  * by the service each is of; none for a configuration-only record, which this
  * browser does not run. */
 function defaultRelayUrlsUsed(
-  record: ManagedExchangeRecord,
+  record: Pick<
+    ManagedExchangeRecord,
+    "sharedSecret" | "defaultRelayOn" | "ownRelay"
+  >,
   connection: WebRTCConnectionConfig,
   build: () => DefaultRelayBuild,
 ): { turn?: string; websocket?: string } {
@@ -310,11 +313,14 @@ function defaultRelayUrlsUsed(
  * The default relay urls a run of `record` here lists and its export leaves
  * out. A run here enrolls for each at the default relay's registrar; a
  * command-line run enrolls only where the invitation names the url and a
- * registrar, or the record names a registrar of its own for the relay, and
+ * registrar, or the record names the default relay's registrar, and
  * the relay refuses a run that has not enrolled.
  */
-function defaultRelayUrlsLeftOut(
-  record: ManagedExchangeRecord,
+export function defaultRelayUrlsLeftOut(
+  record: Pick<
+    ManagedExchangeRecord,
+    "sharedSecret" | "defaultRelayOn" | "ownRelay" | "relayRegistrar"
+  >,
   connection: WebRTCConnectionConfig,
   build: () => DefaultRelayBuild,
 ): { turn?: string; websocket?: string } {
@@ -322,14 +328,17 @@ function defaultRelayUrlsLeftOut(
   const { ownRelay, relayRegistrar } = record;
   const invitation = connection.invitationRelay;
   const invited = invitation?.registrar !== undefined ? invitation : undefined;
+  const offer = build();
+  const registeredThere =
+    offer.kind !== "none" && relayRegistrar?.url === offer.relay.registrarUrl;
   const turnEnrolled =
     turn !== undefined &&
     ((invited?.turn ?? []).includes(turn) ||
-      (relayRegistrar !== undefined && (ownRelay?.turn ?? []).includes(turn)));
+      (registeredThere && (ownRelay?.turn ?? []).includes(turn)));
   const websocketEnrolled =
     websocket !== undefined &&
     (invited?.websocket === websocket ||
-      (relayRegistrar !== undefined && ownRelay?.websocket === websocket));
+      (registeredThere && ownRelay?.websocket === websocket));
   return {
     ...(!turnEnrolled && { turn }),
     ...(!websocketEnrolled && { websocket }),

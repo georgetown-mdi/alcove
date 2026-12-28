@@ -241,7 +241,14 @@ export function parseRelayUrlLines(
   text: string,
   kind: "turn" | "stun",
 ): RelayUrlLines {
-  const lengthCheck = z.string().check(maxCodeUnits(MAX_RELAY_URL_LENGTH));
+  const lengthCheck = z
+    .string()
+    .check(
+      maxCodeUnits(
+        MAX_RELAY_URL_LENGTH,
+        `this url is longer than ${MAX_RELAY_URL_LENGTH} characters; shorten it`,
+      ),
+    );
   const urls: Array<string> = [];
   const problems: Array<RelayUrlProblem> = [];
   text.split(/\r?\n/).forEach((entry, index) => {
