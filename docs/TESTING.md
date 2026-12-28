@@ -962,7 +962,10 @@ board, closed by a fix or by retiring the workflow with its reason stated. The
 count is of runs, not days: for a weekly workflow it is that many weeks.
 `node scripts/scheduled-run-streak.mjs` tallies the current red streak of each
 scheduled workflow from `gh run list`, counting scheduled runs only, and marks
-a streak past the threshold as blocking. A workflow with more than one cron,
+a streak past the threshold as blocking. A run that ended because a job passed
+its `timeout-minutes` counts as red, though GitHub reports it as `cancelled`; a
+run that a person or a concurrency group cancelled does not count.
+A workflow with more than one cron,
 such as the nightly and Sunday tiers of `nightly_core_stress.yaml`, gets one
 streak per tier. The script header states which run endings count as red.
 

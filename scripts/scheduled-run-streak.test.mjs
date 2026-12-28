@@ -14,6 +14,7 @@ import { afterEach, describe, expect, test } from "vitest";
 import {
   BLOCKING_STREAK,
   TIERED_WORKFLOWS,
+  endedAtTimeLimit,
   formatStreak,
   redStreak,
   scheduledWorkflows,
@@ -41,6 +42,85 @@ afterEach(() => {
   while (dirs.length > 0) rmSync(dirs.pop(), { recursive: true, force: true });
 });
 
+// What GitHub answers for the job of a run that ended each way.
+const annotation = (message, annotation_level = "failure") => ({
+  path: ".github",
+  annotation_level,
+  title: "",
+  message,
+});
+const OVER_LIMIT = annotation(
+  "The job has exceeded the maximum execution time of 3h0m0s",
+);
+const CANCELED = annotation("The operation was canceled.");
+const NO_ARTIFACT = annotation(
+  "No files were found with the provided path: reports/. No artifacts will be uploaded.",
+  "warning",
+);
+const BY_CONCURRENCY = annotation(
+  "Canceling since a higher priority waiting request for nightly exists",
+);
+const BY_PERSON = annotation("The run was canceled by @octocat.");
+
+/**
+ * A `gh` reader over one run's jobs, each `[id, conclusion, annotations]`,
+ * recording the check runs whose annotations it was asked for.
+ */
+function ghAnswering(jobs) {
+  const annotationsRead = [];
+  const readGh = (args) => {
+    if (args[0] === "run")
+      return {
+        jobs: jobs.map(([databaseId, conclusion]) => ({
+          databaseId,
+          conclusion,
+          name: `job ${databaseId}`,
+          status: "completed",
+        })),
+      };
+    const id = Number(/check-runs\/(\d+)\/annotations$/.exec(args.at(-1))[1]);
+    annotationsRead.push(id);
+    return jobs.find(([databaseId]) => databaseId === id)[2];
+  };
+  return { readGh, annotationsRead };
+}
+
+describe("endedAtTimeLimit", () => {
+  test("is true for a run with a cancelled job that passed its time limit", () => {
+    const { readGh, annotationsRead } = ghAnswering([
+      [11, "success", []],
+      [12, "cancelled", [OVER_LIMIT, NO_ARTIFACT, CANCELED]],
+    ]);
+    expect(endedAtTimeLimit(1, readGh)).toBe(true);
+    expect(annotationsRead).toEqual([12]);
+  });
+
+  test("reads every cancelled job until one passed its limit", () => {
+    const { readGh } = ghAnswering([
+      [11, "cancelled", [CANCELED]],
+      [12, "cancelled", [OVER_LIMIT]],
+    ]);
+    expect(endedAtTimeLimit(1, readGh)).toBe(true);
+  });
+
+  test.each([
+    ["a concurrency group", [BY_CONCURRENCY, CANCELED]],
+    ["a person", [BY_PERSON]],
+    ["nothing GitHub annotated", []],
+  ])("is false for a run cancelled by %s", (_, annotations) => {
+    const { readGh } = ghAnswering([[11, "cancelled", annotations]]);
+    expect(endedAtTimeLimit(1, readGh)).toBe(false);
+  });
+
+  test("does not hide a failed read", () => {
+    expect(() =>
+      endedAtTimeLimit(1, () => {
+        throw new Error("gh run view failed: HTTP 502");
+      }),
+    ).toThrow("HTTP 502");
+  });
+});
+
 describe("redStreak", () => {
   test("counts the red runs since the newest success, whatever order gh lists them in", () => {
     const streak = redStreak([
@@ -58,19 +138,62 @@ describe("redStreak", () => {
     });
   });
 
-  test("neither breaks nor extends a streak with a cancelled or skipped run", () => {
-    const streak = redStreak([
-      run(6, 6, "skipped"),
-      run(5, 5, "failure"),
-      run(4, 4, "cancelled"),
-      run(3, 3, "failure"),
-      run(2, 2, "success"),
-      run(1, 1, "failure"),
-    ]);
+  test("counts a cancelled run that passed a time limit as red", () => {
+    const streak = redStreak(
+      [
+        run(4, 4, "cancelled"),
+        run(3, 3, "cancelled"),
+        run(2, 2, "failure"),
+        run(1, 1, "success"),
+      ],
+      (id) => id === 4,
+    );
+    expect(streak).toEqual({
+      count: 2,
+      runIds: [4, 2],
+      since: "2026-10-02T04:50:00Z",
+      lastGreen: "2026-10-01T04:50:00Z",
+    });
+  });
+
+  test("asks about a cancelled run only when it is newer than the last success", () => {
+    const asked = [];
+    redStreak(
+      [
+        run(6, 6, "", "in_progress"),
+        run(5, 5, "cancelled"),
+        run(4, 4, "failure"),
+        run(3, 3, "skipped"),
+        run(2, 2, "success"),
+        run(1, 1, "cancelled"),
+      ],
+      (id) => {
+        asked.push(id);
+        return false;
+      },
+    );
+    expect(asked).toEqual([5]);
+  });
+
+  test("neither breaks nor extends a streak with a run someone cancelled or a skipped run", () => {
+    const notTimeLimit = () => false;
+    const streak = redStreak(
+      [
+        run(6, 6, "skipped"),
+        run(5, 5, "failure"),
+        run(4, 4, "cancelled"),
+        run(3, 3, "failure"),
+        run(2, 2, "success"),
+        run(1, 1, "failure"),
+      ],
+      notTimeLimit,
+    );
     expect(streak.count).toBe(2);
     expect(streak.runIds).toEqual([5, 3]);
     expect(streak.lastGreen).toBe("2026-10-02T04:50:00Z");
-    expect(redStreak([run(2, 2, "cancelled"), run(1, 1, "skipped")])).toEqual({
+    expect(
+      redStreak([run(2, 2, "cancelled"), run(1, 1, "skipped")], notTimeLimit),
+    ).toEqual({
       count: 0,
       runIds: [],
       since: null,
@@ -127,6 +250,20 @@ describe("workflowStreaks", () => {
     expect(formatStreak(weekly.name, weekly.streak)).toContain(
       `${STRESS} (weekly): BLOCKING: red for more than ${BLOCKING_STREAK} scheduled runs`,
     );
+  });
+
+  test("counts a run that passed a time limit toward its own tier", () => {
+    const [nightly, weekly] = workflowStreaks(
+      STRESS,
+      [
+        tierRun(3, 3, "cancelled", WEEKLY_JOBS),
+        tierRun(2, 2, "success", NIGHTLY_JOBS),
+        tierRun(1, 1, "success", WEEKLY_JOBS),
+      ],
+      () => true,
+    );
+    expect(nightly.streak.count).toBe(0);
+    expect(weekly.streak.runIds).toEqual([3]);
   });
 
   test("counts a run that started no tier job toward no tier", () => {
