@@ -25,21 +25,23 @@ export function byteSizeLabel(sizeBytes: number): string {
   return `${Math.max(1, Math.round(sizeBytes / 1024))} KB`;
 }
 
+/** A count and what it counts, e.g. `1 row`, `12,408 rows`. */
+export function countedNoun(count: number, noun: string): string {
+  return `${formatCount(count)} ${noun}${count === 1 ? "" : "s"}`;
+}
+
 /** The file card's metadata line, e.g. `12,408 rows - 8.4 MB`. */
 export function fileCardMeta(rowCount: number, sizeBytes: number): string {
-  const rows = formatCount(rowCount);
-  return `${rows} rows - ${byteSizeLabel(sizeBytes)}`;
+  return `${countedNoun(rowCount, "row")} - ${byteSizeLabel(sizeBytes)}`;
 }
 
 /** A lifetime as a plain duration phrase, e.g. `1 hour`, `7 days`. Whole
  * days/hours cover every {@link LIFETIME_CHOICES} value; anything else falls
  * back to minutes. */
 export function lifetimeNoun(seconds: number): string {
-  const unit = (count: number, noun: string) =>
-    `${count} ${noun}${count === 1 ? "" : "s"}`;
-  if (seconds % 86400 === 0) return unit(seconds / 86400, "day");
-  if (seconds % 3600 === 0) return unit(seconds / 3600, "hour");
-  return unit(Math.max(1, Math.round(seconds / 60)), "minute");
+  if (seconds % 86400 === 0) return countedNoun(seconds / 86400, "day");
+  if (seconds % 3600 === 0) return countedNoun(seconds / 3600, "hour");
+  return countedNoun(Math.max(1, Math.round(seconds / 60)), "minute");
 }
 
 /** The ledger's Expires phrasing for a draft lifetime, e.g. `1 hour after you

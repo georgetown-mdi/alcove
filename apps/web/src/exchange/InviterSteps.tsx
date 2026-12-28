@@ -47,6 +47,7 @@ import {
   inviterCleaningAttention,
   inviterRailFacts,
   methodChangeAnnouncement,
+  raisedProblemsAnnouncement,
   reviewValidation,
 } from "@psi/inviterModel";
 import { inviterLedgerRows, ledgerOutcomeOf } from "@psi/ledger";
@@ -237,7 +238,16 @@ export function InviterSteps({
     dispatch({
       type: "column-edited",
       editor: result.editor,
-      announcement: demotionNotice(result.demotedIdentifiers),
+      announcement: [
+        demotionNotice(result.demotedIdentifiers),
+        raisedProblemsAnnouncement(
+          before,
+          result.editor,
+          coverageProblems.length,
+        ),
+      ]
+        .filter((part) => part !== "")
+        .join(" "),
       editorAnnouncement: columnEditKeysAnnouncement(before, result.editor),
     });
   }
@@ -251,6 +261,23 @@ export function InviterSteps({
       type: "column-edited",
       editor: next,
       announcement: methodChangeAnnouncement(
+        before,
+        next,
+        coverageProblems.length,
+      ),
+      editorAnnouncement: "",
+    });
+  }
+
+  function applyDirection(
+    before: InviterEditor,
+    direction: InviterEditor["draft"]["outputDirection"],
+  ) {
+    const next = editorWithOutputDirection(before, direction);
+    dispatch({
+      type: "column-edited",
+      editor: next,
+      announcement: raisedProblemsAnnouncement(
         before,
         next,
         coverageProblems.length,
@@ -391,9 +418,7 @@ export function InviterSteps({
               algorithm={editor.draft.algorithm}
               onAlgorithm={(algorithm) => applyAlgorithm(editor, algorithm)}
               direction={editor.draft.outputDirection}
-              onDirection={(direction) =>
-                applyEditor(editorWithOutputDirection(editor, direction))
-              }
+              onDirection={(direction) => applyDirection(editor, direction)}
               metadata={editor.draft.metadata}
               {...(openedTermsShown !== undefined
                 ? { openedTerms: openedTermsShown }

@@ -504,6 +504,7 @@ describe("display helpers", () => {
       "12,408 rows - 8.4 MB",
     );
     expect(fileCardMeta(3, 2048)).toBe("3 rows - 2 KB");
+    expect(fileCardMeta(1, 2048)).toBe("1 row - 2 KB");
   });
 
   test("byteSizeLabel runs to a GB rung at gigabyte scale", () => {
@@ -639,7 +640,7 @@ describe("review and create", () => {
     const byLabel = new Map(rows.map((row) => [row.label, row]));
     expect(byLabel.get("Your name or agency")?.value).toBe("Dana Okafor");
     expect(byLabel.get("Your name or agency")?.changeTarget).toBe("file");
-    expect(byLabel.get("Your file")?.value).toBe("clients.csv - 1 rows");
+    expect(byLabel.get("Your file")?.value).toBe("clients.csv - 1 row");
     expect(byLabel.get("Columns shared")?.value).toBe(
       isolatedColumnName("program_code"),
     );

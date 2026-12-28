@@ -156,11 +156,12 @@ export type InviterScreenAction =
   | { type: "editor-replaced"; editor: InviterEditor; announcement: string }
   /** A control announced something without changing the draft. */
   | { type: "editor-announced"; announcement: string }
-  /** A column's type or disclosure changed, with the demotion it forced and
-   * what it did to the key list (`columnEditKeysAnnouncement` in
-   * `@psi/inviterEditor`); or the matching method changed, with the columns
-   * it stopped sending and the problems it raised
-   * (`methodChangeAnnouncement` in `@psi/inviterModel`). */
+  /** A column's type or disclosure changed, with the demotion it forced, the
+   * problems it raised (`raisedProblemsAnnouncement` in `@psi/inviterModel`),
+   * and what it did to the key list (`columnEditKeysAnnouncement` in
+   * `@psi/inviterEditor`); or who receives the results changed, with the
+   * problems it raised; or the matching method changed, with those and the
+   * columns it stopped sending (`methodChangeAnnouncement`). */
   | {
       type: "column-edited";
       editor: InviterEditor;

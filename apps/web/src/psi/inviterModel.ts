@@ -18,7 +18,6 @@ import {
   payloadSendStatedFromMetadata,
   termsStatingDeclaredPayloadSend,
 } from "@alcove/linkage-terms/metadata";
-import { formatCount } from "@alcove/failure-causes/formatCount";
 import { runsSinglePassLink } from "@alcove/linkage-terms/linkageTermsPolicy";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { summarizeInvitation } from "@alcove/core/consent/invitationSummary";
@@ -70,6 +69,7 @@ import {
   MATCHING_METHOD_LABEL,
   MATCHING_METHOD_LABELS,
   RESULTS_DIRECTION_LABELS,
+  countedNoun,
   lifetimeNoun,
 } from "./formatting";
 
@@ -101,10 +101,6 @@ interface InviterRailFact {
   fact?: string;
   tone?: "attention";
   target: Extract<SpineTarget, "cleaning" | "keys" | "agreement">;
-}
-
-function plural(count: number, noun: string): string {
-  return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }
 
 /**
@@ -256,9 +252,9 @@ export function inviterCleaningAttention(
     failingFieldCount,
     railValue:
       failingFieldCount > 0
-        ? `${plural(failingFieldCount, "field")} failing`
+        ? `${countedNoun(failingFieldCount, "field")} failing`
         : toBind > 0
-          ? `${plural(toBind, "field")} ${toBind === 1 ? "needs" : "need"} a column`
+          ? `${countedNoun(toBind, "field")} ${toBind === 1 ? "needs" : "need"} a column`
           : unavailable
             ? "Coverage unavailable"
             : undefined,
@@ -306,13 +302,13 @@ export function openedTermsStated(
 /** The cleaning summary ("3 fields") shared by the Customize fact and the
  * check-your-answers row, so the two surfaces cannot disagree. */
 function cleaningFact({ standardization }: StatedTerms): string {
-  return plural(standardization.length, "field");
+  return countedNoun(standardization.length, "field");
 }
 
 /** The key-count summary ("2 keys") shared by the Customize fact and the
  * check-your-answers row. */
 function keysFact({ linkageTerms }: StatedTerms): string {
-  return plural(linkageTerms.linkageKeys.length, "key");
+  return countedNoun(linkageTerms.linkageKeys.length, "key");
 }
 
 /** What the keys were selected with: the built-in rule choice
@@ -540,12 +536,30 @@ export function problemsAboveAnnouncement(
 }
 
 /**
+ * What step 2's polite region says when an edit added problems, or "": how many
+ * the work column lists, and the first of them. Those problems render above the
+ * step heading, out of view of the choice that raised them. `otherProblemCount`
+ * counts the listed problems `spineProblems` does not produce.
+ */
+export function raisedProblemsAnnouncement(
+  before: InviterEditor,
+  after: InviterEditor,
+  otherProblemCount: number,
+): string {
+  const listed = spineProblems(after);
+  return listed.length > spineProblems(before).length
+    ? problemsAboveAnnouncement(
+        listed.length + otherProblemCount,
+        "create",
+        listed[0]?.message,
+      )
+    : "";
+}
+
+/**
  * What step 2's polite region says when the matching method changes: the
- * identifier columns the change stopped sending, then, when it added problems,
- * how many the work column now lists. Those problems render above the step
- * heading and name a fix on another tab, out of view of the choice that raised
- * them. `otherProblemCount` counts the listed problems `spineProblems` does not
- * produce.
+ * identifier columns the change stopped sending, then the problems it added
+ * ({@link raisedProblemsAnnouncement}).
  */
 export function methodChangeAnnouncement(
   before: InviterEditor,
@@ -558,15 +572,7 @@ export function methodChangeAnnouncement(
       metadataLabelingRows(after.draft),
     ),
   );
-  const listed = spineProblems(after);
-  const raised =
-    listed.length > spineProblems(before).length
-      ? problemsAboveAnnouncement(
-          listed.length + otherProblemCount,
-          "create",
-          listed[0]?.message,
-        )
-      : "";
+  const raised = raisedProblemsAnnouncement(before, after, otherProblemCount);
   return [stopped, raised].filter((part) => part !== "").join(" ");
 }
 
@@ -860,7 +866,7 @@ export function answersRows(
     },
     {
       label: "Your file",
-      value: `${sanitizeForDisplay(csv.fileName)} - ${formatCount(csv.rowCount)} rows`,
+      value: `${sanitizeForDisplay(csv.fileName)} - ${countedNoun(csv.rowCount, "row")}`,
       mono: true,
       changeTarget: "file",
     },

@@ -820,6 +820,45 @@ describe("inviter screen", () => {
       .element(page.getByLabelText(usedLabel("client_id")))
       .toHaveValue("identifier");
     expect(document.querySelector('section[aria-label="Problems"]')).toBeNull();
+
+    // A column set to be sent under it does raise one, which is said.
+    await page
+      .getByLabelText(usedLabel("client_id"))
+      .selectOptions("identifier-sent");
+    await expect
+      .poll(politeText)
+      .toMatch(
+        /^A problem above must be resolved before you can create\. The problem: A count-only exchange sends no data columns/m,
+      );
+    await expect
+      .element(page.getByRole("region", { name: "Problems" }))
+      .toBeInTheDocument();
+    await page
+      .getByLabelText(usedLabel("client_id"))
+      .selectOptions("identifier");
+    await expect.poll(politeText).not.toContain("A problem above");
+
+    // So does keeping the results from a partner who is sent a column.
+    await page
+      .getByRole("radio", {
+        name: "Reveal the matched identifiers (standard)",
+      })
+      .click();
+    await page
+      .getByLabelText(usedLabel("client_id"))
+      .selectOptions("identifier-sent");
+    const receives = page.getByLabelText("Who receives the matched results");
+    await receives.selectOptions("inviter");
+    await expect
+      .poll(politeText)
+      .toMatch(/^A problem above must be resolved before you can create\./m);
+    await receives.selectOptions("both");
+    await expect.poll(politeText).not.toContain("A problem above");
+    await page
+      .getByRole("radio", { name: "Reveal only the count (psi-c)" })
+      .click();
+    await expect.poll(politeText).toContain("no longer sent");
+
     // Switching back clears the notice rather than leaving it stale.
     await page
       .getByRole("radio", {
@@ -2434,9 +2473,8 @@ describe("inviter screen", () => {
         type: "text/csv",
       }),
     );
-    await expect
-      .element(page.getByLabelText("Your data file, chosen: a.csv"))
-      .toBeInTheDocument();
+    const fileName = page.getByText("a.csv", { exact: true });
+    await expect.element(fileName).toBeInTheDocument();
     const separator = page.getByRole("combobox", {
       name: "How your file separates fields",
     });
@@ -2449,10 +2487,7 @@ describe("inviter screen", () => {
       expect(document.activeElement).toBe(separator.element());
       if (choice === "|")
         await expect.element(page.getByRole("alert")).toBeInTheDocument();
-      else
-        await expect
-          .element(page.getByLabelText("Your data file, chosen: a.csv"))
-          .toBeInTheDocument();
+      else await expect.element(fileName).toBeInTheDocument();
       expect(document.activeElement).toBe(separator.element());
       expect(separator.element().hasAttribute("disabled")).toBe(false);
     }
@@ -2479,8 +2514,7 @@ describe("inviter screen", () => {
       );
       csvLoadHarness.defer = false;
     }
-    const chosen = (name: string) =>
-      page.getByLabelText(`Your data file, chosen: ${name}`);
+    const chosen = (name: string) => page.getByText(name, { exact: true });
 
     test("a first file is read by the separator shown", async () => {
       app.render(createElement(InviterScreen));
