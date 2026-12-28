@@ -552,7 +552,7 @@ describe("what a backup import says about an exchange already listed", () => {
         "it from the list, then import this backup again.",
     );
     expect(alreadyHeldImportReason("", true)).toBe(
-      "That exchange is in this browser with the secret this .alcove.key " +
+      "That exchange is in this browser with the secret this key file " +
         "holds but cannot be opened: part of its saved state is unreadable. " +
         "Remove it from the list, then import these files again.",
     );

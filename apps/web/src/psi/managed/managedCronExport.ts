@@ -1,7 +1,7 @@
 /**
  * The command-line export of a managed (recurring) exchange: the record
  * composed into the two files `alcove exchange` opens -- `alcove.yaml` and
- * `.alcove.key` -- plus the command that runs them, letting an operator with
+ * `alcove.key` -- plus the command that runs them, letting an operator with
  * a host scheduler move a managed exchange onto the CLI
  * (docs/notes/managed-exchange-design.md, "Who this is for").
  *
@@ -129,10 +129,11 @@ import type { OwnRelay } from "../transport/ownRelaySetting";
  * holding the exported files needs no `--config-file`. */
 export const CRON_EXPORT_CONFIG_FILE_NAME = "alcove.yaml";
 
-/** The key file name `alcove exchange` reads at its default key path
- * (`DEFAULT_KEY_PATH`, `apps/cli/src/keyFile.ts`), so a run in the folder holding
- * the exported files needs no `--key-file`. */
-export const CRON_EXPORT_KEY_FILE_NAME = ".alcove.key";
+/** The key file name the export downloads and the emitted command's
+ * `--key-file` names. It is not the CLI's default, `.alcove.key`
+ * (`DEFAULT_KEY_PATH`, `apps/cli/src/keyFile.ts`): Chromium drops a leading dot
+ * from a download's name, so that file would not land under it. */
+export const CRON_EXPORT_KEY_FILE_NAME = "alcove.key";
 
 /** The input CSV the emitted command links: the name a browser run reads from
  * the exchange's working folder, so the folder keeps one layout on either side.
@@ -151,7 +152,7 @@ export const CRON_EXPORT_OUTPUT_FOLDER = "./";
  * document is the YAML the CLI's config loader reads. */
 export const CRON_EXPORT_CONFIG_MIME = "application/yaml";
 
-/** The media type the key half is written to disk under: `.alcove.key` is the
+/** The media type the key half is written to disk under: the key file is the
  * JSON document the CLI's key-file reader parses. */
 export const CRON_EXPORT_KEY_MIME = "application/json";
 
@@ -169,9 +170,9 @@ interface ManagedCronExportFile {
 /**
  * The configuration half of the command-line hand-off: the `alcove.yaml` the
  * CLI loads, and the invocation that runs it. The command names no path from
- * any machine -- the config and key are read at their defaults -- so it runs in
- * the folder the file is saved to, rather than a template with placeholders to
- * fill. It holds no secret, which is what lets a configuration-only record
+ * any machine -- the config is read at its default, and the key at its default
+ * or under the exported file's name -- so it runs in the folder the file is
+ * saved to, rather than a template with placeholders to fill. It holds no secret, which is what lets a configuration-only record
  * compose it: an sftp credential it names is an `@path` reference.
  */
 export interface ManagedCommandLineConfig {
@@ -213,7 +214,7 @@ export interface ManagedExportedIdentityFile {
  * line: the two files and the invocation.
  */
 export interface ManagedCronExport extends ManagedCommandLineConfig {
-  /** The `.alcove.key` half: the shared secret, any `expires`, and any
+  /** The `alcove.key` half: the shared secret, any `expires`, and any
    * pending relay key registration. A plaintext credential -- this is the file
    * the handover's custody rules are about. */
   key: ManagedCronExportFile;
@@ -518,15 +519,18 @@ function durationFlagValue(seconds: number): string {
  * The `alcove exchange` invocation the export runs: a log appended in the
  * folder, and on a record with an agreed schedule, a wait for the partner as
  * long as the agreed window, so a run started at the window's open gives up
- * when it closes.
+ * when it closes. `keyFileName` is the key file exported beside the
+ * configuration, absent where the operator's own is at the CLI's default.
  */
 function exportedExchangeArgv(
   schedule: ManagedExchangeSchedule | undefined,
+  keyFileName: string | undefined,
 ): Array<string> {
   return [
     "alcove",
     "exchange",
     `--log-file=${HANDOFF_LOG_FILE_NAME}`,
+    ...(keyFileName !== undefined ? [`--key-file=${keyFileName}`] : []),
     ...(schedule !== undefined
       ? [`--peer-timeout=${durationFlagValue(schedule.windowSeconds)}`]
       : []),
@@ -556,8 +560,17 @@ function exportedExchangeArgv(
 export function composeManagedCronExportConfig(
   record: ManagedExchangeRecord,
 ): ManagedCommandLineConfig {
+  return composeCommandLineConfig(record, undefined);
+}
+
+/** {@link composeManagedCronExportConfig}, its command naming `keyFileName`
+ * where a key file is exported beside it. */
+function composeCommandLineConfig(
+  record: ManagedExchangeRecord,
+  keyFileName: string | undefined,
+): ManagedCommandLineConfig {
   const document = composeCronExportDocument(record);
-  const argv = exportedExchangeArgv(record.schedule);
+  const argv = exportedExchangeArgv(record.schedule, keyFileName);
   const signingIdentityFile = exportedIdentityFile(record);
   return {
     config: {
@@ -592,7 +605,10 @@ export function composeManagedCronExport(
   record: RunnableManagedExchangeRecord,
 ): ManagedCronExport {
   assertNoReinviteRegistrationPending(record);
-  const commandLine = composeManagedCronExportConfig(record);
+  const commandLine = composeCommandLineConfig(
+    record,
+    CRON_EXPORT_KEY_FILE_NAME,
+  );
   const keyFields = keyFileFieldsFromRecord(record);
   return {
     ...commandLine,

@@ -1851,11 +1851,10 @@ export type ManagedPairReconcileOutcome =
  * side are looked for, and the pair lands in one only as `options.into` names
  * it ({@link decideCommandLinePairTarget}).
  *
- * A configuration-only record takes the pair's fields laid over it here
- * ({@link applyManagedExchangeCommandLinePair}) -- the document, side, max-age
- * policy, key pair, and relay registration -- keeping its id, label, and
- * standing condition, and is marked imported as of `at`; no backup marker is
- * stamped. A record that runs here is replaced by the caller instead
+ * A configuration-only record takes the pair's fields laid over it here, as
+ * {@link applyManagedExchangeCommandLinePair} states, and is marked imported
+ * as of `at`; no backup marker is stamped. A record that runs here is replaced
+ * by the caller instead
  * (`"replace"`, {@link replaceManagedExchangeFromImport}), under its run lock,
  * which a configuration-only record needs no part of.
  *

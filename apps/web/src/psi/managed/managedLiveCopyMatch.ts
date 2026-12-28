@@ -17,16 +17,35 @@ import {
 import { partnerBoundTerms } from "@alcove/core/linkageTermsNegotiation";
 
 import type { ManagedExchangeRecord } from "./managedExchangeRecord";
+import type { PartnerBoundTerms } from "@alcove/core/linkageTermsNegotiation";
+
+/** Whether the terms of `record` state the columns this party receives. */
+function statesReceivedColumns(record: ManagedExchangeRecord): boolean {
+  return record.exchangeFile.linkageTerms.payload?.receive !== undefined;
+}
+
+/** `terms` without the columns this party receives, and without a `payload`
+ * that then states nothing. */
+function withoutReceivedColumns(terms: PartnerBoundTerms): PartnerBoundTerms {
+  const { payload, ...rest } = terms;
+  const { receive: _receive, ...kept } = payload ?? {};
+  return Object.keys(kept).length === 0 ? rest : { ...rest, payload: kept };
+}
 
 /** The agreed terms of `record` in the canonical form two records are compared
  * in: the part of the linkage terms a partner refuses an exchange over, which
- * leaves out this party's own name and the terms' date. Undefined where the
- * encoding refuses them, which then match nothing. */
+ * leaves out this party's own name and the terms' date, and, unless
+ * `compareReceivedColumns`, the columns this party receives. Undefined where
+ * the encoding refuses them, which then match nothing. */
 function canonicalAgreedTerms(
   record: ManagedExchangeRecord,
+  compareReceivedColumns: boolean,
 ): string | undefined {
+  const terms = partnerBoundTerms(record.exchangeFile.linkageTerms);
   try {
-    return canonicalString(partnerBoundTerms(record.exchangeFile.linkageTerms));
+    return canonicalString(
+      compareReceivedColumns ? terms : withoutReceivedColumns(terms),
+    );
   } catch (error) {
     if (error instanceof CanonicalEncodingError) return undefined;
     throw error;
@@ -35,16 +54,21 @@ function canonicalAgreedTerms(
 
 /** Where `stored` and `imported` part on the terms and on this party's side of
  * them: `"side"` where the sides differ, `"terms"` where the agreed terms do,
- * and `undefined` where they agree. A stored record with no side (a
+ * and `undefined` where they agree. The columns this party receives are
+ * compared only where both records state them: the first run fills an unset
+ * list with whatever columns the partner sends, so a copy from before that run
+ * and one from after it differ there. A stored record with no side (a
  * configuration on a channel that names no role) agrees with nothing. */
 function agreedTermsAndSideMismatch(
   stored: ManagedExchangeRecord,
   imported: ManagedExchangeRecord,
 ): "side" | "terms" | undefined {
   if (stored.side === undefined || stored.side !== imported.side) return "side";
-  const storedTerms = canonicalAgreedTerms(stored);
+  const compareReceivedColumns =
+    statesReceivedColumns(stored) && statesReceivedColumns(imported);
+  const storedTerms = canonicalAgreedTerms(stored, compareReceivedColumns);
   return storedTerms !== undefined &&
-    storedTerms === canonicalAgreedTerms(imported)
+    storedTerms === canonicalAgreedTerms(imported, compareReceivedColumns)
     ? undefined
     : "terms";
 }

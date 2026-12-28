@@ -242,7 +242,7 @@ describe("a signing exchange exported from this browser to the command line", ()
 
     // Without the identity file the run stops before it contacts anyone.
     const absent = await startCli({
-      args: ["exchange", "input.csv", "./"],
+      args: exported.argv.slice(1),
       cwd: workspace.scheduleDir,
       timeoutMs: CLI_DEADLINE_MS,
     });
@@ -270,7 +270,7 @@ describe("a signing exchange exported from this browser to the command line", ()
         timeoutMs: CLI_DEADLINE_MS,
       }),
       startCli({
-        args: ["exchange", "input.csv", "./"],
+        args: exported.argv.slice(1),
         cwd: workspace.scheduleDir,
         timeoutMs: CLI_DEADLINE_MS,
       }),

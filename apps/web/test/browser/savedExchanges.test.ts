@@ -313,8 +313,8 @@ describe("saved list route: the always-list surface", () => {
     await expect
       .element(
         page.getByText(
-          "Choose a backup file (.json) or an alcove.yaml. Add its " +
-            ".alcove.key to run the exchange here.",
+          "Choose a backup file (.json) or an alcove.yaml. Add its key " +
+            "file, .alcove.key or alcove.key, to run the exchange here.",
           { exact: true },
         ),
       )
@@ -322,8 +322,8 @@ describe("saved list route: the always-list surface", () => {
     await expect
       .element(
         page.getByText(
-          "Choose both files at once. The key file's name starts with a " +
-            "dot, so your file chooser may hide it.",
+          "Choose both files at once. Your file chooser may hide a key " +
+            "file whose name starts with a dot.",
           { exact: true },
         ),
       )

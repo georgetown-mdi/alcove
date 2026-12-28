@@ -18,6 +18,7 @@ import { DEV_SIGNALING_PORT_ENV } from "./src/utils/devSignalingPort.ts";
 import { defaultRelayConfigProblems } from "./src/utils/defaultRelayConfig.ts";
 
 // Type-only imports, erased before either config loader resolves anything.
+import type * as downloadNames from "./test/devServer/downloadCommands.ts";
 import type * as liveWebrtcLeg from "./test/liveWebrtc/legCommands.ts";
 import type * as relayTls from "./test/devServer/relayTls.ts";
 import type * as sshTarget from "./test/devServer/sshTargetCommands.ts";
@@ -59,6 +60,21 @@ const sshTargetCommands = underVitest
         ).href
       )) as typeof sshTarget
     ).sshTargetCommands
+  : {};
+
+// The names Chromium saves a page's downloads under, registered on the
+// `browser` project and loaded the way the leg's commands are above.
+const downloadCommands = underVitest
+  ? (
+      (await import(
+        pathToFileURL(
+          path.resolve(
+            import.meta.dirname,
+            "test/devServer/downloadCommands.ts",
+          ),
+        ).href
+      )) as typeof downloadNames
+    ).downloadCommands
   : {};
 
 // The switch that has the test Chromium accept the certificate its WebSocket
@@ -590,7 +606,7 @@ export default defineConfig((configEnv) => {
               // page.viewport and restores this default afterwards.
               viewport: { width: 1280, height: 800 },
               instances: [{ browser: "chromium" }],
-              commands: sshTargetCommands,
+              commands: { ...sshTargetCommands, ...downloadCommands },
             },
           },
           // Component browser tests import app sources that use the `@`-prefixed

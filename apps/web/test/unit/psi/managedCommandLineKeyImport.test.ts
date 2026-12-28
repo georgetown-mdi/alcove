@@ -1402,7 +1402,7 @@ describe("the relay key registration across the command-line files", () => {
     expect((error as Error).message).toBe(
       "This configuration registers its relay key at a relay registrar " +
         "(connection.relay_registrar), which this app does only for an " +
-        "exchange it runs. Choose the .alcove.key beside it as well to run " +
+        "exchange it runs. Choose the key file beside it as well to run " +
         "the exchange here, or remove connection.relay_registrar and " +
         "connection.turn and import it again.",
     );

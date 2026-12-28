@@ -635,7 +635,7 @@ decision on a partner's changed terms. The three:
       backup in the folder for the operator to delete. A removal the folder
       refuses goes to the diagnostic log, and the new backup still counts.
   - **The command-line export marks nothing.** What it writes is the CLI's own
-    `alcove.yaml` and `.alcove.key`. The import takes that pair back ([Importing
+    `alcove.yaml` and key file, the latter named `alcove.key`. The import takes that pair back ([Importing
     the key file beside a configuration](MANAGED_EXCHANGE_RECORD.md#importing-the-key-file-beside-a-configuration)),
     so the files can restore the secret, and the export still stamps no marker: the
     marker attests a file nothing rewrites, and the key file is the command line's
@@ -848,7 +848,12 @@ record's is named, and the import installs nothing into or beside them until
 the operator answers.** The agreed terms are the part of the linkage terms a
 partner refuses an exchange over when its copy differs -- every field but this
 party's own `identity` and the terms' `date` (`partnerBoundTerms`,
-`@alcove/core`) -- compared in canonical form. A record with no `side` matches
+`@alcove/core`) -- compared in canonical form. `payload.receive` is compared
+only where both records state it: a run fills an unset list with whatever
+columns the partner sends, none included ([An unset
+`payload.receive`](EXCHANGE_FILE.md#an-unset-payloadreceive-is-filled-on-the-first-run)),
+so an unset list matches any list, and two stated lists that differ do not
+match. A record with no `side` matches
 nothing. The code: `findRecordsByTermsAndSide`
 (`apps/web/src/psi/managed/managedLiveCopyMatch.ts`).
 
@@ -895,6 +900,9 @@ The replaced record holds:
   history, `signingIdentity`, and `sftpRelayUrl`, each absent, or for
   `signingIdentity` the none form, where the import states none; from a backup
   also its schedule, `ownRelay`, and `defaultRelayOn`.
+- **Kept from the stored document**: `payload.receive`, `[]` included, where
+  the stored terms state it and the imported ones leave it unset. A pair
+  completing a configuration-only record keeps it too.
 - **From the stored record**: the `id`, the label, the working-folder grant,
   `heldAppUpdate`, and `defaultRelayRefusal`, which the artifact never holds;
   from a pair import also the schedule and `defaultRelayOn`, which a pair has
@@ -920,7 +928,7 @@ The replaced record holds:
 The sibling entry is rewritten in the same transaction: the [import
 marker](#the-backup-and-import-markers-local-siblings-never-in-the-artifact)
 is stamped as of the import, a backup marker as of the import where the import
-is a backup (the file the operator holds is a backup of what is now stored)
+is a backup (the file the operator holds is a backup of the secret now stored)
 and none where it is a pair, and the pending terms decision is kept.
 
 **The replace takes the run lock and refuses rather than waits.** It takes the
@@ -970,7 +978,7 @@ The same holds for a run's rotation in that window, and the question's
 statement of which copy is newer is read when the question is shown, so it can
 name a copy newer that a rotation has since moved past.
 
-Stated limit: the replaced record takes the import's document and signing identity whole, so on an exchange that signs, a replace clears the partner pin or puts the import's pin in its place, and a pair import leaves the exchange signing with the identity chosen at the import, or signing nothing where the configuration signs nothing. The next run of an exchange left with no pin adopts the certificate the partner presents, as a first run does.
+Stated limit: the replaced record takes the import's `signing` block and signing identity whole, so on an exchange that signs, a replace clears the partner pin or puts the import's pin in its place, and a pair import leaves the exchange signing with the identity chosen at the import, or signing nothing where the configuration signs nothing. The next run of an exchange left with no pin adopts the certificate the partner presents, as a first run does.
 
 ## See also
 

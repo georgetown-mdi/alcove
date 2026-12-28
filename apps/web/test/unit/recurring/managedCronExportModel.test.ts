@@ -116,7 +116,7 @@ describe("what the panel gets to render", () => {
     const { composed } = exportableState(record);
     expect(composed.config.fileName).toBe("alcove.yaml");
     expect(composed.config.mimeType).toBe(CRON_EXPORT_CONFIG_MIME);
-    expect(composed.key.fileName).toBe(".alcove.key");
+    expect(composed.key.fileName).toBe("alcove.key");
     expect(composed.key.mimeType).toBe(CRON_EXPORT_KEY_MIME);
     // The secret rides the key half alone, which is what lets the panel tell the
     // operator to handle the two files differently once they land.
@@ -130,32 +130,33 @@ describe("what the panel gets to render", () => {
       "alcove",
       "exchange",
       "--log-file=exchange.log",
+      "--key-file=alcove.key",
       "input.csv",
       "./",
     ]);
     expect(state.composed.command).toBe(
-      "alcove exchange --log-file=exchange.log input.csv ./",
+      "alcove exchange --log-file=exchange.log --key-file=alcove.key input.csv ./",
     );
     const lines = shownLines(state.lines);
     expect(lines.runCommand).toBe(
       'docker run --rm --user "$(id -u):$(id -g)" --mount ' +
         '"type=bind,src=/path/to/your/exchange-folder,dst=/work" ' +
-        `${IMAGE} exchange --log-file=exchange.log input.csv ./`,
+        `${IMAGE} exchange --log-file=exchange.log --key-file=alcove.key input.csv ./`,
     );
     expect(lines.dockerCronLine).toBe(
       '0 2 * * * /usr/bin/docker run --rm --user "$(id -u):$(id -g)" --mount ' +
         '"type=bind,src=/path/to/your/exchange-folder,dst=/work" ' +
-        `${IMAGE} exchange --log-file=exchange.log input.csv ./`,
+        `${IMAGE} exchange --log-file=exchange.log --key-file=alcove.key input.csv ./`,
     );
     expect(lines.podmanCronLine).toBe(
       "0 2 * * * /usr/bin/podman run --rm " +
         "--userns=keep-id:uid=1000,gid=1000 --mount " +
         '"type=bind,src=/path/to/your/exchange-folder,dst=/work" ' +
-        `${IMAGE} exchange --log-file=exchange.log input.csv ./`,
+        `${IMAGE} exchange --log-file=exchange.log --key-file=alcove.key input.csv ./`,
     );
     expect(lines.installedCronLine).toBe(
       '0 2 * * * cd "/path/to/your/exchange-folder" && "/path/to/alcove" ' +
-        "exchange --log-file=exchange.log input.csv ./",
+        "exchange --log-file=exchange.log --key-file=alcove.key input.csv ./",
     );
     expect(lines.dockerTaskSchedulerLine).toContain(
       "New-ScheduledTaskTrigger -Daily -At ([datetime]::Today.AddHours(2))",
@@ -163,7 +164,7 @@ describe("what the panel gets to render", () => {
     expect(lines.dockerTaskSchedulerLine).toContain(
       '"/c set NoDefaultCurrentDirectoryInExePath=1&& cd /d ""C:\\path\\to\\your\\exchange-folder"" && docker run ' +
         '--rm --mount ""type=bind,src=C:\\path\\to\\your\\exchange-folder,' +
-        `dst=/work"" ${IMAGE} exchange --log-file=exchange.log input.csv ./"`,
+        `dst=/work"" ${IMAGE} exchange --log-file=exchange.log --key-file=alcove.key input.csv ./"`,
     );
     expect(state.fromAgreedSchedule).toBe(false);
     expect(lines.schedule).toBe("daily at 2am");
@@ -182,6 +183,7 @@ describe("what the panel gets to render", () => {
       "alcove",
       "exchange",
       "--log-file=exchange.log",
+      "--key-file=alcove.key",
       "--peer-timeout=2h",
       "input.csv",
       "./",
@@ -226,7 +228,7 @@ describe("what the panel gets to render", () => {
       "30 14 * * * [ $(( (($(date +\\%s) - 9000) / 86400 - " +
         `${anchorDay}) \\% 3 )) -eq 0 ] && cd "/path/to/your/exchange-folder" ` +
         '&& "/path/to/alcove" exchange --log-file=exchange.log ' +
-        "--peer-timeout=1h input.csv ./",
+        "--key-file=alcove.key --peer-timeout=1h input.csv ./",
     );
     expect(lines.dockerTaskSchedulerLine).toContain(
       "New-ScheduledTaskTrigger -Daily -DaysInterval 3 -At " +

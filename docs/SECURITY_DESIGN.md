@@ -1,7 +1,7 @@
 ---
 title: "Alcove Security Design"
 review_owner: "Alcove maintainers"
-last_reviewed: "2026-12-26"
+last_reviewed: "2026-12-27"
 ---
 
 # Alcove security
@@ -256,7 +256,7 @@ In `--retain-files` mode the receiver does not delete exchange files after consu
 
 ## Key file security
 
-`.alcove.key` holds the shared secret that authenticates recurring exchanges. Treat it as a credential, with the same care as a private key or password.
+`.alcove.key` holds the shared secret that authenticates recurring exchanges. Treat it as a credential, with the same care as a private key or password. The commands below use the command line's default name, so use your file's own name if it is `alcove.key`.
 
 ### Required permissions
 
@@ -278,9 +278,10 @@ On macOS a file can additionally inherit an extended (NFSv4) ACL that a `0600` m
 
 ### What not to do
 
-- Never commit `.alcove.key` to version control. Add it to `.gitignore`:
+- Never commit the key file to version control. Add it to `.gitignore`, under both names Alcove gives it (`alcove.key` is the web application's export):
   ```
   /.alcove.key
+  /alcove.key
   ```
 - Never transmit the token over an unencrypted channel. If it must be copied between machines, use an encrypted transfer (for example `scp`, SFTP, or a secrets manager API).
 - Never log or display the token in plaintext. Keep `--key-file` content out of bug reports and support tickets.
@@ -295,7 +296,7 @@ Tokens may be backed up to a secrets manager or encrypted store (for example Has
 If a token is believed compromised (observed in a log, a process listing, a shared filesystem, or in transit on an unencrypted channel), treat it as invalid immediately:
 
 1. Notify the partner out of band before any further exchanges; their copy may also be exposed.
-2. Both parties delete their key files (`.alcove.key`).
+2. Both parties delete their key files (`.alcove.key`, or `alcove.key` from the web application's export).
 3. Re-invite over a channel known to be uncompromised. An observed token stays valid until the next successful exchange rotates it out, so close the window between observation and deletion as quickly as possible.
 
 ### Shared secret rotation and inactivity limit

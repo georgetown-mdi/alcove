@@ -158,7 +158,7 @@ function ConfigurationRows({ record }: { record: ManagedExchangeRecord }) {
 /**
  * The export back to the command line: the `alcove.yaml` this browser composed
  * from the stored settings, and the invocation that runs it beside the
- * `.alcove.key` the operator already has. No key file and no hand-off
+ * key file the operator already has. No key file and no hand-off
  * confirmation: nothing here was ever this browser's to hand over.
  *
  * The composed file is the mounted record's, which is the record the store
@@ -200,9 +200,9 @@ function ConfigurationExportPanel({
     <div className={styles.callout}>
       <h2 className={styles.eyebrow}>Run it from the command line</h2>
       <p className={styles.small}>
-        Download the configuration to the folder with this exchange&apos;s{" "}
-        <span className={styles.mono}>.alcove.key</span> and your input file,
-        then run the command there. The file has no secret.
+        Download the configuration to the folder with this exchange&apos;s key
+        file and your input file, then run the command there. The file has no
+        secret.
       </p>
       {credentialNote !== undefined && (
         <p className={styles.small}>{credentialNote}</p>
@@ -229,7 +229,9 @@ function ConfigurationExportPanel({
           <p className={styles.small}>
             The command reads input.csv from its folder and writes each result
             there as alcove-results-&lt;time&gt;.csv. Name your file to match,
-            or change the name in the command.
+            or change the name in the command. If the key file is named
+            alcove.key, not .alcove.key, add --key-file=alcove.key to the
+            command.
           </p>
           {lines.dockerLinesNotice !== undefined && (
             <p className={styles.small}>{lines.dockerLinesNotice}</p>

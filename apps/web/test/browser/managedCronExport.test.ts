@@ -5,7 +5,7 @@ import { assembleExchangeSpec } from "@alcove/core/config/exchangeFile";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
-import { page } from "vitest/browser";
+import { commands, page } from "vitest/browser";
 
 import { createElement } from "react";
 
@@ -58,6 +58,13 @@ vi.mock("@tanstack/react-router", async () =>
 vi.mock("@psi/transport/rendezvous", async () =>
   (await import("./moduleMocks")).rendezvousMock(),
 );
+
+declare module "vitest/internal/browser" {
+  interface BrowserCommands {
+    watchDownloads: () => Promise<void>;
+    downloadedFileNames: () => Promise<Array<string>>;
+  }
+}
 
 // A record built here names no bind path, so a test that needs the lines
 // withheld sets this notice and the panel's state carries it in their place.
@@ -136,7 +143,7 @@ async function openExportPanel(): Promise<void> {
  * `settled()` awaits the capture's reads. */
 async function downloadBothFiles(downloads: DownloadCapture): Promise<void> {
   await page
-    .getByRole("button", { name: "Download alcove.yaml and .alcove.key" })
+    .getByRole("button", { name: "Download alcove.yaml and alcove.key" })
     .click();
   await expect.poll(() => downloads.captured.length).toBe(2);
   await downloads.settled();
@@ -166,7 +173,7 @@ describe("the command-line export hands over two files", () => {
 
       expect(downloads.captured.map((file) => file.fileName)).toEqual([
         "alcove.yaml",
-        ".alcove.key",
+        "alcove.key",
       ]);
       const [config, key] = downloads.captured;
       expect(config.text).toContain("linkage_terms:");
@@ -176,6 +183,32 @@ describe("the command-line export hands over two files", () => {
       expect(app.container.textContent).not.toContain(created.sharedSecret);
     } finally {
       downloads.restore();
+    }
+  });
+
+  test("the browser saves both files under the names the panel shows and the command opens", async () => {
+    const created = await createManagedExchange(newExchange());
+    app.render(createElement(ManagedRunSurface, { id: created.id }));
+    await openExportPanel();
+
+    await commands.watchDownloads();
+    await page
+      .getByRole("button", { name: "Download alcove.yaml and alcove.key" })
+      .click();
+    await expect
+      .poll(async () => (await commands.downloadedFileNames()).length)
+      .toBe(2);
+    const [configName, keyName] = await commands.downloadedFileNames();
+
+    // The command names no configuration, so it opens the CLI's default.
+    expect(configName).toBe("alcove.yaml");
+    const commandLines = Array.from(
+      app.container.querySelectorAll("pre"),
+    ).filter((block) => block.textContent.includes("--log-file="));
+    expect(commandLines.length).toBeGreaterThan(0);
+    for (const { textContent } of commandLines) {
+      expect(textContent).toContain(`--key-file=${keyName}`);
+      expect(textContent).not.toContain("--config-file");
     }
   });
 
@@ -270,9 +303,12 @@ describe("the command-line export hands over two files", () => {
     await expect
       .element(
         page
-          .getByText("exchange --log-file=exchange.log input.csv ./", {
-            exact: false,
-          })
+          .getByText(
+            "exchange --log-file=exchange.log --key-file=alcove.key input.csv ./",
+            {
+              exact: false,
+            },
+          )
           .first(),
       )
       .toBeInTheDocument();
@@ -380,15 +416,18 @@ describe("a panel whose lines are withheld", () => {
     ).toBe(null);
     expect(
       page
-        .getByText("exchange --log-file=exchange.log input.csv ./", {
-          exact: false,
-        })
+        .getByText(
+          "exchange --log-file=exchange.log --key-file=alcove.key input.csv ./",
+          {
+            exact: false,
+          },
+        )
         .query(),
     ).toBe(null);
     expect(page.getByText("lines above", { exact: false }).query()).toBe(null);
     expect(
       page
-        .getByRole("button", { name: "Download alcove.yaml and .alcove.key" })
+        .getByRole("button", { name: "Download alcove.yaml and alcove.key" })
         .query(),
     ).not.toBe(null);
   });
@@ -428,7 +467,7 @@ describe("a run in flight in another context", () => {
       await expect.poll(notesShown).toBe(2);
 
       await page
-        .getByRole("button", { name: "Download alcove.yaml and .alcove.key" })
+        .getByRole("button", { name: "Download alcove.yaml and alcove.key" })
         .click();
 
       await expect.poll(() => downloads.captured.length).toBe(2);
@@ -599,7 +638,7 @@ describe("a record this app could not have composed", () => {
     await expect
       .element(
         page.getByRole("button", {
-          name: "Download alcove.yaml and .alcove.key",
+          name: "Download alcove.yaml and alcove.key",
         }),
       )
       .not.toBeInTheDocument();

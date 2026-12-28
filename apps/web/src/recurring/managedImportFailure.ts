@@ -142,8 +142,8 @@ export const BACKUP_NOT_PAIR_REASON =
 
 /** The pair import's key file is over the cap, refused before it is read. */
 export const OVERSIZE_KEY_FILE_REASON =
-  "This key file is too large to be a .alcove.key, so nothing was imported. " +
-  "Choose the one Alcove wrote beside this alcove.yaml and import both " +
+  "This file is too large to be a key file, so nothing was imported. " +
+  "Choose the key file Alcove wrote beside this alcove.yaml and import both " +
   "again.";
 
 /**
@@ -200,7 +200,7 @@ export function alreadyHeldImportReason(
   if (stateUnreadable)
     return unreadableHeldReason(
       label,
-      "the secret this .alcove.key holds",
+      "the secret this key file holds",
       "these files",
     );
   return (

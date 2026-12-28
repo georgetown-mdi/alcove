@@ -59,7 +59,7 @@ const ELSEWHERE_CHANNEL_ROW_LABELS: Record<ManagedElsewhereChannel, string> = {
 /** What a configuration-only exchange on this app's own channel leads with: the
  * absent key file is the whole reason it does not run here. */
 const KEY_FILE_ELSEWHERE_LEAD =
-  "This exchange was imported without its .alcove.key, so it does not run " +
+  "This exchange was imported without its key file, so it does not run " +
   "in this browser. Edit its settings here and run the downloaded " +
   "alcove.yaml with Alcove.";
 
@@ -72,15 +72,15 @@ const KEY_FILE_ELSEWHERE_STATUS =
  * imported leads with. */
 const SFTP_KEY_FILE_ELSEWHERE_LEAD =
   `This configuration uses ${ELSEWHERE_CHANNEL_NAMES.sftp} and was imported without ` +
-  "its .alcove.key, so it does not run in this browser. To run it here, " +
-  "import the alcove.yaml together with its .alcove.key. To run it on the " +
+  "its key file, so it does not run in this browser. To run it here, " +
+  "import the alcove.yaml together with its key file. To run it on the " +
   "command line, edit its settings here and run the downloaded alcove.yaml " +
   "with Alcove.";
 
 /** The list row's status for a configuration-only SFTP exchange this app runs
  * once its key file is imported. */
 const SFTP_KEY_FILE_ELSEWHERE_STATUS =
-  "Configuration only - import it with its .alcove.key to run it here";
+  "Configuration only - import it with its key file to run it here";
 
 /** The list row's status for a configuration on a connection this app does
  * not run. */
@@ -120,7 +120,7 @@ const UNRUNNABLE_PART_REASONS: Record<
       return "this app does not sign receipts for an exchange it does not run";
     return (
       "this app signs receipts only for an exchange whose alcove.yaml is " +
-      "imported together with its .alcove.key, where you choose the " +
+      "imported together with its key file, where you choose the " +
       "key it signs with"
     );
   },

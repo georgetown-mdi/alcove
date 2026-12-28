@@ -502,11 +502,11 @@ function importedTokenMaxAgeDays(document: ExchangeSpec): number | undefined {
     throw new ManagedConfigurationRefusedError(
       "This configuration's authentication block holds " +
         named.join(" and ") +
-        ". Alcove reads the secret from .alcove.key, never from " +
+        ". Alcove reads the secret from the key file, never from " +
         "alcove.yaml, so remove " +
         (named.length === 1 ? "that line" : "those lines") +
         " and import it again. To run the exchange in this browser, choose " +
-        "the .alcove.key beside it as well.",
+        "the key file beside it as well.",
     );
   return authentication.tokenMaxAgeDays;
 }
@@ -642,7 +642,7 @@ export function readManagedCommandLineConfiguration(
     throw new ManagedConfigurationRefusedError(
       "This configuration registers its relay key at a relay registrar " +
         "(connection.relay_registrar), which this app does only for an " +
-        "exchange it runs. Choose the .alcove.key beside it as well to run " +
+        "exchange it runs. Choose the key file beside it as well to run " +
         "the exchange here, or remove connection.relay_registrar and " +
         "connection.turn and import it again.",
     );
@@ -832,9 +832,9 @@ function keyFileRefusal(
   problems: Array<KeyFileProblem>,
 ): ManagedKeyFileRefusedError {
   return new ManagedKeyFileRefusedError(
-    "The key file is not a .alcove.key this app can use: " +
+    "The key file is not one this app can use: " +
       problems.map((problem) => KEY_FILE_PROBLEMS[problem]).join("; ") +
-      ". Choose the .alcove.key Alcove wrote beside this alcove.yaml and " +
+      ". Choose the key file Alcove wrote beside this alcove.yaml and " +
       "import the two again. Nothing was imported.",
   );
 }
