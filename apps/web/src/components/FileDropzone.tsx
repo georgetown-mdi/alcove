@@ -84,7 +84,16 @@ export function FileDropzone({
       }}
       onDrop={(files) => {
         const file = files.at(0);
-        if (file !== undefined) onFile(file);
+        if (file === undefined) return;
+        // A pick under the chosen name changes nothing the effect watches.
+        const input =
+          root.current?.querySelector<HTMLInputElement>('input[type="file"]');
+        if (
+          chosenName !== undefined &&
+          input?.files?.item(0)?.name === chosenName
+        )
+          setHeldByInput(true);
+        onFile(file);
       }}
       onReject={(rejections) => {
         matchInputToChosen();

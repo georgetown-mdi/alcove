@@ -60,6 +60,7 @@ const stub = vi.hoisted(() => ({
   started: undefined as (() => void) | undefined,
   written: undefined as Promise<unknown> | undefined,
   refuseBytes: false,
+  intersectionCount: undefined as number | undefined,
 }));
 
 // The driver is stubbed to a completed run: its results file built through the
@@ -74,13 +75,20 @@ vi.mock("@psi/managed/managedRunDriver", async (importOriginal) => {
     }) => {
       const blob = new Blob([RESULTS_CSV], { type: "text/csv" });
       return Promise.resolve({
-        exchange: {
-          kind: "matched",
-          resultsUrl: stub.allocated
-            ? config.urls.create(blob)
-            : window.URL.createObjectURL(blob),
-          matchedRecordCount: 1,
-        },
+        exchange:
+          stub.intersectionCount !== undefined
+            ? {
+                kind: "counted",
+                intersectionCount: stub.intersectionCount,
+                countReportedByPartner: false,
+              }
+            : {
+                kind: "matched",
+                resultsUrl: stub.allocated
+                  ? config.urls.create(blob)
+                  : window.URL.createObjectURL(blob),
+                matchedRecordCount: 1,
+              },
         lastRun: { at: RUN_AT, outcome: "succeeded" },
         lastRunSaved: true,
       });
@@ -219,6 +227,7 @@ afterEach(async () => {
   stub.started = undefined;
   stub.written = undefined;
   stub.refuseBytes = false;
+  stub.intersectionCount = undefined;
   await clearManagedExchanges();
   const root = await navigator.storage.getDirectory();
   for (const name of FOLDER_NAMES.splice(0))
@@ -297,11 +306,37 @@ describe("the heading of a finished run", () => {
     const heading = page.getByRole("heading", { level: 1 });
     await expect
       .element(heading)
-      .toHaveTextContent("Exchange complete - 1 matched records");
+      .toHaveTextContent("Exchange complete - 1 matched record");
     await expect.element(heading).toHaveFocus();
     expect(app.container.textContent.split("Exchange complete")).toHaveLength(
       2,
     );
+  });
+});
+
+describe("the heading of a finished count-only run", () => {
+  test("names the count to a screen reader, and leaves showing it to the box below", async () => {
+    stub.intersectionCount = 1847;
+    const folder = await opfsFolder("attended-count-only-heading");
+    const created = await createManagedExchange(
+      newExchange({ workingDirectoryHandle: folder }),
+    );
+    app.render(createElement(ManagedRunSurface, { id: created.id }));
+
+    await runToCompletion();
+
+    const heading = page.getByRole("heading", { level: 1 });
+    await expect
+      .element(heading)
+      .toHaveAccessibleName(/count only\s*\. 1,847 records in common\.$/);
+    const shown = Array.from(heading.element().childNodes)
+      .filter((node) => node.nodeType === Node.TEXT_NODE)
+      .map((node) => node.textContent)
+      .join("");
+    expect(shown).toBe("Exchange complete - count only");
+    const unseen = heading.element().querySelector("span");
+    expect(unseen?.textContent).toBe(". 1,847 records in common.");
+    expect(unseen?.getBoundingClientRect().width).toBeLessThanOrEqual(1);
   });
 });
 

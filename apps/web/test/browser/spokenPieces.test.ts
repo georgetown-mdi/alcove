@@ -113,6 +113,17 @@ describe("a drop zone's file button", () => {
     expect(label()).toBe("Your data file");
   });
 
+  test("a file picked under the name the page already has is named by the input alone", async () => {
+    app.render(createElement(Holder));
+    await expect.poll(input).not.toBeNull();
+    nameChosen("clients.csv");
+    await expect.poll(label).toBe("Your data file, chosen: clients.csv");
+
+    await pick("clients.csv");
+    await expect.poll(label).toBe("Your data file");
+    expect(heldFile()).toBe("clients.csv");
+  });
+
   test("a file it turns away leaves the input, and the label names the one the page has", async () => {
     app.render(createElement(Holder));
     await pick("clients.csv");

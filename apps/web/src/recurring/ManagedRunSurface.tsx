@@ -33,11 +33,11 @@ import { OFFLINE_EXCHANGE_REASON } from "@psi/offlineExchangeGate";
 import { runWarningsToShow } from "@psi/runWarnings";
 
 import {
+  CompletionHeading,
   DonePanel,
   FailureBody,
   RunDownloads,
   RunWarningsAlert,
-  completionLine,
 } from "@exchange/RunSurface";
 import {
   SAVED_HOST_KEY_TRUST_EFFECT,
@@ -337,7 +337,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
           </>
         ) : outputs !== undefined ? (
           <>
-            <h1 tabIndex={-1}>{completionLine(outputs)}</h1>
+            <CompletionHeading outputs={outputs} />
             <DonePanel
               outputs={outputs}
               finishedAt={finishedAt}

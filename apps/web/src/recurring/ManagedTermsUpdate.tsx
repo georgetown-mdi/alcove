@@ -269,11 +269,11 @@ function SentColumnsEditor({
           }
         />
       ) : (
-        noneDeclared && (
-          <p className={styles.small} role="status">
-            {NO_DECLARED_COLUMNS_TEXT}
-          </p>
-        )
+        <StatusRegion>
+          {noneDeclared && (
+            <p className={styles.small}>{NO_DECLARED_COLUMNS_TEXT}</p>
+          )}
+        </StatusRegion>
       )}
       <BusyButton
         mt="sm"
