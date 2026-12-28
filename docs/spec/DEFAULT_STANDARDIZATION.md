@@ -2253,9 +2253,9 @@ Beside a fuller name, such as `First` in a header with `Given Name`, the column
 is not matched on, whatever the order of the two: it infers nothing when
 declared-only, and `role: ignored`, `is_payload: false` in direct mode, so it is
 sent in neither.
-Each party's own version decides which of its columns it recognizes, so a
-partner on a version that does not recognize a header sends that column, and the
-terms still agree when no linkage key uses it.
+Each party's own version decides which of its columns it recognizes, so in
+direct mode a partner on a version that does not recognize a header sends that
+column, and the terms still agree when no linkage key uses it.
 In a file with a birth month and year column and no date of birth column,
 `BirthDay` is still read as the date of birth, and a `metadata` block corrects
 it.
