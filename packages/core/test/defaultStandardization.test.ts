@@ -2,6 +2,7 @@ import { expect, test, describe, vi } from "vitest";
 
 import {
   dateOfBirthParseSteps,
+  dateOfBirthSteps,
   getDefaultStandardization,
 } from "@alcove/standardization/builtInStandardization";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
@@ -20,6 +21,8 @@ import {
   runPipeline,
   titles,
 } from "@alcove/standardization/standardization";
+import { isStepValid } from "@alcove/standardization/standardizationStepParams";
+import { unusableStandardizationParts } from "@alcove/standardization/unusableSteps";
 import {
   lastNameColumn,
   personColumns,
@@ -2495,6 +2498,100 @@ describe("inferDateFormat — format identification", () => {
     );
   });
 
+  test("infers MMDDYYYY, and the date_of_birth pipeline reads it", () => {
+    const column = ["01151990", "06281975", "12312000"];
+    const format = inferDateFormat(column);
+    expect(format).toBe("MMDDYYYY");
+    expect(
+      runPipeline("01151990", dateOfBirthParseSteps(format as string)),
+    ).toBe("19900115");
+  });
+
+  test("identifies MMDDYYYY when month and day are both 12 or under", () => {
+    expect(inferDateFormat(["10121990", "01051985", "12062000"])).toBe(
+      "MMDDYYYY",
+    );
+  });
+
+  test("identifies YYYYMMDD when month and day are both 12 or under", () => {
+    expect(inferDateFormat(["19901012", "19850105", "20001206"])).toBe(
+      "YYYYMMDD",
+    );
+  });
+
+  test.each([
+    ["1151990", "19900115"],
+    ["9051985", "19850905"],
+    ["01151990", "19900115"],
+    ["151990", null],
+    ["", null],
+    ["   ", null],
+  ])("reads %j of an MMDDYYYY column as %j", (value, expected) => {
+    expect(runPipeline(value, dateOfBirthSteps("MMDDYYYY"))).toBe(expected);
+  });
+
+  test("infers MMDDYYYY from a column of seven-digit values", () => {
+    expect(inferDateFormat(["1151990", "9051985", "3122000"])).toBe("MMDDYYYY");
+  });
+
+  test("infers MMDDYYYY from seven-digit values of 2011 on", () => {
+    expect(inferDateFormat(["1012011", "9152012", "3052015"])).toBe("MMDDYYYY");
+  });
+
+  test("infers YYYYMMDD from a seven-digit year-first value", () => {
+    expect(inferDateFormat(["1990115"])).toBe("YYYYMMDD");
+  });
+
+  test("infers MMDDYYYY from a column sorted by the number", () => {
+    const column: number[] = [];
+    for (let day = 0; day < 4 * 365; day += 1) {
+      const [year, month, date] = new Date(Date.UTC(2011, 0, 1 + day))
+        .toISOString()
+        .slice(0, 10)
+        .split("-");
+      column.push(Number(`${month}${date}${year}`));
+    }
+    const values = column.sort((a, b) => a - b).map(String);
+    expect(
+      values.slice(0, INFER_DATE_SCAN_CAP).every((v) => v.length === 7),
+    ).toBe(true);
+    expect(values.at(-1)).toHaveLength(8);
+    expect(inferDateFormat(values)).toBe("MMDDYYYY");
+  });
+
+  test("infers YYYYMMDD from a column with a few seven-digit values", () => {
+    expect(
+      inferDateFormat([
+        "19900115",
+        "20001231",
+        "19750628",
+        "9152012",
+        "1990115",
+      ]),
+    ).toBe("YYYYMMDD");
+  });
+
+  test.each(CANDIDATE_DATE_FORMATS.filter((format) => format !== "MMDDYYYY"))(
+    "pads no value before parsing %s",
+    (format) => {
+      expect(
+        dateOfBirthParseSteps(format).map((step) => step.function),
+      ).toEqual(["trim_whitespace", "remove_non_ascii", "parse_date"]);
+    },
+  );
+
+  test("states pad steps an editor and a run accept", () => {
+    const steps = dateOfBirthSteps("MMDDYYYY");
+    expect(steps[2]).toEqual({ function: "pad_left", params: { length: 8 } });
+    expect(steps.every(isStepValid)).toBe(true);
+    expect(
+      unusableStandardizationParts(
+        [{ output: "date_of_birth", input: "DOB", steps }],
+        { linkageFields: [{ name: "date_of_birth", type: "date_of_birth" }] },
+      ),
+    ).toEqual([]);
+  });
+
   test("prefers MM/DD/YYYY over DD/MM/YYYY when both are consistent (all days ≤ 12)", () => {
     expect(inferDateFormat(["01/05/1990", "03/12/1985", "06/08/2000"])).toBe(
       "MM/DD/YYYY",
@@ -2550,7 +2647,9 @@ describe("inferDateFormat — agreement with the date_of_birth parsing steps", (
     "01/15/19900",
     "1990-1-2",
     "19900102",
+    "01021990",
     "1990115",
+    "1151990",
     "02/30/1990",
     "13/01/1990",
     "31-12-2000",
@@ -2706,6 +2805,7 @@ describe("inferDateFormat — scanning", () => {
       "MM/DD/YYYY": ["01/15/1990", "06/28/1975", "12/31/2000"],
       "YYYY-MM-DD": ["1990-01-15", "1975-06-28", "2000-12-31"],
       YYYYMMDD: ["19900115", "19750628", "20001231"],
+      MMDDYYYY: ["01151990", "06281975", "12312000"],
       "MM-DD-YYYY": ["01-15-1990", "06-28-1975", "12-31-2000"],
       "MM/DD/YY": ["01/15/90", "06/28/75", "12/31/00"],
       "YYYY/MM/DD": ["1990/01/15", "1975/06/28", "2000/12/31"],

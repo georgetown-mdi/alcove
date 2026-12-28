@@ -11,6 +11,7 @@ import { compileSteps, runCompiledPipeline } from "./standardization.ts";
 export const CANDIDATE_DATE_FORMATS = [
   "MM/DD/YYYY",
   "YYYY-MM-DD",
+  "MMDDYYYY",
   "YYYYMMDD",
   "MM-DD-YYYY",
   "MM/DD/YY",

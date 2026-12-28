@@ -80,16 +80,16 @@ const FOLDED_HEADERS: Array<
 // folded key, never a substring, prefix or edit-distance test, and only
 // punctuation is dropped from either end.
 const UNRECOGNIZED_HEADERS = [
-  "ssn_last4",
-  "ssn last 4",
+  "ssn_status",
+  "ssn verified",
   "first_name_2",
   "first name 2",
   "zip_area",
-  "Given Name",
-  "Birthdate",
-  "E-mail",
-  "f name",
-  "s.s.n",
+  "Given",
+  "Birth Day",
+  "e/mail",
+  "f(name",
+  "s/s/n",
   "first/name",
   "#",
   // An address line is typed by the operator, never inferred.
@@ -159,67 +159,34 @@ describe("columnNameLookupKey", () => {
 });
 
 describe("the recognized names", () => {
-  // The SSN, phone, street number and unit rows list each word with every
-  // number ending, which the inference-table check in
-  // defaultStandardizationDoc.test.ts pins name by name against the spec.
-  const NUMBER_SPELLED_TYPES: ReadonlySet<string> = new Set([
-    "ssn",
-    "phone_number",
-    "street_number",
-    "unit",
+  // Every other type's names are composed from lists of words, which the
+  // inference-table check in defaultStandardizationDoc.test.ts pins name by
+  // name against the spec.
+  const TYPES_LISTED_NAME_BY_NAME: ReadonlySet<string> = new Set([
+    "common_id",
+    "identifier",
   ]);
   const keysOf = (type: SemanticType) =>
     Object.keys(ALIAS_TYPE_META_MAP).filter(
       (key) => ALIAS_TYPE_META_MAP[key].type === type,
     );
 
-  test("are exactly the listed ones outside the number-spelled types", () => {
+  test("are exactly the listed ones for the ID types", () => {
     expect(
       Object.keys(ALIAS_TYPE_META_MAP)
-        .filter(
-          (key) => !NUMBER_SPELLED_TYPES.has(ALIAS_TYPE_META_MAP[key].type),
+        .filter((key) =>
+          TYPES_LISTED_NAME_BY_NAME.has(ALIAS_TYPE_META_MAP[key].type),
         )
         .sort(),
     ).toEqual(
       [
-        "date_of_birth",
-        "dateofbirth",
-        "dob",
-        "email",
-        "email_address",
-        "emailaddress",
-        "first_name",
-        "firstname",
-        "fname",
         "id",
         "identifier",
-        "last_name",
-        "lastname",
-        "lname",
-        "ssn4",
         "common_id",
         "commonid",
         "cin",
         "medicaid_id",
         "medicaidid",
-        "county",
-        "county_name",
-        "countyname",
-        "state",
-        "state_code",
-        "state_name",
-        "statecode",
-        "statename",
-        "street_name",
-        "streetname",
-        "city",
-        "city_name",
-        "cityname",
-        "zip",
-        "zip5",
-        "zip_5",
-        "zip_code",
-        "zipcode",
       ].sort(),
     );
   });

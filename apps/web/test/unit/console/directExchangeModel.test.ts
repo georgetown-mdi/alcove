@@ -261,12 +261,12 @@ describe("previewInferredTerms", () => {
 
   test("a linkage key under a folded header is kept back, and an unlisted name is sent", () => {
     const preview = previewInferredTerms(
-      ["First Name", "Last Name", "Date of Birth", " ssn", "Given Name", "id"],
+      ["First Name", "Last Name", "Date of Birth", " ssn", "Given", "id"],
       DEFAULT_PREVIEW_IDENTITY,
       DIRECT_LINKAGE_STRATEGY_DEFAULT,
       DIRECT_DEDUPLICATE_DEFAULT,
     );
-    expect(sentColumns(preview)).toEqual(["Given Name"]);
+    expect(sentColumns(preview)).toEqual(["Given"]);
     expect(preview.refusal).toBeUndefined();
   });
 

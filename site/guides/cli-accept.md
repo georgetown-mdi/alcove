@@ -93,7 +93,7 @@ If your ID column has an entry in the `metadata` block, edit it to match the one
 **Columns your partner asked for.** Accepting wrote an entry in the `metadata` block for each column under `columns the inviting party requests from you`, and printed the names of those it does not send. An entry with `is_payload: false` is not sent. For each one you agreed to send, change it to `is_payload: true`:
 
 ```yaml
-  - name: Case_Manager_Phone_Number
+  - name: Case_Manager_Phone
     type: other
     role: payload
     is_payload: true

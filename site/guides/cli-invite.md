@@ -113,7 +113,7 @@ A name Alcove does not recognize is listed commented out at the end of `metadata
 ```yaml
   payload:
     receive:
-      - name: Case_Manager_Phone_Number
+      - name: Case_Manager_Phone
 ```
 
 **Keys** ([What you match on](./agree-on-terms.md#what-you-match-on)). `linkage_terms.linkage_keys` holds the broader matching keys your file supports. To leave out the three less certain keys, delete the entries named `LN + FN + DOB`, `swap(LN, FN) + DOB` and `split(LN) + FN + DOB`, each with every line under it. The comment above `linkage_keys` that begins "To run the highest-precision rules only" names the further keys to delete.

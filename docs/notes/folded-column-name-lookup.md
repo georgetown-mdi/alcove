@@ -29,13 +29,13 @@ The fold makes a lookup key only; the column keeps its raw header as its name.
   Taken, with no new warning or refusal.
   The `field (column)` form of the pre-run display already names each column read as a key.
 
-Matching after the fold stays exact, never fuzzy or by substring, so `ssn_last4` is not read as `ssn`.
+Matching after the fold stays exact, never fuzzy or by substring, so `ssn_status` is not read as `ssn`.
 A name ending in `_id` after the fold, such as `Member ID`, is an identifier column like `member_id`, which no exchange sends by default.
 
 ## Consequences for existing configurations
 
 Every header the lowercase-only lookup recognized is recognized as the same type after the fold: every listed name is its own lookup key, and a lowercased name ending in `_id` still ends in `_id` once folded (pinned by `packages/standardization/test/columnNameLookupKey.test.ts`).
-The fold only adds recognized headers, and each added header changes what a run declares on the same input file:
+The fold only adds recognized headers, and each added header, like each name added to the table, changes what a run declares on the same input file:
 
 - **A quick exchange** keeps back a column the lowercase-only lookup sends.
   The partner receives one payload column fewer, and the pre-run display lists the column as matched on or held back.
