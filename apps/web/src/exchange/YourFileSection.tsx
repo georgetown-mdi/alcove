@@ -66,9 +66,10 @@ export function YourFileSection({
   onContinue: () => void;
 }) {
   const narrow = useNarrowViewport();
+  const nameRef = useRef<HTMLInputElement>(null);
   const alertRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (alert !== undefined && !focusIsOnCsvDelimiter())
+    if (!focusIsOnCsvDelimiter() && document.activeElement !== nameRef.current)
       alertRef.current?.focus();
   }, [alert]);
 
@@ -86,6 +87,7 @@ export function YourFileSection({
       <p className={styles.eyebrow}>Step 1 of 3</p>
       <h1 tabIndex={-1}>Your file</h1>
       <TextInput
+        ref={nameRef}
         withAsterisk
         required
         label="Your name or agency"

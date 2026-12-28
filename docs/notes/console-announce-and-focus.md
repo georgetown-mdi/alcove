@@ -71,6 +71,7 @@ a test on each surface holds the choice.
 | `console/SftpAuthoringForm.tsx`, a refused save | An exception: the alert takes the focus, since VoiceOver speaks only the title of a live alert and the reason is in its body. It does so only while the focus is still on Save or on nothing (`focusNotMovedFrom`). |
 | `console/SignalingServerCard.tsx`, a refused address or relay | An exception: the refused field takes the focus, which has it read with the reason as its description, since a live alert is not relied on to speak the reason in VoiceOver. The same condition applies, from the button that sets them. |
 | `exchange/AcceptorConsentStep.tsx`, a press with no file chosen | An exception: the alert takes the focus, since VoiceOver speaks only its title and what to do is in its body. The same condition applies, from Accept and continue; the answer is immediate, so the focus has not moved. |
+| `exchange/YourFileSection.tsx`, a file that is refused or cannot be read | An exception: the alert takes the focus, since VoiceOver speaks only its title and the reason is in its body. The file button keeps the focus while the file is read, so the condition differs: a person who has moved on to the name or the separator keeps their place. |
 
 What a screen reader spoke of such a region was measured on 28 December 2026,
 with NVDA and Edge on Windows 11, on the saved exchange pages:
