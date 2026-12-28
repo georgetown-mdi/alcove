@@ -108,9 +108,9 @@ export type ManagedImportSource = "backup" | "command-line";
  * `imported` already holds {@link MAX_RELAY_URLS}. */
 function keepingDefaultTurnUrl(
   stored: ReadonlyArray<string>,
-  imported: Array<string>,
+  imported: ReadonlyArray<string>,
   defaultTurnUrl: string | undefined,
-): Array<string> {
+): ReadonlyArray<string> {
   if (defaultTurnUrl === undefined || imported.length >= MAX_RELAY_URLS)
     return imported;
   const at = stored.indexOf(defaultTurnUrl);
