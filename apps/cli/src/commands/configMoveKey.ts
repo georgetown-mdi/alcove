@@ -32,7 +32,6 @@ import { SET_KEY_STORE_COMMAND } from "../keyStoreOptions";
 import {
   keyStoreFailureOf,
   locationBesideFailure,
-  STORE_KEY_FILE_STEP,
   vaultSecretForNewKeyStep,
   vaultStep,
   type KeyStoreFailureCause,
@@ -74,21 +73,27 @@ function leftInPlace(
 }
 
 /**
- * The step for a store failure of `cause` during the move. The key file being
- * moved holds the key, so it replaces a key in the secret that cannot be read;
- * once it has, the command finds the two the same and finishes. A newer
- * version can compare a key it wrote with the key file, and this one cannot.
+ * The step for a store failure of `cause` during the move. The key file at
+ * `keyFilePath` holds the current key, so it replaces what the secret holds
+ * and a run cannot use; once it has, the command finds the two the same and
+ * finishes. A newer version can compare a key it wrote with the key file, and
+ * this one cannot.
  */
-function moveStep(cause: KeyStoreFailureCause): string {
+function moveStep(
+  cause: KeyStoreFailureCause,
+  keyFilePath: string,
+): string | MessageWithOperatorText {
   switch (cause) {
     case "stored-key-newer":
       return (
         "Run this command again with the newer version of Alcove that wrote " +
         "the key in the secret."
       );
-    case "stored-key-not-json":
-    case "stored-key-malformed":
-      return `${STORE_KEY_FILE_STEP}, then run this command again.`;
+    case "stored-contents":
+    case "stored-key-unreadable":
+      return messageWithOperatorText`Store the key file's contents in the secret's key_file field, as key_file=@${operatorSuppliedText(
+        keyFilePath,
+      )}, then run this command again.`;
     default:
       return `${vaultStep(cause)}, then run this command again.`;
   }
@@ -109,7 +114,7 @@ function storeFailure(
   const step =
     failure === undefined
       ? "Fix that, then run this command again."
-      : moveStep(failure.cause);
+      : moveStep(failure.cause, keyFilePath);
   return leftInPlace(
     err instanceof UsageError ? UsageError : Error,
     happened,

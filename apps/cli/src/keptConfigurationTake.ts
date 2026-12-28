@@ -50,6 +50,7 @@ import {
 import { keyFileRepairStep } from "./failureRemedy";
 import { fileKeyStore, type KeyStore } from "./keyStore";
 import {
+  emptySecretClause,
   KEY_FILE_ELSEWHERE_STEP,
   NO_KEY_FILE_AT_PATH_STEP,
   REPAIR_KEY_FILE_STEP,
@@ -106,15 +107,12 @@ export async function openKeptKey(
 function keptKeyError(location: string, err: unknown): unknown {
   const secret = secretContentsFailureOf(err);
   if (secret !== undefined) {
-    const ifNot =
-      secret.cause === "stored-key-newer"
-        ? ""
-        : ", or, if you cannot, have the secret's current version deleted in " +
-          "Vault";
+    const ifNot = emptySecretClause(secret.cause);
     return markStatesItsOwnNextStep(
       new UsageError(
         `${secret.happened}, so this invitation cannot be taken into the ` +
-          `secret. ${vaultStep(secret.cause)}${ifNot}, then accept the ` +
+          `secret. ${vaultStep(secret.cause)}` +
+          `${ifNot === undefined ? "" : `, or, ${ifNot}`}, then accept the ` +
           "invitation again.",
       ),
     );

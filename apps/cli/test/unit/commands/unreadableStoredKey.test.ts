@@ -1,5 +1,5 @@
-// A Vault secret whose `key_file` field no run can read, met by each command
-// that reads it: what the command says to do, and that taking the step lets
+// A Vault secret that holds no key a run can read, met by each command that
+// reads it: what the command says to do, and that taking the step lets
 // the same command finish.
 
 import fs from "node:fs";
@@ -23,20 +23,24 @@ const HELD_SECRET = "A".repeat(43);
 
 const NEWER_VERSION = 987654321;
 
-type Problem = "not JSON" | "malformed" | "newer";
+type Problem = "missing its field" | "not JSON" | "malformed" | "newer";
 
-const STORED: { readonly [P in Problem]: string } = {
+/** The `key_file` field, `undefined` where the secret holds only another. */
+const STORED: { readonly [P in Problem]: string | undefined } = {
+  "missing its field": undefined,
   "not JSON": `{"sharedSecret": ${HELD_SECRET}`,
   malformed: JSON.stringify({ sharedSecret: `${HELD_SECRET}?` }),
   newer: JSON.stringify({ version: NEWER_VERSION, sharedSecret: HELD_SECRET }),
 };
 
 const PROBLEMS = Object.keys(STORED) as Problem[];
+const UNREADABLE = PROBLEMS.filter((problem) => problem !== "newer");
 
 const LOCATION =
   "the Vault secret secret/alcove/agency-b at https://vault.example.org:8200";
 
 const FACTS: { readonly [P in Problem]: string } = {
+  "missing its field": `${LOCATION} holds no key_file field`,
   "not JSON": `the key_file field of ${LOCATION} is not JSON`,
   malformed:
     `the key stored in ${LOCATION} is not a key file this version of Alcove ` +
@@ -47,15 +51,23 @@ const FACTS: { readonly [P in Problem]: string } = {
 };
 
 const STORE_STEP =
-  "Store the key file's contents in the secret's key_file field, as " +
-  "key_file=@.alcove.key";
-const REPAIR_STEP =
-  "Repair the key in the secret's key_file field (do not put an older copy " +
-  "in its place)";
-const LOST_STEP =
-  "If you cannot, have the secret's current version deleted in Vault, then " +
-  "run 'alcove exchange --invitation INVITATION' with a new invitation from " +
-  "your partner, which writes the key to the secret.";
+  "Store the exchange's current key file in the secret's key_file field, as " +
+  "key_file=@PATH with the file's path (do not store an older copy: your " +
+  "partner no longer accepts it)";
+const NEWER_STEP = "Run the newer version of Alcove that wrote the key";
+
+const emptyClause = (problem: Problem): string =>
+  `f you cannot${
+    problem === "missing its field" ? " and nothing else uses this secret" : ""
+  }, have the secret's current version deleted in Vault`;
+
+/** A run's steps, with `then` after the first. */
+const runSteps = (problem: Problem, then = ""): string =>
+  problem === "newer"
+    ? `${NEWER_STEP}${then}.`
+    : `${STORE_STEP}${then}. I${emptyClause(problem)}, then run 'alcove ` +
+      "exchange --invitation INVITATION' with a new invitation from your " +
+      "partner, which writes the key to the secret.";
 
 let dir: string;
 let configFile: string;
@@ -116,6 +128,12 @@ function writeConfig(connection: Record<string, unknown>): void {
   );
 }
 
+function seed(problem: Problem): void {
+  const stored = STORED[problem];
+  if (stored === undefined) vault.seedOtherFields({ other: HELD_SECRET });
+  else vault.seed(stored);
+}
+
 const vaultFlags = (): string[] => [
   "--vault-address",
   vault.address,
@@ -127,8 +145,8 @@ const vaultFlags = (): string[] => [
   `@${path.join(dir, "sa-token")}`,
 ];
 
-/** Run `alcove ARGS`, returning how it exited ("" for no exit) and all it
- * printed. */
+/** Run `alcove ARGS`, returning how it exited or the exit code it set ("" for
+ * neither) and all it printed. */
 async function run(
   args: readonly string[],
 ): Promise<{ exit: string; output: string }> {
@@ -138,12 +156,16 @@ async function run(
   });
   const exitSpy = captureProcessExit();
   const stdio = captureStdio();
+  const previousExitCode = process.exitCode;
+  process.exitCode = undefined;
   let exit = "";
   try {
     await buildCli([...args]).parseAsync();
+    if (process.exitCode !== undefined) exit = `exit:${process.exitCode}`;
   } catch (err) {
     exit = err instanceof Error ? err.message : String(err);
   } finally {
+    process.exitCode = previousExitCode;
     stdio.restore();
     exitSpy.mockRestore();
   }
@@ -220,23 +242,40 @@ describe.each<{
 ])("alcove $command over a stored key", ({ command, connection, args }) => {
   test.each(PROBLEMS)("that is %s names a run's steps", async (problem) => {
     writeConfig(connection);
-    vault.seed(STORED[problem]);
+    seed(problem);
     const { exit, output } = await run([
       ...command.split(" "),
       ...(await args()),
       ...files(),
     ]);
     expect(exit).toBe("exit:64");
-    const steps = {
-      "not JSON": `${STORE_STEP}. ${LOST_STEP}`,
-      malformed: `${REPAIR_STEP}. ${LOST_STEP}`,
-      newer: "Run the newer version of Alcove that wrote the key.",
-    };
-    expect(output).toContain(`${FACTS[problem]}. ${steps[problem]}`);
+    expect(output).toContain(`${FACTS[problem]}. ${runSteps(problem)}`);
     expectNothingRead(output);
     expect(vault.stored()).toBe(STORED[problem]);
   });
 });
+
+test.each(PROBLEMS)(
+  "alcove doctor key-store over a stored key that is %s names a run's steps",
+  async (problem) => {
+    writeConfig(FILEDROP);
+    seed(problem);
+    const { exit, output } = await run([
+      "doctor",
+      "key-store",
+      "--config-file",
+      configFile,
+    ]);
+    expect(exit).toBe("exit:78");
+    const unwrapped = output.replace(/\s+/g, " ");
+    expect(unwrapped).toContain(`${FACTS[problem]}.`);
+    expect(unwrapped).toContain(
+      runSteps(problem, ", then run this check again"),
+    );
+    expectNothingRead(output);
+    expect(vault.stored()).toBe(STORED[problem]);
+  },
+);
 
 describe("alcove config move-key over a stored key", () => {
   const moveKey = () => run(["config", "move-key", ...files()]);
@@ -244,21 +283,24 @@ describe("alcove config move-key over a stored key", () => {
 
   beforeEach(() => {
     writeConfig(FILEDROP);
+    keyFile = path.join(dir, "keys", "agency-b.key");
+    fs.mkdirSync(path.dirname(keyFile));
     saveKeyFile(keyFile, { sharedSecret: generateSharedSecret() });
     moved = fs.readFileSync(keyFile, "utf8");
   });
 
-  test.each(["not JSON", "malformed"] as const)(
-    "that is %s says to store the key file over it, which the next run finishes",
+  test.each(UNREADABLE)(
+    "that is %s says to store the key file by its path, which the next run finishes",
     async (problem) => {
-      vault.seed(STORED[problem]);
+      seed(problem);
       const { exit, output } = await moveKey();
       expect(exit).toBe("exit:64");
       expect(output).toContain(
         `${FACTS[problem]}, and the key file at ${keyFile} was left in ` +
-          `place. ${STORE_STEP}, then run this command again.`,
+          "place. Store the key file's contents in the secret's key_file " +
+          `field, as key_file=@${keyFile}, then run this command again.`,
       );
-      expect(output).not.toContain("Repair");
+      expect(output).not.toContain("older copy");
       expectNothingRead(output);
       expect(vault.stored()).toBe(STORED[problem]);
       expect(fs.readFileSync(keyFile, "utf8")).toBe(moved);
@@ -271,7 +313,7 @@ describe("alcove config move-key over a stored key", () => {
   );
 
   test("that a newer Alcove wrote asks for the move with that version", async () => {
-    vault.seed(STORED.newer);
+    seed("newer");
     const { exit, output } = await moveKey();
     expect(exit).toBe("exit:64");
     expect(output).toContain(
@@ -292,15 +334,18 @@ describe.each([
   test.each(PROBLEMS)(
     "that is %s asks for another secret or, unused elsewhere, its delete",
     async (problem) => {
-      vault.seed(STORED[problem]);
+      seed(problem);
       const { exit, output } = await setUp();
       expect(exit).toBe("exit:64");
       expect(output).toContain(
         `${FACTS[problem]}, so nothing was written. Change --vault-path to ` +
           "a secret that holds no key and that your Vault policy covers, " +
-          "or, if no other exchange uses the key this secret holds, have " +
-          "this secret's current version deleted in Vault. Then run the " +
-          "command again.",
+          `or, if ${
+            problem === "missing its field"
+              ? "nothing else uses this secret"
+              : "no other exchange uses the key this secret holds"
+          }, have this secret's current version deleted in Vault. Then run ` +
+          "the command again.",
       );
       expectNothingRead(output);
       expect(vault.stored()).toBe(STORED[problem]);
@@ -311,35 +356,13 @@ describe.each([
       expect(vault.stored()).toBeDefined();
     },
   );
-
-  test("over a secret with no key_file field, the delete is offered only where nothing else uses the secret", async () => {
-    vi.stubGlobal("fetch", (async (url: string | URL, init?: RequestInit) =>
-      new URL(String(url)).pathname.includes("/data/")
-        ? new Response(
-            JSON.stringify({
-              data: { data: { other: "x" }, metadata: { version: 1 } },
-            }),
-            { status: 200 },
-          )
-        : vault.fetch(url, init)) as typeof fetch);
-    const { exit, output } = await setUp();
-    expect(exit).toBe("exit:64");
-    expect(output).toContain(
-      `${LOCATION} holds no key_file field, so nothing was written. `,
-    );
-    expect(output).toContain(
-      "or, if nothing else uses this secret, have this secret's current " +
-        "version deleted in Vault. Then run the command again.",
-    );
-    expect(fs.existsSync(configFile)).toBe(false);
-  });
 });
 
 test.each(PROBLEMS)(
   "alcove invite from a configuration whose stored key is %s names the steps to start over",
   async (problem) => {
     expect((await invite([input, ...vaultFlags()])).exit).toBe("");
-    vault.seed(STORED[problem]);
+    seed(problem);
     const { exit, output } = await invite([]);
     expect(exit).toBe("exit:64");
     expect(output).toContain(
@@ -362,19 +385,16 @@ test.each(PROBLEMS)(
   "alcove accept into a configuration whose stored key is %s names the step to take the invitation",
   async (problem) => {
     expect((await accept(vaultFlags())).exit).toBe("");
-    vault.seed(STORED[problem]);
+    seed(problem);
     const { exit, output } = await accept([]);
     expect(exit).toBe("exit:64");
-    const ifNot =
-      ", or, if you cannot, have the secret's current version deleted in Vault";
-    const steps = {
-      "not JSON": `${STORE_STEP}${ifNot}`,
-      malformed: `${REPAIR_STEP}${ifNot}`,
-      newer: "Run the newer version of Alcove that wrote the key",
-    };
+    const step =
+      problem === "newer"
+        ? NEWER_STEP
+        : `${STORE_STEP}, or, i${emptyClause(problem)}`;
     expect(output).toContain(
       `${FACTS[problem]}, so this invitation cannot be taken into the ` +
-        `secret. ${steps[problem]}, then accept the invitation again.`,
+        `secret. ${step}, then accept the invitation again.`,
     );
     expectNothingRead(output);
     expect(vault.stored()).toBe(STORED[problem]);

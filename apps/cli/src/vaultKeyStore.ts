@@ -189,17 +189,13 @@ function storedKeyError(
       "stored-key-newer",
       `the key stored in ${location} ${KEY_FORMAT_NEWER_FACT}`,
     );
-  return refused.failure instanceof ZodError
-    ? vaultFailure(
-        UsageError,
-        "stored-key-malformed",
-        `the key stored in ${location} ${KEY_MALFORMED_FACT}`,
-      )
-    : vaultFailure(
-        UsageError,
-        "stored-key-not-json",
-        `the ${VAULT_KEY_FILE_FIELD} field of ${location} is not JSON`,
-      );
+  return vaultFailure(
+    UsageError,
+    "stored-key-unreadable",
+    refused.failure instanceof ZodError
+      ? `the key stored in ${location} ${KEY_MALFORMED_FACT}`
+      : `the ${VAULT_KEY_FILE_FIELD} field of ${location} is not JSON`,
+  );
 }
 
 /** A failure of `cause`: what `happened`, then a run's steps for that cause. */
@@ -378,17 +374,12 @@ export function vaultKeyStore(
         `could not read ${location} (${reasonOf(answer)})`,
       );
     const document = field(answer.body, "data", "data", VAULT_KEY_FILE_FIELD);
-    if (typeof document !== "string" || typeof storedVersion !== "number") {
-      const happened = `${location} holds no ${VAULT_KEY_FILE_FIELD} field`;
-      throw markKeyStoreFailure(
-        new UsageError(
-          `${happened}. Store the key file's contents in it, as ` +
-            `${VAULT_KEY_FILE_FIELD}=@.alcove.key.`,
-        ),
+    if (typeof document !== "string" || typeof storedVersion !== "number")
+      throw vaultFailure(
+        UsageError,
         "stored-contents",
-        happened,
+        `${location} holds no ${VAULT_KEY_FILE_FIELD} field`,
       );
-    }
     const stored = readKeyDocument(
       document,
       messageWithOperatorText`key stored in ${operatorSuppliedText(location)}`,

@@ -27,7 +27,7 @@ import {
   configFileVaultKeyStore,
   vaultKeyStore,
 } from "../../src/vaultKeyStore";
-import { fakeVault, type VaultServer } from "../fakeVault";
+import { fakeVault, type FakeVault, type VaultServer } from "../fakeVault";
 import { describeAgainstOpenBao } from "../openBaoVault";
 
 const SECRET_A = "A".repeat(42) + "A";
@@ -352,19 +352,14 @@ const ADDRESS = "https://vault.example.org:8200";
 const LOCATION = `the Vault secret secret/alcove/agency-b at ${ADDRESS}`;
 const SERVICE_ACCOUNT_TOKEN = "eyJfake-service-account-token-for-tests";
 
-const NOT_A_KEY_FILE =
-  `the key stored in ${LOCATION} is not a key file this version of Alcove can ` +
-  "read. Repair the key in the secret's key_file field (do not put an older " +
-  "copy in its place). If you cannot, have the secret's current version " +
-  "deleted in Vault, then run 'alcove exchange --invitation INVITATION' with " +
-  "a new invitation from your partner, which writes the key to the secret.";
-
-const NOT_JSON =
-  `the key_file field of ${LOCATION} is not JSON. Store the key file's ` +
-  "contents in the secret's key_file field, as key_file=@.alcove.key. If you " +
-  "cannot, have the secret's current version deleted in Vault, then run " +
-  "'alcove exchange --invitation INVITATION' with a new invitation from your " +
-  "partner, which writes the key to the secret.";
+const STORE_STEP =
+  "Store the exchange's current key file in the secret's key_file field, as " +
+  "key_file=@PATH with the file's path (do not store an older copy: your " +
+  "partner no longer accepts it)";
+const LOST_STEP =
+  "If you cannot, have the secret's current version deleted in Vault, then " +
+  "run 'alcove exchange --invitation INVITATION' with a new invitation from " +
+  "your partner, which writes the key to the secret.";
 
 test.each([
   ["a shared secret of the wrong form", { sharedSecret: `${SECRET_A}?` }],
@@ -384,15 +379,16 @@ test.each([
     const err = await failureOf(() => storeOn(server).store.load());
     expect(err).toBeInstanceOf(UsageError);
     expect(exitCodeForError(err)).toBe(64);
-    const [cause, message] =
+    const happened =
       typeof stored === "string"
-        ? ["stored-key-not-json", NOT_JSON]
-        : ["stored-key-malformed", NOT_A_KEY_FILE];
-    expect(err.message).toBe(message);
+        ? `the key_file field of ${LOCATION} is not JSON`
+        : `the key stored in ${LOCATION} is not a key file this version of ` +
+          "Alcove can read";
+    expect(err.message).toBe(`${happened}. ${STORE_STEP}. ${LOST_STEP}`);
     expect(err.cause).toBeUndefined();
     expect(keyStoreFailureOf(err)).toEqual({
-      cause,
-      happened: message.slice(0, message.search(/\. (Repair|Store)/)),
+      cause: "stored-key-unreadable",
+      happened,
     });
     // Eight characters of either secret are a part of it.
     const shown = [
@@ -404,26 +400,34 @@ test.each([
   },
 );
 
-test.each([
-  ["malformed", '{"sharedSecret":"not-a-secret-value"}'],
-  ["not JSON", ".alcove.key"],
+test.each<[string, (server: FakeVault) => void]>([
+  [
+    "a malformed key",
+    (server) => server.seed('{"sharedSecret":"not-a-secret-value"}'),
+  ],
+  [
+    "a key_file field that is not JSON",
+    (server) => server.seed("not-a-secret-value"),
+  ],
+  [
+    "no key_file field",
+    (server) => server.seedOtherFields({ other: "not-a-secret-value" }),
+  ],
 ])(
-  "a stored key found %s by a write during a run is to be repaired, not replaced by the older key file",
-  async (_what, stored) => {
+  "a write during a run that finds %s asks for the current key file",
+  async (_what, damage) => {
     const server = fakeVault();
     server.seed(serializeKeyFile({ sharedSecret: SECRET_A }));
     const { store } = storeOn(server);
     await store.open();
-    server.seed(stored);
+    damage(server);
     const failure = await failureOf(() =>
       store.markRotationInFlight(SECRET_A, Date.now()),
     );
     const { message } = keyFileWriteFailure("rotation-mark", store, failure);
     expect(message).toContain(
-      "repair the key in the secret's key_file field (do not put an older " +
-        "copy in its place) and run the exchange again.",
+      `${STORE_STEP.replace("Store", "store")} and run the exchange again.`,
     );
-    expect(message).not.toContain("key_file=@");
     expect(message).not.toContain("not-a-secret-value");
   },
 );

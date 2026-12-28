@@ -37,8 +37,7 @@ export type KeyStoreFailureCause =
   | "untrusted-certificate"
   | "unreachable"
   | "stored-contents"
-  | "stored-key-not-json"
-  | "stored-key-malformed"
+  | "stored-key-unreadable"
   | "stored-key-newer"
   | "other";
 
@@ -69,8 +68,7 @@ export function keyStoreFailureOf(
 /** The causes that are about what the secret holds. */
 const SECRET_CONTENTS_CAUSES: ReadonlySet<KeyStoreFailureCause> = new Set([
   "stored-contents",
-  "stored-key-not-json",
-  "stored-key-malformed",
+  "stored-key-unreadable",
   "stored-key-newer",
 ]);
 
@@ -87,10 +85,12 @@ export function secretContentsFailureOf(
     : undefined;
 }
 
-/** The step, as a clause, that puts the local key file's key in the secret. */
-export const STORE_KEY_FILE_STEP =
-  "Store the key file's contents in the secret's key_file field, as " +
-  "key_file=@.alcove.key";
+// Where the exchange has run, a key file kept from before the move to Vault is
+// an older copy.
+const STORE_CURRENT_KEY_FILE_STEP =
+  "Store the exchange's current key file in the secret's key_file field, as " +
+  "key_file=@PATH with the file's path (do not store an older copy: your " +
+  "partner no longer accepts it)";
 
 const VAULT_STEPS: { readonly [C in KeyStoreFailureCause]: string } = {
   conflict: "Stop the other copy of this exchange",
@@ -102,11 +102,8 @@ const VAULT_STEPS: { readonly [C in KeyStoreFailureCause]: string } = {
     "Trust the CA that signed Vault's certificate: name its certificate " +
     "file in the NODE_EXTRA_CA_CERTS environment variable",
   unreachable: "Check the Vault address, and that this pod can reach it",
-  "stored-contents": STORE_KEY_FILE_STEP,
-  "stored-key-not-json": STORE_KEY_FILE_STEP,
-  "stored-key-malformed":
-    "Repair the key in the secret's key_file field (do not put an older " +
-    "copy in its place)",
+  "stored-contents": STORE_CURRENT_KEY_FILE_STEP,
+  "stored-key-unreadable": STORE_CURRENT_KEY_FILE_STEP,
   "stored-key-newer": "Run the newer version of Alcove that wrote the key",
   other: "Check the key_store address, mount and path",
 };
@@ -130,13 +127,19 @@ export const VAULT_RE_INVITE_EMPTY_CLAUSE =
   "your partner, which writes the key to the secret";
 
 /**
- * The step where the secret holds something a run cannot use and its own step
- * cannot be taken: `alcove accept` reads the key it replaces, so the secret is
- * emptied first.
+ * The clause that empties the secret where the {@link vaultStep} of `cause`,
+ * which stores the current key file in it, cannot be taken; `undefined` for
+ * any other step. A secret with no `key_file` field may be something else's.
  */
-const VAULT_KEY_LOST_STEP =
-  "if you cannot, have the secret's current version deleted in Vault, then " +
-  VAULT_RE_INVITE_EMPTY_CLAUSE;
+export function emptySecretClause(
+  cause: KeyStoreFailureCause,
+): string | undefined {
+  if (cause !== "stored-contents" && cause !== "stored-key-unreadable")
+    return undefined;
+  const condition =
+    cause === "stored-contents" ? " and nothing else uses this secret" : "";
+  return `if you cannot${condition}, have the secret's current version deleted in Vault`;
+}
 
 /** The same step where the run cannot tell whether the secret holds a key. */
 export const VAULT_RE_INVITE_EITHER_CLAUSE =
@@ -267,17 +270,19 @@ export function vaultStep(cause: KeyStoreFailureCause): string {
 
 /**
  * The steps of a run stopped by a Vault failure of `cause`, as sentences:
- * {@link vaultStep}, with `then` after it, and the step where a key that
- * cannot be read cannot be put right.
+ * {@link vaultStep}, with `then` after it, and the {@link emptySecretClause}.
+ * `alcove accept` reads the key it replaces, so the new invitation goes into
+ * the emptied secret.
  */
 export function vaultRunSteps(
   cause: KeyStoreFailureCause,
   then?: string,
 ): string {
   const step = `${vaultStep(cause)}${then === undefined ? "" : `, ${then}`}.`;
-  return cause === "stored-key-not-json" || cause === "stored-key-malformed"
-    ? `${step} ${sentenceStart(VAULT_KEY_LOST_STEP)}.`
-    : step;
+  const ifNot = emptySecretClause(cause);
+  return ifNot === undefined
+    ? step
+    : `${step} ${sentenceStart(ifNot)}, then ${VAULT_RE_INVITE_EMPTY_CLAUSE}.`;
 }
 
 /**
@@ -319,12 +324,7 @@ const KEY_STORE_WORDS: { readonly [K in KeyStoreKind]: KeyStoreWords } = {
   vault: {
     noun: "Vault secret",
     lead: "",
-    // The run read a key from the secret when it began, so a key file kept
-    // from before the move to Vault is an older copy.
-    fix: (cause) =>
-      vaultStep(
-        cause === "stored-key-not-json" ? "stored-key-malformed" : cause,
-      ),
+    fix: vaultStep,
   },
 };
 
