@@ -167,7 +167,7 @@ bound is in
 A run stops before it connects when a column it matches on has no usable value in any row ([Columns that may be blank](EXCHANGE_REFERENCE.md#columns-that-may-be-blank)). Correct the file, or tick **May be blank** for the column:
 
 - **Creating or accepting an invitation.** The step that lists your columns says so under the column, and the exchange cannot start until you choose a corrected file, change the column's type, or tick the checkbox there. If the page could not check the file, you can go on, and the run checks it. The console writes your choice into `alcove.yaml` as `allowed_blank_columns`.
-- **A configuration you opened.** Each column its `allowed_blank_columns` names shows the checkbox ticked, on **Matching & sharing**; unticking it and saving takes the name out of the file. A name your input file does not have is not shown there, and a save keeps it.
+- **A configuration you opened.** Each column its `allowed_blank_columns` names shows the checkbox ticked, on **Matching & sharing**; unticking it and saving takes the name out of the file. A name your input file does not have is not shown there, and a save keeps it. **Reset to defaults** clears every tick, and a save after it takes out every name, those your input file does not have included.
 - **An invitation accepted into an `alcove.yaml` you kept.** The columns step offers no checkbox, since the run uses that file's own setting. Open the file to change it.
 - **A quick exchange.** Nothing is checked before the run. Where the run stops, the message has the checkbox for each blank column; tick it and choose **Try again**. The choice lasts until you choose another file or start over.
 
