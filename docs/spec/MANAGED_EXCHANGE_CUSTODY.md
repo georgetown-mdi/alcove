@@ -417,11 +417,8 @@ The code: `encodeManagedExchangeArtifact` and `reconstructRecordFromArtifact`
   credential may be written in or a Connection settings save refuses. The `turn`
   and `stun` urls of the file's `invitation_relay` are held to the same url
   checks, and to the count an invitation takes (`MAX_RELAY_LOCATOR_URLS`). The
-  refusal names each setting, never a url's text. For a url in `connection.turn`
-  or `connection.stun` it names the place of the url's entry in the file's list.
-  An `invitation_relay` entry may join several urls with commas, so there a port
-  or length refusal gives the url's place counting each url, and an `=` refusal
-  names the list alone.
+  refusal names each setting and the place of the url's entry in the file's
+  list, never the url's text.
 - **Relay settings an import leaves out** (`relaySettingsUsedHere`, the same
   file), importing the rest: each `turn` entry stating a `username` or
   `credential`, since a run here makes a relay's sign-in from the shared

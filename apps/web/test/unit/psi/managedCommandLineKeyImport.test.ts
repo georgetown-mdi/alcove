@@ -1661,22 +1661,31 @@ describe("the exchange's own relay settings across the command-line files", () =
       "an invitation's url on a port no relay is dialed on",
       "  invitation_relay:\n    turn:\n      - turn:a.example.org\n" +
         "      - turn:b.example.org:70000\n",
-      "In connection.invitation_relay.turn, counting each url: url 2: the " +
-        "turn url names a port that is not from 1 to 65535.",
+      "Entry 2 in connection.invitation_relay.turn: the turn url names a " +
+        "port that is not from 1 to 65535.",
+      "b.example.org",
+    ],
+    [
+      "an invitation's bad url after an entry joining two urls",
+      "  invitation_relay:\n    turn:\n" +
+        "      - 'turn:a.example.org,turn:a.example.org:443'\n" +
+        "      - turn:b.example.org:70000\n",
+      "Entry 2 in connection.invitation_relay.turn: the turn url names a " +
+        "port that is not from 1 to 65535.",
       "b.example.org",
     ],
     [
       "an invitation's TURN url that may hold a credential",
       "  invitation_relay:\n    turn:\n      - turn:pw=hidden.example.org\n",
-      "A url in connection.invitation_relay.turn holds an = sign where a " +
-        "credential may be",
+      "Entry 1 in connection.invitation_relay.turn holds an = sign where " +
+        "a credential may be",
       "hidden",
     ],
     [
       "an invitation's STUN url that may hold a credential",
       "  invitation_relay:\n    stun:\n      - stun:pw=hidden.example.org\n",
-      "A url in connection.invitation_relay.stun holds an = sign where a " +
-        "credential may be",
+      "Entry 1 in connection.invitation_relay.stun holds an = sign where " +
+        "a credential may be",
       "hidden",
     ],
     [
