@@ -1038,7 +1038,7 @@ test("a server the first-use key check does not reach is answered with the comma
     ).rejects.toThrow("exit:69");
     const stderr = stdio.stderrWrites.join("");
     expect(stderr).toContain(
-      "Check the host and port in the sftp:// address you gave",
+      "Check the host and port in the server address you gave",
     );
     expect(stderr).not.toContain("connection.server");
   } finally {

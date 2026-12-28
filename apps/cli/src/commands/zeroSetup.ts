@@ -941,9 +941,9 @@ export async function handler(argv: Arguments): Promise<void> {
         : { mode: "ephemeral" };
       // The last refusal decided from local inputs, ahead of the wake call and
       // the host-key probe, the run's first network contact.
-      assertHostKeyTrustCanBeEstablished(connection, hostKeyPersistence);
-      await wakeServerThrough(provision, connection, log);
       try {
+        assertHostKeyTrustCanBeEstablished(connection, hostKeyPersistence);
+        await wakeServerThrough(provision, connection, log);
         await establishHostKeyTrust(connection, {
           verbosity,
           loggerName: "alcove",

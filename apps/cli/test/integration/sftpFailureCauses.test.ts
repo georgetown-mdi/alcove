@@ -5,10 +5,13 @@ import path from "node:path";
 import type { AddressInfo, Socket } from "node:net";
 
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { encodeInvitation } from "@alcove/core/config/invitation";
+import { prepareForExchange } from "@alcove/core/exchange";
 import { ConnectionError } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { REFUSED_LOOPBACK_PORT } from "@alcove/testkit/refusedPort";
 
+import { saveConfig } from "../../src/config";
 import { SSH2SFTPClientAdapter } from "../../src/connection/ssh2SftpAdapter";
 import { describeCliRun, startCli } from "../cliProcess";
 import {
@@ -125,6 +128,146 @@ test("a refused password names the user, and never the password", async () => {
   expect(finished.stderr).not.toContain(WRONG_PASSWORD);
   expect(finished.fd3).not.toContain(WRONG_PASSWORD);
 });
+
+const ROW = {
+  first_name: "Bob",
+  last_name: "Jones",
+  date_of_birth: "1990-01-02",
+};
+const OTHER_PIN = `SHA256:${"A".repeat(43)}`;
+
+/** The configuration an online acceptance keeps, pinning `pin` for the test
+ * server. */
+function saveKeptConfiguration(pin: string): void {
+  const { linkageTerms, metadata } = prepareForExchange(
+    {},
+    "Ana",
+    [ROW],
+    Object.keys(ROW),
+  );
+  saveConfig(path.join(work, "alcove.yaml"), {
+    connection: {
+      channel: "sftp",
+      server: {
+        host: srv.host,
+        port: srv.port,
+        username: srv.usera.username,
+        hostKeyFingerprint: pin,
+        path: remotePath(srv, NS),
+      },
+    },
+    linkageTerms,
+    metadata,
+  });
+}
+
+/** Run an online `alcove invite` or `alcove accept` against the test server. */
+async function runOnline(
+  command: "invite" | "accept",
+  { pin, password }: { pin?: string; password?: string },
+): Promise<FinishedCli> {
+  const auth = serverAuth(srv.usera);
+  const secret = password ?? auth.password;
+  const credential = path.join(work, "credential");
+  fs.writeFileSync(credential, secret ?? auth.privateKey ?? "", {
+    mode: 0o600,
+  });
+  const { linkageTerms } = prepareForExchange(
+    {},
+    "Ben",
+    [ROW],
+    Object.keys(ROW),
+  );
+  return startCli({
+    args: [
+      command,
+      ...(pin === undefined ? [] : ["--server-host-key-fingerprint", pin]),
+      secret === undefined ? "--server-private-key" : "--server-password",
+      `@${credential}`,
+      "--max-reconnect-attempts",
+      "0",
+      "--identity",
+      "Ana",
+      "--event-stream",
+      ...(command === "accept" ? ["--consent-to-terms"] : []),
+      `sftp://${auth.username}@${srv.host}:${srv.port}${remotePath(srv, NS)}`,
+      ...(command === "accept"
+        ? [
+            await encodeInvitation({
+              version: "1",
+              linkageTerms,
+              sharedSecret: "A".repeat(43),
+              expires: new Date(Date.now() + 3_600_000).toISOString(),
+            }),
+          ]
+        : []),
+      "in.csv",
+      "out",
+    ],
+    cwd: work,
+    timeoutMs: RUN_BUDGET_MS,
+    eventStream: true,
+  }).finished;
+}
+
+test.each(["invite", "accept"] as const)(
+  "an online alcove %s with a refused password is told what to pass",
+  async (command) => {
+    const finished = await runOnline(command, {
+      pin: srv.hostKeyFingerprint,
+      password: WRONG_PASSWORD,
+    });
+    const terminal = terminalOf(finished);
+    expect(terminal.cause).toMatchObject({ kind: "sftp-sign-in-refused" });
+    expect(terminal.nextStep).toContain(
+      "(--server-username, --server-password or the server address)",
+    );
+    expect(terminal.nextStep).not.toContain("connection.server");
+    expect(finished.stderr).not.toContain(WRONG_PASSWORD);
+  },
+);
+
+test.each<{
+  run: string;
+  command: "invite" | "accept";
+  kept?: string;
+  pin?: string;
+  step: string;
+}>([
+  {
+    run: "online invite",
+    command: "invite",
+    pin: OTHER_PIN,
+    step:
+      "pass the new fingerprint as --server-host-key-fingerprint (beside or " +
+      "in place of the old one), or leave that option out and run again",
+  },
+  {
+    run: "online acceptance using its configuration's pin",
+    command: "accept",
+    kept: OTHER_PIN,
+    step:
+      "add the new fingerprint to connection.server.host_key_fingerprint " +
+      "(beside or in place of the old one), or remove that field and run again",
+  },
+  {
+    run: "online acceptance passing a key over its configuration's pin",
+    command: "accept",
+    kept: OTHER_PIN,
+    pin: OTHER_PIN,
+    step:
+      "pass the new fingerprint as --server-host-key-fingerprint (beside or " +
+      "in place of the old one), then run again.",
+  },
+])(
+  "a changed host key on an $run names where the pin came from",
+  async ({ command, kept, pin, step }) => {
+    if (kept !== undefined) saveKeptConfiguration(kept);
+    const terminal = terminalOf(await runOnline(command, { pin }));
+    expect(terminal.cause).toMatchObject({ kind: "sftp-host-key-changed" });
+    expect(terminal.nextStep).toContain(step);
+  },
+);
 
 test("a port nothing listens on names the server", async () => {
   const terminal = terminalOf(

@@ -23,7 +23,9 @@ import {
   configAppearedLateClauseShown,
   configAppearedLateRefusal,
   isConfigAppearedLate,
+  markRemedyContext,
   recreateConfigurationClause,
+  type KeptHostKeyPin,
 } from "./failureRemedy";
 import type { ResolvedDataSpec } from "./dataSpec";
 import { folderSourcesFromUrl } from "./connection/folderSources";
@@ -144,6 +146,8 @@ interface OnlineBootstrapParams {
    * config, which names another server, is unchanged.
    */
   namesKeptServer?: boolean;
+  /** See protocol.OnlineSetup.keptHostKeyPin. */
+  keptHostKeyPin?: KeptHostKeyPin;
   /** See protocol.FileSyncRuntimeOptions. */
   writeWithoutRenamingNoticeShown?: boolean;
   /**
@@ -391,7 +395,16 @@ export async function runOnlineBootstrap(
       csvDelimiter: params.csvDelimiter,
     },
   });
-  assertHostKeyTrustCanBeEstablished(params.connection, hostKeyPersistence);
+  // The address and credentials of an online setup come from its command line.
+  const sftpSources = {
+    sftpSettings: "command-line",
+    keptHostKeyPin: params.keptHostKeyPin,
+  } as const;
+  try {
+    assertHostKeyTrustCanBeEstablished(params.connection, hostKeyPersistence);
+  } catch (err) {
+    throw markRemedyContext(err, sftpSources);
+  }
 
   await wakeServerThrough(
     provision,
@@ -408,11 +421,15 @@ export async function runOnlineBootstrap(
   // not rewritten, so a pin for its own server is written now; a fresh one
   // takes it from writeConfig, so a failure before that leaves no pin and the
   // next attempt asks again (still failing closed, never silently downgraded).
-  await establishHostKeyTrust(params.connection, {
-    verbosity: params.verbosity,
-    loggerName: params.loggerName,
-    persistence: hostKeyPersistence,
-  });
+  try {
+    await establishHostKeyTrust(params.connection, {
+      verbosity: params.verbosity,
+      loggerName: params.loggerName,
+      persistence: hostKeyPersistence,
+    });
+  } catch (err) {
+    throw markRemedyContext(err, sftpSources);
+  }
 
   // Cloned after the host-key step, so the live connect has its pin.
   // applyConnectionOverrides does the cloning: the credential application
@@ -454,6 +471,7 @@ export async function runOnlineBootstrap(
       params.writePlainLine,
     ),
     onlineSetup: {
+      keptHostKeyPin: params.keptHostKeyPin,
       configPath: params.configPath,
       kept: params.reuseExistingConfig === true,
       accepting: params.expectedPartnerDeduplicate !== undefined,

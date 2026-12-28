@@ -169,6 +169,7 @@ import {
 import {
   connectionOverKeptServer,
   keptHostKeyDiffersLine,
+  keptHostKeyPinOf,
 } from "./acceptKeptServer";
 import {
   acceptSigningIdentity,
@@ -237,6 +238,7 @@ import {
   looksLikeUrl,
   type RunnableConnectionConfig,
 } from "../connectionFromUrl";
+import type { KeptHostKeyPin } from "../failureRemedy";
 import {
   dialedBrokerHostAndPort,
   type DialedBrokerHostAndPort,
@@ -860,6 +862,8 @@ interface OnlineAcceptReady extends AcceptReadyShared {
   /** Whether `connection` names the kept configuration's own SFTP server, so
    * a host key confirmed on first use is pinned there. */
   namesKeptServer: boolean;
+  /** See {@link keptHostKeyPinOf}. */
+  keptHostKeyPin?: KeptHostKeyPin;
   /**
    * The kept configuration's start-mode `server.provision` block, its auth
    * `@path` references read, where `connection` names that configuration's
@@ -2382,6 +2386,8 @@ async function validateOnlineAccept(
   const namesKeptServer =
     keptConfig !== undefined &&
     namesKeptSftpServer(keptConfig.connection, connection);
+  const keptHostKeyPin =
+    keptConfig && keptHostKeyPinOf(connection, keptConfig, options);
   return {
     ...shared,
     mode: "online",
@@ -2400,6 +2406,7 @@ async function validateOnlineAccept(
       tokenMaxAgeDays: keptConfig.authentication.tokenMaxAgeDays,
     }),
     namesKeptServer,
+    ...(keptHostKeyPin !== undefined && { keptHostKeyPin }),
     ...(namesKeptServer &&
       options.serverProvision === undefined && {
         keptProvision: startModeProvisionOf(connection),
@@ -3978,6 +3985,7 @@ async function runAcceptedExchange(
     reuseExistingConfig: ready.reuseExistingConfig,
     keptIdentityFile: ready.keptIdentityFile,
     namesKeptServer,
+    keptHostKeyPin: ready.mode === "online" ? ready.keptHostKeyPin : undefined,
     writeWithoutRenamingNoticeShown:
       ready.mode === "online" && ready.reuseExistingConfig,
     provision:

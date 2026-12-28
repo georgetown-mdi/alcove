@@ -106,11 +106,19 @@ export type ArrivalWait = "exchange" | "online-invitation";
 
 /**
  * Where the person who ran the command changes its SFTP settings: the
- * configuration file, a quick exchange's own command line, or the address and
- * `--connect-timeout` of `alcove doctor host-key`.
+ * configuration file; the command line of a quick exchange or of an online
+ * `alcove invite` or `alcove accept`; or the address and `--connect-timeout`
+ * of `alcove doctor host-key`.
  */
 export type SftpSettingsSource =
   "configuration" | "command-line" | "host-key-probe";
+
+/**
+ * Where an online `alcove accept` that keeps a configuration naming its server
+ * took the pinned host key: from that configuration, or from
+ * `--server-host-key-fingerprint` in place of a key the configuration pins.
+ */
+export type KeptHostKeyPin = "from-configuration" | "replaced-by-option";
 
 /** What a remedy needs to know about the run beyond the cause's own facts. */
 export interface RemedyContext {
@@ -118,6 +126,9 @@ export interface RemedyContext {
   /** Where the run took its SFTP settings from; the configuration where
    * absent. */
   readonly sftpSettings?: SftpSettingsSource;
+  /** See {@link KeptHostKeyPin}; absent where no kept configuration bears on
+   * the pinned key. */
+  readonly keptHostKeyPin?: KeptHostKeyPin;
   /**
    * The run authenticated with a key file an earlier run or a provisioning
    * command wrote, which may be an older copy than the partner's.
@@ -301,45 +312,71 @@ const INVITATION_RELAY_KEY_REFUSED_REMEDIES = {
 export const HOST_KEY_PROBE_DIALS_ONCE =
   "the probe dials once and is not re-dialed";
 
-const READ_HOST_KEY_STEP =
+const ADDRESS_GIVEN = "in the server address you gave";
+
+const readHostKeyStep = (host: string): string =>
   "Read the server's key with 'alcove doctor host-key sftp://HOST[:PORT]', " +
-  "HOST being the configured host (with docker, give 'doctor host-key ...' " +
+  `HOST being ${host} (with docker, give 'doctor host-key ...' ` +
   "as the image's command), confirm it with the server's administrator, " +
   "then pass it as --server-host-key-fingerprint SHA256:...";
 
 const hostKeyNotPinned = (
   _cause: FailureCauseOfKind<"sftp-host-key-not-pinned">,
-  { hostKeyTrustForRunOnly }: RemedyContext,
-): string =>
-  hostKeyTrustForRunOnly === true
-    ? `${READ_HOST_KEY_STEP}, or run from an interactive terminal (with ` +
-      "docker, add -it) to review and accept the presented key for this run " +
-      "only."
-    : `${READ_HOST_KEY_STEP}, or set connection.server.host_key_fingerprint ` +
-      "in the configuration. Or run once from an interactive terminal (with " +
-      "docker, add -it) to review and pin the presented key.";
+  { hostKeyTrustForRunOnly, sftpSettings }: RemedyContext,
+): string => {
+  const onCommandLine = sftpSettings === "command-line";
+  const read = readHostKeyStep(
+    onCommandLine ? `the host ${ADDRESS_GIVEN}` : "the configured host",
+  );
+  if (hostKeyTrustForRunOnly === true)
+    return (
+      `${read}, or run from an interactive terminal (with docker, add -it) ` +
+      "to review and accept the presented key for this run only."
+    );
+  return (
+    (onCommandLine
+      ? `${read}. `
+      : `${read}, or set connection.server.host_key_fingerprint in the ` +
+        "configuration. ") +
+    "Or run once from an interactive terminal (with docker, add -it) to " +
+    "review and pin the presented key."
+  );
+};
 
-const ADDRESS_GIVEN = "in the sftp:// address you gave";
+const PASS_NEW_FINGERPRINT =
+  "pass the new fingerprint as --server-host-key-fingerprint (beside or in " +
+  "place of the old one)";
 
 const hostKeyChangedStep = (
   _cause: FailureCauseOfKind<"sftp-host-key-changed">,
-  { sftpSettings }: RemedyContext,
-): string =>
-  "Confirm the new fingerprint with whoever runs the server before you " +
-  "accept it. If they changed the key, " +
-  (sftpSettings === "command-line"
-    ? "pass the new fingerprint as --server-host-key-fingerprint (beside or " +
-      "in place of the old one), or leave that option out and run again from " +
-      "an interactive terminal to review the presented key."
-    : "add the new fingerprint to " +
+  { sftpSettings, keptHostKeyPin }: RemedyContext,
+): string => {
+  const confirm =
+    "Confirm the new fingerprint with whoever runs the server before you " +
+    "accept it. If they changed the key, ";
+  if (
+    sftpSettings !== "command-line" ||
+    keptHostKeyPin === "from-configuration"
+  )
+    return (
+      `${confirm}add the new fingerprint to ` +
       "connection.server.host_key_fingerprint (beside or in place of the old " +
       "one), or remove that field and run again from an interactive terminal " +
-      "to review and pin the presented key.");
+      "to review and pin the presented key."
+    );
+  // Leaving the option out would use the configuration's pin, not ask.
+  return keptHostKeyPin === "replaced-by-option"
+    ? `${confirm}${PASS_NEW_FINGERPRINT}, then run again.`
+    : `${confirm}${PASS_NEW_FINGERPRINT}, or leave that option out and run ` +
+        "again from an interactive terminal to review the presented key.";
+};
 
 const CREDENTIAL_OPTIONS = {
-  password: "--server-password",
-  key: "--server-private-key",
-  "password-and-key": "--server-password and --server-private-key",
+  password: "--server-username, --server-password or the server address",
+  key: "--server-username or the server address, and --server-private-key",
+  "password-and-key":
+    "--server-username, --server-password or the server address, and " +
+    "--server-private-key",
 } as const;
 
 /** A retry with the same credential is refused the same way, so each step
@@ -356,8 +393,7 @@ const signInRefusedStep = (
       : "Set the password or private key this server takes for that user " +
           "under connection.server, then run again.";
   const setWhere = onCommandLine
-    ? "--server-username or the sftp:// address, and " +
-      CREDENTIAL_OPTIONS[credential]
+    ? CREDENTIAL_OPTIONS[credential]
     : "under connection.server";
   return (
     `Correct the username or ${
@@ -385,7 +421,8 @@ const serverUnreachableStep = (
     }, and that this computer can look it up, then run again.`;
   const hostAndPort = configured
     ? "the server's host and port (connection.server)"
-    : `the host and port ${ADDRESS_GIVEN}`;
+    : `the host and port ${ADDRESS_GIVEN}` +
+      (sftpSettings === "command-line" ? " (or in --server-port)" : "");
   return failure === "no-connection"
     ? `Check ${hostAndPort}, and that this computer's network lets it ` +
         "connect there, then run again."
@@ -416,7 +453,7 @@ const SFTP_SERVER_NOT_SSH_REMEDIES = {
     "the same: ask whoever administers the server whether this computer's " +
     "address may reach the SFTP port, then run again.",
   "non-ssh":
-    "Check that the configured host and port name the SFTP service, and " +
+    "Check that the host and port name the SFTP service, and " +
     "that no proxy or middlebox stands in front of them, then run again. An " +
     "SSH server whose banner approaches the " +
     `${PEER_ANSWER_READ_MAX_BYTES}-byte read bound, or that identifies ` +
@@ -874,10 +911,13 @@ export const CLI_FAILURE_REMEDIES: {
   "partner-channel-not-reliable": () => PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
   "sftp-host-key-not-pinned": hostKeyNotPinned,
   "sftp-host-key-not-trusted": () => SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,
-  "sftp-host-key-not-read": () =>
+  "sftp-host-key-not-read": (_cause, { sftpSettings }) =>
     `Run the command again (${HOST_KEY_PROBE_DIALS_ONCE}), and if the ` +
     "server is slow to answer, raise the connect timeout with " +
-    "--connection-timeout or connection.options.server_connect_timeout_ms.",
+    "--connection-timeout" +
+    (sftpSettings === "command-line"
+      ? "."
+      : " or connection.options.server_connect_timeout_ms."),
   "sftp-host-key-changed": hostKeyChangedStep,
   "sftp-server-not-ssh": ({ answer }) => SFTP_SERVER_NOT_SSH_REMEDIES[answer],
   "sftp-connections-refused": () => SFTP_CONNECTIONS_REFUSED_REMEDY,
@@ -943,6 +983,7 @@ type RunRemedyContext = Partial<
     RemedyContext,
     | "arrivalWait"
     | "sftpSettings"
+    | "keptHostKeyPin"
     | "fromKeyFile"
     | "accepting"
     | "keyStoreKind"
@@ -960,6 +1001,8 @@ const KINDS_READING_RUN_CONTEXT: ReadonlySet<FailureCauseKind> = new Set([
   "shared-secret-unusable",
   "sftp-server-unreachable",
   "sftp-sign-in-refused",
+  "sftp-host-key-not-pinned",
+  "sftp-host-key-not-read",
   "sftp-host-key-changed",
   "sftp-folder-missing",
 ]);

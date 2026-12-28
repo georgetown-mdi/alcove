@@ -43,6 +43,8 @@ import { resolvePartnerCertificateOrAbort } from "@alcove/core/exchange/signingC
 import { signingKeyArgument } from "@alcove/party-files/signingIdentityLocation";
 import { withCommandsToCopy } from "@alcove/errors/commandsToCopy";
 
+import { builder as acceptOptions } from "../../src/commands/accept";
+import { builder as inviteOptions } from "../../src/commands/invite";
 import { builder as quickExchangeOptions } from "../../src/commands/zeroSetup";
 import {
   FILE_URL_SOURCE,
@@ -1606,6 +1608,8 @@ test("an unreached SFTP server's step follows how it failed", () => {
 const SFTP_SETTING_CAUSES = [
   ...SAMPLES["sftp-server-unreachable"],
   ...SAMPLES["sftp-sign-in-refused"],
+  ...SAMPLES["sftp-host-key-not-pinned"],
+  ...SAMPLES["sftp-host-key-not-read"],
   ...SAMPLES["sftp-host-key-changed"],
   ...SAMPLES["sftp-folder-missing"],
 ];
@@ -1618,11 +1622,12 @@ const CONFIGURATION_KEY = /connection\.[a-z_]/;
 const sftpStep = (
   cause: FailureCause,
   sftpSettings?: RemedyContext["sftpSettings"],
+  keptHostKeyPin?: RemedyContext["keptHostKeyPin"],
 ): string =>
   failureRemedy(
     markRemedyContext(
       markFailureCause(new Error(failureCauseSentence(cause)), cause),
-      { sftpSettings },
+      { sftpSettings, keptHostKeyPin },
     ),
   ) ?? "";
 
@@ -1632,36 +1637,63 @@ test.each(SFTP_SETTING_CAUSES.map((cause) => [JSON.stringify(cause), cause]))(
     const configured = sftpStep(cause as FailureCause);
     expect(configured).toBe(remedyForCause(cause as FailureCause));
     expect(configured).toMatch(CONFIGURATION_KEY);
-    const quick = sftpStep(cause as FailureCause, "command-line");
-    expect(quick).not.toMatch(CONFIGURATION_KEY);
-    expect(quick).toMatch(/sftp:\/\/ address|--server-/);
+    const onCommandLine = sftpStep(cause as FailureCause, "command-line");
+    expect(onCommandLine).not.toMatch(CONFIGURATION_KEY);
+    expect(onCommandLine).toMatch(/server address|--server-|--connection-/);
   },
 );
 
-test("every option a quick exchange's SFTP step names is one it takes", () => {
-  const parser = quickExchangeOptions(yargs([]));
-  const taken = Object.keys(
-    (
-      parser as unknown as { getOptions(): { key: Record<string, unknown> } }
-    ).getOptions().key,
+const CHANGED_HOST_KEY = SAMPLES["sftp-host-key-changed"][0];
+
+test("an acceptance keeping a configuration answers a changed host key for where its pin came from", () => {
+  expect(sftpStep(CHANGED_HOST_KEY, "command-line", "from-configuration")).toBe(
+    sftpStep(CHANGED_HOST_KEY),
   );
-  const named = SFTP_SETTING_CAUSES.flatMap((cause) =>
-    [...sftpStep(cause, "command-line").matchAll(/--([a-z-]+)/g)].map(
-      ([, option]) => option,
-    ),
+  const replaced = sftpStep(
+    CHANGED_HOST_KEY,
+    "command-line",
+    "replaced-by-option",
   );
-  expect(new Set(named)).toEqual(
-    new Set([
-      "connection-timeout",
-      "server-username",
-      "server-password",
-      "server-private-key",
-      "server-host-key-fingerprint",
-      "outbound-path",
-    ]),
-  );
-  for (const option of named) expect(taken).toContain(option);
+  expect(replaced).toContain("--server-host-key-fingerprint");
+  expect(replaced).not.toContain("leave that option out");
 });
+
+test.each([
+  ["a quick exchange", quickExchangeOptions],
+  ["alcove invite", inviteOptions],
+  ["alcove accept", acceptOptions],
+])(
+  "every option a command-line SFTP step names is one %s takes",
+  (_, builder) => {
+    const parser = builder(yargs([]));
+    const taken = Object.keys(
+      (
+        parser as unknown as { getOptions(): { key: Record<string, unknown> } }
+      ).getOptions().key,
+    );
+    const named = SFTP_SETTING_CAUSES.flatMap((cause) =>
+      [
+        sftpStep(cause, "command-line"),
+        sftpStep(cause, "command-line", "replaced-by-option"),
+      ].flatMap((step) =>
+        // `add -it` is docker's own option.
+        [...step.matchAll(/--([a-z-]+)/g)].map(([, option]) => option),
+      ),
+    );
+    expect(new Set(named)).toEqual(
+      new Set([
+        "connection-timeout",
+        "server-port",
+        "server-username",
+        "server-password",
+        "server-private-key",
+        "server-host-key-fingerprint",
+        "outbound-path",
+      ]),
+    );
+    for (const option of named) expect(taken).toContain(option);
+  },
+);
 
 test("the host-key probe's step for an unreached server names its own address and timeout", () => {
   const steps = SAMPLES["sftp-server-unreachable"].map((cause) =>
@@ -1669,7 +1701,8 @@ test("the host-key probe's step for an unreached server names its own address an
   );
   for (const step of steps) {
     expect(step).not.toMatch(CONFIGURATION_KEY);
-    expect(step).toContain("sftp:// address");
+    expect(step).toContain("server address");
+    expect(step).not.toContain("--server-port");
   }
   expect(steps.at(-1)).toContain("raise --connect-timeout");
   expect(steps.join()).not.toContain("--connection-timeout");
@@ -1708,7 +1741,7 @@ test("a server that is not an SSH server names the allowlist when it sent nothin
     answer: "non-ssh",
     shape: "tls-alert",
   });
-  expect(nonSsh).toContain("configured host and port");
+  expect(nonSsh).toContain("host and port name the SFTP service");
   expect(nonSsh).toContain(String(PEER_ANSWER_READ_MAX_BYTES));
 });
 
