@@ -123,7 +123,7 @@ if ($Action -eq 'install') {
     foreach ($program in $expected, $addon) {
         $shown = (Get-Item -LiteralPath $program).VersionInfo.LegalCopyright
         Write-Host "$program copyright: $shown"
-        if (-not $want -or $shown -cne $want) { Stop-WithScope "$program reports the copyright '$shown', expected the first line of the installed NOTICE, '$want'." }
+        if (-not $want -or $shown -cne $want) { Stop-WithScope "$program reports the copyright '$shown', expected the first line of the installed NOTICE, '$want'. alcove.exe takes it from native/windows/launcher/alcove.rc, and the addon from engine/private_set_intersection/napi/psi_native.rc by a new engine release." }
     }
     foreach ($place in $menuEntries.Keys) {
         $present = Test-Path -LiteralPath $menuEntries[$place]
