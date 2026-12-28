@@ -109,7 +109,8 @@ These resolve at build or run time, so they have no pin to route:
   holds that toolchain's C and C++ runtime, so a fix to the runtime reaches it
   only through a new engine release and re-vendor. The linker version in the
   prebuild's PE header, `14.52` in the first such build, tells which toolchain's
-  runtime a prebuild holds.
+  runtime a prebuild holds. The image's Windows SDK compiles the prebuild's
+  version resource.
 - The `node:26-bookworm-slim` and `node:26-alpine` images the `validate-linux`
   job of `psi_engine_build.yaml` loads the Linux prebuilds in. The libc floor
   is the one `check-libc-floor.sh` holds in the same workflow's build legs.

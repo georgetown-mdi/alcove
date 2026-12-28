@@ -11,7 +11,9 @@ name: PSI Engine Build
 #                    check-libc-floor.sh fails a leg above it. The macOS legs
 #                    check the addon's Mach-O arch and minimum macOS. The
 #                    Windows leg links the C and C++ runtime statically and
-#                    fails on an addon that names a runtime file.
+#                    fails on an addon that names a runtime file. It also
+#                    links a version resource, psi_native.rc, and fails on an
+#                    addon that does not show NOTICE's copyright.
 #   validate-linux   loads each Linux prebuild in its own libc on a runner of
 #                    its own arch.
 #   build-bundle     the WebAssembly engine and the rolled-up bundle.
@@ -218,6 +220,38 @@ jobs:
             exit 1
           }
 
+      - name: Compile the addon's version resource (Windows)
+        # A commit without the resource, which psi_engine_rebuild.yaml can name,
+        # builds without it; the caller's own ref must have it. rc.exe is the
+        # Windows SDK's, from the Visual Studio developer shell.
+        if: >-
+          runner.os == 'Windows' && (inputs.commit == '' ||
+          hashFiles('engine/private_set_intersection/napi/psi_native.rc') != '')
+        shell: pwsh
+        run: |
+          $version = (Get-Content -Raw package.json | ConvertFrom-Json).version
+          if ($version -notmatch '^\d+\.\d+\.\d+-alcove\.\d+$') {
+            Write-Host "::error::the version '$version' in engine/package.json is not <upstream version>-alcove.<N>"
+            exit 1
+          }
+          Set-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'psi_native_version.h') -Encoding ascii -Value @(
+            "#define PSI_VERSION_NUMBERS $($version -replace '-alcove' -replace '\.', ',')"
+            "#define PSI_VERSION_TEXT `"$version`""
+          )
+
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          Import-Module (Join-Path $vs 'Common7\Tools\Microsoft.VisualStudio.DevShell.dll')
+          Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=x64 -host_arch=x64' | Out-Null
+
+          $resource = Join-Path $env:RUNNER_TEMP 'psi_native.res'
+          & rc.exe /nologo /i $env:RUNNER_TEMP /fo $resource private_set_intersection\napi\psi_native.rc
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "::error::rc.exe exited with code $LASTEXITCODE"
+            exit 1
+          }
+          "VERSION_RESOURCE=$resource" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
       - name: Build the addon
         env:
           MACOS_MIN: ${{ matrix.macos_min }}
@@ -239,6 +273,7 @@ jobs:
               --cxxopt=/std:c++17 --host_cxxopt=/std:c++17 \
               --define=protobuf_allow_msvc=true \
               "--linkopt=$NODE_LIB" \
+              ${VERSION_RESOURCE:+"--linkopt=$VERSION_RESOURCE"} \
               //private_set_intersection/napi:addon
           else
             # --macos_minimum_os, not -mmacosx-version-min: apple_support's
@@ -286,6 +321,22 @@ jobs:
             echo "::error::the addon names the C or C++ runtime files above; link the runtime statically"
             exit 1
           fi
+
+      - name: Check that the addon shows the project's copyright (Windows)
+        # Read from the built file, as Windows shows it under Properties,
+        # Details.
+        if: runner.os == 'Windows' && (inputs.commit == '' || env.VERSION_RESOURCE != '')
+        shell: pwsh
+        run: |
+          $want = Get-Content -LiteralPath ../NOTICE -TotalCount 1
+          $shown = (Get-Item bazel-bin/private_set_intersection/napi/psi_native.node).VersionInfo
+          Write-Host "addon copyright: $($shown.LegalCopyright)"
+          Write-Host "addon description: $($shown.FileDescription)"
+          Write-Host "addon version: $($shown.ProductVersion)"
+          if (-not $want -or $shown.LegalCopyright -cne $want) {
+            Write-Host "::error::the addon's copyright is '$($shown.LegalCopyright)', expected NOTICE's first line, '$want'"
+            exit 1
+          }
 
       - name: Check the libc floor (Linux)
         # The glibc floor is the zig target's suffix, so the gate and the

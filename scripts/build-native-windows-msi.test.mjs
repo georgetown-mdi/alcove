@@ -110,15 +110,16 @@ describe("the MSI's version", () => {
   });
 });
 
+const versionResourceValues = (name) =>
+  Object.fromEntries(
+    [...readRepoFile(name).matchAll(/VALUE "(\w+)", "([^"]*)"/g)].map(
+      ([, key, value]) => [key, value],
+    ),
+  );
+
 describe("the launcher's version resource", () => {
   it("names NOTICE's copyright and the installer's manufacturer", () => {
-    const values = Object.fromEntries(
-      [
-        ...readRepoFile("native/windows/launcher/alcove.rc").matchAll(
-          /VALUE "(\w+)", "([^"]*)"/g,
-        ),
-      ].map(([, name, value]) => [name, value]),
-    );
+    const values = versionResourceValues("native/windows/launcher/alcove.rc");
     const manufacturer = /Manufacturer="([^"]*)"/.exec(
       readRepoFile(INSTALLER_DEFINITION_PATH),
     )?.[1];
@@ -126,6 +127,18 @@ describe("the launcher's version resource", () => {
       readRepoFile("NOTICE").split(/\r?\n/)[0],
     );
     expect(values.CompanyName).toBe(manufacturer);
+  });
+});
+
+describe("the engine addon's version resource", () => {
+  it("names NOTICE's copyright and the library the engine is based on", () => {
+    const values = versionResourceValues(
+      "engine/private_set_intersection/napi/psi_native.rc",
+    );
+    expect(values.LegalCopyright).toBe(
+      readRepoFile("NOTICE").split(/\r?\n/)[0],
+    );
+    expect(values.FileDescription).toContain("based on OpenMined PSI");
   });
 });
 

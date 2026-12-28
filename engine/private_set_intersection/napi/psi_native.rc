@@ -1,0 +1,33 @@
+// The version resource of the Windows addon, which Windows shows under
+// Properties, Details. LegalCopyright is the first line of the repository's
+// NOTICE, for the Alcove project's own work; FileDescription and Comments name
+// the library it is based on. psi_engine_build.yaml compiles this file, passes
+// it to the addon's link, and writes psi_native_version.h from the version in
+// engine/package.json.
+#include <winver.h>
+#include "psi_native_version.h"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION PSI_VERSION_NUMBERS
+PRODUCTVERSION PSI_VERSION_NUMBERS
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_DLL
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        // U.S. English, Unicode, as Translation below.
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "Comments", "Based on OpenMined PSI, Copyright The OpenMined Contributors, licensed under the Apache License, Version 2.0"
+            VALUE "FileDescription", "Alcove PSI engine, based on OpenMined PSI"
+            VALUE "FileVersion", PSI_VERSION_TEXT
+            VALUE "LegalCopyright", "Copyright 2025-2026 Vincent Dorie"
+            VALUE "ProductName", "Alcove PSI engine"
+            VALUE "ProductVersion", PSI_VERSION_TEXT
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 0x04B0
+    END
+END
