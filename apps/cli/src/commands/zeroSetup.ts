@@ -142,9 +142,9 @@ const WEB_APP_INVITE_REMEDY =
 /** Logged when a quick exchange starts. */
 export const QUICK_EXCHANGE_TRUST_NOTICE =
   "This quick exchange has no shared secret, so anyone who administers the " +
-  "server or shared folder could stand in for your partner. For an exchange " +
-  "protected by a shared secret, set one up with 'alcove invite' and " +
-  "'alcove accept'.";
+  "server or shared folder can read the columns you send and could stand in " +
+  "for your partner. For an exchange protected by a shared secret, set one " +
+  "up with 'alcove invite' and 'alcove accept'.";
 
 /**
  * Logged when a quick exchange runs beside a configuration or key file it

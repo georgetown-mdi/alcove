@@ -16,7 +16,7 @@ A release's notes, on the [releases page](https://github.com/georgetown-mdi/alco
 No release up to 0.9.0-beta.2 has it.
 If the release you want has none, use the container image, or the [web app](WEB_APP.md), which needs no install.
 
-- **It is a preview.** The installer is not signed, so Windows will warn you when you install it.
+- **It is a preview.** The installer is not signed, so Windows stops it until you choose to run it ([For your account](#for-your-account)).
 - **It is for x64 computers**, those with an Intel or AMD processor.
 - **It is tested on GitHub's Windows machines**, with command line exchanges over SFTP, a shared folder on the same machine, and WebRTC, an exchange between the console and the command line, an install by an account that is not an administrator, and an upgrade over an earlier version.
 - **It is tested on a Windows 11 desktop**, installed for every user, with small test files: command line exchanges through a shared folder on the same computer, by hand and as a scheduled task; through a network folder, by hand and as a scheduled task; and over WebRTC with a partner on another computer, directly and through a relay. Exchanges through the console also completed, including through a network folder. Those through a network folder were started by requests to the console, not from its screens.
@@ -74,6 +74,8 @@ If you package Alcove for others or give them the installer, first read the Micr
    ```powershell
    msiexec /i alcove-windows-x64.msi
    ```
+
+   If Windows shows **Windows protected your PC**, choose **More info**, then **Run anyway**. If your computer does not offer **Run anyway**, ask your IT department.
 
 3. Open a new PowerShell window. One that was already open does not find `alcove`.
 4. Run `alcove --version`. It prints the version.
@@ -163,9 +165,9 @@ A scheduled run reads the file from the same place, so leave it there.
 A console that is running does not notice by itself: a start page that is already open keeps the list of files it had.
 Choose **Refresh** there, or reload the page, and it shows **Could not read your working folder**.
 
-1. Stop the console.
-2. Reconnect the drive, and check that the folder opens in File Explorer.
-3. Start the console again. If it says that it could not find your folder, choose **Change folder**.
+1. Reconnect the drive, and check that the folder opens in File Explorer.
+2. Choose **Refresh**.
+3. If the console was started while the drive was away, choose **Change folder**, then **Use this folder**. The folder you used last is already filled in.
 
 If the file server does not answer, the console can take about 40 seconds to start.
 
@@ -183,6 +185,9 @@ In PowerShell, put quotes around a file name that starts with `@`, as in `"@invi
 Where a guide saves an invitation with `>`, use `| Set-Content -Encoding ascii invitation.txt` instead: Windows PowerShell's `>` writes a file that `alcove accept` refuses.
 
 In `alcove.yaml`, write the real path of a shared folder, not a container path such as `/rendezvous`.
+
+The first time you run a WebRTC exchange, Windows Firewall can ask whether to allow **Node.js JavaScript Runtime**, the program that makes Alcove's connections, on public and private networks.
+A test exchange with both parties on one computer completed without an answer. What the answer changes for an exchange with another computer was not tested: ask your IT department what to choose.
 
 To set up a first exchange, follow [Your first recurring exchange](CLI.md#your-first-recurring-exchange).
 
@@ -223,8 +228,8 @@ If your agency sets this by group policy, ask your IT department to add the acco
 
 ## Limit what Alcove can reach with the firewall
 
-The firewall rules below were tested with TCP over IPv4.
-Whether they also block UDP and IPv6 was not tested.
+The firewall rules below were tested with TCP and UDP over IPv4, with a server on the same network.
+Windows also refused what Alcove sent over IPv6, but no IPv6 server was available to try.
 
 This step is optional, and needs an administrator.
 Three Windows Defender Firewall rules keep Alcove's `node.exe`, the program that makes its connections, from reaching any other address or port than your SFTP server's.

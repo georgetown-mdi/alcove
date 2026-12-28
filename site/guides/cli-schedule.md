@@ -7,6 +7,8 @@ needs: "A first exchange that succeeded, from [Invite a partner](./cli-invite.md
 
 Run the exchange on a cadence from cron or the Windows Task Scheduler, and act on each run's exit code.
 
+If the exchange is saved in the web app, first [move it to the command line](./web-schedule.md#move-it-to-the-command-line-and-back).
+
 ## Before you schedule
 
 - **A run by hand succeeded**, for both of you.
@@ -102,6 +104,8 @@ On a shared folder, add the shared folder's mount (`-v` or `--mount`) as you did
 
 You should see: a new `alcove-results-<time>.csv` in the folder, and a Last Run Result of `0x0` on Windows.
 
+Silence does not prove that a run happened: a machine that was off sends no mail. After each scheduled time, look for a new `alcove-results-<time>.csv`, or a new `alcove-record-<time>.json` if the terms give you no results file.
+
 The first scheduled run also prints the display of what it sends, about 40 to 45 lines, even on success, and cron mails it. Later runs print it only when what it shows, your name or the connection changes. No flag silences only that display. To skip the first mail, give your run by hand the same `--log-file exchange.log`: a run whose display matches the last one in that log prints nothing.
 
 With `--log-file`, the `exchange complete` line goes only to `exchange.log`, and paths there start `/work`, which is your folder as the container sees it.
@@ -136,19 +140,21 @@ Alcove does not stop a second run of the same exchange from starting. Two runs a
 
 ## Exit codes
 
-Act on the exit code alone. A `69` that comes quickly (the server or folder was not reached) can be retried up to a small fixed cap while your partner is still waiting; a `69` after the full wait means your partner never arrived and their run has ended too: agree on a time and both run by hand. Retry `66` once the input lands. Then alert a person.
+Act on the exit code alone. A `69` that comes quickly (the server or folder was not reached) can be retried up to a small fixed cap while your partner is still waiting; a `69` after the full wait means your partner never arrived and their run has ended too: agree on a time and both run by hand. Retry `66` once the input file or shared folder is there. Then alert a person.
 
 | Code | Windows | Meaning | What to do |
 | --- | --- | --- | --- |
 | `0` | `0x0` | The exchange completed and its files were written. | Nothing. |
 | `64` | `0x40` | Bad input or configuration, or a refusal a retry repeats, such as an unpinned host key or your partner's changed terms. | Fix what the message names; do not retry unchanged. |
 | `65` | `0x41` | The key file is an older copy than your partner's, such as one restored from a backup. Nothing was sent. | Do not retry. Run from your newest copy of the key file, or re-invite. |
-| `66` | `0x42` | The input file is not there yet. | Retry once the input lands, then alert if it stays missing. |
+| `66` | `0x42` | The input file is not there yet, or the shared folder is not there. | Retry once the file or folder is there, then alert if it stays missing. |
 | `69` | `0x45` | The server, the shared folder or your partner could not be reached, or your partner never arrived; also a refused SFTP password or key (`The SFTP server refused the password for user`) or a folder missing on the server (`does not exist on the SFTP server`), which a retry does not fix. | Retry up to a small fixed cap, then alert. |
 | `70` | `0x46` | A fault inside Alcove. | Report it with the message; do not retry. |
 | `73` | `0x49` | The exchange completed, but a local file write did not. | Do not re-run; fix the local write the message names. |
 | `76` | `0x4C` | Your partner or the agreed terms refused the run. | Do not retry; contact the partner. |
 | `77` | `0x4D` | Authentication failed: the shared secret, or the SFTP host key did not match the pinned one. | Do not retry. Re-invite for the shared secret; verify the server out of band for the host key. Treat an unexpected one as a possible security event. |
+| `125`, `126`, `127` | `0x7D`, `0x7E`, `0x7F` | Not from Alcove: Docker or Podman did not start the container, or was not found. No exchange ran. | Check that Docker or Podman is running and that the line has the right path to it, then run again. |
+| `137` | `0x89` | Not from Alcove: the run was killed, as by `docker kill` or for lack of memory. Your data may already have been sent. | Alert, and look for the note the run leaves ([The run was killed](../../docs/CLI.md#exits-134-and-137-the-run-was-killed)). |
 
 > [!WARNING]
 > Never retry `65`, `70`, `73`, `76` or `77`. A re-run of `73` runs a second exchange and sends your records again.

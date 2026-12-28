@@ -146,7 +146,7 @@ docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/work docker.io/gumdi/alcov
 docker run --rm -v "${PWD}:/work" docker.io/gumdi/alcove:latest invite --expires-in 2d input.csv | Set-Content -Encoding ascii invitation.txt
 ```
 
-Windows PowerShell's `>` writes the file as UTF-16, which `alcove accept` refuses with `invalid invitation: the invitation contains characters an invitation cannot hold`.
+Do not use `>` here: Windows PowerShell's `>` writes a file that `alcove accept` refuses.
 
 == macOS
 
@@ -214,18 +214,20 @@ You should see: `exchange complete: 10 records matched, result written to` the r
 - **Your partner does not send a column you asked for:** at a terminal the run asks whether to go on without it. Answer `N` to stop, ask your partner to send it, then both run again. With no terminal, the run exits 64 and prints the `alcove terms apply` command that goes on without it.
 - **The server refuses your password or key:** after 3 retries the run exits 69 with `The SFTP server refused the password for user` (or `the key`) and your username. Fix the credential; running again unchanged does not help.
 - **The folder is not on the server:** the run exits 69 with `The folder ... does not exist on the SFTP server.` Ask your partner or the server's administrator which folder to use and correct the path; running again unchanged does not help.
-- **The run is interrupted:** it may print `Retry the exchange with the same key file; if authentication fails on retry, ask your partner for a new invitation.` Either way, run again with the same key file. If this run's results file is already there, the exchange had completed: do not run it again.
+- **The run is interrupted, on either side:** if this run's results file is already there, the exchange had completed: do not run it again. Otherwise tell your partner, and both stop with Ctrl-C: a run left alone can wait up to 1 hour. Then both run again with the same key files. If a run then stops and names a file left in the exchange folder, one of you runs first with `--sweep-exchange-files` added, which clears the leftover files: `alcove exchange --sweep-exchange-files input.csv ./`. The other then runs the usual command.
 - **Any other failure** prints the error and the next step, and exits with a code from [Exit codes](./cli-schedule.md#exit-codes).
 
 ## Practice, then go live
 
-Practice first with a test file: about 20 made-up records under the same column names as your real file. Your partner does the same with theirs. Run steps 1 to 6 with it.
+Practice first with the two sample files, which hold made-up records: you use [fake_data_1.csv](../../test_data/fake_data_1.csv) and your partner uses [fake_data_2.csv](../../test_data/fake_data_2.csv). Each of you saves your file as `input.csv`. Run steps 1 to 6 with them.
 
-For the real exchange, start again in a new folder, so the test's key file and results stay apart from the real ones.
+You should see: `10 records matched`, for both of you.
 
-### 1. Copy the configuration
+For the real exchange, start again in a new folder, so the practice run's key file and results stay apart from the real ones.
 
-Make a new folder. Copy `alcove.yaml` and any password or key file into it, and put your real `input.csv` beside them.
+### 1. Write the configuration again
+
+Make a new folder. Put your real `input.csv` in it, with any password or key file, and run steps 2 and 3 there: the configuration comes from your file's columns.
 
 ### 2. Invite again
 
@@ -242,7 +244,7 @@ The console and the web app run an invitation only if it names where the exchang
 | Channel | Your partner uses the web app | Your partner uses the console |
 | --- | --- | --- |
 | WebRTC | Steps 1 to 6, WebRTC tab | Steps 1 to 6, WebRTC tab |
-| SFTP | Steps 1 to 6, SFTP tab. The web app runs one shared directory or two separate ones, on a server named by a plain address, through an SFTP relay | Steps 1 to 6, SFTP tab |
+| SFTP | Steps 1 to 6, SFTP tab. The web app runs one exchange directory or two separate ones, on a server named by a plain address, through an SFTP relay | Steps 1 to 6, SFTP tab |
 | Shared folder | Not possible: the web app does not run a shared folder | Steps 1 to 6, Shared folder tab |
 
 On SFTP, if the default terms are what you agreed on, one command, below, invites your partner and runs the exchange.
