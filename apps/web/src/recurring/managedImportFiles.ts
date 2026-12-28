@@ -13,6 +13,7 @@ import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { managedSigningFingerprint } from "@psi/managed/managedExchangeRecord";
 
 import { heldSettingsSentence } from "./managedConfigurationModel";
+import { relayUrlRows } from "./managedDetailModel";
 
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { ManagedImportGrantNotice } from "./managedImportGrantNotice";
@@ -94,19 +95,48 @@ export function pairSigningIdentitySentence(
 export interface PairImportDropped {
   /** The names of the key-file fields the import did not read. */
   keyFileFields?: ReadonlyArray<string>;
+  /** Whether the configuration names a Cloudflare TURN key that was not
+   * imported, since the command line would not use it. */
+  turnProvider?: true;
+}
+
+const UNUSED_TURN_PROVIDER_SENTENCE =
+  "The file names a Cloudflare TURN key that a command-line run does not " +
+  "use, because another TURN server comes first or allowed_relays leaves it " +
+  "out. It was not imported.";
+
+/** The line naming the relay addresses the landed exchange's runs here use of
+ * its own, each escaped, or `undefined` where it has none. */
+function ownRelaySentence(record: ManagedExchangeRecord): string | undefined {
+  const { ownRelay } = record;
+  if (ownRelay === undefined) return undefined;
+  const settings = [
+    ...relayUrlRows(ownRelay).map(
+      ({ label, values = [] }) => `${label}: ${values.join(", ")}`,
+    ),
+    ...(ownRelay.provider !== undefined
+      ? [`Cloudflare TURN key: ${sanitizeForDisplay(ownRelay.provider.keyId)}`]
+      : []),
+  ];
+  return (
+    "This exchange's runs here use these relay settings, which you can " +
+    `change under Connection settings on its page. ${settings.join("; ")}.`
+  );
 }
 
 /** The notice a landed pair import shows: {@link PAIR_IMPORTED_NOTICE}, and a
- * line each for the identity it signs with, the settings the imported
- * document states that this app keeps unchanged without a control, and the
- * key-file fields it did not read. */
+ * line each for the identity it signs with, its own relay addresses, the
+ * settings the imported document states that this app keeps unchanged without
+ * a control, and what it did not keep. */
 export function pairImportedNotice(
   record: ManagedExchangeRecord,
   dropped: PairImportDropped = {},
 ): ManagedImportGrantNotice {
   const lines = [
     pairSigningIdentitySentence(record),
+    ownRelaySentence(record),
     heldSettingsSentence(record),
+    dropped.turnProvider === true ? UNUSED_TURN_PROVIDER_SENTENCE : undefined,
     unreadKeyFileFieldsSentence(dropped.keyFileFields ?? []),
   ].filter((line) => line !== undefined);
   return { ...PAIR_IMPORTED_NOTICE, consequences: lines };

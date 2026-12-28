@@ -1973,16 +1973,16 @@ The cells:
 | `connection.server.username` (webrtc) | not applicable | not applicable | refused |
 | `connection.sftp_relay` (sftp) | authored (an online `alcove invite --sftp-relay` saves it, and `alcove accept` saves an SFTP invitation's) | authored (under Other settings) | authored (an import with the key file asks for the relay, filled in from this value) |
 | `connection.role` | authored | authored (under Other settings) | carried |
-| `connection.stun` | authored (`alcove config set`) | authored (under Other settings) | refused |
-| `connection.turn` | carried | authored (each `url` alone, under the coordination server; an entry with an account is carried, and can be removed) | refused, except beside `connection.relay_registrar` (see that row and [MANAGED_EXCHANGE_CUSTODY.md](spec/MANAGED_EXCHANGE_CUSTODY.md#what-the-exports-write)) |
+| `connection.stun` | authored (`alcove config set`) | authored (under Other settings) | authored (under Connection settings on a saved exchange's page; read from an imported file, and carried in one imported without its key file) |
+| `connection.turn` | carried | authored (each `url` alone, under the coordination server; an entry with an account is carried, and can be removed) | authored (each `url` alone, or a provider's key id, under Connection settings on a saved exchange's page; read from an imported file, and each `url` carried in one imported without its key file); an entry with a `username` or `credential` is refused ([MANAGED_EXCHANGE_CUSTODY.md](spec/MANAGED_EXCHANGE_CUSTODY.md#what-the-exports-write)) |
 | `connection.invitation_relay` | authored (recorded on accept) | authored (under Other settings, except its `turn` and `stun` lists, which are carried, shown there, and can be removed) | carried (recorded on accept; the browser relays through it on each re-run) |
 | `connection.relay_registrar` | authored (`alcove config set`) | authored (under the coordination server; a notice names the enrollment step) | authored (enrolled under Relay registration; read from a file imported with its key file, refused in one imported alone) |
 | `connection.allowed_relays` | authored (`alcove config set`) | authored (under Other settings, and Allowed relays when accepting an invitation; the console writes it on acceptance and on a retry) | authored (Allowed relays on a saved exchange's page) |
-| `connection.websocket_relay` | authored (`alcove config set`) | authored (under the coordination server) | refused |
-| `connection.options.peer_timeout_ms` | authored | authored | carried with a notice on `sftp` and `filedrop`; refused on `webrtc` |
-| `connection.options.inactivity_timeout_ms` | authored | authored | carried with a notice on `sftp` and `filedrop`; refused on `webrtc` |
-| `connection.options.server_connect_timeout_ms` | authored | authored | carried with a notice on `sftp` and `filedrop`; refused on `webrtc` |
-| `connection.options.max_reconnect_attempts` | authored | authored | carried with a notice on `sftp` and `filedrop` (a browser run does not use it); refused on `webrtc` |
+| `connection.websocket_relay` | authored (`alcove config set`) | authored (under the coordination server) | authored (under Connection settings on a saved exchange's page; read from an imported file, and carried in one imported without its key file) |
+| `connection.options.peer_timeout_ms` | authored | authored | carried with a notice (a browser run does not use it on `webrtc`) |
+| `connection.options.inactivity_timeout_ms` | authored | authored | carried with a notice (a browser run does not use it on `webrtc`) |
+| `connection.options.server_connect_timeout_ms` | authored | authored | carried with a notice (a browser run does not use it on `webrtc`) |
+| `connection.options.max_reconnect_attempts` | authored | authored | carried with a notice (a browser run does not use it) |
 | `connection.options.poll_interval_ms` | authored | authored | carried with a notice |
 | `connection.options.retain_files` | authored | authored | carried with a notice |
 | `connection.options.ignore_files_older_than_ms` | authored | authored | carried with a notice |

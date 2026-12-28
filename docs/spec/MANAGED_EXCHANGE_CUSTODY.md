@@ -345,6 +345,21 @@ The code: `encodeManagedExchangeArtifact` and `reconstructRecordFromArtifact`
   a pair import read the history onto the record, the pair import its 64
   newest entries. The `artifactVersion` literal does not move for it, for the
   reason above.
+- **The exchange's own relays.** The command-line export writes `ownRelay`'s
+  TURN urls as `connection.turn` entries, a url each, whose credential each run
+  mints from the shared secret, its STUN urls as `connection.stun`, and its
+  WebSocket relay url as `connection.websocket_relay`, whether or not a
+  registrar is enrolled. It writes no credential. A TURN or STUN url a
+  credential may be written in refuses the export, naming its Connection
+  settings field and not the url, as it refuses a backup.
+- **This build's default relay is left out** (`defaultRelayUrlsLeftOut`,
+  `apps/web/src/psi/managed/managedCronExport.ts`), even where `ownRelay` names
+  it. A run here enrolls at its registrar; a command-line run enrolls only where
+  the invitation names the url and a registrar, or the record holds a
+  `relayRegistrar` and names the url in `ownRelay`, and the export keeps an own
+  url in those two cases. The export panel states when a run here uses the
+  default relay and a command-line run does not. Stated limit: a STUN url
+  `ownRelay` names is written whatever host it names.
 - **The command-line export** writes the registrar as
   `connection.relay_registrar`, and the marker as the key file's
   `relayRegistrationPendingSince`, which the command line's next run retries
@@ -352,8 +367,7 @@ The code: `encodeManagedExchangeArtifact` and `reconstructRecordFromArtifact`
   ([EXCHANGE_FILE.md](EXCHANGE_FILE.md#the-pending-relay-registration)). The
   command line registers only for a relay its own `turn` entries name with a
   credential minted from the shared secret, and refuses a `relay_registrar`
-  without one, so the export writes the exchange's own TURN urls
-  (`ownRelay`) as those entries, a url each. It writes no STUN url. With no
+  without one. With a registrar and no
   own TURN url, the export is refused, naming the two ways past it: add the
   relay's TURN url under Connection settings on the exchange's page, or stop
   registering.
@@ -383,12 +397,22 @@ The code: `encodeManagedExchangeArtifact` and `reconstructRecordFromArtifact`
   current key and removes the reason, so the export that follows holds no
   marker.
 - **The pair import** reads `connection.relay_registrar` into the record's
-  `relayRegistrar`, and the urls of the `turn` entries beside it, where each
-  has its credential minted, into the record's `ownRelay`, which the export
-  writes back. A `turn` entry stating a credential is refused, as it is
-  without a registrar, and so are more urls than `ownRelay` holds. The key
-  file's marker becomes `relayRegistrationPendingSince`, and a fresh install
-  keeps all three.
+  `relayRegistrar`, and, with or without one, the urls of `connection.turn`,
+  `connection.stun` and `connection.websocket_relay` into the record's
+  `ownRelay`, which the export writes back. The notice of a landed pair lists
+  every address `ownRelay` then holds, escaped. Stated limit: it does not list
+  the addresses of the file's `invitation_relay`. The key file's marker becomes
+  `relayRegistrationPendingSince`, and a fresh install keeps all three.
+- **Relay settings an import refuses** (`refuseRelaySettings`,
+  `apps/web/src/psi/managed/managedCommandLineImport.ts`), with or without the
+  key file: a `turn` entry stating a `username` or `credential`, more than one
+  provider entry, more TURN or STUN urls than `ownRelay` holds, and a url that a
+  credential may be written in or a Connection settings save refuses. The
+  refusal names each setting, and a url by its place, never by its text.
+- **An `alcove.yaml` chosen alone** keeps `turn`, `stun` and `websocket_relay` in
+  its document, since a configuration-only record holds no `ownRelay`. Its page
+  lists them and its export writes them back. Completing it with its key file
+  takes them from the file into `ownRelay`.
 - **A provider TURN key.** The command-line export writes the provider key
   `ownRelay` names as the first `turn` entry, `provider` and `key_id` with
   `api_token` as `@./<provider>-api-token.txt`, a file it does not write: the
@@ -401,11 +425,12 @@ The code: `encodeManagedExchangeArtifact` and `reconstructRecordFromArtifact`
   ([RELAY_CREDENTIALS.md](RELAY_CREDENTIALS.md#provider-minted-credentials)).
   A provider entry the command line would not mint from, one after a `turn`
   url the allowed relays keep or one whose host they leave out
-  (`providerTurnEntryToMint`), is dropped, and its key id is not imported.
-- **An `alcove.yaml` chosen alone naming a registrar is refused**: a
-  configuration-only record registers nothing and holds no registrar. The
+  (`providerTurnEntryToMint`), is dropped, its key id is not imported, and the
+  import notice says so.
+- **An `alcove.yaml` chosen alone naming a registrar or a provider key is
+  refused**: a configuration-only record registers nothing and holds neither. The
   refusal names choosing the key file too, or removing
-  `connection.relay_registrar` and `connection.turn`.
+  `connection.relay_registrar` and `connection.turn`, or the provider entry.
 
 ## Export artifact
 
@@ -910,8 +935,8 @@ The replaced record holds:
 - **Merged**: `lastRun` is the later of the two by instant, the stored one on a
   tie, and the run list holds both records' entries newest first, an entry the
   two share once, at most `MAX_RECENT_RUNS`. From a pair import, `ownRelay` is
-  the TURN urls and provider key the pair names beside the stored STUN and
-  WebSocket relay urls, or the stored one where the pair names none.
+  the pair's TURN servers (its TURN urls and provider key together), STUN urls
+  and WebSocket relay url, each kind the pair names none of kept as stored.
 - **Across a channel change**: a pair on another channel than the stored
   record's keeps none of the stored `ownRelay` or `defaultRelayOn`, which the
   schema refuses beside `sftpRelayUrl`, nor its `defaultRelayRefusal`, which

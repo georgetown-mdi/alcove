@@ -14,7 +14,6 @@ import {
   CRON_EXPORT_KEY_FILE_NAME,
   SFTP_PRIVATE_KEY_PLACEHOLDER,
 } from "@psi/managed/managedCronExport";
-import { RELAY_URL_FIELD_LABELS } from "@psi/transport/ownRelaySetting";
 
 import {
   HELD_RUNS,
@@ -40,7 +39,6 @@ export type HeldRecord = Pick<
   | "label"
   | "schedule"
   | "ownRelay"
-  | "relayRegistrar"
   | "defaultRelayOn"
   | "sftpRelayUrl"
   | "workingDirectoryHandle"
@@ -56,13 +54,6 @@ function notInTheFiles(record: HeldRecord): Array<string> {
     ...(record.workingDirectoryHandle !== undefined
       ? ["its working folder"]
       : []),
-    ...((ownRelay?.turn.length ?? 0) > 0 && record.relayRegistrar === undefined
-      ? [`its ${RELAY_URL_FIELD_LABELS.turn}`]
-      : []),
-    ...((ownRelay?.stun.length ?? 0) > 0
-      ? [`its ${RELAY_URL_FIELD_LABELS.stun}`]
-      : []),
-    ...(ownRelay?.websocket !== undefined ? ["its WebSocket relay url"] : []),
     ...(ownRelay?.provider !== undefined ? ["its Cloudflare API token"] : []),
     ...(record.defaultRelayOn === true
       ? ["its use of this site's relay server"]

@@ -12,6 +12,7 @@ import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
   CLI_BUILT_IN_STUN_URI,
+  defaultRelayLeftOutNote,
   identityFileExportNote,
   invitationRegistrarExportLine,
   managedConfigurationExportState,
@@ -359,6 +360,33 @@ describe("the line naming the invitation relay's registrar", () => {
     expect(
       invitationRegistrarExportLine(managedRecord().exchangeFile.connection),
     ).toBeUndefined();
+  });
+});
+
+describe("the line about this site's relay server", () => {
+  const LEFT_OUT =
+    "In this browser, this exchange also uses this site's relay server, " +
+    "which alcove.yaml leaves out, so a command-line run ";
+
+  test.each<[string, Partial<NewManagedExchange>, string]>([
+    [
+      "names no relay",
+      {},
+      "has no relay unless you set one under Connection settings on this page " +
+        "and download the files again.",
+    ],
+    [
+      "names a relay",
+      { ownRelay: { turn: ["turns:relay.example.org:443"], stun: [] } },
+      "uses only the relays alcove.yaml names.",
+    ],
+  ])("says what is left to a run whose file %s", (_case, overrides, left) => {
+    const { composed } = exportableState(managedRecord(overrides));
+    expect(composed.leavesOutDefaultRelay).toBe(false);
+    expect(defaultRelayLeftOutNote(composed)).toBeUndefined();
+    expect(
+      defaultRelayLeftOutNote({ ...composed, leavesOutDefaultRelay: true }),
+    ).toBe(LEFT_OUT + left);
   });
 });
 

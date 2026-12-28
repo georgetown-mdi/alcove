@@ -968,7 +968,12 @@ function useImportFile(): {
         // Best-effort persistence on the imported record's origin, the same request
         // a create makes; a denied grant does not fail the import.
         void requestPersistentStorage();
-        const { record, missingGrants, unreadKeyFileFields } =
+        const {
+          record,
+          missingGrants,
+          unreadKeyFileFields,
+          unusedTurnProvider,
+        } =
           keySource === undefined
             ? await importManagedExchangeFile(source, undefined, backupAnswer)
             : await importManagedCommandLinePair(
@@ -982,6 +987,7 @@ function useImportFile(): {
             ? managedImportGrantNotice(missingGrants)
             : pairImportedNotice(record, {
                 keyFileFields: unreadKeyFileFields,
+                turnProvider: unusedTurnProvider,
               });
         if (notice !== undefined) {
           setOutcome({ kind: "grant-notice", id: record.id, notice });

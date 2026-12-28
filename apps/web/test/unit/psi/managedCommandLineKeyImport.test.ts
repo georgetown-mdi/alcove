@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
@@ -11,7 +13,7 @@ import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 
-import { stringify as stringifyYaml } from "yaml";
+import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 
 import {
   MAX_KEY_FILE_IMPORT_BYTES,
@@ -41,6 +43,10 @@ import {
   composeManagedExchangeFile,
 } from "@psi/managed/managedRecordBuild";
 import {
+  composeManagedCronExport,
+  composeManagedCronExportConfig,
+} from "@psi/managed/managedCronExport";
+import {
   encodeManagedExchangeArtifact,
   serializeManagedExchangeArtifact,
 } from "@psi/managed/managedExchangeArtifact";
@@ -49,7 +55,8 @@ import {
   runnableManagedExchangeOrRefuse,
 } from "@psi/managed/managedExchangeRecord";
 import { applyManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
-import { composeManagedCronExport } from "@psi/managed/managedCronExport";
+import { documentRelayRows } from "@recurring/managedDetailModel";
+import { heldSettings } from "@recurring/managedConfigurationModel";
 
 import type {
   ManagedExchangeRecord,
@@ -1241,11 +1248,11 @@ describe("the relay key registration across the command-line files", () => {
     expect(installed.ownRelay).toEqual(ownRelay);
   });
 
-  test("a pair naming no registrar reads back with no own relay", () => {
+  test("a pair naming no registrar reads back with its own relay and no registrar", () => {
     const { configuration, key } = exportedPair({ ownRelay });
-    expect(readManagedCommandLinePair(configuration, key)).not.toHaveProperty(
-      "ownRelay",
-    );
+    const imported = readManagedCommandLinePair(configuration, key);
+    expect(imported.ownRelay).toEqual(ownRelay);
+    expect(imported).not.toHaveProperty("relayRegistrar");
   });
 
   test("a pair import whose key file misspells expires is refused naming the fields, never a value, and stores nothing", async () => {
@@ -1425,9 +1432,9 @@ describe("the relay key registration across the command-line files", () => {
     const error = thrownBy(() => readManagedCommandLinePair(edited, key));
     expect(error).toBeInstanceOf(ManagedConfigurationRefusedError);
     expect((error as Error).message).toBe(
-      "This app keeps at most 8 TURN servers from a configuration, each url " +
-        "at most 1024 characters long. Shorten the turn list in this " +
-        "configuration, then import it again.",
+      "This configuration's relay settings cannot be imported as written. " +
+        "connection.turn names more than the 8 urls this app keeps. Leave " +
+        "the ones you use. Then import it again.",
     );
   });
 
@@ -1447,7 +1454,189 @@ describe("the relay key registration across the command-line files", () => {
     expect(edited).not.toBe(configuration);
     const error = thrownBy(() => readManagedCommandLinePair(edited, key));
     expect(error).toBeInstanceOf(ManagedConfigurationRefusedError);
-    expect((error as Error).message).toContain(": turn.");
+    expect((error as Error).message).toBe(
+      "This configuration's relay settings cannot be imported as written. " +
+        "connection.turn holds a username or credential. This app does not " +
+        "store either, and makes a relay's sign-in from the exchange's " +
+        "shared secret, so a relay that takes only a fixed username and " +
+        "credential cannot be used here. Remove username and credential from " +
+        "the entry, or remove the entry. Then import it again.",
+    );
     expect(errorText(error)).not.toContain(credential);
   });
+});
+
+describe("the exchange's own relay settings across the command-line files", () => {
+  const ownRelay = {
+    turn: ["turns:relay.example.org:443?transport=tcp", "turn:b.example.org"],
+    stun: ["stun:stun.example.org:3478"],
+    websocket: "wss://relay.example.org/relay",
+  };
+  const OPTIONS = "  options:\n    peer_timeout_ms: 120000\n";
+
+  /** `configuration` with `lines` added to its connection block. */
+  function withConnectionLines(configuration: string, lines: string): string {
+    return configuration.replace("connection:\n", `connection:\n${lines}`);
+  }
+
+  test("an exported pair reads back with the same addresses, and a file's options are kept through a further export", () => {
+    const { record, configuration, key } = exportedPair({ ownRelay });
+    const imported = readManagedCommandLinePair(
+      withConnectionLines(configuration, OPTIONS),
+      key,
+    );
+    expect(imported.ownRelay).toEqual(ownRelay);
+    expect(imported.exchangeFile.connection).toEqual({
+      ...record.exchangeFile.connection,
+      options: { peerTimeoutMs: 120_000 },
+    });
+    expect(heldSettings(imported)).toContain("connection.options");
+    const again = composeManagedCronExport(imported).config.text;
+    expect(again).toContain("peer_timeout_ms: 120000");
+    expect(readManagedCommandLinePair(again, key)).toMatchObject({
+      ownRelay,
+      exchangeFile: imported.exchangeFile,
+    });
+  });
+
+  test("imported alone, the addresses and options stay in the document and export back", () => {
+    const { configuration } = exportedPair({ ownRelay });
+    const source = withConnectionLines(configuration, OPTIONS);
+    const record = readManagedCommandLineConfiguration(source);
+    expect(record).not.toHaveProperty("ownRelay");
+    expect(record.exchangeFile.connection).toMatchObject({
+      turn: ownRelay.turn.map((url) => ({ url })),
+      stun: ownRelay.stun,
+      websocketRelay: ownRelay.websocket,
+      options: { peerTimeoutMs: 120_000 },
+    });
+    expect(documentRelayRows(record.exchangeFile)).toEqual([
+      { label: "TURN server urls", values: ownRelay.turn },
+      { label: "STUN server urls", values: ownRelay.stun },
+      { label: "WebSocket relay url", values: [ownRelay.websocket] },
+    ]);
+    const exportedAgain = composeManagedCronExportConfig(record).config.text;
+    expect(parseYaml(exportedAgain)).toEqual(parseYaml(source));
+  });
+
+  test("the command-line guide's relay block imports", () => {
+    const { configuration, key } = exportedPair();
+    const guide = readFileSync(
+      new URL("../../../../../site/guides/cli-invite.md", import.meta.url),
+      "utf8",
+    );
+    const block = /^ {2}turn:\n {4}- url: .+\n/m.exec(guide)?.[0];
+    if (block === undefined) throw new Error("the guide has no relay block");
+    const source = withConnectionLines(configuration, block);
+    expect(readManagedCommandLinePair(source, key).ownRelay?.turn).toEqual([
+      block.trim().split("url: ")[1],
+    ]);
+    expect(() => readManagedCommandLineConfiguration(source)).not.toThrow();
+  });
+
+  test.each([
+    [
+      "a port no relay is dialed on",
+      "  turn:\n    - url: turn:a.example.org\n    - url: turn:b.example.org:70000\n",
+      "In connection.turn, counting each url: url 2: the turn url names a " +
+        "port that is not from 1 to 65535.",
+      "b.example.org",
+    ],
+    [
+      "a url that may hold a credential",
+      "  turn:\n    - url: turn:pw=hidden.example.org\n",
+      "A url in connection.turn holds an = sign where a credential may be",
+      "hidden",
+    ],
+    [
+      "more STUN urls than an exchange keeps",
+      `  stun:\n${"    - stun:s.example.org\n".repeat(9)}`,
+      "connection.stun names more than the 8 urls this app keeps",
+      "s.example.org",
+    ],
+    [
+      "a url longer than the settings page takes",
+      `  stun:\n    - stun:${"s".repeat(1100)}.example.org\n`,
+      "In connection.stun, counting each url: url 1: ",
+      "sssss",
+    ],
+    [
+      "two provider keys",
+      "  turn:\n" +
+        "    - {provider: cloudflare, key_id: k1, api_token: '@./t'}\n".repeat(
+          2,
+        ),
+      "connection.turn names more than one Cloudflare TURN key",
+      "k1",
+    ],
+  ])(
+    "%s is refused with or without the key file, by its setting and never its text",
+    (_case, lines, says, unsaid) => {
+      const { configuration, key } = exportedPair();
+      const source = withConnectionLines(configuration, lines);
+      for (const read of [
+        () => readManagedCommandLinePair(source, key),
+        () => readManagedCommandLineConfiguration(source),
+      ]) {
+        const error = thrownBy(read);
+        expect(error).toBeInstanceOf(ManagedConfigurationRefusedError);
+        expect((error as Error).message).toContain(says);
+        expect((error as Error).message).not.toContain(unsaid);
+      }
+    },
+  );
+
+  test("a provider key without the key file is refused, naming both ways past it", () => {
+    const { configuration } = exportedPair({
+      ownRelay: {
+        turn: [],
+        stun: [],
+        provider: { provider: "cloudflare", keyId: "key-1" },
+      },
+    });
+    expect(() => readManagedCommandLineConfiguration(configuration)).toThrow(
+      "Choose the key file beside it as well to run the exchange here, or " +
+        "remove that entry and import it again.",
+    );
+  });
+
+  test.each([
+    ["names every kind", ownRelay, ownRelay],
+    [
+      "names a STUN url alone",
+      { turn: [], stun: ["stun:new.example.org"] },
+      {
+        turn: ["turn:stored.example.org"],
+        stun: ["stun:new.example.org"],
+        websocket: "wss://stored.example.org/",
+        provider: { provider: "cloudflare", keyId: "stored" },
+      },
+    ],
+    [
+      "names a TURN url alone",
+      { turn: ["turn:new.example.org"], stun: [] },
+      {
+        turn: ["turn:new.example.org"],
+        stun: ["stun:stored.example.org"],
+        websocket: "wss://stored.example.org/",
+      },
+    ],
+  ])(
+    "a pair that %s replaces the stored addresses of that kind and keeps the others",
+    (_case, named, expected) => {
+      const stored = exportedPair({
+        ownRelay: {
+          turn: ["turn:stored.example.org"],
+          stun: ["stun:stored.example.org"],
+          websocket: "wss://stored.example.org/",
+          provider: { provider: "cloudflare", keyId: "stored" },
+        },
+      }).record;
+      const imported = exportedPair({ ownRelay: named }).record;
+      expect(
+        applyManagedExchangeImportReplace(stored, imported, "command-line")
+          .ownRelay,
+      ).toEqual(expected);
+    },
+  );
 });

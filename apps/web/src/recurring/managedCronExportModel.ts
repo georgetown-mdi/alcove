@@ -67,8 +67,8 @@ import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 import type { RunSchedule } from "@psi/scheduleTemplates";
 
 /**
- * The STUN server the exported invocation falls back to, disclosed on the panel
- * because a managed connection configures no ICE server of its own: every
+ * The STUN server the exported invocation falls back to where the exported
+ * connection names none, disclosed on the panel: every
  * scheduled run tells this server the scheduling host's public address. It is
  * werift's built-in default (`WERIFT_BUILT_IN_STUN_URI` in
  * apps/cli/src/connection/webrtc/weriftPeer.ts);
@@ -157,6 +157,35 @@ export function invitationRegistrarExportLine(
     "A command-line run of this exchange does not contact the registrar at " +
     `${sanitizeForDisplay(registrar)}: it uses your own relay, which comes ` +
     "first in the file."
+  );
+}
+
+/**
+ * What the export panel says where this exchange's runs here use this site's
+ * default relay and a command-line run of `composed` does not
+ * ({@link ManagedCommandLineConfig.leavesOutDefaultRelay}), or undefined
+ * where the two use the same relays.
+ */
+export function defaultRelayLeftOutNote(
+  composed: Pick<
+    ManagedCommandLineConfig,
+    "connection" | "leavesOutDefaultRelay"
+  >,
+): string | undefined {
+  const { connection, leavesOutDefaultRelay } = composed;
+  if (!leavesOutDefaultRelay || connection.channel !== "webrtc")
+    return undefined;
+  const { turn = [], websocket = [] } = selectRunRelay(connection);
+  const relays =
+    turn.length + websocket.length > 0 ||
+    providerTurnEntryToMint(connection) !== undefined;
+  return (
+    "In this browser, this exchange also uses this site's relay server, " +
+    "which alcove.yaml leaves out, so a command-line run " +
+    (relays
+      ? "uses only the relays alcove.yaml names."
+      : "has no relay unless you set one under Connection settings on this " +
+        "page and download the files again.")
   );
 }
 

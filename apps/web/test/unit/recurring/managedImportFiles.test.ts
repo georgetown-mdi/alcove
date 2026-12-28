@@ -231,20 +231,38 @@ describe("what the pair import says", () => {
     );
   });
 
-  test("a pair naming a relay registrar adds no line about its relay", () => {
+  test("a landed pair names every relay address its runs use, escaped", () => {
     expect(
       pairImportedNotice({
         ...importedPair({}),
-        relayRegistrar: {
-          url: "https://relay.example.org:8443",
-          exchangeId: "riverbend-q3",
-        },
         ownRelay: {
-          turn: ["turns:relay.example.org:443?transport=tcp"],
-          stun: [],
+          turn: [
+            "turns:relay.example.org:443?transport=tcp",
+            "turn:b\u202e.example.org",
+          ],
+          stun: ["stun:stun.example.org:3478"],
+          websocket: "wss://relay.example.org/relay",
+          provider: { provider: "cloudflare", keyId: "key-1" },
         },
-      }),
-    ).toEqual(PAIR_IMPORTED_NOTICE);
+      }).consequences,
+    ).toEqual([
+      "This exchange's runs here use these relay settings, which you can " +
+        "change under Connection settings on its page. TURN server urls: " +
+        "turns:relay.example.org:443?transport=tcp, " +
+        "turn:b\\u202e.example.org; STUN server urls: " +
+        "stun:stun.example.org:3478; WebSocket relay url: " +
+        "wss://relay.example.org/relay; Cloudflare TURN key: key-1.",
+    ]);
+  });
+
+  test("a landed pair names a TURN key its file lists and no run would use", () => {
+    expect(
+      pairImportedNotice(importedPair({}), { turnProvider: true }).consequences,
+    ).toEqual([
+      "The file names a Cloudflare TURN key that a command-line run does not " +
+        "use, because another TURN server comes first or allowed_relays " +
+        "leaves it out. It was not imported.",
+    ]);
   });
 
   test("a refused key file states its own reason, and never the secret", () => {

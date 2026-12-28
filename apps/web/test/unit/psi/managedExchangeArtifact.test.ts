@@ -735,21 +735,39 @@ describe("a backup's webrtc connection outside the credential-free locator", () 
   }
 
   const credential = "backup-credential-not-in-any-message";
+
+  test("a backup whose TURN entry holds a credential is refused, naming turn, as a command-line import of it is", () => {
+    const { backup, document } = editedBackup((edited) => {
+      edited.connection.turn = [
+        {
+          url: "turn:relay.example.org:3478",
+          username: "operator",
+          credential,
+        },
+      ];
+    });
+    const backupRefusal = refusalOf(() =>
+      reconstructRecordFromArtifact(parseManagedExchangeArtifact(backup)),
+    );
+    const commandLineRefusal = refusalOf(() =>
+      readManagedCommandLineConfiguration(
+        stringifyYaml({
+          ...document,
+          connection: { ...document.connection, role: "inviter" },
+        }),
+      ),
+    );
+    expect(refusedFields(backupRefusal.message)).toEqual(["turn"]);
+    expect(commandLineRefusal.message).toContain(
+      "connection.turn holds a username or credential",
+    );
+    for (const refusal of [backupRefusal, commandLineRefusal])
+      expect(refusal.message).not.toContain(credential);
+  });
+
   const additions: Array<
     [string, (connection: Record<string, unknown>) => void]
   > = [
-    [
-      "turn",
-      (connection) => {
-        connection.turn = [
-          {
-            url: "turn:relay.example.org:3478",
-            username: "operator",
-            credential,
-          },
-        ];
-      },
-    ],
     [
       "server.username",
       (connection) => {

@@ -121,12 +121,13 @@ describe("what the notice says the command-line files leave out", () => {
         turn: ["turns:relay.example.org:443"],
         stun: ["stun:stun.example.org:3478"],
       },
+      defaultRelayOn: true,
     });
     const hold = managedRunHold(stored);
 
     expect(hold !== undefined && runHoldMessage(hold, stored)).toContain(
-      "to note first and set again after the import: its label, its TURN " +
-        "server urls, its STUN server urls. Or set up",
+      "to note first and set again after the import: its label, its use of " +
+        "this site's relay server. Or set up",
     );
   });
 
@@ -150,13 +151,14 @@ describe("what the notice says the command-line files leave out", () => {
   });
 
   test("agrees with what the import of the files starts without", () => {
+    const ownRelay = {
+      turn: ["turns:relay.example.org:443"],
+      stun: ["stun:stun.example.org:3478"],
+      websocket: "wss://relay.example.org/relay",
+    };
     const stored = record({
       ...held,
-      ownRelay: {
-        turn: ["turns:relay.example.org:443"],
-        stun: ["stun:stun.example.org:3478"],
-        websocket: "wss://relay.example.org/relay",
-      },
+      ownRelay,
       defaultRelayOn: true,
       schedule: {
         anchor: "2026-01-06T14:00:00.000Z",
@@ -170,8 +172,9 @@ describe("what the notice says the command-line files leave out", () => {
     const imported = correctedInTheFile(stored, "start: 0", "start: 1");
 
     expect(imported).toMatchObject({ label: "" });
-    for (const field of ["schedule", "ownRelay", "defaultRelayOn"] as const)
+    for (const field of ["schedule", "defaultRelayOn"] as const)
       expect(imported[field]).toBeUndefined();
+    expect(imported.ownRelay).toEqual(ownRelay);
   });
 });
 

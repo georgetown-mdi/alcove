@@ -6,7 +6,7 @@
  * (docs/notes/managed-exchange-design.md, "Who this is for").
  *
  * This module is the pure half -- no download and no store write; it reads
- * the record alone.
+ * the record and the default relay this build names.
  *
  * - It SPLITS the export artifact rather than serializing a second format.
  *   The config text is core's {@link serializeExchangeDocument}, the writer
@@ -52,11 +52,17 @@
  *   else the file name this browser offers that identity's file under, in the
  *   folder the command runs in. The browser never writes that file: its key
  *   is not extractable, so the operator saves the file they hold there.
+ * - It WRITES the exchange's own relay settings, which a command-line run
+ *   lists before the invitation's as a run here does: its TURN urls as
+ *   `connection.turn` entries whose credential each run mints from the shared
+ *   secret, so no credential is written, its STUN urls as `connection.stun`,
+ *   and its WebSocket relay as `connection.websocket_relay`. This build's
+ *   default relay is not written, even where those settings name it, unless a
+ *   command-line run enrolls for it ({@link defaultRelayUrlsLeftOut}).
  * - It WRITES the relay key registration a record's runs make: the registrar
- *   as `connection.relay_registrar`, with the exchange's own TURN urls as the
- *   `connection.turn` entries whose credential each run mints -- the relay a
- *   run here registers for, and one the command line requires beside a
- *   registrar -- and a pending registration as the key file's own marker,
+ *   as `connection.relay_registrar`, beside the own TURN urls it serves, which
+ *   the command line requires there, and a pending registration as the key
+ *   file's own marker,
  *   which the command line's next run retries before it dials. It writes them
  *   whatever relay the invitation named, and writes that relay whole as
  *   `connection.invitation_relay`, its registrar included, since a
@@ -82,8 +88,14 @@
 
 import { ExchangeSpecSchema } from "@alcove/core/config/exchangeSpec";
 import { relayRegistrarLabel } from "@alcove/core/relayRegistrarClient";
+import { selectRunRelay } from "@alcove/core/relayCredential";
 import { serializeExchangeDocument } from "@alcove/core/config/exchangeDocument";
 import { serializeKeyFile } from "@alcove/core/config/keyFile";
+
+import {
+  turnUrlIsAllowed,
+  webSocketRelayUrlIsAllowed,
+} from "@alcove/connection-settings/connection";
 
 import {
   HANDOFF_LOG_FILE_NAME,
@@ -91,12 +103,17 @@ import {
 } from "@alcove/printed-run-commands/handoffBindPaths";
 import { shellJoinCommand } from "@alcove/printed-run-commands/commandLineQuoting";
 
+import { defaultRelayBuild } from "@utils/clientConfig";
+
+import { defaultRelayForRun } from "../transport/defaultRelay";
 import { signingIdentityFileName } from "../signingIdentityStore";
 
 import {
+  configurationOnlyConnectionFieldsNotHeld,
   connectionFieldsNotHeld,
   fieldsOutsideComposableDocument,
   literalCredentialFields,
+  ownRelayRefusal,
   storedCredentialRefusal,
 } from "./managedCommandLineDocument";
 
@@ -111,7 +128,6 @@ import { MANAGED_INPUT_FILE_NAME } from "./managedInputHandle";
 
 import type {
   ConnectionConfig,
-  RelayRegistrar,
   SFTPConnectionConfig,
   WebRTCConnectionConfig,
 } from "@alcove/connection-settings/connection";
@@ -120,6 +136,7 @@ import type {
   ManagedExchangeSchedule,
   RunnableManagedExchangeRecord,
 } from "./managedExchangeRecord";
+import type { DefaultRelayBuild } from "@utils/clientConfig";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { HandoffBindPath } from "@alcove/printed-run-commands/handoffBindPaths";
 import type { OwnRelay } from "../transport/ownRelaySetting";
@@ -184,6 +201,9 @@ export interface ManagedCommandLineConfig {
   /** The command to run in the folder holding that file, and the key file where
    * the exchange has one: {@link argv} quoted for a POSIX shell. */
   command: string;
+  /** Whether a run of this exchange here uses this build's default relay and
+   * a command-line run of {@link config} does not. */
+  leavesOutDefaultRelay: boolean;
   /** The `alcove exchange` invocation the command runs, as its arguments. */
   argv: Array<string>;
   /** The absolute paths outside the folder the configuration names, which a
@@ -237,7 +257,10 @@ function heldConnectionOrRefuse({
   sharedSecret,
 }: ManagedExchangeRecord): ConnectionConfig {
   const connection = exchangeFile.connection;
-  const outside = connectionFieldsNotHeld(connection);
+  const outside =
+    sharedSecret === undefined
+      ? configurationOnlyConnectionFieldsNotHeld(connection)
+      : connectionFieldsNotHeld(connection);
   if (outside.length > 0)
     throw new Error(
       "This exchange's connection settings include fields this app does " +
@@ -256,31 +279,106 @@ function heldConnectionOrRefuse({
   return connection;
 }
 
+/** The urls of this build's default relay that a run of `record` here lists,
+ * by the service each is of; none for a configuration-only record, which this
+ * browser does not run. */
+function defaultRelayUrlsUsed(
+  record: ManagedExchangeRecord,
+  connection: WebRTCConnectionConfig,
+  build: () => DefaultRelayBuild,
+): { turn?: string; websocket?: string } {
+  if (record.sharedSecret === undefined) return {};
+  const inRun = defaultRelayForRun(
+    connection.invitationRelay,
+    build,
+    () => record.defaultRelayOn === true,
+    record.ownRelay,
+  );
+  if (inRun.kind === "none" || inRun.kind === "off") return {};
+  const { turnUrl, websocketUrl } = inRun.relay;
+  const { allowedRelays } = connection;
+  return {
+    ...(turnUrlIsAllowed(turnUrl, allowedRelays) && { turn: turnUrl }),
+    ...(websocketUrl !== undefined &&
+      webSocketRelayUrlIsAllowed(websocketUrl, allowedRelays) && {
+        websocket: websocketUrl,
+      }),
+  };
+}
+
 /**
- * The connection fields that register the relay key at `registrar`: the
- * registrar, and the exchange's own TURN urls as entries whose credential
- * each run mints, which the command line requires beside a registrar and
- * registers only for. With no own TURN url, the export is refused rather than
- * written without the registrar, whose absence would leave the relay holding
- * the key of a secret the first command-line run rotates past.
+ * The default relay urls a run of `record` here lists and its export leaves
+ * out. A run here enrolls for each at the default relay's registrar; a
+ * command-line run enrolls only where the invitation names the url and a
+ * registrar, or the record names a registrar of its own for the relay, and
+ * the relay refuses a run that has not enrolled.
  */
-function relayRegistrationConnectionFields(
-  registrar: RelayRegistrar,
-  ownRelay: OwnRelay | undefined,
-): Pick<WebRTCConnectionConfig, "turn" | "relayRegistrar"> {
-  const turn = ownRelay?.turn ?? [];
-  if (turn.length === 0)
+function defaultRelayUrlsLeftOut(
+  record: ManagedExchangeRecord,
+  connection: WebRTCConnectionConfig,
+  build: () => DefaultRelayBuild,
+): { turn?: string; websocket?: string } {
+  const { turn, websocket } = defaultRelayUrlsUsed(record, connection, build);
+  const { ownRelay, relayRegistrar } = record;
+  const invitation = connection.invitationRelay;
+  const invited = invitation?.registrar !== undefined ? invitation : undefined;
+  const turnEnrolled =
+    turn !== undefined &&
+    ((invited?.turn ?? []).includes(turn) ||
+      (relayRegistrar !== undefined && (ownRelay?.turn ?? []).includes(turn)));
+  const websocketEnrolled =
+    websocket !== undefined &&
+    (invited?.websocket === websocket ||
+      (relayRegistrar !== undefined && ownRelay?.websocket === websocket));
+  return {
+    ...(!turnEnrolled && { turn }),
+    ...(!websocketEnrolled && { websocket }),
+  };
+}
+
+/**
+ * The connection fields the exchange's own relay settings export as, less the
+ * default relay urls `leftOut` names. The provider's TURN key is the first
+ * `turn` entry, since the command line mints from it only there.
+ *
+ * With a relay registrar and no own TURN url, the export is refused rather
+ * than written without the registrar, whose absence would leave the relay
+ * holding the key of a secret the first command-line run rotates past.
+ */
+function ownRelayConnectionFields(
+  { ownRelay, relayRegistrar }: ManagedExchangeRecord,
+  leftOut: { turn?: string; websocket?: string },
+): Pick<
+  WebRTCConnectionConfig,
+  "turn" | "stun" | "websocketRelay" | "relayRegistrar"
+> {
+  const refusal = ownRelayRefusal(ownRelay, "exported for the command line");
+  if (refusal !== undefined) throw new Error(refusal);
+  const urls = ownRelay?.turn ?? [];
+  if (relayRegistrar !== undefined && urls.length === 0)
     throw new Error(
-      `This exchange registers its relay key at ${relayRegistrarLabel(registrar)}, ` +
+      `This exchange registers its relay key at ${relayRegistrarLabel(relayRegistrar)}, ` +
         "and the command line registers it only for a TURN relay named in " +
         "the configuration, but this exchange names no TURN url to write " +
         "there. Add your relay's TURN url under Connection settings on this " +
         "exchange's page, or stop registering under Relay registration, then " +
         "export again.",
     );
+  const provider = ownRelay?.provider;
+  const turn = [
+    ...(provider !== undefined
+      ? [{ ...provider, apiToken: `@./${turnProviderTokenFileName(provider)}` }]
+      : []),
+    ...urls.filter((url) => url !== leftOut.turn).map((url) => ({ url })),
+  ];
+  const stun = ownRelay?.stun ?? [];
+  const websocket = ownRelay?.websocket;
   return {
-    turn: turn.map((url) => ({ url })),
-    relayRegistrar: registrar,
+    ...(turn.length > 0 && { turn }),
+    ...(stun.length > 0 && { stun: [...stun] }),
+    ...(websocket !== undefined &&
+      websocket !== leftOut.websocket && { websocketRelay: websocket }),
+    ...(relayRegistrar !== undefined && { relayRegistrar }),
   };
 }
 
@@ -317,8 +415,8 @@ function exportedSftpConnection(
 /**
  * The connection the export writes: the stored one, its `invitationRelay` and
  * `allowedRelays` whole, with a webrtc `role` set from the record's `side`
- * and, on a record whose runs register at a relay registrar, the fields that
- * register there ({@link relayRegistrationConnectionFields}). A webrtc record
+ * and the exchange's own relay settings and registrar
+ * ({@link ownRelayConnectionFields}). A webrtc record
  * always holds a side (the record schema binds the two), so a missing one is
  * refused rather than exported roleless for the CLI to refuse at the
  * operator's first scheduled run.
@@ -326,6 +424,7 @@ function exportedSftpConnection(
 function exportedConnection(
   connection: ConnectionConfig,
   record: ManagedExchangeRecord,
+  build: () => DefaultRelayBuild,
 ): ConnectionConfig {
   if (connection.channel === "sftp")
     return exportedSftpConnection(connection, record.sftpRelayUrl);
@@ -337,27 +436,14 @@ function exportedConnection(
         "line needs. " +
         IMPORT_AGAIN_THEN_EXPORT,
     );
-  const registration =
-    record.relayRegistrar !== undefined
-      ? relayRegistrationConnectionFields(
-          record.relayRegistrar,
-          record.ownRelay,
-        )
-      : {};
-  const provider = record.ownRelay?.provider;
-  const turn = [
-    ...(provider !== undefined
-      ? [{ ...provider, apiToken: `@./${turnProviderTokenFileName(provider)}` }]
-      : []),
-    ...(registration.turn ?? []),
-  ];
-  const exported: WebRTCConnectionConfig = {
+  return {
     ...connection,
     role: record.side,
-    ...registration,
-    ...(turn.length > 0 && { turn }),
+    ...ownRelayConnectionFields(
+      record,
+      defaultRelayUrlsLeftOut(record, connection, build),
+    ),
   };
-  return exported;
 }
 
 /**
@@ -431,9 +517,8 @@ function assertComposableDocumentFields(document: ExchangeSpec): void {
 /**
  * Compose the exchange-file document the export holds: the stored document
  * with a webrtc `role` set from the record's `side` and, when the record holds
- * a max-age policy, an `authentication` block holding it, and on a record
- * whose runs register at a relay registrar, the fields that register there.
- * Returns the schema's parse
+ * a max-age policy, an `authentication` block holding it, and the exchange's
+ * own relay settings and registrar. Returns the schema's parse
  * result rather than the assembled input, matching `assembleExchangeSpec`'s
  * discipline, so a value the exchange-file schema would not accept fails
  * here rather than at the operator's first scheduled run.
@@ -443,12 +528,14 @@ function assertComposableDocumentFields(document: ExchangeSpec): void {
  * @throws {Error} if the stored connection holds a field or a literal
  *   credential the app does not hold, a webrtc record holds no side, the
  *   stored document holds an `authentication` block, it holds a top-level
- *   field the app does not compose, or the record's runs register at a relay
- *   registrar and the exchange's own relays name no TURN url.
+ *   field the app does not compose, the exchange's own relays hold a url a
+ *   credential may be written in, or the record's runs register at a relay
+ *   registrar and those relays name no TURN url.
  * @throws {ZodError} if the composed document fails exchange-file validation.
  */
 function composeCronExportDocument(
   record: ManagedExchangeRecord,
+  build: () => DefaultRelayBuild,
 ): ExchangeSpec {
   refuseManagedRelayUrlHold(record);
   const connection = heldConnectionOrRefuse(record);
@@ -464,7 +551,7 @@ function composeCronExportDocument(
           },
         }
       : {}),
-    connection: exportedConnection(connection, record),
+    connection: exportedConnection(connection, record, build),
     ...(record.tokenMaxAgeDays !== undefined
       ? { authentication: { tokenMaxAgeDays: record.tokenMaxAgeDays } }
       : {}),
@@ -560,7 +647,25 @@ function exportedExchangeArgv(
 export function composeManagedCronExportConfig(
   record: ManagedExchangeRecord,
 ): ManagedCommandLineConfig {
-  return composeCommandLineConfig(record, undefined);
+  return composeCommandLineConfig(record, undefined, defaultRelayBuild);
+}
+
+/** Whether a run of `record` here uses a default relay url that a
+ * command-line run of `exported` does not list. */
+function leavesOutDefaultRelay(
+  record: ManagedExchangeRecord,
+  exported: ConnectionConfig,
+  build: () => DefaultRelayBuild,
+): boolean {
+  if (exported.channel !== "webrtc") return false;
+  const used = defaultRelayUrlsUsed(record, exported, build);
+  const listed = selectRunRelay(exported);
+  return (
+    (used.turn !== undefined &&
+      !(listed.turn ?? []).some(({ url }) => url === used.turn)) ||
+    (used.websocket !== undefined &&
+      !(listed.websocket ?? []).some(({ url }) => url === used.websocket))
+  );
 }
 
 /** {@link composeManagedCronExportConfig}, its command naming `keyFileName`
@@ -568,8 +673,9 @@ export function composeManagedCronExportConfig(
 function composeCommandLineConfig(
   record: ManagedExchangeRecord,
   keyFileName: string | undefined,
+  build: () => DefaultRelayBuild,
 ): ManagedCommandLineConfig {
-  const document = composeCronExportDocument(record);
+  const document = composeCronExportDocument(record, build);
   const argv = exportedExchangeArgv(record.schedule, keyFileName);
   const signingIdentityFile = exportedIdentityFile(record);
   return {
@@ -579,6 +685,11 @@ function composeCommandLineConfig(
       mimeType: CRON_EXPORT_CONFIG_MIME,
     },
     connection: document.connection,
+    leavesOutDefaultRelay: leavesOutDefaultRelay(
+      record,
+      document.connection,
+      build,
+    ),
     command: shellJoinCommand(argv),
     argv,
     bindPaths: bindPathsIn(document),
@@ -591,7 +702,7 @@ function composeCommandLineConfig(
  * them: the configuration half above, plus the key file. The record is read,
  * never written, and no marker or download is involved. The record type is
  * the runnable one, so the key half cannot be asked of a record that holds no
- * secret.
+ * secret. `build` is the default relay this build names.
  *
  * @throws {ManagedRelayUrlHeldError} if a relay url holds the record's runs.
  * @throws {Error} if the record's stored connection holds a field or a
@@ -603,11 +714,13 @@ function composeCommandLineConfig(
  */
 export function composeManagedCronExport(
   record: RunnableManagedExchangeRecord,
+  build: () => DefaultRelayBuild = defaultRelayBuild,
 ): ManagedCronExport {
   assertNoReinviteRegistrationPending(record);
   const commandLine = composeCommandLineConfig(
     record,
     CRON_EXPORT_KEY_FILE_NAME,
+    build,
   );
   const keyFields = keyFileFieldsFromRecord(record);
   return {

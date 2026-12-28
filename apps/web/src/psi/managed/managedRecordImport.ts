@@ -97,19 +97,27 @@ export function applyManagedExchangeCommandLinePair(
  * `alcove.yaml` with its `.alcove.key`. */
 export type ManagedImportSource = "backup" | "command-line";
 
-/** The own relays a pair import leaves: a pair names only TURN urls and a
- * provider's TURN key, so the stored STUN and WebSocket relay urls stay
- * beside them. */
+/** The own relays a pair import leaves: the pair's TURN servers (its TURN
+ * urls and a provider's TURN key), its STUN urls, and its WebSocket relay
+ * each take the place of the stored ones, which stay where the pair names
+ * none of that kind. */
 function ownRelayAfterPairImport(
   stored: OwnRelay | undefined,
   imported: OwnRelay | undefined,
 ): OwnRelay | undefined {
-  if (imported === undefined) return stored;
-  const { provider: _storedProvider, ...kept } = stored ?? { stun: [] };
+  if (imported === undefined || stored === undefined) return imported ?? stored;
+  const turnServers =
+    imported.turn.length > 0 || imported.provider !== undefined
+      ? imported
+      : stored;
+  const websocket = imported.websocket ?? stored.websocket;
   return {
-    ...kept,
-    turn: imported.turn,
-    ...(imported.provider !== undefined && { provider: imported.provider }),
+    turn: turnServers.turn,
+    stun: imported.stun.length > 0 ? imported.stun : stored.stun,
+    ...(websocket !== undefined && { websocket }),
+    ...(turnServers.provider !== undefined && {
+      provider: turnServers.provider,
+    }),
   };
 }
 
@@ -127,9 +135,9 @@ function ownRelayAfterPairImport(
  *   import also the schedule and the use of this site's relay server, which a
  *   pair has no field for.
  * - Merged: `lastRun` is the newer of the two, and the run list holds both
- *   copies' entries, newest first. A pair import's own relays are the TURN
- *   urls and provider TURN key the pair names beside `stored`'s STUN and WebSocket relay urls, or
- *   `stored`'s where the pair names none ({@link ownRelayAfterPairImport}).
+ *   copies' entries, newest first. A pair import's own relays are the
+ *   pair's, with `stored`'s of each kind the pair names none of
+ *   ({@link ownRelayAfterPairImport}).
  * - Across a channel change: a pair on another channel than `stored`'s keeps
  *   none of `stored`'s own relays, use of this site's relay server, or
  *   default relay refusal, which belong to webrtc only. Every other field the record holds on
