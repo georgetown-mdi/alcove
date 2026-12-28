@@ -38,6 +38,14 @@ import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
+import { localTimeText } from "@alcove/failure-causes/localTime";
+
+// These tests write configurations and URLs naming folders this machine does
+// not have; missingFolders.test.ts drives the check itself.
+vi.mock("../../../src/connection/missingFolders", () => ({
+  refuseMissingFolders: vi.fn(),
+  refuseMissingUrlFolders: vi.fn(),
+}));
 
 // Wrap inferMetadata as a passthrough spy: header inference discloses only
 // short alias names, so the over-long-name refusal at the mint is reached by
@@ -262,7 +270,9 @@ test("validateInvite: a missing input that is a URL is named without its credent
     }
     expect(thrown).toBeInstanceOf(InputNotFoundError);
     const rendered = sanitizeErrorForDisplay(thrown);
-    expect(rendered).toBe("sfpt://host.example/drop does not exist");
+    expect(rendered).toBe(
+      "sfpt://host.example/drop does not exist. Name a file on this computer.",
+    );
     expect(rendered).not.toContain("alice");
     expect(rendered).not.toContain("hunter2");
   }
@@ -346,17 +356,14 @@ test("validateInvite: an online OUTPUT naming a regular file exits 64 and writes
 
 // --- onlineWaitInvalidationNotice --------------------------------------------
 
-test("onlineWaitInvalidationNotice: states the invitation is void on cancel/timeout and points at re-invite", () => {
-  const notice = onlineWaitInvalidationNotice(900);
-  // The accept-timeout bound is shown so the user knows how long the wait lasts.
-  expect(notice).toContain("900s");
-  // Each pre-acceptance exit that voids the invitation is named.
-  expect(notice).toContain("Ctrl-C");
-  expect(notice).toContain("connection times out");
-  expect(notice).toContain("accept-timeout");
-  // The consequence and the recovery: the invitation is unusable; re-invite.
-  expect(notice).toContain("can no longer be accepted");
-  expect(notice).toContain("alcove invite");
+test("onlineWaitInvalidationNotice: tells the command's own wait from the expiry the partner is shown", () => {
+  const expires = "2026-07-08T19:32:00.000Z";
+  expect(onlineWaitInvalidationNotice(900, expires)).toBe(
+    "Your partner can accept only while this command waits: up to 15 " +
+      "minutes (--accept-timeout). The expiry they are shown, " +
+      `${localTimeText(expires)}, does not extend that. If this command ` +
+      "stops first, run 'alcove invite' again for a new invitation.",
+  );
 });
 
 // --- offlineAbandonNotice ----------------------------------------------------
@@ -1425,6 +1432,46 @@ test("validateInvite: a retain-mode config declares it on the token", async () =
   expect(token.inviterRetainsFiles).toBe(true);
 });
 
+test.each([
+  ["a complete block", { channel: "filedrop", path: "/mnt/share" }, true],
+  [
+    "a block holding a placeholder",
+    {
+      channel: "sftp",
+      server: { host: "REPLACE_WITH_HOST", username: "alcove" },
+    },
+    false,
+  ],
+  ["no block", undefined, false],
+])(
+  "validateInvite: %s in the configuration is reported as filled in or not",
+  async (_label, connection, filledIn) => {
+    const dir = fs.mkdtempSync(path.join(tmpdir(), "alcove-invite-filled-"));
+    tmpDirs.push(dir);
+    const configPath = path.join(dir, "alcove.yaml");
+    fs.writeFileSync(
+      configPath,
+      YAML.stringify({
+        ...(connection !== undefined && { connection }),
+        linkage_terms: defaultTerms(),
+      }),
+    );
+    const ready = await validateInvite({
+      resolved: { mode: "offline" },
+      options: testOptions({
+        configFile: configPath,
+        keyFile: path.join(dir, ".alcove.key"),
+      }),
+      acceptTimeout: 900,
+      log: silentLog,
+    });
+    expect(ready).toMatchObject({
+      mode: "offlineFromConfig",
+      connectionFilledIn: filledIn,
+    });
+  },
+);
+
 // --- the endpoint of a complete sftp or filedrop configuration ---------------
 
 const RETAIN_TRIO = {
@@ -2411,7 +2458,7 @@ test("validateInvite: the config's csv_delimiter reads the input its terms are c
         acceptTimeout: 900,
         log,
       }),
-    ).rejects.toThrow("this configuration's own exchange refuses to run");
+    ).rejects.toThrow('its fields are separated by "|"');
   } finally {
     fs.rmSync(commas.dir, { recursive: true, force: true });
   }
@@ -2726,25 +2773,15 @@ test("validateInvite: a config plus a disagreeing input is refused before mintin
   });
   try {
     expect(rendered).toContain(
-      "this CSV cannot satisfy every linkage key the configuration declares",
-    );
-    expect(rendered).toContain(
-      "1 of the 2 linkage keys cannot be produced from this input's columns",
+      "this CSV has no column of type ssn for linkage field ssn, so 1 of the " +
+        "2 linkage keys cannot be produced from this input's columns",
     );
     // The mint holds nobody to these terms yet, so the shared fragment counts the
     // keys without calling them agreed.
     expect(rendered).not.toContain("agreed linkage key");
-    expect(rendered).toContain("linkage key the CSV cannot produce: SSN");
-    expect(rendered).toContain(
-      "this CSV has no column of type ssn for linkage field ssn",
-    );
-    // The mint states what generating would cost and points at the operator's
-    // own authoring, naming the file the terms came from: there is no partner to
-    // renegotiate with until this invitation is sent.
-    expect(rendered).toContain(
-      "Generating an invitation would hand your partner terms that this " +
-        "configuration's own exchange refuses to run",
-    );
+    // The mint points at the operator's own authoring, naming the file the
+    // terms came from: there is no partner to renegotiate with until this
+    // invitation is sent.
     expect(rendered).toContain(
       "To fix: provide a CSV that covers the required field types, then generate the " +
         `invitation again; these terms come from ${pathAsDisplayed(configPath)}.`,

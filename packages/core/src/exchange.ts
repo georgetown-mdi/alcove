@@ -857,7 +857,7 @@ export function prepareForExchange(
   // Sanitize the key names for display: on the accept side these come from the
   // partner's invitation (charset-unconstrained), and the operator already
   // reviewed the same escaped form when agreeing to the terms (displayInvitation).
-  log.info(
+  log.debug(
     "will link using keys:",
     linkageTerms.linkageKeys
       .map((k) => redactAndSanitizeForDisplay(k.name))

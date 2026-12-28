@@ -329,11 +329,12 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
     file: "packages/party-files/src/configAsWritten.ts",
     anchor: "configReadRefusal",
     raises: "OperatorConfigError",
-    interpolates: ["configFile"],
+    interpolates: ["pathForSystem(configFile)"],
     provenance:
       "`configFile` is the path the operator passed on their own command line " +
-      "(--config-file, else the default), raised when nothing exists there. " +
-      "The rest is fixed prose naming the command that writes one.",
+      "(--config-file, else the default), raised when nothing exists there, " +
+      "made absolute from the folder the command runs in. The rest is fixed " +
+      "prose naming the commands that write one.",
   },
   {
     file: "packages/party-files/src/configAsWritten.ts",

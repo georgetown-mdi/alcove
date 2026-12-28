@@ -19,6 +19,7 @@ import {
 } from "@alcove/errors/failureAnnotation";
 import { LOCAL_CHECK_CAUSE_SENTENCES } from "./checkProblem.ts";
 import { formatCount } from "./formatCount.ts";
+import { localTimeText } from "./localTime.ts";
 import { singlePassCeilingBreach, valueSlots } from "./singlePassSize.ts";
 
 import type { TurnProviderEntry } from "@alcove/connection-settings/connection";
@@ -2288,7 +2289,7 @@ const SENTENCES: {
     cause.problem === "malformed"
       ? "The key file's sharedSecret is not a base64url-encoded 32-byte " +
         "value (43 base64url characters)."
-      : `The shared secret expired at ${cause.expires}` +
+      : `The shared secret expired ${localTimeText(cause.expires)}` +
         (cause.stage === "before-next-saved"
           ? ", before the next one was saved."
           : "."),

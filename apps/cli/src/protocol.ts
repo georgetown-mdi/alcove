@@ -855,10 +855,10 @@ async function runExchangeStage(params: {
             e.warning("unnamedPartnerRecord", UNNAMED_PARTNER_ACCOUNTING_NOTE),
           );
         } else log.info(...line);
-        log.info("role:", resolvedRole);
+        log.debug("role:", resolvedRole);
         // Each party's deduplicate value comes from its own document, so the
         // pair -- and the cardinality it resolves to -- exists only now. Stated
-        // on the info line beside the role rather than on the warning channel
+        // on an info line rather than on the warning channel
         // below: it is what every run proceeds on, not an exception to it.
         log.info(describeResolvedMatching(runShape));
 
@@ -1106,9 +1106,8 @@ async function openRunTransport(params: {
         // (it comes from the invitation endpoint, charset-unconstrained), so
         // escape it before it reaches the operator's terminal.
         redactAndSanitizeForDisplay(connection.server.host),
-        "with options",
-        connection.options,
       );
+      log.debug("connection options:", connection.options);
     }
     // The prepare block builds the connection and its bridge together on
     // every file-sync channel; the check is what licenses the rest of the
@@ -3064,6 +3063,9 @@ export async function runProtocol(
           kind: "failed",
           errorStatesItsStep: retryRuledOut,
           authenticationFailed: run.authStarted && authenticationFailed,
+          partnerNotVerified:
+            failureCauseOf(reported)?.kind === "partner-not-verified",
+          overSftp: connection.channel === "sftp",
           exchangeComplete: run.exchangeComplete,
         },
       );

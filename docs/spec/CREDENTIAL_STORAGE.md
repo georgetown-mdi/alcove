@@ -681,7 +681,9 @@ The load check has three results:
   (the two differ; see below). Nothing is logged.
 - It was checked and does grant another principal read access. The
   over-permissive warning names the file, the secret it holds, and the
-  remediation.
+  remediation. For the key file `alcove exchange` loads, the line is
+  information and names no remediation, since that run's save of the next secret
+  makes the file owner-only.
 - It could not be checked. A warning says so, naming the file and the `icacls`
   invocation that reads its access list by hand.
 

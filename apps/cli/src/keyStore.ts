@@ -38,8 +38,11 @@ export interface KeyStore {
    * The contents the run starts from, read where the configuration loads:
    * the key file reads its file here, so a failure to read it comes after
    * the configuration's own; a secrets manager returns what {@link open} read.
+   * `savesNextSecret` is {@link loadKeyFile}'s.
    */
-  startingContents(): KeyFile | undefined;
+  startingContents(options?: {
+    savesNextSecret?: boolean;
+  }): KeyFile | undefined;
   /** The stored contents, or `undefined` where none are stored. */
   load(options?: { warnOnPermissive?: boolean }): Promise<KeyFile | undefined>;
   /** Whether a key is stored, so `--invitation` writes none over it. */
@@ -80,7 +83,7 @@ export function fileKeyStore(keyFilePath: string): KeyStore {
     kind: "file",
     location: keyFilePath,
     open: async () => {},
-    startingContents: () => loadKeyFile(keyFilePath),
+    startingContents: (options) => loadKeyFile(keyFilePath, options),
     load: async (options) => loadKeyFile(keyFilePath, options),
     holdsKey: async () => detectFileConflicts([keyFilePath]).length > 0,
     save: async (data, options) => saveKeyFile(keyFilePath, data, options),

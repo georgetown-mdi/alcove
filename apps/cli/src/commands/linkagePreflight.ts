@@ -6,7 +6,10 @@ import {
   inferMetadataForEveryColumn,
   SEMANTIC_TYPES_DECLARED_IN_METADATA,
 } from "@alcove/linkage-terms/metadata";
-import { singleColumnDelimiterClause } from "@alcove/csv/csvDelimiter";
+import {
+  separatorInSingleColumn,
+  singleColumnDelimiterClause,
+} from "@alcove/csv/csvDelimiter";
 import {
   chainDetailCauses,
   LinkageTermsUnsatisfiableError,
@@ -22,6 +25,7 @@ import {
   keepFirstPartyLineBreaks,
   redactPrivateKeyMaterial,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { clipToRenderedCost } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { SemanticType } from "@alcove/linkage-terms/semanticType";
@@ -93,7 +97,7 @@ const DECLARE_COLUMN_TYPE_REMEDY =
  * whole, so it lists the other fields too.
  */
 const BIND_FIELD_REMEDY =
-  "In its standardization block, give each common_id field named below an " +
+  "In its standardization block, give each common_id field named here an " +
   "entry whose output is the field's name and whose input is its column. That " +
   "block then lists every field the linkage keys read, each with its steps.";
 
@@ -133,6 +137,28 @@ export const RUN_BLOCK_CONSEQUENCE =
  * so the last link reports the overflow instead of naming one more.
  */
 const REFUSAL_DETAIL_LINK_BUDGET = MAX_ERROR_CAUSE_DEPTH - 1;
+
+/** The rendered characters each name takes in a block's own message, so that
+ * two long names leave its remedy inside the message's display budget. */
+const LEAD_NAME_BUDGET = 80;
+
+/** What this CSV lacks for one field a key reads, its names redacted and
+ * passed through `name`. */
+function missingColumnDetail(
+  {
+    field,
+    column,
+    undecided,
+  }: LinkageTermsVerdict["unsatisfiedFieldColumns"][number],
+  name: (redacted: string) => string = (redacted) => redacted,
+): string {
+  const fieldName = name(redactPrivateKeyMaterial(field.name));
+  if (undecided)
+    return `nothing states which column of this CSV linkage field ${fieldName} (${field.type}) reads`;
+  return column === undefined
+    ? `this CSV has no column of type ${field.type} for linkage field ${fieldName}`
+    : `this CSV has no column ${name(redactPrivateKeyMaterial(column))}, which linkage field ${fieldName} (${field.type}) reads`;
+}
 
 /**
  * Fit an ordered enumeration of labelled detail fragments to
@@ -305,10 +331,11 @@ export function columnSettingsLeft(
  * offline accept and mint paths call no prepare, so here is the only place the
  * refusal lands for them. `messaging` supplies the accept, exchange, and invite
  * paths' source-specific wording so they cannot drift apart; the shortfall
- * itself is phrased by {@link summarizeLinkageShortfall}, and a CSV whose whole
- * header read as one column takes @alcove/csv's delimiter clause as well -- the shape
+ * itself is phrased by {@link summarizeLinkageShortfall}, behind the first
+ * column the CSV lacks. A CSV whose whole header read as one column -- the shape
  * a file separated by something other than the delimiter the read took reaches
- * this check as.
+ * this check as -- is refused for its separator alone where the header shows it,
+ * and takes @alcove/csv's delimiter clause otherwise.
  *
  * @param standardization The committed config's explicit standardization, when
  *   any: an explicit column remap satisfies a field whose semantic type is
@@ -333,6 +360,14 @@ export function checkLinkageSatisfiability(
   );
   if (verdict.fullySatisfied) return;
 
+  const separator = separatorInSingleColumn(columns);
+  if (separator !== undefined)
+    throw new LinkageTermsUnsatisfiableError(
+      "this CSV read as a single column because its fields are separated by " +
+        `"${separator}". Set the CSV delimiter to "${separator}", with ` +
+        "--csv-delimiter or csv_delimiter in the configuration, and run again.",
+    );
+
   // A key lacking its column is not graded dead, so where declaring the type
   // leaves only dead keys, the refusal names those: no CSV fixes them.
   if (messaging.noConfigurationRemedy !== undefined) {
@@ -347,7 +382,7 @@ export function checkLinkageSatisfiability(
         `the ${messaging.source}'s linkage terms declare no linkage key, so this ` +
         "exchange has nothing to match on and would produce a result " +
         "indistinguishable from a legitimately empty intersection. " +
-        singleColumnDelimiterClause(columns.length)
+        singleColumnDelimiterClause(columns)
       ).trimEnd(),
       // Agreed terms change with the partner, authored ones by this operator.
       `To fix: ${
@@ -365,29 +400,34 @@ export function checkLinkageSatisfiability(
 
   // Each name gets its own raw cause link: the renderer escapes each link
   // independently, so batching names into one sentence risks one long name
-  // spending the whole link's budget. The fields the CSV lacks a column for
-  // lead, since the renderer's depth bound reaches them first and they name
-  // what to add; dead keys and unsatisfiable keys follow. Each name is
-  // redacted where it is interpolated, so a private-key marker in one costs
-  // that name and not the first-party text composed after it.
+  // spending the whole link's budget. The first field the CSV lacks a column
+  // for leads the message, its names clipped, and has a link of its own only
+  // where the clip dropped some of them; the other fields and the dead keys
+  // follow. A key is named for its missing column only where no field is. Each
+  // name is redacted where it is interpolated, so a private-key marker in one
+  // costs that name and not the first-party text composed after it.
   const blockingUnsatisfied = blockingFieldColumns(verdict);
+  const missingColumns = blockingUnsatisfied.map((blocking) =>
+    missingColumnDetail(blocking),
+  );
+  const lead =
+    blockingUnsatisfied.length === 0
+      ? undefined
+      : missingColumnDetail(blockingUnsatisfied[0], (name) =>
+          clipToRenderedCost(name, LEAD_NAME_BUDGET),
+        );
   const details = [
-    ...blockingUnsatisfied.map(({ field, column, undecided }) => {
-      const fieldName = redactPrivateKeyMaterial(field.name);
-      if (undecided)
-        return `nothing states which column of this CSV linkage field ${fieldName} (${field.type}) reads`;
-      return column === undefined
-        ? `this CSV has no column of type ${field.type} for linkage field ${fieldName}`
-        : `this CSV has no column ${redactPrivateKeyMaterial(column)}, which linkage field ${fieldName} (${field.type}) reads`;
-    }),
+    ...(lead === missingColumns[0] ? missingColumns.slice(1) : missingColumns),
     ...verdict.deadKeys.map(
       (key) =>
         `linkage key that drops every record: ${redactPrivateKeyMaterial(key.name)}`,
     ),
-    ...verdict.unsatisfiableKeys.map(
-      (key) =>
-        `linkage key the CSV cannot produce: ${redactPrivateKeyMaterial(key.name)}`,
-    ),
+    ...(lead === undefined
+      ? verdict.unsatisfiableKeys.map(
+          (key) =>
+            `linkage key the CSV cannot produce: ${redactPrivateKeyMaterial(key.name)}`,
+        )
+      : []),
   ];
 
   // A missing column is fixed in the CSV, unless its type is one a metadata
@@ -435,11 +475,14 @@ export function checkLinkageSatisfiability(
       )
     : `To fix: ${remedies.join(" and ")}, ${closing}`;
 
+  const shortfall = summarizeLinkageShortfall(verdict, messaging.termsStanding);
   const lines = [
-    `this CSV cannot satisfy every linkage key the ${messaging.source} ` +
-      `declares: ${summarizeLinkageShortfall(verdict, messaging.termsStanding)}. ` +
-      singleColumnDelimiterClause(columns.length) +
-      messaging.blockConsequence,
+    lead === undefined
+      ? `this CSV cannot satisfy every linkage key the ${messaging.source} ` +
+        `declares: ${shortfall}. ${messaging.blockConsequence}`
+      : (
+          `${lead}, so ${shortfall}. ` + singleColumnDelimiterClause(columns)
+        ).trimEnd(),
     remedyLine,
   ];
   throw keepFirstPartyLineBreaks(

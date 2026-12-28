@@ -282,9 +282,7 @@ export function renderExchangeDisclosure(
         precisionFloorSelectionStatement(DEFAULT_PRECISION_FLOOR_SELECTION),
     );
   }
-  logLinkageKeyLines(emit, summary, { lessCertainMarker: true });
-  if (summary.linkageKeys.some((key) => key.lessCertain))
-    displayLessCertainNote(emit, LESS_CERTAIN_REMEDY[run]);
+  logLinkageKeyLines(emit, summary, LESS_CERTAIN_REMEDY[run]);
 }
 
 /**
@@ -380,21 +378,20 @@ function logAlgorithmAndStrategy(
  * by the summary, and beneath it the one-field warning and a key condition's
  * line the acceptance display states, with no remedy after the key list. The
  * full element and transform detail stays in the acceptance display, where a
- * party is reading terms it did not write.
- * `lessCertainMarker` false leaves the mark off for a display that does not
- * explain it.
+ * party is reading terms it did not write. `remedy`, how the reader leaves out
+ * the keys marked less certain, follows the explanation of the mark.
  */
 function logLinkageKeyLines(
   emit: ConsentSurfaceSink,
   summary: InvitationSummary,
-  { lessCertainMarker }: { lessCertainMarker: boolean },
+  remedy: string,
 ): void {
   emit(`  ${marked("linkage keys", "linkageKeys")}:`);
   for (const key of summary.linkageKeys) {
     emit(
       `    - ${key.name}: ${key.headerFields.join(" - ")}` +
         (key.hasSwap ? " (matched in either order)" : "") +
-        (lessCertainMarker && key.lessCertainHeaderMarker !== undefined
+        (key.lessCertainHeaderMarker !== undefined
           ? ` ${key.lessCertainHeaderMarker}`
           : ""),
     );
@@ -402,26 +399,53 @@ function logLinkageKeyLines(
       emit(`      ${ONE_FIELD_KEY_COPY.keyLine[key.oneField]}`);
     if (key.condition !== undefined) emit(`      ${key.condition}`);
   }
+  if (summary.linkageKeys.some((key) => key.lessCertain))
+    displayLessCertainNote(emit, remedy);
 }
 
 /** The heading of {@link renderInvitationTermsDisclosure}. */
 const INVITATION_TERMS_DISCLOSURE_HEADING = "What these terms disclose:";
 
 /**
- * Print what an invitation minted from a configuration file's terms discloses,
- * through `emit`: the algorithm with the count-only tier and the linkage
- * strategy with its note, in the accept display's own lines, and each key with
- * the missing-field condition line the accept display states under it.
+ * Print what an invitation stating `linkageTerms` discloses, through `emit`:
+ * the columns this party sends and asks for, the algorithm with the count-only
+ * tier and the linkage strategy with its note, in the accept display's own
+ * lines, and each key with the mark and the missing-field condition line the
+ * accept display states for it. Terms that state no send list take the
+ * columns from the input file at each exchange, and terms that state no
+ * receive list ask for none by name, so no line is printed.
  */
 export function renderInvitationTermsDisclosure(
   emit: ConsentSurfaceSink,
   linkageTerms: LinkageTerms,
+  mode: "offlineInvitation" | "onlineInvitation",
 ): void {
+  const summary = summarizeInvitation({ linkageTerms });
   emit(INVITATION_TERMS_DISCLOSURE_HEADING);
+  const send = linkageTerms.payload?.send;
+  if (
+    send === undefined &&
+    linkageTerms.algorithm === "psi" &&
+    linkageTerms.output.shareWithPartner
+  )
+    emit(
+      `  ${marked(OUTBOUND_COLUMNS_LABEL, "outboundSendSelfAuthored")}: ` +
+        "the ones your input file supplies at each exchange",
+    );
+  else
+    displayOutboundColumns(
+      emit,
+      linkageTerms,
+      (send ?? []).map((column) => column.name),
+    );
+  if (linkageTerms.algorithm === "psi" && summary.payload?.receiveDeclared) {
+    const label = marked("columns you ask for", "inboundPayloadColumns");
+    const names = summary.payload.receive;
+    emit(`  ${label}:${names.length === 0 ? " (none)" : ""}`);
+    for (const name of names) emit(`    - ${name}`);
+  }
   logAlgorithmAndStrategy(emit, linkageTerms);
-  logLinkageKeyLines(emit, summarizeInvitation({ linkageTerms }), {
-    lessCertainMarker: false,
-  });
+  logLinkageKeyLines(emit, summary, LESS_CERTAIN_REMEDY[mode]);
 }
 
 /**

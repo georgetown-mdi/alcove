@@ -33,8 +33,10 @@ import {
 import { assertTermsRunnable } from "@alcove/core/exchange";
 import { assertDisclosedNamesCarriable } from "@alcove/core/payloadExchange";
 import { computeCertificateFingerprint } from "@alcove/core/records/signingIdentity";
+import { formatWaitDuration } from "@alcove/failure-causes/failureCause";
 import { isBareSignalingHost } from "@alcove/core/rendezvous";
 import { getLogger } from "@alcove/untrusted-text/logger";
+import { localTimeText } from "@alcove/failure-causes/localTime";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { isWebAppAddress } from "@alcove/core/webAppSignaling";
 import type {
@@ -128,6 +130,7 @@ import {
   type InviterConnectionConfig,
   type InviterOwnRelay,
 } from "../connectionFromUrl";
+import { refuseMissingUrlFolders } from "../connection/missingFolders";
 import { renderInvitationTermsDisclosure } from "../exchangeDisclosure";
 import { consentSurfaceSink } from "../invitationDisplay";
 import { linkageStrategyNote } from "../linkageStrategyNote";
@@ -878,6 +881,9 @@ type InviteReady =
       statedPayloadSend?: NonNullable<Payload["send"]>;
       // Whether statedPayloadSend replaces a payload.send the config held.
       payloadSendReplaced?: boolean;
+      // Whether the config's connection block is one a run can read, with no
+      // placeholder left in it.
+      connectionFilledIn: boolean;
       invitation: string;
       expires: string;
       sharedSecret: string;
@@ -1209,6 +1215,12 @@ async function validateOnlineInvite(
     rows,
     "command-line",
   );
+  await refuseMissingUrlFolders(connection, options.outboundPath);
+  renderInvitationTermsDisclosure(
+    consentSurfaceSink({ log, toPromptStream: false }),
+    dataSpec.linkageTerms,
+    "onlineInvitation",
+  );
 
   return {
     mode: "online",
@@ -1368,10 +1380,6 @@ async function validateInviteFromConfig(
     configIdentity,
     log,
   );
-  renderInvitationTermsDisclosure(
-    consentSurfaceSink({ log, toPromptStream: false }),
-    configTerms,
-  );
 
   // State the send set only when the config declares an explicit metadata
   // block: without one the run infers metadata from the exchange input (which
@@ -1381,6 +1389,11 @@ async function validateInviteFromConfig(
     linkageSource.metadata !== undefined
       ? termsStatingDeclaredPayloadSend(configTerms, linkageSource.metadata)
       : configTerms;
+  renderInvitationTermsDisclosure(
+    consentSurfaceSink({ log, toPromptStream: false }),
+    mintTerms,
+    "offlineInvitation",
+  );
 
   // The kept configuration takes the stated send list; a path to it the file
   // reaches through a YAML anchor is refused here, before the mint.
@@ -1450,6 +1463,7 @@ async function validateInviteFromConfig(
     mode: "offlineFromConfig",
     configPath: options.configFile,
     linkageTerms: mintTerms,
+    connectionFilledIn: configSource.connectionFilledIn(),
     ...(statesPayloadSend && mintTerms.payload?.send !== undefined
       ? {
           statedPayloadSend: mintTerms.payload.send,
@@ -1572,6 +1586,12 @@ async function validateInviteFromInput(
     allowedBlankColumns,
     log,
   });
+
+  renderInvitationTermsDisclosure(
+    consentSurfaceSink({ log, toPromptStream: false }),
+    dataSpec.linkageTerms,
+    "offlineInvitation",
+  );
 
   // No retain declaration on this path, by design: the config it writes is a
   // placeholder scaffold whose connection block the operator still has to fill in
@@ -1762,7 +1782,7 @@ export async function handler(argv: Arguments): Promise<void> {
           // The validity contract goes before the wait is announced, and not at
           // exit: a SIGINT exits through the signal handler's process.exit
           // before any post-wait line could run.
-          log.info(onlineWaitInvalidationNotice(acceptTimeout));
+          log.info(onlineWaitInvalidationNotice(acceptTimeout, ready.expires));
           log.info("waiting for the partner to accept...");
         };
         // The token is disclosed only after every check above. Over webrtc it
@@ -1884,10 +1904,8 @@ export async function handler(argv: Arguments): Promise<void> {
             )}).${keyStoreWords(keyStore?.kind).keepPrivate}`,
         );
         log.info(offlineAbandonNotice(keyLocation, keyStore !== undefined));
-        log.info(
-          `ensure the connection block in ${shownPath(ready.configPath)} is filled in ` +
-            `before running 'alcove exchange'. ${CONNECTION_BLOCK_NOTICE}`,
-        );
+        if (!ready.connectionFilledIn)
+          log.info(fillInConnectionBlockNotice(ready.configPath));
         return;
       }
 
@@ -1924,10 +1942,7 @@ export async function handler(argv: Arguments): Promise<void> {
           })}).${keyStoreWords(keyStore?.kind).keepPrivate}`,
       );
       log.info(offlineAbandonNotice(keyPath, keyStore !== undefined));
-      log.info(
-        `fill in the connection block in ${shownPath(configPath)} before running ` +
-          `'alcove exchange'. ${CONNECTION_BLOCK_NOTICE}`,
-      );
+      log.info(fillInConnectionBlockNotice(configPath));
     });
   } finally {
     closeLogging?.();
@@ -1935,6 +1950,13 @@ export async function handler(argv: Arguments): Promise<void> {
 }
 
 // --- Helpers -----------------------------------------------------------------
+
+function fillInConnectionBlockNotice(configPath: string): string {
+  return (
+    `fill in the connection block in ${shownPath(configPath)} before running ` +
+    `'alcove exchange'. ${CONNECTION_BLOCK_NOTICE}`
+  );
+}
 
 function specWithPlaceholderConnection(
   dataSpec: ResolvedDataSpec,
@@ -2022,7 +2044,9 @@ export function persistedPeerBudgetNotice(
 /**
  * The notice logged once an online invitation has been printed and the inviter
  * begins waiting: it states the invitation's validity contract -- accepted only
- * while this command waits at the rendezvous. Cancelling (Ctrl-C), the
+ * while this command waits at the rendezvous -- and tells that wait, which
+ * --accept-timeout sets, from the expiry `expires` the invitation states,
+ * which the partner is shown. Cancelling (Ctrl-C), the
  * connection timing out, or reaching the accept-timeout all leave the rendezvous
  * and discard the one-time setup secret (held only in memory until a handshake
  * succeeds), so the invitation can no longer be accepted afterward. The
@@ -2033,13 +2057,14 @@ export function persistedPeerBudgetNotice(
  */
 export function onlineWaitInvalidationNotice(
   acceptTimeoutSeconds: number,
+  expires: string,
 ): string {
   return (
-    "This invitation can be accepted only while this command is waiting. If " +
-    "you cancel it (Ctrl-C), the connection times out, or the accept-timeout " +
-    `(${acceptTimeoutSeconds}s) is reached before your partner accepts, the ` +
-    "invitation can no longer be accepted. Run 'alcove invite' again to " +
-    "issue a fresh one."
+    "Your partner can accept only while this command waits: up to " +
+    `${formatWaitDuration(acceptTimeoutSeconds * 1000)} (--accept-timeout). ` +
+    `The expiry they are shown, ${localTimeText(expires)}, does not extend ` +
+    "that. If this command stops first, run 'alcove invite' again for a new " +
+    "invitation."
   );
 }
 
@@ -2124,20 +2149,11 @@ export function invitationExpiryNotice(
   expires: string,
   options: { expiresInGiven: boolean; now?: Date; timeZone?: string },
 ): string {
-  const instant = new Date(expires);
-  const local = new Intl.DateTimeFormat("en-US", {
-    month: "long",
-    day: "numeric",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    timeZoneName: "short",
-    ...(options.timeZone !== undefined ? { timeZone: options.timeZone } : {}),
-  }).format(instant);
+  const local = localTimeText(expires, options.timeZone);
   const remainingMinutes = Math.max(
     0,
     Math.round(
-      (instant.getTime() - (options.now ?? new Date()).getTime()) / 60_000,
+      (Date.parse(expires) - (options.now ?? new Date()).getTime()) / 60_000,
     ),
   );
   const notice =

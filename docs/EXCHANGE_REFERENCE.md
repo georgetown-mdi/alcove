@@ -1617,7 +1617,7 @@ csv_delimiter: "|"
 
 The result file is written with the delimiter this key names, so it can be fed back to the system the input came from; under `detect`, or with the key absent, it is written with commas. A field holding the delimiter, a double quote, or a line break is quoted on the way out. A `--csv-delimiter` flag replaces the key for one run, and `alcove init --csv-delimiter` writes the key into its template; see [CLI.md](CLI.md#the-field-delimiter).
 
-A file read with the wrong delimiter parses as a single column, and the linkage-terms column check refuses it, naming the remedy: set the file's separator, or `detect`.
+A file read with the wrong delimiter parses as a single column, and the linkage-terms column check refuses it, naming the remedy: set the file's separator, which it names where the header holds a `;` or a `|`, or `detect`.
 
 The CLI reads the key, as does the console when it runs a config file. The web application offers the same choice beside the file picker at each file step, starting on the comma; the choice stays in the browser, no invitation contains it, and a recurring exchange stores it so an unattended run reads the file the same way. Changing it under a stored exchange's settings re-reads the stored input file and states whether it still covers every agreed key before saving. The console offers it at its own file steps and writes it as this key in the configuration it composes; its quick exchange passes it as `--csv-delimiter`.
 

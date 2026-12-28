@@ -28,6 +28,7 @@ import {
   withoutIgnoredTransformSettings,
 } from "@alcove/standardization/unusableSteps";
 import { getLogger } from "@alcove/untrusted-text/logger";
+import { localTimeText } from "@alcove/failure-causes/localTime";
 import {
   messageWithOperatorText,
   operatorSuppliedText,
@@ -242,6 +243,7 @@ import {
   looksLikeUrl,
   type RunnableConnectionConfig,
 } from "../connectionFromUrl";
+import { refuseMissingUrlFolders } from "../connection/missingFolders";
 import type { KeptHostKeyPin } from "../failureRemedy";
 import {
   dialedBrokerHostAndPort,
@@ -2345,6 +2347,10 @@ async function validateOnlineAccept(
     rows,
     keptSpec === undefined ? "command-line" : "configuration",
   );
+  // The invitation's own folders were checked as they were taken
+  // ({@link onlineAcceptConnection}).
+  if (keptTake === undefined && endpointDirectories === undefined)
+    await refuseMissingUrlFolders(connection, options.outboundPath);
   // A key already stored beside the kept configuration is taken in place,
   // and the exchange then runs from the two as `alcove exchange` runs it,
   // on the configuration's own connection, and whose key save replaces a
@@ -3030,7 +3036,7 @@ function logKeptConfigurationTakeOutcome(params: {
   const expiry =
     take.next.expires === undefined
       ? "which does not expire"
-      : `which expires ${redactAndSanitizeForDisplay(take.next.expires)}`;
+      : `which expires ${redactAndSanitizeForDisplay(localTimeText(take.next.expires))}`;
   log.info(
     "took this invitation into the configuration at " +
       `${shownPath(configPath)}: ` +

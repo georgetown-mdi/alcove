@@ -99,8 +99,10 @@ function inputStatError(rawInput: string, err: unknown): Error {
       drive !== undefined
         ? messageWithOperatorText`${operatorSuppliedText(input)} does not exist. ${noDriveSentences(drive, "file")}`
         : isSymbolicLink(rawInput)
-          ? messageWithOperatorText`${operatorSuppliedText(input)} is a symbolic link to a file that does not exist`
-          : messageWithOperatorText`${operatorSuppliedText(input)} does not exist`;
+          ? messageWithOperatorText`${operatorSuppliedText(input)} is a symbolic link to a file that does not exist. Restore that file, or name another file.`
+          : input.includes("://")
+            ? messageWithOperatorText`${operatorSuppliedText(input)} does not exist. Name a file on this computer.`
+            : missingInputMessage(input);
     return keepOperatorSuppliedText(
       new InputNotFoundError(message.text),
       message,
@@ -111,6 +113,25 @@ function inputStatError(rawInput: string, err: unknown): Error {
     keepOperatorSuppliedText(new Error(message.text, { cause: err }), message),
     UNAVAILABLE_EXIT_CODE,
   );
+}
+
+function missingInputMessage(
+  input: string,
+): ReturnType<typeof messageWithOperatorText> {
+  const full = pathForSystem(input);
+  const folder = operatorSuppliedText(path.dirname(full));
+  const name = operatorSuppliedText(path.basename(full));
+  return isFolder(path.dirname(full))
+    ? messageWithOperatorText`The folder "${folder}" has no file named ${name}. Put your input there as ${name}, or name another file.`
+    : messageWithOperatorText`There is no folder "${folder}". Create or mount it and put your input there as ${name}, or name another file.`;
+}
+
+function isFolder(folder: string): boolean {
+  try {
+    return fs.statSync(folder).isDirectory();
+  } catch {
+    return false;
+  }
 }
 
 function withoutUrlCredentials(input: string): string {

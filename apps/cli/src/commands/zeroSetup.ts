@@ -67,6 +67,7 @@ import {
   connectionFromURL,
 } from "../connectionFromUrl";
 import { folderSourcesFromUrl } from "../connection/folderSources";
+import { refuseMissingUrlFolders } from "../connection/missingFolders";
 import { isNetworkFolderPath } from "../networkFolder";
 import {
   addCommonBootstrapOptions,
@@ -933,6 +934,7 @@ export async function handler(argv: Arguments): Promise<void> {
         emitPrepareRefusal(eventStreamEmitter, prepared.rowCount, err);
         throw err;
       }
+      await refuseMissingUrlFolders(connection, options.outboundPath);
       // Show what this run discloses and matches on, all of it inferred from
       // the input file above, before the host-key step below can contact the
       // server. Placed after every check that reads this party's own files, so

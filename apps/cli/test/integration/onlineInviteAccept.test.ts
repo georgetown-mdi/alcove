@@ -788,8 +788,8 @@ test("filedrop: a shared-secret mismatch aborts the handshake, persisting no con
   expect(advisories).toHaveLength(authenticationFailures);
   for (const message of advisories)
     expect(message).toContain(
-      "Authentication failed, and a retry with this key file fails the " +
-        "same way. Ask your partner for a new invitation",
+      " retry with this key file fails the same way. Ask your partner for a " +
+        "new invitation",
     );
 }, 60_000);
 

@@ -1110,7 +1110,7 @@ describe("a console run that failed on a catalog cause", () => {
     });
     expect(shown(expired)).toMatchObject({
       title: "This invitation can no longer be used",
-      message: `The shared secret expired at 2026-07-08T19:32:00.000Z. ${step}`,
+      message: `${failureCauseSentence(expired)} ${step}`,
     });
     expect(shown(expired).message).not.toContain("alcove invite");
   });

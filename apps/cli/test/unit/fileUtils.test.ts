@@ -2440,6 +2440,27 @@ describe("an operator's own path in a warning or refusal", () => {
     expect(warnings[0]).not.toContain(escaped(p));
   });
 
+  test("a mode the run itself corrects is information, naming what corrects it", () => {
+    const p = backslashedPath();
+    fs.writeFileSync(p, "x");
+    fs.chmodSync(p, 0o644);
+    const log = getLogger("file-utils");
+    const warnings = captureWarnings(log);
+    const info = vi.spyOn(log, "info").mockImplementation(() => {});
+
+    withPlatform("linux", () =>
+      warnIfFileOverPermissive(p, "shared secret", { correctedByRun: true }),
+    );
+
+    expect(warnings).toEqual([]);
+    expect(info.mock.calls).toEqual([
+      [
+        `${p} has permissions 0644; the exchange sets them to 0600 ` +
+          "(owner-read-only) when it saves the next shared secret",
+      ],
+    ]);
+  });
+
   // Each tier of the Windows access-list check has a warning of its own, and
   // every one of them names the same path. A log sink escapes nothing on the
   // way out (the prefixer redacts private-key material and no more), so what

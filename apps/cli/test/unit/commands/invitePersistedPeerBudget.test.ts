@@ -7,6 +7,13 @@ import type { Arguments } from "yargs";
 import YAML from "yaml";
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 
+// These tests write configurations and URLs naming folders this machine does
+// not have; missingFolders.test.ts drives the check itself.
+vi.mock("../../../src/connection/missingFolders", () => ({
+  refuseMissingFolders: vi.fn(),
+  refuseMissingUrlFolders: vi.fn(),
+}));
+
 // Only runProtocol is mocked: the handshake "succeeds" through its
 // configuration step and the terms exchange's receive-list fill, with no
 // connection opened. Everything from argv to the file on disk is real, so the

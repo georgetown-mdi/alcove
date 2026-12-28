@@ -17,6 +17,7 @@ import {
   operatorUsageError,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { localTimeText } from "@alcove/failure-causes/localTime";
 import { takeInjectedAuth } from "@alcove/party-files/configAsWritten";
 import { writeFileOwnerOnly } from "@alcove/party-files/fileUtils";
 
@@ -195,7 +196,7 @@ function usablePartnershipKey(
     throw refusalAbout(
       "the shared secret in ",
       location,
-      ` expired at ${keyFile.expires ?? "(unknown)"}, so it cannot ` +
+      ` expired ${localTimeText(keyFile.expires ?? "(unknown)")}, so it cannot ` +
         "authenticate a terms update. Re-establish the partnership instead: " +
         unusable.reestablish,
     );

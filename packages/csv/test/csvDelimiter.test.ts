@@ -11,6 +11,7 @@ import {
   isCsvDelimiterChoice,
   normalizeCsvDelimiter,
   resultCsvDelimiter,
+  separatorInSingleColumn,
   singleColumnDelimiterClause,
 } from "../src/csvDelimiter.ts";
 import {
@@ -271,15 +272,31 @@ test("the streaming and sampling reads take the detect choice too", async () => 
 });
 
 test("the one-column clause states the remedy, and only for a one-column header", () => {
-  const clause = singleColumnDelimiterClause(1);
+  const clause = singleColumnDelimiterClause(["name"]);
   expect(clause).toContain("single column");
   expect(clause).toContain("CSV delimiter");
   expect(clause).toContain(CSV_DELIMITER_DETECT);
   // The same clause is emitted whether or not the party named a delimiter, so
   // it states what the read produced and never how the delimiter was chosen.
   expect(clause).not.toContain("no delimiter");
-  for (const count of [0, 2, 7])
-    expect(singleColumnDelimiterClause(count)).toBe("");
+  for (const columns of [[], ["a", "b"], ["a;b", "c"]])
+    expect(singleColumnDelimiterClause(columns)).toBe("");
+});
+
+test.each([";", "|"])(
+  "a one-column header holding %s names it as the separator",
+  (separator) => {
+    const columns = [["id", "dob"].join(separator)];
+    expect(separatorInSingleColumn(columns)).toBe(separator);
+    expect(singleColumnDelimiterClause(columns)).toContain(
+      `its fields are separated by "${separator}"`,
+    );
+  },
+);
+
+test("a one-column header holding no separator, or only a comma, names none", () => {
+  for (const columns of [["id"], ["last, first"], [], ["a;b", "c"]])
+    expect(separatorInSingleColumn(columns)).toBeUndefined();
 });
 
 // --- The header defenses, under a non-comma delimiter ------------------------

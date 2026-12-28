@@ -166,10 +166,11 @@ test("leaves an ordinary printable SFTP host unchanged", async () => {
     }),
   ).rejects.toThrow();
 
+  expect(mockState.infos).toContain("opening connection to sftp.example.com");
+  // The options are the debug log's alone.
+  expect(mockState.infos.join("\n")).not.toContain("options");
   expect(
-    mockState.infos.some((m) =>
-      m.includes("opening connection to sftp.example.com with options"),
-    ),
+    mockState.debugs.some((m) => m.startsWith("connection options:")),
   ).toBe(true);
 });
 

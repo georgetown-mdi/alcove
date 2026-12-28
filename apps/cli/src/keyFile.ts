@@ -215,13 +215,15 @@ export function absentKeyFileError(keyFilePath: string): UsageError {
  * `warnOnPermissive` (default `true`) emits the over-permissive-file warning. Set
  * it `false` only when re-reading a file already loaded (and warned about) this
  * run -- e.g. the post-exchange expiry re-check -- so the warning is not doubled.
+ * `savesNextSecret` is for a run that saves the next secret over this file,
+ * which leaves it owner-only: the note is then information.
  *
  * @throws {UsageError} (exit 64) holding the `key-file-unusable` cause where
  *   the file cannot be read or is not a key file this version reads.
  */
 export function loadKeyFile(
   keyFilePath: string,
-  opts: { warnOnPermissive?: boolean } = {},
+  opts: { warnOnPermissive?: boolean; savesNextSecret?: boolean } = {},
 ): KeyFile | undefined {
   warnIfDefaultKeyFileConflicts(keyFilePath, "read");
   let source: string;
@@ -237,7 +239,9 @@ export function loadKeyFile(
   }
   const result = parseKeyFile(source, keyFilePath);
   if (opts.warnOnPermissive !== false)
-    warnIfFileOverPermissive(keyFilePath, "shared secret");
+    warnIfFileOverPermissive(keyFilePath, "shared secret", {
+      correctedByRun: opts.savesNextSecret,
+    });
   return result;
 }
 

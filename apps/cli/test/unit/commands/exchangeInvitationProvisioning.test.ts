@@ -36,6 +36,13 @@ const logged = vi.hoisted(() => ({
   errors: [] as string[],
 }));
 
+// These tests write configurations and URLs naming folders this machine does
+// not have; missingFolders.test.ts drives the check itself.
+vi.mock("../../../src/connection/missingFolders", () => ({
+  refuseMissingFolders: vi.fn(),
+  refuseMissingUrlFolders: vi.fn(),
+}));
+
 vi.mock("@alcove/untrusted-text/logger", async (importActual) => {
   const actual =
     await importActual<typeof import("@alcove/untrusted-text/logger")>();

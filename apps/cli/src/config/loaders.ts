@@ -36,6 +36,7 @@ import { safeParseCamelized } from "@alcove/document-schema/safeParseCamelized";
 import { InternalConsistencyError } from "@alcove/errors/errors";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
+import { configPlaceholderFields } from "@alcove/party-files/configPlaceholders";
 import { shownPath } from "@alcove/party-files/commandLine";
 import {
   describeConfigSchemaError,
@@ -354,6 +355,8 @@ export interface InviteConfigSource {
   completeFileSyncConnection: (
     isComplete: (block: Record<string, unknown>) => boolean,
   ) => SFTPConnectionConfig | FileDropConnectionConfig | undefined;
+  /** Whether the connection block is valid and holds no placeholder. */
+  connectionFilledIn: () => boolean;
 }
 
 /**
@@ -385,6 +388,13 @@ export function readInviteConfigSource(
     },
     completeFileSyncConnection: (isComplete) =>
       completeFileSyncConnectionFrom(raw, configPath, isComplete),
+    connectionFilledIn: () => {
+      const block = (raw as Record<string, unknown> | null)?.["connection"];
+      return (
+        configPlaceholderFields(block, ["connection"]).length === 0 &&
+        safeParseConnectionConfig(block).success
+      );
+    },
   };
 }
 

@@ -6,6 +6,7 @@ import {
 } from "@alcove/errors/errors";
 
 import { LOCAL_CHECK_CAUSE_SENTENCES } from "../src/checkProblem.ts";
+import { localTimeText } from "../src/localTime.ts";
 import {
   CLEAN_DIRECTORY_RESTART_REMEDY,
   FAILURE_CAUSE_KINDS,
@@ -722,8 +723,8 @@ describe("the failure-cause catalog", () => {
       ),
     ).toEqual([
       "The key file's sharedSecret is not a base64url-encoded 32-byte value (43 base64url characters).",
-      "The shared secret expired at 2026-07-08T19:32:00.000Z.",
-      "The shared secret expired at 2026-07-08T19:32:00Z, before the next one was saved.",
+      `The shared secret expired ${localTimeText("2026-07-08T19:32:00.000Z")}.`,
+      `The shared secret expired ${localTimeText("2026-07-08T19:32:00Z")}, before the next one was saved.`,
     ]);
     expect(
       SAMPLES["key-file-unusable"].map((cause) => failureCauseSentence(cause)),
