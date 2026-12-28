@@ -33,6 +33,7 @@ import { prepareDataset } from "../../../src/commands/exchange";
 import { validateInvite } from "../../../src/commands/invite";
 import { saveConfig } from "../../../src/config";
 import { allowedBlankNotInInput } from "../../../src/config/unusedSettings";
+import { buildErrorEvent } from "../../../src/eventStream";
 import { failureRemedy } from "../../../src/failureRemedy";
 import { runOnlineBootstrap } from "../../../src/onlineBootstrap";
 import {
@@ -162,6 +163,7 @@ describe("refuseBlankMatchingColumns", () => {
         "cannot be used for matching, and nothing was sent to your partner.",
     );
     expect(exitCodeForError(error)).toBe(64);
+    expect(buildErrorEvent(error, "prepare").category).toBe("exchange");
     expect(failureCauseOf(error)).toEqual({
       kind: "matching-column-blank",
       columns: [{ name: "ssn", type: "ssn" }],
