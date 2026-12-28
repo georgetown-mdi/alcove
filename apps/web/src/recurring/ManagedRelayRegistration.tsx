@@ -2,7 +2,6 @@ import { useState } from "react";
 
 import {
   Alert,
-  Button,
   Checkbox,
   Group,
   PasswordInput,
@@ -30,6 +29,7 @@ import { ManagedExchangeLockUnavailableError } from "@psi/managed/managedExchang
 import { stopWaitingManagedWindowRun } from "@psi/managed/managedWindowRuns";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 
+import { BusyButton } from "@components/BusyButton";
 import styles from "@styles/app.module.css";
 
 import {
@@ -243,13 +243,13 @@ export function ManagedRelayRegistration({
   };
 
   const stopButton = enrolled !== undefined && (
-    <Button
+    <BusyButton
       variant="default"
       onClick={() => void stop()}
       disabled={busy || runInFlight}
     >
       Stop registering
-    </Button>
+    </BusyButton>
   );
 
   return (
@@ -302,9 +302,9 @@ export function ManagedRelayRegistration({
           disabled={busy || ownerToken === ""}
         />
         <Group gap="sm">
-          <Button onClick={enrollNow} loading={busy} disabled={runInFlight}>
+          <BusyButton onClick={enrollNow} busy={busy} disabled={runInFlight}>
             Enroll
-          </Button>
+          </BusyButton>
           {stopButton}
         </Group>
         <ManagedRunHolderNote
@@ -315,16 +315,19 @@ export function ManagedRelayRegistration({
           onStop={stopRunAndEnroll}
         />
       </Stack>
-      {outcome?.kind === "enrolled" && (
-        <p className={styles.small}>
-          The registrar holds this exchange&apos;s current relay key.
-        </p>
-      )}
-      {outcome?.kind === "removed" && (
-        <p className={styles.small}>
-          {STOPPED_TEXT} {STOPPED_OWN_RELAY_TEXT}
-        </p>
-      )}
+      {/* A live region mounted before its text, so the text is announced. */}
+      <div role="status">
+        {outcome?.kind === "enrolled" && (
+          <p className={styles.small}>
+            The registrar holds this exchange&apos;s current relay key.
+          </p>
+        )}
+        {outcome?.kind === "removed" && (
+          <p className={styles.small}>
+            {STOPPED_TEXT} {STOPPED_OWN_RELAY_TEXT}
+          </p>
+        )}
+      </div>
       {outcome?.kind === "failed" && (
         <Alert
           role="alert"

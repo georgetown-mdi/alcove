@@ -1,5 +1,6 @@
 import { Alert, Button, Group, Modal, Text } from "@mantine/core";
 
+import { BusyButton } from "@components/BusyButton";
 import { TermsChangeDelta } from "@components/TermsChangeDelta";
 import { managedTermsProposalDelta } from "@psi/managed/managedTermsProposal";
 
@@ -90,12 +91,12 @@ export function TermsProposalPanel({
         escaped={false}
       />
       <Group mt="md">
-        <Button loading={busy} onClick={onApply}>
+        <BusyButton busy={busy} onClick={onApply}>
           {APPLY_TERMS_PROPOSAL_LABEL}
-        </Button>
-        <Button variant="default" disabled={busy} onClick={onDecline}>
+        </BusyButton>
+        <BusyButton variant="default" disabled={busy} onClick={onDecline}>
           {DECLINE_TERMS_CHANGE_LABEL}
-        </Button>
+        </BusyButton>
       </Group>
       {failure !== undefined && (
         <Text size="sm" mt="xs" role="status">

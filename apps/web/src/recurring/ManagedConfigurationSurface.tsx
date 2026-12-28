@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 
 import { Alert, Button } from "@mantine/core";
 import { Link } from "@tanstack/react-router";
+import { firstPartyNote } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { DisclosureSection } from "@components/DisclosureSection";
 import { RunCommandLines } from "@components/RunCommandLines";
@@ -36,7 +37,7 @@ import {
   managedConfigurationExportState,
   stunExportLine,
 } from "./managedCronExportModel";
-import { ConfigRowItem } from "./ManagedExchangeDetail";
+import { ConfigRowList } from "./ManagedExchangeDetail";
 import { DeleteExchangeButton } from "./SavedExchanges";
 import { LocalDocumentFields } from "./LocalDocumentFields";
 import { ScheduledRunLinesView } from "./ScheduledRunLinesView";
@@ -135,21 +136,21 @@ function ConfigurationRows({ record }: { record: ManagedExchangeRecord }) {
   return (
     <div className={styles.callout}>
       <h2 className={styles.eyebrow}>Configuration</h2>
-      {record.side !== undefined && (
-        <div className={styles.dlRow}>
-          <span className={styles.dlLabel}>Your side</span>
-          <span>{SIDE_LABELS[record.side]}</span>
-        </div>
-      )}
-      {connectionRows(record.exchangeFile).map((row) => (
-        <ConfigRowItem key={row.label} row={row} />
-      ))}
-      {documentRelayRows(record.exchangeFile).map((row) => (
-        <ConfigRowItem key={row.label} row={row} />
-      ))}
-      {linkageTermsRows(record.exchangeFile).map((row) => (
-        <ConfigRowItem key={row.label} row={row} />
-      ))}
+      <ConfigRowList
+        rows={[
+          ...(record.side !== undefined
+            ? [
+                {
+                  label: "Your side",
+                  value: firstPartyNote(SIDE_LABELS[record.side]),
+                },
+              ]
+            : []),
+          ...connectionRows(record.exchangeFile),
+          ...documentRelayRows(record.exchangeFile),
+          ...linkageTermsRows(record.exchangeFile),
+        ]}
+      />
       <p className={`${styles.small} ${styles.sub}`}>
         These terms are fixed. To change them, agree with your partner and set
         the exchange up again.

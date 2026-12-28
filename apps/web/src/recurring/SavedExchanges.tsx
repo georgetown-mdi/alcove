@@ -36,6 +36,7 @@ import { RECURRING_SETUP_HREF } from "@web/recurringSetup";
 
 import { AppPage } from "@components/AppPage";
 import { AsyncConfirmButton } from "@components/AsyncConfirmButton";
+import { BusyButton } from "@components/BusyButton";
 import { SigningIdentities } from "@components/SigningIdentities";
 import styles from "@styles/app.module.css";
 
@@ -302,32 +303,31 @@ function SavedExchangesList({
         {rows.map((row) => (
           <li key={row.id} className={styles.savedRow}>
             <div className={styles.savedRowMain}>
-              <span className={styles.savedRowLabel}>
-                {row.label === "" ? "(unnamed exchange)" : row.label}
-              </span>
-              <span className={`${styles.small} ${styles.sub}`}>
+              <p className={styles.savedRowLabel}>{exchangeName(row.label)}</p>
+              <p className={`${styles.small} ${styles.sub}`}>
                 {row.sideLabel} - {row.status}
-              </span>
+              </p>
               {row.partnerDataLine !== undefined && (
-                <span className={styles.small}>{row.partnerDataLine}</span>
+                <p className={styles.small}>{row.partnerDataLine}</p>
               )}
               {row.runHoldLine !== undefined && (
-                <span className={styles.small}>{row.runHoldLine}</span>
+                <p className={styles.small}>{row.runHoldLine}</p>
               )}
               <ScheduleLines row={row} />
               {row.relayRegistrationLine !== undefined && (
-                <span className={`${styles.small} ${styles.sub}`}>
+                <p className={`${styles.small} ${styles.sub}`}>
                   {row.relayRegistrationLine}
-                </span>
+                </p>
               )}
               {row.signingIdentityLine !== undefined && (
-                <span className={styles.small}>{row.signingIdentityLine}</span>
+                <p className={styles.small}>{row.signingIdentityLine}</p>
               )}
               <BackupLine row={row} />
             </div>
             <div className={styles.savedRowActions}>
               <Button
                 variant={runnableRow(row) ? "filled" : "subtle"}
+                aria-label={`Open exchange: ${exchangeName(row.label)}`}
                 onClick={() =>
                   void navigate({
                     to: "/saved/$id",
@@ -405,6 +405,12 @@ function StorageUnavailable() {
   );
 }
 
+/** What the list calls an exchange. Each row's controls add it to their
+ * names, since every row has the same ones. */
+function exchangeName(label: string): string {
+  return label === "" ? "(unnamed exchange)" : label;
+}
+
 /** Whether the row's exchange runs in this browser, which decides whether its
  * Open exchange button is the filled one: a configuration-only record runs on
  * the command line. */
@@ -426,14 +432,13 @@ function ScheduleLines({ row }: { row: SavedExchangeRow }) {
   if (row.schedule === undefined) return null;
   return (
     <>
-      <span className={`${styles.small} ${styles.sub}`}>
-        {row.schedule.dueLine}
-      </span>
+      <p className={`${styles.small} ${styles.sub}`}>{row.schedule.dueLine}</p>
       {row.schedule.miss !== undefined && (
-        <span className={`${styles.small} ${styles.savedRowMiss}`}>
+        <p className={`${styles.small} ${styles.savedRowMiss}`}>
           <strong>{row.schedule.miss.lead}</strong> {row.schedule.miss.detail}{" "}
           <Anchor
             inherit
+            aria-label={`${row.schedule.miss.link}: ${exchangeName(row.label)}`}
             renderRoot={(props) => (
               <Link
                 {...props}
@@ -445,11 +450,14 @@ function ScheduleLines({ row }: { row: SavedExchangeRow }) {
           >
             {row.schedule.miss.link}
           </Anchor>
-        </span>
+        </p>
       )}
     </>
   );
 }
+
+/** The label of the link to an exchange's backup panel. */
+const NOT_BACKED_UP_LABEL = "Not backed up - back up now";
 
 /** The per-row backup line: a quiet "backed up as of <date>" when a current export
  * exists, or, when none does, a link to the exchange's backup panel. A
@@ -459,14 +467,15 @@ function BackupLine({ row }: { row: SavedExchangeRow }) {
   if (row.backup.kind === "not-applicable") return null;
   if (row.backup.kind === "backed-up")
     return (
-      <span className={`${styles.small} ${styles.statusLineOk}`}>
+      <p className={`${styles.small} ${styles.statusLineOk}`}>
         Backed up as of {row.backup.asOf}
-      </span>
+      </p>
     );
   return (
-    <span className={styles.small}>
+    <p className={styles.small}>
       <Anchor
         inherit
+        aria-label={`${NOT_BACKED_UP_LABEL}: ${exchangeName(row.label)}`}
         renderRoot={(props) => (
           <Link
             {...props}
@@ -476,9 +485,9 @@ function BackupLine({ row }: { row: SavedExchangeRow }) {
           />
         )}
       >
-        Not backed up - back up now
+        {NOT_BACKED_UP_LABEL}
       </Anchor>
-    </span>
+    </p>
   );
 }
 
@@ -526,6 +535,7 @@ export function DeleteExchangeButton({
   return (
     <AsyncConfirmButton
       triggerLabel="Remove"
+      triggerAriaLabel={`Remove: ${exchangeName(label)}`}
       title="Remove from this browser"
       confirmLabel="Remove"
       failureTitle="That exchange could not be removed"
@@ -678,35 +688,36 @@ function RecoveryListing({
       {rows.map((row) => (
         <li key={row.id} className={styles.savedRow}>
           <div className={styles.savedRowMain}>
-            <span className={styles.savedRowLabel}>{row.label}</span>
+            <p className={styles.savedRowLabel}>{row.label}</p>
             {!row.unreadable && (
-              <span className={`${styles.small} ${styles.sub}`}>
+              <p className={`${styles.small} ${styles.sub}`}>
                 {row.sideLabel}
                 {row.lastRunAt !== undefined
                   ? ` - last run ${row.lastRunAt}`
                   : ""}
-              </span>
+              </p>
             )}
             {row.migrationFailure !== undefined && (
-              <span className={`${styles.small} ${styles.sub}`}>
+              <p className={`${styles.small} ${styles.sub}`}>
                 {row.migrationFailure}
-              </span>
+              </p>
             )}
             {row.stateUnreadable && (
-              <span className={`${styles.small} ${styles.sub}`}>
+              <p className={`${styles.small} ${styles.sub}`}>
                 {STATE_UNREADABLE_NOTE}
-              </span>
+              </p>
             )}
             {row.laterVersion && (
-              <span className={`${styles.small} ${styles.sub}`}>
+              <p className={`${styles.small} ${styles.sub}`}>
                 {LATER_VERSION_RECORD_NOTE}
-              </span>
+              </p>
             )}
           </div>
           <div className={styles.savedRowActions}>
             {recoveryRowOpens(row) && (
               <Button
                 variant="subtle"
+                aria-label={`Open: ${row.label}`}
                 onClick={() =>
                   void navigate({
                     to: "/saved/$id",
@@ -830,9 +841,9 @@ function ImportExchangeFile() {
         disabled={importing}
       >
         {(props) => (
-          <Button mt="sm" variant="default" loading={importing} {...props}>
+          <BusyButton mt="sm" variant="default" busy={importing} {...props}>
             Import a file
-          </Button>
+          </BusyButton>
         )}
       </FileButton>
     </div>
@@ -1141,15 +1152,15 @@ function ImportOutcomeAlerts({
           </p>
           <div className={styles.savedRowActions}>
             {storedCopy.copies.map(({ id }, index) => (
-              <Button
+              <BusyButton
                 key={id}
                 variant="default"
                 onClick={() => onAnswerStoredCopy({ into: id })}
               >
                 {storedCopyTakeLabel(storedCopy.copies, index)}
-              </Button>
+              </BusyButton>
             ))}
-            <Button
+            <BusyButton
               variant="default"
               onClick={() =>
                 onAnswerStoredCopy({
@@ -1158,10 +1169,10 @@ function ImportOutcomeAlerts({
               }
             >
               {STORED_COPY_IMPORT_CONFIRM}
-            </Button>
-            <Button variant="subtle" onClick={onDismiss}>
+            </BusyButton>
+            <BusyButton variant="subtle" onClick={onDismiss}>
               Cancel
-            </Button>
+            </BusyButton>
           </div>
         </Alert>
       )}
@@ -1172,18 +1183,18 @@ function ImportOutcomeAlerts({
           </p>
           <div className={styles.savedRowActions}>
             {liveCopy.copies.map(({ id }, index) => (
-              <Button
+              <BusyButton
                 key={id}
                 variant="default"
                 onClick={() => onAnswerLiveCopy({ into: id })}
               >
                 {liveCopyReplaceLabel(liveCopyLabels, index)}
-              </Button>
+              </BusyButton>
             ))}
-            <Button variant="default" onClick={onDismiss}>
+            <BusyButton variant="default" onClick={onDismiss}>
               {liveCopyKeepLabel(liveCopy.copies.length)}
-            </Button>
-            <Button
+            </BusyButton>
+            <BusyButton
               variant="subtle"
               onClick={() =>
                 onAnswerLiveCopy({
@@ -1192,7 +1203,7 @@ function ImportOutcomeAlerts({
               }
             >
               {LIVE_COPY_IMPORT_CONFIRM}
-            </Button>
+            </BusyButton>
           </div>
         </Alert>
       )}

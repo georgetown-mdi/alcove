@@ -29,6 +29,9 @@ import {
 import styles from "@styles/app.module.css";
 
 import { AsyncConfirmButton } from "./AsyncConfirmButton";
+import { BusyButton } from "./BusyButton";
+import { StatusRegion } from "./StatusRegion";
+import { focusHeadingWhenGone } from "./focusWhenGone";
 import { triggerBlobDownload } from "./blobDownload";
 
 import type { Ref } from "react";
@@ -83,7 +86,7 @@ export function SigningIdentities({
   const [refusal, setRefusal] = useState<{ title: string; message: string }>();
   const [name, setName] = useState("");
   const [nameError, setNameError] = useState<string>();
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"make" | "load">();
   const offer = useRef<SigningIdentityFileOffer | undefined>(undefined);
   const unmounted = useRef(false);
   const resetFileChoice = useRef<() => void>(null);
@@ -116,7 +119,7 @@ export function SigningIdentities({
   }
 
   function settle() {
-    setBusy(false);
+    setBusy(undefined);
     reload();
     onChanged?.();
   }
@@ -125,7 +128,7 @@ export function SigningIdentities({
     setRefusal(undefined);
     setNameError(undefined);
     setOutcome(keepOffer);
-    setBusy(true);
+    setBusy("make");
     void createSigningIdentity(name)
       .then(
         (made) => {
@@ -164,7 +167,8 @@ export function SigningIdentities({
       return;
     }
     setRefusal(undefined);
-    setBusy(true);
+    setOutcome(keepOffer);
+    setBusy("load");
     const unusableBefore = new Set(
       (listing ?? []).flatMap((entry) =>
         entry.kind === "unusable" ? [entry.storedUnder] : [],
@@ -277,12 +281,18 @@ export function SigningIdentities({
         accept="application/json,.json"
         onChange={load}
         resetRef={resetFileChoice}
-        disabled={busy}
+        disabled={busy !== undefined}
       >
         {(props) => (
-          <Button mt="sm" variant="default" disabled={busy} {...props}>
+          <BusyButton
+            mt="sm"
+            variant="default"
+            busy={busy === "load"}
+            disabled={busy === "make"}
+            {...props}
+          >
             Load a signing key from a file
-          </Button>
+          </BusyButton>
         )}
       </FileButton>
     </section>
@@ -311,28 +321,24 @@ function IdentityRow({
       <div className={styles.savedRowMain}>
         {entry.kind === "usable" ? (
           <>
-            <span className={styles.savedRowLabel}>{entry.identity.name}</span>
-            <span
+            <p className={styles.savedRowLabel}>{entry.identity.name}</p>
+            <p
               className={`${styles.small} ${styles.mono} ${styles.wrapAnywhere}`}
             >
               {entry.identity.fingerprint}
-            </span>
+            </p>
             {!isDualCertificate(entry.identity.handle.certificate) && (
-              <span className={styles.small}>
-                Signs with ECDSA P-256 alone.
-              </span>
+              <p className={styles.small}>Signs with ECDSA P-256 alone.</p>
             )}
           </>
         ) : (
           <>
-            <span
+            <p
               className={`${styles.small} ${styles.mono} ${styles.wrapAnywhere}`}
             >
               {entry.storedUnder}
-            </span>
-            <span className={styles.small}>
-              {UNUSABLE_STORED_IDENTITY_MESSAGE}
-            </span>
+            </p>
+            <p className={styles.small}>{UNUSABLE_STORED_IDENTITY_MESSAGE}</p>
           </>
         )}
       </div>
@@ -401,11 +407,13 @@ function OutcomeAlert({
       return null;
     case "loaded":
       return (
-        <Alert color="success" mb="sm">
-          {outcome.added
-            ? `Loaded "${outcome.name}".`
-            : `"${outcome.name}" is already in this browser.`}
-        </Alert>
+        <StatusRegion>
+          <Alert color="success" role="presentation" mb="sm">
+            {outcome.added
+              ? `Loaded "${outcome.name}".`
+              : `"${outcome.name}" is already in this browser.`}
+          </Alert>
+        </StatusRegion>
       );
     case "made":
       return (
@@ -435,41 +443,44 @@ export function NewIdentityFileOffer({
   onDone: () => void;
 }) {
   return (
-    <Alert
-      color={written ? "success" : "info"}
-      role={alertRoleFor(written ? "success" : "info")}
-      title={`Made "${name}"`}
-      mb="sm"
-    >
-      {written ? (
-        <>
+    <StatusRegion>
+      <Alert
+        color={written ? "success" : "info"}
+        role="presentation"
+        title={`Made "${name}"`}
+        mb="sm"
+      >
+        {written ? (
+          <>
+            <p className={styles.small}>
+              Find the file in your browser&apos;s downloads. Keep it private:
+              anyone with it can sign as you.
+            </p>
+            <p className={styles.small}>
+              On the command line machine, make the file readable only by you,
+              set <code>signing.mode</code> to <code>certificate</code>, set{" "}
+              <code>signing.identity_file</code> to its path, and set{" "}
+              <code>linkage_terms.identity</code> in the configuration to
+              exactly &quot;{name}&quot;.
+            </p>
+          </>
+        ) : (
           <p className={styles.small}>
-            Find the file in your browser&apos;s downloads. Keep it private:
-            anyone with it can sign as you.
+            This signing key is kept in this browser. Save it to a file to use
+            it in the command line app or another browser. You can only do this
+            now.
           </p>
-          <p className={styles.small}>
-            On the command line machine, make the file readable only by you, set{" "}
-            <code>signing.mode</code> to <code>certificate</code>, set{" "}
-            <code>signing.identity_file</code> to its path, and set{" "}
-            <code>linkage_terms.identity</code> in the configuration to exactly
-            &quot;{name}&quot;.
-          </p>
-        </>
-      ) : (
-        <p className={styles.small}>
-          This signing key is kept in this browser. Save it to a file to use it
-          in the command line app or another browser. You can only do this now.
-        </p>
-      )}
-      <div className={styles.savedRowActions}>
-        <Button variant="default" onClick={onWrite}>
-          {written ? "Save again" : "Save to a file"}
-        </Button>
-        <Button variant="subtle" onClick={onDone}>
-          {written ? "Done" : "Done without saving"}
-        </Button>
-      </div>
-    </Alert>
+        )}
+        <div className={styles.savedRowActions}>
+          <Button variant="default" onClick={onWrite}>
+            {written ? "Save again" : "Save to a file"}
+          </Button>
+          <Button ref={focusHeadingWhenGone} variant="subtle" onClick={onDone}>
+            {written ? "Done" : "Done without saving"}
+          </Button>
+        </div>
+      </Alert>
+    </StatusRegion>
   );
 }
 
@@ -484,7 +495,7 @@ function NewIdentityForm({
   name: string;
   error: string | undefined;
   inputRef: Ref<HTMLInputElement>;
-  busy: boolean;
+  busy: "make" | "load" | undefined;
   onNameChange: (name: string) => void;
   onMake: () => void;
 }) {
@@ -503,9 +514,14 @@ function NewIdentityForm({
         error={error}
         onChange={(event) => onNameChange(event.currentTarget.value)}
       />
-      <Button type="submit" mt="sm" disabled={busy}>
+      <BusyButton
+        type="submit"
+        mt="sm"
+        busy={busy === "make"}
+        disabled={busy === "load"}
+      >
         Make a new signing key
-      </Button>
+      </BusyButton>
     </form>
   );
 }

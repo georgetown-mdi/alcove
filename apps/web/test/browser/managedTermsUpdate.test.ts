@@ -118,6 +118,15 @@ function renderSection(
   app.render(createElement(ManagedTermsUpdate, { record, onChanged }));
 }
 
+/** What each status region that holds text says. */
+function statusText(): Array<string> {
+  return page
+    .getByRole("status")
+    .elements()
+    .map((element) => element.textContent)
+    .filter((text) => text !== "");
+}
+
 describe("changing a saved exchange's terms", () => {
   beforeEach(clearManagedExchanges);
   afterEach(clearManagedExchanges);
@@ -519,7 +528,7 @@ describe("sending a column new in the input file", () => {
     await expect.element(fileControl()).toBeInTheDocument();
     await expect.element(newColumn("notes")).toBeChecked();
     await expect.element(newColumn("county")).not.toBeChecked();
-    await expect.element(page.getByRole("status")).not.toBeInTheDocument();
+    expect(statusText()).toEqual([]);
     expect(page.getByRole("checkbox").elements()).toHaveLength(METADATA.length);
   });
 });
@@ -602,9 +611,8 @@ describe("a save from a page older than the stored terms", () => {
 
   /** The status lines shown, once a save's has rendered. */
   async function statusLines(): Promise<Array<string>> {
-    const status = page.getByRole("status");
-    await expect.element(status.first()).toBeInTheDocument();
-    return status.elements().map((element) => element.textContent);
+    await expect.poll(statusText).not.toEqual([]);
+    return statusText();
   }
 
   async function saveColumns(changed: string): Promise<void> {
@@ -668,7 +676,7 @@ describe("a save from a page older than the stored terms", () => {
     );
 
     await userEvent.click(page.getByRole("checkbox", { name: "county" }));
-    await expect.element(page.getByRole("status")).not.toBeInTheDocument();
+    await expect.poll(statusText).toEqual([]);
   });
 
   test("a save refused by terms that send no columns still says so once the columns are gone", async () => {

@@ -1,5 +1,6 @@
-import { Alert, Button, Checkbox, TextInput } from "@mantine/core";
+import { Alert, Checkbox, TextInput } from "@mantine/core";
 
+import { BusyButton } from "@components/BusyButton";
 import { NamedStepNumberInput } from "@components/NamedStepNumberInput";
 
 import {
@@ -95,17 +96,22 @@ export function LocalFieldsSaveFoot({
           These settings were not saved. Nothing changed; try again.
         </Alert>
       )}
-      {draft.saved && !draft.failed && (
-        <p className={`${styles.small} ${styles.statusLineOk}`}>{savedText}</p>
-      )}
-      <Button
+      {/* A live region mounted before its text, so the text is announced. */}
+      <div role="status">
+        {draft.saved && !draft.failed && (
+          <p className={`${styles.small} ${styles.statusLineOk}`}>
+            {savedText}
+          </p>
+        )}
+      </div>
+      <BusyButton
         mt="sm"
         onClick={onSave}
-        loading={draft.saving}
+        busy={draft.saving}
         disabled={!canSave}
       >
         Save settings
-      </Button>
+      </BusyButton>
     </>
   );
 }

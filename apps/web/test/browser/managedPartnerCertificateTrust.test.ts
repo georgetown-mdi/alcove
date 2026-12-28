@@ -175,7 +175,12 @@ describe("a run that refused a partner certificate other than the pin", () => {
       )
       .toBeInTheDocument();
     await expect
-      .element(page.getByRole("definition").getByText(PINNED))
+      .element(
+        page
+          .getByRole("definition")
+          .getByRole("code")
+          .filter({ hasText: PINNED }),
+      )
       .toBeInTheDocument();
     await expect.element(page.getByText(PRESENTED)).toBeInTheDocument();
     expect(app.container.textContent).not.toContain(

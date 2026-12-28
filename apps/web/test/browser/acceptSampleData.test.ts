@@ -193,12 +193,14 @@ describe("the sample partner file on the consent step", () => {
       .element(page.getByText(SAMPLE_PARTNER_FILE_NAME))
       .toBeInTheDocument();
     expect(sampleChoice().query()).toBeNull();
+    expect(document.activeElement?.tagName).toMatch(/^H[1-6]$/);
     expect(ledger().textContent).toContain(SAMPLE_NOTICE);
     await vi.waitFor(() => expect(unloadPrompted()).toBe(false));
 
     // Clear returns the step to no file chosen.
     await page.getByRole("button", { name: "Clear" }).click();
     await expect.element(sampleChoice()).toBeInTheDocument();
+    await expect.element(page.getByRole("heading", { level: 1 })).toHaveFocus();
     expect(page.getByText(SAMPLE_PARTNER_FILE_NAME).query()).toBeNull();
     expect(ledger().textContent).not.toContain(SAMPLE_NOTICE);
 

@@ -73,6 +73,7 @@ import { pasteText, shownAndHeldText } from "./pasteText";
 import { captureDownloads } from "./captureDownloads";
 import { expectConsole } from "./expectedConsole";
 import { expectSharedFolderPartnerNote } from "./sharedFolderPartnerNote";
+import { listenForStatus } from "./spokenStatus";
 import { openDisclosure } from "./collapsePanels";
 import { reachReviewCreate as reachSharedReviewCreate } from "./acceptFixtures";
 import { tabTo } from "./keyboardOnly";
@@ -3634,11 +3635,19 @@ describe("inviter screen", () => {
         "/exchanges/alcove",
       );
       await expect.element(save).toBeEnabled();
+      const status = listenForStatus();
       await save.click();
 
       await expect
         .element(page.getByText("Saved to your downloads"))
         .toBeInTheDocument();
+      await expect
+        .poll(() => status.heard().join("\n"))
+        .toMatch(
+          /downloaded as .+ The invitation for your partner is above the Save exchange file button\./,
+        );
+      status.stop();
+      await expect.element(save).toHaveFocus();
       await vi.waitFor(() => {
         const download = downloads.captured.find((entry) =>
           entry.fileName.endsWith(".yaml"),

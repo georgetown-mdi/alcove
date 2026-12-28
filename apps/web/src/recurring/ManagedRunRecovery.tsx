@@ -27,6 +27,7 @@ import {
 import { canReinviteFromRecord } from "@psi/managed/managedReinvite";
 import { dateTimeLabel } from "@psi/formatting";
 
+import { BusyButton } from "@components/BusyButton";
 import { CopyRow } from "@exchange/RunSurface";
 import { InvitationFileDownload } from "@exchange/InvitationFileDownload";
 import styles from "@styles/app.module.css";
@@ -308,14 +309,14 @@ export function StandingConditionSection({
             />
           )}
           {clearFailure}
-          <Button
+          <BusyButton
             mt="sm"
             variant="default"
-            loading={clearing}
+            busy={clearing}
             onClick={onClear}
           >
             {STANDING_CONDITION_CLEAR_LABEL}
-          </Button>
+          </BusyButton>
         </>
       )}
     </>
@@ -400,9 +401,9 @@ export function PartnerCertificateTrustPanel({
           {REFUSED_PARTNER_CERTIFICATE_CHANGED_STEP}
         </Alert>
       )}
-      <Button
+      <BusyButton
         mt="sm"
-        loading={trusting}
+        busy={trusting}
         disabled={runInFlight}
         onClick={() => {
           setTrusting(true);
@@ -419,7 +420,7 @@ export function PartnerCertificateTrustPanel({
         }}
       >
         {TRUST_PRESENTED_FINGERPRINT_LABEL}
-      </Button>
+      </BusyButton>
     </div>
   );
 }
@@ -484,14 +485,14 @@ function ReinviteRecovery({
               {reinviteFailure.message}
             </Alert>
           )}
-          <Button
+          <BusyButton
             mt="sm"
             onClick={onReinvite}
-            loading={reinviting}
+            busy={reinviting}
             disabled={runInFlight}
           >
             Create a fresh invitation
-          </Button>
+          </BusyButton>
           <ManagedRunHolderNote
             holder={runHolder}
             text={REINVITE_HELD_BY_RUN_TEXT}
@@ -597,20 +598,20 @@ function ConfirmationPanel({
         aria-describedby={guidanceId}
       >
         <p>
-          <Button
+          <BusyButton
             disabled={busy}
             onClick={() => onResolve("confirmed-partner-failure")}
           >
             {confirmation.confirmedOption}
-          </Button>{" "}
-          <Button
+          </BusyButton>{" "}
+          <BusyButton
             color="error"
             variant="light"
             disabled={busy}
             onClick={() => onResolve("suspected-compromise")}
           >
             {confirmation.suspectedCompromiseOption}
-          </Button>
+          </BusyButton>
         </p>
       </div>
     </div>
@@ -620,9 +621,9 @@ function ConfirmationPanel({
 interface ReinvitePanelProps {
   record: ManagedExchangeRecord;
   reinvite: ManagedReinvite;
-  /** Attached so a detail-triggered mint (which renders this panel far above the
-   * button that fired it) can scroll it into view. */
-  panelRef: Ref<HTMLDivElement>;
+  /** The panel's first line, which takes the focus once the panel appears: it
+   * renders in place of the button that fired the mint, or far above it. */
+  leadRef: Ref<HTMLParagraphElement>;
 }
 
 /** The composed re-invite artifacts the operator forwards: the link and code holding
@@ -632,11 +633,13 @@ interface ReinvitePanelProps {
 export function ReinvitePanel({
   record,
   reinvite,
-  panelRef,
+  leadRef,
 }: ReinvitePanelProps) {
   return (
-    <div className={styles.callout} ref={panelRef}>
-      <p className={styles.calloutLead}>Send this fresh invitation.</p>
+    <div className={styles.callout}>
+      <p className={styles.calloutLead} ref={leadRef} tabIndex={-1}>
+        Send this fresh invitation.
+      </p>
       <p className={styles.small}>
         Send this to your partner over your usual trusted channel. It includes a
         new one-time secret, so keep it confidential.

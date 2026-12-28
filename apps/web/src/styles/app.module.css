@@ -1167,8 +1167,21 @@
   flex-wrap: wrap;
 }
 
-.dlLabel {
+.page .dlList,
+.page .dlRow :is(p, dd) {
+  margin: 0;
+}
+
+.page .dlRow p {
+  max-width: none;
+}
+
+.dlLabel,
+.dlValues {
   flex: 1 1 220px;
+}
+
+.dlLabel {
   font-weight: 600;
 }
 
@@ -1179,7 +1192,6 @@
   list-style: none;
   margin: 0;
   padding: 0;
-  flex: 1 1 220px;
   overflow-wrap: anywhere;
 }
 
@@ -1362,6 +1374,11 @@
   flex-direction: column;
   gap: 2px;
   min-width: 0;
+}
+
+.page .savedRowMain p {
+  margin: 0;
+  max-width: none;
 }
 
 .savedRowLabel {

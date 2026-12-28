@@ -44,6 +44,7 @@ import receiptVectorsRaw from "../../../../packages/testkit/vectors/signed-recei
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { alertStatus } from "./alertStatus";
 import { captureDownloads } from "./captureDownloads";
+import { listenForStatus } from "./spokenStatus";
 
 import type { ReceiptContent } from "@alcove/core/records/signedReceipt";
 import type { SigningIdentity } from "@alcove/core/records/signingIdentity";
@@ -505,6 +506,37 @@ describe("the list", () => {
     expect(
       page.getByText("Enter a name for the signing key.").query(),
     ).toBeNull();
+  });
+
+  test("a made key and a loaded one are announced, the focus stays on the button, and Done gives it to the heading", async () => {
+    const status = listenForStatus();
+    app.render(createElement("main", null, createElement(SigningIdentities)));
+    await makeIdentity("County Health Dept");
+    expect(status.heard().join("\n")).toMatch(
+      /Made "County Health Dept".*You can only do this now\./,
+    );
+    await expect
+      .element(page.getByRole("button", { name: "Make a new signing key" }))
+      .toHaveFocus();
+
+    await userEvent.click(
+      page.getByRole("button", { name: "Done without saving" }),
+    );
+    await expect
+      .element(page.getByRole("heading", { name: "Signing keys" }))
+      .toHaveFocus();
+
+    const [, a] = certVectors;
+    await userEvent.upload(
+      page.elementLocator(
+        document.querySelector('input[type="file"]') as HTMLElement,
+      ),
+      new File([serializeSigningIdentity(a.identityFile)], "identity.json"),
+    );
+    await expect
+      .poll(() => status.heard().join("\n"))
+      .toContain('Loaded "Bureau of B, Office of Linkage".');
+    status.stop();
   });
 
   test("copying a fingerprint is announced", async () => {

@@ -410,6 +410,9 @@ describe("read-failed recovery listing", () => {
     expect(laterRow.getByRole("button").all()).toHaveLength(0);
     expect(document.body.textContent).not.toContain("Hidden newer exchange");
 
+    await expect
+      .element(firstRow.getByRole("button", { name: "Open" }))
+      .toHaveAccessibleName(/^Open: .+/);
     await firstRow.getByRole("button", { name: "Open" }).click();
     await secondRow.getByRole("button", { name: "Open" }).click();
     expect(navigations).toEqual([

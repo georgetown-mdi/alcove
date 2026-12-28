@@ -386,6 +386,44 @@ describe("saved list route: the always-list surface", () => {
     expect((await backUp.element()).getAttribute("href")).toBe("/saved/$id");
   });
 
+  test("each control of a row starts with its label and names the row's exchange, and a row reads as paragraphs", async () => {
+    const opensAt = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    for (const label of ["Riverbend quarterly", ""]) {
+      const stored = await createRunnableExchange(newExchange({ label }));
+      await putManagedExchange({
+        ...stored,
+        ...repeatedMisses(schedule(-60 * 60 * 1000, { nextWindow: opensAt }), [
+          "no-partner",
+          "no-partner",
+        ]),
+      });
+    }
+
+    app.render(createElement(SavedExchanges));
+
+    for (const name of ["Riverbend quarterly", "(unnamed exchange)"]) {
+      for (const button of ["Open exchange", "Remove"])
+        await expect
+          .element(
+            page.getByRole("button", {
+              name: `${button}: ${name}`,
+              exact: true,
+            }),
+          )
+          .toHaveTextContent(button);
+      for (const link of ["Not backed up - back up now", "Compare schedules"])
+        await expect
+          .element(
+            page.getByRole("link", { name: `${link}: ${name}`, exact: true }),
+          )
+          .toHaveTextContent(link);
+      const row = page.getByRole("listitem").filter({ hasText: name });
+      expect(row.getByRole("paragraph").first().element().textContent).toBe(
+        name,
+      );
+    }
+  });
+
   test("a populated list offers the quick path as a one-off alternative", async () => {
     await createRunnableExchange(newExchange());
 

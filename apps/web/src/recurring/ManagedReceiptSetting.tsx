@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 
-import { Alert, Button } from "@mantine/core";
+import { Alert } from "@mantine/core";
 
 import { BROWSER_SIGNING_OFF } from "@psi/browserSigning";
+import { BusyButton } from "@components/BusyButton";
 import { getSigningIdentity } from "@psi/signingIdentityStore";
 import { managedSigningFingerprint } from "@psi/managed/managedExchangeRecord";
 import styles from "@styles/app.module.css";
@@ -93,6 +94,7 @@ export function ManagedReceiptSetting({
   function save() {
     if (!edit.ok) return;
     setSaving(true);
+    setSaved(false);
     setFailed(false);
     onSave(edit.edits).then(
       () => {
@@ -141,19 +143,22 @@ export function ManagedReceiptSetting({
           The receipt setting was not saved. Nothing changed; try again.
         </Alert>
       )}
-      {saved && !failed && (
-        <p className={`${styles.small} ${styles.statusLineOk}`}>
-          Receipt setting saved.
-        </p>
-      )}
-      <Button
+      {/* A live region mounted before its text, so the text is announced. */}
+      <div role="status">
+        {saved && !failed && (
+          <p className={`${styles.small} ${styles.statusLineOk}`}>
+            Receipt setting saved.
+          </p>
+        )}
+      </div>
+      <BusyButton
         mt="sm"
         onClick={save}
-        loading={saving}
+        busy={saving}
         disabled={change === "none" || !edit.ok}
       >
         Save receipt setting
-      </Button>
+      </BusyButton>
     </div>
   );
 }

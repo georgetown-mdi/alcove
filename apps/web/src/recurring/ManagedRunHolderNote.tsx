@@ -1,5 +1,4 @@
-import { Button } from "@mantine/core";
-
+import { BusyButton } from "@components/BusyButton";
 import styles from "@styles/app.module.css";
 
 import { managedRunHolderCanBeStopped } from "./managedRunHolder";
@@ -29,9 +28,9 @@ export function ManagedRunHolderNote({
     <>
       <p className={styles.small}>{text[holder]}</p>
       {managedRunHolderCanBeStopped(holder) && (
-        <Button mt="xs" variant="default" loading={busy} onClick={onStop}>
+        <BusyButton mt="xs" variant="default" busy={busy} onClick={onStop}>
           {stopLabel}
-        </Button>
+        </BusyButton>
       )}
     </>
   );

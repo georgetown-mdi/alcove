@@ -32,8 +32,10 @@ import {
   managedSentColumnsEditable,
   sentColumnChoiceOffered,
 } from "@psi/managed/managedRecordTerms";
+import { BusyButton } from "@components/BusyButton";
 import { ColumnName } from "@components/ColumnName";
 import { CopyRow } from "@exchange/RunSurface";
+import { StatusRegion } from "@components/StatusRegion";
 import { TermsChangeDelta } from "@components/TermsChangeDelta";
 import { triggerBlobDownload } from "@components/blobDownload";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
@@ -114,13 +116,15 @@ export function ManagedTermsUpdate({
   return (
     <div className={styles.callout}>
       <h2 className={styles.eyebrow}>{CHANGE_TERMS_TITLE}</h2>
-      {save === "refused" && (
-        <p className={styles.small} role="status">
-          {columnsShown
-            ? `${SENT_COLUMNS_REFUSED_TEXT} ${SENT_COLUMNS_CHECK_TEXT}`
-            : SENT_COLUMNS_REFUSED_TEXT}
-        </p>
-      )}
+      <StatusRegion>
+        {save === "refused" && (
+          <p className={styles.small}>
+            {columnsShown
+              ? `${SENT_COLUMNS_REFUSED_TEXT} ${SENT_COLUMNS_CHECK_TEXT}`
+              : SENT_COLUMNS_REFUSED_TEXT}
+          </p>
+        )}
+      </StatusRegion>
       {columnsShown && (
         <SentColumnsEditor
           key={JSON.stringify(managedMetadataLabelingRows(record.exchangeFile))}
@@ -266,22 +270,24 @@ function SentColumnsEditor({
           </p>
         )
       )}
-      <Button
+      <BusyButton
         mt="sm"
         variant="default"
-        loading={busy}
+        busy={busy}
         disabled={unchanged}
         onClick={() => void save()}
       >
         {SAVE_SENT_COLUMNS_LABEL}
-      </Button>
-      {(lastSave === "saved" || lastSave === "failed") && (
-        <p className={styles.small} role="status">
-          {lastSave === "saved"
-            ? SENT_COLUMNS_SAVED_TEXT
-            : SENT_COLUMNS_FAILURE_TEXT}
-        </p>
-      )}
+      </BusyButton>
+      <StatusRegion>
+        {(lastSave === "saved" || lastSave === "failed") && (
+          <p className={styles.small}>
+            {lastSave === "saved"
+              ? SENT_COLUMNS_SAVED_TEXT
+              : SENT_COLUMNS_FAILURE_TEXT}
+          </p>
+        )}
+      </StatusRegion>
     </fieldset>
   );
 }
@@ -311,9 +317,9 @@ function NewColumnsFile({
         }}
       >
         {(props) => (
-          <Button {...props} mt="sm" variant="subtle" loading={reading}>
+          <BusyButton {...props} mt="sm" variant="subtle" busy={reading}>
             {CHECK_FILE_FOR_NEW_COLUMNS_LABEL}
-          </Button>
+          </BusyButton>
         )}
       </FileButton>
       {!reading && status !== undefined && (
@@ -524,14 +530,14 @@ function ApplyTermsUpdate({
       />
       {shown === undefined ? (
         <Group mt="sm">
-          <Button
+          <BusyButton
             variant="default"
-            loading={busy}
+            busy={busy}
             disabled={pasted.trim() === ""}
             onClick={() => void check(pasted)}
           >
             {READ_TERMS_UPDATE_LABEL}
-          </Button>
+          </BusyButton>
           <FileButton
             resetRef={resetFileChoice}
             disabled={busy}
@@ -556,12 +562,12 @@ function ApplyTermsUpdate({
           </p>
           <TermsChangeDelta delta={shown.delta} escaped={false} />
           <Group mt="sm">
-            <Button loading={busy} onClick={() => void accept(shown)}>
+            <BusyButton busy={busy} onClick={() => void accept(shown)}>
               {ACCEPT_TERMS_CHANGE_LABEL}
-            </Button>
-            <Button variant="default" disabled={busy} onClick={decline}>
+            </BusyButton>
+            <BusyButton variant="default" disabled={busy} onClick={decline}>
               {DECLINE_TERMS_CHANGE_LABEL}
-            </Button>
+            </BusyButton>
           </Group>
         </div>
       )}
