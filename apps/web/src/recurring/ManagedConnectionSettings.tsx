@@ -30,10 +30,10 @@ import { managedTurnProviderTokenSaved } from "@psi/managed/managedTurnProviderT
 import { runNeedsTurnToken } from "@psi/transport/providerTurn";
 import { runsRegisterAtOwnRelay } from "@psi/managed/managedRelayRegistration";
 import styles from "@styles/app.module.css";
-import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 
 import {
   connectionSettingsEdits,
+  connectionSettingsEditsOver,
   connectionSettingsTextFrom,
   signalingServerText,
   storedRelayFieldErrors,
@@ -42,6 +42,7 @@ import {
   withTurnProvider,
 } from "./managedConnectionSettingsModel";
 import { relayRegistrationOffered } from "./managedDetailModel";
+import { useSeededForm } from "./useSeededForm";
 
 import type {
   ConnectionSettingsErrors,
@@ -50,7 +51,7 @@ import type {
   TurnProviderText,
 } from "./managedConnectionSettingsModel";
 import type { DefaultRelayBuild } from "@utils/clientConfig";
-import type { ManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
+import type { ManagedExchangeLocalEditsSource } from "@psi/managed/managedRecordLocalEdits";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 
 /**
@@ -70,23 +71,25 @@ export function ManagedConnectionSettings({
 }: {
   record: ManagedExchangeRecord;
   onSave: (
-    edits: ManagedExchangeLocalEdits,
+    edits: ManagedExchangeLocalEditsSource,
     turnProviderToken?: string,
-  ) => Promise<void>;
+  ) => Promise<ManagedExchangeRecord>;
   /** The build's default relay and its mode; the build's own when unset. */
   build?: () => DefaultRelayBuild;
 }) {
   const pageProtocol = window.location.protocol;
   const [offersSwitch] = useState(() => build().kind === "opt-in");
-  const [text, setText] = useState<ConnectionSettingsText>(() =>
-    connectionSettingsTextFrom(record, pageProtocol),
-  );
-  const [errors, setErrors] = useState<ConnectionSettingsErrors>(() =>
-    storedRelayFieldErrors(record),
-  );
-  const [providerText, setProviderText] = useState<TurnProviderText>(() =>
-    turnProviderTextFrom(record),
-  );
+  const form = useSeededForm(record, (stored) => ({
+    ...connectionSettingsTextFrom(stored, pageProtocol),
+    ...turnProviderTextFrom(stored),
+  }));
+  const { seed, values } = form;
+  // Absent until a save is tried: the fields then show what is wrong with the
+  // stored lists.
+  const [readErrors, setReadErrors] = useState<
+    ConnectionSettingsErrors | undefined
+  >();
+  const errors = readErrors ?? storedRelayFieldErrors(seed);
   const [providerErrors, setProviderErrors] = useState<TurnProviderErrors>({});
   const savedProvider = record.ownRelay?.provider;
   const [tokenSaved, setTokenSaved] = useState<boolean | undefined>();
@@ -114,54 +117,56 @@ export function ManagedConnectionSettings({
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [edited, setEdited] = useState(false);
-  useAppShellUpdateHold(edited && !saved, "edits");
   const connection = record.exchangeFile.connection;
   const invitationRelay =
     connection.channel === "webrtc" ? connection.invitationRelay : undefined;
 
-  function edit(fields: Partial<ConnectionSettingsText>) {
-    setText((current) => ({ ...current, ...fields }));
-    setEdited(true);
-    setSaved(false);
-  }
-
-  function editProvider(fields: Partial<TurnProviderText>) {
-    setProviderText((current) => ({ ...current, ...fields }));
-    setEdited(true);
+  function edit(fields: Partial<ConnectionSettingsText & TurnProviderText>) {
+    form.edit(fields);
     setSaved(false);
   }
 
   function save() {
     const read = connectionSettingsEdits(
-      text,
-      signalingServerText(record, pageProtocol),
+      values,
+      signalingServerText(seed, pageProtocol),
       pageProtocol,
     );
     const provider = turnProviderRead(
-      providerText,
-      savedProvider,
+      values,
+      seed.ownRelay?.provider,
       allowedRelays,
     );
-    setErrors(read.ok ? {} : read.errors);
+    setReadErrors(read.ok ? {} : read.errors);
     setProviderErrors(provider.ok ? {} : provider.errors);
     if (!read.ok || !provider.ok) return;
     setSaving(true);
     setFailed(false);
-    onSave(
-      withTurnProvider(read.edits, provider.provider),
-      provider.token,
-    ).then(
-      () => {
-        setSaving(false);
-        setSaved(true);
-        setProviderText((current) => ({ ...current, token: "" }));
-      },
-      () => {
-        setSaving(false);
-        setFailed(true);
-      },
-    );
+    const entered = withTurnProvider(read.edits, provider.provider);
+    form
+      .save(() =>
+        onSave(
+          (stored) =>
+            connectionSettingsEditsOver(
+              entered,
+              provider.token !== undefined,
+              seed,
+              stored,
+            ),
+          provider.token,
+        ),
+      )
+      .then(
+        () => {
+          setSaving(false);
+          setSaved(true);
+          setReadErrors(undefined);
+        },
+        () => {
+          setSaving(false);
+          setFailed(true);
+        },
+      );
   }
 
   return (
@@ -171,7 +176,7 @@ export function ManagedConnectionSettings({
         <TextInput
           label="Coordination server"
           description={SERVER_FIELD_DESCRIPTION}
-          value={text.server}
+          value={values.server}
           error={errors.server}
           errorProps={{ role: "alert" }}
           onChange={(event) => edit({ server: event.currentTarget.value })}
@@ -181,28 +186,28 @@ export function ManagedConnectionSettings({
           <Switch
             label={DEFAULT_RELAY_SWITCH_LABEL}
             description={DEFAULT_RELAY_SWITCH_HELP}
-            checked={text.defaultRelayOn}
+            checked={values.defaultRelayOn}
             onChange={(event) =>
               edit({ defaultRelayOn: event.currentTarget.checked })
             }
           />
         )}
         <RelayFields
-          text={text}
+          text={values}
           errors={errors}
           onChange={edit}
-          turnKeySet={providerText.keyId.trim() !== ""}
+          turnKeySet={values.keyId.trim() !== ""}
           errorsAnnounced
         />
         <TurnProviderFields
-          text={providerText}
+          text={values}
           errors={providerErrors}
           tokenDescription={
             tokenStatus === undefined
               ? TURN_PROVIDER_TOKEN_AT_REST
               : `${tokenStatus} ${TURN_PROVIDER_TOKEN_AT_REST}`
           }
-          onChange={editProvider}
+          onChange={edit}
           errorsAnnounced
         />
       </Stack>

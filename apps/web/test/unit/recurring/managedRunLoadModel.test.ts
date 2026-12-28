@@ -199,6 +199,89 @@ describe("the events of a runnable record", () => {
   });
 });
 
+describe("a refresh of the page", () => {
+  const NEWER = runnableRecord("newer-secret");
+  const started = (refresh: number): ManagedLoadAction => ({
+    type: "record-refresh-started",
+    refresh,
+  });
+  const refreshed = (
+    refresh: number,
+    record: RunnableManagedExchangeRecord,
+    localState?: ManagedLocalState,
+  ): ManagedLoadAction => ({
+    type: "record-refreshed",
+    refresh,
+    record,
+    localState,
+  });
+  /** The record a page shows, once `actions` have reached it. */
+  const shown = (
+    actions: ReadonlyArray<ManagedLoadAction>,
+    from: ManagedLoadState = runnable,
+  ) => {
+    const state = fold(actions, from);
+    return state.kind === "runnable" ? state.record : state.kind;
+  };
+
+  test("replaces the record and what was read beside it", () => {
+    expect(fold([started(1), refreshed(1, ROTATED)], runnable)).toMatchObject({
+      record: ROTATED,
+      localState: undefined,
+      backupMarker: undefined,
+    });
+  });
+
+  test("keeps the record on screen where the store holds the same one", () => {
+    expect(shown([started(1), refreshed(1, { ...RECORD }, LOCAL)])).toBe(
+      RECORD,
+    );
+  });
+
+  test("lands on no page but a record's own", () => {
+    for (const state of [configuration, fold([read(undefined)], runnable)])
+      expect(managedLoadReducer(state, refreshed(1, RECORD))).toBe(state);
+  });
+
+  test("shows the newer of two that overlap, whichever lands first", () => {
+    const both = [started(1), started(2)];
+    const older = refreshed(1, ROTATED);
+    const newer = refreshed(2, NEWER);
+    expect(shown([...both, older, newer])).toBe(NEWER);
+    expect(shown([...both, newer, older])).toBe(NEWER);
+  });
+
+  test.each<[string, ManagedLoadAction]>([
+    ["an adopted write", { type: "record-adopted", record: NEWER }],
+    ["a backup", { type: "backup-marked", marker: MARKER }],
+    [
+      "a reloaded local state",
+      { type: "local-state-reloaded", localState: LOCAL },
+    ],
+    ["a requested read", { type: "record-read-requested" }],
+  ])("started before %s does not undo it, and one after lands", (_, change) => {
+    const changed = fold([started(1), started(2), change], runnable);
+    for (const refresh of [1, 2])
+      expect(managedLoadReducer(changed, refreshed(refresh, ROTATED))).toBe(
+        changed,
+      );
+    expect(shown([started(3), refreshed(3, ROTATED)], changed)).toBe(ROTATED);
+  });
+
+  test("is not undone by a read asked for before it started", () => {
+    const newer = [started(1), refreshed(1, NEWER)];
+    expect(shown([...newer, read(RECORD)], MANAGED_LOAD_INITIAL)).toBe(NEWER);
+    const requested = fold([{ type: "record-read-requested" }], runnable);
+    expect(shown([...newer, read(ROTATED)], requested)).toBe(NEWER);
+    expect(shown([...newer, { type: "record-read-failed" }], requested)).toBe(
+      NEWER,
+    );
+    expect(
+      shown([...newer, { type: "record-read-requested" }, read(ROTATED)]),
+    ).toBe(ROTATED);
+  });
+});
+
 describe("an edited configuration", () => {
   test("replaces the configuration on its own page", () => {
     const edited = { ...CONFIGURATION, label: "Renamed" };

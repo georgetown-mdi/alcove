@@ -78,6 +78,7 @@ import { ImportSigningIdentityQuestion } from "./ImportSigningIdentityQuestion";
 import { loadSavedExchanges } from "./savedExchangesLoad";
 import { managedImportGrantNotice } from "./managedImportGrantNotice";
 import { removedBackupNote } from "./savedExchangesModel";
+import { useStoreRefresh } from "./useStoreRefresh";
 
 import type {
   ManagedPairImportOptions,
@@ -100,7 +101,9 @@ import type { SavedExchangesLoad } from "./savedExchangesLoad";
  * `reload` that re-runs the load -- the delete affordance calls it so a delete that
  * removes the offending record recovers a now-readable list to the normal surface.
  * `refresh` re-runs it keeping the current load shown until the new one settles,
- * for a change to the signing identities, which moves only a row's line. */
+ * for a change to the signing identities, a scheduled run, or a return to the
+ * window. One that cannot read the store leaves the rows, and the load last
+ * settled, as they are. */
 function useSavedExchangesLoad(): {
   load: SavedExchangesLoad | undefined;
   settled: SavedExchangesLoad | undefined;
@@ -120,8 +123,10 @@ function useSavedExchangesLoad(): {
       listHeldIdentities: heldSigningIdentityFingerprints,
     }).then((result) => {
       if (!live) return;
-      setLoad(result);
-      setSettled(result);
+      const keepRows = (shown: SavedExchangesLoad | undefined) =>
+        shown?.kind === "ready" && result.kind !== "ready" ? shown : result;
+      setLoad(keepRows);
+      setSettled(keepRows);
     });
     return () => {
       live = false;
@@ -250,10 +255,11 @@ function SavedExchangesSurface({
 }: {
   load: Exclude<SavedExchangesLoad, { kind: "unavailable" }> | undefined;
   reload: () => void;
-  /** Re-run the load keeping this one shown, once the identities change. */
+  /** Re-run the load keeping this one shown. */
   refresh: () => void;
   storeUsable: boolean;
 }) {
+  useStoreRefresh(refresh);
   return (
     <AppPage>
       <main className={`${styles.lobby} ${styles.lobbyFullWidth}`}>
@@ -409,8 +415,7 @@ function runnableRow(row: SavedExchangeRow): boolean {
  * schedule: where the recurrence stands, quietly, and -- once the record's
  * consecutive-miss count reaches the escalation threshold -- the coordination
  * line, the one state here an operator acts on, with a link to the exchange's
- * run schedule where the steps to compare schedules are. A row with no
- * schedule renders nothing.
+ * run schedule where the steps are. A row with no schedule renders nothing.
  *
  * The coordination line takes the warn treatment, matching the warn Alert
  * the exchange's own surface uses for the same state, rather than the error
@@ -437,7 +442,7 @@ function ScheduleLines({ row }: { row: SavedExchangeRow }) {
               />
             )}
           >
-            Compare schedules
+            {row.schedule.miss.link}
           </Anchor>
         </span>
       )}

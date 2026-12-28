@@ -47,6 +47,7 @@ const FOLDERS: Array<string> = [];
 afterEach(async () => {
   app.unmount();
   resetInstallPromptForTest();
+  vi.restoreAllMocks();
   const root = await navigator.storage.getDirectory();
   for (const name of FOLDERS.splice(0))
     await root.removeEntry(name, { recursive: true }).catch(() => undefined);
@@ -256,7 +257,7 @@ describe("the keep-running checklist", () => {
     const items = page.getByRole("listitem");
     await expect.element(items.first()).toBeInTheDocument();
     const texts = items.elements().map((item) => item.textContent);
-    expect(texts).toHaveLength(5);
+    expect(texts).toHaveLength(6);
     expect(texts[0]).toContain("Install Alcove as an app");
     expect(texts[0]).toContain("Not yet.");
     expect(texts[1]).toContain("start at sign-in");
@@ -264,6 +265,35 @@ describe("the keep-running checklist", () => {
     expect(texts[3]).toContain("not an Incognito or Guest window");
     expect(texts[4]).toContain("input.csv");
     expect(texts[4]).toContain("Not yet.");
+    expect(texts[5]).toContain(
+      "open this exchange in the installed app and choose Notify me between " +
+        "visits there",
+    );
+    expect(
+      page.getByRole("button", { name: "Notify me between visits" }).query(),
+    ).toBeNull();
+    expectNoAccessibilityViolations(app.container);
+    await expectNoAxeViolations(app.container);
+  });
+
+  test("ends with the notifications switch, off, in the installed app", async () => {
+    // Headless Chromium reports the permission as refused.
+    vi.spyOn(Notification, "permission", "get").mockReturnValue("default");
+    app.render(
+      createElement(KeepRunningSection, {
+        record: scheduledRecord(),
+        isInstalledRuntime: () => true,
+      }),
+    );
+    const last = page.getByRole("listitem").nth(5);
+    await expect
+      .element(
+        last.getByText("hear when a scheduled run finishes", { exact: false }),
+      )
+      .toBeInTheDocument();
+    await expect
+      .element(last.getByRole("button", { name: "Notify me between visits" }))
+      .toBeInTheDocument();
     expectNoAccessibilityViolations(app.container);
     await expectNoAxeViolations(app.container);
   });

@@ -3,6 +3,7 @@ import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTe
 
 import {
   connectionSettingsEdits,
+  connectionSettingsEditsOver,
   connectionSettingsTextFrom,
   exchangeConnectionRead,
   relayUrlHoldMessage,
@@ -13,6 +14,7 @@ import {
 } from "@recurring/managedConnectionSettingsModel";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 
+import type { OwnRelay } from "@psi/transport/ownRelaySetting";
 import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
 
 const OWN_TURN = "turns:relay.example.org:443?transport=tcp";
@@ -31,6 +33,75 @@ function stored(locator: Partial<WebRTCExchangeLocator> = {}) {
     }),
   };
 }
+
+describe("connectionSettingsEditsOver", () => {
+  const key = (keyId: string) => ({ provider: "cloudflare" as const, keyId });
+  const seed: OwnRelay = {
+    turn: [OWN_TURN],
+    stun: ["stun:a.example.org"],
+    websocket: "wss://relay.example.org/a",
+    provider: key("a"),
+  };
+  const elsewhere: OwnRelay = {
+    turn: ["turn:b.example.org"],
+    stun: ["stun:b.example.org"],
+    websocket: "wss://relay.example.org/b",
+    provider: key("b"),
+  };
+  const over = (
+    ownRelay: OwnRelay | null,
+    held: OwnRelay | undefined,
+    tokenEntered = false,
+  ) =>
+    connectionSettingsEditsOver(
+      { ownRelay, defaultRelayOn: false },
+      tokenEntered,
+      { ownRelay: seed },
+      held === undefined ? {} : { ownRelay: held },
+    );
+
+  test("an untouched relay stays as another window left it", () => {
+    expect(over(seed, elsewhere)).toEqual({ ownRelay: elsewhere });
+    expect(over(seed, undefined)).toEqual({ ownRelay: null });
+  });
+
+  test.each<[string, Partial<OwnRelay>]>([
+    ["TURN urls", { turn: ["turn:c.example.org"] }],
+    ["STUN urls", { stun: [] }],
+    ["WebSocket relay", { websocket: "wss://relay.example.org/c" }],
+    ["TURN key", { provider: key("c") }],
+  ])("only the changed %s replace the stored ones", (_part, changed) => {
+    expect(over({ ...seed, ...changed }, elsewhere)).toEqual({
+      ownRelay: { ...elsewhere, ...changed },
+    });
+  });
+
+  test("a relay emptied here is dropped, whatever another window put in it", () => {
+    expect(over(null, elsewhere)).toEqual({ ownRelay: null });
+  });
+
+  test("an entered token writes the key id it was entered for", () => {
+    expect(over(seed, elsewhere, true)).toEqual({
+      ownRelay: { ...elsewhere, provider: key("a") },
+    });
+  });
+
+  test("the relay switch and the server are written only where changed", () => {
+    const server = { host: "other.example.org" };
+    expect(
+      connectionSettingsEditsOver(
+        { signalingServer: server, ownRelay: null, defaultRelayOn: false },
+        false,
+        { defaultRelayOn: true },
+        {},
+      ),
+    ).toEqual({
+      signalingServer: server,
+      ownRelay: null,
+      defaultRelayOn: false,
+    });
+  });
+});
 
 describe("the coordination server field", () => {
   test("shows the saved server by the page's scheme, leaving out the default port", () => {

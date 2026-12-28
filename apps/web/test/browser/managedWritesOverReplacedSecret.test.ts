@@ -41,6 +41,7 @@ import {
 } from "@psi/managed/managedLocalState";
 import { awaitManagedExchangeLockTurn } from "@psi/managed/managedExchangeLock";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
+import { lookForManagedInput } from "@psi/managed/managedInputHandle";
 import { reinviteManagedExchange } from "@psi/managed/managedReinviteDriver";
 import { runManagedRerun } from "@psi/managed/managedRun";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
@@ -310,6 +311,8 @@ describe("a run's writes after it released its lock, a re-invite landing first",
       listRecords: listReadableManagedExchanges,
       readRecord: getManagedExchange,
       awaitLockTurn: awaitManagedExchangeLockTurn,
+      lookForInput: lookForManagedInput,
+      onInputMissing: () => undefined,
       listLocalState: listReadableManagedLocalState,
       persistAdvance: persistManagedExchangeScheduleAdvance,
       delay: () => Promise.resolve(),
@@ -328,7 +331,7 @@ describe("a run's writes after it released its lock, a re-invite landing first",
             stop: new AbortController(),
             onDataExchangeStart: scheduled.onDataExchangeStart,
           },
-        ).then(() => undefined),
+        ),
     };
   }
 

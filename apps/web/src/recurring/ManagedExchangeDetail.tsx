@@ -80,15 +80,14 @@ import {
   MIN_SCHEDULE_WINDOW_HOURS,
   SECRET_EXPIRES_BETWEEN_RUNS_TITLE,
   WORKING_FOLDER_UNSUPPORTED_NOTE,
-  buildScheduleFromEntry,
   cadenceAgainstTokenBound,
   defaultScheduleEntryFields,
   resolvedFirstWindowLabel,
   scheduleEntryErrors,
   scheduleEntryFieldsFrom,
   scheduleEntryFieldsFromPartnerText,
-  scheduleEntryUnchanged,
   scheduleEntryUsable,
+  scheduleFormEdit,
   workingFolderGrant,
   workingFolderGrantedNote,
 } from "./scheduleEntryModel";
@@ -131,20 +130,19 @@ import { PartnerReinvite } from "./PartnerReinvite";
 import { showsReceiptSetting } from "./managedReceiptSettingModel";
 import { useInputFileModifiedAt } from "./useInputFileModifiedAt";
 import { useLocalFieldsDraft } from "./useLocalFieldsDraft";
+import { useSeededForm } from "./useSeededForm";
 
 import type {
-  ManagedExchangeRecord,
-  ManagedExchangeSchedule,
-} from "@psi/managed/managedExchangeRecord";
-import type {
   ScheduleEntryFields,
+  ScheduleFormValues,
   WorkingFolderGrant,
 } from "./scheduleEntryModel";
 import type { ConfigRow } from "./managedDetailModel";
 import type { DisclosureAccountingRead } from "@psi/disclosureAccountingStore";
 import type { DisclosureFact } from "./disclosureAccountingModel";
 import type { FormatMigrationError } from "@alcove/document-schema/formatMigration";
-import type { ManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
+import type { ManagedExchangeLocalEditsSource } from "@psi/managed/managedRecordLocalEdits";
+import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { ManagedReinviteFailureAlert } from "./managedRunRecoveryModel";
 import type { ManagedRunHolder } from "./managedRunHolder";
 import type { ManagedRunSurfaceHost } from "./useManagedRunSurface";
@@ -543,7 +541,9 @@ function LocalFieldsEditor({
   onStopUsingWorkingFolder,
 }: {
   record: ManagedExchangeRecord;
-  onSave: (edits: ManagedExchangeLocalEdits) => Promise<void>;
+  onSave: (
+    edits: ManagedExchangeLocalEditsSource,
+  ) => Promise<ManagedExchangeRecord>;
   onGrantWorkingFolder: () => Promise<void>;
   onStopUsingWorkingFolder: () => Promise<void>;
 }) {
@@ -562,36 +562,43 @@ function LocalFieldsEditor({
       ),
   );
   const {
-    label,
+    edits,
     markEdited,
     tokenMaxAgeDays,
-    tokenMaxAgeDaysEdit,
-    documentEdits,
     canSave: localFieldsSavable,
     submit,
   } = draft;
-  const scheduleStored = record.schedule !== undefined;
-  const [scheduleEnabled, setScheduleEnabled] = useState(scheduleStored);
-  // The suspected-compromise answer turns the stored schedule off while this
-  // form is open; a box left checked would turn it on at the next save.
-  useEffect(() => {
-    if (!scheduleStored) setScheduleEnabled(false);
-  }, [scheduleStored]);
-  // Seeded from the stored schedule where there is one, so re-opening the form
-  // shows the cadence the operator agreed on their own clock rather than the UTC
-  // instant it was resolved to.
-  const [schedule, setSchedule] = useState<ScheduleEntryFields>(() =>
-    record.schedule !== undefined
-      ? scheduleEntryFieldsFrom(record.schedule)
-      : defaultScheduleEntryFields(Date.now()),
+  const [defaultCadence] = useState(() =>
+    defaultScheduleEntryFields(Date.now()),
   );
+  // Shows a stored schedule as the cadence the operator agreed on their own
+  // clock rather than the UTC instant it was resolved to.
+  const scheduleForm = useSeededForm(
+    record.schedule,
+    (stored): ScheduleFormValues => ({
+      ...(stored !== undefined
+        ? scheduleEntryFieldsFrom(stored)
+        : defaultCadence),
+      enabled: stored !== undefined,
+    }),
+  );
+  const schedule = scheduleForm.values;
+  // The suspected-compromise answer turns the stored schedule off while this
+  // form is open; a cadence left typed would show a schedule the save does
+  // not turn on again.
+  const scheduleGone =
+    scheduleForm.seed !== undefined && record.schedule === undefined;
+  const discardSchedule = scheduleForm.discard;
+  useEffect(() => {
+    if (scheduleGone) discardSchedule();
+  }, [scheduleGone, discardSchedule]);
   const cadenceNote = maxAgeCadenceNote(tokenMaxAgeDays);
-  const scheduleErrors = scheduleEnabled
-    ? scheduleEntryErrors(schedule, record.schedule)
+  const scheduleErrors = schedule.enabled
+    ? scheduleEntryErrors(schedule, scheduleForm.seed)
     : {};
   const scheduleValid =
-    !scheduleEnabled || scheduleEntryUsable(schedule, record.schedule);
-  const cadenceProblem = scheduleEnabled
+    !schedule.enabled || scheduleEntryUsable(schedule, scheduleForm.seed);
+  const cadenceProblem = schedule.enabled
     ? cadenceAgainstTokenBound(schedule.intervalDays, tokenMaxAgeDays)
     : undefined;
   const grant = workingFolderGrant(
@@ -601,49 +608,29 @@ function LocalFieldsEditor({
   );
   const canSave = localFieldsSavable && scheduleValid;
 
-  function editSchedule(fields: Partial<ScheduleEntryFields>) {
-    setSchedule((current) => ({ ...current, ...fields }));
+  function editSchedule(fields: Partial<ScheduleFormValues>) {
+    scheduleForm.edit(fields);
     markEdited();
-  }
-
-  /**
-   * What this save does to the stored schedule: the resolved cadence to write,
-   * `null` to drop it, or `undefined` to leave the stored object alone.
-   *
-   * A cadence the operator did not touch is OMITTED rather than written back:
-   * the schedule object also holds bookkeeping the unattended runner advances
-   * under an open page -- `nextWindow` and `consecutiveMisses` (see
-   * docs/spec/MANAGED_EXCHANGE_SCHEDULE.md, "The schedule object") -- and writing
-   * back the object as the page mounted it would rewind that advance to a
-   * window the runner has already accounted for.
-   *
-   * A cadence the operator DID edit is resolved afresh against the stored
-   * schedule: fields the edit did not touch are copied from it verbatim rather
-   * than re-derived from what they display, so editing one field rewrites no
-   * other (see {@link scheduleEntryUnchanged}).
-   */
-  function scheduleEdit(): ManagedExchangeSchedule | null | undefined {
-    if (!scheduleEnabled)
-      return record.schedule !== undefined ? null : undefined;
-    if (record.schedule === undefined)
-      return buildScheduleFromEntry(schedule, Date.now());
-    return scheduleEntryUnchanged(schedule, record.schedule)
-      ? undefined
-      : buildScheduleFromEntry(schedule, Date.now(), record.schedule);
   }
 
   function save() {
     if (!canSave) return;
-    // The schedule is a three-way edit: a resolved cadence to write, null to drop
-    // a stored one for a toggle the operator moved, and no edit at all otherwise.
-    const scheduleChange = scheduleEdit();
-    const edits: ManagedExchangeLocalEdits = {
-      label,
-      tokenMaxAgeDays: tokenMaxAgeDaysEdit,
-      ...documentEdits,
-      ...(scheduleChange !== undefined ? { schedule: scheduleChange } : {}),
-    };
-    submit(() => onSave(edits));
+    const now = Date.now();
+    submit(async () => {
+      const saving = onSave((stored) => {
+        const scheduleEdit = scheduleFormEdit(
+          schedule,
+          scheduleForm.seed,
+          stored.schedule,
+          now,
+        );
+        return scheduleEdit === undefined
+          ? edits
+          : { ...edits, schedule: scheduleEdit };
+      });
+      await scheduleForm.save(async () => (await saving).schedule);
+      return saving;
+    });
   }
 
   return (
@@ -657,14 +644,13 @@ function LocalFieldsEditor({
       <Checkbox
         label="Run this exchange on an agreed schedule"
         description="Enter the cadence and window you agreed on with your partner. It is never sent anywhere."
-        checked={scheduleEnabled}
-        onChange={(event) => {
-          setScheduleEnabled(event.currentTarget.checked);
-          markEdited();
-        }}
+        checked={schedule.enabled}
+        onChange={(event) =>
+          editSchedule({ enabled: event.currentTarget.checked })
+        }
         mt="sm"
       />
-      {scheduleEnabled && (
+      {schedule.enabled && (
         <ScheduleEntryFieldset
           fields={schedule}
           errors={scheduleErrors}
@@ -676,7 +662,7 @@ function LocalFieldsEditor({
         onGrant={onGrantWorkingFolder}
         onStopUsing={onStopUsingWorkingFolder}
       />
-      {scheduleEnabled && (
+      {schedule.enabled && (
         <Alert
           color="info"
           title="Where a scheduled run's results go when the folder cannot take them"

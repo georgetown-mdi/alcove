@@ -41,6 +41,7 @@ import {
 } from "../../../src/psi/managed/managedExchangeStore.js";
 import { CLOSE_OUTCOME_WARNINGS } from "../../../src/psi/exchangeLifecycle.js";
 import { getManagedLocalState } from "../../../src/psi/managed/managedLocalState.js";
+import { onScheduledRecordChange } from "../../../src/psi/managed/managedRecordChanges.js";
 
 import {
   parkRunResults,
@@ -315,6 +316,24 @@ describe("what a scheduled attempt hands the run driver", () => {
     });
   });
 
+  test("tells the open pages of an attempt that settled, however it did", async () => {
+    const changed = vi.fn();
+    const stopListening = onScheduledRecordChange(changed);
+    const seams = browserScheduleTickSeams(new AbortController().signal);
+
+    mockedRun.mockResolvedValueOnce(completedRun());
+    await seams.runAttempt(attempt());
+    expect(changed).toHaveBeenCalledTimes(1);
+    mockedRun.mockRejectedValueOnce(new Error("the channel dropped"));
+    await expect(seams.runAttempt(attempt())).rejects.toThrow();
+    expect(changed).toHaveBeenCalledTimes(2);
+
+    stopListening();
+    mockedRun.mockResolvedValueOnce(completedRun());
+    await seams.runAttempt(attempt());
+    expect(changed).toHaveBeenCalledTimes(2);
+  });
+
   test("revokes the object URLs the run's outputs were built into, however it settles", async () => {
     const controller = new AbortController();
     const seams = browserScheduleTickSeams(controller.signal);
@@ -413,7 +432,9 @@ describe("what a completed unattended run leaves for the next visit", () => {
       browserScheduleTickSeams(new AbortController().signal).runAttempt(
         attempt(),
       ),
-    ).resolves.toBeUndefined();
+    ).resolves.toMatchObject({
+      lastRun: { at: RUN_AT, outcome: "succeeded" },
+    });
 
     expect(error).toHaveBeenCalled();
     error.mockRestore();
@@ -545,7 +566,9 @@ describe("where a completed unattended run's results go", () => {
       browserScheduleTickSeams(new AbortController().signal).runAttempt(
         attemptFor(folder.record),
       ),
-    ).resolves.toBeUndefined();
+    ).resolves.toMatchObject({
+      lastRun: { at: RUN_AT, outcome: "succeeded" },
+    });
 
     // The results are in the folder, so the lost note parks no second copy.
     expect(folder.written).toHaveLength(1);
@@ -665,7 +688,9 @@ describe("a result larger than this browser keeps", () => {
       browserScheduleTickSeams(new AbortController().signal).runAttempt(
         attempt(),
       ),
-    ).resolves.toBeUndefined();
+    ).resolves.toMatchObject({
+      lastRun: { at: RUN_AT, outcome: "succeeded" },
+    });
 
     expect(error).toHaveBeenCalled();
     error.mockRestore();
@@ -996,7 +1021,9 @@ describe("the signed receipt of a scheduled run of an exchange that signs", () =
       browserScheduleTickSeams(new AbortController().signal).runAttempt(
         attempt(),
       ),
-    ).resolves.toBeUndefined();
+    ).resolves.toMatchObject({
+      lastRun: { at: RUN_AT, outcome: "succeeded" },
+    });
     expect(error).toHaveBeenCalled();
     error.mockRestore();
   });
@@ -1136,7 +1163,9 @@ describe("the backup a completed unattended run takes", () => {
       browserScheduleTickSeams(new AbortController().signal).runAttempt(
         attemptFor(results.record),
       ),
-    ).resolves.toBeUndefined();
+    ).resolves.toMatchObject({
+      lastRun: { at: RUN_AT, outcome: "succeeded" },
+    });
 
     expect(results.written).toHaveLength(1);
     expect(mockedWrittenNote).toHaveBeenCalledTimes(1);

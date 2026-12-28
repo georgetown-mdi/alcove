@@ -1,4 +1,8 @@
-import { CHANGE_SAVED_SERVER_REMEDY } from "@psi/managed/managedFailureCopy";
+import {
+  CHANGE_SAVED_SERVER_REMEDY,
+  START_BEFORE_WINDOW_STEP,
+  STAY_AWAKE_STEP,
+} from "@psi/managed/managedFailureCopy";
 import { MANAGED_INPUT_FILE_NAME } from "@psi/managed/managedInputHandle";
 
 /**
@@ -76,13 +80,11 @@ export function keepRunningChecklist(options: {
     },
     {
       id: "startAtSignIn",
-      instruction:
-        "Turn on start at sign-in from the installed app's menu, or open the app before each window.",
+      instruction: START_BEFORE_WINDOW_STEP,
     },
     {
       id: "stayAwake",
-      instruction:
-        "Keep this device awake and online while each window is open.",
+      instruction: STAY_AWAKE_STEP,
     },
     {
       id: "browserProfile",
@@ -103,6 +105,13 @@ export function keepRunningChecklist(options: {
         },
   ];
 }
+
+/** Where a browser tab's reader turns on notifications, which only the
+ * installed app shows. */
+export const NOTIFICATIONS_IN_INSTALLED_APP =
+  "To be notified when a scheduled run finishes, needs you, or does not " +
+  "happen, open this exchange in the installed app and choose Notify me " +
+  "between visits there.";
 
 /** What the readiness check found about the exchange's folder. */
 export type FolderReadiness =

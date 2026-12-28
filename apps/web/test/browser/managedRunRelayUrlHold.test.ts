@@ -178,7 +178,8 @@ describe("a page open while the saved exchange becomes held", () => {
       await putManagedExchange(held);
       const locks = vi.spyOn(navigator.locks, "request");
       try {
-        await button.click();
+        // Pressed with no change of focus, which would show the hold first.
+        (button.element() as HTMLButtonElement).click();
         await expect
           .element(page.getByText("Runs are held until", { exact: false }))
           .toBeInTheDocument();

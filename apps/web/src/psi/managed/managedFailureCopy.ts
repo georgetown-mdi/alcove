@@ -33,6 +33,7 @@ import { isConsoleBuild } from "@utils/clientConfig";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { shardStalledError } from "@alcove/core/psi/shardedPsiEngine";
 
+import { NO_KNOWN_MISS_CAUSES } from "./managedExchangeRecord";
 import { meetingPointFromSecret } from "./managedMeetingPoint";
 
 import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
@@ -93,13 +94,16 @@ export interface RepeatedMissCoordination {
   /** The consecutive-miss count the record holds, at or above
    * {@link REPEATED_MISS_ESCALATION}. */
   misses: number;
-  /** The notification's one-line form: the state and both checks, deferring
+  /** Why the runs were missed, one value for each set of steps. */
+  cause: "not-running" | "schedules-differ" | "unknown";
+  /** The notification's one-line form: the state and the steps, deferring
    * the rest to the exchange's own surface. */
   line: string;
-  /** The saved-exchanges row's short form, whose link to the exchange's page
-   * leads to the steps: the bold lead sentence, then the likely cause. */
+  /** The saved-exchanges row's short form: the bold lead sentence, the cause,
+   * and the text of the link to the steps on the exchange's page. */
   rowLead: string;
   rowDetail: string;
+  rowLink: string;
   /** The detail view's coordination prompt, ending over WebRTC in
    * {@link RAN_ELSEWHERE_IMPORT_REMEDY}. */
   prompt: string;
@@ -121,16 +125,23 @@ export const CHANGE_SAVED_SERVER_REMEDY =
  * side was absent is exactly what the record cannot know. */
 export const REPEATED_MISS_TITLE = "Runs are not happening on schedule";
 
+/** How the installed app comes to be running when a window opens. */
+export const START_BEFORE_WINDOW_STEP =
+  "Turn on start at sign-in from the installed app's menu, or open the app " +
+  "before each window.";
+
+/** What the device needs for the app to run through a window. */
+export const STAY_AWAKE_STEP =
+  "Keep this device awake and online while each window is open.";
+
 /**
  * The coordination state a run of missed windows earns, or `undefined` below
- * the escalation threshold (a single miss demands nothing beyond the last
- * run's own outcome). Both phrasings name a schedule that differs from the
- * partner's as the likely cause, since each side enters the agreed window on
- * its own clock, and say how to compare the two: the partner's copy against
- * the one the exchange's page offers, both stated in UTC. Both also name this
- * device's clock, since a drifted clock produces the same pattern. Neither
- * offers to pause anything (docs/notes/managed-exchange-design.md, "Repeated
- * misses surface, they do not auto-pause").
+ * the escalation threshold. What picks its cause:
+ * docs/spec/MANAGED_EXCHANGE_RUNS.md, "What repeated misses say". The
+ * differing-schedules words also name this device's clock, since a drifted
+ * clock produces the same pattern. Nothing here offers to pause
+ * (docs/notes/managed-exchange-design.md, "Repeated misses surface, they do
+ * not auto-pause").
  */
 export function repeatedMissCoordination(
   schedule: ManagedExchangeSchedule,
@@ -138,22 +149,51 @@ export function repeatedMissCoordination(
 ): RepeatedMissCoordination | undefined {
   const misses = schedule.consecutiveMisses;
   if (misses < REPEATED_MISS_ESCALATION) return undefined;
-  const happened = `${misses.toString()} scheduled runs in a row have not happened, most likely because your schedule and your partner's open different windows`;
+  const { partnerAbsent, notRunning } =
+    schedule.missCauses ?? NO_KNOWN_MISS_CAUSES;
+  const rowLead = `${misses.toString()} scheduled runs were missed.`;
+  const notPaused = "Nothing has been paused, and the schedule stands.";
+  const importStep = meetingPointFromSecret(record)
+    ? ` ${RAN_ELSEWHERE_IMPORT_REMEDY}`
+    : "";
+  if (partnerAbsent >= REPEATED_MISS_ESCALATION && partnerAbsent > notRunning) {
+    const happened =
+      `${rowLead} Most likely your schedule and your partner's open ` +
+      "different windows.";
+    return {
+      misses,
+      cause: "schedules-differ",
+      line:
+        `${happened} Compare the next window in UTC, the repeat, and the ` +
+        `window length under Run schedule on this exchange's page with your ` +
+        `partner's, and check this device's clock.`,
+      rowLead,
+      rowDetail: "Your schedule may not line up with your partner's.",
+      rowLink: "Compare schedules",
+      prompt:
+        `${happened} ${notPaused} ` +
+        `Ask your partner for their copy of the schedule and compare its ` +
+        `next window in UTC, repeat, and window length with yours below, ` +
+        `paste theirs under Local settings if it is the one you agreed on, and ` +
+        `check this device's clock.${importStep}`,
+    };
+  }
+  const appWasOff = notRunning > 0;
+  const notRunningFor = `This app was not running for ${notRunning === misses ? "any" : notRunning.toString()} of them.`;
+  const happened = appWasOff ? `${rowLead} ${notRunningFor}` : rowLead;
+  const step = appWasOff
+    ? `${START_BEFORE_WINDOW_STEP} ${STAY_AWAKE_STEP}`
+    : "Check the steps under Keep it running on this exchange's page.";
   return {
     misses,
-    line:
-      `${happened}. Compare the next window in UTC, the repeat, and the ` +
-      `window length under Run schedule on this exchange's page with your ` +
-      `partner's, and check this device's clock.`,
-    rowLead: `${misses.toString()} scheduled runs were missed.`,
-    rowDetail: "Your schedule may not line up with your partner's.",
-    prompt:
-      `${happened}; nothing has been paused, and the schedule stands. ` +
-      `Ask your partner for their copy of the schedule and compare its ` +
-      `next window in UTC, repeat, and window length with yours below, ` +
-      `paste theirs under Local settings if it is the one you agreed on, and ` +
-      `check this device's clock.` +
-      (meetingPointFromSecret(record) ? ` ${RAN_ELSEWHERE_IMPORT_REMEDY}` : ""),
+    cause: appWasOff ? "not-running" : "unknown",
+    line: `${happened} ${step}`,
+    rowLead,
+    rowDetail: appWasOff
+      ? notRunningFor
+      : "Check what this exchange needs to run.",
+    rowLink: "See the steps",
+    prompt: `${happened} ${notPaused} ${step}${importStep}`,
   };
 }
 

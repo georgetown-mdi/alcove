@@ -12,6 +12,10 @@ import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 import {
+  applyManagedExchangeLocalEdits,
+  localEditsFor,
+} from "@psi/managed/managedRecordLocalEdits";
+import {
   buildManagedExchangeRecord,
   composeManagedExchangeFile,
 } from "@psi/managed/managedRecordBuild";
@@ -26,7 +30,6 @@ import {
   listSigningIdentities,
 } from "@psi/signingIdentityStore";
 import { ManagedExchangeDetail } from "@recurring/ManagedExchangeDetail";
-import { applyManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
 import { createManagedSftpExchange } from "@psi/managed/managedSftpClientKey";
 import styles from "@styles/app.module.css";
 
@@ -35,8 +38,11 @@ import { clickSettled } from "./collapsePanels";
 import { expectNoAccessibilityViolations } from "./accessibilityRules";
 import { expectNoAxeViolations } from "./axeScan";
 
+import type {
+  ManagedExchangeLocalEdits,
+  ManagedExchangeLocalEditsSource,
+} from "@psi/managed/managedRecordLocalEdits";
 import type { ComponentProps } from "react";
-import type { ManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 
@@ -143,7 +149,7 @@ type DetailProps = ComponentProps<typeof ManagedExchangeDetail>;
 
 function detail(
   shown: ManagedExchangeRecord,
-  saveLocalFields: (edits: ManagedExchangeLocalEdits) => Promise<void>,
+  saveLocalFields: DetailProps["host"]["saveLocalFields"],
   recordChanged: () => void = () => undefined,
 ) {
   return createElement(ManagedExchangeDetail, {
@@ -185,11 +191,12 @@ const app = createAppMount();
 function renderSaving(initial: ManagedExchangeRecord) {
   const saved: Array<ManagedExchangeLocalEdits> = [];
   let current = initial;
-  const save = (edits: ManagedExchangeLocalEdits) => {
+  const save = (source: ManagedExchangeLocalEditsSource) => {
+    const edits = localEditsFor(source, current);
     saved.push(edits);
     current = applyManagedExchangeLocalEdits(current, edits);
     app.render(detail(current, save));
-    return Promise.resolve();
+    return Promise.resolve(current);
   };
   app.render(detail(current, save));
   return { saved, current: () => current };
@@ -486,8 +493,10 @@ describe("the receipt setting of an exchange over SFTP", () => {
           });
         }),
       );
-    const save = async (edits: ManagedExchangeLocalEdits) => {
-      show(await updateManagedExchangeLocalFields(stored.id, edits));
+    const save = async (edits: ManagedExchangeLocalEditsSource) => {
+      const updated = await updateManagedExchangeLocalFields(stored.id, edits);
+      show(updated);
+      return updated;
     };
     show(stored);
   }

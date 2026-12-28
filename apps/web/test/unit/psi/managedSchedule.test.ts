@@ -441,6 +441,61 @@ describe("advanceManagedScheduleAfterWindow", () => {
   });
 });
 
+describe("the causes of the misses", () => {
+  const WINDOW = managedScheduleWindow(weekly, 0);
+  const slept = (schedule: ManagedExchangeSchedule) =>
+    catchUpManagedSchedule(
+      schedule,
+      undefined,
+      at("2026-01-14T00:00:00.000Z"),
+      "not-running",
+    );
+
+  test("a window whose attempts found no partner is counted apart from one this app was not running for", () => {
+    const { schedule } = slept(weekly);
+    expect(
+      advanceManagedScheduleAfterWindow(schedule, WINDOW, "missed").missCauses,
+    ).toEqual({ partnerAbsent: 1, notRunning: 2 });
+    expect(
+      catchUpManagedSchedule(
+        weekly,
+        { at: "2026-01-06T14:10:00.000Z", outcome: "missed" },
+        at("2026-01-14T00:00:00.000Z"),
+        "not-running",
+      ).schedule.missCauses,
+    ).toEqual({ partnerAbsent: 1, notRunning: 1 });
+  });
+
+  test("a miss of no known cause is counted in none", () => {
+    expect(
+      catchUpManagedSchedule(
+        slept(weekly).schedule,
+        undefined,
+        at("2026-01-21T00:00:00.000Z"),
+      ).schedule,
+    ).toMatchObject({
+      consecutiveMisses: 3,
+      missCauses: { partnerAbsent: 0, notRunning: 2 },
+    });
+  });
+
+  test("a success removes them, and a window that is not a miss leaves them", () => {
+    const { schedule } = slept(weekly);
+    const after = (disposition: "succeeded" | "failed" | "unattempted") =>
+      advanceManagedScheduleAfterWindow(schedule, WINDOW, disposition);
+    expect(after("succeeded")).not.toHaveProperty("missCauses");
+    expect(after("failed").missCauses).toEqual(schedule.missCauses);
+    expect(after("unattempted").missCauses).toEqual(schedule.missCauses);
+    expect(
+      catchUpManagedSchedule(
+        schedule,
+        { at: "2026-01-13T15:00:00.000Z", outcome: "succeeded" },
+        at("2026-01-14T00:00:00.000Z"),
+      ).schedule,
+    ).not.toHaveProperty("missCauses");
+  });
+});
+
 describe("catch-up on wake", () => {
   test("a wake before the planned window changes nothing", () => {
     const caught = catchUpManagedSchedule(

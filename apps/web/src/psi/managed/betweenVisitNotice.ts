@@ -14,8 +14,8 @@
  * fires. A tag naming one occurrence -- a run that just finished, a window that
  * just passed, a run that sent records for no result -- differs at every
  * occurrence, so each fires once; a tag naming a STANDING state -- repeated
- * misses, a hold, any other failure tier -- is the same string while that state
- * stands, so the second window that meets it says nothing further
+ * misses from one cause, a hold, any other failure tier -- is the same string
+ * while that state stands, so the second window that meets it says nothing further
  * ({@link ./managedScheduleRuntime.ts} holds the comparison).
  */
 
@@ -33,6 +33,7 @@ import {
 } from "./managedFailureNotice";
 import { partnerStorageReach, readManagedFailure } from "./managedFailureTiers";
 import { runHoldRowLine, runHoldTitle } from "./managedRunHoldLine";
+import { MANAGED_INPUT_FILE_NAME } from "./managedInputHandle";
 import { deriveManagedBackupState } from "./managedBackupState";
 import { managedRunHold } from "./managedRunHold";
 import { meetingPointFromSecret } from "./managedMeetingPoint";
@@ -47,7 +48,12 @@ import type { ManagedScheduleWindowDisposition } from "./managedSchedule";
 
 /** Which moment a notice reports. Each maps to a state the next visit shows. */
 export type BetweenVisitNoticeKind =
-  "backup" | "missed" | "repeated-misses" | "setting-held" | ManagedFailedTier;
+  | "succeeded"
+  | "backup"
+  | "missed"
+  | "repeated-misses"
+  | "setting-held"
+  | ManagedFailedTier;
 
 /** One OS notification: what happened, what to do about it, and the tag that
  * decides whether it fires at all. */
@@ -81,6 +87,11 @@ export interface BetweenVisitNoticeInput {
   /** The window's disposition, absent where the wake neither occupied nor
    * skipped a window. */
   disposition?: ManagedScheduleWindowDisposition;
+  /** When the run that met a succeeded window ended, which `record.lastRun`
+   * may not hold. */
+  runAt?: string;
+  /** Whether the window's success is a run the runner did not make. */
+  metByAnotherRun?: boolean;
   /** The instant the notice is derived at, for the failure tiering's lapse check. */
   now: number;
 }
@@ -88,10 +99,11 @@ export interface BetweenVisitNoticeInput {
 /**
  * The notice one record's window earns, or `undefined` where it earns none.
  *
- * The order is the design's: a completed run's stale backup first, then the
- * failures that block every later window, then the misses -- so a window that did
- * not run for a reason the operator must answer says that rather than counting
- * another quiet miss beside it. A wake that passed windows over a held record
+ * The order is the design's: a completed run first, by its stale backup where
+ * it left one and by its success otherwise, then the failures that block every
+ * later window, then the misses -- so a window that did not run for a reason the
+ * operator must answer says that rather than counting another quiet miss beside
+ * it. A wake that passed windows over a held record
  * counts no miss and reports the hold alone.
  *
  * The switch is exhaustive over `disposition` (including `undefined`, for a
@@ -109,14 +121,16 @@ export function betweenVisitNotice(
   switch (disposition) {
     case "succeeded": {
       if (deriveManagedBackupState(local?.backup).kind === "backed-up")
-        return undefined;
+        return input.metByAnotherRun === true
+          ? undefined
+          : succeededNotice(input, name);
       return {
         kind: "backup",
         title: "A scheduled run finished; back up this exchange",
         body:
           `${name} just ran, and its secret changed, so the backup you hold ` +
           `no longer restores it. Open this app and back up this exchange.`,
-        tag: noticeTag(record.id, `backup:${record.lastRun?.at ?? ""}`),
+        tag: noticeTag(record.id, `backup:${input.runAt ?? ""}`),
       };
     }
     case "failed":
@@ -137,6 +151,39 @@ export function betweenVisitNotice(
   if ((input.heldWindows ?? 0) > 0) return heldNotice(record, name);
   if (disposition !== "missed" && caughtUpMisses === 0) return undefined;
   return failureNotice(input, "miss", name) ?? missNotice(input, name);
+}
+
+/** The notice a scheduled run that succeeded and was backed up earns: the
+ * exchange's label, and nothing of what the run found, since the device may show
+ * it on a locked screen. */
+function succeededNotice(
+  { record, runAt }: BetweenVisitNoticeInput,
+  name: string,
+): BetweenVisitNotice {
+  return {
+    kind: "succeeded",
+    title: "A scheduled run finished",
+    body: `${name} ran.`,
+    tag: noticeTag(record.id, `succeeded:${runAt ?? ""}`),
+  };
+}
+
+/** The notice a window earns while it waits for its missing input file, until
+ * `closesAtMs`. */
+export function inputMissingNotice(
+  record: ManagedExchangeRecord,
+  closesAtMs: number,
+): BetweenVisitNotice {
+  const closes = new Date(closesAtMs);
+  return {
+    kind: "input",
+    title: "A scheduled run is waiting for its input file",
+    body:
+      `${exchangeName(record.label)}: ${MANAGED_INPUT_FILE_NAME} is missing ` +
+      "from this exchange's folder. The run starts once the file is there, " +
+      `before this window closes ${dateTimeLabel(closes)}.`,
+    tag: noticeTag(record.id, `input-missing:${closes.toISOString()}`),
+  };
 }
 
 /**
@@ -193,9 +240,10 @@ function heldPlace(hold: ManagedRunHold): string {
  * since is answered, so the windows missed after it are plain misses. So are
  * the windows missed over an unexplained failure that only the standing
  * condition holds: the notice's words describe the run that failed, and the
- * missed window met nobody. The tag names the standing state, so a later window
- * that meets it says nothing, or for unusable partner data the run, so the next
- * run that ends that way is notified too.
+ * missed window met nobody. A missing input file was notified while its window
+ * was open ({@link inputMissingNotice}). The tag names the standing state, so a
+ * later window that meets it says nothing, or for unusable partner data the run,
+ * so the next run that ends that way is notified too.
  */
 function failureNotice(
   { record, local, now }: BetweenVisitNoticeInput,
@@ -204,6 +252,8 @@ function failureNotice(
 ): BetweenVisitNotice | undefined {
   const { tier, standing } = readManagedFailure(record, local, now);
   if (tier === "none" || !managedFailureNotified(tier, after)) return undefined;
+  if (tier === "input" && record.lastRun?.missingInput === true)
+    return undefined;
   if (
     after === "miss" &&
     tier === "partner-storage" &&
@@ -240,13 +290,30 @@ function needsNothingMore({
   return managedFailureNotice(tier, text).recovery === "retry";
 }
 
+/** How a missed window's notice opens. An attempt that found nobody says that
+ * the partner did not arrive; a window no attempt was made in says so only of
+ * this app, where the record does. */
+function missLead(
+  { record, disposition }: BetweenVisitNoticeInput,
+  name: string,
+): string {
+  if (disposition === "missed")
+    return `${name}: your partner did not arrive in this run window.`;
+  if (record.lastRun?.appNotRunning === true)
+    return (
+      `${name}: this app was not running during the window that closed ` +
+      `${dateTimeLabel(new Date(record.lastRun.at))}.`
+    );
+  return `${name} missed a scheduled run window.`;
+}
+
 /**
  * The notice a passed window earns: the coordination prompt once the consecutive
  * misses reach the escalation threshold, and the quiet informational line below
- * it. That line says that no action is needed only where the record holds
- * nothing to act on ({@link needsNothingMore}). The escalated tag names the
- * standing state rather than the window, so the misses after it say nothing
- * further while that state stands.
+ * it. That line names the run the two parties can start by hand only where the
+ * record holds nothing to act on first ({@link needsNothingMore}). The escalated
+ * tag names the cause rather than the window, so the misses after it say
+ * nothing further until the cause, and the steps with it, change.
  *
  * A wake that finds several windows elapsed reaches this once, with the count the
  * catch-up walk wrote, rather than once per window.
@@ -267,21 +334,21 @@ function missNotice(
       body:
         `${name}: ${coordination.line}` +
         (fromSecret ? ` ${RAN_ELSEWHERE_IMPORT_REMEDY}` : ""),
-      tag: noticeTag(record.id, "repeated-misses"),
+      tag: noticeTag(record.id, `repeated-misses:${coordination.cause}`),
     };
   const next = instantLabel(schedule.nextWindow);
   const step = needsNothingMore(input)
-    ? `${fromSecret ? "Otherwise no" : "No"} action is needed; the next ` +
-      "window runs as scheduled."
+    ? "To run sooner, you and your partner can both choose Run exchange " +
+      "before then."
     : "Open this app to see what this exchange needs.";
   return {
     kind: "missed",
     title: "A scheduled run did not happen",
     body:
-      `${name} missed a scheduled run window.` +
+      missLead(input, name) +
       (next === undefined ? "" : ` The next window opens ${next}.`) +
-      (fromSecret ? ` ${RAN_ELSEWHERE_IMPORT_REMEDY}` : "") +
-      ` ${step}`,
+      ` ${step}` +
+      (fromSecret ? ` ${RAN_ELSEWHERE_IMPORT_REMEDY}` : ""),
     tag: noticeTag(record.id, `missed:${schedule.nextWindow}`),
   };
 }

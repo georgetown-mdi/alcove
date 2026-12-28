@@ -43,7 +43,6 @@ import { ScheduledRunLinesView } from "./ScheduledRunLinesView";
 import { commandLineRunListsRelay } from "./localDocumentFieldsModel";
 import { useLocalFieldsDraft } from "./useLocalFieldsDraft";
 
-import type { ManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 
 /** The heading the surface leads with for an unnamed exchange. */
@@ -293,26 +292,16 @@ function ConfigurationSettingsEditor({
     record,
     commandLineRunListsRelay(record.exchangeFile),
   );
-  const {
-    label,
-    tokenMaxAgeDays,
-    tokenMaxAgeDaysEdit,
-    documentEdits,
-    canSave,
-    submit,
-  } = draft;
+  const { edits, tokenMaxAgeDays, canSave, submit } = draft;
   const cadenceNote = maxAgeCadenceNote(tokenMaxAgeDays);
 
   function save() {
     if (!canSave) return;
-    const edits: ManagedExchangeLocalEdits = {
-      label,
-      tokenMaxAgeDays: tokenMaxAgeDaysEdit,
-      ...documentEdits,
-    };
-    submit(() =>
-      updateManagedExchangeLocalFields(record.id, edits).then(onRecordEdited),
-    );
+    submit(async () => {
+      const stored = await updateManagedExchangeLocalFields(record.id, edits);
+      onRecordEdited(stored);
+      return stored;
+    });
   }
 
   return (

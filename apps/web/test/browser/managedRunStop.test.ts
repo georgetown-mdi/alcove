@@ -31,6 +31,7 @@ import { classifyManagedRunFailure } from "@recurring/managedRunLaunchModel";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { enrollManagedRelayRegistrar } from "@psi/managed/managedRelayRegistration";
 import { listReadableManagedLocalState } from "@psi/managed/managedLocalState";
+import { lookForManagedInput } from "@psi/managed/managedInputHandle";
 import { reinviteManagedExchange } from "@psi/managed/managedReinviteDriver";
 import { runManagedRerun } from "@psi/managed/managedRun";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
@@ -406,6 +407,8 @@ describe("a scheduled attempt stopped for a re-invite", () => {
       listRecords: listReadableManagedExchanges,
       readRecord: getManagedExchange,
       awaitLockTurn: awaitManagedExchangeLockTurn,
+      lookForInput: lookForManagedInput,
+      onInputMissing: () => undefined,
       listLocalState: listReadableManagedLocalState,
       persistAdvance: persistManagedExchangeScheduleAdvance,
       delay: () => Promise.resolve(),
@@ -438,7 +441,7 @@ describe("a scheduled attempt stopped for a re-invite", () => {
             stop,
             onDataExchangeStart: scheduled.onDataExchangeStart,
           },
-        ).then(() => undefined);
+        );
       },
     });
     await firstWaiting.promise;
@@ -484,6 +487,8 @@ function tickSeams(
     listRecords: listReadableManagedExchanges,
     readRecord: getManagedExchange,
     awaitLockTurn: awaitManagedExchangeLockTurn,
+    lookForInput: lookForManagedInput,
+    onInputMissing: () => undefined,
     listLocalState: listReadableManagedLocalState,
     persistAdvance: persistManagedExchangeScheduleAdvance,
     delay: () => Promise.resolve(),
@@ -513,7 +518,7 @@ describe("a scheduled attempt stopped by the suspected-compromise answer", () =>
             dataExchange: () => Promise.resolve("exchanged"),
           },
           { lock: { ifAvailable: true }, stop },
-        ).then(() => undefined);
+        );
       }),
     );
     await waiting.promise;
@@ -556,7 +561,7 @@ describe("a scheduled attempt stopped while it acquires its input", () => {
             dataExchange: () => Promise.resolve("exchanged"),
           },
           { lock: { ifAvailable: true }, stop: new AbortController() },
-        ).then(() => undefined);
+        );
       }),
     );
     await acquiring.promise;
@@ -637,7 +642,7 @@ describe("two exchanges' runs in flight at once", () => {
               stop,
               onDataExchangeStart: attempt.onDataExchangeStart,
             },
-          ).then(() => undefined);
+          );
         },
         () => runtime.signal.aborted,
       ),
@@ -710,7 +715,7 @@ describe("a scheduled attempt stopped for a relay enrollment", () => {
             stop,
             onDataExchangeStart: scheduled.onDataExchangeStart,
           },
-        ).then(() => undefined);
+        );
       }),
     );
     await firstWaiting.promise;

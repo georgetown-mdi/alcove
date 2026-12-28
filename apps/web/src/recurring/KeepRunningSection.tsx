@@ -12,12 +12,14 @@ import {
   workingDirectoryGrantSupported,
 } from "@psi/managed/managedWorkingDirectory";
 import { isInstalledRuntime as installedRuntime } from "@utils/installedRuntime";
+import { betweenVisitNotificationState as notificationState } from "@psi/managed/betweenVisitNotifier";
 
 import { alertRoleFor } from "@theme";
 import styles from "@styles/app.module.css";
 
 import {
   INSTALL_OFFER_COPY,
+  NOTIFICATIONS_IN_INSTALLED_APP,
   READINESS_LIMIT_NOTE,
   installOffer,
   keepRunningChecklist,
@@ -27,6 +29,7 @@ import {
   separateStorageNote,
 } from "./keepRunningModel";
 import { browserReadinessCheck, runReadinessCheck } from "./readinessCheck";
+import { BetweenVisitNotifications } from "./BetweenVisitNotifications";
 
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { ReadinessCheckDependencies } from "./readinessCheck";
@@ -35,8 +38,9 @@ import type { ReadinessReport } from "./keepRunningModel";
 /**
  * What a scheduled exchange needs to run with nobody present, on its page: the
  * install offer (a button where the browser offered to install, the browser's
- * own route otherwise), the keep-running checklist, and a readiness check of
- * the next window that starts no run (see {@link ./readinessCheck.ts}).
+ * own route otherwise), the keep-running checklist with the notifications
+ * switch at its end, and a readiness check of the next window that starts no
+ * run (see {@link ./readinessCheck.ts}).
  */
 export function KeepRunningSection({
   record,
@@ -119,6 +123,17 @@ export function KeepRunningSection({
             )}
           </li>
         ))}
+        {notificationState() !== "unsupported" && (
+          <li>
+            {installed ? (
+              <BetweenVisitNotifications
+                isInstalledRuntime={isInstalledRuntime}
+              />
+            ) : (
+              NOTIFICATIONS_IN_INSTALLED_APP
+            )}
+          </li>
+        )}
       </ul>
       <Button
         variant="default"

@@ -14,18 +14,20 @@ import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import {
   HandlePermissionError,
   MANAGED_INPUT_FILE_NAME,
-  ManagedInputFileMissingError,
   acquireManagedInput,
   acquireValidatedManagedInput,
   ensureHandlePermission,
 } from "@psi/managed/managedInputHandle";
+import {
+  ManagedInputError,
+  ManagedInputFileMissingError,
+} from "@psi/managed/managedInputGuard";
 import {
   clearManagedExchanges,
   createManagedExchange,
   getManagedExchange,
   persistManagedExchangeWorkingDirectory,
 } from "@psi/managed/managedExchangeStore";
-import { ManagedInputError } from "@psi/managed/managedInputGuard";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { runManagedExchange } from "@psi/managed/managedExchangeRun";
 import { storedWorkingDirectoryUsable } from "@psi/managed/managedWorkingDirectory";

@@ -93,6 +93,7 @@ import {
   managedReinviteTermsRefusal,
 } from "./managedRunRecoveryModel";
 import { useManagedSurfaceReads } from "./useManagedSurfaceReads";
+import { useStoreRefresh } from "./useStoreRefresh";
 
 import type {
   ManagedExchangeRecord,
@@ -101,7 +102,7 @@ import type {
 import type { BrowserHostKeyTrustDeps } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
 import type { ManagedBackupMarker } from "@psi/managed/managedBackupState";
-import type { ManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
+import type { ManagedExchangeLocalEditsSource } from "@psi/managed/managedRecordLocalEdits";
 import type { ManagedInputSource } from "@psi/managed/managedInputHandle";
 import type { ManagedRunHolder } from "./managedRunHolder";
 import type { ManagedRunSurfaceState } from "./managedRunSurfaceModel";
@@ -180,11 +181,12 @@ export interface ManagedRunSurfaceHost {
     shown: DivergentPartnerCertificate,
   ) => Promise<void>;
   /** Persist an edit to the record's local fields, and with it any API token
-   * of its provider TURN key; rejects when it did not save. */
+   * of its provider TURN key, resolving to the record as stored; rejects when
+   * it did not save. */
   saveLocalFields: (
-    edits: ManagedExchangeLocalEdits,
+    edits: ManagedExchangeLocalEditsSource,
     turnProviderToken?: string,
-  ) => Promise<void>;
+  ) => Promise<ManagedExchangeRecord>;
   /** Ask for a working folder and persist the grant. MUST reach the picker
    * without an intervening await: the browser grants a folder only under the
    * operator's own gesture. Resolves unchanged where they dismissed the picker,
@@ -316,10 +318,34 @@ export function useManagedRunSurface(
     };
   }, [id, load.reads]);
 
+  const refreshesStarted = useRef(0);
+  const refresh = useCallback(() => {
+    refreshesStarted.current += 1;
+    const number = refreshesStarted.current;
+    // Dispatched before the read starts, so the reducer sees this refresh in
+    // order with every change the page takes.
+    dispatchSurface({ type: "record-refresh-started", refresh: number });
+    // A read that fails, or finds no record to run, leaves the page as it is:
+    // replacing it would drop the edits open on it.
+    Promise.all([getManagedExchange(id), getManagedLocalState(id)])
+      .then(([stored, local]) => {
+        if (stored !== undefined && runnableManagedExchange(stored))
+          dispatchSurface({
+            type: "record-refreshed",
+            refresh: number,
+            record: stored,
+            localState: local,
+          });
+      })
+      .catch(() => undefined);
+  }, [id]);
+  useStoreRefresh(refresh);
+
   const { dropUnrecordedRunFlag } = useManagedSurfaceReads(
     id,
     reads,
     finishedAt,
+    load.refresh?.started ?? 0,
     dispatchSurface,
   );
 
@@ -842,16 +868,17 @@ export function useManagedRunSurface(
   // `expires` an age-policy edit produces. The detail editor shows the failure;
   // rethrowing keeps its form and its "not saved" message accurate.
   async function saveLocalFields(
-    edits: ManagedExchangeLocalEdits,
+    edits: ManagedExchangeLocalEditsSource,
     turnProviderToken?: string,
-  ): Promise<void> {
-    if (record === undefined) return;
+  ): Promise<ManagedExchangeRecord> {
+    if (record === undefined) throw new Error("no exchange is loaded");
     const updated = await updateManagedExchangeLocalFields(
       record.id,
       edits,
       turnProviderToken,
     );
     adoptRecord(updated);
+    return updated;
   }
 
   // The picker is reached with no awaited work in front of it: a browser hands a

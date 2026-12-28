@@ -1,8 +1,11 @@
 import { describe, expect, test } from "vitest";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
+import {
+  betweenVisitNotice,
+  inputMissingNotice,
+} from "@psi/managed/betweenVisitNotice";
 import { REPEATED_MISS_TITLE } from "@psi/managed/managedFailureCopy";
-import { betweenVisitNotice } from "@psi/managed/betweenVisitNotice";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { dateTimeLabel } from "@psi/formatting";
 import { managedFailureNotified } from "@psi/managed/managedFailureNotice";
@@ -11,6 +14,7 @@ import { MANAGED_FAILURE_TIER_EVIDENCE } from "../../utils/managedFailureTierEvi
 import { SFTP_RECORD_FIELDS } from "../../utils/sftpNoShow";
 import { heldRecordFields } from "../../utils/heldRecords";
 import { managedRecordFixture } from "../../utils/managedRecordFixture";
+import { repeatedMisses } from "../../utils/repeatedMisses";
 
 import type {
   ManagedExchangeLastRun,
@@ -19,6 +23,7 @@ import type {
 } from "@psi/managed/managedExchangeRecord";
 import type { ManagedFailureTier } from "@psi/managed/managedFailureTiers";
 import type { ManagedLocalState } from "@psi/managed/managedLocalStateShape";
+import type { MissCause } from "../../utils/repeatedMisses";
 
 // What the installed runtime says between visits, read off the same bookkeeping the
 // next visit reads: one notice per moment the design names, silence everywhere else,
@@ -72,39 +77,54 @@ describe("betweenVisitNotice: the completed run", () => {
     expect(notice?.body).toContain("back up this exchange");
   });
 
-  test("a run whose backup is current says nothing", () => {
-    const local: ManagedLocalState = { backup: { backedUpAt: RUN_AT } };
-
-    expect(
+  describe("whose backup is current", () => {
+    const noticeOf = (
+      fields: Partial<Parameters<typeof betweenVisitNotice>[0]> = {},
+    ) =>
       betweenVisitNotice({
         record: record({ lastRun: { at: RUN_AT, outcome: "succeeded" } }),
-        local,
+        local: { backup: { backedUpAt: RUN_AT } },
         caughtUpMisses: 0,
         disposition: "succeeded",
+        runAt: RUN_AT,
         now: NOW,
-      }),
-    ).toBeUndefined();
+        ...fields,
+      });
+
+    test("gives the label and no other data of the run", () => {
+      expect(noticeOf()).toEqual({
+        kind: "succeeded",
+        title: "A scheduled run finished",
+        body: "Riverbend quarterly ran.",
+        tag: `riverbend|succeeded:${RUN_AT}`,
+      });
+    });
+
+    test("is tagged by its own run where the store holds an earlier one", () => {
+      const runAt = "2026-07-15T09:00:00.000Z";
+      expect(noticeOf({ runAt })?.tag).toBe(`riverbend|succeeded:${runAt}`);
+      expect(noticeOf({ runAt, local: undefined })?.tag).toBe(
+        `riverbend|backup:${runAt}`,
+      );
+    });
+
+    test("says nothing where the run was not a scheduled one", () => {
+      expect(noticeOf({ metByAnotherRun: true })).toBeUndefined();
+    });
   });
 
   test("each run is its own occurrence, so two runs produce two tags", () => {
-    const first = betweenVisitNotice({
-      record: record({ lastRun: { at: RUN_AT, outcome: "succeeded" } }),
-      local: undefined,
-      caughtUpMisses: 0,
-      disposition: "succeeded",
-      now: NOW,
-    });
-    const second = betweenVisitNotice({
-      record: record({
-        lastRun: { at: "2026-07-15T09:00:00.000Z", outcome: "succeeded" },
-      }),
-      local: undefined,
-      caughtUpMisses: 0,
-      disposition: "succeeded",
-      now: NOW,
-    });
+    const tagOf = (at: string) =>
+      betweenVisitNotice({
+        record: record({ lastRun: { at, outcome: "succeeded" } }),
+        local: undefined,
+        caughtUpMisses: 0,
+        disposition: "succeeded",
+        runAt: at,
+        now: NOW,
+      })?.tag;
 
-    expect(first?.tag).not.toBe(second?.tag);
+    expect(tagOf(RUN_AT)).not.toBe(tagOf("2026-07-15T09:00:00.000Z"));
   });
 });
 
@@ -122,35 +142,36 @@ describe("betweenVisitNotice: the missed window", () => {
     });
 
     expect(notice?.kind).toBe("missed");
-    expect(notice?.body).toContain("Otherwise no action is needed");
-    expect(notice?.body).toContain("next window opens");
+    expect(notice?.body).toBe(
+      "Riverbend quarterly: your partner did not arrive in this run window. " +
+        `The next window opens ${dateTimeLabel(new Date(NEXT_WINDOW))}. To ` +
+        "run sooner, you and your partner can both choose Run exchange " +
+        "before then. If you ran this exchange elsewhere, import it again " +
+        "here to make it runnable.",
+    );
   });
 
-  test("one miss names the import a copy run elsewhere needs, ahead of the all-clear", () => {
+  test("a window that passed while this app was closed says so, not that the partner did not arrive", () => {
     const body = betweenVisitNotice({
       record: record({
         schedule: schedule({ consecutiveMisses: 1 }),
-        lastRun: { at: RUN_AT, outcome: "missed" },
+        lastRun: { at: RUN_AT, outcome: "missed", appNotRunning: true },
       }),
       local: undefined,
-      caughtUpMisses: 0,
-      disposition: "missed",
+      caughtUpMisses: 1,
       now: NOW,
     })?.body;
 
     expect(body).toContain(
-      "If you ran this exchange elsewhere, import it again here to make it " +
-        "runnable. Otherwise no action is needed; the next window runs as " +
-        "scheduled.",
+      "Riverbend quarterly: this app was not running during the window that " +
+        `closed ${dateTimeLabel(new Date(RUN_AT))}.`,
     );
+    expect(body).not.toContain("did not arrive");
   });
 
   test("the escalation threshold turns the copy into the coordination prompt", () => {
     const notice = betweenVisitNotice({
-      record: record({
-        schedule: schedule({ consecutiveMisses: 2 }),
-        lastRun: { at: RUN_AT, outcome: "missed" },
-      }),
+      record: record(repeatedMisses(schedule(), ["no-partner", "no-partner"])),
       local: undefined,
       caughtUpMisses: 0,
       disposition: "missed",
@@ -160,9 +181,9 @@ describe("betweenVisitNotice: the missed window", () => {
     expect(notice?.kind).toBe("repeated-misses");
     expect(notice?.title).toBe(REPEATED_MISS_TITLE);
     expect(notice?.body).toBe(
-      "Riverbend quarterly: 2 scheduled runs in a row have not happened, " +
-        "most likely because your schedule and your partner's open " +
-        "different windows. Compare the next window in UTC, the repeat, and " +
+      "Riverbend quarterly: 2 scheduled runs were missed. Most " +
+        "likely your schedule and your partner's open different " +
+        "windows. Compare the next window in UTC, the repeat, and " +
         "the window length under Run schedule on this exchange's page with " +
         "your partner's, and check this device's clock. If you ran this " +
         "exchange elsewhere, import it again here to make it runnable.",
@@ -188,14 +209,50 @@ describe("betweenVisitNotice: the missed window", () => {
 
   test("windows elapsed while the runtime was away earn one notice", () => {
     const notice = betweenVisitNotice({
-      record: record({ schedule: schedule({ consecutiveMisses: 4 }) }),
+      record: record(
+        repeatedMisses(schedule(), Array<MissCause>(4).fill("not-running")),
+      ),
       local: undefined,
       caughtUpMisses: 4,
       now: NOW,
     });
 
     expect(notice?.kind).toBe("repeated-misses");
-    expect(notice?.body).toContain("4 scheduled runs in a row");
+    expect(notice?.body).toBe(
+      "Riverbend quarterly: 4 scheduled runs were missed. This app was " +
+        "not running for any of them. Turn on start at sign-in from the " +
+        "installed app's menu, or open the app before each window. Keep this " +
+        "device awake and online while each window is open. If you ran this " +
+        "exchange elsewhere, import it again here to make it runnable.",
+    );
+  });
+});
+
+describe("a window whose input file is missing", () => {
+  const CLOSES_AT = Date.parse("2026-07-14T10:00:00.000Z");
+
+  test("says the file is missing and that the run starts once it is there", () => {
+    expect(inputMissingNotice(record(), CLOSES_AT)).toEqual({
+      kind: "input",
+      title: "A scheduled run is waiting for its input file",
+      body:
+        "Riverbend quarterly: input.csv is missing from this exchange's " +
+        "folder. The run starts once the file is there, before this window " +
+        `closes ${dateTimeLabel(new Date(CLOSES_AT))}.`,
+      tag: "riverbend|input-missing:2026-07-14T10:00:00.000Z",
+    });
+  });
+
+  test("earns no second notice as it closes", () => {
+    expect(
+      betweenVisitNotice({
+        record: record({ lastRun: { ...failed("input"), missingInput: true } }),
+        local: undefined,
+        caughtUpMisses: 0,
+        disposition: "failed",
+        now: NOW,
+      }),
+    ).toBeUndefined();
   });
 });
 
@@ -301,19 +358,16 @@ describe("betweenVisitNotice: the failures that need the operator", () => {
     expect(tagFor(RUN_AT)).toBe(tagFor("2026-07-15T09:00:00.000Z"));
   });
 
-  test("an input over the size limit names the limit and the command-line tool, and notifies apart from a missing file", () => {
+  test("an input over the size limit names the limit and the command-line tool, and notifies apart from an unreadable file", () => {
     const oversized = noticeFor({ ...failed("input"), oversizedInput: true });
     expect(oversized?.body).toContain(
       "Your input file is larger than the 200 MB maximum. Put a CSV file " +
         "under 200 MB in place (input.csv in this exchange's folder, where it " +
         "has one). The command-line tool takes larger files.",
     );
-    expect(oversized?.body).not.toContain("missing, unreadable");
+    expect(oversized?.body).not.toContain("could not be read");
     const other = noticeFor(failed("input"));
-    expect(other?.body).toContain(
-      "The input file is missing, unreadable, or lacks the columns this " +
-        "exchange needs.",
-    );
+    expect(other?.body).toContain("The input file could not be read.");
     expect(other?.body).not.toContain("200 MB");
     expect(oversized?.tag).not.toBe(other?.tag);
   });
@@ -325,9 +379,12 @@ describe("betweenVisitNotice: the failures that need the operator", () => {
     })?.body;
     expect(oneColumn).toContain("was read as a single column");
     expect(oneColumn).toContain("Save it with this exchange's separator");
-    expect(oneColumn).not.toContain("Use a file that can");
+    expect(oneColumn).not.toContain("Use a file that has them");
     const plain = noticeFor(failed("terms-shortfall"))?.body;
-    expect(plain).toContain("Use a file that can");
+    expect(plain).toContain(
+      "Your input file lacks columns this exchange needs. Use a file that " +
+        "has them",
+    );
     expect(plain).not.toContain("separator");
   });
 
@@ -659,19 +716,23 @@ describe("betweenVisitNotice: a missed window over SFTP", () => {
 
   test("one miss names the next window and no import", () => {
     expect(missedOverSftp(1)?.body).toBe(
-      "Riverbend quarterly missed a scheduled run window. The next window " +
-        `opens ${dateTimeLabel(new Date(NEXT_WINDOW))}. No action is needed; ` +
-        "the next window runs as scheduled.",
+      "Riverbend quarterly: your partner did not arrive in this run window. " +
+        `The next window opens ${dateTimeLabel(new Date(NEXT_WINDOW))}. To ` +
+        "run sooner, you and your partner can both choose Run exchange " +
+        "before then.",
     );
   });
 
   test("repeated misses name the schedule and the clock and no import", () => {
-    const notice = missedOverSftp(2);
+    const notice = missedOverSftp(
+      2,
+      repeatedMisses(schedule(), ["no-partner", "no-partner"]),
+    );
     expect(notice?.kind).toBe("repeated-misses");
     expect(notice?.body).toBe(
-      "Riverbend quarterly: 2 scheduled runs in a row have not happened, " +
-        "most likely because your schedule and your partner's open " +
-        "different windows. Compare the next window in UTC, the repeat, and " +
+      "Riverbend quarterly: 2 scheduled runs were missed. Most " +
+        "likely your schedule and your partner's open different " +
+        "windows. Compare the next window in UTC, the repeat, and " +
         "the window length under Run schedule on this exchange's page with " +
         "your partner's, and check this device's clock.",
     );
@@ -714,6 +775,9 @@ describe("betweenVisitNotice: what the plain miss asks for", () => {
   const ELSEWHERE =
     "If you ran this exchange elsewhere, import it again here to make it " +
     "runnable.";
+  const RUN_SOONER =
+    "To run sooner, you and your partner can both choose Run exchange " +
+    "before then.";
   const OPEN_APP = "Open this app to see what this exchange needs.";
 
   const UNNOTIFIED: Partial<Record<ManagedFailureTier, "nothing" | "open">> = {
@@ -747,17 +811,9 @@ describe("betweenVisitNotice: what the plain miss asks for", () => {
       expect(notice?.tag).toBe(`riverbend|missed:${NEXT_WINDOW}`);
       return notice?.body;
     };
-    expect(bodyOf({})).toBe(
-      needs === "nothing"
-        ? `${OPENS} ${ELSEWHERE} Otherwise no action is needed; the next ` +
-            "window runs as scheduled."
-        : `${OPENS} ${ELSEWHERE} ${OPEN_APP}`,
-    );
-    expect(bodyOf(SFTP_RECORD_FIELDS)).toBe(
-      needs === "nothing"
-        ? `${OPENS} No action is needed; the next window runs as scheduled.`
-        : `${OPENS} ${OPEN_APP}`,
-    );
+    const step = needs === "nothing" ? RUN_SOONER : OPEN_APP;
+    expect(bodyOf({})).toBe(`${OPENS} ${step} ${ELSEWHERE}`);
+    expect(bodyOf(SFTP_RECORD_FIELDS)).toBe(`${OPENS} ${step}`);
   }
 
   test("the cases below hold every tier no window's end notifies of", () => {

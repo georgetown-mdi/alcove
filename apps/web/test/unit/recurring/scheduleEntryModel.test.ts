@@ -19,6 +19,7 @@ import {
   scheduleEntryFieldsFromPartnerText,
   scheduleEntryUnchanged,
   scheduleEntryUsable,
+  scheduleFormEdit,
   workingFolderGrant,
   workingFolderGrantedNote,
 } from "@recurring/scheduleEntryModel";
@@ -57,6 +58,64 @@ function entry(
     ...overrides,
   };
 }
+
+describe("what a save of the schedule form writes", () => {
+  const seed = buildScheduleFromEntry(entry(), NOW);
+  const shown = { ...scheduleEntryFieldsFrom(seed), enabled: true };
+  const advanced = {
+    ...seed,
+    nextWindow: "2026-07-21T14:00:00.000Z",
+    consecutiveMisses: 1,
+  };
+
+  test("nothing where the form is as it was typed over", () => {
+    expect(scheduleFormEdit(shown, seed, advanced, NOW)).toBeUndefined();
+    expect(
+      scheduleFormEdit({ ...shown, enabled: false }, undefined, undefined, NOW),
+    ).toBeUndefined();
+  });
+
+  test("nothing where another window turned the schedule on or off", () => {
+    expect(
+      scheduleFormEdit({ ...shown, enabled: false }, undefined, seed, NOW),
+    ).toBeUndefined();
+    expect(
+      scheduleFormEdit({ ...shown, intervalDays: 14 }, seed, undefined, NOW),
+    ).toBeUndefined();
+    expect(
+      scheduleFormEdit({ ...shown, enabled: false }, seed, undefined, NOW),
+    ).toBeUndefined();
+  });
+
+  test("null where this form turned it off", () => {
+    expect(
+      scheduleFormEdit({ ...shown, enabled: false }, seed, advanced, NOW),
+    ).toBeNull();
+  });
+
+  test("the entered cadence where this form turned it on, over one another window did", () => {
+    expect(
+      scheduleFormEdit(
+        { ...entry({ intervalDays: 14 }), enabled: true },
+        undefined,
+        seed,
+        NOW,
+      ),
+    ).toEqual(buildScheduleFromEntry(entry({ intervalDays: 14 }), NOW));
+  });
+
+  test("each changed field over the stored value of the others, a width finer than hours included", () => {
+    const elsewhere = { ...seed, windowSeconds: 5400 };
+    expect(
+      scheduleFormEdit({ ...shown, intervalDays: 14 }, seed, elsewhere, NOW),
+    ).toMatchObject({
+      anchor: seed.anchor,
+      intervalDays: 14,
+      windowSeconds: 5400,
+      consecutiveMisses: 0,
+    });
+  });
+});
 
 describe("what an entry has to hold", () => {
   test("a complete cadence has nothing wrong with it", () => {

@@ -57,9 +57,9 @@ export {
 } from "@psi/managed/managedFailureCopy";
 export type { RepeatedMissCoordination } from "@psi/managed/managedFailureCopy";
 
-/** Where the recurrence stands at an instant: a window open right now, or the
- * next one ahead. Both hold their instants phrased in the operator's local
- * display format. */
+/** Where the recurrence stands at an instant: a window open right now that no
+ * run has succeeded in yet, or the next one ahead. Both hold their instants
+ * phrased in the operator's local display format. */
 export type ScheduleDueness =
   | {
       state: "open";
@@ -93,6 +93,9 @@ const MAX_WINDOW_REACH_MS =
  * below bounds `now` itself; scheduleSurfacingModel.test.ts sweeps both at
  * the schema's own ceilings.
  *
+ * A window `lastRun` succeeded in is done with, so the next one is named while
+ * it is still open.
+ *
  * @throws {RangeError} if the schedule's lattice is unusable (an anchor not a
  *   UTC instant, or a period/width outside the record schema's bounds; see
  *   {@link managedScheduleWindow}), or if `now` sits too near the end of the
@@ -101,6 +104,7 @@ const MAX_WINDOW_REACH_MS =
 export function scheduleDueness(
   schedule: ManagedExchangeSchedule,
   now: number,
+  lastRun?: ManagedExchangeLastRun,
 ): ScheduleDueness {
   if (
     !Number.isFinite(now) ||
@@ -117,7 +121,11 @@ export function scheduleDueness(
       ? managedScheduleWindow(schedule, upcoming.index - 1)
       : undefined;
   return current !== undefined &&
-    managedScheduleWindowStateAt(current, now) === "open"
+    managedScheduleWindowStateAt(current, now) === "open" &&
+    !(
+      lastRun?.outcome === "succeeded" &&
+      parseStoredInstant(lastRun.at) >= current.opensAtMs
+    )
     ? {
         state: "open",
         opensAt: dateTimeLabel(new Date(current.opensAtMs)),

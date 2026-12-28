@@ -1,6 +1,5 @@
 import {
   HandlePermissionError,
-  ManagedInputFileMissingError,
   ensureHandlePermission,
   inputFileHandleIn,
 } from "@psi/managed/managedInputHandle";
@@ -14,6 +13,7 @@ import {
   storedWorkingDirectoryUsable,
   workingDirectoryGrantSupported,
 } from "@psi/managed/managedWorkingDirectory";
+import { ManagedInputFileMissingError } from "@psi/managed/managedInputGuard";
 import { OWN_SIGNALING_PATH } from "@psi/transport/signalingAddress";
 import { isInstalledRuntime } from "@utils/installedRuntime";
 import { managedSignalingEndpoint } from "@psi/managed/managedRendezvous";

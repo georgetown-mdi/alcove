@@ -23,13 +23,14 @@ analysis](../SECURITY_DESIGN.md#metadata-at-rest-presence-and-shape) covers.
 | `intervalDays` | integer, **1 through 366** | The recurrence period in whole days: the run window opens every `intervalDays` after `anchor`. A whole-day integer covers the daily, weekly, and monthly-approximated (for example 28- or 30-day) cadences the persona runs; sub-day cadences are out of scope for a partnership coordinated out-of-band, and calendar-month recurrence (the drifting "1st of the month") is not modeled -- an integer period keeps both runners' window computation identical without a shared calendar library. The ceiling is an annual cadence, the longest a partnership recurrence means anything at; it is also what keeps every window a surface renders on a calendar that exists (see [Every admitted schedule renders](#every-admitted-schedule-renders)). |
 | `windowSeconds` | integer, **1 through 43200** | The run window's width: window *n* is open from `anchor + n * intervalDays` for `windowSeconds`. The width is chosen to dwarf realistic clock skew between the two machines (see [Clock skew](#clock-skew-and-the-window-width)); a several-hour width is the intended range, not a several-minute one. The structural floor is one second, but schedule entry enforces a UX-level minimum of **one hour**: width is the only skew mitigation the design has, so a seconds-wide window would guarantee perpetual self-inflicted misses. The ceiling is twelve hours, which sits below the shortest period the `intervalDays` floor admits, so no schedule this schema accepts can place two windows over one instant. |
 | `nextWindow` | string (ISO 8601, UTC `Z`) | The open instant of the next window the runner plans to attempt. Derived from `anchor`, `intervalDays`, and the run bookkeeping (advanced past a completed or missed window), it is persisted rather than recomputed so a reader -- the runtime waking, or a next-visit surface -- sees the planned attempt without replaying history. After a miss it is the **next** window, never a sooner off-schedule retry: retry-at-next-window is the whole retry policy (see [MANAGED_EXCHANGE.md](../MANAGED_EXCHANGE.md#retry-and-repeated-misses)). A runtime that wakes to find it in the past applies the catch-up rule below before anything else (see [Catch-up on wake](#catch-up-on-wake)). |
-| `consecutiveMisses` | integer, at least 0 | The count of consecutive agreed windows that passed without a completed handshake, **regardless of which side was absent**: a window this runner sat out waiting for a peer that never arrived counts exactly as one this runner itself slept through (the latter recorded retroactively; see [Catch-up on wake](#catch-up-on-wake)). A window that passes while a setting holds this party's runs does not count. A `"succeeded"` outcome resets it to 0; a `"missed"` outcome increments it; **any other outcome leaves it unchanged**, because only a no-show signals the two runners are not meeting. A handshake that ran and failed (`"failed"`/`"desynced"`) means the partnership *did* meet, so it is a desync/attack question, not a coordination-drift one; a benign pre-peer failure (an `"input"` or `"terms-shortfall"` refusal) is likewise not a partner no-show. It drives only the reporting of a repeated-miss coordination problem, whose escalated state fires at **two** consecutive misses (see [MANAGED_EXCHANGE.md](../MANAGED_EXCHANGE.md#retry-and-repeated-misses)); it never pauses the schedule and never changes `nextWindow`'s cadence. |
+| `consecutiveMisses` | integer, at least 0 | The count of consecutive agreed windows that passed without a completed handshake, **regardless of which side was absent**: a window this runner sat out waiting for a peer that never arrived counts exactly as one this runner itself slept through (the latter recorded retroactively; see [Catch-up on wake](#catch-up-on-wake)). A window that passes while a setting holds this party's runs does not count. A `"succeeded"` outcome resets it to 0; a `"missed"` outcome increments it; **any other outcome leaves it unchanged**, because only a no-show signals the two runners are not meeting. A handshake that ran and failed (`"failed"`/`"desynced"`) means the partnership *did* meet, so it is a desync/attack question, not a coordination-drift one; a benign pre-peer failure (an `"input"` or `"terms-shortfall"` refusal) is likewise not a partner no-show. It drives only the reporting of repeated misses, whose escalated state fires at **two** consecutive misses (see [MANAGED_EXCHANGE.md](../MANAGED_EXCHANGE.md#retry-and-repeated-misses)); it never pauses the schedule and never changes `nextWindow`'s cadence. |
+| `missCauses` | object or absent | What is known of why the windows `consecutiveMisses` counts were missed. It decides only [what repeated misses say](MANAGED_EXCHANGE_RUNS.md#what-repeated-misses-say). Two integers, each at least 0: `partnerAbsent`, the windows in which an attempt found no partner; and `notRunning`, the windows that passed while this app was not running. The two writes that move `consecutiveMisses` move it with the count, and a `"succeeded"` outcome removes it. A window an attempt was made in counts once in `partnerAbsent`, however many attempts it had. A window [catch-up](#catch-up-on-wake) finds unattempted counts in `notRunning`, or, where the record holds no working folder at the wake, in neither. The export artifact holds it as part of `schedule`. A build that predates it reads past it and drops it at its next write or import, and a reader takes an absent one as no cause known, so `schemaVersion` does not move for it. |
 
 The object holds no operator-facing recurrence label, no timezone name, and no
 window-outcome history: `anchor` plus `intervalDays` plus `windowSeconds` fully
 determine every past and future window, `lastRun` already holds the most recent
-outcome, and `recentRuns` the ones before it for display. `consecutiveMisses` is the only cross-window state the retry
-policy needs.
+outcome, and `recentRuns` the ones before it. `consecutiveMisses` is the only cross-window state the retry
+policy needs, and `missCauses` the only one its wording needs.
 
 Window *n* is the half-open interval from `anchor + n * intervalDays` to
 `windowSeconds` later: an instant exactly at the close belongs to no window, so
@@ -100,8 +101,8 @@ hours -- plus three rules that are entry's alone:
   partnership agreed on the cadence, and count each one a miss it never had.
   Entering a cadence while one of its windows is already open plans **that**
   window, so the run in progress can meet it.
-- **`consecutiveMisses` starts at 0** on an edited cadence. The stored count
-  speaks for windows on the lattice the edit replaced.
+- **`consecutiveMisses` starts at 0**, with no `missCauses`, on an edited
+  cadence. The stored count speaks for windows on the lattice the edit replaced.
 
 Entry also enforces the field bounds in the table above as its own validation, so
 an out-of-range value is refused at the field rather than at the store write, and
@@ -172,7 +173,11 @@ On wake, before attempting anything, the runner applies one catch-up rule:
 
 - Every fully-elapsed, unattempted window counts as **one miss each**:
   `consecutiveMisses` is incremented by the count, and `lastRun` records the
-  most recent elapsed window as `"missed"`.
+  most recent elapsed window as `"missed"`, with
+  [`appNotRunning`](MANAGED_EXCHANGE_RUNS.md#the-other-members-of-an-entry)
+  unless the record holds no working folder at the wake. The member and
+  [`missCauses`](#the-schedule-object) change only the words shown: the window
+  counts as any miss does.
 - `nextWindow` advances past every fully-elapsed window to the first window not
   yet closed: if the current instant falls inside that window, the runner
   attempts it immediately; otherwise `nextWindow` is the first window opening
@@ -310,7 +315,8 @@ Two boundaries the occupancy holds:
   would record the operator's own cancellation (see the `"cancelled"` row in
   [The failure kinds](MANAGED_EXCHANGE_RUNS.md#the-failure-kinds)), which is a different
   fact.
-- **Nothing is re-attempted once the data exchange began.** Past that phase
+- **Nothing is re-attempted once the data exchange began** in one of the
+  window's own attempts. Past that phase
   boundary this run's payload could already have reached the partner, so a
   re-attempt would disclose a second time. The boundary gates the retry rather
   than the failure's kind. The next window runs as planned: a run that sent
@@ -322,9 +328,11 @@ Within those, an attempt is re-made only for a partner who never arrived, which
 includes one that did not answer at a WebSocket relay ([WEBSOCKET_RELAY.md](WEBSOCKET_RELAY.md#a-partner-that-does-not-answer)), for
 a file with this side's own name in the exchange folder, for networks that let no direct connection open, for a failure with no
 determinate local cause, and for a refusal of the single-writer lock (above). A lapsed `expires`, a stored copy the
-run cannot use, a signing identity this browser does not hold, an unusable input, a shortfall against the standing terms, a refused disclosure, a signing certificate either party refused, a data channel the partner opened that this run refused, a failed rotation
+run cannot use, a signing identity this browser does not hold, an input file that is in the folder and cannot be used, a shortfall against the standing terms, a refused disclosure, a signing certificate either party refused, a data channel the partner opened that this run refused, a failed rotation
 persist on either side, and a handshake that failed closed each reproduce identically on the
 next attempt, so each ends the window's occupancy where it happened.
+A missing input file has a rule of its own
+([below](#a-window-whose-input-file-is-missing)).
 An SFTP message write that was not confirmed ends it too, since a run in a
 folder that may hold an unconfirmed message cannot go on from it; a
 failed-closed handshake that wraps one is treated as the handshake.
@@ -333,6 +341,45 @@ Networks that let no direct connection open are tried again although a relay is
 what usually clears them: a partner whose app reloaded as the connection opened
 fails the same way, and a side that stopped would leave its partner's later
 attempts to end as no-shows.
+
+#### A window whose input file is missing
+
+An attempt that finds no input file in the working folder does not end the
+window. The runner looks for the file until the window closes:
+
+- **A look** checks that the folder is still readable and reads the file's size
+  and last-modified instant, never its content. It takes no lock, writes
+  nothing, and does not count toward the attempt cap. The next one starts no
+  sooner than the pacing interval after it.
+- **The next attempt starts** once two looks in a row find the file with the
+  same size and last-modified instant, so that a file still being copied is not
+  run. It also starts once two looks in a row cannot read the folder or the
+  file, and that attempt then ends the window with that cause.
+- **One notification** is sent, as the search starts
+  ([the between-visit notification](MANAGED_EXCHANGE_RUNS.md#where-a-failure-is-shown)).
+- **A window that closes without the file** ends as `"failed"`, also after an
+  earlier attempt that found no partner. Its entry is the one the attempt that
+  found no file recorded.
+- **An app started again inside the window** reads the open search from that
+  entry (`missingInput`, stamped inside the window) and goes on with it, with no
+  second entry or notification.
+
+An operator's own Run can take the lock at any time during the search. A
+`"succeeded"` entry it records in the window ends the window as `"succeeded"`,
+read before each look and once more as the window closes. Any other entry stays
+in the history and changes nothing about the search or the window.
+
+Four limits. A copy that keeps one size and one last-modified instant for a whole
+pacing interval is not told from a finished file, and the attempt at the
+window's open makes no such check. A file that appears within about two pacing
+intervals of the close is not run. An app started again after an operator's own
+Run recorded a later entry, other than a success or another missing input file,
+finds no open search, so it makes an attempt at once, and the operator is
+notified again if the file is still missing. An operator's own Run that failed
+after its data exchange began does not end the search either, so the window's
+next attempt can send the same partner this party's records a second time.
+
+#### What each attempt reads
 
 The record itself is read on that same per-attempt cadence, and each attempt
 runs the record that read returns -- its secret, input handle, document, and
@@ -356,13 +403,14 @@ same read ends the occupancy:
   ends it as `"succeeded"`: another context met the partner in it.
 
 The window's disposition folds every attempt it took, written once for the window
-rather than once per attempt:
+rather than once per attempt. A window that ends searching for its input file
+is decided [by its own rule](#a-window-whose-input-file-is-missing) instead:
 
 | Disposition | The window | `consecutiveMisses` | Advance has a `lastRun` |
 | ----------- | ---------- | ------------------- | --------------------------- |
 | `"succeeded"` | an attempt completed the exchange, or another context recorded a success inside the window | reset to 0 | no -- the run recorded its own |
 | `"missed"` | none did, at least one found the partner absent, and none failed in a way that proves the partner was met | incremented | no -- the run recorded its own |
-| `"failed"` | its attempts failed, none of them on an absent partner -- or one of them proved the partner was met | unchanged | only for a `"no-direct-connection"` entry a later attempt replaced (below); otherwise the run recorded its own |
+| `"failed"` | its attempts failed, none of them on an absent partner -- or one of them proved the partner was met. A window that closed with no input file is one of these | unchanged | only for a `"no-direct-connection"` entry a later attempt replaced (below); otherwise the run recorded its own |
 | `"unattempted"` | it closed with every attempt refused the single-writer lock, held by another context, or it elapsed while a setting held the runs | unchanged | no -- the window has no bookkeeping |
 
 The `"missed"` row folds rather than reading the last attempt because an attempt

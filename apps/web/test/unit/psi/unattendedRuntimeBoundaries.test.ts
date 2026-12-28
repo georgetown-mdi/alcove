@@ -313,8 +313,15 @@ function seamsForDueWindow(
         withManagedExchangeLock(record.id, () => {
           attempts += 1;
           during();
-          return Promise.resolve(undefined);
+          return Promise.resolve({
+            lastRun: {
+              at: "2026-01-06T14:30:00.000Z",
+              outcome: "succeeded" as const,
+            },
+          });
         }),
+      lookForInput: () => Promise.resolve({ kind: "missing" }),
+      onInputMissing: () => undefined,
       delay: () => Promise.resolve(),
       stopped: () => false,
       applyWaitingAppUpdate: () => applyWaitingAppUpdateBetweenRuns(),

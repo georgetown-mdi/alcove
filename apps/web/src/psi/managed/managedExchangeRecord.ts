@@ -392,7 +392,26 @@ export interface ManagedExchangeSchedule {
   /** Count of consecutive agreed windows that passed without a completed
    * handshake (at least 0), regardless of which side was absent. */
   consecutiveMisses: number;
+  /** What is known of why those windows were missed. Absent where there are
+   * none, or where an earlier build counted them. */
+  missCauses?: ManagedScheduleMissCauses;
 }
+
+/** What is known of why the windows {@link
+ * ManagedExchangeSchedule.consecutiveMisses} counts were missed. A window whose
+ * cause is not known is in none of the counts. */
+export interface ManagedScheduleMissCauses {
+  /** The windows in which an attempt found no partner. */
+  partnerAbsent: number;
+  /** The windows that passed while this app was not running. */
+  notRunning: number;
+}
+
+/** The causes of misses of which nothing is known. */
+export const NO_KNOWN_MISS_CAUSES: ManagedScheduleMissCauses = {
+  partnerAbsent: 0,
+  notRunning: 0,
+};
 
 const MANAGED_EXCHANGE_RUN_OUTCOMES = [
   "succeeded",
@@ -477,6 +496,11 @@ export interface ManagedExchangeLastRun {
   /** Present only on an `"input"` failure whose input file was over the size
    * the app reads. */
   oversizedInput?: true;
+  /** Present only on an `"input"` failure whose folder held no input file. */
+  missingInput?: true;
+  /** Present only on a `"missed"` entry the catch-up at a wake wrote for a
+   * window that passed while this app was not running. */
+  appNotRunning?: true;
   /** Present only on a `"too-large"` failure: which bound the set was over. */
   tooLargeBound?: TooLargeBound;
   /** Present only on a `"too-large"` failure whose run could not count the
@@ -819,6 +843,12 @@ export const scheduleSchema: ZodType<ManagedExchangeSchedule> = z.object({
   windowSeconds: z.int().min(1).max(MAX_SCHEDULE_WINDOW_SECONDS),
   nextWindow: z.iso.datetime(),
   consecutiveMisses: z.int().min(0),
+  missCauses: z
+    .object({
+      partnerAbsent: z.int().min(0),
+      notRunning: z.int().min(0),
+    })
+    .optional(),
 });
 
 /** The instant a stored ISO datetime denotes, or `NaN` for a string the
@@ -842,15 +872,18 @@ export function parseStoredInstant(value: string): number {
  * the value. An artifact holding a value
  * this reader does not know is refused whole rather than read with the value
  * dropped -- the reader-rejects-unknown rule. `singleColumnInput`,
- * `oversizedInput`, `setUncounted`, `refusedInRound`, `healedCutRotation`,
- * `nextRunHeals`, and `defaultRelayOff` are admitted only as `true`, so none
- * can hold a reading its absence already states. */
+ * `oversizedInput`, `missingInput`, `appNotRunning`, `setUncounted`,
+ * `refusedInRound`, `healedCutRotation`, `nextRunHeals`, and `defaultRelayOff`
+ * are admitted only as `true`, so none can hold a reading its absence already
+ * states. */
 export const lastRunSchema: ZodType<ManagedExchangeLastRun> = z.object({
   at: z.iso.datetime(),
   outcome: z.enum(MANAGED_EXCHANGE_RUN_OUTCOMES),
   failureKind: z.enum(MANAGED_EXCHANGE_FAILURE_KINDS).optional(),
   singleColumnInput: z.literal(true).optional(),
   oversizedInput: z.literal(true).optional(),
+  missingInput: z.literal(true).optional(),
+  appNotRunning: z.literal(true).optional(),
   tooLargeBound: z.enum(TOO_LARGE_BOUNDS).optional(),
   setUncounted: z.literal(true).optional(),
   refusedInRound: z.literal(true).optional(),

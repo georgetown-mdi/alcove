@@ -208,7 +208,7 @@ function carriedAnchor(
  * The date and time are checked together through the resolver the save uses, so
  * a date the calendar does not have fails here rather than at the write.
  *
- * `stored` is the schedule the form opened on, where there is one. A width it
+ * `stored` is the schedule the form was typed over, where there is one. A width it
  * holds stands untouched while the operator leaves it alone, including one
  * below entry's floor; a width the operator CHANGES takes entry's bounds and the
  * whole-hour rule like any other entry.
@@ -361,6 +361,49 @@ export function scheduleEntryUnchanged(
     fields.intervalDays === stored.intervalDays &&
     fields.windowHours === stored.windowHours
   );
+}
+
+/** The schedule form as typed: the cadence, and whether the exchange runs on
+ * one at all. */
+export interface ScheduleFormValues extends ScheduleEntryFields {
+  enabled: boolean;
+}
+
+/**
+ * What a save of the schedule form does to `stored`, the schedule the record
+ * holds as the save writes: the resolved cadence to write, `null` to drop it,
+ * or `undefined` to leave it alone. `seed` is the schedule the form was typed
+ * over.
+ *
+ * Only what the operator changed is written: a field still as `seed` shows it
+ * takes `stored`'s value, and a schedule another window turned off stays off
+ * unless this form turned one on. An unchanged cadence is omitted, since the
+ * object also holds the bookkeeping the runner advances
+ * ({@link scheduleEntryUnchanged}).
+ */
+export function scheduleFormEdit(
+  { enabled, ...typed }: ScheduleFormValues,
+  seed: ManagedExchangeSchedule | undefined,
+  stored: ManagedExchangeSchedule | undefined,
+  now: number,
+): ManagedExchangeSchedule | null | undefined {
+  if (!enabled)
+    return seed === undefined || stored === undefined ? undefined : null;
+  if (seed === undefined) return buildScheduleFromEntry(typed, now);
+  if (stored === undefined) return undefined;
+  const shown = scheduleEntryFieldsFrom(seed);
+  const held = scheduleEntryFieldsFrom(stored);
+  const pick = <TField extends keyof ScheduleEntryFields>(field: TField) =>
+    typed[field] === shown[field] ? held[field] : typed[field];
+  const entry: ScheduleEntryFields = {
+    firstWindowDate: pick("firstWindowDate"),
+    firstWindowTime: pick("firstWindowTime"),
+    intervalDays: pick("intervalDays"),
+    windowHours: pick("windowHours"),
+  };
+  return scheduleEntryUnchanged(entry, stored)
+    ? undefined
+    : buildScheduleFromEntry(entry, now, stored);
 }
 
 /** The cadence an entry form opens on when no schedule is stored: a weekly window

@@ -22,12 +22,15 @@ import {
 
 import { SFTP_RECORD_FIELDS } from "../../utils/sftpNoShow";
 import { managedRecordFixture } from "../../utils/managedRecordFixture";
+import { repeatedMisses } from "../../utils/repeatedMisses";
 import { withTimeZone } from "../../utils/hostTimeZone";
 
 import type {
   ManagedExchangeLastRun,
+  ManagedExchangeRecord,
   ManagedExchangeSchedule,
 } from "@psi/managed/managedExchangeRecord";
+import type { MissCause } from "../../utils/repeatedMisses";
 import type { ScheduleDueness } from "@recurring/scheduleSurfacingModel";
 
 // The schedule's display derivation in Node, with the clock injected: where
@@ -108,6 +111,24 @@ describe("where the recurrence stands", () => {
     );
   });
 
+  test("a success inside the open window names the next window, and no other last run does", () => {
+    const readAfter = (lastRun: ManagedExchangeLastRun) =>
+      withTimeZone("UTC", () =>
+        scheduleDueness(weekly, at("2026-01-06T15:30:00.000Z"), lastRun),
+      );
+    const inWindow = "2026-01-06T14:10:00.000Z";
+
+    const done = readAfter({ at: inWindow, outcome: "succeeded" });
+    expect(done.state).toBe("upcoming");
+    expect(scheduleDueLine(done)).toMatch(/^Next run window: January 13, /);
+    for (const lastRun of [
+      { at: "2026-01-06T13:59:59.000Z", outcome: "succeeded" },
+      { at: inWindow, outcome: "missed" },
+      { at: inWindow, outcome: "failed", failureKind: "transport" },
+    ] satisfies ReadonlyArray<ManagedExchangeLastRun>)
+      expect(readAfter(lastRun).state).toBe("open");
+  });
+
   test("a window that elapsed unattended names the next window, never the one that passed", () => {
     // The state a browser that was closed through an agreed window comes back to:
     // the window is gone, and what the operator can still act on is the next one.
@@ -181,47 +202,57 @@ describe("daylight saving", () => {
 describe("repeated-miss coordination", () => {
   const overWebrtc = managedRecordFixture();
 
-  function withMisses(consecutiveMisses: number): ManagedExchangeSchedule {
-    return { ...weekly, consecutiveMisses };
+  /** The coordination state after windows missed for `causes`, oldest first. */
+  function coordinationAfter(
+    causes: ReadonlyArray<MissCause>,
+    record: Pick<ManagedExchangeRecord, "exchangeFile"> = overWebrtc,
+  ) {
+    return repeatedMissCoordination(
+      repeatedMisses(weekly, causes).schedule,
+      record,
+    );
+  }
+
+  function noPartner(misses: number): Array<MissCause> {
+    return Array<MissCause>(misses).fill("no-partner");
   }
 
   test("no miss at all says nothing", () => {
-    expect(repeatedMissCoordination(withMisses(0), overWebrtc)).toBeUndefined();
+    expect(coordinationAfter(noPartner(0))).toBeUndefined();
   });
 
   test("one miss is below the threshold and says nothing", () => {
     // A laptop closed for the evening: unremarkable, and the last run's own
     // outcome is all the list says about it.
     expect(REPEATED_MISS_ESCALATION).toBe(2);
-    expect(repeatedMissCoordination(withMisses(1), overWebrtc)).toBeUndefined();
+    expect(coordinationAfter(noPartner(1))).toBeUndefined();
   });
 
   test("the second consecutive miss escalates, naming its count", () => {
-    const coordination = repeatedMissCoordination(withMisses(2), overWebrtc);
+    const coordination = coordinationAfter(noPartner(2));
     expect(coordination?.misses).toBe(2);
-    expect(coordination?.line).toMatch(/^2 scheduled runs in a row/);
+    expect(coordination?.line).toMatch(/^2 scheduled runs were missed\./);
     expect(coordination?.rowLead).toBe("2 scheduled runs were missed.");
   });
 
   test("the saved row's short form names the likely cause", () => {
-    expect(repeatedMissCoordination(withMisses(3), overWebrtc)?.rowDetail).toBe(
+    expect(coordinationAfter(noPartner(3))?.rowDetail).toBe(
       "Your schedule may not line up with your partner's.",
     );
   });
 
   test("both phrasings name a schedule mismatch as the likely cause and how to compare", () => {
-    const coordination = repeatedMissCoordination(withMisses(2), overWebrtc);
+    const coordination = coordinationAfter(noPartner(2));
     expect(coordination?.line).toBe(
-      "2 scheduled runs in a row have not happened, most likely because " +
-        "your schedule and your partner's open different windows. Compare " +
-        "the next window in UTC, the repeat, and the window length under Run " +
+      "2 scheduled runs were missed. Most likely your schedule and your " +
+        "partner's open different windows. Compare the next window in UTC, the repeat, and the window length under Run " +
         "schedule on this exchange's page with your partner's, and check " +
         "this device's clock.",
     );
     expect(coordination?.prompt).toBe(
-      "2 scheduled runs in a row have not happened, most likely because " +
-        "your schedule and your partner's open different windows; nothing " +
-        "has been paused, and the schedule stands. Ask your partner for " +
+      "2 scheduled runs were missed. Most likely your schedule and your " +
+        "partner's open different windows. Nothing has been paused, and the " +
+        "schedule stands. Ask your partner for " +
         "their copy of the schedule and compare its next window in UTC, " +
         "repeat, and window length with yours below, paste theirs under " +
         "Local settings if it is the one you agreed on, and check this device's " +
@@ -231,25 +262,22 @@ describe("repeated-miss coordination", () => {
   });
 
   test("over SFTP the prompt leaves out the import and nothing else", () => {
-    const { prompt, ...rest } =
-      repeatedMissCoordination(withMisses(2), overWebrtc) ?? {};
-    expect(repeatedMissCoordination(withMisses(2), SFTP_RECORD_FIELDS)).toEqual(
-      {
-        ...rest,
-        prompt: prompt?.replace(
-          " If you ran this exchange elsewhere, import it again here to make " +
-            "it runnable.",
-          "",
-        ),
-      },
+    const { prompt, ...rest } = coordinationAfter(noPartner(2)) ?? {};
+    expect(coordinationAfter(noPartner(2), SFTP_RECORD_FIELDS)).toEqual({
+      ...rest,
+      prompt: prompt?.replace(
+        " If you ran this exchange elsewhere, import it again here to make " +
+          "it runnable.",
+        "",
+      ),
+    });
+    expect(coordinationAfter(noPartner(2), SFTP_RECORD_FIELDS)?.prompt).toMatch(
+      /check this device's clock\.$/,
     );
-    expect(
-      repeatedMissCoordination(withMisses(2), SFTP_RECORD_FIELDS)?.prompt,
-    ).toMatch(/check this device's clock\.$/);
   });
 
   test("both phrasings name both checks: the partner and this device's clock", () => {
-    const coordination = repeatedMissCoordination(withMisses(3), overWebrtc);
+    const coordination = coordinationAfter(noPartner(3));
     for (const copy of [coordination?.line, coordination?.prompt]) {
       expect(copy).toMatch(/partner/i);
       expect(copy).toMatch(/clock/i);
@@ -258,7 +286,7 @@ describe("repeated-miss coordination", () => {
   });
 
   test("the escalation is a coordination problem, never attack framing", () => {
-    const coordination = repeatedMissCoordination(withMisses(4), overWebrtc);
+    const coordination = coordinationAfter(noPartner(4));
     expect(coordination?.prompt).not.toMatch(
       /attack|tamper|desync|impersonat/i,
     );
@@ -268,8 +296,7 @@ describe("repeated-miss coordination", () => {
   test("the prompt offers no pause and says the cadence stands", () => {
     // Surface-only, no auto-pause: the copy must not be treated as the app
     // having stopped attempting on the operator's behalf.
-    const { prompt } =
-      repeatedMissCoordination(withMisses(2), overWebrtc) ?? {};
+    const { prompt } = coordinationAfter(noPartner(2)) ?? {};
     expect(prompt).toMatch(/nothing has been paused/i);
     expect(prompt).toMatch(/the schedule stands/i);
     expect(prompt).not.toMatch(/stopped attempting|paused it|is paused/i);
@@ -280,9 +307,78 @@ describe("repeated-miss coordination", () => {
     // the surface's threshold reads the same field the runner writes.
     const afterSuccess = nextConsecutiveMisses(4, "succeeded");
     expect(afterSuccess).toBe(0);
+    expect(coordinationAfter(noPartner(afterSuccess))).toBeUndefined();
+  });
+
+  const KEEP_RUNNING =
+    "Turn on start at sign-in from the installed app's menu, or open the app " +
+    "before each window. Keep this device awake and online while each window " +
+    "is open.";
+
+  test("windows this app was not running for say so and how to keep it running", () => {
     expect(
-      repeatedMissCoordination(withMisses(afterSuccess), overWebrtc),
-    ).toBeUndefined();
+      coordinationAfter(["not-running", "not-running"], SFTP_RECORD_FIELDS),
+    ).toEqual({
+      misses: 2,
+      cause: "not-running",
+      line:
+        "2 scheduled runs were missed. This app was not running for any of " +
+        `them. ${KEEP_RUNNING}`,
+      rowLead: "2 scheduled runs were missed.",
+      rowDetail: "This app was not running for any of them.",
+      rowLink: "See the steps",
+      prompt:
+        "2 scheduled runs were missed. This app was not running for any of " +
+        "them. Nothing has been paused, and the schedule stands. " +
+        KEEP_RUNNING,
+    });
+  });
+
+  test.each<[MissCause, MissCause]>([
+    ["no-partner", "not-running"],
+    ["not-running", "no-partner"],
+  ])("one of each, %s then %s, names no schedule mismatch", (...causes) => {
+    const coordination = coordinationAfter(causes);
+    expect(coordination?.line).toBe(
+      "2 scheduled runs were missed. This app was not running for 1 of them. " +
+        KEEP_RUNNING,
+    );
+    expect(coordination?.rowDetail).toBe(
+      "This app was not running for 1 of them.",
+    );
+    expect(coordination?.prompt).not.toMatch(/different windows/);
+  });
+
+  test("as many windows this app was not running for as found no partner say how to keep it running", () => {
+    const coordination = coordinationAfter([
+      "not-running",
+      "no-partner",
+      "no-partner",
+      "not-running",
+    ]);
+    expect(coordination?.line).toBe(
+      "4 scheduled runs were missed. This app was not running for 2 of them. " +
+        KEEP_RUNNING,
+    );
+    expect(coordination?.rowDetail).toBe(
+      "This app was not running for 2 of them.",
+    );
+  });
+
+  test("two windows with no partner outweigh one this app was not running for", () => {
+    for (const causes of [
+      ["no-partner", "no-partner", "not-running"],
+      ["no-partner", "not-running", "no-partner"],
+    ] as const)
+      expect(coordinationAfter(causes)?.rowLink).toBe("Compare schedules");
+  });
+
+  test("misses an earlier build counted without their causes name none", () => {
+    const schedule = { ...weekly, consecutiveMisses: 2 };
+    expect(repeatedMissCoordination(schedule, overWebrtc)?.line).toBe(
+      "2 scheduled runs were missed. Check the steps under " +
+        "Keep it running on this exchange's page.",
+    );
   });
 });
 

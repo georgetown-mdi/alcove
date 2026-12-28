@@ -17,7 +17,9 @@ import type {
  * Read the stores beside the managed record for exchange `id` and report each
  * read through `dispatch`: again each time a read count in `reads` moves, and the
  * accounting and its shortfall again when a run finishes (`finishedAt`), so the
- * entry that run filed, or failed to file, shows without a reload. Each read
+ * entry that run filed, or failed to file, shows without a reload. Every read is
+ * made again each time `refreshes` moves, with what is shown left in place until
+ * it answers. Each read
  * classifies its own failures, so what lands is a state to render rather than an
  * error to interpret; a read that rejects anyway lands as unavailable, which
  * claims nothing about what is stored, where a rejection would leave its section
@@ -32,6 +34,7 @@ export function useManagedSurfaceReads(
   id: string,
   reads: ManagedStoreReads,
   finishedAt: Date | undefined,
+  refreshes: number,
   dispatch: (action: ManagedStoreReadAction) => void,
 ): { dropUnrecordedRunFlag: () => void } {
   const accountingReads = reads.accounting.reads;
@@ -50,7 +53,7 @@ export function useManagedSurfaceReads(
     return () => {
       live = false;
     };
-  }, [id, finishedAt, accountingReads, dispatch]);
+  }, [id, finishedAt, accountingReads, refreshes, dispatch]);
 
   useEffect(() => {
     let live = true;
@@ -70,7 +73,7 @@ export function useManagedSurfaceReads(
     return () => {
       live = false;
     };
-  }, [id, finishedAt, accountingReads, dispatch]);
+  }, [id, finishedAt, accountingReads, refreshes, dispatch]);
 
   // The read applies the stated retention, so no released entry lands.
   useEffect(() => {
@@ -89,7 +92,7 @@ export function useManagedSurfaceReads(
     return () => {
       live = false;
     };
-  }, [id, parkedResultsReads, dispatch]);
+  }, [id, parkedResultsReads, refreshes, dispatch]);
 
   const dropUnrecordedRunFlag = useCallback(() => {
     void clearUnfiledExchangeFlag(id);

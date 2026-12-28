@@ -43,11 +43,26 @@ export type ManagedLoadedRecord =
  */
 export type ManagedLoadFailure = { kind: "missing" } | { kind: "unloadable" };
 
+/** Which of the page's refreshes may still land. Refreshes are numbered from 1 in
+ * the order they start. */
+export interface ManagedRefreshOrder {
+  /** The latest refresh started. */
+  started: number;
+  /** The latest refresh that can no longer land: it has landed, or a later one
+   * has, or the page took a change after it started. */
+  settled: number;
+  /** Whether a refresh has landed since the surface last asked for a read, which
+   * makes what that read finds the older. */
+  landed: boolean;
+}
+
 /** The record load's whole state. `reads` counts the reads asked for; the surface
- * reads the store again each time it moves. */
-export type ManagedLoadState = { reads: number } & (
-  { kind: "loading" } | ManagedLoadedRecord | ManagedLoadFailure
-);
+ * reads the store again each time it moves. `refresh` is absent until the first
+ * refresh starts. */
+export type ManagedLoadState = {
+  reads: number;
+  refresh?: ManagedRefreshOrder;
+} & ({ kind: "loading" } | ManagedLoadedRecord | ManagedLoadFailure);
 
 /** The first read under way. */
 export const MANAGED_LOAD_INITIAL: ManagedLoadState = {
@@ -67,6 +82,16 @@ export type ManagedLoadAction =
   | { type: "record-read-requested" }
   /** A store write returned the record it wrote, holding the secret it read. */
   | { type: "record-adopted"; record: RunnableManagedExchangeRecord }
+  /** A refresh is about to read the store. */
+  | { type: "record-refresh-started"; refresh: number }
+  /** What that refresh read, dropped where a later one has landed or the page
+   * has taken a change since it started. */
+  | {
+      type: "record-refreshed";
+      refresh: number;
+      record: RunnableManagedExchangeRecord;
+      localState: ManagedLocalState | undefined;
+    }
   | { type: "configuration-edited"; configuration: ManagedExchangeRecord }
   /** A failed run's reload of the local sibling state. */
   | { type: "local-state-reloaded"; localState: ManagedLocalState | undefined }
@@ -103,7 +128,9 @@ function readLanded(
   state: ManagedLoadState,
   read: ManagedRecordRead | { kind: "unloadable" },
 ): ManagedLoadState {
-  const { reads } = state;
+  if (state.refresh?.landed === true) return state;
+  const { reads, refresh } = state;
+  const counts = { reads, ...(refresh !== undefined ? { refresh } : {}) };
   if (read.kind === "runnable" || read.kind === "configuration") {
     // A configuration keeps its own surface over a later runnable read.
     if (
@@ -111,9 +138,57 @@ function readLanded(
       (state.kind === "configuration" && read.kind === "runnable")
     )
       return state;
-    return { ...read, reads };
+    return { ...read, ...counts };
   }
-  return { kind: read.kind, reads };
+  return { kind: read.kind, ...counts };
+}
+
+/** Rule out every refresh already started: what they read is older than the
+ * change the page takes here. */
+function overtakeRefreshes<TState extends ManagedLoadState>(
+  state: TState,
+): TState {
+  const { refresh } = state;
+  return refresh === undefined || refresh.settled === refresh.started
+    ? state
+    : { ...state, refresh: { ...refresh, settled: refresh.started } };
+}
+
+function refreshLanded(
+  state: ManagedLoadState,
+  action: Extract<ManagedLoadAction, { type: "record-refreshed" }>,
+): ManagedLoadState {
+  if (action.refresh <= (state.refresh?.settled ?? 0)) return state;
+  if (state.kind !== "runnable" && state.kind !== "loading") return state;
+  return {
+    kind: "runnable",
+    reads: state.reads,
+    refresh: {
+      started: Math.max(action.refresh, state.refresh?.started ?? 0),
+      settled: action.refresh,
+      landed: true,
+    },
+    // The record on screen is kept where the store holds the same one: what
+    // a control made from it stands only while it does.
+    record:
+      state.kind === "runnable" && sameRecord(state.record, action.record)
+        ? state.record
+        : action.record,
+    localState: action.localState,
+    backupMarker: action.localState?.backup,
+  };
+}
+
+/** Whether two readings of the record hold the same values. A folder handle
+ * has no value to compare but its name. */
+function sameRecord(
+  left: ManagedExchangeRecord,
+  right: ManagedExchangeRecord,
+): boolean {
+  return (
+    JSON.stringify(left) === JSON.stringify(right) &&
+    left.workingDirectoryHandle?.name === right.workingDirectoryHandle?.name
+  );
 }
 
 /** The record load's reducer. */
@@ -129,25 +204,45 @@ export function managedLoadReducer(
       );
     case "record-read-failed":
       return readLanded(state, { kind: "unloadable" });
-    case "record-read-requested":
-      return { ...state, reads: state.reads + 1 };
+    case "record-read-requested": {
+      const { refresh, ...rest } = overtakeRefreshes(state);
+      return {
+        ...rest,
+        reads: state.reads + 1,
+        ...(refresh !== undefined
+          ? { refresh: { ...refresh, landed: false } }
+          : {}),
+      };
+    }
     // A write that lands after the record left the runnable state has no record
     // on screen to update.
     case "record-adopted":
       return state.kind === "runnable"
-        ? { ...state, record: action.record }
+        ? { ...overtakeRefreshes(state), record: action.record }
         : state;
+    case "record-refresh-started":
+      return {
+        ...state,
+        refresh: {
+          settled: 0,
+          landed: false,
+          ...state.refresh,
+          started: action.refresh,
+        },
+      };
+    case "record-refreshed":
+      return refreshLanded(state, action);
     case "configuration-edited":
       return state.kind === "configuration"
         ? { ...state, configuration: action.configuration }
         : state;
     case "local-state-reloaded":
       return state.kind === "runnable"
-        ? { ...state, localState: action.localState }
+        ? { ...overtakeRefreshes(state), localState: action.localState }
         : state;
     case "backup-marked":
       return state.kind === "runnable"
-        ? { ...state, backupMarker: action.marker }
+        ? { ...overtakeRefreshes(state), backupMarker: action.marker }
         : state;
   }
 }

@@ -27,6 +27,7 @@ import {
   getManagedExchange,
   openManagedExchangeDatabase,
   persistManagedExchangeScheduleAdvance,
+  recordManagedExchangeLastRun,
   updateManagedExchangeLocalFields,
 } from "@psi/managed/managedExchangeStore";
 import {
@@ -39,14 +40,18 @@ import {
   TURN_PROVIDER_TOKEN_LABEL,
 } from "@psi/transport/providerTurn";
 import {
+  applyManagedExchangeLocalEdits,
+  localEditsFor,
+} from "@psi/managed/managedRecordLocalEdits";
+import {
   buildManagedExchangeRecord,
   composeManagedExchangeFile,
 } from "@psi/managed/managedRecordBuild";
 import { CLOUDFLARE_RELAY_NOT_CHECKED } from "@exchange/exchangeRelayCheckModel";
 import { ManagedExchangeDetail } from "@recurring/ManagedExchangeDetail";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
+import { announceScheduledRecordChange } from "@psi/managed/managedRecordChanges";
 import { applyManagedExchangeLastRun } from "@psi/managed/managedRecordLastRun";
-import { applyManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
 
 import {
   DEFAULT_RELAY_SWITCH_HELP,
@@ -108,6 +113,7 @@ import {
   disclosureRecord,
   neighbouringRecordVersion,
 } from "../utils/disclosureFixtures";
+import { repeatedMisses } from "../utils/repeatedMisses";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { alertStatus } from "./alertStatus";
@@ -121,10 +127,13 @@ import type {
   ManagedExchangeSchedule,
   ManagedExchangeSide,
 } from "@psi/managed/managedExchangeRecord";
+import type {
+  ManagedExchangeLocalEdits,
+  ManagedExchangeLocalEditsSource,
+} from "@psi/managed/managedRecordLocalEdits";
 import type { ComponentProps } from "react";
 import type { DisclosureAccountingRead } from "@psi/disclosureAccountingStore";
 import type { FormatMigrations } from "@alcove/document-schema/formatMigration";
-import type { ManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
 import type { ManagedReinviteFailureAlert } from "@recurring/managedRunRecoveryModel";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 import type { ParkedResultsRead } from "@psi/parkedResultsStore";
@@ -201,7 +210,7 @@ function managedDetail({
       retryParkedResultsRead: () => undefined,
       removeMayHaveSentRun: () => Promise.resolve(true),
       clearParked: () => Promise.resolve(),
-      saveLocalFields: () => Promise.resolve(),
+      saveLocalFields: () => Promise.resolve(props.record),
       grantWorkingFolder: () => Promise.resolve(),
       stopUsingWorkingFolder: () => Promise.resolve(),
       runInFlight: false,
@@ -212,6 +221,18 @@ function managedDetail({
       ...host,
     },
   });
+}
+
+/** A save of `source` over `held` that notes the edits it makes in `saved` and
+ * resolves to the edited record, as the store's write does. */
+function savedOver(
+  held: ManagedExchangeRecord,
+  source: ManagedExchangeLocalEditsSource,
+  saved: Array<ManagedExchangeLocalEdits>,
+): Promise<ManagedExchangeRecord> {
+  const edits = localEditsFor(source, held);
+  saved.push(edits);
+  return Promise.resolve(applyManagedExchangeLocalEdits(held, edits));
 }
 
 const app = createAppMount();
@@ -423,8 +444,7 @@ describe("managed exchange detail local fields", () => {
         record: record("inviter"),
         host: {
           saveLocalFields: (edits) => {
-            saved.push(edits);
-            return Promise.resolve();
+            return savedOver(record("inviter"), edits, saved);
           },
         },
       }),
@@ -438,8 +458,8 @@ describe("managed exchange detail local fields", () => {
 
     await vi.waitFor(() => expect(saved).toHaveLength(1));
     expect(saved[0].label).toBe("Riverbend monthly");
-    // The policy was off (no tokenMaxAgeDays on the record), so the edit clears it.
-    expect(saved[0].tokenMaxAgeDays).toBeNull();
+    // The policy was not edited, so the save does not write it.
+    expect(saved[0]).not.toHaveProperty("tokenMaxAgeDays");
     // A saved confirmation renders.
     await expect.element(page.getByText("Settings saved.")).toBeInTheDocument();
   });
@@ -496,12 +516,13 @@ describe("managed exchange detail schedule entry", () => {
   } {
     const saved: Array<ManagedExchangeLocalEdits> = [];
     const granted: Array<string> = [];
+    const shown = record("inviter", {
+      ...(stored !== undefined ? { schedule: stored } : {}),
+      ...(folder !== undefined ? { workingDirectoryHandle: folder } : {}),
+    });
     app.render(
       managedDetail({
-        record: record("inviter", {
-          ...(stored !== undefined ? { schedule: stored } : {}),
-          ...(folder !== undefined ? { workingDirectoryHandle: folder } : {}),
-        }),
+        record: shown,
         host: {
           grantWorkingFolder: () => {
             granted.push("chose");
@@ -516,8 +537,7 @@ describe("managed exchange detail schedule entry", () => {
               : Promise.resolve();
           },
           saveLocalFields: (edits) => {
-            saved.push(edits);
-            return Promise.resolve();
+            return savedOver(shown, edits, saved);
           },
         },
       }),
@@ -1008,8 +1028,8 @@ describe("managed exchange detail local fields against the real store", () => {
   beforeEach(clearManagedExchanges);
   afterEach(clearManagedExchanges);
 
-  const savingTo = (id: string) => (edits: ManagedExchangeLocalEdits) =>
-    updateManagedExchangeLocalFields(id, edits).then(() => undefined);
+  const savingTo = (id: string) => (edits: ManagedExchangeLocalEditsSource) =>
+    updateManagedExchangeLocalFields(id, edits);
 
   const dailySchedule = (): ManagedExchangeSchedule => {
     const anchor = new Date(2026, 7, 4, 9, 0, 0, 0).toISOString();
@@ -1081,6 +1101,50 @@ describe("managed exchange detail local fields against the real store", () => {
     // for, and the miss the escalation counts is not erased.
     expect(saved?.schedule?.nextWindow).toBe(advanced.nextWindow);
     expect(saved?.schedule?.consecutiveMisses).toBe(1);
+  });
+
+  test("a page left open shows each new outcome and keeps an unsaved edit", async () => {
+    const anchor = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    const { id } = await createManagedExchange({
+      label: "Riverbend quarterly",
+      exchangeFile: exchangeFile(),
+      side: "inviter",
+      sharedSecret: "A".repeat(43),
+      schedule: { ...dailySchedule(), anchor, nextWindow: anchor },
+    });
+    app.render(createElement(ManagedRunSurface, { id }));
+    const label = page.getByRole("textbox", { name: "Label" });
+    const every = page.getByLabelText("A window opens every (days)");
+    await label.fill("Riverbend monthly");
+    await every.fill("7");
+    await expect
+      .element(page.getByText("Run window open now", { exact: false }))
+      .toBeInTheDocument();
+
+    await recordManagedExchangeLastRun(
+      id,
+      { at: new Date(Date.now() - 60_000).toISOString(), outcome: "missed" },
+      Date.now(),
+    );
+    announceScheduledRecordChange();
+    await expect
+      .element(page.getByText("Partner did not arrive").first())
+      .toBeInTheDocument();
+    await expect.element(label).toHaveValue("Riverbend monthly");
+    await expect.element(every).toHaveValue("7");
+
+    await recordManagedExchangeLastRun(
+      id,
+      { at: new Date().toISOString(), outcome: "succeeded" },
+      Date.now(),
+    );
+    window.dispatchEvent(new Event("focus"));
+    await expect
+      .element(page.getByText("Next run window:", { exact: false }))
+      .toBeInTheDocument();
+    await expect.element(label).toHaveValue("Riverbend monthly");
+    await expect.element(every).toHaveValue("7");
+    expect((await getManagedExchange(id))?.label).toBe("Riverbend quarterly");
   });
 
   test("an edited cadence replaces the schedule, bookkeeping and all", async () => {
@@ -1324,7 +1388,17 @@ describe("managed exchange detail run schedule", () => {
   });
 
   test("the second consecutive miss raises the coordination prompt, naming both checks", async () => {
-    renderWithSchedule(schedule(-60 * 60 * 1000, { consecutiveMisses: 2 }));
+    app.render(
+      managedDetail({
+        record: {
+          ...record("inviter"),
+          ...repeatedMisses(schedule(-60 * 60 * 1000), [
+            "no-partner",
+            "no-partner",
+          ]),
+        },
+      }),
+    );
 
     await expect
       .element(
@@ -1490,7 +1564,11 @@ describe("managed exchange detail document settings", () => {
       managedDetail({
         record: stored,
         host: {
-          saveLocalFields: onSaveLocalFields,
+          saveLocalFields: async (source) => {
+            const edits = localEditsFor(source, stored);
+            await onSaveLocalFields(edits);
+            return applyManagedExchangeLocalEdits(stored, edits);
+          },
         },
       }),
     );
@@ -1800,7 +1878,6 @@ describe("managed exchange detail document settings", () => {
           turn: ["turn:own.example.org"],
           stun: ["stun:stun.example.org:3478"],
         },
-        defaultRelayOn: false,
       });
       await expect
         .element(page.getByText("Connection settings saved."))
@@ -1841,11 +1918,12 @@ describe("managed exchange detail document settings", () => {
     });
 
     test("offer the switch where the build offers its relay switched off, and save its state", async () => {
-      const { saved, onSave } = recordingSaves();
+      const shown = relaysRecord();
+      const { saved } = recordingSaves();
       app.render(
         createElement(ManagedConnectionSettings, {
-          record: relaysRecord(),
-          onSave,
+          record: shown,
+          onSave: (edits) => savedOver(shown, edits, saved),
           build: () => ({
             kind: "opt-in" as const,
             relay: {

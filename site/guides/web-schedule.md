@@ -81,6 +81,7 @@ Once the schedule is saved, **Keep it running** appears on the exchange's page.
 Choose **Install Alcove**. If there is no button, use the browser's own command, which the page names: in Chrome or Edge, the install icon at the end of the address bar; in Edge, also the menu > More tools > Apps > Install Alcove.
 Open this exchange in the installed app. Turn on start at sign-in in the installed app's settings (in Chrome, the app's menu > App info > Settings > "Start app when you sign in"; in Edge, the app's menu > App settings > "Auto-start on device login"), or open the app before each window.
 Choose **Check readiness for next window**.
+To be told when a run finishes, needs you, or does not happen, choose **Notify me between visits** at the end of the list there, and allow notifications when the browser asks.
 
 > [!NOTE]
 > Firefox and Safari cannot hold a folder for a site. In them, a window passes with no run unless you open the exchange and run it yourself, choosing the file each time.
@@ -134,9 +135,15 @@ Each period, agree on a time with your partner, put the new `input.csv` in the f
 
 You should see: **Run complete**, the downloads, and a line naming the results file written to the folder you chose.
 
+## When the input file is missing
+
+"There was no input.csv in this exchange's folder" means the window opened before the file was there. Nothing left your computer.
+While the window is open, save the file in the folder as `input.csv`: the app looks for it about once a minute and starts the run once the file has stopped changing. Allow a few minutes before the window closes.
+After the window closes, wait for the next one, or agree on a time with your partner and each choose **Run exchange** on the exchange's page.
+
 ## When a run is missed
 
-"Your partner did not arrive" means nothing was exchanged and none of your records left your computer. The app tries again at the next window, and no sooner: for a quarterly exchange, that is 91 days later.
+"Your partner did not arrive" means nothing was exchanged and none of your records left your computer. "This app was not running during the window" means the same, and that the cause was on your side: this computer was off or asleep, or the app was closed ([Keep it running](./web-schedule.md#6-each-of-you-keep-it-running)). In both cases the app tries again at the next window, and no sooner: for a quarterly exchange, that is 91 days later.
 
 To run before then, agree on a time with your partner and each choose **Run exchange** on the exchange's page, once a folder is chosen.
 If misses repeat, compare the two schedules line by line, using the UTC time in **Copy this schedule for your partner**, and check this device's clock.
