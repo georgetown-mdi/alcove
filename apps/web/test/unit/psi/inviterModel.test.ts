@@ -83,6 +83,7 @@ import {
   methodChangeAnnouncement,
   openedTermsStated,
   problemsAboveAnnouncement,
+  raisedProblemsAnnouncement,
   reviewValidation,
   spineProblems,
 } from "@psi/inviterModel";
@@ -2353,6 +2354,28 @@ describe("customize tabs", () => {
         0,
       ),
     ).toBe("");
+  });
+
+  test("an edit over hidden problems names them, in the words of the review step's action", () => {
+    const draft = editorWithAlgorithm(
+      editorWithDeduplicate(editorFromCsv("Dana", csv), true),
+      "psi-c",
+    );
+    const edited = editorWithLifetime(draft, 86400);
+    expect(spineProblems(draft)).toHaveLength(1);
+    expect(spineProblems(edited)).toHaveLength(1);
+    const [{ message }] = spineProblems(edited);
+
+    expect(raisedProblemsAnnouncement(draft, edited, 0)).toBe("");
+    expect(
+      raisedProblemsAnnouncement(draft, edited, 0, { problemsHidden: true }),
+    ).toBe(
+      `A problem above must be resolved before you can create. The problem: ${message}`,
+    );
+    const started = `A problem above must be resolved before you can start the exchange. The problem: ${message}`;
+    const onStart = { action: "start", problemsHidden: true } as const;
+    expect(raisedProblemsAnnouncement(draft, edited, 0, onStart)).toBe(started);
+    expect(methodChangeAnnouncement(draft, edited, 0, onStart)).toBe(started);
   });
 
   test("the method-change notices name several columns and problems", () => {

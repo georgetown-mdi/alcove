@@ -883,6 +883,7 @@ export function ConsoleInviterScreen() {
       shareStatements={shareStatements}
       openedTermsShown={openedTermsShown}
       openedTermsUnedited={openedTermsUnedited !== undefined}
+      createAction={continuesOpenedExchange ? "start" : "create"}
       keysFromOpenedConfiguration={keysFromOpenedConfiguration(screenState)}
       coveragePendingLabel={CONSOLE_COVERAGE_PENDING_LABEL}
       offersBlankColumns

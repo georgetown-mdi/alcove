@@ -535,6 +535,15 @@ export function problemsAboveAnnouncement(
   return `${count === 1 ? "A problem" : `${count} problems`} above must be resolved ${BEFORE_ACTION[action]}${firstProblemNamed(count, first)}`;
 }
 
+/** How the page stood when an edit was made, for the sentence on the problems
+ * that edit added. */
+export interface EditedPageState {
+  /** What the review step's action does. */
+  action?: InviterCreateAction;
+  /** Whether the page showed none of the draft's problems before the edit. */
+  problemsHidden?: boolean;
+}
+
 /**
  * What step 2's polite region says when an edit added problems, or "": how many
  * the work column lists, and the first of them. Those problems render above the
@@ -545,12 +554,14 @@ export function raisedProblemsAnnouncement(
   before: InviterEditor,
   after: InviterEditor,
   otherProblemCount: number,
+  { action = "create", problemsHidden = false }: EditedPageState = {},
 ): string {
   const listed = spineProblems(after);
-  return listed.length > spineProblems(before).length
+  const shownBefore = problemsHidden ? 0 : spineProblems(before).length;
+  return listed.length > shownBefore
     ? problemsAboveAnnouncement(
         listed.length + otherProblemCount,
-        "create",
+        action,
         listed[0]?.message,
       )
     : "";
@@ -565,6 +576,7 @@ export function methodChangeAnnouncement(
   before: InviterEditor,
   after: InviterEditor,
   otherProblemCount: number,
+  page: EditedPageState = {},
 ): string {
   const stopped = stoppedSendingNotice(
     identifiersStoppedSending(
@@ -572,7 +584,12 @@ export function methodChangeAnnouncement(
       metadataLabelingRows(after.draft),
     ),
   );
-  const raised = raisedProblemsAnnouncement(before, after, otherProblemCount);
+  const raised = raisedProblemsAnnouncement(
+    before,
+    after,
+    otherProblemCount,
+    page,
+  );
   return [stopped, raised].filter((part) => part !== "").join(" ");
 }
 

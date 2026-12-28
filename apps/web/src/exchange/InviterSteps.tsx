@@ -71,11 +71,15 @@ import { timelineSteps } from "./exchangeRun";
 
 import type { ComponentProps, Dispatch, ReactNode } from "react";
 import type {
+  InviterCreateAction,
+  SpineProblem,
+  StatedTerms,
+} from "@psi/inviterModel";
+import type {
   InviterScreenAction,
   InviterScreenState,
   InviterSpineStep,
 } from "./inviterScreenModel";
-import type { SpineProblem, StatedTerms } from "@psi/inviterModel";
 import type { BlankMatchingColumn } from "@alcove/failure-causes/failureCause";
 import type { DisclosureChoice } from "@psi/metadataEditing";
 import type { ExchangeRun } from "./exchangeRun";
@@ -120,6 +124,7 @@ export function InviterSteps({
   shareStatements,
   openedTermsShown,
   openedTermsUnedited = false,
+  createAction = "create",
   keysFromOpenedConfiguration = false,
   coveragePendingLabel,
   offersBlankColumns = false,
@@ -155,6 +160,8 @@ export function InviterSteps({
   /** Whether the run takes the terms as that configuration's file states
    * them, so the tabs show no error of the draft's. */
   openedTermsUnedited?: boolean;
+  /** What the review step's action does. */
+  createAction?: InviterCreateAction;
   /** Whether the draft's keys are an opened configuration's, which the partner
    * agreed to. */
   keysFromOpenedConfiguration?: boolean;
@@ -244,6 +251,7 @@ export function InviterSteps({
           before,
           result.editor,
           coverageProblems.length,
+          { action: createAction, problemsHidden: openedTermsUnedited },
         ),
       ]
         .filter((part) => part !== "")
@@ -264,6 +272,7 @@ export function InviterSteps({
         before,
         next,
         coverageProblems.length,
+        { action: createAction, problemsHidden: openedTermsUnedited },
       ),
       editorAnnouncement: "",
     });
@@ -281,6 +290,7 @@ export function InviterSteps({
         before,
         next,
         coverageProblems.length,
+        { action: createAction, problemsHidden: openedTermsUnedited },
       ),
       editorAnnouncement: "",
     });
