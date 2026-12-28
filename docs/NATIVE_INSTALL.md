@@ -223,7 +223,7 @@ If your agency sets this by group policy, ask your IT department to add the acco
 
 ## Limit what Alcove can reach with the firewall
 
-These rules were tested with TCP over IPv4.
+The firewall rules below were tested with TCP over IPv4.
 Whether they also block UDP and IPv6 was not tested.
 
 This step is optional, and needs an administrator.

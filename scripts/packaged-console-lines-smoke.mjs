@@ -97,8 +97,10 @@ export function filledIn(line, { secretsFolder, file, name }) {
 
 // The line is in a file of its own, unchanged. .NET writes the output, since
 // Windows PowerShell started from PowerShell 7 can fail to load its modules.
-const RUN_LINE = `$printed = @(& "$PSScriptRoot\\line.ps1" *>&1 | ForEach-Object { "$_" })
-[IO.File]::WriteAllLines("$PSScriptRoot\\line-output.txt", [string[]] ($printed + "exit code $LASTEXITCODE"))
+// Each output line is written as it comes, so one that never ends leaves them.
+const RUN_LINE = `$output = "$PSScriptRoot\\line-output.txt"
+& "$PSScriptRoot\\line.ps1" *>&1 | ForEach-Object { [IO.File]::AppendAllLines($output, [string[]] "$_") }
+[IO.File]::AppendAllLines($output, [string[]] "exit code $LASTEXITCODE")
 `;
 
 /** Runs `line` in `shell` from `folder`, with `action` for run-in-window.ps1,
@@ -125,10 +127,16 @@ function runInWindow(shell, line, folder, action) {
       env: { ...process.env, PSExecutionPolicyPreference: "Bypass" },
     },
   );
-  if (existsSync(output)) return readFileSync(output, "utf8").trimEnd();
-  throw new Error(
-    `${shell} did not finish the line: the window's helper exited ${helper.status ?? helper.error}\n${helper.stdout}${helper.stderr}`,
-  );
+  const saw = `the window's helper exited ${helper.status ?? helper.error}\n${helper.stdout}${helper.stderr}`;
+  const printed = existsSync(output)
+    ? readFileSync(output, "utf8").trimEnd()
+    : "";
+  if (!/(^|\n)exit code -?\d+$/.test(printed))
+    throw new Error(
+      `${shell} did not finish the line: ${saw}\nThe line had printed:\n${printed || "(nothing)"}`,
+    );
+  if (action === "yes") console.log(saw.trimEnd().replaceAll(/^/gm, "  "));
+  return printed;
 }
 
 function expectThat(holds, what, printed) {
