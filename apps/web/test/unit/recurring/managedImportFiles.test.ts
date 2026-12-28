@@ -310,10 +310,10 @@ describe("what the pair import says", () => {
         settings: [{ kind: "turn-fixed-sign-in", entry: 2 }],
       }).consequences,
     ).toEqual([
-      "This app cannot use this setting, so it was not imported: entry 2 in " +
-        "connection.turn (it has a fixed username and credential). An " +
-        "alcove.yaml downloaded here leaves it out, so add it back before " +
-        "you run that file.",
+      "This setting was not imported: entry 2 in connection.turn (this app " +
+        "cannot use a fixed username and credential). An alcove.yaml " +
+        "downloaded here leaves it out, so add it back before you run that " +
+        "file.",
     ]);
   });
 
@@ -324,11 +324,12 @@ describe("what the pair import says", () => {
         { kind: "relay-registrar-without-key-file" },
       ])?.lead,
     ).toBe(
-      "This app cannot use these settings, so they were not imported: entry " +
-        "1 in connection.turn (a Cloudflare TURN key is imported only with " +
-        "the key file), connection.relay_registrar (it is imported only " +
-        "with the key file). An alcove.yaml downloaded here leaves them " +
-        "out, so add them back before you run that file.",
+      "These settings were not imported: entry 1 in connection.turn (a " +
+        "Cloudflare TURN key, which needs the key file), " +
+        "connection.relay_registrar (it needs the key file). To include a " +
+        "setting that needs the key file, import alcove.yaml and its key " +
+        "file together. An alcove.yaml downloaded here leaves them out, so " +
+        "add them back before you run that file.",
     );
     expect(configurationImportedNotice([])).toBeUndefined();
     expect(configurationImportedNotice()).toBeUndefined();

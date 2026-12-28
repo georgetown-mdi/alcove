@@ -112,7 +112,7 @@ export interface PairImportDropped {
   /** Whether the configuration names a Cloudflare TURN key that was not
    * imported, since the command line would not use it. */
   turnProvider?: true;
-  /** The settings left out because this app cannot use them. */
+  /** The relay settings the import left out. */
   settings?: ReadonlyArray<ManagedSettingLeftOut>;
 }
 
@@ -121,11 +121,11 @@ export interface PairImportDropped {
 function settingLeftOutPhrase(setting: ManagedSettingLeftOut): string {
   switch (setting.kind) {
     case "turn-fixed-sign-in":
-      return `entry ${setting.entry} in connection.turn (it has a fixed username and credential)`;
+      return `entry ${setting.entry} in connection.turn (this app cannot use a fixed username and credential)`;
     case "turn-provider-without-key-file":
-      return `entry ${setting.entry} in connection.turn (a Cloudflare TURN key is imported only with the key file)`;
+      return `entry ${setting.entry} in connection.turn (a Cloudflare TURN key, which needs the key file)`;
     case "relay-registrar-without-key-file":
-      return "connection.relay_registrar (it is imported only with the key file)";
+      return "connection.relay_registrar (it needs the key file)";
   }
 }
 
@@ -136,12 +136,18 @@ function settingsLeftOutSentence(
 ): string | undefined {
   if (settings.length === 0) return undefined;
   const one = settings.length === 1;
+  const needsKeyFile = settings.some(
+    ({ kind }) => kind !== "turn-fixed-sign-in",
+  );
   return (
-    `This app cannot use ${one ? "this setting" : "these settings"}, so ` +
-    `${one ? "it was" : "they were"} not imported: ` +
-    `${settings.map(settingLeftOutPhrase).join(", ")}. An alcove.yaml ` +
-    `downloaded here leaves ${one ? "it" : "them"} out, so add ` +
-    `${one ? "it" : "them"} back before you run that file.`
+    `${one ? "This setting was" : "These settings were"} not imported: ` +
+    `${settings.map(settingLeftOutPhrase).join(", ")}. ` +
+    (needsKeyFile
+      ? "To include a setting that needs the key file, import alcove.yaml " +
+        "and its key file together. "
+      : "") +
+    `An alcove.yaml downloaded here leaves ${one ? "it" : "them"} out, so ` +
+    `add ${one ? "it" : "them"} back before you run that file.`
   );
 }
 
@@ -153,7 +159,7 @@ export function configurationImportedNotice(
   const lead = settingsLeftOutSentence(settingsLeftOut);
   return lead === undefined
     ? undefined
-    : { title: "Imported without every setting", lead, consequences: [] };
+    : { title: "Some settings were not imported", lead, consequences: [] };
 }
 
 const UNUSED_TURN_PROVIDER_SENTENCE =

@@ -1057,7 +1057,9 @@ exchange fails, unless the partner kept the earlier secret. Importing the newer
 backup here asks about the older copy: choose to replace it, and it takes the
 backup's secret and terms in place, keeping its run history and accounting of
 disclosures. Where the backup does not list the columns you receive, or sets no
-Allowed relays, the list stored here is kept.
+Allowed relays, the list stored here is kept. Where it does not name your
+partner's fingerprint, the one stored here is kept too, and signed runs check
+your partner's certificate against it.
 
 Both downloads, the backup and the [command-line
 files](#exporting-to-the-command-line), stay available while a run of the
@@ -1377,7 +1379,7 @@ alone, `include_own_columns`, `include_matching_key`, `csv_delimiter`,
 `retention_disposition`, and, on webrtc, `connection.allowed_relays`. The agreed
 terms change only under [Change terms](#changing-the-terms-of-a-saved-exchange),
 on an exchange imported with its key file. An import exports back with your
-edits and every other setting as the file stated it.
+edits and every other setting it imported as the file stated it.
 
 The page names every setting it keeps without showing it, and each setting that
 holds an `@path` (never the path itself), since Alcove reads that file on the
