@@ -54,8 +54,10 @@ import { commandBelow } from "@psi/oneOffCommand";
 import { maxAgeDaysError } from "@psi/tokenMaxAge";
 import styles from "@styles/app.module.css";
 
+import { BusyButton } from "../components/BusyButton";
 import { DisclosureSection } from "../components/DisclosureSection";
 import { NamedStepNumberInput } from "../components/NamedStepNumberInput";
+import { StatusRegion } from "../components/StatusRegion";
 
 import { IN_PLACE_IDENTITY_WRITTEN_NOTICE } from "./mountedConfiguration";
 import { OneOffCommandLines } from "./OneOffCommandLines";
@@ -570,9 +572,9 @@ export function ReceiptsCard({
                   : "This reads the key at the file in use and shows its fingerprint. It makes no key where there is none."}
               </Text>
               <div>
-                <Button
+                <BusyButton
                   size="xs"
-                  loading={resolving}
+                  busy={resolving}
                   disabled={requestProblem !== undefined}
                   aria-describedby={
                     requestProblem === undefined ? undefined : requestProblemId
@@ -587,7 +589,7 @@ export function ReceiptsCard({
                     : draft.identityLocation === undefined
                       ? "Create or show my fingerprint"
                       : "Show my fingerprint"}
-                </Button>
+                </BusyButton>
               </div>
               {requestProblem !== undefined && (
                 <Text id={requestProblemId} size="xs" c="dimmed">
@@ -623,12 +625,11 @@ export function ReceiptsCard({
                       </CopyButton>
                     ) : null}
                   </Group>
-                  <Text
-                    size="xs"
-                    c="dimmed"
-                    role="status"
-                    className={styles.wrapLongText}
-                  >
+                </>
+              )}
+              <StatusRegion>
+                {draft.ownFingerprint !== undefined && (
+                  <Text size="xs" c="dimmed" className={styles.wrapLongText}>
                     {justCreated
                       ? "Your signing key was made"
                       : "Your signing key was already set up"}
@@ -646,12 +647,12 @@ export function ReceiptsCard({
                     . Send your partner this fingerprint, so they can check that
                     the key is yours.
                   </Text>
-                  {divergent && (
-                    <Text size="sm" c="error">
-                      {SIGNING_IDENTITY_DIVERGENCE_POINTER}
-                    </Text>
-                  )}
-                </>
+                )}
+              </StatusRegion>
+              {draft.ownFingerprint !== undefined && divergent && (
+                <Text size="sm" c="error">
+                  {SIGNING_IDENTITY_DIVERGENCE_POINTER}
+                </Text>
               )}
               {failure !== undefined && (
                 <>
@@ -686,6 +687,7 @@ export function ReceiptsCard({
             )}
 
             <Alert
+              role="note"
               color="secondary"
               icon={<IconInfoCircle aria-hidden />}
               title="About your signing key"
@@ -748,6 +750,7 @@ export function ReceiptsCard({
 
         {warnings.length > 0 && (
           <Alert
+            role="note"
             color="warn"
             icon={<IconAlertTriangle aria-hidden />}
             title="Before you start this run"
@@ -771,6 +774,7 @@ export function ReceiptsCard({
 
         {notices.length > 0 && (
           <Alert
+            role="note"
             color="info"
             icon={<IconInfoCircle aria-hidden />}
             title="Where your signing key and receipt are kept"

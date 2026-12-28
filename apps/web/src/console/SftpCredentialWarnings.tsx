@@ -5,9 +5,31 @@ import { useDeferredAnnouncement } from "@components/useDeferredAnnouncement";
 
 import styles from "@styles/app.module.css";
 
+import type { SftpConnectionProjection } from "@alcove/console-job-api/sftpConnection";
+
 /** The warning alert's title, and the whole of what its polite region announces
  * -- the warnings themselves stay in reading order below it. */
 const CREDENTIAL_WARNING_TITLE = "Credential file location";
+
+/**
+ * What a connection card says as its form closes on a saved connection. The
+ * card keeps this mounted while the form is open, so the save is a change in a
+ * region the page already has. `saved` is the connection just saved, undefined
+ * before and once the form opens again.
+ */
+export function SavedConnectionAnnouncement({
+  saved,
+}: {
+  saved: SftpConnectionProjection | undefined;
+}) {
+  return (
+    <VisuallyHidden role="status">
+      {saved !== undefined && "The connection was saved."}
+      {(saved?.credentialWarnings ?? []).length > 0 &&
+        ` Read the warning "${CREDENTIAL_WARNING_TITLE}" below.`}
+    </VisuallyHidden>
+  );
+}
 
 /**
  * The non-blocking credential warnings for an authored SFTP connection, rendered
@@ -16,18 +38,22 @@ const CREDENTIAL_WARNING_TITLE = "Credential file location";
  * path or a secret. The exchange still runs; the warnings point the operator at
  * a separate read-only secrets mount.
  *
- * The polite region is mounted in every phase and announces the title alone; the
- * visible Alert holds the warnings and takes `role="presentation"` to displace
- * the Alert's live-region default, which would announce the same warnings a
- * second time. Nothing visible renders while there are no warnings.
+ * Unless `spoken` is false, as in a card that has its own
+ * {@link SavedConnectionAnnouncement}, a polite region mounted in every phase
+ * announces the title alone; the visible Alert holds the warnings and takes
+ * `role="presentation"` to displace the Alert's live-region default, which would
+ * announce the same warnings a second time. Nothing visible renders while there
+ * are no warnings.
  */
 export function SftpCredentialWarnings({
   warnings,
+  spoken = true,
 }: {
   warnings: ReadonlyArray<string>;
+  spoken?: boolean;
 }) {
   const announcement = useDeferredAnnouncement(
-    warnings.length === 0 ? "" : CREDENTIAL_WARNING_TITLE,
+    warnings.length === 0 || !spoken ? "" : CREDENTIAL_WARNING_TITLE,
   );
   return (
     <>

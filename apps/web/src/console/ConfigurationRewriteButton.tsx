@@ -1,7 +1,8 @@
 import { useId } from "react";
 
-import { Button, Group, Text } from "@mantine/core";
+import { Group, Text } from "@mantine/core";
 
+import { BusyButton } from "@components/BusyButton";
 import styles from "@styles/app.module.css";
 
 /** How a page that holds an opened alcove.yaml makes the writes to it that a
@@ -35,9 +36,9 @@ export function ConfigurationRewriteButton({
   return (
     <>
       <Group mt="sm">
-        <Button
+        <BusyButton
           className={styles.wrapLabel}
-          loading={loading}
+          busy={loading}
           disabled={heldReason !== undefined}
           aria-describedby={heldReason === undefined ? undefined : heldReasonId}
           onClick={() =>
@@ -45,7 +46,7 @@ export function ConfigurationRewriteButton({
           }
         >
           {label}
-        </Button>
+        </BusyButton>
       </Group>
       {heldReason !== undefined && (
         <Text size="sm" mt="xs" id={heldReasonId}>

@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useId, useMemo } from "react";
 
 import {
   Alert,
@@ -217,6 +217,18 @@ export function DirectConfirmSection({
                 ? "Identity cannot contain a private key (a PEM key block, for instance)"
                 : undefined;
 
+  // Why the start is held, stated under the button that is.
+  const blockedReason = !online
+    ? OFFLINE_EXCHANGE_REASON
+    : unlinkable !== undefined || overlongAlert !== undefined
+      ? "This file cannot be run as it is. The error above says what to change."
+      : identityError !== undefined
+        ? "Correct your identity above to start."
+        : !affirmed
+          ? "To start, check the box above that says you trust the server and your partner."
+          : undefined;
+  const blockedReasonId = useId();
+
   return (
     <Stack gap="lg">
       <div>
@@ -402,13 +414,9 @@ export function DirectConfirmSection({
         <Group>
           <Button
             onClick={onRun}
-            disabled={
-              !affirmed ||
-              unlinkable !== undefined ||
-              overlongAlert !== undefined ||
-              running ||
-              identityError !== undefined ||
-              !online
+            disabled={running || blockedReason !== undefined}
+            aria-describedby={
+              blockedReason === undefined ? undefined : blockedReasonId
             }
           >
             Start exchange
@@ -417,11 +425,10 @@ export function DirectConfirmSection({
             Back
           </Button>
         </Group>
-        {!online && (
-          <Text size="sm" c="dimmed">
-            {OFFLINE_EXCHANGE_REASON}
-          </Text>
-        )}
+        {/* Mounted with or without a reason, so one that appears is spoken. */}
+        <Text id={blockedReasonId} size="sm" c="dimmed" role="status">
+          {blockedReason}
+        </Text>
       </Stack>
     </Stack>
   );

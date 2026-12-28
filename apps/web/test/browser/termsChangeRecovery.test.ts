@@ -153,9 +153,9 @@ describe("TermsChangeRecovery: an apply not answered as applied", () => {
       { interactive: true },
     );
     // The announced sentence stays the sentence alone.
-    expect(page.getByRole("status").element().textContent).not.toContain(
-      "docker",
-    );
+    const announced = page.getByRole("status");
+    await expect.element(announced).toMatchTextContent("with the command");
+    expect(announced.element().textContent).not.toContain("docker");
   });
 
   test("names the installed alcove in PowerShell, and no container, on Windows", async () => {
@@ -168,9 +168,9 @@ describe("TermsChangeRecovery: an apply not answered as applied", () => {
     expect(app.container.textContent).toContain(
       "In PowerShell, from your working folder:",
     );
-    expect(page.getByRole("status").element().textContent).toContain(
-      "with the command below. Then",
-    );
+    await expect
+      .element(page.getByRole("status"))
+      .toMatchTextContent("with the command below. Then");
     expect(app.container.textContent).not.toMatch(/docker|podman/i);
   });
 
@@ -238,7 +238,7 @@ describe("TermsChangeRecovery: an apply not answered as applied", () => {
     test("the failure shows once, when it says so", async () => {
       const answer = await applyUnconfirmed();
       await vi.advanceTimersByTimeAsync(ON_WINDOWS_ANSWER_TIMEOUT_MS / 2);
-      expect(failure().query()).toBeNull();
+      expect(failure().element().textContent).toBe("");
 
       answer();
       await expect
@@ -255,7 +255,7 @@ describe("TermsChangeRecovery: an apply not answered as applied", () => {
     test("the container's commands show after the time limit, and a later answer changes nothing", async () => {
       const answer = await applyUnconfirmed();
       await vi.advanceTimersByTimeAsync(ON_WINDOWS_ANSWER_TIMEOUT_MS - 1);
-      expect(failure().query()).toBeNull();
+      expect(failure().element().textContent).toBe("");
 
       await vi.advanceTimersByTimeAsync(1);
       await expect
@@ -292,7 +292,7 @@ describe("TermsChangeRecovery: an apply not answered as applied", () => {
       const onUnconfirmed = vi.fn();
       await applyProposal(onUnconfirmed);
 
-      await expect.element(page.getByRole("status")).toBeInTheDocument();
+      await expect.element(page.getByRole("status")).toMatchTextContent(/\w/);
       expect(onUnconfirmed).toHaveBeenCalledTimes(unconfirmed);
     },
   );

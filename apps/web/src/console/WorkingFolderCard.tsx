@@ -8,6 +8,7 @@ import {
   Stack,
   Text,
   TextInput,
+  VisuallyHidden,
 } from "@mantine/core";
 import { IconAlertTriangle } from "@tabler/icons-react";
 
@@ -19,7 +20,7 @@ import {
   chooseWorkingFolder,
   fetchWorkingFolder,
 } from "@psi/jobClient/workingFolderClient";
-import { alertRoleFor } from "@theme";
+import { useDeferredAnnouncement } from "@components/useDeferredAnnouncement";
 
 import styles from "@styles/app.module.css";
 
@@ -49,6 +50,8 @@ const REFUSAL_TEXT: Record<WorkingFolderRefusal, string> = {
 const NO_ANSWER_TEXT =
   "The console did not answer. Check that its window is still open, then try " +
   "again.";
+
+const MISSING_FOLDER_TITLE = "The folder you used last is not there";
 
 const DIALOG_FAILED_TEXT =
   "The folder window did not work. Paste the folder's path in the box instead.";
@@ -84,6 +87,10 @@ export function WorkingFolderCard({ onChanged }: { onChanged: () => void }) {
       dialog.current?.abort();
     };
   }, []);
+
+  const missingAnnouncement = useDeferredAnnouncement(
+    report?.missingFolder === undefined ? "" : MISSING_FOLDER_TITLE,
+  );
 
   if (report === undefined) return null;
   const current = shown(report.folder);
@@ -139,12 +146,13 @@ export function WorkingFolderCard({ onChanged }: { onChanged: () => void }) {
 
   return (
     <Stack gap="xs" mb="md" className={styles.wrapLongText}>
+      <VisuallyHidden role="status">{missingAnnouncement}</VisuallyHidden>
       {missing !== undefined && (
         <Alert
           color="warn"
-          role={alertRoleFor("warn")}
+          role="presentation"
           icon={<IconAlertTriangle aria-hidden />}
-          title="The folder you used last is not there"
+          title={MISSING_FOLDER_TITLE}
           classNames={{ body: styles.wrapLongText }}
         >
           This console could not find {missing} when it started, so it uses{" "}

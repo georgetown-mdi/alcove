@@ -73,6 +73,7 @@ import { pasteText, shownAndHeldText } from "./pasteText";
 import { captureDownloads } from "./captureDownloads";
 import { expectConsole } from "./expectedConsole";
 import { expectSharedFolderPartnerNote } from "./sharedFolderPartnerNote";
+import { failureArea } from "./failureArea";
 import { listenForStatus } from "./spokenStatus";
 import { openDisclosure } from "./collapsePanels";
 import { reachReviewCreate as reachSharedReviewCreate } from "./acceptFixtures";
@@ -4399,9 +4400,9 @@ describe("a hosted SFTP invite run in this tab", () => {
     await expect
       .element(page.getByText(SFTP_SIGN_IN_REFUSED_TITLE))
       .toBeInTheDocument();
-    const retype = page
-      .getByRole("alert")
-      .getByLabelText(RETRY_PASSWORD_LABEL, { exact: true });
+    const retype = (await failureArea()).getByLabelText(RETRY_PASSWORD_LABEL, {
+      exact: true,
+    });
     await expect.element(retype).toHaveValue("");
     await userEvent.fill(retype, RETYPED);
     // The kept key lives in this page's memory, so it lasts only while Try
@@ -4440,8 +4441,7 @@ describe("a hosted SFTP invite run in this tab", () => {
       .toBeInTheDocument();
     records.push(...observer.takeRecords());
     observer.disconnect();
-    const field = page
-      .getByRole("alert")
+    const field = (await failureArea())
       .getByLabelText(RETRY_PASSWORD_LABEL, { exact: true })
       .element() as HTMLInputElement;
     return [
@@ -4506,9 +4506,10 @@ describe("a hosted SFTP invite run in this tab", () => {
       expect(held.filter((value) => value !== null && value !== "")).toEqual(
         [],
       );
-      const password = page
-        .getByRole("alert")
-        .getByLabelText(RETRY_PASSWORD_LABEL, { exact: true });
+      const password = (await failureArea()).getByLabelText(
+        RETRY_PASSWORD_LABEL,
+        { exact: true },
+      );
       const retry = page.getByRole("button", { name: action });
       const missing = runPasswordError("") ?? "";
       await retry.click();

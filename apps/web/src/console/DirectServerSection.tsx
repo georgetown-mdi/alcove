@@ -26,10 +26,13 @@ import {
   SPLIT_RETAIN_REQUIRED_TITLE,
   splitRendezvousRetainProblem,
 } from "./filedropRendezvousChoice";
+import {
+  SharedFolderExposureAnnouncement,
+  SharedFolderExposureNotice,
+} from "./SharedFolderExposureNotice";
 import { ConnectionTuningCard } from "./ConnectionTuningCard";
 import { RunDiagnosticsCard } from "./RunDiagnosticsCard";
 import { SftpConnectionCard } from "./SftpConnectionCard";
-import { SharedFolderExposureNotice } from "./SharedFolderExposureNotice";
 import { directServerBlockedReason } from "./directExchangeModel";
 import { quickExchangeSftpRefusal } from "./quickExchangeSftpRefusal";
 
@@ -173,6 +176,10 @@ export function DirectServerSection({
         </Stack>
       </Radio.Group>
 
+      <SharedFolderExposureAnnouncement
+        chosen={transport === "filedrop"}
+        rendezvous={rendezvous}
+      />
       {transport === "sftp" ? (
         <SftpConnectionCard
           connection={sftpConnection}
@@ -228,6 +235,7 @@ export function DirectServerSection({
         </>
       ) : (
         <Alert
+          role="note"
           color="info"
           icon={<IconAlertCircle aria-hidden />}
           title={

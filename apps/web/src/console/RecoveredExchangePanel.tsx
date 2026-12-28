@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { Alert, Button, Group, Modal } from "@mantine/core";
+import { Alert, Button, Group, Modal, VisuallyHidden } from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
 
 import { whenDiagnostic } from "@utils/diagnostics";
@@ -21,6 +21,9 @@ import {
 import { appendSanitizedRunWarning } from "@psi/runWarnings";
 import { fetchJobFolder } from "@psi/jobClient/jobFolder";
 
+import { AnswerInPlace } from "@components/AnswerInPlace";
+import { BusyButton } from "@components/BusyButton";
+import { focusHeadingAbove } from "@components/focusWhenGone";
 import styles from "@styles/app.module.css";
 
 import {
@@ -56,6 +59,8 @@ import { RecurringHandoff } from "./RecurringHandoff";
 import { TermsChangeRecovery } from "./TermsChangeRecovery";
 import { foundRunTrustAnsweredStep } from "./partnerCertificateRefusal";
 import { reattachedRunState } from "./reattachedRunState";
+
+import type { ReactNode } from "react";
 
 import type { ConfigurationRewrites } from "./ConfigurationRewriteButton";
 import type { ConsoleJobSeat } from "@psi/jobClient/consoleJobAttachment";
@@ -148,6 +153,11 @@ export const DISCARD_CONFIRM_BODY =
   "stops it if it is still running. This cannot be undone - download anything " +
   "you need first.";
 
+/** What is spoken once each control has taken the panel away. */
+const EXCHANGE_DISCARDED = "The exchange was discarded.";
+const FOLDER_DISCARDED = "The folder was deleted.";
+const FOLDER_KEPT = "The folder was kept.";
+
 /** The heading over a folder a restart left behind. */
 const LEFTOVER_FOLDER_HEADING = "Files from an exchange before a restart";
 
@@ -185,8 +195,7 @@ function LeftoverFolderNotice({
     });
   }
   return (
-    <section className={styles.callout} aria-label={LEFTOVER_FOLDER_HEADING}>
-      <h2 style={{ marginTop: 0 }}>{LEFTOVER_FOLDER_HEADING}</h2>
+    <>
       <p className={styles.small}>
         The console restarted and no longer holds{" "}
         {exchangeOrigin(adoptedFromProbe)}. Its files are still in the folder{" "}
@@ -210,15 +219,15 @@ function LeftoverFolderNotice({
         <Button variant="default" onClick={onKeep}>
           Keep folder
         </Button>
-        <Button
+        <BusyButton
           color="error"
           variant="light"
-          loading={discarding}
+          busy={discarding}
           aria-haspopup="dialog"
           onClick={() => setConfirming(true)}
         >
           Discard folder
-        </Button>
+        </BusyButton>
       </Group>
       <Modal
         opened={confirming}
@@ -233,16 +242,56 @@ function LeftoverFolderNotice({
           <Button variant="default" onClick={() => setConfirming(false)}>
             Cancel
           </Button>
-          <Button
+          <BusyButton
             color="error"
             variant="light"
-            loading={discarding}
+            busy={discarding}
             onClick={discard}
           >
             Discard folder
-          </Button>
+          </BusyButton>
         </Group>
       </Modal>
+    </>
+  );
+}
+
+/**
+ * The panel around what it found, on the page from the first render so that its
+ * status region is there before the heading. The heading is spoken as the panel
+ * appears and as the exchange ends; nothing else of the exchange's progress is,
+ * since the person is at work on something else. `gone` is spoken once a
+ * control has taken the panel away, and the heading it stood under takes the
+ * focus that control had.
+ */
+function RecoveryPanel({
+  found,
+  gone,
+}: {
+  found: { label: string; heading: string; body: ReactNode } | undefined;
+  gone: string | undefined;
+}) {
+  const panelRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (gone !== undefined && panelRef.current !== null)
+      focusHeadingAbove(panelRef.current);
+  }, [gone]);
+  return (
+    <section
+      ref={panelRef}
+      className={found === undefined ? undefined : styles.callout}
+      aria-label={found?.label}
+    >
+      <div role="status">
+        {found !== undefined ? (
+          <h2 style={{ marginTop: 0 }}>{found.heading}</h2>
+        ) : (
+          gone !== undefined && (
+            <VisuallyHidden component="p">{gone}</VisuallyHidden>
+          )
+        )}
+      </div>
+      {found?.body}
     </section>
   );
 }
@@ -332,6 +381,8 @@ export function RecoveredExchangePanel({
   // A folder a restart left behind for the stored exchange, shown until the
   // operator keeps or discards it.
   const [leftover, setLeftover] = useState<DiscardFolder>();
+  // What is spoken of the control that took the panel away.
+  const [gone, setGone] = useState<string>();
 
   const client = useMemo(() => createFetchJobApiClient(), []);
   const abortRef = useRef<AbortController | undefined>(undefined);
@@ -451,9 +502,10 @@ export function RecoveredExchangePanel({
     // Stop watching the stream (no cancel intent) while the discard's own
     // cancel/poll/DELETE runs; then the panel renders nothing.
     abortRef.current?.abort();
-    void discardServerJob(client, attachment.jobId).then(() =>
-      setAttachment(null),
-    );
+    void discardServerJob(client, attachment.jobId).then(() => {
+      setAttachment(null);
+      setGone(EXCHANGE_DISCARDED);
+    });
   }
 
   // Three distinct renders. A delivered terminal wins over the probe's initial
@@ -484,42 +536,57 @@ export function RecoveredExchangePanel({
   // the record sits in, so where that ask found (or could not rule out) a record,
   // the confirm says which artifact is at stake instead of the generic wording
   // below, which names only the exchange and its results.
-  const recordConfirm = untakenRecordConfirm(recordOffer);
+  const recordConfirm = untakenRecordConfirm(
+    recordOffer,
+    runState === "finished",
+  );
   const discardFolder = useDiscardFolder(attachment?.jobId, !running);
+
+  function leaveFolder(said: string) {
+    clearAttachment();
+    setLeftover(undefined);
+    setGone(said);
+  }
 
   if (leftover !== undefined)
     return (
-      <LeftoverFolderNotice
-        folder={leftover}
-        adoptedFromProbe={adoptedFromProbe}
-        onKeep={() => {
-          clearAttachment();
-          setLeftover(undefined);
-        }}
-        onDiscard={async () => {
-          try {
-            await client.deleteJob(leftover.name);
-          } catch (error) {
-            // A 404 is a folder already gone, which is what Discard asked for.
-            const alreadyGone =
-              error instanceof JobApiRequestError && error.status === 404;
-            if (!alreadyGone) {
-              whenDiagnostic(() => console.error(error));
-              return false;
-            }
-          }
-          clearAttachment();
-          setLeftover(undefined);
-          return true;
+      <RecoveryPanel
+        gone={gone}
+        found={{
+          label: LEFTOVER_FOLDER_HEADING,
+          heading: LEFTOVER_FOLDER_HEADING,
+          body: (
+            <LeftoverFolderNotice
+              folder={leftover}
+              adoptedFromProbe={adoptedFromProbe}
+              onKeep={() => leaveFolder(FOLDER_KEPT)}
+              onDiscard={async () => {
+                try {
+                  await client.deleteJob(leftover.name);
+                } catch (error) {
+                  // A 404 is a folder already gone, which is what Discard asked
+                  // for.
+                  const alreadyGone =
+                    error instanceof JobApiRequestError && error.status === 404;
+                  if (!alreadyGone) {
+                    whenDiagnostic(() => console.error(error));
+                    return false;
+                  }
+                }
+                leaveFolder(FOLDER_DISCARDED);
+                return true;
+              }}
+            />
+          ),
         }}
       />
     );
 
-  if (attachment == null || run === undefined) return null;
+  if (attachment == null || run === undefined)
+    return <RecoveryPanel gone={gone} found={undefined} />;
 
-  return (
-    <section className={styles.callout} aria-label="Recovered exchange">
-      <h2 style={{ marginTop: 0 }}>{recoveredExchangeHeading(runState)}</h2>
+  const body = (
+    <>
       {connectionLost ? (
         <Alert
           role="alert"
@@ -549,42 +616,43 @@ export function RecoveredExchangePanel({
           mb="md"
         >
           <FailureBody failure={failure} />
-          {failure.termsChange !== undefined && (
-            <TermsChangeRecovery
-              termsChange={failure.termsChange}
-              jobId={attachment.jobId}
-              canApply={openedConfiguration}
-              rewrites={rewrites}
-              onApplied={onConfigurationWritten}
-              onUnconfirmed={onTermsApplyUnconfirmed}
-            />
-          )}
-          {failure.partnerCertificate !== undefined &&
-            (trustAnswer !== undefined ? (
-              <p role="status">
-                {foundRunTrustAnsweredStep(trustAnswer, openedConfiguration)}
-              </p>
-            ) : (
-              <PartnerCertificateTrust
-                jobId={attachment.jobId}
-                refused={failure.partnerCertificate}
-                answer={undefined}
-                openedRun={openedConfiguration}
-                rewrites={rewrites}
-                onUnconfirmed={onPartnerCertificateUnconfirmed}
-                onAnswered={(outcome) => {
-                  setTrustAnswer(outcome);
-                  if (outcome !== "pin-changed") onConfigurationWritten?.();
-                }}
-              />
-            ))}
         </Alert>
       )}
+      {failure?.termsChange !== undefined && (
+        <TermsChangeRecovery
+          termsChange={failure.termsChange}
+          jobId={attachment.jobId}
+          canApply={openedConfiguration}
+          rewrites={rewrites}
+          onApplied={onConfigurationWritten}
+          onUnconfirmed={onTermsApplyUnconfirmed}
+        />
+      )}
+      {failure?.partnerCertificate !== undefined &&
+        (trustAnswer !== undefined ? (
+          <AnswerInPlace>
+            <p>{foundRunTrustAnsweredStep(trustAnswer, openedConfiguration)}</p>
+          </AnswerInPlace>
+        ) : (
+          <PartnerCertificateTrust
+            jobId={attachment.jobId}
+            refused={failure.partnerCertificate}
+            answer={undefined}
+            openedRun={openedConfiguration}
+            rewrites={rewrites}
+            onUnconfirmed={onPartnerCertificateUnconfirmed}
+            onAnswered={(outcome) => {
+              setTrustAnswer(outcome);
+              if (outcome !== "pin-changed") onConfigurationWritten?.();
+            }}
+          />
+        ))}
       <RunWarningsAlert warnings={warnings} notices={notices} />
       <StatusPanel
         run={run}
         outputs={outputs}
         halted={failure !== undefined || connectionLost}
+        beside
       />
       {outputs !== undefined && <RunDownloads outputs={outputs} heading="h3" />}
       <RecordDownload offer={recordOffer} />
@@ -597,18 +665,22 @@ export function RecoveredExchangePanel({
       {!stopped && <RecurringHandoff jobId={attachment.jobId} collapsible />}
       <Group mt="md">
         {running && !connectionLost && (
-          <Button variant="default" className={styles.wrapLabel} onClick={stop}>
+          <BusyButton
+            variant="default"
+            className={styles.wrapLabel}
+            onClick={stop}
+          >
             Stop this exchange
-          </Button>
+          </BusyButton>
         )}
-        <Button
+        <BusyButton
           color="error"
           variant="light"
-          loading={discarding}
+          busy={discarding}
           onClick={() => setConfirming(true)}
         >
           Discard
-        </Button>
+        </BusyButton>
       </Group>
       <Modal
         opened={confirming}
@@ -626,16 +698,26 @@ export function RecoveredExchangePanel({
           <Button variant="default" onClick={() => setConfirming(false)}>
             Cancel
           </Button>
-          <Button
+          <BusyButton
             color="error"
             variant="light"
-            loading={discarding}
+            busy={discarding}
             onClick={discard}
           >
             Discard
-          </Button>
+          </BusyButton>
         </Group>
       </Modal>
-    </section>
+    </>
+  );
+  return (
+    <RecoveryPanel
+      gone={undefined}
+      found={{
+        label: "Recovered exchange",
+        heading: recoveredExchangeHeading(runState),
+        body,
+      }}
+    />
   );
 }

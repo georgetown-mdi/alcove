@@ -215,7 +215,7 @@ for (const { state, jobApi, shown, badge, filedrop } of AGREED_SERVER_STATES)
           .element(page.getByLabelText("A shared folder on this console"))
           .toBeChecked();
       }
-      await expect.element(page.getByText(shown)).toBeInTheDocument();
+      await expect.element(page.getByText(shown).last()).toBeInTheDocument();
       if (badge !== undefined)
         await expect
           .element(page.getByText(badge, { exact: true }))
@@ -237,7 +237,7 @@ test("console quick exchange: the file-handling card's conflict and notices, fro
     .element(page.getByText("Only safe on some shared folders"))
     .toBeInTheDocument();
   await expect
-    .element(page.getByText("These settings cannot be used together"))
-    .toBeInTheDocument();
+    .element(page.getByLabelText("Timestamped filenames"))
+    .toBeInvalid();
   await expectStepAccessible(app.container);
 });

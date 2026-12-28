@@ -60,6 +60,7 @@ export function AcceptorSignalingServerNotice({
           </Text>
         ) : (
           <Alert
+            role="note"
             color="warn"
             icon={<IconAlertTriangle aria-hidden />}
             title="Your alcove.yaml names another coordination server"

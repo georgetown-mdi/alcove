@@ -24,6 +24,7 @@ import { PARTNER_CERTIFICATE_REFUSAL_MESSAGES } from "@alcove/core/exchange/sign
 import { TRUST_PRESENTED_FINGERPRINT_LABEL } from "@console/partnerCertificateRefusal";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
+import { expectAnswerFocused } from "./failureArea";
 import { expectConsole } from "./expectedConsole";
 
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
@@ -837,9 +838,7 @@ describe("console strand recovery panel", () => {
           name: TRUST_PRESENTED_FINGERPRINT_LABEL,
         });
         await control.click();
-        await expect
-          .element(page.getByText(step, { exact: true }))
-          .toHaveAttribute("role", "status");
+        await expectAnswerFocused(step);
         expect(control.query()).toBeNull();
         expect(api.captured.some((r) => r.method === "DELETE")).toBe(false);
         app.unmount();

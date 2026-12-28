@@ -53,8 +53,9 @@ export interface ConsoleRunStanding {
 /**
  * What every console run section shows of a run on the console: the exchange it
  * already held, the run's folder and record and the confirms that name them,
- * the signed receipt, the log, and the recurring hand-off. `lostRunSteps` opens
- * the failure alert of a run this page lost or the console no longer has.
+ * the signed receipt, the log, and the recurring hand-off. `lostRunSteps` stands
+ * first under the failure alert of a run this page lost or the console no longer
+ * has.
  */
 export function useConsoleRunParts({
   jobId,
@@ -86,7 +87,9 @@ export function useConsoleRunParts({
     settled && outputs?.record === undefined,
   );
   // Leaving a run the console no longer has discards nothing.
-  const recordConfirm = runGone ? undefined : untakenRecordConfirm(recordOffer);
+  const recordConfirm = runGone
+    ? undefined
+    : untakenRecordConfirm(recordOffer, done);
   const discardFolder = useDiscardFolder(jobId, settled);
   const reattach = runReattachView({
     reattached,

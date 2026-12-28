@@ -66,6 +66,7 @@ import {
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { expectCommittedText, openDisclosure } from "./collapsePanels";
 import { expectConsole } from "./expectedConsole";
+import { failureArea } from "./failureArea";
 
 import type { ConflictingRun } from "./reattachedRun";
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
@@ -963,9 +964,14 @@ describe("direct exchange confirm and start", () => {
       },
     });
     api.closeEvents();
-    const alert = page.getByRole("alert", {
-      name: "Your partner's linkage terms and yours differ",
-    });
+    await expect
+      .element(
+        page.getByRole("alert", {
+          name: "Your partner's linkage terms and yours differ",
+        }),
+      )
+      .toBeInTheDocument();
+    const alert = await failureArea();
     await expect
       .element(alert.getByText(/both choose the same linkage strategy/))
       .toBeInTheDocument();
@@ -1624,7 +1630,7 @@ describe("direct exchange transport step", () => {
       .getByRole("radio", { name: "A shared folder", exact: false })
       .click();
     await expect
-      .element(page.getByText("The shared folder holds your own files"))
+      .element(page.getByText("The shared folder holds your own files").last())
       .toBeInTheDocument();
     // No invitation is minted here, so the notice states no partner-facing name.
     expect(
@@ -1793,18 +1799,12 @@ describe("direct exchange file-handling gate", () => {
     await openExchangeFiles();
 
     // A party name needs timestamped filenames, which core requires and the card
-    // reports before the run rather than after a failed job.
+    // reports on the field, once it is left.
     await userEvent.fill(page.getByLabelText("Name for this side"), "clinic-a");
+    await userEvent.tab();
     await expect
-      .element(page.getByText("These settings cannot be used together"))
-      .toBeInTheDocument();
-    await expect
-      .element(
-        page.getByText("peer_id requires timestamp_in_filename", {
-          exact: false,
-        }),
-      )
-      .toBeInTheDocument();
+      .element(page.getByLabelText("Name for this side"))
+      .toHaveAccessibleDescription(/peer_id requires timestamp_in_filename/);
     await expect
       .element(
         page.getByRole("button", { name: "Continue to confirm and start" }),
@@ -1821,9 +1821,9 @@ describe("direct exchange file-handling gate", () => {
         page.getByRole("button", { name: "Continue to confirm and start" }),
       )
       .toBeEnabled();
-    expect(
-      page.getByText("These settings cannot be used together").query(),
-    ).toBeNull();
+    await expect
+      .element(page.getByLabelText("Name for this side"))
+      .not.toBeInvalid();
   });
 });
 
@@ -2140,7 +2140,9 @@ describe("console lobby direct-exchange card", () => {
   test("offers a third card that links to the direct-exchange route", async () => {
     stubJobApi();
     app.render(createElement(ConsoleLobby));
-    const link = page.getByRole("link", { name: "Start", exact: true });
+    const link = page.getByRole("link", {
+      name: "Start an exchange without an invitation",
+    });
     await expect.element(link).toBeInTheDocument();
     await expect.element(link).toHaveAttribute("href", "/direct");
   });

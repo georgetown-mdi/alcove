@@ -23,6 +23,8 @@ import { WorkingFolderCard } from "./WorkingFolderCard";
 import { WorkingFolderFileChooser } from "./WorkingFolderFileChooser";
 import { sampleInputsFailure } from "./ConsoleSampleData";
 
+import type { ReactNode } from "react";
+
 /**
  * The console start page's relay pointer: where a console sets a relay.
  */
@@ -37,7 +39,12 @@ const CONSOLE_RELAY_POINTER =
  * with the working folder above it, the invitation file chosen from that folder,
  * and a third card for an exchange the two parties arranged out of band.
  */
-export function ConsoleLobby() {
+export function ConsoleLobby({
+  earlierExchange,
+}: {
+  /** The exchange an earlier visit left on the console, at `/` alone. */
+  earlierExchange?: ReactNode;
+}) {
   const navigate = useNavigate();
   // The console's CLI reviews a paste, as it does a file.
   const invitation = useLobbyInvitation(async (pasted, refuseDemoSiteLinks) =>
@@ -67,6 +74,7 @@ export function ConsoleLobby() {
   return (
     <Lobby
       wide
+      earlierExchange={earlierExchange}
       workingFolder={
         <WorkingFolderCard onChanged={() => window.location.assign("/")} />
       }
@@ -95,7 +103,12 @@ export function ConsoleLobby() {
             partner.
           </p>
           <p>
-            <Button component={Link} to="/direct" variant="outline">
+            <Button
+              component={Link}
+              to="/direct"
+              variant="outline"
+              aria-label="Start an exchange without an invitation"
+            >
               Start
             </Button>
           </p>

@@ -538,6 +538,46 @@ describe("console SFTP connection authoring", () => {
       .toBeVisible();
   });
 
+  test("Save marks every field to correct and focuses the first, and typing raises no new error", async () => {
+    stubJobApi();
+    app.render(createElement(ConsoleInviterScreen));
+    await reachReviewCreate();
+    await page.getByRole("button", { name: "Add connection" }).click();
+    const host = page.getByLabelText("SFTP server address");
+    const username = page.getByLabelText("Username");
+    const port = page.getByLabelText("Port");
+    const advanced = page.getByRole("button", {
+      name: "Advanced",
+      exact: true,
+    });
+    const save = page.getByRole("button", { name: "Save connection" });
+    await advanced.click();
+    await userEvent.fill(port, "0");
+    await advanced.click();
+    await expect.element(advanced).toHaveAttribute("aria-expanded", "false");
+
+    await save.click();
+    await expect.element(host).toHaveFocus();
+    for (const field of [
+      host,
+      username,
+      port,
+      page.getByLabelText("Server fingerprint"),
+    ])
+      await expect.element(field).toBeInvalid();
+    await expect.element(advanced).toHaveAttribute("aria-expanded", "true");
+    await expect
+      .element(page.getByText("Enter a port number between 1 and 65535."))
+      .toBeVisible();
+
+    await userEvent.fill(host, "sftp://");
+    await expect.element(host).not.toBeInvalid();
+    await expect.element(username).toBeInvalid();
+    await userEvent.fill(host, "sftp.partner.example");
+    await save.click();
+    await expect.element(username).toHaveFocus();
+  });
+
   test("separate folders are not saved until the folder to write to is entered", async () => {
     const api = stubJobApi();
     const saves = () =>
@@ -1061,19 +1101,24 @@ describe("console SFTP connection authoring", () => {
     );
     await page.getByRole("button", { name: "Save connection" }).click();
     // The connection is authored (it runs), and the non-blocking warning shows.
-    // The title reads twice -- the polite region announces it, the visible Alert
-    // is titled with it -- so the visible one is the last of the two.
     await expect
       .element(page.getByText("Credential file location").last())
       .toBeVisible();
     await expect
       .element(page.getByText("inside the job data root", { exact: false }))
       .toBeInTheDocument();
-    // The region announces the headline alone, and the Alert holding the warning
-    // has no live role that would voice the whole body a second time.
+    // The save's own announcement points at the warning, and the Alert holding
+    // it has no live role that would voice the whole body a second time.
     await expect
-      .element(page.getByTestId("credential-warnings-announcement"))
-      .toMatchTextContent("Credential file location");
+      .element(
+        page.getByText(
+          'The connection was saved. Read the warning "Credential file location" below.',
+        ),
+      )
+      .toHaveRole("status");
+    expect(
+      page.getByTestId("credential-warnings-announcement").element(),
+    ).toHaveTextContent("");
     expect(
       page
         .getByText("inside the job data root", { exact: false })

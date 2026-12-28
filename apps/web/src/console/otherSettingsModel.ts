@@ -88,9 +88,14 @@ const GROUPS: ReadonlyArray<{ label: string; blocks: ReadonlyArray<string> }> =
 
 const NO_GROUP = "Everything else";
 
-function groupLabel(name: string): string {
-  let best = { label: NO_GROUP, length: 0 };
-  for (const { label, blocks } of GROUPS)
+/** The label of the longest block that holds `name`, or `none`. */
+export function blockLabel(
+  groups: ReadonlyArray<{ label: string; blocks: ReadonlyArray<string> }>,
+  name: string,
+  none: string,
+): string {
+  let best = { label: none, length: 0 };
+  for (const { label, blocks } of groups)
     for (const block of blocks)
       if (
         (name === block || name.startsWith(`${block}.`)) &&
@@ -98,6 +103,11 @@ function groupLabel(name: string): string {
       )
         best = { label, length: block.length };
   return best.label;
+}
+
+/** The subject of the setting `name`. */
+export function settingGroupLabel(name: string): string {
+  return blockLabel(GROUPS, name, NO_GROUP);
 }
 
 /** The settings `channel`'s cards leave out, grouped by subject, each with
@@ -121,7 +131,9 @@ export function otherSettingGroups(
   return [...GROUPS.map(({ label }) => label), NO_GROUP]
     .map((label) => ({
       label,
-      rows: rows.filter(({ setting }) => groupLabel(setting.name) === label),
+      rows: rows.filter(
+        ({ setting }) => settingGroupLabel(setting.name) === label,
+      ),
     }))
     .filter((group) => group.rows.length > 0);
 }

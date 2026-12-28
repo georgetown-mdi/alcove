@@ -36,6 +36,7 @@ import {
   NoMountedFolderNotice,
   RefreshButton,
 } from "./mountListing";
+import { STAGE_HEADING, useStageFocus } from "./stageFocus";
 
 import type {
   JobInputProfileResult,
@@ -119,10 +120,10 @@ function profileLiveMessage(
  * explicit loading state, since a pass over a CLI-scale file takes seconds. "Use this
  * file" commits the profile to the console.
  *
- * Focus moves to the active stage on a listing<->confirm swap and on a refresh settle
- * (so the loading branch is never a focus dead-end), and a polite status region
- * announces every listing/profile update. The mounted directory is the operator's own
- * trusted data, so the file is read in place with no drift or freshness re-check.
+ * Focus moves to the heading of each stage the operator's own press shows
+ * ({@link useStageFocus}), and a polite status region announces every
+ * listing/profile update. The mounted directory is the operator's own trusted
+ * data, so the file is read in place with no drift or freshness re-check.
  *
  * The profile is read by the operator's own field-delimiter choice, so the columns
  * confirmed here are the columns the run reads. Changing that choice re-profiles
@@ -242,30 +243,9 @@ export function ServerFilePicker({
     cancelSelection();
   }
 
-  // The active stage receives focus on a listing<->confirm swap and on a refresh
-  // settle, so a screen-reader user is never stranded on a control that unmounted
-  // and the loading branch (which has no focusable content of its own) is not a
-  // dead-end. tabIndex -1 makes the wrapper focusable without adding it to the tab
-  // order; a programmatic focus does not trip :focus-visible, so no outline shows.
-  const stageRef = useRef<HTMLDivElement>(null);
-  const stageMounted = useRef(false);
-  useEffect(() => {
-    if (stageMounted.current) stageRef.current?.focus();
-    stageMounted.current = true;
-  }, [selectedName]);
-
-  const focusAfterListing = useRef(false);
-  const refresh = useCallback(() => {
-    focusAfterListing.current = true;
-    void loadListing();
-  }, [loadListing]);
-  useEffect(() => {
-    if (listing === "loading") return;
-    if (focusAfterListing.current) {
-      focusAfterListing.current = false;
-      stageRef.current?.focus();
-    }
-  }, [listing]);
+  const stageFocus = useStageFocus(
+    selectedName === undefined ? listing : profile,
+  );
 
   // One polite status region announces the last settled update: the profile result
   // while confirming a file, otherwise the listing summary. Computed in render so the
@@ -280,7 +260,7 @@ export function ServerFilePicker({
       <VisuallyHidden role="status" aria-live="polite">
         {liveMessage}
       </VisuallyHidden>
-      <div ref={stageRef} tabIndex={-1} style={{ outline: "none" }}>
+      <div {...stageFocus}>
         {selectedName !== undefined ? (
           <ConfirmPanel
             name={selectedName}
@@ -297,7 +277,7 @@ export function ServerFilePicker({
             listing={listing}
             committed={committed}
             selectionClosed={delimiterRefused}
-            onRefresh={refresh}
+            onRefresh={() => void loadListing()}
             onSelect={(name) => void selectFile(name)}
           />
         )}
@@ -550,7 +530,7 @@ function ConfirmPanel({
       <Stack gap="sm">
         <Group gap="xs">
           <Loader size="sm" />
-          <Text size="sm">
+          <Text size="sm" {...STAGE_HEADING}>
             Profiling{" "}
             <span className={styles.mono}>{sanitizeForDisplay(name)}</span>...
           </Text>
@@ -575,7 +555,7 @@ function ConfirmPanel({
           role="alert"
           color="error"
           icon={<IconAlertCircle aria-hidden />}
-          title={copy.title}
+          title={<span {...STAGE_HEADING}>{copy.title}</span>}
         >
           {copy.body}
         </Alert>

@@ -1656,17 +1656,22 @@ export interface RunDisclosure {
 
 /**
  * Whether the control offers a read. A configuration is an input to every step
- * below it, so the offer stands only while nothing is open (or a read did not
- * answer) and the draft those steps hold is still editable: once an invitation
- * is minted the terms are sealed, and a load that filled the cards around them
- * would report a configuration the run's terms do not state.
+ * below it, so the offer stands only while nothing is open (a read that did not
+ * answer, or refused the file, opened nothing) and the draft those steps hold
+ * is still editable: once an invitation is minted the terms are sealed, and a
+ * load that filled the cards around them would report a configuration the run's
+ * terms do not state.
  */
 export function mountedConfigurationOfferable(
   state: MountedConfigurationState,
   sealed: boolean,
 ): boolean {
   if (sealed) return false;
-  return state.status === "unread" || state.status === "unavailable";
+  return (
+    state.status === "unread" ||
+    state.status === "unavailable" ||
+    state.status === "refused"
+  );
 }
 
 /** What an opened configuration puts beside the control, in two groups. */

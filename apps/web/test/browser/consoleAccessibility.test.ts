@@ -74,7 +74,11 @@ describe("console accessibility (WCAG 2.1 AA)", () => {
       )
       .toHaveAttribute("href", "/verify");
     await expect
-      .element(page.getByRole("link", { name: "Start", exact: true }))
+      .element(
+        page.getByRole("link", {
+          name: "Start an exchange without an invitation",
+        }),
+      )
       .toHaveAttribute("href", "/direct");
   });
 

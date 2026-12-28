@@ -25,6 +25,7 @@ import { timeOfDayLabel } from "@exchange/exchangeRun";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { encodeAcceptToken } from "./acceptFixtures";
 import { expectConsole } from "./expectedConsole";
+import { failureArea } from "./failureArea";
 
 import {
   TEST_RUN_COMPLETION,
@@ -290,7 +291,7 @@ describe("the inviting seat's wait for its partner", () => {
       error: new PartnerNoShowError("nobody arrived", waitedUntil),
     });
 
-    const alert = page.getByRole("alert");
+    const alert = await failureArea();
     await expect
       .element(alert)
       .toMatchTextContent(containing("Your partner did not connect"));
@@ -327,7 +328,7 @@ describe("the accepting seat's wait for its partner", () => {
       error: new PartnerNoShowError("nobody answered", new Date()),
     });
 
-    const alert = page.getByRole("alert");
+    const alert = await failureArea();
     await expect
       .element(alert)
       .toMatchTextContent(containing("Your partner's page did not answer"));

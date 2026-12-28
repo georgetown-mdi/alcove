@@ -118,6 +118,7 @@ export function AcceptorReviewStep({
           />
           {allowedRelays.startReturned !== undefined && (
             <Alert
+              role="note"
               color="warn"
               icon={<IconAlertCircle aria-hidden />}
               ref={allowedRelays.startReturnedRef}

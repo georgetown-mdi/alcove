@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
+import { Alert, Button } from "@mantine/core";
 import { IconAlertCircle, IconInfoCircle } from "@tabler/icons-react";
-import { Alert } from "@mantine/core";
 
 import { deleteSftpConnection } from "@psi/jobClient/sftpAuthoringClient";
 import { fetchJobRendezvous } from "@psi/jobClient/workInputClient";
@@ -32,6 +32,7 @@ import {
 import { TopBar } from "@exchange/TopBar";
 import { WorkShell } from "@exchange/WorkShell";
 import { serverJobPeerWindowBody } from "@exchange/RunSurface";
+import styles from "@styles/app.module.css";
 
 import {
   CONNECTION_TUNING_DEFAULT,
@@ -375,6 +376,15 @@ export function DirectExchangeScreen() {
               onUse={commitFile}
               onInvalidate={voidCommittedFile}
             />
+            {consoleSource !== undefined &&
+              fileRefusal === undefined &&
+              delimiterResolution.ok && (
+                <div className={styles.workFoot}>
+                  <Button onClick={() => goTo("server")}>
+                    Continue to the agreed server
+                  </Button>
+                </div>
+              )}
           </>
         )}
         {step === "server" && (

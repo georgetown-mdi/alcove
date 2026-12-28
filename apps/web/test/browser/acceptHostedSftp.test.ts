@@ -24,6 +24,7 @@ import { lifecycleCall, lifecycleCalls } from "./moduleMocks";
 import { acceptorTerms } from "./acceptFixtures";
 import { createAppMount } from "./renderApp";
 import { expectConsole } from "./expectedConsole";
+import { failureArea } from "./failureArea";
 
 import type {
   InvitationToken,
@@ -276,9 +277,9 @@ describe("a hosted SFTP accept run in this tab", () => {
       category: "exchange",
       error: new Error("The SFTP session closed."),
     });
-    const retype = page
-      .getByRole("alert")
-      .getByLabelText(RETRY_PASSWORD_LABEL, { exact: true });
+    const retype = (await failureArea()).getByLabelText(RETRY_PASSWORD_LABEL, {
+      exact: true,
+    });
     await expect.element(retype).toHaveValue("");
     await userEvent.fill(retype, RETYPED);
     const marker = {};
@@ -318,9 +319,9 @@ describe("a hosted SFTP accept run in this tab", () => {
 
     first.onError({ category: "exchange", error: refused });
     await userEvent.fill(
-      page
-        .getByRole("alert")
-        .getByLabelText(RETRY_PASSWORD_LABEL, { exact: true }),
+      (await failureArea()).getByLabelText(RETRY_PASSWORD_LABEL, {
+        exact: true,
+      }),
       RETYPED,
     );
     await page.getByRole("button", { name: "Try again" }).click();

@@ -48,6 +48,7 @@ import { initialRun } from "@exchange/exchangeRun";
 import { runPasswordError } from "@exchange/hostedSftpConnection";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
+import { failureArea, failureControlNames } from "./failureArea";
 
 import type { AcceptableInvitation } from "@psi/acceptInvitation";
 import type { GeneratedInvitation } from "@psi/invitation";
@@ -76,14 +77,6 @@ function mismatch(): AuthenticationError {
       ),
       { kind: "sftp-host-key-changed", presented: `SHA256:${"A".repeat(43)}` },
     ),
-  );
-}
-
-/** Every button the alert offers, by its name. */
-function alertButtons(): Array<string> {
-  return Array.from(
-    app.container.querySelectorAll('[role="alert"] button, [role="alert"] a'),
-    (control) => control.textContent.trim(),
   );
 }
 
@@ -179,7 +172,7 @@ describe("a host-key mismatch's recovery", () => {
     await expect
       .element(page.getByText(CHANGE_SFTP_CONNECTION_INVITER_BODY))
       .toBeVisible();
-    expect(alertButtons()).toEqual([CHANGE_SFTP_CONNECTION_LABEL]);
+    expect(failureControlNames()).toEqual([CHANGE_SFTP_CONNECTION_LABEL]);
     await page
       .getByRole("button", { name: CHANGE_SFTP_CONNECTION_LABEL })
       .click();
@@ -196,7 +189,7 @@ describe("a host-key mismatch's recovery", () => {
     await expect
       .element(page.getByText(CHANGE_SFTP_CONNECTION_ACCEPTOR_BODY))
       .toBeVisible();
-    expect(alertButtons()).toEqual([CHANGE_SFTP_CONNECTION_LABEL]);
+    expect(failureControlNames()).toEqual([CHANGE_SFTP_CONNECTION_LABEL]);
     await page
       .getByRole("button", { name: CHANGE_SFTP_CONNECTION_LABEL })
       .click();
@@ -287,7 +280,7 @@ describe("a sign-in refusal's recovery", () => {
       await expect
         .element(page.getByText(refusal.inviterMessage ?? error.message))
         .toBeVisible();
-      expect(alertButtons()).toEqual(inviterButtons);
+      expect(failureControlNames()).toEqual(inviterButtons);
       for (const button of inviterButtons)
         await page.getByRole("button", { name: button }).click();
       expect(onStartOver).toHaveBeenCalledTimes(
@@ -308,7 +301,7 @@ describe("a sign-in refusal's recovery", () => {
       );
       await expect.element(page.getByText(refusal.title)).toBeVisible();
       await expect.element(page.getByText(error.message)).toBeVisible();
-      expect(alertButtons()).toEqual(refusal.buttons);
+      expect(failureControlNames()).toEqual(refusal.buttons);
       for (const button of refusal.buttons)
         await page.getByRole("button", { name: button }).click();
       expect(onFixColumns).toHaveBeenCalledTimes(
@@ -363,9 +356,10 @@ describe("a browser SFTP run's retry takes the password again", () => {
         failureFor("exchange", error(), { seat: "inviter" }),
         { runPassword: true },
       );
-      const password = page
-        .getByRole("alert")
-        .getByLabelText(RETRY_PASSWORD_LABEL, { exact: true });
+      const offers = await failureArea();
+      const password = offers.getByLabelText(RETRY_PASSWORD_LABEL, {
+        exact: true,
+      });
       const retry = page.getByRole("button", { name: action });
       const missing = runPasswordError("") ?? "";
       await expect.element(password).toHaveValue("");
@@ -375,9 +369,7 @@ describe("a browser SFTP run's retry takes the password again", () => {
       await expect.element(retry).toBeEnabled();
 
       await retry.click();
-      await expect
-        .element(page.getByRole("alert").getByText(missing))
-        .toBeVisible();
+      await expect.element(offers.getByText(missing)).toBeVisible();
       expect(onTryAgain).not.toHaveBeenCalled();
       await password.fill("the-new-password");
       expect(page.getByText(missing).query()).toBeNull();
@@ -402,7 +394,7 @@ describe("a browser SFTP run's retry takes the password again", () => {
         { seat: "acceptor" },
       ),
     );
-    const alert = page.getByRole("alert");
+    const alert = await failureArea();
     await expect
       .element(alert.getByText("Your partner did not connect", { exact: true }))
       .toBeVisible();
@@ -421,7 +413,7 @@ describe("a browser SFTP run's retry takes the password again", () => {
       }),
     );
     expect(
-      app.container.querySelector('[role="alert"] input[type="password"]'),
+      (await failureArea()).element().querySelector('input[type="password"]'),
     ).toBeNull();
     await page.getByRole("button", { name: "Try again" }).click();
     expect(onTryAgain).toHaveBeenCalledTimes(1);

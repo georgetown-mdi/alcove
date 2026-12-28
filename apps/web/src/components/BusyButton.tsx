@@ -19,6 +19,7 @@ function FocusKeepingButton({
   onClick,
   onFocus,
   onBlur,
+  "aria-disabled": ariaDisabled,
   ...others
 }: ComponentPropsWithoutRef<"button">) {
   const [focused, setFocused] = useState(false);
@@ -29,7 +30,7 @@ function FocusKeepingButton({
       ref={focusHeadingWhenGone}
       type={type}
       disabled={disabled && !focused}
-      aria-disabled={held || undefined}
+      aria-disabled={held || ariaDisabled}
       onClick={(event) => {
         // The default action of a submit button's press is the submit.
         if (held) event.preventDefault();

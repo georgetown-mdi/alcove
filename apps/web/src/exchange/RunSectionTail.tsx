@@ -56,14 +56,14 @@ export interface RunSectionParts extends RunTailParts {
   stoppedHeading?: string;
   /** What the callout under "Keep this tab open." says, by paragraph. */
   keepOpen: ReadonlyArray<string>;
-  /** What the failure alert shows first. */
+  /** What stands first under the failure alert. */
   failureLead?: ReactNode;
   /** Shown above and below the retry, only while it is offered. */
   beforeRetry?: ReactNode;
   afterRetry?: ReactNode;
   /** "Try again" where undefined. */
   retryLabel?: string;
-  /** What the failure alert shows last. */
+  /** What stands last under the failure alert. */
   failureEnd?: ReactNode;
   /** The confirm a recovery that discards the run shows first. */
   recordConfirm?: UntakenRecordConfirm;

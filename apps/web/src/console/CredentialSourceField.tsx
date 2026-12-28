@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import {
   Button,
@@ -15,9 +15,12 @@ import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { pastedCredentialEndsWithContainer } from "@psi/jobClient/sftpAuthoringClient";
 
+import { BusyButton } from "@components/BusyButton";
+import { StatusRegion } from "@components/StatusRegion";
 import styles from "@styles/app.module.css";
 
 import { SecretsFilePicker } from "./SecretsFilePicker";
+import { usePickerFocus } from "./stageFocus";
 
 import type { SftpCredentialSource } from "./sftpConnectionForm";
 
@@ -110,44 +113,47 @@ export function CredentialSourceField({
     }
   };
 
-  // Opening the picker leaves focus on the trigger, which then unmounts; move it
-  // into the revealed picker. SecretsFilePicker skips focus on its own mount by
-  // design, so the open action is what moves focus here.
-  const pickerRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (pickerOpen) pickerRef.current?.focus();
-  }, [pickerOpen]);
+  const { pickerRef, triggerRef } = usePickerFocus(pickerOpen);
 
   return (
     <Stack gap="xs">
-      <Text size="sm" fw={500}>
-        Credential file{" "}
-        <Text span size="sm" c="dimmed" fw={400}>
-          (a file reference - only its location is used, the file itself is
-          never uploaded)
+      <div>
+        <Text size="sm" fw={500}>
+          Credential file{" "}
+          <Text span size="sm" c="dimmed" fw={400}>
+            (a file reference - only its location is used, the file itself is
+            never uploaded)
+          </Text>
         </Text>
-      </Text>
-
-      {picked !== undefined && (
         <Group gap="xs" align="center">
-          <Text size="sm">Selected:</Text>
-          <span className={`${styles.mono} ${styles.wrapLongText}`}>
-            {pickedFrom === "folder" ? "your folder" : "secrets"} /{" "}
-            {picked.map((segment) => sanitizeForDisplay(segment)).join(" / ")}
-          </span>
-          <Button
-            size="compact-xs"
-            variant="subtle"
-            color="error"
-            onClick={() => onChange(undefined)}
-          >
-            Clear
-          </Button>
+          <StatusRegion>
+            {picked !== undefined && (
+              <Text size="sm" className={styles.wrapLongText}>
+                Selected:{" "}
+                <span className={styles.mono}>
+                  {pickedFrom === "folder" ? "your folder" : "secrets"} /{" "}
+                  {picked
+                    .map((segment) => sanitizeForDisplay(segment))
+                    .join(" / ")}
+                </span>
+              </Text>
+            )}
+          </StatusRegion>
+          {picked !== undefined && (
+            <BusyButton
+              size="compact-xs"
+              variant="subtle"
+              color="error"
+              onClick={() => onChange(undefined)}
+            >
+              Clear
+            </BusyButton>
+          )}
         </Group>
-      )}
+      </div>
 
       {pickerOpen ? (
-        <div ref={pickerRef} tabIndex={-1} style={{ outline: "none" }}>
+        <div ref={pickerRef}>
           <Stack gap="xs">
             <SecretsFilePicker
               folderFallback
@@ -172,6 +178,7 @@ export function CredentialSourceField({
           size="xs"
           variant="light"
           style={{ alignSelf: "flex-start" }}
+          ref={triggerRef}
           onClick={onPickerOpen}
         >
           {picked !== undefined
@@ -251,7 +258,7 @@ export function CredentialSourceField({
         </Collapse>
       </div>
       {error !== undefined && !errorOnReference && !errorOnPaste && (
-        <Text size="sm" c="error" role="alert">
+        <Text size="sm" c="error" role="alert" tabIndex={-1} data-field-error>
           {error}
         </Text>
       )}

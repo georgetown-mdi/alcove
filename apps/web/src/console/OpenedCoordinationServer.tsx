@@ -191,6 +191,7 @@ export function OpenedCoordinationServer({
       ))}
       {enrollment !== undefined && (
         <Alert
+          role="note"
           color="info"
           icon={<IconInfoCircle aria-hidden />}
           title="Enroll this exchange at your relay"

@@ -1911,7 +1911,7 @@ describe("console inviter over WebRTC", () => {
     );
     await page.getByRole("button", { name: "Set address and relay" }).click();
     await expect
-      .element(page.getByText("Enroll this exchange at your relay"))
+      .element(page.getByText("Enroll this exchange at your relay").last())
       .toBeInTheDocument();
     await expect
       .element(page.getByText(/run alcove relay enroll in that folder/))

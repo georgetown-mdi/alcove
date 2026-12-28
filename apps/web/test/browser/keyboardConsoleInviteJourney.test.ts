@@ -523,8 +523,8 @@ test("console invite: the cards on Review & create open, and show their errors a
   await toggle(control("checkbox", SWEEP_CONTROL_LABEL));
   await activate(control("button", /^Receipts and record keeping/));
   await expect
-    .element(page.getByText("These settings cannot be used").first())
-    .toBeInTheDocument();
+    .element(page.getByLabelText("How many times to retry a failed connection"))
+    .toBeInvalid();
   await expect
     .element(page.getByText("This run cannot start yet").first())
     .toBeInTheDocument();
@@ -651,9 +651,7 @@ test("console invite: browsing the secrets folder for the credential file, from 
   await expectStepAccessible(app.container);
   await activate(control("button", "Open ssh"));
   await activate(control("button", "Use id_ed25519_county_partner_exchange"));
-  await expect
-    .element(page.getByText("Selected:", { exact: true }))
-    .toBeInTheDocument();
+  await expect.element(page.getByText("Selected:")).toBeInTheDocument();
   await expectStepAccessible(app.container);
 });
 

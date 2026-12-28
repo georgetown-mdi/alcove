@@ -1451,7 +1451,7 @@ describe("ReceiptsCard: where the default key is kept", () => {
 
     for (const sentence of [
       "By default the console creates it in your working folder, or in the folder mounted at /run/signing where there is one. You can also pick a file in your secrets folder. Either way the configuration you take to the command line names the same file.",
-      "In use:Your working folder (default)",
+      "In use: Your working folder (default)",
       "Your signing key was made (.alcove-signing-identity.json in your working folder).",
       "Your signing key is written into your working folder, beside this exchange's other files, because it has to outlive the run and be a file you still have afterwards. Treat that folder like the results themselves: keep it readable only by you, and do not put it on shared storage. To keep the key apart from them, mount a folder of its own at /run/signing and start the console again.",
     ])
@@ -1486,7 +1486,7 @@ describe("ReceiptsCard: where the default key is kept", () => {
     expect(stub.bodies).toHaveLength(1);
     for (const sentence of [
       `By default the console keeps it as ${ACCOUNT_FILE} in ${ACCOUNT_FOLDER}. To keep it somewhere else, pick a file in your secrets folder. Either way`,
-      `In use:${ACCOUNT_FILE} in ${ACCOUNT_FOLDER} (default)`,
+      `In use: ${ACCOUNT_FILE} in ${ACCOUNT_FOLDER} (default)`,
       `Your signing key was made (${ACCOUNT_FILE} in ${ACCOUNT_FOLDER}).`,
       signingFolderIdentityAtRestNotice(ACCOUNT_KEY),
     ])
@@ -1754,7 +1754,7 @@ describe("ReceiptsCard: where the default key is kept", () => {
     await expect
       .element(page.getByText("Your signing key was"))
       .toMatchTextContent(`(${PICKED_IDENTITY} in your secrets folder).`);
-    expect(shown()).toContain(`In use:secrets / ${PICKED_IDENTITY}`);
+    expect(shown()).toContain(`In use: secrets / ${PICKED_IDENTITY}`);
 
     await page.getByRole("button", { name: "Use the default" }).click();
     expect(latestDraft.identityLocation).toBeUndefined();

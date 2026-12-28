@@ -16,6 +16,7 @@ import {
 } from "./mountedConfiguration";
 import { SftpAuthoringForm } from "./SftpAuthoringForm";
 import { sftpConnectionLabel } from "./sftpConnectionChoice";
+import { usePickerFocus } from "./stageFocus";
 
 import type { DisclosedSftpServer } from "@alcove/console-job-api/disclosedConfiguration";
 import type { ReactNode } from "react";
@@ -53,6 +54,7 @@ export function OpenedSftpConnection({
   credentials?: ReactNode;
 }) {
   const [formOpen, setFormOpen] = useState(false);
+  const { triggerRef } = usePickerFocus(formOpen);
   if (formOpen && editing !== undefined)
     return (
       <SftpAuthoringForm
@@ -101,7 +103,12 @@ export function OpenedSftpConnection({
       </Text>
       {editing !== undefined && (
         <Group gap="sm">
-          <Button size="xs" variant="default" onClick={() => setFormOpen(true)}>
+          <Button
+            ref={triggerRef}
+            size="xs"
+            variant="default"
+            onClick={() => setFormOpen(true)}
+          >
             {EDIT_CONNECTION_LABEL}
           </Button>
           {edited && (

@@ -1,6 +1,6 @@
 import { useId } from "react";
 
-import { Alert, Button, Stack, Text, VisuallyHidden } from "@mantine/core";
+import { Alert, Stack, Text, VisuallyHidden } from "@mantine/core";
 import {
   IconAlertCircle,
   IconAlertTriangle,
@@ -12,6 +12,7 @@ import {
   sanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
 
+import { BusyButton } from "@components/BusyButton";
 import { SAVE_AND_MAKE_TERMS_UPDATE_LABEL } from "@psi/termsUpdateLabels";
 import { useDeferredAnnouncement } from "@components/useDeferredAnnouncement";
 
@@ -58,9 +59,10 @@ import type { TermsSaveAndMakeState } from "./termsUpdateModel";
  *
  * What it shows is decided by {@link mountedConfiguration}, which is where the
  * copy lives; this holds the rendering and the live region. The polite region
- * announces the state's own heading alone -- the notices stay in reading order
- * below it -- and each visible Alert takes `role="presentation"` to displace
- * the Alert's live-region default, which would announce the same text twice.
+ * announces the state's own heading, and a refusal's reason with it -- the
+ * notices stay in reading order below it -- and each visible Alert takes
+ * `role="presentation"` to displace the Alert's live-region default, which would
+ * announce the same text twice.
  *
  * The refusal text is the console's own, composed around setting names taken
  * from the operator's file, so it is escaped once here at the sink it is
@@ -73,6 +75,13 @@ const NOTICES_TITLE = "What this configuration needs from you";
 const REFUSED_TITLE = "This configuration cannot be opened";
 const UNFINISHED_RUN_TITLE =
   "An earlier run may have sent your data, and no exchange record of it was saved";
+
+/** Why the console refused the file, for display. */
+function refusalReason(error: string): string {
+  return sanitizeForDisplay(error, {
+    maxLength: COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
+  });
+}
 
 /** What the polite region announces for each state; the empty string announces
  * nothing, which is what an unread offer and an in-flight read are. */
@@ -100,7 +109,7 @@ function announcementFor(
         : (configurationCheckNotRun(state) ?? OPENED_TITLE);
     }
     case "refused":
-      return REFUSED_TITLE;
+      return `${REFUSED_TITLE}. ${refusalReason(state.error)}`;
     case "absent":
       return NO_CONFIGURATION_IN_FOLDER;
     case "unavailable":
@@ -208,14 +217,14 @@ export function EditedTermsNotice({
             <Text size="sm">{warning.message}</Text>
             {action !== undefined && (
               <>
-                <Button
+                <BusyButton
                   variant="default"
                   disabled={action.disabled}
-                  loading={action.state.status === "saving"}
+                  busy={action.state.status === "saving"}
                   onClick={action.onSaveAndMake}
                 >
                   {SAVE_AND_MAKE_TERMS_UPDATE_LABEL}
-                </Button>
+                </BusyButton>
                 <p
                   role="status"
                   className={`${styles.statusLine} ${styles.statusLineDanger}`}
@@ -315,6 +324,7 @@ export function MountedConfigurationCard({
   const offerable = mountedConfigurationOfferable(state, sealed);
   const withheld =
     sealed && (state.status === "unread" || state.status === "unavailable");
+  const reading = state.status === "reading";
   const keyFile = keyFileNotice(state);
   const heldReasonId = useId();
   // Held with aria-disabled, not disabled, so that the button can still be
@@ -334,14 +344,14 @@ export function MountedConfigurationCard({
   );
   const closeOffer = !sealed && (
     <>
-      <Button
+      <BusyButton
         size="xs"
         variant="default"
         {...held}
         onClick={heldReason === undefined ? onClose : undefined}
       >
         {CLOSE_CONFIGURATION_LABEL}
-      </Button>
+      </BusyButton>
       {heldLine}
     </>
   );
@@ -361,37 +371,29 @@ export function MountedConfigurationCard({
       >
         {announcement}
       </VisuallyHidden>
-      {offerable && (
+      {(offerable || reading) && (
         <>
-          <Text size="sm">
-            {state.status === "unavailable"
-              ? CONFIGURATION_READ_UNAVAILABLE
-              : OPEN_CONFIGURATION_INVITATION}
-          </Text>
-          <Button
+          {offerable && (
+            <Text size="sm">
+              {state.status === "unavailable"
+                ? CONFIGURATION_READ_UNAVAILABLE
+                : OPEN_CONFIGURATION_INVITATION}
+            </Text>
+          )}
+          <BusyButton
             size="xs"
             variant="default"
             className={styles.wrapLabel}
-            {...held}
+            busy={reading}
+            {...(reading ? {} : held)}
             onClick={heldReason === undefined ? onOpen : undefined}
           >
             {OPEN_CONFIGURATION_LABEL}
-          </Button>
-          {heldLine}
+          </BusyButton>
+          {offerable && heldLine}
         </>
       )}
       {withheld && <Text size="sm">{CONFIGURATION_LOAD_SEALED}</Text>}
-      {state.status === "reading" && (
-        <Button
-          size="xs"
-          variant="default"
-          className={styles.wrapLabel}
-          loading
-          disabled
-        >
-          {OPEN_CONFIGURATION_LABEL}
-        </Button>
-      )}
       {state.status === "absent" && (
         <Text size="sm">{NO_CONFIGURATION_IN_FOLDER}</Text>
       )}
@@ -436,11 +438,7 @@ export function MountedConfigurationCard({
           icon={<IconAlertCircle aria-hidden />}
           title={REFUSED_TITLE}
         >
-          <Text size="sm">
-            {sanitizeForDisplay(state.error, {
-              maxLength: COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
-            })}
-          </Text>
+          <Text size="sm">{refusalReason(state.error)}</Text>
         </Alert>
       )}
     </Stack>
