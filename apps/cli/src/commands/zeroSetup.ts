@@ -36,7 +36,7 @@ import {
   commandLineLiteralCredentials,
   warnIfCommandLineHoldsLiteralCredential,
 } from "../literalCredentials";
-import { DEFAULT_KEY_FILE_HELP } from "../keyFile";
+import { NEW_KEY_FILE_HELP } from "../keyFile";
 import { optionalIdentity } from "../partyIdentity";
 import {
   payloadReceiveFillConfirmation,
@@ -214,7 +214,7 @@ export function builder(cmd: Argv): Argv {
             ")",
           "key-file":
             "where to write the key file when --save is given (default: " +
-            DEFAULT_KEY_FILE_HELP +
+            NEW_KEY_FILE_HELP +
             ")",
         },
       ),

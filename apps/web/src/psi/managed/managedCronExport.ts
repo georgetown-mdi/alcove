@@ -151,9 +151,10 @@ import type { OwnRelay } from "../transport/ownRelaySetting";
 export const CRON_EXPORT_CONFIG_FILE_NAME = "alcove.yaml";
 
 /** The key file name the export downloads and the emitted command's
- * `--key-file` names. It is not the CLI's default, `.alcove.key`
- * (`DEFAULT_KEY_PATH`, `apps/cli/src/keyFile.ts`): Chromium drops a leading dot
- * from a download's name, so that file would not land under it. */
+ * `--key-file` names. It is not the name the CLI writes, `.alcove.key`
+ * (`defaultKeyFileFor`, `apps/cli/src/keyFile.ts`): Chromium drops a leading dot
+ * from a download's name, so that file would not land under it. The command
+ * names it because 0.9.0-beta.3 and earlier do not look for it. */
 export const CRON_EXPORT_KEY_FILE_NAME = "alcove.key";
 
 /** The input CSV the emitted command links: the name a browser run reads from

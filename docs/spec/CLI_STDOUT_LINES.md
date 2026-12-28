@@ -135,7 +135,7 @@ It, the key file, and the note below are the files the command reads, and the lo
 Where `signing.mode` is not `certificate`, the command looks where a run would look for the signing identity if it signed, does not check that a file there loads, and reports no problem for it.
 The report says whether signed receipts are on or off and where the signing identity is; the line states only [what the configuration writes](#the-signing-settings).
 
-Where the configuration sets no `key_store`, the command then checks the key file a run reads, at `--key-file` or `.alcove.key` beside the configuration, resolved as a run resolves it: first as a file, as above, then read as a run reads it before it connects.
+Where the configuration sets no `key_store`, the command then checks the key file a run reads, at `--key-file` or `.alcove.key` beside the configuration, or the `alcove.key` there where there is no `.alcove.key`, resolved as a run resolves it: first as a file, as above, then read as a run reads it before it connects.
 A stated limit: the key file is read whole and with no time limit, as a run reads it, so a large file at the path is held in memory before it is checked, one too large to read as text is reported as `keyMalformed`, and a read that does not answer holds the command, as it holds a run.
 A key file that holds a key a run uses is then checked for where a run saves the rotated key: a folder holding it that this process cannot write in is a problem, except that a key file that is a mount point of its own, which a run refuses before it connects, is reported alone, since mounting the folder in its place mends both.
 A mount point is decided as a run decides it, from `/proc/self/mountinfo`, so it is found on Linux only.

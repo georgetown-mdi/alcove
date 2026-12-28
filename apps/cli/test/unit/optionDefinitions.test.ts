@@ -117,7 +117,7 @@ test.each([
   ],
   [
     keyFileFlag,
-    "key file, or omit the flag to use .alcove.key beside the configuration file.",
+    "key file, or omit the flag to use .alcove.key beside the configuration file, else alcove.key there.",
   ],
   [
     namedConfigFileFlag,

@@ -54,7 +54,11 @@ import type {
   KeyFileUnusableFailure,
 } from "@alcove/failure-causes/failureCause";
 import { shownPath } from "@alcove/party-files/commandLine";
-import { warnOfDefaultKeyFileConflict } from "@alcove/party-files/configFilePaths";
+import {
+  DEFAULT_KEY_FILE_NAME,
+  EXPORTED_KEY_FILE_NAME,
+  warnOfDefaultKeyFileConflict,
+} from "@alcove/party-files/configFilePaths";
 import {
   detectFileConflicts,
   FileExistsError,
@@ -72,28 +76,42 @@ export type { KeyFile } from "@alcove/core/config/keyFile";
 /** A store's kind and location, all a message about it reads. */
 type StoreNamed = Pick<KeyStore, "kind" | "location">;
 
-/**
- * Default path for the key file where no configuration file is named: the one
- * beside the default configuration, `./alcove.yaml`. Every command that reads
- * or writes the key file shares it, so a key written here is found without an
- * explicit `--key-file`.
- */
-export const DEFAULT_KEY_PATH = "./.alcove.key";
+/** Where a new key file is written without `--key-file`, as help states it. */
+export const NEW_KEY_FILE_HELP = `${DEFAULT_KEY_FILE_NAME} beside the configuration file`;
 
-const KEY_FILE_NAME = ".alcove.key";
+/** Where `--key-file` defaults to for a command that reads the key file, as
+ * its help states it. */
+export const DEFAULT_KEY_FILE_HELP = `${NEW_KEY_FILE_HELP}, else ${EXPORTED_KEY_FILE_NAME} there`;
 
-/** Where `--key-file` defaults to, as its help states it. */
-export const DEFAULT_KEY_FILE_HELP = `${KEY_FILE_NAME} beside the configuration file`;
+/** Whether nothing is at `filePath`, a link not followed; `false` where that
+ * cannot be told, so a file that cannot be looked at is not passed over. */
+function isAbsent(filePath: string): boolean {
+  try {
+    fs.lstatSync(filePath);
+    return false;
+  } catch (err) {
+    const { code } = err as NodeJS.ErrnoException;
+    return code === "ENOENT" || code === "ENOTDIR";
+  }
+}
 
 /**
  * The key file a command uses for the configuration file `configFile` where
- * no `--key-file` is given: `.alcove.key` in the folder holding it, which is
- * {@link DEFAULT_KEY_PATH} for a configuration in the working directory.
+ * no `--key-file` is given: `.alcove.key` in the folder holding it, or, where
+ * nothing has that name, an `alcove.key` that is there, the name of the web
+ * app's download. With neither, `.alcove.key`, the name a new key is written
+ * under. A command reads the key from the path this returned and saves the
+ * next one to it.
  */
 export function defaultKeyFileFor(configFile: string): string {
-  return path.dirname(configFile) === "."
-    ? DEFAULT_KEY_PATH
-    : besideFile(configFile, KEY_FILE_NAME);
+  const beside = (name: string): string =>
+    path.dirname(configFile) === "."
+      ? `./${name}`
+      : besideFile(configFile, name);
+  const keyFile = beside(DEFAULT_KEY_FILE_NAME);
+  if (!isAbsent(keyFile)) return keyFile;
+  const exported = beside(EXPORTED_KEY_FILE_NAME);
+  return isAbsent(exported) ? keyFile : exported;
 }
 
 // The default key files this process uses, each with the configuration file

@@ -24,7 +24,8 @@ import { expandTilde } from "@alcove/party-files/fileUtils";
 import { type ConnectionOverrides, DEFAULT_CONFIG_PATH } from "./config";
 import {
   DEFAULT_KEY_FILE_HELP,
-  DEFAULT_KEY_PATH,
+  defaultKeyFileFor,
+  NEW_KEY_FILE_HELP,
   useDefaultKeyFileFor,
 } from "./keyFile";
 import {
@@ -91,8 +92,8 @@ function localPathFlag(
 
 /**
  * Read `--key-file` through {@link localPathFlag}, defaulting to the key file
- * beside the `--config-file` named ({@link useDefaultKeyFileFor}), else to
- * {@link DEFAULT_KEY_PATH}: every command reads the path here, so the key is
+ * beside the `--config-file` named ({@link useDefaultKeyFileFor}), else beside
+ * {@link DEFAULT_CONFIG_PATH}: every command reads the path here, so the key is
  * read from and the rotated key written to one path.
  */
 export function keyFileFlag(argv: Arguments): string {
@@ -108,7 +109,7 @@ export function keyFileFlag(argv: Arguments): string {
     `to use ${DEFAULT_CONFIG_PATH}`,
   );
   return configFile === undefined
-    ? DEFAULT_KEY_PATH
+    ? defaultKeyFileFor(DEFAULT_CONFIG_PATH)
     : useDefaultKeyFileFor(configFile);
 }
 
@@ -544,7 +545,7 @@ export function addCommonBootstrapOptions(
       type: "string",
       describe:
         describe["key-file"] ??
-        `where to write the key file (default: ${DEFAULT_KEY_FILE_HELP})`,
+        `where to write the key file (default: ${NEW_KEY_FILE_HELP})`,
     })
     .option("identity", {
       type: "string",

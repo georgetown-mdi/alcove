@@ -1141,10 +1141,11 @@ downloads two files for `alcove exchange` to run under the host's own scheduler:
   security](SECURITY_DESIGN.md#key-file-security)).
 
 Saved into one folder, the two are what the command the panel shows opens. The
-command names the key file (`--key-file=alcove.key`), since the command line's
-default is `.alcove.key` and some browsers drop a leading dot from a
-download's name. Give the same option to any other command you run there, such
-as `alcove check`.
+command names the key file (`--key-file=alcove.key`), since the command line
+writes `.alcove.key` and some browsers drop a leading dot from a download's
+name. Any other command you run there, such as `alcove check`, uses
+`alcove.key` where there is no `.alcove.key`; with Alcove 0.9.0-beta.3 or
+earlier, give it the same option.
 
 The command reads `input.csv`, appends to `exchange.log`, and writes each run's
 result into the folder under that run's time stamp; on an exchange with an
@@ -1303,8 +1304,9 @@ its key file, whichever channel it runs over. It lands as a
 **configuration-only** exchange: the agreed terms, the connection, and the local
 settings, with no shared secret. Read it in, edit what is editable, download it
 again, and run it where the data and the scheduler are. The page shows the
-command to run; if the key file is named `alcove.key`, not `.alcove.key`, add
-`--key-file=alcove.key` to it. The list's one import control takes an
+command to run; if the key file is named `alcove.key`, not `.alcove.key`, and
+Alcove there is 0.9.0-beta.3 or earlier, add `--key-file=alcove.key` to it.
+The list's one import control takes an
 `alcove.yaml`, as it takes a backup file ([Eviction recovery is the import
 flow](#eviction-recovery-is-the-import-flow)).
 

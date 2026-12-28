@@ -256,7 +256,7 @@ In `--retain-files` mode the receiver does not delete exchange files after consu
 
 ## Key file security
 
-`.alcove.key` holds the shared secret that authenticates recurring exchanges. Treat it as a credential, with the same care as a private key or password. The commands below use the command line's default name, so use your file's own name if it is `alcove.key`.
+`.alcove.key` holds the shared secret that authenticates recurring exchanges. Treat it as a credential, with the same care as a private key or password. Everything here holds for an `alcove.key` too, the web application's export, which the command line uses and saves to where no `.alcove.key` is beside the configuration. The commands below use the default name, so use your file's own name if it is `alcove.key`.
 
 ### Required permissions
 
