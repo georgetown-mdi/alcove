@@ -181,8 +181,9 @@ describe("the console's alert for terms that differ", () => {
       termsChange: difference,
       context: { onStartPage: true },
       step:
-        "Choose Discard, then set the exchange up again with the terms you " +
-        "agree on.",
+        "Choose Discard. If alcove.yaml is in your working folder, move " +
+        "alcove.yaml and .alcove.key out of your working folder. Then set " +
+        "the exchange up again with the terms you agree on.",
     },
     {
       run: "an accepted run the start page found",
@@ -213,16 +214,15 @@ describe("the console's alert for terms that differ", () => {
     },
   );
 
-  test("says why terms that would not load were not written, then the plan", () => {
-    expect(
-      alertFor(difference, OPENED, {
-        kind: "terms-change-not-taken",
-        reason: "would-not-load",
-        invalidTerm: "linkage_terms.payload",
-      }).message,
-    ).toMatch(
-      /^Your partner's linkage terms would leave the configuration unable to load \(its linkage_terms\.payload term would be invalid\).* One of you applies/,
-    );
+  test("gives the plan alone for terms that would not load", () => {
+    for (const context of [OPENED, { seat: "acceptor" as const }, {}])
+      expect(
+        alertFor(difference, context, {
+          kind: "terms-change-not-taken",
+          reason: "would-not-load",
+          invalidTerm: "linkage_terms.payload",
+        }).message,
+      ).toBe(`${DIFFER} ${PLAN}`);
   });
 
   const unsent = {
@@ -293,19 +293,36 @@ describe("the console's alert for terms that differ", () => {
       expect(alertFor(termsChange, OPENED).message).not.toMatch(ask);
   });
 
-  test("where other terms differ too, gives the plan and where the columns are set", () => {
-    const failure = alertFor(
-      {
-        ...difference,
-        delta: { ...difference.delta, sent: unsent.delta.sent },
-      },
-      OPENED,
-    );
-    expect(failure.title).toBe("Your partner's linkage terms and yours differ");
-    expect(failure.message).toMatch(
-      /To send the columns your partner asks for, set them to be sent to your partner on the columns step\.$/,
-    );
-  });
+  const COLUMNS_STEP =
+    " To send the columns your partner asks for, set them to be sent to " +
+    "your partner on the columns step.";
+
+  test.each([
+    { also: "other terms", delta: { otherTerms: ["algorithm mismatch"] } },
+    {
+      also: "received columns",
+      delta: { received: { added: ["notes"], removed: [] } },
+    },
+    {
+      also: "the partner's deduplicate",
+      delta: { partnerDeduplicate: { expected: false, presented: true } },
+    },
+  ])(
+    "where $also differ too, gives the plan and where the columns are set",
+    ({ delta }) => {
+      const mixed = { ...unsent, delta: { ...unsent.delta, ...delta } };
+      for (const context of [OPENED, { seat: "acceptor" as const }]) {
+        const failure = alertFor(mixed, context);
+        expect(failure.title).toBe(
+          "Your partner's linkage terms and yours differ",
+        );
+        expect(failure.message.startsWith(`${DIFFER} ${PLAN} `)).toBe(true);
+        expect(failure.message.endsWith(COLUMNS_STEP)).toBe(true);
+        expect(failure.message).not.toContain("your partner stopped");
+      }
+      expect(alertFor(mixed, {}).message).not.toContain("columns step");
+    },
+  );
 });
 
 describe("the terms change as the web app shows it", () => {

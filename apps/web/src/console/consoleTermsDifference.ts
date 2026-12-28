@@ -7,17 +7,19 @@ import {
   TERMS_DIFFER_PLAN,
   TERMS_DIFFER_STOPPED,
 } from "@alcove/failure-causes/termsDifference";
-import { failureCauseSentence } from "@alcove/failure-causes/failureCause";
 
 import { LINKAGE_STRATEGY_LABEL } from "@psi/linkageStrategyChoice";
 import { MAKE_TERMS_UPDATE_LABEL } from "@psi/termsUpdateLabels";
 import { unsentColumnsCopy } from "@exchange/unsentColumnsCopy";
 
+import {
+  moveOutOfWorkingFolderStep,
+  upperFirst,
+} from "./consoleInvitationModel";
 import { APPLY_TERMS_LABEL } from "./termsChangeRecoveryModel";
 import { DISCARD_AND_OPEN_THE_CONFIGURATION } from "./mountedConfiguration";
 import { TERMS_APPLY_INPUT_LABEL } from "./termsUpdateModel";
 import { consoleNewInvitationStep } from "./partnerCertificateRefusal";
-import { upperFirst } from "./consoleInvitationModel";
 
 import type { ExchangeSeat } from "@exchange/exchangeRun";
 import type { FailureCause } from "@alcove/failure-causes/failureCause";
@@ -67,30 +69,47 @@ function foundRunStep(seat: ExchangeSeat): string {
   return seat === "acceptor"
     ? "Ask your partner for a new invitation with the terms you agree on, " +
         "then choose Discard and accept it."
-    : "Choose Discard, then set the exchange up again with the terms you " +
-        "agree on.";
+    : "Choose Discard. If alcove.yaml is in your working folder, " +
+        `${moveOutOfWorkingFolderStep()}. Then set the exchange up again ` +
+        "with the terms you agree on.";
 }
 
 /**
  * The alert for a run the parties' terms stopped, from the event's facts and
- * the run's kind. Where the partner stopped it over nothing but columns this
- * party does not send, and the run's columns are set on a step here, the copy
- * names them and that step; otherwise it is the plan both parties read, then
- * how this run does its part. The terms themselves are listed beneath it.
+ * the run's kind. Where the only difference is columns this party does not
+ * send, and the run's columns are set on a step here, the copy names them and
+ * that step; otherwise it is the plan both parties read, then how this run
+ * does its part. The terms themselves are listed beneath it.
  */
 export function consoleTermsDifferenceContent(
   { delta, proposalWritten, firstRun }: RelayedTermsChange,
   cause: FailureCause | undefined,
   { seat, opened, quickExchange, onStartPage }: TermsDifferenceRun,
 ): TermsDifferenceContent {
+  const plan = `${TERMS_DIFFER_STOPPED} ${TERMS_DIFFER_PLAN}`;
+  // No step follows: applying the partner's terms would leave the
+  // configuration unable to load.
+  if (
+    cause?.kind === "terms-change-not-taken" &&
+    cause.reason === "would-not-load"
+  )
+    return {
+      title: TERMS_DIFFER,
+      message: plan,
+      settingsCannotResolve: true,
+    };
   const startOver = onStartPage
     ? DISCARD_AND_OPEN_THE_CONFIGURATION
     : "start over";
   const askedFor = delta.sent?.removed ?? [];
   const setsColumnsHere = opened || (seat === "acceptor" && !onStartPage);
+  // This party never refuses over the columns it sends, so where nothing else
+  // differs and it gave no cause of its own, the partner stopped the run.
   if (
     cause === undefined &&
     askedFor.length > 0 &&
+    delta.received === undefined &&
+    delta.partnerDeduplicate === undefined &&
     delta.otherTerms.length === 0 &&
     setsColumnsHere
   )
@@ -103,17 +122,13 @@ export function consoleTermsDifferenceContent(
       }),
       invitationMayResolve: true,
     };
-  const stopped =
-    cause?.kind === "terms-change-not-taken" &&
-    cause.reason === "would-not-load"
-      ? failureCauseSentence(cause)
-      : TERMS_DIFFER_STOPPED;
+  const columnsStep =
+    askedFor.length > 0 && setsColumnsHere
+      ? " To send the columns your partner asks for, set them to be sent " +
+        "to your partner on the columns step."
+      : "";
   const step = opened
     ? openedConfigurationStep(proposalWritten, startOver) +
-      (askedFor.length > 0
-        ? " To send the columns your partner asks for, set them to be sent " +
-          "to your partner on the columns step."
-        : "") +
       (firstRun === true && (delta.received?.removed.length ?? 0) > 0
         ? " To receive the columns your partner does not send, ask them to " +
           "send those columns."
@@ -125,7 +140,7 @@ export function consoleTermsDifferenceContent(
         : `${upperFirst(consoleNewInvitationStep(seat))}.`;
   return {
     title: TERMS_DIFFER,
-    message: `${stopped} ${TERMS_DIFFER_PLAN} ${step}`,
+    message: `${plan} ${step}${columnsStep}`,
     settingsCannotResolve: true,
   };
 }
