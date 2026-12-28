@@ -1,4 +1,5 @@
 import { loadCSVFile } from "@alcove/csv/file";
+import { whenDiagnostic } from "@utils/diagnostics";
 
 import { attachWorkerFailure, errorFromWorkerEvent } from "./workerEventError";
 
@@ -198,11 +199,12 @@ export async function loadCSVFileOffMainThread(
 async function importDefaultSpawn(): Promise<SpawnCSVParseWorker> {
   try {
     return (await import("./csvParseWorkerClient")).defaultSpawnCSVParseWorker;
-  } catch (cause) {
+  } catch (error) {
+    // Not set as the cause: the display of an error includes its cause chain.
+    whenDiagnostic(() => console.error(error));
     throw new Error(
       "This page could not load a part it needs to read a large file. " +
         "Check your connection, reload the page, and choose the file again.",
-      { cause },
     );
   }
 }

@@ -344,15 +344,10 @@ describe("loadCSVFileOffMainThread: worker dispatch", () => {
     const error = await loadCSVFileOffMainThread(file).catch(
       (thrown: unknown) => thrown,
     );
-    expect(error).toMatchObject({
-      name: "Error",
-      message:
-        "This page could not load a part it needs to read a large file. " +
+    expect(error).toMatchObject({ name: "Error" });
+    expect(fileReadFailureMessage(error)).toBe(
+      "This page could not load a part it needs to read a large file. " +
         "Check your connection, reload the page, and choose the file again.",
-      cause: expect.any(Error),
-    });
-    expect(fileReadFailureMessage(error)).toMatch(
-      /^This page could not load a part it needs to read a large file\./,
     );
   });
 
