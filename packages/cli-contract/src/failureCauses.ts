@@ -42,7 +42,8 @@ export function toStreamCount(value: number): number {
 /**
  * A path only this party chooses, as it was typed: a program can open it, and a
  * page shows a Windows path with single backslashes. Control characters and
- * line separators are replaced, and a second pass changes nothing more.
+ * line separators are replaced, and a second pass changes nothing more in a path
+ * within the cap.
  */
 function ownPathField(path: string): string {
   return redactAndRenderOperatorSuppliedText(operatorSuppliedText(path), {
