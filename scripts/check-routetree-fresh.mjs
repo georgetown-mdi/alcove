@@ -47,6 +47,7 @@ const WEB_CONFIG = "apps/web/vite.config.ts";
 // What the web config imports by a computed path under vitest, which following
 // its imports does not reach.
 const COMPUTED_PATH_IMPORTS = [
+  "apps/web/test/devServer/downloadCommands.ts",
   "apps/web/test/devServer/relayTls.ts",
   "apps/web/test/devServer/sshTargetCommands.ts",
   "apps/web/test/liveWebrtc/legCommands.ts",
