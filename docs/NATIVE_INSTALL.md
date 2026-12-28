@@ -19,9 +19,9 @@ If the release you want has none, use the container image, or the [web app](WEB_
 - **It is a preview.** The installer is not signed, so Windows will warn you when you install it.
 - **It is for x64 computers**, those with an Intel or AMD processor.
 - **It is tested on GitHub's Windows machines**, with command line exchanges over SFTP, a shared folder on the same machine, and WebRTC, an exchange between the console and the command line, an install by an account that is not an administrator, and an upgrade over an earlier version.
-- **It is tested on a Windows 11 desktop**, installed for every user, with small test files: command line exchanges through a shared folder on the same computer, by hand and as a scheduled task; through a network folder; and over WebRTC with a partner on another computer, directly and through a relay. An exchange through the console also completed.
-- **SFTP to another computer did not finish.** The one exchange tried there, through an SSH tunnel, ran about 13 times slower than one through a local folder and was stopped at 10 minutes. The cause is not known. If you use SFTP, run a test exchange first.
-- **Not tested yet:** Windows on ARM, and an exchange through a network folder that is scheduled or started from the console.
+- **It is tested on a Windows 11 desktop**, installed for every user, with small test files: command line exchanges through a shared folder on the same computer, by hand and as a scheduled task; through a network folder, by hand and as a scheduled task; and over WebRTC with a partner on another computer, directly and through a relay. Exchanges through the console also completed, including through a network folder. Those through a network folder were started by requests to the console, not from its screens.
+- **SFTP to a server on another computer completed**, with a small test file and a test SFTP server on the same local network. It took 1 minute when [checking for files](CLI.md#changing-your-own-settings) every 200 milliseconds, and 16 minutes with the default of every 5 seconds. Check more often only if you control the server. A distant server takes longer, because each linkage key needs many round trips.
+- **Not tested yet:** Windows on ARM.
 
 ## What you give up
 
@@ -31,7 +31,7 @@ A security team that wants to harden Alcove should start from the container imag
 | | Container image | This install |
 | --- | --- | --- |
 | Files Alcove can reach | The folders you mount | Every file your Windows account can reach |
-| Network | [Can be cut off or limited](DEPLOYMENT.md#restricting-the-containers-outbound-network-access) | Whatever your computer allows |
+| Network | [Can be cut off or limited](DEPLOYMENT.md#restricting-the-containers-outbound-network-access) | Whatever your computer allows; [firewall rules](#limit-what-alcove-can-reach-with-the-firewall) can limit it to an SFTP server |
 | Alcove's program files | The running program cannot change them | Your account can change them, unless Alcove is installed [for every user](#for-every-user) |
 | FIPS | The `-fips` image embeds a [validated module](COMPLIANCE.md#fips-140) | No validated module |
 | The matching engine's compiled code | [Compared with a rebuild from source](spec/THIRD_PARTY_CODE.md#the-vendored-openminedpsijs-addon) | Not compared; its build provenance is checked |
@@ -201,17 +201,17 @@ To set up a first exchange, follow [Your first recurring exchange](CLI.md#your-f
 ## Run it on a schedule
 
 1. Run the exchange once by hand.
-2. Create the task. If you ran the exchange in the console, paste the line its last step, **Run this exchange on a schedule**, shows. It names your working folder already. Otherwise use the command in [Windows Task Scheduler](CLI.md#windows-task-scheduler).
+2. Create the task. If you ran the exchange in the console, paste the line its last step, **Run this exchange on a schedule**, shows. It names your working folder already. Otherwise use the command in [Windows Task Scheduler](CLI.md#windows-task-scheduler). If the exchange uses a network folder, `alcove.yaml` must name it by its network path, such as `\\server\share\folder`, not a mapped drive's letter: the task does not have your mapped drives.
 3. Have the task run as the Windows account that set up the exchange. Your keys are readable by that account only.
 4. That command makes a task that runs only while the account is signed in. To have it run at other times too, open the task's properties in Task Scheduler, choose **Run whether user is logged on or not**, and type the account's password when Windows asks. An account that is not an administrator then also needs [the right to log on as a batch job](#if-the-task-never-starts).
-5. At a time agreed with your partner, run the task once in Task Scheduler and check its **Last Run Result**. `0x0` is success.
+5. At a time agreed with your partner, run the task once in Task Scheduler and check that its **Last Run Time** is the time you ran it and its **Last Run Result** is `0x0`, which is success.
 
 ### If the task never starts
 
 If the account was signed out at the scheduled time, check the setting in step 4 above.
 
 Without the right to log on as a batch job, a task with that setting does not start and Windows shows no error.
-The task stays **Ready**, and its **Last Run Result** is `0x41303`, which means that it has not run yet.
+The task stays **Ready**. Its **Last Run Result** is `0x41303` if it has never run. If it has, the result and the **Last Run Time** are still those of the last run.
 
 An administrator gives the account the right:
 
@@ -220,6 +220,55 @@ An administrator gives the account the right:
 3. Open **Log on as a batch job** and add the account.
 
 If your agency sets this by group policy, ask your IT department to add the account there.
+
+## Limit what Alcove can reach with the firewall
+
+This step is optional, and needs an administrator.
+Three Windows Defender Firewall rules keep Alcove's `node.exe`, the program that makes its connections, from reaching any other address or port than your SFTP server's.
+Other programs on the computer are not limited.
+
+A rule that only allows the server limits nothing: Windows allows outbound connections by default.
+So these rules block everything else.
+
+In a PowerShell window opened as administrator, put your SFTP server's IPv4 address and port in the first two lines, and run:
+
+```powershell
+$server = "203.0.113.24"   # the SFTP server's IPv4 address
+$port = 22                 # its port
+$node = "$env:ProgramFiles\Alcove\node\node.exe"
+
+function Step-Address([string]$address, [int]$step) {
+  $b = [Net.IPAddress]::Parse($address).GetAddressBytes(); [Array]::Reverse($b)
+  $b = [BitConverter]::GetBytes([uint32]([BitConverter]::ToUInt32($b, 0) + $step)); [Array]::Reverse($b)
+  ([Net.IPAddress]$b).ToString()
+}
+$others = "0.0.0.0-$(Step-Address $server -1)", "$(Step-Address $server 1)-255.255.255.255", "::-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"
+
+New-NetFirewallRule -DisplayName "Alcove: no other address" -Direction Outbound -Program $node -Action Block -RemoteAddress $others
+New-NetFirewallRule -DisplayName "Alcove: no other port" -Direction Outbound -Program $node -Action Block -Protocol TCP -RemoteAddress $server -RemotePort "0-$($port - 1)", "$($port + 1)-65535"
+New-NetFirewallRule -DisplayName "Alcove: no UDP" -Direction Outbound -Program $node -Action Block -Protocol UDP -RemoteAddress $server
+```
+
+The commands are for Alcove installed [for every user](#for-every-user).
+If it is installed for your account, set `$node` to the full path of `node\node.exe` in `%LOCALAPPDATA%\Programs\Alcove`.
+Write that path out: in an administrator's window, `%LOCALAPPDATA%` can belong to another account.
+
+Then run a test exchange.
+To undo the rules, run this as administrator:
+
+```powershell
+Remove-NetFirewallRule -DisplayName "Alcove: *"
+```
+
+What the rules do not cover:
+
+- **A server whose address can change.** They are for one server with a fixed IPv4 address, not for a server with several addresses or a server name whose address changes.
+- **A network folder.** Windows itself talks to the file server, so these rules do not limit it.
+- **A WebRTC exchange.** It has to reach other addresses, which these rules block.
+
+They were tried with a command line exchange, an install for every user, one SFTP server, and Windows' default of allowing outbound connections.
+Whether the UDP and IPv6 blocks take effect was not tested.
+For the container image, see [Restricting the container's outbound network access](DEPLOYMENT.md#restricting-the-containers-outbound-network-access).
 
 ## Check a network shared folder
 
