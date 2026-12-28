@@ -280,7 +280,8 @@ const NOTES = {
   "condition-only": "No matching key uses it to match.",
 };
 
-const unstopped = () => page.getByTestId("coverage-unstopped-blank");
+const neutralLine = (type: string, note: string) =>
+  page.getByText(`produces no ${type} in any row. ${note}`);
 const cleaningRow = () => page.getByRole("button", { name: /^Cleaning/ });
 
 /** The Cleaning tab's card, announcement and count, once the file is swept. */
@@ -295,10 +296,8 @@ async function expectCleaningTab(shown: Shown): Promise<void> {
     return;
   }
   await expect
-    .element(unstopped())
-    .toMatchTextContent(
-      `produces no Social Security number in any row. ${NOTES[shown]}`,
-    );
+    .element(neutralLine("Social Security number", NOTES[shown]))
+    .toBeInTheDocument();
   expect(alarm().query()).toBeNull();
   expect(headerWarning().query()).toBeNull();
   expect(page.getByText(/Coverage warning/).query()).toBeNull();
@@ -363,10 +362,8 @@ test("accept: the Cleaning tab of a blank column only a key's condition reads", 
   await expectHeadingFocused("Cleaning");
   await page.getByRole("button", { name: /^Date of birth/ }).click();
   await expect
-    .element(unstopped())
-    .toMatchTextContent(
-      `produces no date of birth in any row. ${NOTES["condition-only"]}`,
-    );
+    .element(neutralLine("date of birth", NOTES["condition-only"]))
+    .toBeInTheDocument();
   expect(alarm().query()).toBeNull();
   expect(headerWarning().query()).toBeNull();
   expect(page.getByText(/Coverage warning/).query()).toBeNull();
