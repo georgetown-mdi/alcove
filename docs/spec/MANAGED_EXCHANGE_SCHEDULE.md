@@ -315,7 +315,8 @@ Two boundaries the occupancy holds:
   would record the operator's own cancellation (see the `"cancelled"` row in
   [The failure kinds](MANAGED_EXCHANGE_RUNS.md#the-failure-kinds)), which is a different
   fact.
-- **Nothing is re-attempted once the data exchange began.** Past that phase
+- **Nothing is re-attempted once the data exchange began** in one of the
+  window's own attempts. Past that phase
   boundary this run's payload could already have reached the partner, so a
   re-attempt would disclose a second time. The boundary gates the retry rather
   than the failure's kind. The next window runs as planned: a run that sent
@@ -368,12 +369,15 @@ An operator's own Run can take the lock at any time during the search. A
 read before each look and once more as the window closes. Any other entry stays
 in the history and changes nothing about the search or the window.
 
-Three limits. A copy that keeps one size and one last-modified instant for a whole
+Four limits. A copy that keeps one size and one last-modified instant for a whole
 pacing interval is not told from a finished file, and the attempt at the
 window's open makes no such check. A file that appears within about two pacing
 intervals of the close is not run. An app started again after an operator's own
-Run recorded a later entry finds no open search, so it makes an attempt at once,
-and is notified again if the file is still missing.
+Run recorded a later entry, other than a success or another missing input file,
+finds no open search, so it makes an attempt at once, and the operator is
+notified again if the file is still missing. An operator's own Run that failed
+after its data exchange began does not end the search either, so the window's
+next attempt can send the same partner this party's records a second time.
 
 #### What each attempt reads
 

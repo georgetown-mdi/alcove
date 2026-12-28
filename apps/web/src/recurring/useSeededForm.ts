@@ -59,8 +59,8 @@ export function useSeededForm<TSeed, TValues extends object>(
         return { seed, values: { ...values, ...fields } };
       }),
     save: async (write) => {
-      // Held even where nothing is typed, so that a field typed back to its old
-      // value while the save runs is told from one left alone.
+      // `held` can have nothing typed in it and values older than `latest`,
+      // which the merge below would keep as typed: hold what is shown instead.
       setHeld(shown);
       const stored = await write();
       setHeld((current) => {
