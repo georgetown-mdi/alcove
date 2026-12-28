@@ -39,7 +39,7 @@ const SHARED_SECRET = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const CSV_FIELDS = ["ssn", "last_name", "first_name", "date_of_birth"];
 const CSV =
   "ssn,last_name,first_name,date_of_birth\n" +
-  "123456789,SMITH,JOHN,19900115\n" +
+  "223456789,SMITH,JOHN,19900115\n" +
   "234567890,JONES,MARY,19850623\n";
 
 const RUN_DEADLINE_MS = 60_000;
@@ -62,7 +62,7 @@ function writeConfig(connection: ConnectionConfig): void {
     "config",
     [
       {
-        ssn: "123456789",
+        ssn: "223456789",
         last_name: "SMITH",
         first_name: "JOHN",
         date_of_birth: "19900115",
@@ -434,12 +434,12 @@ test(
     const columns = [...CSV_FIELDS, "notes"];
     fs.writeFileSync(
       path.join(work, "input.csv"),
-      `${columns.join(",")}\n123456789,SMITH,JOHN,19900115,n\n`,
+      `${columns.join(",")}\n223456789,SMITH,JOHN,19900115,n\n`,
     );
     const { linkageTerms } = prepareForExchange(
       {},
       "config",
-      [{ ssn: "123456789" }],
+      [{ ssn: "223456789" }],
       CSV_FIELDS,
     );
     const connection = {
@@ -484,7 +484,7 @@ test(
     fs.mkdirSync(shared);
     fs.writeFileSync(
       path.join(work, "phone.csv"),
-      `${CSV_FIELDS.join(",")},phone\n123456789,SMITH,JOHN,19900115,2125550101\n`,
+      `${CSV_FIELDS.join(",")},phone\n223456789,SMITH,JOHN,19900115,2125550101\n`,
     );
     const quick = (input: string): Promise<FailedRun> =>
       runCli([
@@ -510,7 +510,7 @@ async function runUrlAccept(extra: Array<string>): Promise<FailedRun> {
   const input = path.join(work, "accept-input.csv");
   fs.writeFileSync(
     input,
-    "first_name,last_name,dob,ssn\nAlice,Smith,1990-01-02,123456789\n",
+    "first_name,last_name,dob,ssn\nAlice,Smith,1990-01-02,223456789\n",
   );
   return runCli([
     "accept",

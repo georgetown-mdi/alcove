@@ -16,6 +16,7 @@ import {
   formatFileAge,
   formatWaitDuration,
   MATCHES_OVER_LIMIT_REMEDY,
+  MATCHING_VALUE_TYPES,
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
   RELAY_CLOCKS,
   RELAY_CONNECTION_FAILURES,
@@ -590,6 +591,23 @@ const SAMPLES: {
       availableBytes: 1_000_000_000,
     },
   ],
+  "matching-column-blank": [
+    {
+      kind: "matching-column-blank",
+      columns: [{ name: "ssn", type: "ssn" }],
+    },
+    {
+      kind: "matching-column-blank",
+      columns: [
+        { name: "Client SSN", type: "ssn" },
+        { name: "phone", type: "phone_number" },
+      ],
+    },
+    {
+      kind: "matching-column-blank",
+      columns: MATCHING_VALUE_TYPES.map((type) => ({ name: type, type })),
+    },
+  ],
   "final-message-unconfirmed": [
     { kind: "final-message-unconfirmed", ending: "wait-expired" },
     { kind: "final-message-unconfirmed", ending: "link-lost" },
@@ -986,6 +1004,32 @@ describe("the failure-cause catalog", () => {
     ).toEqual([
       "The 40,000,000 CSV records this command reads need at least 5.76 GB of heap, more than this process's limit of 4.40 GB, so it stopped.",
       "Your partner's message is 52.4 MB and needs about 3.00 GB of memory to process, but this machine has 1.00 GB available now, so the exchange stopped.",
+    ]);
+  });
+
+  test("blank matching columns read as expected", () => {
+    expect(
+      SAMPLES["matching-column-blank"].map((cause) =>
+        failureCauseSentence(cause),
+      ),
+    ).toEqual([
+      'Column "ssn" produces no Social Security number in any row, so it cannot be used for matching, and nothing was sent to your partner.',
+      'Column "Client SSN" produces no Social Security number and column "phone" produces no phone number in any row, so they cannot be used for matching, and nothing was sent to your partner.',
+      'Column "ssn" produces no Social Security number, ' +
+        'column "ssn4" produces no last 4 digits of a Social Security number, ' +
+        'column "common_id" produces no common ID, ' +
+        'column "first_name" produces no first name, ' +
+        'column "last_name" produces no last name, ' +
+        'column "date_of_birth" produces no date of birth, ' +
+        'column "phone_number" produces no phone number, ' +
+        'column "email_address" produces no email address, ' +
+        'column "street_number" produces no street number, ' +
+        'column "street_name" produces no street name, ' +
+        'column "unit" produces no apartment or unit number, ' +
+        'column "city" produces no city, ' +
+        'column "zip_code" produces no ZIP code, ' +
+        'column "state" produces no state, and ' +
+        'column "county" produces no county in any row, so they cannot be used for matching, and nothing was sent to your partner.',
     ]);
   });
 
@@ -2176,6 +2220,28 @@ describe("failureCauseFromUntrusted", () => {
         records: 2_000_000,
         needBytes: 390_000_000,
       },
+    ],
+    [
+      "blank matching columns naming none",
+      { kind: "matching-column-blank", columns: [] },
+    ],
+    [
+      "a blank matching column with no name",
+      { kind: "matching-column-blank", columns: [{ name: "", type: "ssn" }] },
+    ],
+    [
+      "blank matching columns with one type off the list",
+      {
+        kind: "matching-column-blank",
+        columns: [
+          { name: "ssn", type: "ssn" },
+          { name: "id", type: "identifier" },
+        ],
+      },
+    ],
+    [
+      "a blank matching column that is not an object",
+      { kind: "matching-column-blank", columns: ["ssn"] },
     ],
     [
       "an unconfirmed last message with no ending",

@@ -46,15 +46,15 @@ const CSV_HEADER = "ssn,last_name,first_name,date_of_birth";
 const CSV_FIELDS = ["ssn", "last_name", "first_name", "date_of_birth"];
 const INVITER_CSV =
   `${CSV_HEADER}\n` +
-  "123456789,SMITH,JOHN,19900115\n" +
+  "223456789,SMITH,JOHN,19900115\n" +
   "234567890,JONES,MARY,19850623\n";
 const ACCEPTOR_CSV =
   `${CSV_HEADER}\n` +
-  "123456789,SMITH,JOHN,19900115\n" +
+  "223456789,SMITH,JOHN,19900115\n" +
   "456789012,WHITE,JAMES,19880520\n";
 const PROVISION_ROWS = [
   {
-    ssn: "123456789",
+    ssn: "223456789",
     last_name: "SMITH",
     first_name: "JOHN",
     date_of_birth: "19900115",

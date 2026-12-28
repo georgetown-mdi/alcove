@@ -27,12 +27,12 @@ const PEER_TIMEOUT_SECONDS = 30;
 
 const SENDER_CSV =
   "ssn,last_name,first_name,date_of_birth,dob,program_code,case_id,household_id\n" +
-  "123456789,SMITH,JOHN,19900115,19900115,A1,c-1,h-1\n" +
+  "223456789,SMITH,JOHN,19900115,19900115,A1,c-1,h-1\n" +
   "234567890,JONES,MARY,19850623,19850623,B2,c-2,h-2\n" +
   "345678901,BROWN,ROBERT,19920815,19920815,C3,c-3,h-3\n";
 const RECEIVER_CSV =
   "ssn,last_name,first_name,date_of_birth\n" +
-  "123456789,SMITH,JOHN,19900115\n" +
+  "223456789,SMITH,JOHN,19900115\n" +
   "234567890,JONES,MARY,19850623\n" +
   "456789012,WHITE,JAMES,19880520\n";
 

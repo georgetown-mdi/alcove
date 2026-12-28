@@ -256,7 +256,7 @@ kept as written and never compared
 ([`linkage_terms.version`](../EXCHANGE_REFERENCE.md#linkage_termsversion)).
 It is optional in a hand-authored file, where its
 absence means 1, and every file Alcove writes states it. This build reads
-versions 1, 2, 3 and 4 (`EXCHANGE_FILE_VERSION_POLICY`,
+versions 1, 2, 3, 4 and 5 (`EXCHANGE_FILE_VERSION_POLICY`,
 `packages/core/src/config/exchangeSpec.ts`).
 
 The format's version table (`FormatVersionPolicy`,
@@ -274,6 +274,7 @@ counts only where the field holds that value.
 | `key_store` | 2 | yes |
 | `linkage_terms.linkage_fields[].type` holding `common_id` | 4 | yes |
 | `metadata[].type` holding `common_id` | 4 | yes |
+| `allowed_blank_columns` | 5 | yes |
 
 Version 2 is the version a file holding either field is written at.
 `0.9.0-beta.1` refuses both fields, and its `alcove exchange` refuses a
@@ -298,6 +299,14 @@ types a column `common_id` by hand need not change the file's version.
 terms in place, so terms it applies that hold `common_id` can leave the file
 below version 4.
 An earlier build refuses either file at the type rather than by its version.
+
+Version 5 is the version a file holding `allowed_blank_columns` is written at
+([EXCHANGE_REFERENCE.md](../EXCHANGE_REFERENCE.md#allowed_blank_columns)).
+Every earlier build refuses the key, and a build that reads up to version 4
+refuses a version-5 file by its version, naming both versions.
+This build reads the key under an earlier version too, so an operator who
+adds it by hand need not change the file's version; an earlier build refuses
+that file at the key.
 
 `parseExchangeSpec` and `safeParseExchangeSpec` check the version in two places:
 

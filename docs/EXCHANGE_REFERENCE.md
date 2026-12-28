@@ -21,7 +21,7 @@ An exchange specification has four top-level components:
 | `metadata` | no | Descriptions of input fields and their roles |
 | `standardization` | no | Data cleaning and standardizing transformations applied before linkage |
 
-Beside them sit the optional top-level blocks [`authentication`](#authentication), [`signing`](#signing), [`key_store`](#key-store), [`retention_disposition`](#retention_disposition), [`include_own_columns`](#include_own_columns), [`include_matching_key`](#include_matching_key), [`csv_delimiter`](#csv_delimiter), [`format_version`](#format_version) and [`about`](#about), and the terms enforcement record [`expected_partner_deduplicate`](#expected_partner_deduplicate). A key the configuration schema does not read is rejected when the configuration is read, at any level: at the top level, and inside any block, such as `linkage_terms`, a `linkage_fields` entry, `connection` and its `server` and `options`, `metadata`, `standardization`, `authentication`, `signing`, and `key_store`, except the keys of `connection.provider_options`. The error names the key and the block holding it, and no exchange runs until it is corrected. `alcove invite`, `alcove terms update`, and `alcove record verify --partner-terms` read only the blocks they use, so a key outside those is refused by the file's next whole-file read (`alcove exchange`, `alcove terms apply`). What this means when a file written by a newer web application is loaded by an older CLI: [EXCHANGE_FILE.md](spec/EXCHANGE_FILE.md#what-an-older-cli-does-with-a-newer-file).
+Beside them sit the optional top-level blocks [`authentication`](#authentication), [`signing`](#signing), [`key_store`](#key-store), [`retention_disposition`](#retention_disposition), [`include_own_columns`](#include_own_columns), [`include_matching_key`](#include_matching_key), [`allowed_blank_columns`](#allowed_blank_columns), [`csv_delimiter`](#csv_delimiter), [`format_version`](#format_version) and [`about`](#about), and the terms enforcement record [`expected_partner_deduplicate`](#expected_partner_deduplicate). A key the configuration schema does not read is rejected when the configuration is read, at any level: at the top level, and inside any block, such as `linkage_terms`, a `linkage_fields` entry, `connection` and its `server` and `options`, `metadata`, `standardization`, `authentication`, `signing`, and `key_store`, except the keys of `connection.provider_options`. The error names the key and the block holding it, and no exchange runs until it is corrected. `alcove invite`, `alcove terms update`, and `alcove record verify --partner-terms` read only the blocks they use, so a key outside those is refused by the file's next whole-file read (`alcove exchange`, `alcove terms apply`). What this means when a file written by a newer web application is loaded by an older CLI: [EXCHANGE_FILE.md](spec/EXCHANGE_FILE.md#what-an-older-cli-does-with-a-newer-file).
 
 This document writes each key in snake_case. A key is also read in camelCase, so `key_store` and `keyStore` are the same block, except the keys of `connection.provider_options`, which are taken as written. `alcove check` refuses a file that writes one key both ways.
 
@@ -1566,6 +1566,32 @@ The column is written last, and verification of a result containing it is unaffe
 
 ---
 
+## Columns that may be blank
+
+Optional. A run stops before it connects when a column of your input that it matches on has no value in any row, since every key that reads the column would match nothing. This key names the columns that may be blank all the same, for a file where a missing column of values is expected.
+
+### `allowed_blank_columns`
+
+*Type:* list of strings (column names of your input file)
+*Required:* no
+*Default:* none, so no column may be blank
+*Consistency:* none (per-party; not exchanged)
+
+```yaml
+allowed_blank_columns:
+  - phone
+```
+
+- **What counts as blank.** A column is blank when no row has a value left after your [cleaning steps](#data-standardizing-transformations), so a phone column holding only `N/A`, or a date column in another format than the one configured, is blank too. It is judged for each linkage field the column supplies: a `ssn` column that holds only last-four values is blank for a full Social Security number, though it supplies the last four digits. A file with no rows does not stop.
+- **Which columns are looked at.** The columns an element of a linkage key reads. A column only a key's [missing-field condition](#keys-that-run-only-where-a-field-is-missing) reads is not, since the condition is there for its missing value.
+- **What it does not see.** The check reads one row at a time. It does not see values left out because too many records share them, or values a key element's own `transform` steps drop.
+- **A listed column runs as it did without the check.** Keys that read it find no matches, and the other keys run. Each name is written as your input's header has it. `alcove exchange` warns about a name the input file does not have.
+- **What your partner learns.** Alcove does not tell your partner about this setting: it is not a linkage term, and it is not in an invitation, a terms update, or the exchange record. Your partner's software may be able to tell that the column had no values.
+
+`--allow-blank-column` names the columns on a command that has no configuration yet, and is saved here where the command writes one ([A column with no values](CLI.md#a-column-with-no-values)). The console sets the key under **Other settings in alcove.yaml** on the "Review & create" step of an opened file.
+
+---
+
 ## The field delimiter of your files
 
 Optional. The field delimiter Alcove reads your input CSV by and writes your result file with.
@@ -1606,7 +1632,7 @@ Optional. Which version of the configuration format the file is written in, and 
 *Default:* 1  
 *Consistency:* none (describes the file, not the exchange)
 
-The version of the configuration format the file uses. A file Alcove writes states it, including the ones `alcove init`, `alcove invite` and `alcove accept` write; one you write by hand may leave it out. Alcove writes version 2 in a file that has [`connection.sftp_relay`](#connectionsftp_relay) or [`key_store`](#key-store), and version 1 in any other. You can add either of those to a version-1 file without changing its version. When Alcove updates one setting in your file, it leaves the rest as you wrote it, this field included. An Alcove that reads an older version than the file states refuses the file, naming both versions, so update Alcove to run it. How versions are chosen: [EXCHANGE_FILE.md](spec/EXCHANGE_FILE.md#versioning-and-compatibility-policy).
+The version of the configuration format the file uses. A file Alcove writes states it, including the ones `alcove init`, `alcove invite` and `alcove accept` write; one you write by hand may leave it out. Alcove writes version 2 in a file that has [`connection.sftp_relay`](#connectionsftp_relay) or [`key_store`](#key-store), version 4 in one with a `common_id` type, version 5 in one with [`allowed_blank_columns`](#allowed_blank_columns), and version 1 in any other. You can add any of those to a version-1 file without changing its version. When Alcove updates one setting in your file, it leaves the rest as you wrote it, this field included. An Alcove that reads an older version than the file states refuses the file, naming both versions, so update Alcove to run it. How versions are chosen: [EXCHANGE_FILE.md](spec/EXCHANGE_FILE.md#versioning-and-compatibility-policy).
 
 ```yaml
 format_version: 1
@@ -2006,6 +2032,7 @@ The cells:
 | `retention_disposition` | authored (`alcove config set`) | authored | authored |
 | `include_own_columns` | authored (`alcove config set`) | authored | authored |
 | `include_matching_key` | authored (`--include-matching-key` overrides it for one run) | authored | carried |
+| `allowed_blank_columns` | authored (`alcove config set`, or `--allow-blank-column` for a new configuration) | authored (under Other settings) | refused |
 | `csv_delimiter` | authored | authored | authored |
 | `format_version` | authored (written by `alcove init`, `alcove invite`, and `alcove accept`, or by `alcove config set`) | not applicable | carried |
 | `about` | carried | carried (shown under Other settings, which can remove it) | carried |
@@ -2020,6 +2047,7 @@ A refused cell has one of these reasons:
 - **The web application stores no credential and connects with this browser's own settings**, so a connection setting outside the locator the invitation named is refused on import; which settings and why: [MANAGED_EXCHANGE_RECORD.md](spec/MANAGED_EXCHANGE_RECORD.md#the-connection-block-credential-free-by-composition).
 - **The console runs an opened file in place**, so its connection block runs as the file states it. What it refuses to open: [SERVER_JOB_CONFIGURATION.md](spec/SERVER_JOB_CONFIGURATION.md#what-it-refuses).
 - **It belongs in the key file.** `authentication.shared_secret` and `authentication.expires` belong in the key file beside the configuration, not in the configuration, so the web application refuses a file that states either.
+- **The web application does not stop a run for a blank column**, so it has no use for `allowed_blank_columns` and refuses a file that has it, naming the setting.
 
 ---
 

@@ -1,0 +1,78 @@
+/**
+ * Which columns a run matches on have no value in any row. Satisfiability
+ * checks that a column is there, never that it holds anything, so a blank
+ * column passes it and every key reading the column finds nothing
+ * (docs/EXCHANGE_REFERENCE.md, Columns that may be blank).
+ */
+
+import type { CSVRow } from "@alcove/csv/file";
+import type { ColumnMetadata } from "@alcove/linkage-terms/metadata";
+import type {
+  LinkageField,
+  LinkageTerms,
+} from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
+import { resolveFieldColumns } from "./standardization.ts";
+import type { StandardizedField } from "./standardization.ts";
+
+/** An input column the keys match on that gives a field no value in any row. */
+export interface BlankColumn {
+  /** The column's name in this party's own input. */
+  name: string;
+  /** The type of each linkage field the column gives no value for. */
+  types: [LinkageField["type"], ...Array<LinkageField["type"]>];
+}
+
+/**
+ * The columns an element of a linkage key reads that give a linkage field no
+ * value, in the terms' field order. Judged per field, so an `ssn` column
+ * holding only last-four values is blank for `ssn` though it supplies `ssn4`.
+ * A field only a key's `condition` reads does not count: the condition is
+ * there for its missing value. A column in `allowedBlankColumns` is left out,
+ * and `hasValue` is not asked about it.
+ */
+export function blankMatchingColumns(params: {
+  terms: LinkageTerms;
+  standardization: Standardization | undefined;
+  metadata: Array<ColumnMetadata>;
+  allowedBlankColumns: ReadonlyArray<string>;
+  /** Whether the linkage field of this name has a value in some row. */
+  hasValue: (fieldName: string) => boolean;
+}): Array<BlankColumn> {
+  const { terms, standardization, metadata, hasValue } = params;
+  const allowed = new Set(params.allowedBlankColumns);
+  const read = new Set(
+    terms.linkageKeys.flatMap(({ elements }) =>
+      elements.map(({ field }) => field),
+    ),
+  );
+  const resolution = resolveFieldColumns(terms, standardization, metadata);
+  const blank = new Map<string, BlankColumn>();
+  for (const { name, type } of terms.linkageFields) {
+    const column = resolution.get(name)?.column;
+    if (!read.has(name) || column === undefined || allowed.has(column))
+      continue;
+    if (hasValue(name)) continue;
+    const found = blank.get(column);
+    if (found === undefined) blank.set(column, { name: column, types: [type] });
+    else if (!found.types.includes(type)) found.types.push(type);
+  }
+  return [...blank.values()];
+}
+
+/**
+ * Whether `field` has a non-empty value after cleaning in some row, stopping
+ * at the first. True over no rows, which leave nothing to call blank.
+ *
+ * It reads one row at a time, so it does not see a value that the
+ * shared-value screens or a key element's own steps drop later.
+ */
+export function fieldHasValue(
+  field: StandardizedField,
+  rows: ReadonlyArray<CSVRow>,
+): boolean {
+  return (
+    rows.length === 0 ||
+    rows.some((row) => field.evaluateRow(row).some((value) => value !== ""))
+  );
+}

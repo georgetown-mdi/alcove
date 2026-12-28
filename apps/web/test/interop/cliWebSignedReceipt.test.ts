@@ -69,15 +69,15 @@ import type { ObjectUrls } from "@psi/runOutputs";
 
 const CLI_CSV =
   "ssn,first_name,last_name,date_of_birth\n" +
-  "111223333,bob,smith,1990-01-02\n" +
-  "222334444,carol,jones,1985-11-30\n" +
-  "333445555,dave,lee,1979-04-02\n";
+  "111223334,bob,smith,1990-01-02\n" +
+  "222334445,carol,jones,1985-11-30\n" +
+  "333445556,dave,lee,1979-04-02\n";
 
 const WEB_CSV =
   "ssn,first_name,last_name,date_of_birth\n" +
-  "444556666,erin,park,1970-07-07\n" +
-  "111223333,bob,smith,1990-01-02\n" +
-  "222334444,carol,jones,1985-11-30\n";
+  "444556667,erin,park,1970-07-07\n" +
+  "111223334,bob,smith,1990-01-02\n" +
+  "222334445,carol,jones,1985-11-30\n";
 
 const CLI_IDENTITY = "Agency A, a@agency-a.example";
 const WEB_IDENTITY = "Agency B, b@agency-b.example";

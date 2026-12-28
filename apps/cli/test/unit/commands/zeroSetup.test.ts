@@ -1427,7 +1427,7 @@ test("handler: a quick exchange declares every column, so no undeclared-columns 
     fs.writeFileSync(
       input,
       "first_name,last_name,date_of_birth,ssn,notes,case_id,household_id\n" +
-        "Bob,Jones,1990-01-02,123456789,x,c1,h1\n",
+        "Bob,Jones,1990-01-02,223456789,x,c1,h1\n",
     );
     vi.mocked(prepareForExchange).mockClear();
     vi.mocked(warnUndeclaredColumns).mockClear();
@@ -1988,7 +1988,7 @@ test("handler: a run transmitting no column of its own says so", async () => {
 test("handler: the display lists every column that is neither a linkage key nor an id column, and holds back each id column", async () => {
   const { stderr } = await zeroSetupRunOutput(
     "first_name,last_name,date_of_birth,ssn,diagnosis,case_id,household_id\n" +
-      "Bob,Jones,1990-01-02,123456789,x,c1,h1\n",
+      "Bob,Jones,1990-01-02,223456789,x,c1,h1\n",
   );
   expect(stderr).toContain("held back (enforced): case_id, household_id");
 

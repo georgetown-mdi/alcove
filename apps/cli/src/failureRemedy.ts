@@ -68,7 +68,11 @@ import {
   operatorUsageError,
   type MessageWithOperatorText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
-import { shownOperatorText, shownPath } from "@alcove/party-files/commandLine";
+import {
+  shownCommandWord,
+  shownOperatorText,
+  shownPath,
+} from "@alcove/party-files/commandLine";
 
 import { FILE_URL_SOURCE, folderSourceOf } from "./connection/folderSources";
 import { PEER_ANSWER_READ_MAX_BYTES } from "./connection/sftpPeerIdentification";
@@ -121,6 +125,13 @@ export type SftpSettingsSource =
  */
 export type KeptHostKeyPin = "from-configuration" | "replaced-by-option";
 
+/**
+ * Where the person allows a column this run matches on to be blank: the
+ * configuration file, or the command line of a run that takes no setting from
+ * one.
+ */
+export type BlankColumnsAllowedIn = "configuration" | "command-line";
+
 /** What a remedy needs to know about the run beyond the cause's own facts. */
 export interface RemedyContext {
   readonly arrivalWait: ArrivalWait;
@@ -130,6 +141,8 @@ export interface RemedyContext {
   /** See {@link KeptHostKeyPin}; absent where no kept configuration bears on
    * the pinned key. */
   readonly keptHostKeyPin?: KeptHostKeyPin;
+  /** See {@link BlankColumnsAllowedIn}; the configuration where absent. */
+  readonly blankColumnsAllowedIn?: BlankColumnsAllowedIn;
   /**
    * The run authenticated with a key file an earlier run or a provisioning
    * command wrote, which may be an older copy than the partner's.
@@ -784,6 +797,24 @@ export function keyFileStepBeforeNextRun(err: unknown): string | undefined {
     : `${step} ${keyFileLostStep(problem)}`;
 }
 
+function matchingColumnBlank(
+  { columns }: FailureCauseOfKind<"matching-column-blank">,
+  { blankColumnsAllowedIn }: RemedyContext,
+): string {
+  const [these, them] =
+    columns.length === 1 ? ["this column", "it"] : ["these columns", "them"];
+  return (
+    `Correct the input file. If ${these} may be blank, ` +
+    (blankColumnsAllowedIn === "command-line"
+      ? "run again with " +
+        columns
+          .map(({ name }) => shownCommandWord(`--allow-blank-column=${name}`))
+          .join(" ")
+      : `add ${them} to allowed_blank_columns in alcove.yaml`) +
+    "."
+  );
+}
+
 /**
  * The remedy sentence for each cause kind, given the cause and the run;
  * `undefined` binds a kind whose cause chain already ends in its step.
@@ -963,6 +994,7 @@ export const CLI_FAILURE_REMEDIES: {
     "Make the configuration file writable and run again, or list the " +
     "columns you expect under linkage_terms.payload.receive yourself.",
   "memory-shortfall": memoryShortfall,
+  "matching-column-blank": matchingColumnBlank,
   "final-message-unconfirmed": () => FINAL_MESSAGE_UNCONFIRMED_REMEDY,
 };
 
@@ -989,6 +1021,7 @@ type RunRemedyContext = Partial<
     | "arrivalWait"
     | "sftpSettings"
     | "keptHostKeyPin"
+    | "blankColumnsAllowedIn"
     | "fromKeyFile"
     | "accepting"
     | "keyStoreKind"
@@ -1010,6 +1043,7 @@ const KINDS_READING_RUN_CONTEXT: ReadonlySet<FailureCauseKind> = new Set([
   "sftp-host-key-not-read",
   "sftp-host-key-changed",
   "sftp-folder-missing",
+  "matching-column-blank",
 ]);
 
 /**

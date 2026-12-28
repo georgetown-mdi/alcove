@@ -458,6 +458,41 @@ export function addCsvDelimiterOption(cmd: Argv): Argv {
 }
 
 /**
+ * Add `--allow-blank-column`, repeatable, to a command that takes its settings
+ * from its command line. `alcove exchange` has no such option: its
+ * configuration's `allowed_blank_columns` states the columns.
+ * {@link allowBlankColumnFlag} reads it back.
+ */
+export function addAllowBlankColumnOption(cmd: Argv): Argv {
+  return cmd.option("allow-blank-column", {
+    type: "string",
+    describe:
+      "a column of the input file that may be blank in every row; give the " +
+      "option once per column. Without it, a run stops before it connects " +
+      "when a column it matches on has no value in any row. Saved as " +
+      "allowed_blank_columns in a configuration this command writes. Alcove " +
+      "does not tell your partner about this setting, but their software may " +
+      "be able to tell that the column had no values",
+  });
+}
+
+/**
+ * The columns each `--allow-blank-column` names, once each in the order given,
+ * or `undefined` where the option is absent.
+ */
+export function allowBlankColumnFlag(argv: Arguments): string[] | undefined {
+  const raw: unknown = argv["allow-blank-column"];
+  if (raw === undefined) return undefined;
+  const names = (Array.isArray(raw) ? raw : [raw]).map(String);
+  if (names.includes(""))
+    throw new UsageError(
+      "--allow-blank-column is empty; name a column of the input file, or " +
+        "leave the option out",
+    );
+  return [...new Set(names)];
+}
+
+/**
  * Per-command overrides for the descriptions of the common bootstrap options
  * whose accurate wording is command-specific -- chiefly whether the config/key
  * files are written or read, and whether the `server-*` (and `peer-id`)

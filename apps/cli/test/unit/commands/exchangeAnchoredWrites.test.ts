@@ -55,7 +55,7 @@ function writeRun(
   const keyFile = path.join(dir, ".alcove.key");
   const input = path.join(dir, "in.csv");
   const drop = path.join(dir, "drop");
-  fs.writeFileSync(input, "ssn\n123456789\n");
+  fs.writeFileSync(input, "ssn\n223456789\n");
   const text =
     `connection:\n  channel: filedrop\n  path: '${drop}'\n` +
     `${linkageTermsLine}\n  version: 1.0.0\n  identity: Test Party\n` +

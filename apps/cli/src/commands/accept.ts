@@ -73,6 +73,10 @@ import {
 import { shownPath } from "@alcove/party-files/commandLine";
 
 import {
+  allowBlankColumnNoEffect,
+  refuseAllowedColumnsNotInInput,
+} from "../blankColumns";
+import {
   acceptedSigningBlock,
   applyConnectionOverrides,
   assertPartnerFingerprintRecordable,
@@ -252,7 +256,9 @@ import {
 } from "../serverProvision";
 import {
   addCommonBootstrapOptions,
+  addAllowBlankColumnOption,
   addCsvDelimiterOption,
+  allowBlankColumnFlag,
   addSweepOptions,
   INCLUDE_MATCHING_KEY_OPTION,
   connectionOverridesFrom,
@@ -354,19 +360,21 @@ export function builder(cmd: Argv): Argv {
 function builderWithoutKeyStore(cmd: Argv): Argv {
   return addSweepOptions(
     addCommonBootstrapOptions(
-      addCsvDelimiterOption(
-        declarePositionals(
-          cmd,
-          { command: "accept", usage: ACCEPT_USAGE, optional: ["args"] },
-          {
-            // Capture all positionals into `args` (rather than relying on the
-            // global `_`) and treat an unknown `-`-leading token as a positional,
-            // so an invitation string beginning with `-` (a valid base64url
-            // character) is taken as the positional invitation, not a cluster of
-            // option flags. Scoped to this command so the other commands' parsing
-            // is unaffected.
-            "unknown-options-as-args": true,
-          },
+      addAllowBlankColumnOption(
+        addCsvDelimiterOption(
+          declarePositionals(
+            cmd,
+            { command: "accept", usage: ACCEPT_USAGE, optional: ["args"] },
+            {
+              // Capture all positionals into `args` (rather than relying on the
+              // global `_`) and treat an unknown `-`-leading token as a positional,
+              // so an invitation string beginning with `-` (a valid base64url
+              // character) is taken as the positional invitation, not a cluster of
+              // option flags. Scoped to this command so the other commands' parsing
+              // is unaffected.
+              "unknown-options-as-args": true,
+            },
+          ),
         ),
       )
         .positional("args", {
@@ -977,6 +985,9 @@ interface AcceptValidation {
   run: boolean;
   /** The delimiter this acceptance reads its input by. */
   csvDelimiter: string | undefined;
+  /** What `--allow-blank-column` names, for a new configuration; undefined
+   * where one is kept, whose own setting governs. */
+  allowedBlankColumns: string[] | undefined;
   folderPath: string | undefined;
   exchangeOnly: ExchangeOnlyFlags;
   keyStoreConfig: KeyStoreConfig | undefined;
@@ -1104,6 +1115,7 @@ function acceptedDataSpec(params: {
   keptBlocks: ReturnType<typeof keptDataBlocks>;
   requestedColumns: ReadonlyArray<string>;
   csvDelimiter: string | undefined;
+  allowedBlankColumns: string[] | undefined;
 }): {
   dataSpec: ResolvedDataSpec;
   columnSettingsToMake: ColumnSettingsLeft;
@@ -1116,6 +1128,7 @@ function acceptedDataSpec(params: {
     keptBlocks,
     requestedColumns,
     csvDelimiter,
+    allowedBlankColumns,
   } = params;
   const kept =
     keptBlocks !== undefined
@@ -1141,8 +1154,12 @@ function acceptedDataSpec(params: {
         kept?.metadata,
       );
     refuseRequestedColumnsTheInputLacks(requestedColumns, rows.columns);
+    refuseAllowedColumnsNotInInput(allowedBlankColumns, rows.columns);
   }
-  const delimiter = csvDelimiter !== undefined ? { csvDelimiter } : {};
+  const inputSettings = {
+    ...(csvDelimiter !== undefined && { csvDelimiter }),
+    ...(allowedBlankColumns !== undefined && { allowedBlankColumns }),
+  };
   if (rows !== undefined && columnSettingsToMake.types.length > 0) {
     const { linkageTerms, metadata, standardization } = buildDataSpec({
       terms: myTerms,
@@ -1169,7 +1186,7 @@ function acceptedDataSpec(params: {
               ],
             }
           : {}),
-        ...delimiter,
+        ...inputSettings,
       },
       columnSettingsToMake,
     };
@@ -1183,7 +1200,7 @@ function acceptedDataSpec(params: {
           rows,
           listColumns: requestedColumns,
         })),
-      ...delimiter,
+      ...inputSettings,
     },
     columnSettingsToMake,
   };
@@ -1608,6 +1625,9 @@ export async function validateAccept(params: {
    * {@link csvDelimiterForRun}).
    */
   csvDelimiter?: string;
+  /** The columns `--allow-blank-column` names, recorded in a new
+   * configuration. A kept configuration's own setting governs instead. */
+  allowedBlankColumns?: string[];
   /**
    * False when the operator passed `--no-run`: an acceptance that has
    * everything a run needs writes its configuration and key file and stops
@@ -1639,6 +1659,7 @@ export async function validateAccept(params: {
     askIdentity,
     askToSign,
     csvDelimiter: csvDelimiterArg,
+    allowedBlankColumns,
     run = true,
     ownDeduplicate,
     folderPath,
@@ -1788,6 +1809,8 @@ export async function validateAccept(params: {
         `configuration at ${shownPath(options.configFile)}, ` +
         "whose linkage_terms.deduplicate governs. Change it there.",
     );
+  if (keptConfig !== undefined && allowedBlankColumns !== undefined)
+    log.warn(allowBlankColumnNoEffect(shownPath(options.configFile)));
   // The columns the inviting party requests from this party: its own
   // `payload.receive`, mirrored. Every configuration written from an input
   // file lists each of them, unsent where inference does not send it, so
@@ -1801,6 +1824,8 @@ export async function validateAccept(params: {
     consentToTerms,
     run,
     csvDelimiter,
+    allowedBlankColumns:
+      keptConfig === undefined ? allowedBlankColumns : undefined,
     folderPath,
     exchangeOnly,
     keyStoreConfig,
@@ -2136,6 +2161,7 @@ async function validateOnlineAccept(
     consentToTerms,
     run,
     csvDelimiter,
+    allowedBlankColumns,
     folderPath,
     exchangeOnly,
     keptConfig,
@@ -2227,6 +2253,7 @@ async function validateOnlineAccept(
     keptBlocks: keptDataBlocks(keptConfig),
     requestedColumns,
     csvDelimiter,
+    allowedBlankColumns,
   });
   const unsentRequestedColumns = requestedColumnsNotSent(
     requestedColumns,
@@ -2316,6 +2343,7 @@ async function validateOnlineAccept(
     keptSpec ?? dataSpec,
     myIdentity,
     rows,
+    keptSpec === undefined ? "command-line" : "configuration",
   );
   // A key already stored beside the kept configuration is taken in place,
   // and the exchange then runs from the two as `alcove exchange` runs it,
@@ -2430,6 +2458,7 @@ async function validateOfflineAccept(
     consentToTerms,
     run,
     csvDelimiter,
+    allowedBlankColumns,
     folderPath,
     exchangeOnly,
     keptConfig,
@@ -2524,6 +2553,7 @@ async function validateOfflineAccept(
     keptBlocks: keptDataBlocks(keptConfig),
     requestedColumns,
     csvDelimiter,
+    allowedBlankColumns,
   });
   const unsentRequestedColumns = requestedColumnsNotSent(
     requestedColumns,
@@ -2670,10 +2700,16 @@ async function validateOfflineAccept(
       }),
       myIdentity,
       keptRun.rows,
+      "configuration",
     );
 
   if (runnableConnection !== undefined && rows !== undefined) {
-    const prepared = await prepareForOnlineExchange(dataSpec, myIdentity, rows);
+    const prepared = await prepareForOnlineExchange(
+      dataSpec,
+      myIdentity,
+      rows,
+      "command-line",
+    );
     // The same binding the URL-driven mode sets on its prepared exchange, for
     // the same single run: the cardinality side the invitation declared for
     // its own party.
@@ -3562,6 +3598,7 @@ export async function handler(argv: Arguments): Promise<void> {
         );
       }
       const csvDelimiter = csvDelimiterFlag(argv);
+      const allowedBlankColumns = allowBlankColumnFlag(argv);
       const keyStoreConfig = keyStoreFromFlags(argv);
       const exchangeOnly: ExchangeOnlyFlags = {
         includeMatchingKey: argv["include-matching-key"] as boolean | undefined,
@@ -3578,6 +3615,7 @@ export async function handler(argv: Arguments): Promise<void> {
         options,
         consentToTerms,
         csvDelimiter,
+        ...(allowedBlankColumns !== undefined && { allowedBlankColumns }),
         ...(keyStoreConfig !== undefined && { keyStoreConfig }),
         // A hand-built argv without the key is the default, a run.
         run: argv["run"] !== false,
@@ -3610,8 +3648,10 @@ export async function handler(argv: Arguments): Promise<void> {
             }
           : {}),
       }).catch((error: unknown) => {
-        // The exit boundary writes the terminal event to the opened stream.
-        if (failureCauseOf(error)?.kind === "memory-shortfall")
+        // Only an acceptance that runs an exchange raises either, and the
+        // exit boundary writes the terminal event to the opened stream.
+        const kind = failureCauseOf(error)?.kind;
+        if (kind === "memory-shortfall" || kind === "matching-column-blank")
           openEventStream(options.eventStream);
         throw error;
       });

@@ -704,6 +704,10 @@ test("the SFTP host-key, server and file causes take the remedy this app can act
       needBytes: 3_000_000_000,
       availableBytes: 1_000_000_000,
     },
+    {
+      kind: "matching-column-blank",
+      columns: [{ name: "ssn", type: "ssn" }],
+    },
   ] as const)
     expect(webRemedyForCause(cause)).toBeUndefined();
 });

@@ -610,6 +610,30 @@ describe("the stream field", () => {
     }
   });
 
+  it("round trips blank matching columns, each name escaped and only its own facts stated", () => {
+    const stray = {
+      kind: "matching-column-blank",
+      columns: [
+        { name: "ssn\u001b[2J", type: "ssn", rows: 12 },
+        { name: "phone", type: "phone_number" },
+      ],
+    } as const;
+    const line = JSON.stringify({
+      v: 1,
+      type: "error",
+      cause: failureCauseStreamField(stray),
+    });
+    const read = (parseBoundedJson(line) as { cause: unknown }).cause;
+    expect(read).toEqual({
+      kind: "matching-column-blank",
+      columns: [
+        { name: "ssn\\x1b[2J", type: "ssn" },
+        { name: "phone", type: "phone_number" },
+      ],
+    });
+    expect(failureCauseFromUntrusted(read)).toEqual(read);
+  });
+
   it("states a memory shortfall's figures as whole counts, and only the facts of its check", () => {
     const stray = Object.assign(
       {

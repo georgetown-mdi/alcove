@@ -31,8 +31,8 @@ const termsMismatchStub = resolve(
 const READY_TIMEOUT_MS = 30_000;
 
 const SOURCE_CSV =
-  "ssn,last_name,date_of_birth\n111223333,smith,1990-01-01\n" +
-  "222334444,jones,1985-11-30\n";
+  "ssn,last_name,date_of_birth\n111223334,smith,1990-01-01\n" +
+  "222334445,jones,1985-11-30\n";
 
 /** Poll the job status endpoint until it leaves `running`, or the deadline. */
 async function waitForJobStatus(

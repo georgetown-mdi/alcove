@@ -45,10 +45,10 @@ afterEach(() => {
 // first five rows -- exercising the sampleInputValues semantics, not a row slice.
 const FIXTURE_CSV = [
   "ssn,first_name,last_name,date_of_birth",
-  "111223333,Jane,Public,1990-01-02",
-  "222334444,John,,1985-11-30",
-  "333445555,Amy,Adams,2000-05-14",
-  "444556666,,Baker,1972-03-08",
+  "111223334,Jane,Public,1990-01-02",
+  "222334445,John,,1985-11-30",
+  "333445556,Amy,Adams,2000-05-14",
+  "444556667,,Baker,1972-03-08",
   "555667777,Cara,Cole,1995-07-21",
   "666778888,Dan,Diaz,1980-12-01",
   "777889999,Eve,East,1969-09-09",
@@ -200,8 +200,8 @@ describe("profileJobInput reads by the party's own delimiter", () => {
   // config states would mint terms for columns the exchange never sees.
   const TAB_CSV = [
     "ssn\tfirst_name\tlast_name",
-    "111223333\tJane\tPublic",
-    "222334444\tJohn\tQuince",
+    "111223334\tJane\tPublic",
+    "222334445\tJohn\tQuince",
   ].join("\n");
 
   function writeTabFixture(dir: string): void {
@@ -387,13 +387,13 @@ describe("profileJobInput", () => {
     // Let the parser attach its stream listeners before the read faults, so the error
     // flows through the parser rather than showing up as an uncaught 'error'.
     await new Promise((resolve) => setImmediate(resolve));
-    const leak = `${dir}/input.csv: EIO 111223333`;
+    const leak = `${dir}/input.csv: EIO 111223334`;
     stream.destroy(new Error(leak));
     const error = await promise.catch((thrown: unknown) => thrown);
     expect(error).toBeInstanceOf(JobInputProfileError);
     expect((error as JobInputProfileError).code).toBe("parse_failed");
     expect((error as JobInputProfileError).message).not.toContain(dir);
-    expect((error as JobInputProfileError).message).not.toContain("111223333");
+    expect((error as JobInputProfileError).message).not.toContain("111223334");
   });
 });
 
@@ -432,7 +432,7 @@ describe("firstRowsOfJobInput", () => {
   test("classifies an empty file and a faulted row, naming no cell", async () => {
     const dir = tempDir("input");
     fs.writeFileSync(path.join(dir, "empty.csv"), "");
-    fs.writeFileSync(path.join(dir, "torn.csv"), "a,b\n111223333\n");
+    fs.writeFileSync(path.join(dir, "torn.csv"), "a,b\n111223334\n");
     await expect(
       firstRowsOfJobInput(dir, "empty.csv", new Set()),
     ).rejects.toMatchObject({
@@ -442,7 +442,7 @@ describe("firstRowsOfJobInput", () => {
       (thrown: unknown) => thrown,
     );
     expect(error).toMatchObject({ code: "parse_failed" });
-    expect(String(error)).not.toContain("111223333");
+    expect(String(error)).not.toContain("111223334");
   });
 });
 

@@ -394,7 +394,7 @@ function onlineFixture(): { input: string; options: CommonBootstrapOptions } {
   const input = path.join(dir, "input.csv");
   fs.writeFileSync(
     input,
-    "first_name,last_name,dob,ssn\nAlice,Smith,1990-01-02,123456789\n",
+    "first_name,last_name,dob,ssn\nAlice,Smith,1990-01-02,223456789\n",
   );
   return {
     input,
@@ -1067,7 +1067,7 @@ test("validateInvite: online states the disclosed columns in the token and its t
   fs.writeFileSync(
     input,
     "first_name,last_name,dob,ssn,notes,id\n" +
-      "Alice,Smith,1990-01-02,123456789,vip,M001\n",
+      "Alice,Smith,1990-01-02,223456789,vip,M001\n",
   );
   const ready = await validateInvite({
     resolved: { mode: "online", url: new URL("sftp://host/drop"), input },
@@ -1099,7 +1099,7 @@ test("validateInvite: offline infer-from-input states the disclosed columns in t
   fs.writeFileSync(
     input,
     "first_name,last_name,dob,ssn,notes,id\n" +
-      "Alice,Smith,1990-01-02,123456789,vip,M001\n",
+      "Alice,Smith,1990-01-02,223456789,vip,M001\n",
   );
   const ready = await validateInvite({
     resolved: { mode: "offline", input },
@@ -1144,7 +1144,7 @@ function fixtureWithTrailingColumn(name: string): {
   fs.writeFileSync(
     input,
     `first_name,last_name,dob,ssn,${name}\n` +
-      "Alice,Smith,1990-01-02,123456789,vip\n",
+      "Alice,Smith,1990-01-02,223456789,vip\n",
   );
   return {
     input,
@@ -2231,7 +2231,7 @@ function countOnlyTerms(): LinkageTerms {
 
 function writeCsv(dir: string, header: string): string {
   const p = path.join(dir, "input.csv");
-  fs.writeFileSync(p, `${header}\nAlice,Smith,1990-01-02,123456789\n`);
+  fs.writeFileSync(p, `${header}\nAlice,Smith,1990-01-02,223456789\n`);
   return p;
 }
 
@@ -2372,7 +2372,7 @@ function withDelimiterConfig(csvDelimiter: string | undefined): {
   const input = path.join(dir, "input.csv");
   fs.writeFileSync(
     input,
-    "first_name|last_name|dob|ssn\nAlice|Smith|1990-01-02|123456789\n",
+    "first_name|last_name|dob|ssn\nAlice|Smith|1990-01-02|223456789\n",
   );
   return { dir, configPath, keyPath: path.join(dir, ".alcove.key"), input };
 }
@@ -4226,7 +4226,7 @@ test("handler: an offline invitation's placeholder connection has no role", asyn
   const input = path.join(dir, "input.csv");
   fs.writeFileSync(
     input,
-    "first_name,last_name,dob,ssn\nAlice,Smith,1990-01-02,123456789\n",
+    "first_name,last_name,dob,ssn\nAlice,Smith,1990-01-02,223456789\n",
   );
   const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
   const exit = captureProcessExit();
@@ -4302,7 +4302,7 @@ test("handler: offline infer-from-input writes the stated payload.send into the 
   const input = path.join(dir, "input.csv");
   fs.writeFileSync(
     input,
-    "first_name,last_name,dob,ssn,id\nAlice,Smith,1990-01-02,123456789,1\n",
+    "first_name,last_name,dob,ssn,id\nAlice,Smith,1990-01-02,223456789,1\n",
   );
   const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
   const exit = captureProcessExit();

@@ -22,6 +22,10 @@ import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTe
 import { quoteTermsValue } from "@alcove/linkage-terms/compatibilityMessage";
 import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
 import {
+  blankMatchingColumns,
+  fieldHasValue,
+} from "@alcove/standardization/blankColumns";
+import {
   lastNameColumn,
   personColumns,
 } from "@alcove/standardization/personColumns";
@@ -147,6 +151,7 @@ import type {
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 import { safeParseLinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { BlankColumn } from "@alcove/standardization/blankColumns";
 import type { StandardizedDataset } from "@alcove/standardization/standardization";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { AssociationTable } from "./psi/associationTable.ts";
@@ -288,6 +293,16 @@ export interface PreparedExchange {
    * authored block that leaves a column out keeps it out of the result.
    */
   metadataInferred?: boolean;
+  /**
+   * The input columns the keys match on that have no value in any row, but
+   * for those the local config's `allowed_blank_columns` names
+   * ({@link blankMatchingColumns}). A front end that stops a run on them asks
+   * before it connects. A function because a blank column costs a read of
+   * every row, which a front end that does not ask need not pay. Set by
+   * {@link prepareForExchange}; absent on a {@link PreparedExchange}
+   * assembled without it.
+   */
+  blankMatchingColumns?: () => Array<BlankColumn>;
   /**
    * The original parsed CSV rows, retained for payload extraction after
    * linkage. Held in memory from ingestion through the end of
@@ -922,6 +937,17 @@ export function prepareForExchange(
     signing: exchangeDataSpec.signing,
     undeclaredColumns,
     metadataInferred,
+    blankMatchingColumns: () =>
+      blankMatchingColumns({
+        terms: linkageTerms,
+        standardization,
+        metadata,
+        allowedBlankColumns: exchangeDataSpec.allowedBlankColumns ?? [],
+        hasValue: (name) => {
+          const field = dataset.getField(name);
+          return field !== undefined && fieldHasValue(field, rawRows);
+        },
+      }),
     dataset,
     rawRows,
     rowCount: rawRows.length,

@@ -71,7 +71,7 @@ async function webApp(document: unknown): Promise<string> {
 
 const INPUT_CSV =
   "ssn,last_name,first_name,date_of_birth\n" +
-  "123456789,SMITH,JOHN,19900115\n";
+  "223456789,SMITH,JOHN,19900115\n";
 
 let work: string;
 

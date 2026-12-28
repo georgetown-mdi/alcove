@@ -18,7 +18,7 @@ import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
  * synthesizing one from the run's stderr.
  */
 
-const CSV = "ssn,last_name\n123456789,SMITH\n";
+const CSV = "ssn,last_name\n223456789,SMITH\n";
 
 let workdir: string;
 

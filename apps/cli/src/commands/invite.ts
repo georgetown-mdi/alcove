@@ -140,7 +140,9 @@ import {
 } from "../connection/webrtc/weriftPeer";
 import {
   addCommonBootstrapOptions,
+  addAllowBlankColumnOption,
   addCsvDelimiterOption,
+  allowBlankColumnFlag,
   connectionOverridesFrom,
   addLinkageStrategyOption,
   parseCommonBootstrapArgs,
@@ -153,6 +155,10 @@ import {
   warnUnusedConnectionFlags,
   type CommonBootstrapOptions,
 } from "../optionDefinitions";
+import {
+  allowBlankColumnNoEffect,
+  refuseAllowedColumnsNotInInput,
+} from "../blankColumns";
 import { preflightOutputFolder } from "../resultFile";
 import {
   buildDataSpec,
@@ -200,21 +206,23 @@ export function builder(cmd: Argv): Argv {
 function builderWithoutKeyStore(cmd: Argv): Argv {
   return addLinkageStrategyOption(
     addCommonBootstrapOptions(
-      addCsvDelimiterOption(
-        declarePositionals(
-          cmd,
-          {
-            command: "invite",
-            usage: INVITE_USAGE,
-            optional: ["args"],
-          },
-          {
-            // Capture all positionals into `args` (rather than relying on the
-            // global `_`) and treat an unknown `-`-leading token as a positional,
-            // so an input path is never misread as a flag. Scoped to this command
-            // so the other commands' parsing is unaffected.
-            "unknown-options-as-args": true,
-          },
+      addAllowBlankColumnOption(
+        addCsvDelimiterOption(
+          declarePositionals(
+            cmd,
+            {
+              command: "invite",
+              usage: INVITE_USAGE,
+              optional: ["args"],
+            },
+            {
+              // Capture all positionals into `args` (rather than relying on the
+              // global `_`) and treat an unknown `-`-leading token as a positional,
+              // so an input path is never misread as a flag. Scoped to this command
+              // so the other commands' parsing is unaffected.
+              "unknown-options-as-args": true,
+            },
+          ),
         ),
       )
         .positional("args", {
@@ -955,6 +963,9 @@ interface ValidateInviteParams {
    * writes its result with; recorded in the configuration this command writes
    * so the recurring exchange it governs needs no flag. */
   csvDelimiter?: string;
+  /** The columns `--allow-blank-column` names, recorded in the
+   * configuration this command writes. */
+  allowedBlankColumns?: string[];
   /** The relay `--turn` / `--stun` name, applied on a webrtc URL. */
   ownRelay?: InviterOwnRelay;
   /** The folder names `--folder-name` / `--outbound-folder-name` give, applied
@@ -986,6 +997,7 @@ async function validateOnlineInvite(
     acceptTimeout,
     linkageStrategy,
     csvDelimiter,
+    allowedBlankColumns,
     ownRelay,
     log,
   } = params;
@@ -1164,6 +1176,7 @@ async function validateOnlineInvite(
     rows,
     linkageStrategy,
     csvDelimiter,
+    allowedBlankColumns,
     log,
   });
   const keyStore =
@@ -1190,7 +1203,12 @@ async function validateOnlineInvite(
   );
   // prepareForOnlineExchange can throw; run it here, before the token print in
   // the caller's commit step, so a failure never follows disclosure.
-  const prepared = await prepareForOnlineExchange(dataSpec, identity, rows);
+  const prepared = await prepareForOnlineExchange(
+    dataSpec,
+    identity,
+    rows,
+    "command-line",
+  );
 
   return {
     mode: "online",
@@ -1224,7 +1242,8 @@ async function validateInviteFromConfig(
   configSource: InviteConfigSource,
   lifetimeSeconds: number,
 ): Promise<InviteReady> {
-  const { options, linkageStrategy, csvDelimiter, log } = params;
+  const { options, linkageStrategy, csvDelimiter, allowedBlankColumns, log } =
+    params;
   const linkageSource = configSource.linkageSource();
   const configTerms = linkageSource.linkageTerms;
   // Ahead of the key store, the first contact.
@@ -1246,6 +1265,8 @@ async function validateInviteFromConfig(
         `linkage_strategy (${configTerms.linkageStrategy}) is used instead. ` +
         `Edit linkage_strategy in ${shownPath(options.configFile)} to change it.`,
     );
+  if (allowedBlankColumns !== undefined)
+    log.warn(allowBlankColumnNoEffect(shownPath(options.configFile)));
   // A config holding no identity refuses: this path cannot write the label
   // anywhere the partnership's later runs would read it.
   const configIdentity = resolveInvitationIdentity(
@@ -1517,7 +1538,8 @@ async function validateInviteFromInput(
   resolved: Extract<ResolvedInvite, { mode: "offline" }>,
   lifetimeSeconds: number,
 ): Promise<InviteReady> {
-  const { options, linkageStrategy, csvDelimiter, log } = params;
+  const { options, linkageStrategy, csvDelimiter, allowedBlankColumns, log } =
+    params;
   // Nothing here holds a label, so it is the operator's to supply, refused
   // ahead of the input read and the token mint below.
   const identity = resolveIdentity(options.identity);
@@ -1547,6 +1569,7 @@ async function validateInviteFromInput(
     rows,
     linkageStrategy,
     csvDelimiter,
+    allowedBlankColumns,
     log,
   });
 
@@ -1588,9 +1611,12 @@ function authorTermsFromInput(params: {
   rows: InputRows;
   linkageStrategy: LinkageStrategy | undefined;
   csvDelimiter: string | undefined;
+  allowedBlankColumns: string[] | undefined;
   log: ReturnType<typeof getLogger>;
 }): ResolvedDataSpec {
-  const { identity, input, rows, linkageStrategy, csvDelimiter, log } = params;
+  const { identity, input, rows, linkageStrategy, log } = params;
+  const { csvDelimiter, allowedBlankColumns } = params;
+  refuseAllowedColumnsNotInInput(allowedBlankColumns, rows.columns);
   const builtDataSpec = buildDataSpec({ identity, rows, linkageStrategy });
   checkLinkageSatisfiability(
     rows.columns,
@@ -1612,6 +1638,7 @@ function authorTermsFromInput(params: {
   return {
     ...builtDataSpec,
     ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
+    ...(allowedBlankColumns !== undefined ? { allowedBlankColumns } : {}),
     linkageTerms: termsStatingDeclaredPayloadSend(
       builtDataSpec.linkageTerms,
       builtDataSpec.metadata,
@@ -1680,6 +1707,7 @@ export async function handler(argv: Arguments): Promise<void> {
       // repeat first.
       const linkageStrategy = parseLinkageStrategyFlag(argv);
       const csvDelimiter = csvDelimiterFlag(argv);
+      const allowedBlankColumns = allowBlankColumnFlag(argv);
       const ownRelay: InviterOwnRelay = {
         turn: relayUrlFlag(argv, "turn"),
         stun: relayUrlFlag(argv, "stun"),
@@ -1716,6 +1744,7 @@ export async function handler(argv: Arguments): Promise<void> {
         expiresInSeconds,
         linkageStrategy,
         csvDelimiter,
+        ...(allowedBlankColumns !== undefined && { allowedBlankColumns }),
         ownRelay,
         folderNames,
         ...(sftpRelay !== undefined && { sftpRelay }),

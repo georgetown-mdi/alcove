@@ -231,6 +231,19 @@ The row check applies to `alcove exchange`, the quick exchange form, `alcove inv
 
 A file read with the wrong delimiter parses as a single column, which shows up as linkage terms the input cannot satisfy. That refusal names the delimiter and the `detect` choice.
 
+### A column with no values
+
+A command that runs an exchange stops before it connects when a column it matches on has no value in any row of the input file, because the column was exported empty or its values are in a form the cleaning steps do not read. Nothing is sent, your partner is not contacted, no configuration or key file is written or changed, and the command exits 64 naming each column. What counts as blank, and what the check does not see: [Columns that may be blank](EXCHANGE_REFERENCE.md#columns-that-may-be-blank).
+
+Correct the input file and run again. Where the column may be blank, say so:
+
+- **With a configuration**, as on every `alcove exchange`, add the column to `allowed_blank_columns` in the file: `alcove config set 'allowed_blank_columns=[phone]'`. The list you give replaces the one in the file.
+- **With no configuration yet**, on a quick exchange, `alcove invite` or `alcove accept`, add `--allow-blank-column=COLUMN`, once for each column. A name the input file does not have is a usage error (exit 64). A configuration the command writes keeps the names in `allowed_blank_columns`, so later runs do not stop. Over a configuration the command keeps, the flag has no effect, and a warning says to set `allowed_blank_columns` there.
+
+An `alcove invite` or `alcove accept` that runs no exchange does not check for a blank column; the first `alcove exchange` does.
+
+Alcove does not tell your partner about this setting. Your partner's software may be able to tell that the column had no values.
+
 ## Initialization
 
 ```sh
@@ -258,7 +271,7 @@ If a file already exists at the output path, `init` asks before overwriting; dec
 ## Quick exchange
 
 ```sh
-alcove [--identity IDENTITY] [--save] [--linkage-strategy STRATEGY] [--deduplicate] [--consent-to-terms] [--csv-delimiter DELIM] [--sweep-exchange-files [--force-retain-sweep]] URL INPUT_FILE [OUTPUT_FOLDER]
+alcove [--identity IDENTITY] [--save] [--linkage-strategy STRATEGY] [--deduplicate] [--consent-to-terms] [--csv-delimiter DELIM] [--allow-blank-column COLUMN]... [--sweep-exchange-files [--force-retain-sweep]] URL INPUT_FILE [OUTPUT_FOLDER]
 ```
 
 Both parties run this command against the same server. Each party's linkage terms, metadata, and data standardizing transformations are inferred from its own input file; if the inferred terms disagree, the exchange fails with an error. By default no configuration files are written. Security rests on the transport and file system controls rather than a pre-shared secret: over SFTP or a shared folder, the server or share administrator is trusted.
@@ -333,7 +346,7 @@ An exchange you already run may have a linkage key step with a setting Alcove ig
 Invite and accept can run without any server connection, when the two parties are not available at the same time or prefer not to use a coordination server.
 
 ```sh
-alcove invite --identity IDENTITY [--expires-in DURATION] [--linkage-strategy STRATEGY] [INPUT_FILE]
+alcove invite --identity IDENTITY [--expires-in DURATION] [--linkage-strategy STRATEGY] [--allow-blank-column COLUMN]... [INPUT_FILE]
 ```
 
 This generates a shared secret, saves it with an `expires` field to the key file, prints an invitation (see [Invitations](#invitations)) and instructions for its use, and exits. Forward the invitation over a trusted out-of-band channel.
@@ -380,7 +393,7 @@ To withdraw a pending offline invitation before its `expires`, delete the key fi
 ## Offline acceptance
 
 ```sh
-alcove accept [--identity IDENTITY] [--identity-file PATH] [--include-matching-key] [--sweep-exchange-files [--force-retain-sweep]] INVITATION [INPUT_FILE] [OUTPUT_FOLDER]
+alcove accept [--identity IDENTITY] [--identity-file PATH] [--include-matching-key] [--allow-blank-column COLUMN]... [--sweep-exchange-files [--force-retain-sweep]] INVITATION [INPUT_FILE] [OUTPUT_FOLDER]
 ```
 
 `INVITATION` is the invitation itself or an `@path` reference to a file holding one. The command decodes it, displays what acceptance discloses, and asks you to confirm. On yes, it writes the configuration and key files (with the exceptions below) and, unless the acceptance runs the exchange itself, tells you to fill in your connection parameters; on no, it writes nothing. Anything to settle with the partner, such as unacceptable terms or an expired invitation, is settled out of band.
@@ -577,6 +590,8 @@ If `INPUT_FILE` is provided, its columns are checked against the invitation's te
 - **A key's own cleaning can never produce a value** -- a `parse_date` whose `input_format` omits a component, or a `substring` whose window reads nothing from a value of any length. The key is named even though its columns are present; the fix is a corrected invitation.
 - **The terms declare no linkage key at all.**
 
+A column that is there but has no value in any row does not stop an acceptance that runs no exchange. It stops one that does, before it connects ([A column with no values](#a-column-with-no-values)).
+
 **Your configuration sends columns the invitation will not accept.** Where the inviting party is entitled to the result but accepts no payload column, while the `metadata` of a configuration you already have sends some, the acceptance stops with a usage error (exit 64) before the terms are displayed, writing nothing, and names them. Set them not to transmit in that configuration (`is_payload: false`, or the `ignored` role), or ask for an invitation that accepts them. An invitation that gives the inviting party no result is not this case: nothing is sent to it.
 
 ### Declaring a column's type
@@ -647,7 +662,7 @@ The line's fields, its version, and the refusal reasons: [CLI_STDOUT_LINES.md](s
 ## Online invitation
 
 ```sh
-alcove invite --identity IDENTITY [--accept-timeout=DURATION] [--expires-in DURATION] [--linkage-strategy STRATEGY] [--turn URL]... [--stun URL]... [--sftp-relay URL] URL INPUT_FILE [OUTPUT_FOLDER]
+alcove invite --identity IDENTITY [--accept-timeout=DURATION] [--expires-in DURATION] [--linkage-strategy STRATEGY] [--allow-blank-column COLUMN]... [--turn URL]... [--stun URL]... [--sftp-relay URL] URL INPUT_FILE [OUTPUT_FOLDER]
 ```
 
 Like the [offline invitation](#offline-invitation), this prints an invitation and instructions to forward over a secure out-of-band channel. The instructions include an `alcove accept` template for the shared server (over WebRTC the partner types no server: [Inviting over WebRTC](#inviting-over-webrtc)); a `file://` folder appears as `file://<YOUR PATH TO THE SHARED FOLDER>`, and a split pair as `--outbound-path=<YOUR PATH TO THE FOLDER YOU WRITE TO> --retain-files file://<YOUR PATH TO THE FOLDER YOU READ FROM>`, with the two folders' names on a line of their own after the command, since the inviter chose those names and the pasted command carries none of them. The template names the invitation by the file the partner saves it in, `"@<INVITATION FILE>"`, which keeps it out of their shell history. The template shows a file name and not the invitation because the invitation encodes the setup shared secret and is printed on stdout, while the template is a diagnostic on stderr or the `--log-file`. The invitation embeds a [credential-free connection endpoint](#invitations) from this connection -- for an `sftp://` server, the host, port, and path, or the `inbound_path`/`outbound_path` pair; for a `file://` folder, its name, as below -- so the acceptor supplies only its own credentials. The command then connects to the server and waits for the partner; over WebRTC it connects first and prints the invitation once the coordination server has answered. With [`--server-provision`](#starting-the-server-on-demand) it starts the server first and prints the invitation once the server is up, so a partner who accepts at once can connect. That wait counts against the invitation's lifetime.
@@ -711,7 +726,7 @@ The online path does not read terms from an existing configuration. A configurat
 ## Online acceptance
 
 ```sh
-alcove accept [--identity IDENTITY] [--identity-file PATH] [--include-matching-key] [--sweep-exchange-files [--force-retain-sweep]] URL INVITATION INPUT_FILE [OUTPUT_FOLDER]
+alcove accept [--identity IDENTITY] [--identity-file PATH] [--include-matching-key] [--allow-blank-column COLUMN]... [--sweep-exchange-files [--force-retain-sweep]] URL INVITATION INPUT_FILE [OUTPUT_FOLDER]
 ```
 
 This works like [offline acceptance](#offline-acceptance), but it connects and runs the exchange, under the same rule: it has an `INPUT_FILE` and its connection is your URL. It shows the same terms outline, and the question states that accepting runs the exchange now.
@@ -1061,7 +1076,7 @@ The run shows no terms and asks nothing.
 
 A key file that records its invitation states `version` 2, which Alcove 0.9.0-beta.1 and earlier refuse; going back to such a version needs a new invitation.
 
-Every `alcove exchange` run checks the `INPUT_FILE`'s columns against the configuration's linkage terms before anything is sent, as `accept` does. Unless the CSV can satisfy every key, the run exits 64 naming the unsatisfied fields and the keys they cost; a key whose own cleaning drops every record is named the same way, and its fix is the terms. The check honors explicit metadata and column standardization in the configuration. A lasting drift needs new terms agreed on with your partner.
+Every `alcove exchange` run checks the `INPUT_FILE`'s columns against the configuration's linkage terms before anything is sent, as `accept` does. Unless the CSV can satisfy every key, the run exits 64 naming the unsatisfied fields and the keys they cost; a key whose own cleaning drops every record is named the same way, and its fix is the terms. The check honors explicit metadata and column standardization in the configuration. A lasting drift needs new terms agreed on with your partner. A run also stops where a column it matches on is there but holds no values ([A column with no values](#a-column-with-no-values)).
 
 ### What the run shows before it starts
 
@@ -2045,7 +2060,7 @@ Every `alcove` command exits with one of the following codes. The failure classe
 | Code | Name | Meaning | What to do |
 | ---- | ---- | ------- | ---------- |
 | `0` | success | The command completed; for an exchange, any result was written. A warning on `stderr` may name housekeeping that did not finish, such as protocol files left in the exchange directory or a `--log-file` that stopped taking lines. | Nothing. Read any warning at your convenience. |
-| `64` | `EX_USAGE` | Invalid caller input or configuration: a bad flag or positional, an unrecognized or repeated option, a missing, unreadable, or malformed config or key file, an unsupported channel, a shared folder path that names something other than a folder (`ENOTDIR`), including a folder an online `alcove accept` takes from the invitation ([Online acceptance](#online-acceptance)), an `OUTPUT_FOLDER` that names a file or cannot be created or written in, or fd 3 not wired for `--event-stream`. Also: a key file path the rotated key cannot be saved to; an offline `invite` or `accept` whose files cannot be written; an invitation expiry not in the future; linkage terms past the maximum invitation length; an installed SFTP library missing what the connection's deadlines depend on; an input the heap limit cannot hold, or a partner's message larger than the memory available ([Memory for a large exchange](#memory-for-a-large-exchange)); and a [server provisioning endpoint](EXCHANGE_REFERENCE.md#on-demand-server-provisioning) that refused its credential, redirected, or refused the request. Also a mid-run refusal whose remedy is a settings, directory, or terms change, including a partner terms change the run did not take on (see below). | Fix what the message names; do not retry unchanged. On a key file in a directory on a network mount, check the mount first: an `EIO` the up-front key-file check meets is reported as 64. |
+| `64` | `EX_USAGE` | Invalid caller input or configuration: a bad flag or positional, an unrecognized or repeated option, a missing, unreadable, or malformed config or key file, an unsupported channel, a shared folder path that names something other than a folder (`ENOTDIR`), including a folder an online `alcove accept` takes from the invitation ([Online acceptance](#online-acceptance)), an `OUTPUT_FOLDER` that names a file or cannot be created or written in, or fd 3 not wired for `--event-stream`. Also: a key file path the rotated key cannot be saved to; an offline `invite` or `accept` whose files cannot be written; an invitation expiry not in the future; linkage terms past the maximum invitation length; an installed SFTP library missing what the connection's deadlines depend on; an input column the run matches on with no value in any row ([A column with no values](#a-column-with-no-values)); an input the heap limit cannot hold, or a partner's message larger than the memory available ([Memory for a large exchange](#memory-for-a-large-exchange)); and a [server provisioning endpoint](EXCHANGE_REFERENCE.md#on-demand-server-provisioning) that refused its credential, redirected, or refused the request. Also a mid-run refusal whose remedy is a settings, directory, or terms change, including a partner terms change the run did not take on (see below). | Fix what the message names; do not retry unchanged. On a key file in a directory on a network mount, check the mount first: an `EIO` the up-front key-file check meets is reported as 64. |
 | `65` | `EX_DATAERR` | From `alcove record verify`: a definite verification failure -- a commitment, signature, certificate binding, identity, terms hash, or pairing check did not match ([Verifying a receipt](#verifying-a-receipt)). From `alcove exchange`: the key file is an older copy than your partner's, such as one restored from a backup, which the partner showed in the key exchange; nothing was sent ([Out-of-sync tokens](#out-of-sync-tokens)). | From `alcove record verify`, alert: the receipt did not verify. From `alcove exchange`, do not retry: run from your newest copy of the key file, or re-invite. |
 | `66` | `EX_NOINPUT` | A CSV file the command reads does not exist, or is a link whose target does not exist (`alcove init` exits 64 instead), such as a scheduled run's input that has not landed yet; or a shared folder that does not exist (`ENOENT`), refused at once, including a folder an online `alcove accept` takes from the invitation ([Online acceptance](#online-acceptance)). Nothing is sent. An input the command cannot check, such as one under a directory it cannot search, exits 69 instead. From `alcove record verify`: the verdict is incomplete, because an input a check needs was not supplied or could not be read; a run that also found a definite failure exits 65. | From `alcove exchange`, retry once the input lands, then alert if it stays missing; from `alcove accept`, run again with your own folders, or mount the shared folder at the path the message names; from `alcove record verify`, supply what the report names as not checked. |
 | `69` | `EX_UNAVAILABLE` | A transport or availability failure: the exchange server, peer, or shared storage was unreachable, rejected an operation, or went silent, or the partner never arrived. Also a run whose encrypting or matching made no progress on this machine for 10 minutes; on Windows such a run ends with exit code 1 instead, with the same message on screen. Also, past the key exchange, a partner's messages that arrived faster than this side read them, over the bound on messages not yet read ([The inbound queue](spec/TRANSPORT_BOUNDS.md#webrtc-data-channel-inbound-bound)): a run on a less busy machine can complete. Also a server provisioning endpoint that could not be reached, answered that it cannot start the server (`500`, for example), or did not say within 11 minutes that the server is up, and an SFTP server it started whose port did not answer within those 11 minutes. A condition that does not clear reports 69 on every attempt ([Exit 69 on a shared-folder path](#exit-69-on-a-shared-folder-path)). From `alcove doctor`: something the checks depend on was unavailable, so nothing was established. Also a rotated secret either side could not save: before either party saved it, or after the first party saved it and kept the one the run used, which the next run heals. In an online `alcove invite` or `alcove accept` run, and for a WebRTC inviter that cannot tell whether its acceptor kept the one the run used, that second case still exits 77 ([Out-of-sync tokens](#out-of-sync-tokens)). | Retry up to a small fixed cap, then alert. A retry does not fix a password or key the SFTP server refused, or a folder that is not on it: do what the message says first. |

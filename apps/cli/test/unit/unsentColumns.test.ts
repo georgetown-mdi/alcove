@@ -34,7 +34,7 @@ beforeEach(() => {
   input = path.join(dir, "in.csv");
   fs.writeFileSync(
     input,
-    `${COLUMNS.join(",")}\nAda,Lovelace,1965-12-10,123-45-6789,212-555-0101,n\n`,
+    `${COLUMNS.join(",")}\nAda,Lovelace,1965-12-10,223-45-6789,212-555-0101,n\n`,
   );
 });
 

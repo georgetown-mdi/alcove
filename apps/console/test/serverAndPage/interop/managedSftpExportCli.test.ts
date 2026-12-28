@@ -35,7 +35,7 @@ import type { SFTPConnectionConfig } from "@alcove/connection-settings/connectio
 
 const CSV =
   "ssn,first_name,last_name,date_of_birth\n" +
-  "111223333,bob,smith,1990-01-02\n";
+  "111223334,bob,smith,1990-01-02\n";
 
 let workdir: string;
 

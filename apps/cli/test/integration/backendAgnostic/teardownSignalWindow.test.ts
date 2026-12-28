@@ -34,11 +34,11 @@ import { recordProcessExit } from "../../exitCapture";
 
 const INITIAL_SECRET = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const CSV_HEADER = "ssn,last_name,first_name,date_of_birth";
-const PARTY_A_CSV = `${CSV_HEADER}\n` + "123456789,SMITH,JOHN,19900115\n";
+const PARTY_A_CSV = `${CSV_HEADER}\n` + "223456789,SMITH,JOHN,19900115\n";
 const CSV_FIELDS = ["ssn", "last_name", "first_name", "date_of_birth"];
 const PROVISION_ROWS = [
   {
-    ssn: "123456789",
+    ssn: "223456789",
     last_name: "SMITH",
     first_name: "JOHN",
     date_of_birth: "19900115",

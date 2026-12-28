@@ -696,7 +696,7 @@ for (const { name, says, drive } of LINES)
 snapshotDiagnosticSinkAndLevel();
 
 const LINKAGE_COLUMNS = ["first_name", "last_name", "dob", "ssn"];
-const SAMPLE_CSV = `${LINKAGE_COLUMNS.join(",")}\nAlice,Smith,1990-01-02,123456789\n`;
+const SAMPLE_CSV = `${LINKAGE_COLUMNS.join(",")}\nAlice,Smith,1990-01-02,223456789\n`;
 const FUTURE = (): string => new Date(Date.now() + 3_600_000).toISOString();
 
 const sampleTerms = (identity: string): LinkageTerms =>

@@ -203,6 +203,10 @@ export const REPRESENTATIVE_FAILURE_CAUSES: {
     needBytes: 1_920_000_000,
     availableBytes: 1_200_000_000,
   },
+  "matching-column-blank": {
+    kind: "matching-column-blank",
+    columns: [{ name: "ssn", type: "ssn" }],
+  },
   "final-message-unconfirmed": {
     kind: "final-message-unconfirmed",
     ending: "wait-expired",

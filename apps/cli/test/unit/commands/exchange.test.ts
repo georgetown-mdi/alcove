@@ -3725,7 +3725,7 @@ test("handler: certificate mode with no partner pin runs as a first contact", as
   );
   saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
   const input = path.join(dir, "in.csv");
-  fs.writeFileSync(input, "ssn\n123456789\n");
+  fs.writeFileSync(input, "ssn\n223456789\n");
 
   vi.mocked(prepareForExchange).mockImplementationOnce(core.prepareForExchange);
   vi.mocked(runProtocol).mockReset();
@@ -3913,7 +3913,7 @@ test("handler: an unnamed party that signs nothing runs unchanged", async () => 
   );
   saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
   const input = path.join(dir, "in.csv");
-  fs.writeFileSync(input, "ssn\n123456789\n");
+  fs.writeFileSync(input, "ssn\n223456789\n");
 
   vi.mocked(prepareForExchange).mockImplementationOnce(core.prepareForExchange);
   vi.mocked(runProtocol).mockReset();

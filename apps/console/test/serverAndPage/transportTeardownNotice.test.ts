@@ -283,7 +283,7 @@ function driverConfig(): ServerJobExchangeDriverConfig {
     side: "inviter",
     linkageTerms: validLinkageTerms(),
     sharedSecret: VALID_SHARED_SECRET,
-    inputSource: { kind: "inline", csv: "ssn\n111223333\n" },
+    inputSource: { kind: "inline", csv: "ssn\n111223334\n" },
   };
 }
 

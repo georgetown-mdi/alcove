@@ -40,7 +40,7 @@ const PARTY_B_CSV =
   "456789012,WHITE,JAMES,19880520\n";
 const PROVISION_ROWS = [
   {
-    ssn: "123456789",
+    ssn: "223456789",
     last_name: "SMITH",
     first_name: "JOHN",
     date_of_birth: "19900115",

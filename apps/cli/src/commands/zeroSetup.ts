@@ -70,7 +70,9 @@ import { folderSourcesFromUrl } from "../connection/folderSources";
 import { isNetworkFolderPath } from "../networkFolder";
 import {
   addCommonBootstrapOptions,
+  addAllowBlankColumnOption,
   addCsvDelimiterOption,
+  allowBlankColumnFlag,
   addLinkageStrategyOption,
   addSweepOptions,
   connectionOverridesFrom,
@@ -95,6 +97,10 @@ import {
   provisionConfigAndKey,
   provisionLeftConfigOnDisk,
 } from "./provision";
+import {
+  refuseAllowedColumnsNotInInput,
+  refuseBlankMatchingColumns,
+} from "../blankColumns";
 import { warnOnValueConstraints } from "./valueConstraintWarnings";
 import { BareInvocationError, unknownCommandMessage } from "../usageHints";
 import { positionalAt, refuseSurplusPositionals } from "../util/positionals";
@@ -168,7 +174,7 @@ export function builder(cmd: Argv): Argv {
   const built = addLinkageStrategyOption(
     addSweepOptions(
       addCommonBootstrapOptions(
-        addCsvDelimiterOption(cmd)
+        addAllowBlankColumnOption(addCsvDelimiterOption(cmd))
           .epilog(
             "Quick exchange arguments:\n" +
               "  URL            server URL (sftp://, ssh://, or file://)\n" +
@@ -262,6 +268,7 @@ export const ZERO_SETUP_OPTION_GROUPS: ReadonlyArray<
       "config-file",
       "key-file",
       "csv-delimiter",
+      "allow-blank-column",
       "deduplicate",
       "linkage-strategy",
       "consent-to-terms",
@@ -336,6 +343,8 @@ interface ZeroSetupArgs extends CommonBootstrapOptions {
   // with. There is no configuration to merge with here -- a zero-setup run
   // loads none -- so the flag alone decides it.
   csvDelimiter?: string;
+  // The columns this party allows to be blank in every row.
+  allowedBlankColumns?: string[];
 }
 
 function parseArgs(argv: Arguments): ZeroSetupArgs {
@@ -362,6 +371,7 @@ function parseArgs(argv: Arguments): ZeroSetupArgs {
     deduplicate: (argv["deduplicate"] as boolean | undefined) ?? false,
     consentToTerms: argv["consent-to-terms"] === true,
     csvDelimiter: csvDelimiterFlag(argv),
+    allowedBlankColumns: allowBlankColumnFlag(argv),
   };
 }
 
@@ -468,6 +478,7 @@ async function prepareDataset(
   linkageStrategy: LinkageStrategy | undefined,
   deduplicate: boolean,
   csvDelimiter: string | undefined,
+  allowedBlankColumns: string[] | undefined,
 ): Promise<PreparedExchange> {
   const log = getLogger("alcove");
 
@@ -479,12 +490,13 @@ async function prepareDataset(
       runsExchange: true,
     },
   );
+  refuseAllowedColumnsNotInInput(allowedBlankColumns, columns);
   // The prepare resolves the metadata from this read's own columns, so it takes
   // this read's changed positions with them: a header the removal emptied is
   // refused naming the removal rather than the header-row causes. The direct
   // mode declares every column, so the run raises no undeclared-columns notice.
   const prepared = prepareForExchange(
-    {},
+    allowedBlankColumns !== undefined ? { allowedBlankColumns } : {},
     identity,
     rawRows,
     columns,
@@ -504,6 +516,7 @@ async function prepareDataset(
   // inferred terms, so the pair they leave is put back through the one that
   // reads them together rather than left unasserted.
   assertDeduplicateImplemented(prepared.linkageTerms);
+  refuseBlankMatchingColumns(prepared, "command-line");
   warnOnValueConstraints(prepared, log);
   return prepared;
 }
@@ -522,7 +535,8 @@ async function prepareDataset(
  *
  * `csvDelimiter` is the delimiter this run read and wrote by, recorded so the
  * recurring `alcove exchange` the saved config governs needs no flag of its
- * own; absent when the run chose none.
+ * own; absent when the run chose none. `allowedBlankColumns` is the columns
+ * this run allowed to be blank, recorded for the same reason.
  *
  * A common ID column the run took as its row label is saved as inferred, with
  * `role: linkage`: each run chooses the label again, and terms that come to
@@ -535,6 +549,7 @@ export function buildSaveSpec(
   prepared: PreparedExchange,
   filledPayloadReceive?: string[],
   csvDelimiter?: string,
+  allowedBlankColumns?: string[],
 ): ExchangeSpec {
   const linkageTerms =
     filledPayloadReceive === undefined
@@ -555,6 +570,7 @@ export function buildSaveSpec(
         : column,
     ),
     ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
+    ...(allowedBlankColumns !== undefined ? { allowedBlankColumns } : {}),
   };
 }
 
@@ -773,6 +789,7 @@ export async function handler(argv: Arguments): Promise<void> {
     deduplicate,
     consentToTerms,
     csvDelimiter,
+    allowedBlankColumns,
     ...options
   } = parsed;
 
@@ -878,6 +895,7 @@ export async function handler(argv: Arguments): Promise<void> {
         linkageStrategy,
         deduplicate,
         csvDelimiter,
+        allowedBlankColumns,
       );
       // Read the files any `@path` credential ref names, holding the values
       // aside rather than applying them: `connection` must keep the reference so
@@ -1052,6 +1070,7 @@ export async function handler(argv: Arguments): Promise<void> {
                   prepared,
                   filledPayloadReceive,
                   csvDelimiter,
+                  allowedBlankColumns,
                 ),
                 configFile: options.configFile,
                 keyFile: options.keyFile,

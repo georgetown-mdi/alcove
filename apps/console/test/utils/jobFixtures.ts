@@ -115,7 +115,7 @@ export function validIntent(
     side: "inviter",
     linkageTerms: validLinkageTerms(),
     sharedSecret: VALID_SHARED_SECRET,
-    inputCsv: "ssn,last_name,date_of_birth\n111223333,smith,1990-01-01\n",
+    inputCsv: "ssn,last_name,date_of_birth\n111223334,smith,1990-01-01\n",
     ...overrides,
   };
 }
@@ -158,7 +158,7 @@ export function validSftpIntent(
     side: "inviter",
     linkageTerms: validLinkageTerms(),
     sharedSecret: VALID_SHARED_SECRET,
-    inputCsv: "ssn,last_name,date_of_birth\n111223333,smith,1990-01-01\n",
+    inputCsv: "ssn,last_name,date_of_birth\n111223334,smith,1990-01-01\n",
     ...overrides,
   };
 }
@@ -222,7 +222,7 @@ export function validWebrtcIntent(
     side: "inviter",
     linkageTerms: validLinkageTerms(),
     sharedSecret: VALID_SHARED_SECRET,
-    inputCsv: "ssn,last_name,date_of_birth\n111223333,smith,1990-01-01\n",
+    inputCsv: "ssn,last_name,date_of_birth\n111223334,smith,1990-01-01\n",
     signalingServer: TEST_SIGNALING_SERVER,
     ...overrides,
   };
@@ -417,7 +417,7 @@ export function inviteInputDir(scratchDir: (label: string) => string): string {
   const dir = scratchDir("invite-input");
   fs.writeFileSync(
     path.join(dir, TEST_INVITE_INPUT_NAME),
-    "ssn,last_name,date_of_birth\n111223333,smith,1990-01-01\n",
+    "ssn,last_name,date_of_birth\n111223334,smith,1990-01-01\n",
   );
   return dir;
 }
@@ -486,7 +486,7 @@ export function validZeroSetupIntent(
   return {
     mode: "zeroSetup",
     channel: "filedrop",
-    inputCsv: "ssn,last_name,date_of_birth\n111223333,smith,1990-01-01\n",
+    inputCsv: "ssn,last_name,date_of_birth\n111223334,smith,1990-01-01\n",
     ...overrides,
   };
 }
@@ -499,7 +499,7 @@ export function validZeroSetupSftpIntent(
   return {
     mode: "zeroSetup",
     channel: "sftp",
-    inputCsv: "ssn,last_name,date_of_birth\n111223333,smith,1990-01-01\n",
+    inputCsv: "ssn,last_name,date_of_birth\n111223334,smith,1990-01-01\n",
     ...overrides,
   };
 }

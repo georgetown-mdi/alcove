@@ -1680,7 +1680,7 @@ function enableJobApiWithInputDir(stubEnv: NodeJS.ProcessEnv = {}): {
   const inputDir = tempDataRoot("routes-inputs-mount");
   roots.push(inputDir);
   fs.mkdirSync(inputDir, { recursive: true });
-  const content = "ssn,last_name,date_of_birth\n111223333,smith,1990-01-01\n";
+  const content = "ssn,last_name,date_of_birth\n111223334,smith,1990-01-01\n";
   const name = "mounted.csv";
   fs.writeFileSync(`${inputDir}/${name}`, content);
   const rendezvousDir = tempDataRoot("routes-inputs-rvz");
