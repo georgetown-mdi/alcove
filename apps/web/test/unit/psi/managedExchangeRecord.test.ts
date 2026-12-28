@@ -57,6 +57,10 @@ import {
   trustablePartnerCertificate,
 } from "@psi/managed/managedRecordPartnerCertificate";
 import {
+  applyManagedExchangeCommandLinePair,
+  applyManagedExchangeImportReplace,
+} from "@psi/managed/managedRecordImport";
+import {
   applyManagedExchangeLastRun,
   applyManagedExchangeStandingConditionCleared,
   recentRunsOf,
@@ -82,7 +86,10 @@ import {
   connectionSettingsEdits,
   connectionSettingsTextFrom,
 } from "@recurring/managedConnectionSettingsModel";
-import { applyManagedExchangeImportReplace } from "@psi/managed/managedRecordImport";
+import {
+  encodeManagedExchangeArtifact,
+  reconstructRecordFromArtifact,
+} from "@psi/managed/managedExchangeArtifact";
 import { applyManagedExchangePayloadReceiveFill } from "@psi/managed/managedRecordTerms";
 import { applyManagedExchangeReinviteRotation } from "@psi/managed/managedRecordReinvite";
 import { applyManagedExchangeScheduleAdvance } from "@psi/managed/managedRecordSchedule";
@@ -4142,6 +4149,106 @@ describe("the rotation-in-flight marker", () => {
         rotationInFlightSince: MARKED_AT,
       }).success,
     ).toBe(true);
+  });
+});
+
+describe("the columns this party receives across an import", () => {
+  const send = [{ name: "program" }];
+  const stated = [{ name: "enrolled_on" }];
+  const otherStated = [{ name: "case_status" }];
+
+  function withPayload(
+    payload: LinkageTerms["payload"],
+    overrides: Partial<NewManagedExchange> = {},
+  ): ManagedExchangeRecord {
+    return buildManagedExchangeRecord({
+      ...newExchange(overrides),
+      exchangeFile: composeManagedExchangeFile({
+        connection: webrtcLocator,
+        linkageTerms: { ...linkageTerms, payload },
+      }),
+    });
+  }
+
+  const imports = {
+    "a backup replacing a saved copy": (
+      stored: LinkageTerms["payload"],
+      imported: LinkageTerms["payload"],
+    ) =>
+      applyManagedExchangeImportReplace(
+        withPayload(stored),
+        runnableManagedExchangeOrRefuse(withPayload(imported)),
+        "backup",
+      ),
+    "a pair replacing a saved copy": (
+      stored: LinkageTerms["payload"],
+      imported: LinkageTerms["payload"],
+    ) =>
+      applyManagedExchangeImportReplace(
+        withPayload(stored),
+        runnableManagedExchangeOrRefuse(withPayload(imported)),
+        "command-line",
+      ),
+    "a pair completing a configuration": (
+      stored: LinkageTerms["payload"],
+      imported: LinkageTerms["payload"],
+    ) =>
+      applyManagedExchangeCommandLinePair(
+        withPayload(stored, { sharedSecret: undefined }),
+        runnableManagedExchangeOrRefuse(withPayload(imported)),
+      ),
+  };
+
+  describe.each(Object.entries(imports))("%s", (_name, apply) => {
+    const payloadAfter = (
+      stored: LinkageTerms["payload"],
+      imported: LinkageTerms["payload"],
+    ) => apply(stored, imported).exchangeFile.linkageTerms.payload;
+
+    test("keeps a stored list the import leaves unset", () => {
+      expect(
+        payloadAfter({ send, receive: stated }, { send: otherStated }),
+      ).toEqual({ send: otherStated, receive: stated });
+      expect(payloadAfter({ receive: stated }, undefined)).toEqual({
+        receive: stated,
+      });
+    });
+
+    test("takes the list the import states", () => {
+      for (const receive of [otherStated, []])
+        expect(
+          payloadAfter({ send, receive: stated }, { send, receive }),
+        ).toEqual({ send, receive });
+      expect(payloadAfter({ send }, { send, receive: stated })).toEqual({
+        send,
+        receive: stated,
+      });
+    });
+
+    test("keeps a stored empty list as an empty list", () => {
+      expect(payloadAfter({ send, receive: [] }, { send })).toEqual({
+        send,
+        receive: [],
+      });
+      expect(payloadAfter({ receive: [] }, undefined)).toEqual({ receive: [] });
+    });
+
+    test("states no list where neither does", () => {
+      expect(payloadAfter(undefined, undefined)).toBeUndefined();
+      expect(payloadAfter({ send }, { send })).toEqual({ send });
+    });
+  });
+
+  test("the backup of a replaced record states the kept list", () => {
+    const replaced = imports["a backup replacing a saved copy"](
+      { receive: stated },
+      undefined,
+    );
+
+    expect(
+      reconstructRecordFromArtifact(encodeManagedExchangeArtifact(replaced))
+        .exchangeFile.linkageTerms.payload?.receive,
+    ).toEqual(stated);
   });
 });
 

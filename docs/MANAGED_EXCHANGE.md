@@ -1056,7 +1056,8 @@ it runnable. Over SFTP, the two meet in the exchange folder and their key
 exchange fails, unless the partner kept the earlier secret. Importing the newer
 backup here asks about the older copy: choose to replace it, and it takes the
 backup's secret and terms in place, keeping its run history and accounting of
-disclosures.
+disclosures. Where the backup does not list the columns you receive, the list
+stored here is kept.
 
 Both downloads, the backup and the [command-line
 files](#exporting-to-the-command-line), stay available while a run of the

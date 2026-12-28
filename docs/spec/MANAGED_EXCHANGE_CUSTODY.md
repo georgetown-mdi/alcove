@@ -900,6 +900,9 @@ The replaced record holds:
   history, `signingIdentity`, and `sftpRelayUrl`, each absent, or for
   `signingIdentity` the none form, where the import states none; from a backup
   also its schedule, `ownRelay`, and `defaultRelayOn`.
+- **Kept from the stored document**: `payload.receive`, `[]` included, where
+  the stored terms state it and the imported ones leave it unset. A pair
+  completing a configuration-only record keeps it too.
 - **From the stored record**: the `id`, the label, the working-folder grant,
   `heldAppUpdate`, and `defaultRelayRefusal`, which the artifact never holds;
   from a pair import also the schedule and `defaultRelayOn`, which a pair has
@@ -925,7 +928,7 @@ The replaced record holds:
 The sibling entry is rewritten in the same transaction: the [import
 marker](#the-backup-and-import-markers-local-siblings-never-in-the-artifact)
 is stamped as of the import, a backup marker as of the import where the import
-is a backup (the file the operator holds is a backup of what is now stored)
+is a backup (the file the operator holds is a backup of the secret now stored)
 and none where it is a pair, and the pending terms decision is kept.
 
 **The replace takes the run lock and refuses rather than waits.** It takes the

@@ -23,7 +23,28 @@ import type {
   ManagedExchangeRecord,
   RunnableManagedExchangeRecord,
 } from "./managedExchangeRecord";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { OwnRelay } from "../transport/ownRelaySetting";
+
+/**
+ * The document an import lays over a stored one: the imported document, keeping
+ * the stored `payload.receive`, an empty list included, where the import leaves
+ * it unset. An unset list would let the next run take whatever columns the
+ * partner sends.
+ */
+function importedDocumentKeepingReceive(
+  stored: ExchangeSpec,
+  imported: ExchangeSpec,
+): ExchangeSpec {
+  const receive = stored.linkageTerms.payload?.receive;
+  const terms = imported.linkageTerms;
+  if (receive === undefined || terms.payload?.receive !== undefined)
+    return imported;
+  return {
+    ...imported,
+    linkageTerms: { ...terms, payload: { ...terms.payload, receive } },
+  };
+}
 
 /**
  * Complete a configuration-only record with a record read from a command-line
@@ -31,7 +52,8 @@ import type { OwnRelay } from "../transport/ownRelaySetting";
  * document, `side`, max-age policy, key pair, signing identity, relay
  * registrar, own relays, pending registration, rotation history, and SFTP
  * relay come from the pair, an absent policy clearing the stored one.
- * The `id`, label, and standing condition stay as stored. A
+ * The `id`, label, and standing condition stay as stored, as does a
+ * `payload.receive` the pair's document leaves unset. A
  * configuration-only record holds no schedule, run bookkeeping, rotation
  * marker, registrar, or folder grant, so the result holds only what the pair
  * states of those. The inputs are not mutated.
@@ -49,7 +71,10 @@ export function applyManagedExchangeCommandLinePair(
     );
   const next: ManagedExchangeRecord = {
     ...stored,
-    exchangeFile: imported.exchangeFile,
+    exchangeFile: importedDocumentKeepingReceive(
+      stored.exchangeFile,
+      imported.exchangeFile,
+    ),
     side: imported.side,
     sharedSecret: imported.sharedSecret,
     signingIdentity: imported.signingIdentity,
@@ -96,7 +121,8 @@ function ownRelayAfterPairImport(
  *   relay registration, rotation history, signing identity, and SFTP relay,
  *   each absent where the import states none, and from a backup also its
  *   schedule, its own relays, and its use of this site's relay server.
- * - From `stored`: the `id`, label, working-folder grant, held app update,
+ * - From `stored`: a `payload.receive` the imported document leaves unset,
+ *   and the `id`, label, working-folder grant, held app update,
  *   and default relay refusal, and from a pair
  *   import also the schedule and the use of this site's relay server, which a
  *   pair has no field for.
@@ -143,7 +169,10 @@ export function applyManagedExchangeImportReplace(
     schemaVersion: stored.schemaVersion,
     id: stored.id,
     label: stored.label,
-    exchangeFile: imported.exchangeFile,
+    exchangeFile: importedDocumentKeepingReceive(
+      stored.exchangeFile,
+      imported.exchangeFile,
+    ),
     side: imported.side,
     sharedSecret: imported.sharedSecret,
     standingCondition:
