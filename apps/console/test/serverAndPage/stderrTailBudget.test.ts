@@ -213,7 +213,9 @@ test("a stream-broke terminal reports the child's bytes outside its own copy", a
 
   const failure = await failureAtSeat(events);
   expect(failure.message).not.toContain("it is safe to run this again");
-  expect(failure.message).toContain("temporary");
+  expect(failure.message).toBe(
+    "The exchange stopped before it finished. The reason is below.",
+  );
   expect(failure.reportedCause).toContain("it is safe to run this again");
   // Escaped exactly once here as it is on the alert that renders the chain in
   // its message: the block is the same display boundary.

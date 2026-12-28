@@ -2967,7 +2967,7 @@ describe("inviter screen", () => {
       error: new Error("transport"),
     });
 
-    // The alert takes focus, states the temporary nature, and keeps the copy
+    // The alert takes focus, states the failure, and keeps the copy
     // artifacts on screen: the same link stays valid for another attempt. The
     // listening callout leaves, though -- the lifecycle tore down, so nothing
     // is listening while the alert shows.

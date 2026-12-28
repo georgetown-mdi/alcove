@@ -2965,7 +2965,7 @@ describe("acceptor screen: run and completion", () => {
       error: new Error("transport"),
     });
 
-    // The alert takes focus and states the temporary nature.
+    // The alert takes focus and states the failure.
     await expect.element(page.getByText("Exchange failed")).toBeInTheDocument();
     await vi.waitFor(() => {
       expect(
