@@ -4201,7 +4201,10 @@ describe("runOnlineBootstrap", () => {
     // the notice must already be on stderr and fd 3 when it starts, and
     // runProtocol must be told so, or its own pass would raise it again.
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-bootstrap-"));
-    const configPath = path.join(dir, "alcove.yaml");
+    // A backslash in the path on every platform: a file name's on POSIX, a
+    // folder's separator on Windows.
+    const configPath = path.join(dir, "a\\alcove.yaml");
+    fs.mkdirSync(path.dirname(configPath), { recursive: true });
     const base = onlineBootstrapParams(configPath);
     const undeclaredColumns = ["notes"];
     const prepared = {
@@ -4259,7 +4262,12 @@ describe("runOnlineBootstrap", () => {
         lines.filter(
           (l) => l.type === "warning" && l.source === "undeclaredColumns",
         ),
-      ).toEqual([expect.objectContaining({ message: notice })]);
+      ).toEqual([
+        expect.objectContaining({
+          message: notice?.replaceAll("\\", "\\\\"),
+          unescapedMessage: notice,
+        }),
+      ]);
       expect(
         optionsArg(vi.mocked(runProtocol).mock.calls[0])
           .undeclaredColumnsWarned,

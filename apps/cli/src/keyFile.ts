@@ -3,7 +3,6 @@ import path from "node:path";
 import { ZodError } from "zod";
 import {
   failureCauseOf,
-  failureCauseSentence,
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
 import { besideFile } from "@alcove/cli-contract/config-paths";
@@ -43,6 +42,7 @@ import {
   readInvitation,
   refuseUnprovidingInvitation,
 } from "./invitationDecode";
+import { sentenceWithOwnPath } from "./ownPathSentence";
 import { parseSensitiveJson, type SensitiveFileLabel } from "./sensitiveFile";
 
 import type { InvitationToken } from "@alcove/core/config/invitation";
@@ -143,11 +143,7 @@ function keyFileUnusableError(
 ): UsageError {
   const file = pathForSystem(keyFilePath);
   const cause = { kind: "key-file-unusable", path: file, ...failure } as const;
-  const sentence = failureCauseSentence(cause);
-  const at = sentence.indexOf(file);
-  const message = messageWithOperatorText`${sentence.slice(0, at)}${operatorSuppliedText(
-    file,
-  )}${sentence.slice(at + file.length)}`;
+  const message = sentenceWithOwnPath(cause);
   return markFailureCause(
     keepOperatorSuppliedText(new UsageError(message.text, options), message),
     cause,
