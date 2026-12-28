@@ -1235,8 +1235,10 @@ An `alcove.yaml` written for the command line imports here on its own, without
 its key file, whichever channel it runs over. It lands as a
 **configuration-only** exchange: the agreed terms, the connection, and the local
 settings, with no shared secret. Read it in, edit what is editable, download it
-again, and run it where the data and the scheduler are. The list's one import
-control takes it, as it takes a backup file ([Eviction recovery is the import
+again, and run it where the data and the scheduler are. The page shows the
+command to run; if the key file is named `alcove.key`, not `.alcove.key`, add
+`--key-file=alcove.key` to it. The list's one import control takes an
+`alcove.yaml`, as it takes a backup file ([Eviction recovery is the import
 flow](#eviction-recovery-is-the-import-flow)).
 
 **To run the exchange in this browser, choose its `.alcove.key` too**, in the

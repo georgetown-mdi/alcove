@@ -117,13 +117,13 @@ describe("why nothing here runs the exchange", () => {
 
     expect(configurationOnlyLead(record)).toBe(
       "This configuration uses SFTP (channel: sftp) and was imported " +
-        "without its .alcove.key, so it does not run in this browser. To " +
-        "run it here, import the alcove.yaml together with its .alcove.key. " +
+        "without its key file, so it does not run in this browser. To " +
+        "run it here, import the alcove.yaml together with its key file. " +
         "To run it on the command line, edit its settings here and run the " +
         "downloaded alcove.yaml with Alcove.",
     );
     expect(configurationOnlyStatus(record)).toBe(
-      "Configuration only - import it with its .alcove.key to run it here",
+      "Configuration only - import it with its key file to run it here",
     );
   });
 
@@ -146,9 +146,7 @@ describe("why nothing here runs the exchange", () => {
             },
           }),
         ),
-      ).toBe(
-        "Configuration only - import it with its .alcove.key to run it here",
-      );
+      ).toBe("Configuration only - import it with its key file to run it here");
     },
   );
 
@@ -178,7 +176,7 @@ describe("why nothing here runs the exchange", () => {
   test("a webrtc configuration names the key file, not the channel", () => {
     const lead = configurationOnlyLead(configuration("webrtc"));
 
-    expect(lead).toContain(".alcove.key");
+    expect(lead).toContain("key file");
     expect(lead).not.toContain("channel:");
   });
 });
@@ -196,10 +194,10 @@ describe("a signing block this app cannot run", () => {
     expect(lead).toContain(
       "states signing, which this app cannot run: this app signs receipts " +
         "only for an exchange whose alcove.yaml is imported together with " +
-        "its .alcove.key, where you choose the key it signs with.",
+        "its key file, where you choose the key it signs with.",
     );
     expect(lead).toContain("run the exchange with Alcove");
-    expect(lead).not.toContain("was imported without its .alcove.key");
+    expect(lead).not.toContain("was imported without its key file");
     for (const value of Object.values(signing))
       if (value !== "certificate") expect(lead).not.toContain(value);
   });
@@ -212,7 +210,7 @@ describe("a signing block this app cannot run", () => {
       "states signing, which this app cannot run: this app does not sign " +
         "receipts for an exchange it does not run.",
     );
-    expect(lead).not.toContain(".alcove.key");
+    expect(lead).not.toContain("key file");
   });
 
   test("on sftp, the lead names the channel and the block, and offers the import with the key file", () => {
@@ -222,7 +220,7 @@ describe("a signing block this app cannot run", () => {
     expect(lead).toContain(
       "states signing, which this app cannot run: this app signs receipts " +
         "only for an exchange whose alcove.yaml is imported together with " +
-        "its .alcove.key",
+        "its key file",
     );
   });
 
@@ -274,7 +272,7 @@ describe("a signing block whose mode is none", () => {
     const sftp = configuration("sftp", { signing });
 
     expect(configurationOnlyStatus(sftp)).toBe(
-      "Configuration only - import it with its .alcove.key to run it here",
+      "Configuration only - import it with its key file to run it here",
     );
     expect(configurationOnlyLead(sftp)).not.toContain("states signing");
     expect(configurationOnlyStatus(configuration("webrtc", { signing }))).toBe(

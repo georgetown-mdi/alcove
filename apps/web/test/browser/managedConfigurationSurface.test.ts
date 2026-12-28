@@ -82,7 +82,7 @@ describe("the surface of an imported configuration", () => {
 
     await expect
       .element(
-        page.getByText("was imported without its .alcove.key", {
+        page.getByText("was imported without its key file", {
           exact: false,
         }),
       )

@@ -538,8 +538,8 @@ export function DeleteExchangeButton({
             undone here.
           </p>
           <p className={`${styles.small} ${styles.sub}`}>
-            The alcove.yaml and .alcove.key it runs from are not changed, and
-            your partner is not notified.
+            The alcove.yaml and key file it runs from are not changed, and your
+            partner is not notified.
           </p>
         </>
       ) : (
@@ -729,27 +729,28 @@ function RecoveryListing({
 }
 
 /** The file type the import control offers in the file chooser beside its
- * own: the `.alcove.key` a configuration is imported with. */
+ * own: the key file a configuration is imported with. */
 const KEY_FILE_ACCEPT = ".key";
 
 /** The files the import takes, and which of them runs the exchange here. */
 const IMPORT_FILE_CHOICES =
-  "Choose a backup file (.json) or an alcove.yaml. Add its .alcove.key to " +
-  "run the exchange here.";
+  "Choose a backup file (.json) or an alcove.yaml. Add its key file, " +
+  ".alcove.key or alcove.key, to run the exchange here.";
 
 /** The note the import gives on choosing the key file: in the same selection
  * as its `alcove.yaml`, which is the only way the import pairs them, and
- * under a name starting with a dot, which file choosers hide by default. */
+ * that a file chooser may hide it under the command line's name, which
+ * starts with a dot. */
 const KEY_FILE_CHOOSER_NOTE =
-  "Choose both files at once. The key file's name starts with a dot, so " +
-  "your file chooser may hide it.";
+  "Choose both files at once. Your file chooser may hide a key file whose " +
+  "name starts with a dot.";
 
 /** The standing import affordance, shared by every list state -- empty,
  * populated, and read-failed -- so all render one markup. It takes either file
  * the operator may hold:
  * the backup this app exports, and the `alcove.yaml` the command line runs,
  * which lands as a configuration-only exchange -- or, chosen with the
- * `.alcove.key` beside it, as one that runs here. The file decides which, not
+ * key file beside it, as one that runs here. The file decides which, not
  * the control ({@link importManagedExchangeFile}). A successful import puts the
  * operator on the imported exchange's own surface, so it is a way forward even
  * when the list read itself cannot be mended. A backup is reconciled against

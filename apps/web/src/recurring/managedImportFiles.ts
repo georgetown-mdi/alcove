@@ -1,10 +1,10 @@
 /**
  * Which files an import control was given, read off their names before any is
  * opened: one file on its own -- a backup, or an `alcove.yaml` imported as a
- * configuration only -- or an `alcove.yaml` with the `.alcove.key` beside it.
- * The key file is the one whose name ends in `.key`, the name Alcove writes
- * (`DEFAULT_KEY_PATH`, `apps/cli/src/keyFile.ts`) and the one a browser download
- * keeps; the other file's contents decide what it is, as they do for one file
+ * configuration only -- or an `alcove.yaml` with its key file beside it.
+ * The key file is the one whose name ends in `.key`, as the command line's
+ * (`DEFAULT_KEY_PATH`, `apps/cli/src/keyFile.ts`) and this app's export both
+ * do; the other file's contents decide what it is, as they do for one file
  * chosen alone.
  */
 
@@ -37,16 +37,16 @@ export type ManagedImportFileChoice<TFile> =
 
 /** A key file chosen without the configuration it belongs beside. */
 export const KEY_FILE_ALONE_REASON =
-  "This is a .alcove.key on its own. Choose the alcove.yaml beside it as " +
+  "This is a key file on its own. Choose the alcove.yaml beside it as " +
   "well, both in the same file chooser, and import them together.";
 
 /** Two files chosen, and not one configuration and one key file. */
 export const NOT_A_PAIR_REASON =
-  "Choose one file, or an alcove.yaml and the .alcove.key beside it.";
+  "Choose one file, or an alcove.yaml and the key file beside it.";
 
 /** More than two files chosen. */
 export const TOO_MANY_FILES_REASON =
-  "Choose one file, or an alcove.yaml and the .alcove.key beside it.";
+  "Choose one file, or an alcove.yaml and the key file beside it.";
 
 /** What a pair import that installed or revived a record says before the
  * operator opens it: that this exchange runs here now, unlike one imported

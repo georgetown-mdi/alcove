@@ -670,7 +670,7 @@ describe("refusing what this app cannot hold", () => {
     );
 
     expect(message).toContain("shared_secret");
-    expect(message).toContain(".alcove.key");
+    expect(message).toContain("the key file");
     expect(message).not.toContain(secret);
   });
 

@@ -2028,7 +2028,7 @@ A refused cell has one of these reasons:
 The configuration below is a complete `alcove.yaml` of the kind the web application exports from a recurring exchange's **Run this from the command line** panel ([Exporting to the command line](MANAGED_EXCHANGE.md#exporting-to-the-command-line)). It is the inviting party's side of a WebRTC exchange between two agencies, matching on five keys and sending one column to the partner.
 
 - **How the exchange was set up.** An invitation created in the web application's editor from an input file with the columns `client_id`, `first_name`, `last_name`, `dob`, `ssn`, `zip`, and `enrollment_date`: `enrollment_date` set to be sent to the partner, a legal agreement attached, and five of the keys broader matching selects left on. After the exchange it was saved as a recurring exchange with a 90-day limit on the shared secret's age and a retention note, then exported.
-- **Placeholders.** `signaling.example.org`, `Example County Health Department`, and `EXAMPLE-MOU-0001` are placeholders, entered in place of a real server, name, and agreement before the export. The file contains no secret, since the shared secret is exported beside it in `.alcove.key`, and no value from the input file. A current export can differ from it in its comments and in settings added since.
+- **Placeholders.** `signaling.example.org`, `Example County Health Department`, and `EXAMPLE-MOU-0001` are placeholders, entered in place of a real server, name, and agreement before the export. The file contains no secret, since the shared secret is exported beside it in `alcove.key`, and no value from the input file. A current export can differ from it in its comments and in settings added since.
 
 ```yaml
 format_version: 1

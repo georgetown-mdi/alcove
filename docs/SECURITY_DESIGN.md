@@ -256,7 +256,7 @@ In `--retain-files` mode the receiver does not delete exchange files after consu
 
 ## Key file security
 
-`.alcove.key` holds the shared secret that authenticates recurring exchanges. Treat it as a credential, with the same care as a private key or password.
+`.alcove.key` holds the shared secret that authenticates recurring exchanges. Treat it as a credential, with the same care as a private key or password. The commands below use the command line's default name, so use your file's own name if it is `alcove.key`.
 
 ### Required permissions
 
@@ -296,7 +296,7 @@ Tokens may be backed up to a secrets manager or encrypted store (for example Has
 If a token is believed compromised (observed in a log, a process listing, a shared filesystem, or in transit on an unencrypted channel), treat it as invalid immediately:
 
 1. Notify the partner out of band before any further exchanges; their copy may also be exposed.
-2. Both parties delete their key files (`.alcove.key`).
+2. Both parties delete their key files (`.alcove.key`, or `alcove.key` from the web application's export).
 3. Re-invite over a channel known to be uncompromised. An observed token stays valid until the next successful exchange rotates it out, so close the window between observation and deletion as quickly as possible.
 
 ### Shared secret rotation and inactivity limit
