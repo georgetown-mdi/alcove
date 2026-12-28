@@ -3,7 +3,6 @@
 A planning agent picks the journey the record covers least; agent testers run it on staging, one per party, cold and guided, keeping confusion logs, and an agent re-checks the journey list when the guides or screens changed; problems that recur or are critical, and journeys with no support, become Decision items the owner reads first.
 
 The audit is the last phase of the review day, run by the review day's session from `.claude/commands/review-day.md`, Step 7, on the Fridays without a retro, and never per pull request (owner ruling, 2026-10-30).
-Any other regularly scheduled audit runs on review day as well (owner, 2026-12-27: "Ok, well any regularly scheduled audits should go with review day from now on.").
 It also runs alone, by `/review-day --reproduce <id>`, to reproduce a pain-point intake.
 Agents are the testers: no human usability session is run, and no partner is asked to test.
 
@@ -64,8 +63,8 @@ At the first that fails, write `D/summary.md` naming it, run Step 7's clean-up f
   A version change edits this file and `.claude/agents/journey-tester.md` together.
 - **Browser settings.** Each directory the CLI runs from needs its own `.playwright/cli.config.json` (a parent's is not read; measured 2026-12-23).
   On the host: `{"browser": {"browserName": "firefox"}}`, since Chrome sessions there closed 20 to 40 seconds after `open` (measured 2026-12-18).
-  In the dev container: `{"browser": {"browserName": "chromium", "launchOptions": {"executablePath": "/ms-playwright/chromium-1260/chrome-linux-arm64/chrome", "args": ["--disable-features=WebRtcHideLocalIpsWithMdns", "--disable-blink-features=FileSystemAccessLocal"]}}}`
-  The path follows the image's Chromium revision and architecture: `ls -d /ms-playwright/chromium-*/chrome-linux*/chrome` prints the present one. Without the first argument the two browsers do not connect.
+  In the dev container: `{"browser": {"browserName": "chromium", "launchOptions": {"executablePath": "<chrome>", "args": ["--disable-features=WebRtcHideLocalIpsWithMdns", "--disable-blink-features=FileSystemAccessLocal"]}}}`
+  `<chrome>` is the path `ls -d /ms-playwright/chromium-*/chrome-linux*/chrome` prints; it follows the image's Chromium revision and architecture. Without the first argument the two browsers do not connect.
   Without the second a saved exchange stops at **Choose folder**, which the CLI cannot answer; with it the app asks for a file at each run, as in Firefox (measured 2026-12-24).
   No trial therefore covers a run with nobody present.
 - **Staging.** `curl -sS -o /dev/null -w '%{http_code}\n' https://staging.alcoveproject.org/` prints `200`.
