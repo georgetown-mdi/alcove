@@ -276,12 +276,12 @@ describe("a standardization transform naming an undeclared column", () => {
       },
     ],
   };
-  const columns = ["id", "first_name", "surname"];
-  const row = { id: "r1", first_name: "Ann", surname: "Lee" };
+  const columns = ["id", "first_name", "maiden_name"];
+  const row = { id: "r1", first_name: "Ann", maiden_name: "Lee" };
   const standardization: Standardization = [
     {
       output: "last_name",
-      input: "surname",
+      input: "maiden_name",
       steps: [{ function: "to_upper_case" }],
     },
   ];
@@ -293,12 +293,12 @@ describe("a standardization transform naming an undeclared column", () => {
       [row],
       columns,
     );
-    expect(prepared.undeclaredColumns).toEqual(["surname"]);
+    expect(prepared.undeclaredColumns).toEqual(["maiden_name"]);
     expect(
       resolveFieldColumns(linkageTerms, standardization, prepared.metadata).get(
         "last_name",
       )?.column,
-    ).toBe("surname");
+    ).toBe("maiden_name");
     expect(prepared.dataset.getField("last_name")?.get(0)).toEqual(["LEE"]);
     expect(preparePayload([row], prepared.metadata, [[0], [0]])).toEqual({
       hasData: false,
@@ -627,12 +627,10 @@ describe("direct-mode inference sends every column that is neither a linkage key
     });
   });
 
-  test("a linkage key is recognized by its folded name, so First Name is kept back and Given Name is sent", () => {
-    const metadata = inferMetadata(
-      ["First Name", "first_name", "Given Name"],
-      [],
-      { mode: "direct" },
-    );
+  test("a linkage key is recognized by its folded name, so First Name is kept back and Given is sent", () => {
+    const metadata = inferMetadata(["First Name", "first_name", "Given"], [], {
+      mode: "direct",
+    });
     expect(metadata).toEqual([
       {
         name: "First Name",
@@ -646,9 +644,9 @@ describe("direct-mode inference sends every column that is neither a linkage key
         role: "linkage",
         isPayload: false,
       },
-      { name: "Given Name", type: "other", role: "payload", isPayload: true },
+      { name: "Given", type: "other", role: "payload", isPayload: true },
     ]);
-    expect(disclosedColumnNames(metadata)).toEqual(["Given Name"]);
+    expect(disclosedColumnNames(metadata)).toEqual(["Given"]);
   });
 
   test("leaves no column undeclared, whatever the header", () => {

@@ -26,7 +26,7 @@ const PARTNER_COLUMNS = [
   "sex",
   "phone",
   "email",
-  "street_address_number",
+  "street_number",
   "street_name",
   "zip",
   "renewal_date",

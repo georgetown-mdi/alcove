@@ -1,11 +1,23 @@
 import { expect, test, describe } from "vitest";
 
 import { getDefaultLinkageTerms } from "../src/builtInLinkageTerms.ts";
+import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import type { ColumnMetadata } from "@alcove/linkage-terms/metadata";
 
 test("the terms every writer starts from state no retired version", () => {
   expect(Object.hasOwn(getDefaultLinkageTerms("Agency A"), "version")).toBe(
     false,
+  );
+});
+
+test("two files that spell their headers differently derive the same terms", () => {
+  const termsFor = (header: string[]) =>
+    getDefaultLinkageTerms(
+      "Agency A",
+      inferMetadata(header, [], { mode: "direct" }),
+    );
+  expect(termsFor(["Surname", "First", "Birth Date", "Soc Nbr"])).toEqual(
+    termsFor(["last_name", "first_name", "dob", "ssn"]),
   );
 });
 

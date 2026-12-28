@@ -54,7 +54,7 @@ const PARTNER_COLUMNS = [
   "sex",
   "phone",
   "email",
-  "street_address_number",
+  "street_number",
   "street_name",
   "zip",
   "renewal_date",
@@ -314,6 +314,7 @@ describe("sample data", () => {
     expect(partnerColumns.get("record_id")?.role).toBe("identifier");
     expect(partnerColumns.get("phone")?.type).toBe("phone_number");
     expect(partnerColumns.get("email")?.type).toBe("email_address");
+    expect(partnerColumns.get("street_number")?.type).toBe("street_number");
 
     const [inviter] = await sampleFiles();
     const derived = editorFromCsv("Sample Org", inviter).draft.keys;

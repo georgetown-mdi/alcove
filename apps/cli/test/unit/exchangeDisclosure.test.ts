@@ -22,6 +22,7 @@ import {
 } from "@alcove/core/consent/consentFacts";
 import { resolveExchangeInputs } from "@alcove/core/exchange";
 import { summarizeInvitation } from "@alcove/core/consent/invitationSummary";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { getLogger, setDiagnosticSink } from "@alcove/untrusted-text/logger";
 import {
   COUNT_ONLY_PROBE_TERMS,
@@ -1273,17 +1274,47 @@ test("headers recognized after folding are matched on or held back under their r
     "First Name",
     "last.name",
     " ssn",
-    "Given Name",
+    "Given",
   ]);
   const shown = lines.join("\n");
   expect(lines).toContain(
     "  matched on (enforced): first name, last name (last.name)",
   );
   expect(lines).toContain("  held back (enforced): id,  ssn");
-  expect(shown).toContain(
-    "columns you will send (enforced):\n    - Given Name\n",
-  );
+  expect(shown).toContain("columns you will send (enforced):\n    - Given\n");
   expect(shown).not.toContain("- First Name");
+});
+
+test("a quick exchange lists no recognized identifier among the columns it sends", () => {
+  const header = [
+    "Student ID",
+    "Surname",
+    "First",
+    "Given Name",
+    "Birth Date",
+    "Soc Nbr",
+    "Program",
+  ];
+  const metadata = inferMetadata(header, [], { mode: "direct" });
+  const lines: string[] = [];
+  renderExchangeDisclosure(
+    (line) => lines.push(line),
+    getDefaultLinkageTerms("quick", metadata),
+    metadata,
+    header,
+    undefined,
+    "quickExchange",
+  );
+  const sent = lines.slice(
+    lines.indexOf("  columns you will send (enforced):") + 1,
+  );
+  expect(
+    sent.slice(
+      0,
+      sent.findIndex((line) => !line.startsWith("    - ")),
+    ),
+  ).toEqual(["    - Program"]);
+  expect(lines).toContain("  held back (enforced): Student ID, First");
 });
 
 test("a file whose recognized columns all feed a key states no held-back line", () => {

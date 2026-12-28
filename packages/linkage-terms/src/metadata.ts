@@ -29,10 +29,11 @@ import type { SemanticType } from "./semanticType.ts";
  * - `payload` -- transmitted to the partner for matched members.
  * - `ignored` -- never linked, never an identifier, never transmitted as
  *   payload, regardless of `isPayload`. {@link inferMetadata} assigns it only
- *   under the `direct` mode, to an identifier-typed column after the first;
- *   {@link inferMetadataForEveryColumn} assigns it to that column in both
- *   modes, and to each column that inference does not recognize outside the
- *   `direct` mode.
+ *   under the `direct` mode, to an identifier-typed column after the first
+ *   and to a short name column beside a fuller one
+ *   ({@link TypeMeta.shortAliases}); {@link inferMetadataForEveryColumn}
+ *   assigns it to those columns in both modes, and to each column that
+ *   inference does not recognize outside the `direct` mode.
  *
  * Two independent axes, each checked explicitly rather than inferred from
  * `type` alone:
@@ -345,6 +346,11 @@ export function safeParseMetadataTheReaderWrote(raw: unknown) {
 export interface TypeMeta {
   type: SemanticType;
   aliases: Array<string>;
+  /**
+   * Names read as this type only where no other column of the header has the
+   * type under its name or one of `aliases`.
+   */
+  shortAliases?: Array<string>;
   role: ColumnRole;
   isPayload: boolean;
 }
@@ -543,6 +549,46 @@ function aliasesOf(type: string, spellings: ReadonlyArray<string>): string[] {
   return [...new Set(spellings)].filter((spelling) => spelling !== type);
 }
 
+/**
+ * Words for the person a row describes, which an export puts before a column
+ * name (`Patient Last Name`). A word that as often means someone else, such as
+ * `parent`, `provider` or `subscriber`, is left out.
+ *
+ * @internal
+ */
+export const PERSON_WORDS: ReadonlyArray<string> = [
+  "patient",
+  "pt",
+  "client",
+  "student",
+  "pupil",
+  "member",
+  "person",
+  "participant",
+  "applicant",
+  "recipient",
+  "enrollee",
+  "individual",
+  "customer",
+  "consumer",
+  "defendant",
+  "offender",
+  "inmate",
+];
+
+/**
+ * Each of `names` after each of {@link PERSON_WORDS}, joined by `_` and with
+ * no `_` at all: `last_name` gives `patient_last_name` and `patientlastname`.
+ */
+function personSpellings(names: ReadonlyArray<string>): Array<string> {
+  return PERSON_WORDS.flatMap((word) =>
+    names.flatMap((name) => [
+      `${word}_${name}`,
+      `${word}${name.replaceAll("_", "")}`,
+    ]),
+  );
+}
+
 /** Words whose number spellings the `ssn` row lists. */
 const SSN_WORDS: ReadonlyArray<string> = [
   "ssn",
@@ -552,6 +598,7 @@ const SSN_WORDS: ReadonlyArray<string> = [
   "soc_sec",
   "social_sec",
   "soc_security",
+  "soc",
 ];
 
 /**
@@ -593,6 +640,14 @@ const PHONE_WORDS: ReadonlyArray<string> = [
   "phone_work",
   "phone_cell",
   "phone_mobile",
+  "phone_primary",
+  "cell_telephone",
+  "mobile_telephone",
+  "telephone_home",
+  "telephone_work",
+  "night_phone",
+  "best_phone",
+  "preferred_phone",
 ];
 
 // The lookup key joins words with `_`, so a no-separator spelling such as
@@ -607,34 +662,153 @@ const DEFAULT_COLUMN_TYPES_AND_ALIASES: Array<TypeMeta> = [
         "soc_sec",
         "social_sec",
         "soc_security",
+        "full_ssn",
+        "ssn_full",
+        "ssn_9",
       ]),
       ...numberSpellings(SSN_WORDS),
+      "ssan",
+      "s_s_n",
+      "s_s_number",
+      "s_s_no",
+      "s_s_num",
+      "s_s_nbr",
+      ...personSpellings(["ssn", "social_security_number"]),
     ]),
     role: "linkage",
     isPayload: false,
   },
-  { type: "ssn4", aliases: [], role: "linkage", isPayload: false },
+  // Not `last4` alone, which is as often the end of a card or account number.
+  {
+    type: "ssn4",
+    aliases: aliasesOf(
+      "ssn4",
+      wordSpellings([
+        "ssn_4",
+        "ssn_last_4",
+        "ssn_last_four",
+        "last_4_ssn",
+        "last_four_ssn",
+        "last_4_of_ssn",
+        "last_four_of_ssn",
+        "ssn_l4",
+        "l4_ssn",
+      ]),
+    ),
+    role: "linkage",
+    isPayload: false,
+  },
   {
     type: "common_id",
     aliases: ["commonid", "cin", "medicaid_id", "medicaidid"],
     role: "linkage",
     isPayload: false,
   },
+  // Not a maiden, former, birth, preferred or alias name, or a parent's: none
+  // is the person's own current name.
   {
     type: "first_name",
-    aliases: ["firstname", "fname"],
+    aliases: aliasesOf("first_name", [
+      ...wordSpellings([
+        "first_name",
+        "f_name",
+        "given_name",
+        "fore_name",
+        "christian_name",
+        "first_names",
+        "given_names",
+        "name_first",
+        "name_given",
+        "legal_first_name",
+        "legal_given_name",
+        "current_first_name",
+        "1st_name",
+        "frst_name",
+        "fst_name",
+      ]),
+      ...personSpellings(["first_name", "firstname", "fname", "given_name"]),
+    ]),
+    shortAliases: [
+      "first",
+      ...wordSpellings([
+        "first_nm",
+        "first_nme",
+        "frst_nm",
+        "fst_nm",
+        "f_nm",
+        "nm_first",
+      ]),
+      ...personSpellings(["first", "first_nm"]),
+    ],
     role: "linkage",
     isPayload: false,
   },
   {
     type: "last_name",
-    aliases: ["lastname", "lname"],
+    aliases: aliasesOf("last_name", [
+      ...wordSpellings([
+        "last_name",
+        "l_name",
+        "sur_name",
+        "family_name",
+        "last_names",
+        "name_last",
+        "name_family",
+        "legal_last_name",
+        "legal_surname",
+        "legal_family_name",
+        "current_last_name",
+        "current_surname",
+      ]),
+      ...personSpellings(["last_name", "lastname", "lname", "surname"]),
+    ]),
+    shortAliases: [
+      "last",
+      ...wordSpellings(["last_nm", "last_nme", "l_nm", "nm_last"]),
+      ...personSpellings(["last", "last_nm"]),
+    ],
     role: "linkage",
     isPayload: false,
   },
+  // Not `birth_day`, which an export with a month and a year column uses for
+  // the day of the month.
   {
     type: "date_of_birth",
-    aliases: ["dateofbirth", "dob"],
+    aliases: aliasesOf("date_of_birth", [
+      "dob",
+      "birthday",
+      "d_o_b",
+      "d_of_b",
+      "dofb",
+      "dob_mmddyyyy",
+      "dob_yyyymmdd",
+      ...wordSpellings([
+        "date_of_birth",
+        "birth_date",
+        "birth_dt",
+        "birth_dte",
+        "brth_date",
+        "brth_dt",
+        "bth_date",
+        "bth_dt",
+        "b_date",
+        "b_day",
+        "date_birth",
+        "date_born",
+        "dt_of_birth",
+        "dt_birth",
+        "dob_date",
+        "dob_dt",
+      ]),
+      ...personSpellings([
+        "dob",
+        "date_of_birth",
+        "dateofbirth",
+        "birth_date",
+        "birthdate",
+        "birth_dt",
+      ]),
+    ]),
     role: "linkage",
     isPayload: false,
   },
@@ -648,14 +822,46 @@ const DEFAULT_COLUMN_TYPES_AND_ALIASES: Array<TypeMeta> = [
     type: "phone_number",
     aliases: aliasesOf("phone_number", [
       ...wordSpellings(PHONE_WORDS),
-      ...numberSpellings(PHONE_WORDS),
+      ...numberSpellings([...PHONE_WORDS, "ph"]),
+      ...wordSpellings(["phone_1", "phone_2", "telephone_1", "telephone_2"]),
+      ...personSpellings(["phone", "phone_number"]),
     ]),
     role: "linkage",
     isPayload: false,
   },
   {
     type: "email_address",
-    aliases: ["emailaddress", "email"],
+    aliases: aliasesOf("email_address", [
+      ...wordSpellings([
+        "email",
+        "e_mail",
+        "e_mail_address",
+        "email_addr",
+        "e_mail_addr",
+        "email_1",
+        "email_2",
+        "personal_email",
+        "home_email",
+        "work_email",
+        "business_email",
+        "school_email",
+        "primary_email",
+        "secondary_email",
+        "alternate_email",
+        "alt_email",
+        "contact_email",
+        "preferred_email",
+        "personal_email_address",
+        "home_email_address",
+        "work_email_address",
+        "primary_email_address",
+        "email_personal",
+        "email_home",
+        "email_work",
+        "email_primary",
+      ]),
+      ...personSpellings(["email", "email_address"]),
+    ]),
     role: "linkage",
     isPayload: false,
   },
@@ -665,15 +871,32 @@ const DEFAULT_COLUMN_TYPES_AND_ALIASES: Array<TypeMeta> = [
     type: "street_number",
     aliases: aliasesOf(
       "street_number",
-      numberSpellings(["street", "house", "address"]),
+      numberSpellings([
+        "street",
+        "house",
+        "address",
+        "street_address",
+        "hse",
+        "addr",
+      ]),
     ),
     role: "linkage",
     isPayload: false,
   },
-  // Not `street`, which often contains the whole address line.
+  // Not `street`, which often contains the whole address line, or `st_name`,
+  // which is as often a state's.
   {
     type: "street_name",
-    aliases: ["streetname"],
+    aliases: aliasesOf(
+      "street_name",
+      wordSpellings([
+        "street_name",
+        "street_nm",
+        "street_nme",
+        "strt_name",
+        "strt_nm",
+      ]),
+    ),
     role: "linkage",
     isPayload: false,
   },
@@ -684,32 +907,110 @@ const DEFAULT_COLUMN_TYPES_AND_ALIASES: Array<TypeMeta> = [
     aliases: aliasesOf("unit", [
       "apartment",
       "apt",
-      ...numberSpellings(["unit", "apartment", "apt"]),
+      "suite",
+      "ste",
+      "apt/unit",
+      "unit/apt",
+      "apt/suite",
+      ...wordSpellings(["apt_unit", "unit_apt", "apartment_unit", "apt_suite"]),
+      ...numberSpellings(["unit", "apartment", "apt", "suite"]),
     ]),
     role: "linkage",
     isPayload: false,
   },
+  // The address rows from here leave out a mailing, work or birth place, which
+  // is as often not where the person lives.
   {
     type: "city",
-    aliases: ["city_name", "cityname"],
+    aliases: [
+      ...wordSpellings([
+        "city_name",
+        "city_nm",
+        "home_city",
+        "residence_city",
+        "residential_city",
+        "address_city",
+        "addr_city",
+        "city_of_residence",
+      ]),
+      ...personSpellings(["city"]),
+    ],
     role: "linkage",
     isPayload: false,
   },
   {
     type: "zip_code",
-    aliases: ["zipcode", "zip", "zip5", "zip_5"],
+    aliases: aliasesOf("zip_code", [
+      "zip",
+      "zip/postal_code",
+      ...wordSpellings([
+        "zip_code",
+        "zip_cd",
+        "zip_5",
+        "zip_9",
+        "zip_code_5",
+        "zip_code_9",
+        "postal_code",
+        "postal_cd",
+        "post_code",
+        "zip_postal_code",
+        "home_zip",
+        "home_zip_code",
+        "residence_zip",
+        "residence_zip_code",
+        "residential_zip",
+        "residential_zip_code",
+        "address_zip",
+        "addr_zip",
+      ]),
+      ...personSpellings(["zip", "zip_code"]),
+    ]),
     role: "linkage",
     isPayload: false,
   },
   {
     type: "state",
-    aliases: ["state_code", "statecode", "state_name", "statename"],
+    aliases: [
+      "state/province",
+      ...wordSpellings([
+        "state_code",
+        "state_name",
+        "state_cd",
+        "state_nm",
+        "state_abbr",
+        "state_abbrv",
+        "state_abbreviation",
+        "state_province",
+        "home_state",
+        "residence_state",
+        "residential_state",
+        "address_state",
+        "addr_state",
+        "state_of_residence",
+      ]),
+      ...personSpellings(["state"]),
+    ],
     role: "linkage",
     isPayload: false,
   },
+  // Not `county_code`, which is as often a FIPS number.
   {
     type: "county",
-    aliases: ["county_name", "countyname"],
+    aliases: [
+      "cnty",
+      ...wordSpellings([
+        "county_name",
+        "county_nm",
+        "cnty_name",
+        "cnty_nm",
+        "home_county",
+        "residence_county",
+        "residential_county",
+        "address_county",
+        "county_of_residence",
+      ]),
+      ...personSpellings(["county"]),
+    ],
     role: "linkage",
     isPayload: false,
   },
@@ -726,8 +1027,8 @@ export function buildAliasTypeMetaMap(
   types: ReadonlyArray<TypeMeta>,
 ): Record<string, TypeMetaMapped> {
   const map: Record<string, TypeMetaMapped> = {};
-  for (const { type, aliases, role, isPayload } of types) {
-    for (const spelling of [type, ...aliases]) {
+  for (const { type, aliases, shortAliases = [], role, isPayload } of types) {
+    for (const spelling of [type, ...aliases, ...shortAliases]) {
       const key = columnNameLookupKey(spelling);
       if (Object.hasOwn(map, key))
         throw new Error(
@@ -746,6 +1047,18 @@ export function buildAliasTypeMetaMap(
  */
 export const ALIAS_TYPE_META_MAP = buildAliasTypeMetaMap(
   DEFAULT_COLUMN_TYPES_AND_ALIASES,
+);
+
+/**
+ * The keys of {@link ALIAS_TYPE_META_MAP} that are
+ * {@link TypeMeta.shortAliases}.
+ *
+ * @internal
+ */
+export const SHORT_ALIAS_LOOKUP_KEYS: ReadonlySet<string> = new Set(
+  DEFAULT_COLUMN_TYPES_AND_ALIASES.flatMap(({ shortAliases = [] }) =>
+    shortAliases.map(columnNameLookupKey),
+  ),
 );
 
 /**
@@ -817,6 +1130,9 @@ function assertColumnNamesNonEmpty(
  *   identifier-typed column that is not the record identifier is declared
  *   `role: ignored`, so every column is declared and none is undeclared.
  *
+ * A short name column beside a fuller one ({@link TypeMeta.shortAliases}) is
+ * left out or declared as an identifier-typed column after the first is.
+ *
  * Under both, no identifier-typed column (`id`, `identifier`, or a name
  * {@link isUnlistedIdentifierColumn} accepts) is sent, and a linkage-key alias
  * is never sent and is matched on only where a linkage key reads it.
@@ -845,6 +1161,9 @@ export interface InferMetadataOptions {
  * record number is often not unique to one record, so it never outranks a
  * column recognized as an id by name. Every other identifier-typed column is
  * left out under `declaredOnly` and declared `role: ignored` under `direct`.
+ * A short name column (`First`) beside a fuller one of its type (`Given Name`)
+ * is left out or ignored the same way, so the fuller one is matched on
+ * whatever their order ({@link TypeMeta.shortAliases}).
  * With no identifier-typed column, the run may index by a common ID, once its
  * terms are known (`withCommonIdAsRowLabel`).
  *
@@ -882,8 +1201,9 @@ export function inferMetadata(
  * {@link inferMetadata} with an entry for every column, in header order: a
  * column that inference does not recognize gets `type: other`, `role:
  * ignored` and `isPayload: false` under the default `declaredOnly` mode, and
- * an identifier-typed column that is not the record identifier gets `role:
- * ignored` and `isPayload: false` under both. For an editor that lists every
+ * an identifier-typed column that is not the record identifier, or a short
+ * name column beside a fuller one, gets `role: ignored` and `isPayload:
+ * false` under both. For an editor that lists every
  * input column so the operator can declare one; a run resolves its metadata
  * through {@link inferMetadata}.
  *
@@ -915,11 +1235,25 @@ export function inferMetadataForEveryColumn(
     namedIdentifierIndex !== -1
       ? namedIdentifierIndex
       : result.findIndex((column) => column.type === "identifier");
+  const typesUnderFullerNames = new Set(
+    result
+      .filter((column) => !hasShortAlias(column.name))
+      .map((column) => column.type),
+  );
   return result.map((column, index): ColumnMetadata => {
-    if (column.type !== "identifier" || index === identifierIndex)
-      return column;
-    return { ...column, role: "ignored", isPayload: false };
+    const passedOver =
+      column.type === "identifier"
+        ? index !== identifierIndex
+        : hasShortAlias(column.name) && typesUnderFullerNames.has(column.type);
+    return passedOver
+      ? { ...column, role: "ignored", isPayload: false }
+      : column;
   });
+}
+
+/** Whether a column name is one of the {@link TypeMeta.shortAliases}. */
+function hasShortAlias(name: string): boolean {
+  return SHORT_ALIAS_LOOKUP_KEYS.has(columnNameLookupKey(name));
 }
 
 /**

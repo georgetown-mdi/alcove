@@ -21,7 +21,7 @@ const SAMPLE_INVITER_HEADER =
 
 const SAMPLE_PARTNER_HEADER =
   "record_id,first_name,last_name,dob,ssn,sex,phone,email," +
-  "street_address_number,street_name,zip,renewal_date";
+  "street_number,street_name,zip,renewal_date";
 
 /** The inviter-side sample: one agency's extract. */
 export const SAMPLE_INVITER_CSV = [

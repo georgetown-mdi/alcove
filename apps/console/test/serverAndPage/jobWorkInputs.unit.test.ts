@@ -323,7 +323,7 @@ describe("profileJobInput", () => {
     // every column's format rather than only the column the header names.
     const dir = tempDir("input");
     const csv = [
-      "first_name,dob,birth_date",
+      "first_name,dob,intake_date",
       "Ann,01/15/1990,1990-01-15",
       "Bo,12/31/1985,1985-12-31",
     ].join("\n");
@@ -331,7 +331,7 @@ describe("profileJobInput", () => {
     const profile = await profileJobInput(dir, "dates.csv", new Set());
     expect(profile.dateInputFormats).toEqual([
       { column: "dob", format: "MM/DD/YYYY" },
-      { column: "birth_date", format: "YYYY-MM-DD" },
+      { column: "intake_date", format: "YYYY-MM-DD" },
     ]);
   });
 

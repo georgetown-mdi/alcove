@@ -7,6 +7,7 @@ import { parse as parseYaml } from "yaml";
 import {
   ALIAS_TYPE_META_MAP,
   RUN_TOGETHER_RECORD_NUMBER_LOOKUP_KEYS,
+  SHORT_ALIAS_LOOKUP_KEYS,
 } from "@alcove/linkage-terms/metadata";
 import { safeParseLinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import { getDefaultStandardization } from "../src/builtInStandardization.ts";
@@ -98,6 +99,8 @@ function tableRows(headerIndex: number): string[][] {
 function parseDocument() {
   const typeSections = new Map<string, TypeSection>();
   const aliasRows: string[][] = [];
+  const personNameRows: string[][] = [];
+  const shortNameRows: string[][] = [];
   const parameterRows: string[][] = [];
   const affixRows: string[][] = [];
   const stateCodeRows: string[][] = [];
@@ -187,6 +190,10 @@ function parseDocument() {
       continue;
     }
     if (/^\| Semantic type \|/.test(line)) aliasRows.push(...tableRows(i));
+    if (/^\| Type \| Names after a word for the person \|/.test(line))
+      personNameRows.push(...tableRows(i));
+    if (/^\| Type \| Short names \|/.test(line))
+      shortNameRows.push(...tableRows(i));
     if (/^\| Parameter \| Value \|/.test(line))
       parameterRows.push(...tableRows(i));
     if (/^\| List \| Words \|/.test(line)) affixRows.push(...tableRows(i));
@@ -202,6 +209,8 @@ function parseDocument() {
   return {
     typeSections,
     aliasRows,
+    personNameRows,
+    shortNameRows,
     parameterRows,
     affixRows,
     affixExamples,
@@ -216,6 +225,8 @@ function parseDocument() {
 const {
   typeSections,
   aliasRows,
+  personNameRows,
+  shortNameRows,
   parameterRows,
   affixRows,
   affixExamples,
@@ -385,17 +396,85 @@ describe("DEFAULT_STANDARDIZATION.md ssn4 derived from a full SSN", () => {
   });
 });
 
-describe("DEFAULT_STANDARDIZATION.md inference table", () => {
-  test("matches the alias registry", () => {
+describe("DEFAULT_STANDARDIZATION.md inference tables", () => {
+  const namesIn = (cell: string) => cell.split(",").map(unwrapCodeSpan);
+  const codeSpansOfParagraph = (firstWords: string) => {
+    const start = docLines.findIndex((line) => line.startsWith(firstWords));
+    expect(start).toBeGreaterThanOrEqual(0);
+    return [
+      ...docLines
+        .slice(start, docLines.indexOf("", start))
+        .join(" ")
+        .matchAll(/`([^`]+)`/g),
+    ].map((match) => match[1]);
+  };
+  const afterPersonWords = (names: string[]) =>
+    codeSpansOfParagraph("The words for the person are").flatMap((word) =>
+      names.flatMap((name) => [
+        `${word}_${name}`,
+        `${word}${name.replaceAll("_", "")}`,
+      ]),
+    );
+  const documentedShortNames = () =>
+    shortNameRows.map(([type, names, namesAfterPersonWord]) => ({
+      type: unwrapCodeSpan(type),
+      names: [
+        ...namesIn(names),
+        ...afterPersonWords(namesIn(namesAfterPersonWord)),
+      ],
+    }));
+
+  test("match the alias registry", () => {
     const documented = new Map<string, unknown>();
     for (const [type, aliases, role, isPayload] of aliasRows)
-      for (const alias of aliases.split(","))
-        documented.set(unwrapCodeSpan(alias), {
+      for (const alias of namesIn(aliases))
+        documented.set(alias, {
           type: unwrapCodeSpan(type),
           role: unwrapCodeSpan(role),
           isPayload: unwrapCodeSpan(isPayload) === "true",
         });
-    expect(Object.fromEntries(documented)).toEqual(ALIAS_TYPE_META_MAP);
+    const composed = [
+      ...personNameRows.map(([type, names]) => ({
+        type: unwrapCodeSpan(type),
+        names: afterPersonWords(namesIn(names)),
+      })),
+      ...documentedShortNames(),
+    ];
+    for (const { type, names } of composed)
+      for (const name of names) documented.set(name, documented.get(type));
+
+    // Names first, so a failure lists the names that differ and no others.
+    const listed = Object.keys(ALIAS_TYPE_META_MAP);
+    expect(listed.filter((name) => !documented.has(name))).toEqual([]);
+    expect(
+      [...documented.keys()].filter(
+        (name) => !Object.hasOwn(ALIAS_TYPE_META_MAP, name),
+      ),
+    ).toEqual([]);
+    for (const name of listed)
+      expect(documented.get(name), name).toEqual(ALIAS_TYPE_META_MAP[name]);
+  });
+
+  test("list the short names the code passes over beside a fuller one", () => {
+    expect(
+      new Set(documentedShortNames().flatMap(({ names }) => names)),
+    ).toEqual(SHORT_ALIAS_LOOKUP_KEYS);
+  });
+
+  test("the names left out are not in the tables", () => {
+    const start = docLines.indexOf("### Names left out");
+    const end = docLines.indexOf("### Names outside the tables");
+    expect(start).toBeGreaterThanOrEqual(0);
+    const leftOut = [
+      ...docLines
+        .slice(start, end)
+        .join(" ")
+        .matchAll(/`([^`]+)`/g),
+    ].map((match) => match[1]);
+    expect(leftOut.length).toBeGreaterThan(0);
+    expect(
+      leftOut.filter((name) => Object.hasOwn(ALIAS_TYPE_META_MAP, name)),
+    ).toEqual([]);
   });
 
   test("lists the run-together record-number keys the code holds", () => {
