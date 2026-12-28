@@ -38,7 +38,8 @@ This is a self-assessment. One screen reader, NVDA, has been used for it, and th
 
 - **Who wrote it.** The project that makes Alcove wrote it, and no third party has audited it. AI agents working for the project read the code, ran the tests, and wrote the answers.
 - **Screen readers.** On December 28, 2026, AI agents went through the web application and the console with NVDA 2026.3.3 and Microsoft Edge on Windows 11, and completed exchanges by keyboard and speech. They read from NVDA's log what it sent to be spoken; no person listened. Some screens were not reached, among them the web application's SFTP connection. The checkbox for a column that may be blank was added after the version they used. A pass with VoiceOver on a Mac is planned before release 0.9.0 and has not been run.
-- **Faults found with NVDA.** The remarks in Tables 1 and 2 name the main ones. The conformance levels beside those remarks were set before the pass and have not been changed for it.
+- **Faults found with NVDA.** The remarks in Tables 1 and 2 name the main ones. A criterion that one of them fails is rated Partially Supports.
+- **"Partially Supports" is used more widely than the template defines it.** It also marks a criterion that part of the product has not been shown to meet, with no failure known. The remark in each such row says which it is: a known fault, or what has not been shown.
 - **What the tables answer for.** Tables 1 and 2 answer for the web application and the console only. The command line application was assessed against WCAG 2.0 only, and the documentation has not been assessed against each criterion.
 - **WCAG versions.** Tables 1 and 2 answer every Level A and Level AA criterion of WCAG 2.1, which include those of WCAG 2.0. WCAG 2.2 is not included, and the template's rows for the criteria it added are left out. 4.1.1 Parsing has the level and remark the template sets for WCAG 2.0 and 2.1.
 - **Section 508.** This report does not answer the Section 508 standards. The [Section 508 report](ACCESSIBILITY_REPORT.md) answers them, with WCAG 2.0, and also covers the command line application, the documentation, and the support channels.
@@ -59,6 +60,7 @@ This is a self-assessment. One screen reader, NVDA, has been used for it, and th
   - an exchange's connection settings, the SFTP relay setting, and signing key, and typing an SFTP password again after a failed run;
   - the optional matching and data cleaning screens, other than opening them and turning matching keys on and off.
 - **A pass with one screen reader**, NVDA, on December 28, 2026, as Notes describes.
+- **A measurement of two texts**, on December 28, 2026, in Chromium at windows 1280, 640, 390, and 320 pixels wide, after the pass with NVDA met them cut off.
 - **Reading the code**, for a criterion no automated check can decide.
 
 No person who uses assistive technology took part.
@@ -72,7 +74,7 @@ Screen magnifiers, speech input, and the high contrast modes of operating system
 
 ## Terms
 
-These are the template's definitions of the conformance levels.
+These are the template's definitions of the conformance levels. [Notes](#notes) says where this report uses one more widely.
 
 - **Supports**: The functionality of the product has at least one method that meets the criterion without known defects or meets with equivalent facilitation.
 - **Partially Supports**: Some functionality of the product does not meet the criterion.
@@ -83,8 +85,8 @@ These are the template's definitions of the conformance levels.
 
 | Table | Supports | Partially Supports | Does Not Support | Not Applicable |
 | --- | --- | --- | --- | --- |
-| Table 1: WCAG 2.1 Level A | 24 | 0 | 0 | 6 |
-| Table 2: WCAG 2.1 Level AA | 18 | 0 | 0 | 2 |
+| Table 1: WCAG 2.1 Level A | 18 | 6 | 0 | 6 |
+| Table 2: WCAG 2.1 Level AA | 14 | 4 | 0 | 2 |
 
 ## WCAG 2.x Report
 
@@ -100,7 +102,7 @@ Notes: This table answers for the web application and the console only.
 | 1.2.1 Audio-only and Video-only (Prerecorded) (Level A) | Not Applicable | The applications contain no audio or video. |
 | 1.2.2 Captions (Prerecorded) (Level A) | Not Applicable | The applications contain no audio or video. |
 | 1.2.3 Audio Description or Media Alternative (Prerecorded) (Level A) | Not Applicable | The applications contain no audio or video. |
-| 1.3.1 Info and Relationships (Level A) | Supports | Headings, lists, tables, and the labels and descriptions of fields are marked up as what they are, and NVDA spoke them so. It found exceptions: the configuration and run history of a saved recurring exchange are read as one run of words, the console shows the settings of a configuration file it keeps as one long list, and some neighboring labels are read with no space between them. |
+| 1.3.1 Info and Relationships (Level A) | Partially Supports | Headings, lists, tables, and most fields are marked up as what they are, and NVDA spoke them so. Not marked up: which label belongs to a file button in the web application, which label goes with which value in a saved recurring exchange's configuration and run history, and a few titles in the console that look like headings. Some neighboring labels are read with no space between them. |
 | 1.3.2 Meaningful Sequence (Level A) | Supports | The order of the content in the page's code is the order in which it is meant to be read, at wide and narrow window sizes. |
 | 1.3.3 Sensory Characteristics (Level A) | Supports | Instructions name a control by its label, not only by its shape, color, position, or sound. |
 | 1.4.1 Use of Color (Level A) | Supports | Links are underlined, and status messages and alerts state their meaning in words as well as in color. |
@@ -112,20 +114,20 @@ Notes: This table answers for the web application and the console only.
 | 2.2.2 Pause, Stop, Hide (Level A) | Supports | The only moving content is the spinner and progress bar of a run in progress. They stop when the run ends, and do not move when the operating system is set to reduce motion. |
 | 2.3.1 Three Flashes or Below Threshold (Level A) | Supports | Nothing in the applications flashes. |
 | 2.4.1 Bypass Blocks (Level A) | Supports | Each page marks its main content and its navigation as landmarks and has headings, so assistive technology can go straight to the content. |
-| 2.4.2 Page Titled (Level A) | Supports | Every page has a title that describes it, except the page shown for an unknown address, which has the start page's title. |
-| 2.4.3 Focus Order (Level A) | Supports | The keyboard moves through controls in reading order. Focus goes to the new heading when a step changes, and into and back out of dialogs. The pass with NVDA found exceptions: after some buttons, such as Run exchange and Save settings on a saved recurring exchange, focus falls back to the top of the page, and in the console, choosing a file moves focus to a box around the whole list. |
+| 2.4.2 Page Titled (Level A) | Partially Supports | Every page has a title that describes it, except the page shown for an unknown address, which has the start page's title. |
+| 2.4.3 Focus Order (Level A) | Partially Supports | The keyboard moves through controls in reading order. Focus goes to the new heading when a step changes, and into and back out of dialogs. After some buttons, such as Run exchange and Save settings on a saved recurring exchange, focus falls back to the top of the page, so the user must find the place again. |
 | 2.4.4 Link Purpose (In Context) (Level A) | Supports | Each link's purpose is clear from its text or the sentence it is in. A link that opens a new tab says so in its name. |
 | 2.5.1 Pointer Gestures (Level A 2.1 and 2.2) | Supports | No control needs a multi-finger or path-based gesture. A file can be chosen with a button as well as dragged. |
 | 2.5.2 Pointer Cancellation (Level A 2.1 and 2.2) | Supports | Controls act when the pointer is released, so a press can be cancelled by moving off the control. |
-| 2.5.3 Label in Name (Level A 2.1 and 2.2) | Supports | The name a control gives to assistive technology contains the text shown on it. |
+| 2.5.3 Label in Name (Level A 2.1 and 2.2) | Partially Supports | The name a control gives to assistive technology contains the text shown on it, except the web application's file buttons, whose name has none of the text shown. |
 | 2.5.4 Motion Actuation (Level A 2.1 and 2.2) | Not Applicable | The applications do not respond to moving the device. |
 | 3.1.1 Language of Page (Level A) | Supports | Every page states that its language is English. |
 | 3.2.1 On Focus (Level A) | Supports | Moving focus to a control never changes the page or submits anything. |
-| 3.2.2 On Input (Level A) | Supports | Choosing a file or an option updates the current step. The step changes only when the user presses a button. One control moves focus: changing the field separator with the arrow keys while its list is closed can move focus to a failure message. |
-| 3.3.1 Error Identification (Level A) | Supports | An error is described in text, beside the field it is about or in an alert, and NVDA spoke most errors. It found exceptions: a line that says a problem must be resolved before an invitation can be created does not name the problem, and in the console a wrong value for connection tuning is described at the end of its card and its field is not marked. |
+| 3.2.2 On Input (Level A) | Partially Supports | Choosing a file or an option updates the current step, and the step changes only when the user presses a button. One control moves focus: changing the field separator with the arrow keys, while its list is closed, can move focus to a failure message. |
+| 3.3.1 Error Identification (Level A) | Supports | An error is described in text, beside the field it is about or in an alert, and NVDA spoke most errors. In the console, a wrong value for connection tuning is described at the end of its card instead of beside the field; the description names the setting, so the error is identified. |
 | 3.3.2 Labels or Instructions (Level A) | Supports | Every field has a visible label, and fields that need more explanation have a description. |
 | 4.1.1 Parsing (Level A) / WCAG 2.0 and 2.1 - Always answer 'Supports' / WCAG 2.2 (obsolete and removed) - Does not apply | Supports | For WCAG 2.0 and 2.1, the September 2023 errata update indicates this criterion is always supported. See the WCAG 2.0 Editorial Errata and the WCAG 2.1 Editorial Errata. |
-| 4.1.2 Name, Role, Value (Level A) | Supports | Controls have a name, a role, and a state that assistive technology can read, and NVDA spoke them for fields, lists, checkboxes, radio buttons, and dialogs. It found exceptions: the web application's file buttons are named only by "No file chosen", steps in the bar at the top are spoken as buttons and most do nothing, and after going back from the web application's saved exchange file, the choices no longer change and do not say so. |
+| 4.1.2 Name, Role, Value (Level A) | Partially Supports | NVDA spoke a name, a role, and a state for fields, lists, checkboxes, radio buttons, and dialogs. In the web application, file buttons are named only by "No file chosen", and after going back from a saved exchange file, the choices no longer change and do not say so. In both applications, the steps in the bar at the top are spoken as buttons, and most do nothing. |
 
 ### Table 2: Success Criteria, Level AA
 
@@ -138,21 +140,21 @@ Notes: This table answers for the web application and the console only.
 | 1.3.4 Orientation (Level AA 2.1 and 2.2) | Supports | The pages work in portrait and landscape and lock neither. |
 | 1.3.5 Identify Input Purpose (Level AA 2.1 and 2.2) | Supports | Every field that asks for the user's own account name on an SFTP server identifies its purpose to the browser, so the browser can fill it in. The other fields about the user, such as the name or agency, match no purpose on the WCAG list. |
 | 1.4.3 Contrast (Minimum) (Level AA) | Supports | Text meets the 4.5:1 contrast ratio (3:1 for large text) in the light and dark color schemes on the screens and states the project measures. |
-| 1.4.4 Resize text (Level AA) | Supports | The browser's zoom is left on, and the pages were checked at a width equal to 400% zoom on a 1280-pixel-wide window without loss of content. The screens Evaluation Methods Used lists as not reached by the reflow check were not checked. |
+| 1.4.4 Resize text (Level AA) | Partially Supports | The browser's zoom is left on, and the pages the reflow check reaches lose no content at a width equal to 400% zoom on a 1280-pixel-wide window. At 200% zoom in such a window, two texts it does not reach are cut off: the button that replaces the chosen file when accepting an invitation, when the file's name is long, and, in the console, the settings of a configuration file it keeps. The screens Evaluation Methods Used lists as not reached by the reflow check were not checked. |
 | 1.4.5 Images of Text (Level AA) | Supports | The applications show no images of text. |
-| 1.4.10 Reflow (Level AA 2.1 and 2.2) | Supports | On the screens measured, at a width of 320 CSS pixels, the pages need no sideways scrolling, apart from data tables, blocks of commands, and the box that shows an invitation's link or code, which scroll on their own. Some screens were not measured, such as the optional matching and data cleaning screens and a saved recurring exchange while it runs; Evaluation Methods Used lists them. Screenshots at a width of 390 pixels show two texts cut off: the label of the button that replaces the chosen file when accepting an invitation, and, in the console, the settings of a configuration file it keeps. |
+| 1.4.10 Reflow (Level AA 2.1 and 2.2) | Partially Supports | On the screens the automated checks reach, at a width of 320 CSS pixels, the pages need no sideways scrolling, apart from data tables, blocks of commands, and the box that shows an invitation's link or code, which scroll on their own. Two texts are cut off at that width: the button that replaces the chosen file when accepting an invitation and, in the console, the settings of a configuration file it keeps. Some screens were not measured, such as the optional matching and data cleaning screens and a saved recurring exchange while it runs; Evaluation Methods Used lists them. |
 | 1.4.11 Non-text Contrast (Level AA 2.1 and 2.2) | Supports | On the screens measured, the borders of fields, checkboxes, radio buttons, and switches meet the 3:1 contrast ratio in the light and dark color schemes. The colors of the focus indicator and of icon buttons were measured on samples, where they meet the ratio, and not on each screen. Other graphics, such as the step indicators and the progress bar, and the screens Evaluation Methods Used lists were not measured. |
 | 1.4.12 Text Spacing (Level AA 2.1 and 2.2) | Supports | On the screens measured, content stays readable and unclipped with the line, paragraph, letter, and word spacing the criterion sets. This was measured in a window 1280 pixels wide. Content inside areas that scroll on their own, such as data tables, and the screens Evaluation Methods Used lists were not measured. |
 | 1.4.13 Content on Hover or Focus (Level AA 2.1 and 2.2) | Supports | Tooltips open on hover and on keyboard focus, close with Escape, and stay open while the pointer moves onto them. This was tested on a sample tooltip with the applications' settings and, for keyboard focus, on the data cleaning preview. The other tooltips use the same settings and were not tested one by one. |
 | 2.4.5 Multiple Ways (Level AA) | Supports | Each page outside the steps of an exchange can be reached in more than one way. The other pages are steps in a process, which the criterion excepts. |
-| 2.4.6 Headings and Labels (Level AA) | Supports | Each page has one main heading, and headings and field labels say what they are for. Two sets of buttons in the web application do not: file buttons do not say which file they take, and the buttons in the list of recurring exchanges do not say which exchange they act on. |
+| 2.4.6 Headings and Labels (Level AA) | Supports | Each page has one main heading, and headings and visible labels say what they are for. The buttons in the list of recurring exchanges have the same words for every exchange, and each stands beside its exchange's name. The web application's file buttons have a visible label that a screen reader does not get, which 1.3.1 and 4.1.2 answer for. |
 | 2.4.7 Focus Visible (Level AA) | Supports | Every control the tests reached with the keyboard shows a visible focus indicator. |
 | 3.1.2 Language of Parts (Level AA) | Supports | The interface is in English throughout. Text a partner supplies, such as an agency or column name, is shown as the partner wrote it, and its language is not known to the application. |
 | 3.2.3 Consistent Navigation (Level AA) | Supports | The footer has the same links in the same order on every page. On the screens that create, resume, or accept an invitation, and in the console's quick exchange, the top bar shows the product name, the steps, how the exchange connects once that is set, and Help, in that order; in a narrow window, Help moves below the bar. The other pages have no top bar, among them the recurring exchange pages, the page that verifies a record, and the page for an invitation that cannot be read. |
 | 3.2.4 Consistent Identification (Level AA) | Supports | Controls that do the same thing, such as copying a command, have the same name and look across screens. |
-| 3.3.3 Error Suggestion (Level AA) | Supports | An error message says what happened and what to do about it. One the pass with NVDA met cannot be followed: when the console refuses a configuration file, it says to open the file again, and the button for that is gone until the page is reloaded. |
+| 3.3.3 Error Suggestion (Level AA) | Partially Supports | Most error messages say what happened and what to do about it. Two do not give a step that works. When the console refuses a configuration file, it says to open the file again, and the button for that is gone until the page is reloaded. When a chosen file can no longer be read, the web application gives the browser's reason and no next step. |
 | 3.3.4 Error Prevention (Legal, Financial, Data) (Level AA) | Supports | Data goes to a partner only after a review step, and an accepting party must also give consent. Removing a saved exchange asks for confirmation first. |
-| 4.1.3 Status Messages (Level AA 2.1 and 2.2) | Supports | Progress, results, and errors are marked as status messages or alerts, so they can be announced without moving focus, and NVDA spoke failures, copying, and update notices. It found exceptions. A finished run is announced only as "Done", and some actions say nothing when they succeed, such as saving a recurring exchange's settings or making a signing key. Progress is announced for every matching key, and in the console a failure message is read again whenever something in it changes. |
+| 4.1.3 Status Messages (Level AA 2.1 and 2.2) | Partially Supports | Progress, failures, copying, and update notices are marked so that they can be announced without moving focus, and NVDA spoke them. Some messages are not: a saved recurring exchange's settings being saved and a new signing key say nothing, and a finished run is announced only as "Done". Progress is announced for every matching key, and in the console a failure message is read again whenever something in it changes. |
 
 ## Evidence
 
