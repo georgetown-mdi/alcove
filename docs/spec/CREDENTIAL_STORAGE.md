@@ -748,16 +748,18 @@ CLI obtains internally via `whoami`. On a standalone (non-domain) machine
 load, because its save of the next secret makes the file owner-only. The key
 file module keeps the path of a file so reported until a save of it returns
 (`keyFilesLeftReadable`, `apps/cli/src/keyFile.ts`). When the run fails, or is
-stopped by `SIGINT` or `SIGTERM` once it has begun to connect, a path still kept
-is checked again, on POSIX and Windows alike, and gives the ordinary
-over-permissive or unchecked warning. A failed run gives it ahead of the line
-stating the failure, and the check changes no exit code. A file restricted or
-removed since the load gives nothing. The marker written before the key
-exchange is a save, so a run that fails after it leaves the file owner-only and
-gives no warning.
+stopped by `SIGINT` or `SIGTERM` once the exchange has set its signal handlers
+(`runProtocol`, `apps/cli/src/protocol.ts`), a path still kept is checked again,
+on POSIX and Windows alike, and gives the ordinary over-permissive or unchecked
+warning. A failed run gives it ahead of the line stating the failure, and the
+check changes no exit code. A file restricted since the load gives nothing. One
+removed since gives nothing on POSIX and the unchecked warning on Windows. The
+marker written before the key exchange is a save, so a run that fails after it
+leaves the file owner-only and gives no warning.
 
-A process ended by `SIGKILL`, or by any signal before it has begun to connect,
-such as while it reads the input file, gives only the information line.
+A process ended by `SIGKILL`, or by any signal before those handlers are set,
+such as while it reads the input file, registers with a relay or checks the
+server's host key, gives only the information line.
 
 ## Result CSV output
 
