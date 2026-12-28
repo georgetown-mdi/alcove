@@ -47,6 +47,12 @@ import {
   type ConsentSurfaceSink,
 } from "./invitationDisplay";
 import { linkageStrategyNote } from "./linkageStrategyNote";
+import {
+  columnListLines,
+  sendColumnsEdit,
+  unsentListedColumns,
+  type RunConfiguration,
+} from "./unsentColumns";
 import { logFileLinePattern, readLogFileTail } from "./util/logging";
 
 import type { ProtocolConnectionConfig } from "./protocol";
@@ -160,6 +166,9 @@ function displayOutboundColumns(
  * built-in rules the run selected for its keys, on lines above them, since no
  * file declares either; the remedy under a key marked less certain
  * is that command's own ({@link LESS_CERTAIN_REMEDY}).
+ *
+ * `configuration` is the one the run read, where it read one: the columns it
+ * lists as sent and the run holds back are named beneath the held back line.
  */
 export function renderExchangeDisclosure(
   emit: ConsentSurfaceSink,
@@ -168,6 +177,7 @@ export function renderExchangeDisclosure(
   inputColumns: ReadonlyArray<string>,
   standardization: Standardization | undefined,
   run: "quickExchange" | "configuredExchange",
+  configuration?: RunConfiguration,
 ): void {
   const summary = summarizeInvitation({ linkageTerms });
   emit(DISCLOSURE_HEADING);
@@ -263,6 +273,8 @@ export function renderExchangeDisclosure(
       `  ${marked("held back", "heldBackColumnsSelfAuthored")}: ` +
         heldBack.map((name) => redactAndSanitizeForDisplay(name)).join(", "),
     );
+  if (configuration !== undefined)
+    displayUnsentListedColumns(emit, configuration, metadata, inputColumns);
   if (run === "quickExchange") {
     emit(`  record identifier: ${inferredRecordIdentifierStatement(metadata)}`);
     emit(
@@ -273,6 +285,32 @@ export function renderExchangeDisclosure(
   logLinkageKeyLines(emit, summary, { lessCertainMarker: true });
   if (summary.linkageKeys.some((key) => key.lessCertain))
     displayLessCertainNote(emit, LESS_CERTAIN_REMEDY[run]);
+}
+
+/**
+ * The columns of the input `configuration` lists as sent and this run does not
+ * send, and the edit that sends them. A statement only: the operator may have
+ * decided not to send one.
+ */
+function displayUnsentListedColumns(
+  emit: ConsentSurfaceSink,
+  configuration: RunConfiguration,
+  metadata: Metadata,
+  inputColumns: ReadonlyArray<string>,
+): void {
+  const unsent = unsentListedColumns(configuration, metadata, inputColumns);
+  if (unsent.length === 0) return;
+  const one = unsent.length === 1;
+  emit(
+    `    linkage_terms lists ${one ? "a column" : "columns"} to send your ` +
+      "partner that this run does not send:",
+  );
+  for (const line of columnListLines(unsent)) emit(`      ${line}`);
+  emit(
+    `    To send ${one ? "it" : "them"}, ` +
+      `${sendColumnsEdit(unsent, metadata, configuration.path)}. Without ` +
+      `${one ? "it" : "them"}, your partner may stop the exchange.`,
+  );
 }
 
 /**
@@ -562,6 +600,9 @@ export function displayExchangeDisclosure(params: {
   linkageTerms: LinkageTerms;
   /** The configuration's standardization, which binds fields to columns. */
   standardization: Standardization | undefined;
+  /** The configuration's terms as written and its path; absent where it states
+   * no terms. */
+  configuration?: RunConfiguration;
   /** The connection this run uses; only its destination is hashed. */
   connection: ProtocolConnectionConfig;
   /** The operator's `--log-file`, so the log keeps a copy of the surface. */
@@ -575,6 +616,7 @@ export function displayExchangeDisclosure(params: {
     inputColumns,
     linkageTerms,
     standardization,
+    configuration,
     connection,
     logFile,
     log,
@@ -589,6 +631,7 @@ export function displayExchangeDisclosure(params: {
         inputColumns,
         standardization,
         "configuredExchange",
+        configuration,
       ),
     linkageTerms,
     connection,

@@ -131,6 +131,12 @@ export interface RemedyContext {
    */
   readonly termsApplyCommand?: string;
   /**
+   * How many columns this party's terms receive that a partner on its first
+   * run does not send ({@link markColumnsNotSent}); absent where it sends them
+   * all or the run is not the first.
+   */
+  readonly columnsNotSent?: number;
+  /**
    * The flag that has `alcove signing fingerprint` print the fingerprint of
    * the key this run signs with, display-safe as given; absent where the
    * command needs none.
@@ -320,10 +326,42 @@ const RECEIVING_COMMAND_FIXES = {
 
 const ASKED_AGAIN_STEP = "Run the exchange again to be asked again, or ask";
 
+const columnsNotSentRemedy = (
+  reason: FailureCauseOfKind<"terms-change-not-taken">["reason"],
+  count: number,
+  termsApplyCommand: string | undefined,
+): string => {
+  const [columns, pronoun] =
+    count === 1 ? ["a column", "it"] : [`${count} columns`, "them"];
+  const ask =
+    `Your partner does not send ${columns} your terms ask for. To receive ` +
+    `${pronoun}, ask your partner to send ${pronoun}, then both run the ` +
+    "exchange again.";
+  switch (reason) {
+    case "unattended":
+    case "not-continuable":
+      return (
+        `${ask} To go on without ${pronoun}, review and apply your partner's ` +
+        (termsApplyCommand === undefined
+          ? "terms with alcove terms apply, then run the exchange again."
+          : `terms, then run the exchange again:\n  ${termsApplyCommand}`)
+      );
+    case "would-not-load":
+      return ask;
+    case "declined":
+      return (
+        `${ask} To go on without ${pronoun}, run the exchange again and ` +
+        "answer yes."
+      );
+  }
+};
+
 const termsChangeNotTaken = (
   { reason }: FailureCauseOfKind<"terms-change-not-taken">,
-  { termsApplyCommand }: RemedyContext,
+  { termsApplyCommand, columnsNotSent }: RemedyContext,
 ): string => {
+  if (columnsNotSent !== undefined)
+    return columnsNotSentRemedy(reason, columnsNotSent, termsApplyCommand);
   switch (reason) {
     case "unattended":
     case "not-continuable":
@@ -850,6 +888,7 @@ export function failureRemedy(err: unknown): string | undefined {
         hostKeyTrustForRunOnly:
           annotationOf(err, HOST_KEY_TRUST_FOR_RUN_ONLY) === true,
         termsApplyCommand: annotationOf(err, TERMS_APPLY_COMMAND),
+        columnsNotSent: annotationOf(err, COLUMNS_NOT_SENT),
         ownKeyArgument: annotationOf(err, SIGNING_KEY_ARGUMENT),
         folderSource: folderSourceOf(err),
         inactivityRun: annotationOf(err, INACTIVITY_LIMIT_RUN),
@@ -894,6 +933,20 @@ export function markTermsApplyCommand<E extends object>(
   command: string,
 ): E {
   return annotate(err, TERMS_APPLY_COMMAND, command);
+}
+
+const COLUMNS_NOT_SENT = annotationKey<number>(
+  "columns the partner does not send on a first run",
+);
+
+/**
+ * Record on `err`, a first run's refusal of the partner's terms, how many
+ * columns this party asked for that the partner does not send
+ * ({@link RemedyContext.columnsNotSent}). Only the count is kept: the names are
+ * the partner's to show in the terms display, not in the remedy.
+ */
+export function markColumnsNotSent<E extends object>(err: E, count: number): E {
+  return annotate(err, COLUMNS_NOT_SENT, count);
 }
 
 const HOST_KEY_TRUST_FOR_RUN_ONLY = annotationKey<true>(

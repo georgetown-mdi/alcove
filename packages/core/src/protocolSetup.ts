@@ -237,12 +237,14 @@ const termsMessage = z.object({
  * A terms-exchange abort's reasons as decoded: each reason equal to a
  * {@link termsDifferenceReason} as the term it names, and every other reason
  * as partner-chosen text. `changeNotAccepted` is whether one reason equals
- * {@link TERMS_CHANGE_NOT_ACCEPTED_REASON}; that reason stays in `others`.
+ * {@link TERMS_CHANGE_NOT_ACCEPTED_REASON}; that reason stays in `others` and
+ * is left out of `othersBesideNotAccepted`.
  */
 interface PartnerAbortReasons {
   differingTerms: TermsDifferenceKind[];
   changeNotAccepted: boolean;
   others: PartnerOriginTextList;
+  othersBesideNotAccepted: PartnerOriginTextList;
 }
 
 const TERMS_DIFFERENCE_BY_REASON: ReadonlyMap<string, TermsDifferenceKind> =
@@ -262,6 +264,9 @@ function partnerAbortReasons(reasons: string[]): PartnerAbortReasons {
     differingTerms,
     changeNotAccepted: reasons.includes(TERMS_CHANGE_NOT_ACCEPTED_REASON),
     others: partnerOriginTextList(others),
+    othersBesideNotAccepted: partnerOriginTextList(
+      others.filter((reason) => reason !== TERMS_CHANGE_NOT_ACCEPTED_REASON),
+    ),
   };
 }
 
@@ -350,6 +355,11 @@ const PARTNER_ABORT_REASON_LABEL = "reason your partner gave: ";
  * The error for a partner's abort at the terms exchange. `presented` is the
  * terms this party sent the partner, and `partnerTerms` the partner's, where
  * this party has them.
+ *
+ * A partner that did not take this party's terms on, and whose own terms
+ * receive a column this party does not send, has refused over that column
+ * whether or not this party's terms ever changed. The error then names the
+ * terms that differ, in place of the partner's reason, which says they did.
  */
 const partnerAbortError = (
   reasons: PartnerAbortReasons | undefined,
@@ -358,28 +368,51 @@ const partnerAbortError = (
 ): ProtocolRefusalError => {
   if (reasons === undefined)
     return new ProtocolRefusalError(PARTNER_ABORT_MESSAGE);
+  const comparison =
+    partnerTerms === undefined
+      ? undefined
+      : compareTerms(presented, partnerTerms);
+  const unsentColumns = comparison?.delta.sent?.removed ?? [];
+  const namesUnsentColumns =
+    reasons.changeNotAccepted && unsentColumns.length > 0;
+  const differingTerms = [
+    ...new Set<TermsDifferenceKind>([
+      ...reasons.differingTerms,
+      ...(namesUnsentColumns
+        ? [
+            ...comparison!.otherTermDifferences.map(({ kind }) => kind),
+            "payload" as const,
+          ]
+        : []),
+    ]),
+  ];
   const message =
-    reasons.differingTerms.length === 0
+    differingTerms.length === 0
       ? PARTNER_ABORT_MESSAGE
       : `${PARTNER_TERMS_REFUSAL_MESSAGE}: ${partnerRefusalDifferences(
-          reasons.differingTerms,
+          differingTerms,
           presented,
           partnerTerms,
         ).join("; ")}`;
   const { cause } = errorWithPartnerCauseLinks(
     message,
     PARTNER_ABORT_REASON_LABEL,
-    reasons.others,
+    namesUnsentColumns ? reasons.othersBesideNotAccepted : reasons.others,
   );
   const error = new ProtocolRefusalError(
     message,
     cause === undefined ? undefined : { cause },
   );
-  if (reasons.differingTerms.length === 0 && !reasons.changeNotAccepted)
-    return error;
+  if (differingTerms.length === 0 && !reasons.changeNotAccepted) return error;
   markTermsDifferenceRefusal(error, "partner");
   if (partnerTerms !== undefined)
     markDifferingLocalKeys(error, presented, partnerTerms);
+  if (differingTerms.includes("payload") && unsentColumns.length > 0)
+    annotate(error, TERMS_REFUSAL_UNSENT_COLUMNS, {
+      columns: unsentColumns,
+      onlyDifference: differingTerms.length === 1,
+      sendsUnaskedColumns: (comparison?.delta.sent?.added.length ?? 0) > 0,
+    });
   return error;
 };
 
@@ -441,6 +474,34 @@ export function termsDifferenceLocalKeys(
   error: unknown,
 ): ReadonlyArray<string> | undefined {
   return annotationOf(error, TERMS_DIFFERENCE_LOCAL_KEYS);
+}
+
+/**
+ * The columns a partner's refusal was over: `columns` are the names its terms
+ * receive and this party does not send, the partner's text, raw;
+ * `onlyDifference` is whether the refusal names no other term; and
+ * `sendsUnaskedColumns` is whether this party also sends a column the partner's
+ * terms do not receive, which the same refusal covers.
+ */
+export interface TermsRefusalUnsentColumns {
+  columns: ReadonlyArray<string>;
+  onlyDifference: boolean;
+  sendsUnaskedColumns: boolean;
+}
+
+const TERMS_REFUSAL_UNSENT_COLUMNS = annotationKey<TermsRefusalUnsentColumns>(
+  "terms refusal unsent columns",
+);
+
+/**
+ * The columns the partner asks for and this party does not send, recorded on
+ * the partner's refusal over them where this party held both terms documents,
+ * read along `error`'s cause chain; `undefined` for any other failure.
+ */
+export function termsRefusalUnsentColumns(
+  error: unknown,
+): TermsRefusalUnsentColumns | undefined {
+  return annotationOf(error, TERMS_REFUSAL_UNSENT_COLUMNS);
 }
 
 // --- Terms exchange ----------------------------------------------------------

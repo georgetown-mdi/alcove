@@ -378,6 +378,10 @@ export function displayKeptRunNotices(
     inputColumns: rows.columns,
     linkageTerms: resolved.linkageTerms,
     standardization: spec.standardization,
+    configuration:
+      dataSpec.linkageTerms === undefined
+        ? undefined
+        : { linkageTerms: dataSpec.linkageTerms, path: args.configFile },
     connection,
     logFile: args.logFile,
     log,

@@ -9,6 +9,7 @@ import type { Metadata } from "@alcove/linkage-terms/metadata";
 
 import { buildErrorEvent } from "../../src/eventStream";
 import {
+  markUnsentColumnsAskedFor,
   markQuickExchangeContactColumns,
   quickExchangeContactColumnsLine,
   markTermsRefusalRun,
@@ -142,6 +143,158 @@ describe("the next step beneath a terms refusal", () => {
     expect(exitCodeForError(initiator.reason)).toBe(76);
     expect(rendered.endsWith(`\n${CONFIGURED_PARTNER}`)).toBe(true);
     expect(rendered).not.toContain(PARTNER_REFUSED_NEXT_STEP);
+  });
+
+  describe("where the partner asks for columns the configuration does not send", () => {
+    const column = (
+      name: string,
+      role: Metadata[number]["role"] = "payload",
+    ): Metadata[number] => ({ name, type: "other", role, isPayload: false });
+
+    /** The refusal of a partner asking for `asked`, marked by a run whose
+     * configuration lists `listed` and has `metadata`. */
+    async function refusedOver(params: {
+      asked: string[];
+      listed?: string[];
+      metadata: Metadata;
+      partner?: Partial<LinkageTerms>;
+      sent?: string[];
+      header?: string[];
+    }): Promise<unknown> {
+      const { asked, listed = asked, metadata, partner, header } = params;
+      const { sent = [] } = params;
+      const named = (names: string[]) => names.map((name) => ({ name }));
+      const [initiatorConn, responderConn] = createMessagePipe();
+      const [initiator] = await Promise.allSettled([
+        exchangeTerms(
+          initiatorConn,
+          "initiator",
+          { ...terms, payload: { send: named(sent) } },
+          1,
+        ),
+        exchangeTerms(
+          responderConn,
+          "responder",
+          { ...terms, payload: { receive: named(asked) }, ...partner },
+          1,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          { onTermsChange: () => Promise.reject(new Error("declined")) },
+        ),
+      ]);
+      if (initiator.status !== "rejected")
+        throw new Error("expected the partner to stop");
+      return markUnsentColumnsAskedFor(
+        initiator.reason as unknown,
+        {
+          linkageTerms: { ...terms, payload: { send: named(listed) } },
+          path: "alcove.yaml",
+        },
+        {
+          metadata,
+          rawRows: [
+            Object.fromEntries((header ?? asked).map((name) => [name, "x"])),
+          ],
+        },
+      );
+    }
+
+    test("names the column and the edit that sends it, not a change of terms", async () => {
+      const err = await refusedOver({
+        asked: ["phone"],
+        metadata: [column("phone", "identifier")],
+      });
+      const step =
+        "Your partner asked for a column that your configuration does not " +
+        "send:\n  - phone\n" +
+        "If you agreed to send it, set is_payload: true for it in the " +
+        "metadata block of alcove.yaml, then run the same command again. If " +
+        "you decided not to send it, ask your partner to go on without it, " +
+        "then run the same command again.";
+      const rendered = renderFailureForOperator(err);
+      expect(rendered.endsWith(`\n${step}`)).toBe(true);
+      expect(rendered).not.toContain("changed linkage terms");
+      expect(buildErrorEvent(err, "run").nextStep).toBe(step);
+      expect(exitCodeForError(err)).toBe(76);
+    });
+
+    test("keeps each partner-chosen name escaped and on its own line", async () => {
+      const names = ["a\\b", "c, d"];
+      const rendered = renderFailureForOperator(
+        await refusedOver({
+          asked: names,
+          metadata: names.map((n) => column(n)),
+        }),
+      );
+      expect(rendered).toContain("\n  - a\\\\b\n  - c, d\nIf you");
+      expect(rendered).toContain("set is_payload: true for each in");
+    });
+
+    test("states the role an ignored or missing entry needs, and a missing input column", async () => {
+      const rendered = renderFailureForOperator(
+        await refusedOver({
+          asked: ["phone", "fax"],
+          metadata: [column("phone", "ignored")],
+          header: ["phone"],
+        }),
+      );
+      expect(rendered).toContain(
+        ", with a role other than ignored, adding an entry with role: payload " +
+          "for one it does not list, then run",
+      );
+      expect(rendered).toContain("Your input file must have them too.");
+    });
+
+    test("counts the columns past the tenth", async () => {
+      const names = Array.from({ length: 12 }, (_, i) => `c${i}`);
+      const rendered = renderFailureForOperator(
+        await refusedOver({
+          asked: names,
+          metadata: names.map((n) => column(n)),
+        }),
+      );
+      expect(rendered).toContain("  - c9\n  and 2 more\n");
+    });
+
+    test("the general step follows where another term differs too", async () => {
+      const rendered = renderFailureForOperator(
+        await refusedOver({
+          asked: ["phone"],
+          metadata: [column("phone")],
+          partner: {
+            legalAgreement: {
+              reference: "DUA-1",
+              purpose: "research",
+              expirationDate: "2099-01-01",
+            },
+          },
+        }),
+      );
+      expect(rendered).toContain("\n  - phone\n");
+      expect(rendered.endsWith(`\n${CONFIGURED_PARTNER}`)).toBe(true);
+    });
+
+    test("the general step follows where a column not asked for is sent too", async () => {
+      const rendered = renderFailureForOperator(
+        await refusedOver({
+          asked: ["phone"],
+          sent: ["fax"],
+          metadata: [column("phone"), { ...column("fax"), isPayload: true }],
+        }),
+      );
+      expect(rendered).toContain("\n  - phone\n");
+      expect(rendered.endsWith(`\n${CONFIGURED_PARTNER}`)).toBe(true);
+    });
+
+    test("a column the configuration does not list takes the general step alone", async () => {
+      const rendered = renderFailureForOperator(
+        await refusedOver({ asked: ["phone"], listed: [], metadata: [] }),
+      );
+      expect(rendered).not.toContain("Your partner asked for");
+      expect(rendered.endsWith(`\n${CONFIGURED_PARTNER}`)).toBe(true);
+    });
   });
 
   type QuickExchangeSide = {

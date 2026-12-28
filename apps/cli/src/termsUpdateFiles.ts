@@ -172,17 +172,18 @@ const UNUSABLE_KEY: {
 };
 
 /**
- * The shared secret in `keyFile`, read from `location` in a store of `kind`.
+ * `keyFile`, read from `location` in a store of `kind`, where it holds a
+ * usable shared secret.
  *
  * @throws {UsageError} where there is no key, or its secret has expired: an
  *   expired secret is one no exchange can use, so the partnership is
  *   re-established rather than updated.
  */
-function partnershipSecretIn(
+function usablePartnershipKey(
   keyFile: KeyFile | undefined,
   kind: KeyStoreKind,
   location: string,
-): string {
+): KeyFile {
   const unusable = UNUSABLE_KEY[kind];
   if (keyFile === undefined)
     throw refusalAbout(
@@ -198,21 +199,21 @@ function partnershipSecretIn(
         "authenticate a terms update. Re-establish the partnership instead: " +
         unusable.reestablish,
     );
-  return keyFile.sharedSecret;
+  return keyFile;
 }
 
 /**
- * The shared secret in `keyStore`, the one both parties hold and a terms
- * update is authenticated under. A store's own failure to read passes
+ * The key in `keyStore`, whose shared secret is the one both parties hold and a
+ * terms update is authenticated under. A store's own failure to read passes
  * through.
  *
  * @throws {UsageError} where the store holds no key, it is malformed, or its
  *   secret has expired.
  */
-export async function readStoredPartnershipSecret(
+export async function readStoredPartnershipKey(
   keyStore: KeyStore,
-): Promise<string> {
-  return partnershipSecretIn(
+): Promise<KeyFile> {
+  return usablePartnershipKey(
     await keyStore.load(),
     keyStore.kind,
     keyStore.location,

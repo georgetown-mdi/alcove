@@ -26,11 +26,15 @@ import {
   sanitizeErrorForDisplay,
   sanitizeKeepingLineBreaks,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import {
+  termsDifferenceRefusedBy,
+  termsRefusalUnsentColumns,
+} from "@alcove/core/protocolSetup";
 import { PARTNER_REFUSED_EXIT_CODE } from "@alcove/cli-contract";
 import { divergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
 import { isPartnerProtocolRefusal } from "@alcove/core/failureClass";
 import { partnerDidNotAnswerAtRelay } from "@alcove/core/connection/relayFallback";
-import { termsDifferenceRefusedBy } from "@alcove/core/protocolSetup";
+import { quoteTermsValue } from "@alcove/linkage-terms/compatibilityMessage";
 
 import {
   BrowserSftpFileHandlingMismatchError,
@@ -167,6 +171,7 @@ import { oneOffTurnKeyFailure } from "./oneOffTurnKey";
 import { timeOfDayLabel } from "./exchangeRun";
 
 import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
+import type { TermsRefusalUnsentColumns } from "@alcove/core/protocolSetup";
 
 import type {
   JobInputSource,
@@ -605,6 +610,45 @@ const TERMS_DIFFERENCE_REMEDY: Record<ExchangeSeat, string> = {
     "Ask your partner for a new invitation with the terms you agree on, " +
     "then choose Start over with a fresh invitation to accept it.",
 };
+
+/** The most unsent columns an alert names; the rest are counted. */
+const UNSENT_COLUMNS_NAMED_MAX = 5;
+
+/**
+ * The acceptor's alert where its partner stopped the exchange over `columns`
+ * alone, which the partner's terms ask for and the marks on the columns step
+ * do not send. The invitation still runs once they are sent. The names are the
+ * partner's text, escaped here.
+ */
+function unsentColumnsContent({
+  columns,
+  sendsUnaskedColumns,
+}: TermsRefusalUnsentColumns): Pick<FailureContent, "title" | "message"> {
+  const one = columns.length === 1;
+  const pronoun = one ? "it" : "them";
+  const remaining = columns.length - UNSENT_COLUMNS_NAMED_MAX;
+  const names =
+    columns
+      .slice(0, UNSENT_COLUMNS_NAMED_MAX)
+      .map((name) => sanitizeForDisplay(quoteTermsValue(name)))
+      .join(", ") + (remaining > 0 ? `, and ${remaining} more` : "");
+  return {
+    title: `Your partner asked for ${one ? "a column" : "columns"} you do not send`,
+    message:
+      `Your partner asked for ${names}, and your column settings do not send ` +
+      `${pronoun}, so your partner stopped this exchange before any linkage ` +
+      `key or payload was sent. To send ${pronoun}, choose Back to your ` +
+      `columns, set ${pronoun} to be sent to your partner, and start the ` +
+      `exchange again. If your file does not have ${pronoun}, choose a file ` +
+      "that does. " +
+      (sendsUnaskedColumns
+        ? "You also send a column your partner did not ask for: the columns " +
+          "step names it, so set it not to be sent. "
+        : "") +
+      "If your partner has sent you a new invitation since, accept " +
+      `that one and set ${pronoun} to be sent there.`,
+  };
+}
 
 /**
  * The next step where only a fresh invitation can run, by seat: sent by the
@@ -1107,8 +1151,17 @@ function browserRunRefusalContent(
   // A refusal over a difference in the linkage terms, raised in this browser:
   // what happened from this party's side, then its seat's next step, with the
   // differences themselves in the labelled block. Classified `config`: the same
-  // terms refuse identically however many times it runs.
+  // terms refuse identically however many times it runs. Where the difference
+  // is only columns this party does not send, the acceptor changes that on the
+  // columns step.
   const refusedBy = termsDifferenceRefusedBy(error);
+  const unsent = termsRefusalUnsentColumns(error);
+  if (seat === "acceptor" && unsent?.onlyDifference === true)
+    return {
+      category: "config",
+      ...unsentColumnsContent(unsent),
+      invitationMayResolve: true,
+    };
   if (refusedBy !== undefined && !(error instanceof RelayedTerminalError))
     return {
       category: "config",

@@ -82,6 +82,8 @@ import {
   reportPayloadReceiveFill,
   termsChangeHandler,
 } from "../termsChange";
+import { markUnsentColumnsAskedFor } from "../termsRefusalRemedy";
+import { termsStandingOf } from "../termsStanding";
 import { resolveOptionalAtSignRef } from "../util/atSignRefs";
 import { runOrExit } from "../util/exit";
 import { declarePositionals } from "../util/positionals";
@@ -444,6 +446,7 @@ export type InputRows = Awaited<ReturnType<typeof loadInputRows>>;
  * disclosure display printed on the prompt stream. `inputRows` is `input`
  * already read, which is then not read again. With `disclosureShown` the
  * caller displayed the disclosure itself, so it is not displayed again.
+ * `configFile` is the configuration the display names.
  *
  * @internal exported for testing
  */
@@ -456,6 +459,7 @@ export async function prepareDataset(
   csvDelimiter?: string,
   inputRows?: InputRows,
   disclosureShown = false,
+  configFile?: string,
 ): Promise<PreparedExchange> {
   const log = getLogger("exchange");
 
@@ -509,6 +513,10 @@ export async function prepareDataset(
       inputColumns: columns,
       linkageTerms: resolved.linkageTerms,
       standardization: exchangeDataSpec.standardization,
+      configuration:
+        configFile === undefined || exchangeDataSpec.linkageTerms === undefined
+          ? undefined
+          : { linkageTerms: exchangeDataSpec.linkageTerms, path: configFile },
       connection,
       logFile,
       log,
@@ -926,6 +934,7 @@ export async function runExchangeFromConfiguration(
     csvDelimiter,
     context.inputRows,
     context.noticesShownBeforeRun === true,
+    options.configFile,
   );
   if (includeMatchingKey !== undefined)
     prepared.includeMatchingKey = includeMatchingKey;
@@ -1071,6 +1080,7 @@ export async function runExchangeFromConfiguration(
   });
 
   const interactive = stdinAnswersPrompts(input);
+  const termsStanding = await termsStandingOf(authentication);
   let exchangeError: unknown;
   try {
     await runProtocol({
@@ -1130,6 +1140,7 @@ export async function runExchangeFromConfiguration(
         configPath: options.configFile,
         keyStore,
         interactive,
+        standing: termsStanding,
         log,
       }),
       signingWithoutRecordWarned,
@@ -1142,7 +1153,17 @@ export async function runExchangeFromConfiguration(
     // failure path too (the criterion is "expiring soon AND rotation did not
     // refresh the token", which only a failed exchange leaves unsatisfied-by-
     // refresh). The exit follows the advisory.
-    exchangeError = err;
+    exchangeError =
+      exchangeDataSpec.linkageTerms === undefined
+        ? err
+        : markUnsentColumnsAskedFor(
+            err,
+            {
+              linkageTerms: exchangeDataSpec.linkageTerms,
+              path: options.configFile,
+            },
+            prepared,
+          );
   }
 
   // A run that failed after its key exchange rotated the shared secret still

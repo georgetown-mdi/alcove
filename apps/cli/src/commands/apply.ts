@@ -36,6 +36,7 @@ import type {
   PartnerBoundTerms,
   TermsDelta,
 } from "@alcove/core/linkageTermsNegotiation";
+import type { TermsStanding } from "@alcove/core/termsDeltaDisplay";
 import { expandTilde } from "@alcove/party-files/fileUtils";
 import { shownPath, shownWholePath } from "@alcove/party-files/commandLine";
 import { withCommandBlockToCopy } from "@alcove/errors/commandsToCopy";
@@ -66,13 +67,14 @@ import { resolveTermsUpdateIdentity } from "../partyIdentity";
 import { ownTermsRefusedWarning } from "../refusedRuns";
 import {
   readPartnershipConfig,
-  readStoredPartnershipSecret,
+  readStoredPartnershipKey,
 } from "../termsUpdateFiles";
 import {
   applyCommand,
   displayTermsDelta,
   termsProposalPath,
 } from "../termsChange";
+import { termsStandingOf } from "../termsStanding";
 import { resolveAtSignRefs } from "../util/atSignRefs";
 import { runOrExit } from "../util/exit";
 import { assertNoUnknownOptions, singleValue } from "../util/flags";
@@ -443,18 +445,20 @@ function changeList(changes: UpdateChanges): {
 
 /**
  * State what the update changes in the configuration ({@link changeList}),
- * ahead of the terms it adopts.
+ * ahead of the terms it adopts, the columns worded for `standing`.
  */
 function displayChanges(
   emit: ConsentSurfaceSink,
   configPath: string,
   changes: UpdateChanges,
+  standing: TermsStanding,
 ): void {
   const { delta, stated } = changeList(changes);
   displayTermsDelta(
     emit,
     `Changes this update makes to ${shownPath(configPath)}:`,
     delta,
+    standing,
   );
   for (const line of stated) emit(`  ${line}`);
 }
@@ -515,13 +519,13 @@ export async function handler(argv: Arguments): Promise<void> {
         configFile: configPath,
         keyFile: keyPath,
       });
-      const sharedSecret = await readStoredPartnershipSecret(keyStore);
+      const key = await readStoredPartnershipKey(keyStore);
       const encoded = readUpdateArgument(positionals[0] as string);
 
       // Verified before anything the update holds is shown or acted on.
       let update: TermsUpdate;
       try {
-        update = await decodeTermsUpdate(encoded, sharedSecret);
+        update = await decodeTermsUpdate(encoded, key.sharedSecret);
       } catch (err) {
         if (err instanceof TermsUpdateRefusedError)
           throw refusalOf(err, {
@@ -589,7 +593,12 @@ export async function handler(argv: Arguments): Promise<void> {
         log,
         toPromptStream: !consentToTerms,
       });
-      displayChanges(consentSurface, configPath, changes);
+      displayChanges(
+        consentSurface,
+        configPath,
+        changes,
+        await termsStandingOf(key),
+      );
       displayInvitation({
         token: update,
         ownOutboundSend:

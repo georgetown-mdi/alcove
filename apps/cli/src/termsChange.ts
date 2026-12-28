@@ -32,6 +32,7 @@ import type { PayloadReceiveFillAnswer } from "@alcove/core/exchange";
 import type { FailureCause } from "@alcove/failure-causes/failureCause";
 import type { TermsDelta } from "@alcove/core/linkageTermsNegotiation";
 import type { TermsChange } from "@alcove/core/protocolSetup";
+import type { TermsStanding } from "@alcove/core/termsDeltaDisplay";
 import type { getLogger } from "@alcove/untrusted-text/logger";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { writeFileOwnerOnly } from "@alcove/party-files/fileUtils";
@@ -48,7 +49,7 @@ import {
   type TermsUpdateWrite,
 } from "./config";
 import type { EventStreamEmitter } from "./eventStream";
-import { markTermsApplyCommand } from "./failureRemedy";
+import { markColumnsNotSent, markTermsApplyCommand } from "./failureRemedy";
 import {
   consentSurfaceSink,
   type ConsentSurfaceSink,
@@ -56,7 +57,7 @@ import {
 import { defaultKeyFileFor } from "./keyFile";
 import { recordTermsChangeNotTaken } from "./termsChangeNotTaken";
 import { keyFilePathOf, type KeyStore } from "./keyStore";
-import { readStoredPartnershipSecret } from "./termsUpdateFiles";
+import { readStoredPartnershipKey } from "./termsUpdateFiles";
 import { promptConfirm } from "./util/prompt";
 
 /**
@@ -100,16 +101,17 @@ export function applyCommand(paths: {
 
 /**
  * Show `heading`, then `delta` in the sections every front end shows
- * (`termsDeltaSections`). Every name and value in `delta` is the partner's and
- * is escaped here.
+ * (`termsDeltaSections`), worded for `standing`. Every name and value in
+ * `delta` is the partner's and is escaped here.
  */
 export function displayTermsDelta(
   emit: ConsentSurfaceSink,
   heading: string,
   delta: TermsDelta,
+  standing?: TermsStanding,
 ): void {
   emit(heading);
-  for (const section of termsDeltaSections(delta)) {
+  for (const section of termsDeltaSections(delta, standing)) {
     switch (section.kind) {
       case "columns":
         emit(`  ${section.label}:`);
@@ -142,11 +144,13 @@ export function displayTermsChange(
   emit: ConsentSurfaceSink,
   configPath: string,
   change: TermsChange,
+  standing?: TermsStanding,
 ): void {
   displayTermsDelta(
     emit,
     `Your partner's linkage terms differ from those in ${shownPath(configPath)}:`,
     change.delta,
+    standing,
   );
 }
 
@@ -219,22 +223,31 @@ function notTaken<E extends Error>(
  *
  * Each refusal is an {@link OperatorConfigError} stating the catalog's
  * `terms-change-not-taken` sentence, with the CLI's remedy beneath it: exit
- * 64, event category `config`.
+ * 64, event category `config`. On a `first-run` whose partner does not send a
+ * column these terms receive, the question and the remedy both say how to
+ * receive it and how to go on without it.
  */
 export function termsChangeHandler(params: {
   configPath: string;
   keyStore: KeyStore;
   interactive: boolean;
+  standing: TermsStanding;
   log: ReturnType<typeof getLogger>;
 }): (change: TermsChange) => Promise<void> {
-  const { configPath, keyStore, interactive, log } = params;
+  const { configPath, keyStore, interactive, standing, log } = params;
   return async (change) => {
+    const columnsNotSent =
+      standing === "first-run"
+        ? (change.delta.received?.removed.length ?? 0)
+        : 0;
+    const refusal = (error: OperatorConfigError): OperatorConfigError =>
+      columnsNotSent === 0 ? error : markColumnsNotSent(error, columnsNotSent);
     const emit = consentSurfaceSink({
       log,
       toPromptStream: interactive,
       level: interactive ? "info" : "warn",
     });
-    displayTermsChange(emit, configPath, change);
+    displayTermsChange(emit, configPath, change, standing);
     const shownConfig = shownPath(configPath);
 
     if (interactive && change.continuable) {
@@ -250,24 +263,37 @@ export function termsChangeHandler(params: {
       };
       const invalidTerm = termsUpdateInvalidTerm(configPath, write);
       if (invalidTerm !== undefined)
-        throw notTaken(
-          catalogRefusal({
-            kind: "terms-change-not-taken",
-            reason: "would-not-load",
-            invalidTerm,
-          }),
-          change.delta,
+        throw refusal(
+          notTaken(
+            catalogRefusal({
+              kind: "terms-change-not-taken",
+              reason: "would-not-load",
+              invalidTerm,
+            }),
+            change.delta,
+          ),
+        );
+      const [columns, pronoun] =
+        columnsNotSent === 1
+          ? ["that column", "it"]
+          : ["those columns", "them"];
+      if (columnsNotSent > 0)
+        emit(
+          `To receive ${columns}, answer no and ask your partner to send ` +
+            `${pronoun}.`,
         );
       const accepted = await promptConfirm(
-        `Accept your partner's terms, write them to ${shownConfig}, and continue this exchange?`,
+        `Accept your partner's terms${columnsNotSent > 0 ? ` without ${columns}` : ""}, write them to ${shownConfig}, and continue this exchange?`,
       );
       if (!accepted)
-        throw notTaken(
-          catalogRefusal({
-            kind: "terms-change-not-taken",
-            reason: "declined",
-          }),
-          change.delta,
+        throw refusal(
+          notTaken(
+            catalogRefusal({
+              kind: "terms-change-not-taken",
+              reason: "declined",
+            }),
+            change.delta,
+          ),
         );
       persistTermsUpdate(configPath, write);
       log.info(
@@ -279,14 +305,16 @@ export function termsChangeHandler(params: {
     const proposalPath = termsProposalPath(configPath);
     const proposal = await encodeTermsUpdate(
       { linkageTerms: change.partnerTerms },
-      await readStoredPartnershipSecret(keyStore),
+      (await readStoredPartnershipKey(keyStore)).sharedSecret,
     );
     writeFileOwnerOnly(proposalPath, `${proposal}\n`);
-    throw proposalRefusal(change, {
-      configPath,
-      keyPath: keyFilePathOf(keyStore),
-      proposalPath,
-    });
+    throw refusal(
+      proposalRefusal(change, {
+        configPath,
+        keyPath: keyFilePathOf(keyStore),
+        proposalPath,
+      }),
+    );
   };
 }
 

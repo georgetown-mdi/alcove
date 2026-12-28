@@ -7582,6 +7582,7 @@ test("runProtocol after rotation prints no retry line beneath a terms-change ref
         configPath,
         keyStore: fileKeyStore(keyPath),
         interactive: false,
+        standing: "established",
         log: getLogger("terms-change"),
       })({
         delta: {

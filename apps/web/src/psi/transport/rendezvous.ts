@@ -646,9 +646,11 @@ function delay(
  * delays, so a fatal broker error between attempts is never dropped;
  * `peer-unavailable` retries, anything else is fatal.
  *
- * A spent budget throws {@link PartnerNoShowError} (every attempt was
- * `peer-unavailable`: the inviter never registered); the per-attempt open
- * timeout is a plain error instead, since reaching it means the id IS
+ * A spent budget throws {@link PartnerNoShowError} where every attempt was
+ * `peer-unavailable`: the inviter never registered. So does a budget that ends
+ * inside an attempt after such an answer, unless the inviter answered that
+ * attempt: the budget cut it short before the server's answer could come. The
+ * open timeout reached in full is a plain error instead, since the id IS
  * registered but the channel will not open. `onPathFailed` takes that
  * timeout, a channel error, and a lost coordination server as path failures.
  * `onPartnerReached` is called once the inviter answers an attempt, before its
@@ -678,6 +680,12 @@ async function dialInviterWithRetry(
   let onUnavailable: (() => void) | undefined;
   let onFatal: ((err: unknown) => void) | undefined;
   let fatalError: unknown;
+  let inviterWasUnavailable = false;
+  const noShow = () =>
+    new PartnerNoShowError(
+      "timed out waiting for the inviter to come online",
+      new Date(deadline),
+    );
   const onPeerError = (err: unknown) => {
     if (isPeerUnavailable(err)) {
       onUnavailable?.();
@@ -698,9 +706,11 @@ async function dialInviterWithRetry(
     new Promise<DialAttempt>((resolve, reject) => {
       const conn = peer.connect(inviterId, { reliable: true });
       watchIceGathering(conn);
-      const stopAnswerWatch = watchPartnerAnswer(conn, () =>
-        options.onPartnerReached?.(),
-      );
+      let answered = false;
+      const stopAnswerWatch = watchPartnerAnswer(conn, () => {
+        answered = true;
+        options.onPartnerReached?.();
+      });
       let settled = false;
       const settle = (action: () => void) => {
         if (settled) return;
@@ -735,6 +745,11 @@ async function dialInviterWithRetry(
         () =>
           settle(() => {
             const budgetSpent = attemptTimeoutMs >= openTimeoutMs;
+            if (!budgetSpent && inviterWasUnavailable && !answered) {
+              conn.close();
+              reject(noShow());
+              return;
+            }
             if (budgetSpent) onPathFailed?.("channel-not-opened");
             const failure = withIceServerFailure(
               conn,
@@ -772,21 +787,14 @@ async function dialInviterWithRetry(
       if (fatalError !== undefined)
         throw withPeerRelaysLeftOut(peer, asError(fatalError));
       const remaining = deadline - Date.now();
-      if (remaining <= 0)
-        throw new PartnerNoShowError(
-          "timed out waiting for the inviter to come online",
-          new Date(deadline),
-        );
+      if (remaining <= 0) throw noShow();
       // Clamp the per-attempt open timeout to the remaining budget so an attempt
       // started near the deadline cannot run up to openTimeoutMs past it: the
       // total budget is the hard ceiling, shared with the inviter's inbound wait.
       const attempt = await runAttempt(Math.min(openTimeoutMs, remaining));
       if (attempt.outcome === "open") return attempt.conn;
-      if (Date.now() + retryDelayMs >= deadline)
-        throw new PartnerNoShowError(
-          "timed out waiting for the inviter to come online",
-          new Date(deadline),
-        );
+      inviterWasUnavailable = true;
+      if (Date.now() + retryDelayMs >= deadline) throw noShow();
       log.info("inviter not yet listening; retrying");
       await delay(retryDelayMs, "dialing the inviter was aborted", signal);
     }

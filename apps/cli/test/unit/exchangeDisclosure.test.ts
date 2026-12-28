@@ -3,7 +3,7 @@ import path from "node:path";
 import { tmpdir } from "node:os";
 
 import logLibrary from "loglevel";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
 import {
   inferMetadata,
@@ -1155,6 +1155,79 @@ test("recognized columns no key uses are listed as held back", () => {
   expect(lines.indexOf("  held back (enforced): id, phone, email")).toBe(
     lines.findIndex((line) => line.startsWith("  matched on")) + 1,
   );
+});
+
+describe("a column the configuration lists as sent and the run does not send", () => {
+  const unsentLines = (
+    listed: string[],
+    metadata: Metadata,
+    inputColumns = metadata.map(({ name }) => name),
+  ): string[] => {
+    const lines: string[] = [];
+    renderExchangeDisclosure(
+      (line) => lines.push(line),
+      localTerms,
+      metadata,
+      inputColumns,
+      undefined,
+      "configuredExchange",
+      {
+        linkageTerms: {
+          ...localTerms,
+          payload: { send: listed.map((name) => ({ name })) },
+        },
+        path: "alcove.yaml",
+      },
+    );
+    return lines;
+  };
+  const heldBack = (name: string, role: "identifier" | "ignored") => ({
+    name,
+    type: "other" as const,
+    role,
+    isPayload: false,
+  });
+
+  test("is named beneath the held back line, with the edit that sends it", () => {
+    const lines = unsentLines(
+      ["phone\n"],
+      [...metadataDisclosing([]), heldBack("phone\n", "identifier")],
+    );
+    const at = lines.indexOf("  held back (enforced): phone\\x0a");
+    expect(at).toBeGreaterThan(-1);
+    expect(lines.slice(at + 1, at + 4)).toEqual([
+      "    linkage_terms lists a column to send your partner that this run " +
+        "does not send:",
+      "      - phone\\x0a",
+      "    To send it, set is_payload: true for it in the metadata block of " +
+        "alcove.yaml. Without it, your partner may stop the exchange.",
+    ]);
+  });
+
+  test("states the role an ignored column needs", () => {
+    expect(
+      unsentLines(
+        ["phone", "fax"],
+        [
+          ...metadataDisclosing([]),
+          heldBack("phone", "ignored"),
+          heldBack("fax", "identifier"),
+        ],
+      ).join("\n"),
+    ).toContain(
+      "To send them, set is_payload: true for each in the metadata block of " +
+        "alcove.yaml, with a role other than ignored,",
+    );
+  });
+
+  test("is not stated for a sent column, or one the input lacks", () => {
+    const shown = unsentLines(
+      ["notes", "phone"],
+      [...metadataDisclosing(["notes"]), heldBack("phone", "identifier")],
+      ["first_name", "last_name", "notes"],
+    ).join("\n");
+    expect(shown).not.toContain("linkage_terms lists");
+  });
 });
 
 test("a second column of a matched type is held back", () => {

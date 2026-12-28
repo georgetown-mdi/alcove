@@ -79,6 +79,7 @@ const endpoint: WebRTCEndpoint = {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 function stubWindow(): void {
@@ -434,6 +435,105 @@ describe("dialAsAcceptor", () => {
     expect(settled).toBeInstanceOf(Error);
     expect(settled).not.toBeInstanceOf(PartnerNoShowError);
     expect((settled as Error).message).toContain("timed out opening");
+  });
+
+  describe("the overall limit reached inside an attempt", () => {
+    // Fake timers, so the attempt the limit cuts short is the one each test
+    // means whatever the runner's load.
+    const TOTAL_MS = 60_000;
+
+    interface DialedConn {
+      emit: (event: string) => void;
+      answer: () => void;
+    }
+
+    async function startDial(openTimeoutMs: number) {
+      vi.useFakeTimers();
+      stubWindow();
+      const fake = new FakePeer();
+      const conns: Array<DialedConn> = [];
+      fake.connect.mockImplementation(() => {
+        const pc = Object.assign(new EventTarget(), {
+          remoteDescription: null as object | null,
+          iceGatheringState: "new",
+          getConfiguration: () => ({ iceServers: [] }),
+        });
+        const conn = Object.assign(new FakeConn(), { peerConnection: pc });
+        conns.push({
+          emit: (event) => conn.emit(event),
+          answer: () => {
+            pc.remoteDescription = { type: "answer" };
+            pc.dispatchEvent(new Event("signalingstatechange"));
+          },
+        });
+        return conn as unknown as FakeConn;
+      });
+      const onPathFailed = vi.fn();
+      const rejection = dialAsAcceptor(generateSharedSecret(), endpoint, {
+        peerFactory: captureFactory(fake).factory,
+        retryDelayMs: 100,
+        openTimeoutMs,
+        totalTimeoutMs: TOTAL_MS,
+        onPathFailed,
+      }).catch((error: unknown) => error);
+      await vi.waitFor(() =>
+        expect(fake.listenerCount("open")).toBeGreaterThan(0),
+      );
+      fake.emit("open", "acceptor");
+      const attempt = async (count: number): Promise<void> => {
+        await vi.waitFor(() => expect(conns).toHaveLength(count));
+      };
+      await attempt(1);
+      return { fake, conns, onPathFailed, rejection, attempt };
+    }
+
+    test("after an answer that the inviter is not there is its no-show", async () => {
+      const dial = await startDial(TOTAL_MS);
+      dial.fake.emit("error", { type: "peer-unavailable" });
+      await dial.attempt(2);
+      await vi.advanceTimersByTimeAsync(TOTAL_MS);
+
+      const settled = await dial.rejection;
+      expect(settled).toBeInstanceOf(PartnerNoShowError);
+      expect(
+        failureFor("exchange", settled, { seat: "acceptor" }),
+      ).toMatchObject({ partnerNoShow: true });
+      expect(dial.onPathFailed).not.toHaveBeenCalled();
+      expect(dial.fake.destroy).toHaveBeenCalledTimes(1);
+    });
+
+    test("with the inviter's answer to that attempt is no no-show", async () => {
+      const dial = await startDial(TOTAL_MS);
+      dial.fake.emit("error", { type: "peer-unavailable" });
+      await dial.attempt(2);
+      dial.conns[1].answer();
+      await vi.advanceTimersByTimeAsync(TOTAL_MS);
+
+      const settled = await dial.rejection;
+      expect(settled).not.toBeInstanceOf(PartnerNoShowError);
+      expect((settled as Error).message).toContain("timed out opening");
+    });
+
+    test("with no answer that the inviter was away is no no-show", async () => {
+      const dial = await startDial(2 * TOTAL_MS);
+      await vi.advanceTimersByTimeAsync(TOTAL_MS);
+
+      const settled = await dial.rejection;
+      expect(settled).not.toBeInstanceOf(PartnerNoShowError);
+      expect((settled as Error).message).toContain("timed out opening");
+    });
+
+    test("a blocked channel after an earlier absence stays a path failure", async () => {
+      const dial = await startDial(10_000);
+      dial.fake.emit("error", { type: "peer-unavailable" });
+      await dial.attempt(2);
+      await vi.advanceTimersByTimeAsync(10_000);
+
+      const settled = await dial.rejection;
+      expect(settled).not.toBeInstanceOf(PartnerNoShowError);
+      expect((settled as Error).message).toContain("timed out opening");
+      expect(dial.onPathFailed).toHaveBeenCalledWith("channel-not-opened");
+    });
   });
 
   test("aborts the dial via the signal and destroys the peer", async () => {

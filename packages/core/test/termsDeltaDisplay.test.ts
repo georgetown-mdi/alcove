@@ -63,6 +63,42 @@ describe("termsDeltaSections", () => {
     ]);
   });
 
+  test("on a first run no column is said to have changed", () => {
+    expect(
+      termsDeltaSections(
+        {
+          ...NO_CHANGE,
+          received: { added: ["county"], removed: ["notes"] },
+          sent: { added: ["zip"], removed: ["phone"] },
+        },
+        "first-run",
+      ),
+    ).toEqual([
+      {
+        kind: "columns",
+        label: "columns your partner sends you that your terms do not list",
+        columns: ["county"],
+      },
+      {
+        kind: "columns",
+        label: "columns your partner does not send you",
+        columns: ["notes"],
+      },
+      {
+        kind: "columns",
+        label:
+          "columns your partner asks for that you do not send (your partner decides on these)",
+        columns: ["phone"],
+      },
+      {
+        kind: "columns",
+        label:
+          "columns you send that your partner's terms do not list (your partner decides on these)",
+        columns: ["zip"],
+      },
+    ]);
+  });
+
   test("keeps the partner's names raw, for the display sink to escape", () => {
     const [section] = termsDeltaSections({
       ...NO_CHANGE,

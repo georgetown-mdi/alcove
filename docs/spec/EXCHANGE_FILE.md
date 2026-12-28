@@ -651,7 +651,7 @@ shared folder.
 Limits:
 
 - Only a run reports a `payload.send` column the input lacks: `alcove check` takes no input file.
-- A `payload.send` column that the input has and the metadata does not send draws no warning: the run lists it as held back.
+- A `payload.send` column that the input has and the metadata does not send draws no warning: the display before the run names it, with the edit that sends it (`renderExchangeDisclosure`, `apps/cli/src/exchangeDisclosure.ts`).
 - `algorithms` is checked only for being a map, not for what its lists hold. A name the SFTP library does not know fails a run before it reaches the server, with an error naming `connection.provider_options.algorithms`; `alcove check` does not report it.
 - A negative `keepaliveInterval` or `keepaliveCountMax` is neither refused nor warned of.
 - `alcove check` gives no line for an empty `stun` list where a `turn` entry names a provider, whose answer decides whether the run uses the built-in server.
@@ -1242,6 +1242,13 @@ retry of `exchange --invitation` can run from the key an earlier run stored.
   sets it to the new invitation's verifier.
 - **Absent.** A key file written before version 2, by a quick exchange's
   `--save`, or by the web application's command-line export holds none.
+- **Read as the first run.** While the stored `sharedSecret` is the one
+  `invitationVerifier` is the verifier of, no exchange under the invitation
+  has agreed its terms: a rotated secret is stored only after that. `alcove
+  exchange` and `alcove terms apply` then word a difference in the partner's
+  columns as no change (`termsStandingOf` in
+  `apps/cli/src/termsStanding.ts`). A key holding none is taken as a later
+  run's. Only the wording depends on it.
 
 A served build that reads only version 1 refuses a key file that holds the
 field, by its version, so a return to such a build needs a new invitation; it

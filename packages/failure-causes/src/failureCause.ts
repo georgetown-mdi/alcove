@@ -1932,7 +1932,7 @@ function termsChangeNotTakenSentence(
     case "unattended":
       return (
         "This run is not attended (no terminal on stdin), so it did not " +
-        "take on your partner's changed linkage terms, wrote them beside " +
+        "take on your partner's linkage terms, wrote them beside " +
         `the configuration, and ${STOPPED_BEFORE_KEYS_SENT}.`
       );
     case "not-continuable":
@@ -1952,7 +1952,7 @@ function termsChangeNotTakenSentence(
       );
     case "declined":
       return (
-        "You did not accept your partner's changed linkage terms, so the " +
+        "You did not accept your partner's linkage terms, so the " +
         `exchange ${STOPPED_BEFORE_KEYS_SENT} and the configuration was ` +
         "not changed."
       );

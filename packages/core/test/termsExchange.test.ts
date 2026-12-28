@@ -9,7 +9,9 @@ import {
   TERMS_ENVELOPE_FIELDS,
   termsDifferenceLocalKeys,
   termsDifferenceRefusedBy,
+  termsRefusalUnsentColumns,
 } from "../src/protocolSetup.ts";
+import { termsDifferenceReason } from "../src/linkageTermsNegotiation.ts";
 import { PROTOCOL_VERSION } from "@alcove/connection/versionHello";
 import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import { MAX_PSI_DECODE_ELEMENTS } from "@alcove/connection/frameSize";
@@ -1711,12 +1713,13 @@ test("neither the partner's abort nor a terms refusal is the partner's protocol 
 /** The initiator's error for a responder abort giving `abortReasons`. */
 async function initiatorErrorForAbort(
   abortReasons: string[],
+  partnerTerms: LinkageTerms = termsB,
 ): Promise<unknown> {
   const [connA, connB] = makeConnections();
   const initiator = exchangeTerms(connA, "initiator", termsA, 100);
   await connB.receive();
   await connB.send({
-    linkageTerms: termsB,
+    linkageTerms: partnerTerms,
     decision: "abort",
     protocolVersion: PROTOCOL_VERSION,
     abortReasons,
@@ -1736,6 +1739,72 @@ test("an abort stating the partner did not accept this party's changed terms is 
       "caused by: 1. reason your partner gave: the operator declined the terms\n" +
       `2. reason your partner gave: ${TERMS_CHANGE_NOT_ACCEPTED_REASON}`,
   );
+});
+
+test("a partner that did not take terms leaving out a column it asks for is refused over the column", async () => {
+  const refusal = await initiatorErrorForAbort(
+    ["the operator declined the terms", TERMS_CHANGE_NOT_ACCEPTED_REASON],
+    { ...termsB, payload: { receive: [{ name: "email" }] } },
+  );
+  expect(refusal).toBeInstanceOf(ProtocolRefusalError);
+  expect(termsDifferenceRefusedBy(refusal)).toBe("partner");
+  expect(termsRefusalUnsentColumns(refusal)).toEqual({
+    columns: ["email"],
+    onlyDifference: true,
+    sendsUnaskedColumns: false,
+  });
+  const shown = sanitizeErrorForDisplay(refusal);
+  expect(shown).toMatch(
+    /^Your partner stopped the exchange because the linkage terms differ: payload mismatch: your send columns \[\] do not match your partner's receive columns \["email"\]/,
+  );
+  expect(shown).toContain("the operator declined the terms");
+  expect(shown).not.toContain(TERMS_CHANGE_NOT_ACCEPTED_REASON);
+});
+
+test("a refusal over an unsent column and another term names both", async () => {
+  const refusal = await initiatorErrorForAbort(
+    [TERMS_CHANGE_NOT_ACCEPTED_REASON],
+    {
+      ...termsB,
+      payload: { receive: [{ name: "email" }] },
+      legalAgreement: {
+        reference: "DUA-1",
+        purpose: "research",
+        expirationDate: "2099-01-01",
+      },
+    },
+  );
+  expect(termsRefusalUnsentColumns(refusal)).toEqual({
+    columns: ["email"],
+    onlyDifference: false,
+    sendsUnaskedColumns: false,
+  });
+  expect((refusal as Error).message).toContain("legal agreement");
+  expect((refusal as Error).message).toContain("payload mismatch");
+});
+
+test("a refusal naming the payload columns records the unsent ones, and one over another term does not", async () => {
+  const asking: LinkageTerms = {
+    ...termsB,
+    payload: { receive: [{ name: "email" }] },
+  };
+  expect(
+    termsRefusalUnsentColumns(
+      await initiatorErrorForAbort([termsDifferenceReason("payload")], asking),
+    ),
+  ).toEqual({
+    columns: ["email"],
+    onlyDifference: true,
+    sendsUnaskedColumns: false,
+  });
+  expect(
+    termsRefusalUnsentColumns(
+      await initiatorErrorForAbort(
+        [termsDifferenceReason("deduplicate")],
+        asking,
+      ),
+    ),
+  ).toBeUndefined();
 });
 
 test.each([
