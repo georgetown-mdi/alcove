@@ -140,7 +140,7 @@ export function DirectRunSection({
             <TermsChangeDelta delta={failure.termsChange.delta} escaped />
           )}
           {retryable && blankColumnChoices.length > 0 && (
-            <Stack gap="xs" mb="md">
+            <Stack gap="xs" mt="sm" mb="xs">
               {blankColumnChoices.map((column) => (
                 <BlankColumnCheckbox
                   key={column}
