@@ -2245,64 +2245,26 @@ describe("a window whose folder holds no input file", () => {
     expect(runner.attempts[0].startedAtMs).toBe(OPENS);
   });
 
-  describe("after an attempt of the window that found no partner", () => {
-    /** A runner whose first attempt finds no partner and whose second, and
-     * every later one, finds no file; `byHand` is recorded at the second look. */
-    function afterNoShow(byHand?: ManagedExchangeLastRun["failureKind"]) {
-      const record = recordWith();
-      const runner = harness({
-        records: [record],
-        startAt: "2026-01-06T14:00:00.000Z",
-        script: [...noShowScript(), { kind: "fail", error: missingFile() }],
-        look: (index) => {
-          const held = runner.stored.get(record.id);
-          if (index === 1 && byHand !== undefined && held !== undefined)
-            runner.stored.set(
-              record.id,
-              applyManagedExchangeLastRun(
-                held,
-                {
-                  at: new Date(runner.nowMs()).toISOString(),
-                  outcome: "failed",
-                  failureKind: byHand,
-                },
-                runner.nowMs(),
-              ),
-            );
-          return missing;
-        },
-      });
-      return runner;
-    }
-
-    test("is no miss where it closes without the file", async () => {
-      const runner = afterNoShow();
-
-      const [entry] = await tickManagedSchedules(runner.seams);
-
-      expect(entry).toMatchObject({ attempts: 2, disposition: "failed" });
-      expect(runner.nowMs()).toBe(CLOSES);
-      expect(runner.advances[0].advance.schedule.consecutiveMisses).toBe(0);
+  test("is no miss where it closes without the file after an attempt that found no partner", async () => {
+    const runner = harness({
+      records: [recordWith()],
+      startAt: "2026-01-06T14:00:00.000Z",
+      script: [...noShowScript(), { kind: "fail", error: missingFile() }],
     });
 
-    test("is no miss where a run by hand met the partner", async () => {
-      const runner = afterNoShow("auth");
+    const [entry] = await tickManagedSchedules(runner.seams);
 
-      const [entry] = await tickManagedSchedules(runner.seams);
-
-      expect(entry).toMatchObject({ attempts: 2, disposition: "failed" });
-      expect(runner.looksAt).toHaveLength(2);
-      expect(runner.advances[0].advance.schedule.consecutiveMisses).toBe(0);
-    });
+    expect(entry).toMatchObject({ attempts: 2, disposition: "failed" });
+    expect(runner.nowMs()).toBe(CLOSES);
+    expect(runner.advances[0].advance.schedule.consecutiveMisses).toBe(0);
   });
 
   describe("and a run by hand is recorded meanwhile", () => {
     async function withRunByHand(
       byHand: (atMs: number) => ManagedExchangeLastRun | undefined,
-      then?: AttemptScript,
+      arrives = false,
     ) {
       const { record, runner } = searching({
-        then,
         look: (index) => {
           const held = runner.stored.get(record.id);
           const lastRun = byHand(runner.nowMs());
@@ -2311,7 +2273,7 @@ describe("a window whose folder holds no input file", () => {
               record.id,
               applyManagedExchangeLastRun(held, lastRun, runner.nowMs()),
             );
-          return missing;
+          return arrives && index > 3 ? present(100) : missing;
         },
       });
       const [entry] = await tickManagedSchedules(runner.seams);
@@ -2333,69 +2295,41 @@ describe("a window whose folder holds no input file", () => {
       expect(runner.looksAt).toHaveLength(2);
     });
 
-    test("one that failed ends the window with no further attempt", async () => {
-      const { entry, runner } = await withRunByHand((atMs) =>
-        rerunFailureLastRun(
-          new Error("the channel dropped"),
-          atMs,
-          false,
-          false,
-        ),
-      );
+    describe.each<[string, (atMs: number) => ManagedExchangeLastRun]>([
+      [
+        "failed",
+        (atMs) => ({
+          at: new Date(atMs).toISOString(),
+          outcome: "failed",
+          failureKind: "auth",
+        }),
+      ],
+      [
+        "found no partner",
+        (atMs) => ({ at: new Date(atMs).toISOString(), outcome: "missed" }),
+      ],
+      ["found no file either", (atMs) => managedInputLastRun(NO_FILE, atMs)],
+    ])("one that %s leaves the search going", (_what, byHand) => {
+      test("to run once the file arrives", async () => {
+        const { entry, runner } = await withRunByHand(byHand, true);
 
-      expect(entry).toMatchObject({ attempts: 1, disposition: "failed" });
-      expect(runner.looksAt).toHaveLength(2);
-      expect(runner.advances[0].advance.schedule.consecutiveMisses).toBe(0);
-    });
+        expect(entry).toMatchObject({ attempts: 2, disposition: "succeeded" });
+        expect(entry.metByAnotherRun).toBeUndefined();
+        expect(runner.looksAt).toHaveLength(6);
+      });
 
-    test("one where the partner did not arrive ends the search, not the window", async () => {
-      const { entry, runner } = await withRunByHand((atMs) => ({
-        at: new Date(atMs).toISOString(),
-        outcome: "missed",
-      }));
+      test("to fail for the missing file at the close", async () => {
+        const { entry, runner } = await withRunByHand(byHand);
 
-      expect(entry).toMatchObject({ attempts: 2, disposition: "succeeded" });
-      expect(entry.metByAnotherRun).toBeUndefined();
-      expect(runner.looksAt).toHaveLength(2);
-    });
-
-    test.each([
-      ["met the partner", "auth", "failed", 0],
-      ["found no partner", undefined, "missed", 1],
-    ] as const)(
-      "one after the last look that %s decides the window",
-      async (_what, failureKind, disposition, consecutiveMisses) => {
-        const { record, runner } = searching();
-        const delay = runner.seams.delay;
-        runner.seams.delay = async (ms) => {
-          const held = runner.stored.get(record.id);
-          if (runner.nowMs() + ms >= CLOSES && held !== undefined) {
-            const atMs = CLOSES - 1;
-            runner.stored.set(
-              record.id,
-              applyManagedExchangeLastRun(
-                held,
-                {
-                  at: new Date(atMs).toISOString(),
-                  ...(failureKind === undefined
-                    ? { outcome: "missed" }
-                    : { outcome: "failed", failureKind }),
-                },
-                atMs,
-              ),
-            );
-          }
-          await delay(ms);
-        };
-
-        const [entry] = await tickManagedSchedules(runner.seams);
-
-        expect(entry).toMatchObject({ attempts: 1, disposition });
-        expect(runner.advances[0].advance.schedule.consecutiveMisses).toBe(
-          consecutiveMisses,
+        expect(entry).toMatchObject({ attempts: 1, disposition: "failed" });
+        expect(runner.nowMs()).toBe(CLOSES);
+        expect(runner.inputMissing).toHaveLength(1);
+        expect(runner.advances[0].advance.schedule.consecutiveMisses).toBe(0);
+        expect(runner.stored.get(entry.id)?.lastRun).toEqual(
+          byHand(OPENS + 2 * MINUTE),
         );
-      },
-    );
+      });
+    });
 
     test("one that succeeded after the last look meets the window", async () => {
       const { record, runner } = searching();
@@ -2422,25 +2356,6 @@ describe("a window whose folder holds no input file", () => {
         runAt: endedAt,
         metByAnotherRun: true,
       });
-    });
-
-    test("one where the partner did not arrive counts the window as missed though a later attempt fails here", async () => {
-      const { entry } = await withRunByHand(
-        (atMs) => ({ at: new Date(atMs).toISOString(), outcome: "missed" }),
-        [{ kind: "fail", error: new Error("no answer") }],
-      );
-
-      expect(entry.disposition).toBe("missed");
-    });
-
-    test("one that found no file either leaves the search going", async () => {
-      const { entry, runner } = await withRunByHand((atMs) =>
-        managedInputLastRun(NO_FILE, atMs),
-      );
-
-      expect(entry).toMatchObject({ attempts: 1, disposition: "failed" });
-      expect(runner.nowMs()).toBe(CLOSES);
-      expect(runner.inputMissing).toHaveLength(1);
     });
   });
 });

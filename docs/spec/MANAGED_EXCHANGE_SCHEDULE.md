@@ -363,21 +363,17 @@ window. The runner looks for the file until the window closes:
   entry (`missingInput`, stamped inside the window) and goes on with it, with no
   second entry or notification.
 
-An operator's own Run can take the lock at any time during the search. The entry
-it records decides the window, whatever an earlier attempt of the window found.
-The runner reads it before each look, and once more as the window closes:
+An operator's own Run can take the lock at any time during the search. A
+`"succeeded"` entry it records in the window ends the window as `"succeeded"`,
+read before each look and once more as the window closes. Any other entry stays
+in the history and changes nothing about the search or the window.
 
-| The Run's entry | The window |
-| --- | --- |
-| `"succeeded"` | Ends as `"succeeded"` |
-| `"missed"` | The search ends and attempts go on. The window ends as `"missed"` unless one of them completes the exchange or proves the partner was met |
-| `"input"` holding `missingInput` | The search goes on |
-| Any other | Ends as `"failed"`, since that run may have sent this party's records |
-
-Two limits. A copy that keeps one size and one last-modified instant for a whole
+Three limits. A copy that keeps one size and one last-modified instant for a whole
 pacing interval is not told from a finished file, and the attempt at the
 window's open makes no such check. A file that appears within about two pacing
-intervals of the close is not run.
+intervals of the close is not run. An app started again after an operator's own
+Run recorded a later entry finds no open search, so it makes an attempt at once,
+and is notified again if the file is still missing.
 
 #### What each attempt reads
 

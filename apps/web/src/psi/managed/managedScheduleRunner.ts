@@ -88,7 +88,6 @@ import { ManagedSignalingEndpointRefusedError } from "./managedRendezvous";
 import { ManagedSigningIdentityMissingError } from "./managedSigningIdentity";
 import { RotationPersistError } from "./managedRunRotate";
 import { managedWindowReadiness } from "./managedWindowReadiness";
-import { recentRunsOf } from "./managedRecordLastRun";
 
 import type {
   ManagedDefaultRelayRefusalField,
@@ -544,9 +543,6 @@ interface WindowOccupancy {
 
 /** A window's wait for its missing input file. */
 interface InputSearch {
-  /** When the run that found no file ended, UTC milliseconds: a later entry on
-   * the record is another run's. */
-  sinceMs: number;
   /** What the last look found, absent before the first. */
   last?: ManagedInputLook;
 }
@@ -592,12 +588,10 @@ interface InputSearch {
  * folder is looked in at the attempts' own pace, with no lock taken, no attempt
  * counted, and nothing written, until the file is there and two looks in a row
  * find it unchanged ({@link inputSettled}), which starts an attempt. A runtime
- * started again inside the window goes on with the search the record shows. A
- * run by hand recorded meanwhile decides the window, whatever the attempts
- * before it found: one where the partner did not arrive stops the search and
- * lets the attempts go on, and any other ends the occupancy, since that run may
- * have sent this party's records. An occupancy that ends still searching reads
- * the record once more for such a run, and is `"failed"` without one.
+ * started again inside the window goes on with the search the record shows. An
+ * occupancy that ends still searching reads the record once more for a success
+ * another context recorded, and is `"failed"` without one, whatever the
+ * attempts before the search found.
  *
  * The first standing condition an attempt raises is carried out with the
  * disposition, for the window's own write to persist. Each attempt's run already
@@ -677,23 +671,11 @@ async function occupyWindow(
       return { attempts, ended: readiness.blocker };
     // No disposition yet is this occupancy's first read of the record.
     if (disposition === undefined) {
-      search = searchUnderWay(stored, window, startedAtMs);
-      if (search !== undefined) {
+      if (searchUnderWay(stored, window, startedAtMs)) {
+        search = {};
         disposition = "failed";
         inputMissingTold = true;
       }
-    }
-    if (search !== undefined) {
-      const byHand = runRecordedSince(
-        stored,
-        search.sinceMs,
-        window.closesAtMs,
-      );
-      if (byHand?.outcome === "missed") {
-        search = undefined;
-        partnerWasAbsent = true;
-        contactWasProven = false;
-      } else if (byHand !== undefined && byHand.missingInput !== true) break;
     }
     if (search !== undefined) {
       const look = await seams.lookForInput(readiness.directory);
@@ -764,9 +746,7 @@ async function occupyWindow(
         if (!verdict.retryable) return folded(verdict.disposition);
         disposition = verdict.disposition;
         const endedAtMs = seams.now();
-        search = isManagedInputMissing(error)
-          ? { sinceMs: endedAtMs }
-          : undefined;
+        search = isManagedInputMissing(error) ? {} : undefined;
         if (search !== undefined && !inputMissingTold) {
           inputMissingTold = true;
           seams.onInputMissing(id, window.closesAtMs);
@@ -791,16 +771,16 @@ async function occupyWindow(
   }
   if (search !== undefined) {
     const atClose = await seams.readRecord(id);
-    const byHand =
-      atClose && runRecordedSince(atClose, search.sinceMs, window.closesAtMs);
-    if (byHand?.outcome === "succeeded")
+    const recorded =
+      atClose && recordedSuccessInWindow(atClose, window, seams.now());
+    if (recorded !== undefined)
       return {
         attempts,
         disposition: "succeeded",
-        runAt: byHand.at,
+        runAt: recorded.at,
         metByAnotherRun: true,
       };
-    return ended(byHand?.outcome === "missed" ? "missed" : "failed");
+    return ended("failed");
   }
   let lastRun: ManagedExchangeLastRun | undefined;
   if (noDirectConnection !== undefined && replacedAtMs !== undefined) {
@@ -845,32 +825,17 @@ async function paceFrom(
   );
 }
 
-/** The search for a missing input file that `record`'s latest run left open,
- * where that run ended inside `window` and not after `nowMs`. */
+/** Whether `record`'s latest run left a search for a missing input file open:
+ * it found none, inside `window` and not after `nowMs`. */
 function searchUnderWay(
   record: ManagedExchangeRecord,
   window: ManagedScheduleWindow,
   nowMs: number,
-): InputSearch | undefined {
+): boolean {
   const { lastRun } = record;
-  if (lastRun?.missingInput !== true) return undefined;
+  if (lastRun?.missingInput !== true) return false;
   const atMs = parseStoredInstant(lastRun.at);
-  return atMs >= window.opensAtMs && atMs < window.closesAtMs && atMs <= nowMs
-    ? { sinceMs: atMs }
-    : undefined;
-}
-
-/** The newest run `record` lists that ended after `sinceMs` and before
- * `untilMs`. */
-function runRecordedSince(
-  record: ManagedExchangeRecord,
-  sinceMs: number,
-  untilMs: number,
-): ManagedExchangeLastRun | undefined {
-  return recentRunsOf(record).find((run) => {
-    const atMs = parseStoredInstant(run.at);
-    return atMs > sinceMs && atMs < untilMs;
-  });
+  return atMs >= window.opensAtMs && atMs < window.closesAtMs && atMs <= nowMs;
 }
 
 /**
@@ -927,7 +892,7 @@ function sameConnectionSetup(
  * refusals and stopped attempts alone keeps `"unattempted"` -- neither is a
  * claim about the partner. `"succeeded"` never reaches here: a completed exchange
  * returns from the loop. Nor does a window that ends searching for its input
- * file, which a run by hand or the missing file decides.
+ * file, which is `"failed"` for the missing file.
  */
 function foldWindowDisposition(
   last: ManagedScheduleWindowDisposition,
