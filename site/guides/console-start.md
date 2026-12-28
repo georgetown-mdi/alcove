@@ -139,6 +139,11 @@ If you are accepting, go back to `http://127.0.0.1:3000` after it opens the invi
 The invite screen also offers **Add sample files to my folder**, which writes the same two files. The accept screens offer no sample link.
 
 Then follow [Invite from the console](./console-invite.md) or [Accept in the console](./console-accept.md) with these files.
+Over SFTP, even this small practice can take 20 minutes or more: [How long a run takes](./cli-install.md#how-long-a-run-takes).
+
+**To practice alone,** be both parties. Invite from the console with `alcove-sample-inviter.csv`, and choose **Over WebRTC, run here** as the channel. Then open the web app, `https://psi.alcoveproject.org`, in another browser window, [accept the invitation](./web-accept.md) there with `alcove-sample-partner.csv`, and start both sides.
+
+You should see: **Exchange complete - 41 matched records**, on both sides.
 
 ## Then go live
 
@@ -161,12 +166,32 @@ While they are there, the console cannot create a new invitation, and accepting 
 Whoever invites creates it; the other accepts it as before.
 You cannot change the practice invitation to use the real file.
 
+## Exchange once with no invitation
+
+A quick exchange suits a single run with a partner who already shares an SFTP server or a folder with you. It saves no `alcove.yaml` and no `.alcove.key`.
+
+> [!WARNING]
+> A quick exchange sends every column whose name Alcove does not recognize as a matching or ID column. Whoever administers the server or folder can read the columns sent, and could stand in for your partner. To choose the columns, or to run again on a schedule, [create an invitation](./console-invite.md) instead.
+
+### 1. Both of you: choose your file and the server
+
+On the start page, choose **Start** under **Skip the invitation**. Choose **Select** beside your CSV file, then **Use this file**.
+Choose **An SFTP server** and **Add connection**, filled in [as for an invitation](./console-invite.md), or **A shared folder on this console**, [added when you started the console](#your-working-folder). Then choose **Continue to confirm and start**.
+
+### 2. Both of you: check the columns and start
+
+Check the list under **Columns sent to your partner**. Tick the box that says you trust the server, and choose **Start exchange** at the time you agreed on.
+
+You should see: **Exchange complete**, with your count of matched records.
+
 ## Stop or restart the console
 
 To stop the console, press Ctrl-C in the window where you started it.
 
 > [!WARNING]
-> Stopping the console stops an exchange that is running, and the restarted console forgets it. Run it again with your partner. An invitation that was still waiting cannot be accepted any more: create a new one.
+> Stopping the console stops an exchange that is running, and the restarted console forgets it. Run it again with your partner.
+
+An invitation your partner has not used yet still works after a restart, until it expires. Choose **Create an invitation**, then **Open configuration in my folder**, and go on to **Start exchange**. Do not create a new invitation.
 
 Each run's folder stays in your working folder.
 When you start the console again and open it in the same browser, it shows **Files from an exchange before a restart**, naming the folder, with **Keep folder** and **Discard folder**.

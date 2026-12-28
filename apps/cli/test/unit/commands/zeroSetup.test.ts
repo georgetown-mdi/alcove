@@ -1935,6 +1935,9 @@ test("handler: the trust notice prints once, after the display and before the se
   );
   expect(contacted).toBe(true);
   expect(stderr.split(QUICK_EXCHANGE_TRUST_NOTICE)).toHaveLength(2);
+  expect(QUICK_EXCHANGE_TRUST_NOTICE).toContain(
+    "can read the columns you send",
+  );
   expect(atFirstContact.indexOf(QUICK_EXCHANGE_TRUST_NOTICE)).toBeGreaterThan(
     atFirstContact.indexOf("What this exchange sends and matches on."),
   );

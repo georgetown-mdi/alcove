@@ -21,7 +21,8 @@ Pick the one that matches who you are. All three run the same protocol, so the t
    ```sh
    docker run -it --rm --mount type=bind,src="$PWD",dst=/work docker.io/gumdi/alcove:latest sftp://SFTP_USER@SFTP_HOST/SFTP_PATH --server-password=@PASSWORD_FILE INPUT_FILE OUTPUT_FOLDER
    ```
-   Best for recurring or scheduled exchanges and for IT teams fitting linkage into a data pipeline. See the [CLI App Quickstart](#cli-app-quickstart).
+   This command runs one quick exchange, with no shared secret: an administrator of the server or shared folder can read the columns you send, and could stand in for your partner. For recurring or scheduled exchanges, set one up with `alcove invite` and `alcove accept` instead: [Invite a partner](https://alcoveproject.org/cli-invite).
+   Best for IT teams fitting linkage into a data pipeline. See the [CLI App Quickstart](#cli-app-quickstart).
 
 The commands on this page pull the image from Docker Hub. If a pull from Docker Hub is refused, put `ghcr.io/georgetown-mdi/alcove:latest` in place of `docker.io/gumdi/alcove:latest`: it is the same image on the GitHub Container Registry (see [Install and run](https://alcoveproject.org/cli-install#install)).
 
@@ -66,6 +67,8 @@ The step-by-step guides are [Invite with the web app](https://alcoveproject.org/
 ## CLI App Quickstart
 
 This app has a pre-built Docker image that can be used.
+
+The command below runs a quick exchange. An administrator of the SFTP server can read the columns you send, and could stand in for your partner. For an exchange protected by a shared secret, and for any recurring one, follow [Invite a partner](https://alcoveproject.org/cli-invite) and [Accept an invitation](https://alcoveproject.org/cli-accept).
 
 To link a file:
 

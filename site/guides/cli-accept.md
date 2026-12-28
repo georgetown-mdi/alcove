@@ -107,13 +107,13 @@ A column you do not use, such as `Program`, prints a warning at every run. To st
 
 ### 4. Fill in the connection
 
-Replace the `connection:` block at the top of `alcove.yaml`, which holds `REPLACE_WITH_...` placeholders, with your own:
+Accepting wrote the `connection:` block at the top of `alcove.yaml` with what the invitation names. Fill in the rest, and replace anything that still reads `REPLACE_WITH_...`:
 
 ::: tabs channel
 
 == SFTP
 
-Put your account's password in a file named `passwd` in this folder. In Notepad, choose **All files** when saving, or it names the file `passwd.txt`. Then write:
+Put your account's password in a file named `passwd` in this folder. In Notepad, choose **All files** when saving, or it names the file `passwd.txt`. The invitation gives the server and the directory. Add your username, the password line and the fingerprint your partner sent, so that the block reads:
 
 ```yaml
 connection:
@@ -127,9 +127,11 @@ connection:
     host_key_fingerprint: SHA256:...
 ```
 
-Use the directory and fingerprint your partner sent. For an SSH key, write `private_key: "@id_ed25519"` in place of `password`.
+If your partner's server or directory has another address for your account, change it here. For an SSH key, write `private_key: "@id_ed25519"` in place of `password`.
 
 == Shared folder
+
+The invitation gives only your partner's name for the folder. Change `path`, so that the block reads:
 
 ```yaml
 connection:
@@ -173,7 +175,7 @@ You should see: `exchange complete: 10 records matched, result written to` the r
 - **A column your partner asked for is not sent:** the run exits 76 and names it. If you agreed to send it, set `is_payload: true` on it as in step 3. If not, ask your partner to go on without it. Either way, ask your partner to start their side again, and run again. If your partner made the invitation in the web app for a single exchange, that invitation cannot run again: ask for a new one and accept it in the same folder.
 - **The server refuses your password or key:** after 3 retries the run exits 69 with `The SFTP server refused the password for user` (or `the key`) and your username. Fix the credential; running again unchanged does not help.
 - **The folder is not on the server:** the run exits 69 with `The folder ... does not exist on the SFTP server.` Ask your partner or the server's administrator which folder to use and correct the path; running again unchanged does not help.
-- **The run is interrupted:** it may print `Retry the exchange with the same key file; if authentication fails on retry, ask your partner for a new invitation.` Either way, run again with the same key file. If this run's results file is already there, the exchange had completed: do not run it again.
+- **The run is interrupted, on either side:** if this run's results file is already there, the exchange had completed: do not run it again. Otherwise tell your partner, and both stop with Ctrl-C: a run left alone can wait up to 1 hour. Then both run again with the same key files. If a run then stops and names a file left in the exchange folder, both stop again, then one of you runs first with `--sweep-exchange-files` added, which clears the leftover files: `alcove exchange --sweep-exchange-files input.csv ./`. The other then runs the usual command.
 - **Any other failure** prints the error and the next step, and exits with a code from [Exit codes](./cli-schedule.md#exit-codes).
 
 More detail: [Everything the terms display can show](../../docs/CLI.md#what-the-display-shows-in-order), [Every connection setting by channel](../../docs/EXCHANGE_REFERENCE.md#connection-blocks-by-channel).

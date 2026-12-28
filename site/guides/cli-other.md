@@ -23,13 +23,13 @@ A quick exchange needs no invitation and keeps no configuration. Both of you poi
 With the account's password in a file named `passwd` in your folder:
 
 ```sh
-alcove sftp://user@sftp.example.org/exchanges/drop --server-password=@passwd input.csv ./results
+alcove --identity "Northside Health Plan" sftp://user@sftp.example.org/exchanges/drop --server-password=@passwd input.csv ./results
 ```
 
 == Shared folder
 
 ```sh
-alcove file:///rendezvous input.csv ./results
+alcove --identity "Northside Health Plan" file:///rendezvous input.csv ./results
 ```
 
 Mount the shared folder into the container at `/rendezvous`, as on [Invite a partner](./cli-invite.md).
@@ -40,7 +40,7 @@ A quick exchange runs over SFTP or a shared folder only. For WebRTC, see [A part
 
 :::
 
-The run lists what goes to your partner under `columns you will send`, before it connects.
+`--identity` is the name your partner sees for you: each of you gives your own. The run lists what goes to your partner under `columns you will send`, before it connects.
 
 You should see: `exchange complete: 10 records matched, result written to` a file in `./results`, with your own count.
 

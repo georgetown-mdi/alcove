@@ -44,7 +44,7 @@ a restatement.
 | [connection-error-kind-taxonomy.md](connection-error-kind-taxonomy.md) | The `ConnectionErrorKind` taxonomy | built |
 | [connection-per-poll-sftp.md](connection-per-poll-sftp.md) | Connection-per-poll SFTP and reconnects | built |
 | [console-announce-and-focus.md](console-announce-and-focus.md) | Announcing an outcome, and focus | built |
-| [console-cli-view.md](console-cli-view.md) | The console as a view over the CLI's JSON | decided |
+| [console-cli-view.md](console-cli-view.md) | The console as a view over the CLI's JSON | built |
 | [console-signing-identity-custody.md](console-signing-identity-custody.md) | The console's signing-identity custody | built |
 | [content-security-policy.md](content-security-policy.md) | The web app's Content-Security-Policy as measured | built |
 | [cosign-keyless-signing.md](cosign-keyless-signing.md) | Keyless Cosign signing | built |

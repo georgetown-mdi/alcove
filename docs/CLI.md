@@ -67,7 +67,7 @@ Make one directory for this exchange and put your input file in it, then run eve
 alcove invite --identity "Agency A" input.csv
 ```
 
-This reads the column names in `input.csv`, chooses the linkage keys and data cleaning from them, writes `alcove.yaml` and `.alcove.key`, and prints an invitation. Send it to Agency B over a channel you trust, such as encrypted email or a phone call.
+This reads the column names in `input.csv`, chooses the linkage keys and data cleaning from them, writes `alcove.yaml` and `.alcove.key`, and prints an invitation. Send it to Agency B over a channel you trust, such as encrypted email.
 
 The invitation expires one hour after it is created. If Agency B cannot accept and run the first exchange within the hour, pass `--expires-in`, for example `--expires-in 2d`.
 
@@ -104,7 +104,7 @@ alcove exchange input.csv ./
 Both parties run this at about the same time; each waits up to one hour for the other. Agency A must run it before the invitation expires.
 
 - **On SFTP**, the first run shows the server's host-key fingerprint and asks you to confirm it. Check it against the fingerprint your server administrator gives you; on yes, Alcove records it in `alcove.yaml` for later runs ([SFTP host-key trust](#sftp-host-key-trust)).
-- **What success looks like.** The command exits with code 0 (`echo $?` prints `0`), and the directory holds the run's matched records as `alcove-results-<time>.csv` beside its exchange record `alcove-record-<time>.json` and verification keys, all named with the same time stamp. The `./` names the folder the run writes its files in, so each run adds files rather than overwriting the last ([The result file](#the-result-file)).
+- **What success looks like.** The command exits with code 0 (`echo $?` prints `0`; in PowerShell, `echo $LASTEXITCODE` does), and the directory holds the run's matched records as `alcove-results-<time>.csv` beside its exchange record `alcove-record-<time>.json` and verification keys, all named with the same time stamp. The `./` names the folder the run writes its files in, so each run adds files rather than overwriting the last ([The result file](#the-result-file)).
 - **What failure looks like.** The command prints the error and the next step, and exits with a code other than 0; [Exit codes](#exit-codes) says what to do with each.
 
 The first run also rotates the shared secret in `.alcove.key`. After that, neither party re-invites unless a key file is lost or the two fall out of step ([Recovery](#recovery)).
@@ -296,7 +296,7 @@ alcove --identity "Jane Doe, County Services" sftp://user@sftp.example.org/excha
 alcove file:///mnt/sftp-share/drop input.csv ./results
 ```
 
-Before it contacts the server, the run states what it will send and match on, whatever `--log-level` is set ([What the run shows before it starts](#what-the-run-shows-before-it-starts)), followed by a warning that, with no shared secret, anyone who administers the server or shared folder could stand in for your partner. A run refused for a usage error shows neither.
+Before it contacts the server, the run states what it will send and match on, whatever `--log-level` is set ([What the run shows before it starts](#what-the-run-shows-before-it-starts)), followed by a warning that, with no shared secret, anyone who administers the server or shared folder can read the columns you send and could stand in for your partner. A run refused for a usage error shows neither.
 
 Without `--save`, the run ends by explaining how to set up a recurring exchange with `alcove invite` and `alcove accept`. With `--save`, the intent is advertised to the partner in-band at the start, with the outcomes in [Bootstrapping a shared secret](SECURITY_DESIGN.md#bootstrapping-a-shared-secret). The configuration and key file are saved after the exchange completes and its result is written, so a save that cannot reach disk is a lost local write (exit 73, and a `warning` on the event stream), not a failed exchange ([Exit 73](#exit-73-the-exchange-completed-a-local-write-did-not)). `--config-file` and `--key-file` set the paths it saves to.
 
@@ -596,7 +596,7 @@ The terms are confirmed, or consented to in advance with [`--consent-to-terms`](
 
 The endpoint passes the same checks as a connection you author yourself. A host or path that could move the signaling socket elsewhere, or an address that does not parse as a WebSocket URL, is a usage error (exit 64) before the terms are displayed; the remedy is a new invitation from your partner.
 
-`--peer-timeout` bounds how long this run waits for the partner to arrive at the rendezvous; a partner who never arrives ends the command with exit 69 ([Exit codes](#exit-codes)) instead of after the ten-minute default. It does not bound the data channel opening, which has a fixed ceiling, or the partner's silence on the open channel, held to [`inactivity_timeout_ms`](EXCHANGE_REFERENCE.md#shared-options). Unless `--inactivity-timeout` sets it, that wait is one hour, which each sign from the partner that it is still working restarts during matching, and two minutes with nothing from the partner ends the run whatever the value is. Each value is recorded in the written configuration, as `connection.options.peer_timeout_ms` and `connection.options.inactivity_timeout_ms`, so every later `alcove exchange` from it waits the same until the field is edited.
+`--peer-timeout` bounds how long this run waits for the partner to arrive; a partner who never arrives ends the command with exit 69 ([Exit codes](#exit-codes)) instead of after the ten-minute default. It does not bound the data channel opening, which has a fixed ceiling, or the partner's silence on the open channel, held to [`inactivity_timeout_ms`](EXCHANGE_REFERENCE.md#shared-options). Unless `--inactivity-timeout` sets it, that wait is one hour, which each sign from the partner that it is still working restarts during matching, and two minutes with nothing from the partner ends the run whatever the value is. Each value is recorded in the written configuration, as `connection.options.peer_timeout_ms` and `connection.options.inactivity_timeout_ms`, so every later `alcove exchange` from it waits the same until the field is edited.
 
 Seven cases keep the two-command shape, and each is reported:
 
@@ -686,11 +686,11 @@ Either way the invitation holds the resolved host, port, and path as its connect
 
 `--expires-in DURATION` overrides the one-hour invitation lifetime as in the [offline invitation](#offline-invitation). A lifetime shorter than `--accept-timeout` draws a notice that the token will expire before the wait ends.
 
-`--accept-timeout` (default 15 minutes) is how long this run waits for the partner to arrive at the rendezvous after the invitation is printed. Once the partner has accepted, its silence is bounded by [`inactivity_timeout_ms`](EXCHANGE_REFERENCE.md#shared-options) (one hour by default, and longer during matching on a large `sftp` or `filedrop` exchange), which `--inactivity-timeout` sets for this run and records in the saved configuration for the runs that follow. The accept-timeout is not saved, so a later `alcove exchange` waits for its partner on its channel's default: the one-hour [`peer_timeout_ms`](EXCHANGE_REFERENCE.md#shared-options) on `sftp` and `filedrop`, and the transport's ten minutes on `webrtc`. `--peer-timeout` sets that later wait instead: it does not bound this invitation's wait, which the command reports, and it is recorded as `connection.options.peer_timeout_ms`. Once the configuration is written, the command reports which of the two it holds.
+`--accept-timeout` (default 15 minutes) is how long this run waits for the partner to arrive after the invitation is printed. Once the partner has accepted, its silence is bounded by [`inactivity_timeout_ms`](EXCHANGE_REFERENCE.md#shared-options) (one hour by default, and longer during matching on a large `sftp` or `filedrop` exchange), which `--inactivity-timeout` sets for this run and records in the saved configuration for the runs that follow. The accept-timeout is not saved, so a later `alcove exchange` waits for its partner on its channel's default: the one-hour [`peer_timeout_ms`](EXCHANGE_REFERENCE.md#shared-options) on `sftp` and `filedrop`, and the transport's ten minutes on `webrtc`. `--peer-timeout` sets that later wait instead: it does not bound this invitation's wait, which the command reports, and it is recorded as `connection.options.peer_timeout_ms`. Once the configuration is written, the command reports which of the two it holds.
 
 `--linkage-strategy STRATEGY` works as in the [offline invitation](#offline-invitation).
 
-The command exits when the token expires, when the connection times out, when the user cancels, or when the accept-timeout is reached. The invitation can then no longer be accepted, since the inviter has left the rendezvous, but the secret is not destroyed, so treat a leaked invitation as a compromise ([Compromise response](SECURITY_DESIGN.md#compromise-response)).
+The command exits when the token expires, when the connection times out, when the user cancels, or when the accept-timeout is reached. The invitation can then no longer be accepted, since the inviter has stopped waiting, but the secret is not destroyed, so treat a leaked invitation as a compromise ([Compromise response](SECURITY_DESIGN.md#compromise-response)).
 
 On acceptance the two parties run the key exchange, and a fresh shared secret is generated and exchanged. The exchange then runs inside the application-layer encryption on every channel ([CHANNEL_SECURITY.md](spec/CHANNEL_SECURITY.md#which-channels-request-it)). Both sides save the key file at the terms exchange that follows the handshake, once the terms are agreed on, and the configuration once that terms exchange and the checks on the agreed terms have passed, before the data exchange, so a later failure is retried with `alcove exchange` without re-inviting ([Recurring exchange](#recurring-exchange)). The result is written in `OUTPUT_FOLDER`, or to `stdout` ([The result file](#the-result-file)).
 
@@ -1887,12 +1887,12 @@ Every line of the verdict: [Verifying a receipt](#verifying-a-receipt).
 
 A key file passes through four stages:
 
-1. **Creation** - `alcove invite` or `alcove accept` writes a fresh `.alcove.key`, owner-only, with a short-lived invitation token ([CREDENTIAL_STORAGE.md](spec/CREDENTIAL_STORAGE.md)).
+1. **Creation** - `alcove invite` or `alcove accept` writes a fresh `.alcove.key`, owner-only, with the invitation's short-lived secret ([CREDENTIAL_STORAGE.md](spec/CREDENTIAL_STORAGE.md)).
 2. **Rotation** - `alcove exchange` replaces the token at the terms exchange that follows each successful authentication handshake, before the data exchange. If the write fails, the error is immediate and states whether running the same command again can recover or both parties must re-invite ([Out-of-sync tokens](#out-of-sync-tokens)).
 3. **Loss** - both parties re-invite. A backup may be restored instead if it was made after the last exchange both parties completed, whose date the partner can confirm out of band; if in doubt, re-invite.
 4. **Compromise** - follow [Compromise response](SECURITY_DESIGN.md#compromise-response).
 
-With [`authentication.token_max_age_days`](EXCHANGE_REFERENCE.md#authenticationtoken_max_age_days) set, each rotated token is stamped with an expiry that many days out; without it, rotated tokens do not expire. Any token holding an `expires`, invitation tokens included, is checked at load: an expired one aborts the run, naming the time and directing both parties to re-invite. A stamped `expires` is honored even after the field is removed. The expiring-soon warning and its effect on a schedule: [Cadence and the token's expiry](#cadence-and-the-tokens-expiry).
+With [`authentication.token_max_age_days`](EXCHANGE_REFERENCE.md#authenticationtoken_max_age_days) set, each rotated token is stamped with an expiry that many days out; without it, rotated tokens do not expire. Any token holding an `expires`, an invitation's secret included, is checked at load: an expired one aborts the run, naming the time and directing both parties to re-invite. A stamped `expires` is honored even after the field is removed. The expiring-soon warning and its effect on a schedule: [Cadence and the token's expiry](#cadence-and-the-tokens-expiry).
 
 ### Out-of-sync tokens
 

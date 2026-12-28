@@ -30,7 +30,7 @@ Choose **Save as a recurring exchange**. Do not save a practice run, even where 
 
 You should see: "Saved as a recurring exchange."
 
-From then on, the start page opens on **Recurring exchanges**. Choose **Run** (or **Open**) beside the label to open the exchange's page.
+From then on, the start page opens on **Recurring exchanges**. Choose **Open exchange** beside the label to open the exchange's page.
 
 ### 2. Both of you: agree on the schedule
 
@@ -134,6 +134,38 @@ Once, at the top of the exchange's page, under "Choose this exchange's folder.",
 Each period, agree on a time with your partner, put the new `input.csv` in the folder, and each of you choose **Run exchange** on the exchange's page.
 
 You should see: **Run complete**, the downloads, and a line naming the results file written to the folder you chose.
+
+## Move it to the command line and back
+
+If your organization can run installed software, the [command line app](./cli-install.md) can run this exchange from a server's scheduler, with no browser open. Your partner changes nothing and needs no new invitation.
+
+> [!WARNING]
+> Run the exchange in one place only. Every run changes the shared secret, so the copy that did not run stops working.
+
+### 1. You: download the two files
+
+On the exchange's page, open **Run this from the command line** and choose **Download `alcove.yaml` and `alcove.key`**.
+Save both into a new folder that only you can read, on the machine that will run the exchange. Add any other file the panel names, such as a signing key or an SFTP private key. `alcove.key` holds the shared secret in plain text.
+On SFTP, if `alcove.yaml` holds `REPLACE_WITH_SSH_PRIVATE_KEY`, put a private key file the SFTP account accepts in the folder and replace that line with `private_key: "@id_ed25519"`, using your file's name. Alcove refuses to run until you do.
+
+### 2. Both of you: run it once
+
+Put `input.csv` in the folder. At a time you agree on, run the command the panel shows while your partner runs the exchange as usual.
+
+You should see: `exchange complete`, with your count of matched records.
+
+### 3. You: move the schedule
+
+Copy the schedule lines from the panel first: they hold the agreed times only while the schedule is on here. Set them up as [Schedule it](./cli-schedule.md) shows.
+Then, under **Local settings**, untick **Run this exchange on an agreed schedule** and choose **Save settings**.
+
+### 4. To come back
+
+Stop the schedule on the command line. On **Recurring exchanges**, choose **Import a file** and choose `alcove.yaml` and `alcove.key` together, from the folder the command line used.
+If Alcove says "These files may belong to an exchange you already have", choose **Replace** with your exchange's label: it keeps the label and the run history. Then enter the schedule again ([step 3](#3-you-enter-the-schedule-and-choose-the-folder)).
+An exchange first set up on the command line comes in the same way, with its `.alcove.key`, unless it uses a shared folder.
+
+More detail: [What the two files hold](../../docs/MANAGED_EXCHANGE.md#exporting-to-the-command-line), [What an import keeps](../../docs/MANAGED_EXCHANGE.md#bringing-a-command-line-configuration-back).
 
 ## When the input file is missing
 

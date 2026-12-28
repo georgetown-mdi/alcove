@@ -28,8 +28,12 @@ Open a [GitHub issue](https://github.com/georgetown-mdi/alcove/issues). Please i
 
 ## I need help running an exchange
 
-Start with the documentation:
+Start with the guides, which go step by step: [Choose a guide](site/guides/index.md) for your app and whether you invite or were invited.
 
+For more detail:
+
+- [docs/WEB_APP.md](docs/WEB_APP.md) for the web app, and [docs/MANAGED_EXCHANGE.md](docs/MANAGED_EXCHANGE.md) for its recurring exchanges
+- [docs/CONSOLE.md](docs/CONSOLE.md) for the console
 - [docs/CLI.md](docs/CLI.md) for command-line usage, configuration files, and recovery procedures
 - [docs/EXCHANGE_REFERENCE.md](docs/EXCHANGE_REFERENCE.md) for the full configuration file reference
 - [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for operating supporting services

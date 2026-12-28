@@ -189,7 +189,7 @@ The script prints three steps, with your folders and volume filled in:
 partner a shared secret. A quick exchange has none, so anyone who can write to
 the shared folder, such as whoever runs the file server, could take your
 partner's place and learn which of your records match. Send the invitation by
-encrypted email or read it out by phone, never through the shared folder.
+encrypted email or another channel you trust, never through the shared folder.
 
 **If your network inspects HTTPS,** run the script with `-CaFile` and the path of
 your organization's root certificate file (PEM form). The console command then
