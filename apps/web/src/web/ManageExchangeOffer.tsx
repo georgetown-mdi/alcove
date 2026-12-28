@@ -5,7 +5,6 @@ import {
   Anchor,
   Button,
   Checkbox,
-  NumberInput,
   TextInput,
   Textarea,
 } from "@mantine/core";
@@ -14,6 +13,7 @@ import { Link } from "@tanstack/react-router";
 
 import {
   MAX_AGE_DAYS_LABEL,
+  MAX_AGE_FIELD_NAME,
   MAX_AGE_LABEL,
   RETENTION_NOTE_LABEL,
   RETENTION_NOTE_NOTICE_WEB,
@@ -24,6 +24,7 @@ import { probeManagedStoreOpen } from "@psi/managed/managedExchangeStore";
 
 import { CopyableCode } from "@components/CopyableCode";
 import { MANAGED_INPUT_FILE_NAME } from "@psi/managed/managedInputHandle";
+import { NamedStepNumberInput } from "@components/NamedStepNumberInput";
 import { workingDirectoryGrantSupported } from "@psi/managed/managedWorkingDirectory";
 
 import styles from "@styles/app.module.css";
@@ -277,8 +278,10 @@ export function ManageExchangeOffer({
         mt="sm"
       />
       {maxAgeEnabled && (
-        <NumberInput
+        <NamedStepNumberInput
           label={MAX_AGE_DAYS_LABEL}
+          stepUnit="day"
+          fieldName={MAX_AGE_FIELD_NAME}
           value={maxAgeDays}
           min={1}
           max={MAX_TOKEN_MAX_AGE_DAYS}

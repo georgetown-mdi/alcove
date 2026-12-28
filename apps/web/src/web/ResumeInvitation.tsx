@@ -21,11 +21,11 @@ import {
   runNeedsTurnToken,
   turnProviderTokenProblem,
 } from "@psi/transport/providerTurn";
+import { ErrorAfterLeavingField } from "@components/ErrorAfterLeavingField";
 import { alertRoleFor } from "@theme";
 import { dateTimeLabel } from "@psi/formatting";
 import styles from "@styles/app.module.css";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
-import { useErrorAfterLeaving } from "@components/useErrorAfterLeaving";
 
 import {
   clearPendingInvitation,
@@ -103,11 +103,6 @@ export function ResumeInvitationOffer({
     : undefined;
   const tokenProblem =
     turnKeyId === undefined ? undefined : turnProviderTokenProblem(turnToken);
-  // The line above the field asks for the token, so an empty one is no error.
-  const tokenError = useErrorAfterLeaving(
-    turnToken,
-    turnToken === "" ? undefined : tokenProblem,
-  );
 
   useEffect(() => {
     if (loadedIdentityName === undefined) return;
@@ -270,20 +265,18 @@ export function ResumeInvitationOffer({
             <span className={styles.mono}>{turnKeyId}</span>. Enter its API
             token before you choose the file.
           </p>
-          <PasswordInput
+          <ErrorAfterLeavingField
+            input={PasswordInput}
             ref={tokenField}
             label={TURN_PROVIDER_TOKEN_LABEL}
             description={TURN_PROVIDER_TOKEN_RESUMED}
             autoComplete="off"
             visibilityToggleFocusable
             value={turnToken}
-            error={tokenError.error}
+            // The line above asks for the token, so an empty one is no error.
+            error={turnToken === "" ? undefined : tokenProblem}
             mb="sm"
-            onBlur={tokenError.onLeave}
-            onChange={(event) => {
-              tokenError.onType();
-              onTurnTokenChange(event.currentTarget.value);
-            }}
+            onChange={(event) => onTurnTokenChange(event.currentTarget.value)}
           />
         </>
       )}

@@ -376,7 +376,7 @@ async function verifyRecordAndSignedRecord(): Promise<{
   );
 
   await expect
-    .element(page.getByText("Signed receipt verified"))
+    .element(page.getByTestId("verdict").getByText("Signed receipt verified"))
     .toBeInTheDocument();
   await expect
     .element(
@@ -394,7 +394,7 @@ async function verifyRecordAndSignedRecord(): Promise<{
 // edit invalidates, and the record verdict whose note points at that panel.
 async function expectBothVerdictsGone() {
   await expect
-    .element(page.getByText("Signed receipt verified"))
+    .element(page.getByTestId("verdict").getByText("Signed receipt verified"))
     .not.toBeInTheDocument();
   await expect
     .element(page.getByText("What was checked"))
@@ -482,15 +482,21 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     ).toHaveLength(0);
   });
 
-  test("a signed verdict beside the record's is spoken without the focus", async () => {
+  test("beside a signed verdict, the record's is spoken by the focus and the signed one by its region, once each", async () => {
     await verifyRecordAndSignedRecord();
-    const live = page
-      .getByTestId("verdict")
-      .element()
-      .querySelectorAll('[role="alert"], [role="status"]');
-    expect(live).toHaveLength(1);
-    expect(live[0].textContent).toContain("Signed receipt verified");
-    expect(live[0].contains(document.activeElement)).toBe(false);
+    const verdicts = page.getByTestId("verdict").element();
+    const recordTitle = verdicts.querySelector('[tabindex="-1"]');
+    expect(recordTitle?.textContent).not.toContain("Signed receipt");
+    await expect.poll(() => document.activeElement).toBe(recordTitle);
+    expect(
+      verdicts.querySelectorAll('[role="alert"], [role="status"]'),
+    ).toHaveLength(0);
+    const region = page.getByTestId("signed-verdict-announcement").element();
+    await expect.poll(() => region.textContent).toBe("Signed receipt verified");
+    const said = Array.from(
+      document.querySelectorAll('[role="alert"], [role="status"]'),
+    ).filter((region) => region.textContent.includes("Signed receipt"));
+    expect(said).toEqual([region]);
   });
 
   // clickSettled() waits on disclosurePanelMoving(), which reads the inline
@@ -1072,7 +1078,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     );
 
     await expect
-      .element(page.getByText("Signed receipt verified"))
+      .element(page.getByTestId("verdict").getByText("Signed receipt verified"))
       .toBeInTheDocument();
     await expect
       .element(
@@ -1184,7 +1190,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     await verifySigned();
 
     await expect
-      .element(page.getByText("Signed receipt verified"))
+      .element(page.getByTestId("verdict").getByText("Signed receipt verified"))
       .toBeInTheDocument();
     await expect
       .element(page.getByText("Matches the value under Your fingerprint"))
@@ -1211,7 +1217,11 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     await verifySigned();
 
     await expect
-      .element(page.getByText("Signed receipt verification failed"))
+      .element(
+        page
+          .getByTestId("verdict")
+          .getByText("Signed receipt verification failed"),
+      )
       .toBeInTheDocument();
     await expect
       .element(
@@ -1221,7 +1231,9 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
         ),
       )
       .toBeInTheDocument();
-    expect(page.getByText("Signed receipt verified").query()).toBeNull();
+    expect(
+      page.getByTestId("verdict").getByText("Signed receipt verified").query(),
+    ).toBeNull();
   });
 
   test("with several held keys the operator chooses which one fills in your fingerprint", async () => {
@@ -1236,14 +1248,18 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     await userEvent.selectOptions(choice, other);
     await verifySigned();
     await expect
-      .element(page.getByText("Signed receipt verification failed"))
+      .element(
+        page
+          .getByTestId("verdict")
+          .getByText("Signed receipt verification failed"),
+      )
       .toBeInTheDocument();
 
     await userEvent.selectOptions(choice, signedWith);
     await expect.element(ownBox).toHaveValue(signedWith);
     await verifySigned();
     await expect
-      .element(page.getByText("Signed receipt verified"))
+      .element(page.getByTestId("verdict").getByText("Signed receipt verified"))
       .toBeInTheDocument();
   });
 
@@ -1296,7 +1312,9 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     );
     await verifySigned();
     await expect
-      .element(page.getByText("Signed receipt incomplete"))
+      .element(
+        page.getByTestId("verdict").getByText("Signed receipt incomplete"),
+      )
       .toBeInTheDocument();
 
     await userEvent.fill(
@@ -1305,7 +1323,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     );
     await verifySigned();
     await expect
-      .element(page.getByText("Signed receipt verified"))
+      .element(page.getByTestId("verdict").getByText("Signed receipt verified"))
       .toBeInTheDocument();
   });
 
@@ -1352,7 +1370,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       .element(page.getByText("Re-derives and matches"))
       .toBeInTheDocument();
     await expect
-      .element(page.getByText("Signed receipt verified"))
+      .element(page.getByTestId("verdict").getByText("Signed receipt verified"))
       .toBeInTheDocument();
   });
 
@@ -1405,7 +1423,9 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     );
 
     await expect
-      .element(page.getByText("Signed receipt incomplete"))
+      .element(
+        page.getByTestId("verdict").getByText("Signed receipt incomplete"),
+      )
       .toBeInTheDocument();
     await expect
       .element(
@@ -1517,7 +1537,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       .element(page.getByText("What was checked"))
       .toBeInTheDocument();
     await expect
-      .element(page.getByText("Signed receipt verified"))
+      .element(page.getByTestId("verdict").getByText("Signed receipt verified"))
       .not.toBeInTheDocument();
     await expect
       .element(
@@ -1570,7 +1590,9 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     // The signed leg ran: both certificates are anchored, and what holds the
     // verdict short of verified is the absent record, not the CSV pair.
     await expect
-      .element(page.getByText("Signed receipt incomplete"))
+      .element(
+        page.getByTestId("verdict").getByText("Signed receipt incomplete"),
+      )
       .toBeInTheDocument();
     await expect
       .element(

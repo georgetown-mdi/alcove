@@ -5,7 +5,7 @@ import {
   CSV_DELIMITER_OTHER,
   resolveCsvDelimiter,
 } from "@components/csvDelimiterChoice";
-import { useErrorAfterLeaving } from "@components/useErrorAfterLeaving";
+import { ErrorAfterLeavingField } from "@components/ErrorAfterLeavingField";
 
 import styles from "@styles/app.module.css";
 
@@ -53,8 +53,9 @@ export function CsvDelimiterField({
    * delimiter from elsewhere when none is given. {@link resolveCsvDelimiter}
    * does not know its value, so the surface maps it before resolving. */
   leadingOption?: { value: string; label: string };
-  /** Set while a read is in flight, so the file being parsed and the delimiter it
-   * is parsed by cannot disagree. */
+  /** Set while a command runs with the choice. A page that reads the file
+   * itself reads it again instead, since disabling the control loses the
+   * focus. */
   disabled?: boolean;
   /** A line under the control stating what this surface does with the choice --
    * {@link CSV_DELIMITER_LOCAL_NOTICE} where a result file is written by it.
@@ -62,10 +63,6 @@ export function CsvDelimiterField({
   note?: string;
 }) {
   const resolution = resolveCsvDelimiter(choice);
-  const other = useErrorAfterLeaving(
-    choice.other,
-    resolution.ok ? undefined : resolution.refusal,
-  );
   return (
     <>
       <NativeSelect
@@ -86,7 +83,8 @@ export function CsvDelimiterField({
         }
       />
       {choice.option === CSV_DELIMITER_OTHER && (
-        <TextInput
+        <ErrorAfterLeavingField
+          input={TextInput}
           {...DELIMITER_INPUT}
           mt="xs"
           w="20rem"
@@ -94,12 +92,10 @@ export function CsvDelimiterField({
           description="One character; write a tab as tab, or detect to take it from the file."
           value={choice.other}
           disabled={disabled}
-          error={other.error}
-          onBlur={other.onLeave}
-          onChange={(event) => {
-            other.onType();
-            onChange({ ...choice, other: event.currentTarget.value });
-          }}
+          error={resolution.ok ? undefined : resolution.refusal}
+          onChange={(event) =>
+            onChange({ ...choice, other: event.currentTarget.value })
+          }
         />
       )}
       {note !== undefined && (

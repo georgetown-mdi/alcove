@@ -21,10 +21,16 @@ function sourceFiles(directory = path.join(webRoot, "src")): Array<string> {
   });
 }
 
-/** The source files under src/ matching `pattern`, relative to the web app. */
-function filesMatching(pattern: RegExp): Array<string> {
+/** The source files under src/ matching `pattern` once the text `except`
+ * matches is taken out, relative to the web app. */
+function filesMatching(pattern: RegExp, except?: RegExp): Array<string> {
   return sourceFiles()
-    .filter((file) => pattern.test(readFileSync(file, "utf8")))
+    .filter((file) => {
+      const source = readFileSync(file, "utf8");
+      return pattern.test(
+        except === undefined ? source : source.replace(except, ""),
+      );
+    })
     .map((file) => path.relative(webRoot, file));
 }
 
@@ -89,9 +95,14 @@ describe("what the app does not have", () => {
   });
 
   test("no keyboard shortcuts of its own (WCAG 2.1.4)", () => {
+    // useErrorAfterLeaving takes any key as the end of a mouse press, and
+    // reads nothing of which key it was.
+    const endOfMousePress =
+      /window\.(add|remove)EventListener\("keydown", release, true\)/g;
     expect(
       filesMatching(
         /\bonKey(Down|Up|Press)\b|["'](keydown|keyup|keypress)["']|useHotkeys|getHotkeyHandler/,
+        endOfMousePress,
       ),
     ).toEqual([]);
   });

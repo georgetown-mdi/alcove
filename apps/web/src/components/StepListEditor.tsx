@@ -7,7 +7,6 @@ import {
   Button,
   Group,
   Menu,
-  NumberInput,
   Paper,
   Select,
   Stack,
@@ -46,6 +45,8 @@ import {
   isFanOutFunction,
   stepLabel,
 } from "@psi/standardizationAuthoring";
+
+import { NamedStepNumberInput } from "@components/NamedStepNumberInput";
 
 import type { ParamField } from "@alcove/standardization/standardizationStepParams";
 import type { StandardizationFunctionDescriptor } from "@alcove/standardization/standardization";
@@ -120,10 +121,11 @@ function ParamInput({
   switch (paramField.kind) {
     case "number":
       return (
-        <NumberInput
+        <NamedStepNumberInput
           {...common}
+          fieldName={paramField.label}
           value={value as number | string | undefined}
-          // A cleared NumberInput reports `""`; store it as an unset param
+          // A cleared input reports `""`; store it as an unset param
           // (undefined), not the empty string, so a required numeric param reads
           // as missing -- the inline error fires and launch is gated -- rather than
           // a string that core coerces to a silent full-field exclusion at runtime.

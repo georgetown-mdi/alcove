@@ -13,8 +13,8 @@ import {
   SftpServerFingerprintField,
   SftpUsernameField,
 } from "@components/SftpServerFields";
+import { ErrorAfterLeavingField } from "@components/ErrorAfterLeavingField";
 import styles from "@styles/app.module.css";
-import { useErrorAfterLeaving } from "@components/useErrorAfterLeaving";
 
 import {
   credentialAlertCopy,
@@ -29,6 +29,7 @@ import {
 import { CopyRow } from "./RunSurface";
 import { InvitationFileDownload } from "./InvitationFileDownload";
 import { SharedFolderPartnerNote } from "./SharedFolderPartnerNote";
+import { StepNotice } from "./StepNotice";
 
 import type { CliTransport, SaveExchangeFields } from "./saveExchangeModel";
 import type { AlertContent } from "@components/csvIntake";
@@ -55,6 +56,7 @@ export interface SavedExchange {
  */
 export function SaveExchangeSection({
   transport,
+  notice,
   fields,
   saved,
   saving,
@@ -64,6 +66,8 @@ export function SaveExchangeSection({
   onBack,
 }: {
   transport: CliTransport;
+  /** What the step says first. */
+  notice?: string | undefined;
   fields: SaveExchangeFields;
   saved: SavedExchange | undefined;
   saving: boolean;
@@ -73,10 +77,6 @@ export function SaveExchangeSection({
   onBack: () => void;
 }) {
   const error = saveExchangeError(transport, fields);
-  const sharedFolder = useErrorAfterLeaving(
-    fields.sharedDirectory,
-    error?.field === "sharedDirectory" ? error.message : undefined,
-  );
   const heldReasonId = useId();
   const separateFolders = fields.outboundDirectory !== undefined;
   const update = (change: Partial<SaveExchangeFields>): void =>
@@ -87,6 +87,7 @@ export function SaveExchangeSection({
         {"←"} Back to Review &amp; create
       </button>
       <h1 tabIndex={-1}>Save your exchange file</h1>
+      <StepNotice notice={notice} />
       <p>{saveLeadCopy(transport)}</p>
 
       {transport === "sftp" ? (
@@ -144,18 +145,17 @@ export function SaveExchangeSection({
           />
         </Stack>
       ) : (
-        <TextInput
+        <ErrorAfterLeavingField
+          input={TextInput}
           label="Shared folder"
           required
           classNames={{ input: styles.mono }}
           value={fields.sharedDirectory}
-          error={sharedFolder.error}
+          error={error?.field === "sharedDirectory" ? error.message : undefined}
           errorProps={{ role: "alert" }}
-          onBlur={sharedFolder.onLeave}
-          onChange={(event) => {
-            sharedFolder.onType();
-            onFields({ ...fields, sharedDirectory: event.currentTarget.value });
-          }}
+          onChange={(event) =>
+            update({ sharedDirectory: event.currentTarget.value })
+          }
           mt="md"
         />
       )}

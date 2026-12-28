@@ -41,6 +41,7 @@ import { WebLobby } from "@web/WebLobby";
 import {
   SAVED_INVITATION_KEPT,
   SAVED_INVITATION_REPLACED,
+  SAVED_LATE_REPLACED,
 } from "@web/webInviterScreenModel";
 import {
   SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT,
@@ -64,6 +65,7 @@ import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 // function, so they pin that those sinks have the same form step 2's chips do,
 // not what that form is; the literal FSI/PDI expectations live in
 // apps/web/test/unit/components/columnNameDisplay.test.ts.
+import { CSV_DELIMITER_OTHER } from "@components/csvDelimiterChoice";
 import { isolatedColumnName } from "@components/ColumnName";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
@@ -109,17 +111,20 @@ vi.mock("@tanstack/react-router", async () =>
 // fileAcquire.test.ts).
 const mintHarness = vi.hoisted(() => ({
   fail: undefined as Error | undefined,
+  /** What a mint waits for before it starts. */
+  hold: undefined as Promise<void> | undefined,
 }));
 vi.mock("@psi/invitation", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
-    generateInvitation: (params: unknown) =>
-      mintHarness.fail !== undefined
-        ? Promise.reject(mintHarness.fail)
-        : (actual.generateInvitation as (p: unknown) => Promise<unknown>)(
-            params,
-          ),
+    generateInvitation: async (params: unknown) => {
+      await mintHarness.hold;
+      if (mintHarness.fail !== undefined) throw mintHarness.fail;
+      return (actual.generateInvitation as (p: unknown) => Promise<unknown>)(
+        params,
+      );
+    },
   };
 });
 
@@ -156,6 +161,8 @@ const csvLoadHarness = vi.hoisted(() => ({
   defer: false,
   fail: undefined as Error | undefined,
   lastSignal: undefined as AbortSignal | undefined,
+  /** The file and separator of the last read. */
+  lastRead: undefined as { name: string; delimiter?: string } | undefined,
   resolve: undefined as ((value: unknown) => void) | undefined,
 }));
 vi.mock("@psi/workers/csvParseController", async (importOriginal) => {
@@ -163,9 +170,15 @@ vi.mock("@psi/workers/csvParseController", async (importOriginal) => {
   return {
     ...actual,
     loadCSVFileOffMainThread: (
-      file: unknown,
-      options?: { signal?: AbortSignal },
+      file: File,
+      options?: { signal?: AbortSignal; delimiter?: string },
     ) => {
+      csvLoadHarness.lastRead = {
+        name: file.name,
+        ...(options?.delimiter !== undefined && {
+          delimiter: options.delimiter,
+        }),
+      };
       csvLoadHarness.lastSignal = options?.signal;
       if (csvLoadHarness.fail !== undefined)
         return Promise.reject(csvLoadHarness.fail);
@@ -214,9 +227,11 @@ afterEach(async () => {
   vi.useRealTimers();
   app.unmount();
   mintHarness.fail = undefined;
+  mintHarness.hold = undefined;
   csvLoadHarness.defer = false;
   csvLoadHarness.fail = undefined;
   csvLoadHarness.lastSignal = undefined;
+  csvLoadHarness.lastRead = undefined;
   csvLoadHarness.resolve = undefined;
   lifecycleCalls.length = 0;
   // The screen reads the viewport width to choose its wide vs narrow layout, so
@@ -2442,6 +2457,89 @@ describe("inviter screen", () => {
     }
   });
 
+  describe("the separator changed while a file is read", () => {
+    const separator = () =>
+      page.getByRole("combobox", { name: "How your file separates fields" });
+    async function choose(name: string, content: string) {
+      await expect.element(separator()).toBeInTheDocument();
+      await userEvent.upload(
+        page.elementLocator(
+          document.querySelector('input[type="file"]') as HTMLElement,
+        ),
+        new File([content], name, { type: "text/csv" }),
+      );
+    }
+    /** Chooses a file whose read does not end by itself. */
+    async function chooseHeldOpen(name: string, content: string) {
+      csvLoadHarness.defer = true;
+      await choose(name, content);
+      await vi.waitFor(() =>
+        expect(csvLoadHarness.lastRead).toEqual({ name, delimiter: "," }),
+      );
+      csvLoadHarness.defer = false;
+    }
+    const chosen = (name: string) =>
+      page.getByLabelText(`Your data file, chosen: ${name}`);
+
+    test("a first file is read by the separator shown", async () => {
+      app.render(createElement(InviterScreen));
+      await chooseHeldOpen("a.csv", "first_name;last_name\nAnn;Lee\n");
+      const signal = csvLoadHarness.lastSignal;
+      expect(separator().element().hasAttribute("disabled")).toBe(false);
+      (separator().element() as HTMLElement).focus();
+
+      await separator().selectOptions(";");
+      expect(signal?.aborted).toBe(true);
+      await expect.element(chosen("a.csv")).toBeInTheDocument();
+      expect(csvLoadHarness.lastRead).toEqual({
+        name: "a.csv",
+        delimiter: ";",
+      });
+      await expect.element(separator()).toHaveFocus();
+    });
+
+    test("a file replacing a loaded one is read, not the loaded one", async () => {
+      app.render(createElement(InviterScreen));
+      await choose("a.csv", "first_name,last_name\nAnn,Lee\n");
+      await expect.element(chosen("a.csv")).toBeInTheDocument();
+      await chooseHeldOpen("b.csv", "first_name;last_name\nCara;Cole\n");
+
+      await separator().selectOptions(";");
+      await expect.element(chosen("b.csv")).toBeInTheDocument();
+      expect(csvLoadHarness.lastRead).toEqual({
+        name: "b.csv",
+        delimiter: ";",
+      });
+      await page.getByRole("button", { name: "Show the first rows" }).click();
+      await expect
+        .element(page.getByRole("cell", { name: "Cara" }))
+        .toBeInTheDocument();
+    });
+
+    test("an empty Other ends the read, and typing the character reads the file", async () => {
+      app.render(createElement(InviterScreen));
+      await choose("a.csv", "first_name,last_name\nAnn,Lee\n");
+      await expect.element(chosen("a.csv")).toBeInTheDocument();
+      await chooseHeldOpen("b.csv", "first_name~last_name\nCara~Cole\n");
+      const signal = csvLoadHarness.lastSignal;
+
+      await separator().selectOptions(CSV_DELIMITER_OTHER);
+      expect(signal?.aborted).toBe(true);
+      await expect.element(chosen("a.csv")).not.toBeInTheDocument();
+      expect(document.querySelector(".mantine-LoadingOverlay-root")).toBeNull();
+
+      await userEvent.fill(
+        page.getByRole("textbox", { name: "Field separator character" }),
+        "~",
+      );
+      await expect.element(chosen("b.csv")).toBeInTheDocument();
+      expect(csvLoadHarness.lastRead).toEqual({
+        name: "b.csv",
+        delimiter: "~",
+      });
+    });
+  });
+
   test("the first rows of a file leave the page while another is read", async () => {
     app.render(createElement(InviterScreen));
     await expect.element(page.getByLabelText("Your name")).toBeInTheDocument();
@@ -3466,6 +3564,54 @@ describe("inviter screen", () => {
       downloads.restore();
     }
   });
+
+  test.each([
+    ["on the review step", false, SAVED_INVITATION_REPLACED],
+    ["on the save step", true, SAVED_LATE_REPLACED],
+  ])(
+    "a file saved after its terms were changed is said to be replaced, %s",
+    async (_where, createAgain, words) => {
+      const downloads = captureDownloads();
+      let endHold = (): void => undefined;
+      try {
+        await reachReviewCreate();
+        await page
+          .getByLabelText("Over a shared folder, run by the command-line tool")
+          .click();
+        const create = page.getByRole("button", { name: "Create invitation" });
+        await create.click();
+        await userEvent.fill(
+          page.getByLabelText("Shared folder"),
+          "/exchanges/alcove",
+        );
+        mintHarness.hold = new Promise((resolve) => {
+          endHold = resolve;
+        });
+        await page.getByRole("button", { name: "Save exchange file" }).click();
+        await page
+          .getByRole("button", { name: /Back to Review & create/ })
+          .click();
+        await chooseSftpSaveFile();
+        if (createAgain) {
+          await create.click();
+          await expect
+            .element(page.getByLabelText("SFTP server address"))
+            .toBeInTheDocument();
+        }
+        expect(page.getByText(words).query()).toBeNull();
+
+        endHold();
+        await expect
+          .element(page.getByRole("status").filter({ hasText: words }))
+          .toBeInTheDocument();
+        expect(downloads.captured).toHaveLength(1);
+        expect(page.getByText("Saved to your downloads").query()).toBeNull();
+      } finally {
+        endHold();
+        downloads.restore();
+      }
+    },
+  );
 
   test("a shared-directory exchange saves end to end", async () => {
     const downloads = captureDownloads();

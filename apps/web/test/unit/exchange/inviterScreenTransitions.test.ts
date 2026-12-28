@@ -307,6 +307,17 @@ describe("the web app's screen after one action", () => {
     ],
   ];
 
+  test("a read ended before it landed leaves no file, the earlier one included", () => {
+    const abandoned = webInviterScreenReducer(
+      webInviterScreenReducer(held, { type: "read-started" }),
+      { type: "read-abandoned" },
+    );
+    expect(abandoned.reading).toBe(false);
+    expect(abandoned.acquired).toBeUndefined();
+    expect(abandoned.sourceFile).toBeUndefined();
+    expect(abandoned.name).toBe(held.name);
+  });
+
   test("starts from a state whose fields are all set", () => {
     expect(fieldsNotSet(held, WEB_INVITER_SCREEN_INITIAL)).toEqual([]);
   });
@@ -362,6 +373,7 @@ describe("the web app's screen after one action", () => {
       { type: "exchange-file-saved", terms: HELD_EDITOR, saved: SAVED },
     );
     expect(late.savedExchange).toBeUndefined();
+    expect(late.savedReplaced).toBe(true);
   });
 });
 

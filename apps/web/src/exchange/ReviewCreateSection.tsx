@@ -18,6 +18,7 @@ import {
   INVITER_RESET_STATEMENT,
   ResetToDefaultsButton,
 } from "./ResetToDefaultsButton";
+import { StepNotice } from "./StepNotice";
 
 import type { AcquiredCsv, InviterEditor } from "@psi/inviterEditor";
 import type {
@@ -175,11 +176,7 @@ export function ReviewCreateSection({
     <>
       <p className={styles.eyebrow}>Step 3 of 3</p>
       <h1 tabIndex={-1}>Review &amp; create</h1>
-      {notice !== undefined && (
-        <div className={styles.callout} role="status">
-          <p>{notice}</p>
-        </div>
-      )}
+      <StepNotice notice={notice} />
       {makesInvitation && (
         <>
           <NativeSelect

@@ -19,6 +19,8 @@ import { columnSamplesFromRows } from "@psi/columnSamples";
 
 import { createAppMount } from "./renderApp";
 import { expandFieldCards } from "./fieldCards";
+import { expectNoAccessibilityViolations } from "./accessibilityRules";
+import { expectNoAxeViolations } from "./axeScan";
 
 import type { CleaningSettings } from "@psi/standardizationAuthoring";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
@@ -161,6 +163,24 @@ describe("StandardizationCards: per-field binding and multi-field affordances", 
       page.getByRole("button", { name: "Remove this field" }).elements(),
     ).toHaveLength(0);
   });
+});
+
+test("an opened card with a number field passes the rule scan", async () => {
+  render([
+    {
+      output: "first_name",
+      input: "maiden_col",
+      steps: [{ function: "pad_left", params: { length: 5, char: "0" } }],
+    },
+  ]);
+  await expandFieldCards();
+  const more = page.getByRole("button", { name: /^Increase / });
+  await expect.element(more).toBeVisible();
+  await expect
+    .element(page.getByRole("button", { name: /^Decrease / }))
+    .toBeVisible();
+  expectNoAccessibilityViolations(app.container);
+  await expectNoAxeViolations(app.container);
 });
 
 describe("StandardizationCards: the limit and last-name rule beside the steps", () => {

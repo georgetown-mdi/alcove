@@ -8,8 +8,8 @@ import {
   UNREADABLE_HOST_PASTE,
   readPastedSftpAddress,
 } from "@psi/sftpServerFields";
+import { ErrorAfterLeavingField } from "@components/ErrorAfterLeavingField";
 import styles from "@styles/app.module.css";
-import { useErrorAfterLeaving } from "@components/useErrorAfterLeaving";
 
 import type { ClipboardEvent, ReactNode, Ref } from "react";
 import type { PastedSftpAddress } from "@psi/sftpServerFields";
@@ -46,8 +46,8 @@ interface SftpServerFieldProps {
 
 /** The input every field here is drawn with. */
 function SftpServerInput({
-  error,
   liveError = false,
+  error,
   onChange,
   ...input
 }: SftpServerFieldProps & {
@@ -56,20 +56,15 @@ function SftpServerInput({
   inputMode?: "numeric";
   onPaste?: (event: ClipboardEvent<HTMLInputElement>) => void;
 }) {
-  const field = useErrorAfterLeaving(input.value, error, {
-    waits: liveError,
-  });
   return (
-    <TextInput
+    <ErrorAfterLeavingField
+      input={TextInput}
       {...input}
+      waits={liveError}
       classNames={MONO_INPUT}
-      error={field.error}
+      error={error}
       errorProps={{ role: "alert" }}
-      onBlur={field.onLeave}
-      onChange={(event) => {
-        field.onType();
-        onChange?.(event.currentTarget.value);
-      }}
+      onChange={(event) => onChange?.(event.currentTarget.value)}
     />
   );
 }

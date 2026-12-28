@@ -7,7 +7,6 @@ import {
   CopyButton,
   Group,
   NativeSelect,
-  NumberInput,
   Stack,
   Text,
   Textarea,
@@ -23,6 +22,7 @@ import { useRequestGeneration } from "@utils/requestGeneration";
 import {
   IDENTITY_MISSING_PROBLEM,
   MAX_AGE_DAYS_LABEL,
+  MAX_AGE_FIELD_NAME,
   MAX_AGE_LABEL,
   NEW_IDENTITY_ARGS,
   RETENTION_NOTE_LABEL,
@@ -55,6 +55,7 @@ import { maxAgeDaysError } from "@psi/tokenMaxAge";
 import styles from "@styles/app.module.css";
 
 import { DisclosureSection } from "../components/DisclosureSection";
+import { NamedStepNumberInput } from "../components/NamedStepNumberInput";
 
 import { IN_PLACE_IDENTITY_WRITTEN_NOTICE } from "./mountedConfiguration";
 import { OneOffCommandLines } from "./OneOffCommandLines";
@@ -724,8 +725,10 @@ export function ReceiptsCard({
               }
             />
             {draft.maxAgeEnabled && (
-              <NumberInput
+              <NamedStepNumberInput
                 label={MAX_AGE_DAYS_LABEL}
+                stepUnit="day"
+                fieldName={MAX_AGE_FIELD_NAME}
                 value={draft.maxAgeDays}
                 min={1}
                 max={MAX_TOKEN_MAX_AGE_DAYS}

@@ -16,11 +16,11 @@ import {
   WEBSOCKET_RELAY_URL_LABEL,
 } from "@psi/transport/ownRelaySetting";
 import { DEFAULT_RELAY_SWITCH_LABEL } from "@psi/transport/defaultRelaySwitch";
+import { ErrorAfterLeavingField } from "@components/ErrorAfterLeavingField";
 import { NewTabLink } from "@components/NewTabLink";
 import { SettingSummaryLine } from "@components/SettingSummaryLine";
 import { defaultRelayBuild } from "@utils/clientConfig";
 import styles from "@styles/app.module.css";
-import { useErrorAfterLeaving } from "@components/useErrorAfterLeaving";
 import { useOpenCloseFocus } from "@components/useOpenCloseFocus";
 
 import { CONNECTION_SETTINGS_GUIDE_URL } from "@exchange/userGuide";
@@ -113,15 +113,10 @@ export function RelayFields({
   errorsAnnounced?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const errorProps = errorsAnnounced ? { errorProps: { role: "alert" } } : {};
-  const waits = { waits: !errorsAnnounced };
-  const turn = useErrorAfterLeaving(text.turn, errors.turn, waits);
-  const stun = useErrorAfterLeaving(text.stun, errors.stun, waits);
-  const websocket = useErrorAfterLeaving(
-    text.websocket,
-    errors.websocket,
-    waits,
-  );
+  const checked = {
+    waits: !errorsAnnounced,
+    ...(errorsAnnounced && { errorProps: { role: "alert" } }),
+  };
   const { fieldRef, actionRef, focusFieldNext, focusActionNext } =
     useOpenCloseFocus<HTMLTextAreaElement>();
   const refused =
@@ -133,46 +128,39 @@ export function RelayFields({
   if ((open || refused) && !fixed)
     return (
       <Stack gap="sm">
-        <Textarea
+        <ErrorAfterLeavingField
+          input={Textarea}
+          {...checked}
           ref={fieldRef}
           label={RELAY_URL_FIELD_LABELS.turn}
           description={TURN_FIELD_DESCRIPTION}
           autosize
           minRows={2}
           value={text.turn}
-          error={turn.error}
-          {...errorProps}
-          onBlur={turn.onLeave}
-          onChange={(event) => {
-            turn.onType();
-            onChange({ turn: event.currentTarget.value });
-          }}
+          error={errors.turn}
+          onChange={(event) => onChange({ turn: event.currentTarget.value })}
         />
-        <Textarea
+        <ErrorAfterLeavingField
+          input={Textarea}
+          {...checked}
           label={RELAY_URL_FIELD_LABELS.stun}
           description={STUN_FIELD_DESCRIPTION}
           autosize
           minRows={2}
           value={text.stun}
-          error={stun.error}
-          {...errorProps}
-          onBlur={stun.onLeave}
-          onChange={(event) => {
-            stun.onType();
-            onChange({ stun: event.currentTarget.value });
-          }}
+          error={errors.stun}
+          onChange={(event) => onChange({ stun: event.currentTarget.value })}
         />
-        <TextInput
+        <ErrorAfterLeavingField
+          input={TextInput}
+          {...checked}
           label={WEBSOCKET_RELAY_URL_LABEL}
           description={WEBSOCKET_RELAY_FIELD_DESCRIPTION}
           value={text.websocket}
-          error={websocket.error}
-          {...errorProps}
-          onBlur={websocket.onLeave}
-          onChange={(event) => {
-            websocket.onType();
-            onChange({ websocket: event.currentTarget.value });
-          }}
+          error={errors.websocket}
+          onChange={(event) =>
+            onChange({ websocket: event.currentTarget.value })
+          }
         />
         <Group gap="sm">
           <Button
@@ -247,26 +235,23 @@ export function ExchangeConnectionSettings({
   build?: () => DefaultRelayBuild;
 }) {
   const [offersSwitch] = useState(() => build().kind === "opt-in");
-  // It starts filled in, so an empty one was emptied.
-  const server = useErrorAfterLeaving(text.server, errors.server, {
-    emptied: true,
-  });
   return (
     <Box mt="md">
       <h2 className={styles.eyebrow}>Connection settings</h2>
       <Stack gap="sm" mt="xs">
         {showServer && (
-          <TextInput
+          <ErrorAfterLeavingField
+            input={TextInput}
+            // It starts filled in, so an empty one was emptied.
+            emptied
             label="Coordination server"
             description={SERVER_FIELD_DESCRIPTION}
             value={text.server}
             readOnly={fixed}
-            error={server.error}
-            onBlur={server.onLeave}
-            onChange={(event) => {
-              server.onType();
-              onChange({ server: event.currentTarget.value });
-            }}
+            error={errors.server}
+            onChange={(event) =>
+              onChange({ server: event.currentTarget.value })
+            }
           />
         )}
         <p className={styles.small}>{RELAY_INTRO}</p>

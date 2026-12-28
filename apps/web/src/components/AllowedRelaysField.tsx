@@ -11,9 +11,9 @@ import {
   parseExchangeAllowedRelayLines,
 } from "@psi/transport/relayRestriction";
 
+import { ErrorAfterLeavingField } from "./ErrorAfterLeavingField";
 import { NewTabLink } from "./NewTabLink";
 import { SettingSummaryLine } from "./SettingSummaryLine";
-import { useErrorAfterLeaving } from "./useErrorAfterLeaving";
 import { useOpenCloseFocus } from "./useOpenCloseFocus";
 
 import type { MantineSpacing } from "@mantine/core";
@@ -71,9 +71,6 @@ export function AllowedRelaysField({
   const { fieldRef, actionRef, focusFieldNext, focusActionNext } =
     useOpenCloseFocus<HTMLTextAreaElement>();
 
-  const shown = useErrorAfterLeaving(value, error, {
-    waits: liveError === true,
-  });
   const lines = parseExchangeAllowedRelayLines(value);
   const entries = lines.ok ? lines.entries : undefined;
   const noRelay = allowsNoRelay && lines.ok && entries === undefined;
@@ -93,20 +90,18 @@ export function AllowedRelaysField({
   if (open && !fixed)
     return (
       <Box {...(mt !== undefined ? { mt } : {})}>
-        <Textarea
+        <ErrorAfterLeavingField
+          input={Textarea}
+          waits={liveError === true}
           ref={fieldRef}
           label="Allowed relays"
           description={ALLOWED_RELAYS_FIELD_DESCRIPTION}
           autosize
           minRows={2}
           value={value}
-          error={shown.error}
+          error={error}
           {...(liveError === true ? {} : { errorProps: { role: "alert" } })}
-          onBlur={shown.onLeave}
-          onChange={(event) => {
-            shown.onType();
-            onChange(event.currentTarget.value);
-          }}
+          onChange={(event) => onChange(event.currentTarget.value)}
         />
         {noRelay && (
           <Text size="sm" mt="xs">

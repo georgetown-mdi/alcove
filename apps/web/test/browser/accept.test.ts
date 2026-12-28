@@ -82,6 +82,7 @@ import styles from "@styles/app.module.css";
 // the literal FSI/PDI/marker expectations live in
 // apps/web/test/unit/components/columnNameDisplay.test.ts, which is critical for all of
 // them.
+import { CSV_DELIMITER_OTHER } from "@components/csvDelimiterChoice";
 import { isolatedColumnName } from "@components/ColumnName";
 
 import { MetadataGrid } from "@components/MetadataGrid";
@@ -149,6 +150,8 @@ const csvLoadHarness = vi.hoisted(() => ({
   fail: undefined as Error | undefined,
   called: 0,
   lastSignal: undefined as AbortSignal | undefined,
+  /** The file and separator of the last read. */
+  lastRead: undefined as { name: string; delimiter?: string } | undefined,
   resolve: undefined as ((value: unknown) => void) | undefined,
 }));
 vi.mock("@psi/workers/csvParseController", async (importOriginal) => {
@@ -156,9 +159,15 @@ vi.mock("@psi/workers/csvParseController", async (importOriginal) => {
   return {
     ...actual,
     loadCSVFileOffMainThread: (
-      file: unknown,
-      options?: { signal?: AbortSignal },
+      file: File,
+      options?: { signal?: AbortSignal; delimiter?: string },
     ) => {
+      csvLoadHarness.lastRead = {
+        name: file.name,
+        ...(options?.delimiter !== undefined && {
+          delimiter: options.delimiter,
+        }),
+      };
       csvLoadHarness.called += 1;
       csvLoadHarness.lastSignal = options?.signal;
       if (csvLoadHarness.fail !== undefined)
@@ -326,6 +335,7 @@ afterEach(() => {
   csvLoadHarness.fail = undefined;
   csvLoadHarness.called = 0;
   csvLoadHarness.lastSignal = undefined;
+  csvLoadHarness.lastRead = undefined;
   csvLoadHarness.resolve = undefined;
   lifecycleCalls.length = 0;
   launchHarness.last = undefined;
@@ -992,6 +1002,99 @@ describe("acceptor screen: consent gate and parse-behind-consent", () => {
     await expect
       .element(page.getByText("cohort_intake.csv"))
       .toBeInTheDocument();
+  });
+});
+
+describe("acceptor screen: the separator changed while the file is read", () => {
+  const separator = () =>
+    page.getByRole("combobox", { name: "How your file separates fields" });
+  const accept = () =>
+    page.getByRole("button", { name: "Accept and continue" });
+  const choose = (name: string, content: string) =>
+    userEvent.upload(
+      page.elementLocator(
+        document.querySelector('input[type="file"]') as HTMLElement,
+      ),
+      new File([content], name, { type: "text/csv" }),
+    );
+  const atHeading = (heading: string) =>
+    expect
+      .element(page.getByRole("heading", { level: 1 }))
+      .toMatchTextContent(heading);
+
+  async function consentToFile(name: string, content: string) {
+    window.location.hash = await encodeAcceptToken();
+    app.render(createElement(WebAcceptorScreen));
+    await userEvent.click(
+      page.getByRole("button", { name: "Continue: consent & your file" }),
+    );
+    await atHeading("Consent & your file");
+    await consentAndName();
+    await choose(name, content);
+  }
+  /** Accepts, with a read that does not end by itself. */
+  async function acceptHeldOpen(name: string) {
+    csvLoadHarness.defer = true;
+    await accept().click();
+    await vi.waitFor(() =>
+      expect(csvLoadHarness.lastRead).toEqual({ name, delimiter: "," }),
+    );
+    csvLoadHarness.defer = false;
+  }
+
+  test("a first file is read by the separator shown", async () => {
+    await consentToFile("a.csv", "first_name;last_name\nAnn;Lee\n");
+    await acceptHeldOpen("a.csv");
+    const signal = csvLoadHarness.lastSignal;
+    expect(separator().element().hasAttribute("disabled")).toBe(false);
+
+    await separator().selectOptions(";");
+    expect(signal?.aborted).toBe(true);
+    await atHeading("Confirm your columns");
+    expect(csvLoadHarness.lastRead).toEqual({ name: "a.csv", delimiter: ";" });
+    await expect
+      .element(
+        page.getByRole("combobox", {
+          name: `How column ${isolatedColumnName("last_name")} is used`,
+          exact: true,
+        }),
+      )
+      .toBeInTheDocument();
+  });
+
+  test("a file replacing one already read is read, not the earlier one", async () => {
+    await consentToFile("a.csv", "first_name,last_name\nAnn,Lee\n");
+    await accept().click();
+    await atHeading("Confirm your columns");
+    window.history.back();
+    await atHeading("Consent & your file");
+    await choose("b.csv", "first_name;last_name\nCara;Cole\n");
+    await acceptHeldOpen("b.csv");
+
+    await separator().selectOptions(";");
+    await atHeading("Confirm your columns");
+    expect(csvLoadHarness.lastRead).toEqual({ name: "b.csv", delimiter: ";" });
+  });
+
+  test("an empty Other ends the read, and the person accepts once the character is typed", async () => {
+    await consentToFile("a.csv", "first_name~last_name\nAnn~Lee\n");
+    await acceptHeldOpen("a.csv");
+    const signal = csvLoadHarness.lastSignal;
+
+    await separator().selectOptions(CSV_DELIMITER_OTHER);
+    expect(signal?.aborted).toBe(true);
+    await expect.element(accept()).toBeDisabled();
+    expect(document.querySelector(".mantine-LoadingOverlay-root")).toBeNull();
+
+    await userEvent.fill(
+      page.getByRole("textbox", { name: "Field separator character" }),
+      "~",
+    );
+    await expect.element(accept()).toBeEnabled();
+    await atHeading("Consent & your file");
+    await accept().click();
+    await atHeading("Confirm your columns");
+    expect(csvLoadHarness.lastRead).toEqual({ name: "a.csv", delimiter: "~" });
   });
 });
 

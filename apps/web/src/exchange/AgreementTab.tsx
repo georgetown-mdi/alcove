@@ -7,8 +7,8 @@ import {
   MAX_TEXT_LENGTH,
 } from "@alcove/linkage-terms/linkageTermsSchema";
 
+import { ErrorAfterLeavingField } from "@components/ErrorAfterLeavingField";
 import styles from "@styles/app.module.css";
-import { useErrorAfterLeaving } from "@components/useErrorAfterLeaving";
 
 import type {
   AdvancedValidation,
@@ -69,18 +69,6 @@ export function AgreementTab({
     if (agreement?.expirationDateIncomplete === true)
       set({ expirationDateIncomplete: false });
   }, []);
-  const reference = useErrorAfterLeaving(
-    agreement?.reference ?? "",
-    validation.errors.legalReference,
-  );
-  const purpose = useErrorAfterLeaving(
-    agreement?.purpose ?? "",
-    validation.errors.legalPurpose,
-  );
-  const expiration = useErrorAfterLeaving(
-    agreement?.expirationDate ?? "",
-    validation.errors.legalExpiration,
-  );
   const referenceRef = useRef<HTMLInputElement>(null);
   const wasAttached = useRef(agreement !== undefined);
   useEffect(() => {
@@ -106,51 +94,40 @@ export function AgreementTab({
       />
       {agreement !== undefined && (
         <>
-          <TextInput
+          <ErrorAfterLeavingField
+            input={TextInput}
             ref={referenceRef}
             label="Agreement reference"
             required
             placeholder="MOU-2025-0042"
             value={agreement.reference}
             maxLength={MAX_NAME_LENGTH}
-            error={reference.error}
+            error={validation.errors.legalReference}
             errorProps={{ role: "alert" }}
-            onBlur={reference.onLeave}
-            onChange={(event) => {
-              reference.onType();
-              set({ reference: event.currentTarget.value });
-            }}
+            onChange={(event) => set({ reference: event.currentTarget.value })}
             mt="md"
           />
-          <TextInput
+          <ErrorAfterLeavingField
+            input={TextInput}
             label="Purpose of the disclosure"
             placeholder="Program evaluation"
             value={agreement.purpose}
             maxLength={MAX_TEXT_LENGTH}
-            error={purpose.error}
+            error={validation.errors.legalPurpose}
             errorProps={{ role: "alert" }}
-            onBlur={purpose.onLeave}
-            onChange={(event) => {
-              purpose.onType();
-              set({ purpose: event.currentTarget.value });
-            }}
+            onChange={(event) => set({ purpose: event.currentTarget.value })}
             mt="md"
           />
-          <TextInput
+          <ErrorAfterLeavingField
+            input={TextInput}
             type="date"
             label="Expiration date"
             placeholder="YYYY-MM-DD"
             value={agreement.expirationDate}
-            error={expiration.error}
+            error={validation.errors.legalExpiration}
             errorProps={{ role: "alert" }}
-            onChange={(event) => {
-              expiration.onType();
-              readExpiration(event);
-            }}
-            onBlur={(event) => {
-              expiration.onLeave();
-              readExpiration(event);
-            }}
+            onChange={readExpiration}
+            onBlur={readExpiration}
             mt="md"
             maw={220}
           />

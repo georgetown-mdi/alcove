@@ -88,7 +88,6 @@ import { HOSTED_FILE_ASSURANCE } from "@exchange/fileAssurance";
 import { InviterSteps } from "@exchange/InviterSteps";
 import { SaveExchangeSection } from "@exchange/SaveExchangeSection";
 import { YourFileSection } from "@exchange/YourFileSection";
-import { fileReadFailureMessage } from "@exchange/fileReadFailure";
 import { mintPlanFor } from "@exchange/mintPlan";
 import { turnTokenSave } from "@exchange/oneOffTurnKey";
 import { useHostedSftpRun } from "@exchange/hostedSftpRun";
@@ -108,6 +107,7 @@ import {
 import {
   SAVED_INVITATION_KEPT,
   SAVED_INVITATION_REPLACED,
+  SAVED_LATE_REPLACED,
   WEB_INVITER_SCREEN_INITIAL,
   webInviterScreenReducer,
 } from "./webInviterScreenModel";
@@ -237,16 +237,23 @@ export function WebInviterScreen() {
     ? delimiterResolution.delimiter
     : undefined;
 
-  // A file already read is read again by the new delimiter: its rows, columns,
-  // and the terms derived from them all come out of the parse, so keeping the
+  // The file chosen last, whether its read has landed, is under way or failed.
+  const chosenFile = useRef<File>(undefined);
+
+  // The chosen file is read again by the new delimiter: its rows, columns, and
+  // the terms derived from them all come out of the parse, so keeping the
   // previous reading would mint terms for columns the run does not see. A
-  // refused choice reads nothing -- the field states the refusal and the intake
-  // is closed until it resolves.
+  // refused choice ends a read under way, and the intake is closed until the
+  // choice resolves, which reads the file.
   function changeDelimiter(choice: CsvDelimiterChoice) {
     dispatch({ type: "delimiter-chosen", choice });
     const resolution = resolveCsvDelimiter(choice);
-    if (!resolution.ok || sourceFile === undefined) return;
-    void readFile(sourceFile, resolution.delimiter);
+    if (!resolution.ok) {
+      if (!reading) return;
+      csvRead.discard();
+      dispatch({ type: "read-abandoned" });
+    } else if (chosenFile.current !== undefined)
+      void readFile(chosenFile.current, resolution.delimiter);
   }
 
   const available = availableTransports(
@@ -586,6 +593,7 @@ export function WebInviterScreen() {
     // real drop keeps whatever the operator typed. Read before the dispatch so
     // the derived editor's identity and the name field agree.
     const identity = seed?.name ?? name;
+    chosenFile.current = file;
     dispatch({ type: "read-started", seedName: seed?.name });
     const outcome = await csvRead.read(file, delimiter, (read) => {
       const csv: AcquiredCsv = {
@@ -625,7 +633,7 @@ export function WebInviterScreen() {
         type: "read-discarded",
         alert: {
           title: "The file could not be read",
-          message: fileReadFailureMessage(outcome.error),
+          message: outcome.message,
         },
       });
     dispatch({ type: "read-finished" });
@@ -661,6 +669,7 @@ export function WebInviterScreen() {
   // demo persists.
   function clearSample() {
     csvRead.discard();
+    chosenFile.current = undefined;
     dispatch({ type: "sample-cleared" });
     goTo("file");
   }
@@ -1086,6 +1095,7 @@ export function WebInviterScreen() {
         isCliTransport(transport) ? (
           <SaveExchangeSection
             transport={transport}
+            notice={savedReplaced ? SAVED_LATE_REPLACED : undefined}
             fields={saveFields}
             saved={savedExchange}
             saving={saving}

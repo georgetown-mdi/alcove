@@ -15,8 +15,6 @@ import {
   IconInfoCircle,
 } from "@tabler/icons-react";
 
-import { alertRoleFor } from "@theme";
-
 import {
   deriveOurIdColumn,
   reconstructCommittedData,
@@ -179,7 +177,7 @@ const ONE_CSV_NOTICE =
 /** Shown at both call sites the one-CSV state reaches: the re-supply section
  * that owns the two inputs, and the work foot, where it says why a run that
  * would otherwise skip the reconstruction in silence is held back instead. The
- * screen's one polite region announces it once. */
+ * screen announces it once, in a polite region of its own. */
 function OneCsvNotice() {
   return (
     <Text c="dimmed" size="sm">
@@ -835,6 +833,12 @@ export function VerifyReceiptScreen() {
   const oneCsvAnnouncement = useDeferredAnnouncement(
     oneCsvSupplied ? ONE_CSV_NOTICE : "",
   );
+  // The focus speaks one verdict, the record's where there is one.
+  const signedVerdictAnnouncement = useDeferredAnnouncement(
+    verdict !== undefined && signedVerdict !== undefined
+      ? signedVerdict.headline.title
+      : "",
+  );
 
   return (
     <WorkShell>
@@ -848,6 +852,14 @@ export function VerifyReceiptScreen() {
         data-testid="one-csv-announcement"
       >
         {oneCsvAnnouncement}
+      </VisuallyHidden>
+      <VisuallyHidden
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        data-testid="signed-verdict-announcement"
+      >
+        {signedVerdictAnnouncement}
       </VisuallyHidden>
       <p className={`${styles.small} ${styles.sub}`}>
         Check that an exchange record you kept agrees with the exchange it
@@ -1174,9 +1186,9 @@ function SignedPartySection({
 }
 
 /**
- * A verdict's headline. Given the ref the focus goes to, its title is spoken
- * because it is focused, so the box around it is no live region; without one,
- * the box speaks it.
+ * A verdict's headline. Its title is spoken because it is focused, or by the
+ * signed verdict's own region where the focus goes to the record's, so the box
+ * is no live region.
  */
 function VerdictHeadline({
   headline: { tone, title, detail },
@@ -1185,25 +1197,18 @@ function VerdictHeadline({
   headline: VerdictViewModel["headline"];
   focusRef: Ref<HTMLSpanElement> | undefined;
 }) {
-  const color = TONE_COLOR[tone];
-  if (focusRef === undefined)
-    return (
-      <Alert
-        color={color}
-        role={alertRoleFor(color)}
-        icon={toneIcon(tone)}
-        title={title}
-      >
-        {detail}
-      </Alert>
-    );
-  const focusedTitle = (
+  const spokenTitle = (
     <span ref={focusRef} tabIndex={-1}>
       {title}
     </span>
   );
   return (
-    <Alert color={color} role="none" icon={toneIcon(tone)} title={focusedTitle}>
+    <Alert
+      color={TONE_COLOR[tone]}
+      role="none"
+      icon={toneIcon(tone)}
+      title={spokenTitle}
+    >
       {detail}
     </Alert>
   );

@@ -11,6 +11,9 @@ interface ErrorAfterLeaving {
 }
 
 /**
+ * {@link ErrorAfterLeavingField} is this for one field; call it directly only
+ * where leaving one field marks another.
+ *
  * When to show the error of a field that is checked as the person types. An
  * empty field shows none until the focus has left it, and a value being typed
  * shows a new one only once the focus leaves. An error already shown follows
@@ -57,15 +60,14 @@ export function useErrorAfterLeaving(
 
 /**
  * Runs a callback at once, or while a mouse button is held, after the click its
- * release makes. A drag ends without a release.
+ * release makes. A drag ends without a release, and the page is not told of
+ * every release, as where a context menu takes it, so the next key or mouse
+ * press ends the one before.
  */
 function useAfterMousePress(): (callback: () => void) => void {
   const pressed = useRef(false);
   const waiting = useRef<Array<() => void>>([]);
   useEffect(() => {
-    const press = () => {
-      pressed.current = true;
-    };
     // The browser sends the click after this event, in the same task.
     const release = () => {
       pressed.current = false;
@@ -74,13 +76,19 @@ function useAfterMousePress(): (callback: () => void) => void {
       if (callbacks.length > 0)
         setTimeout(() => callbacks.forEach((callback) => callback()));
     };
+    const press = () => {
+      release();
+      pressed.current = true;
+    };
     window.addEventListener("mousedown", press, true);
     window.addEventListener("mouseup", release, true);
     window.addEventListener("dragend", release, true);
+    window.addEventListener("keydown", release, true);
     return () => {
       window.removeEventListener("mousedown", press, true);
       window.removeEventListener("mouseup", release, true);
       window.removeEventListener("dragend", release, true);
+      window.removeEventListener("keydown", release, true);
     };
   }, []);
   return (callback) => {

@@ -104,8 +104,9 @@ export const QUIET_ERROR_ALERTS = [
   {
     file: "apps/web/src/web/VerifyReceiptScreen.tsx",
     component: "VerdictHeadline",
-    title: "{focusedTitle}",
-    reason: "the title takes the focus as the verdict appears, which speaks it",
+    title: "{spokenTitle}",
+    reason:
+      "the title takes the focus as the verdict appears, which speaks it; beside the record's verdict, the signed one's status region does",
   },
 ];
 

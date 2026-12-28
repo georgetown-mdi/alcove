@@ -39,7 +39,8 @@ export interface WebInviterScreenState extends InviterScreenState {
   /** The minted code and file name the save surface reports back. It never
    * outlives {@link saveTerms}. */
   savedExchange: SavedExchange | undefined;
-  /** Whether an edit dropped a saved file, until the terms are created again. */
+  /** Whether an edit dropped a saved file, or a save under way ended after one,
+   * until the terms are created again. */
   savedReplaced: boolean;
   /** Whether a save-and-mint is in flight. */
   saving: boolean;
@@ -105,6 +106,10 @@ export type WebInviterScreenAction =
     }
   /** The parse settled (or was refused); the file step's spinner stops. */
   | { type: "read-finished" }
+  /** The read under way was ended by a delimiter that cannot be used. The file
+   * read before it, if any, is not the one chosen last, or was read by another
+   * delimiter, so it goes. */
+  | { type: "read-abandoned" }
   /** The sample was cleared back to a fresh exchange. */
   | { type: "sample-cleared" }
   /** The terms were sealed and routed to the save surface, which mints the code
@@ -116,7 +121,8 @@ export type WebInviterScreenAction =
   | { type: "save-fields-changed"; fields: SaveExchangeFields }
   /** The save-and-mint began, landed with the code and file it wrote, was
    * refused, and settled either way. A save lands only while the terms it was
-   * made from are still the ones being saved. */
+   * made from are still the ones being saved; after that the person has its file
+   * all the same, as one that is replaced. */
   | { type: "save-started" }
   | {
       type: "exchange-file-saved";
@@ -150,10 +156,14 @@ export const SAVED_INVITATION_KEPT =
   "You saved an exchange file with these choices. Changing a choice or " +
   "creating again replaces its invitation. Do not use that invitation or " +
   "that file afterwards.";
-export const SAVED_INVITATION_REPLACED =
+const SAVED_REPLACED =
   "You changed your choices, so the invitation you saved is replaced. Do not " +
-  "use that invitation or its exchange file. Create again to save new ones " +
-  "for you and your partner.";
+  "use that invitation or its exchange file.";
+export const SAVED_INVITATION_REPLACED = `${SAVED_REPLACED} Create again to save new ones for you and your partner.`;
+
+/** The same on the save step, where terms were created again before the save of
+ * the earlier ones ended. */
+export const SAVED_LATE_REPLACED = `${SAVED_REPLACED} Save again to get new ones for you and your partner.`;
 
 /** Drop the terms being saved, with the file saved from them. */
 function withoutSave(state: WebInviterScreenState): WebInviterScreenState {
@@ -222,6 +232,8 @@ function applyAction(
       };
     case "read-finished":
       return { ...state, reading: false };
+    case "read-abandoned":
+      return { ...state, ...NO_WEB_FILE, reading: false };
     case "sample-cleared":
       return {
         ...state,
@@ -261,8 +273,8 @@ function applyAction(
       return { ...state, saving: true, saveAlert: undefined };
     case "exchange-file-saved":
       return action.terms !== undefined && action.terms === state.saveTerms
-        ? { ...state, savedExchange: action.saved }
-        : state;
+        ? { ...state, savedExchange: action.saved, savedReplaced: false }
+        : { ...state, savedReplaced: true };
     case "save-failed":
       return { ...state, saveAlert: action.alert };
     case "save-finished":

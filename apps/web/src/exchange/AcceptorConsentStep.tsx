@@ -132,7 +132,6 @@ export function AcceptorConsentStep({
       <CsvDelimiterField
         choice={delimiterChoice}
         onChange={onDelimiterChoice}
-        disabled={parsing}
         note={CSV_DELIMITER_LOCAL_NOTICE}
       />
       {intake}

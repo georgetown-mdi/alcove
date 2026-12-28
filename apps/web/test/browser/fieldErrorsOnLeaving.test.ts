@@ -6,15 +6,18 @@ import { page, userEvent } from "vitest/browser";
 
 import { createElement, useState } from "react";
 
+import { AgreementTab } from "@exchange/AgreementTab";
 import { CSV_DELIMITER_OTHER } from "@components/csvDelimiterChoice";
 import { CsvDelimiterField } from "@components/CsvDelimiterField";
 import { EMPTY_SAVE_FIELDS } from "@exchange/saveExchangeModel";
 import { NO_TURN_KEY_TEXT } from "@recurring/managedConnectionSettingsModel";
 import { OneOffTurnProviderFields } from "@web/TurnProviderFields";
 import { SaveExchangeSection } from "@exchange/SaveExchangeSection";
+import { editorFromCsv } from "@psi/inviterEditor";
+import { reviewValidation } from "@psi/inviterModel";
 import { useSettledAfterTyping } from "@components/useSettledAfterTyping";
 
-import { createAppMount } from "./renderApp";
+import { createAppMount, flushPendingUpdates } from "./renderApp";
 
 import type { CliTransport } from "@exchange/saveExchangeModel";
 import type { Locator } from "vitest/browser";
@@ -128,11 +131,101 @@ test("the SFTP server to save an exchange file for is not wrong on arrival", asy
     .toHaveAccessibleDescription("Enter the SFTP server address.");
 });
 
+function Separator() {
+  const [choice, setChoice] = useState({ option: ",", other: "" });
+  return createElement(CsvDelimiterField, { choice, onChange: setChoice });
+}
+
+function Agreement() {
+  const [editor, setEditor] = useState(() =>
+    editorFromCsv("Dana Okafor", {
+      fileName: "clients.csv",
+      sizeBytes: 64,
+      rawRows: [{ first_name: "Ann", dob: "01/02/1990" }],
+      columns: ["first_name", "dob"],
+      rowCount: 1,
+    }),
+  );
+  return createElement(AgreementTab, {
+    editor,
+    validation: reviewValidation(editor),
+    onAgreement: (legalAgreement) =>
+      setEditor((held) => ({
+        ...held,
+        draft: { ...held.draft, legalAgreement },
+      })),
+    onBack: () => undefined,
+  });
+}
+
+describe("a field left once, taken away and brought back is not wrong", () => {
+  test("the separator typed for Other", async () => {
+    app.render(createElement(Separator));
+    const choices = page.getByRole("combobox", {
+      name: "How your file separates fields",
+    });
+    const field = page.getByRole("textbox", {
+      name: "Field separator character",
+    });
+    await choices.selectOptions(CSV_DELIMITER_OTHER);
+    await field.click();
+    await userEvent.tab();
+    await expect.element(field).toHaveAttribute("aria-invalid", "true");
+
+    await choices.selectOptions(",");
+    await expect.element(field).not.toBeInTheDocument();
+    await choices.selectOptions(CSV_DELIMITER_OTHER);
+    await expect.element(field).toBeVisible();
+    expect(invalid(field)).toBe(false);
+    expect(page.getByRole("alert").query()).toBeNull();
+  });
+
+  test("the agreement's fields", async () => {
+    app.render(createElement(Agreement));
+    const attach = page.getByRole("checkbox", {
+      name: "Attach a legal agreement",
+    });
+    const fields = [
+      page.getByRole("textbox", { name: "Agreement reference" }),
+      page.getByRole("textbox", { name: "Purpose of the disclosure" }),
+      page.getByLabelText("Expiration date"),
+    ];
+    await attach.click();
+    for (const field of fields) await field.click();
+    await userEvent.tab();
+    await expect.element(fields[0]).toHaveAttribute("aria-invalid", "true");
+
+    await attach.click();
+    await expect.element(fields[0]).not.toBeInTheDocument();
+    await attach.click();
+    await expect.element(fields[0]).toBeVisible();
+    for (const field of fields) expect(invalid(field)).toBe(false);
+    expect(page.getByRole("alert").query()).toBeNull();
+  });
+});
+
+describe("a mouse press whose release the page never sees", () => {
+  const pressWithoutRelease = (target: Element) =>
+    target.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+
+  test.each([
+    ["key press", () => userEvent.keyboard("{Shift}")],
+    ["mouse press", () => Promise.resolve(pressWithoutRelease(document.body))],
+  ])("holds an error back only until the next %s", async (_name, next) => {
+    app.render(createElement(SavePage, { transport: "filedrop" }));
+    const folder = page.getByRole("textbox", { name: "Shared folder" });
+    await folder.click();
+    pressWithoutRelease(document.body);
+    (folder.element() as HTMLElement).blur();
+    await flushPendingUpdates();
+    expect(invalid(folder)).toBe(false);
+
+    await next();
+    await expect.element(folder).toHaveAccessibleDescription(EMPTY_FOLDER);
+  });
+});
+
 test("choosing another separator does not mark its field wrong before one is typed", async () => {
-  const Separator = () => {
-    const [choice, setChoice] = useState({ option: ",", other: "" });
-    return createElement(CsvDelimiterField, { choice, onChange: setChoice });
-  };
   app.render(createElement(Separator));
   await page
     .getByRole("combobox", { name: "How your file separates fields" })

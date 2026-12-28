@@ -2,7 +2,7 @@ import { Text, TextInput } from "@mantine/core";
 
 import styles from "@styles/app.module.css";
 
-import { useErrorAfterLeaving } from "./useErrorAfterLeaving";
+import { ErrorAfterLeavingField } from "./ErrorAfterLeavingField";
 
 import type { ReactNode } from "react";
 
@@ -37,21 +37,17 @@ function FingerprintBox({
   field: PartyFingerprintField;
   disabled: boolean;
 }) {
-  const problem = useErrorAfterLeaving(field.value, field.problem);
   return (
-    <TextInput
+    <ErrorAfterLeavingField
+      input={TextInput}
       label={label}
       description={field.description}
       classNames={{ input: styles.mono }}
       value={field.value}
-      error={problem.error}
+      error={field.problem}
       errorProps={{ role: "alert" }}
       disabled={disabled}
-      onBlur={problem.onLeave}
-      onChange={(event) => {
-        problem.onType();
-        field.onChange(event.currentTarget.value);
-      }}
+      onChange={(event) => field.onChange(event.currentTarget.value)}
     />
   );
 }
