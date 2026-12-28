@@ -740,7 +740,7 @@ release, so this pair has the manifest's integrity check and not the
 provenance check the earlier pairs below have. Both architectures' image builds
 passed the committed `sha256sum -c` on 2026-12-19.
 
-The pair before it, v26.15.0, was released 2026-12-07 and checked on
+The pair before it, v26.15.0, was released 2026-12-09 and checked on
 2026-12-10. Both hashes matched the `SHASUMS256.txt` lines for the two
 tarballs, and `sha256sum -c` over the tarballs downloaded on the host passed
 for both. The signature on `SHASUMS256.txt` was not verified for that release

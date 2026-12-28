@@ -1,7 +1,7 @@
 ---
 title: "Alcove Compliance"
 review_owner: "Alcove maintainers"
-last_reviewed: "2026-12-27"
+last_reviewed: "2026-12-28"
 ---
 
 # Alcove compliance
@@ -213,7 +213,7 @@ Two accessibility conformance reports (VPAT®, self-assessed) are the documents 
 - The [Section 508 report](ACCESSIBILITY_REPORT.md) answers WCAG 2.0 Level A and AA, the version Section 508 asks for, and the Section 508 provisions.
 - The [WCAG 2.1 report](ACCESSIBILITY_REPORT_WCAG.md) answers WCAG 2.1 Level A and AA, for the web application and the console.
 
-The self-assessment and both reports are the project's own record, not a third-party evaluation, and this document does not determine whether Section 508 applies to a given deployment. No screen-reader pass has been run. A full one is planned before the 0.9.0 release, and a second over the screens the 1.0.0 review changes, during that review (see [ROADMAP.md](ROADMAP.md)).
+The self-assessment and both reports are the project's own record, not a third-party evaluation, and this document does not determine whether Section 508 applies to a given deployment. A pass with one screen reader, NVDA, was run on 2026-12-28. The reports name the faults it found and rate the criteria they fail Partially Supports, so neither application is claimed to meet WCAG 2.0 or 2.1 Level AA in full. A pass with VoiceOver is planned before the 0.9.0 release, and a second pass over the screens the 1.0.0 review changes, during that review (see [ROADMAP.md](ROADMAP.md)).
 
 ### Export control (EAR)
 

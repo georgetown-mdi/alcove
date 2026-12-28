@@ -283,7 +283,7 @@ P-384 lands before 0.9.0 final as a flag day, and 0.9.0 final and 1.0.0 wait for
 - **Why before 1.0.0.**
   From 1.0.0 a build keeps every wire version until a major release retires it, so P-256 shipped in 1.0.0 would stay negotiable, built and reviewed until 2.0.0.
   Below 1.0.0, releases have no compatibility promise and partners upgrade together ([RELEASES.md, Compatibility policy](../RELEASES.md#compatibility-policy)).
-  Two prereleases, 0.9.0-beta.1 and 0.9.0-beta.2, are published.
+  Two prereleases that mask on P-256, 0.9.0-beta.1 and 0.9.0-beta.2, are published.
 - **What a mixed pair does.**
   Both parties refuse at the first key-exchange message, before any linkage data moves, each with the update message above.
   Key-exchange shares can already have moved: the initiator's first message includes them.
