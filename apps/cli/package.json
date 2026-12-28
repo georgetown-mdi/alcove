@@ -20,7 +20,7 @@
     "coverage": "vitest run --project unit --project integration --project webrtc --project backend-agnostic --coverage"
   },
   "dependencies": {
-    "@openmined/psi.js": "file:../../lib/openmined-psi.js-2.0.6-alcove.7.tgz",
+    "@openmined/psi.js": "file:../../lib/openmined-psi.js-2.0.6-alcove.8.tgz",
     "@alcove/cli-contract": "file:../../packages/cli-contract",
     "@alcove/connection": "file:../../packages/connection",
     "@alcove/connection-settings": "file:../../packages/connection-settings",

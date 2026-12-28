@@ -204,7 +204,8 @@ What the image has that the tree leaves out:
 The tree ships the image's `NOTICE` files unchanged, the OS-package lists among them, though they describe the images' Linux packages rather than anything in the tree.
 `NOTICE` also credits the Microsoft code the linker puts into `alcove.exe` and the addon, and says that whoever passes them on must keep to Microsoft's terms, which linking the runtime does not remove. Part of that code is under the Windows SDK's terms and part under Visual Studio's.
 In the project's own release, the notice is in `NOTICE`, which the installer carries, and on the install page, and the installer asks for no click. The owner chose this on 2026-12-27 from three options, after Python's example. It is the project's choice, not a legal conclusion.
-The Windows SDK's terms also ask for the project's own copyright notice on its programs: `alcove.exe` shows it in its version resource (`native/windows/launcher/alcove.rc`), and the addon has none.
+The Windows SDK's terms also ask for the project's own copyright notice on its programs: `alcove.exe` and, from engine version `2.0.6-alcove.8`, the addon each show it in their version resource (`native/windows/launcher/alcove.rc` and `engine/private_set_intersection/napi/psi_native.rc`).
+`native/windows/installer/smoke.ps1` fails on an install where either does not.
 
 ### How the MSI is built
 

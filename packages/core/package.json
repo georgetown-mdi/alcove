@@ -31,7 +31,7 @@
     "@alcove/relay-protocol": "file:../../packages/relay-protocol",
     "@alcove/standardization": "file:../../packages/standardization",
     "@alcove/untrusted-text": "file:../../packages/untrusted-text",
-    "@openmined/psi.js": "file:../../lib/openmined-psi.js-2.0.6-alcove.7.tgz",
+    "@openmined/psi.js": "file:../../lib/openmined-psi.js-2.0.6-alcove.8.tgz",
     "eventemitter3": "^5.0.1",
     "loglevel": "^1.9.2",
     "peerjs-js-binarypack": "^2.1.0",
