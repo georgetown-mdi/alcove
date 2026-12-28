@@ -87,7 +87,7 @@ source for every binary an image ships is the distribution's own, unmodified.
 
 ### The default image and the SFTP relay image: Alpine
 
-The base digest both pin resolves to Alpine 3.25.0, which the default image's
+The base digest both pin resolves to Alpine 3.25.1, which the default image's
 list's `alpine-release` row states.
 
 - **Build recipes and Alpine's own patches**: the aports repository,

@@ -1082,8 +1082,9 @@ each image's own package-manager metadata, queried against the built image by
 tag.
 
 - Default image: `apk list --installed`, apk-tools 3.0.12-r0 on Alpine 3.25.1.
-  `/lib/apk/db/installed` agrees with that listing on every package's name,
-  version and license on both architectures; the listing is what the generator
+  `/lib/apk/db/installed` agreed with that listing on every package's name,
+  version and license on both architectures, measured on the base before this
+  one (apk-tools 3.0.11-r0 on Alpine 3.25.0); the listing is what the generator
   parses.
 - SFTP relay image: the same `apk list --installed` query. Its Dockerfile pins
   the default image's base digest and installs no package.
