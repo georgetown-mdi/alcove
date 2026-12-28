@@ -68,9 +68,9 @@ import {
   RelayedTerminalError,
   relayedTerminalErrorOf,
 } from "@psi/jobClient/serverJobExchangeDriver";
+import { failureFor, sanitizedFailureMessage } from "@exchange/runFailure";
 import { OPEN_CONFIGURATION_LABEL } from "@console/mountedConfiguration";
 import { consoleFailureForCause } from "@console/consoleFailureCause";
-import { failureFor, sanitizedFailureMessage } from "@exchange/runFailure";
 
 import type {
   FailureCause,
