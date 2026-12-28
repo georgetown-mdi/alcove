@@ -33,10 +33,10 @@ import { STEP_STATE_KEY } from "@exchange/stepHistory";
 import {
   SAMPLE_INVITATIONS_STORAGE_KEY,
   createdFromSampleInThisBrowser,
-} from "@exchange/sampleInvitationRecord";
+} from "@web/sampleInvitationRecord";
 
 import { ATTACH_AGREEMENT_DESCRIPTION } from "@exchange/AgreementTab";
-import { WebLobby } from "@exchange/WebLobby";
+import { WebLobby } from "@web/WebLobby";
 
 import {
   SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT,
@@ -44,13 +44,13 @@ import {
 } from "@psi/sftpServerFields";
 import { COUNT_ONLY_CHOICE_CAVEAT } from "@psi/formatting";
 import { InvitationFileError } from "@psi/invitation";
-import { WebInviterScreen as InviterScreen } from "@exchange/WebInviterScreen";
+import { WebInviterScreen as InviterScreen } from "@web/WebInviterScreen";
 import { stagesFor } from "@exchange/exchangeRun";
 import styles from "@styles/app.module.css";
 
 import { BrowserHostKeyFirstUseRefusedError } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import { BrowserSshPasswordRefusedError } from "@psi/transport/browserSsh/browserSshErrors";
-import { RETRY_PASSWORD_LABEL } from "@exchange/useRunSecretRetry";
+import { RETRY_PASSWORD_LABEL } from "@web/useRunSecretRetry";
 import { SFTP_SIGN_IN_REFUSED_TITLE } from "@exchange/runFailure";
 import { SPLIT_PAIR_RETAIN_LOCKED_REASON } from "@exchange/exchangeFilesModel";
 import { runPasswordError } from "@exchange/hostedSftpConnection";

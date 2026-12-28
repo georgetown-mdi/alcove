@@ -12,8 +12,8 @@ import { encodeInvitation } from "@alcove/core/config/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import { HOST_KEY_CONFIRM_TITLE } from "@exchange/HostKeyConfirmDialog";
-import { WebInviterScreen as InviterScreen } from "@exchange/WebInviterScreen";
-import { WebAcceptorScreen } from "@exchange/WebAcceptorScreen";
+import { WebInviterScreen as InviterScreen } from "@web/WebInviterScreen";
+import { WebAcceptorScreen } from "@web/WebAcceptorScreen";
 import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 
 import { BROWSER_CSV } from "../liveWebrtc/browserPeer";

@@ -13,8 +13,8 @@ import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import { PASTE_INVITATION_FIELD_ID, deepLinkFor } from "@psi/invitation";
 import { ConsoleLobby } from "@console/ConsoleLobby";
-import { WebDirectExchangeScreen } from "@exchange/WebDirectExchangeScreen";
-import { WebLobby } from "@exchange/WebLobby";
+import { WebDirectExchangeScreen } from "@web/WebDirectExchangeScreen";
+import { WebLobby } from "@web/WebLobby";
 
 import { createAppMount } from "./renderApp";
 

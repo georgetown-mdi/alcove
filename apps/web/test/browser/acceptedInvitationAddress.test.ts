@@ -12,7 +12,7 @@ import { encodeInvitation } from "@alcove/core/config/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import { ACCEPTED_INVITATION_STORAGE_KEY } from "@exchange/acceptedInvitation";
-import { WebAcceptorScreen } from "@exchange/WebAcceptorScreen";
+import { WebAcceptorScreen } from "@web/WebAcceptorScreen";
 
 import { createAppMount } from "./renderApp";
 

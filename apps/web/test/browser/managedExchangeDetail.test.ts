@@ -52,7 +52,7 @@ import {
   DEFAULT_RELAY_SWITCH_HELP,
   SERVER_FIELD_DESCRIPTION,
   TURN_FIELD_DESCRIPTION,
-} from "@exchange/ExchangeConnectionSettings";
+} from "@web/ExchangeConnectionSettings";
 import { DEFAULT_RELAY_SWITCH_LABEL } from "@psi/transport/defaultRelaySwitch";
 import { ManagedConnectionSettings } from "@recurring/ManagedConnectionSettings";
 

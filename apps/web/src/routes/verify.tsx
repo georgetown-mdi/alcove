@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { ConsoleVerifyScreen } from "@console/ConsoleVerifyScreen";
-import { VerifyReceiptScreen } from "@exchange/VerifyReceiptScreen";
+import { VerifyReceiptScreen } from "@web/VerifyReceiptScreen";
 import { seo } from "@utils/seo";
 
 /** The verify route: the console verifies through its server's `alcove record

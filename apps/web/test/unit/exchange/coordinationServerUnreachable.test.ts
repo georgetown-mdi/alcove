@@ -9,7 +9,7 @@ import {
   failureFor,
 } from "@exchange/runFailure";
 import { CoordinationServerUnreachableError } from "@psi/transport/signalingAddress";
-import { listenAtInvitationServer } from "@exchange/browserInviterRun";
+import { listenAtInvitationServer } from "@web/browserInviterRun";
 
 import type Peer from "peerjs";
 import type { WebRTCEndpoint } from "@alcove/core/config/invitation";

@@ -12,7 +12,7 @@ import { generateInvitation } from "@psi/invitation";
 import { initialRun } from "@exchange/exchangeRun";
 import { listenAsInviter } from "@psi/transport/rendezvous";
 import { useConsoleInviterExchange } from "@console/useConsoleInviterExchange";
-import { useWebInviterExchange } from "@exchange/useWebInviterExchange";
+import { useWebInviterExchange } from "@web/useWebInviterExchange";
 
 import { RESULT_EVENT, stubJobs } from "./stubbedJobs";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
@@ -22,7 +22,7 @@ import type * as WaitForConnectionModule from "@psi/transport/waitForConnection"
 import type { ConsoleInviterExchange } from "@console/useConsoleInviterExchange";
 import type { GeneratedInvitation } from "@psi/invitation";
 import type Peer from "peerjs";
-import type { WebInviterExchange } from "@exchange/useWebInviterExchange";
+import type { WebInviterExchange } from "@web/useWebInviterExchange";
 
 // Which attempt an event belongs to, in each app's invite run: what one the
 // person retried or left says late changes nothing, and leaving a run ends it.

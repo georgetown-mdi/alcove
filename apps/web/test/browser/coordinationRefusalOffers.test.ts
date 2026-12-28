@@ -14,8 +14,8 @@ import { ConnectionError } from "@alcove/errors/errors";
 
 import "@mantine/core/styles.css";
 
-import { WebAcceptorExchangeSection } from "@exchange/WebAcceptorExchangeSection";
-import { WebInviterExchangeSection } from "@exchange/WebInviterExchangeSection";
+import { WebAcceptorExchangeSection } from "@web/WebAcceptorExchangeSection";
+import { WebInviterExchangeSection } from "@web/WebInviterExchangeSection";
 import { failureFor } from "@exchange/runFailure";
 import { initialRun } from "@exchange/exchangeRun";
 

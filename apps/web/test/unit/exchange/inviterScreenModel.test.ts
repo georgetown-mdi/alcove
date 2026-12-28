@@ -30,7 +30,7 @@ import {
 import {
   WEB_INVITER_SCREEN_INITIAL,
   webInviterScreenReducer,
-} from "@exchange/webInviterScreenModel";
+} from "@web/webInviterScreenModel";
 import {
   draftCanBeMatched,
   readFileAnnouncement,
@@ -45,7 +45,7 @@ import type {
 import type {
   WebInviterScreenAction,
   WebInviterScreenState,
-} from "@exchange/webInviterScreenModel";
+} from "@web/webInviterScreenModel";
 import type { AcquiredCsv } from "@psi/inviterEditor";
 import type { AlertContent } from "@components/csvIntake";
 import type { GeneratedInvitation } from "@psi/invitation";

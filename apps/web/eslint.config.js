@@ -156,7 +156,7 @@ const seatWarningSinkBan = {
 // A module two layers need belongs in src/psi when it is
 // React-free, in src/components when it is not, and in src/utils when it is
 // neither protocol nor React.
-const productDirectories = ["console", "exchange", "recurring"];
+const productDirectories = ["console", "exchange", "recurring", "web"];
 
 const belowProductDirectories = ["components", "psi", "utils"];
 
@@ -238,59 +238,59 @@ const appCode = {
     "^exchange/(use)?([Ww]eb|[Bb]rowser)[A-Z]",
   ],
   webFiles: [
-    "exchange/AcceptorHostedSftpCard.tsx",
-    "exchange/AcceptorSaveOffer.tsx",
-    "exchange/DefaultRelayNotice.tsx",
-    "exchange/DroppedFileIntake.tsx",
-    "exchange/ExchangeConnectionSettings.tsx",
-    "exchange/ExchangeRelayCheck.tsx",
-    "exchange/HostedSftpConnectionFields.tsx",
-    "exchange/InviterRelayCheck.tsx",
-    "exchange/ManageExchangeOffer.tsx",
-    "exchange/ResumeInvitation.tsx",
-    "exchange/SamplePartnerFileStatus.tsx",
-    "exchange/SavedExchangeOffer.tsx",
-    "exchange/SftpRelaySetting.tsx",
-    "exchange/SignedReceiptCard.tsx",
-    "exchange/TurnProviderFields.tsx",
-    "exchange/VerifyReceiptScreen.tsx",
-    "exchange/acceptorExchange.ts",
-    "exchange/invitationMessage.ts",
-    "exchange/inviterRelayCheckModel.ts",
-    "exchange/recurringSetup.ts",
-    "exchange/sampleInvitationRecord.ts",
-    "exchange/savedExchangeOfferModel.ts",
-    "exchange/savedExchangeSigning.tsx",
-    "exchange/useFailedRunRecord.ts",
-    "exchange/useFinishedRunTurnToken.ts",
-    "exchange/useResumableInvitation.tsx",
-    "exchange/useRunSecretRetry.tsx",
-    "exchange/useSupersedingCsvRead.ts",
-    "exchange/verifyReceiptModel.ts",
+    "web/AcceptorHostedSftpCard.tsx",
+    "web/AcceptorSaveOffer.tsx",
+    "web/DefaultRelayNotice.tsx",
+    "web/DroppedFileIntake.tsx",
+    "web/ExchangeConnectionSettings.tsx",
+    "web/ExchangeRelayCheck.tsx",
+    "web/HostedSftpConnectionFields.tsx",
+    "web/InviterRelayCheck.tsx",
+    "web/ManageExchangeOffer.tsx",
+    "web/ResumeInvitation.tsx",
+    "web/SamplePartnerFileStatus.tsx",
+    "web/SavedExchangeOffer.tsx",
+    "web/SftpRelaySetting.tsx",
+    "web/SignedReceiptCard.tsx",
+    "web/TurnProviderFields.tsx",
+    "web/VerifyReceiptScreen.tsx",
+    "web/acceptorExchange.ts",
+    "web/invitationMessage.ts",
+    "web/inviterRelayCheckModel.ts",
+    "web/recurringSetup.ts",
+    "web/sampleInvitationRecord.ts",
+    "web/savedExchangeOfferModel.ts",
+    "web/savedExchangeSigning.tsx",
+    "web/useFailedRunRecord.ts",
+    "web/useFinishedRunTurnToken.ts",
+    "web/useResumableInvitation.tsx",
+    "web/useRunSecretRetry.tsx",
+    "web/useSupersedingCsvRead.ts",
+    "web/verifyReceiptModel.ts",
   ],
   exceptions: {
     // The routes that choose a screen by the build variable load both apps'.
     "routes/accept.tsx": [
       "console/ConsoleAcceptorScreen.tsx",
-      "exchange/WebAcceptorScreen.tsx",
+      "web/WebAcceptorScreen.tsx",
     ],
     "routes/direct.tsx": [
       "console/DirectExchangeScreen.tsx",
-      "exchange/WebDirectExchangeScreen.tsx",
+      "web/WebDirectExchangeScreen.tsx",
     ],
     "routes/exchange.tsx": [
       "console/ConsoleInviterScreen.tsx",
-      "exchange/WebInviterScreen.tsx",
+      "web/WebInviterScreen.tsx",
     ],
     "routes/index.tsx": [
       "console/ConsoleLobby.tsx",
       "console/RecoveredExchangePanel.tsx",
       "recurring/SavedExchanges.tsx",
     ],
-    "routes/quick.tsx": ["console/ConsoleLobby.tsx", "exchange/WebLobby.tsx"],
+    "routes/quick.tsx": ["console/ConsoleLobby.tsx", "web/WebLobby.tsx"],
     "routes/verify.tsx": [
       "console/ConsoleVerifyScreen.tsx",
-      "exchange/VerifyReceiptScreen.tsx",
+      "web/VerifyReceiptScreen.tsx",
     ],
     // What a failed run says is one table of causes for both apps.
     "exchange/runFailure.ts": [
@@ -330,8 +330,8 @@ const appCode = {
 // off non-acquired shapes (a prepared/minted invitation, a worker request, the
 // controller's own field).
 const rawRowsConsumers = [
-  "src/exchange/WebInviterScreen.tsx",
-  "src/exchange/browserInviterRun.ts",
+  "src/web/WebInviterScreen.tsx",
+  "src/web/browserInviterRun.ts",
   "src/exchange/pendingInvitation.ts",
   "src/exchange/useFileCoverage.ts",
   "src/psi/inviterEditor.ts",

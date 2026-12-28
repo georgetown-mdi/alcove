@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { ConsoleAcceptorScreen } from "@console/ConsoleAcceptorScreen";
-import { WebAcceptorScreen } from "@exchange/WebAcceptorScreen";
+import { WebAcceptorScreen } from "@web/WebAcceptorScreen";
 import { seo } from "@utils/seo";
 
 /** The accept route: the console's screen on a console build, the web app's on

@@ -18,7 +18,7 @@ import {
   serializeVerificationKeys,
 } from "@alcove/core/records/exchangeRecord";
 
-import { VerifyReceiptScreen } from "@exchange/VerifyReceiptScreen";
+import { VerifyReceiptScreen } from "@web/VerifyReceiptScreen";
 
 import {
   KEYBOARD_JOURNEY_TIMEOUT_MS,

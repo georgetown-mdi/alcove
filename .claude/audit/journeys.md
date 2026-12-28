@@ -50,7 +50,7 @@ A tester can play a party on any of the three applications, with the exceptions 
 | The inviter's page is closed when the acceptor starts | Web (web) | WebRTC | `web-accept.md`, step 5 | unaudited | |
 | The invitation expired before it was accepted | Web, console | SFTP, WebRTC | `web-accept.md`, If the link does not open; `console-accept.md`, If the console refuses the invitation | unaudited | |
 | The partner never arrives | CLI, console | SFTP, synced folder, WebRTC | `cli-accept.md`, step 5; `console-invite.md`, step 6 | unaudited | |
-| The tab is reloaded or closed while waiting or running | Web (any) | WebRTC, SFTP | `web-invite.md`, step 6; `web-accept.md`, step 5 | unaudited | A reload keeps a waiting WebRTC invitation only; over SFTP it starts over (`keepsPendingInvitation`, `apps/web/src/exchange/WebInviterScreen.tsx`), which `web-invite.md` does not say. |
+| The tab is reloaded or closed while waiting or running | Web (any) | WebRTC, SFTP | `web-invite.md`, step 6; `web-accept.md`, step 5 | unaudited | A reload keeps a waiting WebRTC invitation only; over SFTP it starts over (`keepsPendingInvitation`, `apps/web/src/web/WebInviterScreen.tsx`), which `web-invite.md` does not say. |
 | Back up a saved exchange, and restore it after the browser loses it | Web | WebRTC, SFTP | `web-schedule.md`, step 7 | unaudited | |
 | The connection drops during the exchange | CLI (any) | SFTP, synced folder, WebRTC | `cli-accept.md`, step 5 | unaudited | |
 | Leave the page and come back to a running exchange | Console | SFTP, synced folder, WebRTC | `console-invite.md`, step 6; `console-accept.md`, step 6 | unaudited | |

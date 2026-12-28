@@ -11,8 +11,8 @@ import {
 import { authenticateExchange } from "../../../src/psi/authenticateExchange.js";
 import { failureFor } from "../../../src/exchange/runFailure.js";
 import { openPeerMessageConnection } from "../../../src/psi/transport/peerMessageConnection.js";
-import { useWebAcceptorExchange } from "../../../src/exchange/useWebAcceptorExchange.js";
-import { useWebInviterExchange } from "../../../src/exchange/useWebInviterExchange.js";
+import { useWebAcceptorExchange } from "../../../src/web/useWebAcceptorExchange.js";
+import { useWebInviterExchange } from "../../../src/web/useWebInviterExchange.js";
 import { waitForIncomingConnection } from "../../../src/psi/transport/waitForConnection.js";
 
 import type * as ExchangeModule from "@alcove/core/exchange";
@@ -205,7 +205,7 @@ vi.mock("@alcove/core/exchange/firstRoundCapacity", async (importOriginal) => {
     assertFirstRoundWithinSetMaximum: vi.fn(),
   };
 });
-vi.mock("../../../src/exchange/acceptorExchange.js", () => ({
+vi.mock("../../../src/web/acceptorExchange.js", () => ({
   prepareAcceptorExchange: vi.fn(() => ({})),
 }));
 vi.mock("../../../src/psi/transport/rendezvous.js", () => ({

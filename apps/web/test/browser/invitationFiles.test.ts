@@ -27,9 +27,9 @@ import { ConsoleInviterExchangeSection } from "@console/ConsoleInviterExchangeSe
 import { ConsoleLobby } from "@console/ConsoleLobby";
 import { INVITATION_BROWSE_PURPOSE } from "@alcove/console-job-api/mountBrowsePurpose";
 import { ReinvitePanel } from "@recurring/ManagedRunRecovery";
-import { WebAcceptorScreen } from "@exchange/WebAcceptorScreen";
-import { WebInviterExchangeSection } from "@exchange/WebInviterExchangeSection";
-import { WebLobby } from "@exchange/WebLobby";
+import { WebAcceptorScreen } from "@web/WebAcceptorScreen";
+import { WebInviterExchangeSection } from "@web/WebInviterExchangeSection";
+import { WebLobby } from "@web/WebLobby";
 import { deepLinkFor } from "@psi/invitation";
 import { initialRun } from "@exchange/exchangeRun";
 

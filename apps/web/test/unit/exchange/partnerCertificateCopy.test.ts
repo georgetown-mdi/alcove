@@ -286,7 +286,7 @@ describe("this browser's own refusal of the partner's certificate", () => {
     // renamed control fails here rather than leaving copy naming nothing.
     const source = (relative: string) =>
       readFileSync(new URL(relative, import.meta.url), "utf8");
-    const card = source("../../../src/exchange/SignedReceiptCard.tsx");
+    const card = source("../../../src/web/SignedReceiptCard.tsx");
     expect(card).toContain('label="Signed receipt"');
     expect(card).toContain('label="Sign a receipt"');
     expect(card).toContain('label="Sign as"');

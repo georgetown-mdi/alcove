@@ -15,7 +15,7 @@ import {
   deleteSigningIdentity,
   listSigningIdentities,
 } from "@psi/signingIdentityStore";
-import { WebInviterScreen as InviterScreen } from "@exchange/WebInviterScreen";
+import { WebInviterScreen as InviterScreen } from "@web/WebInviterScreen";
 import { PENDING_INVITATION_STORAGE_KEY } from "@exchange/pendingInvitationKey";
 import { listenAsInviter } from "@psi/transport/rendezvous";
 

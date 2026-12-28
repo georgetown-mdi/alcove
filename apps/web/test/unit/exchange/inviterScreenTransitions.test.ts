@@ -12,7 +12,7 @@ import {
 import {
   WEB_INVITER_SCREEN_INITIAL,
   webInviterScreenReducer,
-} from "@exchange/webInviterScreenModel";
+} from "@web/webInviterScreenModel";
 import {
   editorFromCsv,
   editorWithIdentity,
@@ -32,7 +32,7 @@ import type {
 import type {
   WebInviterScreenAction,
   WebInviterScreenState,
-} from "@exchange/webInviterScreenModel";
+} from "@web/webInviterScreenModel";
 import type { AcceptKitExchange } from "@exchange/acceptKit";
 import type { AcquiredCsv } from "@psi/inviterEditor";
 import type { AlertContent } from "@components/csvIntake";

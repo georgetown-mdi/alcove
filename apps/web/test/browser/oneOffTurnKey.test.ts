@@ -18,14 +18,14 @@ import {
 import {
   SAVED_WITHOUT_TURN_TOKEN,
   SAVED_WITH_TURN_TOKEN,
-} from "@exchange/ManageExchangeOffer";
+} from "@web/ManageExchangeOffer";
 import {
   TURN_KEY_UNFINISHED_TEXT,
   TURN_PROVIDER_INTRO,
   TURN_PROVIDER_TOKEN_ONE_OFF,
   TURN_TOKEN_CLEARED_SINCE_CONTINUE,
   turnKeySummary,
-} from "@exchange/TurnProviderFields";
+} from "@web/TurnProviderFields";
 import {
   TURN_PROVIDER_KEY_ID_LABEL,
   TURN_PROVIDER_TOKEN_LABEL,
@@ -35,7 +35,7 @@ import {
   encodeManagedExchangeArtifact,
   serializeManagedExchangeArtifact,
 } from "@psi/managed/managedExchangeArtifact";
-import { RETRY_SECRET_DESCRIPTION } from "@exchange/useRunSecretRetry";
+import { RETRY_SECRET_DESCRIPTION } from "@web/useRunSecretRetry";
 import { decodeInvitation } from "@alcove/core/config/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
@@ -43,15 +43,15 @@ import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
 
 import { CHANGE_CONNECTION_SETTINGS_LABEL } from "@exchange/webFailureRemedy";
 import { CLOUDFLARE_RELAY_NOT_CHECKED } from "@exchange/exchangeRelayCheckModel";
-import { WebInviterScreen as InviterScreen } from "@exchange/WebInviterScreen";
+import { WebInviterScreen as InviterScreen } from "@web/WebInviterScreen";
 import { PENDING_INVITATION_STORAGE_KEY } from "@exchange/pendingInvitationKey";
-import { WebAcceptorScreen } from "@exchange/WebAcceptorScreen";
+import { WebAcceptorScreen } from "@web/WebAcceptorScreen";
 import { composeManagedCronExport } from "@psi/managed/managedCronExport";
 import { getManagedTurnProviderToken } from "@psi/managed/managedTurnProviderToken";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 import { setDiagnosticSink } from "@alcove/untrusted-text/logger";
 import { stagesFor } from "@exchange/exchangeRun";
-import { useFinishedRunTurnToken } from "@exchange/useFinishedRunTurnToken";
+import { useFinishedRunTurnToken } from "@web/useFinishedRunTurnToken";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { lifecycleCall, lifecycleCalls } from "./moduleMocks";

@@ -38,7 +38,7 @@ import { EXCHANGE_FILES_DEFAULT } from "@exchange/exchangeFilesModel";
 import { RECEIPTS_DEFAULT } from "@psi/receiptsModel";
 import { RUN_DIAGNOSTICS_DEFAULT } from "@psi/runDiagnosticsModel";
 import { TermsUpdateOffer } from "@console/TermsUpdateOffer";
-import { WebReviewCreateSection } from "@exchange/WebReviewCreateSection";
+import { WebReviewCreateSection } from "@web/WebReviewCreateSection";
 
 import { alertStatus } from "./alertStatus";
 import { createAppMount } from "./renderApp";

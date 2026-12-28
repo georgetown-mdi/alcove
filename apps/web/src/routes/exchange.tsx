@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { ConsoleInviterScreen } from "@console/ConsoleInviterScreen";
-import { WebInviterScreen } from "@exchange/WebInviterScreen";
+import { WebInviterScreen } from "@web/WebInviterScreen";
 import { seo } from "@utils/seo";
 
 /** The create route: the console's screen on a console build, the web app's on

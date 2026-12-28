@@ -47,7 +47,7 @@ import {
   fingerprintStart,
   getSigningIdentity,
 } from "@psi/signingIdentityStore";
-import { VerifyReceiptScreen } from "@exchange/VerifyReceiptScreen";
+import { VerifyReceiptScreen } from "@web/VerifyReceiptScreen";
 
 import { clickSettled, disclosurePanelMoving } from "./collapsePanels";
 import { createAppMount, flushPendingUpdates } from "./renderApp";

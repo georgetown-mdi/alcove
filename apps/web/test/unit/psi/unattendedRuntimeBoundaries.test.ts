@@ -789,8 +789,8 @@ const ONE_OFF_EXCHANGE_SURFACES = [
   "exchange/InviterExchangeSection.tsx",
   "console/RecoveredExchangePanel.tsx",
   "exchange/RunSectionTail.tsx",
-  "exchange/WebAcceptorExchangeSection.tsx",
-  "exchange/WebInviterExchangeSection.tsx",
+  "web/WebAcceptorExchangeSection.tsx",
+  "web/WebInviterExchangeSection.tsx",
 ];
 
 describe("the question about an SFTP server's key", () => {
@@ -800,8 +800,8 @@ describe("the question about an SFTP server's key", () => {
       "recurring/ManagedRunSurface.tsx: ManagedRunSurface",
     ]);
     expect(appSymbolSites("useHostedSftpRun")).toEqual([
-      "exchange/WebAcceptorScreen.tsx: WebInvitationScreen",
-      "exchange/WebInviterScreen.tsx: WebInviterScreen",
+      "web/WebAcceptorScreen.tsx: WebInvitationScreen",
+      "web/WebInviterScreen.tsx: WebInviterScreen",
     ]);
   });
 });

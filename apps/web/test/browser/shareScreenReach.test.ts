@@ -19,7 +19,7 @@ import {
 } from "@exchange/InviterExchangeSection";
 import { OPENED_EXCHANGE_CONTINUES } from "@console/mountedConfiguration";
 import { START_UNDER_WAY_HOLD } from "@psi/inviterModel";
-import { WebInviterExchangeSection } from "@exchange/WebInviterExchangeSection";
+import { WebInviterExchangeSection } from "@web/WebInviterExchangeSection";
 import { initialRun } from "@exchange/exchangeRun";
 
 import {

@@ -12,7 +12,7 @@ import "@mantine/core/styles.css";
 import {
   RETRY_PASSWORD_LABEL,
   useRunSecretRetry,
-} from "@exchange/useRunSecretRetry";
+} from "@web/useRunSecretRetry";
 import { AppPage } from "@components/AppPage";
 import { FailureAlert } from "@exchange/RunSurface";
 import { TURN_PROVIDER_TOKEN_LABEL } from "@psi/transport/providerTurn";
@@ -21,7 +21,7 @@ import { createAppMount } from "./renderApp";
 import { sweepControlBoundaries } from "./contrastSweep";
 
 import type { RunFailure } from "@exchange/runFailure";
-import type { RunSecret } from "@exchange/useRunSecretRetry";
+import type { RunSecret } from "@web/useRunSecretRetry";
 
 const FAILURE: RunFailure = {
   category: "exchange",

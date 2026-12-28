@@ -24,11 +24,11 @@ import {
 import {
   CHANGE_SFTP_CONNECTION_ACCEPTOR_BODY,
   WebAcceptorExchangeSection,
-} from "@exchange/WebAcceptorExchangeSection";
+} from "@web/WebAcceptorExchangeSection";
 import {
   CHANGE_SFTP_CONNECTION_INVITER_BODY,
   WebInviterExchangeSection,
-} from "@exchange/WebInviterExchangeSection";
+} from "@web/WebInviterExchangeSection";
 import {
   HOST_KEY_MISMATCH_TITLE,
   SFTP_KEY_NOT_TRUSTED_TITLE,
@@ -39,7 +39,7 @@ import {
 import {
   RETRY_PASSWORD_LABEL,
   RETRY_SECRET_DESCRIPTION,
-} from "@exchange/useRunSecretRetry";
+} from "@web/useRunSecretRetry";
 import { BROWSER_HOST_KEY_MISMATCH_GUIDANCE } from "@psi/transport/browserSsh/browserHostKeyMismatch";
 import { BrowserHostKeyFirstUseRefusedError } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import { BrowserSftpPasswordMissingError } from "@psi/transport/browserSsh/browserSftpSignInRefusal";

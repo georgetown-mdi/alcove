@@ -46,7 +46,7 @@ import {
 } from "@exchange/acceptorColumnsModel";
 import { ACCEPTED_INVITATION_STORAGE_KEY } from "@exchange/acceptedInvitation";
 import { ACCEPTOR_NAME_CONTROL_CHAR_PROBLEM } from "@exchange/acceptorModel";
-import { WebAcceptorScreen } from "@exchange/WebAcceptorScreen";
+import { WebAcceptorScreen } from "@web/WebAcceptorScreen";
 
 import { AcceptorColumnsStep } from "@exchange/AcceptorColumnsStep";
 import { STEP_STATE_KEY } from "@exchange/stepHistory";
@@ -68,7 +68,7 @@ import {
 import { INVITATION_TEXT_REFUSAL_TEXT } from "@psi/invitationToken";
 import { NonEmptyRateController } from "@psi/workers/nonEmptyAggregateController";
 import { PartnerSecretNotSavedError } from "@psi/partnerSecretNotSaved";
-import { WebLobby } from "@exchange/WebLobby";
+import { WebLobby } from "@web/WebLobby";
 import { dialAsAcceptor } from "@psi/transport/rendezvous";
 import { stagesFor } from "@exchange/exchangeRun";
 import styles from "@styles/app.module.css";
@@ -206,7 +206,7 @@ interface CapturedLaunch {
 const launchHarness = vi.hoisted(() => ({
   last: undefined as CapturedLaunch | undefined,
 }));
-vi.mock("@exchange/useWebAcceptorExchange", async (importOriginal) => {
+vi.mock("@web/useWebAcceptorExchange", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   const useWebAcceptorExchange = actual.useWebAcceptorExchange as (args: {
     launch: CapturedLaunch | undefined;

@@ -17,9 +17,9 @@ import {
   recordRelaysLeftOut,
   withPeerRelaysLeftOut,
 } from "@psi/transport/iceGathering";
-import { DEFAULT_RELAY_SWITCH_HELP } from "@exchange/ExchangeConnectionSettings";
+import { DEFAULT_RELAY_SWITCH_HELP } from "@web/ExchangeConnectionSettings";
 import { DEFAULT_RELAY_SWITCH_LABEL } from "@psi/transport/defaultRelaySwitch";
-import { WebAcceptorScreen } from "@exchange/WebAcceptorScreen";
+import { WebAcceptorScreen } from "@web/WebAcceptorScreen";
 import { dialAsAcceptor } from "@psi/transport/rendezvous";
 import { markFailureCause } from "@alcove/failure-causes/failureCause";
 

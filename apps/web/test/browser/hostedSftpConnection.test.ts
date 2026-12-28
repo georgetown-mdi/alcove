@@ -25,12 +25,12 @@ import {
   SFTP_RELAY_BLANK_SAVE_STORED,
   SFTP_RELAY_UNREADABLE,
   SftpRelaySetting,
-} from "@exchange/SftpRelaySetting";
+} from "@web/SftpRelaySetting";
 import {
   readSftpRelaySetting,
   writeSftpRelaySetting,
 } from "@psi/transport/sftpRelaySetting";
-import { HostedSftpConnectionFields } from "@exchange/HostedSftpConnectionFields";
+import { HostedSftpConnectionFields } from "@web/HostedSftpConnectionFields";
 import { UNREADABLE_HOST_PASTE } from "@psi/sftpServerFields";
 import { establishBrowserHostKeyTrust } from "@psi/transport/browserSsh/browserHostKeyTrust";
 

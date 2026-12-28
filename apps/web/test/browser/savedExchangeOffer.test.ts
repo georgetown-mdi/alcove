@@ -16,7 +16,7 @@ import {
   ACCEPT_AS_NEW_EXCHANGE_LABEL,
   SAVED_EXCHANGE_OFFER_TITLE,
   USE_FOR_SAVED_EXCHANGE_LABEL,
-} from "@exchange/savedExchangeOfferModel";
+} from "@web/savedExchangeOfferModel";
 import {
   PARTNER_REINVITE_KEEPS_PIN_NOTE,
   PARTNER_REINVITE_OPEN_FILE_LABEL,
@@ -39,7 +39,7 @@ import { INVITATION_FILE_EMPTY } from "@exchange/invitationFile";
 import { ManagedReceiptSetting } from "@recurring/ManagedReceiptSetting";
 import { PARTNER_SIGNS } from "@alcove/core/consent/partnerSigns";
 import { PartnerReinvite } from "@recurring/PartnerReinvite";
-import { WebAcceptorScreen } from "@exchange/WebAcceptorScreen";
+import { WebAcceptorScreen } from "@web/WebAcceptorScreen";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { failedRun } from "@psi/managed/managedRunRotate";
 import { loadManagedSigner } from "@psi/managed/managedSigningIdentity";
