@@ -64,6 +64,15 @@ function surplusPositionalsError(
   );
 }
 
+/** The positional at `index` as text, or `undefined` where none was given. */
+export function positionalAt(
+  positionals: readonly unknown[],
+  index: number,
+): string | undefined {
+  const given = positionals[index];
+  return given === undefined ? undefined : String(given);
+}
+
 /**
  * Throw {@link surplusPositionalsError} when `given` positionals exceed the
  * `most` a command takes. For a command whose variadic positional takes every

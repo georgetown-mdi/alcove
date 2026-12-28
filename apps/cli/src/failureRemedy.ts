@@ -68,7 +68,7 @@ import {
   type MessageWithOperatorText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import { shownPath } from "@alcove/party-files/commandLine";
+import { shownOperatorText, shownPath } from "@alcove/party-files/commandLine";
 
 import { FILE_URL_SOURCE, folderSourceOf } from "./connection/folderSources";
 import { PEER_ANSWER_READ_MAX_BYTES } from "./connection/sftpPeerIdentification";
@@ -762,65 +762,41 @@ export function remedyForCause(
   return remedy?.(cause, context);
 }
 
-const ARRIVAL_WAIT = annotationKey<ArrivalWait>("arrival wait");
-const FROM_KEY_FILE = annotationKey<true>("run from a key file");
-const ACCEPTING = annotationKey<true>("accepting party's run");
+/**
+ * The part of {@link RemedyContext} {@link markRemedyContext} records; each
+ * other field has a mark of its own.
+ */
+type RunRemedyContext = Partial<
+  Pick<
+    RemedyContext,
+    | "arrivalWait"
+    | "fromKeyFile"
+    | "accepting"
+    | "keyStoreKind"
+    | "noConfiguration"
+  >
+>;
+
+const REMEDY_CONTEXT = annotationKey<RunRemedyContext>("run's remedy context");
+
+// The kinds whose remedy reads a field of RunRemedyContext.
+const KINDS_READING_RUN_CONTEXT: ReadonlySet<FailureCauseKind> = new Set([
+  "partner-never-arrived",
+  "no-direct-connection",
+  "shared-secret-unusable",
+]);
 
 /**
- * Record on `err` which flag bounded this run's wait for the partner, so the
- * command boundary that renders it names that flag, whether the run
- * authenticated with a key file ({@link RemedyContext.fromKeyFile}), and
- * whether it is the accepting party's ({@link RemedyContext.accepting}). Only an
- * error whose remedy reads it is annotated, one carrying the
- * partner-never-arrived or no-direct-connection cause; any other error is
- * returned unchanged.
+ * Record on `err` what its remedy needs to know of the run, so the command
+ * boundary that renders it names the step for that run. The context replaces
+ * any recorded before. An error whose remedy reads none of it, and one that is
+ * not an object, is returned unchanged.
  */
-export function markArrivalWait<E>(
-  err: E,
-  arrivalWait: ArrivalWait,
-  options: { fromKeyFile?: boolean; accepting?: boolean } = {},
-): E {
+export function markRemedyContext<E>(err: E, context: RunRemedyContext): E {
   if (typeof err !== "object" || err === null) return err;
   const kind = failureCauseOf(err)?.kind;
-  if (kind === "partner-never-arrived" || kind === "no-direct-connection") {
-    annotate(err, ARRIVAL_WAIT, arrivalWait);
-    if (options.fromKeyFile === true) annotate(err, FROM_KEY_FILE, true);
-    if (options.accepting === true) annotate(err, ACCEPTING, true);
-  }
-  return err;
-}
-
-function arrivalWaitOf(err: unknown): ArrivalWait {
-  return annotationOf(err, ARRIVAL_WAIT) ?? "exchange";
-}
-
-const KEY_STORE_KIND = annotationKey<KeyStoreKind>("run's key store kind");
-const NO_CONFIGURATION = annotationKey<true>(
-  "online setup that kept no configuration",
-);
-
-/**
- * Record on `err` the `kind` of store the run keeps its key in, so the
- * command boundary that renders a shared-secret failure names the re-invite
- * step for that store ({@link RemedyContext.keyStoreKind}), and with the
- * `onlineSetup` of an online invite or accept, whether it kept no
- * configuration ({@link RemedyContext.noConfiguration}). Any other error is
- * returned unchanged.
- */
-export function markKeyStoreKind<E>(
-  err: E,
-  kind: KeyStoreKind,
-  onlineSetup?: Pick<OnlineSetupConfiguration, "kept">,
-): E {
-  if (
-    typeof err === "object" &&
-    err !== null &&
-    failureCauseOf(err)?.kind === "shared-secret-unusable"
-  ) {
-    annotate(err, KEY_STORE_KIND, kind);
-    if (onlineSetup !== undefined && !onlineSetup.kept)
-      annotate(err, NO_CONFIGURATION, true);
-  }
+  if (kind !== undefined && KINDS_READING_RUN_CONTEXT.has(kind))
+    annotate(err, REMEDY_CONTEXT, context);
   return err;
 }
 
@@ -869,11 +845,8 @@ export function failureRemedy(err: unknown): string | undefined {
   return cause === undefined || !Object.hasOwn(CLI_FAILURE_REMEDIES, cause.kind)
     ? undefined
     : remedyForCause(cause, {
-        arrivalWait: arrivalWaitOf(err),
-        fromKeyFile: annotationOf(err, FROM_KEY_FILE) === true,
-        accepting: annotationOf(err, ACCEPTING) === true,
-        keyStoreKind: annotationOf(err, KEY_STORE_KIND),
-        noConfiguration: annotationOf(err, NO_CONFIGURATION) === true,
+        ...DEFAULT_CONTEXT,
+        ...annotationOf(err, REMEDY_CONTEXT),
         hostKeyTrustForRunOnly:
           annotationOf(err, HOST_KEY_TRUST_FOR_RUN_ONLY) === true,
         termsApplyCommand: annotationOf(err, TERMS_APPLY_COMMAND),
@@ -952,9 +925,7 @@ export interface OnlineSetupConfiguration {
 function shownText(message: MessageWithOperatorText): string {
   return message.spans
     .map((span) =>
-      span.operatorSupplied
-        ? redactAndRenderOperatorSuppliedText(operatorSuppliedText(span.text))
-        : span.text,
+      span.operatorSupplied ? shownOperatorText(span.text) : span.text,
     )
     .join("");
 }
@@ -1135,11 +1106,7 @@ function keepKeyClause(
   const key = redactAndRenderOperatorSuppliedText(
     operatorSuppliedText(state.keyPath),
   );
-  const keep =
-    (state.keyStoreKind ?? "file") === "file"
-      ? `keep ${key}`
-      : `keep the rotated key in ${key}`;
-  return `${keep} and do not re-invite`;
+  return `${keyStoreWords(state.keyStoreKind).kept(key)} and do not re-invite`;
 }
 
 /** Recreating the configuration ahead of the next run. */
@@ -1196,11 +1163,8 @@ function filesInPlace(
   const config = redactAndRenderOperatorSuppliedText(
     operatorSuppliedText(state.configPath),
   );
-  const [place, saved] =
-    (state.keyStoreKind ?? "file") === "file"
-      ? [`at ${location}`, "are on disk"]
-      : [`in ${location}`, "are saved"];
-  return `configuration at ${config} and the rotated key ${place} ${saved}`;
+  const { place, savedWithConfiguration } = keyStoreWords(state.keyStoreKind);
+  return `configuration at ${config} and the rotated key ${place} ${location} ${savedWithConfiguration}`;
 }
 
 /**
@@ -1249,10 +1213,7 @@ export function keyFileSavedConfigNotWrittenRemedy(
   const stopped = ending.kind === "interrupted" ? "was interrupted" : "stopped";
   const errorStep = ending.kind === "failed" && ending.errorStatesItsStep;
   const kind = state.keyStoreKind ?? "file";
-  const saved =
-    kind === "file"
-      ? `The key file ${key} was saved`
-      : `The rotated key was saved in ${key}`;
+  const saved = keyStoreWords(kind).saved(key);
   if (state.state === "configuration-appeared-late") {
     const happened = `${saved}, but ${configAppearedLateClauseShown(state.configPath)}, and then the run ${stopped}.`;
     if (ending.exchangeComplete === true)
@@ -1327,10 +1288,7 @@ function configurationInPlaceStep(
   const config = redactAndRenderOperatorSuppliedText(
     operatorSuppliedText(state.configPath),
   );
-  const place =
-    (state.keyStoreKind ?? "file") === "file"
-      ? `at ${location}`
-      : `in ${location}`;
+  const place = `${keyStoreWords(state.keyStoreKind).place} ${location}`;
   const both = filesInPlace(state);
   if (state.state === "partner-ended") {
     const startOver = state.accepting
@@ -1377,11 +1335,8 @@ export function keyFileNotSavedRemedy(
   configurationKept = true,
 ): string {
   const stopped = ending.kind === "interrupted" ? "was interrupted" : "stopped";
-  const saved =
-    kind === "file"
-      ? "saved its key file"
-      : `saved its key in the ${keyStoreWords(kind).noun}`;
-  const happened = `The run ${stopped} before this side ${saved}, and your partner may already have saved the next shared secret.`;
+  const { savedOwnKey } = keyStoreWords(kind);
+  const happened = `The run ${stopped} before this side ${savedOwnKey}, and your partner may already have saved the next shared secret.`;
   return ending.kind === "failed" && ending.errorStatesItsStep
     ? `${happened} The next run needs a new invitation.`
     : `${happened} ${onlineSetupRemedy(kind, configurationKept)}`;
@@ -1487,7 +1442,7 @@ export function keyFileStateStep(
  * - `first-store`: the initiator's save of the next secret, which comes first.
  *   A directory flush that fails after the rename leaves the next secret in
  *   this side's key file beside the secret the run used, which the next run
- *   heals where it can (`nextRunCanHeal`); the authentication-failure
+ *   heals where it can (`storeHeldKeyAtStart`); the authentication-failure
  *   fallback, and over WebRTC the next run's no-show remedy, cover a state it
  *   cannot.
  * - `responder-store`: the responder's save, where its initiator kept the

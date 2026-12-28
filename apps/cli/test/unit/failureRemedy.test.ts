@@ -59,12 +59,11 @@ import {
   keyFileNotSavedRemedy,
   keyFileSavedConfigNotWrittenRemedy,
   keyFileStateStep,
-  markArrivalWait,
   markExchangeCompleted,
   markHostKeyTrustForRunOnly,
   markInactivityLimitRun,
   markKeyFileSavedConfigNotWritten,
-  markKeyStoreKind,
+  markRemedyContext,
   markSigningKey,
   markTermsApplyCommand,
   PARTNER_SIGNS_NO_CONFIGURATION_STEP,
@@ -637,7 +636,7 @@ test("messages past the inbound queue's bound during the key exchange exit 76 wi
 
 function rendered(cause: FailureCause, arrivalWait?: ArrivalWait): string {
   const err = markFailureCause(new Error(failureCauseSentence(cause)), cause);
-  if (arrivalWait !== undefined) markArrivalWait(err, arrivalWait);
+  if (arrivalWait !== undefined) markRemedyContext(err, { arrivalWait });
   return renderFailureForOperator(err);
 }
 
@@ -796,7 +795,10 @@ function partnerSignsAbort(): PeerAbortError {
 
 test("a partner's stop over this party not signing, on an online setup that kept nothing, names the two signing choices above the step for the saved key file", () => {
   const err = markKeyFileSavedConfigNotWritten(
-    markKeyStoreKind(partnerSignsAbort(), "file", { kept: false }),
+    markRemedyContext(partnerSignsAbort(), {
+      keyStoreKind: "file",
+      noConfiguration: true,
+    }),
     {
       keyPath: "/k/.alcove.key",
       configPath: "/k/alcove.yaml",
@@ -896,7 +898,7 @@ test("a WebRTC no-show from a key file names an older copy of the key file among
     new Error(failureCauseSentence(webrtc!)),
     webrtc!,
   );
-  markArrivalWait(err, "exchange", { fromKeyFile: true });
+  markRemedyContext(err, { arrivalWait: "exchange", fromKeyFile: true });
   expect(renderFailureForOperator(err)).toContain(
     "Check that your partner has started their side, then run again; " +
       "--peer-timeout sets how long to wait. " +
@@ -913,7 +915,7 @@ test("a WebRTC no-show from a key file names an older copy of the key file among
       new Error(failureCauseSentence(fileSync)),
       fileSync,
     );
-    markArrivalWait(e, "exchange", { fromKeyFile: true });
+    markRemedyContext(e, { arrivalWait: "exchange", fromKeyFile: true });
     expect(renderFailureForOperator(e)).not.toContain(
       OLDER_KEY_FILE_NO_SHOW_REMEDY,
     );
@@ -1328,7 +1330,7 @@ test("an accepting run's failure is told apart from an inviting one's", () => {
       new ConnectionError("no path", "transport"),
       cause,
     );
-    markArrivalWait(err, "exchange", { accepting });
+    markRemedyContext(err, { arrivalWait: "exchange", accepting });
     return failureRemedy(err);
   };
   expect(failure(true)).toContain("If they send a new invitation");
@@ -1770,7 +1772,9 @@ test("an error whose remedy does not read the arrival wait is not marked", () =>
     new Error("something else"),
     markFailureCause(new Error("missing"), SAMPLES["folder-missing"][0]),
   ]) {
-    expect(markArrivalWait(inner, "online-invitation")).toBe(inner);
+    expect(markRemedyContext(inner, { arrivalWait: "online-invitation" })).toBe(
+      inner,
+    );
     const outer = markFailureCause(
       new Error(failureCauseSentence(cause), { cause: inner }),
       cause,
@@ -1779,11 +1783,16 @@ test("an error whose remedy does not read the arrival wait is not marked", () =>
   }
 });
 
+test("a thrown value that is not an object is returned unchanged", () => {
+  for (const thrown of ["a string", undefined, null])
+    expect(markRemedyContext(thrown, { arrivalWait: "exchange" })).toBe(thrown);
+});
+
 test("the arrival wait follows the error through a wrap", () => {
   const cause = SAMPLES["partner-never-arrived"][2];
-  const inner = markArrivalWait(
+  const inner = markRemedyContext(
     markFailureCause(new Error(failureCauseSentence(cause)), cause),
-    "online-invitation",
+    { arrivalWait: "online-invitation" },
   );
   const outer = new Error("the invitation was not accepted", { cause: inner });
   expect(failureRemedy(outer)).toBe(INVITATION_WAIT_REMEDY);
@@ -1794,7 +1803,9 @@ test("a frozen error is marked like any other", () => {
   const err = Object.freeze(
     markFailureCause(new Error(failureCauseSentence(cause)), cause),
   );
-  expect(markArrivalWait(err, "online-invitation")).toBe(err);
+  expect(markRemedyContext(err, { arrivalWait: "online-invitation" })).toBe(
+    err,
+  );
   expect(renderFailureForOperator(err)).toBe(
     "Your partner did not connect within 10 minutes.\n" +
       INVITATION_WAIT_REMEDY,

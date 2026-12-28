@@ -16,7 +16,7 @@ import {
   failureRemedy,
   keyFileStateStep,
   keyFileWriteFailure,
-  markKeyStoreKind,
+  markRemedyContext,
   remedyForCause,
   type KeyFileWriteFailureKind,
 } from "../../src/failureRemedy";
@@ -90,30 +90,47 @@ describe("a Vault run's remedies", () => {
 
   test("the command boundary's remedy follows the store the run marked", () => {
     expectsVaultStep(
-      failureRemedy(markKeyStoreKind(unusableError(), "vault")) ?? "",
+      failureRemedy(
+        markRemedyContext(unusableError(), { keyStoreKind: "vault" }),
+      ) ?? "",
       EITHER_STEP,
     );
-    expect(failureRemedy(markKeyStoreKind(unusableError(), "file"))).toBe(
-      NEW_INVITATION_REMEDY,
-    );
+    expect(
+      failureRemedy(
+        markRemedyContext(unusableError(), { keyStoreKind: "file" }),
+      ),
+    ).toBe(NEW_INVITATION_REMEDY);
     expect(failureRemedy(unusableError())).toBe(NEW_INVITATION_REMEDY);
   });
 
   test("the shared-secret-unusable remedy of an online setup with no configuration names the setup commands, not alcove exchange", () => {
     const remedy =
       failureRemedy(
-        markKeyStoreKind(unusableError(), "vault", { kept: false }),
+        markRemedyContext(unusableError(), {
+          keyStoreKind: "vault",
+          noConfiguration: true,
+        }),
       ) ?? "";
     expect(remedy).toBe(NO_CONFIGURATION_STEP);
     expect(remedy).not.toContain("alcove exchange");
     expect(
-      failureRemedy(markKeyStoreKind(unusableError(), "file", { kept: false })),
+      failureRemedy(
+        markRemedyContext(unusableError(), {
+          keyStoreKind: "file",
+          noConfiguration: true,
+        }),
+      ),
     ).toBe(NEW_INVITATION_REMEDY);
   });
 
   test("the shared-secret-unusable remedy of an online setup that kept its configuration is the one without a setup", () => {
     expect(
-      failureRemedy(markKeyStoreKind(unusableError(), "vault", { kept: true })),
+      failureRemedy(
+        markRemedyContext(unusableError(), {
+          keyStoreKind: "vault",
+          noConfiguration: false,
+        }),
+      ),
     ).toBe(EITHER_STEP);
   });
 

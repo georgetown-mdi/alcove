@@ -29,6 +29,7 @@ import {
 import type { ResolvedDataSpec } from "./dataSpec";
 import { folderSourcesFromUrl } from "./connection/folderSources";
 import { fileKeyStore, type KeyStore } from "./keyStore";
+import { keyStoreWords } from "./keyStoreWords";
 import {
   acceptedPinNotice,
   writeAcceptanceRecordReportingLoss,
@@ -524,12 +525,11 @@ export function logOnlineBootstrapOutcome(
 ): void {
   if (params.outcome === "interrupted") return;
   const keyStore = params.keyStore ?? fileKeyStore(params.keyFile);
-  const inStore = keyStore.kind !== "file";
+  const { savedPlace, keepPrivate } = keyStoreWords(keyStore.kind);
   // " to PATH" or " in LOCATION", after "saved".
-  const keyPlace = `${inStore ? " in" : " to"} ${redactAndRenderOperatorSuppliedText(
+  const keyPlace = ` ${savedPlace} ${redactAndRenderOperatorSuppliedText(
     operatorSuppliedText(keyStore.location),
   )}`;
-  const keepPrivate = inStore ? "" : " Keep the key file private.";
   if (params.reuseExistingConfig && params.configWriteError === undefined) {
     // Reuse skips the config write, so there is normally no configWriteError; the
     // existing config stands and only the rotated key was saved. The

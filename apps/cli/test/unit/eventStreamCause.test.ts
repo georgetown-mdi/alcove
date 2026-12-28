@@ -21,7 +21,7 @@ import type { FailureCause } from "@alcove/failure-causes/failureCause";
 
 import { buildErrorEvent } from "../../src/eventStream";
 import {
-  markArrivalWait,
+  markRemedyContext,
   markKeyFileSavedConfigNotWritten,
   remedyForCause,
 } from "../../src/failureRemedy";
@@ -176,7 +176,9 @@ test("the cause is read through a wrap, as the remedy is", () => {
 
 test("an online invitation's no-show emits the same cause", () => {
   const cause: FailureCause = { kind: "partner-never-arrived" };
-  const err = markArrivalWait(causeError(cause), "online-invitation");
+  const err = markRemedyContext(causeError(cause), {
+    arrivalWait: "online-invitation",
+  });
   const event = buildErrorEvent(err, "prepare");
   expect(event.cause).toEqual(cause);
   expect(event.message).toContain("--accept-timeout");

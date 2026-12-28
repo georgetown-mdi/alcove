@@ -1,5 +1,6 @@
 import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
 import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 /**
  * Default path for the exchange config file written by the provisioning
@@ -9,9 +10,20 @@ import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sani
  */
 export const DEFAULT_CONFIG_PATH = "./alcove.yaml";
 
-/** An operator's own path, as a log or consent-surface line shows it. */
-export function shownPath(filePath: string): string {
-  return redactAndRenderOperatorSuppliedText(operatorSuppliedText(filePath));
+/**
+ * Text the operator supplied, as a log or consent-surface line shows it. Never
+ * pass text a partner chose; a path goes through {@link shownPath}.
+ */
+export function shownOperatorText(text: string): Displayable {
+  return redactAndRenderOperatorSuppliedText(operatorSuppliedText(text));
+}
+
+/**
+ * An operator's own path, or the location of their key store, as a log or
+ * consent-surface line shows it.
+ */
+export function shownPath(filePath: string): Displayable {
+  return shownOperatorText(filePath);
 }
 
 /**

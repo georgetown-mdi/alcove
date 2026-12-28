@@ -2556,16 +2556,17 @@ test("a single-pass run's stages event names every stage id it emits", async () 
   // Core's own list names only the confirming step for single-pass, and which
   // encrypt and match stages a party then emits follows its role; here one
   // party emits every one of them, so no id can go unlisted whatever the role.
-  // Its closing "done" marker is not a stage and reaches neither event.
+  // Its closing end marker is not a stage and reaches neither event.
   const {
     describeExchangeStages: actualDescribeExchangeStages,
     CONFIRMING_PROTOCOL_STAGE_ID,
   } = await vi.importActual<typeof import("@alcove/core/exchange")>(
     "@alcove/core/exchange",
   );
-  const { SINGLE_PASS_STAGE_IDS } = await vi.importActual<
-    typeof import("@alcove/core/psi/singlePassLink")
-  >("@alcove/core/psi/singlePassLink");
+  const { SINGLE_PASS_END_MARKER, SINGLE_PASS_STAGE_IDS } =
+    await vi.importActual<typeof import("@alcove/core/psi/singlePassLink")>(
+      "@alcove/core/psi/singlePassLink",
+    );
   vi.mocked(describeExchangeStages).mockImplementation(
     actualDescribeExchangeStages,
   );
@@ -2578,8 +2579,7 @@ test("a single-pass run's stages event names every stage id it emits", async () 
     options.onStage?.(CONFIRMING_PROTOCOL_STAGE_ID);
     for (const id of Object.values(SINGLE_PASS_STAGE_IDS))
       options.onStage?.(id);
-    // The end-of-round marker linkViaSinglePassPSI passes last.
-    options.onStage?.("done");
+    options.onStage?.(SINGLE_PASS_END_MARKER);
     return defaultRunExchange();
   }) as never);
   const singlePass = {

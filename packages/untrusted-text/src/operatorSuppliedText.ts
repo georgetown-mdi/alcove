@@ -1,3 +1,5 @@
+import { UsageError } from "@alcove/errors/errors";
+
 declare const operatorSuppliedBrand: unique symbol;
 
 /**
@@ -157,6 +159,13 @@ export function keepOperatorSuppliedText<E extends Error>(
     configurable: true,
   });
   return error;
+}
+
+/** The usage error `message` states, keeping the spans the operator supplied. */
+export function operatorUsageError(
+  message: MessageWithOperatorText,
+): UsageError {
+  return keepOperatorSuppliedText(new UsageError(message.text), message);
 }
 
 /**

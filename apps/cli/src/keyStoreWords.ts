@@ -10,6 +10,8 @@ import {
   operatorSuppliedText,
   type MessageWithOperatorText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
+import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
+import { pathForSystem } from "@alcove/party-files/realPath";
 
 /** Which store a run keeps its key in. */
 export type KeyStoreKind = "file" | "vault";
@@ -314,6 +316,25 @@ export interface KeyStoreWords {
   readonly lead: string;
   /** The step a write that fails during a run names, for its cause. */
   readonly fix: (cause: KeyStoreFailureCause) => string;
+  /** The preposition between the key and the store's location: "at" a path. */
+  readonly place: string;
+  /** The preposition between "saved" and the store's location: "to" a path. */
+  readonly savedPlace: string;
+  /** That a run saved its key, as a verb phrase naming no location. */
+  readonly savedOwnKey: string;
+  /** That the rotated key was saved, at the location `shown`, as a clause that
+   * starts a sentence. */
+  readonly saved: (shown: Displayable) => string;
+  /** What a configuration and a saved key both are, after the two are named. */
+  readonly savedWithConfiguration: string;
+  /** To keep the rotated key at the location `shown`, as a clause. */
+  readonly kept: (shown: Displayable) => string;
+  /** The sentence, led by a space, to keep a saved key file private; empty for
+   * a store that is no file. */
+  readonly keepPrivate: string;
+  /** The store's location in full, not escaped: an absolute path for a key
+   * file's. */
+  readonly fullLocation: (location: string) => string;
 }
 
 const KEY_STORE_WORDS: { readonly [K in KeyStoreKind]: KeyStoreWords } = {
@@ -321,16 +342,32 @@ const KEY_STORE_WORDS: { readonly [K in KeyStoreKind]: KeyStoreWords } = {
     noun: "key file",
     lead: "the key file at ",
     fix: () => "Fix the key file's location or permissions",
+    place: "at",
+    savedPlace: "to",
+    savedOwnKey: "saved its key file",
+    saved: (shown) => `The key file ${shown} was saved`,
+    savedWithConfiguration: "are on disk",
+    kept: (shown) => `keep ${shown}`,
+    keepPrivate: " Keep the key file private.",
+    fullLocation: pathForSystem,
   },
   vault: {
     noun: "Vault secret",
     lead: "",
     fix: vaultStep,
+    place: "in",
+    savedPlace: "in",
+    savedOwnKey: "saved its key in the Vault secret",
+    saved: (shown) => `The rotated key was saved in ${shown}`,
+    savedWithConfiguration: "are saved",
+    kept: (shown) => `keep the rotated key in ${shown}`,
+    keepPrivate: "",
+    fullLocation: (location) => location,
   },
 };
 
-/** How messages name a store of `kind`. */
-export function keyStoreWords(kind: KeyStoreKind): KeyStoreWords {
+/** How messages name a store of `kind`, the key file where none is given. */
+export function keyStoreWords(kind: KeyStoreKind = "file"): KeyStoreWords {
   return KEY_STORE_WORDS[kind];
 }
 

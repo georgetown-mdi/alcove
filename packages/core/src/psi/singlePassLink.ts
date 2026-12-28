@@ -310,6 +310,12 @@ export const SINGLE_PASS_STAGE_IDS = {
   identifyingSharedValues: "identifying shared elements",
 } as const;
 
+/**
+ * What {@link linkViaSinglePassPSI} passes to `setStage` last: the end of its
+ * round rather than a stage, so a front end skips it.
+ */
+export const SINGLE_PASS_END_MARKER = "done";
+
 /** One of the stage ids in {@link SINGLE_PASS_STAGE_IDS}. */
 export type SinglePassStageId =
   (typeof SINGLE_PASS_STAGE_IDS)[keyof typeof SINGLE_PASS_STAGE_IDS];
@@ -640,7 +646,7 @@ export async function linkViaSinglePassPSI(
         `${participant.id}: association table withheld; staying blind to my ` +
           `own matches`,
       );
-      stage("done");
+      stage(SINGLE_PASS_END_MARKER);
       return [[], []];
     }
 
@@ -691,7 +697,7 @@ export async function linkViaSinglePassPSI(
         ...partnerHalf,
         repeats: sides.localKeepsDuplicates,
       });
-    stage("done");
+    stage(SINGLE_PASS_END_MARKER);
     return [table[0], table[1]];
   }
 
@@ -916,7 +922,7 @@ export async function linkViaSinglePassPSI(
       `${participant.id}: ${result[0].length} match(es); withholding the ` +
         `sender's association-table half`,
     );
-    stage("done");
+    stage(SINGLE_PASS_END_MARKER);
     return result;
   }
 
@@ -936,7 +942,7 @@ export async function linkViaSinglePassPSI(
       `view`,
   );
   await sendResolvedTable(conn, theirResult);
-  stage("done");
+  stage(SINGLE_PASS_END_MARKER);
   return result;
 }
 
