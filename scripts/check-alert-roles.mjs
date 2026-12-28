@@ -108,6 +108,13 @@ export const QUIET_ERROR_ALERTS = [
     reason:
       "the title takes the focus as the verdict appears, which speaks it; beside the record's verdict, the signed one's status region does",
   },
+  {
+    file: "apps/web/src/components/SigningIdentities.tsx",
+    component: "NewIdentityFileOffer",
+    title: '{`Made "${name}"`}',
+    reason:
+      "the StatusRegion it stands in announces it; its color is success or info, never error",
+  },
 ];
 
 /** The name of the function or component `node` sits in, or `(module)`. */
