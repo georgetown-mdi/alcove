@@ -698,9 +698,9 @@ function refuseFieldsOutsideComposableDocument(
 
 /**
  * Refuse a stored exchange document -- the one a backup file embeds -- holding
- * what a command-line import of the same document refuses: a connection field
- * outside its channel's allowlist, a literal credential, or a top-level field
- * this app does not keep, each worded for a backup file. `raw` is the
+ * a connection field outside its channel's allowlist, a literal credential, or
+ * a top-level field this app does not keep, worded for a backup file. A relay
+ * entry {@link relaySettingsUsedHere} would leave out is refused. `raw` is the
  * document before the schema parse, so a `server` key the parse strips is
  * still measured.
  *
