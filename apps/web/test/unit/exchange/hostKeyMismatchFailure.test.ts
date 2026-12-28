@@ -240,7 +240,7 @@ describe("a browser SFTP run stopped at an exchange folder", () => {
   test.each([
     [
       "missing",
-      `The folder ${SHOWN} does not exist (ENOENT). Ask your partner or the ` +
+      `The folder ${SHOWN} does not exist on the SFTP server. Ask your partner or the ` +
         "server's administrator which folder to use, then try again.",
     ],
     [

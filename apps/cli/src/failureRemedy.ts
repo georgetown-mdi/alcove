@@ -312,6 +312,40 @@ const HOST_KEY_CHANGED_STEP =
   "one), or remove that field and run again from an interactive terminal to " +
   "review and pin the presented key.";
 
+/** A retry with the same credential is refused the same way, so each step
+ * changes something first. */
+const signInRefusedStep = ({
+  credential,
+}: FailureCauseOfKind<"sftp-sign-in-refused">): string =>
+  credential === undefined
+    ? "Set the password or private key this server takes for that user " +
+      "under connection.server, then run again."
+    : `Correct the username or ${
+        credential === "password"
+          ? "password"
+          : credential === "key"
+            ? "private key"
+            : "the credentials"
+      } this run signs in with (under connection.server), or ask the ` +
+      "server's administrator to admit them, then run again. Running again " +
+      "unchanged is refused the same way.";
+
+const SFTP_SERVER_UNREACHABLE_STEPS: Record<
+  FailureCauseOfKind<"sftp-server-unreachable">["failure"],
+  string
+> = {
+  "no-connection":
+    "Check the server's host and port (connection.server), and that this " +
+    "computer's network lets it connect there, then run again.",
+  "name-not-resolved":
+    "Check the spelling of the server's host name (connection.server.host), " +
+    "and that this computer can look it up, then run again.",
+  "no-answer":
+    "Check the server's host and port (connection.server), and that no " +
+    "firewall stops this computer connecting there. If the server is only " +
+    "slow, raise --connection-timeout. Then run again.",
+};
+
 const SFTP_SERVER_NOT_SSH_REMEDIES = {
   "closed-unanswered":
     "The usual cause is a firewall or gateway enforcing a source-IP " +
@@ -779,12 +813,19 @@ export const CLI_FAILURE_REMEDIES: {
   "sftp-host-key-changed": () => HOST_KEY_CHANGED_STEP,
   "sftp-server-not-ssh": ({ answer }) => SFTP_SERVER_NOT_SSH_REMEDIES[answer],
   "sftp-connections-refused": () => SFTP_CONNECTIONS_REFUSED_REMEDY,
+  "sftp-server-unreachable": ({ failure }) =>
+    SFTP_SERVER_UNREACHABLE_STEPS[failure],
+  "sftp-sign-in-refused": signInRefusedStep,
+  "sftp-folder-missing": () =>
+    "Ask your partner or the server's administrator which folder to use, " +
+    "correct its path under connection.server or have it created, then run " +
+    "again.",
   "sftp-key-exchange-unsupported": ({ missing }) =>
     "Ask the server's administrator to enable an ECDH or Diffie-Hellman " +
     "group exchange, or run Alcove on a computer that provides " +
     `${sshKeyExchangePrimitiveNames(missing)}.`,
-  // Raised only by the browser's SFTP transport: ssh2 reports this CLI's
-  // connect timeout, and the connect loop retries it.
+  // Raised only by the browser's SFTP transport: this CLI's connect timeout
+  // is `sftp-server-unreachable`.
   "sftp-connect-timed-out": undefined,
   "sftp-lock-file-not-created": () => SFTP_LOCK_FILE_NOT_CREATED_REMEDY,
   "exchange-file-not-regular": () =>

@@ -195,6 +195,39 @@ describe("the stream field", () => {
     });
   });
 
+  it.each([
+    [
+      "host",
+      {
+        kind: "sftp-server-unreachable",
+        host: "sftp\u001b[2J.example.org",
+        port: 22,
+        failure: "name-not-resolved",
+        code: "ENOTFOUND",
+      },
+    ],
+    [
+      "username",
+      {
+        kind: "sftp-sign-in-refused",
+        username: "ana\u202e\u001b[2J",
+        credential: "password",
+      },
+    ],
+    [
+      "path",
+      { kind: "sftp-folder-missing", path: "/exchange/\u001b[2Jcounty" },
+    ],
+  ] as const)("escapes the %s of an SFTP cause", (field, cause) => {
+    const raw = (cause as unknown as Record<string, string>)[field];
+    expect(failureCauseStreamField(cause)).toEqual({
+      ...cause,
+      [field]: sanitizeForDisplay(raw, {
+        maxLength: FAILURE_CAUSE_PATH_MAX_LENGTH,
+      }),
+    });
+  });
+
   it.each(["own", "invitation"] as const)(
     "states an %s relay as the source of a failed relay connection",
     (relaySource) => {
@@ -399,6 +432,23 @@ describe("the stream field", () => {
       { kind: "partner-not-verified" },
       { kind: "sftp-lock-file-not-created" },
       { kind: "sftp-connections-refused" },
+      {
+        kind: "sftp-server-unreachable",
+        host: "sftp.example.org",
+        port: 2222,
+        failure: "no-connection",
+        code: "ECONNREFUSED",
+      },
+      {
+        kind: "sftp-server-unreachable",
+        host: "sftp.example.org",
+        port: 2222,
+        failure: "no-answer",
+        timedOutMs: 30_000,
+      },
+      { kind: "sftp-sign-in-refused", username: "ana", credential: "key" },
+      { kind: "sftp-sign-in-refused", username: "ana" },
+      { kind: "sftp-folder-missing", path: "/exchange/county" },
     ] as const satisfies ReadonlyArray<FailureCause>) {
       const line = JSON.stringify({
         v: 1,

@@ -41,6 +41,7 @@ import {
   RENAME_REFUSED_TITLE,
   SFTP_CONNECTIONS_REFUSED_TITLE,
   SFTP_LOCK_FILE_NOT_CREATED_TITLE,
+  SFTP_SIGN_IN_REFUSED_TITLE,
   UNREAD_MESSAGES_OVER_LIMIT_TITLE,
   ownRelayTakesNoMessage,
   turnCredentialNotMintedTitle,
@@ -48,6 +49,7 @@ import {
 } from "@exchange/webFailureRemedy";
 import { BROWSER_HOST_KEY_MISMATCH_GUIDANCE } from "@psi/transport/browserSsh/browserHostKeyMismatch";
 import { SFTP_FILE_HANDLING_MISMATCH_TITLE } from "@psi/transport/browserSftpFileHandlingMismatch";
+import { SFTP_FOLDER_UNUSABLE_TITLE } from "@psi/transport/browserSftpFolderError";
 
 import {
   EXCHANGE_FILES_HEADING,
@@ -808,6 +810,33 @@ const CONSOLE_FAILURE_REMEDIES: {
   "sftp-connections-refused": () => ({
     title: SFTP_CONNECTIONS_REFUSED_TITLE,
     remedy: SFTP_CONNECTIONS_REFUSED_REMEDY,
+  }),
+  "sftp-server-unreachable": ({ failure }) => ({
+    title: "The SFTP server could not be reached",
+    remedy:
+      failure === "name-not-resolved"
+        ? "Check the spelling of the host name in the SFTP connection, and " +
+          "that this computer can look it up, then try again."
+        : "Check the host and port in the SFTP connection, and that this " +
+          "computer's network lets it connect there, then try again.",
+  }),
+  "sftp-sign-in-refused": ({ credential }) => ({
+    title: SFTP_SIGN_IN_REFUSED_TITLE,
+    remedy:
+      `Check the username and ${
+        credential === "key"
+          ? "private key"
+          : credential === "password"
+            ? "password"
+            : "credentials"
+      } in the SFTP connection, then run the exchange again. Running it ` +
+      "again unchanged is refused the same way.",
+  }),
+  "sftp-folder-missing": () => ({
+    title: SFTP_FOLDER_UNUSABLE_TITLE,
+    remedy:
+      "Ask your partner or the server's administrator which folder to use, " +
+      "then try again.",
   }),
   "sftp-key-exchange-unsupported": () => ({
     title: "The SFTP server's key exchange is not supported here",

@@ -118,6 +118,7 @@ import {
   HOST_KEY_MISMATCH_TITLE,
   NO_DIRECT_CONNECTION_TITLE,
   PARTNER_CHANNEL_NOT_RELIABLE_TITLE,
+  SFTP_SIGN_IN_REFUSED_TITLE,
   UNREAD_MESSAGES_OVER_LIMIT_TITLE,
   defaultRelayOffStep,
   noDirectConnectionStep,
@@ -1340,9 +1341,10 @@ function relayedTerminalContent(
         ? { category: "config" as const, settingsCannotResolve: true as const }
         : cause.kind === "partner-refused-certificate"
           ? { category: "exchange" as const }
-          : // The pin is this party's own setting, so each seat offers its
-            // way back to it and keeps the exchange.
-            cause.kind === "sftp-host-key-changed"
+          : // The pin and the sign-in are this party's own settings, so
+            // each seat offers its way back to them and keeps the exchange.
+            cause.kind === "sftp-host-key-changed" ||
+              cause.kind === "sftp-sign-in-refused"
             ? { category: "config" as const }
             : { category }),
       ...causeCopy,
@@ -1904,15 +1906,14 @@ function failureContentFor(
   return unattributedFailureContent(category, error, context);
 }
 
-export { HOST_KEY_MISMATCH_TITLE } from "@exchange/webFailureRemedy";
+export {
+  HOST_KEY_MISMATCH_TITLE,
+  SFTP_SIGN_IN_REFUSED_TITLE,
+} from "@exchange/webFailureRemedy";
 
 /** The alert's title when the operator's first-use answer gave no pin. */
 export const SFTP_KEY_NOT_TRUSTED_TITLE =
   "The SFTP server's key was not trusted";
-
-/** The alert's title when a browser SFTP run's password sign-in failed. */
-export const SFTP_SIGN_IN_REFUSED_TITLE =
-  "Could not sign in to the SFTP server";
 
 /** The inviter's alert when the SFTP server takes no password. */
 export const SFTP_NO_PASSWORD_INVITER_MESSAGE =

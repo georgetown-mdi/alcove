@@ -1,0 +1,136 @@
+import { describe, expect, test } from "vitest";
+
+import {
+  NAME_NOT_RESOLVED_CODES,
+  NO_CONNECTION_CODES,
+  failureCauseOf,
+  failureCauseSentence,
+  markFailureCause,
+} from "@alcove/failure-causes/failureCause";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+
+import {
+  explainDialFailure,
+  explainFolderOpenFailure,
+} from "../../../src/connection/sftpFailureCause";
+
+// The rejections as the installed ssh2 raises them; the same failures are
+// driven against a server in test/integration/sftpFailureCauses.test.ts.
+const REFUSED = new Error(
+  "getConnection: All configured authentication methods failed",
+);
+const SERVER = { host: "sftp.example.org", username: "ana" };
+const PASSWORD = "hunter2-value";
+const PRIVATE_KEY =
+  "-----BEGIN OPENSSH PRIVATE KEY-----\nc2VjcmV0LWJ5dGVz\n" +
+  "-----END OPENSSH PRIVATE KEY-----";
+
+const withCode = (code: unknown): Error =>
+  Object.assign(new Error("getConnection: failed"), { code });
+
+describe("a refused sign-in", () => {
+  test.each([
+    ["a password", { password: PASSWORD }, "password"],
+    ["a key", { privateKey: PRIVATE_KEY }, "key"],
+    [
+      "a password and a key",
+      { password: PASSWORD, privateKey: PRIVATE_KEY },
+      "password-and-key",
+    ],
+  ])(
+    "with %s states which was offered and never its value",
+    (_, offered, credential) => {
+      const failure = explainDialFailure(REFUSED, { ...SERVER, ...offered });
+      const cause = failureCauseOf(failure);
+      expect(cause).toEqual({
+        kind: "sftp-sign-in-refused",
+        username: "ana",
+        credential,
+      });
+      const shown = sanitizeErrorForDisplay(failure) + JSON.stringify(cause);
+      expect(shown).not.toContain(PASSWORD);
+      expect(shown).not.toContain("c2VjcmV0LWJ5dGVz");
+      expect(shown).toContain("All configured authentication methods failed");
+    },
+  );
+
+  test("with no credential states none", () => {
+    expect(failureCauseOf(explainDialFailure(REFUSED, SERVER))).toEqual({
+      kind: "sftp-sign-in-refused",
+      username: "ana",
+    });
+  });
+
+  test("strips a private key pasted as the username", () => {
+    const failure = explainDialFailure(REFUSED, {
+      ...SERVER,
+      username: PRIVATE_KEY,
+    });
+    expect(sanitizeErrorForDisplay(failure)).not.toContain("c2VjcmV0LWJ5dGVz");
+  });
+});
+
+describe("a server not reached", () => {
+  test.each([
+    ...NO_CONNECTION_CODES.map((code) => [code, "no-connection"] as const),
+    ...NAME_NOT_RESOLVED_CODES.map(
+      (code) => [code, "name-not-resolved"] as const,
+    ),
+  ])("under %s is %s, naming the default port", (code, failure) => {
+    const explained = explainDialFailure(withCode(code), SERVER);
+    const cause = failureCauseOf(explained);
+    expect(cause).toEqual({
+      kind: "sftp-server-unreachable",
+      host: "sftp.example.org",
+      port: 22,
+      failure,
+      code,
+    });
+    expect(explained).toMatchObject({
+      message: cause && failureCauseSentence(cause),
+      code,
+    });
+  });
+
+  test("past the connect timeout states that timeout", () => {
+    const timeout = new Error(
+      "getConnection: Timed out while waiting for handshake",
+    );
+    expect(
+      failureCauseOf(
+        explainDialFailure(timeout, {
+          ...SERVER,
+          port: 2222,
+          readyTimeout: 30_000,
+        }),
+      ),
+    ).toEqual({
+      kind: "sftp-server-unreachable",
+      host: "sftp.example.org",
+      port: 2222,
+      failure: "no-answer",
+      timedOutMs: 30_000,
+    });
+  });
+});
+
+test("any other dial failure, and one that already has a cause, is returned as it stands", () => {
+  const reset = withCode("ECONNRESET");
+  expect(explainDialFailure(reset, SERVER)).toBe(reset);
+  const named = markFailureCause(withCode("ECONNREFUSED"), {
+    kind: "sftp-connections-refused",
+  });
+  expect(explainDialFailure(named, SERVER)).toBe(named);
+});
+
+test("only no such file names a missing folder", () => {
+  const denied = Object.assign(new Error("Permission denied"), { code: 3 });
+  expect(explainFolderOpenFailure(denied, "/exchange")).toBe(denied);
+  const missing = Object.assign(new Error("No such file"), { code: 2 });
+  const explained = explainFolderOpenFailure(missing, "/exchange");
+  expect(explained).toMatchObject({ code: 2, cause: missing });
+  expect(failureCauseOf(explained)).toEqual({
+    kind: "sftp-folder-missing",
+    path: "/exchange",
+  });
+});

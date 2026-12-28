@@ -107,6 +107,26 @@ export type RelayRegistrarUnreachableFailure =
     };
 
 /**
+ * Why an SFTP server was not reached, in the classes a relay registrar's
+ * failure takes: `timedOutMs` is the connect timeout, which ran out before
+ * the server completed the connection.
+ */
+export type SftpServerUnreachableFailure = Exclude<
+  RelayRegistrarUnreachableFailure,
+  { readonly code: "ECONNRESET" }
+>;
+
+/** What a refused SFTP sign-in offered the server. */
+export const SFTP_SIGN_IN_CREDENTIALS = [
+  "password",
+  "key",
+  "password-and-key",
+] as const;
+
+/** One of {@link SFTP_SIGN_IN_CREDENTIALS}. */
+export type SftpSignInCredential = (typeof SFTP_SIGN_IN_CREDENTIALS)[number];
+
+/**
  * A partner hello nobody had answered, which a file-sync run ignored at
  * start-up as older than its ignore-files-older-than age.
  */
@@ -865,6 +885,24 @@ export type FailureCause =
        */
       readonly kind: "sftp-connections-refused";
     }
+  | ({
+      /** The SFTP server was not reached, for the reason `failure` names. */
+      readonly kind: "sftp-server-unreachable";
+      readonly host: string;
+      readonly port: number;
+    } & SftpServerUnreachableFailure)
+  | {
+      /** The SFTP server refused to sign this party in. */
+      readonly kind: "sftp-sign-in-refused";
+      readonly username: string;
+      /** What the run offered; absent where it offered no credential. */
+      readonly credential?: SftpSignInCredential;
+    }
+  | {
+      /** A folder the exchange uses is not on the SFTP server. */
+      readonly kind: "sftp-folder-missing";
+      readonly path: string;
+    }
   | {
       /**
        * The SFTP server accepts only key exchanges built on the primitives
@@ -996,6 +1034,9 @@ export const FAILURE_CAUSE_KINDS = [
   "sftp-host-key-changed",
   "sftp-server-not-ssh",
   "sftp-connections-refused",
+  "sftp-server-unreachable",
+  "sftp-sign-in-refused",
+  "sftp-folder-missing",
   "sftp-key-exchange-unsupported",
   "sftp-connect-timed-out",
   "sftp-lock-file-not-created",
@@ -1062,6 +1103,19 @@ function relayRegistrarFailureFromUntrusted({
     default:
       return undefined;
   }
+}
+
+function hostAndPortFromUntrusted({
+  host,
+  port,
+}: Record<string, unknown>): { host: string; port: number } | undefined {
+  return typeof host === "string" &&
+    host.length > 0 &&
+    isWholeNumber(port) &&
+    port >= 1 &&
+    port <= 65535
+    ? { host, port }
+    : undefined;
 }
 
 function ignoredHelloFromUntrusted(
@@ -1256,19 +1310,11 @@ const FROM_UNTRUSTED: {
       ? { kind: "folder-missing", path, code }
       : undefined,
   "relay-registrar-unreachable": (fields) => {
-    const { host, port } = fields;
-    if (
-      typeof host !== "string" ||
-      host.length === 0 ||
-      !isWholeNumber(port) ||
-      port < 1 ||
-      port > 65535
-    )
-      return undefined;
+    const address = hostAndPortFromUntrusted(fields);
     const failure = relayRegistrarFailureFromUntrusted(fields);
-    return failure === undefined
+    return address === undefined || failure === undefined
       ? undefined
-      : { kind: "relay-registrar-unreachable", host, port, ...failure };
+      : { kind: "relay-registrar-unreachable", ...address, ...failure };
   },
   "relay-key-not-registered": ({ failure, nextRunRetries }) => {
     if (failure === "not-confirmed")
@@ -1493,6 +1539,27 @@ const FROM_UNTRUSTED: {
       : undefined;
   },
   "sftp-connections-refused": () => ({ kind: "sftp-connections-refused" }),
+  "sftp-server-unreachable": (fields) => {
+    const address = hostAndPortFromUntrusted(fields);
+    const failure = relayRegistrarFailureFromUntrusted(fields);
+    return address === undefined ||
+      failure === undefined ||
+      ("code" in failure && failure.code === "ECONNRESET")
+      ? undefined
+      : { kind: "sftp-server-unreachable", ...address, ...failure };
+  },
+  "sftp-sign-in-refused": ({ username, credential }) => {
+    if (typeof username !== "string" || username.length === 0) return undefined;
+    if (credential === undefined)
+      return { kind: "sftp-sign-in-refused", username };
+    return oneOf(SFTP_SIGN_IN_CREDENTIALS, credential)
+      ? { kind: "sftp-sign-in-refused", username, credential }
+      : undefined;
+  },
+  "sftp-folder-missing": ({ path }) =>
+    typeof path === "string" && path.length > 0
+      ? { kind: "sftp-folder-missing", path }
+      : undefined,
   "sftp-key-exchange-unsupported": ({ missing }) => {
     if (!Array.isArray(missing) || missing.length === 0) return undefined;
     const primitives = missing.filter(
@@ -1622,6 +1689,24 @@ function relayRegistrarUnreachableSentence(
     ? `${at} did not answer within ${formatWaitDuration(cause.timedOutMs)}.`
     : `${at} closed the connection without answering (${cause.code}).`;
 }
+
+function sftpServerUnreachableSentence(
+  cause: FailureCauseOfKind<"sftp-server-unreachable">,
+): string {
+  const { host, port } = cause;
+  if (cause.failure === "name-not-resolved")
+    return `The SFTP server's host name ${host} did not resolve to an address (${cause.code}).`;
+  const at = `The SFTP server at ${host} port ${port}`;
+  return cause.failure === "no-connection"
+    ? `${at} could not be reached (${cause.code}).`
+    : `${at} did not complete the connection within ${formatWaitDuration(cause.timedOutMs)}.`;
+}
+
+const SIGN_IN_CREDENTIAL_WORDS: Record<SftpSignInCredential, string> = {
+  password: "the password",
+  key: "the key",
+  "password-and-key": "the password and the key",
+};
 
 const RELAY_KEY_NOT_REGISTERED_SENTENCES: Record<
   RelayKeyNotRegisteredFailure["failure"],
@@ -2194,6 +2279,13 @@ const SENTENCES: {
     "time, usually after failed sign-ins: it answered " +
     `"${SFTP_CONNECTIONS_REFUSED_LINE.trimEnd()}" where it should have ` +
     "identified itself.",
+  "sftp-server-unreachable": sftpServerUnreachableSentence,
+  "sftp-sign-in-refused": ({ username, credential }) =>
+    credential === undefined
+      ? `The SFTP server refused to sign in user ${username}, and this run has no password or key to offer.`
+      : `The SFTP server refused ${SIGN_IN_CREDENTIAL_WORDS[credential]} for user ${username}.`,
+  "sftp-folder-missing": ({ path }) =>
+    `The folder ${path} does not exist on the SFTP server.`,
   "sftp-key-exchange-unsupported": ({ missing }) =>
     "The SFTP server accepts no key exchange this device can perform: its " +
     `crypto provider offers no ${sshKeyExchangePrimitiveNames(missing)}.`,

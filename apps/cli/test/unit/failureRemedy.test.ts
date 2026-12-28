@@ -412,6 +412,42 @@ const SAMPLES: {
     { kind: "sftp-server-not-ssh", answer: "non-ssh", shape: "unrecognized" },
   ],
   "sftp-connections-refused": [{ kind: "sftp-connections-refused" }],
+  "sftp-server-unreachable": [
+    {
+      kind: "sftp-server-unreachable",
+      host: "sftp.example.org",
+      port: 22,
+      failure: "no-connection",
+      code: "ECONNREFUSED",
+    },
+    {
+      kind: "sftp-server-unreachable",
+      host: "sftp.example.org",
+      port: 22,
+      failure: "name-not-resolved",
+      code: "ENOTFOUND",
+    },
+    {
+      kind: "sftp-server-unreachable",
+      host: "sftp.example.org",
+      port: 22,
+      failure: "no-answer",
+      timedOutMs: 30_000,
+    },
+  ],
+  "sftp-sign-in-refused": [
+    { kind: "sftp-sign-in-refused", username: "ana", credential: "password" },
+    { kind: "sftp-sign-in-refused", username: "ana", credential: "key" },
+    {
+      kind: "sftp-sign-in-refused",
+      username: "ana",
+      credential: "password-and-key",
+    },
+    { kind: "sftp-sign-in-refused", username: "ana" },
+  ],
+  "sftp-folder-missing": [
+    { kind: "sftp-folder-missing", path: "/exchange/county" },
+  ],
   "sftp-key-exchange-unsupported": [
     { kind: "sftp-key-exchange-unsupported", missing: ["X25519"] },
   ],
@@ -1536,6 +1572,30 @@ test("a partner that pinned another key is answered with the command for the key
       "on their side, then run again.\n" +
       `  alcove signing fingerprint --identity-file=${pathAsShellWord(keyFile)}`,
   );
+});
+
+test("a refused SFTP sign-in names what to change, and that a retry alone does not help", () => {
+  const steps = SAMPLES["sftp-sign-in-refused"].map((cause) =>
+    remedyForCause(cause),
+  );
+  expect(steps).toEqual([
+    expect.stringContaining("Correct the username or password this run"),
+    expect.stringContaining("Correct the username or private key this run"),
+    expect.stringContaining("Correct the username or the credentials this run"),
+    expect.stringContaining("Set the password or private key"),
+  ]);
+  for (const step of steps.slice(0, 3))
+    expect(step).toContain("Running again unchanged is refused the same way.");
+});
+
+test("an unreached SFTP server's step follows how it failed", () => {
+  expect(
+    SAMPLES["sftp-server-unreachable"].map((cause) => remedyForCause(cause)),
+  ).toEqual([
+    expect.stringContaining("Check the server's host and port"),
+    expect.stringContaining("connection.server.host"),
+    expect.stringContaining("raise --connection-timeout"),
+  ]);
 });
 
 test("an SFTP server refusing connections takes the remedy every app states", () => {

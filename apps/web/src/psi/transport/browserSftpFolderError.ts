@@ -20,7 +20,7 @@ export const SFTP_FOLDER_UNUSABLE_TITLE =
  * A browser SFTP run stopped at entry over `folder`, a path on the server, or
  * `""` for the account's home directory. The path can be the partner's, from
  * the invitation, so it is composed raw for the display sink to escape. A
- * missing folder is tagged with the catalog's `folder-missing` cause.
+ * missing folder is tagged with the catalog's `sftp-folder-missing` cause.
  */
 export class BrowserSftpFolderError extends Error {
   override readonly name = "BrowserSftpFolderError";
@@ -29,9 +29,8 @@ export class BrowserSftpFolderError extends Error {
     readonly folder: string,
   ) {
     const cause = {
-      kind: "folder-missing",
+      kind: "sftp-folder-missing",
       path: folder === "" ? "." : folder,
-      code: "ENOENT",
     } as const;
     const place = folder === "" ? "its home directory" : `the folder ${folder}`;
     super(

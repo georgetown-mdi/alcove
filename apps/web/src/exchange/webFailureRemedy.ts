@@ -255,7 +255,7 @@ const WEB_FAILURE_REMEDIES: {
   // partner's file too old by partnerFileTooOldCopy, and one that found a
   // file with this side's name by sharedNameText.
   "partner-never-arrived": undefined,
-  // An SFTP folder's failure states its own remedy (BrowserSftpFolderError).
+  // A browser opens no local folder.
   "folder-missing": undefined,
   // The host is escaped: webFailureMessage adds the remedy after escaping.
   "relay-registrar-unreachable": (cause) =>
@@ -349,6 +349,13 @@ const WEB_FAILURE_REMEDIES: {
   // primitives.
   "sftp-server-not-ssh": undefined,
   "sftp-connections-refused": () => SFTP_CONNECTIONS_REFUSED_WEB_REMEDY,
+  // Raised only by the command-line tool: this browser reaches the server
+  // through a relay, whose own failures it states.
+  "sftp-server-unreachable": undefined,
+  // The browser's errors for these two state the step themselves
+  // (BrowserSshPasswordRefusedError, BrowserSftpFolderError).
+  "sftp-sign-in-refused": undefined,
+  "sftp-folder-missing": undefined,
   "sftp-key-exchange-unsupported": undefined,
   "sftp-connect-timed-out": ({ phase }) =>
     SFTP_CONNECT_TIMED_OUT_REMEDIES[phase],
@@ -385,6 +392,11 @@ const WEB_FAILURE_REMEDIES: {
 /** The title over a run whose SFTP server's host key matched no pin; shared
  * by the one-shot exchange and the console. */
 export const HOST_KEY_MISMATCH_TITLE = "The SFTP server's key does not match";
+
+/** The title over a run the SFTP server refused to sign in; shared by the
+ * one-shot exchange and the console. */
+export const SFTP_SIGN_IN_REFUSED_TITLE =
+  "Could not sign in to the SFTP server";
 
 /** The title over a run whose SFTP connect ran out of time. */
 const SFTP_CONNECT_TIMED_OUT_TITLE = "The SFTP server did not answer in time";

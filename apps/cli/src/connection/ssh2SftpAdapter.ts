@@ -80,6 +80,10 @@ import {
 import { SSH_WIRE_TRACE_LOGGER_NAME, sshWireTrace } from "./sftpWireTrace";
 import type { SshWireTrace } from "./sftpWireTrace";
 import {
+  explainDialFailure,
+  explainFolderOpenFailure,
+} from "./sftpFailureCause";
+import {
   SubsystemOpenTimeoutError,
   subsystemOpenTimeoutMs,
   watchSubsystemOpen,
@@ -2082,9 +2086,10 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   }
 
   // What the dial sequence hands its caller when the dial failed: the rejection
-  // it already had, or one re-raised with what a bounded, credential-free read
-  // of the peer's first bytes says about it (see ./sftpPeerIdentification, which
-  // owns the gate, the read and the copy). Why it is seated at this one layer,
+  // it already had, one naming the server not reached or the user refused (see
+  // ./sftpFailureCause), or one re-raised with what a bounded, credential-free
+  // read of the peer's first bytes says about it (see ./sftpPeerIdentification,
+  // which owns the gate, the read and the copy). Why it is seated at this one layer,
   // and the constraints the read runs under, are in
   // docs/spec/SFTP_CONNECTION.md, "SFTP host-key verification", under
   // "Diagnosing a peer that never identifies itself".
@@ -2092,10 +2097,11 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     error: unknown,
     connectOptions: AdapterConnectOptions,
   ): Promise<unknown> {
-    if (this.session.peerAnswerDiagnosisSpent) return error;
     if (this.session.isClosing || this.session.isTearingDown) return error;
     if (this.isFatalDialError(error)) return error;
-    if (!isPreIdentificationDialFailure(error)) return error;
+    if (!isPreIdentificationDialFailure(error))
+      return explainDialFailure(error, connectOptions);
+    if (this.session.peerAnswerDiagnosisSpent) return error;
     const endpoint = peerProbeTargetFromConnectOptions(connectOptions);
     if (endpoint === undefined) return error;
     this.session.spendPeerAnswerDiagnosis();
@@ -2972,7 +2978,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
               return;
             }
             if (openErr) {
-              settle(() => reject(openErr));
+              settle(() => reject(explainFolderOpenFailure(openErr, path)));
               return;
             }
             handle = openedHandle;

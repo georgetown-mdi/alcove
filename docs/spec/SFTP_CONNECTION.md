@@ -300,11 +300,18 @@ Six constraints hold it:
 - It is **byte-bounded**: at most 512 bytes are retained -- each delivery truncated to that bound before it is held -- and at most 128 of them are included into the diagnostic, so a peer answering with megabytes neither holds memory here nor spends the operator's output.
   The bound is on what is retained, not on what transits: the socket is never paused, so a single delivery of up to the stream's high-water mark (64 KiB, measured) reaches the read callback before the stop rule fires, and 512 bytes of it survive that callback.
 - Its **verdict comes from the read**, never from the rejection's text, which decides only whether to look.
-  A peer that turns out to be an SSH server, and a connection that cannot be made at all, are reported as nothing: the operator keeps the rejection they already had.
+  A peer that turns out to be an SSH server, and a second connection that cannot be made, are reported as nothing: the operator keeps the rejection they already had.
   So a stack that reworded its rejection degrades to the undiagnosed failure, never to a wrong diagnosis.
 - It **changes no dial's classification**.
   A rejection the adapter already treats as terminal -- a host-key refusal, a key exchange this process cannot perform -- is left with the message that classification reads, checked before the diagnosis rather than assumed disjoint from it.
   A peer-identification failure is itself no verdict: it stays the transient dial failure it was, retried on the connect loop and skipped-and-retried on the cycle-start path, because it is derived from bytes the peer chose and no party that answers the port may end an unattended exchange by answering it wrongly.
+
+**A dial that never reached the server, and a refused sign-in.**
+Neither takes the read: the rejection itself says which it is (`apps/cli/src/connection/sftpFailureCause.ts`).
+A refused or unroutable connection, a host name that does not resolve, and a connect timeout take the `sftp-server-unreachable` cause, which names the host and port; a refused sign-in takes `sftp-sign-in-refused`, which names the user and whether a password, a key or both were offered, and never their value.
+An exchange directory the server answers no such file for takes `sftp-folder-missing`.
+Each keeps the stack's rejection as its cause link, and none changes a dial's classification: the connect loop retries the first two as before, and all three exit 69.
+Held by `apps/cli/test/integration/sftpFailureCauses.test.ts`, on both server backends.
 
 What the operator is told partitions by chooser, as the refusals above do: the diagnosis sentence is the message, the catalog's sentence for the `sftp-server-not-ssh` or `sftp-connections-refused` cause the failure is tagged with, and the recovery step is the CLI's remedy for that cause, beneath the chain rather than a link of it; the configured endpoint is a link of its own (unbounded in the config schema and, on the acceptor route, copied from the partner's invitation).
 **The peer's excerpt is a link of its own** -- adversary-chosen bytes, which the display boundary escapes and caps within that link alone (see [Message display budgets](DISPLAY_REDACTION.md#message-display-budgets)).
@@ -455,7 +462,7 @@ A limit: a file name the server lists is used as the server gives it, joined to 
   Where the partner has the setting on and this side does not, the remedy asks the partner to run with Alcove's default file handling or the operator to use the command-line tool; where this side has it on, it asks the partner to run with the same file handling as this side.
 - **A folder the run cannot use.**
   A server that answers the listing of an exchange directory, or the open of a temporary file this party writes in one, or of its own hello or joining sentinel, which `write_without_renaming` writes at their final names, with no such file or permission denied ends the run with `BrowserSftpFolderError` (`apps/web/src/psi/transport/browserSftpFolderError.ts`), which names the directory and says that it is missing, or that the account may not read it or write to it.
-  A missing directory is tagged with the catalog's `folder-missing` cause.
+  A missing directory is tagged with the catalog's `sftp-folder-missing` cause.
   The alert takes the title "A folder on the SFTP server could not be used", escapes the directory, which can be the partner's from the invitation, and offers Try again.
   A refused read of the partner's file is not reported as the directory's.
 - **The observed key is advertised.**

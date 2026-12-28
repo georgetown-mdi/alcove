@@ -140,6 +140,22 @@ export const REPRESENTATIVE_FAILURE_CAUSES: {
     shape: "http",
   },
   "sftp-connections-refused": { kind: "sftp-connections-refused" },
+  "sftp-server-unreachable": {
+    kind: "sftp-server-unreachable",
+    host: "sftp.example.org",
+    port: 22,
+    failure: "no-connection",
+    code: "ECONNREFUSED",
+  },
+  "sftp-sign-in-refused": {
+    kind: "sftp-sign-in-refused",
+    username: "ana",
+    credential: "password",
+  },
+  "sftp-folder-missing": {
+    kind: "sftp-folder-missing",
+    path: "/exchange/county",
+  },
   "sftp-key-exchange-unsupported": {
     kind: "sftp-key-exchange-unsupported",
     missing: ["X25519"],

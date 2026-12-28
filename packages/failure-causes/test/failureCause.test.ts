@@ -481,6 +481,42 @@ const SAMPLES: {
     })),
   ],
   "sftp-connections-refused": [{ kind: "sftp-connections-refused" }],
+  "sftp-server-unreachable": [
+    {
+      kind: "sftp-server-unreachable",
+      host: "sftp.example.org",
+      port: 22,
+      failure: "no-connection",
+      code: "ECONNREFUSED",
+    },
+    {
+      kind: "sftp-server-unreachable",
+      host: "sftp.example.org",
+      port: 22,
+      failure: "name-not-resolved",
+      code: "ENOTFOUND",
+    },
+    {
+      kind: "sftp-server-unreachable",
+      host: "sftp.example.org",
+      port: 22,
+      failure: "no-answer",
+      timedOutMs: 30_000,
+    },
+  ],
+  "sftp-sign-in-refused": [
+    { kind: "sftp-sign-in-refused", username: "ana", credential: "password" },
+    { kind: "sftp-sign-in-refused", username: "ana", credential: "key" },
+    {
+      kind: "sftp-sign-in-refused",
+      username: "ana",
+      credential: "password-and-key",
+    },
+    { kind: "sftp-sign-in-refused", username: "ana" },
+  ],
+  "sftp-folder-missing": [
+    { kind: "sftp-folder-missing", path: "/exchange/county" },
+  ],
   "sftp-key-exchange-unsupported": [
     { kind: "sftp-key-exchange-unsupported", missing: ["X25519"] },
   ],
@@ -836,6 +872,9 @@ describe("the failure-cause catalog", () => {
         "sftp-host-key-changed",
         "sftp-server-not-ssh",
         "sftp-connections-refused",
+        "sftp-server-unreachable",
+        "sftp-sign-in-refused",
+        "sftp-folder-missing",
         "sftp-key-exchange-unsupported",
         "sftp-connect-timed-out",
         "sftp-lock-file-not-created",
@@ -855,6 +894,14 @@ describe("the failure-cause catalog", () => {
       "The SFTP server did not identify itself: the first bytes it sent were a TLS alert record, not an SSH identification string - most likely a service speaking TLS, or a TLS-terminating proxy.",
       "The SFTP server did not identify itself: the first bytes it sent were not an SSH identification string - most likely something other than an SSH server answering this port.",
       'The SFTP server is refusing connections from this address for a short time, usually after failed sign-ins: it answered "Not allowed at this time" where it should have identified itself.',
+      "The SFTP server at sftp.example.org port 22 could not be reached (ECONNREFUSED).",
+      "The SFTP server's host name sftp.example.org did not resolve to an address (ENOTFOUND).",
+      "The SFTP server at sftp.example.org port 22 did not complete the connection within 30 seconds.",
+      "The SFTP server refused the password for user ana.",
+      "The SFTP server refused the key for user ana.",
+      "The SFTP server refused the password and the key for user ana.",
+      "The SFTP server refused to sign in user ana, and this run has no password or key to offer.",
+      "The folder /exchange/county does not exist on the SFTP server.",
       "The SFTP server accepts no key exchange this device can perform: its crypto provider offers no X25519.",
       "The SFTP server did not complete the connection within 30 seconds, so no SFTP session was established.",
       "The SFTP server accepted this connection's key and then did not start SFTP within 1.5 seconds, so no SFTP session was established.",
@@ -1843,6 +1890,41 @@ describe("failureCauseFromUntrusted", () => {
     [
       "a changed host key with no fingerprint",
       { kind: "sftp-host-key-changed" },
+    ],
+    [
+      "an unreached SFTP server with no host",
+      {
+        kind: "sftp-server-unreachable",
+        port: 22,
+        failure: "no-connection",
+        code: "ECONNREFUSED",
+      },
+    ],
+    [
+      "an unreached SFTP server that reset the connection",
+      {
+        kind: "sftp-server-unreachable",
+        host: "sftp.example.org",
+        port: 22,
+        failure: "no-answer",
+        code: "ECONNRESET",
+      },
+    ],
+    [
+      "a refused SFTP sign-in with no user",
+      { kind: "sftp-sign-in-refused", credential: "password" },
+    ],
+    [
+      "a refused SFTP sign-in whose credential is off the list",
+      {
+        kind: "sftp-sign-in-refused",
+        username: "ana",
+        credential: "hunter2",
+      },
+    ],
+    [
+      "a missing SFTP folder with an empty path",
+      { kind: "sftp-folder-missing", path: "" },
     ],
     [
       "an SFTP answer shape off the list",
