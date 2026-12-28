@@ -180,7 +180,43 @@ export function exchangeFilesProblems(
   }
   const options = exchangeFilesOptions(draft);
   if (options === undefined) return [];
+  return fileSyncIssues(options).map((issue) => issue.message);
+}
+
+function fileSyncIssues(options: JobExchangeOptions) {
   const validation = safeParseFileSyncOptions(options);
-  if (validation.success) return [];
-  return validation.error.issues.map((issue) => issue.message);
+  return validation.success ? [] : validation.error.issues;
+}
+
+/** The card's controls a refused combination is changed at. */
+type CheckedFilesField =
+  "timestampInFilename" | "locklessRendezvous" | "peerId";
+
+/**
+ * {@link exchangeFilesProblems} by the control each is shown at. Retain mode's
+ * two requirements are shown at the control that is off, not at retain mode's
+ * own, which a connection can hold on.
+ */
+export function exchangeFilesFieldProblems(
+  draft: ExchangeFilesDraft,
+): Partial<Record<CheckedFilesField, string>> {
+  const options = exchangeFilesOptions(draft);
+  const retainProblem = (supposed: JobExchangeOptions) =>
+    fileSyncIssues({ ...options, ...supposed }).find((issue) =>
+      issue.path.includes("retainFiles"),
+    )?.message;
+  const timestampProblem = retainProblem({ locklessRendezvous: true });
+  const locklessProblem = retainProblem({ timestampInFilename: true });
+  const nameProblem = exchangeFilesProblems(draft).find(
+    (problem) => problem !== timestampProblem && problem !== locklessProblem,
+  );
+  return {
+    ...(timestampProblem !== undefined && {
+      timestampInFilename: timestampProblem,
+    }),
+    ...(locklessProblem !== undefined && {
+      locklessRendezvous: locklessProblem,
+    }),
+    ...(nameProblem !== undefined && { peerId: nameProblem }),
+  };
 }

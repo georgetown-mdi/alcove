@@ -42,6 +42,7 @@ import {
 } from "@console/directExchangeModel";
 import {
   EXCHANGE_FILES_DEFAULT,
+  exchangeFilesFieldProblems,
   exchangeFilesProblems,
 } from "@exchange/exchangeFilesModel";
 
@@ -642,6 +643,47 @@ describe("the agreed-server step's continue gate", () => {
     expect(
       directServerBlockedReason(gates({ splitDirectoryBlocked: true })),
     ).toBe('Turn on "Keep every exchange file" above to continue.');
+  });
+});
+
+describe("the file-handling problems on their controls", () => {
+  const toggles = ["auto", "on", "off"] as const;
+  const drafts = [true, false].flatMap((retainFiles) =>
+    toggles.flatMap((timestampInFilename) =>
+      toggles.flatMap((locklessRendezvous) =>
+        ["", "clinic-a", "not a name/"].map((peerId) => ({
+          ...EXCHANGE_FILES_DEFAULT,
+          retainFiles,
+          timestampInFilename,
+          locklessRendezvous,
+          peerId,
+        })),
+      ),
+    ),
+  );
+
+  test("every combination that is refused says so on a control, and no other does", () => {
+    for (const draft of drafts) {
+      const problems = exchangeFilesProblems(draft);
+      const shown = Object.values(exchangeFilesFieldProblems(draft));
+      expect(shown, JSON.stringify(draft)).toEqual(
+        expect.arrayContaining(problems),
+      );
+      if (problems.length === 0) expect(shown).toEqual([]);
+    }
+  });
+
+  test("a kept file's requirement is stated at the control that is off", () => {
+    expect(
+      Object.keys(
+        exchangeFilesFieldProblems({
+          ...EXCHANGE_FILES_DEFAULT,
+          retainFiles: true,
+          timestampInFilename: "off",
+          locklessRendezvous: "off",
+        }),
+      ),
+    ).toEqual(["timestampInFilename", "locklessRendezvous"]);
   });
 });
 

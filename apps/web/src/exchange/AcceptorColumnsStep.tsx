@@ -380,7 +380,7 @@ export function AcceptorColumnsStep({
           </Paper>
           {connectionSection !== undefined && (
             <Paper withBorder p="md">
-              <Text size="sm" fw={600} mb="xs">
+              <Text component="h2" fz="sm" fw={600} mt={0} mb="xs">
                 Connect to your partner&apos;s SFTP server
               </Text>
               {connectionSection}
@@ -708,7 +708,7 @@ export function AcceptorColumnsStep({
 
         {connectionSection !== undefined && (
           <Paper withBorder p="md">
-            <Text size="sm" fw={600} mb="xs">
+            <Text component="h2" fz="sm" fw={600} mt={0} mb="xs">
               Connect to your partner&apos;s SFTP server
             </Text>
             {connectionSection}

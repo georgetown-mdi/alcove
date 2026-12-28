@@ -24,6 +24,11 @@ import { initialRun } from "@exchange/exchangeRun";
 import { RelayedTerminalError } from "@psi/jobClient/serverJobExchangeDriver";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
+import {
+  failureArea,
+  failureControlNames,
+  failureControls,
+} from "./failureArea";
 
 import type { AcceptableInvitation } from "@psi/acceptInvitation";
 import type { FailureCause } from "@alcove/failure-causes/failureCause";
@@ -151,22 +156,9 @@ function renderAcceptor(
   );
 }
 
-/** The controls the alert offers. */
-function alertControls(): Array<HTMLElement> {
-  return Array.from(
-    app.container.querySelectorAll<HTMLElement>(
-      '[role="alert"] button, [role="alert"] a',
-    ),
-  );
-}
-
-function controlNames(): Array<string> {
-  return alertControls().map((control) => control.textContent.trim());
-}
-
-/** Whether the alert offers a control named `name`. */
+/** Whether the failure offers a control named `name`. */
 function offers(name: string): boolean {
-  return controlNames().includes(name);
+  return failureControlNames().includes(name);
 }
 
 const SEATS = [
@@ -202,10 +194,10 @@ describe.each(SEATS)(
       render(relayedSecurityFailure(seat), onAbandon);
 
       await expect.element(page.getByRole("alert")).toBeVisible();
-      expect(controlNames()).toEqual([START_PAGE]);
-      const [startPage] = alertControls();
+      expect(failureControlNames()).toEqual([START_PAGE]);
+      const [startPage] = failureControls();
       expect(startPage.getAttribute("href")).toBe("/quick");
-      expect(page.getByRole("alert").element().textContent).not.toMatch(
+      expect((await failureArea()).element().textContent).not.toMatch(
         /invitation/i,
       );
 
@@ -217,8 +209,14 @@ describe.each(SEATS)(
     test("with a failed partner check offers a fresh invitation", async () => {
       render(relayedSecurityFailure(seat, { kind: "partner-not-verified" }));
 
-      await expect.element(page.getByRole("alert")).toBeVisible();
-      expect(controlNames()).toEqual([FRESH_INVITATION]);
+      const alert = page.getByRole("alert");
+      await expect.element(alert).toBeVisible();
+      await expect.element(alert).toHaveFocus();
+      expect(failureControlNames()).toEqual([FRESH_INVITATION]);
+      expect(
+        alert.element().querySelector("button, a"),
+        "a change to an offer would have the whole alert spoken again",
+      ).toBeNull();
     });
 
     test("leaves another failure whose step is outside this app with no action", async () => {
@@ -238,7 +236,7 @@ describe.each(SEATS)(
       );
 
       await expect.element(page.getByRole("alert")).toBeVisible();
-      expect(controlNames()).toEqual([]);
+      expect(failureControlNames()).toEqual([]);
     });
   },
 );
@@ -284,7 +282,7 @@ describe("the start page offered over a record not downloaded", () => {
     app.render(section());
 
     await expect.element(page.getByRole("alert")).toBeVisible();
-    expect(controlNames()).toEqual([START_PAGE]);
+    expect(failureControlNames()).toEqual([START_PAGE]);
     expect(page.getByText("a note on the next invitation").query()).toBeNull();
     await userEvent.click(page.getByRole("button", { name: START_PAGE }));
     await expect.element(page.getByText("It is deleted.")).toBeVisible();

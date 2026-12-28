@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import {
   Alert,
+  Box,
   Button,
   CopyButton,
   Group,
@@ -959,10 +960,11 @@ export function FailureBody({ failure }: { failure: FailureText }) {
 
 /**
  * The failure alert block: the alert takes focus when it appears (so the
- * message is read before anything else), states the category's message, and
- * renders whatever recovery the section supplies as its children. The
- * focus-on-appear effect is here so every seat's failure alert behaves the same
- * without each re-implementing it.
+ * message is read before anything else) and states the category's message.
+ * Whatever recovery the section supplies as its children stands below the
+ * alert: a change inside an alert has a screen reader speak all of it again.
+ * The focus-on-appear effect is here so every seat's failure alert behaves the
+ * same without each re-implementing it.
  */
 export function FailureAlert({
   failure,
@@ -976,19 +978,21 @@ export function FailureAlert({
     alertRef.current?.focus();
   }, []);
   return (
-    <Alert
-      role="alert"
-      color="error"
-      icon={<IconAlertCircle aria-hidden />}
-      title={failure.title}
-      ref={alertRef}
-      tabIndex={-1}
-      classNames={{ body: styles.wrapLongText }}
-      mb="md"
-    >
-      <FailureBody failure={failure} />
+    <Box className={styles.wrapLongText} mb="md">
+      <Alert
+        role="alert"
+        color="error"
+        icon={<IconAlertCircle aria-hidden />}
+        title={failure.title}
+        ref={alertRef}
+        tabIndex={-1}
+        classNames={{ body: styles.wrapLongText }}
+        mb="md"
+      >
+        <FailureBody failure={failure} />
+      </Alert>
       {children}
-    </Alert>
+    </Box>
   );
 }
 
@@ -1009,6 +1013,13 @@ export const UNTAKEN_RECORD_CONFIRM_BODY =
   "and the record, and neither party can recreate the record. Download it " +
   "from the exchange-record panel on this page first if you need the " +
   "accounting entry.";
+
+/** {@link UNTAKEN_RECORD_CONFIRM_BODY} for a run that finished. */
+export const FINISHED_RECORD_CONFIRM_BODY =
+  "This run finished, and this console holds its exchange record. If you " +
+  "continue, this console deletes the run and the record, and neither party " +
+  "can recreate the record. Download it from the exchange-record panel on " +
+  "this page first if you need the accounting entry.";
 
 /** The title the confirm heads with over a record the console holds and
  * cannot read. It names the file rather than the record's contents, which
@@ -1095,15 +1106,19 @@ export interface UntakenRecordConfirm {
  * the confirm: `none` is the one definitive answer that the run wrote no
  * record, so discarding costs nothing unseen. Every other state confirms,
  * because a run that got this far may owe a record and the discard cannot
- * be undone.
+ * be undone. `finished` is a run that completed, whose record is not of a
+ * disclosure cut short.
  */
 export function untakenRecordConfirm(
   offer: JobExchangeRecordOfferState | undefined,
+  finished = false,
 ): UntakenRecordConfirm | undefined {
   if (offer?.kind === "available")
     return {
       title: UNTAKEN_RECORD_CONFIRM_TITLE,
-      body: UNTAKEN_RECORD_CONFIRM_BODY,
+      body: finished
+        ? FINISHED_RECORD_CONFIRM_BODY
+        : UNTAKEN_RECORD_CONFIRM_BODY,
     };
   if (offer?.kind === "undescribable")
     return {
@@ -1446,7 +1461,7 @@ export function StartPageLink() {
 
 /** Where the files of a run the console no longer has are, where the console
  * says it left any. The next run started here takes the place of the only
- * pointer the start page has to that folder, so the alert names it. */
+ * pointer the start page has to that folder, so the failure names it. */
 function LeftRunFolder({ folder }: { folder: DiscardFolder | undefined }) {
   if (folder === undefined) return null;
   return (
@@ -1477,7 +1492,7 @@ export function GoneRunFiles({
  * account, the way to the start page, which leaves the run on the console, and,
  * with `onStartOwn`, the start of the exchange set up on the screen, which
  * discards the run. A run that is gone leaves nothing to go to the start page
- * for but its folder, which the alert names.
+ * for but its folder, which is named under the alert.
  */
 export function ReattachedRunFailed({
   failure,

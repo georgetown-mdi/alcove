@@ -8,6 +8,8 @@ import { alertRoleFor } from "@theme";
 
 import styles from "@styles/app.module.css";
 
+import { STAGE_HEADING } from "./stageFocus";
+
 import type { ReactNode } from "react";
 
 /**
@@ -62,7 +64,7 @@ export function MountStateNotice({
         color={color}
         role={alertRoleFor(color)}
         icon={<IconAlertCircle aria-hidden />}
-        title={title}
+        title={<span {...STAGE_HEADING}>{title}</span>}
         classNames={{ body: styles.wrapLongText }}
       >
         {children}
@@ -77,7 +79,7 @@ export function MountLoading({ message }: { message: string }) {
   return (
     <Group gap="xs">
       <Loader size="sm" />
-      <Text size="sm" c="dimmed">
+      <Text size="sm" c="dimmed" {...STAGE_HEADING}>
         {message}
       </Text>
     </Group>

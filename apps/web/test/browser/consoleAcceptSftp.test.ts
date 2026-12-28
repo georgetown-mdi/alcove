@@ -310,6 +310,14 @@ describe("console SFTP accept: a split-directory invitation", () => {
         }),
       )
       .toBeInTheDocument();
+    await expect
+      .element(
+        page.getByRole("heading", {
+          level: 2,
+          name: "Connect to your partner's SFTP server",
+        }),
+      )
+      .toBeInTheDocument();
     await page.getByRole("button", { name: "Set up connection" }).click();
     await expect
       .element(page.getByLabelText("SFTP server address"))

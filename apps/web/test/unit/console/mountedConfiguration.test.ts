@@ -813,6 +813,12 @@ describe("the offer stands only while the steps it fills are editable", () => {
     ).toBe(true);
     expect(
       mountedConfigurationOfferable(
+        { status: "refused", error: "not a configuration" },
+        false,
+      ),
+    ).toBe(true);
+    expect(
+      mountedConfigurationOfferable(
         mountedConfigurationRead(opened()).state,
         false,
       ),

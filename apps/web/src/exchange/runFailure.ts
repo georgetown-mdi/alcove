@@ -1521,7 +1521,7 @@ function browserSftpSignInContent(
   // asked again by a retry, so it takes the retryable category.
   const signInRecovery = browserSftpSignInRecovery(error);
   // The inviter's password is typed at the run, so a missing or refused one
-  // is typed again in the alert and the run retried on the same invitation.
+  // is typed again under the alert and the run retried on the same invitation.
   if (signInRecovery === "change-connection" && seat === "inviter")
     return {
       category: "exchange",

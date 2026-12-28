@@ -793,6 +793,8 @@ function applyAction(
       return {
         ...state,
         ...readingAgain(state),
+        // Closing the configuration again is announced only as a change.
+        editorAnnouncement: "",
       };
     case "mounted-configuration-read": {
       // A sealed draft is an invitation already minted from other terms: the

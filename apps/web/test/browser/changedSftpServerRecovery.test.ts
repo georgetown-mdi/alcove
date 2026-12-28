@@ -15,6 +15,7 @@ import { failureFor } from "@exchange/runFailure";
 import { initialRun } from "@exchange/exchangeRun";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
+import { failureControlNames } from "./failureArea";
 
 import type { InviterRunBasis } from "@psi/invitation";
 
@@ -37,13 +38,6 @@ const REFUSAL = new JobApiRequestError(
   "sftp-server-changed",
   { host: "sftp.elsewhere.example", port: 2222, username: "county" },
 );
-
-function alertButtons(): Array<string> {
-  return Array.from(
-    app.container.querySelectorAll('[role="alert"] button'),
-    (control) => control.textContent.trim(),
-  );
-}
 
 function renderRefusedRun() {
   const onReopenConfiguration = vi.fn();
@@ -88,7 +82,7 @@ describe("a run refused over a changed SFTP server", () => {
         ),
       )
       .toBeVisible();
-    expect(alertButtons()).toEqual([REOPEN_CONFIGURATION_LABEL]);
+    expect(failureControlNames()).toEqual([REOPEN_CONFIGURATION_LABEL]);
 
     await userEvent.click(
       page.getByRole("button", { name: REOPEN_CONFIGURATION_LABEL }),

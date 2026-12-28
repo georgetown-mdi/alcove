@@ -52,6 +52,7 @@ import {
 } from "./mountedConfiguration";
 import {
   OpenedSharedFolderExposureNotice,
+  SharedFolderExposureAnnouncement,
   SharedFolderExposureNotice,
 } from "./SharedFolderExposureNotice";
 import {
@@ -487,6 +488,12 @@ export function ConsoleReviewCreateSection({
                 onCleared={onClearConnection}
               />
             )}
+          <SharedFolderExposureAnnouncement
+            chosen={
+              transport === "filedrop" && consoleRun && !runsOpenedSharedFolders
+            }
+            rendezvous={rendezvous}
+          />
           {transport === "filedrop" &&
             consoleRun &&
             !runsOpenedSharedFolders && (

@@ -8,6 +8,7 @@ import {
   TRUST_PRESENTED_FINGERPRINT_LABEL,
 } from "@console/partnerCertificateRefusal";
 
+import { expectAnswerFocused, failureControlNames } from "./failureArea";
 import { expectConsole } from "./expectedConsole";
 
 /** The terminal of a run whose partner presented a certificate other than the
@@ -87,11 +88,6 @@ async function expectTrustAnswered(
   await page
     .getByRole("button", { name: TRUST_PRESENTED_FINGERPRINT_LABEL })
     .click();
-  await expect
-    .element(page.getByText(step, { exact: true }))
-    .toHaveAttribute("role", "status");
-  const alert = page.getByRole("alert").element();
-  expect(
-    [...alert.querySelectorAll("button, a")].map((el) => el.textContent),
-  ).toEqual(actions);
+  await expectAnswerFocused(step);
+  expect(failureControlNames()).toEqual(actions);
 }

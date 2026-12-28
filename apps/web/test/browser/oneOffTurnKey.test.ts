@@ -56,6 +56,7 @@ import { useFinishedRunTurnToken } from "@web/useFinishedRunTurnToken";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { lifecycleCall, lifecycleCalls } from "./moduleMocks";
 import { encodeAcceptToken } from "./acceptFixtures";
+import { failureArea } from "./failureArea";
 import { setOwnRelay } from "./connectionSettings";
 
 // A one-off exchange's Cloudflare TURN key: the key id goes to the invitation's
@@ -150,11 +151,10 @@ const keyIdField = () =>
 const tokenField = () =>
   page.getByLabelText(TURN_PROVIDER_TOKEN_LABEL, { exact: true });
 const heading = () => page.getByRole("heading", { level: 1 });
-const alertTokenField = () =>
-  page
-    .getByRole("alert")
-    .first()
-    .getByLabelText(TURN_PROVIDER_TOKEN_LABEL, { exact: true });
+const failureTokenField = async () =>
+  (await failureArea()).getByLabelText(TURN_PROVIDER_TOKEN_LABEL, {
+    exact: true,
+  });
 const RETYPE_STEP = "Enter the token again below, then choose Try again.";
 
 /** Every value in every store but `except` of every IndexedDB database of this
@@ -472,9 +472,7 @@ describe("an inviter's Cloudflare TURN key", () => {
     await expect
       .element(button("Start over with a fresh invitation"))
       .toBeInTheDocument();
-    const retype = alert.getByLabelText(TURN_PROVIDER_TOKEN_LABEL, {
-      exact: true,
-    });
+    const retype = await failureTokenField();
     await expect.element(retype).toHaveValue("");
     await expect
       .element(retype)
@@ -503,7 +501,7 @@ describe("an inviter's Cloudflare TURN key", () => {
     await expect
       .element(button("Start over with a fresh invitation"))
       .toBeInTheDocument();
-    expect(alertTokenField().query()).toBeNull();
+    expect((await failureTokenField()).query()).toBeNull();
     expect(document.body.textContent).not.toContain("below");
   });
 
@@ -513,7 +511,7 @@ describe("an inviter's Cloudflare TURN key", () => {
     await button("Create invitation").click();
     await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(1));
     await failRun(0, 201);
-    expect(alertTokenField().query()).toBeNull();
+    expect((await failureTokenField()).query()).toBeNull();
     await button("Try again").click();
     await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(2));
 
@@ -528,7 +526,7 @@ describe("an inviter's Cloudflare TURN key", () => {
     );
     await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(1));
     await failRun(0, 201);
-    expect(alertTokenField().query()).toBeNull();
+    expect((await failureTokenField()).query()).toBeNull();
     expect(mint.sent).toEqual([]);
   });
 
@@ -588,14 +586,7 @@ describe("an invitation waited on again after a reload", () => {
     await expectTokenWrittenNowhere();
 
     await failRun(0, 401);
-    await expect
-      .element(
-        page
-          .getByRole("alert")
-          .first()
-          .getByLabelText(TURN_PROVIDER_TOKEN_LABEL, { exact: true }),
-      )
-      .toHaveValue("");
+    await expect.element(await failureTokenField()).toHaveValue("");
   });
 });
 
@@ -643,10 +634,7 @@ describe("an acceptor's Cloudflare TURN key", () => {
   test("a refused token is asked for again beside the retry", async () => {
     await acceptWithKey();
     await failRun(0, 403);
-    const retype = page
-      .getByRole("alert")
-      .first()
-      .getByLabelText(TURN_PROVIDER_TOKEN_LABEL, { exact: true });
+    const retype = await failureTokenField();
     await expect.element(retype).toHaveValue("");
     await userEvent.fill(retype, RETYPED);
     await button("Try again").click();
@@ -707,7 +695,7 @@ describe("an acceptor's Cloudflare TURN key", () => {
           }),
         )
         .toBeInTheDocument();
-      expect(alertTokenField().query()).toBeNull();
+      expect((await failureTokenField()).query()).toBeNull();
       expect(document.body.textContent).not.toContain("below");
       expect(document.body.textContent).not.toContain(
         CHANGE_CONNECTION_SETTINGS_LABEL,
@@ -723,7 +711,7 @@ describe("an acceptor's Cloudflare TURN key", () => {
     await button("Start exchange").click();
     await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(1));
     await failRun(0, 201);
-    expect(alertTokenField().query()).toBeNull();
+    expect((await failureTokenField()).query()).toBeNull();
     await button("Try again").click();
     await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(2));
     expect(mint.sent).toEqual([]);
@@ -733,7 +721,7 @@ describe("an acceptor's Cloudflare TURN key", () => {
     await acceptWithKey();
     await failRun(0, 403);
     await expect.element(page.getByText(RETYPE_STEP)).toBeInTheDocument();
-    await userEvent.fill(alertTokenField(), RETYPED);
+    await userEvent.fill(await failureTokenField(), RETYPED);
     await button(CHANGE_CONNECTION_SETTINGS_LABEL).click();
     await expect.element(keyIdField()).toHaveValue(KEY_ID);
     await expect.element(tokenField()).toHaveValue("");

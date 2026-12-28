@@ -95,6 +95,11 @@ import {
   loseOwnRunEvents,
 } from "./reattachedRun";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
+import {
+  failureArea,
+  failureControlNames,
+  failureControls,
+} from "./failureArea";
 import { expectConsole } from "./expectedConsole";
 import { openDisclosure } from "./collapsePanels";
 import { runClickHandler } from "./heldButton";
@@ -789,11 +794,7 @@ describe("console acceptor of a webrtc invitation", () => {
     const alertText = document.querySelector('[role="alert"]')?.textContent;
     expect(alertText).not.toContain("\u001b");
     expect(alertText).not.toContain("If the reason is");
-    const refusalButtons = Array.from(
-      document.querySelectorAll('[role="alert"] button, [role="alert"] a'),
-      (control) => control.textContent.trim(),
-    );
-    expect(refusalButtons).toEqual([
+    expect(failureControlNames()).toEqual([
       "Back to your columns",
       "Start over with a fresh invitation",
     ]);
@@ -820,13 +821,8 @@ describe("console acceptor of a webrtc invitation", () => {
     await expect
       .element(page.getByText("The console no longer has this invitation"))
       .toBeInTheDocument();
-    const actions = Array.from(
-      document.querySelectorAll('[role="alert"] button, [role="alert"] a'),
-    );
-    expect(actions.map((action) => action.textContent.trim())).toEqual([
-      "Go to start page",
-    ]);
-    expect(actions[0].getAttribute("href")).toBe("/quick");
+    expect(failureControlNames()).toEqual(["Go to start page"]);
+    expect(failureControls()[0].getAttribute("href")).toBe("/quick");
   });
 
   test("offers Try again when the server changed between setting it and creating the run", async () => {
@@ -886,12 +882,7 @@ describe("console acceptor once the invitation is accepted", () => {
       sanitizeForDisplay("retain_files cannot be \u001b[31mset"),
     );
     expect(alertText).not.toContain("\u001b");
-    expect(
-      Array.from(
-        document.querySelectorAll('[role="alert"] button, [role="alert"] a'),
-        (control) => control.textContent.trim(),
-      ),
-    ).toEqual(["Back to your columns"]);
+    expect(failureControlNames()).toEqual(["Back to your columns"]);
 
     await page.getByRole("button", { name: "Back to your columns" }).click();
     await openDisclosure(/How files are handled/);
@@ -3320,9 +3311,14 @@ describe("console acceptor recoveries against the run's exchange record", () => 
       },
     });
     api.closeEvents();
-    const alert = page.getByRole("alert", {
-      name: "Your partner asked for a column you do not send",
-    });
+    await expect
+      .element(
+        page.getByRole("alert", {
+          name: "Your partner asked for a column you do not send",
+        }),
+      )
+      .toBeInTheDocument();
+    const alert = await failureArea();
     await expect
       .element(alert.getByText(/Your partner asked for "phone"/))
       .toBeInTheDocument();

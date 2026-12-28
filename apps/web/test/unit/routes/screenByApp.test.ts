@@ -67,7 +67,7 @@ describe("the screen each app's route renders", () => {
     {
       path: "/",
       route: IndexRoute,
-      consoleApp: "RecoveredExchangePanel ConsoleLobby",
+      consoleApp: "ConsoleLobby",
       webApp: "SavedExchangesHome",
     },
     {

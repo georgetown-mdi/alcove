@@ -23,6 +23,7 @@ import {
   NoMountedFolderNotice,
   RefreshButton,
 } from "./mountListing";
+import { STAGE_HEADING, useStageFocus } from "./stageFocus";
 import { breadcrumbTrail, enterSubdir, fileSubPath } from "./mountNavigation";
 
 import type {
@@ -90,8 +91,8 @@ function secretsLiveMessage(
  * named config gap (name `JOB_SECRETS_DIR`), not a dead end, reusing the shared
  * listing shell ({@link MountStateNotice}). The remedy differs by caller, so an
  * unconfigured mount's copy is the caller's ({@link unconfiguredNotice}). A polite status
- * region announces each resolved listing, and focus follows a navigation so a
- * screen-reader user is not stranded.
+ * region announces each resolved listing, and focus follows a navigation to the
+ * new listing's heading ({@link useStageFocus}).
  */
 export function SecretsFilePicker({
   onSelect,
@@ -160,15 +161,7 @@ export function SecretsFilePicker({
     void load(mount, subPath);
   }, [mount, subPath, load]);
 
-  // Focus the stage once a navigation resolves so a screen-reader user is not
-  // stranded on a control that unmounted; skipped on mount so initial focus stays
-  // put.
-  const stageRef = useRef<HTMLDivElement>(null);
-  const stageMounted = useRef(false);
-  useEffect(() => {
-    if (stageMounted.current) stageRef.current?.focus();
-    stageMounted.current = true;
-  }, [subPath]);
+  const stageFocus = useStageFocus(listing);
 
   const refresh = useCallback(
     () => void load(mount, subPath),
@@ -185,7 +178,7 @@ export function SecretsFilePicker({
           {folderCredentialNotice(onWindows)}
         </Text>
       )}
-      <div ref={stageRef} tabIndex={-1} style={{ outline: "none" }}>
+      <div {...stageFocus}>
         {renderListing(listing, mount, subPath, unconfiguredNotice, purpose, {
           onEnter: (name) => setSubPath(enterSubdir(subPath, name)),
           onNavigate: (next) => setSubPath(next),
@@ -303,6 +296,14 @@ function renderListing(
     </nav>
   );
 
+  const folder = subPath.at(-1);
+  const heading = (
+    <VisuallyHidden {...STAGE_HEADING}>
+      Files in{" "}
+      {folder === undefined ? names.phrase : sanitizeForDisplay(folder)}
+    </VisuallyHidden>
+  );
+
   // A configured-but-unreadable subdirectory: the breadcrumb still lets the
   // operator step back out, so it is not a dead end.
   if (!listing.readable)
@@ -339,6 +340,7 @@ function renderListing(
 
   return (
     <Stack gap="sm">
+      {heading}
       <Group justify="space-between" align="center">
         {breadcrumb}
         {refresh}

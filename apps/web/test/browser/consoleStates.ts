@@ -436,12 +436,9 @@ export const CONSOLE_ROUTE_STATES: ReadonlyArray<ConsoleState> = [
     heading: /./,
     node: () =>
       Promise.resolve(
-        createElement(
-          "div",
-          null,
-          createElement(RecoveredExchangePanel),
-          createElement(ConsoleLobby),
-        ),
+        createElement(ConsoleLobby, {
+          earlierExchange: createElement(RecoveredExchangePanel),
+        }),
       ),
   },
   {

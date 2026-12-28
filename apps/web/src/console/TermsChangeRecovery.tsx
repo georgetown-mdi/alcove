@@ -2,6 +2,8 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import { Button, Group, Text } from "@mantine/core";
 
+import { AnswerInPlace } from "@components/AnswerInPlace";
+import { StatusRegion } from "@components/StatusRegion";
 import { TermsChangeDelta } from "@components/TermsChangeDelta";
 import { applyJobTermsProposal } from "@psi/jobClient/termsProposalClient";
 import { readJobRendezvous } from "@psi/jobClient/workInputClient";
@@ -29,13 +31,21 @@ import type { TermsApplyOutcomeMessage } from "./termsChangeRecoveryModel";
 
 /** Why an apply wrote nothing, announced, and the command it names after the
  * announced sentence, so the region reads the sentence alone. */
-function ApplyFailure({ outcome }: { outcome: TermsApplyOutcomeMessage }) {
+function ApplyFailure({
+  outcome,
+}: {
+  outcome: TermsApplyOutcomeMessage | undefined;
+}) {
   return (
     <>
-      <Text size="sm" mt="xs" role="status">
-        {outcome.message}
-      </Text>
-      {outcome.command !== undefined && (
+      <StatusRegion>
+        {outcome !== undefined && (
+          <Text size="sm" mt="xs">
+            {outcome.message}
+          </Text>
+        )}
+      </StatusRegion>
+      {outcome?.command !== undefined && (
         <OneOffCommandLines
           command={outcome.command}
           ariaLabel="terms apply command"
@@ -140,16 +150,22 @@ export function TermsChangeRecovery({
           write={apply}
         />
       )}
-      {state.status === "failed" && <ApplyFailure outcome={state.outcome} />}
+      {offersApply && state.status !== "applied" && (
+        <ApplyFailure
+          outcome={state.status === "failed" ? state.outcome : undefined}
+        />
+      )}
       {state.status === "applied" && (
         <>
-          <Text size="sm" mt="xs" role="status">
-            {onReviewApplied === undefined
-              ? TERMS_APPLIED_ELSEWHERE_TEXT
-              : state.warningNotice === undefined
-                ? TERMS_APPLIED_TEXT
-                : TERMS_APPLIED_WARNED_TEXT}
-          </Text>
+          <AnswerInPlace>
+            <Text size="sm" mt="xs">
+              {onReviewApplied === undefined
+                ? TERMS_APPLIED_ELSEWHERE_TEXT
+                : state.warningNotice === undefined
+                  ? TERMS_APPLIED_TEXT
+                  : TERMS_APPLIED_WARNED_TEXT}
+            </Text>
+          </AnswerInPlace>
           {state.warningNotice !== undefined && (
             <CliWarningAlert notice={state.warningNotice} />
           )}

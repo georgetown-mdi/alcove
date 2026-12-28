@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef } from "react";
 
 import { Alert, Button, FileButton, Loader } from "@mantine/core";
 import { useNavigate } from "@tanstack/react-router";
@@ -331,10 +331,12 @@ export function ManagedRunSurface({ id }: { id: string }) {
             onDeleted={() => navigate({ to: "/saved" })}
           />
         ) : load.kind === "loading" ? (
-          <>
+          // Keyed, so that this heading leaves the page with the focus and the
+          // settled view's own heading takes it.
+          <Fragment key="loading">
             <h1 tabIndex={-1}>Loading exchange</h1>
             <Loader />
-          </>
+          </Fragment>
         ) : outputs !== undefined ? (
           <>
             <CompletionHeading outputs={outputs} />

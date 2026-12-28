@@ -22,6 +22,9 @@ const PASTE_INVITATION_HEADING_ID = "paste-invitation-heading";
 export interface LobbyProps {
   /** Whether the page takes the wide column. */
   wide?: boolean;
+  /** The panel about an exchange an earlier visit started, under the page's own
+   * heading. */
+  earlierExchange?: ReactNode;
   /** The working folder's card, above the cards that start an exchange. */
   workingFolder?: ReactNode;
   invitation: LobbyInvitation;
@@ -50,6 +53,7 @@ export interface LobbyProps {
  */
 export function Lobby({
   wide = false,
+  earlierExchange,
   workingFolder,
   invitation,
   invitationFileChooser,
@@ -80,6 +84,7 @@ export function Lobby({
       >
         <h1>{HOME_HEADLINE}</h1>
         <p className={styles.tagline}>{HOME_TAGLINE}</p>
+        {earlierExchange}
         {workingFolder}
         <VisuallyHidden component="h2">
           Start a private data exchange
