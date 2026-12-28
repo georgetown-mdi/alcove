@@ -432,7 +432,9 @@ describe("what a completed unattended run leaves for the next visit", () => {
       browserScheduleTickSeams(new AbortController().signal).runAttempt(
         attempt(),
       ),
-    ).resolves.toBeUndefined();
+    ).resolves.toMatchObject({
+      lastRun: { at: RUN_AT, outcome: "succeeded" },
+    });
 
     expect(error).toHaveBeenCalled();
     error.mockRestore();
@@ -564,7 +566,9 @@ describe("where a completed unattended run's results go", () => {
       browserScheduleTickSeams(new AbortController().signal).runAttempt(
         attemptFor(folder.record),
       ),
-    ).resolves.toBeUndefined();
+    ).resolves.toMatchObject({
+      lastRun: { at: RUN_AT, outcome: "succeeded" },
+    });
 
     // The results are in the folder, so the lost note parks no second copy.
     expect(folder.written).toHaveLength(1);
@@ -684,7 +688,9 @@ describe("a result larger than this browser keeps", () => {
       browserScheduleTickSeams(new AbortController().signal).runAttempt(
         attempt(),
       ),
-    ).resolves.toBeUndefined();
+    ).resolves.toMatchObject({
+      lastRun: { at: RUN_AT, outcome: "succeeded" },
+    });
 
     expect(error).toHaveBeenCalled();
     error.mockRestore();
@@ -1015,7 +1021,9 @@ describe("the signed receipt of a scheduled run of an exchange that signs", () =
       browserScheduleTickSeams(new AbortController().signal).runAttempt(
         attempt(),
       ),
-    ).resolves.toBeUndefined();
+    ).resolves.toMatchObject({
+      lastRun: { at: RUN_AT, outcome: "succeeded" },
+    });
     expect(error).toHaveBeenCalled();
     error.mockRestore();
   });
@@ -1155,7 +1163,9 @@ describe("the backup a completed unattended run takes", () => {
       browserScheduleTickSeams(new AbortController().signal).runAttempt(
         attemptFor(results.record),
       ),
-    ).resolves.toBeUndefined();
+    ).resolves.toMatchObject({
+      lastRun: { at: RUN_AT, outcome: "succeeded" },
+    });
 
     expect(results.written).toHaveLength(1);
     expect(mockedWrittenNote).toHaveBeenCalledTimes(1);
