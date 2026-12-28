@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 
 import { Alert, Button } from "@mantine/core";
 import { Link } from "@tanstack/react-router";
-import { firstPartyNote } from "@alcove/untrusted-text/sanitizeForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { DisclosureSection } from "@components/DisclosureSection";
 import { RunCommandLines } from "@components/RunCommandLines";
@@ -142,7 +142,7 @@ function ConfigurationRows({ record }: { record: ManagedExchangeRecord }) {
             ? [
                 {
                   label: "Your side",
-                  value: firstPartyNote(SIDE_LABELS[record.side]),
+                  value: sanitizeForDisplay(SIDE_LABELS[record.side]),
                 },
               ]
             : []),

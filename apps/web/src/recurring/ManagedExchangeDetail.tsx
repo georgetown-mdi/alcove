@@ -10,8 +10,8 @@ import {
   VisuallyHidden,
 } from "@mantine/core";
 import { Link } from "@tanstack/react-router";
-import { firstPartyNote } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { alertRoleFor } from "@theme";
 
@@ -456,7 +456,7 @@ function ConfigurationView({
             ? [
                 {
                   label: "Your side",
-                  value: firstPartyNote(SIDE_LABELS[record.side]),
+                  value: sanitizeForDisplay(SIDE_LABELS[record.side]),
                 },
               ]
             : []),
