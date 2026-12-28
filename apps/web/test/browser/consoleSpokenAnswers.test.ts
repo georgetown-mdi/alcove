@@ -14,6 +14,7 @@ import { DirectExchangeScreen } from "@console/DirectExchangeScreen";
 import { OPEN_CONFIGURATION_LABEL } from "@console/mountedConfiguration";
 import { RecoveredExchangePanel } from "@console/RecoveredExchangePanel";
 import { SharedFolderConfirmation } from "@console/SharedFolderConfirmation";
+import { SignalingServerCard } from "@console/SignalingServerCard";
 import { WorkingFolderCard } from "@console/WorkingFolderCard";
 
 import { AUTHORED_SFTP, stubConsoleJobApi } from "./consoleStates";
@@ -21,6 +22,8 @@ import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { listenForStatus } from "./spokenStatus";
 import { openDisclosure } from "./collapsePanels";
 import { reachReviewCreate } from "./acceptFixtures";
+
+import type { SignalingServerProjection } from "@alcove/console-job-api/signalingServer";
 
 // What the console's screens give a screen reader after a press: the answer
 // spoken from a region the page already had, and the focus on a control or a
@@ -250,6 +253,39 @@ test("setting a coordination server says so and focuses the button that changes 
     .poll(() => listening?.heard().join("\n"))
     .toContain("The address was set.");
   await expect.element(button("Change address or relay")).toHaveFocus();
+});
+
+describe("the coordination server's form", () => {
+  const address = page.getByLabelText("Coordination server or web app address");
+  const card = (server: SignalingServerProjection | null) =>
+    createElement(SignalingServerCard, {
+      server,
+      onSet: () => undefined,
+      onCleared: () => undefined,
+    });
+
+  test("opened to change the address, has its first field focused, and Cancel focuses the button again", async () => {
+    app.render(
+      card({
+        host: "signal.example.org",
+        port: 8443,
+        path: "/api/",
+        secure: true,
+        warnings: [],
+      }),
+    );
+    await button("Change address or relay").click();
+    await expect.element(address).toHaveFocus();
+    await button("Cancel").click();
+    await expect.element(button("Change address or relay")).toHaveFocus();
+  });
+
+  test("shown at first with no server set, leaves the focus alone", async () => {
+    app.render(card(null));
+    await expect.element(address).toBeInTheDocument();
+    await flushPendingUpdates();
+    expect(document.activeElement).toBe(document.body);
+  });
 });
 
 test("a missing working folder is spoken by its title alone, once it is known", async () => {

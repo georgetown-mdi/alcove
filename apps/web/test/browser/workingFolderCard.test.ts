@@ -8,6 +8,7 @@ import { createElement } from "react";
 
 import "@mantine/core/styles.css";
 
+import { ARRIVAL_DELAY_MS } from "@components/useDeferredAnnouncement";
 import { WorkingFolderCard } from "@console/WorkingFolderCard";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
@@ -78,6 +79,39 @@ describe("the console's working folder", () => {
       .toBeVisible();
     await button("Change folder").click();
     await expect.element(pathBox()).toHaveValue(OTHER);
+  });
+
+  test("a missing folder reported late is spoken from a region that was empty first", async () => {
+    stubConsoleJobApi({
+      routes: { [GET]: { body: { folder: FOLDER, missingFolder: OTHER } } },
+    });
+    const answer = window.fetch;
+    vi.stubGlobal("fetch", async (...request: Parameters<typeof fetch>) => {
+      await new Promise((resolve) => setTimeout(resolve, 2 * ARRIVAL_DELAY_MS));
+      return answer(...request);
+    });
+    const regionTexts: Array<{ text: string | null; at: number }> = [];
+    const observer = new MutationObserver(() => {
+      const region = document.querySelector('[role="status"]');
+      if (region !== null && regionTexts.at(-1)?.text !== region.textContent)
+        regionTexts.push({ text: region.textContent, at: performance.now() });
+    });
+    observer.observe(document.body, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+    try {
+      app.render(createElement(WorkingFolderCard, { onChanged: () => {} }));
+      await expect
+        .poll(() => regionTexts.map(({ text }) => text))
+        .toEqual(["", "The folder you used last is not there"]);
+    } finally {
+      observer.disconnect();
+    }
+    const [empty, spoken] = regionTexts;
+    // Half the delay, so that a timer's rounding does not matter.
+    expect(spoken.at - empty.at).toBeGreaterThan(ARRIVAL_DELAY_MS / 2);
   });
 
   test("a pasted path is sent as it is, and the change reported once made", async () => {

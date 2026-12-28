@@ -281,6 +281,7 @@ export function SignalingServerCard({
   const [refusal, setRefusal] = useState<string | undefined>(undefined);
   const [justSet, setJustSet] = useState(false);
   const { triggerRef } = usePickerFocus(server === null || editing);
+  const { fieldRef, focusFieldNext } = useOpenCloseFocus<HTMLInputElement>();
 
   function changeRelay(change: Partial<OwnRelayDraft>) {
     setRelay((draft) => ({ ...draft, ...change }));
@@ -296,6 +297,7 @@ export function SignalingServerCard({
     setAddress(held.webAppOrigin ?? signalingServerAddress(held));
     resetRelay(ownRelayDraft(held.ownRelay));
     setJustSet(false);
+    focusFieldNext();
     setEditing(true);
   }
 
@@ -460,6 +462,7 @@ export function SignalingServerCard({
     <Stack gap="xs" mt="xs">
       <VisuallyHidden role="status" />
       <TextInput
+        ref={fieldRef}
         label="Coordination server or web app address"
         description="A coordination server's wss:// address, or an Alcove web app's https:// address, which names its own coordination server."
         placeholder="wss://... or https://..."

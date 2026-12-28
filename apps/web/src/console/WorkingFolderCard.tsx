@@ -60,6 +60,15 @@ function shown(folder: string): string {
   return renderOperatorSuppliedText(operatorSuppliedText(folder));
 }
 
+/** The status region that speaks the notice's title. Mounted with the report,
+ * so that the title waits from the region's own mount. */
+function MissingFolderRegion({ missing }: { missing: boolean }) {
+  const announcement = useDeferredAnnouncement(
+    missing ? MISSING_FOLDER_TITLE : "",
+  );
+  return <VisuallyHidden role="status">{announcement}</VisuallyHidden>;
+}
+
 /**
  * The working folder of a console on the native Windows install, with a
  * notice where the console could not find the folder used last, and the
@@ -87,10 +96,6 @@ export function WorkingFolderCard({ onChanged }: { onChanged: () => void }) {
       dialog.current?.abort();
     };
   }, []);
-
-  const missingAnnouncement = useDeferredAnnouncement(
-    report?.missingFolder === undefined ? "" : MISSING_FOLDER_TITLE,
-  );
 
   if (report === undefined) return null;
   const current = shown(report.folder);
@@ -146,7 +151,7 @@ export function WorkingFolderCard({ onChanged }: { onChanged: () => void }) {
 
   return (
     <Stack gap="xs" mb="md" className={styles.wrapLongText}>
-      <VisuallyHidden role="status">{missingAnnouncement}</VisuallyHidden>
+      <MissingFolderRegion missing={missing !== undefined} />
       {missing !== undefined && (
         <Alert
           color="warn"
