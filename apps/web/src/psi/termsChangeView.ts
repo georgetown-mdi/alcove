@@ -1,7 +1,5 @@
-import {
-  WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-  sanitizeForDisplay,
-} from "@alcove/untrusted-text/sanitizeForDisplay";
+import { WARNING_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
+import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { termsDeltaSections } from "@alcove/core/termsDeltaDisplay";
 
 import type { TermsDelta } from "@alcove/core/linkageTermsNegotiation";
@@ -24,8 +22,8 @@ function sentenceCased(label: string): string {
  * sections (`termsDeltaSections`), in the command line's order and under its
  * labels. `delta` holds partner-chosen names and diagnostics; `escaped` says
  * whether they arrived already escaped -- a console run's, which the CLI and
- * the relay escaped -- or raw from this browser's own run, which are escaped
- * here as the command line escapes them.
+ * the relay escaped -- or raw from this browser's own run, which are redacted
+ * and escaped here as the command line does.
  */
 export function termsChangeView(
   delta: TermsDelta,
@@ -34,7 +32,10 @@ export function termsChangeView(
   const shown = (text: string, maxLength?: number): string =>
     escaped
       ? text
-      : sanitizeForDisplay(text, maxLength !== undefined ? { maxLength } : {});
+      : redactAndSanitizeForDisplay(
+          text,
+          maxLength !== undefined ? { maxLength } : {},
+        );
   return termsDeltaSections(delta).map((section) => {
     switch (section.kind) {
       case "columns":

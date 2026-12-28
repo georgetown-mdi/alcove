@@ -21,6 +21,7 @@ import {
   sanitizeKeepingLineBreaks,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { LOG_LINE_PREFIX } from "@alcove/untrusted-text/logger";
+import { MAX_PAYLOAD_ENTRIES } from "@alcove/linkage-terms/linkageTermsSchema";
 import { failureCauseFromUntrusted } from "@alcove/failure-causes/failureCause";
 import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
 import { partnerOriginText } from "@alcove/untrusted-text/partnerOriginText";
@@ -836,20 +837,21 @@ function relayedProxySteps(value: unknown): Array<string> | undefined {
 }
 
 /**
- * The most names or diagnostics one list of a relayed terms change keeps, and
- * the most column names a relayed `payloadReceiveTaken` warning keeps. A terms
- * document bounds its own lists well below this; the bound holds a subverted
- * source to a size the console's page can lay out.
+ * The most diagnostics a relayed terms change holds, and the most column names
+ * a relayed `payloadReceiveTaken` warning keeps. The bound holds a subverted
+ * source to a size the console's page can lay out. A terms change's column
+ * lists hold as many names as a terms document may declare.
  */
 export const RELAY_TERMS_CHANGE_LIST_CAP = 256;
 
-/** One column list of a relayed terms change: strings only, each escaped. */
+/** One list of a relayed terms change, at most `maxEntries` long: strings
+ * only, each escaped. */
 function relayedNames(
   value: unknown,
+  maxEntries: number,
   maxLength?: number,
 ): Array<string> | undefined {
-  if (!Array.isArray(value) || value.length > RELAY_TERMS_CHANGE_LIST_CAP)
-    return undefined;
+  if (!Array.isArray(value) || value.length > maxEntries) return undefined;
   if (!value.every((entry) => typeof entry === "string")) return undefined;
   return value.map((entry: string) =>
     sanitizeForDisplay(entry, maxLength !== undefined ? { maxLength } : {}),
@@ -919,8 +921,8 @@ function relayedColumnsChange(
 ): { added: Array<string>; removed: Array<string> } | undefined {
   if (value === null || typeof value !== "object") return undefined;
   const { added, removed } = value as Record<string, unknown>;
-  const addedNames = relayedNames(added);
-  const removedNames = relayedNames(removed);
+  const addedNames = relayedNames(added, MAX_PAYLOAD_ENTRIES);
+  const removedNames = relayedNames(removed, MAX_PAYLOAD_ENTRIES);
   return addedNames !== undefined && removedNames !== undefined
     ? { added: addedNames, removed: removedNames }
     : undefined;
@@ -944,6 +946,7 @@ function relayedTermsChange(
   if (firstRun !== undefined && typeof firstRun !== "boolean") return undefined;
   const otherTerms = relayedNames(
     source.otherTerms,
+    RELAY_TERMS_CHANGE_LIST_CAP,
     WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   );
   if (otherTerms === undefined) return undefined;

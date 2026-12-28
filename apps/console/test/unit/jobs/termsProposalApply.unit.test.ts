@@ -21,6 +21,7 @@ import {
 } from "@alcove/console-job-api/intentSchemas";
 import { termsApplyArgv, termsProposalDigest } from "@jobs/termsProposal";
 import { JobManager } from "@jobs/jobManager";
+import { MAX_PAYLOAD_ENTRIES } from "@alcove/linkage-terms/linkageTermsSchema";
 import { TERMS_DIFFER_STOPPED } from "@alcove/failure-causes/termsDifference";
 import { validateAndSanitizeEvent } from "@jobs/cliDriver";
 
@@ -382,6 +383,26 @@ describe("the relayed terms change", () => {
       partnerDeduplicate: { expected: false, presented: true },
       otherTerms: ["x".repeat(600)],
     });
+  });
+
+  test("keeps every column a terms document may declare", () => {
+    const change = (count: number) => ({
+      proposalWritten: true,
+      received: {
+        added: Array.from({ length: count }, (_, i) => `column_${i}`),
+        removed: [],
+      },
+      otherTerms: [],
+    });
+    const relayed = (count: number) =>
+      validateAndSanitizeEvent({
+        ...REFUSAL_EVENT,
+        termsChange: change(count),
+      });
+    expect(relayed(MAX_PAYLOAD_ENTRIES)?.termsChange).toEqual(
+      change(MAX_PAYLOAD_ENTRIES),
+    );
+    expect(relayed(MAX_PAYLOAD_ENTRIES + 1)).not.toHaveProperty("termsChange");
   });
 
   test("says whether the run is a first one only where the event does", () => {
