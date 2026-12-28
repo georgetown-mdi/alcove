@@ -1356,12 +1356,15 @@ export const RECORD_NOT_OFFERED_CONFIRM: UntakenRecordConfirm = {
 /** The heading of a run whose events this page lost. */
 export const CONNECTION_LOST_HEADING = "Exchange may still be running";
 
+/** The label of each way on that leads to the start page. */
+export const START_PAGE_LABEL = "Go to start page";
+
 /** The way to the start page, which leaves the run on the console. */
 export function StartPageLink() {
   return (
     <div>
       <Button component={Link} to="/" variant="default" mt="sm">
-        Go to start page
+        {START_PAGE_LABEL}
       </Button>
     </div>
   );

@@ -1308,6 +1308,7 @@ describe("a console run that failed on a catalog cause", () => {
       category: "security",
       retry: "withheld",
       stepOutsideApp: true,
+      offersStartPage: true,
       reportedCause: "a message failed its integrity check",
     });
   });

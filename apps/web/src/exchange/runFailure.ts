@@ -273,8 +273,13 @@ export interface RunFailure {
   /** Set when the failure's own message states a step outside this
    * application, as for an SFTP server that takes no password or a
    * coordination server certificate this host does not trust, or leaves the
-   * step to the report beneath it. The seat offers no action. */
+   * step to the report beneath it. The seat offers no action, save the start
+   * page where {@link offersStartPage} is set. */
   stepOutsideApp?: true;
+  /** Set beside {@link stepOutsideApp} where the report may state no step: the
+   * inviter's and the acceptor's seat then offer the start page, the only way
+   * out of the run on a narrow screen. */
+  offersStartPage?: true;
   /** Set when a file with this side's name appeared while the partner never
    * arrived, so both sides likely set the same name. The seat offers its way
    * back to the settings, where that name is set, beside its retry. */
@@ -1600,6 +1605,7 @@ function securityContent(
         "The run stopped on a security check. The report below says which " +
         "one. If there is something for you to do, the report says that too.",
       stepOutsideApp: true,
+      offersStartPage: true,
       ...reportedCauseFields(sanitizedFailureMessage(error)),
     };
   // The authenticated key exchange failed closed: this connection could not
