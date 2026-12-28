@@ -50,6 +50,11 @@ export function FileDropzone({
         "aria-disabled": loading || undefined,
         disabled,
         tabIndex: 0,
+        // The zone empties the input before it opens it; the keyboard opens the
+        // input itself, which sends no change for the file it still holds.
+        onClick: (event) => {
+          event.currentTarget.value = "";
+        },
       }}
       onDrop={(files) => {
         const file = files.at(0);

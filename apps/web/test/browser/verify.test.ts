@@ -499,6 +499,63 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     expect(said).toEqual([region]);
   });
 
+  test("a run that faults takes the earlier verdict off the page, and the next verdict takes the focus", async () => {
+    const { record, keys } = await buildFixture();
+    await mountVerifyScreen();
+    await uploadAt(0, jsonFile("rec.json", serializeExchangeRecord(record)));
+    await uploadAt(
+      1,
+      jsonFile("rec.keys.json", serializeVerificationKeys(keys)),
+    );
+    await clickSettled(
+      page.getByRole("button", {
+        name: "Re-supply your files to open the commitments",
+      }),
+    );
+    await uploadAt(3, csvFile("input.csv", INPUT_CSV));
+    await uploadAt(4, csvFile("result.csv", RESULT_CSV));
+    const verify = page.getByRole("button", {
+      name: "Verify with these files",
+    });
+    const focused = () => document.activeElement?.textContent;
+    await clickSettled(verify);
+    await expect.poll(focused).toBe("Incomplete");
+
+    const read = vi.spyOn(Blob.prototype, "stream").mockImplementation(() => {
+      throw new Error("the read failed");
+    });
+    onTestFinished(() => read.mockRestore());
+    await clickSettled(verify);
+    await expect.poll(focused).toContain("Verification could not run");
+    expect(read).toHaveBeenCalled();
+    expect(page.getByText("What was checked").elements()).toHaveLength(0);
+
+    read.mockRestore();
+    await clickSettled(verify);
+    await expect.poll(focused).toBe("Incomplete");
+    expect(
+      page.getByText("Verification could not run").elements(),
+    ).toHaveLength(0);
+  });
+
+  test("a second run with the same inputs says the signed verdict again", async () => {
+    await verifyRecordAndSignedRecord();
+    const region = page.getByTestId("signed-verdict-announcement").element();
+    await expect.poll(() => region.textContent).toBe("Signed receipt verified");
+    const said: Array<string> = [];
+    const observer = new MutationObserver(() => said.push(region.textContent));
+    observer.observe(region, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+    onTestFinished(() => observer.disconnect());
+    await clickSettled(
+      page.getByRole("button", { name: "Verify with signed receipt" }),
+    );
+    await expect.poll(() => said).toEqual(["", "Signed receipt verified"]);
+  });
+
   // clickSettled() waits on disclosurePanelMoving(), which reads the inline
   // styles Mantine's Collapse writes. If an upgrade changes them, the wait ends
   // early and nothing else fails; this does, because the panel is then not read

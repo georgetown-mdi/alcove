@@ -186,12 +186,25 @@ export async function loadCSVFileOffMainThread(
     isBrowserFile(file) &&
     (spawnWorker !== undefined || shouldParseOffThread(file))
   ) {
-    const spawn =
-      spawnWorker ??
-      (await import("./csvParseWorkerClient")).defaultSpawnCSVParseWorker;
+    const spawn = spawnWorker ?? (await importDefaultSpawn());
     return parseInWorker(spawn(), file, byteCeiling, delimiter, signal);
   }
   return loadCSVFile(file, byteCeiling, delimiter);
+}
+
+/** The browser's own spawner. A failed import rejects with a TypeError, the name a
+ * read of a file that is gone also gives, so it is reported as an Error that says
+ * the page is at fault. */
+async function importDefaultSpawn(): Promise<SpawnCSVParseWorker> {
+  try {
+    return (await import("./csvParseWorkerClient")).defaultSpawnCSVParseWorker;
+  } catch (cause) {
+    throw new Error(
+      "This page could not load a part it needs to read a large file. " +
+        "Check your connection, reload the page, and choose the file again.",
+      { cause },
+    );
+  }
 }
 
 /**

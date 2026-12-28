@@ -817,8 +817,11 @@ export function VerifyReceiptScreen() {
       // The verify path is fail-safe in core (every check yields a status), so a
       // throw here is an unexpected fault -- show it sanitized, never raw,
       // and only while it is still this run's inputs that faulted.
-      if (verdictGeneration.isCurrent(token))
+      if (verdictGeneration.isCurrent(token)) {
+        setVerdict(undefined);
+        setSignedVerdict(undefined);
         setVerifyError(sanitizeErrorForDisplay(error));
+      }
     } finally {
       setVerifying(false);
     }
@@ -833,9 +836,10 @@ export function VerifyReceiptScreen() {
   const oneCsvAnnouncement = useDeferredAnnouncement(
     oneCsvSupplied ? ONE_CSV_NOTICE : "",
   );
-  // The focus speaks one verdict, the record's where there is one.
+  // The focus speaks one verdict, the record's where there is one. Empty while
+  // a run is under way, so that an unchanged verdict is spoken again.
   const signedVerdictAnnouncement = useDeferredAnnouncement(
-    verdict !== undefined && signedVerdict !== undefined
+    !verifying && verdict !== undefined && signedVerdict !== undefined
       ? signedVerdict.headline.title
       : "",
   );

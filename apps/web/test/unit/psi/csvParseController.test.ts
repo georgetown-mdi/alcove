@@ -1,6 +1,6 @@
 import { Readable } from "node:stream";
 
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, onTestFinished, test, vi } from "vitest";
 
 import {
   CSV_WORKER_FILE_BYTE_THRESHOLD,
@@ -9,6 +9,7 @@ import {
   replyBatchRows,
   shouldParseOffThread,
 } from "../../../src/psi/workers/csvParseController.js";
+import { fileReadFailureMessage } from "../../../src/exchange/fileReadFailure.js";
 
 import type {
   CSVParseRequest,
@@ -325,6 +326,44 @@ describe("loadCSVFileOffMainThread: worker dispatch", () => {
       loadCSVFileOffMainThread(file, { spawnWorker: () => fake }),
     ).rejects.toThrow(/could not be deserialized/);
     expect(fake.terminated).toBe(true);
+  });
+
+  test("a page that cannot load its own reader says so, and does not blame the file", async () => {
+    vi.stubGlobal("Worker", class {});
+    vi.doMock("../../../src/psi/workers/csvParseWorkerClient.js", () => {
+      throw new TypeError("Failed to fetch dynamically imported module");
+    });
+    onTestFinished(() => {
+      vi.doUnmock("../../../src/psi/workers/csvParseWorkerClient.js");
+      vi.unstubAllGlobals();
+    });
+    const file = new File(
+      [new Uint8Array(CSV_WORKER_FILE_BYTE_THRESHOLD + 1)],
+      "large.csv",
+    );
+    const error = await loadCSVFileOffMainThread(file).catch(
+      (thrown: unknown) => thrown,
+    );
+    expect(error).toMatchObject({
+      name: "Error",
+      message:
+        "This page could not load a part it needs to read a large file. " +
+        "Check your connection, reload the page, and choose the file again.",
+      cause: expect.any(Error),
+    });
+    expect(fileReadFailureMessage(error)).toMatch(
+      /^This page could not load a part it needs to read a large file\./,
+    );
+  });
+
+  test("a TypeError out of the parse keeps its name", async () => {
+    const fake = new FakeCSVParseWorker([
+      { ok: false, message: "network error", name: "TypeError" },
+    ]);
+    const file = new File(["a\n1\n"], "d.csv", { type: "text/csv" });
+    await expect(
+      loadCSVFileOffMainThread(file, { spawnWorker: () => fake }),
+    ).rejects.toMatchObject({ name: "TypeError", message: "network error" });
   });
 
   test("an abort mid-parse terminates the worker and rejects", async () => {

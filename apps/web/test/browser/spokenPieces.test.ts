@@ -85,6 +85,39 @@ describe("a drop zone's file button", () => {
     );
     await expect.poll(() => taken).toEqual(["clients.csv"]);
   });
+
+  // The browser sends no change event for the file an input already holds, and
+  // `userEvent.upload` sends one regardless, so the empty input is what shows
+  // that the same file can be chosen again.
+  test("lets go of its file when opened by the keyboard, so the same one is taken again", async () => {
+    const file = new File(["a\n"], "clients.csv", { type: "text/csv" });
+    app.render(zone({}));
+    await userEvent.upload(page.getByLabelText("Your data file"), file);
+    await expect.poll(() => taken).toEqual(["clients.csv"]);
+    expect(input().files).toHaveLength(1);
+
+    let opened = 0;
+    input().addEventListener("click", () => (opened += 1));
+    input().focus();
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => opened).toBe(1);
+    expect(input().files).toHaveLength(0);
+
+    await userEvent.upload(page.getByLabelText("Your data file"), file);
+    await expect.poll(() => taken).toEqual(["clients.csv", "clients.csv"]);
+  });
+
+  test("is opened once by a click on the zone", async () => {
+    app.render(zone({}));
+    const prompt = page.getByText("Drop your CSV here, or browse");
+    await expect.element(prompt).toBeInTheDocument();
+    let opened = 0;
+    input().addEventListener("click", () => (opened += 1));
+    await userEvent.click(prompt);
+    await expect.poll(() => opened).toBe(1);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(opened).toBe(1);
+  });
 });
 
 describe("the top bar's steps", () => {
