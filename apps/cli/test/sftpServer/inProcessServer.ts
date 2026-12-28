@@ -259,6 +259,8 @@ export async function startInProcessSftpServer(): Promise<InProcessSftpServer> {
 
   // Every userauth request the server has received, of any method and outcome.
   let authenticationEvents = 0;
+  let passwordsOffered = 0;
+  let refusingSignIns = false;
 
   // Track live connections so stop() can force them closed: server.close() only
   // fires its callback once every connection has ended, so a still-connected
@@ -300,6 +302,8 @@ export async function startInProcessSftpServer(): Promise<InProcessSftpServer> {
 
     client.on("authentication", (ctx) => {
       authenticationEvents += 1;
+      if (ctx.method === "password") passwordsOffered += 1;
+      if (refusingSignIns) return ctx.reject(["password", "publickey"]);
       const party =
         ctx.username === "usera"
           ? parties.usera
@@ -441,6 +445,10 @@ export async function startInProcessSftpServer(): Promise<InProcessSftpServer> {
     inject,
     sessionControls,
     authenticationEvents: () => authenticationEvents,
+    passwordsOffered: () => passwordsOffered,
+    refuseSignIns: () => {
+      refusingSignIns = true;
+    },
     acceptedConnectionsClosed(timeoutMs = 5_000): Promise<void> {
       if (clients.size === 0) return Promise.resolve();
       return new Promise<void>((resolve, reject) => {

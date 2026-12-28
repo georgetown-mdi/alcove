@@ -49,6 +49,7 @@ import {
   reconstructRecordFromArtifact,
 } from "@psi/managed/managedExchangeArtifact";
 import { APP_UPDATE_TAKEOVER_WAIT_MS } from "@psi/managed/managedAppUpdate";
+import { BrowserSshAuthenticationRefusedError } from "@psi/transport/browserSsh/browserSshErrors";
 import { MANAGED_INPUT_FILE_NAME } from "@psi/managed/managedInputHandle";
 import { ManagedExchangeExpiredError } from "@psi/managed/managedExpiry";
 import { ManagedExchangeLockUnavailableError } from "@psi/managed/managedExchangeLock";
@@ -1400,6 +1401,21 @@ describe("a window whose run refused the data channel the partner opened", () =>
       NO_STANDING_CONDITION,
     );
   });
+});
+
+test("a sign-in the SFTP server refused is offered once in a window", async () => {
+  const runner = harness({
+    records: [recordWith(SFTP_RECORD_FIELDS)],
+    startAt: "2026-01-06T14:00:00.000Z",
+    script: [
+      { kind: "fail", error: new BrowserSshAuthenticationRefusedError("ana") },
+      ...noShowScript(),
+    ],
+  });
+  const [entry] = await tickManagedSchedules(runner.seams);
+
+  expect(entry.attempts).toBe(1);
+  expect(entry.disposition).toBe("failed");
 });
 
 describe("a window whose run could not confirm a message write", () => {

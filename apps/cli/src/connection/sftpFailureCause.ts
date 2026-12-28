@@ -1,9 +1,9 @@
 // Names, by the failure-cause catalog, a first dial that never reached the SFTP
-// server, a sign-in it refused, and a folder it does not have; and states a
-// server lost after the run had connected in core's account of it. ssh2 reports
-// each in words of its own that name no server, user or folder, and a server
-// can write any of those words into its disconnect message, so what decides is
-// a network error code of this host's or the dial's own ending
+// server, a sign-in any dial was refused, and a folder it does not have; and
+// states a server lost after the run had connected in core's account of it. ssh2
+// reports each in words of its own that name no server, user or folder, and a
+// server can write any of those words into its disconnect message, so what
+// decides is a network error code of this host's or the dial's own ending
 // (./sftpDialEnding). A failure with neither is returned as it stands.
 
 import {
@@ -110,9 +110,9 @@ function explained(error: unknown, cause: FailureCause): Error {
 }
 
 /**
- * The failure of a run's first dial, made with `options` and ended by `ending`,
- * named when the server was not reached or refused the sign-in, else `error` as
- * it stands.
+ * The failure of a dial made with `options` and ended by `ending`, named when
+ * the server was not reached or refused the sign-in, else `error` as it stands.
+ * A re-dial takes it for a refused sign-in alone.
  *
  * @internal
  */
@@ -131,8 +131,7 @@ export function explainDialFailure(
  * The failure of a re-dial that ends a run which had connected: where
  * {@link explainDialFailure} would name a first dial's, core's account of a
  * server lost for `failedForMs`, in whole seconds rounded up, else `error` as
- * it stands. A refused sign-in takes that account too, since the server had
- * accepted the same credential.
+ * it stands. A refused sign-in arrives named already and keeps its own cause.
  *
  * @internal
  */

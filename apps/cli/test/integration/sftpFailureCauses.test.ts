@@ -61,12 +61,14 @@ function run({
   port = srv.port,
   password,
   folder = remotePath(srv, NS),
+  maxReconnectAttempts = 0,
   extra = [],
 }: {
   host?: string;
   port?: number;
   password?: string;
   folder?: string;
+  maxReconnectAttempts?: number;
   extra?: string[];
 }): Promise<FinishedCli> {
   const auth = serverAuth(srv.usera);
@@ -82,7 +84,7 @@ function run({
       secret === undefined ? "--server-private-key" : "--server-password",
       `@${credential}`,
       "--max-reconnect-attempts",
-      "0",
+      String(maxReconnectAttempts),
       "--event-stream",
       ...extra,
       `sftp://${auth.username}@${host}:${port}${folder}`,
@@ -112,8 +114,48 @@ function terminalOf(finished: FinishedCli): Record<string, unknown> {
 const headlineOf = (terminal: Record<string, unknown>): string =>
   String(terminal.message).split("\n")[0];
 
-test("a refused password names the user, and never the password", async () => {
-  const finished = await run({ password: WRONG_PASSWORD });
+/** An endpoint that forwards to the test server and counts its connections,
+ * each of which is one dial. */
+async function countingEndpoint(): Promise<{
+  host: string;
+  port: number;
+  connections: () => number;
+  stop: () => Promise<void>;
+}> {
+  const sockets: Socket[] = [];
+  let connections = 0;
+  const server = net.createServer((accepted) => {
+    connections += 1;
+    const forwarded = net.connect({ host: srv.host, port: srv.port });
+    sockets.push(accepted, forwarded);
+    accepted.on("error", () => forwarded.destroy());
+    forwarded.on("error", () => accepted.destroy());
+    accepted.pipe(forwarded);
+    forwarded.pipe(accepted);
+  });
+  await new Promise<void>((listening) => {
+    server.listen(0, "127.0.0.1", () => listening());
+  });
+  return {
+    host: "127.0.0.1",
+    port: (server.address() as AddressInfo).port,
+    connections: () => connections,
+    stop: async () => {
+      for (const socket of sockets) socket.destroy();
+      await new Promise<void>((closed) => server.close(() => closed()));
+    },
+  };
+}
+
+test("a refused password is offered once, and names the user and never the password", async () => {
+  const endpoint = await countingEndpoint();
+  const finished = await run({
+    host: endpoint.host,
+    port: endpoint.port,
+    password: WRONG_PASSWORD,
+    maxReconnectAttempts: 3,
+  }).finally(() => endpoint.stop());
+  expect(endpoint.connections(), describeCliRun("run", finished)).toBe(1);
   const { username } = srv.usera;
   const terminal = terminalOf(finished);
   expect(headlineOf(terminal)).toBe(
@@ -358,9 +400,11 @@ test.each(
     "Timed out while waiting for handshake",
   ].flatMap((text) => [text, `closing: ${text}`]),
 )(
-  "a server that disconnects before the key exchange saying '%s' names no cause",
+  "a server that disconnects before the key exchange saying '%s' is tried again and names no cause",
   async (description) => {
+    let connections = 0;
     const server = net.createServer((socket) => {
+      connections += 1;
       socket.on("error", () => {});
       socket.resume();
       socket.write("SSH-2.0-test\r\n");
@@ -371,7 +415,12 @@ test.each(
     });
     const { port } = server.address() as AddressInfo;
     try {
-      const finished = await run({ host: "127.0.0.1", port });
+      const finished = await run({
+        host: "127.0.0.1",
+        port,
+        maxReconnectAttempts: 1,
+      });
+      expect(connections, describeCliRun("run", finished)).toBe(2);
       const events = (finished.fd3 ?? "").trim().split("\n");
       const terminal = JSON.parse(events.at(-1) ?? "{}");
       expect(terminal, describeCliRun("run", finished)).toMatchObject({

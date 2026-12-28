@@ -1,5 +1,6 @@
 // What a run says when the server it had connected to cannot be reached again:
-// core's account of the loss, and never the sentence for a first connection.
+// core's account of the loss, and never the sentence for a first connection. A
+// refused sign-in is named by its own cause on every dial, and ends them.
 
 import { describe, expect, test, vi } from "vitest";
 import { ConnectionError } from "@alcove/errors/errors";
@@ -27,6 +28,8 @@ interface FailedDial {
   rejection: Error;
   handshake?: true;
   level?: string;
+  /** The reason number ssh2 raises a server's disconnect with. */
+  disconnectReason?: number;
 }
 
 const signInRefused = (): FailedDial => ({
@@ -56,7 +59,6 @@ const DIAL_FAILURES: Array<[string, () => FailedDial]> = [
       level: "client-timeout",
     }),
   ],
-  ["refused sign-in", signInRefused],
 ];
 
 const LOST =
@@ -69,7 +71,7 @@ const LOST =
 async function adapterMeeting(
   dial: FailedDial,
   { connected, ephemeral }: { connected: boolean; ephemeral: boolean },
-): Promise<SSH2SFTPClientAdapter> {
+) {
   const { client, connect, state, rawClient } =
     ephemeralClient(wrapperMethods());
   rawClient.on("error", () => {});
@@ -84,18 +86,23 @@ async function adapterMeeting(
     if (dial.handshake) rawClient.emit("handshake");
     rawClient.emit(
       "error",
-      Object.assign(new Error(dial.rejection.message), { level: dial.level }),
+      Object.assign(new Error(dial.rejection.message), {
+        ...(dial.level !== undefined && { level: dial.level }),
+        ...(dial.disconnectReason !== undefined && {
+          code: dial.disconnectReason,
+        }),
+      }),
     );
     throw dial.rejection;
   });
-  return adapter;
+  return { adapter, connect };
 }
 
 describe.each(DIAL_FAILURES)("a %s", (_, failedDial) => {
   test("on the first connection is named by its own cause", async () => {
     const dial = failedDial();
     const raw = dial.rejection;
-    const adapter = await adapterMeeting(dial, {
+    const { adapter } = await adapterMeeting(dial, {
       connected: false,
       ephemeral: false,
     });
@@ -105,9 +112,7 @@ describe.each(DIAL_FAILURES)("a %s", (_, failedDial) => {
         () => undefined,
         (error: unknown) => error,
       );
-    expect(failureCauseOf(failure)?.kind).toMatch(
-      /^sftp-(server-unreachable|sign-in-refused)$/,
-    );
+    expect(failureCauseOf(failure)?.kind).toBe("sftp-server-unreachable");
     expect(failure).toMatchObject({ cause: raw });
   });
 
@@ -116,7 +121,7 @@ describe.each(DIAL_FAILURES)("a %s", (_, failedDial) => {
     try {
       const dial = failedDial();
       const raw = dial.rejection;
-      const adapter = await adapterMeeting(dial, {
+      const { adapter } = await adapterMeeting(dial, {
         connected: true,
         ephemeral: false,
       });
@@ -147,7 +152,7 @@ describe.each(DIAL_FAILURES)("a %s", (_, failedDial) => {
     try {
       const dial = failedDial();
       const raw = dial.rejection;
-      const adapter = await adapterMeeting(dial, {
+      const { adapter } = await adapterMeeting(dial, {
         connected: true,
         ephemeral: true,
       });
@@ -163,7 +168,7 @@ describe.each(DIAL_FAILURES)("a %s", (_, failedDial) => {
 });
 
 test("a reconnect that fails once teardown has begun is not reported as a lost server", async () => {
-  const adapter = await adapterMeeting(signInRefused(), {
+  const { adapter } = await adapterMeeting(signInRefused(), {
     connected: true,
     ephemeral: false,
   });
@@ -171,4 +176,80 @@ test("a reconnect that fails once teardown has begun is not reported as a lost s
   await expect(adapter.list("/exchange")).rejects.not.toThrow(
     "every attempt to reconnect",
   );
+});
+
+describe("a refused sign-in", () => {
+  const REFUSED = {
+    kind: "sftp-sign-in-refused",
+    username: "ana",
+    credential: "password",
+  };
+
+  test.each([
+    ["a first connection", { connected: false, ephemeral: false }, 0],
+    [
+      "a reconnect between operations",
+      { connected: true, ephemeral: false },
+      1,
+    ],
+    ["a poll cycle's start", { connected: true, ephemeral: true }, 1],
+  ])("on %s is named and ends every later dial", async (_, when, before) => {
+    const dial = signInRefused();
+    const { adapter, connect } = await adapterMeeting(dial, when);
+    const attempt = (): Promise<unknown> =>
+      (when.ephemeral
+        ? adapter.ensureConnected()
+        : when.connected
+          ? adapter.list("/exchange")
+          : adapter.connect({ ...SERVER, maxReconnectAttempts: 3 })
+      ).then(
+        () => undefined,
+        (error: unknown) => error,
+      );
+    const failure = await attempt();
+    expect(failureCauseOf(failure)).toEqual(REFUSED);
+    expect(failure).toMatchObject({ cause: dial.rejection });
+    expect(connect).toHaveBeenCalledTimes(before + 1);
+
+    expect(await attempt()).toBeInstanceOf(Error);
+    adapter.beginTeardown();
+    expect(await attempt()).toBeInstanceOf(Error);
+    expect(connect).toHaveBeenCalledTimes(before + 1);
+  });
+
+  test("in the words of a server's disconnect is tried again", async () => {
+    vi.useFakeTimers();
+    try {
+      const { adapter, connect } = await adapterMeeting(
+        {
+          rejection: signInRefused().rejection,
+          handshake: true,
+          disconnectReason: 2,
+        },
+        { connected: false, ephemeral: false },
+      );
+      const connecting = adapter
+        .connect({ ...SERVER, maxReconnectAttempts: 1 })
+        .then(
+          () => undefined,
+          (error: unknown) => error,
+        );
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(failureCauseOf(await connecting)).toBeUndefined();
+      expect(connect).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("in other words than ssh2's ends the attempts", async () => {
+    const { adapter, connect } = await adapterMeeting(
+      { ...signInRefused(), rejection: new Error("try again later") },
+      { connected: false, ephemeral: false },
+    );
+    await expect(
+      adapter.connect({ ...SERVER, maxReconnectAttempts: 3 }),
+    ).rejects.toThrow("refused the password for user ana");
+    expect(connect).toHaveBeenCalledTimes(1);
+  });
 });
