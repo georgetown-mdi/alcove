@@ -1,4 +1,7 @@
 import { createRouter } from "@tanstack/react-router";
+
+import { focusHeadingOnNavigation } from "@utils/focusHeadingOnNavigation";
+
 import { routeTree } from "./routeTree.gen";
 
 export function getRouter() {
@@ -6,6 +9,7 @@ export function getRouter() {
     routeTree,
     scrollRestoration: true,
   });
+  focusHeadingOnNavigation(router);
 
   return router;
 }
