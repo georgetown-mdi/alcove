@@ -267,7 +267,7 @@ export interface BoundarySweep {
 /** Finishes every CSS transition running under `rootEl`. A page mounted in the
  * dark scheme fades its controls from their light colours, and a sweep taken
  * during the fade would measure those. */
-function finishTransitions(rootEl: Element): void {
+export function finishTransitions(rootEl: Element): void {
   for (const animation of rootEl.getAnimations({ subtree: true }))
     if (animation instanceof CSSTransition) animation.finish();
 }

@@ -86,12 +86,12 @@ const DARK_ONLY_FAILURES = [
   {
     what: "text under 4.5:1",
     css: `.step-checks-probe { color: #333333; background: #222222; }`,
-    failure: /color-contrast/,
+    failure: /text contrast in the dark scheme/,
   },
   {
     what: "a field boundary under 3:1",
     css: `.step-checks-probe { border: 1px solid #333333; background: #222222; }`,
-    failure: /failures: \[ \{/,
+    failure: /control boundaries in the dark scheme/,
   },
 ];
 
