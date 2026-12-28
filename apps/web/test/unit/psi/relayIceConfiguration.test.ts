@@ -243,7 +243,7 @@ describe.each([
 });
 
 // The acceptor seat dials the invitation's endpoint with the relays
-// `relayForRun(endpoint.relay)` lists (useAcceptorExchange, managed re-run).
+// `relayForRun(endpoint.relay)` lists (browserAcceptorDriver, managed re-run).
 describe("the acceptor seat's dial of an invitation endpoint", () => {
   const OWN: RelayLocator = {
     turn: ["turns:own-relay.example.org:443?transport=tcp"],

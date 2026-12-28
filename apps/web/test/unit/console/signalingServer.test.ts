@@ -34,7 +34,7 @@ import {
   putSignalingServer,
   signalingServerProjectionOf,
 } from "@psi/jobClient/signalingServerClient";
-import { acceptorWebrtcTransport } from "@exchange/useAcceptorExchange";
+import { acceptorWebrtcTransport } from "@console/consoleAcceptorRun";
 
 import type { SignalingServerProjection } from "@alcove/console-job-api/signalingServer";
 import type { WebRTCEndpoint } from "@alcove/core/config/invitation";

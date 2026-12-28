@@ -45,10 +45,7 @@ import { forgetAcceptedInvitation } from "./acceptedInvitation";
 import { useFileCoverage } from "./useFileCoverage";
 import { useUnloadGuard } from "./useUnloadGuard";
 
-import type {
-  AcceptorLaunch,
-  useAcceptorExchange,
-} from "./useAcceptorExchange";
+import type { AcceptorExchange, AcceptorLaunch } from "./useAcceptorExchange";
 import type {
   AcceptorReviewBlock,
   AcceptorReviewStepProps,
@@ -101,6 +98,7 @@ export function AcceptorScreen({
   exchange,
   launch,
   serverJob,
+  watchesOtherRun = false,
   reviewNotice,
   reviewStep,
   unsupported,
@@ -128,12 +126,16 @@ export function AcceptorScreen({
   state: AcceptorScreenState;
   dispatch: Dispatch<AcceptorScreenAction>;
   draft: AcceptorDraft;
-  exchange: ReturnType<typeof useAcceptorExchange>;
+  exchange: AcceptorExchange;
   launch: AcceptorLaunch | undefined;
   /** Whether the app's accepts run as server jobs on the console rather than
    * in the browser: the one signal behind the "How it runs" ledger row and the
    * settled footer's "encrypted locally in your browser" claim. */
   serverJob: boolean;
+  /** Whether the run shown is one the app already held, which says nothing of
+   * this screen's own invitation: however it ends, the invitation stays for a
+   * reload. */
+  watchesOtherRun?: boolean;
   /** What the app shows above the review step, before the invitation is read
    * too. */
   reviewNotice?: ReactNode;
@@ -365,10 +367,6 @@ export function AcceptorScreen({
     finalized: launched !== undefined,
     demoActive: file.sample !== undefined,
   });
-
-  // A run a busy create re-attached to says nothing of this screen's own
-  // invitation, so however that run ends the invitation stays for a reload.
-  const watchesOtherRun = exchange.reattached !== undefined;
 
   // A completed exchange has spent the invitation, so a reload need not find it.
   useEffect(() => {

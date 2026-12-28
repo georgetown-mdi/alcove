@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { runExchangeLifecycle } from "../../../src/psi/exchangeLifecycle.js";
-import { useAcceptorExchange } from "../../../src/exchange/useAcceptorExchange.js";
+import { useWebAcceptorExchange } from "../../../src/exchange/useWebAcceptorExchange.js";
 
 import type { AcceptorLaunch } from "../../../src/exchange/useAcceptorExchange.js";
 import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
@@ -97,14 +97,13 @@ function launchFor(
     rawRows: [],
     columns: [],
     edits: { metadata: {} },
-    inputSource: { kind: "workFile", name: "input.csv" },
     signer: SIGNER,
   } as unknown as AcceptorLaunch;
 }
 
 /** The options the run's lifecycle was called with. */
 async function lifecycleOptions(launch: AcceptorLaunch) {
-  reactHarness.render(() => useAcceptorExchange({ launch }));
+  reactHarness.render(() => useWebAcceptorExchange({ launch }));
   await vi.waitFor(() => expect(mockedRunLifecycle).toHaveBeenCalled());
   const options = mockedRunLifecycle.mock.lastCall?.[0];
   if (options === undefined) throw new Error("the run reached no lifecycle");

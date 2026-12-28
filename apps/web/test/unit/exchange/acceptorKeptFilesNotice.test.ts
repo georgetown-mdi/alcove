@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { keptFilesAcceptanceNotice } from "../../../src/console/consoleInvitationModel.js";
-import { useAcceptorExchange } from "../../../src/exchange/useAcceptorExchange.js";
+import { useConsoleAcceptorExchange } from "../../../src/console/useConsoleAcceptorExchange.js";
 
 import type { AcceptorLaunch } from "../../../src/exchange/useAcceptorExchange.js";
 import type { WorkingFolderExchangeFileName } from "@alcove/console-job-api/consoleInvitation";
@@ -93,11 +93,6 @@ vi.mock("@openmined/psi.js/psi_wasm_web", () => ({
   default: () => Promise.resolve({}),
 }));
 
-vi.mock("../../../src/utils/clientConfig.js", async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  deploymentProfile: () => "console",
-}));
-
 const scripted = vi.hoisted(() => ({
   keptByRun: [] as Array<ReadonlyArray<string>>,
   runs: 0,
@@ -146,7 +141,7 @@ const KEPT: ReadonlyArray<WorkingFolderExchangeFileName> = ["alcove.yaml"];
 const NOTICE = keptFilesAcceptanceNotice(KEPT) as string;
 
 function render(launch: AcceptorLaunch | undefined) {
-  return harness.render(() => useAcceptorExchange({ launch }));
+  return harness.render(() => useConsoleAcceptorExchange(launch));
 }
 
 /** Renders until the run's failure offers a retry, then presses Try again. */

@@ -205,13 +205,11 @@ export function useAcceptorDraft(
 }
 
 /** What an app adds to the launch both apps assemble. */
-export type AcceptorLaunchOwn = Pick<
-  AcceptorLaunch,
-  "inputSource" | "defaultRelayOn"
-> &
+export type AcceptorLaunchOwn = Pick<AcceptorLaunch, "defaultRelayOn"> &
   Partial<
     Pick<
       AcceptorLaunch,
+      | "inputSource"
       | "ownRelay"
       | "options"
       | "runDiagnostics"

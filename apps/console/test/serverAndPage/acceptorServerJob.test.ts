@@ -15,7 +15,7 @@ import {
 } from "@exchange/acceptorColumnsModel";
 import { acceptanceEdit } from "@jobs/acceptChild";
 import { acceptanceIntentFor } from "@psi/jobClient/serverJobExchangeDriver";
-import { acceptorServerJobConfig } from "@exchange/useAcceptorExchange";
+import { acceptorServerJobConfig } from "@console/consoleAcceptorRun";
 import { editOwnSettings } from "@jobs/ownSettingsEdit";
 import { jobExchangeIntentSchema } from "@alcove/console-job-api/intentSchemas";
 
