@@ -855,7 +855,7 @@ describe("acceptor screen: consent gate and parse-behind-consent", () => {
       csvFile("first_name,last_name\nAlice,Smith\n"),
     );
     await expect
-      .element(page.getByText("cohort_intake.csv"))
+      .element(page.getByText("cohort_intake.csv", { exact: true }))
       .toBeInTheDocument();
     expect(csvLoadHarness.called).toBe(0);
 
@@ -901,7 +901,7 @@ describe("acceptor screen: consent gate and parse-behind-consent", () => {
         csvFile("first_name,last_name\nAlice,Smith\n"),
       );
       await expect
-        .element(page.getByText("cohort_intake.csv"))
+        .element(page.getByText("cohort_intake.csv", { exact: true }))
         .toBeInTheDocument();
       await consentAndName();
       // Consent given but not yet committed.
@@ -931,7 +931,7 @@ describe("acceptor screen: consent gate and parse-behind-consent", () => {
       csvFile("first_name,last_name\nAlice,Smith\nBob,Jones\n"),
     );
     await expect
-      .element(page.getByText("cohort_intake.csv"))
+      .element(page.getByText("cohort_intake.csv", { exact: true }))
       .toBeInTheDocument();
     // The metadata line names a byte size (KB/MB), never a "rows" count -- the
     // file is held unparsed, so no row count exists at this step.
@@ -967,6 +967,22 @@ describe("acceptor screen: consent gate and parse-behind-consent", () => {
     expect(document.body.textContent).not.toContain("Cara");
   });
 
+  test("a press with no file chosen moves the focus to what to do, the second time too", async () => {
+    await reachConsent();
+    await consentAndName();
+    const accept = page.getByRole("button", { name: "Accept and continue" });
+    const refusal = page
+      .getByRole("alert")
+      .filter({ hasText: "Choose a data file" });
+    await accept.click();
+    await expect.element(refusal).toHaveFocus();
+    const first = refusal.element();
+    accept.element().focus();
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => first.isConnected).toBe(false);
+    await expect.element(refusal).toHaveFocus();
+  });
+
   test("an unreadable CSV shows the could-not-read alert and preserves every input", async () => {
     await reachConsent();
     await consentAndName();
@@ -976,7 +992,7 @@ describe("acceptor screen: consent gate and parse-behind-consent", () => {
       csvFile("first_name,last_name\nAlice,Smith\n"),
     );
     await expect
-      .element(page.getByText("cohort_intake.csv"))
+      .element(page.getByText("cohort_intake.csv", { exact: true }))
       .toBeInTheDocument();
 
     // The parse fails; the alert appears and no step transition occurs.
@@ -984,9 +1000,16 @@ describe("acceptor screen: consent gate and parse-behind-consent", () => {
     await userEvent.click(
       page.getByRole("button", { name: "Accept and continue" }),
     );
-    await expect
-      .element(page.getByText("Could not read your file"))
-      .toBeInTheDocument();
+    const refusal = page
+      .getByRole("alert")
+      .filter({ hasText: "Could not read your file" });
+    await expect.element(refusal).toHaveFocus();
+    // The same refusal of a second press, by key, takes the focus again.
+    const accept = page.getByRole("button", { name: "Accept and continue" });
+    await expect.element(accept).toBeEnabled();
+    accept.element().focus();
+    await userEvent.keyboard("{Enter}");
+    await expect.element(refusal).toHaveFocus();
     expect(
       page.getByRole("heading", { name: "Confirm your columns" }).query(),
     ).toBeNull();
@@ -1000,7 +1023,7 @@ describe("acceptor screen: consent gate and parse-behind-consent", () => {
       (page.getByLabelText("Your name").element() as HTMLInputElement).value,
     ).toBe("Sam Alvarez");
     await expect
-      .element(page.getByText("cohort_intake.csv"))
+      .element(page.getByText("cohort_intake.csv", { exact: true }))
       .toBeInTheDocument();
   });
 });
@@ -1217,7 +1240,7 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
       csvFile(content),
     );
     await expect
-      .element(page.getByText("cohort_intake.csv"))
+      .element(page.getByText("cohort_intake.csv", { exact: true }))
       .toBeInTheDocument();
     await userEvent.click(
       page.getByRole("button", { name: "Accept and continue" }),
@@ -1726,7 +1749,7 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Consent & your file");
     await expect
-      .element(page.getByText("cohort_intake.csv"))
+      .element(page.getByText("cohort_intake.csv", { exact: true }))
       .toBeInTheDocument();
     // No re-parse happened on the way back.
     expect(
@@ -1856,7 +1879,7 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Consent & your file");
     await expect
-      .element(page.getByText("cohort_intake.csv"))
+      .element(page.getByText("cohort_intake.csv", { exact: true }))
       .toBeInTheDocument();
     await expect
       .element(page.getByLabelText("Your name"))
@@ -2613,7 +2636,7 @@ describe("acceptor screen: run and completion", () => {
       csvFile("first_name,last_name\nAlice,Smith\n"),
     );
     await expect
-      .element(page.getByText("cohort_intake.csv"))
+      .element(page.getByText("cohort_intake.csv", { exact: true }))
       .toBeInTheDocument();
     await userEvent.click(
       page.getByRole("button", { name: "Accept and continue" }),
@@ -2897,7 +2920,7 @@ describe("acceptor screen: run and completion", () => {
       csvFile("first_name,last_name,comment\nAlice,Smith,ok\n"),
     );
     await expect
-      .element(page.getByText("cohort_intake.csv"))
+      .element(page.getByText("cohort_intake.csv", { exact: true }))
       .toBeInTheDocument();
     await userEvent.click(
       page.getByRole("button", { name: "Accept and continue" }),
@@ -3563,7 +3586,7 @@ describe("acceptor screen: run and completion", () => {
       csvFile("first_name,notes\nAlice,vip\n"),
     );
     await expect
-      .element(page.getByText("cohort_intake.csv"))
+      .element(page.getByText("cohort_intake.csv", { exact: true }))
       .toBeInTheDocument();
     await userEvent.click(
       page.getByRole("button", { name: "Accept and continue" }),
@@ -3827,7 +3850,7 @@ describe("WebAcceptorScreen: this party's own deduplicate", () => {
       csvFile("first_name,last_name\nAlice,Smith\n"),
     );
     await expect
-      .element(page.getByText("cohort_intake.csv"))
+      .element(page.getByText("cohort_intake.csv", { exact: true }))
       .toBeInTheDocument();
     await userEvent.click(
       page.getByRole("button", { name: "Accept and continue" }),
@@ -3994,7 +4017,7 @@ describe("WebAcceptorScreen: the review's Allowed relays", () => {
       csvFile("first_name,last_name\nAlice,Smith\n"),
     );
     await expect
-      .element(page.getByText("cohort_intake.csv"))
+      .element(page.getByText("cohort_intake.csv", { exact: true }))
       .toBeInTheDocument();
     await userEvent.click(
       page.getByRole("button", { name: "Accept and continue" }),

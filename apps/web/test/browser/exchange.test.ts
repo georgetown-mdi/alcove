@@ -261,7 +261,9 @@ async function createSealedInvitation() {
       { type: "text/csv" },
     ),
   );
-  await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
+  await expect
+    .element(page.getByText("clients.csv", { exact: true }))
+    .toBeInTheDocument();
   await page
     .getByRole("button", { name: "Continue to matching & sharing" })
     .click();
@@ -619,7 +621,9 @@ describe("inviter screen", () => {
 
     // The file card and the default-terms callout appear on read, and the
     // ledger fills in while still on step 1: derivation happens at read time.
-    await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("clients.csv", { exact: true }))
+      .toBeInTheDocument();
     await expect
       .element(page.getByText("Using defaults", { exact: false }))
       .toBeInTheDocument();
@@ -723,7 +727,9 @@ describe("inviter screen", () => {
         { type: "text/csv" },
       ),
     );
-    await expect.element(page.getByText("twoids.csv")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("twoids.csv", { exact: true }))
+      .toBeInTheDocument();
 
     await page
       .getByRole("button", { name: "Continue to matching & sharing" })
@@ -754,7 +760,9 @@ describe("inviter screen", () => {
         { type: "text/csv" },
       ),
     );
-    await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("clients.csv", { exact: true }))
+      .toBeInTheDocument();
     await page
       .getByRole("button", { name: "Continue to matching & sharing" })
       .click();
@@ -974,7 +982,9 @@ describe("inviter screen", () => {
         { type: "text/csv" },
       ),
     );
-    await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("clients.csv", { exact: true }))
+      .toBeInTheDocument();
     await page
       .getByRole("button", { name: "Continue to matching & sharing" })
       .click();
@@ -1019,7 +1029,9 @@ describe("inviter screen", () => {
         { type: "text/csv" },
       ),
     );
-    await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("clients.csv", { exact: true }))
+      .toBeInTheDocument();
     await page
       .getByRole("button", { name: "Continue to matching & sharing" })
       .click();
@@ -1085,7 +1097,9 @@ describe("inviter screen", () => {
         { type: "text/csv" },
       ),
     );
-    await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("clients.csv", { exact: true }))
+      .toBeInTheDocument();
     await page
       .getByRole("button", { name: "Continue to matching & sharing" })
       .click();
@@ -1207,7 +1221,9 @@ describe("inviter screen", () => {
         { type: "text/csv" },
       ),
     );
-    await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("clients.csv", { exact: true }))
+      .toBeInTheDocument();
     await page
       .getByRole("button", { name: "Continue to matching & sharing" })
       .click();
@@ -1283,7 +1299,9 @@ describe("inviter screen", () => {
         { type: "text/csv" },
       ),
     );
-    await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("clients.csv", { exact: true }))
+      .toBeInTheDocument();
 
     // Walk two steps forward: Your file -> Matching & sharing -> Review &
     // create. Each Continue pushes a history entry.
@@ -1318,7 +1336,9 @@ describe("inviter screen", () => {
     await expect
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Your file");
-    await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("clients.csv", { exact: true }))
+      .toBeInTheDocument();
     expect(document.querySelector(`.${styles.fileCard}`)).not.toBeNull();
     await expect
       .element(page.getByLabelText("Your name"))
@@ -1359,7 +1379,9 @@ describe("inviter screen", () => {
     expect(page.getByRole("cell", { name: /^Row/ }).elements()).toHaveLength(5);
 
     await upload("first_name,last_name\nCara,Cole\n", "second.csv");
-    await expect.element(page.getByText("second.csv")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("second.csv", { exact: true }))
+      .toBeInTheDocument();
     await expect.element(firstRows).toHaveAttribute("aria-expanded", "false");
     expect(document.body.textContent).not.toContain("Cara");
 
@@ -1368,7 +1390,9 @@ describe("inviter screen", () => {
       "other",
     );
     await expect.element(firstRows).not.toBeInTheDocument();
-    await expect.element(page.getByText("second.csv")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("second.csv", { exact: true }))
+      .toBeInTheDocument();
   });
 
   test("navigation never writes the file to storage or disk", async () => {
@@ -1408,7 +1432,9 @@ describe("inviter screen", () => {
         page.elementLocator(fileInput as HTMLElement),
         new File([fileText], "clients.csv", { type: "text/csv" }),
       );
-      await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
+      await expect
+        .element(page.getByText("clients.csv", { exact: true }))
+        .toBeInTheDocument();
       await page
         .getByRole("button", { name: "Continue to matching & sharing" })
         .click();
@@ -1452,7 +1478,9 @@ describe("inviter screen", () => {
           type: "text/csv",
         }),
       );
-      await expect.element(page.getByText("a.csv")).toBeInTheDocument();
+      await expect
+        .element(page.getByText("a.csv", { exact: true }))
+        .toBeInTheDocument();
       await page
         .getByRole("button", { name: "Continue to matching & sharing" })
         .click();
@@ -1546,7 +1574,9 @@ describe("inviter screen", () => {
         { type: "text/csv" },
       ),
     );
-    await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("clients.csv", { exact: true }))
+      .toBeInTheDocument();
     // A file is loaded and nothing is created yet: leaving would lose it. The
     // guard's listener attaches in a passive effect, so poll past the commit
     // the file-card locator resolved on.
@@ -1604,7 +1634,9 @@ describe("inviter screen", () => {
         type: "text/csv",
       }),
     );
-    await expect.element(page.getByText("mine.csv")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("mine.csv", { exact: true }))
+      .toBeInTheDocument();
     expect(sampleEntry.query()).toBeNull();
   });
 
@@ -1640,7 +1672,7 @@ describe("inviter screen", () => {
       // The seed lands on step 1 with the sample file read, the sample name
       // filled, and the default-terms callout showing -- Continue is enabled.
       await expect
-        .element(page.getByText("alcove-sample-inviter.csv"))
+        .element(page.getByText("alcove-sample-inviter.csv", { exact: true }))
         .toBeInTheDocument();
       await expect
         .element(page.getByLabelText("Your name"))
@@ -1733,7 +1765,7 @@ describe("inviter screen", () => {
     try {
       app.render(createElement(InviterScreen));
       await expect
-        .element(page.getByText("alcove-sample-inviter.csv"))
+        .element(page.getByText("alcove-sample-inviter.csv", { exact: true }))
         .toBeInTheDocument();
 
       const ledger = () =>
@@ -1755,7 +1787,9 @@ describe("inviter screen", () => {
       await expect
         .element(page.getByRole("heading", { level: 1 }))
         .toMatchTextContent("Your file");
-      expect(page.getByText("alcove-sample-inviter.csv").query()).toBeNull();
+      expect(
+        page.getByText("alcove-sample-inviter.csv", { exact: true }).query(),
+      ).toBeNull();
       await expect.element(page.getByLabelText("Your name")).toHaveValue("");
       expect(ledger().textContent).not.toContain(
         "Sample data (synthetic records)",
@@ -1816,7 +1850,7 @@ describe("inviter screen", () => {
         .getByRole("button", { name: "load it into this exchange" })
         .click();
       await expect
-        .element(page.getByText("alcove-sample-inviter.csv"))
+        .element(page.getByText("alcove-sample-inviter.csv", { exact: true }))
         .toBeInTheDocument();
       expect(fileNames()).toEqual([
         "alcove-sample-inviter.csv",
@@ -1884,7 +1918,9 @@ describe("inviter screen", () => {
           { type: "text/csv" },
         ),
       );
-      await expect.element(page.getByText("mine.csv")).toBeInTheDocument();
+      await expect
+        .element(page.getByText("mine.csv", { exact: true }))
+        .toBeInTheDocument();
       expect(downloadPartner().query()).toBeNull();
     } finally {
       downloads.restore();
@@ -1898,7 +1934,7 @@ describe("inviter screen", () => {
     try {
       app.render(createElement(InviterScreen));
       await expect
-        .element(page.getByText("alcove-sample-inviter.csv"))
+        .element(page.getByText("alcove-sample-inviter.csv", { exact: true }))
         .toBeInTheDocument();
       expect(downloads.captured).toEqual([]);
     } finally {
@@ -1915,7 +1951,7 @@ describe("inviter screen", () => {
     try {
       app.render(createElement(InviterScreen));
       await expect
-        .element(page.getByText("alcove-sample-inviter.csv"))
+        .element(page.getByText("alcove-sample-inviter.csv", { exact: true }))
         .toBeInTheDocument();
 
       // The sample is loaded but nothing regrets losing it: the guard never arms
@@ -1948,7 +1984,9 @@ describe("inviter screen", () => {
           { type: "text/csv" },
         ),
       );
-      await expect.element(page.getByText("mine.csv")).toBeInTheDocument();
+      await expect
+        .element(page.getByText("mine.csv", { exact: true }))
+        .toBeInTheDocument();
       await vi.waitFor(() => expect(unloadPrompted()).toBe(true));
     } finally {
       window.history.replaceState(window.history.state, "", before);
@@ -1972,7 +2010,9 @@ describe("inviter screen", () => {
         { type: "text/csv" },
       ),
     );
-    await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("clients.csv", { exact: true }))
+      .toBeInTheDocument();
 
     const ledgerRow = (label: string) =>
       Array.from(
@@ -2164,7 +2204,9 @@ describe("inviter screen", () => {
         { type: "text/csv" },
       ),
     );
-    await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("clients.csv", { exact: true }))
+      .toBeInTheDocument();
     await page
       .getByRole("button", { name: "Continue to matching & sharing" })
       .click();
@@ -2264,7 +2306,9 @@ describe("inviter screen", () => {
         { type: "text/csv" },
       ),
     );
-    await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("clients.csv", { exact: true }))
+      .toBeInTheDocument();
     await page
       .getByRole("button", { name: "Continue to matching & sharing" })
       .click();
@@ -2591,12 +2635,16 @@ describe("inviter screen", () => {
       });
 
     await userEvent.upload(page.elementLocator(fileInput()), goodFile("a.csv"));
-    await expect.element(page.getByText("a.csv")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("a.csv", { exact: true }))
+      .toBeInTheDocument();
     await expect.element(continueButton).toBeEnabled();
 
     // A good re-read swaps to the new file.
     await userEvent.upload(page.elementLocator(fileInput()), goodFile("b.csv"));
-    await expect.element(page.getByText("b.csv")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("b.csv", { exact: true }))
+      .toBeInTheDocument();
     expect(document.querySelector(`.${styles.fileName}`)?.textContent).toBe(
       "b.csv",
     );
@@ -2623,7 +2671,9 @@ describe("inviter screen", () => {
 
     // Readiness comes back with the next good read.
     await userEvent.upload(page.elementLocator(fileInput()), goodFile("c.csv"));
-    await expect.element(page.getByText("c.csv")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("c.csv", { exact: true }))
+      .toBeInTheDocument();
     await expect.element(continueButton).toBeEnabled();
 
     // A parse failure discards the prior read the same way.
@@ -4025,7 +4075,9 @@ describe("exchange screen at a narrow viewport", () => {
       page.elementLocator(fileInput as HTMLElement),
       SAMPLE_CSV,
     );
-    await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("clients.csv", { exact: true }))
+      .toBeInTheDocument();
     await page
       .getByRole("button", { name: "Continue to matching & sharing" })
       .click();

@@ -152,7 +152,9 @@ test("acceptor journey reaches Done with a downloadable result driven only throu
     page.elementLocator(fileInput as HTMLElement),
     csvFile("first_name,last_name\nAlice,Smith\n"),
   );
-  await expect.element(page.getByText("cohort_intake.csv")).toBeInTheDocument();
+  await expect
+    .element(page.getByText("cohort_intake.csv", { exact: true }))
+    .toBeInTheDocument();
   await userEvent.click(page.getByRole("checkbox"));
   await userEvent.fill(page.getByLabelText("Your name"), "Sam Alvarez");
   await userEvent.click(

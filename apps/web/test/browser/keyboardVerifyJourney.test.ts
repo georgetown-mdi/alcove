@@ -85,7 +85,9 @@ async function chooseFile(label: string, file: File): Promise<void> {
   await tabTo((focused) => focused.getAttribute("aria-label") === label);
   const input = document.activeElement;
   await userEvent.upload(page.elementLocator(input as HTMLElement), file);
-  await expect.element(page.getByText(file.name)).toBeInTheDocument();
+  await expect
+    .element(page.getByText(file.name, { exact: true }))
+    .toBeInTheDocument();
 }
 
 async function expectVerdictFocused(title: string): Promise<void> {

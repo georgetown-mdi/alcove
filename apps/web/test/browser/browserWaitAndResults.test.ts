@@ -136,7 +136,9 @@ async function createInvitation() {
     ),
     inviterFile(),
   );
-  await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
+  await expect
+    .element(page.getByText("clients.csv", { exact: true }))
+    .toBeInTheDocument();
   await page
     .getByRole("button", { name: "Continue to matching & sharing" })
     .click();

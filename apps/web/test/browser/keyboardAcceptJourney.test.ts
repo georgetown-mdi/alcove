@@ -159,7 +159,9 @@ async function acceptByKeyboard(): Promise<void> {
       type: "text/csv",
     }),
   );
-  await expect.element(page.getByText("cohort_intake.csv")).toBeInTheDocument();
+  await expect
+    .element(page.getByText("cohort_intake.csv", { exact: true }))
+    .toBeInTheDocument();
   await toggle(control("checkbox", /./));
   await typeInto(control("textbox", "Your name or agency"), "Sam Alvarez");
   await expect

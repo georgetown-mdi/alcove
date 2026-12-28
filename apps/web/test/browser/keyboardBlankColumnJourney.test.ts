@@ -118,7 +118,9 @@ async function chooseFile(csv = CSV): Promise<void> {
     page.elementLocator(fileInput as HTMLElement),
     new File([csv], "clients.csv", { type: "text/csv" }),
   );
-  await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
+  await expect
+    .element(page.getByText("clients.csv", { exact: true }))
+    .toBeInTheDocument();
 }
 
 async function inviteToColumns(): Promise<void> {

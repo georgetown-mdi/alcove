@@ -107,7 +107,9 @@ async function mintOverOverlongHeader() {
       { type: "text/csv" },
     ),
   );
-  await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
+  await expect
+    .element(page.getByText("clients.csv", { exact: true }))
+    .toBeInTheDocument();
   await page
     .getByRole("button", { name: "Continue to matching & sharing" })
     .click();
@@ -149,7 +151,9 @@ async function launchOverOverlongHeader() {
       { type: "text/csv" },
     ),
   );
-  await expect.element(page.getByText("cohort_intake.csv")).toBeInTheDocument();
+  await expect
+    .element(page.getByText("cohort_intake.csv", { exact: true }))
+    .toBeInTheDocument();
   await page.getByRole("button", { name: "Accept and continue" }).click();
   await expect
     .element(page.getByRole("heading", { name: "Confirm your columns" }))

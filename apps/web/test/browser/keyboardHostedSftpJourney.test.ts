@@ -85,7 +85,9 @@ async function chooseInputByKeyboard(): Promise<void> {
     page.elementLocator(fileInput as HTMLElement),
     new File([BROWSER_CSV], "cohort.csv", { type: "text/csv" }),
   );
-  await expect.element(page.getByText("cohort.csv")).toBeInTheDocument();
+  await expect
+    .element(page.getByText("cohort.csv", { exact: true }))
+    .toBeInTheDocument();
 }
 
 /** The invite flow to its last step with SFTP chosen, its form empty. */

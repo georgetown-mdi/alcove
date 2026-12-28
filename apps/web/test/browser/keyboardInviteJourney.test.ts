@@ -85,7 +85,9 @@ async function inviteByKeyboard(): Promise<CapturedLifecycle> {
       { type: "text/csv" },
     ),
   );
-  await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
+  await expect
+    .element(page.getByText("clients.csv", { exact: true }))
+    .toBeInTheDocument();
   await expectStepAccessible(app.container);
   await activate(control("button", "Continue to matching & sharing"));
 

@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { Alert, Button, Checkbox, Text, TextInput } from "@mantine/core";
 import { IconAlertCircle, IconInfoCircle } from "@tabler/icons-react";
@@ -99,6 +99,12 @@ export function AcceptorConsentStep({
           ? "Enter your name or agency above to continue."
           : (nameError ?? (delimiter.ok ? undefined : delimiter.refusal));
   const heldReasonId = useId();
+  // The refusal of a press takes the focus, a second one the same as the first.
+  const [presses, setPresses] = useState(0);
+  const fileMissingRef = useRef<HTMLDivElement>(null);
+  useEffect(() => fileMissingRef.current?.focus(), [fileMissing, presses]);
+  const parseAlertRef = useRef<HTMLDivElement>(null);
+  useEffect(() => parseAlertRef.current?.focus(), [parseAlert]);
   return (
     <>
       <p className={styles.eyebrow}>Step 2 of 3</p>
@@ -139,6 +145,9 @@ export function AcceptorConsentStep({
       <p className={`${styles.small} ${styles.sub}`}>{fileAssurance}</p>
       {fileMissing && (
         <Alert
+          key={presses}
+          ref={fileMissingRef}
+          tabIndex={-1}
           role="alert"
           color="error"
           title="Choose a data file"
@@ -150,6 +159,8 @@ export function AcceptorConsentStep({
       )}
       {parseAlert !== undefined && (
         <Alert
+          ref={parseAlertRef}
+          tabIndex={-1}
           role="alert"
           color="error"
           title={parseAlert.title}
@@ -174,7 +185,10 @@ export function AcceptorConsentStep({
         <Button
           disabled={!ready || parsing || pairRefused}
           aria-describedby={heldReason === undefined ? undefined : heldReasonId}
-          onClick={onAccept}
+          onClick={() => {
+            setPresses((count) => count + 1);
+            onAccept();
+          }}
         >
           Accept and continue
         </Button>

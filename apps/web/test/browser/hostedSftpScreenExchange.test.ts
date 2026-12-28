@@ -303,7 +303,9 @@ async function fillSftpStep(
     page.elementLocator(fileInput as HTMLElement),
     new File([BROWSER_CSV], "input.csv", { type: "text/csv" }),
   );
-  await expect.element(page.getByText("input.csv")).toBeInTheDocument();
+  await expect
+    .element(page.getByText("input.csv", { exact: true }))
+    .toBeInTheDocument();
   await page
     .getByRole("button", { name: "Continue to matching & sharing" })
     .click();
