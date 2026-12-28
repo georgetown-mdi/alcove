@@ -20,8 +20,8 @@
 // and exits 1 when any release failed, when any run did not complete, or when
 // no release was found to verify. A verification that ran and failed is one
 // `vX.Y.Z <kind> <reference>` line per failed check. A run that could not
-// complete is a `vX.Y.Z run <text>` line: one for each check that timed out or
-// was refused under a request or pull limit, and one for a read-back that
+// complete is a `vX.Y.Z run <text>` line: one for each check that did not
+// complete (the read-back's `incomplete` output), and one for a read-back that
 // exited non-zero naming no failed check and no such check. Each names its
 // release alone, so it goes to that release's issue, which reports it apart
 // from the failed checks. Needs `gh` with a token that reads the repository's
@@ -167,7 +167,7 @@ export function reverify(versions, runReadBack) {
   }
   if (unfinishedReleases.size > 0) {
     errors.push(
-      `The run did not complete the verification of ${unfinishedReleases.size} of ${versions.length} releases: ${[...unfinishedReleases].join(", ")}. A timeout or a pull-limit refusal says nothing about a release; run the verification again later. What to do: docs/RELEASES.md, The post-release checks.`,
+      `The run did not complete the verification of ${unfinishedReleases.size} of ${versions.length} releases: ${[...unfinishedReleases].join(", ")}. A check that did not complete says nothing about a release; run the verification again later. What to do: docs/RELEASES.md, The post-release checks.`,
     );
   }
   return { exitCode: errors.length > 0 ? 1 : 0, failed, errors };

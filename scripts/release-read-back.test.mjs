@@ -962,6 +962,165 @@ describe("the registry read", () => {
     });
   });
 
+  const refusalOf = (fetchImpl) =>
+    registryDigest("ghcr.io/org/app:1.2.3", fetchImpl).catch((error) => error);
+  const challenged = () =>
+    new Response(null, {
+      status: 401,
+      headers: headers({ "www-authenticate": challenge }),
+    });
+  const tokenService = (answer, registryAnswer) => async (url, init) => {
+    if (String(url).startsWith("https://auth.example/")) return answer();
+    return init.headers.authorization === undefined
+      ? challenged()
+      : registryAnswer();
+  };
+  const connectionFailure = (code) => () => {
+    throw new TypeError("fetch failed", {
+      cause: Object.assign(new Error(""), { code }),
+    });
+  };
+  const status = (code) => () => new Response(null, { status: code });
+  const token = () => new Response('{"token":"t0k"}', { status: 200 });
+
+  it.each(["ENOTFOUND", "ECONNREFUSED", "ECONNRESET"])(
+    "marks a registry it cannot reach (%s) as not completed",
+    async (code) => {
+      for (const fetchImpl of [
+        async () => connectionFailure(code)(),
+        tokenService(token, connectionFailure(code)),
+      ]) {
+        await expect(refusalOf(fetchImpl)).resolves.toMatchObject({
+          message: `could not reach ghcr.io: ${code}`,
+          incomplete: NOT_FETCHED,
+        });
+      }
+    },
+  );
+
+  it("marks a token service it cannot reach as not completed", async () => {
+    await expect(
+      refusalOf(tokenService(connectionFailure("ECONNREFUSED"))),
+    ).resolves.toMatchObject({
+      message: "could not reach auth.example: ECONNREFUSED",
+      incomplete: NOT_FETCHED,
+    });
+  });
+
+  it.each([500, 502, 503, 599])(
+    "marks a %i from the registry as not completed",
+    async (code) => {
+      for (const fetchImpl of [
+        async () => status(code)(),
+        tokenService(token, status(code)),
+      ]) {
+        await expect(refusalOf(fetchImpl)).resolves.toMatchObject({
+          message: `the registry answered ${code}`,
+          incomplete: NOT_FETCHED,
+        });
+      }
+    },
+  );
+
+  it.each([500, 503])(
+    "marks a %i from the token service as not completed",
+    async (code) => {
+      await expect(
+        refusalOf(tokenService(status(code))),
+      ).resolves.toMatchObject({
+        message: `the registry's token service answered ${code}`,
+        incomplete: NOT_FETCHED,
+      });
+    },
+  );
+
+  it("marks a token answer that is cut short or not JSON as not completed, and one whose body timed out as timed out", async () => {
+    const reading = (error) =>
+      refusalOf(
+        tokenService(() => ({
+          ok: true,
+          status: 200,
+          json: async () => {
+            throw error;
+          },
+        })),
+      );
+    for (const error of [
+      new TypeError("terminated"),
+      new SyntaxError("Unexpected end of JSON input"),
+    ]) {
+      await expect(reading(error)).resolves.toMatchObject({
+        message: "could not read the answer of the registry's token service",
+        incomplete: NOT_FETCHED,
+      });
+    }
+    await expect(
+      reading(new DOMException("The operation timed out", "TimeoutError")),
+    ).resolves.toMatchObject({
+      message: "the request to auth.example timed out after 30 seconds",
+      incomplete: TIMED_OUT,
+    });
+  });
+
+  it.each(["{}", "null"])(
+    "marks a token answer holding no token (%s) as not completed",
+    async (body) => {
+      await expect(
+        refusalOf(tokenService(() => new Response(body, { status: 200 }))),
+      ).resolves.toMatchObject({
+        message: "could not read the answer of the registry's token service",
+        incomplete: NOT_FETCHED,
+      });
+    },
+  );
+
+  it.each([
+    [
+      "a missing tag",
+      async () => status(404)(),
+      "the registry has no such tag",
+    ],
+    [
+      "a repository the registry refuses",
+      tokenService(token, status(401)),
+      "the registry answered 401, so the repository does not exist or is not public",
+    ],
+    [
+      "a repository the registry forbids",
+      async () => status(403)(),
+      "the registry answered 403, so the repository does not exist or is not public",
+    ],
+    [
+      "a repository the token service refuses",
+      tokenService(status(401)),
+      "the registry's token service answered 401, so the repository does not exist or is not public",
+    ],
+    [
+      "a repository the token service forbids",
+      tokenService(status(403)),
+      "the registry's token service answered 403, so the repository does not exist or is not public",
+    ],
+    [
+      "another 4xx from the registry",
+      async () => status(400)(),
+      "the registry answered 400",
+    ],
+    [
+      "another 4xx from the token service",
+      tokenService(status(400)),
+      "the registry's token service answered 400",
+    ],
+    [
+      "a refusal naming no token service",
+      async () => status(401)(),
+      "the registry refused the request and named no token service",
+    ],
+  ])("leaves %s a failed check", async (_, fetchImpl, message) => {
+    const error = await refusalOf(fetchImpl);
+    expect(error.message).toBe(message);
+    expect(error.incomplete).toBeUndefined();
+  });
+
   it("refuses a missing tag, an unreachable host, and a digest header of another form", async () => {
     await expect(
       registryDigest(
