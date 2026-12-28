@@ -705,6 +705,8 @@ function applyAction(
         loadedStepsText: stepsTextAfterEdit(state, action.editor),
       };
     case "transport-chosen":
+      // A different transport is a different shared folder, so any sweep
+      // confirmation is re-asked.
       return {
         ...inviterScreenReducer(state, action),
         runDiagnostics: runDiagnosticsAfterRetarget(state.runDiagnostics),

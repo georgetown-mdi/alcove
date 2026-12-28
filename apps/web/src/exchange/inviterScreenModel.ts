@@ -167,8 +167,7 @@ export type InviterScreenAction =
       announcement: string;
       editorAnnouncement: string;
     }
-  /** A transport was chosen: a different transport is a different shared
-   * folder, so any sweep confirmation is re-asked. */
+  /** A transport was chosen. */
   | { type: "transport-chosen"; editor: InviterEditor }
   /** The mint began; the refusal a prior attempt left goes with it. */
   | { type: "mint-started" }

@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+
 import { describe, expect, test } from "vitest";
 
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
@@ -18,7 +20,9 @@ import {
   editorWithKeyEnabled,
   sealEditor,
 } from "@psi/inviterEditor";
+import { CONNECTION_TUNING_DEFAULT } from "@console/connectionTuningModel";
 import { EMPTY_SAVE_FIELDS } from "@exchange/saveExchangeModel";
+import { EXCHANGE_FILES_DEFAULT } from "@exchange/exchangeFilesModel";
 import { RECEIPTS_DEFAULT } from "@psi/receiptsModel";
 
 import type {
@@ -101,11 +105,37 @@ const SHARED_HELD = {
   announcement: "Said before.",
   invitation: HELD_INVITATION,
   acceptKitExchange: HELD_KIT,
-  minting: false,
+  minting: true,
   createAlert: HELD,
   expertMode: true,
   editorAnnouncement: "Said before.",
-} satisfies Partial<InviterScreenState>;
+  exchangeFiles: { ...EXCHANGE_FILES_DEFAULT, peerId: "county" },
+  delimiterChoice: { option: "|", other: "" },
+} satisfies InviterScreenState;
+
+/** Each field `held` leaves as the screen first has it, where a transition
+ * that wrongly reset it would pass unseen. */
+function fieldsNotSet<TState extends object>(held: TState, initial: TState) {
+  return (Object.keys(held) as Array<keyof TState>).filter((field) =>
+    isDeepStrictEqual(held[field], initial[field]),
+  );
+}
+
+/** An SFTP `alcove.yaml` opened by the console. */
+const answerWith = (tokenMaxAgeDays?: number): ConsoleInviterScreenAction => ({
+  type: "mounted-configuration-read",
+  answer: {
+    kind: "opened",
+    document: {
+      channel: "sftp",
+      server: { host: "sftp.example.org", username: "county" },
+      linkageTerms: getDefaultLinkageTerms("County Health"),
+      ...(tokenMaxAgeDays !== undefined ? { tokenMaxAgeDays } : {}),
+    },
+    carriedThrough: [],
+    warnings: [],
+  } satisfies MountedConfigurationAnswer,
+});
 
 describe("the web app's screen after one action", () => {
   const FILE = new File(["client_id\n1\n"], "clients.csv");
@@ -259,6 +289,10 @@ describe("the web app's screen after one action", () => {
     ],
   ];
 
+  test("starts from a state whose fields are all set", () => {
+    expect(fieldsNotSet(held, WEB_INVITER_SCREEN_INITIAL)).toEqual([]);
+  });
+
   test.each(moves)("%s", (_name, action, change) => {
     expect(webInviterScreenReducer(held, action)).toEqual({
       ...held,
@@ -268,12 +302,29 @@ describe("the web app's screen after one action", () => {
 });
 
 describe("the console's screen after one action", () => {
+  const read = consoleInviterScreenReducer(
+    CONSOLE_INVITER_SCREEN_INITIAL,
+    answerWith(),
+  );
   const held: ConsoleInviterScreenState = {
     ...CONSOLE_INVITER_SCREEN_INITIAL,
     ...SHARED_HELD,
-    delimiterChoice: { option: ",", other: "" },
+    nameFromConfiguration: "County Health",
+    mountedConfiguration: read.mountedConfiguration,
+    loadedConfiguration: read.loadedConfiguration,
+    loadedSftpForm: read.loadedSftpForm,
+    openedSftpEdit: { ...read.loadedSftpForm!, host: "typed.example.org" },
+    openedOwnSettings: read.openedOwnSettings,
+    loadedTermsFile: HELD_CSV,
+    loadedTermsBaseline: "the terms the file states",
+    loadedStepsText: "the terms the steps built",
+    openedConfigurationKeys: "the keys the file states",
+    connectionTuning: {
+      ...CONNECTION_TUNING_DEFAULT,
+      maxReconnectAttempts: "7",
+    },
     consoleSource: profileOf(HELD_CSV),
-    consoleSourceDelimiter: ",",
+    consoleSourceDelimiter: "|",
     keptFilesNotice: "Created over the alcove.yaml in your folder.",
     mintedOverKeptConfiguration: true,
     sftpInfo: { connection: { host: "sftp.example.org", path: "/exchange" } },
@@ -305,7 +356,7 @@ describe("the console's screen after one action", () => {
       {
         type: "console-file-seeded",
         source: profileOf(NEXT_CSV),
-        delimiter: ",",
+        delimiter: "|",
         acquired: NEXT_CSV,
         editor: NEXT_EDITOR,
         notice: NOTICE,
@@ -326,7 +377,7 @@ describe("the console's screen after one action", () => {
       {
         type: "console-file-seeded",
         source: profileOf(NEXT_CSV),
-        delimiter: ",",
+        delimiter: "|",
         acquired: NEXT_CSV,
         editor: NEXT_EDITOR,
       },
@@ -344,7 +395,7 @@ describe("the console's screen after one action", () => {
       {
         type: "console-file-reprofiled",
         source: profileOf(NEXT_CSV),
-        delimiter: ",",
+        delimiter: "|",
         acquired: NEXT_CSV,
         editor: NEXT_EDITOR,
         notice: NOTICE,
@@ -354,6 +405,7 @@ describe("the console's screen after one action", () => {
         consoleSource: profileOf(NEXT_CSV),
         acquired: NEXT_CSV,
         editor: NEXT_EDITOR,
+        loadedTermsFile: NEXT_CSV,
         sanitizedNotice: NOTICE,
         editorAnnouncement: "Re-profiled.",
       },
@@ -370,10 +422,10 @@ describe("the console's screen after one action", () => {
     ],
     [
       "a delimiter the file was not read by",
-      { type: "delimiter-chosen", choice: { option: "|", other: "" } },
+      { type: "delimiter-chosen", choice: { option: ",", other: "" } },
       {
         ...NO_FILE,
-        delimiterChoice: { option: "|", other: "" },
+        delimiterChoice: { option: ",", other: "" },
         section: "file",
         lastSpineStep: "file",
         sanitizedNotice: undefined,
@@ -406,11 +458,7 @@ describe("the console's screen after one action", () => {
         runDiagnostics: UNCONFIRMED,
       },
     ],
-    [
-      "a mint begun",
-      { type: "mint-started" },
-      { minting: true, createAlert: undefined },
-    ],
+    ["a mint finished", { type: "mint-finished" }, { minting: false }],
     [
       "a mint over no kept alcove.yaml",
       {
@@ -439,6 +487,10 @@ describe("the console's screen after one action", () => {
     ],
   ];
 
+  test("starts from a state whose fields are all set", () => {
+    expect(fieldsNotSet(held, CONSOLE_INVITER_SCREEN_INITIAL)).toEqual([]);
+  });
+
   test.each(moves)("%s", (_name, action, change) => {
     expect(consoleInviterScreenReducer(held, action)).toEqual({
       ...held,
@@ -446,19 +498,28 @@ describe("the console's screen after one action", () => {
     });
   });
 
+  test("a mint begun", () => {
+    expect(
+      consoleInviterScreenReducer(
+        { ...held, minting: false },
+        { type: "mint-started" },
+      ),
+    ).toEqual({ ...held, minting: true, createAlert: undefined });
+  });
+
   test("the same file profiled by another delimiter is held as read by it", () => {
     const state = consoleInviterScreenReducer(
-      { ...held, section: "file", delimiterChoice: { option: "|", other: "" } },
+      { ...held, section: "file", delimiterChoice: { option: ",", other: "" } },
       {
         type: "console-file-reprofiled",
         source: profileOf(NEXT_CSV),
-        delimiter: "|",
+        delimiter: ",",
         acquired: NEXT_CSV,
         editor: NEXT_EDITOR,
         announcement: "",
       },
     );
-    expect(state.consoleSourceDelimiter).toBe("|");
+    expect(state.consoleSourceDelimiter).toBe(",");
     const onward = consoleInviterScreenReducer(state, {
       type: "section-shown",
       section: "columns",
@@ -473,23 +534,6 @@ describe("the console's screen over an opened configuration", () => {
     state: ConsoleInviterScreenState,
     ...actions: Array<ConsoleInviterScreenAction>
   ) => actions.reduce(consoleInviterScreenReducer, state);
-
-  const answerWith = (
-    tokenMaxAgeDays?: number,
-  ): ConsoleInviterScreenAction => ({
-    type: "mounted-configuration-read",
-    answer: {
-      kind: "opened",
-      document: {
-        channel: "sftp",
-        server: { host: "sftp.example.org", username: "county" },
-        linkageTerms: getDefaultLinkageTerms("County Health"),
-        ...(tokenMaxAgeDays !== undefined ? { tokenMaxAgeDays } : {}),
-      },
-      carriedThrough: [],
-      warnings: [],
-    } satisfies MountedConfigurationAnswer,
-  });
 
   /** The file's terms on the steps, with a setting they could not hold where
    * `notApplied` names one, and the connection edited. */
