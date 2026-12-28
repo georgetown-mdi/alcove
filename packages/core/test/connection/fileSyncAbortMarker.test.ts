@@ -162,6 +162,17 @@ const markerName = (conn: FileSyncConnection) =>
   abortMarkerName(conn.id, TOKEN_SELF);
 const markerPath = (conn: FileSyncConnection) =>
   `${TEST_DIR}/${markerName(conn)}`;
+/** The path of the one message `conn` has in the folder. */
+function messagePath(
+  files: Map<string, Buffer>,
+  conn: FileSyncConnection,
+): string {
+  const own = [...files.keys()].filter((name) =>
+    name.startsWith(`${TEST_DIR}/${conn.id}-`),
+  );
+  expect(own).toHaveLength(1);
+  return own[0];
+}
 
 // --- organic fault writes the marker, before ending the transport ------------
 
@@ -368,7 +379,7 @@ test("close() after the peer's marker verified does not wait for the peer to tak
     inactivityTimeoutMs: 60_000,
   });
   await conn.send({ a: 1 });
-  const unread = `${TEST_DIR}/${conn.lastSentFile}`;
+  const unread = messagePath(files, conn);
   expect(files.has(unread)).toBe(true);
   plantPeerMarker(files, TOKEN_PEER);
   const errP = nextError(conn);
@@ -387,7 +398,7 @@ test("close() still waits for the peer to take the last message beside a marker 
     inactivityTimeoutMs: 60_000,
   });
   await conn.send({ a: 1 });
-  const unread = `${TEST_DIR}/${conn.lastSentFile}`;
+  const unread = messagePath(files, conn);
   plantPeerMarker(files, TOKEN_SELF);
   expect(await pollAndCollectErrors(conn)).toEqual([]);
 
