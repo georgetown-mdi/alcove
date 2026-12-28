@@ -146,6 +146,7 @@ If your organization can run installed software, the [command line app](./cli-in
 
 On the exchange's page, open **Run this from the command line** and choose **Download `alcove.yaml` and `alcove.key`**.
 Save both into a new folder that only you can read, on the machine that will run the exchange. Add any other file the panel names, such as a signing key or an SFTP private key. `alcove.key` holds the shared secret in plain text.
+On SFTP, if `alcove.yaml` holds `REPLACE_WITH_SSH_PRIVATE_KEY`, put a private key file the SFTP account accepts in the folder and replace that line with `private_key: "@id_ed25519"`, using your file's name. Alcove refuses to run until you do.
 
 ### 2. Both of you: run it once
 

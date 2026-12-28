@@ -674,7 +674,7 @@ line.
 
 An invitation carries a shared secret, so the sync service sees only encrypted
 messages and cannot stand in for your partner. Send it over encrypted email or
-by phone, never through the synced folder.
+another channel you trust, never through the synced folder.
 
 Mount your work folder as `/work`, holding `input.csv` and receiving the
 results, and the synced folder as `/rendezvous`. Keep the work folder outside the

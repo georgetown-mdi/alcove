@@ -187,9 +187,9 @@ export function builder(cmd: Argv): Argv {
               "waits up to one poll interval (--polling-frequency), so even a\n" +
               "small practice run takes a minute or more.\n" +
               "There is no shared secret, so anyone who administers the server or\n" +
-              "shared folder could stand in for your partner; set up a recurring\n" +
-              "exchange with 'alcove invite' and 'alcove accept' for one protected\n" +
-              "by a shared secret.",
+              "shared folder can read the columns you send and could stand in for\n" +
+              "your partner; set up a recurring exchange with 'alcove invite' and\n" +
+              "'alcove accept' for one protected by a shared secret.",
           )
           .option("save", {
             type: "boolean",

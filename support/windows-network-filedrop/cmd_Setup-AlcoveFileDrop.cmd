@@ -406,8 +406,8 @@ echo(
 echo(  WARN  Do not skip the invitation. It gives you and your partner a shared
 echo(        secret. A quick exchange has none, so anyone who can write to the
 echo(        shared folder could take your partner's place and learn which of
-echo(        your records match. Send the invitation by encrypted email or read
-echo(        it out by phone, never through the shared folder.
+echo(        your records match. Send the invitation by encrypted email or
+echo(        another channel you trust, never through the shared folder.
 echo(
 echo 3. After the first exchange, run a later one without the console:
 echo(
