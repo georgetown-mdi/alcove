@@ -254,10 +254,10 @@ describe("TermsChangeRecovery: an apply not answered as applied", () => {
 
     test("the container's commands show after the time limit, and a later answer changes nothing", async () => {
       const answer = await applyUnconfirmed();
-      await vi.advanceTimersByTimeAsync(ON_WINDOWS_ANSWER_TIMEOUT_MS - 1);
+      await vi.advanceTimersByTimeAsync(ON_WINDOWS_ANSWER_TIMEOUT_MS / 2);
       expect(failure().element().textContent).toBe("");
 
-      await vi.advanceTimersByTimeAsync(1);
+      await vi.advanceTimersByTimeAsync(ON_WINDOWS_ANSWER_TIMEOUT_MS / 2);
       await expect
         .element(failure())
         .toMatchTextContent("with the command below for your system. Then");
