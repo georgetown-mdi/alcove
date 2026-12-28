@@ -122,6 +122,7 @@ import {
   refuseManagedRelayUrlHold,
 } from "./managedExchangeRecord";
 import { MANAGED_RELAY_REENROLLMENT_STEP } from "./managedFailureCopy";
+import { defaultRelayUrlsLeftOut } from "./managedDefaultRelayExport";
 import { keyFileFieldsFromRecord } from "./managedExchangeArtifact";
 
 import { MANAGED_INPUT_FILE_NAME } from "./managedInputHandle";
@@ -310,47 +311,11 @@ function defaultRelayUrlsUsed(
 }
 
 /**
- * The default relay urls a run of `record` here lists and its export leaves
- * out. A run here enrolls for each at the default relay's registrar; a
- * command-line run enrolls only where the invitation names the url and a
- * registrar, or the record names the default relay's registrar, and
- * the relay refuses a run that has not enrolled.
- */
-export function defaultRelayUrlsLeftOut(
-  record: Pick<
-    ManagedExchangeRecord,
-    "sharedSecret" | "defaultRelayOn" | "ownRelay" | "relayRegistrar"
-  >,
-  connection: WebRTCConnectionConfig,
-  build: () => DefaultRelayBuild,
-): { turn?: string; websocket?: string } {
-  const { turn, websocket } = defaultRelayUrlsUsed(record, connection, build);
-  const { ownRelay, relayRegistrar } = record;
-  const invitation = connection.invitationRelay;
-  const invited = invitation?.registrar !== undefined ? invitation : undefined;
-  const offer = build();
-  const registeredThere =
-    offer.kind !== "none" && relayRegistrar?.url === offer.relay.registrarUrl;
-  const turnEnrolled =
-    turn !== undefined &&
-    ((invited?.turn ?? []).includes(turn) ||
-      (registeredThere && (ownRelay?.turn ?? []).includes(turn)));
-  const websocketEnrolled =
-    websocket !== undefined &&
-    (invited?.websocket === websocket ||
-      (registeredThere && ownRelay?.websocket === websocket));
-  return {
-    ...(!turnEnrolled && { turn }),
-    ...(!websocketEnrolled && { websocket }),
-  };
-}
-
-/**
  * The connection fields the exchange's own relay settings export as, less the
  * default relay urls `leftOut` names. The provider's TURN key is the first
  * `turn` entry, since the command line mints from it only there.
  *
- * With a relay registrar and no own TURN url, the export is refused rather
+ * With a relay registrar and no own TURN url left, the export is refused rather
  * than written without the registrar, whose absence would leave the relay
  * holding the key of a secret the first command-line run rotates past.
  */
@@ -363,7 +328,7 @@ function ownRelayConnectionFields(
 > {
   const refusal = ownRelayRefusal(ownRelay, "exported for the command line");
   if (refusal !== undefined) throw new Error(refusal);
-  const urls = ownRelay?.turn ?? [];
+  const urls = (ownRelay?.turn ?? []).filter((url) => url !== leftOut.turn);
   if (relayRegistrar !== undefined && urls.length === 0)
     throw new Error(
       `This exchange registers its relay key at ${relayRegistrarLabel(relayRegistrar)}, ` +
@@ -378,7 +343,7 @@ function ownRelayConnectionFields(
     ...(provider !== undefined
       ? [{ ...provider, apiToken: `@./${turnProviderTokenFileName(provider)}` }]
       : []),
-    ...urls.filter((url) => url !== leftOut.turn).map((url) => ({ url })),
+    ...urls.map((url) => ({ url })),
   ];
   const stun = ownRelay?.stun ?? [];
   const websocket = ownRelay?.websocket;

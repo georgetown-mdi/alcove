@@ -1562,6 +1562,42 @@ describe("the exchange's own relay settings across the command-line files", () =
       "sssss",
     ],
     [
+      "an invitation's url on a port no relay is dialed on",
+      "  invitation_relay:\n    turn:\n      - turn:a.example.org\n" +
+        "      - turn:b.example.org:70000\n",
+      "In connection.invitation_relay.turn, counting each url: url 2: the " +
+        "turn url names a port that is not from 1 to 65535.",
+      "b.example.org",
+    ],
+    [
+      "an invitation's TURN url that may hold a credential",
+      "  invitation_relay:\n    turn:\n      - turn:pw=hidden.example.org\n",
+      "A url in connection.invitation_relay.turn holds an = sign where a " +
+        "credential may be",
+      "hidden",
+    ],
+    [
+      "an invitation's STUN url that may hold a credential",
+      "  invitation_relay:\n    stun:\n      - stun:pw=hidden.example.org\n",
+      "A url in connection.invitation_relay.stun holds an = sign where a " +
+        "credential may be",
+      "hidden",
+    ],
+    [
+      "more urls than an invitation holds",
+      "  invitation_relay:\n    turn:\n" +
+        "      - turn:s.example.org\n".repeat(9),
+      "connection.invitation_relay.turn",
+      "s.example.org",
+    ],
+    [
+      "more urls than an invitation holds, joined with commas",
+      "  invitation_relay:\n    turn:\n      - " +
+        `"${Array.from({ length: 9 }, (_, index) => `turn:s${index}.example.org`).join(",")}"\n`,
+      "connection.invitation_relay.turn",
+      "s1.example.org",
+    ],
+    [
       "two provider keys",
       "  turn:\n" +
         "    - {provider: cloudflare, key_id: k1, api_token: '@./t'}\n".repeat(

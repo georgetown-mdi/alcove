@@ -1164,6 +1164,7 @@
   margin: 0;
   padding: 0;
   flex: 1 1 220px;
+  overflow-wrap: anywhere;
 }
 
 /* The run history's entries: an ordered list for assistive technology, laid out

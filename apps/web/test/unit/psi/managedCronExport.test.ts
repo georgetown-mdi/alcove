@@ -60,6 +60,7 @@ import type {
 import type { DefaultRelayBuild } from "@utils/clientConfig";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
+import type { OwnRelay } from "@psi/transport/ownRelaySetting";
 import type { WebRTCConnectionConfig } from "@alcove/connection-settings/connection";
 
 /** A record built from `fields` and narrowed to the runnable shape: every fixture
@@ -1102,13 +1103,19 @@ describe("the exchange's own relay settings", () => {
   const DEFAULT_WEBSOCKET = "wss://relay.site.example.org/";
   const DEFAULT_REGISTRAR = "https://registrar.site.example.org";
 
-  function siteRelay(kind: "on" | "opt-in"): () => DefaultRelayBuild {
+  const DEFAULT_STUN = "stun:turn.site.example.org:3478";
+
+  function siteRelay(
+    kind: "on" | "opt-in",
+    stunUrl?: string,
+  ): () => DefaultRelayBuild {
     return () => ({
       kind,
       relay: {
         turnUrl: DEFAULT_TURN,
         websocketUrl: DEFAULT_WEBSOCKET,
         registrarUrl: DEFAULT_REGISTRAR,
+        ...(stunUrl !== undefined && { stunUrl }),
       },
     });
   }
@@ -1281,6 +1288,120 @@ describe("the exchange's own relay settings", () => {
       );
 
       expect(replaced.ownRelay).toEqual(stored.ownRelay);
+    },
+  );
+
+  test.each<[string, Partial<NewManagedExchange>]>([
+    [
+      "its WebSocket relay url is named without its TURN url",
+      {
+        ownRelay: {
+          turn: [OWN_TURN],
+          stun: [],
+          websocket: DEFAULT_WEBSOCKET,
+        },
+      },
+    ],
+    [
+      "both its urls are named and the allowed relays leave them out",
+      {
+        exchangeFile: composeManagedExchangeFile({
+          connection: webrtcLocator,
+          linkageTerms,
+          allowedRelays: ["relay.example.org"],
+        }),
+        ownRelay: {
+          turn: [DEFAULT_TURN, OWN_TURN],
+          stun: [],
+          websocket: DEFAULT_WEBSOCKET,
+        },
+      },
+    ],
+  ])(
+    "this site's relay is left out where no run here uses it either: %s",
+    (_case, fields) => {
+      const { connection, leavesOut } = exported(
+        managedRecord({
+          relayRegistrar: {
+            url: "https://registrar.example.org",
+            exchangeId: "riverbend-q3",
+          },
+          ...fields,
+        }),
+        siteRelay("opt-in"),
+      );
+      expect(connection.turn).toEqual([{ url: OWN_TURN }]);
+      expect(connection).not.toHaveProperty("websocketRelay");
+      expect(leavesOut).toBe(false);
+    },
+  );
+
+  test("a key registered at another registrar is refused where this site's is the only TURN url, naming both ways past it", () => {
+    const record = managedRecord({
+      relayRegistrar: {
+        url: "https://registrar.example.org",
+        exchangeId: "riverbend-q3",
+      },
+      ownRelay: { turn: [DEFAULT_TURN], stun: [] },
+    });
+    expect(() => composeManagedCronExport(record, siteRelay("opt-in"))).toThrow(
+      "names no TURN url to write there. Add your relay's TURN url under " +
+        "Connection settings on this exchange's page, or stop registering " +
+        "under Relay registration, then export again.",
+    );
+  });
+
+  test.each<[string, OwnRelay, OwnRelay | undefined, OwnRelay | undefined]>([
+    [
+      "its urls beside others",
+      {
+        turn: [DEFAULT_TURN, OWN_TURN],
+        stun: [DEFAULT_STUN, OWN_STUN],
+        websocket: DEFAULT_WEBSOCKET,
+      },
+      { turn: [OWN_TURN], stun: [OWN_STUN] },
+      { turn: [OWN_TURN], stun: [OWN_STUN] },
+    ],
+    [
+      "the only urls",
+      {
+        turn: [DEFAULT_TURN],
+        stun: [DEFAULT_STUN],
+        websocket: DEFAULT_WEBSOCKET,
+      },
+      undefined,
+      undefined,
+    ],
+    [
+      "its urls, the others kept with every kind the file names none of",
+      {
+        turn: [OWN_TURN, DEFAULT_TURN],
+        stun: [OWN_STUN],
+        websocket: DEFAULT_WEBSOCKET,
+      },
+      undefined,
+      { turn: [OWN_TURN], stun: [OWN_STUN] },
+    ],
+  ])(
+    "this site's relay, written to the file and deleted there, goes on a replace: %s",
+    (_case, ownRelay, named, expected) => {
+      const build = siteRelay("opt-in", DEFAULT_STUN);
+      const stored = managedRecord({
+        relayRegistrar: { url: DEFAULT_REGISTRAR, exchangeId: "riverbend-q3" },
+        ownRelay,
+      });
+      const written = composeManagedCronExport(stored, build).config.text;
+      expect(written).toContain(DEFAULT_TURN);
+      expect(written).toContain(DEFAULT_WEBSOCKET);
+
+      expect(
+        applyManagedExchangeImportReplace(
+          stored,
+          managedRecord({ ownRelay: named }),
+          "command-line",
+          build,
+        ).ownRelay,
+      ).toEqual(expected);
     },
   );
 

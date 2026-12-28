@@ -31,6 +31,7 @@ import {
   buildManagedExchangeRecord,
   composeManagedExchangeFile,
 } from "@psi/managed/managedRecordBuild";
+import { MAX_RELAY_URL_LENGTH } from "@psi/transport/ownRelaySetting";
 import { ManagedImportBackupNotConfigurationError } from "@psi/managed/managedExchangeImport";
 
 // Sorting a control's chosen files into one file or a configuration with its key
@@ -253,6 +254,121 @@ describe("what the pair import says", () => {
         "stun:stun.example.org:3478; WebSocket relay url: " +
         "wss://relay.example.org/relay; Cloudflare TURN key: key-1.",
     ]);
+  });
+
+  test("a landed pair names the registrar its file registers at, escaped", () => {
+    expect(
+      pairImportedNotice({
+        ...importedPair({}),
+        relayRegistrar: {
+          url: "https://registrar.example.org\u202e",
+          exchangeId: "riverbend-q3",
+        },
+      }).consequences,
+    ).toEqual([
+      "The file names this relay registrar, the server this exchange " +
+        "registers its relay key at: https://registrar.example.org\\u202e.",
+    ]);
+  });
+
+  test("a long host is named to its end in every line of the notice", () => {
+    const pair = importedPair({});
+    const { connection } = pair.exchangeFile;
+    if (connection.channel !== "webrtc") throw new Error("expected webrtc");
+    const longest = (scheme: string, end: string) =>
+      scheme +
+      "\u0436".repeat(MAX_RELAY_URL_LENGTH - scheme.length - end.length) +
+      end;
+
+    const lines = pairImportedNotice({
+      ...pair,
+      ownRelay: { turn: [longest("turn:", ".own.example.org")], stun: [] },
+      relayRegistrar: {
+        url: longest("https://", ".registrar.example.org"),
+        exchangeId: "riverbend-q3",
+      },
+      exchangeFile: {
+        ...pair.exchangeFile,
+        connection: {
+          ...connection,
+          allowedRelays: [],
+          invitationRelay: {
+            turn: [longest("turn:", ".partner.example.org")],
+            registrar: longest("https://", ".enroll.example.org"),
+          },
+        },
+      },
+    }).consequences;
+
+    expect(lines).toHaveLength(4);
+    expect(lines.join(" ")).not.toContain("[truncated]");
+    for (const [line, end] of [
+      [0, ".own.example.org"],
+      [1, ".registrar.example.org"],
+      [2, ".partner.example.org"],
+      [2, ".enroll.example.org"],
+      [3, ".own.example.org"],
+      [3, ".partner.example.org"],
+    ] as const)
+      expect(lines[line]).toContain(end);
+  });
+
+  test("a landed pair names the addresses its allowed relays leave out", () => {
+    const connection = {
+      ...connectionFromLocator(webrtcLocator),
+      role: "acceptor",
+      turn: [
+        { url: "turn:kept.example.org" },
+        { url: "turn:own-out.example.org" },
+      ],
+      websocketRelay: "wss://own-out.example.org/relay",
+      invitationRelay: { turn: ["turn:partner-out.example.org"] },
+    };
+    const leftOutLines = (allowedRelays?: Array<string>) =>
+      pairImportedNotice(
+        importedPair({
+          connection: {
+            ...connection,
+            ...(allowedRelays !== undefined && { allowedRelays }),
+          },
+        }),
+      ).consequences.filter((line) => line.includes("Allowed relays"));
+
+    expect(leftOutLines(["kept.example.org"])).toEqual([
+      "Runs here do not contact these hosts, because this exchange's Allowed " +
+        "relays leave them out: turn:own-out.example.org, " +
+        "turn:partner-out.example.org, wss://own-out.example.org/relay. " +
+        "Change the list under Local settings on its page.",
+    ]);
+    expect(leftOutLines()).toEqual([]);
+    expect(
+      leftOutLines([
+        "kept.example.org",
+        "own-out.example.org",
+        "partner-out.example.org",
+      ]),
+    ).toEqual([]);
+  });
+
+  test("a landed pair names the host of a provider's TURN key its allowed relays leave out", () => {
+    const pair = importedPair({
+      connection: {
+        ...connectionFromLocator(webrtcLocator),
+        role: "acceptor",
+        allowedRelays: ["relay.example.org"],
+      },
+    });
+
+    expect(
+      pairImportedNotice({
+        ...pair,
+        ownRelay: {
+          turn: [],
+          stun: [],
+          provider: { provider: "cloudflare", keyId: "key-1" },
+        },
+      }).consequences.at(-1),
+    ).toContain("leave them out: turn.cloudflare.com.");
   });
 
   test("a landed pair names every address of the invitation's relay as the partner's, escaped", () => {

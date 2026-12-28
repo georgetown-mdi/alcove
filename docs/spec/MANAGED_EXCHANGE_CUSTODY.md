@@ -353,8 +353,8 @@ The code: `encodeManagedExchangeArtifact` and `reconstructRecordFromArtifact`
   credential may be written in refuses the export, naming its Connection
   settings field and not the url, as it refuses a backup.
 - **This build's default relay is left out** (`defaultRelayUrlsLeftOut`,
-  `apps/web/src/psi/managed/managedCronExport.ts`), even where `ownRelay` names
-  it. A run here enrolls at its registrar; a command-line run enrolls only where
+  `apps/web/src/psi/managed/managedDefaultRelayExport.ts`), even where `ownRelay`
+  names it and whether or not a run here uses it. A run here enrolls at its registrar; a command-line run enrolls only where
   the invitation names the url and a registrar, or the record's
   `relayRegistrar` is the default relay's (`registrarUrl`) and `ownRelay` names
   the url, and the export keeps an own url in those two cases. The export
@@ -369,7 +369,8 @@ The code: `encodeManagedExchangeArtifact` and `reconstructRecordFromArtifact`
   command line registers only for a relay its own `turn` entries name with a
   credential minted from the shared secret, and refuses a `relay_registrar`
   without one. With a registrar and no
-  own TURN url, the export is refused, naming the two ways past it: add the
+  own TURN url to write, this build's default relay left out, the export is
+  refused, naming the two ways past it: add the
   relay's TURN url under Connection settings on the exchange's page, or stop
   registering.
 - **The invitation's relay does not change it.** A command-line run lists
@@ -401,15 +402,21 @@ The code: `encodeManagedExchangeArtifact` and `reconstructRecordFromArtifact`
   `relayRegistrar`, and, with or without one, the urls of `connection.turn`,
   `connection.stun` and `connection.websocket_relay` into the record's
   `ownRelay`, which the export writes back. The notice of a landed pair lists
-  every address `ownRelay` then holds, escaped, and, as coming from the
-  partner's invitation, every address of the file's `invitation_relay`, its
-  `registrar` included. The key file's marker becomes
+  every address `ownRelay` then holds; the address of the file's
+  `relay_registrar`, as the server the exchange registers its relay key at; as
+  coming from the partner's invitation, every address of the file's
+  `invitation_relay`, its `registrar` included; and which of the TURN and
+  WebSocket relay addresses the record's allowed relays leave out of its runs.
+  Each is escaped, and none is cut (`relayUrlForDisplay`), so the end of its
+  host is shown. The key file's marker becomes
   `relayRegistrationPendingSince`, and a fresh install keeps all three.
 - **Relay settings an import refuses** (`refuseRelaySettings`,
   `apps/web/src/psi/managed/managedCommandLineImport.ts`), with or without the
   key file: a `turn` entry stating a `username` or `credential`, more than one
   provider entry, more TURN or STUN urls than `ownRelay` holds, and a url that a
-  credential may be written in or a Connection settings save refuses. The
+  credential may be written in or a Connection settings save refuses. The `turn`
+  and `stun` urls of the file's `invitation_relay` are held to the same url
+  checks, and to the count an invitation takes (`MAX_RELAY_LOCATOR_URLS`). The
   refusal names each setting, and a url by its place, never by its text.
 - **An `alcove.yaml` chosen alone** keeps `turn`, `stun` and `websocket_relay` in
   its document, since a configuration-only record holds no `ownRelay`. Its page
@@ -927,9 +934,11 @@ The replaced record holds:
   history, `signingIdentity`, and `sftpRelayUrl`, each absent, or for
   `signingIdentity` the none form, where the import states none; from a backup
   also its schedule, `ownRelay`, and `defaultRelayOn`.
-- **Kept from the stored document**: `payload.receive`, `[]` included, where
-  the stored terms state it and the imported ones leave it unset. A pair
-  completing a configuration-only record keeps it too.
+- **Kept from the stored document**: `payload.receive`, and a webrtc
+  connection's `allowed_relays`, `[]` included, each where the stored document
+  states it and the imported one leaves it unset. A pair completing a
+  configuration-only record keeps both too. A relay the import brings that the
+  kept `allowed_relays` do not name is left out of the runs here.
 - **From the stored record**: the `id`, the label, the working-folder grant,
   `heldAppUpdate`, and `defaultRelayRefusal`, which the artifact never holds;
   from a pair import also the schedule and `defaultRelayOn`, which a pair has
@@ -939,10 +948,13 @@ The replaced record holds:
   two share once, at most `MAX_RECENT_RUNS`. From a pair import, `ownRelay` is
   the pair's TURN servers (its TURN urls and provider key together), STUN urls
   and WebSocket relay url, each kind the pair names none of kept as stored.
-  This build's default TURN url, which the export can leave out of the file,
-  also stays at its stored place where the pair's TURN list does not name it,
-  unless that list already holds as many urls as `ownRelay` holds; its default
-  WebSocket relay url stays where the pair names no WebSocket relay url.
+  A stored url of this build's default relay that the pair does not name stays
+  only where the export of the stored record leaves it out of the file
+  (`defaultRelayUrlsLeftOut`): the TURN url at its stored place, unless the
+  pair's list already holds as many urls as `ownRelay` holds, and the WebSocket
+  relay url where the pair names none. Where that export writes the url, as it
+  always writes the STUN url, the operator removed it from the file, and it is
+  dropped.
 - **Across a channel change**: a pair on another channel than the stored
   record's keeps none of the stored `ownRelay` or `defaultRelayOn`, which the
   schema refuses beside `sftpRelayUrl`, nor its `defaultRelayRefusal`, which

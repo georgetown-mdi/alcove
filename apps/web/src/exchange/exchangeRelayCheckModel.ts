@@ -61,6 +61,10 @@ export interface ExchangeRelayCheckStatement {
   closing: string;
 }
 
+/** Why no run here contacts the hosts listed after it. */
+export const BECAUSE_ALLOWED_RELAYS_LEAVE_OUT =
+  "because this exchange's Allowed relays leave them out:";
+
 const DISCLOSURE = "Whoever runs it learns this device's network address.";
 
 const LISTED_ONCE_ENROLLED =
@@ -114,8 +118,8 @@ export function exchangeRelayCheckStatement(
     ...(hosts.leftOut.length > 0 && {
       notContacted: {
         heading:
-          "It does not contact these hosts, because this exchange's " +
-          "Allowed relays leave them out:",
+          "It does not contact these hosts, " +
+          BECAUSE_ALLOWED_RELAYS_LEAVE_OUT,
         hosts: hosts.leftOut.map((url) => ({
           host: sanitizeForDisplay(url),
           explanation: [],

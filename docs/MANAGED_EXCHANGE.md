@@ -106,6 +106,8 @@ and the controls those of [Allowed relays](WEB_APP.md#allowed-relays).
 The list starts from the Allowed relays set on the review of the invitation you
 accepted or created. A backup holds it, the command-line export writes it as
 `connection.allowed_relays`, and an imported configuration keeps it as written.
+An import that replaces or completes a saved exchange and sets no list keeps
+the saved one.
 An empty list allows no relay server, so the runs connect without one, and the
 page says so. **Remove**, then saving, deletes the list, so the runs use every
 relay they list.
@@ -1054,8 +1056,8 @@ it runnable. Over SFTP, the two meet in the exchange folder and their key
 exchange fails, unless the partner kept the earlier secret. Importing the newer
 backup here asks about the older copy: choose to replace it, and it takes the
 backup's secret and terms in place, keeping its run history and accounting of
-disclosures. Where the backup does not list the columns you receive, the list
-stored here is kept.
+disclosures. Where the backup does not list the columns you receive, or sets no
+Allowed relays, the list stored here is kept.
 
 Both downloads, the backup and the [command-line
 files](#exporting-to-the-command-line), stay available while a run of the
@@ -1302,11 +1304,14 @@ copy that falls behind can no longer connect to your partner. The pair import:
   You can complete or replace that copy with the files, keeping its run
   history, schedule, and accounting of disclosures as one entry; keep it; or
   add the files as a new exchange. Where the files do not list the columns you
-  receive, completing or replacing keeps the list stored here. Replacing takes
+  receive, completing or replacing keeps the list stored here, and the same
+  goes for the Allowed relays: runs here then do not use a relay from the files
+  that the kept list leaves out, and the import names each one. Replacing takes
   the files' TURN, STUN and WebSocket relay addresses, and keeps the copy's own
-  for each kind the files name none of. It also keeps this site's own TURN
-  server where the copy's Connection settings name it, since `alcove.yaml` can
-  leave it out, unless the file already names 8 TURN addresses.
+  for each kind the files name none of. Where the copy's Connection settings
+  name this site's own relay and its export leaves that out of `alcove.yaml`,
+  replacing keeps it, unless the file already names 8 TURN addresses. Where the
+  export writes it and you took it out of the file, replacing removes it.
 
 The secret is kept only in this browser's stored copy of the exchange. The
 import marks the exchange as restored, and it shows as needing a backup until
@@ -1333,15 +1338,17 @@ What the import accepts:
   the relay addresses in `turn`, `stun` and `websocket_relay`. A PeerJS server
   key is refused by field name. A filedrop or sftp connection is held whole.
 - **Relay addresses, without a credential.** With the key file, they become the
-  exchange's Connection settings, and the import lists each one, and those the
-  file gives under `invitation_relay` as your partner's, so check that you know
-  them: they decide which servers see the exchange's traffic and
+  exchange's Connection settings, and the import lists each one, the
+  `relay_registrar` the exchange registers its relay key at, and the addresses
+  the file gives under `invitation_relay` as your partner's, so check that you
+  know them: they decide which servers see the exchange's traffic and
   connection details. Imported alone, they stay in the configuration, its page
   shows them, and it exports them back. A `turn` entry with a `username` or
   `credential` is refused: this app makes a relay's sign-in from the shared
   secret, so a relay that takes only a fixed one cannot be used here. Also
-  refused are more than 8 addresses of one kind and an address no run can use,
-  each named by its setting and place.
+  refused are more than 8 addresses of one kind, an address that may hold a
+  credential, and an address no run can use, those under `invitation_relay`
+  included, each named by its setting and place.
 - **A Cloudflare TURN key**, by its key id, with the key file only. Its API token
   is not imported: enter it under Connection settings. The import says so where
   it leaves out a key the command line would not use.

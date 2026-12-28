@@ -24,15 +24,16 @@ import { disclosedColumnNames } from "@alcove/linkage-terms/metadata";
 import { turnServerEntries } from "@alcove/connection-settings/connection";
 
 import {
+  MAX_RELAY_URL_LENGTH,
+  RELAY_URL_FIELD_LABELS,
+  WEBSOCKET_RELAY_URL_LABEL,
+} from "@psi/transport/ownRelaySetting";
+import {
   OVERSIZED_INPUT_CLAUSE,
   TERMS_MAY_BE_DISCLOSED,
   tooLargeFailureClause,
 } from "@psi/managed/managedFailureCopy";
 import { OWN_FOLDER_LABEL, PARTNER_FOLDER_LABEL } from "@psi/sftpServerFields";
-import {
-  RELAY_URL_FIELD_LABELS,
-  WEBSOCKET_RELAY_URL_LABEL,
-} from "@psi/transport/ownRelaySetting";
 import { dateTimeLabel } from "@psi/formatting";
 import { defaultRelayRefusalReason } from "@psi/transport/defaultRelayRefusal";
 import { recentRunsOf } from "@psi/managed/managedRecordLastRun";
@@ -239,6 +240,16 @@ export function connectionRows(exchangeFile: ExchangeSpec): Array<ConfigRow> {
   return rows;
 }
 
+/** Upper bound on a relay url as shown. Each character of a url of at most
+ * {@link MAX_RELAY_URL_LENGTH} shows as at most the six of `\uXXXX`, so none
+ * is cut, and the end of its host, which says whose relay it is, is shown. */
+const RELAY_URL_MAX_DISPLAY_LENGTH = 6 * MAX_RELAY_URL_LENGTH;
+
+/** A relay's or a registrar's url, escaped and never cut. */
+export function relayUrlForDisplay(url: string): Displayable {
+  return sanitizeForDisplay(url, { maxLength: RELAY_URL_MAX_DISPLAY_LENGTH });
+}
+
 /** A relay's TURN, STUN, and WebSocket relay urls as rows labeled as the
  * Connection settings fields are, one for each kind it names. */
 export function relayUrlRows(relay: RelayUrls): Array<ConfigRow> {
@@ -254,7 +265,7 @@ export function relayUrlRows(relay: RelayUrls): Array<ConfigRow> {
     .filter(([, urls]) => urls.length > 0)
     .map(([label, urls]) => ({
       label,
-      values: urls.map((url) => sanitizeForDisplay(url)),
+      values: urls.map(relayUrlForDisplay),
     }));
 }
 

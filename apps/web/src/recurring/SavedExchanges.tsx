@@ -1181,7 +1181,12 @@ function ImportOutcomeAlerts({
         </Alert>
       )}
       {grantNotice !== undefined && (
-        <Alert color="warn" title={grantNotice.notice.title} mb="sm">
+        <Alert
+          color="warn"
+          title={grantNotice.notice.title}
+          mb="sm"
+          classNames={{ body: styles.wrapLongText }}
+        >
           <p className={styles.small}>{grantNotice.notice.lead}</p>
           <ul className={styles.small}>
             {grantNotice.notice.consequences.map((line) => (

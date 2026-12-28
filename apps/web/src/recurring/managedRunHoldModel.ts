@@ -13,9 +13,9 @@ import { COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sani
 import {
   CRON_EXPORT_KEY_FILE_NAME,
   SFTP_PRIVATE_KEY_PLACEHOLDER,
-  defaultRelayUrlsLeftOut,
 } from "@psi/managed/managedCronExport";
 import { defaultRelayBuild } from "@utils/clientConfig";
+import { defaultRelayUrlsLeftOut } from "@psi/managed/managedDefaultRelayExport";
 
 import {
   HELD_RUNS,
@@ -46,7 +46,6 @@ export type HeldRecord = Pick<
   | "sftpRelayUrl"
   | "workingDirectoryHandle"
   | "exchangeFile"
-  | "sharedSecret"
   | "relayRegistrar"
 >;
 

@@ -91,7 +91,9 @@ const storedOwnRelayFields = {
   stun: storedRelayListSchema("stun"),
 };
 
-function namesARelay(value: {
+/** Whether a relay names a url or a provider's key, as one that is kept
+ * must. */
+export function namesARelay(value: {
   turn: ReadonlyArray<string>;
   stun: ReadonlyArray<string>;
   websocket?: string;
@@ -235,11 +237,13 @@ export type RelayUrlLines =
  * Read the urls in `text` under the `turn` or `stun` grammar: one per line,
  * or several on a line separated by commas, skipping blank lines. Every
  * refused url is reported, with the rule's own message for it, one naming a
- * port no relay is dialed on ({@link relayUrlPortRefusal}) included.
+ * port no relay is dialed on ({@link relayUrlPortRefusal}) included, and so is
+ * a list of more than `limit` urls.
  */
 export function parseRelayUrlLines(
   text: string,
   kind: "turn" | "stun",
+  limit: number = MAX_RELAY_URLS,
 ): RelayUrlLines {
   const lengthCheck = z
     .string()
@@ -281,10 +285,10 @@ export function parseRelayUrlLines(
       problems.push({ line: index + 1, message });
   });
   if (problems.length > 0) return { ok: false, problems };
-  if (urls.length > MAX_RELAY_URLS)
+  if (urls.length > limit)
     return {
       ok: false,
-      problems: [{ message: `enter at most ${MAX_RELAY_URLS} urls` }],
+      problems: [{ message: `enter at most ${limit} urls` }],
     };
   return { ok: true, urls };
 }

@@ -78,6 +78,12 @@ import {
   keyFileUnreadFieldNames,
 } from "@alcove/core/config/keyFile";
 import {
+  MAX_RELAY_LOCATOR_URLS,
+  isTurnProviderEntry,
+  relayUrlMayHoldCredential,
+  turnServerEntries,
+} from "@alcove/connection-settings/connection";
+import {
   allowedValueSentences,
   documentValueAt,
   namedFieldList,
@@ -90,10 +96,6 @@ import {
   parseExchangeSpec,
   possiblyNewerSettingIssues,
 } from "@alcove/core/config/exchangeSpec";
-import {
-  isTurnProviderEntry,
-  turnServerEntries,
-} from "@alcove/connection-settings/connection";
 import {
   parseSensitiveJson,
   parseSensitiveYaml,
@@ -376,22 +378,55 @@ function withoutLocalConnectionFields(
   return rest;
 }
 
-/** What `connection.turn` and `connection.stun` hold that a record's own relay
- * does not, one sentence each: a credential, a second provider key, a url a
- * credential may be written in, and what a save of the Connection settings
- * refuses. A url is named by its place, never by its text. */
+/** A list of relay urls a configuration names: the setting as the file spells
+ * it, and how many urls it takes. */
+interface RelayUrlList {
+  setting: string;
+  kind: "turn" | "stun";
+  urls: ReadonlyArray<string>;
+  limit: number;
+}
+
+/** The TURN and STUN url lists of the file's own relays and of its partner's
+ * invitation. */
+function relayUrlLists({
+  turn,
+  stun = [],
+  invitationRelay,
+}: WebRTCConnectionConfig): Array<RelayUrlList> {
+  return [
+    {
+      setting: "connection.turn",
+      kind: "turn",
+      urls: turnServerEntries(turn).map(({ url }) => url),
+      limit: MAX_RELAY_URLS,
+    },
+    {
+      setting: "connection.stun",
+      kind: "stun",
+      urls: stun,
+      limit: MAX_RELAY_URLS,
+    },
+    ...(["turn", "stun"] as const).map((kind) => ({
+      setting: `connection.invitation_relay.${kind}`,
+      kind,
+      urls: invitationRelay?.[kind] ?? [],
+      limit: MAX_RELAY_LOCATOR_URLS,
+    })),
+  ];
+}
+
+/** What the connection's relay settings hold that this app does not keep, one
+ * sentence each: a credential, a second provider key, a url a credential may
+ * be written in, and what a save of the Connection settings refuses. A url is
+ * named by its place, never by its text. */
 function relaySettingProblems(
   connection: WebRTCConnectionConfig,
 ): Array<string> {
   const turn = connection.turn ?? [];
-  const servers = turnServerEntries(turn);
-  const urls = {
-    turn: servers.map(({ url }) => url),
-    stun: connection.stun ?? [],
-  };
-  const holdingCredential = relayListsNotHeld(urls);
+  const lists = relayUrlLists(connection);
   return [
-    ...(servers.some(
+    ...(turnServerEntries(turn).some(
       ({ username, credential }) =>
         username !== undefined || credential !== undefined,
     )
@@ -409,26 +444,28 @@ function relaySettingProblems(
             "app keeps one. Leave one.",
         ]
       : []),
-    ...holdingCredential.map(
-      (kind) =>
-        `A url in connection.${kind} holds an = sign where a credential may ` +
-        "be, and this app does not store one. Take that part out of the url.",
-    ),
-    ...(["turn", "stun"] as const).flatMap((kind) => {
-      const read = parseRelayUrlLines(urls[kind].join("\n"), kind);
+    ...lists
+      .filter(({ urls }) => urls.some(relayUrlMayHoldCredential))
+      .map(
+        ({ setting }) =>
+          `A url in ${setting} holds an = sign where a credential may ` +
+          "be, and this app does not store one. Take that part out of the url.",
+      ),
+    ...lists.flatMap(({ setting, kind, urls, limit }) => {
+      const read = parseRelayUrlLines(urls.join("\n"), kind, limit);
       if (read.ok) return [];
       return read.problems.map(({ line, message }) =>
         line === undefined
-          ? `connection.${kind} names more than the ${MAX_RELAY_URLS} urls ` +
+          ? `${setting} names more than the ${limit} urls ` +
             "this app keeps. Leave the ones you use."
-          : `In connection.${kind}, counting each url: url ${line}: ${message}.`,
+          : `In ${setting}, counting each url: url ${line}: ${message}.`,
       );
     }),
   ];
 }
 
 /**
- * Refuse relay settings a record's own relay does not hold
+ * Refuse relay settings this app does not keep
  * ({@link relaySettingProblems}), whether or not the key file came with them:
  * a configuration imported alone may be completed with its key file later.
  *

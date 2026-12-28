@@ -76,6 +76,7 @@ import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 
 import { alertStatus } from "./alertStatus";
 import { createAppMount } from "./renderApp";
+import { expectLayoutHolds } from "./reflowChecks";
 
 import type {
   ManagedExchangeSchedule,
@@ -1190,6 +1191,32 @@ describe("saved list route: an alcove.yaml imports with the .alcove.key beside i
     expect(runnableManagedExchange(imported[0])).toBe(true);
     expect(document.body.innerHTML).not.toContain(sharedSecret);
     expect(anyRequestHeld(sharedSecret)).toBe(false);
+  });
+
+  test("a relay's long host is shown to its end, at every width", async () => {
+    const { configuration, key } = exportedPair();
+    const end = ".relay.example.org";
+    app.render(createElement(SavedExchanges));
+    await expect
+      .element(page.getByRole("button", { name: "Import a file" }))
+      .toBeInTheDocument();
+
+    await chooseFiles([
+      {
+        bytes: configuration.replace(
+          "connection:\n",
+          `connection:\n  turn:\n    - url: turn:${"a".repeat(600)}${end}\n`,
+        ),
+        name: "alcove.yaml",
+      },
+      { bytes: key, name: ".alcove.key" },
+    ]);
+
+    const line = page.getByText(end);
+    await expect.element(line).toBeInTheDocument();
+    const alert = line.element().closest(".mantine-Alert-root");
+    if (alert === null) throw new Error("the line is in no alert");
+    await expectLayoutHolds(alert);
   });
 
   test("a key file with a misspelled expires is refused naming the fields and no value, and nothing is imported", async () => {
