@@ -148,7 +148,7 @@ describe("a saved exchange's connection settings", () => {
     app.render(
       createElement(ManagedConnectionSettings, {
         record,
-        onSave: () => Promise.resolve(),
+        onSave: () => Promise.resolve(record),
         build: () => ({ kind: "none" as const }),
       }),
     );

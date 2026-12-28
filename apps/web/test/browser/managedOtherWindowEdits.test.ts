@@ -12,6 +12,10 @@ import { createElement } from "react";
 import "@mantine/core/styles.css";
 
 import {
+  TURN_PROVIDER_KEY_ID_LABEL,
+  TURN_PROVIDER_TOKEN_LABEL,
+} from "@psi/transport/providerTurn";
+import {
   clearManagedExchanges,
   createManagedExchange,
   getManagedExchange,
@@ -24,6 +28,7 @@ import { managedAllowedRelays } from "@psi/managed/managedExchangeRecord";
 
 import { createAppMount } from "./renderApp";
 
+import type * as ManagedExchangeStore from "@psi/managed/managedExchangeStore";
 import type {
   ManagedExchangeRecord,
   ManagedExchangeSchedule,
@@ -36,6 +41,29 @@ import type { ManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalE
 vi.mock("@tanstack/react-router", async () =>
   (await import("./moduleMocks")).reactRouterMock(),
 );
+
+// While `writesHeld` is set, a write of the page's waits for it, so a test can
+// type while a save is running. `tokensSent` holds the API token each write was
+// handed.
+let writesHeld: Promise<void> | undefined;
+const tokensSent: Array<string | undefined> = [];
+vi.mock("@psi/managed/managedExchangeStore", async (importOriginal) => {
+  const actual = await importOriginal<typeof ManagedExchangeStore>();
+  const update: typeof updateManagedExchangeLocalFields = async (
+    id,
+    edits,
+    turnProviderToken,
+  ) => {
+    tokensSent.push(turnProviderToken);
+    await writesHeld;
+    return actual.updateManagedExchangeLocalFields(
+      id,
+      edits,
+      turnProviderToken,
+    );
+  };
+  return { ...actual, updateManagedExchangeLocalFields: update };
+});
 
 const app = createAppMount();
 
@@ -351,5 +379,99 @@ describe("a field both windows changed", () => {
     await saveSettings();
 
     expect((await getManagedExchange(id))?.schedule?.intervalDays).toBe(14);
+  });
+});
+
+describe("typing while a save runs", () => {
+  const keyId = () => page.getByLabelText(TURN_PROVIDER_KEY_ID_LABEL);
+  const token = () => page.getByLabelText(TURN_PROVIDER_TOKEN_LABEL);
+  const TOKEN = "a".repeat(40);
+
+  /** Save with `save`, `type` while the write is under way, then let it land. */
+  async function typeDuring(
+    save: () => Promise<void>,
+    type: () => Promise<void>,
+  ): Promise<void> {
+    let land = (): void => undefined;
+    writesHeld = new Promise((resolve) => {
+      land = resolve;
+    });
+    const sent = tokensSent.length;
+    try {
+      const saved = save();
+      await vi.waitFor(() => expect(tokensSent.length).toBeGreaterThan(sent));
+      await type();
+      land();
+      await saved;
+    } finally {
+      land();
+      writesHeld = undefined;
+    }
+  }
+
+  test("a later save writes what was typed, and not again what the first saved", async () => {
+    const id = await openPage({ schedule: daily });
+    await textbox("Label").fill("Riverbend monthly");
+    await every().fill("14");
+    await typeDuring(saveSettings, async () => {
+      await textbox("Retention note").fill("Ours");
+      await wide().fill("5");
+    });
+    await expect.element(textbox("Retention note")).toHaveValue("Ours");
+    await expect.element(wide()).toHaveValue("5");
+
+    await updateManagedExchangeLocalFields(id, {
+      label: "Lakeside",
+      schedule: { ...daily, intervalDays: 7 },
+    });
+    await saveSettings();
+    await vi.waitFor(async () =>
+      expect(await getManagedExchange(id)).toMatchObject({
+        label: "Lakeside",
+        schedule: { intervalDays: 7, windowSeconds: 5 * 3600 },
+        exchangeFile: { retentionDisposition: "Ours" },
+      }),
+    );
+  });
+
+  test("a field typed back to its old value stays typed", async () => {
+    const id = await openPage();
+    await textbox("Label").fill("Riverbend monthly");
+    await typeDuring(saveSettings, () =>
+      textbox("Label").fill("Riverbend quarterly"),
+    );
+    await expect.element(textbox("Label")).toHaveValue("Riverbend quarterly");
+    expect((await getManagedExchange(id))?.label).toBe("Riverbend monthly");
+
+    await saveSettings();
+    await vi.waitFor(async () =>
+      expect((await getManagedExchange(id))?.label).toBe("Riverbend quarterly"),
+    );
+  });
+
+  test("the saved API token leaves the form and is not sent again", async () => {
+    await openPage();
+    await page.getByRole("button", { name: "Set a relay" }).click();
+    await keyId().fill("key-a");
+    await token().fill(TOKEN);
+    await typeDuring(saveConnection, () =>
+      textbox("STUN server urls").fill(STUN),
+    );
+    await expect.element(token()).toHaveValue("");
+    await expect.element(textbox("STUN server urls")).toHaveValue(STUN);
+    expect(tokensSent.at(-1)).toBe(TOKEN);
+
+    await typeDuring(saveConnection, () => Promise.resolve());
+    expect(tokensSent.at(-1)).toBeUndefined();
+  });
+
+  test("an API token typed while the save runs stays in the form", async () => {
+    await openPage();
+    await page.getByRole("button", { name: "Set a relay" }).click();
+    await keyId().fill("key-a");
+    await token().fill(TOKEN);
+    const later = "b".repeat(40);
+    await typeDuring(saveConnection, () => token().fill(later));
+    await expect.element(token()).toHaveValue(later);
   });
 });

@@ -297,9 +297,11 @@ function ConfigurationSettingsEditor({
 
   function save() {
     if (!canSave) return;
-    submit(() =>
-      updateManagedExchangeLocalFields(record.id, edits).then(onRecordEdited),
-    );
+    submit(async () => {
+      const stored = await updateManagedExchangeLocalFields(record.id, edits);
+      onRecordEdited(stored);
+      return stored;
+    });
   }
 
   return (

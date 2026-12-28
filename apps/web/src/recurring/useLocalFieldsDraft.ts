@@ -135,8 +135,9 @@ export interface LocalFieldsDraft {
   saved: boolean;
   failed: boolean;
   /** Run a save, holding {@link saving}, {@link saved} and {@link failed} around
-   * it. What `write` writes is the surface's own. */
-  submit: (write: () => Promise<unknown>) => void;
+   * it. What `write` writes is the surface's own, and it resolves to the
+   * record as stored. */
+  submit: (write: () => Promise<LocalFieldsSource>) => void;
 }
 
 /**
@@ -271,11 +272,9 @@ export function useLocalFieldsDraft(
       setSaving(true);
       setSaved(false);
       setFailed(false);
-      void write()
-        .then(() => {
-          form.settle(values);
-          setSaved(true);
-        })
+      void form
+        .save(write)
+        .then(() => setSaved(true))
         .catch(() => setFailed(true))
         .finally(() => setSaving(false));
     },

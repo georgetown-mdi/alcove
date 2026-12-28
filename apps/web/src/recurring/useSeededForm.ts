@@ -10,11 +10,22 @@ export interface SeededForm<TSeed, TValues extends object> {
   /** What the fields show. */
   values: TValues;
   edit: (fields: Partial<TValues>) => void;
-  /** Note that `saved`, a {@link values} of this form, is stored. Anything
-   * typed since stays typed. */
-  settle: (saved: TValues) => void;
+  /** Save {@link values} with `write`, which resolves to the settings as
+   * stored: they become the seed, and only a field typed while the save ran
+   * stays typed. A rejected write changes nothing and rejects. */
+  save: (write: () => Promise<TSeed>) => Promise<void>;
   /** Drop what was typed. */
   discard: () => void;
+}
+
+/** What a form holds: values, and the settings they were typed over. */
+interface Typed<TSeed, TValues> {
+  seed: TSeed;
+  values: TValues;
+}
+
+function same(left: unknown, right: unknown): boolean {
+  return JSON.stringify(left) === JSON.stringify(right);
 }
 
 /**
@@ -29,25 +40,38 @@ export function useSeededForm<TSeed, TValues extends object>(
   latest: TSeed,
   valuesFrom: (seed: TSeed) => TValues,
 ): SeededForm<TSeed, TValues> {
-  const [typed, setTyped] = useState<
-    { seed: TSeed; values: TValues } | undefined
-  >();
-  useAppShellUpdateHold(typed !== undefined, "edits");
-  const discard = useCallback(() => setTyped(undefined), []);
+  const [held, setHeld] = useState<Typed<TSeed, TValues> | undefined>();
+  const shownFor = (
+    current: Typed<TSeed, TValues> | undefined,
+  ): Typed<TSeed, TValues> =>
+    current === undefined || same(current.values, valuesFrom(current.seed))
+      ? { seed: latest, values: valuesFrom(latest) }
+      : current;
+  const shown = shownFor(held);
+  useAppShellUpdateHold(shown === held, "edits");
+  const discard = useCallback(() => setHeld(undefined), []);
   return {
-    seed: typed === undefined ? latest : typed.seed,
-    values: typed === undefined ? valuesFrom(latest) : typed.values,
+    seed: shown.seed,
+    values: shown.values,
     edit: (fields) =>
-      setTyped((current) => {
-        const seed = current === undefined ? latest : current.seed;
-        const start = valuesFrom(seed);
-        const values = { ...(current?.values ?? start), ...fields };
-        return JSON.stringify(values) === JSON.stringify(start)
-          ? undefined
-          : { seed, values };
+      setHeld((current) => {
+        const { seed, values } = shownFor(current);
+        return { seed, values: { ...values, ...fields } };
       }),
-    settle: (saved) =>
-      setTyped((current) => (current?.values === saved ? undefined : current)),
+    save: async (write) => {
+      // Held even where nothing is typed, so that a field typed back to its old
+      // value while the save runs is told from one left alone.
+      setHeld(shown);
+      const stored = await write();
+      setHeld((current) => {
+        if (current === undefined) return undefined;
+        const values = valuesFrom(stored);
+        for (const field of Object.keys(values) as Array<keyof TValues>)
+          if (!same(current.values[field], shown.values[field]))
+            values[field] = current.values[field];
+        return { seed: stored, values };
+      });
+    },
     discard,
   };
 }

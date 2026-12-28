@@ -73,7 +73,7 @@ export function ManagedConnectionSettings({
   onSave: (
     edits: ManagedExchangeLocalEditsSource,
     turnProviderToken?: string,
-  ) => Promise<void>;
+  ) => Promise<ManagedExchangeRecord>;
   /** The build's default relay and its mode; the build's own when unset. */
   build?: () => DefaultRelayBuild;
 }) {
@@ -143,27 +143,30 @@ export function ManagedConnectionSettings({
     setSaving(true);
     setFailed(false);
     const entered = withTurnProvider(read.edits, provider.provider);
-    onSave(
-      (stored) =>
-        connectionSettingsEditsOver(
-          entered,
-          provider.token !== undefined,
-          seed,
-          stored,
+    form
+      .save(() =>
+        onSave(
+          (stored) =>
+            connectionSettingsEditsOver(
+              entered,
+              provider.token !== undefined,
+              seed,
+              stored,
+            ),
+          provider.token,
         ),
-      provider.token,
-    ).then(
-      () => {
-        setSaving(false);
-        setSaved(true);
-        setReadErrors(undefined);
-        form.settle(values);
-      },
-      () => {
-        setSaving(false);
-        setFailed(true);
-      },
-    );
+      )
+      .then(
+        () => {
+          setSaving(false);
+          setSaved(true);
+          setReadErrors(undefined);
+        },
+        () => {
+          setSaving(false);
+          setFailed(true);
+        },
+      );
   }
 
   return (

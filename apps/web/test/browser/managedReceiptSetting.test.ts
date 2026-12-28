@@ -149,7 +149,7 @@ type DetailProps = ComponentProps<typeof ManagedExchangeDetail>;
 
 function detail(
   shown: ManagedExchangeRecord,
-  saveLocalFields: (edits: ManagedExchangeLocalEditsSource) => Promise<void>,
+  saveLocalFields: DetailProps["host"]["saveLocalFields"],
   recordChanged: () => void = () => undefined,
 ) {
   return createElement(ManagedExchangeDetail, {
@@ -196,7 +196,7 @@ function renderSaving(initial: ManagedExchangeRecord) {
     saved.push(edits);
     current = applyManagedExchangeLocalEdits(current, edits);
     app.render(detail(current, save));
-    return Promise.resolve();
+    return Promise.resolve(current);
   };
   app.render(detail(current, save));
   return { saved, current: () => current };
@@ -494,7 +494,9 @@ describe("the receipt setting of an exchange over SFTP", () => {
         }),
       );
     const save = async (edits: ManagedExchangeLocalEditsSource) => {
-      show(await updateManagedExchangeLocalFields(stored.id, edits));
+      const updated = await updateManagedExchangeLocalFields(stored.id, edits);
+      show(updated);
+      return updated;
     };
     show(stored);
   }

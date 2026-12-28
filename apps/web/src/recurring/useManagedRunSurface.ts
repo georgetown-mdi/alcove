@@ -181,11 +181,12 @@ export interface ManagedRunSurfaceHost {
     shown: DivergentPartnerCertificate,
   ) => Promise<void>;
   /** Persist an edit to the record's local fields, and with it any API token
-   * of its provider TURN key; rejects when it did not save. */
+   * of its provider TURN key, resolving to the record as stored; rejects when
+   * it did not save. */
   saveLocalFields: (
     edits: ManagedExchangeLocalEditsSource,
     turnProviderToken?: string,
-  ) => Promise<void>;
+  ) => Promise<ManagedExchangeRecord>;
   /** Ask for a working folder and persist the grant. MUST reach the picker
    * without an intervening await: the browser grants a folder only under the
    * operator's own gesture. Resolves unchanged where they dismissed the picker,
@@ -869,14 +870,15 @@ export function useManagedRunSurface(
   async function saveLocalFields(
     edits: ManagedExchangeLocalEditsSource,
     turnProviderToken?: string,
-  ): Promise<void> {
-    if (record === undefined) return;
+  ): Promise<ManagedExchangeRecord> {
+    if (record === undefined) throw new Error("no exchange is loaded");
     const updated = await updateManagedExchangeLocalFields(
       record.id,
       edits,
       turnProviderToken,
     );
     adoptRecord(updated);
+    return updated;
   }
 
   // The picker is reached with no awaited work in front of it: a browser hands a

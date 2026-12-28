@@ -210,7 +210,7 @@ function managedDetail({
       retryParkedResultsRead: () => undefined,
       removeMayHaveSentRun: () => Promise.resolve(true),
       clearParked: () => Promise.resolve(),
-      saveLocalFields: () => Promise.resolve(),
+      saveLocalFields: () => Promise.resolve(props.record),
       grantWorkingFolder: () => Promise.resolve(),
       stopUsingWorkingFolder: () => Promise.resolve(),
       runInFlight: false,
@@ -221,6 +221,18 @@ function managedDetail({
       ...host,
     },
   });
+}
+
+/** A save of `source` over `held` that notes the edits it makes in `saved` and
+ * resolves to the edited record, as the store's write does. */
+function savedOver(
+  held: ManagedExchangeRecord,
+  source: ManagedExchangeLocalEditsSource,
+  saved: Array<ManagedExchangeLocalEdits>,
+): Promise<ManagedExchangeRecord> {
+  const edits = localEditsFor(source, held);
+  saved.push(edits);
+  return Promise.resolve(applyManagedExchangeLocalEdits(held, edits));
 }
 
 const app = createAppMount();
@@ -432,8 +444,7 @@ describe("managed exchange detail local fields", () => {
         record: record("inviter"),
         host: {
           saveLocalFields: (edits) => {
-            saved.push(localEditsFor(edits, record("inviter")));
-            return Promise.resolve();
+            return savedOver(record("inviter"), edits, saved);
           },
         },
       }),
@@ -526,8 +537,7 @@ describe("managed exchange detail schedule entry", () => {
               : Promise.resolve();
           },
           saveLocalFields: (edits) => {
-            saved.push(localEditsFor(edits, shown));
-            return Promise.resolve();
+            return savedOver(shown, edits, saved);
           },
         },
       }),
@@ -1019,7 +1029,7 @@ describe("managed exchange detail local fields against the real store", () => {
   afterEach(clearManagedExchanges);
 
   const savingTo = (id: string) => (edits: ManagedExchangeLocalEditsSource) =>
-    updateManagedExchangeLocalFields(id, edits).then(() => undefined);
+    updateManagedExchangeLocalFields(id, edits);
 
   const dailySchedule = (): ManagedExchangeSchedule => {
     const anchor = new Date(2026, 7, 4, 9, 0, 0, 0).toISOString();
@@ -1554,8 +1564,11 @@ describe("managed exchange detail document settings", () => {
       managedDetail({
         record: stored,
         host: {
-          saveLocalFields: (edits) =>
-            onSaveLocalFields(localEditsFor(edits, stored)),
+          saveLocalFields: async (source) => {
+            const edits = localEditsFor(source, stored);
+            await onSaveLocalFields(edits);
+            return applyManagedExchangeLocalEdits(stored, edits);
+          },
         },
       }),
     );
@@ -1906,11 +1919,11 @@ describe("managed exchange detail document settings", () => {
 
     test("offer the switch where the build offers its relay switched off, and save its state", async () => {
       const shown = relaysRecord();
-      const { saved, onSave } = recordingSaves();
+      const { saved } = recordingSaves();
       app.render(
         createElement(ManagedConnectionSettings, {
           record: shown,
-          onSave: (edits) => onSave(localEditsFor(edits, shown)),
+          onSave: (edits) => savedOver(shown, edits, saved),
           build: () => ({
             kind: "opt-in" as const,
             relay: {

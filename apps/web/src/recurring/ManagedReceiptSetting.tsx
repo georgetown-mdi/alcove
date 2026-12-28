@@ -53,7 +53,7 @@ export function ManagedReceiptSetting({
   onSave,
 }: {
   record: ManagedExchangeRecord;
-  onSave: (edits: ManagedExchangeLocalEdits) => Promise<void>;
+  onSave: (edits: ManagedExchangeLocalEdits) => Promise<unknown>;
 }) {
   const stored = managedSigningFingerprint(record);
   const partyName = record.exchangeFile.linkageTerms.identity ?? "";

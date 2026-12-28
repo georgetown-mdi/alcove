@@ -541,7 +541,9 @@ function LocalFieldsEditor({
   onStopUsingWorkingFolder,
 }: {
   record: ManagedExchangeRecord;
-  onSave: (edits: ManagedExchangeLocalEditsSource) => Promise<void>;
+  onSave: (
+    edits: ManagedExchangeLocalEditsSource,
+  ) => Promise<ManagedExchangeRecord>;
   onGrantWorkingFolder: () => Promise<void>;
   onStopUsingWorkingFolder: () => Promise<void>;
 }) {
@@ -581,14 +583,15 @@ function LocalFieldsEditor({
     }),
   );
   const schedule = scheduleForm.values;
-  const scheduleStored = record.schedule !== undefined;
   // The suspected-compromise answer turns the stored schedule off while this
   // form is open; a cadence left typed would show a schedule the save does
   // not turn on again.
+  const scheduleGone =
+    scheduleForm.seed !== undefined && record.schedule === undefined;
   const discardSchedule = scheduleForm.discard;
   useEffect(() => {
-    if (!scheduleStored) discardSchedule();
-  }, [scheduleStored, discardSchedule]);
+    if (scheduleGone) discardSchedule();
+  }, [scheduleGone, discardSchedule]);
   const cadenceNote = maxAgeCadenceNote(tokenMaxAgeDays);
   const scheduleErrors = schedule.enabled
     ? scheduleEntryErrors(schedule, scheduleForm.seed)
@@ -614,7 +617,7 @@ function LocalFieldsEditor({
     if (!canSave) return;
     const now = Date.now();
     submit(async () => {
-      await onSave((stored) => {
+      const saving = onSave((stored) => {
         const scheduleEdit = scheduleFormEdit(
           schedule,
           scheduleForm.seed,
@@ -625,7 +628,8 @@ function LocalFieldsEditor({
           ? edits
           : { ...edits, schedule: scheduleEdit };
       });
-      scheduleForm.settle(schedule);
+      await scheduleForm.save(async () => (await saving).schedule);
+      return saving;
     });
   }
 
