@@ -637,11 +637,23 @@ A push to `main` does not update the project site at `alcoveproject.org`. Its pr
 
 The same workflow publishes at any other time, for a documentation fix between releases. Its ref input takes a branch, a tag, or a commit, and the commit it names must be on `main` or `staging`: the build job fails on any other, such as a pull request's head or an unmerged branch, so merge the change first. Run it only from `main`: a run from another branch fails before it builds, and publishes nothing.
 
-### 12. Reconverge staging after an older-line hotfix
+### 12. Submit the release to winget
+
+Once step 10 has published the release, the maintainer submits it by a pull request to the winget package repository, from an account of their own. The manifest names:
+
+- the package identifier, `GeorgetownMDI.Alcove`;
+- the publisher, "Georgetown University's Massive Data Institute";
+- the version, `X.Y.Z`;
+- the installer's address on the release, `https://github.com/georgetown-mdi/alcove/releases/download/vX.Y.Z/alcove-windows-x64.msi`;
+- the installer's SHA-256, from the release's notes.
+
+Do not submit a [prerelease](#prereleases), or a release whose notes say it has no installer. No release up to v0.9.0-beta.2 has one, so this step waits for the first release that does.
+
+### 13. Reconverge staging after an older-line hotfix
 
 Nothing merges back after a release: `main`'s tip is already a `staging` commit. The one exception is a hotfix on an older release line ([Hotfix Releases](#hotfix-releases)), whose tagged commit is on neither `main` nor `staging`. Once it is released, bring the fix into `staging` with an ordinary pull request, unless `staging` already has it.
 
-### 13. Date the replaced prerelease, and remove it when due
+### 14. Date the replaced prerelease, and remove it when due
 
 This step is for a release that replaces a beta or release candidate. Nothing removes a release by itself. The commands below are written for a beta: for a release candidate, write `-rc.N` where they read `-beta.N`.
 
@@ -784,14 +796,14 @@ A fix to the latest release ships as the next release: take it on `staging` by a
 
 The hotfix flow below is for an older release line only, one whose version is below the highest `vX.Y.Z` tag in the repository, such as the previous major (see [SECURITY.md](../SECURITY.md)). Its fix has to ship without the work `staging` holds beyond that line. If a fix to the latest release affects the previous major as well, that line takes its own hotfix before either is published.
 
-An older-line hotfix never reaches `main`: its tag holds it, and step 12 brings the fix into `staging`.
+An older-line hotfix never reaches `main`: its tag holds it, and step 13 brings the fix into `staging`.
 
 1. Branch from the older line's release tag: `git checkout -b release/vX.Y.Z+1 vX.Y.Z`.
 2. Apply the fix with a minimal, focused commit.
 3. Take steps 2 through 5 on that branch, incrementing only the PATCH component. No pull request's CI runs on it, so run what step 6's would from the repository root: `npm run typecheck`, `npm run lint`, `npm run formatcheck`, `npm run check:all`, `npm run audit:production`, and, once the branch is pushed, step 8's dry run, which runs every suite, and `gh workflow run image_smoke.yaml --ref <branch>`, which runs the images and checks the Docker Hub repositories. A leg's `command` run by hand leaves out the builds and settings its workflow gives it. Everything must pass before the tag.
 4. In place of steps 6 and 7, tag the branch's tip, signed as step 7 signs, and push the tag: `git tag -s vX.Y.Z+1 -m "Alcove vX.Y.Z+1"` and `git push origin vX.Y.Z+1`.
 5. Take steps 8 through 10, leaving "Set as the latest release" unticked in step 10.
-6. Take step 12. Skip step 11: the site publishes from `main`, which the hotfix does not reach.
+6. Take steps 12 and 13. Skip step 11: the site publishes from `main`, which the hotfix does not reach.
 
 **What CI runs on the branch.** The pull-request triggers of the gating workflows (`static_checks.yaml`, `cli_build_and_test.yaml`, `web_build_and_test.yaml`, `codeql.yaml`, `dependency_review.yaml`, `native_alpine.yaml`) name `main` and `staging` as the base, and their push triggers name only `main` or `staging`, so none runs on a `release/` branch that has no pull request into either. Item 3's run is the gate. The tag push runs `release.yaml` on its `v[0-9]+.[0-9]+.[0-9]+` trigger, with its test suites and the scans of step 8 ahead of any publish.
 
