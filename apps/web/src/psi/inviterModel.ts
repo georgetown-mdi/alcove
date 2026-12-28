@@ -540,7 +540,8 @@ export function problemsAboveAnnouncement(
  * "" where the work column lists no more than it did before. The list renders
  * above the step heading, out of view of the choice that added to it.
  * `listedBefore` is how many it held before the edit, undefined where no edit
- * was made since the step was shown.
+ * was made since the step was shown or the last edit typed a Common ID name or
+ * made a "May be blank" choice.
  */
 export function raisedProblemsAnnouncement(
   listedBefore: number | undefined,

@@ -89,7 +89,8 @@ export interface InviterScreenState {
   announcement: string;
   /** How many problems the work column listed when that edit was made, so the
    * region can say the list grew. Undefined until an edit is made on the step
-   * as it is shown. */
+   * as it is shown, and after a typed Common ID name or a "May be blank"
+   * choice. */
   problemsBeforeEdit: number | undefined;
   /** The minted invitation the partner accepts, and the value the live run
    * dials on; for a console run of the opened configuration, the checked
@@ -167,13 +168,15 @@ export type InviterScreenAction =
    * (`methodChangeNotice` in `@psi/inviterModel`); `editorAnnouncement` is what
    * the edit did to the key list (`columnEditKeysAnnouncement` in
    * `@psi/inviterEditor`); `problemsListed` is how many problems the work
-   * column listed when the edit was made. */
+   * column listed when the edit was made, or undefined for an edit whose
+   * region says nothing of them (a typed Common ID name or a "May be blank"
+   * choice). */
   | {
       type: "column-edited";
       editor: InviterEditor;
       announcement: string;
       editorAnnouncement: string;
-      problemsListed: number;
+      problemsListed: number | undefined;
     }
   /** A transport was chosen. */
   | { type: "transport-chosen"; editor: InviterEditor }

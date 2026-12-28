@@ -250,6 +250,19 @@ export function InviterSteps({
     });
   }
 
+  // For a typed Common ID name, whose field states its own error once left, and
+  // a "May be blank" choice, whose problem has a region of its own: the region
+  // for edits says nothing of the list.
+  function applyQuietStepEdit(next: InviterEditor) {
+    dispatch({
+      type: "column-edited",
+      editor: next,
+      announcement: "",
+      editorAnnouncement: "",
+      problemsListed: undefined,
+    });
+  }
+
   function applyColumnEdit(
     before: InviterEditor,
     result: {
@@ -441,7 +454,9 @@ export function InviterSteps({
               commonIds={commonIdFields(editor.draft)}
               unusedCommonIds={unusedCommonIds(editor.draft)}
               onCommonIdName={(fieldName, typed) =>
-                applyStepEdit(editorWithCommonIdName(editor, fieldName, typed))
+                applyQuietStepEdit(
+                  editorWithCommonIdName(editor, fieldName, typed),
+                )
               }
               ownColumns={
                 ownColumnsActionable({
@@ -474,7 +489,7 @@ export function InviterSteps({
                       ? editor.draft.allowedBlankColumns
                       : draftAllowedBlankColumns(editor.draft)) ?? [],
                   onAllowed: (column, allowed) =>
-                    applyStepEdit(
+                    applyQuietStepEdit(
                       editorWithBlankColumnAllowed(editor, column, allowed),
                     ),
                 },

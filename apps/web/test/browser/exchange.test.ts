@@ -946,6 +946,96 @@ describe("inviter screen", () => {
       .toBeChecked();
   });
 
+  test("typing a Common ID name says nothing of the problems listed", async () => {
+    app.render(createElement(InviterScreen));
+
+    await expect.element(page.getByLabelText("Your name")).toBeInTheDocument();
+    await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
+    const fileInput = document.querySelector('input[type="file"]');
+    await userEvent.upload(
+      page.elementLocator(fileInput as HTMLElement),
+      new File(
+        ["Medicaid ID,case,last_name,dob\n7,A,Lee,01/02/1990\n"],
+        "clients.csv",
+        { type: "text/csv" },
+      ),
+    );
+    await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
+    await page
+      .getByRole("button", { name: "Continue to matching & sharing" })
+      .click();
+
+    const politeText = () =>
+      Array.from(
+        document.querySelectorAll('p[aria-live="polite"]'),
+        (region) => region.textContent,
+      ).join("\n");
+    await page.getByLabelText(usedLabel("case")).selectOptions("payload");
+    await page
+      .getByLabelText("Who receives the matched results")
+      .selectOptions("inviter");
+    await expect.poll(politeText).toContain("above must be resolved");
+
+    const name = page.getByLabelText("Common ID name for Medicaid ID");
+    await userEvent.fill(name, "Member number");
+    await expect.poll(politeText).not.toContain("above must be resolved");
+
+    await userEvent.fill(name, "");
+    await expect
+      .element(page.getByRole("region", { name: "Problems" }))
+      .toMatchTextContent("Common ID name");
+    expect(politeText()).not.toContain("above must be resolved");
+    await userEvent.tab();
+    await expect
+      .element(page.getByRole("alert"))
+      .toHaveTextContent("Enter a Common ID name.");
+  });
+
+  test("a May be blank choice leaves its problem to the region for blank columns", async () => {
+    app.render(createElement(InviterScreen));
+
+    await expect.element(page.getByLabelText("Your name")).toBeInTheDocument();
+    await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
+    const fileInput = document.querySelector('input[type="file"]');
+    await userEvent.upload(
+      page.elementLocator(fileInput as HTMLElement),
+      new File(
+        ["first_name,last_name,dob,ssn\nAnn,Lee,01/02/1990,\n"],
+        "clients.csv",
+        { type: "text/csv" },
+      ),
+    );
+    await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
+    await page
+      .getByRole("button", { name: "Continue to matching & sharing" })
+      .click();
+
+    const editNotice = () =>
+      Array.from(
+        document.querySelectorAll('p[aria-live="polite"]'),
+        (region) => region.textContent,
+      ).join("\n");
+    const blankRegion = page.getByTestId("blank-columns-announcement");
+    const blankProblem = "produces no Social Security number in any row";
+    const mayBeBlank = page.getByRole("checkbox", { name: /May be blank/ });
+    await expect.element(blankRegion).toMatchTextContent(blankProblem);
+
+    await mayBeBlank.click();
+    await expect.element(blankRegion).toHaveTextContent("");
+    await page.getByLabelText(usedLabel("first_name")).selectOptions("payload");
+    await page
+      .getByLabelText("Who receives the matched results")
+      .selectOptions("inviter");
+    await expect.poll(editNotice).toContain("above must be resolved");
+
+    await mayBeBlank.click();
+    await expect.element(blankRegion).toMatchTextContent(blankProblem);
+    await expect
+      .element(page.getByRole("region", { name: "Problems" }))
+      .toMatchTextContent(blankProblem);
+    expect(editNotice()).not.toContain("above must be resolved");
+  });
+
   test("review restates the proposal, gates on problems, and create seals", async () => {
     app.render(createElement(InviterScreen));
 
