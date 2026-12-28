@@ -245,8 +245,8 @@ export function recordedDigests(version, record) {
 
 /**
  * What `record` says of `version`'s Windows installer, in the form
- * recordedDigests gives an artifact's: `{missing: true}` is a release without
- * the installer.
+ * recordedDigests gives an artifact's: `{missing: true}` is a record with no
+ * line for the installer.
  */
 export const recordedInstaller = (version, record) =>
   recordedDigest(
@@ -309,7 +309,7 @@ const PULL_LIMIT_OUTPUT = /toomanyrequests|too many requests/i;
 // message matching neither is reported as a failure.
 const GH_LIMIT_OUTPUT = /HTTP 429\b|HTTP 403: .*rate limit/i;
 const GH_UNREACHED_OUTPUT =
-  /gh auth login|HTTP (?:401|403|5\d\d)\b|Get "https?:[^"]*": |failed to fetch bundle|no valid Sigstore verifiers|verifier is not available/;
+  /gh auth login|set the GH_TOKEN environment variable|HTTP (?:401|403|5\d\d)\b|Get "https?:[^"]*": |failed to fetch bundle|no valid Sigstore verifiers|verifier is not available/;
 
 // The check of the record itself, as `{result, recorded, installer}`: its row
 // of the report, and what recordedDigests and recordedInstaller read, empty and
@@ -827,7 +827,8 @@ export async function downloadReleaseFile(url, path, fetchImpl = fetch) {
         NOT_FETCHED,
       );
     }
-    throw error;
+    if (error.absent || error.incomplete) throw error;
+    throw refusal(`could not download the file: ${error.message}`, NOT_FETCHED);
   }
 }
 

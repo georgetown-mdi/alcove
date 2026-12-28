@@ -805,6 +805,11 @@ describe("a release with the Windows installer", () => {
       NOT_FETCHED,
     ],
     [
+      "with no token in GitHub Actions",
+      "gh: To use GitHub CLI in a GitHub Actions workflow, set the GH_TOKEN environment variable. Example:\n  env:\n    GH_TOKEN: ${{ github.token }}\n",
+      NOT_FETCHED,
+    ],
+    [
       "with a refused login",
       `\nError: HTTP 401: Bad credentials (${ATTESTATIONS})\n`,
       NOT_FETCHED,
@@ -1006,6 +1011,18 @@ describe("a release with the Windows installer", () => {
           throw new DOMException("timed out", "TimeoutError");
         }),
       ).toBe(TIMED_OUT);
+    },
+  );
+
+  it.skipIf(process.platform !== "linux")(
+    "marks a local write error during the download as not completed",
+    async () => {
+      const failure = await downloadReleaseFile(
+        "https://example.test/f",
+        "/dev/full",
+        async () => new Response("abc"),
+      ).catch((error) => error);
+      expect(failure.incomplete).toBeTruthy();
     },
   );
 });
