@@ -8,13 +8,16 @@
 // With no argument it reads every workflow under .github/workflows that has a
 // `schedule` trigger. Only runs the schedule started count: a manual dispatch
 // on a branch says nothing about the branch the schedule watches. A run still
-// in progress is left out; a `failure` or `timed_out` run is red, a `success`
-// green, and any other ending, such as `cancelled` or `skipped`, neither
-// breaks nor extends a streak. A workflow in TIERED_WORKFLOWS gets one streak
-// per tier, since GitHub does not record which cron started a run. It reads
-// the runs through `gh`, so it needs a token that can read this repository's
-// Actions runs. It exits 0 once every workflow is reported, red or not, and 2
-// when one could not be read; deciding what to file is the reader's.
+// in progress is left out; a `failure` or `timed_out` run is red and a
+// `success` green. A `cancelled` run is red when one of its jobs passed its
+// `timeout-minutes`, which GitHub records only in that job's annotations. Any
+// other ending, such as a run a person or a concurrency group cancelled, or a
+// `skipped` one, neither breaks nor extends a streak. A workflow in
+// TIERED_WORKFLOWS gets one streak per tier, since GitHub does not record
+// which cron started a run. It reads the runs through `gh`, so it needs a
+// token that can read this repository's Actions runs and check runs. It exits
+// 0 once every workflow is reported, red or not, and 2 when one could not be
+// read; deciding what to file is the reader's.
 
 import { spawnSync } from "node:child_process";
 import { basename, dirname, resolve } from "node:path";
@@ -30,29 +33,54 @@ const RUN_LIMIT = 40;
 
 const RED_CONCLUSIONS = new Set(["failure", "timed_out"]);
 
+/** The annotation GitHub leaves on a job that passed its `timeout-minutes`. */
+const TIME_LIMIT_MESSAGE = "The job has exceeded the maximum execution time of";
+
+/**
+ * Whether the `cancelled` run `runId` ended because a job passed its time
+ * limit, read through `readGh`, which takes `gh` arguments and returns the
+ * parsed JSON answer. A job's id is also its check run's id.
+ */
+export function endedAtTimeLimit(runId, readGh = gh) {
+  return readGh(["run", "view", String(runId), "--json", "jobs"])
+    .jobs.filter((job) => job.conclusion === "cancelled")
+    .some((job) =>
+      readGh([
+        "api",
+        "--paginate",
+        `repos/{owner}/{repo}/check-runs/${job.databaseId}/annotations`,
+      ]).some(({ message }) => message?.startsWith(TIME_LIMIT_MESSAGE)),
+    );
+}
+
 /**
  * The red streak ending at the newest completed run of `runs` (`gh run list`
  * JSON, any order): how many red runs in a row since the newest success, the
- * run ids, and the start time of the oldest of them.
+ * run ids, and the start time of the oldest of them. `passedTimeLimit` takes a
+ * run id and is asked only about a `cancelled` run newer than that success.
  */
-export function redStreak(runs) {
-  const decided = runs
-    .filter(
-      (run) =>
-        run.status === "completed" &&
-        (run.conclusion === "success" || RED_CONCLUSIONS.has(run.conclusion)),
-    )
+export function redStreak(runs, passedTimeLimit = endedAtTimeLimit) {
+  const newestFirst = runs
+    .filter((run) => run.status === "completed")
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const red = [];
-  for (const run of decided) {
-    if (run.conclusion === "success") break;
-    red.push(run);
+  let lastGreen = null;
+  for (const run of newestFirst) {
+    if (run.conclusion === "success") {
+      lastGreen = run.createdAt;
+      break;
+    }
+    if (
+      RED_CONCLUSIONS.has(run.conclusion) ||
+      (run.conclusion === "cancelled" && passedTimeLimit(run.databaseId))
+    )
+      red.push(run);
   }
   return {
     count: red.length,
     runIds: red.map((run) => run.databaseId),
     since: red.at(-1)?.createdAt ?? null,
-    lastGreen: decided[red.length]?.createdAt ?? null,
+    lastGreen,
   };
 }
 
@@ -77,15 +105,17 @@ export const TIERED_WORKFLOWS = {
  * One `{ name, streak }` per streak `workflow` has: one for the workflow, or
  * one per tier, named `<workflow> (<tier>)`, for a workflow in
  * {@link TIERED_WORKFLOWS}, whose runs then need `jobNames`.
+ * `passedTimeLimit` is {@link redStreak}'s.
  */
-export function workflowStreaks(workflow, runs) {
+export function workflowStreaks(workflow, runs, passedTimeLimit) {
   const tiered = TIERED_WORKFLOWS[workflow];
   if (tiered === undefined)
-    return [{ name: workflow, streak: redStreak(runs) }];
+    return [{ name: workflow, streak: redStreak(runs, passedTimeLimit) }];
   return tiered.tiers.map((tier) => ({
     name: `${workflow} (${tier})`,
     streak: redStreak(
       runs.filter((run) => tiered.tierOf(run.jobNames ?? []) === tier),
+      passedTimeLimit,
     ),
   }));
 }
