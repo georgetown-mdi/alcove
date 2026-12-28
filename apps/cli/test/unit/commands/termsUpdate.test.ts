@@ -34,6 +34,7 @@ vi.mock("../../../src/util/prompt", async () => {
 });
 
 import { handler as applyHandler } from "../../../src/commands/apply";
+import { unusedAuthentication } from "../../../src/config/unusedSettings";
 import { handler as updateHandler } from "../../../src/commands/update";
 import { saveConfig } from "../../../src/config";
 import { saveKeyFile } from "../../../src/keyFile";
@@ -613,6 +614,36 @@ describe("alcove terms apply", () => {
       { name: "county" },
     ]);
     expect(after.expectedPartnerDeduplicate).toBe(edited.deduplicate);
+  });
+
+  test("a malformed shared secret and expiry the file states are warned of as alcove exchange warns, and kept", async () => {
+    const edited = editAgencyA();
+    const update = await runUpdate();
+    promptConfirmMock.mockResolvedValue("yes");
+    const lines =
+      "authentication:\n" +
+      "  shared_secret: hunter2-not-a-secret # kept by hand\n" +
+      "  expires: hunter2-not-a-date\n";
+    fs.appendFileSync(partnership.b.config, lines);
+
+    const { exit, stderr } = await runApply(update);
+    expect(exit).toBeUndefined();
+    const warnings = unusedAuthentication(
+      [
+        { key: "shared_secret", written: "shared_secret" },
+        { key: "expires", written: "expires" },
+      ],
+      "file",
+    );
+    for (const { message } of warnings)
+      expect(stderr.split(message)).toHaveLength(2);
+    expect(stderr).not.toContain("hunter2");
+    const after = fs.readFileSync(partnership.b.config, "utf8");
+    expect(after).toContain(lines);
+    expect(
+      (YAML.parse(after) as { linkage_terms: { linkage_keys: unknown[] } })
+        .linkage_terms.linkage_keys,
+    ).toHaveLength(edited.linkageKeys.length);
   });
 
   test("records the partner's changed deduplicate and keeps this party's own", async () => {

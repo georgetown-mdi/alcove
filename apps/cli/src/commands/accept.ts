@@ -60,6 +60,7 @@ import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { ExchangeDataSpec, PreparedExchange } from "@alcove/core/exchange";
 import { partnerSignsWhereYouDoNot } from "@alcove/core/consent/partnerSigns";
+import { takeInjectedAuth } from "@alcove/party-files/configAsWritten";
 import { detectFileConflicts } from "@alcove/party-files/fileUtils";
 import {
   assertPathsSavable,
@@ -148,6 +149,7 @@ import {
 import { assertNoConnectionPlaceholder } from "../config/exchangeConfig";
 import {
   unusedConnectionSettings,
+  warnUnusedAuthentication,
   warnUnusedSettings,
 } from "../config/unusedSettings";
 import {
@@ -609,6 +611,7 @@ async function reviewKeptConfiguration(params: {
       options,
       comparesConnectionUrl: false,
       keyStoreConfig: undefined,
+      log,
     });
     if (kept === undefined) return undefined;
     const { identity } = keptConfigurationIdentity({
@@ -1658,6 +1661,7 @@ export async function validateAccept(params: {
     options,
     comparesConnectionUrl: resolved.mode === "online",
     keyStoreConfig,
+    log,
   });
   const keptConfig = kept?.config;
   // An acceptance over a kept configuration naming a key_store that holds no
@@ -1851,13 +1855,15 @@ async function openKeptAcceptance(params: {
   comparesConnectionUrl: boolean;
   /** The `key_store` block the Vault flags name, if any. */
   keyStoreConfig: KeyStoreConfig | undefined;
+  log: ReturnType<typeof getLogger>;
 }): Promise<KeptAcceptance | undefined> {
-  const { token, options, comparesConnectionUrl, keyStoreConfig } = params;
+  const { token, options, comparesConnectionUrl, keyStoreConfig, log } = params;
   const { configFile: configPath, keyFile: keyPath } = options;
   const config = readExistingAcceptConfig(
     configPath,
     reconciliationSources(comparesConnectionUrl),
     options,
+    log,
   );
   if (config === undefined) return undefined;
   // The same-path guard alone, ahead of reading a key at a path the
@@ -2861,7 +2867,8 @@ const RECONCILE_RETRY_REMEDY =
  * parser's message. A failure from parseUsableExchangeSpec (Zod) names field
  * paths and issue kinds, not the offending values, so its message is safe to
  * show. A value one of `flags` replaces is not refused, nor an absent sftp
- * `username`, which only a run needs ({@link keptRunFor}).
+ * `username`, which only a run needs ({@link keptRunFor}). A shared secret or
+ * expiry in the file is not read, and `log` is warned of it as a run warns.
  *
  * @internal exported for testing
  */
@@ -2869,6 +2876,7 @@ export function readExistingAcceptConfig(
   configPath: string,
   sources: { against: string; retryWith: string },
   flags: Parameters<typeof settingsUnreadBy>[1] = {},
+  log?: { warn: (message: string) => void },
 ): ExchangeSpec | undefined {
   if (detectFileConflicts([configPath]).length === 0) return undefined;
   const { against, retryWith } = sources;
@@ -2887,11 +2895,15 @@ export function readExistingAcceptConfig(
       return keepOperatorSuppliedText(new UsageError(message.text), message);
     },
   });
+  const ignored = takeInjectedAuth(parsed);
   try {
-    return parseUsableExchangeSpec(parsed, (spec) => ({
-      unread: settingsUnreadBy(spec, flags),
+    const spec = parseUsableExchangeSpec(parsed, (loaded) => ({
+      unread: settingsUnreadBy(loaded, flags),
       usernameMayBeAbsent: true,
     }));
+    if (log !== undefined)
+      warnUnusedAuthentication(ignored, spec.keyStore, log);
+    return spec;
   } catch (err) {
     const message = messageWithOperatorText`${EXISTING_CONFIG_PREAMBLE}${operatorSuppliedText(
       configPath,

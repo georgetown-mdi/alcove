@@ -1,7 +1,6 @@
 import { SHARED_SECRET_REGEX } from "@alcove/connection-settings/connection";
 import {
   KEY_FILE_SHARED_SECRET_FORMAT_MESSAGE,
-  KeyFileSchema,
   serializeKeyFile,
 } from "@alcove/core/config/keyFile";
 import {
@@ -12,6 +11,10 @@ import {
   type VaultKeyStoreConfig,
 } from "@alcove/core/config/keyStore";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
+import {
+  KEY_FORMAT_NEWER_FACT,
+  KEY_MALFORMED_FACT,
+} from "@alcove/failure-causes/checkProblem";
 import { readBoundedJsonBody } from "@alcove/untrusted-text/boundedJsonBody";
 import {
   messageWithOperatorText,
@@ -21,6 +24,7 @@ import { resolveKeyStorePaths } from "@alcove/party-files/configFilePaths";
 
 import {
   invitationKeyRefusalError,
+  readKeyDocument,
   withoutPreviousSecret,
   withoutRelayRegistrationPending,
   withoutRotationInFlight,
@@ -31,10 +35,11 @@ import type { KeyStore } from "./keyStore";
 import {
   KeyStoreWriteConflictError,
   markKeyStoreFailure,
+  sentenceStart,
   vaultStep,
+  VAULT_KEY_LOST_STEP,
   type KeyStoreFailureCause,
 } from "./keyStoreWords";
-import { parseSensitiveJson } from "./sensitiveFile";
 import { resolveAtSignRef } from "./util/atSignRefs";
 
 /** How long one request to Vault may take before the run stops waiting. */
@@ -168,6 +173,31 @@ function field(value: unknown, ...path: string[]): unknown {
     node = (node as Record<string, unknown>)[segment];
   }
   return node;
+}
+
+/**
+ * The refusal of the key stored in the secret at `location`, in the words used
+ * of a key file. It states nothing read from the secret, and holds no cause.
+ */
+function storedKeyError(
+  location: string,
+  problem: "malformed" | "newer",
+): UsageError {
+  if (problem === "newer")
+    return vaultFailure(
+      UsageError,
+      "stored-key-newer",
+      `the key stored in ${location} ${KEY_FORMAT_NEWER_FACT}`,
+    );
+  const cause = "stored-key-malformed";
+  const happened = `the key stored in ${location} ${KEY_MALFORMED_FACT}`;
+  return markKeyStoreFailure(
+    new UsageError(
+      `${happened}. ${vaultStep(cause)}. ${sentenceStart(VAULT_KEY_LOST_STEP)}.`,
+    ),
+    cause,
+    happened,
+  );
 }
 
 /** A failure of `cause`: what `happened`, then the step for that cause. */
@@ -357,33 +387,12 @@ export function vaultKeyStore(
         happened,
       );
     }
-    let raw: unknown;
-    try {
-      raw = parseSensitiveJson(
-        document,
-        messageWithOperatorText`key stored in ${operatorSuppliedText(location)}`,
-      );
-    } catch (err) {
-      if (!(err instanceof UsageError)) throw err;
-      throw markKeyStoreFailure(
-        err,
-        "stored-contents",
-        `the key stored in ${location} could not be parsed as JSON`,
-      );
-    }
-    const parsed = KeyFileSchema.safeParse(raw);
-    // Zod's issue text names the field and its rule, never the value.
-    if (!parsed.success) {
-      const happened =
-        `the key stored in ${location} is malformed: ` +
-        parsed.error.issues.map((issue) => issue.message).join("; ");
-      throw markKeyStoreFailure(
-        new UsageError(happened),
-        "stored-contents",
-        happened,
-      );
-    }
-    return { keyFile: parsed.data, version: storedVersion };
+    const stored = readKeyDocument(
+      document,
+      messageWithOperatorText`key stored in ${operatorSuppliedText(location)}`,
+    );
+    if (!("keyFile" in stored)) throw storedKeyError(location, stored.problem);
+    return { keyFile: stored.keyFile, version: storedVersion };
   }
 
   async function save(

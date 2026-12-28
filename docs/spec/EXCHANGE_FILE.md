@@ -623,7 +623,11 @@ A run takes a well-formed setting that it does not use, and warns of it once, on
 one line of stderr naming the setting and what to do. `alcove relay check` and
 `alcove relay enroll` give the same lines for the file they read, except the one
 for `connection.stun`, and an online `alcove accept` gives those for the
-connection it runs with. `alcove check` gives them in the same words
+connection it runs with. `alcove config set`, `alcove terms apply` and an
+`alcove accept` over a kept configuration give the lines for
+`authentication.shared_secret` and `expires`. Each leaves the setting in the
+file, reads the rest whatever the setting's value, and never states the value.
+`alcove check` gives them in the same words
 (`unusedSettings`, `apps/cli/src/commands/check.ts`), as [warnings and not as
 problems](CLI_STDOUT_LINES.md#a-setting-a-run-does-not-use).
 
@@ -1067,7 +1071,7 @@ file, and each party provisions its own `.alcove.key` from the code:
 
 A reader migrates a key file of an earlier version into memory through the steps of `KEY_FILE_MIGRATIONS`, and the file is written at the version its content needs only at its next write: a rotation, or a run's own marker writes. Loading never rewrites it. A failed migration is refused and the file is unchanged. The refusal of an `--invitation` over a key file already there and the web application's import name the version and its cause, never a value; the CLI's read states that the file is not a key file this version reads (`malformed`) and names neither. The step from version 1 to version 2 changes nothing, since the field version 2 adds is optional. A reader also takes `invitationVerifier` in a file stating version 1.
 
-A reader refuses a `version` above 2, and a field it does not know, as written by a newer Alcove. The CLI's read states that a newer version wrote the file and names neither (the `key-file-unusable` cause, [CLI_EVENTS.md](CLI_EVENTS.md#the-failure-cause)). The refusal of an `--invitation` over a key file already there and the web application's import name the version or the field and never a value, and a field name containing a secret-shaped run of base64url characters is replaced by a placeholder. A field it does not know inside a rotation history entry is named under the same rule. The rule matches an unbroken run of 32 or more base64url characters only, so a field name holding a secret broken up by other characters is shown as the file spells it, cut to the display length. The console's check of a mounted key file states a fixed reason and remedy for either, and nothing read from the file. The parse result holds the fields without `version`. The web application's import keeps some known fields only, and its notice names each known field it did not keep except `invitationVerifier`, under the same naming rule.
+A reader refuses a `version` above 2, and a field it does not know, as written by a newer Alcove. The CLI's read states that a newer version wrote the file and names neither (the `key-file-unusable` cause, [CLI_EVENTS.md](CLI_EVENTS.md#the-failure-cause)). Its read of a key stored in Vault states the same of the key in the secret, and of a malformed one that it is not a key file this version reads. The refusal of an `--invitation` over a key file already there and the web application's import name the version or the field and never a value, and a field name containing a secret-shaped run of base64url characters is replaced by a placeholder. A field it does not know inside a rotation history entry is named under the same rule. The rule matches an unbroken run of 32 or more base64url characters only, so a field name holding a secret broken up by other characters is shown as the file spells it, cut to the display length. The console's check of a mounted key file states a fixed reason and remedy for either, and nothing read from the file. The parse result holds the fields without `version`. The web application's import keeps some known fields only, and its notice names each known field it did not keep except `invitationVerifier`, under the same naming rule.
 
 ### The rotation-in-flight marker
 

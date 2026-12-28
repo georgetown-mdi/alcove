@@ -18,6 +18,16 @@ export const KEY_FILE_MOUNT_POINT_FACT =
   "is a mount point of its own, and saving the rotated key renames a new " +
   "file over it, which a mount point refuses";
 
+/** What a key file, or a key kept elsewhere, is where its contents cannot be
+ * read as one. */
+export const KEY_MALFORMED_FACT =
+  "is not a key file this version of Alcove can read";
+
+/** The same where a newer version of Alcove wrote the contents. */
+export const KEY_FORMAT_NEWER_FACT =
+  "was written by a newer version of Alcove, in a format this version cannot " +
+  "read";
+
 /** What each cause of a file, a folder, or the configuration itself tells the
  * operator happened, at the path or for the reason shown. */
 export const LOCAL_CHECK_CAUSE_SENTENCES = {
@@ -42,11 +52,9 @@ export const LOCAL_CHECK_CAUSE_SENTENCES = {
   identityNameDiffers: (shown: string) =>
     `The signing key at ${shown} is bound to a name other than ` +
     "linkage_terms.identity, so your partner would refuse it.",
-  keyMalformed: (shown: string) =>
-    `${shown} is not a key file this version of Alcove can read.`,
+  keyMalformed: (shown: string) => `${shown} ${KEY_MALFORMED_FACT}.`,
   keyFormatNewer: (shown: string) =>
-    `The key file at ${shown} was written by a newer version of Alcove, ` +
-    "in a format this version cannot read.",
+    `The key file at ${shown} ${KEY_FORMAT_NEWER_FACT}.`,
   keyExpired: (shown: string) => `The shared secret in ${shown} has expired.`,
   keyFileMounted: (shown: string) =>
     `The key file ${shown} ${KEY_FILE_MOUNT_POINT_FACT}.`,

@@ -111,7 +111,8 @@ type LoadedExchangeConfig = {
 interface LoadConfigSettings {
   /**
    * The caller has already made {@link reportConnectionFlags} on the
-   * connection this returns.
+   * connection this returns, and warned of the shared secret or expiry the
+   * file states.
    */
   flagsReported?: boolean;
   /** The caller reports the settings the file writes and a run does not use. */
@@ -362,8 +363,10 @@ function readExchangeConfig(
   const { document, spec: parsedSpec } = readConfigAsWritten(
     options.configFile,
     {
-      onInjectedAuth: (injectedAuth) =>
-        reportUnused(unusedAuthentication(injectedAuth, keyStoreKind)),
+      onInjectedAuth: (injectedAuth) => {
+        if (flagsReported !== true)
+          reportUnused(unusedAuthentication(injectedAuth, keyStoreKind));
+      },
       parse: (raw) =>
         parseUsableExchangeSpec(raw, (spec) => ({ unread: unreadBy(spec) })),
     },

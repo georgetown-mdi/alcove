@@ -1291,7 +1291,17 @@ describe("an opened configuration whose key file would refuse its run", () => {
           expect(notice?.message).toContain(
             "If you cannot repair it, move .alcove.key out of your folder",
           );
-        expect(runWithheldReason(state)).toContain(".alcove.key");
+        expect(runWithheldReason(state)).toBe(
+          "The console cannot run this configuration without a usable " +
+            ".alcove.key beside it. " +
+            (fault === "absent"
+              ? "Put that key file, not an older copy, back beside " +
+                "alcove.yaml and open the configuration again"
+              : "Check that it is a regular file with read permission, and " +
+                "repair it if its contents are damaged. Do not put an older " +
+                "copy in its place. Then open the configuration again") +
+            ", or save your changes to alcove.yaml.",
+        );
       }
     },
   );

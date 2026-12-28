@@ -8,6 +8,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { inspect } from "node:util";
 
 import { serializeKeyFile } from "@alcove/core/config/keyFile";
 import { UsageError } from "@alcove/errors/errors";
@@ -17,7 +18,10 @@ import {
   KeyStoreWriteConflictError,
   keyStoreFailureOf,
 } from "../../src/keyStoreWords";
-import { exitCodeForError } from "../../src/util/exit";
+import {
+  exitCodeForError,
+  renderFailureForOperator,
+} from "../../src/util/exit";
 import {
   configFileVaultKeyStore,
   vaultKeyStore,
@@ -346,6 +350,63 @@ describeAgainstOpenBao(vaultServerTests);
 const ADDRESS = "https://vault.example.org:8200";
 const LOCATION = `the Vault secret secret/alcove/agency-b at ${ADDRESS}`;
 const SERVICE_ACCOUNT_TOKEN = "eyJfake-service-account-token-for-tests";
+
+const NOT_A_KEY_FILE =
+  `the key stored in ${LOCATION} is not a key file this version of Alcove can ` +
+  "read. Repair the key in the secret's key_file field (do not put an older " +
+  "copy in its place). If you cannot, have the secret's current version " +
+  "deleted in Vault, then run 'alcove exchange --invitation INVITATION' with " +
+  "a new invitation from your partner, which writes the key to the secret.";
+
+test.each([
+  ["a shared secret of the wrong form", { sharedSecret: `${SECRET_A}?` }],
+  ["no shared secret", { expires: "2099-01-01T00:00:00.000Z" }],
+  [
+    "a malformed previous secret",
+    { sharedSecret: SECRET_A, previousSharedSecret: SECRET_B.slice(0, 20) },
+  ],
+  ["a malformed expiry", { sharedSecret: SECRET_A, expires: SECRET_B }],
+  ["text that is not JSON", `{"sharedSecret": ${SECRET_A}`],
+])(
+  "read failure: a stored key with %s is reported as a key file is, with nothing read from it",
+  async (_what, stored) => {
+    const server = fakeVault();
+    server.seed(typeof stored === "string" ? stored : JSON.stringify(stored));
+    const err = await failureOf(() => storeOn(server).store.load());
+    expect(err).toBeInstanceOf(UsageError);
+    expect(exitCodeForError(err)).toBe(64);
+    expect(err.message).toBe(NOT_A_KEY_FILE);
+    expect(err.cause).toBeUndefined();
+    expect(keyStoreFailureOf(err)).toEqual({
+      cause: "stored-key-malformed",
+      happened: NOT_A_KEY_FILE.slice(0, NOT_A_KEY_FILE.indexOf(". Repair")),
+    });
+    // Eight characters of either secret are a part of it.
+    const shown = [
+      renderFailureForOperator(err),
+      inspect(err, { depth: null }),
+    ].join("\n");
+    for (const letter of ["A", "B"])
+      expect(shown).not.toContain(letter.repeat(8));
+  },
+);
+
+test("read failure: a stored key a newer Alcove wrote asks for that version alone", async () => {
+  const server = fakeVault();
+  server.seed(
+    JSON.stringify({
+      version: 99,
+      sharedSecret: SECRET_A,
+    }),
+  );
+  const err = await failureOf(() => storeOn(server).store.load());
+  expect(err.message).toBe(
+    `the key stored in ${LOCATION} was written by a newer version of Alcove, ` +
+      "in a format this version cannot read. Run the newer version of Alcove " +
+      "that wrote the key.",
+  );
+  expect(keyStoreFailureOf(err)?.cause).toBe("stored-key-newer");
+});
 
 test("write failure: a refused write is an error naming the status and its step, never the key", async () => {
   const server = fakeVault();

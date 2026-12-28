@@ -4,6 +4,7 @@ import {
   snakeizeKeyForDisplay,
   snakeizeKeys,
 } from "@alcove/document-schema/camelizeKeys";
+import { takeInjectedAuth } from "@alcove/party-files/configAsWritten";
 import {
   describeConfigSchemaError,
   type SchemaIssue,
@@ -134,9 +135,12 @@ function termsUpdateDocument(
 
 function termsUpdateLoadError(configPath: string, serialized: string): unknown {
   try {
-    parseExchangeSpec(
-      parseSensitiveYaml(serialized, configFileLabel(configPath)),
+    const document = parseSensitiveYaml(
+      serialized,
+      configFileLabel(configPath),
     );
+    takeInjectedAuth(document);
+    parseExchangeSpec(document);
     return undefined;
   } catch (err) {
     return err;

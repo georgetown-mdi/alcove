@@ -915,6 +915,7 @@ Each of these is refused (exit 64), and nothing is written:
 - It refuses a file that does not load as `alcove exchange` loads it, such as one with an unknown key or a value of the wrong type, even where the change would correct that: correct it in the file. It loads the edited file again before writing it. If one setting is refused, none is written.
 - It edits the file in place as the other commands do ([Configuration](#configuration)): every line it does not change keeps its bytes and comments, and the file keeps its permissions.
 - Where the file already states every value given, `alcove.yaml` is not changed.
+- A shared secret or an expiry under `authentication`, which [no run uses](spec/EXCHANGE_FILE.md#settings-a-run-does-not-use), stays in the file. The command warns of it and does not show the value.
 - Where `alcove.yaml` is a link, the command writes the file the link names, and the link stays in place.
 - It lists each setting it changed on stderr, or in the `--log-file`, with the value before and after. A credential, and a block that can hold one, is listed with no value. Nothing goes to stdout.
 
@@ -1670,7 +1671,7 @@ alcove doctor key-store --config-file alcove.yaml
 `doctor key-store` checks the Vault or OpenBao secret a configuration's [`key_store`](EXCHANGE_REFERENCE.md#key-store) block names, so a wrong role, secret, or policy is found at setup rather than by a scheduled run. Run it in the pod a run uses, as the same service account ([Keeping the key in Vault](DEPLOYMENT.md#keeping-the-key-in-vault)). It prints one line per check:
 
 - **Sign-in.** It signs in to Vault with the pod's service account token, as a run does. A refused sign-in, a Vault this host does not reach, and a Vault certificate this host does not trust each print `FAIL:` with what to do, and the two checks below print `SKIP:`.
-- **Read.** It reads the secret, as a run does before it connects. A policy that does not allow the read, a secret with no key in it, and a `key_file` field that does not hold a key file each print `FAIL:` with what to do.
+- **Read.** It reads the secret, as a run does before it connects. A policy that does not allow the read, a secret with no key in it, a key that Alcove cannot read, and a key a newer version of Alcove wrote each print `FAIL:` with what to do.
 - **Write permission.** It asks Vault, through `sys/capabilities-self`, whether this run's token may write the secret, and writes nothing. Where the secret holds a key, the run's write is the `update` each rotation makes; where it holds none, it is the `create` that stores the first key. A policy that does not grant it prints `FAIL:` naming the capability and the path to grant it on. Where Vault refuses to answer, the line prints `FAIL:` saying the permission is not known, and the role's policies need `update` on `sys/capabilities-self`.
 
 The check writes nothing to the secret. A configuration with no `key_store` block is refused, exit 64, with nothing contacted.

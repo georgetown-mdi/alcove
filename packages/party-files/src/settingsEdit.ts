@@ -20,6 +20,7 @@ import {
   type SavedPathWarningOptions,
   type SavedPathProblem,
 } from "./configFilePaths.ts";
+import { takeInjectedAuth } from "./configAsWritten.ts";
 import {
   describeConfigSchemaError,
   readConfigDocument,
@@ -142,6 +143,10 @@ export interface OwnSettingsWrite {
    * {@link settingsLeftUnusable}: its name, what is wrong and the form it takes.
    * Unescaped. */
   unusable: string[];
+  /** The `authentication` settings the file states and a run ignores, as
+   * {@link takeInjectedAuth} names them. Their values are left out: one may be
+   * the shared secret. */
+  ignoredAuthentication: Array<{ key: string; written: string }>;
 }
 
 const RETAIN_FILES = ["connection", "options", "retain_files"];
@@ -157,7 +162,8 @@ const RETAIN_MODE_IMPLIED = [
  *
  * The file is read and loaded through the schema `alcove exchange` loads it
  * with first, and `editsFor` is given what it loaded, so a caller can refuse a
- * setting the file's channel does not take. The edited document is loaded
+ * setting the file's channel does not take. A shared secret or expiry a run
+ * ignores is left as written, whatever its form. The edited document is loaded
  * again before anything is written; a document that would not load is
  * refused and the file is left unchanged. With `options.refuseUnusable`, so is
  * one that {@link settingsLeftUnusable} refuses; an acceptance leaves the option
@@ -192,6 +198,9 @@ export function persistOwnSettings(
   const words = options.words ?? CONFIG_SET_WORDS;
   const anchorRefusal = `${words.editor} does not change it. Edit that line by hand.`;
   const raw = readConfigDocument(configPath, { whenMissing: "refuse" });
+  const ignoredAuthentication = takeInjectedAuth(raw).map(
+    ({ key, written }) => ({ key, written }),
+  );
   const loaded = loadOrRefuse(
     configPath,
     raw,
@@ -288,8 +297,10 @@ export function persistOwnSettings(
       before: loaded,
       spec: loaded,
       unusable: unusableIn(loaded, raw),
+      ignoredAuthentication,
     };
   const document = parseSensitiveYaml(serialized, configFileLabel(configPath));
+  takeInjectedAuth(document);
   const spec = loadOrRefuse(
     configPath,
     document,
@@ -301,7 +312,14 @@ export function persistOwnSettings(
     writeConfigInPlace(configPath, serialized, words.again);
     warnOfNonPortableSavedPaths(configPath, nonPortable, options);
   }
-  return { changes, blockChanges, before: loaded, spec, unusable };
+  return {
+    changes,
+    blockChanges,
+    before: loaded,
+    spec,
+    unusable,
+    ignoredAuthentication,
+  };
 }
 
 function loadOrRefuse(

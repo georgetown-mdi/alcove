@@ -516,7 +516,12 @@ const keyFileUnusable = (
   cause: FailureCauseOfKind<"key-file-unusable">,
 ): string => {
   switch (cause.problem) {
-    case "missing":
+    case "missing": {
+      const drive = missingDrive(cause.path);
+      return drive === undefined
+        ? sentenceStart(keyFileStep(cause.problem))
+        : `${sentenceStart(noDriveFact(drive))} ${sentenceStart(noDriveStep("file"))}`;
+    }
     case "not-a-file":
     case "malformed":
       return sentenceStart(keyFileStep(cause.problem));

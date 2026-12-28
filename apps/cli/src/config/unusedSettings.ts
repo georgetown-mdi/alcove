@@ -9,6 +9,7 @@
 
 import type { CheckWarning } from "@alcove/cli-contract";
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
+import type { KeyStoreConfig } from "@alcove/core/config/keyStore";
 import { serverProvisionOf } from "@alcove/core/config/serverProvision";
 import {
   SFTP_ALGORITHMS_ALLOWED_SUBKEYS,
@@ -69,6 +70,17 @@ export function unusedAuthentication(
             `the ${noun}. Remove it from the config file.`,
     };
   });
+}
+
+/** Warn on `log` of the `authentication` `fields` a run ignores
+ * ({@link unusedAuthentication}) in a configuration naming `keyStore`. */
+export function warnUnusedAuthentication(
+  fields: Parameters<typeof unusedAuthentication>[0],
+  keyStore: KeyStoreConfig | undefined,
+  log: { warn: (message: string) => void },
+): void {
+  const kind = keyStore === undefined ? "file" : "vault";
+  warnUnusedSettings(unusedAuthentication(fields, kind), log);
 }
 
 function unusedProviderOptions(

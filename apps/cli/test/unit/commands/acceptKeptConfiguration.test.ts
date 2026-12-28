@@ -101,6 +101,7 @@ import { handler as configSetHandler } from "../../../src/commands/configSet";
 import { handler as fingerprintHandler } from "../../../src/commands/fingerprint";
 import { runExchangeFromConfiguration } from "../../../src/commands/exchange";
 import { diffLinkageTerms, saveConfig } from "../../../src/config";
+import { unusedAuthentication } from "../../../src/config/unusedSettings";
 import { loadKeyFile, saveKeyFile } from "../../../src/keyFile";
 import { promptConfirm, promptConfirmOrClosed } from "../../../src/util/prompt";
 import { captureProcessExit, runToExit } from "../../exitCapture";
@@ -354,6 +355,48 @@ describe("alcove accept over a kept configuration and its key file", () => {
         `invitation's, which expires ${token.expires}`,
     );
   });
+
+  test.each([
+    ["taken alone", false],
+    ["taken and run", true],
+  ])(
+    "a malformed shared secret and expiry the file states are warned of once and kept, the invitation %s",
+    async (_what, runs) => {
+      const files = keptFiles();
+      const lines =
+        "authentication:\n" +
+        "  shared_secret: hunter2-not-a-secret # kept by hand\n" +
+        "  expires: hunter2-not-a-date\n";
+      fs.appendFileSync(files.configFile, lines);
+      const token = takeToken();
+      if (runs) {
+        await runTheExchange();
+        stopAtWakeCall();
+      }
+      const { exitCalls, stderr } = await accept(
+        files,
+        token,
+        "yes",
+        runs
+          ? { url: "sftp://sftp.example.org/drop", input: inputFile() }
+          : undefined,
+      );
+      if (runs) expect(stderr).toContain("stopped at the wake call");
+      else expect(exitCalls).toEqual([]);
+      const warnings = unusedAuthentication(
+        [
+          { key: "shared_secret", written: "shared_secret" },
+          { key: "expires", written: "expires" },
+        ],
+        "file",
+      );
+      for (const { message } of warnings)
+        expect(stderr.split(message)).toHaveLength(2);
+      expect(stderr).not.toContain("hunter2");
+      expect(fs.readFileSync(files.configFile, "utf8")).toContain(lines);
+      expect(storedKey(files).sharedSecret).toBe(token.sharedSecret);
+    },
+  );
 
   test("with no --key-file, the secret goes into the key file beside the configuration, not the working directory's", async () => {
     const files = keptFiles();

@@ -4,14 +4,22 @@ import {
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
 
+import { getLogger } from "@alcove/untrusted-text/logger";
+
 import { problemsReport } from "../../src/commands/check";
+import { buildTemplateData } from "../../src/commands/init";
 import {
   FILE_URL_SOURCE,
   markFolderSource,
 } from "../../src/connection/folderSources";
 import { runMountChecks } from "../../src/doctor/mount";
+import { preflightKeyFilePath } from "../../src/keyFilePreflight";
 import { driveRoots, missingDrive } from "../../src/missingDrive";
-import { renderFailureForOperator } from "../../src/util/exit";
+import { openInputSource } from "../../src/util/dataIo";
+import {
+  exitCodeForError,
+  renderFailureForOperator,
+} from "../../src/util/exit";
 import { setPlatform } from "../stubPlatform";
 
 const FOLDER = "V:\\folder";
@@ -117,6 +125,58 @@ describe("a folder on a drive Windows does not have", () => {
       `To fix, ${stepFor("a file in a network folder", `${FOLDER_EXAMPLE}\\file`)}`,
     );
     expect(check).not.toContain("mount");
+  });
+
+  const FILE_REPORT =
+    "This session has no drive V:. " +
+    sentence(stepFor("a file in a network folder", `${FOLDER_EXAMPLE}\\file`));
+
+  const failureOf = async (run: () => unknown): Promise<unknown> => {
+    try {
+      await run();
+    } catch (err) {
+      return err;
+    }
+    throw new Error("expected a failure");
+  };
+
+  test("a run says the same of its input file, and still exits 66", async () => {
+    const input = "V:/in/input.csv";
+    const err = await failureOf(() => openInputSource(input));
+    expect(renderFailureForOperator(err)).toContain(
+      `${input} does not exist. ${FILE_REPORT}`,
+    );
+    expect(exitCodeForError(err)).toBe(66);
+    expect(
+      renderFailureForOperator(
+        await failureOf(() => buildTemplateData(input, "Agency A")),
+      ),
+    ).toContain(`${input} does not exist. ${FILE_REPORT}`);
+  });
+
+  test("a run says the same of its key file, not to make a new shared secret", () => {
+    const cause = {
+      kind: "key-file-unusable",
+      path: "V:\\keys\\.alcove.key",
+      problem: "missing",
+    } as const;
+    const report = renderFailureForOperator(
+      markFailureCause(new Error(failureCauseSentence(cause)), cause),
+    );
+    expect(report).toContain(FILE_REPORT);
+    expect(report).not.toContain("alcove invite");
+    expect(report).not.toContain("invitation");
+  });
+
+  test("a key file to be written there is refused the same way", async () => {
+    const keyFile = "V:/keys/.alcove.key";
+    const err = await failureOf(() =>
+      preflightKeyFilePath(keyFile, getLogger("test")),
+    );
+    expect(renderFailureForOperator(err)).toContain(
+      `key file parent directory V:/keys does not exist. ${FILE_REPORT}`,
+    );
+    expect(exitCodeForError(err)).toBe(64);
   });
 
   test("a drive that did not answer in time is not asked about", () => {

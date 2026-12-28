@@ -4,6 +4,14 @@
 
 import fs from "node:fs";
 
+import {
+  messageWithOperatorText,
+  operatorSuppliedText,
+  type MessageWithOperatorText,
+} from "@alcove/untrusted-text/operatorSuppliedText";
+
+import { sentenceStart } from "./keyStoreWords";
+
 /** Whether a drive's root, such as `V:\`, is there; a test replaces `exists`.
  * Any failure but `ENOENT` counts as there. */
 export const driveRoots = {
@@ -49,10 +57,29 @@ export function noDriveStep(
   named: keyof typeof NETWORK_PATHS,
   source?: string,
 ): string {
-  const [what, example] = NETWORK_PATHS[named];
   const within = source === undefined ? "" : ` in ${source}`;
+  return `${stepBeforeExample(named, within)}${NETWORK_PATHS[named][1]}.`;
+}
+
+function stepBeforeExample(
+  named: keyof typeof NETWORK_PATHS,
+  within = "",
+): string {
+  const [what] = NETWORK_PATHS[named];
   return (
     `check the drive letter${within}. For ${what}, use its network path, ` +
-    `such as ${example}.`
+    "such as "
   );
+}
+
+/** {@link noDriveFact} and {@link noDriveStep} as sentences inside an error's
+ * message, which is escaped where it is shown: the example path is marked so
+ * each of its backslashes shows once. */
+export function noDriveSentences(
+  drive: string,
+  named: keyof typeof NETWORK_PATHS,
+): MessageWithOperatorText {
+  return messageWithOperatorText`${sentenceStart(noDriveFact(drive))} ${sentenceStart(
+    stepBeforeExample(named),
+  )}${operatorSuppliedText(NETWORK_PATHS[named][1])}.`;
 }

@@ -420,3 +420,24 @@ test.each(["ssn", "dob"])(
     ).toEqual([cleaning(kept)]);
   },
 );
+
+test("a shared secret and expiry no run reads are passed over, kept and named without their values", async () => {
+  const lines =
+    "authentication:\n" +
+    "  sharedSecret: hunter2-not-a-secret # kept by hand\n" +
+    "  expires: hunter2-not-a-date\n" +
+    "  token_max_age_days: 30\n";
+  fs.writeFileSync(configPath, FILEDROP + lines);
+  const change = await changeOwnSettings({
+    configPath,
+    requests: [request("connection.options.peer_timeout_ms", 120_000)],
+  });
+  expect(change.ignoredAuthentication).toEqual([
+    { key: "shared_secret", written: "sharedSecret" },
+    { key: "expires", written: "expires" },
+  ]);
+  expect(change.changes).toHaveLength(1);
+  expect(change.spec.authentication).toEqual({ tokenMaxAgeDays: 30 });
+  expect(JSON.stringify(change)).not.toContain("hunter2");
+  expect(read()).toBe((FILEDROP + lines).replace("60000", "120000"));
+});

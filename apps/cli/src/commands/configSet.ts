@@ -36,6 +36,7 @@ import type {
 } from "@alcove/party-files/settingsEdit";
 
 import { DEFAULT_CONFIG_PATH } from "../config";
+import { warnUnusedAuthentication } from "../config/unusedSettings";
 import { OWN_SETTINGS_DOC_URL, TERMS_CHANGE_DOC_URL } from "../docLinks";
 import { DEFAULT_KEY_FILE_HELP } from "../keyFile";
 import {
@@ -397,6 +398,11 @@ export async function handler(argv: Arguments): Promise<void> {
         );
         if (signingKey !== undefined) reportSigningKey(signingKey, log);
         warnOfUnusableSettings(change.unusable, log);
+        warnUnusedAuthentication(
+          change.ignoredAuthentication,
+          change.spec.keyStore,
+          log,
+        );
         return;
       }
       log.info(
@@ -406,6 +412,11 @@ export async function handler(argv: Arguments): Promise<void> {
         ].join("\n"),
       );
       warnOfUnusableSettings(change.unusable, log);
+      warnUnusedAuthentication(
+        change.ignoredAuthentication,
+        change.spec.keyStore,
+        log,
+      );
       if (signingKey !== undefined) reportSigningKey(signingKey, log);
       await warnOfIdentityChange(configPath, change, identityLog);
       reportKeyStoreChange(change.before.keyStore, change.spec.keyStore, log);

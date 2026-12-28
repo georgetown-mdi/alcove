@@ -42,7 +42,7 @@ import {
   warnIfCommandLineHoldsLiteralCredential,
 } from "../literalCredentials";
 import { openInputSource } from "../util/dataIo";
-import { runOrExit } from "../util/exit";
+import { InputNotFoundError, runOrExit } from "../util/exit";
 import {
   assertNoUnknownOptions,
   csvDelimiterFlag,
@@ -466,7 +466,13 @@ export async function buildTemplateData(
     if (err instanceof UsageError) throw err;
     const message = messageWithOperatorText`could not read input file ${operatorSuppliedText(
       input,
-    )}: ${err instanceof Error ? err.message : String(err)}`;
+    )}: ${
+      err instanceof InputNotFoundError
+        ? operatorSuppliedText(err.message)
+        : err instanceof Error
+          ? err.message
+          : String(err)
+    }`;
     throw keepOperatorSuppliedText(new UsageError(message.text), message);
   }
 

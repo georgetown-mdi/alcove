@@ -493,6 +493,14 @@ export const NEWER_KEY_FILE_TITLE =
 export const NEWER_KEY_FILE_REMEDY =
   "Update Alcove, then open the configuration again.";
 
+// The step for a key file that is not there, as a clause, and the step for one
+// that cannot be read. The partner refuses the secret of an older copy.
+const PUT_KEY_FILE_BACK =
+  "Put that key file, not an older copy, back beside alcove.yaml";
+const REPAIR_KEY_FILE =
+  "Check that it is a regular file with read permission, and repair it if " +
+  "its contents are damaged. Do not put an older copy in its place.";
+
 /**
  * What the operator is told on opening a configuration whose `.alcove.key`
  * would refuse its run, or undefined where the key file is usable. Offers the
@@ -516,19 +524,16 @@ export function keyFileNotice(
       message:
         "A run of this configuration continues the exchange it set up, " +
         "under the .alcove.key beside alcove.yaml, and there is none in your " +
-        "folder. Put that key file, not an older copy, back beside " +
-        `alcove.yaml and open the configuration again, ${choice} If the key ` +
-        "file is lost, start again with alcove invite.",
+        `folder. ${PUT_KEY_FILE_BACK} and open the configuration again, ` +
+        `${choice} If the key file is lost, start again with alcove invite.`,
     };
   return {
     title: "The .alcove.key in your folder cannot be read",
     message:
       "A run of this configuration continues the exchange it set up, under " +
       "the .alcove.key beside alcove.yaml, and that file is not a key file " +
-      "Alcove can read. Check that it is a regular file with read " +
-      "permission, and repair it if its contents are damaged. Do not put an " +
-      "older copy in its place. Then open the configuration again, " +
-      `${choice} If you cannot repair it, move .alcove.key out of your ` +
+      `Alcove can read. ${REPAIR_KEY_FILE} Then open the configuration ` +
+      `again, ${choice} If you cannot repair it, move .alcove.key out of your ` +
       "folder and start again with alcove invite.",
   };
 }
@@ -599,13 +604,15 @@ export function runWithheldReason(
   const fault = keyFileFault(state);
   if (fault === "newer")
     return `${NEWER_KEY_FILE_TITLE}. ${NEWER_KEY_FILE_REMEDY}`;
-  if (fault !== undefined)
-    return (
-      "The console cannot run this configuration without a usable " +
-      ".alcove.key beside it. Put that key file back and open the " +
-      "configuration again, or save your changes to alcove.yaml."
-    );
-  return undefined;
+  if (fault === undefined) return undefined;
+  const step =
+    fault === "absent"
+      ? `${PUT_KEY_FILE_BACK} and open the configuration again`
+      : `${REPAIR_KEY_FILE} Then open the configuration again`;
+  return (
+    "The console cannot run this configuration without a usable " +
+    `.alcove.key beside it. ${step}, or save your changes to alcove.yaml.`
+  );
 }
 
 /** The credential fields a run in place of the opened configuration cannot

@@ -21,6 +21,7 @@ import {
 
 import { buildCli } from "../../../src/cliParser";
 import { loadConfig } from "../../../src/config/exchangeConfig";
+import { unusedAuthentication } from "../../../src/config/unusedSettings";
 import { saveKeyFile } from "../../../src/keyFile";
 import { captureProcessExit } from "../../exitCapture";
 import { captureStdio } from "../../loggingTestSupport";
@@ -552,6 +553,38 @@ test("--unset authentication is refused, so the file keeps its shared secret", a
   ).toBe("");
   expect(fs.readFileSync(configFile, "utf8")).toBe(
     text.replace("  token_max_age_days: 90\n", ""),
+  );
+});
+
+describe("a shared secret and expiry the file states, which no run uses", () => {
+  const LINES =
+    "authentication:\n" +
+    "  shared_secret: hunter2-not-a-secret # kept by hand\n" +
+    "  expires: hunter2-not-a-date\n";
+
+  test.each([
+    ["a change", "retention_disposition=Filed", true],
+    ["a setting the file already states", "connection.channel=filedrop", false],
+  ])(
+    "are warned of as alcove exchange warns, and kept, by %s",
+    async (_what, setting, written) => {
+      seed(FILEDROP + LINES);
+      const { exit, stderr } = await runSet([setting]);
+      expect(exit).toBe("");
+      const warnings = unusedAuthentication(
+        [
+          { key: "shared_secret", written: "shared_secret" },
+          { key: "expires", written: "expires" },
+        ],
+        "file",
+      );
+      for (const { message } of warnings)
+        expect(stderr.split(message)).toHaveLength(2);
+      expect(stderr).not.toContain("hunter2");
+      const after = fs.readFileSync(configFile, "utf8");
+      expect(after).toContain(LINES);
+      expect(after.includes("retention_disposition: Filed")).toBe(written);
+    },
   );
 });
 

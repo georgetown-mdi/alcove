@@ -17,6 +17,7 @@ import {
   operatorSuppliedText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { takeInjectedAuth } from "@alcove/party-files/configAsWritten";
 import { writeFileOwnerOnly } from "@alcove/party-files/fileUtils";
 
 import {
@@ -25,6 +26,7 @@ import {
   readConfigDocument,
   type ConfigLinkageSource,
 } from "./config";
+import { warnUnusedAuthentication } from "./config/unusedSettings";
 import { checkKeyFileExpiry, type KeyFile } from "./keyFile";
 import type { KeyStore } from "./keyStore";
 import { VAULT_RE_INVITE_CLAUSE, type KeyStoreKind } from "./keyStoreWords";
@@ -100,11 +102,15 @@ export function readPartnershipTermsSource(
 
 /**
  * The partnership's configuration at `configPath`, read through the
- * sensitive-file parse and validated against the exchange schema.
+ * sensitive-file parse and validated against the exchange schema. A shared
+ * secret or expiry in it is not read, and `log` is warned of it as a run warns.
  *
  * @throws {UsageError} where no file is there or it does not load.
  */
-export function readPartnershipConfig(configPath: string): ExchangeSpec {
+export function readPartnershipConfig(
+  configPath: string,
+  log: { warn: (message: string) => void },
+): ExchangeSpec {
   if (!fs.existsSync(configPath))
     throw refusalAbout(
       "no configuration file at ",
@@ -125,8 +131,11 @@ export function readPartnershipConfig(configPath: string): ExchangeSpec {
     source,
     messageWithOperatorText`config file ${operatorSuppliedText(configPath)}`,
   );
+  const ignored = takeInjectedAuth(parsed);
   try {
-    return parseExchangeSpec(parsed);
+    const spec = parseExchangeSpec(parsed);
+    warnUnusedAuthentication(ignored, spec.keyStore, log);
+    return spec;
   } catch (err) {
     throw refusalAbout(
       "config file ",

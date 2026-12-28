@@ -37,6 +37,8 @@ export type KeyStoreFailureCause =
   | "untrusted-certificate"
   | "unreachable"
   | "stored-contents"
+  | "stored-key-malformed"
+  | "stored-key-newer"
   | "other";
 
 const KEY_STORE_FAILURE = annotationKey<{
@@ -76,6 +78,10 @@ const VAULT_STEPS: { readonly [C in KeyStoreFailureCause]: string } = {
   "stored-contents":
     "Store the key file's contents in the secret's key_file field, as " +
     "key_file=@.alcove.key",
+  "stored-key-malformed":
+    "Repair the key in the secret's key_file field (do not put an older " +
+    "copy in its place)",
+  "stored-key-newer": "Run the newer version of Alcove that wrote the key",
   other: "Check the key_store address, mount and path",
 };
 
@@ -96,6 +102,14 @@ export const VAULT_RE_INVITE_CLAUSE =
 export const VAULT_RE_INVITE_EMPTY_CLAUSE =
   "run 'alcove exchange --invitation INVITATION' with a new invitation from " +
   "your partner, which writes the key to the secret";
+
+/**
+ * The step where a malformed key in the secret cannot be repaired: `alcove
+ * accept` reads the key it replaces, so the secret is emptied first.
+ */
+export const VAULT_KEY_LOST_STEP =
+  "if you cannot, have the secret's current version deleted in Vault, then " +
+  VAULT_RE_INVITE_EMPTY_CLAUSE;
 
 /** The same step where the run cannot tell whether the secret holds a key. */
 export const VAULT_RE_INVITE_EITHER_CLAUSE =

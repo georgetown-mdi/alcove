@@ -48,6 +48,8 @@ const CAUSE_MEANINGS: { readonly [C in KeyStoreFailureCause]: string } = {
     "host trusts.",
   policy: "the Vault policy does not allow this run to read the secret.",
   "stored-contents": "the secret does not hold a key file a run can read.",
+  "stored-key-malformed": "a run has no key to start from.",
+  "stored-key-newer": "a run of this version has no key to start from.",
   conflict: "Vault did not complete the request.",
   other: "Vault did not complete the request.",
 };
