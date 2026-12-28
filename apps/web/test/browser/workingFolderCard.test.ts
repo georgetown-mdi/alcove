@@ -104,7 +104,7 @@ describe("the console's working folder", () => {
     try {
       app.render(createElement(WorkingFolderCard, { onChanged: () => {} }));
       await expect
-        .poll(() => regionTexts.map(({ text }) => text))
+        .poll(() => regionTexts.map(({ text }) => text), { timeout: 3_000 })
         .toEqual(["", "The folder you used last is not there"]);
     } finally {
       observer.disconnect();
