@@ -388,8 +388,6 @@ function partnerWaitExpiredError(
  * for `failedForMs`; `limitClause` states the limit that ended the wait, where
  * one did. The cause is the dial failure the transport reports, so a failure
  * cause marked on it is still read off this error.
- *
- * @internal
  */
 export function serverLostError(
   failedForMs: number,
