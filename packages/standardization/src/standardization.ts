@@ -1125,7 +1125,8 @@ function regexParamRefusalIssue(refusal: PatternRefusal): {
       refusal.reason === "size"
         ? transformPatternSizeMessage(refusal.weightedSize)
         : "must be a valid regular expression in the linear-time dialect " +
-          "(RE2 syntax; backreferences and lookaround are not supported)",
+          "(RE2 syntax, without backreferences, lookaround, escapes RE2 " +
+          "lacks, deeply nested groups or very large repeat counts)",
   };
 }
 

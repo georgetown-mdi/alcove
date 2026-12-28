@@ -41,7 +41,7 @@ The pattern cannot be rewritten - PSI requires byte-identical keys and the terms
 The control is by construction: these patterns execute under a **linear-time regex engine** (re2js, an RE2-semantics Thompson NFA / lazy DFA - `packages/linkage-terms/src/linearRegex.ts`) instead of `new RegExp`.
 Matching is linear in the input length, with a constant set by the pattern's expanded size, and has no backtracking, so the catastrophic-backtracking blow-up is *impossible*, not merely screened for.
 The constant is not small for a large pattern.
-Measured on 2026-09-30 (re2js 2.8.6, Node v26.10.0, a 10-CPU Linux development container), under the schema bounds alone (pattern length 1000, each repetition bound 1000, a nested product over 1000 refused): 99 capture groups `(.{0,999})` followed by one literal cost about 175 ms per row on 200-character values (about 48 h per million rows), and compiling such a pattern once costs 190-250 ms. Measured on 2026-12-28 in such a container, the same on re2js 2.11.0 and 2.12.0: a case-insensitive class that repeats one wide range about 248 times, `(?i)[B-\x{1E942}...]`, weighs 3 and takes 0.73-0.86 s to compile once.
+Measured on 2026-09-30 (re2js 2.8.6, Node v26.10.0, a 10-CPU Linux development container), under the schema bounds alone (pattern length 1000, each repetition bound 1000, a nested product over 1000 refused): 99 capture groups `(.{0,999})` followed by one literal cost about 175 ms per row on 200-character values (about 48 h per million rows), and compiling such a pattern once costs 190-250 ms.
 Re-measured on 2026-10-01 on the same host at the 4096-character value ceiling (`MAX_TRANSFORMED_VALUE_LENGTH`), `^` then 123 `.{0,999}` then `z$` cost 30-42 s per row.
 The weighted-size cap below bounds that constant.
 This includes `parse_date`'s expanded regex, which moves onto the same engine, so its adjacent-group construct is bounded by construction rather than by a separate analysis.
@@ -57,6 +57,7 @@ There is **no fallback to `new RegExp`** - a pattern outside the dialect is refu
 A total budget across one validation (`REGEX_DIALECT_TOTAL_BUDGET_MS`, 2000 ms), measured on the monotonic clock as the mint walk's below is, bounds the gate's own cost so a terms set packed with patterns - the [per-collection count caps](PARSED_INPUT_BOUNDS.md#application-layer-parsed-input-bounds) still permit a large product - cannot turn validation itself into a denial of service; on exhaustion the remaining patterns reject closed.
 A separate per-step length cap on the raw pattern (`MAX_TRANSFORM_PATTERN_LENGTH`, 1000) caps the source-parse and one-time compile cost (`applyElementTransform` compiles each step once per distinct transform array, memoized, rather than per row).
 These constants live beside the code in `transformRegexDialect.ts` and `linkageTermsSchema.ts`.
+Measured on 2026-12-28 in a Linux development container, the same on re2js 2.11.0 and 2.12.0: a case-insensitive class that repeats one wide range about 248 times, `(?i)[B-\x{1E942}...]`, weighs 3 and takes 0.73-0.86 s to compile once.
 
 **Weighted-size cap.**
 The same walk refuses an in-dialect pattern whose weighted size exceeds `MAX_TRANSFORM_PATTERN_WEIGHTED_SIZE` (**1000**).
