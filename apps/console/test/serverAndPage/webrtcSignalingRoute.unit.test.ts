@@ -18,6 +18,7 @@ import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { JobManager } from "@jobs/jobManager";
 import { consoleInvitationMintAlert } from "@console/consoleInvitationModel";
 
+import { REFUSED_LOOPBACK_PORT } from "@alcove/testkit/refusedPort";
 import { tempDataRoot } from "@alcove/testkit/scratchDirs";
 
 import { route as CreateRoute } from "../../src/server/routes/index";
@@ -553,9 +554,9 @@ describe("PUT/GET/DELETE /api/jobs/webrtc (the coordination server)", () => {
 
   test("a web app that cannot be reached is a 502", async () => {
     seedManager();
-    const app = await webApp(publishing("ws://signal.test/api/"));
-    await servers.pop()!();
-    const put = await putWebrtc({ address: app });
+    const put = await putWebrtc({
+      address: `http://127.0.0.1:${REFUSED_LOOPBACK_PORT}/`,
+    });
     expect(put.status).toBe(502);
     const { error } = (await put.json()) as { error: string };
     expect(error).toMatch(/^could not read the coordination server address/);

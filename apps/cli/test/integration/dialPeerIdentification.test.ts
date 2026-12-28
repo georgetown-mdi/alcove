@@ -4,6 +4,7 @@ import type { AddressInfo, Socket } from "node:net";
 import { expect, test } from "vitest";
 import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
+import { REFUSED_LOOPBACK_PORT } from "@alcove/testkit/refusedPort";
 import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 
 import { SSH2SFTPClientAdapter } from "../../src/connection/ssh2SftpAdapter";
@@ -337,15 +338,15 @@ test(
       await retireQuietly(pinned, endpoint);
     }
 
-    // Nothing listens on the endpoint's port now, so this dial never reaches a
-    // peer to read.
+    // This dial never reaches a peer to read.
     const unreachable = new FileSyncConnection(new SSH2SFTPClientAdapter(), {
       verbose: -1,
       pollingFrequency: 10,
     });
     unreachable.on("error", () => {});
     try {
-      const rejected = await unreachable.open(configFor(endpoint, remote)).then(
+      const refused = { host: "127.0.0.1", port: REFUSED_LOOPBACK_PORT };
+      const rejected = await unreachable.open(configFor(refused, remote)).then(
         () => undefined,
         (err: unknown) => err,
       );

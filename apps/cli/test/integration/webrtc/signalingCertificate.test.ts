@@ -10,6 +10,7 @@ import {
   startConnectProxy,
 } from "@alcove/testkit/connectProxy";
 import { loopbackTlsCert } from "@alcove/testkit/loopbackTlsCert";
+import { REFUSED_LOOPBACK_PORT } from "@alcove/testkit/refusedPort";
 import { useEnvironmentProxy } from "@alcove/connection-settings/environmentProxy";
 
 import {
@@ -131,14 +132,8 @@ test.skipIf(loopbackTlsCert === null)(
 );
 
 test("a port with nothing listening is not a certificate problem", async () => {
-  // Bind and release, so the port is one nothing answers on rather than one
-  // some other process may hold.
-  const idle = net.createServer();
-  await new Promise<void>((resolve) => idle.listen(0, "127.0.0.1", resolve));
-  const port = boundPort(idle);
-  await new Promise<void>((resolve) => idle.close(() => resolve()));
   await expect(
-    probeSignalingCertificate(location(port)),
+    probeSignalingCertificate(location(REFUSED_LOOPBACK_PORT)),
   ).resolves.toBeUndefined();
 });
 

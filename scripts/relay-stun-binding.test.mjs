@@ -7,6 +7,8 @@ import tls from "node:tls";
 import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
+import { REFUSED_LOOPBACK_PORT } from "@alcove/testkit/refusedPort";
+
 // infra/relay/stun-binding.py, verify.sh's client-address and UDP 3478
 // probes, driven against TLS and UDP servers here that answer its request as
 // the test chooses. What coturn answers is the host run's to record
@@ -342,10 +344,8 @@ describe("stun-binding.py --udp", () => {
   });
 
   it("exits 3 when nothing listens, after waiting out each attempt", async () => {
-    const { port } = await startUdpServer(() => null);
-    await new Promise((done) => servers.pop().close(done));
     const started = Date.now();
-    const result = await probeUdp(port);
+    const result = await probeUdp(REFUSED_LOOPBACK_PORT);
     expect(result.status, result.stderr).toBe(3);
     expect(Date.now() - started).toBeGreaterThanOrEqual(5500);
   });

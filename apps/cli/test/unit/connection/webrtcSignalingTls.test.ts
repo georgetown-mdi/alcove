@@ -1,5 +1,3 @@
-import net from "node:net";
-
 import { expect, onTestFinished, test, vi } from "vitest";
 
 import {
@@ -10,6 +8,7 @@ import {
   PROXY_VARIABLES,
   startConnectProxy,
 } from "@alcove/testkit/connectProxy";
+import { REFUSED_LOOPBACK_PORT } from "@alcove/testkit/refusedPort";
 import { AuthenticationError } from "@alcove/errors/errors";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { useEnvironmentProxy } from "@alcove/connection-settings/environmentProxy";
@@ -34,7 +33,6 @@ import type {
   BrokerMessage,
 } from "../../../src/connection/webrtc/brokerClient";
 import type { SignalingCertificateProbe } from "../../../src/connection/webrtc/signalingTls";
-import type { AddressInfo } from "node:net";
 
 /**
  * What a failed signaling socket tells the operator about the certificate, and
@@ -289,16 +287,6 @@ async function failureUnderProxy(
   return { dials: dials(), failure, reached: proxy.reached };
 }
 
-/** A port of this machine that nothing listens on, and that Node's `WebSocket`
- * does not refuse to dial. */
-async function closedPort(): Promise<number> {
-  const server = net.createServer();
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const { port } = server.address() as AddressInfo;
-  await new Promise((resolve) => server.close(resolve));
-  return port;
-}
-
 test("a dial that went through the proxy is asked nothing", async () => {
   const { dials, failure, reached } = await failureUnderProxy(LOCATION);
   expect(reached).toEqual(["signal.example:9000"]);
@@ -321,7 +309,7 @@ test.each([
   { name: "a dial to this machine's loopback address", host: "127.0.0.1" },
 ])("$name has its certificate checked", async ({ host, noProxy }) => {
   const { dials, failure, reached } = await failureUnderProxy(
-    { ...LOCATION, host, port: await closedPort() },
+    { ...LOCATION, host, port: REFUSED_LOOPBACK_PORT },
     noProxy,
   );
   expect(reached).toEqual([]);

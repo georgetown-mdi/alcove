@@ -13,6 +13,7 @@ import {
   loopbackTlsCert,
   requireLoopbackTlsCert,
 } from "@alcove/testkit/loopbackTlsCert";
+import { REFUSED_LOOPBACK_PORT } from "@alcove/testkit/refusedPort";
 
 import { NO_RELAY_CANDIDATE_GATHERED } from "../../../src/connection/webrtc/iceDiagnostics";
 import {
@@ -272,19 +273,7 @@ test("a relay that never answers is reported not reached when the bound expires,
 }, 15_000);
 
 test("a TCP port nothing listens on is reported not reached, by its error code", async () => {
-  const port = await new Promise<number>((resolve, reject) => {
-    const server = createServer();
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      server.close(() =>
-        typeof address === "object" && address !== null
-          ? resolve(address.port)
-          : reject(new Error("no port")),
-      );
-    });
-  });
-  const url = `turn:127.0.0.1:${port}?transport=tcp`;
+  const url = `turn:127.0.0.1:${REFUSED_LOOPBACK_PORT}?transport=tcp`;
   const started = Date.now();
 
   const report = await runRelayCheck(ownPlan(url), gatherRelayCandidate, {

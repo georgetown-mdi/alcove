@@ -1,5 +1,3 @@
-import net from "node:net";
-
 import { afterAll, beforeAll, expect, test } from "vitest";
 
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
@@ -8,6 +6,7 @@ import {
   deriveRelayKey,
 } from "@alcove/core/relayCredential";
 import { loopbackTlsCert } from "@alcove/testkit/loopbackTlsCert";
+import { REFUSED_LOOPBACK_PORT } from "@alcove/testkit/refusedPort";
 
 import { parkWebSocketRelay } from "../../../src/connection/webrtc/websocketRelayConnection";
 import { webSocketRelayDialFor } from "../../../src/connection/webrtc/websocketRelayDial";
@@ -97,21 +96,8 @@ test("a relay holding another key for the exchange does not admit it, with 4004"
 });
 
 test("a port nothing listens on is not reached", async () => {
-  const port = await new Promise<number>((resolve, reject) => {
-    const server = net.createServer();
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      server.close(() =>
-        typeof address === "object" && address !== null
-          ? resolve(address.port)
-          : reject(new Error("no port")),
-      );
-    });
-  });
-
   await expect(
-    ask(await dialFor(SECRET, `ws://127.0.0.1:${port}/relay`)),
+    ask(await dialFor(SECRET, `ws://127.0.0.1:${REFUSED_LOOPBACK_PORT}/relay`)),
   ).resolves.toEqual({
     outcome: "not_reached",
     failure: "no-connection",

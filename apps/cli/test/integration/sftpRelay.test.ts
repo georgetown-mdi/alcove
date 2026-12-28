@@ -26,6 +26,7 @@ import {
   SFTP_RELAY_SEND_BUFFER_HIGH_BYTES,
   SftpRelayCloseCode,
 } from "@alcove/sftp-relay/protocol";
+import { REFUSED_LOOPBACK_PORT } from "@alcove/testkit/refusedPort";
 
 import {
   ensureNamespace,
@@ -673,18 +674,17 @@ describe("close mapping", () => {
   it(
     "closes the WebSocket with 4001 and reports once when the target refuses",
     async () => {
-      const { target } = await startTarget();
-      const unreachable = { host: target.host, port: target.port };
-      // Released before the relay dials it, so the port refuses.
-      await cleanups.pop()?.();
-      const relay = await startRelay(unreachable);
+      const relay = await startRelay({
+        host: "127.0.0.1",
+        port: REFUSED_LOOPBACK_PORT,
+      });
       for (let attempt = 0; attempt < 2; attempt += 1) {
         const socket = browser(relay.url);
         const code = closeCode(socket);
         expect(await code).toBe(SftpRelayCloseCode.targetUnreachable);
       }
       expect(relay.faults).toHaveLength(1);
-      expect(relay.faults[0]).toContain(`port ${unreachable.port}`);
+      expect(relay.faults[0]).toContain(`port ${REFUSED_LOOPBACK_PORT}:`);
     },
     CASE_TIMEOUT_MS,
   );
