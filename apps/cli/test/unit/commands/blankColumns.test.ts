@@ -218,7 +218,7 @@ describe("the quick exchange", () => {
         "--identity",
         "Agency A",
         ...extra,
-        platformFileUrl(shared),
+        platformFileUrl(shared).href,
         input,
         path.join(dir, "out"),
       ]).parseAsync();
@@ -294,6 +294,12 @@ describe("alcove invite", () => {
       log,
     });
 
+  /** The data spec of an invitation that writes a new configuration. */
+  function dataSpecOf(ready: Awaited<ReturnType<typeof invite>>) {
+    if (!("dataSpec" in ready)) throw new Error("no data spec");
+    return ready.dataSpec;
+  }
+
   /** That neither the setting nor its values are in what the partner reads. */
   async function expectNotInInvitation(invitation: string): Promise<void> {
     const decoded = JSON.stringify(await decodeInvitation(invitation));
@@ -311,14 +317,14 @@ describe("alcove invite", () => {
 
   test("online goes ahead once allowed, saves the setting, and does not send it", async () => {
     const ready = await invite("online", [PHONE]);
-    expect(ready.dataSpec?.allowedBlankColumns).toEqual([PHONE]);
+    expect(dataSpecOf(ready).allowedBlankColumns).toEqual([PHONE]);
     await expectNotInInvitation(ready.invitation);
   });
 
   test("offline does not stop, saves the setting, and does not send it", async () => {
     await expect(invite("offline")).resolves.toBeDefined();
     const ready = await invite("offline", [PHONE]);
-    expect(ready.dataSpec?.allowedBlankColumns).toEqual([PHONE]);
+    expect(dataSpecOf(ready).allowedBlankColumns).toEqual([PHONE]);
     await expectNotInInvitation(ready.invitation);
   });
 
@@ -330,7 +336,7 @@ describe("alcove invite", () => {
 
   test("over an existing configuration the option is reported as having no effect", async () => {
     const given = options();
-    const { linkageTerms } = (await invite("offline")).dataSpec!;
+    const { linkageTerms } = dataSpecOf(await invite("offline"));
     saveConfig(given.configFile, {
       connection: { channel: "filedrop", path: shared },
       linkageTerms,
