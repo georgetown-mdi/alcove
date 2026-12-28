@@ -104,7 +104,7 @@ async function openByLink(id: string): Promise<Element> {
       createElement(
         "main",
         null,
-        createElement(Link, { to: "/saved/$id", params: { id } }, "Open"),
+        createElement(Link, { to: `/saved/${id}` }, "Open"),
       ),
   });
   const exchange = createRoute({
