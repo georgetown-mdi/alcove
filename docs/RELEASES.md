@@ -639,7 +639,19 @@ The same workflow publishes at any other time, for a documentation fix between r
 
 ### 12. Submit the release to winget
 
-Once step 10 has published the release, the maintainer submits it by a pull request to the winget package repository, from an account of their own. The manifest names:
+Once step 10 has published the release, the maintainer submits it from a GitHub account of their own, on a Windows machine with [Winget-Create](https://github.com/microsoft/winget-create), Microsoft's tool for this (`winget install wingetcreate`). It downloads the installer, writes the manifest, and opens the pull request to [winget's package repository](https://github.com/microsoft/winget-pkgs). For the first release submitted:
+
+```powershell
+wingetcreate new https://github.com/georgetown-mdi/alcove/releases/download/vX.Y.Z/alcove-windows-x64.msi
+```
+
+For each one after it:
+
+```powershell
+wingetcreate update GeorgetownMDI.Alcove -v X.Y.Z -u https://github.com/georgetown-mdi/alcove/releases/download/vX.Y.Z/alcove-windows-x64.msi -s
+```
+
+The first pull request asks its author to accept Microsoft's contributor agreement. Check that the manifest names:
 
 - the package identifier, `GeorgetownMDI.Alcove`;
 - the publisher, "Georgetown University's Massive Data Institute";
