@@ -85,7 +85,7 @@ These are the template's definitions of the conformance levels. [Notes](#notes) 
 
 | Table | Supports | Partially Supports | Does Not Support | Not Applicable |
 | --- | --- | --- | --- | --- |
-| Table 1: WCAG 2.1 Level A | 18 | 6 | 0 | 6 |
+| Table 1: WCAG 2.1 Level A | 17 | 7 | 0 | 6 |
 | Table 2: WCAG 2.1 Level AA | 14 | 4 | 0 | 2 |
 
 ## WCAG 2.x Report
@@ -98,7 +98,7 @@ Notes: This table answers for the web application and the console only.
 
 | Criteria | Conformance Level | Remarks and Explanations |
 | --- | --- | --- |
-| 1.1.1 Non-text Content (Level A) | Supports | Images and icons that carry meaning have a text name, and decorative icons are hidden from assistive technology. This was checked in the page's code, and NVDA met no image or icon button without a name. |
+| 1.1.1 Non-text Content (Level A) | Partially Supports | Images and icons that carry meaning have a text name, with one exception: in the bar at the top, the tick that marks a finished step has none, so NVDA did not say that a step was finished. Decorative icons are hidden from assistive technology. NVDA met no image or icon button without a name. |
 | 1.2.1 Audio-only and Video-only (Prerecorded) (Level A) | Not Applicable | The applications contain no audio or video. |
 | 1.2.2 Captions (Prerecorded) (Level A) | Not Applicable | The applications contain no audio or video. |
 | 1.2.3 Audio Description or Media Alternative (Prerecorded) (Level A) | Not Applicable | The applications contain no audio or video. |

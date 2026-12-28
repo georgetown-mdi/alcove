@@ -122,6 +122,7 @@ describe("the accessibility report's source", () => {
     const { answers, notes } = readAssessment(source);
     const chapter5 = notes.get("Chapter 5: Software");
     expect(chapter5).toContain("excepts");
+    expect(chapter5).toContain("- **Non-interference**");
     const short = WCAG_CRITERIA.filter(
       ({ name, since }) =>
         since === "2.0" &&
