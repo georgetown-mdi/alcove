@@ -2,6 +2,7 @@ import { expect, test, describe, vi } from "vitest";
 
 import {
   dateOfBirthParseSteps,
+  dateOfBirthSteps,
   getDefaultStandardization,
 } from "@alcove/standardization/builtInStandardization";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
@@ -20,6 +21,8 @@ import {
   runPipeline,
   titles,
 } from "@alcove/standardization/standardization";
+import { isStepValid } from "@alcove/standardization/standardizationStepParams";
+import { unusableStandardizationParts } from "@alcove/standardization/unusableSteps";
 import {
   lastNameColumn,
   personColumns,
@@ -2516,12 +2519,48 @@ describe("inferDateFormat — format identification", () => {
     );
   });
 
-  test("reads a 7-digit value of an MMDDYYYY column as another date", () => {
-    const format = inferDateFormat(["1151990", "12311985", "10062000"]);
-    expect(format).toBe("MMDDYYYY");
+  test.each([
+    ["1151990", "19900115"],
+    ["9051985", "19850905"],
+    ["01151990", "19900115"],
+    ["151990", null],
+    ["", null],
+    ["   ", null],
+  ])("reads %j of an MMDDYYYY column as %j", (value, expected) => {
+    expect(runPipeline(value, dateOfBirthSteps("MMDDYYYY"))).toBe(expected);
+  });
+
+  test("infers MMDDYYYY from a column of seven-digit values", () => {
+    expect(inferDateFormat(["1151990", "9051985", "3122000"])).toBe("MMDDYYYY");
+  });
+
+  test("infers YYYYMMDD from seven-digit values that are both layouts", () => {
+    expect(inferDateFormat(["9152012", "3052015"])).toBe("YYYYMMDD");
+  });
+
+  test("infers YYYYMMDD from a seven-digit year-first value", () => {
+    expect(inferDateFormat(["1990115"])).toBe("YYYYMMDD");
+  });
+
+  test.each(CANDIDATE_DATE_FORMATS.filter((format) => format !== "MMDDYYYY"))(
+    "pads no value before parsing %s",
+    (format) => {
+      expect(
+        dateOfBirthParseSteps(format).map((step) => step.function),
+      ).toEqual(["trim_whitespace", "remove_non_ascii", "parse_date"]);
+    },
+  );
+
+  test("states pad steps an editor and a run accept", () => {
+    const steps = dateOfBirthSteps("MMDDYYYY");
+    expect(steps[2]).toEqual({ function: "pad_left", params: { length: 8 } });
+    expect(steps.every(isStepValid)).toBe(true);
     expect(
-      runPipeline("1151990", dateOfBirthParseSteps(format as string)),
-    ).toBe("19901105");
+      unusableStandardizationParts(
+        [{ output: "date_of_birth", input: "DOB", steps }],
+        { linkageFields: [{ name: "date_of_birth", type: "date_of_birth" }] },
+      ),
+    ).toEqual([]);
   });
 
   test("prefers MM/DD/YYYY over DD/MM/YYYY when both are consistent (all days ≤ 12)", () => {
@@ -2581,6 +2620,7 @@ describe("inferDateFormat — agreement with the date_of_birth parsing steps", (
     "19900102",
     "01021990",
     "1990115",
+    "1151990",
     "02/30/1990",
     "13/01/1990",
     "31-12-2000",

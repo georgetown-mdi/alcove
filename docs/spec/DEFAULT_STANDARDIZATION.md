@@ -822,6 +822,12 @@ steps:
       values: ["19000101", "19010101"]
 ```
 
+Where `input_format` is `MMDDYYYY`, the pipeline has one more step, directly
+before `parse_date`: `pad_left` with `length: 8`. A spreadsheet that saves such
+a value as a number drops its leading zero, and the step restores it, so
+`1151990` is read as 15 January 1990. A value of six digits or fewer is still
+dropped. An authored `standardization` has the step only where it states it.
+
 Result: eight digits, `YYYYMMDD`, for a date in 1900 or later. A value the
 input format cannot parse is dropped, as is one that parses to a date the
 calendar does not have; the normative parsing, two-digit-year, and
@@ -845,8 +851,9 @@ pivot under `parse_date` is a constant for the same reason, so that both
 parties derive the same value from the same cell whenever each runs.
 
 `output_format` is fixed at `YYYYMMDD` -- it is the cross-party canonical form,
-and changing it changes every date key. `input_format` is the one default
-parameter that varies per party without an operator's edit.
+and changing it changes every date key. `input_format`, with the step that
+`MMDDYYYY` adds, is the one part of the default pipeline that varies per party
+without an operator's edit.
 
 #### Filler dates
 
@@ -915,11 +922,11 @@ file, and every candidate produces the same `YYYYMMDD` output, two parties
 holding differently formatted dates still derive identical keys, provided each
 party's format is inferred correctly. A `DD/MM/YYYY` column whose days are all
 12 or under ties and infers `MM/DD/YYYY`, so every date in it is read with day
-and month swapped and does not match the partner's value for the same date. An
-`MMDDYYYY` column whose leading zeros were removed, as a spreadsheet does to a
-number, holds seven digits for January to September, and some of those are read
-as another date: `1151990`, 15 January, is read as 5 November. The examples
-below use the `MM/DD/YYYY` default.
+and month swapped and does not match the partner's value for the same date. The
+seven digits of an `MMDDYYYY` column are read with the leading zero restored.
+Seven-digit values for some years from 2011, such as `9152012`, also parse as
+`YYYYMMDD`, so a column holding only those ties and infers `YYYYMMDD`. The
+examples below use the `MM/DD/YYYY` default.
 
 | Input | Result |
 | ----- | ------ |

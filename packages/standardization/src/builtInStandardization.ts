@@ -121,6 +121,10 @@ export function dateOfBirthParseSteps(
   return [
     { function: "trim_whitespace" },
     { function: "remove_non_ascii" },
+    // A spreadsheet that saves the value as a number drops the leading zero.
+    ...(inputFormat === "MMDDYYYY"
+      ? [{ function: "pad_left", params: { length: 8 } }]
+      : []),
     {
       function: "parse_date",
       params: { inputFormat, outputFormat: "YYYYMMDD" },

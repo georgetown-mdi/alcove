@@ -523,6 +523,31 @@ test("buildTemplateData: the bounded read infers the same terms (incl. DOB forma
   ).toBe("MM/DD/YYYY");
 });
 
+test("buildTemplateData: an MMDDYYYY column's padding step is written and read back", async () => {
+  const dir = scratchDir();
+  const file = path.join(dir, "in.csv");
+  fs.writeFileSync(
+    file,
+    "first_name,last_name,dob,ssn\n" +
+      "Alice,Smith,3141990,123456789\n" +
+      "Bob,Jones,11021985,234567891\n",
+  );
+  const data = await buildTemplateData(file, "Org");
+  const written = parseExchangeSpec(
+    YAML.parse(renderConfigTemplate(data)),
+  ).standardization;
+
+  expect(written).toEqual(data.standardization);
+  expect(
+    written
+      ?.find((transformation) => transformation.input === "dob")
+      ?.steps?.slice(2, 4),
+  ).toMatchObject([
+    { function: "pad_left", params: { length: 8 } },
+    { function: "parse_date", params: { inputFormat: "MMDDYYYY" } },
+  ]);
+});
+
 test("buildTemplateData: the header this read changed is named by position", async () => {
   // init's bounded read applies the same header sanitation as the exchange
   // reads, so the config it authors names the sanitized column. The operator is
