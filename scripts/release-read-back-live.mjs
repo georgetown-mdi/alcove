@@ -18,10 +18,10 @@
 //      `-fips` tags naming its default image's digest, whose signature and
 //      attestation verify.
 //
-// Cases 2 to 4 stand in for the registry's tag lookup, and case 3 for the
-// record and the files of a version with no release: the cosign calls and the
-// digests they name are real. Needs `cosign` on the PATH and the network, and
-// sends GH_TOKEN, when set, with the reads of the notes.
+// Cases 2 to 4 stand in for the registry's tag lookup, and case 3 for
+// MOVED_VERSION's record and files: the cosign calls and the digests they name
+// are real. Needs `cosign` on the PATH and the network, and sends GH_TOKEN,
+// when set, with the reads of the notes.
 // Exit 0 when every case holds, 1 otherwise.
 
 import { spawnSync } from "node:child_process";

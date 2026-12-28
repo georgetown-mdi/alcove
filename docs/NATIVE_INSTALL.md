@@ -13,7 +13,7 @@ The commands themselves are in [CLI.md](CLI.md), and the console's screens are i
 ## What is available today
 
 A release's notes, on the [releases page](https://github.com/georgetown-mdi/alcove/releases), say whether it has the Windows installer.
-No release up to 0.9.0-beta.2 has it.
+The first release with it is 0.9.0-beta.3.
 If the release you want has none, use the container image, or the [web app](WEB_APP.md), which needs no install.
 
 - **It is a preview.** The installer is not signed, so Windows stops it until you choose to run it ([For your account](#for-your-account)).
