@@ -18,7 +18,7 @@ Every job response has `Cache-Control: no-store` and no CORS headers -- the API 
 
 No request reaches a route under `/api` unless the deployment profile serves its path.
 
-- **Hosted profile:** no server, so no route. The hosted app is a static site (`npm run build -w apps/web`), and the build writes no file under `/api`, so a static host answers every path there with the root document, as it answers any unknown path. The peer-coordination broker is a service of its own (`packages/peerjs-broker`), which a page reaches at the deployment's signaling endpoint rather than under the site's `/api`.
+- **Hosted profile:** no server, so no route. The hosted app is a static site (`npm run build -w apps/web`), and the build writes no file under `/api`, so a static host answers every path there with the root document, as it answers any unknown path outside `/assets/`. The peer-coordination broker is a service of its own (`packages/peerjs-broker`), which a page reaches at the deployment's signaling endpoint rather than under the site's `/api`.
 - **Console profile:** only the job API's paths, and only while the job API is enabled. The console server's entry (`createConsoleHandler`, `apps/console/src/server/app.ts`) decides this ahead of its job route table with the refusal (`withApiGuard`, `apps/console/src/server/apiNamespace.ts`).
 
 The console entry answers every other path there with the feature gate's own empty `404` -- `Cache-Control: no-store`, no content type, no body -- before any route runs.

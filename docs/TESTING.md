@@ -378,8 +378,8 @@ Pages, which serves the hosted static site. It runs in the test process, on a
 free loopback port, and serves only the subset of Pages behavior the site
 relies on; the list, and what of it was measured on Pages, is in
 [docs/notes/hosted-static-build.md](notes/hosted-static-build.md#static-host-harness).
-It refuses to start on an output holding `_redirects` or `404.html`, and on
-`_headers` syntax outside that subset. `appShellWarm`,
+It refuses to start on an output holding `_redirects` or `404.html` at its
+root, and on `_headers` syntax outside that subset. `appShellWarm`,
 `offlineUnvisitedRoute`, `openPageAfterDeploy`, `emergencyServiceWorker`,
 `csvWorkerProd`, `securityHeaders`,
 `contentSecurityPolicyExchange`, the hosted half of `apiNamespace`, and the

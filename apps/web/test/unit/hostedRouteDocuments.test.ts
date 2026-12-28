@@ -7,6 +7,7 @@ import { afterEach, describe, expect, test } from "vitest";
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
 import {
+  MISSING_ASSET_DOCUMENT_NAME,
   hostedRouteDocuments,
   routeDocumentFileName,
 } from "../../hosted/routeDocuments";
@@ -129,7 +130,9 @@ function resolvedPlugin(root = "/app"): PluginHooks {
   return plugin;
 }
 
-function writtenDocuments(bundle = fabricatedBundle()): Map<string, string> {
+const missingAssetFile = `assets/${MISSING_ASSET_DOCUMENT_NAME}`;
+
+function writtenFiles(bundle = fabricatedBundle()): Map<string, string> {
   const written = new Map<string, string>();
   resolvedPlugin().generateBundle.handler.call(
     {
@@ -140,6 +143,12 @@ function writtenDocuments(bundle = fabricatedBundle()): Map<string, string> {
   );
   expect(bundle[template]).toBeUndefined();
   return written;
+}
+
+function writtenDocuments(bundle?: Rollup.OutputBundle): Map<string, string> {
+  const documents = writtenFiles(bundle);
+  documents.delete(missingAssetFile);
+  return documents;
 }
 
 const { scratchDir, cleanup } = trackScratchDirs();
@@ -188,6 +197,14 @@ describe("the hosted build's route documents", () => {
       expect(html, name).toContain(
         `<meta name="alcove-on-demand-files" content="${listed}">`,
       );
+  });
+
+  test("come with a 404 page for the assets, which none of them names", () => {
+    const written = writtenFiles();
+
+    expect(written.get(missingAssetFile)).toContain("File not found");
+    for (const [name, html] of written)
+      expect(html, name).not.toContain(missingAssetFile);
   });
 
   test("fail the build when no chunk holds a warmed route's file", () => {

@@ -17,6 +17,7 @@ import {
   serviceWorkerString,
 } from "../utils/serviceWorkerHarness";
 import { HASHED_ASSET_CACHE_CONTROL } from "../../hosted/headersFile";
+import { MISSING_ASSET_DOCUMENT_NAME } from "../../hosted/routeDocuments";
 import { browserDisableFeaturesSwitch } from "../../vite.config.ts";
 import { startStandaloneBroker } from "../utils/standaloneBroker.ts";
 
@@ -35,10 +36,12 @@ import type { Browser, BrowserContextOptions, Page } from "playwright";
 import type { ServedFile, StaticHost } from "../staticHost/server.js";
 import type { StandaloneBroker } from "../utils/standaloneBroker.ts";
 
-// A page left open across a deployment, on a host that answers a file of the
-// build before it with 200 and its root document. The deployment is a stand-in
-// for a second build: once every asset file is removed from the host, it has
-// none of the files the open pages came from.
+// A page left open across a deployment, and one that asks for a build file
+// before the host has it. The deployment is a stand-in for a second build: once
+// every asset file is removed from the host, it has none of the files the open
+// pages came from. The host answers a file it does not have with 404; the
+// root document with 200 and the files' long lifetime, which an answer already
+// in a cache can be, is served where a test names it.
 
 const STORE_TIMEOUT_MS = 30_000;
 const SETUP_TIMEOUT_MS = 120_000;
@@ -57,7 +60,7 @@ function storedAssets(page: Page): Promise<Array<string>> {
 }
 
 describe.skipIf(!hasHostedBuild)("a page left open across a deployment", () => {
-  const files = new Map<string, string | ServedFile>();
+  const files = new Map<string, string | ServedFile | null>();
   let assetRequests: Array<string> = [];
   let builtAssets: Array<string> = [];
   let host: StaticHost;
@@ -66,6 +69,7 @@ describe.skipIf(!hasHostedBuild)("a page left open across a deployment", () => {
 
   beforeAll(async () => {
     builtAssets = readdirSync(join(hostedOutput, "assets"))
+      .filter((name) => name !== MISSING_ASSET_DOCUMENT_NAME)
       .map((name) => `/assets/${name}`)
       .sort();
     host = await startHostedSite({
@@ -106,6 +110,12 @@ describe.skipIf(!hasHostedBuild)("a page left open across a deployment", () => {
 
   /** Has the host answer `paths` as it does a file it does not have. */
   function removeFromHost(paths: Array<string>): void {
+    for (const path of paths) files.set(path, null);
+  }
+
+  /** Has the host answer `paths` with the root document and the lifetime of a
+   * build file. */
+  function answerWithRootDocument(paths: Array<string>): void {
     const body = readFileSync(join(hostedOutput, "index.html"), "utf8");
     for (const path of paths)
       files.set(path, {
@@ -134,6 +144,39 @@ describe.skipIf(!hasHostedBuild)("a page left open across a deployment", () => {
   );
 
   test(
+    "without a worker, gets a file it asked for before the host had it",
+    async () => {
+      const engine = builtAssets.find((path) => path.includes("psi_wasm_web"))!;
+      const page = await newPage();
+      const answer = () =>
+        page.evaluate(async (path) => {
+          const response = await fetch(path);
+          await response.text();
+          return {
+            status: response.status,
+            type: response.headers.get("Content-Type"),
+          };
+        }, engine);
+      files.set("/blank.html", "<!doctype html>");
+      await page.goto(`${host.origin}/blank.html`);
+      removeFromHost([engine]);
+      expect((await answer()).type).toContain("text/html");
+      files.delete(engine);
+
+      expect(await answer()).toEqual({
+        status: 200,
+        type: "application/javascript",
+      });
+
+      assetRequests = [];
+      await page.reload();
+      expect((await answer()).type).toBe("application/javascript");
+      expect(assetRequests).toEqual([]);
+    },
+    LOAD_TIMEOUT_MS * 2,
+  );
+
+  test(
     "stores a file the HTTP cache has the root document for, once the host has it again",
     async () => {
       const engine = builtAssets.find((path) => path.includes("psi_wasm_web"))!;
@@ -147,7 +190,7 @@ describe.skipIf(!hasHostedBuild)("a page left open across a deployment", () => {
       // A page of this origin that registers no worker.
       files.set("/blank.html", "<!doctype html>");
       await page.goto(`${host.origin}/blank.html`);
-      removeFromHost([engine]);
+      answerWithRootDocument([engine]);
       expect(await answeredType()).toContain("text/html");
       files.delete(engine);
       assetRequests = [];
@@ -208,9 +251,12 @@ describe.skipIf(!hasHostedBuild)("a page left open across a deployment", () => {
     STORE_TIMEOUT_MS + LOAD_TIMEOUT_MS * 2,
   );
 
-  test(
-    "gets a file right on its next request after the host answered it with the root document",
-    async () => {
+  test.each([
+    { answer: "404", answerWithoutFile: removeFromHost },
+    { answer: "the root document", answerWithoutFile: answerWithRootDocument },
+  ])(
+    "gets a file right on its next request after the host answered it with $answer",
+    async ({ answerWithoutFile }) => {
       const engine = builtAssets.find((path) => path.includes("psi_wasm_web"))!;
       const page = await newPage();
       const askedFor = () =>
@@ -219,7 +265,7 @@ describe.skipIf(!hasHostedBuild)("a page left open across a deployment", () => {
           await response.text();
           return response.headers.get("Content-Type");
         }, engine);
-      removeFromHost([engine]);
+      answerWithoutFile([engine]);
       await page.goto(`${host.origin}/`);
       await expect
         .poll(() => storedAssets(page), { timeout: STORE_TIMEOUT_MS })
@@ -250,8 +296,7 @@ describe.skipIf(!hasHostedBuild)("a page left open across a deployment", () => {
       removeFromHost(builtAssets);
       const answered = await fetch(`${host.origin}${builtAssets[0]}`);
       await answered.body?.cancel();
-      expect(answered.status).toBe(200);
-      expect(answered.headers.get("Content-Type")).toContain("text/html");
+      expect(answered.status).toBe(404);
       assetRequests = [];
 
       await startExchange(acceptor);

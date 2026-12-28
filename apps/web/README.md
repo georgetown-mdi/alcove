@@ -103,7 +103,7 @@ It regenerates with the generator the lockfile pins, compares byte for byte, and
 `npm run build -w apps/web` writes the hosted app as a static site to `dist/hosted/`; no hosted server is built.
 `npm run build:console -w apps/web` writes the console's page to `../console/dist/console/`, where the console server finds it.
 It is the single-page client `src/hostedClient.tsx`, with one document per path in the app-shell worker's `SHELL_ROUTES`.
-Which assets each document links and why the build writes no `_redirects` or `404.html`: [docs/notes/hosted-static-build.md](../../docs/notes/hosted-static-build.md).
+Which assets each document links and why the build writes no `_redirects` or root `404.html`: [docs/notes/hosted-static-build.md](../../docs/notes/hosted-static-build.md).
 
 ## Erasable syntax in the config's import graph
 

@@ -646,11 +646,15 @@ describe.skipIf(!hasHostedBuild)("the emergency service worker", () => {
           served: await (await fetch(path)).text(),
           registered: await navigator.serviceWorker.register(path).then(
             () => "registered",
-            (error: Error) => error.name,
+            (error: Error) => error.message,
           ),
         };
       }, `alcove-assets-${cacheVersion}`),
-    ).toEqual({ served: "'planted'", registered: "SecurityError" });
+    ).toEqual({
+      served: "'planted'",
+      // The host has no such file.
+      registered: expect.stringContaining("404"),
+    });
   }, 120_000);
 
   test.each([

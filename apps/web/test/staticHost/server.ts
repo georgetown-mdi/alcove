@@ -1,5 +1,5 @@
+import { dirname, extname, join, resolve, sep } from "node:path";
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { extname, join, resolve, sep } from "node:path";
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 
@@ -12,8 +12,13 @@ import type { HeaderRule } from "./headersFile";
 // relies on. What it emulates, and which of that was measured on Pages:
 // docs/notes/hosted-static-build.md, Static-host harness.
 
-/** Files whose presence makes Pages rewrite or replace unmatched paths. */
+/** Files whose presence at the root of the output makes Pages rewrite or
+ * replace every unmatched path. */
 export const CATCH_ALL_FILES = ["_redirects", "404.html"];
+
+/** The document Pages answers a missing path with, status 404, when one is in
+ * the nearest directory above that path. */
+const NOT_FOUND_DOCUMENT = "404.html";
 
 /** Host configuration files in the output, which Pages reads and never serves
  * as a file. */
@@ -27,6 +32,10 @@ function isConfigurationFile(root: string, target: string): boolean {
  * gives one. The deployed site sends another on some files:
  * docs/notes/hosted-static-build.md, The host configuration file. */
 export const DEFAULT_CACHE_CONTROL = "public, max-age=0, must-revalidate";
+
+/** The Cache-Control Pages sends with a 404, in place of any `_headers` rule
+ * for the path. */
+export const NOT_FOUND_CACHE_CONTROL = "no-store";
 
 const CONTENT_TYPES: Readonly<Record<string, string>> = {
   ".html": "text/html; charset=utf-8",
@@ -61,8 +70,9 @@ export interface StaticHostOptions {
    * sent unchanged. */
   readonly collectCspReports?: boolean;
   /** What is served at a path in place of the output's file there, read on each
-   * request, so a test can redeploy by changing the map. */
-  readonly files?: ReadonlyMap<string, string | ServedFile>;
+   * request, so a test can redeploy by changing the map. `null` answers as if
+   * the output had no file there. */
+  readonly files?: ReadonlyMap<string, string | ServedFile | null>;
   /** The `_headers` file in force in place of the output's, read on each
    * request, so a test can redeploy by returning another. */
   readonly headersFile?: () => string;
@@ -90,33 +100,76 @@ function isFile(path: string): boolean {
   return existsSync(path) && statSync(path).isFile();
 }
 
-/** The output file answering `pathname`: the file it names, else the `.html`
- * file an extensionless path names, else the root document. Never a path
- * outside `root`. */
-export function resolveStaticFile(root: string, pathname: string): string {
-  const fallback = join(root, "index.html");
+/** The output file a request is answered with, and the status sent. */
+export interface StaticAnswer {
+  readonly file: string;
+  readonly status: 200 | 404;
+}
+
+/** `pathname` decoded and the path under `root` it names, or `undefined` when
+ * it does not decode or names a path outside `root`. */
+function targetIn(
+  root: string,
+  pathname: string,
+): { decoded: string; target: string } | undefined {
   let decoded: string;
   try {
     decoded = decodeURIComponent(pathname);
   } catch {
-    return fallback;
+    return undefined;
   }
   const target = resolve(root, `.${decoded}`);
-  if (target !== root && !target.startsWith(`${root}${sep}`)) return fallback;
+  return target === root || target.startsWith(`${root}${sep}`)
+    ? { decoded, target }
+    : undefined;
+}
+
+/** What answers `pathname` when no file does: the {@link NOT_FOUND_DOCUMENT} of
+ * the nearest directory above it that has one, else the root document. */
+function resolveMissingFile(root: string, pathname: string): StaticAnswer {
+  const named = targetIn(root, pathname);
+  if (named !== undefined) {
+    let directory = named.decoded.endsWith("/")
+      ? named.target
+      : dirname(named.target);
+    for (
+      ;
+      directory.startsWith(`${root}${sep}`);
+      directory = dirname(directory)
+    ) {
+      const file = join(directory, NOT_FOUND_DOCUMENT);
+      if (isFile(file)) return { file, status: 404 };
+    }
+  }
+  return { file: join(root, "index.html"), status: 200 };
+}
+
+/** The answer to `pathname`: the file it names, else the `.html` file an
+ * extensionless path names, else {@link resolveMissingFile}'s. Never a path
+ * outside `root`. */
+export function resolveStaticFile(
+  root: string,
+  pathname: string,
+): StaticAnswer {
+  const named = targetIn(root, pathname);
+  if (named === undefined) return resolveMissingFile(root, pathname);
+  const { decoded, target } = named;
   if (decoded.endsWith("/")) {
     const index = join(target, "index.html");
-    return isFile(index) ? index : fallback;
+    if (isFile(index)) return { file: index, status: 200 };
+  } else {
+    if (isFile(target) && !isConfigurationFile(root, target))
+      return { file: target, status: 200 };
+    if (extname(decoded) === "" && isFile(`${target}.html`))
+      return { file: `${target}.html`, status: 200 };
   }
-  if (isFile(target) && !isConfigurationFile(root, target)) return target;
-  if (extname(decoded) === "" && isFile(`${target}.html`))
-    return `${target}.html`;
-  return fallback;
+  return resolveMissingFile(root, pathname);
 }
 
 /**
  * Serves `outputDirectory` on a free loopback port. Rejects when the directory
- * has no `index.html`, holds a file in {@link CATCH_ALL_FILES}, or has a
- * `_headers` outside the subset `headersFile.ts` reads.
+ * has no `index.html`, holds a file in {@link CATCH_ALL_FILES} at its root, or
+ * has a `_headers` outside the subset `headersFile.ts` reads.
  */
 export async function startStaticHost(
   outputDirectory: string,
@@ -177,13 +230,18 @@ export async function startStaticHost(
     }
     options.onRequest?.(pathname);
     const served = options.files?.get(pathname);
-    const replacement = typeof served === "object" ? served.body : served;
-    const file =
-      replacement === undefined ? resolveStaticFile(root, pathname) : pathname;
+    const replacement =
+      typeof served === "object" && served !== null ? served.body : served;
+    const { file, status }: StaticAnswer =
+      typeof replacement === "string"
+        ? { file: pathname, status: 200 }
+        : replacement === null
+          ? resolveMissingFile(root, pathname)
+          : resolveStaticFile(root, pathname);
     const body =
-      replacement === undefined
-        ? readFileSync(file)
-        : Buffer.from(replacement, "utf8");
+      typeof replacement === "string"
+        ? Buffer.from(replacement, "utf8")
+        : readFileSync(file);
     response.setHeader(
       "Content-Type",
       CONTENT_TYPES[extname(file)] ?? "application/octet-stream",
@@ -197,7 +255,9 @@ export async function startStaticHost(
           ? `${value}; report-uri ${CSP_REPORT_PATH}`
           : value,
       );
-    if (typeof served === "object")
+    if (status === 404)
+      response.setHeader("Cache-Control", NOT_FOUND_CACHE_CONTROL);
+    if (typeof served === "object" && served !== null)
       for (const [name, value] of Object.entries(served.headers))
         response.setHeader(name, value);
     // As Pages does, no ETag on a document, the fallback one included.
@@ -210,7 +270,7 @@ export async function startStaticHost(
         return;
       }
     }
-    response.writeHead(200);
+    response.writeHead(status);
     response.end(request.method === "HEAD" ? undefined : body);
   });
 

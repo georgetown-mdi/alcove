@@ -32,8 +32,10 @@ const expectedHeaders: Record<string, string> = {
 async function expectSecurityHeaders(
   path: string,
   origin: string,
+  status = 200,
 ): Promise<Headers> {
   const response = await fetch(`${origin}${path}`);
+  expect(response.status, `status of ${path}`).toBe(status);
   // Release the socket: only the headers matter here.
   await response.body?.cancel();
   for (const [name, value] of Object.entries(expectedHeaders)) {
@@ -91,6 +93,15 @@ describe.skipIf(!hasHostedBuild)(
       expect(headers.get("cache-control")).toBe(
         "public, max-age=31536000, immutable",
       );
+    });
+
+    test("a missing asset is a 404 that includes them and no cache keeps", async () => {
+      const headers = await expectSecurityHeaders(
+        "/assets/missing-BBBB2222.js",
+        origin(),
+        404,
+      );
+      expect(headers.get("cache-control")).toBe("no-store");
     });
   },
 );

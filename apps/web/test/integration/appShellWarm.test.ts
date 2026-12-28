@@ -14,6 +14,7 @@ import {
   serviceWorkerString,
   serviceWorkerStringArray,
 } from "../utils/serviceWorkerHarness";
+import { MISSING_ASSET_DOCUMENT_NAME } from "../../hosted/routeDocuments";
 
 import { deployments } from "./deployments";
 
@@ -101,7 +102,10 @@ describe.each(deployments)(
         const builtAssets = readdirSync(assetsDirectory, {
           recursive: true,
           withFileTypes: true,
-        }).filter((entry) => entry.isFile());
+        }).filter(
+          (entry) =>
+            entry.isFile() && entry.name !== MISSING_ASSET_DOCUMENT_NAME,
+        );
         const storable = serviceWorkerStorableExtensions();
         const emitted = [
           ...new Set(builtAssets.map((entry) => extname(entry.name).slice(1))),

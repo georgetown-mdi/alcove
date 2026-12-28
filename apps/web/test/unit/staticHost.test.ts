@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import {
   CSP_REPORT_PATH,
   DEFAULT_CACHE_CONTROL,
+  NOT_FOUND_CACHE_CONTROL,
   resolveStaticFile,
   startStaticHost,
 } from "../staticHost/server";
@@ -34,10 +35,13 @@ afterEach(async () => {
   rmSync(root, { recursive: true, force: true });
 });
 
-async function get(path: string): Promise<{ body: string; headers: Headers }> {
+async function get(
+  path: string,
+  status = 200,
+): Promise<{ body: string; headers: Headers }> {
   if (host === undefined) throw new Error("static host not started");
   const response = await fetch(`${host.origin}${path}`);
-  expect(response.status, `status of ${path}`).toBe(200);
+  expect(response.status, `status of ${path}`).toBe(status);
   return { body: await response.text(), headers: response.headers };
 }
 
@@ -48,6 +52,7 @@ describe("the static host's file resolution", () => {
     write("saved.html", "saved");
     write("saved/_.html", "saved-item");
     write("assets/app-AAAA1111.js", "code");
+    write("assets/404.html", "no such file");
     write(
       "_headers",
       `/*\n  X-Test: on\n/assets/*\n  Cache-Control: ${HASHED_ASSET_CACHE_CONTROL}\n`,
@@ -62,7 +67,9 @@ describe("the static host's file resolution", () => {
     ["/saved/_", "saved-item"],
     ["/assets/app-AAAA1111.js", "code"],
     ["/saved/an-id", "root"],
-    ["/assets/missing-BBBB2222.js", "root"],
+    ["/assets", "root"],
+    ["/assetsx", "root"],
+    ["/assets/../deeper", "root"],
     ["/not-a-route/deeper", "root"],
     ["/_headers", "root"],
     ["//_headers", "root"],
@@ -71,20 +78,40 @@ describe("the static host's file resolution", () => {
     expect((await get(path)).body).toBe(expected);
   });
 
+  test.each([
+    "/assets/missing-BBBB2222.js",
+    "/assets/deeper/missing-BBBB2222.js",
+    "/assets/missing",
+    "/assets/",
+  ])(
+    "answers %s with the 404.html above it, which no cache keeps",
+    async (path) => {
+      const { body, headers } = await get(path, 404);
+      expect(body).toBe("no such file");
+      expect(headers.get("cache-control")).toBe(NOT_FOUND_CACHE_CONTROL);
+      expect(headers.get("x-test")).toBe("on");
+    },
+  );
+
   test("never resolves a path outside the output", () => {
     for (const path of ["/../outside", "/%2e%2e%2foutside", "/%E0%A4%A"])
-      expect(resolveStaticFile(root, path)).toBe(join(root, "index.html"));
+      expect(resolveStaticFile(root, path)).toEqual({
+        file: join(root, "index.html"),
+        status: 200,
+      });
   });
 
   test("states the served file's type, not the requested path's", async () => {
     const asset = await get("/assets/app-AAAA1111.js");
     expect(asset.headers.get("content-type")).toBe("application/javascript");
-    const fallback = await get("/assets/missing-BBBB2222.js");
+    const fallback = await get("/assets/missing-BBBB2222.js", 404);
     expect(fallback.headers.get("content-type")).toMatch(/^text\/html/);
   });
 
-  test("sends a missing asset the root document with the immutable cache", async () => {
-    const { headers } = await get("/assets/missing-BBBB2222.js");
+  test("sends a missing asset the root document with the immutable cache when no 404.html is above it", async () => {
+    rmSync(join(root, "assets/404.html"));
+    const { body, headers } = await get("/assets/missing-BBBB2222.js");
+    expect(body).toBe("root");
     expect(headers.get("content-type")).toMatch(/^text\/html/);
     expect(headers.get("cache-control")).toBe(HASHED_ASSET_CACHE_CONTROL);
   });
@@ -106,8 +133,9 @@ describe("the static host's file resolution", () => {
   });
 
   test("sends no ETag on a document", async () => {
-    for (const path of ["/", "/assets/missing-BBBB2222.js"])
-      expect((await get(path)).headers.get("etag")).toBeNull();
+    expect((await get("/")).headers.get("etag")).toBeNull();
+    const missing = await get("/assets/missing-BBBB2222.js", 404);
+    expect(missing.headers.get("etag")).toBeNull();
   });
 
   test("applies _headers by request path over the default cache", async () => {
@@ -151,6 +179,18 @@ describe("the static host's policy violation reports", () => {
     expect(posted.status).toBe(405);
     expect(host.cspReports).toEqual([]);
   });
+});
+
+test("answers a path whose replacement is null as one with no file", async () => {
+  write("index.html", "root");
+  write("assets/app-AAAA1111.js", "code");
+  write("assets/404.html", "no such file");
+  const path = "/assets/app-AAAA1111.js";
+  const files = new Map<string, null>([[path, null]]);
+  host = await startStaticHost(root, { files });
+  expect((await get(path, 404)).body).toBe("no such file");
+  files.clear();
+  expect((await get(path)).body).toBe("code");
 });
 
 test("serves the _headers file headersFile returns at each request", async () => {
