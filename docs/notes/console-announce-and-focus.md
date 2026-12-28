@@ -13,7 +13,7 @@ An outcome surface in the console -- a probe result, a listing settle, a verdict
 - **One channel announces.** A single always-mounted, visually-hidden polite live region (`role="status" aria-live="polite" aria-atomic="true"`), owned by the component that holds the outcome state, rendered in every phase -- empty before there is an outcome -- and placed ahead of the outcome surface's subtree. Its text is written in after mount, which is what `useDeferredAnnouncement` exists to guarantee.
 - **A live region is always mounted ahead of its content.** A conditionally-mounted element never has a live role. A region that appears together with its text is a freshly inserted node rather than a change to something being observed, and what an assistive technology does with that is the browser's special-casing rather than the region's own semantics.
 - **The region's text must transit a distinct value on every phase change** -- the in-flight sentence, or `""`. Setting a region to the string it already holds is not a change, so without that transit a second identical outcome is silent.
-- **Programmatic focus is reserved for focus repair.** It moves only when the settle destroys the operator's focus anchor -- the anchor unmounted, or the control was disabled for the duration and the browser dropped focus to `<body>` -- and never as the announcer. A move is guarded on `document.activeElement` still being the anchor or `document.body`, so an operator who moved on during a long-running settle keeps their place.
+- **Programmatic focus is reserved for focus repair.** It moves only when the settle destroys the operator's focus anchor -- the anchor unmounted, or the control was disabled for the duration and the browser dropped focus to `<body>` -- and never as the announcer, with one exception, `AnswerInPlace` (the table of sites below). A move is guarded on `document.activeElement` still being the anchor or `document.body`, so an operator who moved on during a long-running settle keeps their place.
 
 ## Why the region rather than the focus move
 
@@ -44,7 +44,7 @@ The region holds a summary sentence, not the diagnosis. A screen-reader user hea
 
 ### `outline: "none"` on a focus target is by design
 
-The containers that take programmatic focus (the presented-result panel, and the secrets picker's stage, which established the pattern) set `tabIndex={-1}` and `style={{ outline: "none" }}`. `tabIndex={-1}` makes an element focusable by script only -- it is not in the tab order and not keyboard operable -- so WCAG 2.4.7 Focus Visible, which is about the keyboard focus indicator on the interactive controls a keyboard user tabs through, does not apply to it. Suppressing the outline is what keeps a scripted move from painting a focus ring around a whole panel that the user never navigated to; every control inside the panel keeps its own indicator.
+The presented-result panel, which takes programmatic focus, sets `tabIndex={-1}` and `style={{ outline: "none" }}`. `tabIndex={-1}` makes an element focusable by script only -- it is not in the tab order and not keyboard operable -- so WCAG 2.4.7 Focus Visible, which is about the keyboard focus indicator on the interactive controls a keyboard user tabs through, does not apply to it. Suppressing the outline is what keeps a scripted move from painting a focus ring around a whole panel that the user never navigated to; every control inside the panel keeps its own indicator.
 
 ## The polite regions in the web app
 
@@ -58,10 +58,11 @@ a test on each surface holds the choice.
 
 | Site | Choice |
 | --- | --- |
-| `console/SftpCredentialWarnings.tsx` | Mount ahead. The region renders whether or not the connection drew warnings and announces the alert's title alone; the visible Alert takes `role="presentation"`, so the warnings themselves are read in reading order rather than announced twice. |
+| `console/SftpCredentialWarnings.tsx` | Mount ahead. The region renders whether or not the connection drew warnings and announces the alert's title alone; the visible Alert takes `role="presentation"`, so the warnings themselves are read in reading order rather than announced twice. On a card with a `SavedConnectionAnnouncement` (`spoken={false}`), that region stays empty, and the card's own region says the connection was saved and names the warning to read. |
 | `exchange/RunSurface.tsx`, `RunWarningsAlert` | Mount ahead. The region stands through the whole run and announces the count ("The exchange reported 3 warnings"), which is what makes each further arrival a distinct value; the visible Alert takes `role="presentation"`. |
 | `exchange/RunSurface.tsx`, the re-attachment notices | Mount ahead, in `ReattachNotice`: the region is rendered beside the two notices in every phase of a console run column, and each notice's own live role is gone. It announces the notice's lead line; the body stays in reading order. |
 | `exchange/AcceptorScreen.tsx`, "Reading your invitation..." | Role dropped. The decode runs once on mount, so the sentence is initial page content that no later change reaches, and the settle moves focus to the terms, the block, or the error alert. A live role there asserted an announcement nothing performs. |
+| `components/AnswerInPlace.tsx` | The one exception: the focus move speaks. The pressed button leaves the page as the answer takes its place, so the move is a repair. The answer itself is what gets the focus, so the move also speaks it, and a region beside it would speak it twice. Where the focus is already elsewhere, a `StatusRegion` speaks it. |
 | `components/AppShellStatus.tsx` | Mount ahead. The region lives as long as the shell rather than being rebuilt on each online or update-ready flip, and holds the strip's title; each Alert takes `role="presentation"`. |
 
 What a screen reader spoke of such a region was measured on 28 December 2026,
