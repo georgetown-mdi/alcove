@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import type { AddressInfo, Socket } from "node:net";
 
+import ssh2 from "ssh2";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { encodeInvitation } from "@alcove/core/config/invitation";
 import { prepareForExchange } from "@alcove/core/exchange";
@@ -332,6 +333,79 @@ test("a server that accepts and stays silent past the connect timeout names the 
   } finally {
     for (const socket of accepted) socket.destroy();
     await new Promise<void>((closed) => silent.close(() => closed()));
+  }
+});
+
+/** An unencrypted SSH_MSG_DISCONNECT (RFC 4253 section 11.1) described as
+ * `description`. */
+function disconnectPacket(description: string): Buffer {
+  const text = Buffer.from(description);
+  const payload = Buffer.alloc(9 + text.length + 4);
+  payload.writeUInt8(1, 0);
+  payload.writeUInt32BE(2, 1);
+  payload.writeUInt32BE(text.length, 5);
+  text.copy(payload, 9);
+  const padding = 4 + ((8 - ((payload.length + 9) % 8)) % 8);
+  const head = Buffer.alloc(5);
+  head.writeUInt32BE(1 + payload.length + padding, 0);
+  head.writeUInt8(padding, 4);
+  return Buffer.concat([head, payload, Buffer.alloc(padding)]);
+}
+
+test.each(
+  [
+    "All configured authentication methods failed",
+    "Timed out while waiting for handshake",
+  ].flatMap((text) => [text, `closing: ${text}`]),
+)(
+  "a server that disconnects before the key exchange saying '%s' names no cause",
+  async (description) => {
+    const server = net.createServer((socket) => {
+      socket.on("error", () => {});
+      socket.resume();
+      socket.write("SSH-2.0-test\r\n");
+      socket.write(disconnectPacket(description));
+    });
+    await new Promise<void>((listening) => {
+      server.listen(0, "127.0.0.1", () => listening());
+    });
+    const { port } = server.address() as AddressInfo;
+    try {
+      const finished = await run({ host: "127.0.0.1", port });
+      const events = (finished.fd3 ?? "").trim().split("\n");
+      const terminal = JSON.parse(events.at(-1) ?? "{}");
+      expect(terminal, describeCliRun("run", finished)).toMatchObject({
+        type: "error",
+        exitCode: 69,
+        message: `getConnection: ${description}`,
+      });
+      expect(terminal).not.toHaveProperty("cause");
+      expect(terminal).not.toHaveProperty("nextStep");
+    } finally {
+      await new Promise<void>((closed) => server.close(() => closed()));
+    }
+  },
+);
+
+test("a refused key names the user and that a key was offered", async () => {
+  const { host, port } = srv;
+  const { username } = srv.usera;
+  const adapter = new SSH2SFTPClientAdapter();
+  const { private: privateKey } = ssh2.utils.generateKeyPairSync("ed25519");
+  try {
+    const failure = await adapter
+      .connect({ host, port, username, privateKey, maxReconnectAttempts: 0 })
+      .then(
+        () => undefined,
+        (error: unknown) => error,
+      );
+    expect(failureCauseOf(failure)).toEqual({
+      kind: "sftp-sign-in-refused",
+      username,
+      credential: "key",
+    });
+  } finally {
+    await adapter.end().catch(() => {});
   }
 });
 

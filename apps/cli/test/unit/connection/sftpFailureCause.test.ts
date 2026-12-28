@@ -40,7 +40,11 @@ describe("a refused sign-in", () => {
   ])(
     "with %s states which was offered and never its value",
     (_, offered, credential) => {
-      const failure = explainDialFailure(REFUSED, { ...SERVER, ...offered });
+      const failure = explainDialFailure(
+        REFUSED,
+        { ...SERVER, ...offered },
+        "sign-in-refused",
+      );
       const cause = failureCauseOf(failure);
       expect(cause).toEqual({
         kind: "sftp-sign-in-refused",
@@ -55,17 +59,20 @@ describe("a refused sign-in", () => {
   );
 
   test("with no credential states none", () => {
-    expect(failureCauseOf(explainDialFailure(REFUSED, SERVER))).toEqual({
+    expect(
+      failureCauseOf(explainDialFailure(REFUSED, SERVER, "sign-in-refused")),
+    ).toEqual({
       kind: "sftp-sign-in-refused",
       username: "ana",
     });
   });
 
   test("strips a private key pasted as the username", () => {
-    const failure = explainDialFailure(REFUSED, {
-      ...SERVER,
-      username: PRIVATE_KEY,
-    });
+    const failure = explainDialFailure(
+      REFUSED,
+      { ...SERVER, username: PRIVATE_KEY },
+      "sign-in-refused",
+    );
     expect(sanitizeErrorForDisplay(failure)).not.toContain("c2VjcmV0LWJ5dGVz");
   });
 });
@@ -77,7 +84,7 @@ describe("a server not reached", () => {
       (code) => [code, "name-not-resolved"] as const,
     ),
   ])("under %s is %s, naming the default port", (code, failure) => {
-    const explained = explainDialFailure(withCode(code), SERVER);
+    const explained = explainDialFailure(withCode(code), SERVER, undefined);
     const cause = failureCauseOf(explained);
     expect(cause).toEqual({
       kind: "sftp-server-unreachable",
@@ -98,11 +105,11 @@ describe("a server not reached", () => {
     );
     expect(
       failureCauseOf(
-        explainDialFailure(timeout, {
-          ...SERVER,
-          port: 2222,
-          readyTimeout: 30_000,
-        }),
+        explainDialFailure(
+          timeout,
+          { ...SERVER, port: 2222, readyTimeout: 30_000 },
+          "connect-timed-out",
+        ),
       ),
     ).toEqual({
       kind: "sftp-server-unreachable",
@@ -114,13 +121,27 @@ describe("a server not reached", () => {
   });
 });
 
+test("ssh2's own words for either cause name nothing by themselves", () => {
+  const timeout = new Error(
+    "getConnection: Timed out while waiting for handshake",
+  );
+  for (const error of [REFUSED, timeout])
+    expect(
+      explainDialFailure(
+        error,
+        { ...SERVER, password: PASSWORD, readyTimeout: 30_000 },
+        undefined,
+      ),
+    ).toBe(error);
+});
+
 test("any other dial failure, and one that already has a cause, is returned as it stands", () => {
   const reset = withCode("ECONNRESET");
-  expect(explainDialFailure(reset, SERVER)).toBe(reset);
+  expect(explainDialFailure(reset, SERVER, undefined)).toBe(reset);
   const named = markFailureCause(withCode("ECONNREFUSED"), {
     kind: "sftp-connections-refused",
   });
-  expect(explainDialFailure(named, SERVER)).toBe(named);
+  expect(explainDialFailure(named, SERVER, undefined)).toBe(named);
 });
 
 test("only no such file names a missing folder", () => {

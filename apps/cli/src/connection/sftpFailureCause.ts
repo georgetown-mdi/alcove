@@ -1,10 +1,10 @@
 // Names, by the failure-cause catalog, a first dial that never reached the SFTP
 // server, a sign-in it refused, and a folder it does not have; and states a
 // server lost after the run had connected in core's account of it. ssh2 reports
-// each in words of its own that name no server, user or folder; the wording
-// matched here is driven against a real server in
-// apps/cli/test/integration/sftpFailureCauses.test.ts, and an unmatched
-// failure is returned as it stands.
+// each in words of its own that name no server, user or folder, and a server
+// can write any of those words into its disconnect message, so what decides is
+// a network error code of this host's or the dial's own ending
+// (./sftpDialEnding). A failure with neither is returned as it stands.
 
 import {
   NAME_NOT_RESOLVED_CODES,
@@ -22,12 +22,7 @@ import type {
 } from "@alcove/failure-causes/failureCause";
 
 import { peerProbeTargetFromConnectOptions } from "./sftpPeerIdentification";
-
-/** ssh2's rejection once every sign-in method was refused. */
-const SIGN_IN_REFUSED_FRAGMENT = "All configured authentication methods failed";
-
-/** ssh2's rejection when its connect timeout, `readyTimeout`, ran out. */
-const HANDSHAKE_TIMEOUT_FRAGMENT = "Timed out while waiting for handshake";
+import type { DialEnding } from "./sftpDialEnding";
 
 /** The connect options this module reads, as core assigns them. */
 interface DialOptions {
@@ -45,6 +40,7 @@ const codeOf = (error: unknown): unknown =>
 function unreachableFailure(
   error: Error,
   readyTimeoutMs: unknown,
+  ending: DialEnding | undefined,
 ): SftpServerUnreachableFailure | undefined {
   const code = codeOf(error);
   const noConnection = NO_CONNECTION_CODES.find((known) => known === code);
@@ -55,8 +51,7 @@ function unreachableFailure(
   );
   if (nameNotResolved !== undefined)
     return { failure: "name-not-resolved", code: nameNotResolved };
-  return typeof readyTimeoutMs === "number" &&
-    error.message.includes(HANDSHAKE_TIMEOUT_FRAGMENT)
+  return typeof readyTimeoutMs === "number" && ending === "connect-timed-out"
     ? { failure: "no-answer", timedOutMs: readyTimeoutMs }
     : undefined;
 }
@@ -73,8 +68,9 @@ function offeredCredential({
 function dialFailureCause(
   error: Error,
   options: DialOptions,
+  ending: DialEnding | undefined,
 ): FailureCause | undefined {
-  if (error.message.includes(SIGN_IN_REFUSED_FRAGMENT)) {
+  if (ending === "sign-in-refused") {
     const { username } = options;
     if (typeof username !== "string" || username === "") return undefined;
     const credential = offeredCredential(options);
@@ -84,7 +80,7 @@ function dialFailureCause(
       ...(credential === undefined ? {} : { credential }),
     };
   }
-  const failure = unreachableFailure(error, options.readyTimeout);
+  const failure = unreachableFailure(error, options.readyTimeout, ending);
   const endpoint = peerProbeTargetFromConnectOptions(options);
   return failure === undefined || endpoint === undefined
     ? undefined
@@ -114,18 +110,20 @@ function explained(error: unknown, cause: FailureCause): Error {
 }
 
 /**
- * The failure of a run's first dial, made with `options`, named when the server
- * was not reached or refused the sign-in, else `error` as it stands.
+ * The failure of a run's first dial, made with `options` and ended by `ending`,
+ * named when the server was not reached or refused the sign-in, else `error` as
+ * it stands.
  *
  * @internal
  */
 export function explainDialFailure(
   error: unknown,
   options: DialOptions,
+  ending: DialEnding | undefined,
 ): unknown {
   if (!(error instanceof Error) || failureCauseOf(error) !== undefined)
     return error;
-  const cause = dialFailureCause(error, options);
+  const cause = dialFailureCause(error, options, ending);
   return cause === undefined ? error : explained(error, cause);
 }
 
@@ -141,12 +139,13 @@ export function explainDialFailure(
 export function explainReconnectFailure(
   error: unknown,
   options: DialOptions,
+  ending: DialEnding | undefined,
   failedForMs: number,
 ): unknown {
   if (
     !(error instanceof Error) ||
     failureCauseOf(error) !== undefined ||
-    dialFailureCause(error, options) === undefined
+    dialFailureCause(error, options, ending) === undefined
   )
     return error;
   const seconds = Math.max(1, Math.ceil(failedForMs / 1000));

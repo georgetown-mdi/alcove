@@ -307,8 +307,18 @@ Six constraints hold it:
   A peer-identification failure is itself no verdict: it stays the transient dial failure it was, retried on the connect loop and skipped-and-retried on the cycle-start path, because it is derived from bytes the peer chose and no party that answers the port may end an unattended exchange by answering it wrongly.
 
 **A dial that never reached the server, and a refused sign-in.**
-Neither takes the read: the rejection itself says which it is (`apps/cli/src/connection/sftpFailureCause.ts`).
+Neither takes the read: this side's own evidence says which it is (`apps/cli/src/connection/sftpFailureCause.ts`).
 A refused or unroutable connection, a host name that does not resolve, and a connect timeout take the `sftp-server-unreachable` cause, which names the host and port; a refused sign-in takes `sftp-sign-in-refused`, which names the user and whether a password, a key or both were offered, and never their value.
+The rejection's text decides none of these, since ssh2 raises the description of a server's `SSH_MSG_DISCONNECT` as an error message and a server can write any words there.
+What each rests on instead:
+
+- **A connection or a name lookup that failed**: the network error code of this host's own socket or resolver.
+- **A connect timeout**: ssh2's connect timer ended the dial (`level` `client-timeout` on the ssh2 client's `error` event, before its `ready` event).
+- **A refused sign-in**: the key exchange completed, so the server had proved a host key the verifier accepted (the client's `handshake` event), and ssh2 then ran out of sign-in methods (`level` `client-authentication` with no `code`; a key this side could not sign with has one).
+
+`apps/cli/src/connection/sftpDialEnding.ts` reads the last two from the events of the one dial that failed, since ssh2-sftp-client drops the `level` from its rejection.
+A failure with none of this evidence, a disconnect before the key exchange included, is reported as it stands.
+
 An exchange directory the server answers no such file for takes `sftp-folder-missing`.
 Each keeps the stack's rejection as its cause link, and none changes a dial's classification: the connect loop retries the first two as before, and all three exit 69.
 The first two are for a run's first connection only.

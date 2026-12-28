@@ -21,24 +21,42 @@ const SERVER = {
   readyTimeout: 30_000,
 };
 
-// The rejections as the installed ssh2 raises them.
-const DIAL_FAILURES: Array<[string, () => Error]> = [
+/** A dial the installed ssh2 rejects: ssh2-sftp-client's rejection, and the
+ * events ssh2 raised before it. */
+interface FailedDial {
+  rejection: Error;
+  handshake?: true;
+  level?: string;
+}
+
+const signInRefused = (): FailedDial => ({
+  rejection: new Error(
+    "getConnection: All configured authentication methods failed",
+  ),
+  handshake: true,
+  level: "client-authentication",
+});
+
+const DIAL_FAILURES: Array<[string, () => FailedDial]> = [
   [
     "refused connection",
-    () =>
-      Object.assign(new Error("connect ECONNREFUSED"), {
+    () => ({
+      rejection: Object.assign(new Error("connect ECONNREFUSED"), {
         code: "ECONNREFUSED",
       }),
+      level: "client-socket",
+    }),
   ],
   [
     "connect timeout",
-    () => new Error("getConnection: Timed out while waiting for handshake"),
+    () => ({
+      rejection: new Error(
+        "getConnection: Timed out while waiting for handshake",
+      ),
+      level: "client-timeout",
+    }),
   ],
-  [
-    "refused sign-in",
-    () =>
-      new Error("getConnection: All configured authentication methods failed"),
-  ],
+  ["refused sign-in", signInRefused],
 ];
 
 const LOST =
@@ -46,13 +64,15 @@ const LOST =
   "reconnect in that time failed. Check that the server is running and can " +
   "be reached, and that the account can still sign in.";
 
-/** An adapter whose dials take `rejection` from `connect` on, once `connected`
- * says whether the first of them succeeded. */
+/** An adapter whose dials fail as `dial`, once `connected` says whether the
+ * first of them succeeded. */
 async function adapterMeeting(
-  rejection: Error,
+  dial: FailedDial,
   { connected, ephemeral }: { connected: boolean; ephemeral: boolean },
 ): Promise<SSH2SFTPClientAdapter> {
-  const { client, connect, state } = ephemeralClient(wrapperMethods());
+  const { client, connect, state, rawClient } =
+    ephemeralClient(wrapperMethods());
+  rawClient.on("error", () => {});
   const adapter = new SSH2SFTPClientAdapter({ ephemeralSessions: ephemeral });
   captureAdapterLog(adapter);
   installClient(adapter, client);
@@ -60,14 +80,22 @@ async function adapterMeeting(
     await adapter.connect({ ...SERVER, maxReconnectAttempts: 1 });
     state.live = false;
   }
-  connect.mockRejectedValue(rejection);
+  connect.mockImplementation(async () => {
+    if (dial.handshake) rawClient.emit("handshake");
+    rawClient.emit(
+      "error",
+      Object.assign(new Error(dial.rejection.message), { level: dial.level }),
+    );
+    throw dial.rejection;
+  });
   return adapter;
 }
 
-describe.each(DIAL_FAILURES)("a %s", (_, rejection) => {
+describe.each(DIAL_FAILURES)("a %s", (_, failedDial) => {
   test("on the first connection is named by its own cause", async () => {
-    const raw = rejection();
-    const adapter = await adapterMeeting(raw, {
+    const dial = failedDial();
+    const raw = dial.rejection;
+    const adapter = await adapterMeeting(dial, {
       connected: false,
       ephemeral: false,
     });
@@ -86,8 +114,9 @@ describe.each(DIAL_FAILURES)("a %s", (_, rejection) => {
   test("on a reconnect between operations ends the run with core's account", async () => {
     vi.useFakeTimers();
     try {
-      const raw = rejection();
-      const adapter = await adapterMeeting(raw, {
+      const dial = failedDial();
+      const raw = dial.rejection;
+      const adapter = await adapterMeeting(dial, {
         connected: true,
         ephemeral: false,
       });
@@ -116,8 +145,9 @@ describe.each(DIAL_FAILURES)("a %s", (_, rejection) => {
   test("at a poll cycle's start is handed to core with no cause of its own", async () => {
     vi.useFakeTimers();
     try {
-      const raw = rejection();
-      const adapter = await adapterMeeting(raw, {
+      const dial = failedDial();
+      const raw = dial.rejection;
+      const adapter = await adapterMeeting(dial, {
         connected: true,
         ephemeral: true,
       });
@@ -133,10 +163,7 @@ describe.each(DIAL_FAILURES)("a %s", (_, rejection) => {
 });
 
 test("a reconnect that fails once teardown has begun is not reported as a lost server", async () => {
-  const raw = new Error(
-    "getConnection: All configured authentication methods failed",
-  );
-  const adapter = await adapterMeeting(raw, {
+  const adapter = await adapterMeeting(signInRefused(), {
     connected: true,
     ephemeral: false,
   });
