@@ -6,16 +6,18 @@ import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTe
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 
 import {
+  ManagedInputError,
+  ManagedInputFileMissingError,
+} from "@psi/managed/managedInputGuard";
+import {
   clearManagedExchanges,
   createManagedExchange,
   getManagedExchange,
 } from "@psi/managed/managedExchangeStore";
-import { ManagedInputError } from "@psi/managed/managedInputGuard";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 
 import {
   MANAGED_INPUT_FILE_NAME,
-  ManagedInputFileMissingError,
   acquireManagedInput,
 } from "@psi/managed/managedInputHandle";
 

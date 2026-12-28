@@ -8,6 +8,11 @@
  */
 
 import {
+  MISSING_INPUT_CLAUSE,
+  recordedRelayStep,
+  scheduledRunFollows,
+} from "@psi/managed/managedFailureNotice";
+import {
   OVERSIZED_INPUT_CLAUSE,
   tooLargeFailureClause,
 } from "@psi/managed/managedFailureCopy";
@@ -30,10 +35,6 @@ import {
   raisedStandingCondition,
   unusablePartnerDataRun,
 } from "@psi/managed/managedRecordLastRun";
-import {
-  recordedRelayStep,
-  scheduledRunFollows,
-} from "@psi/managed/managedFailureNotice";
 import { managedExchangeLapsed } from "@psi/managed/managedExpiry";
 import { managedRunHold } from "@psi/managed/managedRunHold";
 import { recordedPartnerCertificateTrust } from "@psi/managed/managedRecordPartnerCertificate";
@@ -54,10 +55,10 @@ import {
 
 import type {
   ManagedElsewhereChannel,
+  ManagedExchangeLastRun,
   ManagedExchangeRecord,
   ManagedExchangeSchedule,
   ManagedExchangeSide,
-  TooLargeReading,
 } from "@psi/managed/managedExchangeRecord";
 import type {
   ManagedFailureTier,
@@ -200,8 +201,7 @@ export function relayRegistrationPendingLine(
  * per-exchange surface the row opens. A benign tier is never treated as attack framing
  * here; the unexplained tier displays as "needs you to check with your partner", the
  * plain lead without the checklist. `at` is the last run's phrased instant;
- * `oversizedInput` is whether an input failure was over the size limit;
- * `tooLargeReading` is what a too-large run recorded of the set it refused;
+ * `entry` is what the last run recorded beside its outcome;
  * `termsProposalStored` is whether a terms change waits on this
  * device for the operator's decision; `reach` is what the storage and
  * partner-storage tiers' next run can do; `signs` is whether the exchange
@@ -213,8 +213,7 @@ export function relayRegistrationPendingLine(
 function tierStatus(
   tier: ManagedFailureTier,
   at: string,
-  oversizedInput: boolean,
-  tooLargeReading: TooLargeReading,
+  entry: Partial<ManagedExchangeLastRun>,
   termsProposalStored: boolean,
   reach: SavedExchangeReach,
   signs: boolean,
@@ -227,13 +226,15 @@ function tierStatus(
     case "expired":
       return "Shared secret expired; re-invite to run again";
     case "input":
-      return oversizedInput
+      if (entry.missingInput === true)
+        return `Last run stopped: ${MISSING_INPUT_CLAUSE} (${at}); put the file there`;
+      return entry.oversizedInput === true
         ? `Last run stopped: ${OVERSIZED_INPUT_CLAUSE} (${at}); put a smaller file in place or use the command-line tool`
         : `Last run could not use your input file (${at})`;
     case "terms-shortfall":
       return `Last run stopped before connecting (${at}); settle the terms or use a covering file`;
     case "too-large":
-      return `Last run stopped: ${tooLargeFailureClause(tooLargeReading)} (${at}); split your input`;
+      return `Last run stopped: ${tooLargeFailureClause(entry)} (${at}); split your input`;
     case "terms-change":
       return termsProposalStored
         ? `Your partner's terms changed (${at}); apply or decline the change`
@@ -304,6 +305,8 @@ function tierStatus(
       // Phrased without naming a window: the outcome is reached at an agreed window
       // and by an attended run whose own wait for the partner expired, and the same
       // line stands for both.
+      if (entry.appNotRunning === true)
+        return `This app was not running during the window that closed ${at}`;
       return `Your partner did not arrive (${at})`;
     case "none":
       // A "none" tier is never-run or a succeeded last run, and lastRunStatus --
@@ -456,7 +459,6 @@ function lastRunStatus(
   return tierStatus(
     tier,
     at,
-    record.lastRun?.oversizedInput === true,
     record.lastRun ?? {},
     local?.termsProposal !== undefined,
     reach,
@@ -530,7 +532,7 @@ function scheduleLines(
 ): SavedExchangeScheduleLines {
   const coordination = repeatedMissCoordination(schedule, record);
   return {
-    dueLine: scheduleDueLine(scheduleDueness(schedule, now)),
+    dueLine: scheduleDueLine(scheduleDueness(schedule, now, record.lastRun)),
     ...(coordination !== undefined
       ? { miss: { lead: coordination.rowLead, detail: coordination.rowDetail } }
       : {}),

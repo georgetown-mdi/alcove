@@ -41,6 +41,7 @@ import {
 } from "../../../src/psi/managed/managedExchangeStore.js";
 import { CLOSE_OUTCOME_WARNINGS } from "../../../src/psi/exchangeLifecycle.js";
 import { getManagedLocalState } from "../../../src/psi/managed/managedLocalState.js";
+import { onScheduledRecordChange } from "../../../src/psi/managed/managedRecordChanges.js";
 
 import {
   parkRunResults,
@@ -313,6 +314,24 @@ describe("what a scheduled attempt hands the run driver", () => {
     expect(onDefaultRelayEnrollment).toHaveBeenCalledExactlyOnceWith({
       cause: "relay-full",
     });
+  });
+
+  test("tells the open pages of an attempt that settled, however it did", async () => {
+    const changed = vi.fn();
+    const stopListening = onScheduledRecordChange(changed);
+    const seams = browserScheduleTickSeams(new AbortController().signal);
+
+    mockedRun.mockResolvedValueOnce(completedRun());
+    await seams.runAttempt(attempt());
+    expect(changed).toHaveBeenCalledTimes(1);
+    mockedRun.mockRejectedValueOnce(new Error("the channel dropped"));
+    await expect(seams.runAttempt(attempt())).rejects.toThrow();
+    expect(changed).toHaveBeenCalledTimes(2);
+
+    stopListening();
+    mockedRun.mockResolvedValueOnce(completedRun());
+    await seams.runAttempt(attempt());
+    expect(changed).toHaveBeenCalledTimes(2);
   });
 
   test("revokes the object URLs the run's outputs were built into, however it settles", async () => {

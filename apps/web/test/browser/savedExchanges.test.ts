@@ -26,6 +26,7 @@ import {
   listManagedExchanges,
   markManagedBackupIfCurrent,
   persistManagedExchangeRotation,
+  recordManagedExchangeLastRun,
 } from "@psi/managed/managedExchangeStore";
 
 import {
@@ -70,6 +71,7 @@ import { SFTP_RELAY_BLANK_SAVE } from "@web/SftpRelaySetting";
 import { SIDE_LABELS } from "@recurring/managedDetailModel";
 import { SIGNING_IDENTITY_IMPORT_TITLE } from "@recurring/ImportSigningIdentityQuestion";
 import { WebLobby } from "@web/WebLobby";
+import { announceScheduledRecordChange } from "@psi/managed/managedRecordChanges";
 import { composeManagedCronExport } from "@psi/managed/managedCronExport";
 import styles from "@styles/app.module.css";
 import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
@@ -482,6 +484,42 @@ describe("saved list route: an agreed schedule shows its due-ness", () => {
     ).toBeNull();
     expect(
       page.getByText("Next run window:", { exact: false }).query(),
+    ).toBeNull();
+  });
+
+  test("a list left open shows each new outcome, from this window's runner and on a return to the window", async () => {
+    const { id } = await createRunnableExchange(
+      newExchange({
+        label: "Watched partnership",
+        schedule: schedule(-60 * 60 * 1000),
+      }),
+    );
+    app.render(createElement(SavedExchanges));
+    await expect
+      .element(page.getByText("Run window open now", { exact: false }))
+      .toBeInTheDocument();
+
+    await recordManagedExchangeLastRun(
+      id,
+      { at: new Date(Date.now() - 60_000).toISOString(), outcome: "missed" },
+      Date.now(),
+    );
+    announceScheduledRecordChange();
+    await expect
+      .element(page.getByText("Your partner did not arrive", { exact: false }))
+      .toBeInTheDocument();
+
+    await recordManagedExchangeLastRun(
+      id,
+      { at: new Date().toISOString(), outcome: "succeeded" },
+      Date.now(),
+    );
+    window.dispatchEvent(new Event("focus"));
+    await expect
+      .element(page.getByText("Next run window:", { exact: false }))
+      .toBeInTheDocument();
+    expect(
+      page.getByText("Run window open now", { exact: false }).query(),
     ).toBeNull();
   });
 

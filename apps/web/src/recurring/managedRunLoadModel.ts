@@ -67,6 +67,14 @@ export type ManagedLoadAction =
   | { type: "record-read-requested" }
   /** A store write returned the record it wrote, holding the secret it read. */
   | { type: "record-adopted"; record: RunnableManagedExchangeRecord }
+  /** A read of the store made while `over` was on screen, dropped where
+   * anything has replaced it since. */
+  | {
+      type: "record-refreshed";
+      over: ManagedLoadState;
+      record: RunnableManagedExchangeRecord;
+      localState: ManagedLocalState | undefined;
+    }
   | { type: "configuration-edited"; configuration: ManagedExchangeRecord }
   /** A failed run's reload of the local sibling state. */
   | { type: "local-state-reloaded"; localState: ManagedLocalState | undefined }
@@ -116,6 +124,18 @@ function readLanded(
   return { kind: read.kind, reads };
 }
 
+/** Whether two readings of the record hold the same values. A folder handle
+ * has no value to compare but its name. */
+function sameRecord(
+  left: ManagedExchangeRecord,
+  right: ManagedExchangeRecord,
+): boolean {
+  return (
+    JSON.stringify(left) === JSON.stringify(right) &&
+    left.workingDirectoryHandle?.name === right.workingDirectoryHandle?.name
+  );
+}
+
 /** The record load's reducer. */
 export function managedLoadReducer(
   state: ManagedLoadState,
@@ -136,6 +156,19 @@ export function managedLoadReducer(
     case "record-adopted":
       return state.kind === "runnable"
         ? { ...state, record: action.record }
+        : state;
+    // The record on screen is kept where the store holds the same one: what
+    // a control made from it stands only while it does.
+    case "record-refreshed":
+      return state.kind === "runnable" && state === action.over
+        ? {
+            ...state,
+            record: sameRecord(state.record, action.record)
+              ? state.record
+              : action.record,
+            localState: action.localState,
+            backupMarker: action.localState?.backup,
+          }
         : state;
     case "configuration-edited":
       return state.kind === "configuration"

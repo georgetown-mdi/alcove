@@ -30,6 +30,11 @@ import {
   ManagedExchangeNotRunnableError,
 } from "@psi/managed/managedExchangeRun";
 import {
+  ManagedInputError,
+  ManagedInputFileMissingError,
+  managedInputLastRun,
+} from "@psi/managed/managedInputGuard";
+import {
   NO_DEFAULT_RELAY_REFUSAL,
   NO_STANDING_CONDITION,
   parseManagedExchangeRecord,
@@ -44,9 +49,9 @@ import {
   reconstructRecordFromArtifact,
 } from "@psi/managed/managedExchangeArtifact";
 import { APP_UPDATE_TAKEOVER_WAIT_MS } from "@psi/managed/managedAppUpdate";
+import { MANAGED_INPUT_FILE_NAME } from "@psi/managed/managedInputHandle";
 import { ManagedExchangeExpiredError } from "@psi/managed/managedExpiry";
 import { ManagedExchangeLockUnavailableError } from "@psi/managed/managedExchangeLock";
-import { ManagedInputError } from "@psi/managed/managedInputGuard";
 import { ManagedRunStoppedError } from "@psi/managed/managedWindowRuns";
 import { ManagedSignalingEndpointRefusedError } from "@psi/managed/managedRendezvous";
 import { ManagedSigningIdentityMissingError } from "@psi/managed/managedSigningIdentity";
@@ -74,6 +79,7 @@ import { MANAGED_FAILURE_TIER_EVIDENCE } from "../../utils/managedFailureTierEvi
 import { relayUnansweredError } from "../../utils/relayUnanswered";
 
 import type {
+  ManagedExchangeLastRun,
   ManagedExchangeRecord,
   ManagedExchangeSchedule,
   RunnableManagedExchangeRecord,
@@ -86,6 +92,7 @@ import type { DefaultRelayRefusal } from "@psi/transport/defaultRelayRefusal";
 import type { ManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
 import type { ManagedExchangeScheduleAdvance } from "@psi/managed/managedRecordSchedule";
 import type { ManagedFailedTier } from "@psi/managed/managedFailureNotice";
+import type { ManagedInputLook } from "@psi/managed/managedInputHandle";
 import type { ManagedLocalState } from "@psi/managed/managedLocalStateShape";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 import type { WaitingAppUpdateOutcome } from "@psi/managed/managedAppUpdate";
@@ -190,6 +197,10 @@ interface Harness {
   /** The record ids the window loop queued for the lock behind, after a
    * stopped attempt. */
   lockTurns: Array<string>;
+  /** When each look for a missing input file was made. */
+  looksAt: Array<number>;
+  /** Each call that told of a missing input file. */
+  inputMissing: Array<{ id: string; closesAtMs: number }>;
   stored: Map<string, ManagedExchangeRecord>;
   nowMs: () => number;
   /** Resolves once the first attempt has begun, so a second wake can be driven
@@ -232,6 +243,8 @@ function harness(options: {
   /** The apply of a waiting app update asked before a window's first attempt;
    * by default no update is waiting. */
   applyWaitingAppUpdate?: () => Promise<WaitingAppUpdateOutcome>;
+  /** What the look of this index finds; by default the file is missing. */
+  look?: (index: number) => ManagedInputLook;
 }): Harness {
   const script = options.script ?? [];
   const stored = new Map(
@@ -244,6 +257,8 @@ function harness(options: {
   }> = [];
   const order: Array<"advance" | "attempt"> = [];
   const lockTurns: Array<string> = [];
+  const looksAt: Array<number> = [];
+  const inputMissing: Array<{ id: string; closesAtMs: number }> = [];
   const hangReleases: Array<() => void> = [];
   let clockMs = at(options.startAt);
   let noteFirstAttempt = (): void => undefined;
@@ -341,6 +356,15 @@ function harness(options: {
         );
       return Promise.reject(step.error);
     },
+    lookForInput: () => {
+      looksAt.push(clockMs);
+      return Promise.resolve(
+        options.look?.(looksAt.length - 1) ?? { kind: "missing" },
+      );
+    },
+    onInputMissing: (id, closesAtMs) => {
+      inputMissing.push({ id, closesAtMs });
+    },
     delay: (ms) => {
       clockMs += ms;
       return Promise.resolve();
@@ -358,6 +382,8 @@ function harness(options: {
     advances,
     order,
     lockTurns,
+    looksAt,
+    inputMissing,
     stored,
     nowMs: () => clockMs,
     firstAttempt,
@@ -2027,6 +2053,258 @@ describe("a wake while an earlier one is still occupying a window", () => {
   });
 });
 
+describe("a window whose folder holds no input file", () => {
+  const OPENS = at("2026-01-06T14:00:00.000Z");
+  const CLOSES = at("2026-01-06T17:00:00.000Z");
+  const MINUTE = 60_000;
+  const NO_FILE: ManagedInputError["rejection"] = {
+    reason: "acquire",
+    cause: new ManagedInputFileMissingError(
+      MANAGED_INPUT_FILE_NAME,
+      "Riverbend",
+    ),
+  };
+  const missingFile = () => new ManagedInputError(NO_FILE);
+  const missing: ManagedInputLook = { kind: "missing" };
+  const present = (size: number, lastModified = 1): ManagedInputLook => ({
+    kind: "present",
+    size,
+    lastModified,
+  });
+  /** A runner whose first attempt finds no file and stamps that, as the run
+   * does, and whose later attempts follow `then`. */
+  function searching(
+    options: {
+      look?: (index: number) => ManagedInputLook;
+      then?: AttemptScript;
+      startAt?: string;
+    } = {},
+  ) {
+    const record = recordWith();
+    let ended = 0;
+    const runner = harness({
+      records: [record],
+      startAt: options.startAt ?? "2026-01-06T14:00:00.000Z",
+      script: [
+        { kind: "fail", error: missingFile() },
+        ...(options.then ?? [{ kind: "succeed" as const }]),
+      ],
+      look: options.look,
+      writeAfterFailedAttempt: (held) => {
+        ended += 1;
+        return ended === 1
+          ? applyManagedExchangeLastRun(
+              held,
+              managedInputLastRun(NO_FILE, runner.nowMs()),
+              runner.nowMs(),
+            )
+          : held;
+      },
+    });
+    return { record, runner };
+  }
+
+  test("goes on looking a minute at a time and runs once the file is there and unchanged", async () => {
+    const { record, runner } = searching({
+      look: (index) => (index < 3 ? missing : present(100)),
+    });
+
+    const [entry] = await tickManagedSchedules(runner.seams);
+
+    expect(entry).toMatchObject({ attempts: 2, disposition: "succeeded" });
+    expect(entry.metByAnotherRun).toBeUndefined();
+    expect(runner.looksAt).toEqual(
+      [1, 2, 3, 4, 5].map((minutes) => OPENS + minutes * MINUTE),
+    );
+    expect(runner.attempts[1]).toMatchObject({
+      startedAtMs: OPENS + 5 * MINUTE,
+      source: { kind: "folder", attendance: "unattended" },
+    });
+    expect(runner.inputMissing).toEqual([
+      { id: record.id, closesAtMs: CLOSES },
+    ]);
+  });
+
+  test("does not run a file that is still growing or being written", async () => {
+    const looks = [
+      present(100),
+      present(200),
+      present(200, 2),
+      missing,
+      present(300, 3),
+      present(300, 3),
+    ];
+    const { runner } = searching({ look: (index) => looks[index] });
+
+    const [entry] = await tickManagedSchedules(runner.seams);
+
+    expect(entry.disposition).toBe("succeeded");
+    expect(runner.looksAt).toHaveLength(looks.length);
+    expect(runner.attempts).toHaveLength(2);
+  });
+
+  test("records the missing file, and no miss, where the window closes without it", async () => {
+    const { record, runner } = searching();
+
+    const [entry] = await tickManagedSchedules(runner.seams);
+
+    expect(entry).toMatchObject({ attempts: 1, disposition: "failed" });
+    expect(runner.nowMs()).toBe(CLOSES);
+    expect(runner.inputMissing).toHaveLength(1);
+    expect(runner.advances).toHaveLength(1);
+    expect(runner.advances[0].advance.schedule).toMatchObject({
+      nextWindow: "2026-01-13T14:00:00.000Z",
+      consecutiveMisses: 0,
+    });
+    expect(runner.advances[0].advance.lastRun).toBeUndefined();
+    expect(runner.stored.get(record.id)?.lastRun).toEqual({
+      at: "2026-01-06T14:00:00.000Z",
+      outcome: "failed",
+      failureKind: "input",
+      missingInput: true,
+    });
+  });
+
+  test("tells of it once where the file is there for one attempt and gone at the next", async () => {
+    const { runner } = searching({
+      look: (index) => (index < 2 ? present(100) : missing),
+      then: [{ kind: "fail", error: missingFile() }],
+    });
+
+    const [entry] = await tickManagedSchedules(runner.seams);
+
+    expect(entry).toMatchObject({ attempts: 2, disposition: "failed" });
+    expect(runner.inputMissing).toHaveLength(1);
+  });
+
+  test.each([
+    ["lacks the agreed columns", present(100)],
+    ["cannot be read", { kind: "unreadable" } as const],
+  ])("ends at the attempt where the file that arrives %s", async (_, look) => {
+    const { runner } = searching({
+      look: () => look,
+      then: [
+        {
+          kind: "fail",
+          error: new ManagedInputError({
+            reason: "acquire",
+            cause: new Error("unusable"),
+          }),
+        },
+      ],
+    });
+
+    const [entry] = await tickManagedSchedules(runner.seams);
+
+    expect(entry).toMatchObject({ attempts: 2, disposition: "failed" });
+    expect(runner.nowMs()).toBe(OPENS + 2 * MINUTE);
+  });
+
+  test("a runtime started again inside the window goes on looking and tells of nothing twice", async () => {
+    const lastRun = managedInputLastRun(NO_FILE, OPENS);
+    const runner = harness({
+      records: [recordWith({ lastRun })],
+      startAt: "2026-01-06T15:00:00.000Z",
+      script: [{ kind: "succeed" }],
+      look: () => present(100),
+    });
+
+    const [entry] = await tickManagedSchedules(runner.seams);
+
+    expect(entry).toMatchObject({ attempts: 1, disposition: "succeeded" });
+    expect(runner.looksAt).toHaveLength(2);
+    expect(runner.inputMissing).toEqual([]);
+  });
+
+  test("an earlier window's missing file does not keep this one from its first attempt", async () => {
+    const runner = harness({
+      records: [
+        recordWith({
+          lastRun: managedInputLastRun(NO_FILE, at("2025-12-30T14:00:00.000Z")),
+        }),
+      ],
+      startAt: "2026-01-06T14:00:00.000Z",
+      script: [{ kind: "succeed" }],
+    });
+
+    await tickManagedSchedules(runner.seams);
+
+    expect(runner.looksAt).toEqual([]);
+    expect(runner.attempts[0].startedAtMs).toBe(OPENS);
+  });
+
+  describe("and a run by hand is recorded meanwhile", () => {
+    async function withRunByHand(
+      byHand: (atMs: number) => ManagedExchangeLastRun | undefined,
+    ) {
+      const { record, runner } = searching({
+        look: (index) => {
+          const held = runner.stored.get(record.id);
+          const lastRun = byHand(runner.nowMs());
+          if (index === 1 && held !== undefined && lastRun !== undefined)
+            runner.stored.set(
+              record.id,
+              applyManagedExchangeLastRun(held, lastRun, runner.nowMs()),
+            );
+          return missing;
+        },
+      });
+      const [entry] = await tickManagedSchedules(runner.seams);
+      return { entry, runner };
+    }
+
+    test("one that succeeded meets the window", async () => {
+      const { entry, runner } = await withRunByHand((atMs) => ({
+        at: new Date(atMs).toISOString(),
+        outcome: "succeeded",
+      }));
+
+      expect(entry).toMatchObject({
+        attempts: 1,
+        disposition: "succeeded",
+        metByAnotherRun: true,
+      });
+      expect(runner.looksAt).toHaveLength(2);
+    });
+
+    test("one that failed ends the window with no further attempt", async () => {
+      const { entry, runner } = await withRunByHand((atMs) =>
+        rerunFailureLastRun(
+          new Error("the channel dropped"),
+          atMs,
+          false,
+          false,
+        ),
+      );
+
+      expect(entry).toMatchObject({ attempts: 1, disposition: "failed" });
+      expect(runner.looksAt).toHaveLength(2);
+      expect(runner.advances[0].advance.schedule.consecutiveMisses).toBe(0);
+    });
+
+    test("one where the partner did not arrive ends the search, not the window", async () => {
+      const { entry, runner } = await withRunByHand((atMs) => ({
+        at: new Date(atMs).toISOString(),
+        outcome: "missed",
+      }));
+
+      expect(entry).toMatchObject({ attempts: 2, disposition: "succeeded" });
+      expect(entry.metByAnotherRun).toBeUndefined();
+      expect(runner.looksAt).toHaveLength(2);
+    });
+
+    test("one that found no file either leaves the search going", async () => {
+      const { entry, runner } = await withRunByHand((atMs) =>
+        managedInputLastRun(NO_FILE, atMs),
+      );
+
+      expect(entry).toMatchObject({ attempts: 1, disposition: "failed" });
+      expect(runner.nowMs()).toBe(CLOSES);
+      expect(runner.inputMissing).toHaveLength(1);
+    });
+  });
+});
+
 describe("catch-up on wake", () => {
   test("counts every elapsed window and persists that before any attempt", async () => {
     const record = recordWith();
@@ -2048,12 +2326,31 @@ describe("catch-up on wake", () => {
         nextWindow: "2026-01-27T14:00:00.000Z",
         consecutiveMisses: 3,
       },
-      lastRun: { at: "2026-01-20T17:00:00.000Z", outcome: "missed" },
+      lastRun: {
+        at: "2026-01-20T17:00:00.000Z",
+        outcome: "missed",
+        appNotRunning: true,
+      },
     });
     // The run then resets the count the elapsed windows built.
     expect(runner.advances[1].advance.schedule).toMatchObject({
       nextWindow: "2026-02-03T14:00:00.000Z",
       consecutiveMisses: 0,
+    });
+  });
+
+  test("a window passed with no folder chosen is not recorded as one this app was not running in", async () => {
+    const runner = harness({
+      records: [recordWith({ workingDirectoryHandle: undefined })],
+      startAt: "2026-01-08T14:30:00.000Z",
+    });
+
+    await tickManagedSchedules(runner.seams);
+
+    expect(runner.advances[0].advance.schedule.consecutiveMisses).toBe(1);
+    expect(runner.advances[0].advance.lastRun).toEqual({
+      at: "2026-01-06T17:00:00.000Z",
+      outcome: "missed",
     });
   });
 
@@ -2197,10 +2494,12 @@ describe("catch-up on wake", () => {
       expect(first.kind).toBe("missed");
       expect(first.title).toBe("A scheduled run did not happen");
       expect(first.body).toBe(
-        "Riverbend quarterly missed a scheduled run window. The next window " +
-          `opens ${dateTimeLabel(new Date("2026-08-04T14:00:00.000Z"))}. If ` +
-          "you ran this exchange elsewhere, import it again here to make it " +
-          "runnable. Open this app to see what this exchange needs.",
+        "Riverbend quarterly: this app was not running during the window " +
+          `that closed ${dateTimeLabel(new Date("2026-07-28T17:00:00.000Z"))}. ` +
+          "The next window opens " +
+          `${dateTimeLabel(new Date("2026-08-04T14:00:00.000Z"))}. Open this ` +
+          "app to see what this exchange needs. If you ran this exchange " +
+          "elsewhere, import it again here to make it runnable.",
       );
       const next = await wake(first.stored, "2026-08-05T12:00:00.000Z");
       expect(next.stored.schedule?.consecutiveMisses).toBe(2);
@@ -2829,7 +3128,11 @@ describe("a record written mid-window", () => {
 
     const [entry] = await tickManagedSchedules(runner.seams);
 
-    expect(entry).toMatchObject({ attempts: 1, disposition: "succeeded" });
+    expect(entry).toMatchObject({
+      attempts: 1,
+      disposition: "succeeded",
+      metByAnotherRun: true,
+    });
     expect(runner.advances[0].advance).toMatchObject({
       schedule: {
         nextWindow: "2026-01-13T14:00:00.000Z",

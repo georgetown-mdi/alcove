@@ -448,7 +448,13 @@ rendezvous id derived from the current secret, and over SFTP in the exchange
 folder. If the handshake completes, the run continues (see [The second
 run](#the-second-run-end-to-end)). If the window passes with no completed
 handshake, the window is recorded as **missed** and the app moves on to the next
-window.
+window. If a window passes while this app is not running, the app records the
+miss when it next starts, and says that it was not running rather than that your
+partner did not arrive. The two count alike.
+
+While the exchange's page or the recurring exchanges list is open, it shows each
+new outcome as it is recorded, and again when you return to the window. An edit
+you have not saved stays as it is.
 
 Set a window of hours, not minutes. The two machines never exchange a clock
 reading, so the width is what absorbs clock skew and a machine that woke or
@@ -563,12 +569,20 @@ notifications, shown from the same app that runs the exchanges. A notification
 reports the same state the app shows at your next visit, only sooner. One
 fires for each of these:
 
-- **A run completed and the backup is now stale.** Not sent where the run wrote
-  the backup into the working folder (see [The backup a scheduled run
-  writes](#the-backup-a-scheduled-run-writes)).
-- **A window was missed.** Sent once at its window, naming the next window. It
-  says that no action is needed, or, where the exchange still holds a failure
-  that another run may not clear, to open the app. An app that wakes after
+- **A scheduled run finished.** It gives the exchange's label and the number of
+  matched records, where the exchange's page shows that number, and nothing
+  else. A run you start yourself is not notified.
+- **A scheduled run finished and the backup is now stale.** Sent in place of the
+  one above where the run could not write the backup into the working folder
+  (see [The backup a scheduled run writes](#the-backup-a-scheduled-run-writes)).
+- **A window has no input file.** Sent once in a window, while it is still open.
+  The run starts once the file is in the folder (see [The input file each
+  run](#the-input-file-each-run)).
+- **A window was missed.** Sent once at its window. It says that your partner did
+  not arrive, or that this app was not running, and names the next window. It
+  then says that both of you can choose **Run exchange** to run sooner, or, where
+  the exchange still holds a failure that another run may not clear, to open the
+  app. An app that wakes after
   several windows have passed reports them once ([catch-up on
   wake](spec/MANAGED_EXCHANGE_SCHEDULE.md#catch-up-on-wake)). Once consecutive
   misses reach the escalation threshold, it becomes the coordination prompt, and
@@ -588,8 +602,9 @@ fires for each of these:
 
 A failed run's title is one of these:
 
-- **You need to do something before the next run.** The input file is missing or
-  was rejected (see [The input file each run](#the-input-file-each-run)) or is
+- **You need to do something before the next run.** The input file could not be
+  read or lacks columns this exchange needs (see [The input file each
+  run](#the-input-file-each-run)) or is
   [too large to send](#an-input-too-large-to-send); this browser does not hold
   the exchange's signing key (see [An exchange that signs
   receipts](#an-exchange-that-signs-receipts)); this browser has no API token
@@ -650,9 +665,12 @@ shown at your next visit.
 #### Turning notifications on
 
 The app never asks for notification permission on its own: the prompt follows a
-press of **Notify me between visits**, shown with the recurring exchanges and
-only in the installed app. Each notification names the exchange by its label and
-shows the next window's time and how many windows have been missed in a row.
+press of **Notify me between visits**, shown only in the installed app: with the
+recurring exchanges, and at the end of the list under **For runs with nobody
+present** on a scheduled exchange's page. In an ordinary tab, that list says
+where to turn notifications on. A notification names the exchange by its label
+and can show a window's time, how many windows have been missed in a row, and
+how many records a run matched.
 Where a setting holds the runs, it shows that setting's name, which can include
 a column name from the exchange's cleaning steps, and never a value, a url, or a
 host.
@@ -737,9 +755,9 @@ in the same layout, so an exchange taken to the command line keeps the folder
 run start, so putting the current period's extract in the folder as `input.csv`
 is the refresh. Overwriting the file in place, writing a temporary file and
 renaming it over the name, deleting and re-creating it, and moving the old file
-to an archive name before writing the new one all work. A run that starts
-between a delete and the new file's arrival fails as a missing file; overwriting
-or renaming over the name leaves no such gap.
+to an archive name before writing the new one all work. A run you start between
+a delete and the new file's arrival fails as a missing file; overwriting or
+renaming over the name leaves no such gap.
 
 The record also holds the field delimiter you chose at the file step, so an
 unattended run splits fields and writes its result file the same way. It applies
@@ -747,8 +765,14 @@ only to your side.
 
 **A missing file.** A folder with no `input.csv` fails the run before any
 connection is attempted, as a benign state. An attended run names the file and
-the folder; an unattended run records a benign `input` failure and reports it by
-notification and at the next visit. You can therefore move the file out after
+the folder. An unattended run records a benign `input` failure, reports it by
+notification, and goes on looking for the file while the window is open. It runs
+once the file has been in the folder for about a minute without changing, so a
+file still being copied is not read. If the window closes first, the missing file
+is the outcome the next visit shows, and it does not count as a miss. You can
+choose **Run exchange** yourself at any time in the window ([the
+rule](spec/MANAGED_EXCHANGE_SCHEDULE.md#a-window-whose-input-file-is-missing)).
+You can therefore move the file out after
 each run and drop the next extract in before the next window, so the folder
 holds input only around the run (see
 [SECURITY_DESIGN.md](SECURITY_DESIGN.md#metadata-at-rest-presence-and-shape)).
@@ -758,10 +782,10 @@ every path. A larger one fails the run before any connection is attempted. A run
 you are watching, the between-visit notification, the saved-exchanges list, and
 the run history on the exchange's page each name the limit. Use a file under
 200 MiB, or run the exchange with the command line app, which takes larger files.
-The record notes that the limit stopped the run. For an input failure without
-that note, the saved-exchanges list and the run history say only that the input
-file could not be used, and the between-visit notification says it is missing,
-unreadable, or lacks the columns.
+The record notes that the limit stopped the run, as it notes a missing file. For
+an input failure with neither note, the saved-exchanges list and the run history
+say only that the input file could not be used, and the between-visit
+notification says that it could not be read.
 
 **A file that cannot satisfy the terms.** On every path the app rejects an input
 file that cannot satisfy the standing terms: every agreed linkage key must be

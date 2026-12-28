@@ -108,6 +108,24 @@ describe("where the recurrence stands", () => {
     );
   });
 
+  test("a success inside the open window names the next window, and no other last run does", () => {
+    const readAfter = (lastRun: ManagedExchangeLastRun) =>
+      withTimeZone("UTC", () =>
+        scheduleDueness(weekly, at("2026-01-06T15:30:00.000Z"), lastRun),
+      );
+    const inWindow = "2026-01-06T14:10:00.000Z";
+
+    const done = readAfter({ at: inWindow, outcome: "succeeded" });
+    expect(done.state).toBe("upcoming");
+    expect(scheduleDueLine(done)).toMatch(/^Next run window: January 13, /);
+    for (const lastRun of [
+      { at: "2026-01-06T13:59:59.000Z", outcome: "succeeded" },
+      { at: inWindow, outcome: "missed" },
+      { at: inWindow, outcome: "failed", failureKind: "transport" },
+    ] satisfies ReadonlyArray<ManagedExchangeLastRun>)
+      expect(readAfter(lastRun).state).toBe("open");
+  });
+
   test("a window that elapsed unattended names the next window, never the one that passed", () => {
     // The state a browser that was closed through an agreed window comes back to:
     // the window is gone, and what the operator can still act on is the next one.

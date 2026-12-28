@@ -129,15 +129,16 @@ describe("a re-read of the accounting shows that it is under way", () => {
   test("the reset's re-read replaces the verdict it destroyed, not the buttons beside it", async () => {
     const created = await createManagedExchange(newExchange());
     const afterReset = deferredRead();
-    reads
-      .mockResolvedValueOnce(await unreadable())
-      .mockReturnValueOnce(afterReset.promise);
+    reads.mockResolvedValue(await unreadable());
 
     app.render(createElement(ManagedRunSurface, { id: created.id }));
 
     await expect
       .element(page.getByRole("button", { name: "Start a fresh accounting" }))
       .toBeInTheDocument();
+    // The click can also bring the window into focus, which reads the store of
+    // its own accord, so every read from here has the one answer.
+    reads.mockReset().mockReturnValue(afterReset.promise);
     await page
       .getByRole("button", { name: "Start a fresh accounting" })
       .click();
@@ -173,15 +174,16 @@ describe("a re-read of the accounting shows that it is under way", () => {
   test("the retry's re-read replaces the transient notice while it runs", async () => {
     const created = await createManagedExchange(newExchange());
     const afterRetry = deferredRead();
-    reads
-      .mockResolvedValueOnce({ kind: "unavailable" })
-      .mockReturnValueOnce(afterRetry.promise);
+    reads.mockResolvedValue({ kind: "unavailable" });
 
     app.render(createElement(ManagedRunSurface, { id: created.id }));
 
     await expect
       .element(page.getByRole("button", { name: "Try reading it again" }))
       .toBeInTheDocument();
+    // The click can also bring the window into focus, which reads the store of
+    // its own accord, so every read from here has the one answer.
+    reads.mockReset().mockReturnValue(afterRetry.promise);
     await page.getByRole("button", { name: "Try reading it again" }).click();
 
     await expect

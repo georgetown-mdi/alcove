@@ -224,8 +224,9 @@ export function termsShortfallText(singleColumn: boolean): ManagedFailureText {
         step: "Use a file that can, or set the exchange up again.",
         notification: {
           step:
-            "Use a file that can, or open this app and set the exchange up " +
-            "again.",
+            "Use a file that has them, or open this app and set the exchange " +
+            "up again.",
+          cause: "Your input file lacks columns this exchange needs.",
         },
       };
 }
@@ -244,6 +245,20 @@ export function oversizedInputText(): ManagedFailureText {
       "takes larger files.",
     sent: "nothing-left",
     tag: "oversized",
+  };
+}
+
+/** What stopped a run whose folder held no input file, as a lowercase
+ * clause. */
+export const MISSING_INPUT_CLAUSE = `there was no ${MANAGED_INPUT_FILE_NAME} in this exchange's folder`;
+
+/** The exchange's folder held no input file, as the record of a run says it. */
+function missingInputText(): ManagedFailureText {
+  return {
+    cause: sentence(MISSING_INPUT_CLAUSE),
+    step: `Put your input there as ${MANAGED_INPUT_FILE_NAME}.`,
+    sent: "nothing-left",
+    tag: "missing",
   };
 }
 
@@ -662,18 +677,17 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
     group: "fix-here",
     sent: "unstated",
     notified: "after-either",
-    describe: ({ lastRun }) =>
-      lastRun?.oversizedInput === true
-        ? oversizedInputText()
-        : {
-            cause:
-              "The input file is missing, unreadable, or lacks the columns " +
-              "this exchange needs.",
-            step:
-              "Put a file with those columns in place " +
-              `(${MANAGED_INPUT_FILE_NAME} in this exchange's folder, where ` +
-              "it has one).",
-          },
+    describe: ({ lastRun }) => {
+      if (lastRun?.oversizedInput === true) return oversizedInputText();
+      if (lastRun?.missingInput === true) return missingInputText();
+      return {
+        cause: "The input file could not be read.",
+        step:
+          "Check that a CSV file is in place " +
+          `(${MANAGED_INPUT_FILE_NAME} in this exchange's folder, where it ` +
+          "has one) and that this app can still open the folder.",
+      };
+    },
   },
   "terms-shortfall": {
     group: "fix-here",

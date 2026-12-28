@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { getLogger } from "@alcove/untrusted-text/logger";
 
+import {
+  raiseBetweenVisitNotices,
+  raiseInputMissingNotice,
+} from "../../../src/psi/managed/managedScheduleRuntime.js";
 import { applyManagedExchangeLocalEdits } from "../../../src/psi/managed/managedRecordLocalEdits.js";
 import { dateTimeLabel } from "../../../src/psi/formatting.js";
 import { providerTurnMintError } from "../../../src/psi/transport/providerTurn.js";
-import { raiseBetweenVisitNotices } from "../../../src/psi/managed/managedScheduleRuntime.js";
 import { rerunFailureLastRun } from "../../../src/psi/managed/managedRun.js";
 
 import { heldRecordFields } from "../../utils/heldRecords";
@@ -89,7 +92,12 @@ function entry(
 function notifier({
   armed = true,
   local,
-}: { armed?: boolean; local?: ManagedLocalState } = {}) {
+  matched,
+}: {
+  armed?: boolean;
+  local?: ManagedLocalState;
+  matched?: { runAt: string; count: number };
+} = {}) {
   const shown: Array<BetweenVisitNotice> = [];
   const reads = { records: 0 };
   let stored = record();
@@ -102,6 +110,10 @@ function notifier({
     listLocalState: () =>
       Promise.resolve(
         new Map(local === undefined ? [] : [[ID, local] as const]),
+      ),
+    matchedRecordCount: (id, runAt) =>
+      Promise.resolve(
+        id === ID && runAt === matched?.runAt ? matched.count : undefined,
       ),
     armed: () => armed,
     show: (notice) => {
@@ -137,6 +149,41 @@ describe("raiseBetweenVisitNotices: one notification per occurrence", () => {
 
     expect(boundary.shown).toHaveLength(1);
     expect(boundary.shown[0].kind).toBe("backup");
+  });
+
+  test("a completed run that was backed up is announced once, with its own count", async () => {
+    const boundary = notifier({
+      local: { backup: { backedUpAt: RUN_AT } },
+      matched: { runAt: RUN_AT, count: 12 },
+    });
+    boundary.store(record({ lastRun: { at: RUN_AT, outcome: "succeeded" } }));
+    const entries = [entry({ disposition: "succeeded" })];
+
+    await raiseBetweenVisitNotices(entries, announced, boundary.seams);
+    await raiseBetweenVisitNotices(entries, announced, boundary.seams);
+    const LATER_RUN_AT = "2026-07-15T09:00:00.000Z";
+    boundary.store(
+      record({ lastRun: { at: LATER_RUN_AT, outcome: "succeeded" } }),
+    );
+    await raiseBetweenVisitNotices(entries, announced, boundary.seams);
+
+    expect(boundary.shown.map((notice) => notice.body)).toEqual([
+      "Riverbend quarterly ran: 12 matched records.",
+      "Riverbend quarterly ran.",
+    ]);
+  });
+
+  test("a success that is another run's is not announced", async () => {
+    const boundary = notifier({ local: { backup: { backedUpAt: RUN_AT } } });
+    boundary.store(record({ lastRun: { at: RUN_AT, outcome: "succeeded" } }));
+
+    await raiseBetweenVisitNotices(
+      [entry({ disposition: "succeeded", metByAnotherRun: true })],
+      announced,
+      boundary.seams,
+    );
+
+    expect(boundary.shown).toEqual([]);
   });
 
   test("a wake that finds several windows elapsed announces them once", async () => {
@@ -197,7 +244,7 @@ describe("raiseBetweenVisitNotices: one notification per occurrence", () => {
     });
   });
 
-  test("a state that returns after a quiet window is announced again", async () => {
+  test("a state that returns after a window that ran is announced again", async () => {
     const boundary = notifier({ local: { backup: { backedUpAt: RUN_AT } } });
     const failed = {
       at: RUN_AT,
@@ -226,6 +273,7 @@ describe("raiseBetweenVisitNotices: one notification per occurrence", () => {
 
     expect(boundary.shown.map((notice) => notice.kind)).toEqual([
       "input",
+      "succeeded",
       "input",
     ]);
   });
@@ -359,6 +407,32 @@ describe("raiseBetweenVisitNotices: windows passed while a setting holds the run
 
     await raiseBetweenVisitNotices(passed(1), announced, boundary.seams);
 
+    expect(boundary.shown).toEqual([]);
+  });
+});
+
+describe("raiseInputMissingNotice", () => {
+  const CLOSES_AT = Date.parse("2026-07-14T13:00:00.000Z");
+
+  test("names the exchange and the file while the window is open", async () => {
+    const boundary = notifier();
+
+    await raiseInputMissingNotice(ID, CLOSES_AT, boundary.seams);
+
+    expect(boundary.shown).toHaveLength(1);
+    expect(boundary.shown[0].body).toContain(
+      "Riverbend quarterly: input.csv is missing",
+    );
+  });
+
+  test("reads nothing with notifications off, and says nothing of a deleted exchange", async () => {
+    const off = notifier({ armed: false });
+    await raiseInputMissingNotice(ID, CLOSES_AT, off.seams);
+    expect(off.reads.records).toBe(0);
+    expect(off.shown).toEqual([]);
+
+    const boundary = notifier();
+    await raiseInputMissingNotice("deleted", CLOSES_AT, boundary.seams);
     expect(boundary.shown).toEqual([]);
   });
 });

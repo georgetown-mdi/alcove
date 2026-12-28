@@ -29,6 +29,7 @@
  */
 
 import { MS_PER_DAY } from "@alcove/core/utils/msPerDay";
+import { formatCount } from "@alcove/failure-causes/formatCount";
 import { recordFileStamp } from "@alcove/core/records/recordFileStamp";
 import { z } from "zod";
 
@@ -150,6 +151,14 @@ export interface TooLargeRunResults extends ParkedRunEntry {
   /** Where the run's signed receipt went, where it signed one: it is kept
    * here whatever the results weighed. */
   receipt?: RunReceiptDelivery;
+}
+
+/** How many rows a run's results hold, as the exchange's page and the
+ * notification of a finished run state it. */
+export function matchedRecordPhrase(count: number): string {
+  return count === 1
+    ? "1 matched record"
+    : `${formatCount(count)} matched records`;
 }
 
 /** One entry of a managed exchange's parked results. */

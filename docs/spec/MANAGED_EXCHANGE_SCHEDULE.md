@@ -172,7 +172,10 @@ On wake, before attempting anything, the runner applies one catch-up rule:
 
 - Every fully-elapsed, unattempted window counts as **one miss each**:
   `consecutiveMisses` is incremented by the count, and `lastRun` records the
-  most recent elapsed window as `"missed"`.
+  most recent elapsed window as `"missed"`, with
+  [`appNotRunning`](MANAGED_EXCHANGE_RUNS.md#the-other-members-of-an-entry)
+  unless the record holds no working folder at the wake. The member changes only
+  the words shown: the window counts as any miss does.
 - `nextWindow` advances past every fully-elapsed window to the first window not
   yet closed: if the current instant falls inside that window, the runner
   attempts it immediately; otherwise `nextWindow` is the first window opening
@@ -322,9 +325,11 @@ Within those, an attempt is re-made only for a partner who never arrived, which
 includes one that did not answer at a WebSocket relay ([WEBSOCKET_RELAY.md](WEBSOCKET_RELAY.md#a-partner-that-does-not-answer)), for
 a file with this side's own name in the exchange folder, for networks that let no direct connection open, for a failure with no
 determinate local cause, and for a refusal of the single-writer lock (above). A lapsed `expires`, a stored copy the
-run cannot use, a signing identity this browser does not hold, an unusable input, a shortfall against the standing terms, a refused disclosure, a signing certificate either party refused, a data channel the partner opened that this run refused, a failed rotation
+run cannot use, a signing identity this browser does not hold, an input file that is in the folder and cannot be used, a shortfall against the standing terms, a refused disclosure, a signing certificate either party refused, a data channel the partner opened that this run refused, a failed rotation
 persist on either side, and a handshake that failed closed each reproduce identically on the
 next attempt, so each ends the window's occupancy where it happened.
+A missing input file has a rule of its own
+([below](#a-window-whose-input-file-is-missing)).
 An SFTP message write that was not confirmed ends it too, since a run in a
 folder that may hold an unconfirmed message cannot go on from it; a
 failed-closed handshake that wraps one is treated as the handshake.
@@ -333,6 +338,44 @@ Networks that let no direct connection open are tried again although a relay is
 what usually clears them: a partner whose app reloaded as the connection opened
 fails the same way, and a side that stopped would leave its partner's later
 attempts to end as no-shows.
+
+#### A window whose input file is missing
+
+An attempt that finds no input file in the working folder does not end the
+window. The runner looks for the file until the window closes:
+
+- **A look** checks that the folder is still readable and reads the file's size
+  and last-modified instant, never its content. It takes no lock, writes
+  nothing, and does not count toward the attempt cap. The next one starts no
+  sooner than the pacing interval after it.
+- **The next attempt starts** once two looks in a row find the file with the
+  same size and last-modified instant, so that a file still being copied is not
+  run. It also starts once two looks in a row cannot read the folder or the
+  file, and that attempt then ends the window with that cause.
+- **One notification** is sent, as the search starts
+  ([the between-visit notification](MANAGED_EXCHANGE_RUNS.md#where-a-failure-is-shown)).
+- **A window that closes without the file** ends as `"failed"`. Its entry is the
+  one the attempt that found no file recorded.
+- **An app started again inside the window** reads the open search from that
+  entry (`missingInput`, stamped inside the window) and goes on with it, with no
+  second entry or notification.
+
+An operator's own Run can take the lock at any time during the search. The entry
+it records decides what follows:
+
+| The Run's entry | The window |
+| --- | --- |
+| `"succeeded"` | Ends as `"succeeded"` |
+| `"missed"` | The search ends, and attempts go on |
+| `"input"` holding `missingInput` | The search goes on |
+| Any other | Ends as `"failed"`, since that run may have sent this party's records |
+
+Two limits. A copy that keeps one size and one last-modified instant for a whole
+pacing interval is not told from a finished file, and the attempt at the
+window's open makes no such check. A file that appears within about two pacing
+intervals of the close is not run.
+
+#### What each attempt reads
 
 The record itself is read on that same per-attempt cadence, and each attempt
 runs the record that read returns -- its secret, input handle, document, and
@@ -362,7 +405,7 @@ rather than once per attempt:
 | ----------- | ---------- | ------------------- | --------------------------- |
 | `"succeeded"` | an attempt completed the exchange, or another context recorded a success inside the window | reset to 0 | no -- the run recorded its own |
 | `"missed"` | none did, at least one found the partner absent, and none failed in a way that proves the partner was met | incremented | no -- the run recorded its own |
-| `"failed"` | its attempts failed, none of them on an absent partner -- or one of them proved the partner was met | unchanged | only for a `"no-direct-connection"` entry a later attempt replaced (below); otherwise the run recorded its own |
+| `"failed"` | its attempts failed, none of them on an absent partner -- or one of them proved the partner was met. A window that closed with no input file is one of these | unchanged | only for a `"no-direct-connection"` entry a later attempt replaced (below); otherwise the run recorded its own |
 | `"unattempted"` | it closed with every attempt refused the single-writer lock, held by another context, or it elapsed while a setting held the runs | unchanged | no -- the window has no bookkeeping |
 
 The `"missed"` row folds rather than reading the last attempt because an attempt

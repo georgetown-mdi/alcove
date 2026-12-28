@@ -477,6 +477,11 @@ export interface ManagedExchangeLastRun {
   /** Present only on an `"input"` failure whose input file was over the size
    * the app reads. */
   oversizedInput?: true;
+  /** Present only on an `"input"` failure whose folder held no input file. */
+  missingInput?: true;
+  /** Present only on a `"missed"` entry the catch-up at a wake wrote for a
+   * window that passed while this app was not running. */
+  appNotRunning?: true;
   /** Present only on a `"too-large"` failure: which bound the set was over. */
   tooLargeBound?: TooLargeBound;
   /** Present only on a `"too-large"` failure whose run could not count the
@@ -842,15 +847,18 @@ export function parseStoredInstant(value: string): number {
  * the value. An artifact holding a value
  * this reader does not know is refused whole rather than read with the value
  * dropped -- the reader-rejects-unknown rule. `singleColumnInput`,
- * `oversizedInput`, `setUncounted`, `refusedInRound`, `healedCutRotation`,
- * `nextRunHeals`, and `defaultRelayOff` are admitted only as `true`, so none
- * can hold a reading its absence already states. */
+ * `oversizedInput`, `missingInput`, `appNotRunning`, `setUncounted`,
+ * `refusedInRound`, `healedCutRotation`, `nextRunHeals`, and `defaultRelayOff`
+ * are admitted only as `true`, so none can hold a reading its absence already
+ * states. */
 export const lastRunSchema: ZodType<ManagedExchangeLastRun> = z.object({
   at: z.iso.datetime(),
   outcome: z.enum(MANAGED_EXCHANGE_RUN_OUTCOMES),
   failureKind: z.enum(MANAGED_EXCHANGE_FAILURE_KINDS).optional(),
   singleColumnInput: z.literal(true).optional(),
   oversizedInput: z.literal(true).optional(),
+  missingInput: z.literal(true).optional(),
+  appNotRunning: z.literal(true).optional(),
   tooLargeBound: z.enum(TOO_LARGE_BOUNDS).optional(),
   setUncounted: z.literal(true).optional(),
   refusedInRound: z.literal(true).optional(),

@@ -38,16 +38,16 @@ const TIERS: Record<
   input: [
     FIX_HERE,
     ["failed", "missed"],
-    "The input file is missing, unreadable, or lacks the columns this " +
-      "exchange needs. Put a file with those columns in place (input.csv " +
-      "in this exchange's folder, where it has one). " +
+    "The input file could not be read. Check that a CSV file is in place " +
+      "(input.csv in this exchange's folder, where it has one) and that " +
+      "this app can still open the folder. " +
       "Later runs stop the same way until this is fixed.",
   ],
   "terms-shortfall": [
     FIX_HERE,
     ["failed", "missed"],
-    "Your input file cannot supply every agreed linkage key. Use a file " +
-      "that can, or open this app and set the exchange up again. " +
+    "Your input file lacks columns this exchange needs. Use a file that " +
+      "has them, or open this app and set the exchange up again. " +
       "Later runs stop the same way until this is fixed.",
   ],
   "too-large": [

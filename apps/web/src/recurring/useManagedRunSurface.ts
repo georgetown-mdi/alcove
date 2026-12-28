@@ -93,6 +93,7 @@ import {
   managedReinviteTermsRefusal,
 } from "./managedRunRecoveryModel";
 import { useManagedSurfaceReads } from "./useManagedSurfaceReads";
+import { useStoreRefresh } from "./useStoreRefresh";
 
 import type {
   ManagedExchangeRecord,
@@ -316,10 +317,31 @@ export function useManagedRunSurface(
     };
   }, [id, load.reads]);
 
+  const [refreshes, setRefreshes] = useState(0);
+  const refresh = useCallback(() => {
+    setRefreshes((count) => count + 1);
+    if (runnable === undefined) return;
+    // A read that fails, or finds no record to run, leaves the page as it is:
+    // replacing it would drop the edits open on it.
+    Promise.all([getManagedExchange(id), getManagedLocalState(id)])
+      .then(([stored, local]) => {
+        if (stored !== undefined && runnableManagedExchange(stored))
+          dispatchSurface({
+            type: "record-refreshed",
+            over: runnable,
+            record: stored,
+            localState: local,
+          });
+      })
+      .catch(() => undefined);
+  }, [id, runnable]);
+  useStoreRefresh(refresh);
+
   const { dropUnrecordedRunFlag } = useManagedSurfaceReads(
     id,
     reads,
     finishedAt,
+    refreshes,
     dispatchSurface,
   );
 

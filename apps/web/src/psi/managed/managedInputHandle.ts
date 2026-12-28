@@ -35,6 +35,7 @@ import { loadCSVFileOffMainThread } from "../workers/csvParseController";
 
 import {
   ManagedInputError,
+  ManagedInputFileMissingError,
   ManagedInputFileTooLargeError,
   assessManagedInputColumns,
 } from "./managedInputGuard";
@@ -48,23 +49,6 @@ import type { CSVParseRows } from "../workers/csvParseController";
  * ({@link ./managedCronExport.ts}, `CRON_EXPORT_INPUT_FILE_NAME`), so an exchange
  * taken to the command line keeps the same folder layout. */
 export const MANAGED_INPUT_FILE_NAME = "input.csv";
-
-/** Raised when the working folder holds no file under
- * {@link MANAGED_INPUT_FILE_NAME} at run start. Set as the `cause` of the benign
- * {@link ManagedInputError} `"acquire"` rejection, holding the file name looked
- * for and the folder's own name so the run surface can name both. */
-export class ManagedInputFileMissingError extends Error {
-  /** The name the run looked for. */
-  readonly fileName: string;
-  /** The working folder's own name, the leaf its handle reports. */
-  readonly folderName: string;
-  constructor(fileName: string, folderName: string, options?: ErrorOptions) {
-    super(`no ${fileName} in the folder ${folderName}`, options);
-    this.name = "ManagedInputFileMissingError";
-    this.fileName = fileName;
-    this.folderName = folderName;
-  }
-}
 
 /**
  * Resolve {@link MANAGED_INPUT_FILE_NAME} in `directory` afresh and return the
@@ -445,6 +429,35 @@ export async function readInputFileModifiedAt(
     return Number.isFinite(lastModified) ? lastModified : undefined;
   } catch {
     return undefined;
+  }
+}
+
+/** What one look for the input file found: none in the folder, the file with
+ * the size and the last-modified instant that tell two looks apart, or a
+ * folder or file that could not be read. */
+export type ManagedInputLook =
+  | { kind: "missing" }
+  | { kind: "unreadable" }
+  | { kind: "present"; size: number; lastModified: number };
+
+/**
+ * Look for {@link MANAGED_INPUT_FILE_NAME} in the working folder without
+ * reading its content, prompting for nothing. Never rejects.
+ */
+export async function lookForManagedInput(
+  directory: FileSystemDirectoryHandle,
+  permission: HandlePermissionQuery = browserHandlePermission,
+): Promise<ManagedInputLook> {
+  try {
+    await ensureHandlePermission(directory, "unattended", "read", permission);
+    const { size, lastModified } = await (
+      await inputFileHandleIn(directory)
+    ).getFile();
+    return { kind: "present", size, lastModified };
+  } catch (error) {
+    return error instanceof ManagedInputFileMissingError
+      ? { kind: "missing" }
+      : { kind: "unreadable" };
   }
 }
 

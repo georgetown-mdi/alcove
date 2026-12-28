@@ -694,6 +694,20 @@ describe("the surface's reducer and the record load", () => {
     }
   });
 
+  test("a refresh waits for no run and is dropped during one", () => {
+    const refresh: ManagedRunSurfaceAction = {
+      type: "record-refreshed",
+      over: RUNNABLE_LOAD,
+      record: ROTATED,
+      localState: undefined,
+    };
+    expect(managedRunSurfaceReducer(loadedVisit, refresh).load).toMatchObject({
+      record: ROTATED,
+    });
+    const running = foldSurface([{ type: "run-started" }], loadedVisit);
+    expect(managedRunSurfaceReducer(running, refresh)).toBe(running);
+  });
+
   test("a load event that changes nothing returns the same state", () => {
     expect(
       managedRunSurfaceReducer(MANAGED_RUN_SURFACE_INITIAL, {
@@ -972,6 +986,15 @@ const ROUTING: {
   },
   "record-adopted": {
     action: { type: "record-adopted", record: ROTATED },
+    owns: ["load"],
+  },
+  "record-refreshed": {
+    action: {
+      type: "record-refreshed",
+      over: RUNNABLE_LOAD,
+      record: ROTATED,
+      localState: undefined,
+    },
     owns: ["load"],
   },
   "configuration-edited": {

@@ -199,6 +199,45 @@ describe("the events of a runnable record", () => {
   });
 });
 
+describe("a refresh of the page", () => {
+  const refreshed = (
+    over: ManagedLoadState,
+    record: RunnableManagedExchangeRecord,
+    localState?: ManagedLocalState,
+  ): ManagedLoadAction => ({
+    type: "record-refreshed",
+    over,
+    record,
+    localState,
+  });
+
+  test("replaces the record and what was read beside it", () => {
+    expect(fold([refreshed(runnable, ROTATED)], runnable)).toEqual({
+      ...runnable,
+      record: ROTATED,
+      localState: undefined,
+      backupMarker: undefined,
+    });
+  });
+
+  test("keeps the record on screen where the store holds the same one", () => {
+    const next = fold([refreshed(runnable, { ...RECORD }, LOCAL)], runnable);
+    expect(next).toEqual(runnable);
+    expect(next.kind === "runnable" && next.record).toBe(RECORD);
+  });
+
+  test("lands on nothing where the page has moved on since it started", () => {
+    const adopted = fold(
+      [{ type: "record-adopted", record: ROTATED }],
+      runnable,
+    );
+    for (const state of [adopted, configuration, MANAGED_LOAD_INITIAL])
+      expect(managedLoadReducer(state, refreshed(runnable, RECORD))).toBe(
+        state,
+      );
+  });
+});
+
 describe("an edited configuration", () => {
   test("replaces the configuration on its own page", () => {
     const edited = { ...CONFIGURATION, label: "Renamed" };

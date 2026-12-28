@@ -25,6 +25,9 @@
  *   occupied by bounded re-attempts while it is open, and a window that closes
  *   with no completed handshake advances to the NEXT window -- never a backoff,
  *   never an off-schedule retry.
+ * - **A missing input file does not end the window.** The runner looks for it
+ *   until the window closes and makes the next attempt once it is in the
+ *   folder.
  * - **An exchange with its schedule off starts nothing.** The schedule is read
  *   off the store before every attempt's connect, so turning it off mid-window
  *   ends the occupancy before the next attempt.
@@ -61,6 +64,7 @@ import {
   ManagedExchangeHeldError,
   ManagedExchangeNotRunnableError,
 } from "./managedExchangeRun";
+import { ManagedInputError, isManagedInputMissing } from "./managedInputGuard";
 import {
   NO_DEFAULT_RELAY_REFUSAL,
   NO_HELD_APP_UPDATE,
@@ -78,7 +82,6 @@ import {
 import { ManagedExchangeExpiredError } from "./managedExpiry";
 import { ManagedExchangeLockUnavailableError } from "./managedExchangeLock";
 import { ManagedExchangeSecretChangedError } from "./managedExchangeStore";
-import { ManagedInputError } from "./managedInputGuard";
 import { ManagedRelayRegistrationError } from "./managedRelayRegistration";
 import { ManagedRunStoppedError } from "./managedWindowRuns";
 import { ManagedSignalingEndpointRefusedError } from "./managedRendezvous";
@@ -98,12 +101,15 @@ import type {
   RunnableManagedExchangeRecord,
 } from "./managedExchangeRecord";
 import type {
+  ManagedInputLook,
+  ManagedInputSource,
+} from "./managedInputHandle";
+import type {
   ManagedScheduleWindow,
   ManagedScheduleWindowDisposition,
 } from "./managedSchedule";
 import type { DefaultRelayRefusal } from "../transport/defaultRelayRefusal";
 import type { ManagedExchangeScheduleAdvance } from "./managedRecordSchedule";
-import type { ManagedInputSource } from "./managedInputHandle";
 import type { ManagedReadableLocalState } from "./managedLocalStateShape";
 import type { WaitingAppUpdateOutcome } from "./managedAppUpdate";
 
@@ -200,6 +206,14 @@ export interface ManagedScheduleTickSeams {
   /** Run one attempt to completion, resolving on a completed exchange and
    * rejecting with the run path's own error otherwise. */
   runAttempt: (attempt: ManagedScheduleAttempt) => Promise<unknown>;
+  /** Look for the input file in the working folder without reading it, while
+   * a window waits for a missing one. Never rejects. */
+  lookForInput: (
+    directory: FileSystemDirectoryHandle,
+  ) => Promise<ManagedInputLook>;
+  /** Called once in a window, when an attempt finds no input file and the
+   * runner starts to look for it until `closesAtMs`. */
+  onInputMissing: (id: string, closesAtMs: number) => void;
   /** Pace the next attempt. */
   delay: (ms: number) => Promise<void>;
   /** Wait until the record's run+rotate lock is free of every request queued
@@ -253,6 +267,9 @@ export interface ManagedScheduleTickEntry {
    * window's disposition was determined, and the write that would have recorded
    * it is what failed. */
   disposition?: ManagedScheduleWindowDisposition;
+  /** Set where the window's success is a run this tick did not make: one by
+   * hand, or another app window's. */
+  metByAnotherRun?: true;
   /** Why nothing was attempted, absent when a window was occupied and its
    * bookkeeping landed. */
   skipped?: ManagedScheduleSkipReason;
@@ -366,6 +383,11 @@ async function occupyDueWindow(
   );
   entry.caughtUpMisses = catchUp.missedWindows;
 
+  // With no folder to read from, this app may have been running and passed the
+  // window over, so the entry does not say that it was not.
+  const appNotRunning =
+    managedWindowReadiness(record).blocker !== "no-working-folder";
+
   // The catch-up bookkeeping is written BEFORE anything is attempted, so an
   // attempt that never finishes still leaves the elapsed windows counted.
   let planned = catchUp.schedule;
@@ -376,7 +398,12 @@ async function occupyDueWindow(
       fromNextWindow: catchUp.fromNextWindow,
       fromConsecutiveMisses: catchUp.fromConsecutiveMisses,
       ...(catchUp.caughtUpLastRun !== undefined
-        ? { lastRun: catchUp.caughtUpLastRun }
+        ? {
+            lastRun: {
+              ...catchUp.caughtUpLastRun,
+              ...(appNotRunning ? { appNotRunning: true as const } : {}),
+            },
+          }
         : {}),
       evidenceSharedSecret: record.sharedSecret,
     });
@@ -435,6 +462,7 @@ async function occupyDueWindow(
   if (occupancy.disposition === undefined)
     return { ...entry, skipped: seams.stopped() ? "stopped" : "window-closed" };
   entry.disposition = occupancy.disposition;
+  if (occupancy.metByAnotherRun === true) entry.metByAnotherRun = true;
 
   await seams.persistAdvance(record.id, {
     schedule: advanceManagedScheduleAfterWindow(
@@ -476,6 +504,8 @@ function heldAppUpdateOf(
 interface WindowOccupancy {
   attempts: number;
   disposition?: ManagedScheduleWindowDisposition;
+  /** Set where the window's success is a run this occupancy did not make. */
+  metByAnotherRun?: true;
   /** The first standing condition an attempt raised, carried into the window's
    * own write; absent when none did. */
   standingCondition?: ManagedStandingCondition;
@@ -497,6 +527,15 @@ interface WindowOccupancy {
     | "configuration-only"
     | "no-working-folder"
     | "setting-held";
+}
+
+/** A window's wait for its missing input file. */
+interface InputSearch {
+  /** When the run that found no file ended, UTC milliseconds: a later entry on
+   * the record is another run's. */
+  sinceMs: number;
+  /** What the last look found, absent before the first. */
+  last?: ManagedInputLook;
 }
 
 /**
@@ -536,6 +575,15 @@ interface WindowOccupancy {
  * any attempt, does not count toward {@link MAX_WINDOW_ATTEMPTS}, and leaves an
  * otherwise empty window `"unattempted"`.
  *
+ * An attempt that finds no input file turns the occupancy into a search: the
+ * folder is looked in at the attempts' own pace, with no lock taken, no attempt
+ * counted, and nothing written, until the file is there and two looks in a row
+ * find it unchanged ({@link inputSettled}), which starts an attempt. A runtime
+ * started again inside the window goes on with the search the record shows. A
+ * run by hand recorded meanwhile stops the search: the window goes on as after
+ * any attempt where the partner did not arrive, and otherwise ends, since that
+ * run may have sent this party's records.
+ *
  * The first standing condition an attempt raises is carried out with the
  * disposition, for the window's own write to persist. Each attempt's run already
  * stamps it best-effort, so this is a second chance rather than the only one:
@@ -569,6 +617,23 @@ async function occupyWindow(
     | { record: ManagedExchangeRecord; lastRun: ManagedExchangeLastRun }
     | undefined;
   let replacedAtMs: number | undefined;
+  let search: InputSearch | undefined;
+  let inputMissingTold = false;
+  const ended = (
+    last: ManagedScheduleWindowDisposition,
+  ): Pick<
+    WindowOccupancy,
+    "attempts" | "disposition" | "standingCondition" | "evidenceSharedSecret"
+  > => ({
+    attempts,
+    disposition: foldWindowDisposition(
+      last,
+      partnerWasAbsent,
+      contactWasProven,
+    ),
+    ...(standingCondition !== undefined ? { standingCondition } : {}),
+    ...(evidenceSharedSecret !== undefined ? { evidenceSharedSecret } : {}),
+  });
   for (;;) {
     // A runtime going away mid-window leaves the window UNRESOLVED: it is still
     // open, and recording a miss for one this runner simply stopped occupying
@@ -586,11 +651,36 @@ async function occupyWindow(
     if (!planHoldsWindow(stored.schedule, planned, window))
       return { attempts, ended: "plan-moved" };
     if (windowMetByRecordedSuccess(stored, window, startedAtMs))
-      return { attempts, disposition: "succeeded" };
+      return { attempts, disposition: "succeeded", metByAnotherRun: true };
     evidenceSharedSecret = stored.sharedSecret;
     const readiness = managedWindowReadiness(stored);
     if (readiness.blocker !== undefined)
       return { attempts, ended: readiness.blocker };
+    // No disposition yet is this occupancy's first read of the record.
+    if (disposition === undefined) {
+      search = searchUnderWay(stored, window, startedAtMs);
+      if (search !== undefined) {
+        disposition = "failed";
+        inputMissingTold = true;
+      }
+    }
+    if (search !== undefined) {
+      const byHand = runRecordedSince(stored, search.sinceMs);
+      if (byHand?.outcome === "succeeded")
+        return { attempts, disposition: "succeeded", metByAnotherRun: true };
+      if (byHand?.outcome === "missed") search = undefined;
+      else if (byHand !== undefined && byHand.missingInput !== true)
+        return ended("failed");
+    }
+    if (search !== undefined) {
+      const look = await seams.lookForInput(readiness.directory);
+      const settled = inputSettled(search.last, look);
+      search.last = look;
+      if (!settled) {
+        await paceFrom(startedAtMs, window, seams);
+        continue;
+      }
+    }
     attempts += 1;
     let dataExchangeStarted = false;
     try {
@@ -619,6 +709,7 @@ async function occupyWindow(
         // suspected-compromise answer queues nothing; the loop head's read
         // finds its schedule off.
         disposition ??= "unattempted";
+        search = undefined;
         // Enrolling again at the stored registrar replaces the relay's key and
         // leaves every setting equal, which sameConnectionSetup cannot see.
         noDirectConnection = undefined;
@@ -647,19 +738,16 @@ async function occupyWindow(
             since: new Date(seams.now()).toISOString(),
             kind: verdict.standing,
           };
-        if (!verdict.retryable)
-          return {
-            attempts,
-            disposition: foldWindowDisposition(
-              verdict.disposition,
-              partnerWasAbsent,
-              contactWasProven,
-            ),
-            ...(standingCondition !== undefined ? { standingCondition } : {}),
-            evidenceSharedSecret,
-          };
+        if (!verdict.retryable) return ended(verdict.disposition);
         disposition = verdict.disposition;
         const endedAtMs = seams.now();
+        search = isManagedInputMissing(error)
+          ? { sinceMs: endedAtMs }
+          : undefined;
+        if (search !== undefined && !inputMissingTold) {
+          inputMissingTold = true;
+          seams.onInputMissing(id, window.closesAtMs);
+        }
         const stamped = rerunFailureLastRun(
           error,
           endedAtMs,
@@ -669,23 +757,14 @@ async function occupyWindow(
         if (stamped?.failureKind === "no-direct-connection") {
           noDirectConnection = { record: stored, lastRun: stamped };
           replacedAtMs = undefined;
+        } else if (search !== undefined) {
+          // The missing file is what a window that closes without it records.
+          noDirectConnection = undefined;
+          replacedAtMs = undefined;
         } else if (noDirectConnection !== undefined) replacedAtMs = endedAtMs;
       }
     }
-    // Paced from the failed attempt's start, and clamped to the window's own
-    // close: the loop head is what ends an occupancy, so a delay outlasting the
-    // window would hold this record's tick open past the close for nothing --
-    // and past the moment the next wake could have found the record free.
-    const pacedFromMs = seams.now();
-    await seams.delay(
-      Math.max(
-        0,
-        Math.min(
-          ATTEMPT_RATE_GAP_MS - (pacedFromMs - startedAtMs),
-          window.closesAtMs - pacedFromMs,
-        ),
-      ),
-    );
+    await paceFrom(startedAtMs, window, seams);
   }
   let lastRun: ManagedExchangeLastRun | undefined;
   if (noDirectConnection !== undefined && replacedAtMs !== undefined) {
@@ -699,21 +778,81 @@ async function occupyWindow(
         at: new Date(replacedAtMs).toISOString(),
       };
   }
+  if (disposition === undefined) return { attempts };
   return {
-    attempts,
-    ...(disposition !== undefined
-      ? {
-          disposition: foldWindowDisposition(
-            disposition,
-            partnerWasAbsent,
-            contactWasProven,
-          ),
-        }
-      : {}),
-    ...(standingCondition !== undefined ? { standingCondition } : {}),
+    ...ended(disposition),
     ...(lastRun !== undefined ? { lastRun } : {}),
-    ...(evidenceSharedSecret !== undefined ? { evidenceSharedSecret } : {}),
   };
+}
+
+/**
+ * Wait out the pacing gap after what began at `startedAtMs`, clamped to the
+ * window's own close: the loop head is what ends an occupancy, so a delay
+ * outlasting the window would hold this record's tick open past the close for
+ * nothing -- and past the moment the next wake could have found the record
+ * free.
+ */
+async function paceFrom(
+  startedAtMs: number,
+  window: ManagedScheduleWindow,
+  seams: ManagedScheduleTickSeams,
+): Promise<void> {
+  const pacedFromMs = seams.now();
+  await seams.delay(
+    Math.max(
+      0,
+      Math.min(
+        ATTEMPT_RATE_GAP_MS - (pacedFromMs - startedAtMs),
+        window.closesAtMs - pacedFromMs,
+      ),
+    ),
+  );
+}
+
+/** The search for a missing input file that `record`'s latest run left open,
+ * where that run ended inside `window` and not after `nowMs`. */
+function searchUnderWay(
+  record: ManagedExchangeRecord,
+  window: ManagedScheduleWindow,
+  nowMs: number,
+): InputSearch | undefined {
+  const { lastRun } = record;
+  if (lastRun?.missingInput !== true) return undefined;
+  const atMs = parseStoredInstant(lastRun.at);
+  return atMs >= window.opensAtMs && atMs < window.closesAtMs && atMs <= nowMs
+    ? { sinceMs: atMs }
+    : undefined;
+}
+
+/** The latest run `record` holds, where it ended after `sinceMs`. */
+function runRecordedSince(
+  record: ManagedExchangeRecord,
+  sinceMs: number,
+): ManagedExchangeLastRun | undefined {
+  const { lastRun } = record;
+  return lastRun !== undefined && parseStoredInstant(lastRun.at) > sinceMs
+    ? lastRun
+    : undefined;
+}
+
+/**
+ * Whether a look for a missing input file starts an attempt: the file is
+ * there, and the look before found it with the same size and last-modified
+ * instant, so a file still being copied is left to finish. A folder or file
+ * that two looks in a row could not read starts one too, which then ends the
+ * window with that cause.
+ */
+function inputSettled(
+  before: ManagedInputLook | undefined,
+  look: ManagedInputLook,
+): boolean {
+  if (look.kind === "missing" || before?.kind !== look.kind) return false;
+  return (
+    look.kind === "unreadable" ||
+    (before.kind === "present" &&
+      before.size === look.size &&
+      before.lastModified === look.lastModified)
+  );
 }
 
 /** Whether two readings of one record hold the same secret, connection, and
@@ -834,22 +973,24 @@ function attemptProvesContact(
  * `consecutiveMisses` unchanged.
  *
  * Only the no-show, a failure with no determinate local cause (a dropped
- * connection, a broker fault) and networks that let no direct connection open
- * are retried inside the window. The last is retried because a partner whose
- * app reloaded as the connection opened fails the same way, and a side that
- * stopped would leave its partner's later attempts to end as no-shows. Every
- * other failure -- a lapsed bound, a stored copy the run cannot use, a refused
- * saved signaling address, a provider TURN key with no token saved or whose
- * token or id the provider refused, a signing identity this browser does not
- * hold, a signing certificate either party refused, a data channel the partner
- * opened that can lose or reorder a message, an unusable input, a terms
- * shortfall, a refused disclosure, a relay key registration the registrar
- * refused, a failed rotation persist, a rotation the safety check refused over
- * a replaced secret, a partner that could not save the secret this side saved,
- * or a handshake that failed closed -- reproduces identically on the next
- * attempt, so it ends the window's occupancy where it happened. Such a refusal
- * counts no partner miss on its own, but a window that already found the
- * partner absent still folds to `"missed"` (see {@link foldWindowDisposition}).
+ * connection, a broker fault), a missing input file and networks that let no
+ * direct connection open are retried inside the window. A missing file is
+ * retried once it is in the folder ({@link occupyWindow}). The last is retried
+ * because a partner whose app reloaded as the connection opened fails the same
+ * way, and a side that stopped would leave its partner's later attempts to end
+ * as no-shows. Every other failure -- a lapsed bound, a stored copy the run
+ * cannot use, a refused saved signaling address, a provider TURN key with no
+ * token saved or whose token or id the provider refused, a signing identity
+ * this browser does not hold, a signing certificate either party refused, a
+ * data channel the partner opened that can lose or reorder a message, an input
+ * file that is there and cannot be used, a terms shortfall, a refused
+ * disclosure, a relay key registration the registrar refused, a failed rotation
+ * persist, a rotation the safety check refused over a replaced secret, a
+ * partner that could not save the secret this side saved, or a handshake that
+ * failed closed -- reproduces identically on the next attempt, so it ends the
+ * window's occupancy where it happened. Such a refusal counts no partner miss
+ * on its own, but a window that already found the partner absent still folds to
+ * `"missed"` (see {@link foldWindowDisposition}).
  *
  * An SFTP message write that was not confirmed ends the occupancy too: the
  * operator has to clear the exchange folder, and a later attempt's stamp would
@@ -907,7 +1048,7 @@ function managedScheduleWindowVerdict(
     error instanceof ManagedSignalingEndpointRefusedError ||
     (error instanceof ProviderTurnMintError && !error.retryable) ||
     error instanceof ManagedSigningIdentityMissingError ||
-    error instanceof ManagedInputError ||
+    (error instanceof ManagedInputError && !isManagedInputMissing(error)) ||
     error instanceof LinkageTermsUnsatisfiableError ||
     error instanceof ManagedExchangeSecretChangedError ||
     (error instanceof ManagedRelayRegistrationError &&

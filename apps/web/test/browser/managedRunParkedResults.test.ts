@@ -141,15 +141,16 @@ describe("a re-read of the parked results", () => {
   test("reaches the store again and replaces the transient notice while it runs", async () => {
     const created = await createRunnableExchange(newExchange());
     const afterRetry = deferredRead();
-    reads
-      .mockResolvedValueOnce({ kind: "unavailable" })
-      .mockReturnValueOnce(afterRetry.promise);
+    reads.mockResolvedValue({ kind: "unavailable" });
 
     app.render(createElement(ManagedRunSurface, { id: created.id }));
 
     await expect
       .element(page.getByRole("button", { name: "Try reading them again" }))
       .toBeInTheDocument();
+    // The click can also bring the window into focus, which reads the store of
+    // its own accord, so every read from here has the one answer.
+    reads.mockReset().mockReturnValue(afterRetry.promise);
     await page.getByRole("button", { name: "Try reading them again" }).click();
 
     await expect
@@ -170,6 +171,6 @@ describe("a re-read of the parked results", () => {
     await expect
       .element(page.getByText("1 matched record", { exact: false }))
       .toBeInTheDocument();
-    expect(reads).toHaveBeenCalledTimes(2);
+    expect(reads).toHaveBeenCalled();
   });
 });

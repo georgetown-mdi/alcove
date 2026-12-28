@@ -968,7 +968,27 @@ describe("parseManagedExchangeRecord reader-rejects-unknown", () => {
     expect(safeParseManagedExchangeRecord(written).success).toBe(false);
   });
 
-  test.each([{ oversizedInput: true as const }, {}])(
+  test("reads a window that passed while the app was closed as stored, and admits its marker only as true", () => {
+    const lastRun: ManagedExchangeLastRun = {
+      at: "2026-07-14T09:00:00.000Z",
+      outcome: "missed",
+      appNotRunning: true,
+    };
+    const record = buildManagedExchangeRecord(newExchange({ lastRun }));
+    expect(parseManagedExchangeRecord(record).lastRun).toStrictEqual(lastRun);
+    expect(
+      safeParseManagedExchangeRecord({
+        ...record,
+        lastRun: { ...lastRun, appNotRunning: false },
+      }).success,
+    ).toBe(false);
+  });
+
+  test.each([
+    { oversizedInput: true as const },
+    { missingInput: true as const },
+    {},
+  ])(
     "reads an input failure holding %o as stored, at the current version and at v10",
     (reading) => {
       const lastRun: ManagedExchangeLastRun = {

@@ -10,8 +10,10 @@ import { inferMetadata } from "@alcove/linkage-terms/metadata";
 
 import {
   ManagedInputError,
+  ManagedInputFileMissingError,
   ManagedInputFileTooLargeError,
   assessManagedInputColumns,
+  isManagedInputMissing,
   managedInputFailureKind,
   managedInputLastRun,
 } from "@psi/managed/managedInputGuard";
@@ -279,6 +281,31 @@ describe("managedInputLastRun: the bookkeeping a rejection records", () => {
     expect(lastRun.failureKind).toBe("input");
     expect(lastRun).not.toHaveProperty("singleColumnInput");
     expect(lastRun).not.toHaveProperty("oversizedInput");
+    expect(lastRun).not.toHaveProperty("missingInput");
+  });
+
+  test("stamps a missing file, in an entry the record validator admits", () => {
+    const rejection = {
+      reason: "acquire" as const,
+      cause: new ManagedInputFileMissingError("input.csv", "Riverbend"),
+    };
+    const lastRun = managedInputLastRun(rejection, at);
+    expect(lastRun).toStrictEqual({
+      at: "2026-07-14T09:00:00.000Z",
+      outcome: "failed",
+      failureKind: "input",
+      missingInput: true,
+    });
+    expect(lastRunSchema.parse(lastRun)).toStrictEqual(lastRun);
+    expect(() =>
+      lastRunSchema.parse({ ...lastRun, missingInput: false }),
+    ).toThrow();
+    expect(isManagedInputMissing(new ManagedInputError(rejection))).toBe(true);
+    expect(
+      isManagedInputMissing(
+        new ManagedInputError({ reason: "acquire", cause: new Error("gone") }),
+      ),
+    ).toBe(false);
   });
 
   test("stamps an acquire rejection over the size limit, in an entry the record validator admits", () => {

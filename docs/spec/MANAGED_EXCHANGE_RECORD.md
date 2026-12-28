@@ -879,7 +879,9 @@ invalidate it:
   metadata, which a v9 reader refuses too. v11 takes a literal of its own
   because it admits the `shared-name` and `message-write-unconfirmed` values of
   `lastRun.failureKind`, which a v10 reader refuses. v11 also takes `lastRun.turnKeyFailure`, with no literal of its own. v11 also takes
-  `lastRun.oversizedInput`, with no literal of its own. v11 also takes the
+  `lastRun.oversizedInput`, with no literal of its own. v11 also takes
+  `lastRun.missingInput` and `lastRun.appNotRunning`, with no literal of their
+  own. v11 also takes the
   `sftp-connections-refused` value of `lastRun.failureKind`, with no literal of
   its own. v11 also takes the `partner-data-unusable` and `other-run-files`
   values of `lastRun.failureKind`, and `lastRun.filesIgnoredPastAgeMs`, with no

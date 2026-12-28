@@ -831,13 +831,41 @@ describe("runHistoryEntries lists the runs the record keeps", () => {
     ]);
   });
 
-  test("names the size limit on the input failure that was over it, and not on one with no size marker", () => {
+  test("a window that passed while the app was closed says so, and that no run was started", () => {
+    const recentRuns: Array<ManagedExchangeLastRun> = [
+      {
+        at: "2026-07-03T09:00:00.000Z",
+        outcome: "missed",
+        appNotRunning: true,
+      },
+      { at: "2026-07-02T09:00:00.000Z", outcome: "missed" },
+    ];
+    const [closed, missed] = runHistoryEntries(
+      parseManagedExchangeRecord({
+        ...record("inviter"),
+        lastRun: recentRuns[0],
+        recentRuns,
+      }),
+    );
+    expect(closed.outcome).toBe("This app was not running during this window");
+    expect(closed.disclosure).toContain("no run was started");
+    expect(missed.outcome).toBe("Partner did not arrive");
+    expect(missed.disclosure).not.toContain("no run was started");
+  });
+
+  test("names the size limit on the input failure that was over it, a missing file, and neither with no marker", () => {
     const recentRuns: Array<ManagedExchangeLastRun> = [
       {
         at: "2026-07-02T09:00:00.000Z",
         outcome: "failed",
         failureKind: "input",
         oversizedInput: true,
+      },
+      {
+        at: "2026-07-01T10:00:00.000Z",
+        outcome: "failed",
+        failureKind: "input",
+        missingInput: true,
       },
       {
         at: "2026-07-01T09:00:00.000Z",
@@ -854,6 +882,7 @@ describe("runHistoryEntries lists the runs the record keeps", () => {
     );
     expect(entries.map((entry) => entry.failure)).toEqual([
       "your input file is larger than the 200 MB maximum",
+      "there was no input.csv in this exchange's folder",
       "your input file could not be used",
     ]);
   });

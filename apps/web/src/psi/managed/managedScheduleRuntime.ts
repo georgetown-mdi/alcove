@@ -56,6 +56,7 @@ import {
 } from "../resultSizeProjection";
 import {
   parkRunResults,
+  readParkedResults,
   recordParkedResultsRefusal,
   recordResultsTooLarge,
   recordResultsWrittenToFolder,
@@ -73,11 +74,11 @@ import {
 import { automaticBackupOnMarker } from "./managedBackupState";
 import { backUpManagedExchangeToFolder } from "./managedExchangeExport";
 
+import { betweenVisitNotice, inputMissingNotice } from "./betweenVisitNotice";
 import {
   betweenVisitNotificationsArmed,
   showBetweenVisitNotice,
 } from "./betweenVisitNotifier";
-import { betweenVisitNotice } from "./betweenVisitNotice";
 
 import {
   getManagedExchange,
@@ -89,8 +90,10 @@ import {
   getManagedLocalState,
   listReadableManagedLocalState,
 } from "./managedLocalState";
+import { announceScheduledRecordChange } from "./managedRecordChanges";
 import { applyWaitingAppUpdateBetweenRuns } from "./managedAppUpdate";
 import { awaitManagedExchangeLockTurn } from "./managedExchangeLock";
+import { lookForManagedInput } from "./managedInputHandle";
 import { runManagedExchangeInBrowser } from "./managedRunDriver";
 import { tickManagedSchedules } from "./managedScheduleRunner";
 
@@ -204,6 +207,12 @@ export interface BetweenVisitNoticeSeams {
   listRecords: () => Promise<ManagedExchangeReadableRecords>;
   /** Each record's local sibling state, which holds the backup marker. */
   listLocalState: () => Promise<Map<string, ManagedLocalState>>;
+  /** How many records the scheduled run of exchange `id` that ended at
+   * `runAt` matched, where the exchange's page states it. */
+  matchedRecordCount: (
+    id: string,
+    runAt: string,
+  ) => Promise<number | undefined>;
   /** Whether a notice raised now would be shown at all. */
   armed: () => boolean;
   /** Show one notice. Never rejects: a platform that refuses one leaves the
@@ -237,8 +246,13 @@ export function startManagedScheduleRuntime(
   // start on an aborted signal and holds it to scheduling nothing at all.
   if (signal.aborted) return;
   const tick = options.tick ?? tickManagedSchedules;
-  const seams = options.seams ?? browserScheduleTickSeams(signal);
   const notices = options.notices ?? browserBetweenVisitNoticeSeams();
+  const seams =
+    options.seams ??
+    browserScheduleTickSeams(
+      signal,
+      (id, closesAtMs) => void raiseInputMissingNotice(id, closesAtMs, notices),
+    );
   const checkForAppUpdate = options.checkForAppUpdate ?? checkForAppShellUpdate;
   const inFlight = new Set<string>();
   const announced = new Map<string, string>();
@@ -274,20 +288,31 @@ export function startManagedScheduleRuntime(
 /** The platform boundary: the store, the clock, an abort-aware delay, and the
  * browser run driver. The record read is the store's per-entry one, never the
  * strict list the attended surfaces take: an unattended wake has nobody present
- * to meet the read-failed recovery surface a wholesale rejection routes to. */
+ * to meet the read-failed recovery surface a wholesale rejection routes to.
+ * Each schedule write and each finished attempt is announced to the pages open
+ * in this window ({@link ./managedRecordChanges.ts}). */
 export function browserScheduleTickSeams(
   signal: AbortSignal,
+  onInputMissing: ManagedScheduleTickSeams["onInputMissing"] = () => undefined,
 ): ManagedScheduleTickSeams {
   return {
     now: () => Date.now(),
     listRecords: listReadableManagedExchanges,
     readRecord: getManagedExchange,
     listLocalState: listReadableManagedLocalState,
-    persistAdvance: persistManagedExchangeScheduleAdvance,
+    persistAdvance: (id, advance) =>
+      persistManagedExchangeScheduleAdvance(id, advance).finally(
+        announceScheduledRecordChange,
+      ),
     delay: (ms) => delayUntilAborted(ms, signal),
     awaitLockTurn: awaitManagedExchangeLockTurn,
     stopped: () => signal.aborted,
-    runAttempt: (attempt) => runUnattendedAttempt(attempt, signal),
+    runAttempt: (attempt) =>
+      runUnattendedAttempt(attempt, signal).finally(
+        announceScheduledRecordChange,
+      ),
+    lookForInput: lookForManagedInput,
+    onInputMissing,
     applyWaitingAppUpdate: () => applyWaitingAppUpdateBetweenRuns(),
   };
 }
@@ -299,9 +324,24 @@ function browserBetweenVisitNoticeSeams(): BetweenVisitNoticeSeams {
     now: () => Date.now(),
     listRecords: listReadableManagedExchanges,
     listLocalState: async () => (await listReadableManagedLocalState()).states,
+    matchedRecordCount: keptMatchedRecordCount,
     armed: betweenVisitNotificationsArmed,
     show: showBetweenVisitNotice,
   };
+}
+
+/** The matched-record count beside the results of the run that ended at
+ * `runAt`, which the exchange's page states; `undefined` where none is kept. */
+async function keptMatchedRecordCount(
+  id: string,
+  runAt: string,
+): Promise<number | undefined> {
+  const read = await readParkedResults(id);
+  if (read.kind !== "parked") return undefined;
+  const entry = read.results.entries.find((kept) => kept.runAt === runAt);
+  return entry !== undefined && "matchedRecordCount" in entry
+    ? entry.matchedRecordCount
+    : undefined;
 }
 
 /**
@@ -344,6 +384,10 @@ export async function raiseBetweenVisitNotices(
     for (const entry of reported) {
       const record = stored.get(entry.id);
       if (record === undefined) continue;
+      const matchedRecordCount =
+        entry.disposition === "succeeded" && record.lastRun !== undefined
+          ? await seams.matchedRecordCount(entry.id, record.lastRun.at)
+          : undefined;
       const notice = betweenVisitNotice({
         record,
         local: localState.get(entry.id),
@@ -354,6 +398,8 @@ export async function raiseBetweenVisitNotices(
         ...(entry.disposition !== undefined
           ? { disposition: entry.disposition }
           : {}),
+        ...(entry.metByAnotherRun === true ? { metByAnotherRun: true } : {}),
+        ...(matchedRecordCount !== undefined ? { matchedRecordCount } : {}),
         now,
       });
       if (notice === undefined) {
@@ -368,6 +414,33 @@ export async function raiseBetweenVisitNotices(
     log.warn(
       "scheduled managed exchange notifications were not raised for this wake; " +
         "every state still reaches the next visit:",
+      error,
+    );
+  }
+}
+
+/**
+ * Tell the operator that a window found no input file, while there is still
+ * time to put it in the folder. The runner calls for it once in a window, and
+ * the notices raised as the window ends say nothing more of the missing file.
+ *
+ * Never rejects, as {@link raiseBetweenVisitNotices} never does.
+ */
+export async function raiseInputMissingNotice(
+  id: string,
+  closesAtMs: number,
+  seams: BetweenVisitNoticeSeams,
+): Promise<void> {
+  try {
+    if (!seams.armed()) return;
+    const { records } = await seams.listRecords();
+    const record = records.find((stored) => stored.id === id);
+    if (record !== undefined)
+      await seams.show(inputMissingNotice(record, closesAtMs));
+  } catch (error) {
+    log.warn(
+      `scheduled managed exchange ${id}: the missing input file was not ` +
+        `notified; the exchange's page still shows it:`,
       error,
     );
   }

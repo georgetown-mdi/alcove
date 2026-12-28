@@ -315,6 +315,8 @@ function seamsForDueWindow(
           during();
           return Promise.resolve(undefined);
         }),
+      lookForInput: () => Promise.resolve({ kind: "missing" }),
+      onInputMissing: () => undefined,
       delay: () => Promise.resolve(),
       stopped: () => false,
       applyWaitingAppUpdate: () => applyWaitingAppUpdateBetweenRuns(),

@@ -29,6 +29,10 @@ import {
   WEBSOCKET_RELAY_URL_LABEL,
 } from "@psi/transport/ownRelaySetting";
 import {
+  MISSING_INPUT_CLAUSE,
+  recordedRelayStep,
+} from "@psi/managed/managedFailureNotice";
+import {
   OVERSIZED_INPUT_CLAUSE,
   TERMS_MAY_BE_DISCLOSED,
   tooLargeFailureClause,
@@ -38,7 +42,6 @@ import { dateTimeLabel } from "@psi/formatting";
 import { defaultRelayRefusalReason } from "@psi/transport/defaultRelayRefusal";
 import { recentRunsOf } from "@psi/managed/managedRecordLastRun";
 import { recordedHealNote } from "@psi/managed/managedHealNote";
-import { recordedRelayStep } from "@psi/managed/managedFailureNotice";
 import { turnKeyFailureText } from "@psi/transport/providerTurn";
 
 import {
@@ -362,7 +365,7 @@ export function scheduleView(
   const unchangedInput = unchangedInputNote(record.lastRun, inputModifiedAtMs);
   return {
     cadence: scheduleCadenceLine(schedule),
-    dueLine: scheduleDueLine(scheduleDueness(schedule, now)),
+    dueLine: scheduleDueLine(scheduleDueness(schedule, now, record.lastRun)),
     attendanceNote: scheduleAttendanceNote(installedRuntime),
     partnerText: partnerScheduleText(schedule, now),
     ...(coordination !== undefined ? { coordination } : {}),
@@ -415,6 +418,13 @@ const OUTCOME_LABELS: Record<ManagedExchangeLastRun["outcome"], string> = {
   missed: "Partner did not arrive",
   skipped: "Skipped",
 };
+
+/** An entry's outcome, phrased for display. */
+function outcomeLabel(entry: ManagedExchangeLastRun): string {
+  return entry.outcome === "missed" && entry.appNotRunning === true
+    ? "This app was not running during this window"
+    : OUTCOME_LABELS[entry.outcome];
+}
 
 /** The display phrase for each recorded failure kind, completing a sentence
  * that starts with the outcome. */
@@ -470,6 +480,8 @@ function failureLabel(entry: ManagedExchangeLastRun): string | undefined {
   if (kind === undefined) return undefined;
   if (kind === "input" && entry.oversizedInput === true)
     return OVERSIZED_INPUT_CLAUSE;
+  if (kind === "input" && entry.missingInput === true)
+    return MISSING_INPUT_CLAUSE;
   if (kind === "too-large") return tooLargeFailureClause(entry);
   const relayStep = recordedRelayStep(entry);
   return relayStep === undefined
@@ -486,9 +498,9 @@ const SUCCEEDED_DISCLOSURE =
 const NOTHING_DISCLOSED =
   "Nothing was disclosed - the run stopped before any data was exchanged.";
 
-/** The disclosure line for an agreed window the schedule skipped: no run began
- * at all, so the sentence above, which speaks of a run that stopped, would
- * overstate what happened. */
+/** The disclosure line for an agreed window the schedule skipped, or that
+ * passed while this app was not running: no run began at all, so the sentence
+ * above, which speaks of a run that stopped, would overstate what happened. */
 const SKIPPED_DISCLOSURE =
   "Nothing was disclosed - no run was started, and this exchange's secret is unchanged.";
 
@@ -621,7 +633,7 @@ export function runHistoryEntries(
     const disclosure =
       entry.outcome === "succeeded"
         ? SUCCEEDED_DISCLOSURE
-        : entry.outcome === "skipped"
+        : entry.outcome === "skipped" || entry.appNotRunning === true
           ? SKIPPED_DISCLOSURE
           : NON_SUCCEEDED_DISCLOSURES[disclosurePosition(entry)];
     const turnKey =
@@ -633,7 +645,7 @@ export function runHistoryEntries(
     return {
       at: entry.at,
       when: dateTimeLabel(new Date(entry.at)),
-      outcome: OUTCOME_LABELS[entry.outcome],
+      outcome: outcomeLabel(entry),
       ...(failure !== undefined ? { failure } : {}),
       ...(turnKey !== undefined
         ? { failureDetail: `${turnKey.cause} ${turnKey.step}` }

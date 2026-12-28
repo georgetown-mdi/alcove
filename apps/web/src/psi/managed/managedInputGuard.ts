@@ -37,6 +37,23 @@ type ManagedInputRejection =
       singleColumn: boolean;
     };
 
+/** Raised when the working folder holds no input file under its one name
+ * at run start. Set as the `cause` of the benign
+ * {@link ManagedInputError} `"acquire"` rejection, holding the file name looked
+ * for and the folder's own name so the run surface can name both. */
+export class ManagedInputFileMissingError extends Error {
+  /** The name the run looked for. */
+  readonly fileName: string;
+  /** The working folder's own name, the leaf its handle reports. */
+  readonly folderName: string;
+  constructor(fileName: string, folderName: string, options?: ErrorOptions) {
+    super(`no ${fileName} in the folder ${folderName}`, options);
+    this.name = "ManagedInputFileMissingError";
+    this.fileName = fileName;
+    this.folderName = folderName;
+  }
+}
+
 /** Raised where the input file is over the size the app reads, before any of
  * it is read. Set as the `cause` of a {@link ManagedInputError} `"acquire"`
  * rejection. */
@@ -71,6 +88,15 @@ export class ManagedInputError extends Error {
   }
 }
 
+/** Whether a run stopped because its folder held no input file. */
+export function isManagedInputMissing(error: unknown): boolean {
+  return (
+    error instanceof ManagedInputError &&
+    error.rejection.reason === "acquire" &&
+    error.rejection.cause instanceof ManagedInputFileMissingError
+  );
+}
+
 /**
  * The `lastRun` failure kind a rejection records: `"acquire"` is the retryable
  * `"input"` state, `"columns"` the `"terms-shortfall"` state, which the same
@@ -86,19 +112,22 @@ export function managedInputFailureKind(
 
 /**
  * The `lastRun` bookkeeping a rejection records, including the one-column
- * reading and a file over the size limit: a later visit has only the record,
- * and without them would send the operator to renegotiate terms over a
- * delimiter problem, or to look for a file that is there.
+ * reading, a missing file, and a file over the size limit: a later visit has
+ * only the record, and without them would send the operator to renegotiate
+ * terms over a delimiter problem, or to look for a file that is there.
  */
 export function managedInputLastRun(
   rejection: ManagedInputRejection,
   at: number,
 ): ManagedExchangeLastRun {
   const lastRun = failedRun(at, "failed", managedInputFailureKind(rejection));
-  if (rejection.reason === "acquire")
-    return rejection.cause instanceof ManagedInputFileTooLargeError
-      ? { ...lastRun, oversizedInput: true }
-      : lastRun;
+  if (rejection.reason === "acquire") {
+    if (rejection.cause instanceof ManagedInputFileTooLargeError)
+      return { ...lastRun, oversizedInput: true };
+    if (rejection.cause instanceof ManagedInputFileMissingError)
+      return { ...lastRun, missingInput: true };
+    return lastRun;
+  }
   return rejection.singleColumn
     ? { ...lastRun, singleColumnInput: true }
     : lastRun;

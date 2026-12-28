@@ -31,6 +31,7 @@ import { classifyManagedRunFailure } from "@recurring/managedRunLaunchModel";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { enrollManagedRelayRegistrar } from "@psi/managed/managedRelayRegistration";
 import { listReadableManagedLocalState } from "@psi/managed/managedLocalState";
+import { lookForManagedInput } from "@psi/managed/managedInputHandle";
 import { reinviteManagedExchange } from "@psi/managed/managedReinviteDriver";
 import { runManagedRerun } from "@psi/managed/managedRun";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
@@ -406,6 +407,8 @@ describe("a scheduled attempt stopped for a re-invite", () => {
       listRecords: listReadableManagedExchanges,
       readRecord: getManagedExchange,
       awaitLockTurn: awaitManagedExchangeLockTurn,
+      lookForInput: lookForManagedInput,
+      onInputMissing: () => undefined,
       listLocalState: listReadableManagedLocalState,
       persistAdvance: persistManagedExchangeScheduleAdvance,
       delay: () => Promise.resolve(),
@@ -484,6 +487,8 @@ function tickSeams(
     listRecords: listReadableManagedExchanges,
     readRecord: getManagedExchange,
     awaitLockTurn: awaitManagedExchangeLockTurn,
+    lookForInput: lookForManagedInput,
+    onInputMissing: () => undefined,
     listLocalState: listReadableManagedLocalState,
     persistAdvance: persistManagedExchangeScheduleAdvance,
     delay: () => Promise.resolve(),

@@ -104,6 +104,13 @@ export function keepRunningChecklist(options: {
   ];
 }
 
+/** Where a browser tab's reader turns on notifications, which only the
+ * installed app shows. */
+export const NOTIFICATIONS_IN_INSTALLED_APP =
+  "To be notified when a scheduled run finishes, needs you, or does not " +
+  "happen, open this exchange in the installed app and choose Notify me " +
+  "between visits there.";
+
 /** What the readiness check found about the exchange's folder. */
 export type FolderReadiness =
   | "unsupported"

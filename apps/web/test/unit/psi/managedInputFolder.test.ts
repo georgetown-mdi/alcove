@@ -2,16 +2,19 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import {
   MANAGED_INPUT_FILE_NAME,
-  ManagedInputFileMissingError,
   acquireManagedInput,
+  lookForManagedInput,
   readManagedInputColumns,
   requestRunInputPermission,
 } from "@psi/managed/managedInputHandle";
 import {
+  ManagedInputError,
+  ManagedInputFileMissingError,
+} from "@psi/managed/managedInputGuard";
+import {
   writeResultsToWorkingDirectory,
   writeRunResultsToWorkingFolder,
 } from "@psi/managed/managedWorkingDirectory";
-import { ManagedInputError } from "@psi/managed/managedInputGuard";
 
 import type {
   HandlePermissionMode,
@@ -212,6 +215,50 @@ describe("reading a run's input from the working folder", () => {
       ),
     ).rejects.toBeInstanceOf(ManagedInputError);
     expect(folder.lookups).toEqual([]);
+  });
+});
+
+describe("looking for an input file a window waits for", () => {
+  const folderReading = (getFile: () => Promise<File>) =>
+    ({
+      name: "Riverbend exchange",
+      getFileHandle: () => Promise.resolve({ getFile }),
+    }) as unknown as FileSystemDirectoryHandle;
+
+  test("tells a missing file from one that is there, without parsing it", async () => {
+    parse.mockClear();
+    const entries = new Map<string, string>();
+    const folder = fakeFolder("Riverbend exchange", entries);
+    expect(await lookForManagedInput(folder.handle, granted)).toEqual({
+      kind: "missing",
+    });
+
+    entries.set(MANAGED_INPUT_FILE_NAME, "ssn\n");
+    expect(await lookForManagedInput(folder.handle, granted)).toMatchObject({
+      kind: "present",
+      size: 4,
+    });
+    expect(parse).not.toHaveBeenCalled();
+    expect(folder.lookups.every(({ create }) => !create)).toBe(true);
+  });
+
+  test("a permission that lapsed or a file that will not open is unreadable, and nothing is asked", async () => {
+    const { layer, calls } = statefulPermission("granted");
+    const folder = fakeFolder(
+      "Riverbend exchange",
+      new Map([[MANAGED_INPUT_FILE_NAME, "ssn\n"]]),
+    );
+    expect(await lookForManagedInput(folder.handle, layer)).toEqual({
+      kind: "unreadable",
+    });
+    expect(calls).toEqual(["query read"]);
+
+    const unopenable = folderReading(() =>
+      Promise.reject(new DOMException("no", "NotReadableError")),
+    );
+    expect(await lookForManagedInput(unopenable, granted)).toEqual({
+      kind: "unreadable",
+    });
   });
 });
 

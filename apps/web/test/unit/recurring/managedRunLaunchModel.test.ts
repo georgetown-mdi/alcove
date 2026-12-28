@@ -37,6 +37,7 @@ import { managedStandingConditionView } from "@recurring/managedStandingConditio
 
 import {
   ManagedInputError,
+  ManagedInputFileMissingError,
   ManagedInputFileTooLargeError,
   managedInputLastRun,
 } from "@psi/managed/managedInputGuard";
@@ -76,7 +77,6 @@ import { serverRefusalRetry } from "@psi/transport/serverRefusalRetry";
 import {
   HandlePermissionError,
   MANAGED_INPUT_FILE_NAME,
-  ManagedInputFileMissingError,
   acquireManagedInput,
 } from "@psi/managed/managedInputHandle";
 
@@ -377,10 +377,19 @@ describe("classifyManagedRunFailure: pre-connection benign states from the error
     [
       "a missing file",
       new ManagedInputFileMissingError(MANAGED_INPUT_FILE_NAME, "Riverbend"),
+      "There was no input.csv in this exchange's folder.",
     ],
-    ["a refused permission", new HandlePermissionError("denied", "read")],
-    ["an unreadable file", new Error("Unexpected quote in field")],
-  ])("%s keeps the fixed copy in the notification's text", (_name, cause) => {
+    [
+      "a refused permission",
+      new HandlePermissionError("denied", "read"),
+      "The input file could not be read.",
+    ],
+    [
+      "an unreadable file",
+      new Error("Unexpected quote in field"),
+      "The input file could not be read.",
+    ],
+  ])("%s is named in the record's text", (_name, cause, said) => {
     const recorded = managedRunTierFailure(
       "input",
       record({
@@ -390,17 +399,13 @@ describe("classifyManagedRunFailure: pre-connection benign states from the error
     );
     if (!("message" in recorded))
       throw new Error("expected the input alert state");
-    expect(recorded.message).toContain(
-      "The input file is missing, unreadable, or lacks the columns this " +
-        "exchange needs.",
-    );
+    expect(recorded.message).toContain(said);
     expect(recorded.message).not.toContain("maximum");
   });
 
   test("a refused folder permission says the site was not allowed to edit the folder, and a parse failure keeps the fixed copy", () => {
-    // A refused permission leaves the input unread; the fixed copy's "missing,
-    // could not be read, or does not have the columns" would send the operator
-    // to check a file that was never looked at. A denied state shows no prompt
+    // A refused permission leaves the input unread; the fixed copy would send
+    // the operator to check a file that was never looked at. A denied state shows no prompt
     // on a re-run, so choosing the folder again is the remedy named first.
     const inputFailureOf = (cause: unknown) =>
       classifyAgainstOneRecord(
@@ -430,9 +435,7 @@ describe("classifyManagedRunFailure: pre-connection benign states from the error
 
     const unparsed = inputFailureOf(new Error("Unexpected quote in field"));
     expect(unparsed.kind).toBe("input");
-    expect(unparsed.message).toContain(
-      "is missing, unreadable, or lacks the columns",
-    );
+    expect(unparsed.message).toContain("The input file could not be read.");
     expect(unparsed.message).not.toMatch(/allowed to edit|Unexpected quote/);
   });
 
@@ -529,7 +532,7 @@ describe("classifyManagedRunFailure: pre-connection benign states from the error
     );
     expect(onFileRead.requested).toEqual(["readwrite"]);
     expect(onFileRead.failure.message).toContain(
-      "is missing, unreadable, or lacks the columns",
+      "The input file could not be read.",
     );
     expect(onFileRead.failure.message).not.toMatch(/allowed to edit/);
   });

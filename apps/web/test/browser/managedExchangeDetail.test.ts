@@ -27,6 +27,7 @@ import {
   getManagedExchange,
   openManagedExchangeDatabase,
   persistManagedExchangeScheduleAdvance,
+  recordManagedExchangeLastRun,
   updateManagedExchangeLocalFields,
 } from "@psi/managed/managedExchangeStore";
 import {
@@ -45,6 +46,7 @@ import {
 import { CLOUDFLARE_RELAY_NOT_CHECKED } from "@exchange/exchangeRelayCheckModel";
 import { ManagedExchangeDetail } from "@recurring/ManagedExchangeDetail";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
+import { announceScheduledRecordChange } from "@psi/managed/managedRecordChanges";
 import { applyManagedExchangeLastRun } from "@psi/managed/managedRecordLastRun";
 import { applyManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
 
@@ -1081,6 +1083,50 @@ describe("managed exchange detail local fields against the real store", () => {
     // for, and the miss the escalation counts is not erased.
     expect(saved?.schedule?.nextWindow).toBe(advanced.nextWindow);
     expect(saved?.schedule?.consecutiveMisses).toBe(1);
+  });
+
+  test("a page left open shows each new outcome and keeps an unsaved edit", async () => {
+    const anchor = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    const { id } = await createManagedExchange({
+      label: "Riverbend quarterly",
+      exchangeFile: exchangeFile(),
+      side: "inviter",
+      sharedSecret: "A".repeat(43),
+      schedule: { ...dailySchedule(), anchor, nextWindow: anchor },
+    });
+    app.render(createElement(ManagedRunSurface, { id }));
+    const label = page.getByRole("textbox", { name: "Label" });
+    const every = page.getByLabelText("A window opens every (days)");
+    await label.fill("Riverbend monthly");
+    await every.fill("7");
+    await expect
+      .element(page.getByText("Run window open now", { exact: false }))
+      .toBeInTheDocument();
+
+    await recordManagedExchangeLastRun(
+      id,
+      { at: new Date(Date.now() - 60_000).toISOString(), outcome: "missed" },
+      Date.now(),
+    );
+    announceScheduledRecordChange();
+    await expect
+      .element(page.getByText("Partner did not arrive").first())
+      .toBeInTheDocument();
+    await expect.element(label).toHaveValue("Riverbend monthly");
+    await expect.element(every).toHaveValue("7");
+
+    await recordManagedExchangeLastRun(
+      id,
+      { at: new Date().toISOString(), outcome: "succeeded" },
+      Date.now(),
+    );
+    window.dispatchEvent(new Event("focus"));
+    await expect
+      .element(page.getByText("Next run window:", { exact: false }))
+      .toBeInTheDocument();
+    await expect.element(label).toHaveValue("Riverbend monthly");
+    await expect.element(every).toHaveValue("7");
+    expect((await getManagedExchange(id))?.label).toBe("Riverbend quarterly");
   });
 
   test("an edited cadence replaces the schedule, bookkeeping and all", async () => {

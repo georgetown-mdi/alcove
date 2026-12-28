@@ -21,7 +21,7 @@ reads, is treated as an unexplained failure, and its run history states
 | --- | --- | --- |
 | `"succeeded"` | The run completed | It replaces whatever failure the entry held |
 | `"failed"` | The run stopped, or completed with no usable result | [The failure kind](#the-failure-kinds) says why |
-| `"missed"` | A no-show: the wait for the other party's runner spent its whole budget with nobody arriving, so no handshake ran | It is the whole account, with no `failureKind`. It is benign, and is retried at the next window or whenever the operator runs the exchange again |
+| `"missed"` | A no-show: the wait for the other party's runner spent its whole budget with nobody arriving, so no handshake ran. Also an agreed window the [catch-up on wake](MANAGED_EXCHANGE_SCHEDULE.md#catch-up-on-wake) found elapsed with no run in it, which holds `appNotRunning` | It is the whole account, with no `failureKind`. It is benign, and is retried at the next window or whenever the operator runs the exchange again |
 | `"skipped"` | No current build writes it. An earlier build's scheduled runner declined to open an agreed window while the exchange was [on hold](#a-record-an-earlier-build-put-on-hold) | Nothing connected and nothing rotated, so it is neither a run nor a no-show, and it has no `failureKind` |
 | `"desynced"` | No current build writes it: a handshake that fails over different secrets records `"failed"` with `"auth"` | The run history labels it "Out of sync" and states that nothing was disclosed; the other surfaces treat it as a failed run |
 
@@ -55,7 +55,7 @@ words:
 | `failureKind` | Recorded when | Sent | What the operator is told to do | Retry |
 | --- | --- | --- | --- | --- |
 | `"custody-unreadable"` | The record failed the runnable check at the run's read inside the run+rotate lock: it is gone, is not a valid record, or holds a configuration only. The run stops before it reads the input file or connects, and rotates nothing | Nothing | Reload the list and open the exchange again | No: a run reads the same unusable stored copy every time |
-| `"input"` | The input file was missing, moved, or unreadable at run start, or was over `MAX_CSV_FILE_BYTES` (`packages/csv/src/file.ts`), which is checked before any of it is read. Found before any connection | Nothing | Put the file in place. Where the entry holds `oversizedInput`, use a smaller file or the command-line tool | No: a run needs the file in place, which clears it |
+| `"input"` | The input file was missing (the entry holds `missingInput`) or unreadable at run start, or was over `MAX_CSV_FILE_BYTES` (`packages/csv/src/file.ts`), which is checked before any of it is read. Found before any connection | Nothing | Put the file in place. Where the entry holds `oversizedInput`, use a smaller file or the command-line tool | No: a run needs the file in place, which clears it. Inside a scheduled window, a missing file is [looked for until the window closes](MANAGED_EXCHANGE_SCHEDULE.md#a-window-whose-input-file-is-missing) |
 | `"terms-shortfall"` | The file was read and cannot satisfy every linkage key the standing terms declare. The run-start input guard refuses it, or the run boundary's own `assertLinkageTermsSatisfiable` inside the pre-connection prepare | Nothing | Use a file covering every agreed key, or agree on terms again with the partner out of band. Where the entry holds `singleColumnInput`, correct the file's separator | No: the same file falls short of the same keys, so choosing it again is no remedy |
 | `"signing-identity-missing"` | An exchange that signs stopped before connecting because this browser holds no usable identity under the fingerprint `signingIdentity` names (`ManagedSigningIdentityMissingError`) | Nothing | Load the identity from its file. Without the file, choose another in the exchange's receipt setting; then an inviter re-invites, and an acceptor runs the exchange and asks the partner to trust the new fingerprint | No: a run cannot sign until its identity is loaded in this browser |
 | `"turn-provider-credential"` | The run stopped before connecting because it could not mint from the provider TURN key `ownRelay` names: this browser holds no API token for the key, or the provider answered HTTP 401, 403, or 404, refusing the token or the key id (`ProviderTurnMintError`, [RELAY_CREDENTIALS.md](RELAY_CREDENTIALS.md#provider-minted-credentials)). A mint that failed for any other cause records `"transport"` | Nothing | Check the key id and API token under Connection settings | No: a run cannot mint until the token is saved, or the key id or token the provider refused is changed |
@@ -95,7 +95,7 @@ surfaces name the cause and the remedy in the row above:
   holding `defaultRelayOff`.
 - **The saved-exchanges list** names the latest run's kind and the shortest form
   of its remedy. It states no remedy for `"transport"` without
-  `defaultRelayOff`, `"cancelled"`, `"custody-unreadable"`, or an `"input"` entry without `oversizedInput`. A
+  `defaultRelayOff`, `"cancelled"`, `"custody-unreadable"`, or an `"input"` entry with neither `oversizedInput` nor `missingInput`. A
   lapsed secret takes the line instead, as does a standing condition where it
   supplies the tier ([The standing condition](#the-standing-condition)). A
   `"partner-data-unusable"` warning whose run is not the one that line states
@@ -113,7 +113,8 @@ surfaces name the cause and the remedy in the row above:
   every kind but `"custody-unreadable"`, `"storage"`,
   `"partner-stopped-responding"`, `"shard-stalled"`, `"cancelled"`,
   `"transport"`, and an `"auth"` failure that an import or a standing `"storage"`
-  condition explains. Where a window was missed and `lastRun` holds a failure
+  condition explains. An `"input"` entry holding `missingInput` is notified while
+  its window is still open, and not again as the window ends. Where a window was missed and `lastRun` holds a failure
   this notifies of, from an attended run or a scheduled one, the notification is
   that failure's. A kind already notified of is not repeated by the windows
   after it, except `"partner-data-unusable"`: each run that ends that way is
@@ -172,8 +173,8 @@ surfaces name the cause and the remedy in the row above:
   run's date, and a re-invite, an edit, or turning the schedule off leaves it.
   The entry it is read from is kept in the list past the bound
   ([`recentRuns`](MANAGED_EXCHANGE_RECORD.md#record-shape)). While it stays, the
-  notification of a missed window says to open the app rather than that no
-  action is needed. The schedule is not paused.
+  notification of a missed window says to open the app rather than how to run
+  sooner. The schedule is not paused.
 - **`"partner-data-unusable"`: a limit.** The export artifact has `lastRun` and
   not `recentRuns`, so a copy imported in another browser has the warning only
   where this entry was the latest when the file was made.
@@ -229,7 +230,9 @@ written `false`.
 
 | Member | Held by | Value | What it changes |
 | --- | --- | --- | --- |
-| `oversizedInput` | `"input"` | `true` where the file was over `MAX_CSV_FILE_BYTES` | The list and the notification name that limit and the command-line tool, and the run history names the limit. Without it, the list and the run history say only that the input file could not be used, and the notification says it is missing, unreadable, or lacks the columns |
+| `oversizedInput` | `"input"` | `true` where the file was over `MAX_CSV_FILE_BYTES` | The list and the notification name that limit and the command-line tool, and the run history names the limit. Without it or `missingInput`, the list and the run history say only that the input file could not be used, and the notification says it could not be read |
+| `missingInput` | `"input"` | `true` where the folder held no input file | The list and the run history say that there was no input file in the folder. An entry an earlier build wrote for a missing file does not hold it |
+| `appNotRunning` | `"missed"` | `true` on an entry the [catch-up on wake](MANAGED_EXCHANGE_SCHEDULE.md#catch-up-on-wake) wrote for a window that passed unattempted, unless the record held no working folder at the wake | The list, the run history, and the notification say that this app was not running during the window. Without it they say that the partner did not arrive. A limit: the app does not know why it made no attempt, so a computer that slept through the window, and a copy imported after it, read the same |
 | `singleColumnInput` | `"terms-shortfall"` | `true` where the file the run-start input guard read came out as one column, the shape a file separated by something other than this record's `csvDelimiter` comes out as | The notification states the separator remedy, and without it the agreed-keys one |
 | `tooLargeBound` | `"too-large"` | `"partner-ceiling"`, the most values the partner stated it can receive, or `"webrtc-message"`, the bytes one WebRTC message holds, which only an earlier build wrote | The list, the run history, and the notification name that bound, and the notification gives the figure of the second. Without it they name no bound |
 | `setUncounted` | `"too-large"` | `true` where the first-round check could not count the set, so no bound was found crossed. A current build then writes no `tooLargeBound` | The surfaces say the set could not be counted and name no bound, even beside a `tooLargeBound` |
@@ -274,7 +277,8 @@ What follows for `schemaVersion` ([Versioning](MANAGED_EXCHANGE_RECORD.md#versio
   unreadable rather than a newer version's.
 - **A member an older build would read past and lose state by** moves it too.
 - **A member whose absence only gives worse advice** does not:
-  `singleColumnInput`, `tooLargeBound`, `setUncounted`, `filesIgnoredPastAgeMs`,
+  `singleColumnInput`, `missingInput`, `appNotRunning`, `tooLargeBound`,
+  `setUncounted`, `filesIgnoredPastAgeMs`,
   `noDirectConnectionRelay`, `defaultRelayOff`, and `nextRunHeals`. A build that does not know one states what every build
   states without it, or, for `nextRunHeals`, names the re-invite.
 - **`refusedInRound` is outside that reasoning.** A build that does not know it

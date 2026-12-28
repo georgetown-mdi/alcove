@@ -43,10 +43,6 @@ import {
   partnerStoppedRespondingCopy,
 } from "@psi/managed/managedFailureCopy";
 import {
-  HandlePermissionError,
-  ManagedInputFileMissingError,
-} from "@psi/managed/managedInputHandle";
-import {
   ManagedExchangeExpiredError,
   ManagedInputError,
   ManagedPartnerDataUnusableError,
@@ -54,6 +50,10 @@ import {
   RotationPersistError,
   benignRerunOutcome,
 } from "@psi/managed/managedRun";
+import {
+  ManagedInputFileMissingError,
+  ManagedInputFileTooLargeError,
+} from "@psi/managed/managedInputGuard";
 import {
   ProviderTurnMintError,
   turnKeyFailureOf,
@@ -85,7 +85,7 @@ import {
   termsShortfallText,
   transportText,
 } from "@psi/managed/managedFailureNotice";
-import { ManagedInputFileTooLargeError } from "@psi/managed/managedInputGuard";
+import { HandlePermissionError } from "@psi/managed/managedInputHandle";
 import { ManagedSignalingEndpointRefusedError } from "@psi/managed/managedRendezvous";
 import { ManagedSigningIdentityMissingError } from "@psi/managed/managedSigningIdentity";
 import { canReinviteFromRecord } from "@psi/managed/managedReinvite";

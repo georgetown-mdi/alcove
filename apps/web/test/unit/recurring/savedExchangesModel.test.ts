@@ -167,7 +167,13 @@ describe("savedExchangeRow", () => {
       step: "; put a smaller file in place or use the command-line tool",
     },
     {
-      name: "with no size marker",
+      name: "with no file in the folder",
+      marker: { missingInput: true as const },
+      lead: "Last run stopped: there was no input.csv in this exchange's folder",
+      step: "; put the file there",
+    },
+    {
+      name: "with neither marker",
       marker: {},
       lead: "Last run could not use your input file",
       step: "",
@@ -182,6 +188,21 @@ describe("savedExchangeRow", () => {
       NOW,
     );
     expect(row.status).toBe(`${lead} (${dateTimeLabel(new Date(at))})${step}`);
+  });
+
+  test("a window that passed while the app was closed is told apart from a partner who did not arrive", () => {
+    const at = "2026-07-10T09:00:00.000Z";
+    const statusOf = (marker: { appNotRunning?: true }) =>
+      savedExchangeRow(
+        record({ lastRun: { at, outcome: "missed", ...marker } }),
+        undefined,
+        NOW,
+      ).status;
+    const when = dateTimeLabel(new Date(at));
+    expect(statusOf({ appNotRunning: true })).toBe(
+      `This app was not running during the window that closed ${when}`,
+    );
+    expect(statusOf({})).toBe(`Your partner did not arrive (${when})`);
   });
 
   test("an SFTP server refusing connections names it and the step", () => {

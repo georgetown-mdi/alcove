@@ -422,6 +422,11 @@ export function managedRunSurfaceReducer(
     case "accounting-read-requested":
     case "parked-results-read-requested":
       return withReads(state, managedStoreReadsReducer(state.reads, action));
+    // A run in progress here holds the record it was launched with.
+    case "record-refreshed":
+      return managedRunInProgress(state.run)
+        ? state
+        : withLoad(state, managedLoadReducer(state.load, action));
     case "record-read":
     case "record-read-failed":
     case "record-read-requested":
