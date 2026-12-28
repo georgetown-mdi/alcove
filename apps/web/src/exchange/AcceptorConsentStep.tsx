@@ -6,7 +6,6 @@ import { IconAlertCircle, IconInfoCircle } from "@tabler/icons-react";
 import {
   CSV_DELIMITER_LOCAL_NOTICE,
   CsvDelimiterField,
-  focusIsOnCsvDelimiter,
 } from "@components/CsvDelimiterField";
 import { focusNotMovedFrom } from "@components/focusWhenGone";
 import { resolveCsvDelimiter } from "@components/csvDelimiterChoice";
@@ -110,7 +109,7 @@ export function AcceptorConsentStep({
   }, [fileMissing, presses]);
   const parseAlertRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!focusIsOnCsvDelimiter()) parseAlertRef.current?.focus();
+    if (focusNotMovedFrom(acceptRef.current)) parseAlertRef.current?.focus();
   }, [parseAlert]);
   return (
     <>

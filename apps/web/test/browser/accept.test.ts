@@ -1115,6 +1115,22 @@ describe("acceptor screen: the separator changed while the file is read", () => 
     await expect.element(separator()).toHaveFocus();
   });
 
+  test("a read that fails leaves the focus in a field the person moved to", async () => {
+    await consentToFile("a.csv", "first_name;last_name\nAnn;Lee\n");
+    await acceptHeldOpen("a.csv");
+    const name = page.getByLabelText("Your name");
+    (name.element() as HTMLElement).focus();
+
+    csvLoadHarness.resolve?.(Promise.reject(new Error("torn mid-read")));
+    await expect
+      .element(
+        page.getByRole("alert").filter({ hasText: "Could not read your file" }),
+      )
+      .toBeInTheDocument();
+    await flushPendingUpdates();
+    await expect.element(name).toHaveFocus();
+  });
+
   test("an empty Other ends the read, and the person accepts once the character is typed", async () => {
     await consentToFile("a.csv", "first_name~last_name\nAnn~Lee\n");
     await acceptHeldOpen("a.csv");
