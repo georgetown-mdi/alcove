@@ -1,4 +1,4 @@
-import { Alert, Checkbox, NativeSelect, Textarea } from "@mantine/core";
+import { Alert, Box, Checkbox, NativeSelect, Textarea } from "@mantine/core";
 
 import {
   CSV_DELIMITER_LOCAL_NOTICE,
@@ -17,6 +17,7 @@ import {
 } from "@psi/receiptsModel";
 import { ALLOWED_RELAYS_GUIDE_URL } from "@exchange/userGuide";
 import { AllowedRelaysField } from "@components/AllowedRelaysField";
+import { BlankColumnRow } from "@components/BlankColumnRow";
 
 import styles from "@styles/app.module.css";
 
@@ -33,11 +34,12 @@ const RESULT_FILE_STORED_NOTICE =
   "nothing extra, and their own result file is untouched.";
 
 /**
- * The controls for the five settings of a stored exchange's document that
+ * The controls for the six settings of a stored exchange's document that
  * are this party's alone: which of its own columns its result file holds (only
  * where the terms give it a result file), whether that file names the key each
  * match was made on (shown disabled, with the reason, where the terms leave no
- * key to name), how its input file separates fields, the retention note
+ * key to name), which columns may be blank (only the ones its last run stopped
+ * on and the ones allowed), how its input file separates fields, the retention note
  * filed with its exchange record, and the relays its runs may use (only on a
  * webrtc connection, where they can apply). Each starts on the value the
  * stored document holds. Presentational over the draft
@@ -63,6 +65,8 @@ export function LocalDocumentFields({
     | "matchingKey"
     | "matchingKeyWithheld"
     | "editMatchingKey"
+    | "blankColumnsShown"
+    | "blankColumns"
     | "delimiter"
     | "editDelimiter"
     | "delimiterRecheck"
@@ -118,6 +122,11 @@ export function LocalDocumentFields({
       {matchingKeyNote !== undefined && (
         <p className={`${styles.small} ${styles.sub}`}>{matchingKeyNote}</p>
       )}
+      {draft.blankColumnsShown.map((column) => (
+        <Box key={column} mt="sm">
+          <BlankColumnRow column={column} control={draft.blankColumns} named />
+        </Box>
+      ))}
       <CsvDelimiterField
         choice={draft.delimiter}
         onChange={draft.editDelimiter}

@@ -7,6 +7,7 @@ import {
 } from "@exchange/manageOfferModel";
 import { OPT_IN_TOKEN_MAX_AGE_DAYS } from "@psi/tokenMaxAge";
 import { resolveCsvDelimiter } from "@components/csvDelimiterChoice";
+import { withBlankColumnAllowed } from "@psi/blankColumns";
 
 import {
   allowedRelaysError,
@@ -14,6 +15,7 @@ import {
   allowedRelaysRemovable,
   allowedRelaysShown,
   allowsNoRelay,
+  blankColumnsShown,
   changedCsvDelimiter,
   localDocumentFieldEdits,
   localDocumentFieldValuesFrom,
@@ -28,8 +30,10 @@ import type {
   DelimiterRecheck,
   LocalDocumentFieldValues,
 } from "./localDocumentFieldsModel";
+import type { BlankColumnsControl } from "@psi/blankColumns";
 import type { CsvDelimiterChoice } from "@components/csvDelimiterChoice";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ManagedExchangeLastRun } from "@psi/managed/managedExchangeRecord";
 import type { ManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
 import type { MatchingKeyUnavailableReason } from "@alcove/linkage-terms/matchingKeyAvailability";
 import type { OwnColumnsChoice } from "@psi/ownColumnsModel";
@@ -39,6 +43,7 @@ interface LocalFieldsSource {
   label: string;
   tokenMaxAgeDays?: number;
   exchangeFile: ExchangeSpec;
+  lastRun?: ManagedExchangeLastRun;
   workingDirectoryHandle?: FileSystemDirectoryHandle;
 }
 
@@ -82,6 +87,11 @@ export interface LocalFieldsDraft {
    * control is then shown disabled with this reason. */
   matchingKeyWithheld: MatchingKeyUnavailableReason | undefined;
   editMatchingKey: (chosen: boolean) => void;
+  /** The columns the "May be blank" checkboxes are shown for
+   * ({@link blankColumnsShown}). */
+  blankColumnsShown: ReadonlyArray<string>;
+  /** Those columns' checkboxes, and which of them the last run stopped on. */
+  blankColumns: BlankColumnsControl;
   /** How this party's input file separates fields. */
   delimiter: CsvDelimiterChoice;
   editDelimiter: (choice: CsvDelimiterChoice) => void;
@@ -142,7 +152,7 @@ export interface LocalFieldsDraft {
 
 /**
  * The local fields every managed exchange has -- the label this browser shows
- * it under, the max-age policy bounding its secret, and the five settings of
+ * it under, the max-age policy bounding its secret, and the six settings of
  * its document that are this party's alone ({@link
  * ./localDocumentFieldsModel.ts}) -- as one editing draft
  * ({@link useSeededForm}): the state, the validation both surfaces gate their
@@ -227,6 +237,20 @@ export function useLocalFieldsDraft(
     matchingKey: values.matchingKey,
     matchingKeyWithheld: matchingKeyWithheld(document),
     editMatchingKey: (matchingKey) => edit({ matchingKey }),
+    blankColumnsShown: blankColumnsShown(document, record.lastRun),
+    blankColumns: {
+      blank: record.lastRun?.blankColumns ?? [],
+      allowed: values.allowedBlankColumns,
+      onAllowed: (column, allowed) =>
+        edit({
+          allowedBlankColumns:
+            withBlankColumnAllowed(
+              values.allowedBlankColumns,
+              column,
+              allowed,
+            ) ?? [],
+        }),
+    },
     delimiter: values.delimiter,
     editDelimiter: (delimiter) => edit({ delimiter }),
     delimiterRecheck,

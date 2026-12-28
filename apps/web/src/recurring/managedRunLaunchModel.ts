@@ -71,6 +71,7 @@ import {
   managedFailureGroup,
   managedFailureNotice,
   managedFailureText,
+  matchingColumnBlankText,
   noDirectConnectionText,
   oversizedInputText,
   partnerDataUnusableText,
@@ -88,6 +89,7 @@ import {
 import { HandlePermissionError } from "@psi/managed/managedInputHandle";
 import { ManagedSignalingEndpointRefusedError } from "@psi/managed/managedRendezvous";
 import { ManagedSigningIdentityMissingError } from "@psi/managed/managedSigningIdentity";
+import { blankColumnsStoppedOver } from "@psi/blankColumns";
 import { canReinviteFromRecord } from "@psi/managed/managedReinvite";
 import { failedWithDefaultRelayOff } from "@psi/transport/iceGathering";
 import { meetingPointFromSecret } from "@psi/managed/managedMeetingPoint";
@@ -414,7 +416,7 @@ export function recordedPartnerCertificateRefusal(
  * recordedPartnerCertificateRefusal}), networks that let no direct connection
  * open, a connection that did not open with this build's relay left off, or an
  * SFTP run's shared name, unconfirmed message write, refused connection, or
- * folder holding another run's files. Unusable partner data has a warning of
+ * folder holding another run's files, or a blank matching column. Unusable partner data has a warning of
  * its own ({@link unusablePartnerDataWarning}). `undefined` for any other last
  * run, and for all but the refusal once the secret expired, which has a state
  * of its own.
@@ -432,7 +434,8 @@ export function recordedRunFailure(
   if (refusal !== undefined) return refusal.failure;
   if (runInProgress) return undefined;
   const tier = deriveManagedFailureTier(record, local, now);
-  return tier === "other-run-files" ||
+  return tier === "matching-column-blank" ||
+    tier === "other-run-files" ||
     tier === "shared-name" ||
     tier === "message-write-unconfirmed" ||
     tier === "sftp-connections-refused" ||
@@ -639,6 +642,7 @@ const MANAGED_RUN_CAUSE_PLACEMENT: Record<
   expired: "withheld",
   input: "withheld",
   "terms-shortfall": "withheld",
+  "matching-column-blank": "withheld",
   "too-large": "withheld",
   "relay-registration": "withheld",
   "saved-address-refused": "withheld",
@@ -834,6 +838,14 @@ function classifyLaunchState(
           error instanceof ManagedInputError &&
             error.rejection.reason === "columns" &&
             error.rejection.singleColumn,
+        ),
+      );
+    case "matching-column-blank":
+      return failureState(
+        benign,
+        matchingColumnBlankText(
+          blankColumnsStoppedOver(error),
+          afterRun.exchangeFile,
         ),
       );
     case "missed": {

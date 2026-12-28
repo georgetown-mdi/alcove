@@ -429,14 +429,16 @@ export function exchangeFileInputFor(
     ...(invitation.standardization !== undefined
       ? { standardization: invitation.standardization }
       : {}),
-    // The local own-column and matched-key choices the mint decided against
-    // these terms, so the saved file writes the result the operator authored in
-    // the browser.
+    // The local settings the mint decided against these terms, so the saved
+    // file runs as the operator authored it in the browser.
     ...(invitation.includeOwnColumns !== undefined
       ? { includeOwnColumns: invitation.includeOwnColumns }
       : {}),
     ...(invitation.includeMatchingKey !== undefined
       ? { includeMatchingKey: invitation.includeMatchingKey }
+      : {}),
+    ...(invitation.allowedBlankColumns !== undefined
+      ? { allowedBlankColumns: invitation.allowedBlankColumns }
       : {}),
   };
 }

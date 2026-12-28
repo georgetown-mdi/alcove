@@ -55,6 +55,7 @@ import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 
 import { PartnerSecretNotSavedError } from "../partnerSecretNotSaved";
 import { ProviderTurnMintError } from "../transport/providerTurn";
+import { blankColumnsStoppedOver } from "../blankColumns";
 
 import {
   DEFAULT_PEER_WAIT_TIMEOUT_MS,
@@ -1058,6 +1059,7 @@ function managedScheduleWindowVerdict(
     error instanceof ManagedExchangeSecretChangedError ||
     (error instanceof ManagedRelayRegistrationError &&
       error.outcome.kind !== "unavailable") ||
+    blankColumnsStoppedOver(error) !== undefined ||
     failureCauseOf(error)?.kind === "message-write-unconfirmed" ||
     failureCauseOf(error)?.kind === "sftp-sign-in-refused"
   )

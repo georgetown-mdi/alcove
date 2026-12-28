@@ -386,8 +386,8 @@ const WEB_FAILURE_REMEDIES: {
   // Raised only by the command-line tool's memory checks: this browser
   // checks no memory a run needs.
   "memory-shortfall": undefined,
-  // Raised only by the command-line tool: this browser runs an exchange
-  // whose matching column is blank.
+  // Raised as a run is prepared, whose alerts state it in words of their own
+  // (runFailure.ts, managedFailureNotice.ts).
   "matching-column-blank": undefined,
   // Stated after a run that reported its result, which only the partner's
   // copy is in doubt over.

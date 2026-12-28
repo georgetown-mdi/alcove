@@ -46,10 +46,11 @@ export function applyManagedExchangeWorkingDirectory(
 }
 
 /** The local fields an operator may edit in place without a re-invite: the
- * display label, the run schedule, the max-token-age policy, and the five
+ * display label, the run schedule, the max-token-age policy, and the six
  * per-party settings of the document that are not terms (its own-columns
- * choice, its matched-key choice, its field delimiter, its retention note, and
- * its webrtc connection's allowed relays), and the connection settings: its
+ * choice, its matched-key choice, the columns it allows to be blank, its field
+ * delimiter, its retention note, and its webrtc connection's allowed relays),
+ * and the connection settings: its
  * coordination server, its own relays, and its use of this site's relay
  * server. The agreed terms, the rest of the
  * connection, and the secret are not editable here: the columns this party
@@ -66,6 +67,8 @@ export interface ManagedExchangeLocalEdits {
   includeOwnColumns?: OwnColumnSelection | null;
   /** `true` to set the document's `includeMatchingKey`, or `null` to drop it. */
   includeMatchingKey?: true | null;
+  /** A new `allowedBlankColumns` for the document, or `null` to drop it. */
+  allowedBlankColumns?: Array<string> | null;
   /** A new `csvDelimiter` for the document, or `null` to drop it (a comma). */
   csvDelimiter?: string | null;
   /** A new `retentionDisposition` for the document, or `null` to drop it. */
@@ -132,6 +135,7 @@ export function signingWithIdentity(
 const LOCAL_DOCUMENT_EDIT_FIELDS = [
   "includeOwnColumns",
   "includeMatchingKey",
+  "allowedBlankColumns",
   "csvDelimiter",
   "retentionDisposition",
 ] as const satisfies ReadonlyArray<
@@ -140,7 +144,7 @@ const LOCAL_DOCUMENT_EDIT_FIELDS = [
 
 /**
  * Apply local edits to a record, producing a validated new record. Only the
- * label, schedule, max-token-age policy, the document's five per-party
+ * label, schedule, max-token-age policy, the document's six per-party
  * settings, the connection settings, and the receipt setting update in place;
  * a `null` drops the corresponding optional field. The result is
  * re-validated through the schema, so an over-long label, a refused

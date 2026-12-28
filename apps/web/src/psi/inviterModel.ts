@@ -29,6 +29,12 @@ import { termsDeclareCandidateSet } from "@alcove/linkage-terms/fanOutFunctions"
 import { isolatedColumnName } from "@components/ColumnName";
 
 import {
+  blankColumnsProblem,
+  notAllowedBlank,
+  sweptWithoutValue,
+} from "./blankColumns";
+
+import {
   COMMON_ID_COLUMN_NOT_CHOSEN_MESSAGE,
   buildAdvancedTerms,
   commonIdFields,
@@ -77,6 +83,7 @@ import type {
   LinkageField,
   LinkageTerms,
 } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { BlankMatchingColumn } from "@alcove/failure-causes/failureCause";
 import type { FieldValueCoverage } from "@alcove/standardization/fieldCoverage";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
@@ -136,12 +143,69 @@ export function transformationsChecked(
   return draft.standardization.filter(({ output }) => !unread.has(output));
 }
 
+function mayBeBlank(
+  { allowedBlankColumns }: AdvancedInviteDraft,
+  column: string,
+): boolean {
+  return allowedBlankColumns?.includes(column) === true;
+}
+
+/** The types the draft's fields are declared with, by field name. */
+function draftFieldTypes(
+  draft: AdvancedInviteDraft,
+): ReadonlyMap<string, LinkageField["type"]> {
+  return new Map(
+    authoredLinkageFields(draft.metadata, draft.standardization).map(
+      (field) => [field.name, field.type],
+    ),
+  );
+}
+
+/** The columns of the file that give a field the draft cleans
+ * ({@link transformationsChecked}) no value in any row, allowed ones included.
+ * A key turned off does not leave its columns out, since the draft can turn it
+ * on again. */
+export function draftBlankColumns(
+  editor: InviterEditor,
+  rates: ReadonlyMap<string, FieldValueCoverage> | null,
+): Array<BlankMatchingColumn> {
+  if (rates === null) return [];
+  const typeByName = draftFieldTypes(editor.draft);
+  const blank = new Map<string, BlankMatchingColumn>();
+  for (const transformation of transformationsChecked(editor.draft)) {
+    const { input: name, output } = transformation;
+    const type = typeByName.get(output);
+    if (type === undefined || blank.has(name)) continue;
+    if (sweptWithoutValue(transformation, rates))
+      blank.set(name, { name, type });
+  }
+  return [...blank.values()];
+}
+
+/** The Problems entries of a screen that offers the "May be blank" checkbox:
+ * one per blank column not allowed to be. */
+export function blankColumnProblems(
+  editor: InviterEditor | undefined,
+  rates: ReadonlyMap<string, FieldValueCoverage> | null,
+): Array<SpineProblem> {
+  if (editor === undefined) return [];
+  return notAllowedBlank(
+    draftBlankColumns(editor, rates),
+    editor.draft.allowedBlankColumns,
+  ).map((column) => ({
+    key: column.name,
+    message: blankColumnsProblem([column]),
+    target: "columns",
+  }));
+}
+
 /**
  * Derive the Cleaning tab's attention state from the session's standardization,
  * the full-CSV coverage, and whether the coverage sweep failed for good. A
  * silent-empty field ({@link isSilentEmpty}) is failing; the count de-duplicates
  * by field name. No file, or a null (pending) rate map, raises nothing --
- * coverage is not yet known, not a collapse. A common ID field with no column
+ * coverage is not yet known, not a collapse -- and neither does a column the
+ * draft allows to be blank. A common ID field with no column
  * chosen ({@link commonIdsToBind}) raises attention, and so does a
  * `coverageUnavailable` sweep over a loaded file, each with no failing count.
  */
@@ -154,7 +218,11 @@ export function inviterCleaningAttention(
   if (editor !== undefined && rates !== null)
     for (const transformation of transformationsChecked(editor.draft)) {
       const rate = rates.get(transformation.output);
-      if (rate !== undefined && isSilentEmpty(rate))
+      if (
+        rate !== undefined &&
+        isSilentEmpty(rate) &&
+        !mayBeBlank(editor.draft, transformation.input)
+      )
         failing.add(transformation.output);
     }
   const failingFieldCount = failing.size;
@@ -351,12 +419,7 @@ export function cleaningCoverageProblems(
   rates: ReadonlyMap<string, FieldValueCoverage> | null,
 ): Array<SpineProblem> {
   if (editor === undefined || rates === null) return [];
-  const typeByName = new Map(
-    authoredLinkageFields(
-      editor.draft.metadata,
-      editor.draft.standardization,
-    ).map((field) => [field.name, field.type]),
-  );
+  const typeByName = draftFieldTypes(editor.draft);
   const authoredPerType = new Map<LinkageField["type"], number>();
   for (const transformation of editor.draft.standardization) {
     const type = typeByName.get(transformation.output);

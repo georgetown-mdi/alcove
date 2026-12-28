@@ -109,6 +109,9 @@ export interface ManagedExchangeFileComposition {
   /** Whether this party's result file ends with the `matched_on_key` column,
    * decided at the mint and held verbatim like {@link includeOwnColumns}. */
   includeMatchingKey?: ExchangeSpec["includeMatchingKey"];
+  /** The columns of this party's input that may hold no value in any row
+   * though the keys match on them. Absent allows none. */
+  allowedBlankColumns?: ExchangeSpec["allowedBlankColumns"];
   /** The field-delimiter choice this party's input file is read under and its
    * result file written with -- a character, or the reserved detect word --
    * chosen at the file step and held verbatim so a run with nobody present reads
@@ -223,7 +226,7 @@ export interface NewManagedExchange {
 
 /**
  * Build a complete {@link ManagedExchangeRecord} from the caller's fields: assign
- * a fresh `id` and the v11 `schemaVersion`, then validate the whole record through
+ * a fresh `id` and the v12 `schemaVersion`, then validate the whole record through
  * the schema so the label cap, the credential-free document, and the secret
  * format are enforced at write. The optional local fields are attached only when
  * present, so an absent policy is an omitted key rather than an explicit

@@ -1,5 +1,7 @@
 import { fieldSourceColumnTypes } from "@alcove/standardization/standardization";
 
+import { withBlankColumnAllowed } from "@psi/blankColumns";
+
 import {
   acceptorInitialColumnsState,
   withFieldBound,
@@ -152,6 +154,10 @@ export interface AcceptorScreenState {
   /** The layered column-step editor state (metadata plus the override layers),
    * seeded from the acquired columns. */
   columnsState: AcceptorColumnsState | undefined;
+  /** The columns of the acquired file the person allowed to be blank. Beside
+   * {@link columnsState} rather than in it, since the cleaning and its sweep
+   * do not depend on it; undefined for none. */
+  allowedBlankColumns: Array<string> | undefined;
   /** The 1-based positions the read stripped control characters from, held
    * beside the acquired file so the confirm-columns step states what was removed
    * on the screen where the names are read and marked. */
@@ -182,6 +188,7 @@ export const ACCEPTOR_SCREEN_INITIAL: AcceptorScreenState = {
   committedCsvDelimiter: undefined,
   acquired: undefined,
   columnsState: undefined,
+  allowedBlankColumns: undefined,
   sanitizedColumnPositions: [],
   fieldErrors: {},
   parseAlert: undefined,
@@ -249,6 +256,7 @@ export type AcceptorScreenAction =
       output: string;
       settings: CleaningSettings;
     }
+  | { type: "blank-column-allowed"; column: string; allowed: boolean }
   | { type: "columns-reset" }
   /** The config-failure recovery discarded the launch, which aborts the run via
    * the hook's effect cleanup. */
@@ -448,12 +456,22 @@ export function acceptorScreenReducer<TState extends AcceptorScreenState>(
               ).set(action.output, action.settings),
             },
           };
+    case "blank-column-allowed":
+      return {
+        ...state,
+        allowedBlankColumns: withBlankColumnAllowed(
+          state.allowedBlankColumns,
+          action.column,
+          action.allowed,
+        ),
+      };
     case "columns-reset":
       return state.columnsState === undefined || state.acquired === undefined
         ? state
         : {
             ...state,
             columnsState: acceptorInitialColumnsState(state.acquired.columns),
+            allowedBlankColumns: undefined,
           };
     case "launch-discarded":
       return {

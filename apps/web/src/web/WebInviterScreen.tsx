@@ -74,6 +74,7 @@ import {
   saveRetainsFiles,
 } from "@exchange/saveExchangeModel";
 import { sampleInviterFile } from "@exchange/sampleData";
+import { useRunBlankColumns } from "@exchange/useRunBlankColumns";
 
 import { useBeforeUnloadPrompt } from "@exchange/useUnloadGuard";
 
@@ -391,8 +392,11 @@ export function WebInviterScreen() {
     savesFile: isCliTransport(transport),
     fileSaved: savedExchange !== undefined,
     demoActive,
+    offersBlankColumns: true,
     runEnded: outputs !== undefined || failure !== undefined,
   });
+
+  const runBlankColumns = useRunBlankColumns(failure, acquired);
 
   // The failure alerts' "start over with a fresh invitation" and the share
   // screen's "replace this invitation": the seal lifts with every input
@@ -474,6 +478,9 @@ export function WebInviterScreen() {
               : {}),
             ...(minted.includeMatchingKey !== undefined
               ? { includeMatchingKey: minted.includeMatchingKey }
+              : {}),
+            ...(minted.allowedBlankColumns !== undefined
+              ? { allowedBlankColumns: minted.allowedBlankColumns }
               : {}),
             ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
           },
@@ -829,6 +836,8 @@ export function WebInviterScreen() {
       outputs={outputs}
       coverage={coverage}
       coverageProblems={coverageProblems}
+      offersBlankColumns
+      runBlankColumns={runBlankColumns}
       openProblems={openProblems}
       shareStatements={{ transport }}
       demoNotice={

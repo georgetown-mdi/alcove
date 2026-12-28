@@ -1,6 +1,7 @@
 import {
   InternalConsistencyError,
   LinkageTermsUnsatisfiableError,
+  MatchingColumnBlankError,
   OperatorConfigError,
   PeerAbortError,
   causeChainSome,
@@ -132,7 +133,8 @@ export type { ExchangeErrorCategory } from "@alcove/cli-contract";
  * LinkageTermsUnsatisfiableError} also classifies `"config"`, for the no-retry
  * affordance only: its message names the agreed terms' key and field names,
  * partner-authored on every accept path, so the alert builder supplies fixed
- * copy instead of rendering it. */
+ * copy instead of rendering it. {@link MatchingColumnBlankError} classifies
+ * `"config"` too: its message names this party's own columns. */
 function classifyExchangeFailure(
   error: unknown,
   phase: "prepare" | "run",
@@ -140,7 +142,8 @@ function classifyExchangeFailure(
   if (
     phase === "prepare" &&
     (error instanceof OperatorConfigError ||
-      error instanceof LinkageTermsUnsatisfiableError)
+      error instanceof LinkageTermsUnsatisfiableError ||
+      error instanceof MatchingColumnBlankError)
   )
     return "config";
   return isTrustBoundaryFailure(classifyFailure(error))

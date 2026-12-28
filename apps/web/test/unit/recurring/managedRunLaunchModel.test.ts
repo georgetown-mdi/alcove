@@ -2689,6 +2689,7 @@ describe("the launch error a classified state shows", () => {
     expired: "withheld",
     input: "withheld",
     "terms-shortfall": "withheld",
+    "matching-column-blank": "withheld",
     "too-large": "withheld",
     "relay-registration": "withheld",
     "saved-address-refused": "withheld",

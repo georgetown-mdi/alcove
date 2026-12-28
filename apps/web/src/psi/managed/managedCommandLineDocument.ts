@@ -95,6 +95,7 @@ const WIDEST_COMPOSITION: Required<ManagedExchangeFileComposition> = {
   expectedPartnerDeduplicate: false,
   includeOwnColumns: "all",
   includeMatchingKey: true,
+  allowedBlankColumns: ["composition probe"],
   csvDelimiter: "|",
   retentionDisposition: "composition probe",
   allowedRelays: ["relay.example.org"],

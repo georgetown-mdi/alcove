@@ -156,13 +156,14 @@ function unrunnablePartsSentences(
 }
 
 /** The document settings the configuration surface shows: the connection and
- * the terms read-only, and the four this party's settings editor edits. Every
+ * the terms read-only, and the five this party's settings editor edits. Every
  * other setting the document states is held without being shown. */
 const SHOWN_DOCUMENT_FIELDS: ReadonlySet<string> = new Set([
   "connection",
   "linkageTerms",
   "includeOwnColumns",
   "includeMatchingKey",
+  "allowedBlankColumns",
   "csvDelimiter",
   "retentionDisposition",
 ]);
@@ -247,7 +248,7 @@ function signingOffKeepingPin(signing: ExchangeSpec["signing"]): boolean {
 /**
  * The settings a stored document states that the configuration view neither
  * shows nor edits, named in snake_case and sorted: every top-level setting but
- * the connection, the linkage terms, the three the settings editor edits, the
+ * the connection, the linkage terms, the five the settings editor edits, the
  * parts the lead names as ones this app cannot run, and, where the receipt
  * setting is shown ({@link showsReceiptSetting}), a `signing` block in the
  * form signing off leaves (that setting shows it), then the connection's

@@ -181,6 +181,7 @@ export function browserInviterDriver({
         standardization: minted.standardization,
         includeOwnColumns: minted.includeOwnColumns,
         includeMatchingKey: minted.includeMatchingKey,
+        allowedBlankColumns: minted.allowedBlankColumns,
       }),
       inviterName,
       minted.rawRows,

@@ -9,6 +9,7 @@ const {
   editorFromCsv,
   editorWithAlgorithm,
   editorWithAuthoredDraft,
+  editorWithBlankColumnAllowed,
   editorWithBuiltInKeys,
   editorWithColumnDisclosure,
   editorWithColumnType,
@@ -79,6 +80,8 @@ const CALLS: Record<string, (editor: InviterEditor) => MutatorResult> = {
   editorWithTransport: (editor) => editorWithTransport(editor, "sftp"),
   editorWithAuthoredDraft: (editor) =>
     editorWithAuthoredDraft(editor, editor.draft),
+  editorWithBlankColumnAllowed: (editor) =>
+    editorWithBlankColumnAllowed(editor, "last_name", true),
   editorWithKeyEnabled: (editor) => editorWithKeyEnabled(editor, 0, false),
   editorWithPrecisionFloorSelection: (editor) =>
     editorWithPrecisionFloorSelection(editor, { floor: 99 }),

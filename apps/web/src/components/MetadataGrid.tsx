@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
 
 import { Select, Stack, Table, Text, VisuallyHidden } from "@mantine/core";
 
@@ -16,6 +16,7 @@ import {
 } from "@psi/metadataEditing";
 
 import { ColumnName, isolatedColumnName } from "@components/ColumnName";
+import { BlankColumnRow } from "@components/BlankColumnRow";
 import { useDeferredAnnouncement } from "@components/useDeferredAnnouncement";
 
 import styles from "@styles/app.module.css";
@@ -25,6 +26,7 @@ import type { SelectProps } from "@mantine/core";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { SemanticType } from "@alcove/linkage-terms/semanticType";
 
+import type { BlankColumnsControl } from "@psi/blankColumns";
 import type { DisclosureChoice } from "@psi/metadataEditing";
 
 /** Type-select options, every semantic type with its human label (never raw
@@ -86,6 +88,7 @@ export function MetadataGrid({
   caption,
   partnerReceivesResult = true,
   rowLabelColumn,
+  blankColumns,
 }: {
   metadata: Metadata;
   onChange: (next: Metadata) => void;
@@ -102,6 +105,9 @@ export function MetadataGrid({
   /** The column the run labels the result's rows by, so a common ID column no
    * key reads is not shown as matched on ({@link disclosureOptions}). */
   rowLabelColumn?: string;
+  /** The "May be blank" checkbox under each blank column
+   * ({@link BlankColumnRow}); absent where the host offers none. */
+  blankColumns?: BlankColumnsControl;
 }) {
   const disclosed = disclosedColumnNames(metadata);
   const summary = !partnerReceivesResult
@@ -197,43 +203,56 @@ export function MetadataGrid({
               const inConflict =
                 multipleIdentifiers && column.role === "identifier";
               return (
-                <Table.Tr key={column.name}>
-                  <Table.Th scope="row" style={{ fontWeight: 500 }}>
-                    <ColumnName name={column.name} />
-                  </Table.Th>
-                  <Table.Td>
-                    <Select
-                      data={TYPE_OPTIONS}
-                      value={column.type}
-                      allowDeselect={false}
-                      aria-label={`Type for column ${isolatedColumnName(
-                        column.name,
-                      )}`}
-                      {...(inConflict
-                        ? conflictTypeControlAria(conflictErrorId)
-                        : {})}
-                      onChange={(value) =>
-                        value !== null && onType(column.name, value)
-                      }
-                    />
-                  </Table.Td>
-                  <Table.Td>
-                    <Select
-                      data={disclosureOptions(
-                        column,
-                        column.name === rowLabelColumn,
+                <Fragment key={column.name}>
+                  <Table.Tr>
+                    <Table.Th scope="row" style={{ fontWeight: 500 }}>
+                      <ColumnName name={column.name} />
+                    </Table.Th>
+                    <Table.Td>
+                      <Select
+                        data={TYPE_OPTIONS}
+                        value={column.type}
+                        allowDeselect={false}
+                        aria-label={`Type for column ${isolatedColumnName(
+                          column.name,
+                        )}`}
+                        {...(inConflict
+                          ? conflictTypeControlAria(conflictErrorId)
+                          : {})}
+                        onChange={(value) =>
+                          value !== null && onType(column.name, value)
+                        }
+                      />
+                    </Table.Td>
+                    <Table.Td>
+                      <Select
+                        data={disclosureOptions(
+                          column,
+                          column.name === rowLabelColumn,
+                        )}
+                        value={disclosureOf(column)}
+                        allowDeselect={false}
+                        aria-label={`How column ${isolatedColumnName(
+                          column.name,
+                        )} is used`}
+                        onChange={(value) =>
+                          value !== null && onDisclosure(column.name, value)
+                        }
+                      />
+                    </Table.Td>
+                  </Table.Tr>
+                  {blankColumns !== undefined && (
+                    <BlankColumnRow
+                      column={column.name}
+                      control={blankColumns}
+                      row={(content) => (
+                        <Table.Tr>
+                          <Table.Td colSpan={3}>{content}</Table.Td>
+                        </Table.Tr>
                       )}
-                      value={disclosureOf(column)}
-                      allowDeselect={false}
-                      aria-label={`How column ${isolatedColumnName(
-                        column.name,
-                      )} is used`}
-                      onChange={(value) =>
-                        value !== null && onDisclosure(column.name, value)
-                      }
                     />
-                  </Table.Td>
-                </Table.Tr>
+                  )}
+                </Fragment>
               );
             })}
           </Table.Tbody>

@@ -138,6 +138,8 @@ export interface ManagedExchangeDocumentParts {
   includeOwnColumns?: ExchangeSpec["includeOwnColumns"];
   /** This party's matched-key output choice from the mint, kept verbatim. */
   includeMatchingKey?: ExchangeSpec["includeMatchingKey"];
+  /** The columns this party allowed to be blank, kept verbatim. */
+  allowedBlankColumns?: ExchangeSpec["allowedBlankColumns"];
   /** The field delimiter this party's file was read by at the file step, kept
    * verbatim; absent where the operator left it to detection. */
   csvDelimiter?: ExchangeSpec["csvDelimiter"];
@@ -187,6 +189,9 @@ export function composeManagedDocument(
       : {}),
     ...(parts.includeMatchingKey !== undefined
       ? { includeMatchingKey: parts.includeMatchingKey }
+      : {}),
+    ...(parts.allowedBlankColumns !== undefined
+      ? { allowedBlankColumns: parts.allowedBlankColumns }
       : {}),
     ...(parts.csvDelimiter !== undefined
       ? { csvDelimiter: parts.csvDelimiter }

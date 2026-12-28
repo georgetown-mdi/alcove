@@ -32,12 +32,14 @@ import type { Standardization } from "@alcove/linkage-terms/standardizationSchem
 export const IGNORED_SETTING_IN_INVITATION_REMEDY =
   "Ask your partner to set up a new exchange and send you its invitation.";
 
-/** The column metadata and standardization the acceptor authored in its
- * confirm-columns step; both are local to this party and never cross-checked
- * with the partner. */
+/** The column metadata, the standardization and the columns allowed to be
+ * blank that the acceptor authored in its confirm-columns step; all are local
+ * to this party and never cross-checked with the partner. */
 export interface AcceptorDataEdits {
   metadata: Metadata;
   standardization: Standardization;
+  /** Absent allows none. */
+  allowedBlankColumns?: Array<string>;
 }
 
 /** What the accept page shows and runs of an invitation: its terms, expiry,
@@ -251,6 +253,9 @@ export function acceptorExchangeDataSpec(
     ...(edits && {
       metadata: edits.metadata,
       standardization: edits.standardization,
+      ...(edits.allowedBlankColumns !== undefined && {
+        allowedBlankColumns: edits.allowedBlankColumns,
+      }),
     }),
   };
 }

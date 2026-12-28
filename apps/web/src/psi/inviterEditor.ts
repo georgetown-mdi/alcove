@@ -51,6 +51,7 @@ import {
 } from "./metadataEditing";
 import { SAVE_AND_MAKE_TERMS_UPDATE_LABEL } from "./termsUpdateLabels";
 import { transformationWithCleaningSettings } from "./standardizationAuthoring";
+import { withBlankColumnAllowed } from "./blankColumns";
 
 import { LIFETIME_CHOICES } from "./formatting";
 
@@ -530,8 +531,7 @@ export function editorWithImportedTerms(
       editor.draft.lifetimeSeconds,
       seedRows(csv),
       csv.dateInputFormats,
-      editor.draft.includeOwnColumns,
-      editor.draft.includeMatchingKey,
+      editor.draft,
     ),
     keysAuthored: true,
   };
@@ -754,6 +754,22 @@ export function editorWithIncludeMatchingKey(
     return { ...editor, draft };
   }
   return { ...editor, draft: { ...editor.draft, includeMatchingKey: true } };
+}
+
+/** Set whether this party's `column` may hold no value in any row. Off drops
+ * it, as {@link editorWithIncludeMatchingKey} does. */
+export function editorWithBlankColumnAllowed(
+  editor: InviterEditor,
+  column: string,
+  allowed: boolean,
+): InviterEditor {
+  if (editor.sealed === true) return editor;
+  const { allowedBlankColumns: current, ...draft } = editor.draft;
+  const next = withBlankColumnAllowed(current, column, allowed);
+  return {
+    ...editor,
+    draft: next === undefined ? draft : { ...draft, allowedBlankColumns: next },
+  };
 }
 
 /** Set input deduplication. Ungated, as {@link editorWithAlgorithm}: the built

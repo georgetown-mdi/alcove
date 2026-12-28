@@ -309,6 +309,7 @@ export function webAcceptorScreenReducer(
         acceptedSample: state.chosenSample && state.file === action.file,
         acquired: action.acquired,
         columnsState: acceptorInitialColumnsState(action.acquired.columns),
+        allowedBlankColumns: undefined,
       };
     case "parse-failed":
       return { ...state, parseAlert: action.alert };

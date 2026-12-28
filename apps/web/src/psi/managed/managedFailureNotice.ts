@@ -26,6 +26,11 @@ import { TURN_PROVIDER_NAMES } from "@alcove/connection-settings/turnProviders";
 import { WHERE_A_PARTNER_FINDS_ITS_FINGERPRINT } from "@alcove/core/exchange/signingChecks";
 
 import {
+  BLANK_COLUMN_LABEL,
+  blankColumnsClause,
+  notAllowedBlank,
+} from "../blankColumns";
+import {
   DIRECT_CONNECTION_MAY_BE_BLOCKED,
   NO_DIRECT_CONNECTION_TITLE,
   RELAY_FIXES,
@@ -75,13 +80,17 @@ import { meetingPointFromSecret } from "./managedMeetingPoint";
 import { partnerCertificateTrust } from "./managedRecordPartnerCertificate";
 
 import type {
+  BlankMatchingColumn,
+  NoDirectConnectionRelay,
+} from "@alcove/failure-causes/failureCause";
+import type {
   ManagedExchangeLastRun,
   ManagedExchangeRecord,
 } from "./managedExchangeRecord";
 import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { ManagedFailureTier } from "./managedFailureTiers";
 import type { ManagedLocalState } from "./managedLocalStateShape";
-import type { NoDirectConnectionRelay } from "@alcove/failure-causes/failureCause";
 import type { RelayFix } from "../transport/relayStep";
 
 /** The controls below a failure's alert: the re-invite, the out-of-band
@@ -238,6 +247,70 @@ export function termsShortfallText(singleColumn: boolean): ManagedFailureText {
           cause: "Your input file lacks columns this exchange needs.",
         },
       };
+}
+
+/** What a run stopped over where its record could not hold the column's name,
+ * as a lowercase clause. */
+export const BLANK_COLUMN_UNNAMED_CLAUSE =
+  "a column used for matching has no usable value in any row";
+
+/** The most characters the columns take in a notification, which a system cuts
+ * off at its end, where the step is. */
+const NOTIFIED_COLUMNS_MAX = 160;
+
+/** Columns the keys match on held no value in any row. The step names the
+ * checkbox on the exchange's page, which is offered for the columns named,
+ * until `exchangeFile` allows them all to be blank. */
+export function matchingColumnBlankText(
+  columns: ReadonlyArray<BlankMatchingColumn> | undefined,
+  { allowedBlankColumns }: Pick<ExchangeSpec, "allowedBlankColumns">,
+): ManagedFailureText {
+  if (columns === undefined)
+    return {
+      cause: sentence(BLANK_COLUMN_UNNAMED_CLAUSE),
+      step: "Correct the input file.",
+    };
+  const clause = blankColumnsClause(columns);
+  const shortCause =
+    "The run stopped before connecting: " +
+    (clause.length <= NOTIFIED_COLUMNS_MAX
+      ? clause
+      : columns.length === 1
+        ? BLANK_COLUMN_UNNAMED_CLAUSE
+        : `${columns.length} columns used for matching have no usable ` +
+          "value in any row") +
+    ".";
+  const left = notAllowedBlank(columns, allowedBlankColumns);
+  const tag = columns.map(({ name }) => name).join(",");
+  if (left.length === 0) {
+    const since =
+      `You have since allowed ${columns.length === 1 ? "it" : "them"} to ` +
+      "be blank";
+    return {
+      cause: sentence(clause),
+      step: `${since}, so run this exchange again.`,
+      group: "run-again",
+      notification: {
+        cause: shortCause,
+        step: `${since}, so open this app and run this exchange again.`,
+      },
+      tag,
+    };
+  }
+  const box =
+    `tick "${BLANK_COLUMN_LABEL}" for ` +
+    (left.length === 1 ? "the column" : "each column");
+  return {
+    cause: sentence(clause),
+    step: `Correct the input file, or ${box} under Local settings on this page.`,
+    notification: {
+      cause: shortCause,
+      step:
+        `Correct the input file, or open this app and ${box} on this ` +
+        "exchange's page.",
+    },
+    tag,
+  };
 }
 
 /** The input file is over the size the app reads. The limit and the command-line
@@ -704,6 +777,13 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
     notified: "after-either",
     describe: ({ lastRun }) =>
       termsShortfallText(lastRun?.singleColumnInput === true),
+  },
+  "matching-column-blank": {
+    group: "fix-here",
+    sent: "nothing-left",
+    notified: "after-either",
+    describe: ({ lastRun, exchangeFile }) =>
+      matchingColumnBlankText(lastRun?.blankColumns, exchangeFile),
   },
   "too-large": {
     group: "fix-here",

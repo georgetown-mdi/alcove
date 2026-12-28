@@ -37,6 +37,7 @@ import {
   refusedCleaningFanOut,
 } from "@psi/standardizationAuthoring";
 
+import { blankColumnsProblem } from "@psi/blankColumns";
 import { defaultStandardizationForRows } from "@psi/authoring/advancedInvite";
 import { fieldLabels } from "@psi/authoring/linkageFieldLabel";
 
@@ -65,6 +66,7 @@ import type {
 } from "@psi/standardizationAuthoring";
 import type { AcceptorDataEdits } from "@psi/acceptInvitation";
 import type { AlertContent } from "@components/csvIntake";
+import type { BlankMatchingColumn } from "@alcove/failure-causes/failureCause";
 import type { DisclosureChoice } from "@psi/metadataEditing";
 import type { ProfiledDateInputFormats } from "@psi/authoring/advancedInvite";
 
@@ -638,6 +640,9 @@ interface AcceptorLaunchStepBlocks {
    * re-key at the command line. While the missing key is being made, the line
    * saying so (`MAKING_SIGNING_KEY`). */
   signingIdentityDivergence?: string;
+  /** The columns the agreed keys match on that are blank and not allowed to
+   * be. */
+  blankColumns?: ReadonlyArray<BlankMatchingColumn>;
 }
 
 const NO_STEP_BLOCKS: AcceptorLaunchStepBlocks = {
@@ -693,7 +698,7 @@ export function deadKeyNotice(deadKeyCount: number): AlertContent {
  * duplicate-matching setting moved since consent, whose control is back on the
  * review step. Then the verdict, the count-only refusal, the over-long name
  * notice, the identifier rule, the cleaning steps, the shared-value limits,
- * the connection, and the file-handling and connection-tuning cards -- so an
+ * the columns that are blank and not allowed to be, the connection, and the file-handling and connection-tuning cards -- so an
  * operator working down the screen is sent to the first unresolved card. The signing-identity divergence
  * comes last of all: it is the one reason whose remedies are both off this
  * screen. Each reason is
@@ -708,6 +713,10 @@ export function acceptorLaunchBlockedReason(
   return (
     leadingStepBlockedReason(stepBlocks) ??
     columnsBlockedReason(verdict, editorState, invitationTerms) ??
+    (stepBlocks.blankColumns === undefined ||
+    stepBlocks.blankColumns.length === 0
+      ? undefined
+      : blankColumnsProblem(stepBlocks.blankColumns)) ??
     trailingStepBlockedReason(stepBlocks)
   );
 }
@@ -848,8 +857,8 @@ export function acceptorStandardizationValid(
 }
 
 /**
- * The launch payload: the edited `{ metadata, standardization }`, the exact shape
- * {@link AcceptorDataEdits} expects. The pair is the SAME one the verdict consumed,
+ * The launch payload: the edited `{ metadata, standardization }`, and the columns
+ * allowed to be blank. The pair is the SAME one the verdict consumed,
  * so the gate and the run cannot disagree.
  *
  * It includes no coverage advisory: partial coverage stops the launch
@@ -857,14 +866,18 @@ export function acceptorStandardizationValid(
  * one whose every agreed key the file can produce, and there is nothing left to warn
  * the run surface about.
  */
-export function acceptorLaunchPayload(editorState: {
-  metadata: Metadata;
-  standardization: Standardization;
-}): { edits: AcceptorDataEdits } {
+export function acceptorLaunchPayload(
+  editorState: {
+    metadata: Metadata;
+    standardization: Standardization;
+  },
+  allowedBlankColumns?: Array<string>,
+): { edits: AcceptorDataEdits } {
   return {
     edits: {
       metadata: editorState.metadata,
       standardization: editorState.standardization,
+      ...(allowedBlankColumns !== undefined ? { allowedBlankColumns } : {}),
     },
   };
 }
@@ -1176,17 +1189,22 @@ interface AcceptorCleaningAttention {
  * raises none: the columns step states it, and the acceptor cannot fix it on
  * this tab. A `coverageUnavailable` sweep (a deterministic coverage failure)
  * raises attention as the lowest-priority reason -- with no field count -- so
- * the rail flags that the check could not run rather than staying silent.
+ * the rail flags that the check could not run rather than staying silent. A
+ * column in `allowedBlankColumns` is not a silent-empty failure.
  */
 export function acceptorCleaningAttention(
   standardization: Standardization,
   rates: ReadonlyMap<string, FieldValueCoverage> | null,
   coverageUnavailable: boolean,
+  allowedBlankColumns: ReadonlyArray<string> = [],
 ): AcceptorCleaningAttention {
   const failing = new Set<string>();
   for (const transformation of standardization) {
     const rate = rates?.get(transformation.output);
-    const silentEmpty = rate !== undefined && isSilentEmpty(rate);
+    const silentEmpty =
+      rate !== undefined &&
+      isSilentEmpty(rate) &&
+      !allowedBlankColumns.includes(transformation.input);
     const invalid = (transformation.steps ?? []).some(
       (step) => !isStepValid(step),
     );

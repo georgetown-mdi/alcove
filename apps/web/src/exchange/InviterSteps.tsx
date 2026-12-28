@@ -9,6 +9,7 @@ import {
   demotionNotice,
   editorWithAlgorithm,
   editorWithAuthoredDraft,
+  editorWithBlankColumnAllowed,
   editorWithBuiltInKeys,
   editorWithColumnDisclosure,
   editorWithColumnType,
@@ -40,6 +41,7 @@ import {
   outputForDirection,
 } from "@psi/authoring/advancedInvite";
 import {
+  draftBlankColumns,
   inviterCleaningAttention,
   inviterRailFacts,
   methodChangeAnnouncement,
@@ -71,6 +73,7 @@ import type {
   InviterSpineStep,
 } from "./inviterScreenModel";
 import type { SpineProblem, StatedTerms } from "@psi/inviterModel";
+import type { BlankMatchingColumn } from "@alcove/failure-causes/failureCause";
 import type { DisclosureChoice } from "@psi/metadataEditing";
 import type { ExchangeRun } from "./exchangeRun";
 import type { InviterEditor } from "@psi/inviterEditor";
@@ -116,6 +119,8 @@ export function InviterSteps({
   openedTermsUnedited = false,
   keysFromOpenedConfiguration = false,
   coveragePendingLabel,
+  offersBlankColumns = false,
+  runBlankColumns = [],
   keptTermsStep,
   demoNotice,
   fileStep,
@@ -152,6 +157,11 @@ export function InviterSteps({
   /** What the cleaning step says while the file's coverage is counted, where
    * the app words it. */
   coveragePendingLabel?: string;
+  /** Whether the columns step offers "May be blank" beside a blank column. */
+  offersBlankColumns?: boolean;
+  /** The columns the last run over this file stopped on, listed where the
+   * page's own sweep failed. */
+  runBlankColumns?: ReadonlyArray<BlankMatchingColumn>;
   /** The step that shows the terms of a kept `alcove.yaml`, which an
    * invitation made here takes, in place of the steps that edit them. */
   keptTermsStep?: ReactNode;
@@ -414,6 +424,18 @@ export function InviterSteps({
               onMatchingKey={(chosen) =>
                 applyEditor(editorWithIncludeMatchingKey(editor, chosen))
               }
+              {...(offersBlankColumns && {
+                blankColumns: {
+                  blank: ratesUnavailable
+                    ? runBlankColumns
+                    : draftBlankColumns(editor, rates),
+                  allowed: editor.draft.allowedBlankColumns ?? [],
+                  onAllowed: (column, allowed) =>
+                    applyEditor(
+                      editorWithBlankColumnAllowed(editor, column, allowed),
+                    ),
+                },
+              })}
               announcement={announcement}
               onContinue={() => goTo("review")}
             />

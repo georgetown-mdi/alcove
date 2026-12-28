@@ -56,6 +56,9 @@ export function stepsSettings(
     ...file,
     includeOwnColumns: editor.draft.includeOwnColumns ?? "none",
     includeMatchingKey: editor.draft.includeMatchingKey === true,
+    ...(editor.draft.allowedBlankColumns !== undefined
+      ? { allowedBlankColumns: editor.draft.allowedBlankColumns }
+      : {}),
     ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
   };
 }

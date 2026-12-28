@@ -1,15 +1,16 @@
 /**
- * The pure model behind the stored exchange's editor for the five settings of
+ * The pure model behind the stored exchange's editor for the six settings of
  * its document that are this party's alone -- which of its own columns its
  * result file holds (`includeOwnColumns`), whether that file names the key
- * each match was made on (`includeMatchingKey`), how its input file separates
+ * each match was made on (`includeMatchingKey`), which columns may be blank
+ * (`allowedBlankColumns`), how its input file separates
  * fields (`csvDelimiter`), the retention note filed with its exchange record
  * (`retentionDisposition`), and the relays its runs may use (a webrtc
  * connection's `allowedRelays`): what each control starts on for a stored
  * document, what a save writes, and what re-reading the input file under a
  * changed delimiter found. No React and no I/O.
  *
- * None of the five is a term: nothing about them is sent to the partner or
+ * None of the six is a term: nothing about them is sent to the partner or
  * folded into the agreed-terms hash, so each edits in place on a stored record
  * (docs/spec/MANAGED_EXCHANGE_RECORD.md, "Local settings of the document").
  */
@@ -36,15 +37,18 @@ import { retentionNoteValue } from "@exchange/manageOfferModel";
 
 import type { CsvDelimiterChoice } from "@components/csvDelimiterChoice";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ManagedExchangeLastRun } from "@psi/managed/managedExchangeRecord";
 import type { ManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
 import type { MatchingKeyUnavailableReason } from "@alcove/linkage-terms/matchingKeyAvailability";
 import type { OwnColumnsChoice } from "@psi/ownColumnsModel";
 
-/** The five controls' values as the operator has them. */
+/** The six controls' values as the operator has them. */
 export interface LocalDocumentFieldValues {
   ownColumns: OwnColumnsChoice;
   /** Whether the result file ends with the `matched_on_key` column. */
   matchingKey: boolean;
+  /** The columns allowed to be blank. */
+  allowedBlankColumns: ReadonlyArray<string>;
   delimiter: CsvDelimiterChoice;
   /** The retention note as typed. */
   retentionNote: string;
@@ -54,11 +58,12 @@ export interface LocalDocumentFieldValues {
   removeAllowedRelays: boolean;
 }
 
-/** The edits a save of the five controls writes. */
+/** The edits a save of the six controls writes. */
 export type LocalDocumentFieldEdits = Pick<
   ManagedExchangeLocalEdits,
   | "includeOwnColumns"
   | "includeMatchingKey"
+  | "allowedBlankColumns"
   | "csvDelimiter"
   | "retentionDisposition"
   | "allowedRelays"
@@ -88,11 +93,29 @@ export function localDocumentFieldValuesFrom(
   return {
     ownColumns: exchangeFile.includeOwnColumns ?? "none",
     matchingKey: exchangeFile.includeMatchingKey === true,
+    allowedBlankColumns: exchangeFile.allowedBlankColumns ?? [],
     delimiter: csvDelimiterChoiceFrom(exchangeFile.csvDelimiter),
     retentionNote: exchangeFile.retentionDisposition ?? "",
     allowedRelays: allowedRelaysText(managedAllowedRelays(exchangeFile)),
     removeAllowedRelays: false,
   };
+}
+
+/**
+ * The columns the "May be blank" checkboxes are offered for: those the last
+ * run stopped on, then those the stored document allows. The editor does not
+ * read the input file, so it lists no other column.
+ */
+export function blankColumnsShown(
+  exchangeFile: ExchangeSpec,
+  lastRun: ManagedExchangeLastRun | undefined,
+): Array<string> {
+  return [
+    ...new Set([
+      ...(lastRun?.blankColumns ?? []).map(({ name }) => name),
+      ...(exchangeFile.allowedBlankColumns ?? []),
+    ]),
+  ];
 }
 
 /**
@@ -270,11 +293,12 @@ export function changedCsvDelimiter(
 }
 
 /**
- * What a save writes for the five controls: an edit for each value that
+ * What a save writes for the six controls: an edit for each value that
  * differs from the stored document, and nothing for one that does not, so a
  * save that changed only the label leaves the document as it was imported. A
  * `null` drops the field: "Nothing of mine" for the own-columns choice, an
- * unchecked matched-key box, an empty retention note, and allowed relays
+ * unchecked matched-key box, no column allowed to be blank, an empty retention
+ * note, and allowed relays
  * emptied or removed. A refused delimiter or allowed relay writes nothing; the
  * editor blocks the save on it.
  */
@@ -294,6 +318,16 @@ export function localDocumentFieldEdits(
     values.matchingKey !== (exchangeFile.includeMatchingKey === true)
   )
     edits.includeMatchingKey = values.matchingKey ? true : null;
+  if (
+    !sameEntries(
+      values.allowedBlankColumns,
+      exchangeFile.allowedBlankColumns ?? [],
+    )
+  )
+    edits.allowedBlankColumns =
+      values.allowedBlankColumns.length === 0
+        ? null
+        : [...values.allowedBlankColumns];
   const delimiter = changedCsvDelimiter(exchangeFile, values.delimiter);
   if (delimiter !== undefined) edits.csvDelimiter = delimiter;
   if (values.retentionNote !== (exchangeFile.retentionDisposition ?? ""))

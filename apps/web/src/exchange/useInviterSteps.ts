@@ -1,4 +1,7 @@
-import { cleaningCoverageProblems } from "@psi/inviterModel";
+import {
+  blankColumnProblems,
+  cleaningCoverageProblems,
+} from "@psi/inviterModel";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 
 import { isSection } from "./stepRestore";
@@ -29,6 +32,7 @@ export function useInviterSteps({
   savesFile,
   fileSaved = false,
   demoActive = false,
+  offersBlankColumns = false,
   runEnded,
 }: {
   state: InviterScreenState;
@@ -44,6 +48,9 @@ export function useInviterSteps({
   fileSaved?: boolean;
   /** Whether the file is the synthetic sample. */
   demoActive?: boolean;
+  /** Whether the columns step offers the "May be blank" checkbox
+   * ({@link InviterSteps}), so a blank column is answered there. */
+  offersBlankColumns?: boolean;
   /** Whether the page's run has finished or failed. */
   runEnded: boolean;
 }) {
@@ -58,7 +65,16 @@ export function useInviterSteps({
     csvDelimiter,
     standardization: editor?.draft.standardization,
   });
-  const coverageProblems = cleaningCoverageProblems(editor, coverage.rates);
+  // A sweep under way or failed holds nothing where the run makes the same
+  // check.
+  const coverageProblems = offersBlankColumns
+    ? blankColumnProblems(
+        editor,
+        coverage.ratesPending || coverage.ratesUnavailable
+          ? null
+          : coverage.rates,
+      )
+    : cleaningCoverageProblems(editor, coverage.rates);
 
   // Apply a section arriving from a browser Back/Forward: set the step state
   // without pushing a new history entry (the browser already moved the cursor).

@@ -128,6 +128,12 @@ export interface AdvancedInviteDraft {
    * {@link includeOwnColumns}; absent is off.
    */
   includeMatchingKey?: true;
+  /**
+   * The columns of this party's file that may hold no value in any row though
+   * the keys match on them (local `allowed_blank_columns`). Local only, like
+   * {@link includeOwnColumns}; absent allows none.
+   */
+  allowedBlankColumns?: Array<string>;
   keys: Array<DraftKey>;
   /**
    * The text typed as each common ID field's name, by the column it reads and

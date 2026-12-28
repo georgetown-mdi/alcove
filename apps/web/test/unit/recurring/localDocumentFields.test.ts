@@ -54,7 +54,7 @@ import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { MatchingKeyUnavailableReason } from "@alcove/linkage-terms/matchingKeyAvailability";
 import type { WebRTCConnectionConfig } from "@alcove/connection-settings/connection";
 
-// The stored exchange's editor for its document's five per-party settings:
+// The stored exchange's editor for its document's six per-party settings:
 // what each control starts on for an imported document, what a save writes,
 // and that each edit reaches both the configuration the export hands back and
 // the document the next run is prepared from.
@@ -68,7 +68,7 @@ const rows: Array<CSVRow> = [
     client_id: "17",
     first_name: "Ada",
     last_name: "Lovelace",
-    dob: "12/10/1815",
+    dob: "12/10/1985",
     program_code: "A7",
   },
 ];
@@ -139,6 +139,7 @@ describe("an imported value pre-fills each control", () => {
           ...storedDocument({
             includeOwnColumns: "disclosed",
             includeMatchingKey: true,
+            allowedBlankColumns: ["ssn"],
             csvDelimiter: ";",
             retentionDisposition: note,
           }),
@@ -154,6 +155,7 @@ describe("an imported value pre-fills each control", () => {
     expect(localDocumentFieldValuesFrom(imported.exchangeFile)).toEqual({
       ownColumns: "disclosed",
       matchingKey: true,
+      allowedBlankColumns: ["ssn"],
       delimiter: { option: ";", other: "" },
       retentionNote: note,
       allowedRelays: "relay.example.org\nbackup.example.org:443",
@@ -165,6 +167,7 @@ describe("an imported value pre-fills each control", () => {
     expect(localDocumentFieldValuesFrom(storedDocument())).toEqual({
       ownColumns: "none",
       matchingKey: false,
+      allowedBlankColumns: [],
       delimiter: { option: ",", other: "" },
       retentionNote: "",
       allowedRelays: "",
