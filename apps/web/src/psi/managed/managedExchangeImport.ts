@@ -68,7 +68,7 @@ import {
 import {
   MAX_CONFIGURATION_IMPORT_BYTES,
   ManagedPairSigningRefusedError,
-  readManagedCommandLineConfiguration,
+  readManagedCommandLineConfigurationImport,
   readManagedCommandLinePairImport,
 } from "./managedCommandLineImport";
 import {
@@ -82,6 +82,7 @@ import {
   markManagedExchangeImported,
   markManagedExchangeKeyImported,
 } from "./managedLocalState";
+import { managedKeptFromStored } from "./managedRecordImport";
 import { orderManagedStoredCopies } from "./managedCopyOrder";
 import { raisedStandingCondition } from "./managedRecordLastRun";
 
@@ -96,16 +97,20 @@ import type {
   RunnableManagedExchangeRecord,
 } from "./managedExchangeRecord";
 import type {
+  ManagedImportSource,
+  ManagedKeptFromStored,
+} from "./managedRecordImport";
+import type {
   ManagedPairImportOptions,
   ManagedStoredCopy,
 } from "./managedPairRecognition";
-import type { ManagedImportSource } from "./managedRecordImport";
 import type { ManagedPlatformGrant } from "./managedExchangeArtifact";
 import type { NewManagedExchange } from "./managedRecordBuild";
 
 import type {
   ManagedPairSftpAnswer,
   ManagedPairSigner,
+  ManagedSettingLeftOut,
 } from "./managedCommandLineImport";
 import type { BrowserSigningIdentity } from "../signingIdentityStore";
 
@@ -336,6 +341,12 @@ export interface ManagedImportResult {
   /** Set where a command-line pair's configuration names a provider's TURN
    * key that the import dropped, since the command line would not use it. */
   unusedTurnProvider?: true;
+  /** The settings of a command-line configuration the import left out because
+   * this app cannot use them; absent where it left out none. */
+  settingsLeftOut?: Array<ManagedSettingLeftOut>;
+  /** On a pair import into a stored record, what that record kept because the
+   * files state none this app can use; absent where it kept nothing. */
+  kept?: ManagedKeptFromStored;
 }
 
 /** The grants the artifact's source held that the imported record does not, which is
@@ -493,7 +504,7 @@ export class ManagedImportBackupNotConfigurationError extends Error {
  * Import a file the operator chose, whichever of the two it is: the app's own
  * backup artifact ({@link importManagedExchange}), or a command-line
  * `alcove.yaml` installed as a configuration-only record
- * ({@link readManagedCommandLineConfiguration}). Nothing is written on a
+ * ({@link readManagedCommandLineConfigurationImport}). Nothing is written on a
  * refusal by either leg.
  *
  * A configuration import always installs a fresh record. It holds no secret to
@@ -522,11 +533,14 @@ async function installConfiguration(
   source: string,
   deps: Pick<ManagedImportDeps, "install">,
 ): Promise<ManagedImportResult> {
-  const record = await deps.install(
-    readManagedCommandLineConfiguration(source),
-    "command-line",
-  );
-  return { record, missingGrants: [] };
+  const { record: read, settingsLeftOut } =
+    readManagedCommandLineConfigurationImport(source);
+  const record = await deps.install(read, "command-line");
+  return {
+    record,
+    missingGrants: [],
+    ...(settingsLeftOut.length > 0 ? { settingsLeftOut } : {}),
+  };
 }
 
 /**
@@ -649,8 +663,9 @@ async function chosenSigner(
  *
  * The secret lands in the record's `sharedSecret` alone, the field every
  * runnable record keeps it in; no refusal here states any byte of the key
- * file. A landed import returns the `turn` urls the record did not keep and
- * the names of the key-file fields it did not read, for the notice to name.
+ * file. A landed import returns the settings it left out, the names of the
+ * key-file fields it did not read, and what a stored record kept, for the
+ * notice to name.
  *
  * A configuration that signs with a certificate imports only with
  * `options.signingIdentity`, the browser identity the operator chose, read
@@ -694,18 +709,24 @@ export async function importManagedCommandLinePair(
     record: imported,
     unreadKeyFileFields,
     unusedTurnProvider,
+    settingsLeftOut,
   } = readManagedCommandLinePairImport(
     configurationSource,
     keySource,
     signer,
     options.sftp,
   );
-  const landed = (record: ManagedExchangeRecord): ManagedImportResult => ({
-    record,
-    missingGrants: [],
-    ...(unreadKeyFileFields.length > 0 ? { unreadKeyFileFields } : {}),
-    ...(unusedTurnProvider ? { unusedTurnProvider } : {}),
-  });
+  const landed = (record: ManagedExchangeRecord): ManagedImportResult => {
+    const kept = managedKeptFromStored(imported, record);
+    return {
+      record,
+      missingGrants: [],
+      ...(unreadKeyFileFields.length > 0 ? { unreadKeyFileFields } : {}),
+      ...(unusedTurnProvider ? { unusedTurnProvider } : {}),
+      ...(settingsLeftOut.length > 0 ? { settingsLeftOut } : {}),
+      ...(kept !== undefined ? { kept } : {}),
+    };
+  };
   const at = deps.now().toISOString();
   const reconciled = await deps.reconcile(imported, at, options);
   if (reconciled.kind === "completed") return landed(reconciled.record);

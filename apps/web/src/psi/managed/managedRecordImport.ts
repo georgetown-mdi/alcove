@@ -53,12 +53,29 @@ function connectionKeepingAllowedRelays(
   return { ...imported, allowedRelays: stored.allowedRelays };
 }
 
+/** The `signing` block of `imported`, with the partner certificate fingerprint
+ * `stored` pins where it states none. A block that is absent, and so signs
+ * nothing, becomes the `none` one that signing off leaves beside a pin. */
+function signingKeepingPartnerPin(
+  stored: ExchangeSpec["signing"],
+  imported: ExchangeSpec["signing"],
+): ExchangeSpec["signing"] {
+  const partnerFingerprint = stored?.partnerFingerprint;
+  if (
+    partnerFingerprint === undefined ||
+    imported?.partnerFingerprint !== undefined
+  )
+    return imported;
+  return { ...(imported ?? { mode: "none" }), partnerFingerprint };
+}
+
 /**
  * The document an import lays over a stored one: the imported document, keeping
- * the stored `payload.receive` and `connection.allowed_relays`, an empty list
- * included, where the import leaves either unset. An unset list limits nothing:
- * the next run would take whatever columns the partner sends, or use every
- * relay it lists.
+ * the stored `payload.receive`, `connection.allowed_relays`, an empty list
+ * included, and `signing.partner_fingerprint`, where the import leaves each
+ * unset. An unset one limits nothing: the next run would take whatever columns
+ * the partner sends, use every relay it lists, or trust whatever certificate
+ * the partner presents.
  */
 function importedDocumentKeepingLimits(
   stored: ExchangeSpec,
@@ -68,13 +85,18 @@ function importedDocumentKeepingLimits(
     stored.connection,
     imported.connection,
   );
+  const signing = signingKeepingPartnerPin(stored.signing, imported.signing);
+  const kept = {
+    ...imported,
+    connection,
+    ...(signing !== undefined && { signing }),
+  };
   const receive = stored.linkageTerms.payload?.receive;
   const terms = imported.linkageTerms;
   if (receive === undefined || terms.payload?.receive !== undefined)
-    return { ...imported, connection };
+    return kept;
   return {
-    ...imported,
-    connection,
+    ...kept,
     linkageTerms: { ...terms, payload: { ...terms.payload, receive } },
   };
 }
@@ -86,7 +108,8 @@ function importedDocumentKeepingLimits(
  * registrar, own relays, pending registration, rotation history, and SFTP
  * relay come from the pair, an absent policy clearing the stored one.
  * The `id`, label, and standing condition stay as stored, as do a
- * `payload.receive` and allowed relays the pair's document leaves unset. A
+ * `payload.receive`, allowed relays, and a partner certificate fingerprint the
+ * pair's document leaves unset. A
  * configuration-only record holds no schedule, run bookkeeping, rotation
  * marker, registrar, or folder grant, so the result holds only what the pair
  * states of those. The inputs are not mutated.
@@ -212,8 +235,8 @@ function ownRelayAfterPairImport(
  *   relay registration, rotation history, signing identity, and SFTP relay,
  *   each absent where the import states none, and from a backup also its
  *   schedule, its own relays, and its use of this site's relay server.
- * - From `stored`: a `payload.receive` and allowed relays the imported
- *   document leaves unset,
+ * - From `stored`: a `payload.receive`, allowed relays, and a partner
+ *   certificate fingerprint the imported document leaves unset,
  *   and the `id`, label, working-folder grant, held app update,
  *   and default relay refusal, and from a pair
  *   import also the schedule and the use of this site's relay server, which a
@@ -292,6 +315,53 @@ export function applyManagedExchangeImportReplace(
     ...(recentRuns.length > 0 ? { recentRuns } : {}),
   };
   return runnableManagedExchangeOrRefuse(parseManagedExchangeRecord(next));
+}
+
+/** A kind of relay address an exchange's own relays name; a provider's TURN
+ * key counts as TURN. */
+export type OwnRelayKind = "turn" | "stun" | "websocket";
+
+/** What a landed import kept from the stored record because its files state
+ * none this app can use. */
+export interface ManagedKeptFromStored {
+  /** The kinds of own relay kept. */
+  relayKinds: Array<OwnRelayKind>;
+  /** The partner certificate fingerprint kept. */
+  partnerFingerprint?: string;
+}
+
+function ownRelayKinds(relay: OwnRelay | undefined): Array<OwnRelayKind> {
+  if (relay === undefined) return [];
+  return [
+    ...(relay.turn.length > 0 || relay.provider !== undefined
+      ? (["turn"] as const)
+      : []),
+    ...(relay.stun.length > 0 ? (["stun"] as const) : []),
+    ...(relay.websocket !== undefined ? (["websocket"] as const) : []),
+  ];
+}
+
+/** What `landed`, the record an import of `imported` left, holds that
+ * `imported` does not state; undefined where that is nothing, as on a fresh
+ * install. */
+export function managedKeptFromStored(
+  imported: ManagedExchangeRecord,
+  landed: ManagedExchangeRecord,
+): ManagedKeptFromStored | undefined {
+  const named = ownRelayKinds(imported.ownRelay);
+  const relayKinds = ownRelayKinds(landed.ownRelay).filter(
+    (kind) => !named.includes(kind),
+  );
+  const partnerFingerprint =
+    imported.exchangeFile.signing?.partnerFingerprint === undefined
+      ? landed.exchangeFile.signing?.partnerFingerprint
+      : undefined;
+  if (relayKinds.length === 0 && partnerFingerprint === undefined)
+    return undefined;
+  return {
+    relayKinds,
+    ...(partnerFingerprint !== undefined && { partnerFingerprint }),
+  };
 }
 
 /** The later of two `lastRun` entries by parsed instant, `stored` on a tie. */

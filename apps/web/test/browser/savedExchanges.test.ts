@@ -1408,6 +1408,37 @@ describe("saved list route: an alcove.yaml imports with the .alcove.key beside i
     expect(page.getByText(PAIR_IMPORTED_NOTICE.title).query()).toBeNull();
   });
 
+  test("a configuration alone with a fixed relay sign-in lands, and the notice names what was left out", async () => {
+    const { configuration } = exportedPair();
+    const credential = "fixed-credential-not-shown";
+    app.render(createElement(SavedExchanges));
+    await expect
+      .element(page.getByRole("button", { name: "Import a file" }))
+      .toBeInTheDocument();
+
+    await chooseFiles([
+      {
+        bytes: configuration.replace(
+          "connection:\n",
+          "connection:\n  turn:\n    - url: turn:fixed.example.org\n" +
+            `      username: operator\n      credential: ${credential}\n`,
+        ),
+        name: "alcove.yaml",
+      },
+    ]);
+
+    await expect
+      .element(page.getByText("entry 1 in connection.turn", { exact: false }))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByRole("button", { name: "Open this exchange" }))
+      .toBeInTheDocument();
+    const stored = await listManagedExchanges();
+    expect(stored).toHaveLength(1);
+    expect(JSON.stringify(stored)).not.toContain(credential);
+    expect(document.body.innerHTML).not.toContain(credential);
+  });
+
   test("a malformed key file is refused by what is wrong, showing and storing nothing of it", async () => {
     const listed = await createRunnableExchange(newExchange());
     const { configuration, sharedSecret } = exportedPair();

@@ -18,6 +18,7 @@ import {
   NOT_A_PAIR_REASON,
   PAIR_IMPORTED_NOTICE,
   TOO_MANY_FILES_REASON,
+  configurationImportedNotice,
   managedImportFileChoice,
   pairImportedNotice,
 } from "@recurring/managedImportFiles";
@@ -254,6 +255,84 @@ describe("what the pair import says", () => {
         "stun:stun.example.org:3478; WebSocket relay url: " +
         "wss://relay.example.org/relay; Cloudflare TURN key: key-1.",
     ]);
+  });
+
+  test("a replace names the addresses it kept, apart from the files' own", () => {
+    const record = {
+      ...importedPair({}),
+      ownRelay: {
+        turn: ["turn:stored\u202e.example.org"],
+        stun: ["stun:new.example.org"],
+        websocket: "wss://stored.example.org/",
+        provider: { provider: "cloudflare", keyId: "key-1" } as const,
+      },
+    };
+    const lead =
+      "This exchange's settings here name these relays, which you can " +
+      "change under Connection settings on its page. ";
+    const keeps =
+      "The files name none of the following that this app can use, so this " +
+      "exchange keeps what it had. ";
+    expect(
+      pairImportedNotice(record, {}, { relayKinds: ["turn", "websocket"] })
+        .consequences,
+    ).toEqual([
+      `${lead}STUN server urls: stun:new.example.org. ${keeps}` +
+        "TURN server urls: turn:stored\\u202e.example.org; WebSocket relay " +
+        "url: wss://stored.example.org/; Cloudflare TURN key: key-1.",
+    ]);
+    expect(
+      pairImportedNotice(
+        { ...record, ownRelay: { turn: [], stun: ["stun:old.example.org"] } },
+        {},
+        { relayKinds: ["stun"] },
+      ).consequences,
+    ).toEqual([`${lead}${keeps}STUN server urls: stun:old.example.org.`]);
+  });
+
+  test("a replace names the partner fingerprint it kept", () => {
+    const partnerFingerprint = `${"P".repeat(42)}A`;
+    expect(
+      pairImportedNotice(
+        importedPair({}),
+        {},
+        { relayKinds: [], partnerFingerprint },
+      ).consequences,
+    ).toEqual([
+      "The files do not name your partner's fingerprint, so this exchange " +
+        `keeps the one it had: ${partnerFingerprint}.`,
+    ]);
+  });
+
+  test("a landed pair names the setting it left out", () => {
+    expect(
+      pairImportedNotice(importedPair({}), {
+        settings: [{ kind: "turn-fixed-sign-in", entry: 2 }],
+      }).consequences,
+    ).toEqual([
+      "This setting was not imported: entry 2 in connection.turn (this app " +
+        "cannot use a fixed username and credential). An alcove.yaml " +
+        "downloaded here leaves it out, so add it back before you run that " +
+        "file.",
+    ]);
+  });
+
+  test("a configuration imported alone names each setting it left out, and nothing where it left out none", () => {
+    expect(
+      configurationImportedNotice([
+        { kind: "turn-provider-without-key-file", entry: 1 },
+        { kind: "relay-registrar-without-key-file" },
+      ])?.lead,
+    ).toBe(
+      "These settings were not imported: entry 1 in connection.turn (a " +
+        "Cloudflare TURN key, which needs the key file), " +
+        "connection.relay_registrar (it needs the key file). To include a " +
+        "setting that needs the key file, import alcove.yaml and its key " +
+        "file together. An alcove.yaml downloaded here leaves them out, so " +
+        "add them back before you run that file.",
+    );
+    expect(configurationImportedNotice([])).toBeUndefined();
+    expect(configurationImportedNotice()).toBeUndefined();
   });
 
   test("a landed pair names the registrar its file registers at, escaped", () => {

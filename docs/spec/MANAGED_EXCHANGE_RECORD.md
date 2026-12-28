@@ -441,8 +441,9 @@ the operator answers (`decideCommandLinePairTarget`,
   policy, key pair, signing identity, relay registrar, pending registration,
   own relays, SFTP relay, and `rotationHistory` are laid over the
   configuration-only record, an absent policy clearing the stored one, and the
-  `id`, label, and standing condition are kept, as is a `payload.receive` the
-  pair leaves unset ([Replacing a saved
+  `id`, label, and standing condition are kept, as are a `payload.receive`, a
+  webrtc connection's `allowed_relays`, and a partner pin the pair leaves unset
+  ([Replacing a saved
   copy](MANAGED_EXCHANGE_CUSTODY.md#replacing-a-saved-copy))
   (`applyManagedExchangeCommandLinePair`). A configuration-only record holds no
   schedule, run bookkeeping, rotation marker, or folder grant, so the completed
@@ -512,7 +513,9 @@ a connection field outside its channel's locator subset, a literal credential,
 or a top-level field this app does not keep is refused, naming the fields a
 command-line import of that document names, and nothing is installed. The
 refusal tells the operator to remove them from the configuration inside the
-backup file, since a backup holds that configuration as text.
+backup file, since a backup holds that configuration as text. A `turn` entry
+stating a `username` or `credential` is refused here, where a command-line
+import [leaves it out](MANAGED_EXCHANGE_CUSTODY.md#what-the-exports-write).
 
 A configuration-only record on `filedrop` holds that channel's credential-free
 locator subset under the same rule: what `connectionFromLocator`'s arm for the

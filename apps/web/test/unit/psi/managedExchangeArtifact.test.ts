@@ -19,6 +19,7 @@ import {
 import {
   ManagedConfigurationRefusedError,
   readManagedCommandLineConfiguration,
+  readManagedCommandLineConfigurationImport,
 } from "@psi/managed/managedCommandLineImport";
 import {
   ManagedRelayRegistrationError,
@@ -736,7 +737,7 @@ describe("a backup's webrtc connection outside the credential-free locator", () 
 
   const credential = "backup-credential-not-in-any-message";
 
-  test("a backup whose TURN entry holds a credential is refused, naming turn, as a command-line import of it is", () => {
+  test("a backup whose TURN entry holds a credential is refused, naming turn, where a command-line import leaves the entry out", () => {
     const { backup, document } = editedBackup((edited) => {
       edited.connection.turn = [
         {
@@ -749,20 +750,21 @@ describe("a backup's webrtc connection outside the credential-free locator", () 
     const backupRefusal = refusalOf(() =>
       reconstructRecordFromArtifact(parseManagedExchangeArtifact(backup)),
     );
-    const commandLineRefusal = refusalOf(() =>
-      readManagedCommandLineConfiguration(
-        stringifyYaml({
-          ...document,
-          connection: { ...document.connection, role: "inviter" },
-        }),
-      ),
+    const commandLineImport = readManagedCommandLineConfigurationImport(
+      stringifyYaml({
+        ...document,
+        connection: { ...document.connection, role: "inviter" },
+      }),
     );
     expect(refusedFields(backupRefusal.message)).toEqual(["turn"]);
-    expect(commandLineRefusal.message).toContain(
-      "connection.turn holds a username or credential",
-    );
-    for (const refusal of [backupRefusal, commandLineRefusal])
-      expect(refusal.message).not.toContain(credential);
+    expect(commandLineImport.settingsLeftOut).toEqual([
+      { kind: "turn-fixed-sign-in", entry: 1 },
+    ]);
+    for (const text of [
+      backupRefusal.message,
+      JSON.stringify(commandLineImport),
+    ])
+      expect(text).not.toContain(credential);
   });
 
   const additions: Array<
