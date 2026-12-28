@@ -924,9 +924,9 @@ party's format is inferred correctly. A `DD/MM/YYYY` column whose days are all
 12 or under ties and infers `MM/DD/YYYY`, so every date in it is read with day
 and month swapped and does not match the partner's value for the same date. The
 seven digits of an `MMDDYYYY` column are read with the leading zero restored.
-Seven-digit values for some years from 2011, such as `9152012`, also parse as
-`YYYYMMDD`, so a column holding only those ties and infers `YYYYMMDD`. The
-examples below use the `MM/DD/YYYY` default.
+In inference, a value of exactly seven digits never counts toward `YYYYMMDD`,
+since a year-first date has no leading zero to lose, so `9152012` counts only
+toward `MMDDYYYY`. The examples below use the `MM/DD/YYYY` default.
 
 | Input | Result |
 | ----- | ------ |
@@ -2253,6 +2253,9 @@ Beside a fuller name, such as `First` in a header with `Given Name`, the column
 is not matched on, whatever the order of the two: it infers nothing when
 declared-only, and `role: ignored`, `is_payload: false` in direct mode, so it is
 sent in neither.
+Each party's own version decides which of its columns it recognizes, so a
+partner on a version that does not recognize a header sends that column, and the
+terms still agree when no linkage key uses it.
 In a file with a birth month and year column and no date of birth column,
 `BirthDay` is still read as the date of birth, and a `metadata` block corrects
 it.

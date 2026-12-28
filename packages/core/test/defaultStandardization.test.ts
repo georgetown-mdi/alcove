@@ -2534,12 +2534,37 @@ describe("inferDateFormat — format identification", () => {
     expect(inferDateFormat(["1151990", "9051985", "3122000"])).toBe("MMDDYYYY");
   });
 
-  test("infers YYYYMMDD from seven-digit values that are both layouts", () => {
-    expect(inferDateFormat(["9152012", "3052015"])).toBe("YYYYMMDD");
+  test("infers MMDDYYYY from seven-digit values of 2011 on", () => {
+    expect(inferDateFormat(["1012011", "9152012", "3052015"])).toBe("MMDDYYYY");
   });
 
-  test("infers YYYYMMDD from a seven-digit year-first value", () => {
-    expect(inferDateFormat(["1990115"])).toBe("YYYYMMDD");
+  test("infers MMDDYYYY from a column sorted by the number", () => {
+    const column: number[] = [];
+    for (let day = 0; day < 4 * 365; day += 1) {
+      const [year, month, date] = new Date(Date.UTC(2011, 0, 1 + day))
+        .toISOString()
+        .slice(0, 10)
+        .split("-");
+      column.push(Number(`${month}${date}${year}`));
+    }
+    const values = column.sort((a, b) => a - b).map(String);
+    expect(
+      values.slice(0, INFER_DATE_SCAN_CAP).every((v) => v.length === 7),
+    ).toBe(true);
+    expect(values.at(-1)).toHaveLength(8);
+    expect(inferDateFormat(values)).toBe("MMDDYYYY");
+  });
+
+  test("infers YYYYMMDD from a column with a few seven-digit values", () => {
+    expect(
+      inferDateFormat([
+        "19900115",
+        "20001231",
+        "19750628",
+        "9152012",
+        "1990115",
+      ]),
+    ).toBe("YYYYMMDD");
   });
 
   test.each(CANDIDATE_DATE_FORMATS.filter((format) => format !== "MMDDYYYY"))(
@@ -2601,8 +2626,8 @@ describe("inferDateFormat — edge cases", () => {
     expect(inferDateFormat(["13/32/1990", "14/29/2000"])).toBeUndefined();
   });
 
-  test("a 7-digit value is read as YYYYMMDD, as the pipeline reads it", () => {
-    expect(inferDateFormat(["1990115", "2000631"])).toBe("YYYYMMDD");
+  test("a 7-digit value the YYYYMMDD pipeline reads does not count for it", () => {
+    expect(inferDateFormat(["1990115", "2000631"])).toBeUndefined();
     expect(
       runPipeline("1990115", dateOfBirthParseSteps("YYYYMMDD")),
     ).not.toBeNull();
@@ -2619,7 +2644,6 @@ describe("inferDateFormat — agreement with the date_of_birth parsing steps", (
     "1990-1-2",
     "19900102",
     "01021990",
-    "1990115",
     "1151990",
     "02/30/1990",
     "13/01/1990",
