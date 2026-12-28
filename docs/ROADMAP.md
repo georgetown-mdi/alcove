@@ -30,7 +30,7 @@ Still to build, the user-facing work it waits on:
 
 - Fewer warnings: a warning shown only where the operator has something to do, and failure advice written the same way on every path that ends a run
 - Faster and lighter large exchanges in the browser: the answering party's PSI step spread across workers, and fewer copies of each frame in memory
-- Fixes for what a screen-reader pass with NVDA on Windows found in the web application and the console, and a pass with VoiceOver on a Mac, with the conformance reports updated from both
+- Fixes for what screen-reader passes with NVDA on Windows and VoiceOver on a Mac found in the web application and the console, with the conformance reports updated from both
 
 ## Version 1.0.0
 
