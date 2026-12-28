@@ -322,13 +322,13 @@ describe("repeated-miss coordination", () => {
       misses: 2,
       cause: "not-running",
       line:
-        "2 scheduled runs were missed. This app was not running for all of " +
+        "2 scheduled runs were missed. This app was not running for any of " +
         `them. ${KEEP_RUNNING}`,
       rowLead: "2 scheduled runs were missed.",
-      rowDetail: "This app was not running for all of them.",
+      rowDetail: "This app was not running for any of them.",
       rowLink: "See the steps",
       prompt:
-        "2 scheduled runs were missed. This app was not running for all of " +
+        "2 scheduled runs were missed. This app was not running for any of " +
         "them. Nothing has been paused, and the schedule stands. " +
         KEEP_RUNNING,
     });

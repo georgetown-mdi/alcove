@@ -220,7 +220,7 @@ describe("betweenVisitNotice: the missed window", () => {
     expect(notice?.kind).toBe("repeated-misses");
     expect(notice?.body).toBe(
       "Riverbend quarterly: 4 scheduled runs were missed. This app was " +
-        "not running for all of them. Turn on start at sign-in from the " +
+        "not running for any of them. Turn on start at sign-in from the " +
         "installed app's menu, or open the app before each window. Keep this " +
         "device awake and online while each window is open. If you ran this " +
         "exchange elsewhere, import it again here to make it runnable.",

@@ -674,7 +674,7 @@ press of **Notify me between visits**, shown only in the installed app: with the
 recurring exchanges, and at the end of the list under **For runs with nobody
 present** on a scheduled exchange's page. In an ordinary tab, that list says
 where to turn notifications on. A notification names the exchange by its label
-and can show a window's time and how many windows have been missed in a row.
+and can show a window's time and how many windows have been missed.
 Where a setting holds the runs, it shows that setting's name, which can include
 a column name from the exchange's cleaning steps, and never a value, a url, or a
 host.

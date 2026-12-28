@@ -519,7 +519,7 @@ describe("savedExchangeRow schedule lines", () => {
     );
     expect(asleep.schedule?.miss).toEqual({
       lead: "2 scheduled runs were missed.",
-      detail: "This app was not running for all of them.",
+      detail: "This app was not running for any of them.",
       link: "See the steps",
     });
   });

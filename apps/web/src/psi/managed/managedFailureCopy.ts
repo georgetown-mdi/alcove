@@ -179,7 +179,7 @@ export function repeatedMissCoordination(
     };
   }
   const appWasOff = notRunning > 0;
-  const notRunningFor = `This app was not running for ${notRunning === misses ? "all" : notRunning.toString()} of them.`;
+  const notRunningFor = `This app was not running for ${notRunning === misses ? "any" : notRunning.toString()} of them.`;
   const happened = appWasOff ? `${rowLead} ${notRunningFor}` : rowLead;
   const step = appWasOff
     ? `${START_BEFORE_WINDOW_STEP} ${STAY_AWAKE_STEP}`

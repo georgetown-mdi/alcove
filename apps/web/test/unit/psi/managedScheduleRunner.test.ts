@@ -2578,7 +2578,7 @@ describe("catch-up on wake", () => {
       ]);
       expect(stored.schedule).toBeDefined();
       expect(body).toContain(
-        "2 scheduled runs were missed. This app was not running for all of them.",
+        "2 scheduled runs were missed. This app was not running for any of them.",
       );
       expect(body).not.toContain("Your records were sent");
     });
@@ -2617,7 +2617,7 @@ describe("catch-up on wake", () => {
     const SOME_NOT_RUNNING =
       /^2 scheduled runs were missed\. This app was not running for 1 of them\./;
     const BOTH_NOT_RUNNING =
-      /^2 scheduled runs were missed\. This app was not running for all of them\./;
+      /^2 scheduled runs were missed\. This app was not running for any of them\./;
 
     test("a restored copy blames this app only for the window it slept through", async () => {
       const record = await afterWake(

@@ -622,7 +622,7 @@ describe("saved list route: an agreed schedule shows its due-ness", () => {
     expect(
       app.container.querySelector(`.${styles.savedRowMiss}`)?.textContent,
     ).toBe(
-      "2 scheduled runs were missed. This app was not running for all of them. See the steps",
+      "2 scheduled runs were missed. This app was not running for any of them. See the steps",
     );
   });
 
