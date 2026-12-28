@@ -1,14 +1,16 @@
 # Runs a command in a console window of its own and stops it as a person at
-# that window does. scripts/packaged-console-smoke.mjs and smoke.mjs start it:
+# that window does. scripts/packaged-console-smoke.mjs,
+# scripts/packaged-console-lines-smoke.mjs and smoke.mjs start it:
 #
 #   run-in-window.ps1 [-Output <file> -Errors <file>] <command> [<argument>...]
 #
 # With no files named, the command writes in the window. It reads one line from
 # standard input: "ctrl-c" presses Ctrl+C in the window, "enter" presses Enter
-# there each second, "close-window" closes it, naming on standard error the
-# window it closed, and "wait" does nothing. It then exits with the command's
-# own exit code, or ends the command and exits 124 when it is still running 20
-# seconds later. A standard input that ends instead ends the command.
+# there each second, "yes" types y and presses Enter there each second,
+# "close-window" closes it, naming on standard error the window it closed, and
+# "wait" does nothing. It then exits with the command's own exit code, or ends
+# the command and exits 124 when it is still running 20 seconds later. A standard
+# input that ends instead ends the command.
 
 [CmdletBinding(PositionalBinding = $false)]
 param(
@@ -36,15 +38,20 @@ Add-Type -Namespace Smoke -Name Window -MemberDefinition @'
     [FieldOffset(14)] public ushort Character;
     [FieldOffset(16)] public uint ControlKeys;
 }
-public static bool PressEnter() {
+public static bool TypeKeys(string text) {
     // Read and write access, shared, to the console attached to.
     IntPtr input = CreateFileW("CONIN$", 0xC0000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
     if (input == new IntPtr(-1)) return false;
-    KeyEvent down = new KeyEvent { EventType = 1, KeyDown = 1, RepeatCount = 1, VirtualKey = 0x0D, ScanCode = 0x1C, Character = 0x0D };
-    KeyEvent up = down;
-    up.KeyDown = 0;
+    KeyEvent[] events = new KeyEvent[2 * text.Length];
+    for (int at = 0; at < text.Length; at++) {
+        // A letter's virtual key is its capital, and Enter's is a carriage return.
+        KeyEvent key = new KeyEvent { EventType = 1, KeyDown = 1, RepeatCount = 1, VirtualKey = char.ToUpperInvariant(text[at]), ScanCode = (ushort)(text[at] == '\r' ? 0x1C : 0), Character = text[at] };
+        events[2 * at] = key;
+        key.KeyDown = 0;
+        events[2 * at + 1] = key;
+    }
     uint written;
-    return WriteConsoleInputW(input, new KeyEvent[] { down, up }, 2, out written);
+    return WriteConsoleInputW(input, events, (uint)events.Length, out written);
 }
 [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr window, uint which);
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr window, System.Text.StringBuilder name, int size);
@@ -87,9 +94,10 @@ try {
             Assert-Done ([Smoke.Window]::SetConsoleCtrlHandler([IntPtr]::Zero, $true)) 'Ignoring Ctrl+C here'
             Assert-Done ([Smoke.Window]::GenerateConsoleCtrlEvent(0, 0)) 'Pressing Ctrl+C'
         }
-        elseif ($how -eq 'enter') {
+        elseif ($how -in 'enter', 'yes') {
+            $keys = if ($how -eq 'yes') { "y`r" } else { "`r" }
             for ($press = 0; $press -lt 20; $press++) {
-                Assert-Done ([Smoke.Window]::PressEnter()) 'Pressing Enter'
+                Assert-Done ([Smoke.Window]::TypeKeys($keys)) "Typing the answer '$how'"
                 if ($process.WaitForExit(1000)) { exit $process.ExitCode }
             }
         }

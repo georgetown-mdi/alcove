@@ -21,8 +21,11 @@ name: Native Package
 # the console from it, on folders and a port it is given and on those it picks
 # itself, completes an exchange between it and a terminal alcove, cancels a run,
 # changes its folder, and stops the server with a run waiting:
-# scripts/packaged-console-smoke.mjs. It checks that the CLI starts Windows' own
-# programs by their full paths: native/windows/installer/program-paths-smoke.ps1.
+# scripts/packaged-console-smoke.mjs. It runs, in PowerShell, the lines the
+# console shows for making a signing key and for applying a partner's terms:
+# scripts/packaged-console-lines-smoke.mjs. It checks that the CLI starts
+# Windows' own programs by their full paths:
+# native/windows/installer/program-paths-smoke.ps1.
 # It then uninstalls it, and installs and uninstalls it once per machine:
 # native/windows/installer/smoke.ps1. It installs it as a new account without
 # administrator rights, since the runner's own has them:
@@ -53,6 +56,7 @@ on:
       - "scripts/stage-runtime.mjs"
       - "scripts/packaged-exchange-smoke.mjs"
       - "scripts/packaged-console-smoke.mjs"
+      - "scripts/packaged-console-lines-smoke.mjs"
       # The CLI build and the staging both read it.
       - "scripts/lib/cliBundle.mjs"
       - "scripts/lib/transpileTypeScript.mjs"
@@ -228,6 +232,7 @@ jobs:
             scripts/stage-runtime.mjs
             scripts/packaged-exchange-smoke.mjs
             scripts/packaged-console-smoke.mjs
+            scripts/packaged-console-lines-smoke.mjs
             scripts/lib/cliBundle.mjs
             scripts/lib/transpileTypeScript.mjs
             .github/workflows/native_package.yaml
@@ -304,6 +309,14 @@ jobs:
         run: |
           $env:Path += ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
           node scripts\packaged-console-smoke.mjs alcove serve -- alcove
+      # Its time limit is above the script's own on each line it runs.
+      - name: Run the console's PowerShell lines
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        shell: pwsh
+        run: |
+          $env:Path += ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+          node scripts\packaged-console-lines-smoke.mjs
       # In Windows PowerShell, whose Add-Type builds the programs it needs.
       - name: Start Windows' own programs by their full paths
         if: ${{ !cancelled() }}
