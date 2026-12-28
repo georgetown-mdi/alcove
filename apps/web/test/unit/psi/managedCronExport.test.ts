@@ -1291,17 +1291,22 @@ describe("the exchange's own relay settings", () => {
     },
   );
 
-  test.each<[string, Partial<NewManagedExchange>]>([
-    [
-      "its WebSocket relay url is named without its TURN url",
-      {
+  test("this site's WebSocket relay url, named without its TURN url, is left out and said so, since runs here use it", () => {
+    const { connection, leavesOut } = exported(
+      managedRecord({
         ownRelay: {
           turn: [OWN_TURN],
           stun: [],
           websocket: DEFAULT_WEBSOCKET,
         },
-      },
-    ],
+      }),
+      siteRelay("opt-in"),
+    );
+    expect(connection).not.toHaveProperty("websocketRelay");
+    expect(leavesOut).toBe(true);
+  });
+
+  test.each<[string, Partial<NewManagedExchange>]>([
     [
       "both its urls are named and the allowed relays leave them out",
       {

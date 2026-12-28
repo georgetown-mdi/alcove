@@ -247,7 +247,7 @@ describe("what the pair import says", () => {
         },
       }).consequences,
     ).toEqual([
-      "This exchange's runs here use these relay settings, which you can " +
+      "This exchange's settings here name these relays, which you can " +
         "change under Connection settings on its page. TURN server urls: " +
         "turns:relay.example.org:443?transport=tcp, " +
         "turn:b\\u202e.example.org; STUN server urls: " +
@@ -394,7 +394,7 @@ describe("what the pair import says", () => {
       }).consequences,
     ).toEqual([
       "The file names these relay addresses as coming from your partner's " +
-        "invitation, and runs of this exchange can use them. TURN server urls: " +
+        "invitation. TURN server urls: " +
         "turn:b\\u202e.example.org; STUN server urls: " +
         "stun:stun.partner.example.org:3478; WebSocket relay url: " +
         "wss://relay.partner.example.org/relay; Relay registrar url: " +

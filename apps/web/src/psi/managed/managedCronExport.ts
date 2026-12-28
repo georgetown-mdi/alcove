@@ -105,7 +105,10 @@ import { shellJoinCommand } from "@alcove/printed-run-commands/commandLineQuotin
 
 import { defaultRelayBuild } from "@utils/clientConfig";
 
-import { defaultRelayForRun } from "../transport/defaultRelay";
+import {
+  defaultRelayForRun,
+  defaultRelayOffered,
+} from "../transport/defaultRelay";
 import { signingIdentityFileName } from "../signingIdentityStore";
 
 import {
@@ -298,11 +301,19 @@ function defaultRelayUrlsUsed(
     () => record.defaultRelayOn === true,
     record.ownRelay,
   );
-  if (inRun.kind === "none" || inRun.kind === "off") return {};
-  const { turnUrl, websocketUrl } = inRun.relay;
+  if (inRun.kind === "none") return {};
+  const used = inRun.kind === "off" ? undefined : inRun.relay;
+  // A run lists its own WebSocket relay url whether or not it uses this relay.
+  const offeredWebSocket = defaultRelayOffered(build)?.websocketUrl;
+  const turnUrl = used?.turnUrl;
+  const websocketUrl =
+    record.ownRelay?.websocket === offeredWebSocket
+      ? offeredWebSocket
+      : used?.websocketUrl;
   const { allowedRelays } = connection;
   return {
-    ...(turnUrlIsAllowed(turnUrl, allowedRelays) && { turn: turnUrl }),
+    ...(turnUrl !== undefined &&
+      turnUrlIsAllowed(turnUrl, allowedRelays) && { turn: turnUrl }),
     ...(websocketUrl !== undefined &&
       webSocketRelayUrlIsAllowed(websocketUrl, allowedRelays) && {
         websocket: websocketUrl,

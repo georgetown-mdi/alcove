@@ -127,7 +127,7 @@ function ownRelaySentence(record: ManagedExchangeRecord): string | undefined {
       : []),
   ];
   return (
-    "This exchange's runs here use these relay settings, which you can " +
+    "This exchange's settings here name these relays, which you can " +
     `change under Connection settings on its page. ${settings.join("; ")}.`
   );
 }
@@ -164,7 +164,7 @@ function invitationRelaySentence(
   ];
   return (
     "The file names these relay addresses as coming from your partner's " +
-    `invitation, and runs of this exchange can use them. ${settings.join("; ")}. ` +
+    `invitation. ${settings.join("; ")}. ` +
     "If your partner does not recognize them, remove this exchange and ask " +
     "your partner for a new invitation."
   );
