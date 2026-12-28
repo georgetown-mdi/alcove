@@ -1,6 +1,5 @@
 import fs from "node:fs";
 import fsp from "node:fs/promises";
-import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 
@@ -17,6 +16,7 @@ import YAML from "yaml";
 
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
+import { REFUSED_LOOPBACK_PORT } from "@alcove/testkit/refusedPort";
 
 import { describeCliRun, startCli } from "../cliProcess";
 import type { FinishedCli } from "../cliProcess";
@@ -177,22 +177,12 @@ inProcessOnly(
   },
 );
 
-/** A local port nothing listens on, so a connection to it is refused. */
-async function closedPort(): Promise<number> {
-  const server = net.createServer();
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const { port } = server.address() as net.AddressInfo;
-  await new Promise<void>((resolve) => server.close(() => resolve()));
-  return port;
-}
-
 test("an online invite that never connects still states the command-line notice", async () => {
   fs.writeFileSync(path.join(work, "in.csv"), INPUT_A);
-  const port = await closedPort();
   const run = await startCli({
     args: [
       "invite",
-      `sftp://alice:s3cretPW@127.0.0.1:${port}/drop`,
+      `sftp://alice:s3cretPW@127.0.0.1:${REFUSED_LOOPBACK_PORT}/drop`,
       "in.csv",
       "out",
       "--identity",

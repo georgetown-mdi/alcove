@@ -1,10 +1,10 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
 import path from "node:path";
 import { tmpdir } from "node:os";
 
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
+import { REFUSED_LOOPBACK_PORT } from "@alcove/testkit/refusedPort";
 import { waitFor } from "@alcove/testkit/waitFor";
 
 import { JobManager } from "@jobs/jobManager";
@@ -78,27 +78,17 @@ afterEach(async () => {
   rmSync(root, { recursive: true, force: true });
 });
 
-async function unusedLoopbackPort(): Promise<number> {
-  const server = createServer();
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const address = server.address();
-  await new Promise<void>((resolve) => server.close(() => resolve()));
-  if (address === null || typeof address === "string")
-    throw new Error("the probe listener reported no port");
-  return address.port;
-}
-
 /** A manager with a connection authored over a credential file holding
  * `initialContent`, which lives outside the data root as the console guides,
  * and `intent` as a create over that connection. */
-async function authoredManager(
+function authoredManager(
   initialContent: string,
   intent: (typeof MODES)[number]["intent"],
-): Promise<{
+): {
   manager: JobManager;
   credentialFile: string;
   create: JobCreateIntent;
-}> {
+} {
   const secretsDir = path.join(root, "secrets");
   mkdirSync(secretsDir);
   const credentialFile = path.join(secretsDir, "partner-password");
@@ -108,7 +98,7 @@ async function authoredManager(
   managers.push(manager);
   const connection = {
     host: "127.0.0.1",
-    port: await unusedLoopbackPort(),
+    port: REFUSED_LOOPBACK_PORT,
     username: "linkage",
     path: "/exchange",
     hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
@@ -157,7 +147,7 @@ describe("a credential file rotated in place after the connection is authored", 
   test.each(MODES)(
     "$mode reads the emptied file and is refused at configuration load",
     async ({ intent }) => {
-      const { manager, credentialFile, create } = await authoredManager(
+      const { manager, credentialFile, create } = authoredManager(
         "first-secret\n",
         intent,
       );
@@ -178,10 +168,7 @@ describe("a credential file rotated in place after the connection is authored", 
   test.each(MODES)(
     "$mode reads the filled file and goes on to dial the server",
     async ({ intent }) => {
-      const { manager, credentialFile, create } = await authoredManager(
-        "\n",
-        intent,
-      );
+      const { manager, credentialFile, create } = authoredManager("\n", intent);
       writeFileSync(credentialFile, "rotated-secret\n");
 
       const record = await terminalRecord(

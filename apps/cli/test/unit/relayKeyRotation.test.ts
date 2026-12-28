@@ -7,6 +7,7 @@ import { ConnectionError } from "@alcove/errors/errors";
 import { deriveRelayKey } from "@alcove/core/relayCredential";
 import { relayRegistrarAuthorization } from "@alcove/relay-protocol/relayRegistrarProof";
 import type { RelayRegistrar } from "@alcove/connection-settings/connection";
+import { REFUSED_LOOPBACK_PORT } from "@alcove/testkit/refusedPort";
 
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { RELAY_REENROLLMENT_STEP } from "../../src/failureRemedy";
@@ -651,13 +652,9 @@ describe("a registrar that does not answer", () => {
   let silent: net.Server;
   let silentSockets: net.Socket[];
   let resetting: net.Server;
-  let closedPort: number;
+  const closedPort = REFUSED_LOOPBACK_PORT;
 
   beforeEach(async () => {
-    const probe = net.createServer();
-    await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", resolve));
-    closedPort = (probe.address() as net.AddressInfo).port;
-    await new Promise<void>((resolve) => probe.close(() => resolve()));
     silentSockets = [];
     silent = net.createServer((socket) => silentSockets.push(socket));
     await new Promise<void>((resolve) =>

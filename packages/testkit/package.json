@@ -17,6 +17,7 @@
     "./p384MaskingReference": "./src/p384MaskingReference.ts",
     "./preflightInventory": "./src/preflightInventory.ts",
     "./prerequisiteGate": "./src/prerequisiteGate.ts",
+    "./refusedPort": "./src/refusedPort.ts",
     "./requireCliBuild": "./src/requireCliBuild.ts",
     "./reviewedInvitation": "./src/reviewedInvitation.ts",
     "./scratchDirs": "./src/scratchDirs.ts",

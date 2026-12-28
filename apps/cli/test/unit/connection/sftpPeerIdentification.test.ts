@@ -17,6 +17,7 @@ import {
   DEFAULT_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
+import { REFUSED_LOOPBACK_PORT } from "@alcove/testkit/refusedPort";
 
 import { failureRemedy } from "../../../src/failureRemedy";
 
@@ -236,11 +237,7 @@ describe("observePeerAnswer reads what answered the port", () => {
   });
 
   test("establishes nothing when the connection is refused", async () => {
-    // A port nothing listens on: bound, then released before the read.
-    const endpoint = await peerAnswering(() => {});
-    await new Promise<void>((resolve) =>
-      listeners.splice(0)[0].close(() => resolve()),
-    );
+    const endpoint = { host: "127.0.0.1", port: REFUSED_LOOPBACK_PORT };
     expect(await observePeerAnswer(endpoint, BUDGET_MS)).toEqual({
       kind: "unobserved",
       code: "ECONNREFUSED",
