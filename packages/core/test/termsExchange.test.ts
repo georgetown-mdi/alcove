@@ -1722,9 +1722,20 @@ async function initiatorErrorForAbort(
   abortReasons: string[],
   partnerTerms: unknown = termsB,
   ownTerms: LinkageTerms = termsA,
+  expectedPartnerDeduplicate?: boolean,
 ): Promise<unknown> {
   const [connA, connB] = makeConnections();
-  const initiator = exchangeTerms(connA, "initiator", ownTerms, 100);
+  const initiator = exchangeTerms(
+    connA,
+    "initiator",
+    ownTerms,
+    100,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    { expectedPartnerDeduplicate },
+  );
   await connB.receive();
   await connB.send({
     linkageTerms: partnerTerms,
@@ -1847,6 +1858,23 @@ test("an unsent column is not the only difference where the received columns dif
     columns: ["email"],
     onlyDifference: false,
     sendsUnaskedColumns: false,
+  });
+});
+
+test("an unsent column is not the only difference where the partner's deduplicate differs too", async () => {
+  const refusal = await initiatorErrorForAbort(
+    [termsDifferenceReason("payload")],
+    { ...termsB, deduplicate: true, payload: { receive: [{ name: "email" }] } },
+    termsA,
+    false,
+  );
+  expect(termsRefusalUnsentColumns(refusal)).toEqual({
+    columns: ["email"],
+    onlyDifference: false,
+    sendsUnaskedColumns: false,
+  });
+  expect(partnerRefusedTermsDelta(refusal)).toMatchObject({
+    partnerDeduplicate: { expected: false, presented: true },
   });
 });
 

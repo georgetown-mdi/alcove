@@ -370,13 +370,14 @@ const partnerAbortError = (
   reasons: PartnerAbortReasons | undefined,
   presented: LinkageTerms,
   partnerTerms: LinkageTerms | undefined,
+  baselines: TermsBaselines,
 ): ProtocolRefusalError => {
   if (reasons === undefined)
     return new ProtocolRefusalError(PARTNER_ABORT_MESSAGE);
   const comparison =
     partnerTerms === undefined
       ? undefined
-      : compareTerms(presented, partnerTerms);
+      : compareTerms(presented, partnerTerms, baselines);
   const differingTerms = [
     ...new Set<TermsDifferenceKind>([
       ...reasons.differingTerms,
@@ -1269,6 +1270,7 @@ export async function exchangeTerms(
         msg.abortReasons,
         localTerms,
         abortTerms.success ? abortTerms.data : undefined,
+        baselinesOf(termsChange),
       );
     }
 
@@ -1476,7 +1478,12 @@ export async function exchangeTerms(
     if (msg.decision === "abort") {
       // The initiator sends its abort before any store of its own.
       rotation?.partnerMayHoldNextSecret?.(false);
-      throw partnerAbortError(msg.abortReasons, agreed.terms, partnerTerms!);
+      throw partnerAbortError(
+        msg.abortReasons,
+        agreed.terms,
+        partnerTerms!,
+        baselinesOf(termsChange),
+      );
     }
 
     // `proceed` shows the initiator already holds the next secret, so this
