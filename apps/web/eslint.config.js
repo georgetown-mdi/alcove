@@ -195,11 +195,12 @@ const productDirectoryBans = productDirectories.map((dir) => ({
 // including one with a `./` step in it (`.././exchange/Lobby`), and the climb past
 // `src/` and back down. A segment that merely BEGINS with a product name
 // (`@components/exchangeRecord`) has no `/` or end after it and is not matched, and
-// neither is a workspace package's module (`@alcove/core/exchange`). The
+// neither is a workspace package's module (`@alcove/core/exchange`) or a `node:`
+// built-in (`node:stream/web`). The
 // ImportExpression arm is required rather than hypothetical: no-restricted-imports
 // reads static declarations only, and the app loads modules dynamically
 // (ScheduledExchangeRunner, csvParseController).
-const productDirectoryBanPattern = `^(?!@alcove\\/)(@|.*\\/)(${productDirectories.join("|")})(\\/|$)`;
+const productDirectoryBanPattern = `^(?!@alcove\\/|node:)(@|.*\\/)(${productDirectories.join("|")})(\\/|$)`;
 
 const productDirectorySpecifierBan = {
   selector:

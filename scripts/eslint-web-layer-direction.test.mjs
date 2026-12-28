@@ -222,6 +222,8 @@ const ACCEPTED = [
   ["src/psi", PSI, "./runOutputs"],
   ["src/components", COMPONENTS, "@psi/authoring/advancedInvite"],
   ["apps/console/src", JOBS, "@alcove/csv/file"],
+  // A Node built-in whose last segment is a product directory's name.
+  ["apps/console/src", JOBS, "node:stream/web"],
   ["apps/console/src", JOBS, "@alcove/page-serving/serverConfig"],
   ["apps/console/src", JOBS, "./workdir"],
   ["apps/console/src", JOBS, "@alcove/console-job-api/intentSchemas"],
