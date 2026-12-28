@@ -117,7 +117,7 @@ If you agreed to name your data sharing agreement in the invitation, choose **Le
 | --- | --- | --- |
 | **Live, in this browser** | Your browsers connect directly | Usual: your partner uses the web app |
 | **Over SFTP, in this browser** | Runs the exchange in this tab, through your organization's SFTP relay to your SFTP server, signing in with your account's password. **Run it in my own command-line tool instead** saves an exchange file for the command line | Your partner accepts in their own browser or with the command line app ([Your partner uses a different app](./index.md#your-partner-uses-a-different-app)) |
-| **Over a shared folder, run by the command-line tool** | Saves an exchange file for the command line | The same, through a shared folder |
+| **Over a shared folder, run by the command-line tool** | Saves an exchange file for the command line | You both reach one shared folder, and your partner accepts in the console or on the command line. The web app does not run a shared-folder exchange |
 
 **Over SFTP, in this browser** has two more choices. The defaults are one shared folder, with each exchange file deleted once it is read:
 

@@ -1008,8 +1008,9 @@ for the web application, its deployment profile:
   and the channel needs the shared secret both parties derive their rendezvous
   ids from, so `alcove exchange` refuses a webrtc run that reaches it without a
   secret or without a stamped `role`.
-- **Browser, hosted profile.** `webrtc` only. A file-sync endpoint names a
-  directory or an SFTP host the browser cannot reach.
+- **Browser, hosted profile.** `webrtc`, and `sftp` through an SFTP relay. The
+  web app runs no shared-folder exchange, so a `filedrop` endpoint is refused
+  ([DESIGN.md](../DESIGN.md#web-application)).
 - **Browser, console profile.** `webrtc`, `filedrop`, and `sftp`. The console
   build runs a file-sync exchange through its job API rather than in the page, so
   a file-sync endpoint is drivable there and is accepted.
@@ -1021,10 +1022,17 @@ the channel union that is exhaustive with no `default` -- so a newly added
 channel fails to compile until it is classified, the allowlist
 discipline rather than a blocklist that would admit an unvetted channel. A token
 with no endpoint, or one this build cannot drive, throws before any
-rendezvous is attempted:
+rendezvous is attempted. A token with no endpoint is refused with:
 
 > This invitation does not include a connection endpoint this build can accept,
 > so it cannot be run here.
+
+The hosted profile refuses a `filedrop` endpoint with
+`SharedFolderInvitationError`, and the accept page adds a link to the guides:
+
+> This invitation is for a shared-folder exchange, which the web app does not
+> run. Accept it in the Alcove console or on the command line, or ask your
+> partner for a Live or SFTP invitation.
 
 Because every failure path throws, a caller that only dials on success cannot
 reach across transports.

@@ -86,6 +86,7 @@ The steps are in [Accept the invitation](../site/guides/web-accept.md#accept-the
 - **"This link looks incomplete or changed in transit."** Copy the whole link from your partner's message again and paste it on the start page, or ask your partner to send it again.
 - **"This invitation could not be read."** Ask your partner for a new one.
 - **The invitation has expired.** Ask your partner to create a new one.
+- **The invitation is for a shared-folder exchange.** The web app does not run one. Accept it in the console or on the command line, or ask your partner for a **Live, in this browser** or **Over SFTP, in this browser** invitation. The page links the guides.
 - **The invitation holds a setting no exchange can use.** The page names the setting, such as the SFTP server's address or a step of a linkage key. Ask your partner for a new invitation. Where it is a step setting Alcove ignores, ask your partner to set up a new exchange and send you its invitation.
 - **The invitation cannot be used.** The page names the setting, such as the shared folder, that holds a control, text-direction, or zero-width character. Ask your partner for a new invitation.
 

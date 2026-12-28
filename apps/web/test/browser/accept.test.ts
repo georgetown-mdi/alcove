@@ -61,6 +61,10 @@ import {
   allowedRelaysSummary,
 } from "@psi/transport/relayRestriction";
 import {
+  NO_DRIVABLE_ENDPOINT_REFUSAL,
+  SHARED_FOLDER_INVITATION_REFUSAL,
+} from "@psi/acceptInvitation";
+import {
   PARTNER_REFUSED_SET_TITLE,
   PARTNER_SECRET_NOT_SAVED_TITLE,
   PARTNER_SET_TOO_LARGE_TITLE,
@@ -443,6 +447,43 @@ describe("acceptor screen: decode gate", () => {
     // No rail or ledger on a failed decode -- nothing to review.
     expect(document.querySelector("nav")).toBeNull();
     expect(document.querySelector("aside")).toBeNull();
+  });
+
+  test("a shared-folder invitation says where to accept it, and links the guides", async () => {
+    window.location.hash = await encodeRaw({
+      version: "1",
+      linkageTerms: acceptorTerms,
+      sharedSecret: generateSharedSecret(),
+      connectionEndpoint: { channel: "filedrop", path: "/srv/exchange" },
+    });
+    app.render(createElement(WebAcceptorScreen));
+
+    await expect
+      .element(
+        page.getByText(SHARED_FOLDER_INVITATION_REFUSAL, { exact: false }),
+      )
+      .toBeVisible();
+    await expect
+      .element(
+        page.getByRole("link", {
+          name: "See the guides to the console and the command line",
+        }),
+      )
+      .toHaveAttribute("href", "https://alcoveproject.org/instructions");
+  });
+
+  test("an invitation that names no server or folder keeps its own message", async () => {
+    window.location.hash = await encodeRaw({
+      version: "1",
+      linkageTerms: acceptorTerms,
+      sharedSecret: generateSharedSecret(),
+    });
+    app.render(createElement(WebAcceptorScreen));
+
+    await expect
+      .element(page.getByText(NO_DRIVABLE_ENDPOINT_REFUSAL, { exact: false }))
+      .toBeVisible();
+    expect(app.container.textContent).not.toContain("shared-folder");
   });
 
   test("the pending line has no live role, so it announces nothing", async () => {

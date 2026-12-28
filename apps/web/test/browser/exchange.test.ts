@@ -66,6 +66,7 @@ import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { pasteText, shownAndHeldText } from "./pasteText";
 import { captureDownloads } from "./captureDownloads";
 import { expectConsole } from "./expectedConsole";
+import { expectSharedFolderPartnerNote } from "./sharedFolderPartnerNote";
 import { openDisclosure } from "./collapsePanels";
 import { reachReviewCreate as reachSharedReviewCreate } from "./acceptFixtures";
 import { tabTo } from "./keyboardOnly";
@@ -892,10 +893,9 @@ describe("inviter screen", () => {
     // The channel-capability rule stays on the chooser fine print.
     await expect
       .element(
-        page.getByText(
-          "This browser runs live exchanges and SFTP exchanges you invite your partner to;",
-          { exact: false },
-        ),
+        page.getByText("This browser runs live and SFTP exchanges;", {
+          exact: false,
+        }),
       )
       .toBeInTheDocument();
 
@@ -3409,6 +3409,7 @@ describe("inviter screen", () => {
         .element(page.getByRole("heading", { level: 1 }))
         .toMatchTextContent("Save your exchange file");
       expect(lifecycleCalls).toHaveLength(0);
+      await expectSharedFolderPartnerNote();
 
       // The filedrop field requires an absolute path.
       const save = page.getByRole("button", { name: "Save exchange file" });

@@ -1697,7 +1697,7 @@ describe("transport chooser copy by deployment", () => {
     expect(copy.filedropDescription).toContain("Saves an exchange file");
     expect(copy.browserDescription).toContain("Your browsers connect directly");
     expect(copy.capabilityNote).toBe(
-      "This browser runs live exchanges and SFTP exchanges you invite your partner to; shared-folder exchanges run in the Alcove command-line tool.",
+      "This browser runs live and SFTP exchanges; shared-folder exchanges run in the Alcove command-line tool.",
     );
   });
 
@@ -1861,7 +1861,7 @@ describe("transport chooser copy by deployment", () => {
       "signing in with your account's password",
     );
     expect(copy.sftpDescription).toContain(
-      "Your partner accepts with the command-line tool",
+      "Your partner accepts in the Alcove web app, in the console, or on the command line.",
     );
   });
 
@@ -1872,7 +1872,7 @@ describe("transport chooser copy by deployment", () => {
     );
     expect(copy.sftpDescription).toContain("Saves an exchange file");
     expect(copy.capabilityNote).toBe(
-      "This browser runs live exchanges and SFTP exchanges you invite your partner to; shared-folder exchanges run in the Alcove command-line tool.",
+      "This browser runs live and SFTP exchanges; shared-folder exchanges run in the Alcove command-line tool.",
     );
   });
 

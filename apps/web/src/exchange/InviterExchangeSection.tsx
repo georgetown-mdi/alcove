@@ -311,7 +311,7 @@ export function InviterExchangeSection({
             <CopyRow
               label="Invitation as text"
               noun="invitation"
-              hint="Your partner accepts with this same text, whichever transport they run"
+              hint="Your partner accepts with this text"
               value={minted.encoded}
             />
           )}
@@ -329,7 +329,7 @@ export function InviterExchangeSection({
           {onDownloadAcceptKit !== undefined && (
             <>
               <p className={styles.small}>
-                Your partner accepts from the command line. Send them the
+                If your partner accepts on the command line, send them the
                 invitation as text, with these instructions alongside it. The
                 sheet takes them from nothing to accepting and contains no
                 secret, so you can send it any way that suits them.

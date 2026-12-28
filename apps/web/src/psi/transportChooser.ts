@@ -229,31 +229,13 @@ function joinNouns(nouns: ReadonlyArray<string>): string {
   return `${nouns.slice(0, -1).join(", ")}, and ${nouns[nouns.length - 1]}`;
 }
 
-/** What a hosted build's browser runs, by transport: an SFTP exchange only as
- * its inviter, since no page accepts an SFTP invitation in the browser. */
-const HOSTED_BROWSER_RUNS: Record<Transport, string> = {
-  browser: "live exchanges",
-  sftp: "SFTP exchanges you invite your partner to",
-  filedrop: "shared-folder exchanges",
-  webrtc: "WebRTC exchanges",
-};
-
-function transportsByRunMode(
-  available: AvailableTransports,
-  runMode: TransportRunMode,
-): Array<Transport> {
-  return available.options
-    .filter((option) => option.runMode === runMode && !option.disabled)
-    .map((option) => option.transport);
-}
-
 function transportNounsByRunMode(
   available: AvailableTransports,
   runMode: TransportRunMode,
 ): Array<string> {
-  return transportsByRunMode(available, runMode).map(
-    (transport) => TRANSPORT_RUN_NOUN[transport],
-  );
+  return available.options
+    .filter((option) => option.runMode === runMode && !option.disabled)
+    .map((option) => TRANSPORT_RUN_NOUN[option.transport]);
 }
 
 /** The capability note, regenerated from {@link availableTransports} facts so the
@@ -267,7 +249,7 @@ function capabilityNoteFor(
   hostedCapability: AvailableTransports,
 ): string {
   if (!consoleBuild) {
-    const inBrowser = `This browser runs ${joinNouns(transportsByRunMode(hostedCapability, "browser").map((transport) => HOSTED_BROWSER_RUNS[transport]))}`;
+    const inBrowser = `This browser runs ${joinNouns(transportNounsByRunMode(hostedCapability, "browser"))} exchanges`;
     const cli = transportNounsByRunMode(hostedCapability, "save-file");
     return cli.length === 0
       ? `${inBrowser}.`
@@ -413,7 +395,7 @@ export function transportChooserCopy(
         ? "Runs the alcove.yaml you opened here, connecting to the SFTP server it names, shown below. Your file is read on this console, not uploaded from your browser."
         : (openedChannelDisables("sftp") ??
           (sftpRunsInBrowser
-            ? "Runs the exchange in this tab, through your organization's SFTP relay to your SFTP server, signing in with your account's password. Your partner accepts with the command-line tool. Keep this tab open until the exchange finishes."
+            ? "Runs the exchange in this tab, through your organization's SFTP relay to your SFTP server, signing in with your account's password. Your partner accepts in the Alcove web app, in the console, or on the command line. Keep this tab open until the exchange finishes."
             : sftpRunsHere
               ? sftpAuthoringRequired
                 ? "Runs the exchange here over an SFTP connection you set up below. Your file is read on this console, not uploaded from your browser. Your partner accepts with the same invitation."

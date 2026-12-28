@@ -6,6 +6,15 @@ export {
   userGuideUrl,
 } from "@components/projectLinks";
 
+/** The instructions for accepting an invitation in the console. */
+export const CONSOLE_ACCEPT_GUIDE_URL = `${PROJECT_SITE_URL}/console-accept`;
+
+/** The instructions for installing the command line app. */
+export const COMMAND_LINE_INSTALL_GUIDE_URL = `${PROJECT_SITE_URL}/cli-install`;
+
+/** The instructions for accepting an invitation on the command line. */
+export const COMMAND_LINE_ACCEPT_GUIDE_URL = `${PROJECT_SITE_URL}/cli-accept`;
+
 /** How the built-in rules behind each Built-in rules choice were chosen. */
 export const BUILT_IN_RULES_GUIDE_URL = `${PROJECT_SITE_URL}/docs/EXCHANGE_REFERENCE#choosing-the-built-in-rules`;
 
