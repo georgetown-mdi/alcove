@@ -63,6 +63,8 @@ async function measure(
         linkageFields: [{ name: "ssn", type: "ssn" }],
         linkageKeys: [{ name: "SSN", elements: [{ field: "ssn" }] }],
       },
+      // The cleaning drops every cell, which a run takes only where allowed.
+      allowedBlankColumns: ["ssn"],
     },
     undefined,
     rawRows,

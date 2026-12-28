@@ -138,7 +138,15 @@ describe("--allow-blank-column", () => {
 });
 
 describe("a run that matches on a blank column", () => {
-  const TYPES = ["ssn", "phone_number"] as const;
+  // One type for each column the longest case names.
+  const TYPES = [
+    "ssn",
+    "phone_number",
+    "email_address",
+    "first_name",
+    "last_name",
+    "date_of_birth",
+  ] as const;
   /** Prepare a run matching on a column of each name, with `cells` in it. */
   const prepare = (
     names: string[],

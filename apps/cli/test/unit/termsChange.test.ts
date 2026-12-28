@@ -583,15 +583,22 @@ describe.skipIf(process.platform === "win32")(
 
 const psiLibrary = await PSI();
 
-function rowsFor(metadata: Metadata, prefix: string) {
-  return ["Carol", "Elizabeth", `${prefix}-only`].map((first, i) =>
-    Object.fromEntries(
+// The SSNs and dates of birth are ones the cleaning keeps, and the two parties'
+// SSNs differ.
+function rowsFor(metadata: Metadata, prefix: "a" | "b") {
+  return ["Carol", "Elizabeth", `${prefix}-only`].map((first, i) => {
+    const cells: Record<string, string> = {
+      first_name: first,
+      ssn: `${prefix === "a" ? "2" : "3"}2345678${i}`,
+      dob: `1980-01-0${i + 1}`,
+    };
+    return Object.fromEntries(
       metadata.map(({ name }) => [
         name,
-        name === "first_name" ? first : `${prefix}-${name}-${i}`,
+        cells[name] ?? `${prefix}-${name}-${i}`,
       ]),
-    ),
-  );
+    );
+  });
 }
 
 // Agency B's run from its configuration, with the real handler, against
