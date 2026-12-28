@@ -85,7 +85,8 @@ check off it. Beside them:
 - `release-line.mjs`, the newest-release-line decision `release.yaml` reads
   before it deploys production or moves the `latest` image tags;
 - `release-read-back.mjs`, the verification of a published release's version
-  tags, signatures and attestations on both registries, given its version and
+  tags, signatures and attestations on both registries, and of its Windows
+  installer's digest and attestation, given its version and
   the digests its release notes record, which `verify-release.yaml` runs after every release and on demand,
   `release-reverify.mjs`, which that workflow's daily schedule runs to read
   back every published release in the supported majors through it, and

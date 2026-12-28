@@ -97,17 +97,15 @@ describe("the record each release is compared with", () => {
     expect(publishedNotes(releases, "0.9.2")).toBe("");
   });
 
-  it("reaches the read-back in a file, without the token that listed the releases", () => {
+  it("reaches the read-back in a file, with the token its gh call needs", () => {
     vi.stubEnv("GH_TOKEN", "t0k");
-    vi.stubEnv("GITHUB_TOKEN", "t0k");
     const runs = [];
     const outcome = runReadBack(
       "0.9.0",
       "the notes",
       (_node, args, { env }) => {
         runs.push([args.slice(1, 4), readFileSync(args[4], "utf8")]);
-        expect(env.GH_TOKEN).toBeUndefined();
-        expect(env.GITHUB_TOKEN).toBeUndefined();
+        expect(env.GH_TOKEN).toBe("t0k");
         return { status: 0 };
       },
     );

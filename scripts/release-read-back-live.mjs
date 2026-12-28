@@ -7,8 +7,7 @@
 //
 //   1. GOOD_RELEASE passes, run as a partner runs it, in a process of its own,
 //      every check it makes listed and each tag naming the digest pinned here,
-//      which is the one its GitHub Release's notes record for every artifact
-//      but the chart, for which they record none.
+//      which is the one its GitHub Release's notes record.
 //   2. An unsigned reference fails: GOOD_RELEASE with its default image's tags
 //      naming UNSIGNED_DIGEST, one platform's manifest inside that release's
 //      image index, which no release signed or attested.
@@ -20,9 +19,9 @@
 //      attestation verify.
 //
 // Cases 2 to 4 stand in for the registry's tag lookup, and case 3 for the
-// record of a version with no release: the cosign calls and the digests they
-// name are real. Needs `cosign` on the PATH
-// and the network, and sends GH_TOKEN, when set, with the reads of the notes.
+// record and the files of a version with no release: the cosign calls and the
+// digests they name are real. Needs `cosign` on the PATH and the network, and
+// sends GH_TOKEN, when set, with the reads of the notes.
 // Exit 0 when every case holds, 1 otherwise.
 
 import { spawnSync } from "node:child_process";
@@ -41,9 +40,9 @@ export const GOOD_RELEASE = "0.9.0-beta.2";
 
 /**
  * What GOOD_RELEASE published: the digest each artifact's version tag names on
- * both registries, whether the release attested it, the prefix of its line in
- * the digest record, and whether GOOD_RELEASE's notes have that line. Written out rather than
- * read from RELEASE_ARTIFACTS, so an artifact dropped there fails case 1.
+ * both registries, whether the release attested it, and the prefix of its line
+ * in the digest record. Written out rather than read from RELEASE_ARTIFACTS, so
+ * an artifact dropped there fails case 1.
  */
 export const GOOD_ARTIFACTS = [
   {
@@ -53,7 +52,6 @@ export const GOOD_ARTIFACTS = [
       "sha256:b3f194da9ec181d491875fa76828334535d58acd142eda9d568592dfe4e0e5f4",
     attested: true,
     recordPrefix: "",
-    recorded: true,
   },
   {
     repositories: ["ghcr.io/georgetown-mdi/alcove", "docker.io/gumdi/alcove"],
@@ -62,7 +60,6 @@ export const GOOD_ARTIFACTS = [
       "sha256:be73001f8542f7ea099fe0138972a4ddd5cb17f33f4d6b9727cfbdf1c9b39522",
     attested: true,
     recordPrefix: "",
-    recorded: true,
   },
   {
     repositories: [
@@ -74,7 +71,6 @@ export const GOOD_ARTIFACTS = [
       "sha256:a0688ed35e0fb999626f76a4bc41e59d7d891586597c7f84a9a0b10878701be8",
     attested: true,
     recordPrefix: "SFTP relay ",
-    recorded: true,
   },
   {
     repositories: [
@@ -86,7 +82,6 @@ export const GOOD_ARTIFACTS = [
       "sha256:a11f80cf7160dbd5bb679e0d391dc3594b113af21e583cb86ff7e2735837c145",
     attested: false,
     recordPrefix: "Helm chart ",
-    recorded: false,
   },
 ];
 
@@ -121,9 +116,9 @@ export function goodReleaseProblems() {
     problems.push(`it exited ${run.status}, not 0:\n${output}`);
   }
   const expected = GOOD_ARTIFACTS.flatMap(
-    ({ repositories, tag, digest, attested, recorded }) =>
+    ({ repositories, tag, digest, attested }) =>
       repositories.flatMap((repository) => [
-        `PASS  tag         ${repository}:${tag}: names ${digest}${recorded ? "" : ", with no recorded digest to compare it with"}`,
+        `PASS  tag         ${repository}:${tag}: names ${digest}`,
         ...(attested
           ? [
               `PASS  attestation ${repository}@${digest}: cosign verify-attestation passed`,
@@ -133,7 +128,7 @@ export function goodReleaseProblems() {
       ]),
   );
   expected.push(
-    `PASS  record      ${releasePage(GOOD_RELEASE)}: names one digest for each of 3 artifacts, and none for the Helm chart; no digest for a Windows installer`,
+    `PASS  record      ${releasePage(GOOD_RELEASE)}: names one digest for each of 4 artifacts; no digest for a Windows installer`,
   );
   const reported = run.stdout
     .split("\n")
@@ -209,6 +204,9 @@ export async function movedTagProblems() {
     resolveDigest: lookingUp((reference) =>
       reference.replace(`:${MOVED_VERSION}`, `:${GOOD_RELEASE}`),
     ),
+    downloadFile: async () => {
+      throw Object.assign(new Error("no such file"), { absent: true });
+    },
     runCosign: (args) => {
       calls.push(args);
       return runCosign(args);
