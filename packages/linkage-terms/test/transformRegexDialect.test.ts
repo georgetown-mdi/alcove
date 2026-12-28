@@ -44,6 +44,48 @@ describe("findTransformRegexRefusal", () => {
     ).toBe(true);
   });
 
+  // Each within the 1000-character source bound and, as re2js 2.11.0 compiled
+  // it, the weighted-size cap, so only the engine's own limit refuses it.
+  test.each([
+    ["251 capturing groups", "(".repeat(251) + ")".repeat(251) + "{0}", 505],
+    [
+      "251 groups, most of them non-capturing",
+      "(".repeat(20) + "(?:".repeat(231) + "a" + ")".repeat(251),
+      965,
+    ],
+    [
+      "an expression over the engine's size limit",
+      "(?:b{1000}d{1000}(?:" +
+        "()*".repeat(220) +
+        "c".repeat(300) +
+        "){1000}){0}",
+      991,
+    ],
+  ])("refuses %s, past an engine limit", (_name, pattern, length) => {
+    expect(pattern).toHaveLength(length);
+    expect(
+      findTransformRegexRefusal(
+        termsWith([{ function: "filter_regex", params: { pattern } }]),
+        { maxPatternLength: 1000 },
+      ),
+    ).toEqual({ reason: "nonconformant" });
+  });
+
+  test.each([
+    ["250 capturing groups", "(".repeat(250) + ")".repeat(250) + "{0}"],
+    [
+      "250 groups, most of them non-capturing",
+      "(".repeat(20) + "(?:".repeat(230) + "a" + ")".repeat(250),
+    ],
+  ])("admits %s nested, the engine's limit", (_name, pattern) => {
+    expect(
+      findTransformRegexRefusal(
+        termsWith([{ function: "filter_regex", params: { pattern } }]),
+        { maxPatternLength: 1000 },
+      ),
+    ).toBeUndefined();
+  });
+
   test("refuses a split_on delimiter outside the dialect (lookahead)", () => {
     expect(
       rejects(

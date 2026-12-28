@@ -8,6 +8,10 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 
 ## [Unreleased]
 
+### Changed
+
+- The engine for transform regular expressions, re2js, is updated to 2.12.0, which refuses a pattern with groups nested more than 250 deep. It also corrects how it measures very large patterns, so a few with large counted repeats change between accepted and refused. See `docs/spec/TRANSFORM_REGEX_DIALECT.md`.
+
 ## [0.9.0-beta.3] - 2026-12-28
 
 ### Added
