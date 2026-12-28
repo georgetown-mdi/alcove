@@ -473,6 +473,10 @@ export interface JobExchangeIntentBase {
    * The composed config's parse refuses `true` beside terms that do not admit
    * it. */
   includeMatchingKey?: boolean;
+  /** The columns of this party's input that may be blank in every row though
+   * the keys match on them (core's `allowed_blank_columns`). Local: nothing
+   * of it reaches the partner. */
+  allowedBlankColumns?: Array<string>;
   /** The delimiter this party's own input is read and result written with
    * (core's `csv_delimiter`), graded by {@link jobCsvDelimiterSchema}. Absent
    * means commas. */
@@ -694,6 +698,8 @@ interface JobZeroSetupIntentBase {
   deduplicate?: boolean;
   identity?: string;
   csvDelimiter?: string;
+  /** The `--allow-blank-column` flags, one per column. */
+  allowedBlankColumns?: Array<string>;
 }
 
 /** A filedrop zero-setup intent: the server builds the `file://` locator from
@@ -909,6 +915,12 @@ const jobIdentityLabelSchema = z
     message: IDENTITY_PRIVATE_KEY_MESSAGE,
   });
 
+const allowedBlankColumnsSchema = z
+  .array(z.string().min(1).check(maxCodeUnits(MAX_NAME_LENGTH)))
+  .refine((columns) => columns.length <= MAX_METADATA_COLUMNS, {
+    message: "allowedBlankColumns must not exceed the column cap",
+  });
+
 const jobExchangeIntentCommonFields = {
   ...jobRunControlFields,
   linkageTerms: LinkageTermsSchema,
@@ -929,6 +941,7 @@ const jobExchangeIntentCommonFields = {
   standardization: boundedStandardizationSchema.optional(),
   includeOwnColumns: OwnColumnSelectionSchema.optional(),
   includeMatchingKey: z.boolean().optional(),
+  allowedBlankColumns: allowedBlankColumnsSchema.optional(),
   csvDelimiter: jobCsvDelimiterSchema.optional(),
   side: z.enum(["inviter", "acceptor"]),
   mountedConfigurationOpened: z.boolean().optional(),
@@ -1287,6 +1300,11 @@ const jobZeroSetupIntentCommonFields = {
     .regex(/^[^-]/, "identity must not begin with '-'")
     .optional(),
   csvDelimiter: jobCsvDelimiterSchema.optional(),
+  allowedBlankColumns: allowedBlankColumnsSchema
+    .refine((columns) => columns.every((name) => !name.includes("\0")), {
+      message: "a command line cannot hold a column name with a NUL character",
+    })
+    .optional(),
 };
 
 // Not annotated z.ZodType, as the exchange arms are not.
@@ -1412,6 +1430,7 @@ export interface JobConfigurationHandBack {
   standardization?: Standardization;
   includeOwnColumns?: OwnColumnSelection;
   includeMatchingKey?: boolean;
+  allowedBlankColumns?: Array<string>;
   csvDelimiter?: string;
   /** A file naming an identity path or a partner pin keeps it; the location
    * is the one written into a file that names no identity. */
@@ -1431,6 +1450,7 @@ export const jobConfigurationHandBackSchema: z.ZodType<JobConfigurationHandBack>
       standardization: jobExchangeIntentCommonFields.standardization,
       includeOwnColumns: jobExchangeIntentCommonFields.includeOwnColumns,
       includeMatchingKey: jobExchangeIntentCommonFields.includeMatchingKey,
+      allowedBlankColumns: jobExchangeIntentCommonFields.allowedBlankColumns,
       csvDelimiter: jobExchangeIntentCommonFields.csvDelimiter,
       signing: jobSigningChoiceSchema,
       retentionDisposition: jobExchangeIntentCommonFields.retentionDisposition,
@@ -1466,6 +1486,7 @@ export interface JobConfigurationSettings {
     number | typeof IGNORE_FILES_OLDER_THAN_INFINITE | null;
   csvDelimiter?: string | null;
   includeMatchingKey?: boolean | null;
+  allowedBlankColumns?: Array<string> | null;
   includeOwnColumns?: OwnColumnSelection | null;
   retentionDisposition?: string | null;
   tokenMaxAgeDays?: number | null;
@@ -1575,6 +1596,8 @@ const jobConfigurationSettingsFields = {
   csvDelimiter: jobExchangeIntentCommonFields.csvDelimiter.nullable(),
   includeMatchingKey:
     jobExchangeIntentCommonFields.includeMatchingKey.nullable(),
+  allowedBlankColumns:
+    jobExchangeIntentCommonFields.allowedBlankColumns.nullable(),
   includeOwnColumns: jobExchangeIntentCommonFields.includeOwnColumns.nullable(),
   retentionDisposition:
     jobExchangeIntentCommonFields.retentionDisposition.nullable(),

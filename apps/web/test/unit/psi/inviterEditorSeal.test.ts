@@ -8,6 +8,7 @@ import type { AcquiredCsv, InviterEditor } from "@psi/inviterEditor";
 const {
   editorFromCsv,
   editorWithAlgorithm,
+  editorWithAllowedBlankColumns,
   editorWithAuthoredDraft,
   editorWithBlankColumnAllowed,
   editorWithBuiltInKeys,
@@ -80,6 +81,8 @@ const CALLS: Record<string, (editor: InviterEditor) => MutatorResult> = {
   editorWithTransport: (editor) => editorWithTransport(editor, "sftp"),
   editorWithAuthoredDraft: (editor) =>
     editorWithAuthoredDraft(editor, editor.draft),
+  editorWithAllowedBlankColumns: (editor) =>
+    editorWithAllowedBlankColumns(editor, ["last_name"]),
   editorWithBlankColumnAllowed: (editor) =>
     editorWithBlankColumnAllowed(editor, "last_name", true),
   editorWithKeyEnabled: (editor) => editorWithKeyEnabled(editor, 0, false),

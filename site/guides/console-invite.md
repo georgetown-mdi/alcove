@@ -40,6 +40,7 @@ Set the two choices at the top:
 | **Who receives the matched results**: **You and your partner** | Both of you get the result | Usual ([Who receives the result](./agree-on-terms.md#who-receives-the-result)) |
 | **Only you** or **Only your partner** | One of you gets it. The other still contributes records and sees **Results withheld by the terms** ([What each party learns](./agree-on-terms.md#what-each-party-learns)) | You agreed on one side only |
 
+If the screen says a column "produces no" value "in any row", Alcove found no usable value in it, so it cannot match on it. Go back and choose a corrected file or, if the column is meant to be empty, tick **May be blank** under it.
 Alcove fills in each column's type and use from its name. It sends nothing by default, your ID column included.
 
 <!--@include: ./_id-column.md#app-->

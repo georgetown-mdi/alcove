@@ -65,7 +65,7 @@ export function useConsoleAcceptorExchange(
         onJobCreated: job.holdJob,
         onFilesKept: setKeptFiles,
       }),
-    eventsFor: (state, { invitation, inputSource, runDiagnostics }) => {
+    eventsFor: (state, { invitation, edits, inputSource, runDiagnostics }) => {
       const { channel } = invitation.endpoint;
       return job.eventsFor({
         ...state,
@@ -79,6 +79,7 @@ export function useConsoleAcceptorExchange(
           }
           state.raiseFailure(category, error, {
             inputSource,
+            inputColumns: edits.metadata.map(({ name }) => name),
             channel,
             sweepExchangeFiles: runDiagnostics?.sweepExchangeFiles === true,
             ...configuration,

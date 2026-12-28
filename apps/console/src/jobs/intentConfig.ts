@@ -70,6 +70,7 @@ function composeFiledropConfigSpec(
     retentionDisposition,
     includeOwnColumns,
     includeMatchingKey,
+    allowedBlankColumns,
     csvDelimiter,
   } = intent;
   const signing = composedSigning(intent, identityFile);
@@ -92,6 +93,7 @@ function composeFiledropConfigSpec(
     ...(retentionDisposition !== undefined ? { retentionDisposition } : {}),
     ...(includeOwnColumns !== undefined ? { includeOwnColumns } : {}),
     ...(includeMatchingKey !== undefined ? { includeMatchingKey } : {}),
+    ...(allowedBlankColumns !== undefined ? { allowedBlankColumns } : {}),
     ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
   };
   const minted = mintExchangeSpec(fileInput);
@@ -217,6 +219,7 @@ function assembledConfigSpec(
     retentionDisposition,
     includeOwnColumns,
     includeMatchingKey,
+    allowedBlankColumns,
     csvDelimiter,
   } = intent;
   const signing = composedSigning(intent, identityFile);
@@ -231,6 +234,7 @@ function assembledConfigSpec(
     ...(retentionDisposition !== undefined ? { retentionDisposition } : {}),
     ...(includeOwnColumns !== undefined ? { includeOwnColumns } : {}),
     ...(includeMatchingKey !== undefined ? { includeMatchingKey } : {}),
+    ...(allowedBlankColumns !== undefined ? { allowedBlankColumns } : {}),
     ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
   };
   return ExchangeSpecSchema.parse(atLowestExchangeFileVersion(assembled));

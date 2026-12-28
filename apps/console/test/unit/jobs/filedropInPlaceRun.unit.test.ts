@@ -212,7 +212,9 @@ describe("a run of the shared-folder configuration the operator opened", () => {
     );
     const id = await manager.createJob(validZeroSetupIntent());
     await exited(manager, id);
-    expect(manager.getJobView(id)?.configuration).toEqual({});
+    expect(manager.getJobView(id)?.configuration).toEqual({
+      quickExchange: true,
+    });
   });
 
   test("is refused once the file is gone", async () => {

@@ -39,6 +39,8 @@ The lines of [a native install](#the-lines-on-a-native-install) refuse `%NAME%` 
 
 **Limit: a trailing backslash under PowerShell 7.3 or later.** Each PowerShell line Alcove shows is quoted for Windows PowerShell 5.1, which needs the backslashes ending a quoted argument doubled, and is tested only there. PowerShell 7.3 and later quote a program's arguments themselves, which would double such a backslash again, so there an argument holding a space and ending in a backslash would reach the program with it doubled.
 
+**Limit: a `"` in the container's Windows lines.** The container panel shows its PowerShell `docker run` line and its Task Scheduler line also where a token the operator chose, such as the identity or a column that may be blank, holds a `"`. Windows PowerShell 5.1 does not pass a `"` on to a program intact, so there the token can arrive altered or split into further arguments. The lines of [a native install](#the-lines-on-a-native-install) are withheld instead.
+
 A run of a configuration the operator opened off the mount -- the intent's `mountedConfigurationOpened`, which the browser sets from the load's own state (see [Loading a configuration from the mount](SERVER_JOB_CONFIGURATION.md#loading-a-configuration-from-the-mount)) -- runs that file in place on every channel (see [Running an opened configuration in place](SERVER_JOB_CONFIGURATION.md#running-an-opened-configuration-in-place)), so its hand-off runs the file as the run left it.
 
 Two invariants hold by construction and are pinned by tests:

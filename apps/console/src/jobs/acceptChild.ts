@@ -198,6 +198,9 @@ export function acceptanceEdit(
     ...(intent.includeMatchingKey !== undefined
       ? { includeMatchingKey: intent.includeMatchingKey }
       : {}),
+    ...(intent.allowedBlankColumns !== undefined
+      ? { allowedBlankColumns: intent.allowedBlankColumns }
+      : {}),
     ...(intent.retentionDisposition !== undefined
       ? { retentionDisposition: intent.retentionDisposition }
       : {}),

@@ -176,6 +176,7 @@ export function consoleAcceptorScreenReducer(
           ? {}
           : {
               columnsState: acceptorInitialColumnsState(action.source.columns),
+              allowedBlankColumns: undefined,
             }),
       };
     }
@@ -185,6 +186,7 @@ export function consoleAcceptorScreenReducer(
         consoleSource: undefined,
         acquired: undefined,
         columnsState: undefined,
+        allowedBlankColumns: undefined,
         sanitizedColumnPositions: [],
         parseAlert: undefined,
       };

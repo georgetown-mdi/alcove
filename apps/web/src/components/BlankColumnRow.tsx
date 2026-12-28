@@ -16,7 +16,7 @@ import type { ReactNode } from "react";
 
 /** The "May be blank" checkbox for one column, whose name its accessible name
  * ends with. */
-function BlankColumnCheckbox({
+export function BlankColumnCheckbox({
   column,
   named,
   allowed,

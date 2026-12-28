@@ -111,6 +111,7 @@ export function inviterServerJobConfig({
     | "standardization"
     | "includeOwnColumns"
     | "includeMatchingKey"
+    | "allowedBlankColumns"
   > &
     Partial<Pick<GeneratedInvitation, "sharedSecret">>;
   inputSource: JobInputSource;
@@ -137,6 +138,9 @@ export function inviterServerJobConfig({
       : {}),
     ...(minted.includeMatchingKey !== undefined
       ? { includeMatchingKey: minted.includeMatchingKey }
+      : {}),
+    ...(minted.allowedBlankColumns !== undefined
+      ? { allowedBlankColumns: minted.allowedBlankColumns }
       : {}),
     ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
     ...(options !== undefined ? { options } : {}),

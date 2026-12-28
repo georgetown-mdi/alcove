@@ -23,6 +23,7 @@ export const CARD_SETTING_KEYS: {
   ignoreFilesOlderThanMs: "connection.options.ignore_files_older_than_ms",
   csvDelimiter: "csv_delimiter",
   includeMatchingKey: "include_matching_key",
+  allowedBlankColumns: "allowed_blank_columns",
   includeOwnColumns: "include_own_columns",
   retentionDisposition: "retention_disposition",
   tokenMaxAgeDays: "authentication.token_max_age_days",
@@ -35,6 +36,7 @@ export const CARD_SETTING_KEYS: {
 export const WEBRTC_CARD_SETTINGS = [
   "csvDelimiter",
   "includeMatchingKey",
+  "allowedBlankColumns",
   "includeOwnColumns",
   "retentionDisposition",
   "signingMode",

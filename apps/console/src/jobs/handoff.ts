@@ -14,8 +14,8 @@ import {
 
 import { CONSOLE_MOUNT_POINTS } from "@alcove/printed-run-commands/containerMountPoints";
 
+import { allowBlankColumnFlag, identityFlag } from "./capturedCliChild";
 import { zeroSetupOptionsArgv, zeroSetupSftpArgv } from "./intentArgv";
-import { identityFlag } from "./capturedCliChild";
 
 import type {
   JobCreateIntent,
@@ -200,8 +200,8 @@ function workingFolderHandoff(
  * connection portion (sftp's `sftp://` URL and `--server-*` flags with the
  * credential `@path` placeholdered, or filedrop's `file://` locator at the
  * fixed mount point), the run's tuning flags, its identity, linkage-strategy,
- * deduplicate, and field-delimiter selectors when set, and the input/output
- * positionals. That is `argv`. `localArgv`, composed only where
+ * deduplicate, field-delimiter and blank-column selectors when set, and the
+ * input/output positionals. That is `argv`. `localArgv`, composed only where
  * `localConnectionArgs` is given, takes those as its connection portion
  * instead, so it names this computer's own paths, credential files included.
  *
@@ -252,6 +252,7 @@ function buildZeroSetupHandoffTemplate(
     ...(intent.csvDelimiter !== undefined
       ? [`--csv-delimiter=${handoffCsvDelimiterSpelling(intent.csvDelimiter)}`]
       : []),
+    ...(intent.allowedBlankColumns ?? []).map(handoffAllowBlankColumnFlag),
     ...handoffRunArgs(intent),
   ];
   return {
@@ -285,10 +286,21 @@ export function withCredentialPlaceholders(
  * begins and ends with the same quote mark: the CLI's argument parser would
  * take that pair off, so {@link identityFlag} adds one for it to take. */
 function handoffIdentityFlag(label: string): string {
-  return /^(["'])[^]*\1$/.test(label)
+  return IN_MATCHING_QUOTES.test(label)
     ? identityFlag(label)
     : `--identity=${label}`;
 }
+
+/** The `--allow-blank-column` token of the copyable command, spelled by
+ * {@link handoffIdentityFlag}'s rule. */
+function handoffAllowBlankColumnFlag(column: string): string {
+  return IN_MATCHING_QUOTES.test(column)
+    ? allowBlankColumnFlag(column)
+    : `--allow-blank-column=${column}`;
+}
+
+/** A value that begins and ends with the same quote mark. */
+const IN_MATCHING_QUOTES = /^(["'])[^]*\1$/;
 
 /** The delimiter as the copyable command spells it: a tab is the word `tab`,
  * which the CLI reads back as the character, since a literal tab is invisible

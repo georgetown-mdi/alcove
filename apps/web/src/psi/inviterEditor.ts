@@ -772,6 +772,23 @@ export function editorWithBlankColumnAllowed(
   };
 }
 
+/** Set the whole list of this party's columns that may hold no value in any
+ * row, undefined for none. */
+export function editorWithAllowedBlankColumns(
+  editor: InviterEditor,
+  columns: Array<string> | undefined,
+): InviterEditor {
+  if (editor.sealed === true) return editor;
+  const { allowedBlankColumns: _replaced, ...draft } = editor.draft;
+  return {
+    ...editor,
+    draft:
+      columns === undefined
+        ? draft
+        : { ...draft, allowedBlankColumns: columns },
+  };
+}
+
 /** Set input deduplication. Ungated, as {@link editorWithAlgorithm}: the built
  * terms hold it as authored. */
 export function editorWithDeduplicate(

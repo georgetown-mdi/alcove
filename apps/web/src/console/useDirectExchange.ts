@@ -53,6 +53,8 @@ export function useDirectExchange({
   linkageStrategy,
   deduplicate,
   csvDelimiter,
+  allowedBlankColumns,
+  inputColumns,
   options,
   runDiagnostics,
 }: {
@@ -77,6 +79,12 @@ export function useDirectExchange({
    * refused, which reads nothing -- that step holds the spine until it resolves,
    * so no run starts under one. */
   csvDelimiter?: string;
+  /** The columns marked "May be blank", forwarded to the CLI's
+   * `--allow-blank-column`. */
+  allowedBlankColumns?: Array<string> | undefined;
+  /** The columns of the committed file, which a failure over blank ones
+   * names. */
+  inputColumns?: ReadonlyArray<string> | undefined;
   /** The agreed-server step's file-handling choices, already resolved through
    * the retain-mode implication. They reach the run as CLI flags, a zero-setup
    * command with no configuration document; undefined when the operator
@@ -192,6 +200,7 @@ export function useDirectExchange({
       ...(linkageStrategy !== undefined ? { linkageStrategy } : {}),
       ...(deduplicate !== undefined ? { deduplicate } : {}),
       ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
+      ...(allowedBlankColumns !== undefined ? { allowedBlankColumns } : {}),
       ...(options !== undefined ? { options } : {}),
       ...(runDiagnostics !== undefined ? { runDiagnostics } : {}),
       // Persist the created job's id so a reload or hard tab close can re-attach,
@@ -222,6 +231,7 @@ export function useDirectExchange({
           thisSideNamed: options?.peerId !== undefined,
           sweepExchangeFiles: runDiagnostics?.sweepExchangeFiles === true,
           retainFiles: options?.retainFiles === true,
+          ...(inputColumns !== undefined ? { inputColumns } : {}),
           ...configuration,
         }),
       );

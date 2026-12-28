@@ -1,3 +1,7 @@
+import { useState } from "react";
+
+import { Stack } from "@mantine/core";
+
 import styles from "@styles/app.module.css";
 
 import {
@@ -6,6 +10,7 @@ import {
   SERVER_JOB_KEEP_OPEN_BODY,
 } from "@exchange/RunSurface";
 import { RunSectionTail, useRunHeadingFocus } from "@exchange/RunSectionTail";
+import { BlankColumnCheckbox } from "@components/BlankColumnRow";
 import { TermsChangeDelta } from "@components/TermsChangeDelta";
 import { awaitingPartner } from "@exchange/exchangeRun";
 
@@ -30,7 +35,9 @@ import type { RunOutputs } from "@psi/runOutputs";
  * the partner. A failed run shows the failure alert for its category: Try again
  * where the failure offers a retry, Start over for a terms mismatch or any
  * other non-retryable, non-output failure, and the start page alone for a run
- * this page lost.
+ * this page lost. Above Try again stands the "May be blank" checkbox of each
+ * blank column the run stopped on and of each column already marked, since the
+ * steps before the run list no columns.
  */
 export function DirectRunSection({
   run,
@@ -42,6 +49,8 @@ export function DirectRunSection({
   jobId,
   reattached,
   reattaching,
+  allowedBlankColumns = [],
+  onBlankColumnAllowed,
   onTryAgain,
   onStartOver,
   onAbandon,
@@ -54,6 +63,9 @@ export function DirectRunSection({
   /** The callout shown while the run still waits for the partner
    * (`serverJobPeerWindowBody` for the run's channel and peer timeout). */
   peerWindowBody: string;
+  /** The columns marked "May be blank" for the next run. */
+  allowedBlankColumns?: ReadonlyArray<string>;
+  onBlankColumnAllowed: (column: string, allowed: boolean) => void;
   onTryAgain: () => void;
   onStartOver: () => void;
   /** Discard the current server-job exchange (cancel-if-running + DELETE), fired as
@@ -78,6 +90,19 @@ export function DirectRunSection({
   // A shared name also offers start-over beside the retry: it keeps every
   // input, and the name is changed on the server step.
   const retryable = failure?.retry === "offered";
+  const stoppedOver = (failure?.blankColumns ?? []).map(({ name }) => name);
+  // A box unticked here stays while the alert does, so focus is not lost.
+  const [listed, setListed] = useState<{
+    failure: RunFailure | undefined;
+    columns: ReadonlyArray<string>;
+  }>();
+  const blankColumnChoices = [
+    ...new Set([
+      ...stoppedOver,
+      ...allowedBlankColumns,
+      ...(listed?.failure === failure ? (listed?.columns ?? []) : []),
+    ]),
+  ];
   const offersStartOver =
     failure !== undefined &&
     !connectionLost &&
@@ -113,6 +138,22 @@ export function DirectRunSection({
           {lostRunSteps}
           {failure.termsChange !== undefined && (
             <TermsChangeDelta delta={failure.termsChange.delta} escaped />
+          )}
+          {retryable && blankColumnChoices.length > 0 && (
+            <Stack gap="xs" mt="sm" mb="xs">
+              {blankColumnChoices.map((column) => (
+                <BlankColumnCheckbox
+                  key={column}
+                  column={column}
+                  named
+                  allowed={allowedBlankColumns.includes(column)}
+                  onAllowed={(allowed) => {
+                    setListed({ failure, columns: blankColumnChoices });
+                    onBlankColumnAllowed(column, allowed);
+                  }}
+                />
+              ))}
+            </Stack>
           )}
           {retryable && (
             <FailureRecoveryButton

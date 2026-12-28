@@ -38,6 +38,7 @@ import type {
   ConnectionEndpoint,
   InvitationToken,
 } from "@alcove/core/config/invitation";
+import type { FieldValueCoverage } from "@alcove/standardization/fieldCoverage";
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ReactNode } from "react";
@@ -124,6 +125,9 @@ export interface ConsoleJobApiOptions {
   inputsStatus?: number;
   /** The `GET /api/jobs/inputs/profile` body. */
   profile?: unknown;
+  /** The input columns `POST /api/jobs/inputs/coverage` finds no value in, for
+   * each field that reads one; unset, it answers no field's coverage. */
+  blankColumns?: ReadonlyArray<string>;
   /** The connection `GET /api/jobs/sftp` reports. */
   sftp?: unknown;
   /** A status `PUT /api/jobs/sftp` answers with no body; unset, the PUT
@@ -169,6 +173,29 @@ function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: { "Content-Type": "application/json" },
+  });
+}
+
+/** The coverage of each field the request `body` cleans, over two rows whose
+ * `blankColumns` hold no value. */
+function ratesOver(
+  blankColumns: ReadonlyArray<string> | undefined,
+  body: string | undefined,
+): Array<FieldValueCoverage> {
+  if (blankColumns === undefined) return [];
+  const { standardization } = JSON.parse(body ?? "{}") as {
+    standardization: Array<{ output: string; input: string }>;
+  };
+  return standardization.map(({ output, input }) => {
+    const produced = blankColumns.includes(input) ? 0 : 2;
+    return {
+      output,
+      input,
+      total: 2,
+      produced,
+      rate: produced / 2,
+      unavailable: false,
+    };
   });
 }
 
@@ -239,7 +266,8 @@ export function stubConsoleJobApi(
           );
     if (url.startsWith("/api/jobs/inputs/profile"))
       return jsonResponse(options.profile ?? CLIENTS_PROFILE);
-    if (url === "/api/jobs/inputs/coverage") return jsonResponse({ rates: [] });
+    if (url === "/api/jobs/inputs/coverage")
+      return jsonResponse({ rates: ratesOver(options.blankColumns, body) });
     if (url === "/api/jobs/sftp") {
       if (method === "PUT") {
         if (options.sftpPutStatus !== undefined)

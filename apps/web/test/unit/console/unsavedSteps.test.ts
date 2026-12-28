@@ -15,6 +15,7 @@ import {
 import {
   editorFromCsv,
   editorWithAlgorithm,
+  editorWithBlankColumnAllowed,
   editorWithColumnDisclosure,
   editorWithCommonIdName,
   editorWithDeduplicate,
@@ -221,7 +222,10 @@ const DRAFT: Record<
     edit: (editor) => editorWithIncludeMatchingKey(editor, true),
     is: SETTINGS,
   },
-  allowedBlankColumns: "set by the web app's checkbox, which no console shows",
+  allowedBlankColumns: {
+    edit: (editor) => editorWithBlankColumnAllowed(editor, "dob", true),
+    is: SETTINGS,
+  },
   commonIdNames: "names a common ID field, tested below",
   identity: "a read keeps the name typed, tested below",
   lifetimeSeconds: "the invitation's, and a run in place makes none",
@@ -439,6 +443,11 @@ test("a cleaning step counts together with an own setting", () => {
       receipts: { ...state.receipts, retentionDisposition: "binder 4" },
     }),
   ).toEqual({ terms: true, settings: true });
+});
+
+test("the file's blank column marks are held before an input file is chosen", () => {
+  const document = { ...DOCUMENT, allowedBlankColumns: ["dob"] };
+  expect(unsavedIn(read(INVITER_SCREEN_INITIAL, document))).toEqual(NONE);
 });
 
 test("a delimiter that does not resolve counts", () => {

@@ -165,6 +165,7 @@ describe("the settings no card edits", () => {
       {
         signing: { mode: "none" },
         csvDelimiter: ";",
+        allowedBlankColumns: ["ssn"],
         includeMatchingKey: true,
         includeOwnColumns: "all",
         retentionDisposition: "deleted after a year",

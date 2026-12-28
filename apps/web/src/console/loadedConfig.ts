@@ -122,6 +122,8 @@ export interface LoadedAuthoringState {
   ownColumns: OwnColumnsChoice;
   /** The document's `include_matching_key`, false where it states none. */
   matchingKey: boolean;
+  /** The document's `allowed_blank_columns`, undefined where it lists none. */
+  allowedBlankColumns: Array<string> | undefined;
   receipts: LoadedReceiptsChoices;
   linkageTerms: LinkageTerms;
   metadata?: Metadata;
@@ -253,6 +255,10 @@ export function authoringStateFromDocument(
     csvDelimiter: csvDelimiterFromDocument(document.csvDelimiter),
     ownColumns: document.includeOwnColumns ?? OWN_COLUMNS_DEFAULT,
     matchingKey: document.includeMatchingKey === true,
+    allowedBlankColumns:
+      document.allowedBlankColumns?.length === 0
+        ? undefined
+        : document.allowedBlankColumns,
     receipts: {
       mode: document.signing?.mode ?? "none",
       retentionDisposition: document.retentionDisposition ?? "",

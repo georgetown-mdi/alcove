@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import {
   editorFromCsv,
+  editorWithAllowedBlankColumns,
   editorWithIncludeMatchingKey,
   editorWithIncludeOwnColumns,
 } from "@psi/inviterEditor";
@@ -110,6 +111,7 @@ export function useOpenedConfiguration({
     minting,
     mountedConfiguration,
     name,
+    openedOwnSettings,
     receipts,
     section,
   } = state;
@@ -352,8 +354,9 @@ export function useOpenedConfiguration({
   // it runs once the file is read and again for the next file read while the
   // configuration is open -- a draft seeded from a file's headers alone would
   // disclose a column the configuration states is kept back. The own-column
-  // and matched-key choices go on first, because the import reads them off the
-  // draft it rebuilds from. The transport the file's channel selects goes on in
+  // and matched-key choices and the columns that may be blank, as the file last
+  // stated them, go on first, because the import reads them off the draft it
+  // rebuilds from. The transport the file's channel selects goes on in
   // the reducer, which holds it.
   //
   // A layout effect, so that no start is offered before these terms are shown:
@@ -367,9 +370,12 @@ export function useOpenedConfiguration({
     )
       return;
     const applied = editorWithLoadedTerms(
-      editorWithIncludeMatchingKey(
-        editorWithIncludeOwnColumns(editor, loadedConfiguration.ownColumns),
-        loadedConfiguration.matchingKey,
+      editorWithAllowedBlankColumns(
+        editorWithIncludeMatchingKey(
+          editorWithIncludeOwnColumns(editor, loadedConfiguration.ownColumns),
+          loadedConfiguration.matchingKey,
+        ),
+        openedOwnSettings?.allowedBlankColumns,
       ),
       acquired,
       loadedConfiguration,
@@ -382,7 +388,14 @@ export function useOpenedConfiguration({
       notCovered: applied.notCovered,
       keysNotSupplied: applied.keysNotSupplied,
     });
-  }, [acquired, dispatch, editor, loadedConfiguration, loadedTermsFile]);
+  }, [
+    acquired,
+    dispatch,
+    editor,
+    loadedConfiguration,
+    loadedTermsFile,
+    openedOwnSettings,
+  ]);
 
   const termsUpdate = useTermsUpdate({
     mountedConfiguration,

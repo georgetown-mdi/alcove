@@ -44,9 +44,9 @@ import {
   ERROR_PROXY_STEPS_FIELD,
 } from "@alcove/console-job-api/relayErrorChain";
 
+import { allowBlankColumnFlag, identityFlag } from "./capturedCliChild";
 import { cliChildStopWiring, signalCliChild } from "./cliChildStop";
 import { PAYLOAD_RECEIVE_TAKEN_SOURCE } from "./payloadReceiveTakenNotice";
-import { identityFlag } from "./capturedCliChild";
 
 import type { ChildProcess } from "node:child_process";
 import type { FailureCause } from "@alcove/failure-causes/failureCause";
@@ -381,6 +381,8 @@ export function spawnZeroSetupJob(args: {
   /** The field delimiter this run reads its input by and writes its result with;
    * emitted only when set, and an unset one reads and writes commas. */
   csvDelimiter?: string;
+  /** The columns that may be blank in every row, one flag each. */
+  allowedBlankColumns?: ReadonlyArray<string>;
   /** See {@link spawnExchangeJob}'s `extraEnv`; identical server-only channel. */
   extraEnv?: NodeJS.ProcessEnv;
   handlers: CliDriverHandlers;
@@ -388,7 +390,7 @@ export function spawnZeroSetupJob(args: {
   const { binaryPath, connectionArgs, inputPath } = args;
   const { workdir, handlers, eventStream, extraEnv } = args;
   const { identity, linkageStrategy, deduplicate, optionArgs } = args;
-  const { csvDelimiter } = args;
+  const { csvDelimiter, allowedBlankColumns = [] } = args;
 
   // The URL is the first positional (connectionArgs[0]); input and output are the
   // trailing positionals. Every value-bearing flag is a single `--flag=value`
@@ -405,6 +407,7 @@ export function spawnZeroSetupJob(args: {
       : []),
     ...(deduplicate === true ? ["--deduplicate"] : []),
     ...(csvDelimiter !== undefined ? [`--csv-delimiter=${csvDelimiter}`] : []),
+    ...allowedBlankColumns.map(allowBlankColumnFlag),
     ...runControlArgv(args.runControls),
     ...(eventStream ? ["--event-stream"] : []),
     inputPath,

@@ -65,6 +65,7 @@ function draftsOf(loaded: LoadedAuthoringState): OwnSettingsDrafts {
       loaded.linkageTerms,
     ).includeMatchingKey,
     receipts: loaded.receipts,
+    allowedBlankColumns: loaded.allowedBlankColumns,
   };
 }
 
@@ -274,6 +275,36 @@ describe("a saved setting opens as the operator left it", () => {
     expect(reopened.csvDelimiter.option).toBe("|");
     expect(reopened.ownColumns).toBe("all");
     expect(reopened.matchingKey).toBe(true);
+  });
+});
+
+describe("the columns that may be blank", () => {
+  const marked = filedropDocument({ allowedBlankColumns: ["ssn", "dob"] });
+
+  test("a mark opens ticked, and one added or taken away is what a save sends", () => {
+    const { sent, reopened } = saveThenOpen(marked, (drafts) => ({
+      ...drafts,
+      allowedBlankColumns: ["ssn", "phone, home"],
+    }));
+    expect(sent).toEqual({ allowedBlankColumns: ["ssn", "phone, home"] });
+    expect(reopened.allowedBlankColumns).toEqual(["ssn", "phone, home"]);
+  });
+
+  test("the last mark taken away takes the key out of the file", () => {
+    const { sent, saved } = saveThenOpen(marked, (drafts) => ({
+      ...drafts,
+      allowedBlankColumns: undefined,
+    }));
+    expect(sent).toEqual({ allowedBlankColumns: null });
+    expect(saved).not.toHaveProperty("allowedBlankColumns");
+  });
+
+  test("the same marks in another order are no change", () => {
+    const { sent } = saveThenOpen(marked, (drafts) => ({
+      ...drafts,
+      allowedBlankColumns: ["dob", "ssn"],
+    }));
+    expect(sent).toEqual({});
   });
 });
 

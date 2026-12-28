@@ -107,6 +107,12 @@ export function identityFlag(label: string): string {
   return `--identity="${label}"`;
 }
 
+/** The `--allow-blank-column` token the CLI reads back as `column` exactly,
+ * quoted as {@link identityFlag} quotes a label. */
+export function allowBlankColumnFlag(column: string): string {
+  return `--allow-blank-column="${column}"`;
+}
+
 /**
  * Spawn `node argv` for a one-shot CLI child, capture its stdout under
  * `stdoutCap` or {@link CAPTURED_STDOUT_CAP}, and settle on the child's

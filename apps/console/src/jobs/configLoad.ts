@@ -567,6 +567,9 @@ export function disclosedDocument(
     ...(document.includeMatchingKey !== undefined
       ? { includeMatchingKey: document.includeMatchingKey }
       : {}),
+    ...(document.allowedBlankColumns !== undefined
+      ? { allowedBlankColumns: document.allowedBlankColumns }
+      : {}),
     ...(document.csvDelimiter !== undefined
       ? { csvDelimiter: document.csvDelimiter }
       : {}),
