@@ -98,23 +98,25 @@ import type { SavedExchangesLoad } from "./savedExchangesLoad";
 
 /** Run the managed-exchange home load on mount and on demand, cancelling its state
  * write if the component unmounts before the reads settle. Returns the current
- * {@link SavedExchangesLoad} (or `undefined` while a read is in flight), the last
- * load that settled (kept through a reload, `undefined` only before the first), and a
- * `reload` that re-runs the load -- the delete affordance calls it so a delete that
- * removes the offending record recovers a now-readable list to the normal surface.
- * `refresh` re-runs it keeping the current load shown until the new one settles,
- * for a change to the signing identities, a scheduled run, or a return to the
- * window. One that cannot read the store leaves the rows, and the load last
- * settled, as they are. */
+ * {@link SavedExchangesLoad} (or `undefined` while the first is in flight), the
+ * last load that settled, and two ways to run it again, each keeping the current
+ * load shown until the new one settles.
+ * `reload` is the delete affordance's: it resolves once the page shows the new
+ * load, whatever that read, so a delete that removes the offending record
+ * recovers a now-readable list to the normal surface.
+ * `refresh` is for a change to the signing identities, a scheduled run, or a
+ * return to the window: one that cannot read the store leaves the rows, and the
+ * load last settled, as they are. */
 function useSavedExchangesLoad(): {
   load: SavedExchangesLoad | undefined;
   settled: SavedExchangesLoad | undefined;
-  reload: () => void;
+  reload: () => Promise<void>;
   refresh: () => void;
 } {
   const [load, setLoad] = useState<SavedExchangesLoad>();
   const [settled, setSettled] = useState<SavedExchangesLoad>();
   const [nonce, setNonce] = useState(0);
+  const awaitingReload = useRef<Array<() => void>>([]);
   useEffect(() => {
     let live = true;
     void loadSavedExchanges({
@@ -127,17 +129,23 @@ function useSavedExchangesLoad(): {
       if (!live) return;
       const keepRows = (shown: SavedExchangesLoad | undefined) =>
         shown?.kind === "ready" && result.kind !== "ready" ? shown : result;
-      setLoad(keepRows);
+      const reloaded = awaitingReload.current.splice(0);
+      setLoad(reloaded.length > 0 ? result : keepRows);
       setSettled(keepRows);
+      for (const resolve of reloaded) resolve();
     });
     return () => {
       live = false;
     };
   }, [nonce]);
-  const reload = useCallback(() => {
-    setLoad(undefined);
-    setNonce((current) => current + 1);
-  }, []);
+  const reload = useCallback(
+    () =>
+      new Promise<void>((resolve) => {
+        awaitingReload.current.push(resolve);
+        setNonce((current) => current + 1);
+      }),
+    [],
+  );
   const refresh = useCallback(() => {
     setNonce((current) => current + 1);
   }, []);
@@ -256,7 +264,7 @@ function SavedExchangesSurface({
   storeUsable,
 }: {
   load: Exclude<SavedExchangesLoad, { kind: "unavailable" }> | undefined;
-  reload: () => void;
+  reload: () => Promise<void>;
   /** Re-run the load keeping this one shown. */
   refresh: () => void;
   storeUsable: boolean;
@@ -293,7 +301,7 @@ function SavedExchangesList({
   reload,
 }: {
   rows: Array<SavedExchangeRow>;
-  reload: () => void;
+  reload: () => Promise<void>;
 }) {
   const navigate = useNavigate();
 
@@ -527,7 +535,7 @@ export function DeleteExchangeButton({
    * takes is then the settings alone, and what it leaves is the exchange itself,
    * running from the machine that holds its key file. */
   configurationOnly?: boolean;
-  onDeleted: () => void;
+  onDeleted: () => void | Promise<void>;
 }) {
   const named = label === "" ? "this exchange" : `"${label}"`;
   const backupNote = removedBackupNote(backedUp, folderBackup);
@@ -544,7 +552,7 @@ export function DeleteExchangeButton({
         // A rejected delete (transaction abort, quota, a blocked open) leaves
         // the row standing, so the confirm stays open with the failure.
         await deleteManagedExchange(id);
-        onDeleted();
+        await onDeleted();
       }}
     >
       {configurationOnly ? (
@@ -629,7 +637,7 @@ function SavedExchangesEmpty() {
  * surface, not the repair. The causes it states are read off the listing's
  * rows ({@link savedExchangesFailedCauses}), so a record a newer version saved
  * is named as that, never as damaged. */
-function SavedExchangesFailed({ reload }: { reload: () => void }) {
+function SavedExchangesFailed({ reload }: { reload: () => Promise<void> }) {
   const [rows, setRows] = useState<Array<RecoveryRow>>();
   return (
     <>
@@ -663,7 +671,7 @@ function RecoveryListing({
 }: {
   rows: Array<RecoveryRow> | undefined;
   setRows: (rows: Array<RecoveryRow>) => void;
-  reload: () => void;
+  reload: () => Promise<void>;
 }) {
   const navigate = useNavigate();
   useEffect(() => {
@@ -735,7 +743,11 @@ function RecoveryListing({
                 backedUp={row.backedUp}
                 folderBackup={row.folderBackup}
                 unopenable={!recoveryRowOpens(row)}
-                onDeleted={reload}
+                onDeleted={async () => {
+                  await reload();
+                  // A list that still cannot be read keeps this listing shown.
+                  setRows(rows.filter(({ id }) => id !== row.id));
+                }}
               />
             )}
           </div>

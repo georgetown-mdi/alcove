@@ -93,19 +93,21 @@ export function SigningIdentities({
   const heading = useRef<HTMLHeadingElement>(null);
   const nameInput = useRef<HTMLInputElement>(null);
 
-  const reload = useCallback(() => {
-    void listSigningIdentities().then(
-      (entries) => {
-        setUnreadable(false);
-        setListing(entries);
-      },
-      () => setUnreadable(true),
-    );
-  }, []);
+  const reload = useCallback(
+    () =>
+      listSigningIdentities().then(
+        (entries) => {
+          setUnreadable(false);
+          setListing(entries);
+        },
+        () => setUnreadable(true),
+      ),
+    [],
+  );
 
   useEffect(() => {
     unmounted.current = false;
-    reload();
+    void reload();
     return () => {
       unmounted.current = true;
       offer.current?.discard();
@@ -120,7 +122,7 @@ export function SigningIdentities({
 
   function settle() {
     setBusy(undefined);
-    reload();
+    void reload();
     onChanged?.();
   }
 
@@ -240,8 +242,9 @@ export function SigningIdentities({
               }
               entry={entry}
               onDeleted={() => {
-                reload();
+                const reloaded = reload();
                 onChanged?.();
+                return reloaded;
               }}
             />
           ))}
@@ -312,7 +315,7 @@ function IdentityRow({
   onDeleted,
 }: {
   entry: SigningIdentityListing;
-  onDeleted: () => void;
+  onDeleted: () => Promise<void>;
 }) {
   const storedUnder =
     entry.kind === "usable" ? entry.identity.fingerprint : entry.storedUnder;
@@ -378,7 +381,7 @@ function IdentityRow({
           failureText="Deleting it from this browser failed. Nothing was deleted; try again."
           onConfirm={async () => {
             await deleteSigningIdentity(storedUnder);
-            onDeleted();
+            await onDeleted();
           }}
         >
           <p>

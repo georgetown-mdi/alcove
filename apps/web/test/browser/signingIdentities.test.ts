@@ -46,6 +46,7 @@ import { alertStatus } from "./alertStatus";
 import { captureDownloads } from "./captureDownloads";
 import { listenForStatus } from "./spokenStatus";
 
+import type * as SigningIdentityStore from "@psi/signingIdentityStore";
 import type { ReceiptContent } from "@alcove/core/records/signedReceipt";
 import type { SigningIdentity } from "@alcove/core/records/signingIdentity";
 
@@ -54,6 +55,20 @@ import type { SigningIdentity } from "@alcove/core/records/signingIdentity";
  * is kept by structured clone, and the list that shows it. The identity files
  * loaded here are the checked-in vectors, written outside this build.
  */
+
+/** Set by a test to hold the list's next reads until it is released. */
+let holdListing: Promise<void> | undefined;
+
+vi.mock("@psi/signingIdentityStore", async (importOriginal) => {
+  const store = await importOriginal<typeof SigningIdentityStore>();
+  return {
+    ...store,
+    listSigningIdentities: async () => {
+      await holdListing;
+      return store.listSigningIdentities();
+    },
+  };
+});
 
 const certVectors = (
   JSON.parse(certVectorsRaw) as {
@@ -181,6 +196,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  holdListing = undefined;
   await flushPendingUpdates();
   app.unmount();
   await clearIdentities();
@@ -489,6 +505,36 @@ describe("the list", () => {
     );
     expect(page.getByText('Made "Riverbend Hospital"').query()).toBeNull();
     expect(saveControl.query()).toBeNull();
+    expect(document.activeElement).toBe(
+      page.getByRole("heading", { name: "Signing keys" }).element(),
+    );
+  });
+
+  test("a delete whose reload is slow gives the focus to the heading", async () => {
+    const { identity } = await loadSigningIdentityFile(
+      serializeSigningIdentity(certVectors[1].identityFile),
+    );
+    app.render(createElement("main", null, createElement(SigningIdentities)));
+    await userEvent.click(page.getByRole("button", { name: /^Delete/ }));
+
+    let release = () => {};
+    holdListing = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await userEvent.click(
+      page.getByRole("dialog").getByRole("button", { name: "Delete" }),
+    );
+    await vi.waitFor(async () =>
+      expect(await rawStored(identity.fingerprint)).toBeUndefined(),
+    );
+    await flushPendingUpdates();
+    release();
+
+    await expect
+      .element(page.getByText("This browser holds no signing keys."))
+      .toBeInTheDocument();
+    await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+    await flushPendingUpdates();
     expect(document.activeElement).toBe(
       page.getByRole("heading", { name: "Signing keys" }).element(),
     );
