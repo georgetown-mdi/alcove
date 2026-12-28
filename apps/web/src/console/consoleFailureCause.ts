@@ -864,6 +864,9 @@ const CONSOLE_FAILURE_REMEDIES: {
   // The console's command-line tool writes its result to the working folder,
   // never to stdout.
   "result-not-delivered": undefined,
+  // The console states every lost write itself, over the CLI's report
+  // (runFailure.ts).
+  "result-file-not-written": undefined,
   // A run that stopped on a terms change is told from the event's
   // `termsChange` field, in the console's own words (runFailure.ts).
   "terms-change-not-taken": undefined,

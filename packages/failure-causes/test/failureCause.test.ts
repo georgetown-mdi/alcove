@@ -554,6 +554,9 @@ const SAMPLES: {
     { kind: "result-not-delivered", failure: "stalled", timedOutMs: 60_000 },
     { kind: "result-not-delivered", failure: "write-failed" },
   ],
+  "result-file-not-written": [
+    { kind: "result-file-not-written", path: "/work/results" },
+  ],
   "terms-change-not-taken": [
     { kind: "terms-change-not-taken", reason: "unattended" },
     { kind: "terms-change-not-taken", reason: "not-continuable" },
@@ -918,12 +921,14 @@ describe("the failure-cause catalog", () => {
 
   test("an undelivered result reads as expected", () => {
     expect(
-      SAMPLES["result-not-delivered"].map((cause) =>
-        failureCauseSentence(cause),
-      ),
+      [
+        ...SAMPLES["result-not-delivered"],
+        ...SAMPLES["result-file-not-written"],
+      ].map((cause) => failureCauseSentence(cause)),
     ).toEqual([
       "Nothing more of the result left the process for 1 minute, so the reader has stopped taking it and what is past that point is lost.",
       "The result could not be written to stdout, so what is past the point it stopped is lost.",
+      "The results file could not be written in the folder /work/results.",
     ]);
   });
 
@@ -1997,6 +2002,10 @@ describe("failureCauseFromUntrusted", () => {
         failure: "write-failed",
         timedOutMs: 60_000,
       },
+    ],
+    [
+      "a results file not written, with an empty folder path",
+      { kind: "result-file-not-written", path: "" },
     ],
     [
       "a terms change's reason off the list",

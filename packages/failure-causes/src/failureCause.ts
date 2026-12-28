@@ -946,6 +946,14 @@ export type FailureCause =
        */
       readonly kind: "result-not-delivered";
     } & ResultNotDeliveredFailure)
+  | {
+      /**
+       * The results file of an exchange that completed could not be written
+       * in the folder at `path`.
+       */
+      readonly kind: "result-file-not-written";
+      readonly path: string;
+    }
   | ({
       /**
        * The run stopped at the terms exchange on its partner's changed
@@ -1043,6 +1051,7 @@ export const FAILURE_CAUSE_KINDS = [
   "exchange-file-not-regular",
   "file-handling-mismatch",
   "result-not-delivered",
+  "result-file-not-written",
   "terms-change-not-taken",
   "payload-columns-declined",
   "payload-columns-not-recorded",
@@ -1593,6 +1602,10 @@ const FROM_UNTRUSTED: {
       ? { kind: "result-not-delivered", failure }
       : undefined;
   },
+  "result-file-not-written": ({ path }) =>
+    typeof path === "string" && path.length > 0
+      ? { kind: "result-file-not-written", path }
+      : undefined,
   "terms-change-not-taken": ({ reason, invalidTerm }) => {
     if (reason === "would-not-load")
       return typeof invalidTerm === "string" &&
@@ -2310,6 +2323,8 @@ const SENTENCES: {
         "taking it and what is past that point is lost."
       : "The result could not be written to stdout, so what is past the " +
         "point it stopped is lost.",
+  "result-file-not-written": ({ path }) =>
+    `The results file could not be written in the folder ${path}.`,
   "terms-change-not-taken": termsChangeNotTakenSentence,
   "payload-columns-declined": ({ configuration }) =>
     "You did not accept the payload columns your partner declares it sends " +

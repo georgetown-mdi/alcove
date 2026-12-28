@@ -469,6 +469,12 @@ export const FAILURE_CAUSE_STREAM_FIELDS: {
           timedOutMs: toStreamCount(cause.timedOutMs),
         }
       : { kind: "result-not-delivered", failure: cause.failure },
+  "result-file-not-written": ({ path }) => ({
+    kind: "result-file-not-written",
+    path: redactAndSanitizeForDisplay(path, {
+      maxLength: FAILURE_CAUSE_PATH_MAX_LENGTH,
+    }),
+  }),
   // The term is a configuration key the CLI read off its own schema; a value
   // outside the validator's pattern still reaches the stream escaped and cut.
   "terms-change-not-taken": (cause) =>

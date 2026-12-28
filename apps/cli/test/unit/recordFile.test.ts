@@ -185,15 +185,18 @@ test("writeExchangeRecord is non-fatal when the destination is unwritable", () =
   const failure = written?.kind === "failed" ? written.message : undefined;
   expect(failure).toContain("the exchange record could not be written to");
   expect(failure).toContain(recordFilePath);
-  expect(failure).toContain("need not be re-run");
+  expect(failure).toContain("the exchange completed, so do not run it again");
   expect(fs.existsSync(recordFilePath)).toBe(false);
   // The non-fatal failure is reported as a WARN (asserting it both proves the
   // diagnostic fired and keeps it off the suite output).
-  expect(
-    logCapture.warnings.some((m) =>
-      m.includes("the exchange record could not be written"),
-    ),
-  ).toBe(true);
+  const warned = logCapture.warnings.find((m) =>
+    m.includes("exchange record could not be written"),
+  );
+  expect(warned).toContain("the exchange completed, but");
+  expect(warned).toContain("do not run the exchange again");
+  // The results' own write may have failed on the same folder, which the run
+  // reports only after this.
+  for (const text of [failure, warned]) expect(text).not.toMatch(/results?\b/);
 });
 
 // --- A terminated run's record -----------------------------------------------
@@ -260,8 +263,8 @@ test("a record stating an observed certificate mismatch says so where the file i
 });
 
 test("a terminated run's lost record is not reported as a completed exchange", () => {
-  // "The exchange and its results succeeded and need not be re-run" is the
-  // completed run's remedy, and it is the wrong thing to tell an operator whose
+  // "The exchange completed, so do not run it again" is the completed run's
+  // remedy, and it is the wrong thing to tell an operator whose
   // run failed. The prose turns on the record's own outcome, so the file and the
   // words about it cannot disagree.
   const blocker = path.join(dir, "blocker");
@@ -277,7 +280,7 @@ test("a terminated run's lost record is not reported as a completed exchange", (
   const failure = written.kind === "failed" ? written.message : undefined;
   expect(failure).toContain("the exchange record could not be written to");
   expect(failure).toContain("disclosed before it failed");
-  expect(failure).not.toContain("need not be re-run");
+  expect(failure).not.toContain("the exchange completed");
   expect(
     logCapture.warnings.some((m) => m.includes("disclosed before it failed")),
   ).toBe(true);

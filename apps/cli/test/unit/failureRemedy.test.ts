@@ -474,6 +474,9 @@ const SAMPLES: {
     { kind: "result-not-delivered", failure: "stalled", timedOutMs: 60_000 },
     { kind: "result-not-delivered", failure: "write-failed" },
   ],
+  "result-file-not-written": [
+    { kind: "result-file-not-written", path: "/work/results" },
+  ],
   "terms-change-not-taken": [
     { kind: "terms-change-not-taken", reason: "unattended" },
     { kind: "terms-change-not-taken", reason: "not-continuable" },
@@ -1665,6 +1668,18 @@ test("a file-handling mismatch names the configuration key that differs", () => 
       thisSideOn: false,
     }),
   ).toContain("lockless_rendezvous");
+});
+
+test("a results file not written says not to run again, which folder to fix, and what its results take", () => {
+  expect(rendered(SAMPLES["result-file-not-written"][0])).toBe(
+    "The results file could not be written in the folder /work/results.\n" +
+      "The linkage completed and your partner has their part, so do not run " +
+      "this exchange again: a second run would send your data for an exchange " +
+      "that already happened. Make /work/results a folder this run's account can write " +
+      "to, with free disk space, before your next exchange. This run's " +
+      "results were not kept. If you need them, agree on a new exchange with " +
+      "your partner, which sends your data again.",
+  );
 });
 
 test("an undelivered result says the exchange completed and how to receive it", () => {

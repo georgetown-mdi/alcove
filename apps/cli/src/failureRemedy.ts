@@ -845,6 +845,14 @@ export const CLI_FAILURE_REMEDIES: {
     "The exchange itself completed, so re-running conducts a second one: " +
     `fix the receiving command to ${RECEIVING_COMMAND_FIXES[failure]}, and ` +
     "write the result to a path instead of a pipe if it cannot.",
+  "result-file-not-written": ({ path: folder }) =>
+    "The linkage completed and your partner has their part, so do not run " +
+    "this exchange again: a second run would send your data for an exchange " +
+    "that already happened. " +
+    `Make ${shownPath(folder)} a folder this run's account can write to, with ` +
+    "free disk space, before your next exchange. This run's results were not " +
+    "kept. If you need them, agree on a new exchange with your partner, which " +
+    "sends your data again.",
   "terms-change-not-taken": termsChangeNotTaken,
   "payload-columns-declined": ({ configuration }) =>
     configuration === "not-written"
@@ -967,7 +975,8 @@ export function failureRemedy(err: unknown): string | undefined {
 }
 
 // Kinds whose remedy answers terms this run did not take, the memory it
-// lacked, or a wait or rename a setting changes, which an online setup's step
+// lacked, a wait or rename a setting changes, or the folder the results file
+// could not be written in, which an online setup's step
 // for what it saved does not address, so that step follows the remedy rather
 // than taking its place.
 const KINDS_REMEDIED_ABOVE_SETUP_STEP: ReadonlySet<FailureCauseKind> = new Set([
@@ -976,6 +985,7 @@ const KINDS_REMEDIED_ABOVE_SETUP_STEP: ReadonlySet<FailureCauseKind> = new Set([
   "memory-shortfall",
   "inactivity-limit-reached",
   "rename-refused",
+  "result-file-not-written",
 ]);
 
 /**

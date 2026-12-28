@@ -218,7 +218,12 @@ describe("the stream field", () => {
       "path",
       { kind: "sftp-folder-missing", path: "/exchange/\u001b[2Jcounty" },
     ],
-  ] as const)("escapes the %s of an SFTP cause", (field, cause) => {
+    [
+      "folder",
+      { kind: "result-file-not-written", path: "/work/\u001b[2Jresults" },
+    ],
+  ] as const)("escapes the %s of a cause that states one", (named, cause) => {
+    const field = named === "folder" ? "path" : named;
     const raw = (cause as unknown as Record<string, string>)[field];
     expect(failureCauseStreamField(cause)).toEqual({
       ...cause,
@@ -563,6 +568,7 @@ describe("the stream field", () => {
     for (const cause of [
       { kind: "result-not-delivered", failure: "stalled", timedOutMs: 60_000 },
       { kind: "result-not-delivered", failure: "write-failed" },
+      { kind: "result-file-not-written", path: "/work/results" },
     ] as const satisfies ReadonlyArray<FailureCause>) {
       const line = JSON.stringify({
         v: 1,

@@ -180,6 +180,10 @@ export const REPRESENTATIVE_FAILURE_CAUSES: {
     failure: "stalled",
     timedOutMs: 60_000,
   },
+  "result-file-not-written": {
+    kind: "result-file-not-written",
+    path: "/work/results",
+  },
   "terms-change-not-taken": {
     kind: "terms-change-not-taken",
     reason: "would-not-load",

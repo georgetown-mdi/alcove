@@ -377,6 +377,8 @@ const WEB_FAILURE_REMEDIES: {
           : ""),
   // Raised only by the command-line tool, writing its result to stdout.
   "result-not-delivered": undefined,
+  // Raised only by the command-line tool, writing its results file.
+  "result-file-not-written": undefined,
   // Raised only by the command-line tool, at the terms exchange.
   "terms-change-not-taken": undefined,
   "payload-columns-declined": undefined,

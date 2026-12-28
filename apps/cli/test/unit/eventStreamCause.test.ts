@@ -484,6 +484,7 @@ test("every emitted cause passes the allowlist a consumer checks it against", ()
       thisSideOn: true,
     },
     { kind: "result-not-delivered", failure: "stalled", timedOutMs: 60_000 },
+    { kind: "result-file-not-written", path: "/work/results" },
     {
       kind: "terms-change-not-taken",
       reason: "would-not-load",

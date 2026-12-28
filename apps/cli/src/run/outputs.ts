@@ -235,8 +235,7 @@ export async function writeExchangeOutputs(params: {
   else if (audit === undefined) {
     missingArtifacts.push(
       "no exchange record could be built for this exchange, so none was " +
-        "written; the exchange and its results succeeded and need not be " +
-        "re-run",
+        "written; the exchange completed, so do not run it again",
     );
     record = { kind: "notWritten" };
   } else {

@@ -452,6 +452,9 @@ const SAMPLES: {
     { kind: "result-not-delivered", failure: "stalled", timedOutMs: 60_000 },
     { kind: "result-not-delivered", failure: "write-failed" },
   ],
+  "result-file-not-written": [
+    { kind: "result-file-not-written", path: "/work/results" },
+  ],
   "terms-change-not-taken": [
     { kind: "terms-change-not-taken", reason: "unattended" },
     { kind: "terms-change-not-taken", reason: "not-continuable" },
@@ -490,6 +493,7 @@ const KINDS_WITHOUT_CONSOLE_REMEDY: ReadonlyArray<FailureCauseKind> = [
   "sftp-host-key-not-read",
   "sftp-connect-timed-out",
   "result-not-delivered",
+  "result-file-not-written",
   "terms-change-not-taken",
   "payload-columns-declined",
   "final-message-unconfirmed",
@@ -624,6 +628,21 @@ describe("a console run that failed on a catalog cause", () => {
       expect(failure.reportedCause).toContain("the CLI's text");
     },
   );
+
+  test("a results file not written takes the console's lost-write copy, with the folder in the report", () => {
+    const [cause] = SAMPLES["result-file-not-written"];
+    const failure = failureFor(
+      "output",
+      relayed(failureCauseSentence(cause), {
+        failureCause: cause,
+        exitCode: 73,
+      }),
+      { channel: "filedrop" },
+    );
+    expect(failure.title).toBe("Results unavailable");
+    expect(failure.message).toContain("do not run this exchange again");
+    expect(failure.reportedCause).toContain("/work/results");
+  });
 
   test.each(SAMPLES["terms-change-not-taken"])(
     "a terms change not taken ($reason) takes no console remedy and keeps the console's terms account",
