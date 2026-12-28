@@ -879,7 +879,7 @@ test("filedrop: a terms refusal on an online invite and accept names a fresh inv
     () => true,
   );
 
-  const step = TERMS_REFUSAL_NEXT_STEPS["online-invitation"]["this-party"];
+  const step = TERMS_REFUSAL_NEXT_STEPS["online-invitation"];
   for (const outcome of settled) {
     expect(outcome.status).toBe("rejected");
     if (outcome.status !== "rejected") continue;
