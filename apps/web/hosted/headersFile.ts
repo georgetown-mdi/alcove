@@ -2,8 +2,9 @@ import { securityResponseHeaders } from "@alcove/page-serving/securityHeaders";
 
 import type { Plugin } from "vite";
 
-/** The `Cache-Control` the host sends for `/assets/`, whose file names hold a
- * content hash, so a file at one URL never changes. */
+/** The `Cache-Control` the host sends for a file under `/assets/`, whose name
+ * holds a content hash, so a file at one URL never changes. A missing one gets
+ * the host's 404 instead, which no cache keeps (routeDocuments.ts). */
 export const HASHED_ASSET_CACHE_CONTROL = "public, max-age=31536000, immutable";
 
 /** The `Clear-Site-Data` the host sends while the emergency worker is deployed.

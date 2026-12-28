@@ -15,10 +15,31 @@ import type { HtmlTagDescriptor, Plugin, Rollup } from "vite";
 
 type OutputChunk = Rollup.OutputChunk;
 
-/** Files whose presence makes a static host rewrite or replace unmatched paths.
- * A catch-all rewrite to a document loops on Cloudflare Pages, and with neither
- * file the host answers an unmatched path with the root `index.html`. */
+/** Files whose presence at the root of the output makes a static host rewrite or
+ * replace every unmatched path. A catch-all rewrite to a document loops on
+ * Cloudflare Pages, and with neither file the host answers an unmatched path
+ * with the root `index.html`, unless a directory above it has a `404.html`. */
 const CATCH_ALL_FILES = ["_redirects", "404.html"];
+
+/** The name, in the build's asset directory, of the document Cloudflare Pages
+ * answers a missing asset with. The answer is a 404 that no cache keeps, so a
+ * file asked for before the host has it is served once it does. */
+export const MISSING_ASSET_DOCUMENT_NAME = "404.html";
+
+const MISSING_ASSET_DOCUMENT = `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>File not found - Alcove</title>
+  </head>
+  <body>
+    <h1>File not found</h1>
+    <p>There is no file at this address. <a href="/">Open Alcove</a></p>
+  </body>
+</html>
+`;
 
 /** The output file serving `route`: the root's is `index.html`, every other
  * route's is its path plus `.html`, which a static host serves at the
@@ -153,7 +174,8 @@ function withOnDemandFiles(
  * worker's SHELL_ROUTES, each the built template plus links to that route's own
  * code, with the root's as `index.html`. Each also lists the asset files that no
  * document links, which a page stores for a later run
- * (src/utils/onDemandFiles.ts).
+ * (src/utils/onDemandFiles.ts). Beside them it writes the asset directory's
+ * {@link MISSING_ASSET_DOCUMENT_NAME}, which no document names.
  *
  * The worker caches what a route's served document names, so a document naming
  * only the shell's code would leave every other route unusable offline. The
@@ -218,6 +240,11 @@ export function hostedRouteDocuments(templateFileName: string): Plugin {
             fileName,
             source: withOnDemandFiles(source, onDemand),
           });
+        this.emitFile({
+          type: "asset",
+          fileName: `${assetsDir}/${MISSING_ASSET_DOCUMENT_NAME}`,
+          source: MISSING_ASSET_DOCUMENT,
+        });
       },
     },
     closeBundle() {

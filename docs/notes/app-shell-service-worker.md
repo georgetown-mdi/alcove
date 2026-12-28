@@ -21,12 +21,12 @@ A service worker's classic failure is pinning an old deployment: a naive cache-f
 The strategy is chosen per request class, against the shape of what `vite build` actually emits:
 
 - **The app document: network-first.** Whenever the network is reachable the served deployment wins; the cache is only ever a fallback. An installed app's start URL is the origin root, so every launch is also what refreshes the fallback.
-- **Build assets: cache-first.** Vite emits them content-hashed under `/assets/`, so a URL names its bytes and a hit cannot be stale. A new deployment's document references new URLs, which miss and are fetched. A miss takes the browser's HTTP cache's copy where it has one, which keeps a file a deployment has removed. That cache can also hold the root document under the file's name, so an answer that is not the file is asked for again with `cache: "no-cache"`.
+- **Build assets: cache-first.** Vite emits them content-hashed under `/assets/`, so a URL names its bytes and a hit cannot be stale. A new deployment's document references new URLs, which miss and are fetched. A miss takes the browser's HTTP cache's copy where it has one, which keeps a file a deployment has removed. That cache can also hold a root document under the file's name, from a host that answered a missing file with one, so an answer that is not the file is asked for again with `cache: "no-cache"`.
 - **The manifest and icons: cache-first with a background refresh.** Their URLs are stable and they are tiny, and an install prompt raised offline needs them present.
 
 Two consequences follow. First, "cache-first" is safe here only because of the content hashing; it would be the wrong default for any unhashed asset, which is why the set that gets it is an enumerated list rather than a catch-all. Second, the asset cache is capped and trimmed oldest-first, because a continuously deployed origin otherwise accumulates every past deployment's chunks.
 
-A URL names its bytes only when the server sent those bytes. A static host answers a path it does not have, such as a previous deployment's chunk, with its fallback document as 200 `text/html`; stored under an `/assets/` URL, that document would be served in place of the code until the trim reached it. So every write of a build asset, icon, or the manifest stores a response only when its content type is the one its file extension names. A mismatch is served to the page and not stored. A stored entry is held to the same rule when it is read: one whose content type does not match is not served, and the file is fetched in its place.
+A URL names its bytes only when the server sent those bytes. A static host can answer a path it does not have, such as a previous deployment's chunk, with its fallback document as 200 `text/html`; the hosted site answers a missing asset with [a 404](hosted-static-build.md#a-missing-asset-is-a-404) and a missing icon with that document. Stored under an `/assets/` URL, that document would be served in place of the code until the trim reached it. So every write of a build asset, icon, or the manifest stores a response only when its content type is the one its file extension names. A mismatch is served to the page and not stored. A stored entry is held to the same rule when it is read: one whose content type does not match is not served, and the file is fetched in its place.
 
 ### One cached document, not one per route
 
@@ -49,9 +49,9 @@ The route list is hand-written in the worker (`SHELL_ROUTES`), which is exactly 
 
 ### A page left open across a deployment
 
-A page loads some of its build only when it is used: the matching engine (`apps/web/src/psi/webPsiEngine.ts`), the PSI worker, the CSV workers, the scheduler, and the SFTP connection. After a deployment the host answers a request for a file only the earlier build had with 200 and its root document, so a page still open from that build gets a web page in place of its engine.
+A page loads some of its build only when it is used: the matching engine (`apps/web/src/psi/webPsiEngine.ts`), the PSI worker, the CSV workers, the scheduler, and the SFTP connection. After a deployment the host answers a request for a file only the earlier build had with 404, so a page still open from that build cannot load its engine.
 
-Measured in Chromium on 2026-12-24, in the built app on a host that answers this way, with an acceptor's page opened before the deployment and its exchange started after it:
+Measured in Chromium on 2026-12-24, in the built app on a host that answered such a request with 200 and its root document, with an acceptor's page opened before the deployment and its exchange started after it:
 
 | The file the host no longer has | What happened |
 | ------------------------------- | ------------- |

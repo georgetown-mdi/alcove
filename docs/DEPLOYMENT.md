@@ -402,7 +402,7 @@ The project runs a public deployment of the web application at `psi.alcoveprojec
 
 ### Headers, caching, and the fallback document
 
-The build writes a `_headers` file with four security headers under `/*` and the `/assets/*` cache rule, and no `_redirects` or `404.html`, so Pages answers an unmatched path with the root `index.html` ([notes/hosted-static-build.md](notes/hosted-static-build.md#no-catch-all-rewrite)). The console server applies the same headers to every response it returns.
+The build writes a `_headers` file with four security headers under `/*` and the `/assets/*` cache rule. It writes no `_redirects` and no `404.html` at the site's root, so Pages answers an unmatched path with the root `index.html` ([notes/hosted-static-build.md](notes/hosted-static-build.md#no-catch-all-rewrite)); a missing file under `/assets/` alone gets a 404, from `assets/404.html`. The console server applies the same headers to every response it returns.
 
 | Header | Effect |
 | ------ | ------ |
@@ -411,10 +411,10 @@ The build writes a `_headers` file with four security headers under `/*` and the
 | Content-Security-Policy `script-src`, `object-src 'none'` and `base-uri 'none'` | Run only the app's own scripts and its one inline script, load no plugin content, and allow no `<base>` element; why `script-src` admits `'wasm-unsafe-eval'`: [SECURITY_DESIGN.md](SECURITY_DESIGN.md#the-shipped-script-policy) |
 | `X-Content-Type-Options: nosniff` | Stops MIME-sniffing away from a declared `Content-Type` |
 
-`Strict-Transport-Security` is not among them. On the names Cloudflare proxies (the production, staging, demo and project sites) it comes from the zone's HSTS setting ([infra/hosted/README.md](../infra/hosted/README.md#custom-domains-and-zone-settings)). The coordination server, relay, WebSocket relay and registrar names are DNS-only, and their TLS fronts send no HSTS header. Two limits of Pages, measured on the deployment:
+`Strict-Transport-Security` is not among them. On the names Cloudflare proxies (the production, staging, demo and project sites) it comes from the zone's HSTS setting ([infra/hosted/README.md](../infra/hosted/README.md#custom-domains-and-zone-settings)). The coordination server, relay, WebSocket relay and registrar names are DNS-only, and their TLS fronts send no HSTS header. Two more behaviors of Pages:
 
-- **Every response includes `access-control-allow-origin: *`.** Pages adds it, and `_headers` does not remove it. The site serves public static files and no response depends on a credential. On the project's `pages.dev` names, Pages also adds `x-robots-tag: noindex`; it does not add it on the custom domains.
-- **A missing `/assets/` file answers with the root document,** with status 200 and the `/assets/*` rule's one-year `immutable` `Cache-Control`. The service worker refuses to cache a response whose content type is not the asset's. The browser's own cache keeps it, so if a later deployment, such as a rollback, brings that file name back, a page no service worker controls, in a browser that asked while it was missing, goes on getting the root document. The service worker asks the host again when it gets that copy ([notes/app-shell-service-worker.md](notes/app-shell-service-worker.md#caching-strategy)). A build file has an `ETag` and is answered 304 when a request names it; the root document has none (measured 2026-12-25 on `psi.alcoveproject.org`).
+- **Every response includes `access-control-allow-origin: *`.** Pages adds it, and `_headers` does not remove it. The site serves public static files and no response depends on a credential. On the project's `pages.dev` names, Pages also adds `x-robots-tag: noindex`; it does not add it on the custom domains (measured on the deployment).
+- **A missing `/assets/` file answers 404 with `Cache-Control: no-store`,** not the `/assets/*` rule's one-year `immutable` one (measured on the Pages emulator, 2026-12-28). Neither Cloudflare's cache nor a browser's keeps that answer, so a file asked for during a deploy, before it is in place, is served once it is there ([notes/hosted-static-build.md](notes/hosted-static-build.md#a-missing-asset-is-a-404)). A host other than Pages needs the same: a root document answered there with a long lifetime can be kept under the file's address, and the page that needs the file then stays blank. A build file has an `ETag` and is answered 304 when a request names it; the root document has none (measured 2026-12-25 on `psi.alcoveproject.org`).
 
 ### What the deployment logs
 
