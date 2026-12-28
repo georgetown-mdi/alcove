@@ -177,7 +177,7 @@ export function reverify(versions, runReadBack) {
  * scripts/release-read-back.mjs run on `version` and `notes`, the text of its
  * GitHub Release, its output to this process's, with a GITHUB_OUTPUT of its own
  * from which its `failed` output is read. The token that listed the releases
- * is not passed on.
+ * is passed on for the read-back's own `gh` call.
  */
 export function runReadBack(version, notes, spawn = spawnSync) {
   const directory = mkdtempSync(join(tmpdir(), "release-reverify-"));
@@ -186,8 +186,6 @@ export function runReadBack(version, notes, spawn = spawnSync) {
   try {
     writeFileSync(recordFile, notes);
     const env = { ...process.env, GITHUB_OUTPUT: outputFile };
-    delete env.GH_TOKEN;
-    delete env.GITHUB_TOKEN;
     const result = spawn(
       process.execPath,
       [READ_BACK, "--version", version, "--record", recordFile],

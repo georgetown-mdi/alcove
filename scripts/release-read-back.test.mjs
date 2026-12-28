@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   chmodSync,
+  existsSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -10,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   RELEASES_DOC,
@@ -23,21 +24,23 @@ import {
   NOT_FETCHED,
   PROVENANCE_PREDICATE_TYPE,
   PULL_LIMIT,
-  RELEASES_WITHOUT_RECORDED_DIGESTS,
   RELEASE_ARTIFACTS,
   REQUEST_LIMIT,
   TIMED_OUT,
   certificateIdentity,
   cosignArguments,
+  downloadReleaseFile,
+  installerAttestationArguments,
   installerUrl,
   parseArguments,
   publishedRecord,
   recordedDigests,
   registryDigest,
   releaseContents,
-  releaseFileDigest,
   releasePage,
   reportLines,
+  runCosign,
+  runGh,
   verifyCommand,
   verifyRelease,
 } from "./release-read-back.mjs";
@@ -72,7 +75,7 @@ const recordOf = (version, digests = {}) => {
 
 // The registries of a good release 1.2.3: every version tag names its
 // artifact's digest, cosign verifies every reference but those listed as
-// unsigned, and the release recorded each digest.
+// unsigned, the release recorded each digest, and it has no Windows installer.
 function registry({ tags = {}, unsigned = [], record } = {}) {
   const named = {
     "ghcr.io/georgetown-mdi/alcove:1.2.3": DIGEST.image,
@@ -94,6 +97,14 @@ function registry({ tags = {}, unsigned = [], record } = {}) {
         throw new Error("the registry has no such tag");
       }
       return named[reference];
+    },
+    downloadFile: async () => {
+      throw Object.assign(new Error("the release has no such file"), {
+        absent: true,
+      });
+    },
+    runGh: () => {
+      throw new Error("gh was run");
     },
     runCosign: (args) => {
       calls.push(args);
@@ -375,49 +386,6 @@ describe("the comparison with the release's record", () => {
     },
   );
 
-  it("passes a listed release's artifact with no recorded digest, and says which it is", async () => {
-    expect(RELEASES_WITHOUT_RECORDED_DIGESTS).toEqual({
-      "0.9.0-beta.2": ["chart"],
-    });
-    const good = registry();
-    const at = (version, record) => ({
-      ...good,
-      readRecord: async () => record,
-      resolveDigest: (reference) =>
-        good.resolveDigest(reference.replace(`:${version}`, ":1.2.3")),
-    });
-    const version = "0.9.0-beta.2";
-    const without = await verifyCommand(
-      ["--version", version],
-      at(version, recordOf(version, { chart: undefined })),
-    );
-    expect(without.exitCode).toBe(0);
-    expect(without.lines.at(-1)).toBe(
-      "Release 0.9.0-beta.2 recorded no digest for the Helm chart, so its two tags were compared with each other alone.",
-    );
-    expect(without.lines[0]).toBe(
-      `PASS  record      ${releasePage(version)}: names one digest for each of 3 artifacts, and none for the Helm chart; no digest for a Windows installer`,
-    );
-    expect(
-      without.lines.filter((line) => line.includes("no recorded digest")),
-    ).toHaveLength(2);
-
-    const withoutFips = await verifyCommand(
-      ["--version", version],
-      at(version, recordOf(version, { fips: undefined, chart: undefined })),
-    );
-    expect(withoutFips.exitCode).toBe(1);
-
-    const wrongChart = await verifyCommand(
-      ["--version", version],
-      at(version, recordOf(version, { chart: OTHER })),
-    );
-    expect(failures(wrongChart.results)).toEqual([
-      "tag ghcr.io/georgetown-mdi/alcove-chart:0.9.0-beta.2",
-      "tag docker.io/gumdi/alcove-chart:0.9.0-beta.2",
-    ]);
-  });
-
   it("still makes every other check when the record cannot be read, and marks a read that did not complete", async () => {
     const run = (incomplete) =>
       verifyCommand(["--version", "1.2.3"], {
@@ -649,12 +617,11 @@ describe("a verification that could not complete", () => {
   it("marks a cosign call that timed out, not one that found no signature", async () => {
     const fake = registry();
     const results = await verifyRelease("1.2.3", {
-      resolveDigest: fake.resolveDigest,
+      ...fake,
       runCosign: (args) =>
         args.at(-1).startsWith("docker.io/gumdi/alcove@")
           ? timedOut
           : fake.runCosign(args),
-      readRecord: fake.readRecord,
     });
     const unpassed = results.filter(({ passed }) => !passed);
     expect(unpassed.length).toBeGreaterThan(0);
@@ -669,7 +636,7 @@ describe("a verification that could not complete", () => {
   it("marks a cosign call a registry refused under its pull limit", async () => {
     const fake = registry();
     const results = await verifyRelease("1.2.3", {
-      resolveDigest: fake.resolveDigest,
+      ...fake,
       runCosign: (args) =>
         args.at(-1).startsWith("docker.io/gumdi/alcove-chart@")
           ? {
@@ -678,7 +645,6 @@ describe("a verification that could not complete", () => {
                 "Error: GET https://index.docker.io/v2/: TOOMANYREQUESTS: You have reached your unauthenticated pull rate limit",
             }
           : fake.runCosign(args),
-      readRecord: fake.readRecord,
     });
     expect(
       results
@@ -692,8 +658,7 @@ describe("a verification that could not complete", () => {
     const refused = (message, incomplete) =>
       Object.assign(new Error(message), { incomplete });
     const results = await verifyRelease("1.2.3", {
-      runCosign: fake.runCosign,
-      readRecord: fake.readRecord,
+      ...fake,
       resolveDigest: async (reference) => {
         if (reference === "docker.io/gumdi/alcove:1.2.3") {
           throw refused("timed out", TIMED_OUT);
@@ -719,8 +684,7 @@ describe("a verification that could not complete", () => {
 
   it("exits 1 and names the checks that did not complete apart from the failed ones", async () => {
     const outcome = await verifyCommand(["--version", "1.2.3"], {
-      readRecord: registry().readRecord,
-      resolveDigest: registry().resolveDigest,
+      ...registry(),
       runCosign: (args) =>
         args.at(-1).includes("alcove-chart@")
           ? timedOut
@@ -737,98 +701,346 @@ describe("a verification that could not complete", () => {
 });
 
 describe("a release with the Windows installer", () => {
-  const MSI = `sha256:${"f".repeat(64)}`;
+  const BYTES = "the installer";
+  const MSI = `sha256:${createHash("sha256").update(BYTES).digest("hex")}`;
   const URL_123 =
     "https://github.com/georgetown-mdi/alcove/releases/download/v1.2.3/alcove-windows-x64.msi";
   const line = (digest, version = "1.2.3") =>
     `\n- Windows installer \`${version}\`: \`${digest}\``;
-  const run = (added, downloadDigest) =>
-    verifyCommand(["--version", "1.2.3"], {
-      ...registry({ record: recordOf("1.2.3") + added }),
-      downloadDigest,
-    });
+  const verified = () => ({ status: 0, output: "" });
+  const answering = (status) => async () => new Response("", { status });
+  const serving = async () => new Response(BYTES);
 
-  it("downloads the file the release serves and compares its digest", async () => {
-    const asked = [];
-    const outcome = await run(line(MSI), async (url) => {
-      asked.push(url);
-      return MSI;
+  // The command on a release whose record ends in `added`, GitHub answering
+  // the download as `answer` does and gh as `gh` does.
+  const run = (
+    added,
+    { answer = serving, gh = verified, argv = [], ...others } = {},
+  ) =>
+    verifyCommand(["--version", "1.2.3", ...argv], {
+      ...registry({ record: recordOf("1.2.3") + added }),
+      downloadFile: (url, path) => downloadReleaseFile(url, path, answer),
+      runGh: gh,
+      ...others,
+    });
+  const unpassed = ({ results }) => results.filter(({ passed }) => !passed);
+  const attestation = (detail, incomplete) => ({
+    kind: "attestation",
+    reference: URL_123,
+    passed: false,
+    detail,
+    ...(incomplete && { incomplete }),
+  });
+
+  it("passes when the file has its recorded digest and an attestation, whose check gets the bytes served", async () => {
+    const calls = [];
+    const outcome = await run(line(MSI), {
+      answer: async (url, init) => {
+        expect(url).toBe(URL_123);
+        expect(init.headers).toBeUndefined();
+        return serving();
+      },
+      gh: (args) => {
+        calls.push([args, readFileSync(args[2], "utf8")]);
+        return verified();
+      },
+    });
+    expect(installerUrl("1.2.3")).toBe(URL_123);
+    expect(outcome.exitCode).toBe(0);
+    expect(outcome.lines[0]).toMatch(/; one for the Windows installer$/);
+    expect(outcome.lines.slice(-3)).toEqual([
+      `PASS  file        ${URL_123}: has ${MSI}`,
+      `PASS  attestation ${URL_123}: gh attestation verify passed`,
+      "All 25 checks passed for release 1.2.3.",
+    ]);
+    expect(calls).toHaveLength(1);
+    const [[args, bytes]] = calls;
+    expect(args).toEqual(installerAttestationArguments(args[2], "1.2.3"));
+    expect(bytes).toBe(BYTES);
+    expect(existsSync(dirname(args[2]))).toBe(false);
+  });
+
+  it("pins the attestation to the release workflow at the release's own tag", () => {
+    expect(installerAttestationArguments("a.msi", "1.2.3-beta.4")).toEqual([
+      "attestation",
+      "verify",
+      "a.msi",
+      "--repo",
+      "georgetown-mdi/alcove",
+      "--cert-identity",
+      "https://github.com/georgetown-mdi/alcove/.github/workflows/release.yaml@refs/tags/v1.2.3-beta.4",
+      "--cert-oidc-issuer",
+      "https://token.actions.githubusercontent.com",
+      "--predicate-type",
+      "https://slsa.dev/provenance/v1",
+    ]);
+  });
+
+  // What gh 2.108.0 wrote for each on 2026-12-27, about the hosted app's
+  // manifest of v0.9.0-beta.2: the first two and the 401 from GitHub, the
+  // refused signer with a trust root given by hand, and the server errors,
+  // limits and cut connection from a local server answering for the API.
+  const ATTESTATIONS =
+    "https://api.github.com/repos/georgetown-mdi/alcove/attestations/sha256:48874f?per_page=30&predicate_type=https%3A%2F%2Fslsa.dev%2Fprovenance%2Fv1";
+  it.each([
+    ["no attestation", `\nError: HTTP 404: Not Found (${ATTESTATIONS})\n`],
+    [
+      "an attestation by another workflow or from another tag",
+      '\nError: verifying with issuer "sigstore.dev"\n',
+    ],
+  ])("fails a file with %s", async (_, output) => {
+    const outcome = await run(line(MSI), {
+      gh: () => ({ status: 1, output }),
+    });
+    expect(outcome.exitCode).toBe(1);
+    expect(unpassed(outcome)).toEqual([
+      attestation(`gh attestation verify failed: ${output.trim()}`),
+    ]);
+  });
+
+  it.each([
+    [
+      "with no login",
+      "To get started with GitHub CLI, please run:  gh auth login\nAlternatively, populate the GH_TOKEN environment variable with a GitHub API authentication token.\n",
+      NOT_FETCHED,
+    ],
+    [
+      "with a refused login",
+      `\nError: HTTP 401: Bad credentials (${ATTESTATIONS})\n`,
+      NOT_FETCHED,
+    ],
+    [
+      "on a server error",
+      `\nError: HTTP 503: Server Error (${ATTESTATIONS})\n`,
+      NOT_FETCHED,
+    ],
+    [
+      "on a cut connection",
+      `\nError: Get "${ATTESTATIONS}": EOF\n`,
+      NOT_FETCHED,
+    ],
+    [
+      "on a refused connection",
+      `\nError: Get "${ATTESTATIONS}": proxyconnect tcp: dial tcp 127.0.0.1:9: connect: connection refused\n`,
+      NOT_FETCHED,
+    ],
+    [
+      "with the attestation's own host unreachable",
+      '\nError: failed to fetch bundle with URL: failed to fetch bundle with URL: request to fetch bundle from URL failed: Get "https://tmaproduction.blob.core.windows.net/attestations/1.json.sn": dial tcp 20.209.163.161:443: connect: no route to host\n',
+      NOT_FETCHED,
+    ],
+    [
+      "with no trust root",
+      "error creating Sigstore verifier: no valid Sigstore verifiers could be initialized\n",
+      NOT_FETCHED,
+    ],
+    [
+      "with no trust root for the issuer",
+      "\nError: failed to choose verifier based on provided bundle issuer: public good verifier is not available (initialization may have failed)\n",
+      NOT_FETCHED,
+    ],
+    [
+      "under a limit answered 403",
+      `\nError: HTTP 403: API rate limit exceeded for installation ID 1. (${ATTESTATIONS})\n`,
+      REQUEST_LIMIT,
+    ],
+    [
+      "under a limit answered 429",
+      `\nError: HTTP 429: API rate limit exceeded for installation ID 1. (${ATTESTATIONS})\n`,
+      REQUEST_LIMIT,
+    ],
+  ])(
+    "marks an attestation gh could not look up %s as not completed",
+    async (_, output, incomplete) => {
+      const outcome = await run(line(MSI), {
+        gh: () => ({ status: 1, output }),
+      });
+      expect(outcome.exitCode).toBe(1);
+      expect(unpassed(outcome)).toEqual([
+        attestation(
+          `gh attestation verify did not complete: ${output.trim().split("\n").join(" ")}`,
+          incomplete,
+        ),
+      ]);
+    },
+  );
+
+  it("marks a gh call that timed out as not completed", async () => {
+    const outcome = await run(line(MSI), {
+      gh: () => ({ status: 1, output: "stopped", incomplete: TIMED_OUT }),
+    });
+    expect(unpassed(outcome)).toEqual([
+      attestation("gh attestation verify did not complete: stopped", TIMED_OUT),
+    ]);
+  });
+
+  it("fails a file the notes have no line for, and still checks its attestation", async () => {
+    for (const added of ["", line(MSI, "1.2.2")]) {
+      const outcome = await run(added);
+      expect(outcome.exitCode).toBe(1);
+      expect(unpassed(outcome)).toEqual([
+        {
+          kind: "file",
+          reference: URL_123,
+          passed: false,
+          detail: `has ${MSI}, but the release's notes have no line for the Windows installer`,
+        },
+      ]);
+      expect(outcome.results.at(-1)).toMatchObject({
+        kind: "attestation",
+        passed: true,
+      });
+    }
+  });
+
+  it("passes a release that serves no file and has no line for one, running no gh", async () => {
+    const outcome = await run("", {
+      answer: answering(404),
+      gh: () => {
+        throw new Error("gh was run");
+      },
     });
     expect(outcome.exitCode).toBe(0);
-    expect(asked).toEqual([URL_123]);
-    expect(outcome.lines[0]).toMatch(/; one for the Windows installer$/);
-    expect(outcome.lines).toContain(`PASS  file        ${URL_123}: has ${MSI}`);
-    expect(outcome.lines.at(-1)).toBe(
-      "All 24 checks passed for release 1.2.3.",
-    );
+    expect(outcome.results).toHaveLength(23);
   });
 
-  it("downloads nothing for a release whose record names no installer", async () => {
-    const refuse = async () => {
-      throw new Error("downloaded");
-    };
-    expect((await run("", refuse)).exitCode).toBe(0);
-    expect((await run(line(MSI, "1.2.2"), refuse)).exitCode).toBe(0);
+  it("reads the line from the published notes when the record given has none", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "read-back-installer-"));
+    try {
+      const file = join(directory, "record.md");
+      writeFileSync(file, recordOf("1.2.3"));
+      const against = (readRecord) =>
+        run("", { argv: ["--record", file], readRecord });
+      const notes = (added) => async () => recordOf("1.2.3") + added;
+      expect((await against(notes(line(MSI)))).exitCode).toBe(0);
+      const details = async (readRecord) =>
+        unpassed(await against(readRecord)).map(({ detail }) => detail);
+      expect(await details(notes(""))).toEqual([
+        `has ${MSI}, but the release's notes have no line for the Windows installer`,
+      ]);
+      expect(await details(notes(line(OTHER)))).toEqual([
+        `has ${MSI}, not ${OTHER}, the digest the release recorded for the Windows installer`,
+      ]);
+      expect(await details(notes(line("sha256:abc")))).toEqual([
+        expect.stringContaining("the release's notes gives ``sha256:abc``"),
+      ]);
+      const unread = await against(async () => {
+        throw Object.assign(new Error("no answer"), {
+          incomplete: NOT_FETCHED,
+        });
+      });
+      expect(unpassed(unread)).toEqual([
+        {
+          kind: "file",
+          reference: URL_123,
+          passed: false,
+          detail: "no answer",
+          incomplete: NOT_FETCHED,
+        },
+      ]);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 
-  it("fails on another file, a missing one and a malformed line, and marks a download that did not complete", async () => {
-    const other = await run(line(MSI), async () => OTHER);
-    expect(other.exitCode).toBe(1);
-    expect(other.results.filter(({ passed }) => !passed)).toEqual([
+  it("still checks the attestation when the record cannot be read", async () => {
+    const outcome = await run("", {
+      readRecord: async () => {
+        throw new Error("no answer");
+      },
+    });
+    expect(failures(outcome.results)).toEqual([
+      `record ${releasePage("1.2.3")}`,
+    ]);
+    expect(outcome.results.slice(-2)).toMatchObject([
+      { kind: "file", detail: expect.stringContaining("no recorded digest") },
+      { kind: "attestation", passed: true },
+    ]);
+  });
+
+  it("fails on another file, a missing one and a malformed line", async () => {
+    expect(unpassed(await run(line(OTHER)))).toEqual([
       {
         kind: "file",
         reference: URL_123,
         passed: false,
-        detail: `has ${OTHER}, not ${MSI}, the digest the release recorded for the Windows installer`,
+        detail: `has ${MSI}, not ${OTHER}, the digest the release recorded for the Windows installer`,
       },
     ]);
-
-    const fetched = (answer) =>
-      run(line(MSI), (url) => releaseFileDigest(url, answer));
-    const missing = await fetched(
-      async () => new Response("", { status: 404 }),
-    );
-    expect(missing.results.at(-1)).toEqual({
-      kind: "file",
-      reference: URL_123,
-      passed: false,
-      detail: "the release has no such file",
-    });
-    const incomplete = async (answer) => {
-      const { exitCode, results } = await fetched(answer);
-      expect(exitCode).toBe(1);
-      return results.at(-1).incomplete;
-    };
-    const answering = (status) => async () => new Response("", { status });
-    expect(await incomplete(answering(429))).toBe(REQUEST_LIMIT);
-    expect(await incomplete(answering(503))).toBe(NOT_FETCHED);
-    expect(
-      await incomplete(async () => {
-        throw new TypeError("fetch failed");
-      }),
-    ).toBe(NOT_FETCHED);
-    expect(
-      await incomplete(async () => {
-        throw new DOMException("timed out", "TimeoutError");
-      }),
-    ).toBe(TIMED_OUT);
-
+    expect(unpassed(await run(line(MSI), { answer: answering(404) }))).toEqual([
+      {
+        kind: "file",
+        reference: URL_123,
+        passed: false,
+        detail: "the release has no such file",
+      },
+    ]);
     for (const added of [line("sha256:abc"), line(MSI) + line(OTHER)]) {
-      const bad = await run(added, async () => MSI);
-      expect(failures(bad.results)).toEqual([`record ${releasePage("1.2.3")}`]);
+      expect(failures((await run(added)).results)).toEqual([
+        `record ${releasePage("1.2.3")}`,
+      ]);
     }
   });
 
-  it("reads the digest of the bytes served, with no login", async () => {
-    expect(installerUrl("1.2.3")).toBe(URL_123);
-    const digest = await releaseFileDigest(URL_123, async (url, init) => {
-      expect(url).toBe(URL_123);
-      expect(init.headers).toBeUndefined();
-      return new Response("the installer");
+  it.each([
+    ["a line", line(MSI)],
+    ["no line", ""],
+  ])(
+    "marks a download that did not complete, for a record with %s",
+    async (_, added) => {
+      const incomplete = async (answer) => {
+        const outcome = await run(added, { answer });
+        expect(outcome.exitCode).toBe(1);
+        expect(unpassed(outcome)).toHaveLength(1);
+        return outcome.results.at(-1).incomplete;
+      };
+      expect(await incomplete(answering(429))).toBe(REQUEST_LIMIT);
+      expect(await incomplete(answering(503))).toBe(NOT_FETCHED);
+      expect(
+        await incomplete(async () => {
+          throw new TypeError("fetch failed");
+        }),
+      ).toBe(NOT_FETCHED);
+      expect(
+        await incomplete(async () => {
+          throw new DOMException("timed out", "TimeoutError");
+        }),
+      ).toBe(TIMED_OUT);
+    },
+  );
+});
+
+describe("the tools the checks run", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("gives the GitHub token to gh alone", () => {
+    const directory = mkdtempSync(join(tmpdir(), "read-back-tools-"));
+    try {
+      for (const tool of ["gh", "cosign"]) {
+        writeFileSync(
+          join(directory, tool),
+          '#!/bin/sh\necho "$1 [$GH_TOKEN$GITHUB_TOKEN]" >&2\nexit 3\n',
+        );
+        chmodSync(join(directory, tool), 0o755);
+      }
+      vi.stubEnv("PATH", `${directory}:${process.env.PATH}`);
+      vi.stubEnv("GH_TOKEN", "t0k");
+      vi.stubEnv("GITHUB_TOKEN", "");
+      expect(runGh(["a"])).toEqual({ status: 3, output: "a [t0k]\n" });
+      vi.stubEnv("GITHUB_TOKEN", "t0k");
+      expect(runCosign(["a"])).toEqual({ status: 3, output: "a []\n" });
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("marks a gh that is not installed as a check that did not complete", () => {
+    vi.stubEnv("PATH", "/nonexistent");
+    expect(runGh(["a"])).toMatchObject({
+      status: 1,
+      output: expect.stringContaining("gh could not be run"),
+      incomplete: NOT_FETCHED,
     });
-    expect(digest).toBe(
-      `sha256:${createHash("sha256").update("the installer").digest("hex")}`,
-    );
   });
 });
 
@@ -1192,7 +1404,7 @@ describe("verify-release.yaml", () => {
     ]);
   });
 
-  it("re-verifies the published releases on the schedule alone, read-only, with the token only listing them", () => {
+  it("re-verifies the published releases on the schedule alone, read-only", () => {
     expect(reverify.if).toBe("${{ github.event_name == 'schedule' }}");
     expect(reverify.permissions).toEqual({ contents: "read" });
     expect(reverify.environment).toBeUndefined();
@@ -1321,6 +1533,7 @@ describe("verify-release.yaml", () => {
         RELEASE_VERSION:
           "${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || inputs.version }}",
         RECORD: "${{ steps.record.outputs.record }}",
+        GH_TOKEN: "${{ github.token }}",
       },
       run: [
         "set -euo pipefail",

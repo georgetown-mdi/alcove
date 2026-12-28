@@ -127,13 +127,16 @@ jobs:
       # that could not be fetched, whose file is missing, as a check that did
       # not complete. It needs Cosign, whose step runs only after the checkout
       # and Node: when any of the three fails, nothing is verified, the job
-      # fails, and the report job says the run did not complete.
+      # fails, and the report job says the run did not complete. The token is for
+      # `gh attestation verify`, which runs only for a published release with the
+      # Windows installer.
       - name: Verify every artifact of the release
         id: verify
         if: ${{ !cancelled() && steps.cosign.outcome == 'success' }}
         env:
           RELEASE_VERSION: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || inputs.version }}
           RECORD: ${{ steps.record.outputs.record }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           record=(--record "${RUNNER_TEMP}/release-digests.md")
@@ -192,7 +195,9 @@ jobs:
   # The daily re-check: scripts/release-reverify.mjs lists the published
   # releases in the supported majors (SECURITY.md, Supported Versions) and runs
   # the same read-back on each in turn, against the digests its notes record.
-  # The token lists the releases and their notes; the read-back runs without it.
+  # The token lists the releases and their notes, and lets the read-back's
+  # `gh attestation verify` read this public repository's attestations, which
+  # takes no scope of its own.
   reverify:
     name: Verify every published release in the supported majors
     if: ${{ github.event_name == 'schedule' }}

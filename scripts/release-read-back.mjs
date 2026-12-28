@@ -17,9 +17,7 @@
 // be read is a check that did not complete. `--no-record` says that the release
 // left no record, which is a failed check.
 //
-//   - record: the record names exactly one digest for each artifact. The
-//     releases in RELEASES_WITHOUT_RECORDED_DIGESTS may lack the ones listed
-//     there, and the report names each one lacking.
+//   - record: the record names exactly one digest for each artifact.
 //
 // For each artifact the release published -- the default image, the `-fips`
 // image, the SFTP relay image and the Helm chart -- on ghcr.io and on Docker
@@ -35,26 +33,34 @@
 //
 // A release may also have the Windows installer, a file of its GitHub Release
 // alone, whose line release.yaml's windows-installer-publish job adds to the
-// notes. A record with no such line is a release without the installer, which
-// is not a failure:
+// notes. A published release that serves no such file, and has no line for it,
+// is a release without the installer, which is not a failure:
 //
 //   - file: the file downloaded from the GitHub Release has the recorded
-//     digest.
+//     digest, read from the published notes when the record given has no line
+//     for it. A file with no line in either is a failure.
+//   - attestation: `gh attestation verify` of that file's SLSA build
+//     provenance, in GitHub's attestation store.
 //
-// Both cosign calls pin the exact signer of that version, release.yaml at the
-// tag `vX.Y.Z`, and GitHub Actions' issuer, rather than the regexp
+// The cosign and gh calls pin the exact signer of that version, release.yaml at
+// the tag `vX.Y.Z`, and GitHub Actions' issuer, rather than the regexp
 // docs/RELEASES.md publishes, which any release's signature satisfies. Every
 // check runs, each failure names its reference, and the exit code is 1 if any
 // check failed, did not complete (a request timed out, a registry or GitHub
 // refused it under a limit, or what it reads could not be fetched), or the
-// arguments are refused. Needs `cosign` on the PATH and the network; no
-// login, since every artifact and every published release's notes and files
-// are public. GH_TOKEN, when set, is sent with the read of the notes alone,
-// which GitHub limits per address without one.
+// arguments are refused. Needs `cosign` on the PATH and the network, and no
+// login for any artifact, notes or file, which are all public. A release with
+// the Windows installer also needs `gh`, which makes no request without a
+// login or GH_TOKEN, though the token needs no scope of its own. GH_TOKEN, when
+// set, goes to `gh` and to the read of the notes, which GitHub limits per
+// address without one, and not to `cosign`.
 
 import { spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { open } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** The workflow whose run on a version tag signs and attests every artifact. */
@@ -121,15 +127,6 @@ export const RELEASE_ARTIFACTS = [
  * Every other version is held to all of RELEASE_ARTIFACTS.
  */
 export const IMAGES_ONLY_RELEASES = ["0.9.0-beta.1"];
-
-/**
- * The artifacts, by name, a release published without recording a digest for
- * them. Such a tag is compared with its other registry's alone, and the report
- * says so. In every other version a missing record is a failure.
- */
-export const RELEASES_WITHOUT_RECORDED_DIGESTS = {
-  "0.9.0-beta.2": ["chart"],
-};
 
 /** The Windows installer, a file of a release's GitHub Release, when it has one. */
 export const WINDOWS_INSTALLER = {
@@ -279,6 +276,24 @@ export function cosignArguments(kind, reference, version) {
 
 const COMMAND = { attestation: "verify-attestation", signature: "verify" };
 
+/**
+ * The arguments of the `gh` call that checks the build provenance of the
+ * Windows installer of `version`, downloaded to `path`.
+ */
+export const installerAttestationArguments = (path, version) => [
+  "attestation",
+  "verify",
+  path,
+  "--repo",
+  REPOSITORY,
+  "--cert-identity",
+  certificateIdentity(version),
+  "--cert-oidc-issuer",
+  CERTIFICATE_OIDC_ISSUER,
+  "--predicate-type",
+  PROVENANCE_PREDICATE_TYPE,
+];
+
 /** Why a check did not complete, as a result's `incomplete` field names it. */
 export const TIMED_OUT = "timed out";
 export const PULL_LIMIT = "refused under the registry's pull limit";
@@ -287,9 +302,17 @@ export const NOT_FETCHED = "could not be fetched";
 
 const PULL_LIMIT_OUTPUT = /toomanyrequests|too many requests/i;
 
+// What `gh attestation verify` 2.108.0 wrote when it could not look the
+// attestation up: under a request limit; and with no login, on a server error,
+// on a request that got no answer, or with no trust root. Its own answers, a
+// 404 for no attestation and a refused signer, match neither. Best effort: a
+// message matching neither is reported as a failure.
+const GH_LIMIT_OUTPUT = /HTTP 429\b|HTTP 403: .*rate limit/i;
+const GH_UNREACHED_OUTPUT =
+  /gh auth login|HTTP (?:401|403|5\d\d)\b|Get "https?:[^"]*": |failed to fetch bundle|no valid Sigstore verifiers|verifier is not available/;
+
 // The check of the record itself, as `{result, recorded, installer}`: its row
-// of the report, with the titles of the artifacts it may lack and does in
-// `unrecorded`, and what recordedDigests and recordedInstaller read, empty and
+// of the report, and what recordedDigests and recordedInstaller read, empty and
 // undefined when nothing was read.
 async function checkRecord(version, readRecord) {
   const row = { kind: "record", reference: releasePage(version) };
@@ -311,18 +334,12 @@ async function checkRecord(version, readRecord) {
     };
   }
   const artifacts = releaseContents(version);
-  const mayLack = RELEASES_WITHOUT_RECORDED_DIGESTS[version] ?? [];
   const problems = artifacts.flatMap(({ name, title }) => {
     const { missing, problem } = recorded.get(name);
     if (problem !== undefined) return [problem];
-    return missing && !mayLack.includes(name)
-      ? [`names no digest for the ${title}`]
-      : [];
+    return missing ? [`names no digest for the ${title}`] : [];
   });
   if (installer.problem !== undefined) problems.push(installer.problem);
-  const unrecorded = artifacts
-    .filter(({ name }) => recorded.get(name).missing && mayLack.includes(name))
-    .map(({ title }) => title);
   return {
     recorded,
     installer,
@@ -332,8 +349,7 @@ async function checkRecord(version, readRecord) {
       detail:
         problems.length > 0
           ? `the release's record ${problems.join("; it ")}`
-          : `names one digest for each of ${artifacts.length - unrecorded.length} artifacts${unrecorded.map((title) => `, and none for the ${title}`).join("")}; ${installer.missing ? "no digest for a" : "one for the"} Windows installer`,
-      ...(unrecorded.length > 0 && { unrecorded }),
+          : `names one digest for each of ${artifacts.length} artifacts; ${installer.missing ? "no digest for a" : "one for the"} Windows installer`,
     },
   };
 }
@@ -346,13 +362,16 @@ async function checkRecord(version, readRecord) {
  * `incomplete`, TIMED_OUT, PULL_LIMIT, REQUEST_LIMIT or NOT_FETCHED.
  * `readRecord(version)` returns the text recordedDigests reads and
  * `resolveDigest(tagReference)` the digest a tag names, and
- * `downloadDigest(url)` a file's; each throws, the error's `incomplete` set for
- * one of those four. `runCosign(args)` returns `{status, output}`, `incomplete`
- * set for a timeout.
+ * `downloadFile(url, path)` that of the file it writes to `path`; each throws,
+ * the error's `incomplete` set for one of those four, or `absent` for a file
+ * the release does not have. `runCosign(args)` and `runGh(args)` return
+ * `{status, output}`, `incomplete` set when the call did not run to its end.
+ * `readNotes(version)`, given when the record is not read from the published
+ * notes, returns those.
  */
 export async function verifyRelease(
   version,
-  { readRecord, resolveDigest, downloadDigest, runCosign },
+  { readRecord, readNotes, resolveDigest, downloadFile, runCosign, runGh },
 ) {
   const {
     result: recordResult,
@@ -452,34 +471,116 @@ export async function verifyRelease(
       }
     }
   }
-  if (installer?.digest !== undefined) {
-    results.push(
-      await checkInstaller(version, installer.digest, downloadDigest),
-    );
-  }
+  results.push(
+    ...(await checkInstaller(version, installer, {
+      readNotes,
+      downloadFile,
+      runGh,
+    })),
+  );
   return results;
 }
 
-async function checkInstaller(version, expected, downloadDigest) {
-  const row = { kind: "file", reference: installerUrl(version) };
+// A row's fields for a check that ended in `error`.
+const notPassed = (error) => ({
+  passed: false,
+  detail: error.message,
+  ...(error.incomplete && { incomplete: error.incomplete }),
+});
+
+// The rows of the Windows installer the release serves, none when it serves no
+// such file and `recorded`, what recordedInstaller read, has no digest for one.
+async function checkInstaller(
+  version,
+  recorded,
+  { readNotes, downloadFile, runGh },
+) {
+  const reference = installerUrl(version);
+  const file = { kind: "file", reference };
+  const directory = mkdtempSync(join(tmpdir(), "release-installer-"));
   try {
-    const digest = await downloadDigest(row.reference);
+    const path = join(directory, WINDOWS_INSTALLER.file);
+    let digest;
+    try {
+      digest = await downloadFile(reference, path);
+    } catch (error) {
+      return error.absent && recorded?.digest === undefined
+        ? []
+        : [{ ...file, ...notPassed(error) }];
+    }
+    return [
+      {
+        ...file,
+        ...(await compareInstaller(version, digest, recorded, readNotes)),
+      },
+      {
+        kind: "attestation",
+        reference,
+        ...checkInstallerAttestation(path, version, runGh),
+      },
+    ];
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+// A release run's own record is written before the installer's line is, so a
+// record without the line is not yet a release whose notes have none.
+async function compareInstaller(version, digest, recorded, readNotes) {
+  let line = recorded;
+  if (readNotes !== undefined && (line === undefined || line.missing)) {
+    try {
+      line = recordedInstaller(version, await readNotes(version));
+    } catch (error) {
+      return notPassed(error);
+    }
+    if (line.problem !== undefined) {
+      return {
+        passed: false,
+        detail: `has ${digest}, not compared with its recorded digest: the text of the release's notes ${line.problem}`,
+      };
+    }
+  }
+  if (line?.missing) {
     return {
-      ...row,
-      passed: digest === expected,
-      detail:
-        digest === expected
-          ? `has ${digest}`
-          : `has ${digest}, not ${expected}, the digest the release recorded for the ${WINDOWS_INSTALLER.title}`,
-    };
-  } catch (error) {
-    return {
-      ...row,
       passed: false,
-      detail: error.message,
-      ...(error.incomplete && { incomplete: error.incomplete }),
+      detail: `has ${digest}, but the release's notes have no line for the ${WINDOWS_INSTALLER.title}`,
     };
   }
+  // The record's own row has failed for a record not read, or a malformed line.
+  if (line?.digest === undefined) {
+    return {
+      passed: true,
+      detail: `has ${digest}, with no recorded digest to compare it with`,
+    };
+  }
+  return digest === line.digest
+    ? { passed: true, detail: `has ${digest}` }
+    : {
+        passed: false,
+        detail: `has ${digest}, not ${line.digest}, the digest the release recorded for the ${WINDOWS_INSTALLER.title}`,
+      };
+}
+
+function checkInstallerAttestation(path, version, runGh) {
+  const { status, output, incomplete } = runGh(
+    installerAttestationArguments(path, version),
+  );
+  if (status === 0) {
+    return { passed: true, detail: "gh attestation verify passed" };
+  }
+  const unfinished =
+    incomplete ??
+    (GH_LIMIT_OUTPUT.test(output)
+      ? REQUEST_LIMIT
+      : GH_UNREACHED_OUTPUT.test(output)
+        ? NOT_FETCHED
+        : undefined);
+  return {
+    passed: false,
+    detail: `gh attestation verify ${unfinished ? "did not complete" : "failed"}: ${output.trim().split("\n").slice(-3).join(" ")}`,
+    ...(unfinished && { incomplete: unfinished }),
+  };
 }
 
 const MANIFEST_TYPES = [
@@ -676,18 +777,21 @@ export async function publishedRecord(
 const DOWNLOAD_TIMEOUT_MS = 300_000;
 
 /**
- * The digest of the file a published GitHub Release serves at `url`, as
- * `sha256:<hex>`, read without a login. Throws a message naming what GitHub
- * answered, with `incomplete` set to TIMED_OUT, REQUEST_LIMIT or NOT_FETCHED
- * unless GitHub answered that there is no such file.
+ * Downloads the file a published GitHub Release serves at `url` to `path`,
+ * without a login, and returns its digest as `sha256:<hex>`. Throws a message
+ * naming what GitHub answered, with `absent` set when GitHub answered that
+ * there is no such file, and `incomplete` set to TIMED_OUT, REQUEST_LIMIT or
+ * NOT_FETCHED otherwise.
  */
-export async function releaseFileDigest(url, fetchImpl = fetch) {
+export async function downloadReleaseFile(url, path, fetchImpl = fetch) {
   try {
     const response = await fetchImpl(url, {
       signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
     });
     if (response.status === 404) {
-      throw new Error("the release has no such file");
+      throw Object.assign(new Error("the release has no such file"), {
+        absent: true,
+      });
     }
     if (response.status === 429) {
       throw refusal("GitHub answered 429 to the download", REQUEST_LIMIT);
@@ -699,7 +803,15 @@ export async function releaseFileDigest(url, fetchImpl = fetch) {
       );
     }
     const hash = createHash("sha256");
-    for await (const chunk of response.body) hash.update(chunk);
+    const file = await open(path, "w");
+    try {
+      for await (const chunk of response.body) {
+        hash.update(chunk);
+        await file.writeFile(chunk);
+      }
+    } finally {
+      await file.close();
+    }
     return `sha256:${hash.digest("hex")}`;
   } catch (error) {
     if (isTimeout(error)) {
@@ -734,25 +846,45 @@ export function recordFromFile(file) {
   }
 }
 
-const COSIGN_TIMEOUT_MS = 180_000;
+const TOOL_TIMEOUT_MS = 180_000;
 
-/**
- * `cosign` run with `args`, as `{status, output}`, output its stderr, and
- * `incomplete` TIMED_OUT when it ran past its time limit.
- */
-export function runCosign(args) {
-  const result = spawnSync("cosign", args, {
+function runTool(command, args, env) {
+  const result = spawnSync(command, args, {
     encoding: "utf8",
-    timeout: COSIGN_TIMEOUT_MS,
+    timeout: TOOL_TIMEOUT_MS,
+    env,
   });
   if (result.error !== undefined) {
     return {
       status: 1,
-      output: `cosign could not be run: ${result.error.message}`,
+      output: `${command} could not be run: ${result.error.message}`,
       ...(result.error.code === "ETIMEDOUT" && { incomplete: TIMED_OUT }),
     };
   }
   return { status: result.status ?? 1, output: `${result.stderr}` };
+}
+
+/**
+ * `cosign` run with `args`, without the GitHub token, as `{status, output}`,
+ * output its stderr, and `incomplete` TIMED_OUT when it ran past its time
+ * limit.
+ */
+export function runCosign(args) {
+  const env = { ...process.env };
+  delete env.GH_TOKEN;
+  delete env.GITHUB_TOKEN;
+  return runTool("cosign", args, env);
+}
+
+/**
+ * `gh` run with `args`, in the form runCosign gives, `incomplete` NOT_FETCHED
+ * when `gh` could not be started.
+ */
+export function runGh(args) {
+  const result = runTool("gh", args, process.env);
+  return result.output.startsWith("gh could not be run:")
+    ? { incomplete: NOT_FETCHED, ...result }
+    : result;
 }
 
 /** The results as the lines the command prints, one per check. */
@@ -763,29 +895,22 @@ export function reportLines(results) {
   );
 }
 
-/** One sentence per artifact the release may lack a digest for and does. */
-export function unrecordedNotes(version, results) {
-  return results
-    .flatMap(({ unrecorded }) => unrecorded ?? [])
-    .map(
-      (title) =>
-        `Release ${version} recorded no digest for the ${title}, so its two tags were compared with each other alone.`,
-    );
-}
-
 /**
  * The whole command over `argv`: `{exitCode, version, results, lines,
  * errors}`, where `lines` go to stdout and `errors` to stderr. The GitHub,
- * registry and cosign calls default to the real ones; a file `--record` names
- * is read in place of `readRecord`, and `--no-record` reads nothing.
+ * registry, cosign and gh calls default to the real ones. A file `--record`
+ * names is read in place of `readRecord`, and `--no-record` reads none; with
+ * either, `readRecord` still reads the Windows installer's line where the
+ * record has none.
  */
 export async function verifyCommand(
   argv,
   {
     readRecord = publishedRecord,
     resolveDigest = registryDigest,
-    downloadDigest = releaseFileDigest,
+    downloadFile = downloadReleaseFile,
     runCosign: cosign = runCosign,
+    runGh: gh = runGh,
   } = {},
 ) {
   let version;
@@ -810,9 +935,11 @@ export async function verifyCommand(
         ? readRecord(asked)
         : recordFromFile(recordFile);
     },
+    ...((noRecord || recordFile !== undefined) && { readNotes: readRecord }),
     resolveDigest,
-    downloadDigest,
+    downloadFile,
     runCosign: cosign,
+    runGh: gh,
   });
   const lines = reportLines(results);
   const unpassed = results.filter(({ passed }) => !passed);
@@ -845,14 +972,13 @@ export async function verifyCommand(
     lines: [
       ...lines,
       `All ${results.length} checks passed for release ${version}.`,
-      ...unrecordedNotes(version, results),
     ],
     errors: [],
   };
 }
 
 // Writes the results where a GitHub Actions job reads them: an annotation per
-// failure and per artifact with no recorded digest, the run's summary page, the `failed` step output that
+// check that did not pass, the run's summary page, the `failed` step output that
 // verify-release.yaml's issue names the failed references from, and the
 // `incomplete` step output, one `<kind> <reference> <reason>` line per check
 // that did not complete, which scripts/release-reverify.mjs reads.
@@ -864,9 +990,6 @@ function reportToActions({ version, results }) {
     console.log(
       `::error::The ${kind} check of ${reference} ${incomplete ? `did not complete (${incomplete})` : "failed"}: ${detail}`,
     );
-  }
-  for (const note of unrecordedNotes(version, results)) {
-    console.log(`::notice::${note}`);
   }
   if (process.env.GITHUB_STEP_SUMMARY) {
     appendFileSync(
