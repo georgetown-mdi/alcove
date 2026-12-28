@@ -90,4 +90,5 @@ The build production served from the push to `main` of 2026-12-27.
 `buildManagedDeposit` here also takes `retiredInvitationSecret`, the history entry of the invitation's secret.
 Each side passed an obviously fake verifier that expires at `2026-12-10T13:00:00.000Z`, an hour after the deposit's instant, and each key file holds it in `rotationHistory`.
 Between `page-b88e017e1`'s commit and this one, production also served `cdf6531e2`, `31e03189c`, `b7f64e1bd`, `3aa874632`, and `ee235166c`.
-Each of them has writers of these files that differ from both directories', so neither directory covers them.
+Each of them, given this directory's inputs and date, wrote the same six files byte for byte, so this directory covers them too.
+All but `ee235166c` read `@alcove/core` and `@alcove/cli-contract` as built output, so those two packages were built in each tree before its writers ran.
