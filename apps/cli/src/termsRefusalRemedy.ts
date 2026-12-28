@@ -230,9 +230,18 @@ export function markQuickExchangeContactColumns<E>(
   return err;
 }
 
-/** `settlesAll` is whether the step settles everything the partner refused. */
+/** The configuration a run read, undefined where it states no terms, and how
+ * its terms stand. */
+export interface UnsentColumnsContext {
+  configuration: RunConfiguration | undefined;
+  standing: TermsStanding;
+}
+
+/** `columns` are the lines naming them, and `settlesAll` whether the step
+ * settles everything the partner refused. */
 interface UnsentColumnsStep {
   text: string;
+  columns: string;
   settlesAll: boolean;
 }
 
@@ -242,7 +251,7 @@ const UNSENT_COLUMNS_STEP = annotationKey<UnsentColumnsStep>(
 
 /**
  * Record on `err`, a configured run's failure, the step for the columns the
- * partner's refusal asks for (`termsRefusalUnsentColumns`) that `configuration`
+ * partner's refusal asks for (`termsRefusalUnsentColumns`) that its configuration
  * lists as sent and its metadata does not send: the edit that sends them, or
  * asking the partner to go on without them, and that the partner starts again
  * either way. A run whose `standing` is `first-run` adds that an invitation
@@ -252,9 +261,8 @@ const UNSENT_COLUMNS_STEP = annotationKey<UnsentColumnsStep>(
  */
 export function markUnsentColumnsAskedFor<E>(
   err: E,
-  configuration: RunConfiguration | undefined,
+  { configuration, standing }: UnsentColumnsContext,
   { metadata, rawRows }: Pick<PreparedExchange, "metadata" | "rawRows">,
-  standing: TermsStanding,
 ): E {
   const refused = termsRefusalUnsentColumns(err);
   if (
@@ -275,8 +283,7 @@ export function markUnsentColumnsAskedFor<E>(
   annotate(err, UNSENT_COLUMNS_STEP, {
     text: [
       `Your partner asked for ${one ? "a column" : "columns"} that your ` +
-        "configuration does not send:",
-      ...columnListLines(names).map((line) => `  ${line}`),
+        "configuration does not send.",
       `If you agreed to send ${pronoun}, ` +
         `${sendColumnsEdit(names, metadata, configuration)}.` +
         (notInFile ? ` Your input file must have ${pronoun} too.` : "") +
@@ -284,10 +291,13 @@ export function markUnsentColumnsAskedFor<E>(
         `without ${pronoun}. Either way, ask your partner to start their ` +
         "side again, then run the exchange again." +
         (standing === "first-run"
-          ? " If your partner made the invitation in the web app for a " +
-            "single exchange, that invitation cannot run again: ask for a " +
-            "new one and accept it."
+          ? " An invitation made in the web app for a single exchange " +
+            "cannot run again: ask for a new one and accept it."
           : ""),
+    ].join("\n"),
+    columns: [
+      `The ${one ? "column" : "columns"}:`,
+      ...columnListLines(names).map((line) => `  ${line}`),
     ].join("\n"),
     settlesAll:
       refused.onlyDifference &&
@@ -303,7 +313,8 @@ export function markUnsentColumnsAskedFor<E>(
  * taken as a configured run's. A quick exchange's step is followed by the
  * line {@link markQuickExchangeContactColumns} recorded, where it did. The
  * step {@link markUnsentColumnsAskedFor} recorded comes first, and alone where
- * it settles everything the partner refused.
+ * it settles everything the partner refused. The names it lists come last: the
+ * console cuts a long step at its end, and the partner chose their length.
  */
 export function termsRefusalNextStep(err: unknown): string | undefined {
   const refusedBy = termsDifferenceRefusedBy(err);
@@ -312,7 +323,11 @@ export function termsRefusalNextStep(err: unknown): string | undefined {
   const step = TERMS_REFUSAL_NEXT_STEPS[run][refusedBy];
   const unsent = annotationOf(err, UNSENT_COLUMNS_STEP);
   if (unsent !== undefined)
-    return unsent.settlesAll ? unsent.text : `${unsent.text}\n${step}`;
+    return [
+      unsent.text,
+      ...(unsent.settlesAll ? [] : [step]),
+      unsent.columns,
+    ].join("\n");
   const columns =
     run === "quick-exchange"
       ? annotationOf(err, QUICK_EXCHANGE_CONTACT_COLUMNS)

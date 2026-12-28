@@ -7,6 +7,7 @@ import {
   redactAndSanitizeForDisplay,
   redactPrivateKeyMaterial,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { shellWord, shownPath } from "@alcove/party-files/commandLine";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ExchangeDataSpec } from "@alcove/core/exchange";
@@ -120,8 +121,8 @@ function sendColumnsStep(
         `alcove init --config-file=${NEW_BLOCK_FILE}` +
         `${csvDelimiterArgument(configuration.csvDelimiter)} INPUT_FILE`,
       edit:
-        `copy the metadata block of ${NEW_BLOCK_FILE} into ${shownConfig}, ` +
-        `which has none, and set is_payload: true for ${pronoun} there` +
+        `copy the metadata block of ${NEW_BLOCK_FILE} into ${shownConfig} ` +
+        `and set is_payload: true for ${pronoun} there` +
         (names.every((name) => roles.has(name))
           ? ""
           : names.length === 1
@@ -165,18 +166,26 @@ export function sendColumnsEdit(
     : `run:\n${indent}  ${command}\n${indent}Then ${edit}`;
 }
 
-/** {@link sendColumnsStep} on one line, for a message its sink escapes whole,
- * line breaks included. The path is raw. */
+/**
+ * {@link sendColumnsStep} on one line, for a message its sink escapes whole,
+ * line breaks included. The path is raw. A delimiter whose argument that escape
+ * would change, such as a single quote, is left out of the command and named in
+ * words, since the command shown would not paste.
+ */
 export function sendColumnsEditOnOneLine(
   names: ReadonlyArray<string>,
   metadata: Metadata,
   configuration: Omit<RunConfiguration, "linkageTerms">,
 ): string {
+  const argument = csvDelimiterArgument(configuration.csvDelimiter);
+  const pastes = sanitizeForDisplay(argument) === argument;
   const { command, edit } = sendColumnsStep(
     names,
     metadata,
-    configuration,
+    pastes ? configuration : { ...configuration, csvDelimiter: undefined },
     redactPrivateKeyMaterial(configuration.path),
   );
-  return command === undefined ? edit : `run ${command}, ${edit}`;
+  if (command === undefined) return edit;
+  const delimiter = pastes ? "" : " with the same --csv-delimiter as this run";
+  return `run ${command}${delimiter}, ${edit}`;
 }

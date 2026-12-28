@@ -73,8 +73,8 @@ test("a run whose configuration has no metadata block names the command that wri
   expect(shown).toContain(
     "\n    To send them, run:\n" +
       "      alcove init --config-file=columns.yaml INPUT_FILE\n" +
-      "    Then copy the metadata block of columns.yaml into alcove.yaml, " +
-      "which has none, and set is_payload: true for each there, " +
+      "    Then copy the metadata block of columns.yaml into alcove.yaml " +
+      "and set is_payload: true for each there, " +
       "uncommenting an entry that is commented out. Without them,",
   );
   expect(shown).not.toContain("in the metadata block of alcove.yaml");
@@ -100,8 +100,8 @@ test("an entry init writes active is not said to be commented out", () => {
     }),
   ).toBe(
     "run:\n  alcove init --config-file=columns.yaml INPUT_FILE\nThen copy " +
-      "the metadata block of columns.yaml into alcove.yaml, which has none, " +
-      "and set is_payload: true for it there",
+      "the metadata block of columns.yaml into alcove.yaml and set " +
+      "is_payload: true for it there",
   );
 });
 

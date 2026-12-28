@@ -4,6 +4,8 @@ import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { exchangeTerms } from "@alcove/core/protocolSetup";
+import { sanitizeKeepingLineBreaks } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { TermsStanding } from "@alcove/core/termsDeltaDisplay";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
@@ -163,10 +165,11 @@ describe("the next step beneath a terms refusal", () => {
       header?: string[];
       hasMetadataBlock?: boolean;
       standing?: TermsStanding;
+      csvDelimiter?: string;
     }): Promise<unknown> {
       const { asked, listed = asked, metadata, partner, header } = params;
       const { sent = [], hasMetadataBlock = true } = params;
-      const { standing = "established" } = params;
+      const { standing = "established", csvDelimiter } = params;
       const named = (names: string[]) => names.map((name) => ({ name }));
       const [initiatorConn, responderConn] = createMessagePipe();
       const [initiator] = await Promise.allSettled([
@@ -193,10 +196,13 @@ describe("the next step beneath a terms refusal", () => {
       return markUnsentColumnsAskedFor(
         initiator.reason as unknown,
         {
-          linkageTerms: { ...terms, payload: { send: named(listed) } },
-          path: "alcove.yaml",
-          csvDelimiter: undefined,
-          hasMetadataBlock,
+          configuration: {
+            linkageTerms: { ...terms, payload: { send: named(listed) } },
+            path: "alcove.yaml",
+            csvDelimiter,
+            hasMetadataBlock,
+          },
+          standing,
         },
         {
           metadata,
@@ -204,7 +210,6 @@ describe("the next step beneath a terms refusal", () => {
             Object.fromEntries((header ?? asked).map((name) => [name, "x"])),
           ],
         },
-        standing,
       );
     }
 
@@ -215,11 +220,12 @@ describe("the next step beneath a terms refusal", () => {
       });
       const step =
         "Your partner asked for a column that your configuration does not " +
-        "send:\n  - phone\n" +
+        "send.\n" +
         "If you agreed to send it, set is_payload: true for it in the " +
         "metadata block of alcove.yaml. If you decided not to send it, ask " +
         "your partner to go on without it. Either way, ask your partner to " +
-        "start their side again, then run the exchange again.";
+        "start their side again, then run the exchange again.\n" +
+        "The column:\n  - phone";
       const rendered = renderFailureForOperator(err);
       expect(rendered.endsWith(`\n${step}`)).toBe(true);
       expect(rendered).not.toContain("changed linkage terms");
@@ -235,7 +241,9 @@ describe("the next step beneath a terms refusal", () => {
           metadata: names.map((n) => column(n)),
         }),
       );
-      expect(rendered).toContain("\n  - a\\\\b\n  - c, d\nIf you");
+      expect(rendered.endsWith("\nThe columns:\n  - a\\\\b\n  - c, d")).toBe(
+        true,
+      );
       expect(rendered).toContain("set is_payload: true for each in");
     });
 
@@ -258,9 +266,8 @@ describe("the next step beneath a terms refusal", () => {
       {
         standing: "first-run",
         replaced:
-          " If your partner made the invitation in the web app for a single " +
-          "exchange, that invitation cannot run again: ask for a new one and " +
-          "accept it.",
+          " An invitation made in the web app for a single exchange cannot " +
+          "run again: ask for a new one and accept it.",
       },
     ] as const)(
       "with no metadata block, the command is on a line of its own, and only a first run speaks of the invitation: $standing",
@@ -273,16 +280,17 @@ describe("the next step beneath a terms refusal", () => {
         });
         expect(buildErrorEvent(err, "run").nextStep?.split("\n")).toEqual([
           "Your partner asked for a column that your configuration does not " +
-            "send:",
-          "  - notes",
+            "send.",
           "If you agreed to send it, run:",
           "  alcove init --config-file=columns.yaml INPUT_FILE",
-          "Then copy the metadata block of columns.yaml into alcove.yaml, " +
-            "which has none, and set is_payload: true for it there, " +
+          "Then copy the metadata block of columns.yaml into alcove.yaml " +
+            "and set is_payload: true for it there, " +
             "uncommenting its entry. If you decided not to send it, ask " +
             "your partner to go on without it. Either way, ask your partner " +
             "to start their side again, then run the exchange again." +
             replaced,
+          "The column:",
+          "  - notes",
         ]);
       },
     );
@@ -295,8 +303,47 @@ describe("the next step beneath a terms refusal", () => {
           metadata: names.map((n) => column(n)),
         }),
       );
-      expect(rendered).toContain("  - c9\n  and 2 more\n");
+      expect(rendered.endsWith("  - c9\n  and 2 more")).toBe(true);
     });
+
+    test.each([{ alone: true }, { alone: false }])(
+      "names of 250 characters cut no instruction where the console relays and shows the step (it settles all: $alone)",
+      async ({ alone }) => {
+        const names = Array.from({ length: 10 }, (_, i) =>
+          `${i}`.padEnd(250, "n"),
+        );
+        const err = await refusedOver({
+          asked: names,
+          metadata: [],
+          header: ["ssn"],
+          hasMetadataBlock: false,
+          standing: "first-run",
+          csvDelimiter: "detect",
+          ...(!alone && {
+            partner: {
+              legalAgreement: {
+                reference: "DUA-1",
+                purpose: "research",
+                expirationDate: "2099-01-01",
+              },
+            },
+          }),
+        });
+        const { nextStep = "" } = buildErrorEvent(err, "run");
+        const at = nextStep.indexOf("\nThe columns:\n");
+        expect(at).toBeGreaterThan(-1);
+        const instructions = nextStep.slice(0, at);
+        expect(instructions).toContain("accept it.");
+        expect(instructions.endsWith(`\n${CONFIGURED_PARTNER}`)).toBe(!alone);
+        // The relay cuts the step so (apps/console/src/jobs/cliDriver.ts), and
+        // the page again (apps/web/src/exchange/runFailure.ts).
+        const cut = (step: string): string =>
+          sanitizeKeepingLineBreaks(step, COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH);
+        const shown = cut(cut(nextStep));
+        expect(shown.length).toBeLessThan(nextStep.length);
+        expect(shown.startsWith(`${instructions}\n`)).toBe(true);
+      },
+    );
 
     test("the general step follows where another term differs too", async () => {
       const rendered = renderFailureForOperator(
@@ -312,8 +359,9 @@ describe("the next step beneath a terms refusal", () => {
           },
         }),
       );
-      expect(rendered).toContain("\n  - phone\n");
-      expect(rendered.endsWith(`\n${CONFIGURED_PARTNER}`)).toBe(true);
+      expect(
+        rendered.endsWith(`\n${CONFIGURED_PARTNER}\nThe column:\n  - phone`),
+      ).toBe(true);
     });
 
     test("the general step follows where a column not asked for is sent too", async () => {
@@ -324,8 +372,9 @@ describe("the next step beneath a terms refusal", () => {
           metadata: [column("phone"), { ...column("fax"), isPayload: true }],
         }),
       );
-      expect(rendered).toContain("\n  - phone\n");
-      expect(rendered.endsWith(`\n${CONFIGURED_PARTNER}`)).toBe(true);
+      expect(
+        rendered.endsWith(`\n${CONFIGURED_PARTNER}\nThe column:\n  - phone`),
+      ).toBe(true);
     });
 
     test("a column the configuration does not list takes the general step alone", async () => {

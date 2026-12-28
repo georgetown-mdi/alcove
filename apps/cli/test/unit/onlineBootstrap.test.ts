@@ -4213,7 +4213,7 @@ describe("runOnlineBootstrap", () => {
       path: configPath,
       csvDelimiter: ";",
     });
-    expect(notice).toContain(`columns.yaml into ${configPath}, which has none`);
+    expect(notice).toContain(`columns.yaml into ${configPath} and set`);
     const connection: SFTPConnectionConfig = {
       channel: "sftp",
       server: { host: "sftp.example.org" },

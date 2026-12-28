@@ -82,7 +82,6 @@ import {
   reportPayloadReceiveFill,
   termsChangeHandler,
 } from "../termsChange";
-import { markUnsentColumnsAskedFor } from "../termsRefusalRemedy";
 import { runConfigurationOf } from "../unsentColumns";
 import { termsStandingOf } from "../termsStanding";
 import { resolveOptionalAtSignRef } from "../util/atSignRefs";
@@ -1145,6 +1144,14 @@ export async function runExchangeFromConfiguration(
         standing: termsStanding,
         log,
       }),
+      unsentColumnsContext: {
+        configuration: runConfigurationOf(
+          exchangeDataSpec,
+          options.configFile,
+          csvDelimiter,
+        ),
+        standing: termsStanding,
+      },
       signingWithoutRecordWarned,
       undeclaredColumnsWarned,
       memoryBudgetReported,
@@ -1155,12 +1162,7 @@ export async function runExchangeFromConfiguration(
     // failure path too (the criterion is "expiring soon AND rotation did not
     // refresh the token", which only a failed exchange leaves unsatisfied-by-
     // refresh). The exit follows the advisory.
-    exchangeError = markUnsentColumnsAskedFor(
-      err,
-      runConfigurationOf(exchangeDataSpec, options.configFile, csvDelimiter),
-      prepared,
-      termsStanding,
-    );
+    exchangeError = err;
   }
 
   // A run that failed after its key exchange rotated the shared secret still

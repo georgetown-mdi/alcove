@@ -6857,7 +6857,7 @@ describe("undeclared columns of a run whose configuration has no metadata block"
   const step =
     "To send one, run alcove init --config-file=columns.yaml " +
     `--csv-delimiter=${shellWord(";")} INPUT_FILE, copy the metadata block of ` +
-    "columns.yaml into a\\b.yaml, which has none, and set is_payload: true " +
+    "columns.yaml into a\\b.yaml and set is_payload: true " +
     "for it there, uncommenting its entry; ";
 
   test("are given the step that writes a block, the path raw for the sink", () => {
@@ -6874,6 +6874,25 @@ describe("undeclared columns of a run whose configuration has no metadata block"
         "out without this notice, declare it there with role: ignored.",
     );
   });
+
+  test.each(["'", "\\"])(
+    "name in words a delimiter whose argument the sink's escape changes: %s",
+    (csvDelimiter) => {
+      const notice = undeclaredColumnsNotice(
+        { metadata: [], metadataInferred: true, undeclaredColumns: ["notes"] },
+        { path: "alcove.yaml", csvDelimiter },
+      );
+      const step =
+        "To send one, run alcove init --config-file=columns.yaml INPUT_FILE " +
+        "with the same --csv-delimiter as this run, copy the metadata block of ";
+      expect(notice).toContain(step);
+      expect(
+        sanitizeForDisplay(notice ?? "", {
+          maxLength: WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
+        }),
+      ).toContain(step);
+    },
+  );
 
   test("keep the record identifier's own sentence after it", () => {
     const notice = undeclaredColumnsNotice(

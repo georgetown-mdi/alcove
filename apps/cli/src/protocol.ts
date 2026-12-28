@@ -121,7 +121,12 @@ import {
   type OnlineSetupState,
   type RotationStanding,
 } from "./failureRemedy";
-import { markTermsRefusalRun } from "./termsRefusalRemedy";
+import {
+  markQuickExchangeContactColumns,
+  markTermsRefusalRun,
+  markUnsentColumnsAskedFor,
+  type UnsentColumnsContext,
+} from "./termsRefusalRemedy";
 import { SSH2SFTPClientAdapter } from "./connection/ssh2SftpAdapter";
 import { dialedBrokerAuthority } from "./connection/webrtc/brokerClient";
 import { openWebRtcWithRelayFallback } from "./connection/webrtc/relayFallback";
@@ -2182,6 +2187,9 @@ export interface RunProtocolOptions {
    * refuses every difference.
    */
   onTermsChange?: (change: TermsChange) => Promise<void>;
+  /** What words the step after a partner's refusal over columns this run does
+   * not send. Omit it on a run that read no configuration. */
+  unsentColumnsContext?: UnsentColumnsContext;
   /**
    * Whether a caller's own {@link preflightRun} call already emitted
    * {@link SIGNING_WITHOUT_RECORD_WARNING} for this run
@@ -2255,6 +2263,7 @@ export async function runProtocol(
     payloadReceiveFillNotice,
     onPayloadReceiveFill,
     onTermsChange,
+    unsentColumnsContext,
     signingWithoutRecordWarned = false,
     undeclaredColumnsWarned = false,
     memoryBudgetReported = false,
@@ -2808,6 +2817,16 @@ export async function runProtocol(
           ? "configured"
           : "online-invitation",
     );
+    // Every mark on `err` is made here, ahead of the terminal event, which
+    // states the same step as stderr.
+    if (auth === null)
+      markQuickExchangeContactColumns(
+        err,
+        prepared.metadata,
+        prepared.linkageTerms,
+      );
+    if (unsentColumnsContext !== undefined)
+      markUnsentColumnsAskedFor(err, unsentColumnsContext, prepared);
 
     // Walks the `cause` chain for a PeerAbortError, so the echo gate below
     // still recognizes one even behind a future wrap. That a later
