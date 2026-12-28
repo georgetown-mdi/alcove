@@ -71,7 +71,7 @@ const linkageTerms = getDefaultLinkageTerms(
 );
 
 const INPUT_CSV =
-  "ssn,first_name,last_name,date_of_birth\n123456789,ADA,LOVELACE,01/01/1990\n";
+  "ssn,first_name,last_name,date_of_birth\n536221234,ADA,LOVELACE,01/01/1990\n";
 
 async function folderWithInput(
   name: string,
