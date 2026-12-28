@@ -141,7 +141,8 @@ export function emptySecretClause(
   return `if you cannot${condition}, have the secret's current version deleted in Vault`;
 }
 
-/** The same step where the run cannot tell whether the secret holds a key. */
+/** The step to start again where the run cannot tell whether the secret holds a
+ * key. */
 export const VAULT_RE_INVITE_EITHER_CLAUSE =
   "run 'alcove accept INVITATION' with a new invitation from your partner if " +
   "the secret holds a key, which replaces it, or 'alcove exchange " +
