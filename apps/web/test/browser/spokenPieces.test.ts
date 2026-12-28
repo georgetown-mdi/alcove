@@ -1,20 +1,28 @@
 /// <reference types="@vitest/browser-playwright/context" />
 
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { page, userEvent } from "vitest/browser";
 
-import { createElement } from "react";
+import { createElement, useState } from "react";
 
+import "@mantine/core/styles.css";
+
+import {
+  ARRIVAL_DELAY_MS,
+  useDeferredAnnouncement,
+} from "@components/useDeferredAnnouncement";
 import { HelpLink, TopBar } from "@exchange/TopBar";
+import { BusyButton } from "@components/BusyButton";
 import { CopyRow } from "@exchange/RunSurface";
 import { DisclosureSection } from "@components/DisclosureSection";
 import { FileDropzone } from "@components/FileDropzone";
 import { Ledger } from "@exchange/Ledger";
 import { NewTabLink } from "@components/NewTabLink";
-import { useDeferredAnnouncement } from "@components/useDeferredAnnouncement";
+import { StatusRegion } from "@components/StatusRegion";
 
 import { createAppMount } from "./renderApp";
+import { listenForStatus } from "./spokenStatus";
 
 // What a screen reader is given by the pieces the exchange screens share: the
 // names of file buttons, the steps of the top bar, words set apart by layout
@@ -32,6 +40,8 @@ describe("a drop zone's file button", () => {
     chosenName?: string;
     loading?: boolean;
     disabled?: boolean;
+    maxSize?: number;
+    onFile?: (file: File) => void;
   }) =>
     createElement(FileDropzone, {
       label: "Your data file",
@@ -46,6 +56,106 @@ describe("a drop zone's file button", () => {
 
   beforeEach(() => {
     taken.length = 0;
+  });
+
+  /** A page that names the file it was given, until told of another. */
+  let nameChosen: (name: string | undefined) => void;
+  function Holder() {
+    const [chosenName, setChosenName] = useState<string>();
+    nameChosen = setChosenName;
+    return zone({
+      chosenName,
+      maxSize: 10,
+      onFile: (file) => {
+        taken.push(file.name);
+        setChosenName(file.name);
+      },
+    });
+  }
+  const label = () => input().getAttribute("aria-label");
+  const heldFile = () => input().files?.item(0)?.name;
+  async function pick(name: string, content = "a\n"): Promise<void> {
+    await expect.poll(input).not.toBeNull();
+    await userEvent.upload(
+      page.elementLocator(input()),
+      new File([content], name, { type: "text/csv" }),
+    );
+  }
+
+  test("a file picked with it is named by the input alone", async () => {
+    app.render(createElement(Holder));
+    await pick("clients.csv");
+    await expect.poll(heldFile).toBe("clients.csv");
+    await expect.poll(label).toBe("Your data file");
+  });
+
+  test("a file the page has from elsewhere empties the input, and the label names it", async () => {
+    app.render(createElement(Holder));
+    await pick("clients.csv");
+    await expect.poll(label).toBe("Your data file");
+
+    nameChosen("sample.csv");
+    await expect.poll(label).toBe("Your data file, chosen: sample.csv");
+    expect(heldFile()).toBeUndefined();
+  });
+
+  test("a file the page drops leaves the input too, and can be picked again", async () => {
+    app.render(createElement(Holder));
+    await pick("clients.csv");
+    await expect.poll(heldFile).toBe("clients.csv");
+
+    nameChosen(undefined);
+    await expect.poll(heldFile).toBeUndefined();
+    expect(label()).toBe("Your data file");
+
+    await pick("clients.csv");
+    await expect.poll(heldFile).toBe("clients.csv");
+    expect(label()).toBe("Your data file");
+  });
+
+  test("a file it turns away leaves the input, and the label names the one the page has", async () => {
+    app.render(createElement(Holder));
+    await pick("clients.csv");
+    await expect.poll(heldFile).toBe("clients.csv");
+
+    await pick("large.csv", "x".repeat(11));
+    await expect.poll(label).toBe("Your data file, chosen: clients.csv");
+    expect(heldFile()).toBeUndefined();
+  });
+
+  test("a chooser opened by the keyboard leaves the page's file named, and the same file is read again", async () => {
+    app.render(createElement(Holder));
+    await pick("clients.csv");
+    await expect.poll(label).toBe("Your data file");
+    expect(taken).toEqual(["clients.csv"]);
+
+    input().focus();
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(label).toBe("Your data file, chosen: clients.csv");
+    expect(heldFile()).toBeUndefined();
+
+    await pick("clients.csv");
+    await expect.poll(() => taken).toEqual(["clients.csv", "clients.csv"]);
+    await expect.poll(label).toBe("Your data file");
+    expect(heldFile()).toBe("clients.csv");
+  });
+
+  test("a chooser opened from the zone and closed again leaves the page's file named", async () => {
+    app.render(createElement(Holder));
+    await pick("clients.csv");
+    await expect.poll(heldFile).toBe("clients.csv");
+
+    const opened = vi
+      .spyOn(HTMLInputElement.prototype, "click")
+      .mockImplementation(() => undefined);
+    try {
+      await userEvent.click(page.getByText("Drop your CSV here, or browse"));
+      expect(opened).toHaveBeenCalled();
+      window.dispatchEvent(new Event("focus"));
+      await expect.poll(label).toBe("Your data file, chosen: clients.csv");
+    } finally {
+      opened.mockRestore();
+    }
   });
 
   test("is the one stop there, and says which file it takes, then the one it holds", async () => {
@@ -221,6 +331,26 @@ describe("words set apart by layout alone have a space between them", () => {
       .toContain("Invitation as text Your partner accepts with this text");
   });
 
+  test("a button at work", async () => {
+    app.render(createElement(BusyButton, { busy: true }, "Run exchange"));
+    await expect.poll(text).toContain("Run exchange (working)");
+  });
+
+  test("a step of the top bar and its number", async () => {
+    await page.viewport(1280, 800);
+    app.render(
+      createElement(TopBar, {
+        navLabel: "Exchange setup",
+        steps: [
+          { label: "Your file", state: "current" },
+          { label: "Review & create", state: "pending" },
+        ],
+      }),
+    );
+    await expect.poll(text).toContain("1 Your file");
+    expect(text()).toContain("2 Review & create");
+  });
+
   test("a Customize row and its fact", async () => {
     await page.viewport(1280, 800);
     app.render(
@@ -253,4 +383,67 @@ test("a message there when its screen arrives fills a region that was empty firs
 
   app.render(createElement(Verdict, { message: "All keys can match." }));
   await expect.element(status).toHaveTextContent("All keys can match.");
+});
+
+describe("a status region", () => {
+  const line = (text: string) => createElement("p", null, text);
+  const render = (text: string | undefined) =>
+    app.render(
+      createElement(
+        "main",
+        null,
+        createElement(
+          StatusRegion,
+          null,
+          text === undefined ? undefined : line(text),
+        ),
+        createElement("p", null, "What follows"),
+      ),
+    );
+  const region = () => page.getByRole("status");
+  const top = (text: string) =>
+    page.getByText(text).element().getBoundingClientRect().top;
+
+  test("shows a text it arrives with at once, and takes it in later without moving the page", async () => {
+    let endWait: (() => void) | undefined;
+    const setTimer = window.setTimeout.bind(window);
+    const timers = vi.spyOn(window, "setTimeout").mockImplementation(((
+      run: () => void,
+      delay?: number,
+    ) => {
+      if (delay !== ARRIVAL_DELAY_MS) return setTimer(run, delay);
+      endWait = run;
+      return 0;
+    }) as typeof window.setTimeout);
+    const status = listenForStatus();
+    try {
+      render("Applied.");
+      await expect.element(page.getByText("Applied.")).toBeVisible();
+      await expect.poll(() => endWait).toBeDefined();
+      expect(region().element().textContent).toBe("");
+      const before = [top("Applied."), top("What follows")];
+
+      endWait?.();
+      await expect.poll(status.heard).toEqual(["Applied."]);
+      expect(region().element().textContent).toBe("Applied.");
+      expect([top("Applied."), top("What follows")]).toEqual(before);
+      expect(page.getByText("Applied.").elements()).toHaveLength(1);
+    } finally {
+      status.stop();
+      timers.mockRestore();
+    }
+  });
+
+  test("on the page before its text, takes the text at once and stays the same region", async () => {
+    render(undefined);
+    await expect.element(region()).toBeInTheDocument();
+    const element = region().element();
+    await new Promise((resolve) => setTimeout(resolve, ARRIVAL_DELAY_MS + 50));
+
+    render("Saved.");
+    await expect
+      .poll(() => element.textContent, { interval: 5 })
+      .toBe("Saved.");
+    expect(region().element()).toBe(element);
+  });
 });

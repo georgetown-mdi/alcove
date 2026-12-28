@@ -29,6 +29,11 @@ import { applyManagedExchangeSentColumns } from "@psi/managed/managedRecordTerms
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
 import {
+  ACCEPT_TERMS_CHANGE_LABEL,
+  DECLINE_TERMS_CHANGE_LABEL,
+} from "@recurring/managedTermsChangeModel";
+import {
+  APPLY_TERMS_UPDATE_LABEL,
   CHECK_FILE_FOR_NEW_COLUMNS_LABEL,
   DOWNLOAD_TERMS_UPDATE_FILE_LABEL,
   IDENTIFIER_COLUMN_NOTE,
@@ -45,12 +50,14 @@ import {
   SENT_COLUMNS_REFUSED_TEXT,
   SENT_COLUMNS_SAVED_TEXT,
   TERMS_UPDATE_APPLIED_TEXT,
+  TERMS_UPDATE_CHANGE_TEXT,
   TERMS_UPDATE_FILE_NOTE,
   TERMS_UPDATE_FILE_REFUSAL_TEXT,
   TERMS_UPDATE_INPUT_LABEL,
+  TERMS_UPDATE_MADE_TEXT,
   TERMS_UPDATE_NOT_APPLIED_TEXT,
+  TERMS_UPDATE_NOT_MADE_TEXT,
 } from "@recurring/managedTermsUpdateModel";
-import { ACCEPT_TERMS_CHANGE_LABEL } from "@recurring/managedTermsChangeModel";
 import { MAKE_TERMS_UPDATE_LABEL } from "@psi/termsUpdateLabels";
 import { MANAGED_INPUT_FILE_NAME } from "@psi/managed/managedInputHandle";
 import { MAX_TERMS_UPDATE_TEXT_LENGTH } from "@alcove/console-job-api/termsUpdate";
@@ -63,6 +70,7 @@ import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { captureDownloads } from "./captureDownloads";
 import { expectConsole } from "./expectedConsole";
 import { holdRunLockElsewhere } from "./runLockReadings";
+import { listenForStatus } from "./spokenStatus";
 
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
@@ -125,6 +133,13 @@ function statusText(): Array<string> {
     .elements()
     .map((element) => element.textContent)
     .filter((text) => text !== "");
+}
+
+/** The status region that says `text`, once one does. */
+async function regionSaying(text: string): Promise<Element> {
+  const region = page.getByRole("status").filter({ hasText: text });
+  await expect.element(region).toBeInTheDocument();
+  return region.element();
 }
 
 describe("changing a saved exchange's terms", () => {
@@ -224,6 +239,75 @@ describe("changing a saved exchange's terms", () => {
         .toBeInTheDocument();
     } finally {
       release();
+    }
+  });
+
+  test("each save of the columns is said in the same region, and Save keeps the focus", async () => {
+    const created = runnableManagedExchangeOrRefuse(
+      await createManagedExchange(savedExchange()),
+    );
+    // The page reads the stored exchange again after each save.
+    const onChanged = vi.fn(() => {
+      void getManagedExchange(created.id).then((stored) =>
+        renderSection(runnableManagedExchangeOrRefuse(stored!), onChanged),
+      );
+    });
+    renderSection(created, onChanged);
+    const save = page.getByRole("button", { name: SAVE_SENT_COLUMNS_LABEL });
+    await expect.element(save).toBeInTheDocument();
+    const button = save.element();
+    const regions = page.getByRole("status").elements();
+    const status = listenForStatus();
+    try {
+      for (const saves of [1, 2, 3]) {
+        const before = status.heard().length;
+        await userEvent.click(page.getByRole("checkbox", { name: "county" }));
+        await userEvent.click(save);
+        await expect.poll(() => onChanged.mock.calls.length).toBe(saves);
+        const region = await regionSaying(SENT_COLUMNS_SAVED_TEXT);
+        // The choice starts again over the columns read back.
+        await expect.element(save).toHaveAttribute("aria-disabled", "true");
+        await flushPendingUpdates();
+        expect(regions).toContain(region);
+        expect(status.heard().slice(before)).toEqual([SENT_COLUMNS_SAVED_TEXT]);
+        expect(document.activeElement).toBe(button);
+      }
+    } finally {
+      status.stop();
+    }
+  });
+
+  test("making a terms update is said each time, and so is one that cannot be made", async () => {
+    const record = savedRecord();
+    renderSection(record);
+    const make = page.getByRole("button", { name: MAKE_TERMS_UPDATE_LABEL });
+    await expect.element(make).toBeInTheDocument();
+    const regions = page.getByRole("status").elements();
+    const status = listenForStatus();
+    try {
+      for (let made = 0; made < 2; made++) {
+        const before = status.heard().length;
+        await userEvent.click(make);
+        await expect
+          .poll(() => status.heard().slice(before))
+          .toEqual([TERMS_UPDATE_MADE_TEXT]);
+        expect(regions).toContain(await regionSaying(TERMS_UPDATE_MADE_TEXT));
+        await expect.element(make).toHaveFocus();
+      }
+
+      expectConsole(
+        "error",
+        "UsageError: the shared secret is not a base64url-encoded 32-byte value",
+      );
+      renderSection({ ...record, sharedSecret: "not a secret" });
+      const before = status.heard().length;
+      await userEvent.click(make);
+      await expect
+        .poll(() => status.heard().slice(before))
+        .toEqual([TERMS_UPDATE_NOT_MADE_TEXT]);
+      expect(regions).toContain(await regionSaying(TERMS_UPDATE_NOT_MADE_TEXT));
+    } finally {
+      status.stop();
     }
   });
 
@@ -792,6 +876,100 @@ describe("applying a partner's terms update", () => {
         await getManagedExchange(record.id)
       )?.exchangeFile.linkageTerms.payload?.receive?.map(({ name }) => name),
     ).toEqual(["notes", "county"]);
+  });
+
+  test("a good update gives the focus to the text above Accept, and Accept and Decline to the section's first line", async () => {
+    renderSection(await storedAgencyB());
+    const accept = page.getByRole("button", {
+      name: ACCEPT_TERMS_CHANGE_LABEL,
+    });
+    const input = page.getByLabelText(TERMS_UPDATE_INPUT_LABEL);
+    const differs = page.getByText(TERMS_UPDATE_CHANGE_TEXT);
+    const lead = page.getByText(APPLY_TERMS_UPDATE_LABEL, { exact: true });
+    async function check(): Promise<void> {
+      await userEvent.fill(input, CLI_TERMS_UPDATE);
+      await userEvent.click(
+        page.getByRole("button", { name: READ_TERMS_UPDATE_LABEL }),
+      );
+      await expect.element(differs).toHaveFocus();
+    }
+    await expect.element(input).toBeInTheDocument();
+    const regions = page.getByRole("status").elements();
+    const status = listenForStatus();
+    try {
+      await check();
+      expect(
+        differs.element().compareDocumentPosition(accept.element()) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      // The focus speaks it, so no region does.
+      expect(status.heard()).toEqual([]);
+      await userEvent.click(
+        page.getByRole("button", { name: DECLINE_TERMS_CHANGE_LABEL }),
+      );
+      await expect.element(lead).toHaveFocus();
+
+      await check();
+      await userEvent.click(accept);
+      await expect
+        .poll(() => status.heard())
+        .toEqual([TERMS_UPDATE_APPLIED_TEXT]);
+      expect(regions).toContain(await regionSaying(TERMS_UPDATE_APPLIED_TEXT));
+      await expect.element(lead).toHaveFocus();
+    } finally {
+      status.stop();
+    }
+  });
+
+  test("an update typed back to the one checked leaves the focus in the box", async () => {
+    renderSection(await storedAgencyB());
+    const input = page.getByLabelText(TERMS_UPDATE_INPUT_LABEL);
+    const accept = page.getByRole("button", {
+      name: ACCEPT_TERMS_CHANGE_LABEL,
+    });
+    await userEvent.fill(input, CLI_TERMS_UPDATE);
+    await userEvent.click(
+      page.getByRole("button", { name: READ_TERMS_UPDATE_LABEL }),
+    );
+    await expect.element(accept).toBeInTheDocument();
+
+    await userEvent.fill(input, `${CLI_TERMS_UPDATE}x`);
+    await expect.element(accept).not.toBeInTheDocument();
+    await expect.element(input).toHaveFocus();
+    await userEvent.fill(input, CLI_TERMS_UPDATE);
+    await expect.element(accept).toBeInTheDocument();
+    await expect.element(input).toHaveFocus();
+  });
+
+  test("a wrong text is said at each check, and Check update keeps the focus", async () => {
+    expectConsole(
+      "error",
+      "ManagedTermsUpdateNotAppliedError: the terms update was not applied to this exchange: format",
+    );
+    renderSection(await storedAgencyB());
+    const check = page.getByRole("button", { name: READ_TERMS_UPDATE_LABEL });
+    await expect.element(check).toBeInTheDocument();
+    const regions = page.getByRole("status").elements();
+    await userEvent.fill(
+      page.getByLabelText(TERMS_UPDATE_INPUT_LABEL),
+      "not a terms update",
+    );
+    const status = listenForStatus();
+    try {
+      for (let checked = 0; checked < 2; checked++) {
+        const before = status.heard().length;
+        await userEvent.click(check);
+        await expect
+          .poll(() => status.heard().slice(before))
+          .toEqual([TERMS_UPDATE_NOT_APPLIED_TEXT.format]);
+        expect(regions).toContain(
+          await regionSaying(TERMS_UPDATE_NOT_APPLIED_TEXT.format),
+        );
+        await expect.element(check).toHaveFocus();
+      }
+    } finally {
+      status.stop();
+    }
   });
 
   test("applying an update clears a failed save of the columns", async () => {

@@ -1,3 +1,5 @@
+import { useLayoutEffect, useRef, useState } from "react";
+
 import { Dropzone } from "@mantine/dropzone";
 
 import styles from "@styles/app.module.css";
@@ -6,8 +8,10 @@ import type { DropzoneProps } from "@mantine/dropzone";
 
 /**
  * A drop zone for one file. The file button inside it, not the zone around it,
- * takes the focus and the name: `label`, with the chosen file's name once there
- * is one.
+ * takes the focus and the name: `label`. A browser says the name of the file an
+ * input holds, so `label` has the chosen file's name only where the input does
+ * not hold it, as for a dropped or a sample file. An input holding any other
+ * file is emptied.
  */
 export function FileDropzone({
   label,
@@ -17,6 +21,7 @@ export function FileDropzone({
   disabled = false,
   loading = false,
   onFile,
+  onReject,
   ...zone
 }: Pick<
   DropzoneProps,
@@ -31,9 +36,27 @@ export function FileDropzone({
   maxMb: number;
   onFile: (file: File) => void;
 }) {
+  const root = useRef<HTMLDivElement>(null);
+  const [heldByInput, setHeldByInput] = useState(false);
+
+  function matchInputToChosen() {
+    const input =
+      root.current?.querySelector<HTMLInputElement>('input[type="file"]');
+    if (input == null) return;
+    const held =
+      chosenName !== undefined && input.files?.item(0)?.name === chosenName;
+    if (!held) input.value = "";
+    setHeldByInput(held);
+  }
+  // While a file is read, the input holds one the page does not name yet.
+  useLayoutEffect(() => {
+    if (!loading) matchInputToChosen();
+  }, [chosenName, loading]);
+
   return (
     <Dropzone
       {...zone}
+      ref={root}
       className={styles.dropzone}
       disabled={disabled}
       loading={loading}
@@ -46,7 +69,9 @@ export function FileDropzone({
       }}
       inputProps={{
         "aria-label":
-          chosenName === undefined ? label : `${label}, chosen: ${chosenName}`,
+          chosenName === undefined || heldByInput
+            ? label
+            : `${label}, chosen: ${chosenName}`,
         "aria-disabled": loading || undefined,
         disabled,
         tabIndex: 0,
@@ -54,12 +79,19 @@ export function FileDropzone({
         // input itself, which sends no change for the file it still holds.
         onClick: (event) => {
           event.currentTarget.value = "";
+          setHeldByInput(false);
         },
       }}
       onDrop={(files) => {
         const file = files.at(0);
         if (file !== undefined) onFile(file);
       }}
+      onReject={(rejections) => {
+        matchInputToChosen();
+        onReject?.(rejections);
+      }}
+      // Opening the chooser from the zone empties the input.
+      onFileDialogCancel={matchInputToChosen}
     >
       <p>
         <strong>{prompt}</strong>

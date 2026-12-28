@@ -554,34 +554,79 @@ describe("the list", () => {
     ).toBeNull();
   });
 
-  test("a made key and a loaded one are announced, the focus stays on the button, and Done gives it to the heading", async () => {
-    const status = listenForStatus();
+  test("one region says once that a key was made, saved, and loaded, and the focus stays on the button", async () => {
     app.render(createElement("main", null, createElement(SigningIdentities)));
-    await makeIdentity("County Health Dept");
-    expect(status.heard().join("\n")).toMatch(
-      /Made "County Health Dept".*You can only do this now\./,
-    );
     await expect
-      .element(page.getByRole("button", { name: "Make a new signing key" }))
-      .toHaveFocus();
+      .element(page.getByText("This browser holds no signing keys."))
+      .toBeInTheDocument();
+    const region = page.getByRole("status").element();
+    const status = listenForStatus();
+    /** What is said from here until `text` is, and nothing after it. */
+    async function saidUpTo(
+      text: string,
+      act: () => Promise<void>,
+    ): Promise<Array<string>> {
+      const before = status.heard().length;
+      await act();
+      await expect.poll(() => region.textContent).toBe(text);
+      await flushPendingUpdates();
+      expect(region.isConnected).toBe(true);
+      return status.heard().slice(before);
+    }
+    const madeText = (name: string) =>
+      `The signing key "${name}" was made. To use it outside this browser, save it to a file. You can only do this now.`;
+    const savedText = (name: string) =>
+      `The signing key "${name}" was saved to a file. Keep the file private.`;
+    const makeButton = page.getByRole("button", {
+      name: "Make a new signing key",
+    });
 
-    await userEvent.click(
-      page.getByRole("button", { name: "Done without saving" }),
-    );
+    // Two keys of one name in a row, the first offer still open.
+    for (let made = 0; made < 2; made++) {
+      const text = madeText("County Health Dept");
+      expect(
+        await saidUpTo(text, async () => {
+          await makeIdentity("County Health Dept");
+          await expect
+            .poll(async () => (await listSigningIdentities()).length)
+            .toBe(made + 1);
+          await expect
+            .element(makeButton)
+            .toHaveAccessibleName("Make a new signing key");
+        }),
+      ).toEqual([text]);
+      await expect.element(makeButton).toHaveFocus();
+    }
+
+    // Each save is said, the second in the words of the first.
+    for (let saved = 0; saved < 2; saved++) {
+      const text = savedText("County Health Dept");
+      expect(
+        await saidUpTo(text, async () => {
+          await saveOffered();
+        }),
+      ).toEqual([text]);
+      await expect
+        .element(page.getByRole("button", { name: "Save again" }))
+        .toHaveFocus();
+    }
+
+    await userEvent.click(page.getByRole("button", { name: "Done" }));
     await expect
       .element(page.getByRole("heading", { name: "Signing keys" }))
       .toHaveFocus();
+    expect(region.textContent).toBe("");
 
     const [, a] = certVectors;
-    await userEvent.upload(
-      page.elementLocator(
-        document.querySelector('input[type="file"]') as HTMLElement,
+    const loadedText = 'Loaded "Bureau of B, Office of Linkage".';
+    expect(
+      await saidUpTo(loadedText, () =>
+        userEvent.upload(
+          fileInput(),
+          new File([serializeSigningIdentity(a.identityFile)], "identity.json"),
+        ),
       ),
-      new File([serializeSigningIdentity(a.identityFile)], "identity.json"),
-    );
-    await expect
-      .poll(() => status.heard().join("\n"))
-      .toContain('Loaded "Bureau of B, Office of Linkage".');
+    ).toEqual([loadedText]);
     status.stop();
   });
 

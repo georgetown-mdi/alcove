@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { Button, VisuallyHidden } from "@mantine/core";
 
+import { SpokenSpace } from "./SpokenSpace";
 import { focusHeadingWhenGone } from "./focusWhenGone";
 
 import type { ButtonProps } from "@mantine/core";
@@ -66,7 +67,12 @@ export function BusyButton({
   return (
     <Button {...others} component={FocusKeepingButton} loading={busy}>
       {children}
-      {busy && <VisuallyHidden> (working)</VisuallyHidden>}
+      {busy && (
+        <>
+          <SpokenSpace />
+          <VisuallyHidden>(working)</VisuallyHidden>
+        </>
+      )}
     </Button>
   );
 }

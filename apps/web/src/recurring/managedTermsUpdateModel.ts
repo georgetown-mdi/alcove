@@ -123,6 +123,11 @@ export const SEND_TERMS_UPDATE_TEXT =
   "secret. Your partner applies it on this exchange's page or on the " +
   `command line. ${partnerCommandsSentence(partnerTermsApplyCommands("@<file>"))}`;
 
+/** What the make control says once an update is made. */
+export const TERMS_UPDATE_MADE_TEXT =
+  "The terms update is ready. Copy it or download it below, and send it to " +
+  "your partner.";
+
 export const TERMS_UPDATE_COPY_HINT =
   "Send all of it to your partner, unchanged. If a run between you goes " +
   "ahead before they apply it, make a new one.";

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 
-/** How long a message already present on mount waits: a screen reader has then
- * met the empty region and the heading the host focuses. */
-const ARRIVAL_DELAY_MS = 250;
+/** How long the text of a live region that arrives with it waits: a screen
+ * reader has then met the empty region and the heading the host focuses. */
+export const ARRIVAL_DELAY_MS = 250;
 
 /**
  * Defer a polite live-region message so a value already present on MOUNT is

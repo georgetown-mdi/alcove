@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 
 import {
   Button,
@@ -74,6 +74,7 @@ import {
   TERMS_UPDATE_FILE_NOTE,
   TERMS_UPDATE_FILE_REFUSAL_TEXT,
   TERMS_UPDATE_INPUT_LABEL,
+  TERMS_UPDATE_MADE_TEXT,
   TERMS_UPDATE_NOT_MADE_TEXT,
   TERMS_UPDATE_WITHHELD_TEXT,
   inputFileNewColumns,
@@ -127,7 +128,6 @@ export function ManagedTermsUpdate({
       </StatusRegion>
       {columnsShown && (
         <SentColumnsEditor
-          key={JSON.stringify(managedMetadataLabelingRows(record.exchangeFile))}
           record={record}
           inputFile={inputFile}
           lastSave={save}
@@ -154,11 +154,12 @@ export function ManagedTermsUpdate({
 }
 
 /**
- * The column choice, held as the changes made to the stored one: the caller
- * keys it on the stored columns, so a re-read that changes them starts the
- * choice again. The input file's columns the exchange does not declare follow
- * the declared ones, unticked. `lastSave` is how the last save ended; `onSave`
- * is told how one ended, or `undefined` once a new choice or save replaces it.
+ * The column choice, held as the changes made to the stored one: a re-read
+ * that changes the stored columns starts the choice again, and leaves the Save
+ * button, its focus, and its status region in place. The input file's columns
+ * the exchange does not declare follow the declared ones, unticked. `lastSave`
+ * is how the last save ended; `onSave` is told how one ended, or `undefined`
+ * once a new choice or save replaces it.
  */
 function SentColumnsEditor({
   record,
@@ -178,14 +179,18 @@ function SentColumnsEditor({
     inputFile.columns,
   );
   const isNew = new Set(newColumns.map((column) => column.name));
-  const columns = [
-    ...managedMetadataLabelingRows(record.exchangeFile),
-    ...newColumns,
-  ];
+  const storedColumns = managedMetadataLabelingRows(record.exchangeFile);
+  const columns = [...storedColumns, ...newColumns];
   const listed = new Set(columns.map((column) => column.name));
   const [chosen, setChanges] = useState<ReadonlyMap<string, boolean>>(
     new Map(),
   );
+  const stored = JSON.stringify(storedColumns);
+  const [choiceOver, setChoiceOver] = useState(stored);
+  if (choiceOver !== stored) {
+    setChoiceOver(stored);
+    setChanges(new Map());
+  }
   // A choice for a column the file no longer lists is kept, and not saved.
   const changes = new Map([...chosen].filter(([name]) => listed.has(name)));
   const [busy, setBusy] = useState(false);
@@ -322,11 +327,11 @@ function NewColumnsFile({
           </BusyButton>
         )}
       </FileButton>
-      {!reading && status !== undefined && (
-        <p className={styles.small} role="status">
-          {status}
-        </p>
-      )}
+      <StatusRegion>
+        {!reading && status !== undefined && (
+          <p className={styles.small}>{status}</p>
+        )}
+      </StatusRegion>
     </div>
   );
 }
@@ -374,9 +379,14 @@ function SendTermsUpdate({
       <Button variant="default" onClick={() => void make()}>
         {MAKE_TERMS_UPDATE_LABEL}
       </Button>
-      {failed?.record === record && (
-        <p className={styles.small}>{failed.message}</p>
-      )}
+      <StatusRegion>
+        {failed?.record === record && (
+          <p className={styles.small}>{failed.message}</p>
+        )}
+        {made?.record === record && (
+          <p className={styles.small}>{TERMS_UPDATE_MADE_TEXT}</p>
+        )}
+      </StatusRegion>
       {made?.record === record && (
         <>
           <CopyRow
@@ -424,8 +434,11 @@ function TermsUpdateFileDownload({ update, at }: { update: string; at: Date }) {
 /**
  * The partner's terms update: pasted or opened from a file, whose text then
  * goes to the box and the same check, against this exchange, its change shown,
- * and saved on Accept. A reading, and what a read or an Accept reports, stand
- * only while the text they were for is the text in the box.
+ * and saved on Accept. A checked update's text takes the focus from the button
+ * it replaces, and the section's first line takes it from Accept and Decline;
+ * a status region says every other outcome. A reading, and what a read or an
+ * Accept reports, stand only while the text they were for is the text in the
+ * box.
  * The partner's column names and terms values arrive raw and are escaped
  * where they are shown.
  */
@@ -455,6 +468,18 @@ function ApplyTermsUpdate({
   const status = reported?.pasted === pasted ? reported.message : undefined;
 
   const resetFileChoice = useRef<() => void>(null);
+  const leadRef = useRef<HTMLParagraphElement>(null);
+  const readingRef = useRef<HTMLParagraphElement>(null);
+  const isShown = shown !== undefined;
+  const wasShown = useRef(isShown);
+  // A layout effect, so the focus does not rest on the heading above a removed
+  // button first. Focus the person has moved elsewhere stays there.
+  useLayoutEffect(() => {
+    if (wasShown.current === isShown) return;
+    wasShown.current = isShown;
+    if (document.activeElement !== document.body) return;
+    (isShown ? readingRef : leadRef).current?.focus();
+  }, [isShown]);
 
   async function check(text: string): Promise<void> {
     setBusy(true);
@@ -518,7 +543,9 @@ function ApplyTermsUpdate({
 
   return (
     <div>
-      <p className={styles.calloutLead}>{APPLY_TERMS_UPDATE_LABEL}</p>
+      <p className={styles.calloutLead} ref={leadRef} tabIndex={-1}>
+        {APPLY_TERMS_UPDATE_LABEL}
+      </p>
       <p className={styles.small}>{APPLY_TERMS_UPDATE_TEXT}</p>
       <Textarea
         label={TERMS_UPDATE_INPUT_LABEL}
@@ -554,7 +581,7 @@ function ApplyTermsUpdate({
         </Group>
       ) : (
         <div>
-          <p className={styles.small}>
+          <p className={styles.small} ref={readingRef} tabIndex={-1}>
             {termsUpdateReadingText(
               shown,
               termsDeltaSections(shown.delta).length !== 0,
@@ -571,11 +598,9 @@ function ApplyTermsUpdate({
           </Group>
         </div>
       )}
-      {status !== undefined && (
-        <p className={styles.small} role="status">
-          {status}
-        </p>
-      )}
+      <StatusRegion>
+        {status !== undefined && <p className={styles.small}>{status}</p>}
+      </StatusRegion>
     </div>
   );
 }

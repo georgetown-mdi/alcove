@@ -50,9 +50,11 @@ The containers that take programmatic focus (the presented-result panel, and the
 
 A region mounts ahead of its content and takes its text after mount, through
 `useDeferredAnnouncement` where the content can already be there in the owner's
-own mount commit. These are the sites that had grown up around the other shape
--- a live role on an element that appeared together with what it said -- and
-what each settled on; a test on each surface holds the choice.
+own mount commit. Where the visible text is itself the announcement,
+`StatusRegion` is the region around it, and waits as long at its own mount.
+These are the sites that had grown up around the other shape -- a live role on
+an element that appeared together with what it said -- and what each settled on;
+a test on each surface holds the choice.
 
 | Site | Choice |
 | --- | --- |

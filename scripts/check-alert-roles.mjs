@@ -113,7 +113,7 @@ export const QUIET_ERROR_ALERTS = [
     component: "NewIdentityFileOffer",
     title: '{`Made "${name}"`}',
     reason:
-      "the StatusRegion it stands in announces it; its color is success or info, never error",
+      "the StatusRegion beside it announces it; its color is success or info, never error",
   },
 ];
 

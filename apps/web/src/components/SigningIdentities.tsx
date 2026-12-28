@@ -48,10 +48,17 @@ const HEADING_ID = "signing-identities-heading";
 /** How long a copied fingerprint's button and announcement say so. */
 const COPIED_MS = 1500;
 
+/** A new identity whose file is offered. */
+export interface OfferedIdentity {
+  identity: BrowserSigningIdentity;
+  /** How many times its file has been saved. */
+  timesSaved: number;
+}
+
 /** What the last make or load that succeeded left to say. */
 type Outcome =
   | { kind: "none" }
-  | { kind: "made"; identity: BrowserSigningIdentity; written: boolean }
+  | ({ kind: "made" } & OfferedIdentity)
   | { kind: "loaded"; name: string; added: boolean };
 
 /** The title of a refused or failed make or load. */
@@ -72,7 +79,8 @@ function keepOffer(current: Outcome): Outcome {
  * that make a new identity or load one from the command line's identity file.
  * A new identity's file is offered until Done, a make or load that succeeds,
  * or the section unmounting; a refused or failed one leaves it offered, its
- * alert shown beside the refusal.
+ * alert shown beside the refusal. One status region, on the page throughout,
+ * says that a key was made, loaded, or saved to a file.
  */
 export function SigningIdentities({
   onChanged,
@@ -139,7 +147,7 @@ export function SigningIdentities({
             return;
           }
           replaceOffer(made.file);
-          setOutcome({ kind: "made", identity: made.identity, written: false });
+          setOutcome({ kind: "made", identity: made.identity, timesSaved: 0 });
           setName("");
         },
         (error: unknown) => {
@@ -205,7 +213,7 @@ export function SigningIdentities({
       current.contents(),
       "application/json",
     );
-    setOutcome({ ...outcome, written: true });
+    setOutcome({ ...outcome, timesSaved: outcome.timesSaved + 1 });
   }
 
   return (
@@ -250,15 +258,28 @@ export function SigningIdentities({
           ))}
         </ul>
       )}
-      <OutcomeAlert
-        outcome={outcome}
-        onWrite={writeFile}
-        onDone={() => {
-          replaceOffer(undefined);
-          setOutcome(NO_OUTCOME);
-          heading.current?.focus();
-        }}
-      />
+      <StatusRegion>
+        {outcome.kind === "loaded" && (
+          <Alert color="success" role="presentation" mb="sm">
+            {outcome.added
+              ? `Loaded "${outcome.name}".`
+              : `"${outcome.name}" is already in this browser.`}
+          </Alert>
+        )}
+        {outcome.kind === "made" && <SpokenIdentityOffer {...outcome} />}
+      </StatusRegion>
+      {outcome.kind === "made" && (
+        <NewIdentityFileOffer
+          name={outcome.identity.name}
+          written={outcome.timesSaved > 0}
+          onWrite={writeFile}
+          onDone={() => {
+            replaceOffer(undefined);
+            setOutcome(NO_OUTCOME);
+            heading.current?.focus();
+          }}
+        />
+      )}
       {refusal !== undefined && (
         <Alert
           color="error"
@@ -396,43 +417,25 @@ function IdentityRow({
   );
 }
 
-function OutcomeAlert({
-  outcome,
-  onWrite,
-  onDone,
-}: {
-  outcome: Outcome;
-  onWrite: () => void;
-  onDone: () => void;
-}) {
-  switch (outcome.kind) {
-    case "none":
-      return null;
-    case "loaded":
-      return (
-        <StatusRegion>
-          <Alert color="success" role="presentation" mb="sm">
-            {outcome.added
-              ? `Loaded "${outcome.name}".`
-              : `"${outcome.name}" is already in this browser.`}
-          </Alert>
-        </StatusRegion>
-      );
-    case "made":
-      return (
-        <NewIdentityFileOffer
-          name={outcome.identity.name}
-          written={outcome.written}
-          onWrite={onWrite}
-          onDone={onDone}
-        />
-      );
-  }
+/**
+ * What a {@link StatusRegion} says of a new identity's offer, which is outside
+ * the region: that the key was made and what can only be done now, then each
+ * save of its file. The key makes a sentence of the same words a new one.
+ */
+export function SpokenIdentityOffer({ identity, timesSaved }: OfferedIdentity) {
+  return (
+    <VisuallyHidden key={`${identity.fingerprint} ${timesSaved}`}>
+      {timesSaved === 0
+        ? `The signing key "${identity.name}" was made. To use it outside this browser, save it to a file. You can only do this now.`
+        : `The signing key "${identity.name}" was saved to a file. Keep the file private.`}
+    </VisuallyHidden>
+  );
 }
 
 /**
  * The offer of a new identity's file: saving it, and how the
- * command line uses it once saved. Shown until Done, which drops the file.
+ * command line uses it once saved. Shown until Done, which drops the file. A
+ * status region outside it says what it offers ({@link SpokenIdentityOffer}).
  */
 export function NewIdentityFileOffer({
   name,
@@ -446,44 +449,41 @@ export function NewIdentityFileOffer({
   onDone: () => void;
 }) {
   return (
-    <StatusRegion>
-      <Alert
-        color={written ? "success" : "info"}
-        role="presentation"
-        title={`Made "${name}"`}
-        mb="sm"
-      >
-        {written ? (
-          <>
-            <p className={styles.small}>
-              Find the file in your browser&apos;s downloads. Keep it private:
-              anyone with it can sign as you.
-            </p>
-            <p className={styles.small}>
-              On the command line machine, make the file readable only by you,
-              set <code>signing.mode</code> to <code>certificate</code>, set{" "}
-              <code>signing.identity_file</code> to its path, and set{" "}
-              <code>linkage_terms.identity</code> in the configuration to
-              exactly &quot;{name}&quot;.
-            </p>
-          </>
-        ) : (
+    <Alert
+      color={written ? "success" : "info"}
+      role="presentation"
+      title={`Made "${name}"`}
+      mb="sm"
+    >
+      {written ? (
+        <>
           <p className={styles.small}>
-            This signing key is kept in this browser. Save it to a file to use
-            it in the command line app or another browser. You can only do this
-            now.
+            Find the file in your browser&apos;s downloads. Keep it private:
+            anyone with it can sign as you.
           </p>
-        )}
-        <div className={styles.savedRowActions}>
-          <Button variant="default" onClick={onWrite}>
-            {written ? "Save again" : "Save to a file"}
-          </Button>
-          <Button ref={focusHeadingWhenGone} variant="subtle" onClick={onDone}>
-            {written ? "Done" : "Done without saving"}
-          </Button>
-        </div>
-      </Alert>
-    </StatusRegion>
+          <p className={styles.small}>
+            On the command line machine, make the file readable only by you, set{" "}
+            <code>signing.mode</code> to <code>certificate</code>, set{" "}
+            <code>signing.identity_file</code> to its path, and set{" "}
+            <code>linkage_terms.identity</code> in the configuration to exactly
+            &quot;{name}&quot;.
+          </p>
+        </>
+      ) : (
+        <p className={styles.small}>
+          This signing key is kept in this browser. Save it to a file to use it
+          in the command line app or another browser. You can only do this now.
+        </p>
+      )}
+      <div className={styles.savedRowActions}>
+        <Button variant="default" onClick={onWrite}>
+          {written ? "Save again" : "Save to a file"}
+        </Button>
+        <Button ref={focusHeadingWhenGone} variant="subtle" onClick={onDone}>
+          {written ? "Done" : "Done without saving"}
+        </Button>
+      </div>
+    </Alert>
   );
 }
 
