@@ -9,12 +9,17 @@ import { createElement } from "react";
 import "@mantine/core/styles.css";
 
 import {
-  InviterExchangeSection,
+  CONSOLE_REPLACE_INVITATION_BODY,
+  ConsoleInviterExchangeSection,
+} from "@console/ConsoleInviterExchangeSection";
+import {
   LINK_REWRITING_MAIL_NOTE,
   REPLACE_INVITATION_BODY,
   REPLACE_INVITATION_LABEL,
 } from "@exchange/InviterExchangeSection";
+import { OPENED_EXCHANGE_CONTINUES } from "@console/mountedConfiguration";
 import { START_UNDER_WAY_HOLD } from "@psi/inviterModel";
+import { WebInviterExchangeSection } from "@exchange/WebInviterExchangeSection";
 import { initialRun } from "@exchange/exchangeRun";
 
 import {
@@ -25,7 +30,8 @@ import { CoordinationServerUnreachableError } from "@psi/transport/signalingAddr
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 
-import type { GeneratedInvitation } from "@psi/invitation";
+import type { GeneratedInvitation, OpenedExchangeRun } from "@psi/invitation";
+import type { ComponentProps } from "react";
 import type { RunFailure } from "@exchange/runFailure";
 
 const app = createAppMount();
@@ -48,7 +54,7 @@ function invitationAt(origin: string): GeneratedInvitation {
 
 function renderShareScreen(origin: string, partnerAcceptsByCli = false): void {
   app.render(
-    createElement(InviterExchangeSection, {
+    createElement(WebInviterExchangeSection, {
       invitation: invitationAt(origin),
       inviterName: "County Health Department",
       run: initialRun("inviter"),
@@ -57,14 +63,8 @@ function renderShareScreen(origin: string, partnerAcceptsByCli = false): void {
       runRecord: undefined,
       warnings: [],
       partnerAcceptsByCli,
-      serverJob: false,
-      jobId: undefined,
-      reattached: undefined,
-      reattaching: false,
       onTryAgain: () => {},
       onStartOver: () => {},
-      onReopenConfiguration: () => {},
-      onPartnerCertificateAnswered: () => {},
       onAbandon: () => {},
     }),
   );
@@ -190,20 +190,21 @@ describe("share screen message", () => {
 });
 
 describe("share screen for a console WebRTC invitation", () => {
-  function renderWebrtcShare(origin: string, shareLink: boolean): void {
+  function renderWebrtcShare(
+    origin: string,
+    shareLink: boolean,
+    parts: Partial<ComponentProps<typeof ConsoleInviterExchangeSection>> = {},
+  ): void {
     app.render(
-      createElement(InviterExchangeSection, {
+      createElement(ConsoleInviterExchangeSection, {
         invitation: invitationAt(origin),
-        inviterName: "County Health Department",
         run: initialRun("inviter"),
         outputs: undefined,
         failure: undefined,
-        runRecord: undefined,
         warnings: [],
         partnerAcceptsByCli: true,
         shareLink,
         webAppPartner: true,
-        serverJob: true,
         jobId: undefined,
         reattached: undefined,
         reattaching: false,
@@ -212,9 +213,39 @@ describe("share screen for a console WebRTC invitation", () => {
         onReopenConfiguration: () => {},
         onPartnerCertificateAnswered: () => {},
         onAbandon: () => {},
+        ...parts,
       }),
     );
   }
+
+  test("it says what the working folder holds and when the partner must run", async () => {
+    const keptFilesNotice = "Created from the alcove.yaml in your folder.";
+    const peerWindowBody = "Yours waits about an hour for them.";
+    renderWebrtcShare("https://psi.alcoveproject.org", true, {
+      keptFilesNotice,
+      peerWindowBody,
+      onReplaceInvitation: () => {},
+    });
+    await expect.element(page.getByText(keptFilesNotice)).toBeVisible();
+    await expect.element(page.getByText(peerWindowBody)).toBeVisible();
+    await expect
+      .element(page.getByText(CONSOLE_REPLACE_INVITATION_BODY))
+      .toBeVisible();
+  });
+
+  test("continuing an opened exchange, it says so in place of an invitation", async () => {
+    renderWebrtcShare("https://psi.alcoveproject.org", true, {
+      continuesOpenedExchange: true,
+      invitation: { continuesOpenedExchange: true } as OpenedExchangeRun,
+    });
+    await expect
+      .element(page.getByRole("heading", { level: 1 }))
+      .toMatchTextContent("Waiting for your partner");
+    await expect
+      .element(page.getByText(OPENED_EXCHANGE_CONTINUES))
+      .toBeVisible();
+    expect(page.getByText("Share this invitation").query()).toBeNull();
+  });
 
   test("set up through a web app, it offers that app's link and the text", async () => {
     renderWebrtcShare("https://psi.alcoveproject.org", true);
@@ -249,7 +280,7 @@ describe("an unanswered coordination server the invitation names", () => {
 
   test("offers a fresh invitation beside Try again", async () => {
     app.render(
-      createElement(InviterExchangeSection, {
+      createElement(WebInviterExchangeSection, {
         invitation: invitationAt("https://psi.alcoveproject.org"),
         inviterName: "County Health Department",
         run: initialRun("inviter"),
@@ -262,14 +293,8 @@ describe("an unanswered coordination server the invitation names", () => {
         runRecord: undefined,
         warnings: [],
         partnerAcceptsByCli: false,
-        serverJob: false,
-        jobId: undefined,
-        reattached: undefined,
-        reattaching: false,
         onTryAgain: () => {},
         onStartOver: () => {},
-        onReopenConfiguration: () => {},
-        onPartnerCertificateAnswered: () => {},
         onAbandon: () => {},
       }),
     );
@@ -298,7 +323,7 @@ describe("replacing a waiting invitation", () => {
     reopenHeldReason?: string,
   ): void {
     app.render(
-      createElement(InviterExchangeSection, {
+      createElement(WebInviterExchangeSection, {
         invitation: invitationAt("https://psi.alcoveproject.org"),
         inviterName: "County Health Department",
         run: initialRun("inviter"),
@@ -307,16 +332,10 @@ describe("replacing a waiting invitation", () => {
         runRecord: undefined,
         warnings: [],
         partnerAcceptsByCli: false,
-        serverJob: false,
-        jobId: undefined,
-        reattached: undefined,
-        reattaching: false,
         onTryAgain: () => {},
         onStartOver: () => {},
         ...(onReplaceInvitation !== undefined ? { onReplaceInvitation } : {}),
-        onReopenConfiguration: () => {},
         reopenHeldReason,
-        onPartnerCertificateAnswered: () => {},
         onAbandon: () => {},
       }),
     );

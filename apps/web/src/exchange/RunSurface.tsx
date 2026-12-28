@@ -805,8 +805,8 @@ export function layOutValueLineBreaks(text: string): string {
  * renderer's newline (`sanitizedFailureMessage` in `./runFailure`)
  * into a line break, and the breaks {@link layOutValueLineBreaks} inserts with
  * it. {@link FailureAlert} and the strand-recovery panel
- * ({@link ./RecoveredExchangePanel}) reach it through {@link FailureBody}
- * rather than styling their own span, keeping the layout
+ * ({@link ../console/RecoveredExchangePanel}) reach it through
+ * {@link FailureBody} rather than styling their own span, keeping the layout
  * `test/browser/failureMessageLayout.test.ts` measures to one component.
  */
 export function FailureMessage({ message }: { message: string }) {
@@ -1290,8 +1290,8 @@ const REATTACHING_LEAD =
 
 /** The three states a re-attached run can be in, and the control-neutral
  * recovery heading each shows -- shared with the strand-recovery panel
- * ({@link ./RecoveredExchangePanel}) so the copy an operator sees when
- * re-attaching to an exchange the console already holds cannot drift
+ * ({@link ../console/RecoveredExchangePanel}) so the copy an operator sees
+ * when re-attaching to an exchange the console already holds cannot drift
  * between the two surfaces. */
 export type ReattachedRunState = "running" | "finished" | "stopped";
 

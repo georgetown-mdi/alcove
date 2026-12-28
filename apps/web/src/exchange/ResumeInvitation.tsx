@@ -32,9 +32,9 @@ import {
   resumeFromChosenFile,
   usePendingInvitationRecord,
 } from "./pendingInvitation";
-import { InviterExchangeSection } from "./InviterExchangeSection";
 import { TURN_PROVIDER_TOKEN_RESUMED } from "./TurnProviderFields";
 import { TopBar } from "./TopBar";
+import { WebInviterExchangeSection } from "./WebInviterExchangeSection";
 import { WorkShell } from "./WorkShell";
 import { timelineSteps } from "./exchangeRun";
 import { useBeforeUnloadPrompt } from "./useUnloadGuard";
@@ -448,7 +448,6 @@ export function ResumedInvitationRun({
     notices,
     listeningUntil,
     tryAgain,
-    partnerCertificateAnswered,
   } = useInviterExchange({
     invitation,
     inviterName,
@@ -487,7 +486,7 @@ export function ResumedInvitationRun({
         />
       }
     >
-      <InviterExchangeSection
+      <WebInviterExchangeSection
         invitation={invitation}
         inviterName={inviterName}
         run={run}
@@ -497,10 +496,6 @@ export function ResumedInvitationRun({
         warnings={warnings}
         notices={notices}
         partnerAcceptsByCli={false}
-        serverJob={false}
-        jobId={undefined}
-        reattached={undefined}
-        reattaching={false}
         listeningUntil={listeningUntil}
         resumableAfterReload
         resumed
@@ -515,8 +510,6 @@ export function ResumedInvitationRun({
           : {})}
         onTryAgain={tryAgain}
         onStartOver={onLeave}
-        onReopenConfiguration={onLeave}
-        onPartnerCertificateAnswered={partnerCertificateAnswered}
         onAbandon={() => undefined}
       />
     </WorkShell>

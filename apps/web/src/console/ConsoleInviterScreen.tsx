@@ -68,7 +68,6 @@ import {
 } from "@exchange/createFromSteps";
 import { APPLIANCE_FILE_ASSURANCE } from "@exchange/fileAssurance";
 import { CreateAlertNotice } from "@exchange/CreateAlertNotice";
-import { InviterExchangeSection } from "@exchange/InviterExchangeSection";
 import { InviterSteps } from "@exchange/InviterSteps";
 import { YourFileSection } from "@exchange/YourFileSection";
 import { mintPlanFor } from "@exchange/mintPlan";
@@ -97,6 +96,7 @@ import {
   mintedAcceptKitExchange,
   mintedOverKeptConfiguration,
 } from "./keptConfigurationAcceptKit";
+import { ConsoleInviterExchangeSection } from "./ConsoleInviterExchangeSection";
 import { RecoveredExchangePanel } from "./RecoveredExchangePanel";
 import { consoleAcquiredCsv } from "./consoleAcquiredCsv";
 import { keptFilesMintNotice } from "./consoleInvitationModel";
@@ -1129,13 +1129,11 @@ export function ConsoleInviterScreen() {
       )}
       shareStep={
         invitation !== undefined && (
-          <InviterExchangeSection
+          <ConsoleInviterExchangeSection
             invitation={invitation}
-            inviterName={editor?.draft.identity ?? ""}
             run={run}
             outputs={outputs}
             failure={failure}
-            runRecord={undefined}
             warnings={warnings}
             notices={notices}
             partnerAcceptsByCli={
@@ -1156,7 +1154,6 @@ export function ConsoleInviterScreen() {
             }
             {...(keptFilesNotice !== undefined ? { keptFilesNotice } : {})}
             startSaveWarnings={startSaveWarnings}
-            serverJob
             continuesOpenedExchange={continuesOpenedExchange}
             relayCheckOffered={shareStatements.transport === "webrtc"}
             jobId={jobId}

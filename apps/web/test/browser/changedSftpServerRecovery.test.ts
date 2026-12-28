@@ -8,7 +8,7 @@ import { createElement } from "react";
 
 import "@mantine/core/styles.css";
 
-import { InviterExchangeSection } from "@exchange/InviterExchangeSection";
+import { ConsoleInviterExchangeSection } from "@console/ConsoleInviterExchangeSection";
 import { JobApiRequestError } from "@psi/jobClient/serverJobExchangeDriver";
 import { REOPEN_CONFIGURATION_LABEL } from "@console/mountedConfiguration";
 import { failureFor } from "@exchange/runFailure";
@@ -50,9 +50,8 @@ function renderRefusedRun() {
   const onTryAgain = vi.fn();
   const onStartOver = vi.fn();
   app.render(
-    createElement(InviterExchangeSection, {
+    createElement(ConsoleInviterExchangeSection, {
       invitation: { continuesOpenedExchange: true } as InviterRunBasis,
-      inviterName: "County Health Department",
       run: initialRun("inviter"),
       outputs: undefined,
       failure: failureFor("config", REFUSAL, {
@@ -60,10 +59,8 @@ function renderRefusedRun() {
         channel: "sftp",
         seat: "inviter",
       }),
-      runRecord: undefined,
       warnings: [],
       partnerAcceptsByCli: true,
-      serverJob: true,
       continuesOpenedExchange: true,
       jobId: undefined,
       reattached: undefined,

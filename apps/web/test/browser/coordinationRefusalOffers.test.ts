@@ -14,8 +14,8 @@ import { ConnectionError } from "@alcove/errors/errors";
 
 import "@mantine/core/styles.css";
 
-import { InviterExchangeSection } from "@exchange/InviterExchangeSection";
 import { WebAcceptorExchangeSection } from "@exchange/WebAcceptorExchangeSection";
+import { WebInviterExchangeSection } from "@exchange/WebInviterExchangeSection";
 import { failureFor } from "@exchange/runFailure";
 import { initialRun } from "@exchange/exchangeRun";
 
@@ -95,7 +95,7 @@ function renderInviter(failure: RunFailure): void {
     expires: EXPIRES,
   };
   app.render(
-    createElement(InviterExchangeSection, {
+    createElement(WebInviterExchangeSection, {
       invitation: invitation as GeneratedInvitation,
       inviterName: "County Health Department",
       run: initialRun("inviter"),
@@ -104,14 +104,8 @@ function renderInviter(failure: RunFailure): void {
       runRecord: undefined,
       warnings: [],
       partnerAcceptsByCli: false,
-      serverJob: false,
-      jobId: undefined,
-      reattached: undefined,
-      reattaching: false,
       onTryAgain: () => {},
       onStartOver: () => {},
-      onReopenConfiguration: () => {},
-      onPartnerCertificateAnswered: () => {},
       onAbandon: () => {},
     }),
   );
