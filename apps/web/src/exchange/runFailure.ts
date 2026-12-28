@@ -272,8 +272,8 @@ export interface RunFailure {
   retryStep?: string;
   /** Set when the failure's own message states a step outside this
    * application, as for an SFTP server that takes no password or a
-   * coordination server certificate this host does not trust. The seat offers
-   * no action. */
+   * coordination server certificate this host does not trust, or leaves the
+   * step to the report beneath it. The seat offers no action. */
   stepOutsideApp?: true;
   /** Set when a file with this side's name appeared while the partner never
    * arrived, so both sides likely set the same name. The seat offers its way
@@ -1587,7 +1587,8 @@ function securityContent(
     };
   }
   // A security failure the command line reported that is not the partner
-  // check: it may say nothing about the partner, so the report states it.
+  // check: it may say nothing about the partner, so the report states it, and
+  // no action here is known to be the step it needs.
   if (
     error instanceof RelayedTerminalError &&
     error.failureCause?.kind !== "partner-not-verified"
@@ -1596,7 +1597,9 @@ function securityContent(
       category,
       title: "The exchange stopped on a security check",
       message:
-        "The run stopped on a security check. The report below says which one.",
+        "The run stopped on a security check. The report below says which " +
+        "one. If there is something for you to do, the report says that too.",
+      stepOutsideApp: true,
       ...reportedCauseFields(sanitizedFailureMessage(error)),
     };
   // The authenticated key exchange failed closed: this connection could not

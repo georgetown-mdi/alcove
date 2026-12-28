@@ -1303,9 +1303,11 @@ describe("a console run that failed on a catalog cause", () => {
     expect(failure).toMatchObject({
       title: "The exchange stopped on a security check",
       message:
-        "The run stopped on a security check. The report below says which one.",
+        "The run stopped on a security check. The report below says which " +
+        "one. If there is something for you to do, the report says that too.",
       category: "security",
       retry: "withheld",
+      stepOutsideApp: true,
       reportedCause: "a message failed its integrity check",
     });
   });

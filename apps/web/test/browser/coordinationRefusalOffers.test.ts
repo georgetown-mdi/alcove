@@ -19,6 +19,8 @@ import { WebInviterExchangeSection } from "@web/WebInviterExchangeSection";
 import { failureFor } from "@exchange/runFailure";
 import { initialRun } from "@exchange/exchangeRun";
 
+import { RelayedTerminalError } from "@psi/jobClient/serverJobExchangeDriver";
+
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 
 import type { AcceptableInvitation } from "@psi/acceptInvitation";
@@ -143,6 +145,40 @@ function offers(name: string): boolean {
     (control) => control.textContent.trim(),
   ).includes(name);
 }
+
+// A security failure the console relays with no cause it knows may say nothing
+// about the partner or the invitation, so neither seat offers a new one.
+describe.each([
+  { name: "no cause", cause: undefined, freshInvitation: false },
+  {
+    name: "a failed partner check",
+    cause: { kind: "partner-not-verified" } as const,
+    freshInvitation: true,
+  },
+])("a relayed security failure with $name", ({ cause, freshInvitation }) => {
+  const outcome = freshInvitation
+    ? "offers a fresh invitation"
+    : "offers no action";
+  test.each([
+    { seat: "inviter", render: renderInviter },
+    { seat: "acceptor", render: renderAcceptor },
+  ] as const)(`${outcome} in the $seat's alert`, async ({ seat, render }) => {
+    render(
+      failureFor(
+        "security",
+        Object.assign(
+          new RelayedTerminalError("a message failed its integrity check"),
+          { failureCause: cause },
+        ),
+        { channel: "sftp", seat },
+      ),
+    );
+
+    await expect.element(page.getByRole("alert")).toBeVisible();
+    expect(offers(FRESH_INVITATION)).toBe(freshInvitation);
+    expect(offers("Try again")).toBe(false);
+  });
+});
 
 describe.each(KINDS)("a $name registration failure", (spec) => {
   const failure = (seat: "inviter" | "acceptor") =>
