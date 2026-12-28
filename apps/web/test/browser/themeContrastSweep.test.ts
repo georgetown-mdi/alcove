@@ -13,6 +13,7 @@ import { ROUTE_STATES, declaredRoutes, leaveRouteState } from "./routeStates";
 import {
   expectAaClean,
   mountAndSweep,
+  sweepContrast,
   sweepControlBoundaries,
 } from "./contrastSweep";
 import { createAppMount } from "./renderApp";
@@ -70,6 +71,33 @@ describe("primary-route contrast sweep (WCAG 2.1 AA)", () => {
       expect(
         sweepControlBoundaries(fixture).failures.map(({ control }) => control),
       ).toEqual(['<input> "Faint"']);
+    } finally {
+      fixture.remove();
+    }
+  });
+
+  test("the sweep measures a field's value, or its placeholder while empty", () => {
+    const faint = `style="color: #bbbbbb"`;
+    const fixture = document.createElement("div");
+    fixture.style.background = "#ffffff";
+    fixture.innerHTML = `
+      <style>.faint-hint::placeholder { color: #bbbbbb; }</style>
+      <input aria-label="Value" value="Faint value" ${faint}>
+      <textarea aria-label="Note" ${faint}>Faint note</textarea>
+      <select aria-label="Choice" ${faint}><option>Faint choice</option></select>
+      <input aria-label="Empty" class="faint-hint" placeholder="Faint hint">
+      <input aria-label="Filled" class="faint-hint" placeholder="Unshown hint" value="Dark value">
+      <input aria-label="Blank" ${faint}>
+      <input type="checkbox" aria-label="Checkbox" ${faint}>
+      <input aria-label="Disabled" value="Disabled value" disabled ${faint}>`;
+    document.body.appendChild(fixture);
+    try {
+      expect(sweepContrast(fixture).failures.map(({ text }) => text)).toEqual([
+        "Faint value",
+        "Faint note",
+        "Faint choice",
+        "Faint hint",
+      ]);
     } finally {
       fixture.remove();
     }

@@ -528,7 +528,8 @@ others cannot. Which WCAG 2.1 criterion each one is evidence for is mapped in
 
 - The contrast sweep (`contrastSweep.ts`, run by `themeContrastSweep.test.ts`
   on the hosted profile and `themeContrastSweepConsole.test.ts` on the
-  console's) measures every rendered text element against the WCAG AA floor,
+  console's) measures every rendered text element, field value, and empty field's
+  placeholder against the WCAG AA floor,
   and the resting border or fill of every field, checkbox, radio, and switch
   against 3:1, in both color schemes. It runs on the same route states as the
   rule scan (`routeStates.ts`, and on the console `consoleStates.ts`), and the
