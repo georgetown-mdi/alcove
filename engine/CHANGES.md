@@ -1,4 +1,17 @@
+# Version 2.0.6-alcove.8
+
+Chore:
+
+- The `win32-x64` addon has a version resource, which Windows shows under
+  Properties, Details: the Alcove project's copyright, the engine's version, and
+  that the engine is based on OpenMined PSI. A build step fails if the addon does
+  not show that copyright. No engine source changed.
+
 # Version 2.0.6-alcove.7
+
+Built from this repository by the `PSI Engine Release` workflow at commit
+`5bc84a42bba5ed397b3d3fecaf1ae0eb78f1b334`, and published as the GitHub Release
+`engine-v2.0.6-alcove.7`.
 
 Chore:
 
