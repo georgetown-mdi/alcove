@@ -75,7 +75,7 @@ test("valid terms still prepare", () => {
       ],
     },
     "Party A",
-    [{ short_id: "123456789" }, { short_id: "987654321" }],
+    [{ short_id: "536221234" }, { short_id: "987654321" }],
     columns,
   );
   expect(prepared.linkageTerms.linkageFields).toEqual([

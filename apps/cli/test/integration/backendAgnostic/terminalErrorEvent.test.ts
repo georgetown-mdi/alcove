@@ -439,7 +439,14 @@ test(
     const { linkageTerms } = prepareForExchange(
       {},
       "config",
-      [{ ssn: "223456789" }],
+      [
+        {
+          ssn: "223456789",
+          last_name: "SMITH",
+          first_name: "JOHN",
+          date_of_birth: "19900115",
+        },
+      ],
       CSV_FIELDS,
     );
     const connection = {

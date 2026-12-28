@@ -60,9 +60,17 @@ export function blankMatchingColumns(params: {
   return [...blank.values()];
 }
 
+/** The most distinct cells {@link fieldHasValue} remembers it has tried: every
+ * value a masked `***-**-1234` column can hold, and few enough to cost little
+ * where a column's cells are all distinct. */
+const TRIED_CELLS_MAX = 10_000;
+
 /**
  * Whether `field` has a non-empty value after cleaning in some row, stopping
  * at the first. True over no rows, which leave nothing to call blank.
+ *
+ * A cell already tried is not cleaned again, so a column that holds one value,
+ * or none, in every row costs one cleaning.
  *
  * It reads one row at a time, so it does not see a value that the
  * shared-value screens or a key element's own steps drop later.
@@ -71,8 +79,12 @@ export function fieldHasValue(
   field: StandardizedField,
   rows: ReadonlyArray<CSVRow>,
 ): boolean {
-  return (
-    rows.length === 0 ||
-    rows.some((row) => field.evaluateRow(row).some((value) => value !== ""))
-  );
+  if (rows.length === 0) return true;
+  const tried = new Set<string | undefined>();
+  return rows.some((row) => {
+    const cell = field.rawCell(row);
+    if (tried.has(cell)) return false;
+    if (tried.size < TRIED_CELLS_MAX) tried.add(cell);
+    return field.evaluateRow(row).some((value) => value !== "");
+  });
 }

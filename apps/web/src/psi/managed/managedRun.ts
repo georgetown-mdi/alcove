@@ -45,6 +45,7 @@ import {
   isShardStalled,
   isTrustBoundaryFailure,
 } from "@alcove/core/failureClass";
+import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import { ReceiptVerificationError } from "@alcove/core/records/signedReceipt";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 
@@ -56,6 +57,7 @@ import {
   ProviderTurnMintError,
   turnKeyFailureOf,
 } from "../transport/providerTurn";
+import { blankColumnsStoppedOver } from "../blankColumns";
 import { failedWithDefaultRelayOff } from "../transport/iceGathering";
 import { hasRecoveryHint } from "../authenticateExchange";
 import { isPartnerNoShow } from "../transport/waitForConnection";
@@ -631,6 +633,16 @@ export function rerunFailureLastRun(
   }
   if (error instanceof LinkageTermsUnsatisfiableError && !dataExchangeStarted)
     return failedRun(at, "failed", "terms-shortfall");
+  const blankColumns = blankColumnsStoppedOver(error);
+  if (blankColumns !== undefined && !dataExchangeStarted) {
+    const named = blankColumns.filter(
+      ({ name }) => name.length <= MAX_NAME_LENGTH,
+    );
+    return {
+      ...failedRun(at, "failed", "matching-column-blank"),
+      ...(named.length > 0 && { blankColumns: named }),
+    };
+  }
   if (isPartnerNoShow(error) && !dataExchangeStarted) return missedRun(at);
   if (isSharedNameFailure(error) && !dataExchangeStarted)
     return failedRun(at, "failed", "shared-name");
@@ -720,6 +732,7 @@ export type BenignRerunOutcome =
   | "custody-unreadable"
   | "input"
   | "terms-shortfall"
+  | "matching-column-blank"
   | "already-running"
   | "missed"
   | "shared-name"
@@ -765,7 +778,8 @@ export type BenignRerunOutcome =
  *
  * `dataExchangeStarted` (from {@link ManagedRerunOptions.onDataExchangeStart})
  * gates every outcome whose copy tells the operator nothing left this device:
- * `"missed"`, `"shared-name"`, and `"terms-shortfall"` share the guard their
+ * `"missed"`, `"shared-name"`, `"terms-shortfall"`, and
+ * `"matching-column-blank"` share the guard their
  * bookkeeping counterpart applies in {@link rerunFailureLastRun}, so the state a surface
  * shows and the outcome the record holds cannot disagree.
  * `"custody-unreadable"` is guarded here alone, since its stamp is always
@@ -790,6 +804,8 @@ export function benignRerunOutcome(
     return managedInputFailureKind(error.rejection);
   if (error instanceof LinkageTermsUnsatisfiableError && !dataExchangeStarted)
     return "terms-shortfall";
+  if (blankColumnsStoppedOver(error) !== undefined && !dataExchangeStarted)
+    return "matching-column-blank";
   if (error instanceof ManagedExchangeLockUnavailableError)
     return "already-running";
   if (isPartnerNoShow(error) && !dataExchangeStarted) return "missed";

@@ -121,6 +121,8 @@ export interface ExchangeFileInput {
   includeOwnColumns?: OwnColumnSelection;
   /** See {@link ExchangeSpecAssembly.includeMatchingKey}. */
   includeMatchingKey?: boolean;
+  /** See {@link ExchangeSpecAssembly.allowedBlankColumns}. */
+  allowedBlankColumns?: Array<string>;
   /** See {@link ExchangeSpecAssembly.csvDelimiter}. */
   csvDelimiter?: string;
   /** Notes about the file that no reader acts on. */
@@ -160,6 +162,13 @@ interface ExchangeSpecAssembly {
    */
   includeMatchingKey?: boolean;
   /**
+   * The columns of this party's own input that may hold no value in any row
+   * though the keys match on them (`blankMatchingColumns`,
+   * `@alcove/standardization/blankColumns`). Local like
+   * {@link includeOwnColumns}.
+   */
+  allowedBlankColumns?: Array<string>;
+  /**
    * The delimiter this party reads its CSV and writes its result with, or
    * `detect`. Local; omitted means commas. Validated against `csvDelimiter.ts`.
    */
@@ -196,6 +205,9 @@ export function assembleExchangeSpec(
       : {}),
     ...(input.includeMatchingKey !== undefined
       ? { includeMatchingKey: input.includeMatchingKey }
+      : {}),
+    ...(input.allowedBlankColumns !== undefined
+      ? { allowedBlankColumns: input.allowedBlankColumns }
       : {}),
     ...(input.csvDelimiter !== undefined
       ? { csvDelimiter: input.csvDelimiter }

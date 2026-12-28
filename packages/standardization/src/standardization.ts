@@ -2032,6 +2032,11 @@ export class StandardizedField {
     return this.realizeRow(row).values;
   }
 
+  /** The cell of `row` that {@link evaluateRow} cleans, and all it reads. */
+  rawCell(row: CSVRow): string | undefined {
+    return readRowColumn(row, this.inputColumn);
+  }
+
   /**
    * Return the standardized values for the row at `index`.
    *
@@ -2162,7 +2167,7 @@ export class StandardizedField {
   }
 
   private realizeRow(row: CSVRow): RealizedFieldValues {
-    const raw = readRowColumn(row, this.inputColumn);
+    const raw = this.rawCell(row);
     if (raw === undefined) return noRealizedValues();
     const provenance: FanOutProvenance = { fromUnlistedFunction: false };
     const result = runCompiledPipeline(raw, this.compiledSteps, provenance);

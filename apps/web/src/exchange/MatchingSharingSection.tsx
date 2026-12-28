@@ -9,7 +9,10 @@ import {
   hasMultipleIdentifiers,
 } from "@psi/metadataEditing";
 
+import { blankColumnsProblem, notAllowedBlank } from "@psi/blankColumns";
+
 import { ColumnName, isolatedColumnName } from "@components/ColumnName";
+import { BlankColumnRow } from "@components/BlankColumnRow";
 import { useDeferredAnnouncement } from "@components/useDeferredAnnouncement";
 
 import {
@@ -32,6 +35,7 @@ import type {
   OutputDirection,
 } from "@psi/authoring/advancedInvite";
 import type { Algorithm } from "@alcove/linkage-terms/algorithm";
+import type { BlankColumnsControl } from "@psi/blankColumns";
 import type { DisclosureChoice } from "@psi/metadataEditing";
 import type { MatchingKeyUnavailableReason } from "@alcove/linkage-terms/matchingKeyAvailability";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
@@ -90,6 +94,7 @@ export function MatchingSharingSection({
   onOwnColumns,
   matchingKey,
   onMatchingKey,
+  blankColumns,
   announcement,
   onContinue,
 }: {
@@ -129,6 +134,9 @@ export function MatchingSharingSection({
     withheld: MatchingKeyUnavailableReason | undefined;
   };
   onMatchingKey: (chosen: boolean) => void;
+  /** The "May be blank" checkbox under each blank column
+   * ({@link BlankColumnRow}); absent where the app offers none. */
+  blankColumns?: BlankColumnsControl;
   /** The notice from the last column or method edit, announced politely and
    * rendered under the table; empty when that edit changed nothing else. */
   announcement: string;
@@ -174,6 +182,15 @@ export function MatchingSharingSection({
   const multipleIdentifiers = hasMultipleIdentifiers(metadata);
   const conflictAnnouncement = useDeferredAnnouncement(
     multipleIdentifiers ? "Problem: choose a single record identifier." : "",
+  );
+  // The row and the Problems entry that name a blank column appear when the
+  // sweep of the file ends, which no focus or edit of the person's marks.
+  const blank = notAllowedBlank(
+    blankColumns?.blank ?? [],
+    blankColumns?.allowed,
+  );
+  const blankAnnouncement = useDeferredAnnouncement(
+    blank.length === 0 ? "" : `Problem: ${blankColumnsProblem(blank)}`,
   );
   return (
     <>
@@ -267,6 +284,17 @@ export function MatchingSharingSection({
                     </td>
                   </tr>
                 )}
+                {blankColumns !== undefined && (
+                  <BlankColumnRow
+                    column={column.name}
+                    control={blankColumns}
+                    row={(content) => (
+                      <tr>
+                        <td colSpan={3}>{content}</td>
+                      </tr>
+                    )}
+                  />
+                )}
               </Fragment>
             ))}
           </tbody>
@@ -293,6 +321,14 @@ export function MatchingSharingSection({
       </VisuallyHidden>
       <VisuallyHidden role="status" aria-live="polite" aria-atomic="true">
         {conflictAnnouncement}
+      </VisuallyHidden>
+      <VisuallyHidden
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        data-testid="blank-columns-announcement"
+      >
+        {blankAnnouncement}
       </VisuallyHidden>
       {sent.length > 0 ? (
         <>

@@ -40,7 +40,7 @@ const ACTION_TIMEOUT_MS = 5_000;
 // are fine -- invitation generation parses and infers, it does not deduplicate.
 function writeLargeCsv(dir: string): string {
   const header = "ssn,first_name,last_name,dob\n";
-  const dataRow = "123456789,Alice,Smith,1990-01-02\n";
+  const dataRow = "536221234,Alice,Smith,1990-01-02\n";
   const targetBytes = 5 * 1024 * 1024;
   const rows = Math.ceil(targetBytes / dataRow.length);
   const path = join(dir, "large.csv");

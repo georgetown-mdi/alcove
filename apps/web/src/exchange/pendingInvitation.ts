@@ -97,6 +97,7 @@ interface StoredRecord {
   standardization?: Standardization;
   includeOwnColumns?: OwnColumnSelection;
   includeMatchingKey?: true;
+  allowedBlankColumns?: Array<string>;
   allowedRelays?: Array<string>;
   ownRelay?: OwnRelay;
   defaultRelayOn?: true;
@@ -141,6 +142,9 @@ export function writePendingInvitation(
       : {}),
     ...(invitation.includeMatchingKey !== undefined
       ? { includeMatchingKey: invitation.includeMatchingKey }
+      : {}),
+    ...(invitation.allowedBlankColumns !== undefined
+      ? { allowedBlankColumns: invitation.allowedBlankColumns }
       : {}),
     ...(invitation.allowedRelays !== undefined
       ? { allowedRelays: [...invitation.allowedRelays] }
@@ -303,6 +307,7 @@ const STORED_MEMBERS: ReadonlySet<string> = new Set(
     standardization: true,
     includeOwnColumns: true,
     includeMatchingKey: true,
+    allowedBlankColumns: true,
     allowedRelays: true,
     ownRelay: true,
     defaultRelayOn: true,
@@ -405,6 +410,13 @@ function storedRecordOf(
     fields;
   if (includeMatchingKey !== undefined && includeMatchingKey !== true)
     return undefined;
+  const { allowedBlankColumns } = fields;
+  if (
+    allowedBlankColumns !== undefined &&
+    (!isColumnList(allowedBlankColumns) ||
+      allowedBlankColumns.some((name) => !columns.includes(name)))
+  )
+    return undefined;
   if (allowedRelays !== undefined && !isAllowedRelayList(allowedRelays))
     return undefined;
   if (fields.defaultRelayOn !== undefined && fields.defaultRelayOn !== true)
@@ -459,6 +471,7 @@ function storedRecordOf(
     ...(standardization !== undefined ? { standardization } : {}),
     ...(includeOwnColumns !== undefined ? { includeOwnColumns } : {}),
     ...(includeMatchingKey !== undefined ? { includeMatchingKey } : {}),
+    ...(allowedBlankColumns !== undefined ? { allowedBlankColumns } : {}),
     ...(allowedRelays !== undefined ? { allowedRelays } : {}),
     ...(ownRelay !== undefined ? { ownRelay } : {}),
     ...(fields.defaultRelayOn === true ? { defaultRelayOn: true } : {}),
@@ -558,6 +571,9 @@ async function pendingInvitationOf(
         : {}),
       ...(stored.includeMatchingKey !== undefined
         ? { includeMatchingKey: stored.includeMatchingKey }
+        : {}),
+      ...(stored.allowedBlankColumns !== undefined
+        ? { allowedBlankColumns: stored.allowedBlankColumns }
         : {}),
       ...(token.connectionEndpoint !== undefined
         ? { connectionEndpoint: token.connectionEndpoint }

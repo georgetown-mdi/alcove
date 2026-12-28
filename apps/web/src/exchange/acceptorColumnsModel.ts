@@ -9,7 +9,6 @@ import {
 } from "@alcove/standardization/standardization";
 import { decideLinkageTermsVerdict } from "@alcove/standardization/linkageSatisfiability";
 import { defaultStepsForType } from "@alcove/standardization/builtInStandardization";
-import { isSilentEmpty } from "@alcove/standardization/fieldCoverage";
 import { isStepValid } from "@alcove/standardization/standardizationStepParams";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
@@ -37,6 +36,7 @@ import {
   refusedCleaningFanOut,
 } from "@psi/standardizationAuthoring";
 
+import { blankColumnsProblem } from "@psi/blankColumns";
 import { defaultStandardizationForRows } from "@psi/authoring/advancedInvite";
 import { fieldLabels } from "@psi/authoring/linkageFieldLabel";
 
@@ -56,7 +56,6 @@ import type {
 } from "@alcove/standardization/linkageSatisfiability";
 import type { CSVRow } from "@alcove/csv/file";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
-import type { FieldValueCoverage } from "@alcove/standardization/fieldCoverage";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 import type {
@@ -65,6 +64,8 @@ import type {
 } from "@psi/standardizationAuthoring";
 import type { AcceptorDataEdits } from "@psi/acceptInvitation";
 import type { AlertContent } from "@components/csvIntake";
+import type { BlankFieldState } from "@psi/blankColumns";
+import type { BlankMatchingColumn } from "@alcove/failure-causes/failureCause";
 import type { DisclosureChoice } from "@psi/metadataEditing";
 import type { ProfiledDateInputFormats } from "@psi/authoring/advancedInvite";
 
@@ -638,6 +639,9 @@ interface AcceptorLaunchStepBlocks {
    * re-key at the command line. While the missing key is being made, the line
    * saying so (`MAKING_SIGNING_KEY`). */
   signingIdentityDivergence?: string;
+  /** The columns the agreed keys match on that are blank and not allowed to
+   * be. */
+  blankColumns?: ReadonlyArray<BlankMatchingColumn>;
 }
 
 const NO_STEP_BLOCKS: AcceptorLaunchStepBlocks = {
@@ -693,7 +697,7 @@ export function deadKeyNotice(deadKeyCount: number): AlertContent {
  * duplicate-matching setting moved since consent, whose control is back on the
  * review step. Then the verdict, the count-only refusal, the over-long name
  * notice, the identifier rule, the cleaning steps, the shared-value limits,
- * the connection, and the file-handling and connection-tuning cards -- so an
+ * the columns that are blank and not allowed to be, the connection, and the file-handling and connection-tuning cards -- so an
  * operator working down the screen is sent to the first unresolved card. The signing-identity divergence
  * comes last of all: it is the one reason whose remedies are both off this
  * screen. Each reason is
@@ -708,6 +712,10 @@ export function acceptorLaunchBlockedReason(
   return (
     leadingStepBlockedReason(stepBlocks) ??
     columnsBlockedReason(verdict, editorState, invitationTerms) ??
+    (stepBlocks.blankColumns === undefined ||
+    stepBlocks.blankColumns.length === 0
+      ? undefined
+      : blankColumnsProblem(stepBlocks.blankColumns)) ??
     trailingStepBlockedReason(stepBlocks)
   );
 }
@@ -848,8 +856,8 @@ export function acceptorStandardizationValid(
 }
 
 /**
- * The launch payload: the edited `{ metadata, standardization }`, the exact shape
- * {@link AcceptorDataEdits} expects. The pair is the SAME one the verdict consumed,
+ * The launch payload: the edited `{ metadata, standardization }`, and the columns
+ * allowed to be blank. The pair is the SAME one the verdict consumed,
  * so the gate and the run cannot disagree.
  *
  * It includes no coverage advisory: partial coverage stops the launch
@@ -857,14 +865,18 @@ export function acceptorStandardizationValid(
  * one whose every agreed key the file can produce, and there is nothing left to warn
  * the run surface about.
  */
-export function acceptorLaunchPayload(editorState: {
-  metadata: Metadata;
-  standardization: Standardization;
-}): { edits: AcceptorDataEdits } {
+export function acceptorLaunchPayload(
+  editorState: {
+    metadata: Metadata;
+    standardization: Standardization;
+  },
+  allowedBlankColumns?: Array<string>,
+): { edits: AcceptorDataEdits } {
   return {
     edits: {
       metadata: editorState.metadata,
       standardization: editorState.standardization,
+      ...(allowedBlankColumns !== undefined ? { allowedBlankColumns } : {}),
     },
   };
 }
@@ -1170,9 +1182,10 @@ interface AcceptorCleaningAttention {
 
 /**
  * Derive the Cleaning tab's attention state from the effective standardization, the
- * full-CSV coverage, and whether the coverage sweep failed for
- * good. A field is "failing" when its transform drops every row ({@link isSilentEmpty})
- * or an authored step is invalid; the count de-duplicates by field name. A dead key
+ * state of each field the full-CSV coverage found blank, and whether the coverage
+ * sweep failed for good. A field is "failing" when a run would stop over it
+ * ({@link BlankFieldState}) or an authored step is invalid; the count
+ * de-duplicates by field name. A dead key
  * raises none: the columns step states it, and the acceptor cannot fix it on
  * this tab. A `coverageUnavailable` sweep (a deterministic coverage failure)
  * raises attention as the lowest-priority reason -- with no field count -- so
@@ -1180,17 +1193,16 @@ interface AcceptorCleaningAttention {
  */
 export function acceptorCleaningAttention(
   standardization: Standardization,
-  rates: ReadonlyMap<string, FieldValueCoverage> | null,
+  blankStates: ReadonlyMap<string, BlankFieldState>,
   coverageUnavailable: boolean,
 ): AcceptorCleaningAttention {
   const failing = new Set<string>();
   for (const transformation of standardization) {
-    const rate = rates?.get(transformation.output);
-    const silentEmpty = rate !== undefined && isSilentEmpty(rate);
+    const blank = blankStates.get(transformation.output) === "stops";
     const invalid = (transformation.steps ?? []).some(
       (step) => !isStepValid(step),
     );
-    if (silentEmpty || invalid) failing.add(transformation.output);
+    if (blank || invalid) failing.add(transformation.output);
   }
   const failingFieldCount = failing.size;
   const needsAttention = failingFieldCount > 0 || coverageUnavailable;

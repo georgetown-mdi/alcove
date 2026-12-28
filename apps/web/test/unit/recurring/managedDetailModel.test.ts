@@ -379,6 +379,11 @@ describe("runHistoryEntries renders each kept run", () => {
     },
     {
       outcome: "failed" as const,
+      failureKind: "matching-column-blank" as const,
+      label: "Failed",
+    },
+    {
+      outcome: "failed" as const,
       failureKind: "auth" as const,
       label: "Failed",
     },
@@ -568,6 +573,10 @@ describe("lastRunMayHaveSentPayload matches the run history's own line", () => {
     { outcome: "failed" as const, failureKind: "auth" as const },
     { outcome: "failed" as const, failureKind: "input" as const },
     { outcome: "failed" as const, failureKind: "terms-shortfall" as const },
+    {
+      outcome: "failed" as const,
+      failureKind: "matching-column-blank" as const,
+    },
     { outcome: "failed" as const, failureKind: "custody-unreadable" as const },
     {
       outcome: "failed" as const,

@@ -76,7 +76,6 @@ import type { AcceptorColumnsState } from "@exchange/acceptorColumnsModel";
 import type { CSVRow } from "@alcove/csv/file";
 import type { CleaningSettings } from "@psi/standardizationAuthoring";
 import type { DisclosureChoice } from "@psi/metadataEditing";
-import type { FieldValueCoverage } from "@alcove/standardization/fieldCoverage";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { SemanticType } from "@alcove/linkage-terms/semanticType";
@@ -2805,20 +2804,10 @@ describe("acceptor cleaning attention", () => {
   });
 
   test("a silent-empty field raises attention with the failing-field count", () => {
-    const transformation = satisfiable.editorState.standardization[0];
-    const output = transformation.output;
-    const collapsed: FieldValueCoverage = {
-      output,
-      input: transformation.input,
-      total: 10,
-      produced: 0,
-      rate: 0,
-      unavailable: false,
-    };
-    const rates = new Map<string, FieldValueCoverage>([[output, collapsed]]);
+    const { output } = satisfiable.editorState.standardization[0];
     const attention = acceptorCleaningAttention(
       satisfiable.editorState.standardization,
-      rates,
+      new Map([[output, "stops"]]),
       false,
     );
     expect(attention.needsAttention).toBe(true);
@@ -2829,7 +2818,7 @@ describe("acceptor cleaning attention", () => {
   test("an unavailable coverage sweep raises attention with a distinct rail value", () => {
     const attention = acceptorCleaningAttention(
       satisfiable.editorState.standardization,
-      null,
+      new Map(),
       true,
     );
     expect(attention.needsAttention).toBe(true);

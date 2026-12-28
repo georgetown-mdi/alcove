@@ -37,7 +37,7 @@ const COLUMNS = [
 ];
 const ROWS: Array<CSVRow> = [
   {
-    ssn: "900-31-2245",
+    ssn: "372-31-2245",
     first_name: "Maria",
     last_name: "Alvarez",
     dob: "03/07/1988",

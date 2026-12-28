@@ -31,6 +31,7 @@ export const MANAGED_FAILURE_TIER_EVIDENCE: Record<
 > = {
   input: failed("input"),
   "terms-shortfall": failed("terms-shortfall"),
+  "matching-column-blank": failed("matching-column-blank"),
   "too-large": failed("too-large"),
   "terms-change": failed("terms-change"),
   "partner-set-too-large": failed("partner-set-too-large"),

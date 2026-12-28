@@ -37,6 +37,9 @@ export interface FieldValueCoverage {
    * row. Must not be read as a 0% collapse.
    */
   unavailable: boolean;
+  /** Set where rows were {@link produced} and every value was an empty
+   * string. */
+  onlyEmptyValues?: true;
 }
 
 /**
@@ -78,7 +81,7 @@ export function createFieldCoverageAccumulator(
         field = null;
       }
     }
-    return { ...base, field, produced: 0 };
+    return { ...base, field, produced: 0, valueSeen: false };
   });
 
   let total = 0;
@@ -88,7 +91,9 @@ export function createFieldCoverageAccumulator(
       for (const entry of fields) {
         if (entry.field === null) continue;
         try {
-          if (entry.field.evaluateRow(row).length > 0) entry.produced++;
+          const values = entry.field.evaluateRow(row);
+          if (values.length > 0) entry.produced++;
+          entry.valueSeen ||= values.some((value) => value !== "");
         } catch {
           entry.field = null;
           entry.produced = 0;
@@ -103,6 +108,9 @@ export function createFieldCoverageAccumulator(
         produced: entry.produced,
         rate: total > 0 ? entry.produced / total : 0,
         unavailable: entry.field === null,
+        ...(entry.produced > 0 && !entry.valueSeen
+          ? { onlyEmptyValues: true as const }
+          : {}),
       }));
     },
   };
@@ -128,4 +136,16 @@ export function computeFieldCoverage(
  */
 export function isSilentEmpty(coverage: FieldValueCoverage): boolean {
   return !coverage.unavailable && coverage.total > 0 && coverage.produced === 0;
+}
+
+/**
+ * Whether a computable field over a non-empty CSV has no value in any row: it
+ * produced no key ({@link isSilentEmpty}), or only empty strings. The rule a
+ * run stops on (`fieldHasValue`, `./blankColumns.ts`).
+ */
+export function producesNoValue(coverage: FieldValueCoverage): boolean {
+  return (
+    isSilentEmpty(coverage) ||
+    (!coverage.unavailable && coverage.onlyEmptyValues === true)
+  );
 }

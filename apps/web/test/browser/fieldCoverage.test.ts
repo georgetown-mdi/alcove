@@ -20,7 +20,12 @@ afterEach(app.unmount);
 describe("FieldCoverage pending copy", () => {
   test("defaults to the near-instant local check copy", async () => {
     app.render(
-      createElement(FieldCoverage, { rate: undefined, pending: true }),
+      createElement(FieldCoverage, {
+        rate: undefined,
+        type: "ssn",
+        blankState: undefined,
+        pending: true,
+      }),
     );
     await expect
       .element(
@@ -35,6 +40,8 @@ describe("FieldCoverage pending copy", () => {
     app.render(
       createElement(FieldCoverage, {
         rate: undefined,
+        type: "ssn",
+        blankState: undefined,
         pending: true,
         pendingLabel: CONSOLE_COVERAGE_PENDING_LABEL,
       }),

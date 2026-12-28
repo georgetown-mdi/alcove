@@ -24,20 +24,22 @@ import { disclosedColumnNames } from "@alcove/linkage-terms/metadata";
 import { turnServerEntries } from "@alcove/connection-settings/connection";
 
 import {
+  BLANK_COLUMN_UNNAMED_CLAUSE,
+  MISSING_INPUT_CLAUSE,
+  recordedRelayStep,
+} from "@psi/managed/managedFailureNotice";
+import {
   MAX_RELAY_URL_LENGTH,
   RELAY_URL_FIELD_LABELS,
   WEBSOCKET_RELAY_URL_LABEL,
 } from "@psi/transport/ownRelaySetting";
-import {
-  MISSING_INPUT_CLAUSE,
-  recordedRelayStep,
-} from "@psi/managed/managedFailureNotice";
 import {
   OVERSIZED_INPUT_CLAUSE,
   TERMS_MAY_BE_DISCLOSED,
   tooLargeFailureClause,
 } from "@psi/managed/managedFailureCopy";
 import { OWN_FOLDER_LABEL, PARTNER_FOLDER_LABEL } from "@psi/sftpServerFields";
+import { blankColumnsClause } from "@psi/blankColumns";
 import { dateTimeLabel } from "@psi/formatting";
 import { defaultRelayRefusalReason } from "@psi/transport/defaultRelayRefusal";
 import { recentRunsOf } from "@psi/managed/managedRecordLastRun";
@@ -438,6 +440,7 @@ const FAILURE_KIND_LABELS: Record<
   "custody-unreadable": "part of this exchange's stored copy could not be read",
   input: "your input file could not be used",
   "terms-shortfall": "your input file does not cover every agreed key",
+  "matching-column-blank": BLANK_COLUMN_UNNAMED_CLAUSE,
   "partner-set-too-large": "your partner's set is too large for this browser",
   "partner-refused-set": "your partner's run refused to send its set",
   "partner-storage": "your partner could not save the new secret",
@@ -482,6 +485,8 @@ function failureLabel(entry: ManagedExchangeLastRun): string | undefined {
     return OVERSIZED_INPUT_CLAUSE;
   if (kind === "input" && entry.missingInput === true)
     return MISSING_INPUT_CLAUSE;
+  if (kind === "matching-column-blank" && entry.blankColumns !== undefined)
+    return blankColumnsClause(entry.blankColumns);
   if (kind === "too-large") return tooLargeFailureClause(entry);
   const relayStep = recordedRelayStep(entry);
   return relayStep === undefined
@@ -544,6 +549,7 @@ const FAILURE_DISCLOSURE_POSITIONS: Readonly<
   "custody-unreadable": "nothing-sent",
   input: "nothing-sent",
   "terms-shortfall": "nothing-sent",
+  "matching-column-blank": "nothing-sent",
   "signing-identity-missing": "nothing-sent",
   "turn-provider-credential": "nothing-sent",
   // Recorded only before the data exchange begins (`rerunFailureLastRun`,

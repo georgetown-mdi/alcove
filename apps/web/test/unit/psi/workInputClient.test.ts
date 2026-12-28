@@ -397,6 +397,28 @@ describe("postJobInputCoverage", () => {
     });
   });
 
+  test("passes through that every value of a field was empty", async () => {
+    const rates = [
+      {
+        output: "name",
+        input: "first_name",
+        produced: 2,
+        total: 2,
+        rate: 1,
+        unavailable: false,
+        onlyEmptyValues: true,
+      },
+    ];
+    expect(
+      await postJobInputCoverage(
+        READ,
+        STANDARDIZATION,
+        new AbortController().signal,
+        () => Promise.resolve(jsonResponse({ rates })),
+      ),
+    ).toEqual({ kind: "rates", rates });
+  });
+
   test("states the party's own delimiter in the sweep body", async () => {
     // The sweep reads the same mounted file the run does, so a coverage rate
     // computed on another reading would report on columns the run never sees.
@@ -484,6 +506,14 @@ describe("postJobInputCoverage", () => {
         unavailable: "no",
       },
       { output: "", input: "first_name", produced: 2, total: 2, rate: 1 },
+      {
+        output: "name",
+        input: "first_name",
+        produced: 2,
+        total: 2,
+        rate: 1,
+        onlyEmptyValues: false,
+      },
     ]) {
       const result = await postJobInputCoverage(
         READ,

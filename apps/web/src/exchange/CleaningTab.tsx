@@ -10,8 +10,6 @@ import {
 } from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
 
-import { isSilentEmpty } from "@alcove/standardization/fieldCoverage";
-
 import {
   FieldCoverage,
   coverageUnavailableMessage,
@@ -22,10 +20,10 @@ import { CleaningErrorBoundary } from "@components/CleaningErrorBoundary";
 import { StandardizationCards } from "@components/StandardizationCards";
 
 import { declaredFieldsFor } from "@psi/inviterEditor";
+import { draftBlankFieldStates } from "@psi/inviterModel";
 import { fieldLabels } from "@psi/authoring/linkageFieldLabel";
 import { isolatedColumnName } from "@components/ColumnName";
 import styles from "@styles/app.module.css";
-import { transformationsChecked } from "@psi/inviterModel";
 
 import type { CleaningSettings } from "@psi/standardizationAuthoring";
 import type { ColumnSamples } from "@psi/columnSamples";
@@ -111,19 +109,19 @@ export function CleaningTab({
     .map((transformation) => `${transformation.output}=${transformation.input}`)
     .join(",");
 
-  const checked = useMemo(
-    () => transformationsChecked(editor.draft),
-    [editor.draft],
+  const blankStates = useMemo(
+    () => draftBlankFieldStates(editor.draft, rates),
+    [editor.draft, rates],
   );
   const silentEmpty = useMemo(
     () =>
       silentEmptyAnnouncement({
-        rates,
-        standardization: checked,
+        blankStates,
+        standardization: editor.draft.standardization,
         declaredFields,
         commonIdNames: names,
       }),
-    [rates, checked, declaredFields, names],
+    [blankStates, editor.draft.standardization, declaredFields, names],
   );
   const unavailableMessage = coverageUnavailableMessage(coverageRefusedColumns);
   const coverageAnnouncement = coverageUnavailable
@@ -206,21 +204,16 @@ export function CleaningTab({
           onInputColumnChange={onFieldInput}
           onAddField={expertMode ? onFieldAdded : undefined}
           onRemoveField={expertMode ? onFieldRemoved : undefined}
-          renderCoverage={(output) => (
+          renderCoverage={(output, type) => (
             <FieldCoverage
               rate={rates?.get(output)}
+              type={type}
+              blankState={blankStates.get(output)}
               pending={rates !== null && pending}
               pendingLabel={coveragePendingLabel}
             />
           )}
-          isFieldSilentEmpty={(output) => {
-            const rate = rates?.get(output);
-            return (
-              rate !== undefined &&
-              isSilentEmpty(rate) &&
-              checked.some((transformation) => transformation.output === output)
-            );
-          }}
+          isFieldSilentEmpty={(output) => blankStates.get(output) === "stops"}
           onMissingField="skip"
           onCleaningSettingsChange={onFieldCleaningSettings}
         />

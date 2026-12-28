@@ -8,6 +8,12 @@
  */
 
 import {
+  BLANK_COLUMN_LABEL,
+  blankColumnsClause,
+  notAllowedBlank,
+} from "@psi/blankColumns";
+import {
+  BLANK_COLUMN_UNNAMED_CLAUSE,
   MISSING_INPUT_CLAUSE,
   recordedRelayStep,
   scheduledRunFollows,
@@ -209,7 +215,8 @@ export function relayRegistrationPendingLine(
  * certificate its last run refused: `trustable` where the exchange's page
  * offers to trust its fingerprint, `trusted` once the operator has;
  * `scheduled` is whether a scheduled run follows; `relayStep` is what the
- * last run's relay needs, where its connection did not open for want of one. */
+ * last run's relay needs, where its connection did not open for want of one;
+ * `allowedBlankColumns` is the document's own. */
 function tierStatus(
   tier: ManagedFailureTier,
   at: string,
@@ -221,6 +228,7 @@ function tierStatus(
   turnKeyFailure: TurnKeyFailure | undefined,
   scheduled: boolean,
   relayStep: string | undefined,
+  allowedBlankColumns: ReadonlyArray<string> | undefined,
 ): string {
   switch (tier) {
     case "expired":
@@ -233,6 +241,15 @@ function tierStatus(
         : `Last run could not use your input file (${at})`;
     case "terms-shortfall":
       return `Last run stopped before connecting (${at}); settle the terms or use a covering file`;
+    case "matching-column-blank":
+      if (entry.blankColumns === undefined)
+        return `Last run stopped before connecting: ${BLANK_COLUMN_UNNAMED_CLAUSE} (${at}); correct the input file`;
+      return (
+        `Last run stopped before connecting: ${blankColumnsClause(entry.blankColumns)} (${at}); ` +
+        (notAllowedBlank(entry.blankColumns, allowedBlankColumns).length === 0
+          ? "you have since allowed this, so run this exchange again"
+          : `correct the input file, or tick "${BLANK_COLUMN_LABEL}" on the exchange's page`)
+      );
     case "too-large":
       return `Last run stopped: ${tooLargeFailureClause(entry)} (${at}); split your input`;
     case "terms-change":
@@ -467,6 +484,7 @@ function lastRunStatus(
     record.lastRun?.turnKeyFailure,
     scheduledRunFollows(record, now),
     recordedRelayStep(record.lastRun),
+    record.exchangeFile.allowedBlankColumns,
   );
 }
 

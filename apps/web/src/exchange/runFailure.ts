@@ -105,6 +105,12 @@ import {
   TERMS_DIFFER_PLAN,
   TERMS_DIFFER_STOPPED,
 } from "@alcove/failure-causes/termsDifference";
+import {
+  blankColumnsSentence,
+  blankColumnsStep,
+  blankColumnsStoppedOver,
+  blankColumnsTitle,
+} from "@psi/blankColumns";
 import { AcceptedSignalingServerUnsetError } from "@psi/jobClient/signalingServerClient";
 import { CSV_DELIMITER_SINGLE_COLUMN_REMEDY } from "@components/csvDelimiterChoice";
 import { InvitationExpiresBeforeSignInError } from "@exchange/hostedSftpRun";
@@ -177,6 +183,7 @@ import {
 import { oneOffTurnKeyFailure } from "./oneOffTurnKey";
 import { timeOfDayLabel } from "./exchangeRun";
 
+import type { BlankMatchingColumn } from "@alcove/failure-causes/failureCause";
 import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
 
 import type {
@@ -210,6 +217,9 @@ export interface RunFailure {
    * report, where this browser raised the failure itself and {@link message}
    * holds that account, and on the categories whose copy IS the report. */
   reportedCause?: string;
+  /** The columns of this party's file a run in this browser stopped on
+   * because they are blank ({@link useRunBlankColumns}). */
+  blankColumns?: ReadonlyArray<BlankMatchingColumn>;
   /** How the parties' terms differ where that stopped a console run, shown
    * beside the alert's copy; absent on every other failure. */
   termsChange?: RelayedTermsChange;
@@ -1195,6 +1205,23 @@ function browserRunRefusalContent(
       title: tooLargeFailureTitle(tooLargeReadingOf(error)),
       message: webFailureMessage(error),
       settingsCannotResolve: true,
+    };
+  // A column of this party's own file the keys match on, blank in every row.
+  // Classified `config`: the same file stops the same way until it is
+  // corrected or the column is allowed to be blank on the columns step.
+  const blankColumns = blankColumnsStoppedOver(error);
+  if (blankColumns !== undefined && !(error instanceof RelayedTerminalError))
+    return {
+      category: "config",
+      blankColumns,
+      title: blankColumnsTitle(blankColumns.length),
+      message:
+        `${blankColumnsSentence(blankColumns)} Nothing was sent to your ` +
+        `partner. ${
+          seat === "inviter"
+            ? blankColumnsStep(blankColumns.length, "Start over, then ")
+            : blankColumnsStep(blankColumns.length)
+        }`,
     };
   if (error instanceof LinkageTermsUnsatisfiableError) {
     // The pre-connection refusal for a file that cannot supply every linkage key

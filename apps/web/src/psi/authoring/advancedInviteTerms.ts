@@ -386,6 +386,9 @@ export interface InviterDataEdits {
    * narrowed at the mint like {@link includeOwnColumns}. Absent is off.
    */
   includeMatchingKey?: true;
+  /** The columns this party allows to hold no value in any row, narrowed at
+   * the mint to its file's own. Absent allows none. */
+  allowedBlankColumns?: Array<string>;
 }
 
 /**
@@ -401,7 +404,7 @@ export interface InviterDataEdits {
  * for any contradiction this filter does not cover. See
  * {@link standardizationForTerms} for why the drop is lossless.
  *
- * The metadata, standardization, and own-column selection are per-party and
+ * Every setting but the terms is per-party and
  * local; the terms are pinned to the invitation. Each is included only when
  * present, so the quick path (no authored cleaning) leaves core to infer them.
  */
@@ -423,6 +426,9 @@ export function inviterExchangeDataSpec(
     }),
     ...(edits?.includeMatchingKey !== undefined && {
       includeMatchingKey: edits.includeMatchingKey,
+    }),
+    ...(edits?.allowedBlankColumns !== undefined && {
+      allowedBlankColumns: edits.allowedBlankColumns,
     }),
   };
 }

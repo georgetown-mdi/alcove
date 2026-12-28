@@ -38,11 +38,8 @@ import type {
   LinkageKeyElement,
   LinkageTerms,
 } from "@alcove/linkage-terms/linkageTermsSchema";
-import type {
-  Metadata,
-  OwnColumnSelection,
-} from "@alcove/linkage-terms/metadata";
 import type { CSVRow } from "@alcove/csv/file";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { PrecisionFloorSelection } from "@alcove/standardization/builtInLinkageTerms";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
@@ -1470,18 +1467,22 @@ function standardizationForImportedTerms(
  * a field no column can satisfy stays undeclared rather than silently
  * mis-bound.
  *
- * `includeOwnColumns` and `includeMatchingKey` are passed in like
- * `lifetimeSeconds`: each is per-party and local, held by no terms document, so
- * an import keeps the operator's own setting instead of resetting it. */
+ * `ownSettings` is passed in like `lifetimeSeconds`: each of them is per-party
+ * and local, held by no terms document, so an import keeps the operator's own
+ * setting instead of resetting it. */
 export function draftFromTerms(
   terms: LinkageTerms,
   seed: AdvancedInviteSeed,
   lifetimeSeconds: number = INVITATION_LIFETIME_SECONDS,
   rawRows: ReadonlyArray<CSVRow> = [],
   dateInputFormats?: ProfiledDateInputFormats,
-  includeOwnColumns?: OwnColumnSelection,
-  includeMatchingKey?: true,
+  ownSettings: Pick<
+    AdvancedInviteDraft,
+    "includeOwnColumns" | "includeMatchingKey" | "allowedBlankColumns"
+  > = {},
 ): AdvancedInviteDraft {
+  const { includeOwnColumns, includeMatchingKey, allowedBlankColumns } =
+    ownSettings;
   const standardization = standardizationForImportedTerms(
     seed.metadata,
     seed.terms,
@@ -1518,6 +1519,7 @@ export function draftFromTerms(
     standardization,
     ...(includeOwnColumns !== undefined ? { includeOwnColumns } : {}),
     ...(includeMatchingKey !== undefined ? { includeMatchingKey } : {}),
+    ...(allowedBlankColumns !== undefined ? { allowedBlankColumns } : {}),
     // Hold the imported field declaration so buildAdvancedTerms re-emits it
     // faithfully (order + declared-but-unreferenced fields + a benign empty
     // `constraints: {}`); see AdvancedInviteDraft.importedLinkageFields.

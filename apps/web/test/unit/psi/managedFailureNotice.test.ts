@@ -50,6 +50,13 @@ const TIERS: Record<
       "has them, or open this app and set the exchange up again. " +
       "Later runs stop the same way until this is fixed.",
   ],
+  // The evidence names no column; one that does: the test below.
+  "matching-column-blank": [
+    FIX_HERE,
+    ["failed", "missed"],
+    "A column used for matching has no usable value in any row. Correct the " +
+      "input file. Later runs stop the same way until this is fixed.",
+  ],
   "too-large": [
     FIX_HERE,
     ["failed", "missed"],

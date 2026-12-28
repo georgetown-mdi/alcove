@@ -23,6 +23,10 @@
  */
 
 import {
+  MATCHING_VALUE_TYPES,
+  NO_DIRECT_CONNECTION_RELAYS,
+} from "@alcove/failure-causes/failureCause";
+import {
   MAX_RELAY_LOCATOR_URLS,
   RelayRegistrarSchema,
   SHARED_SECRET_REGEX,
@@ -46,8 +50,8 @@ import {
 } from "@alcove/document-schema/formatMigration";
 import { FINGERPRINT_REGEX } from "@alcove/core/config/signing";
 import { KEY_FILE_FIELD_SCHEMAS } from "@alcove/core/config/keyFile";
+import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import { MAX_REGISTRAR_RETRY_AFTER_SECONDS } from "@alcove/core/relayRegistrarClient";
-import { NO_DIRECT_CONNECTION_RELAYS } from "@alcove/failure-causes/failureCause";
 import { ROTATION_HISTORY_MAX_ENTRIES } from "@alcove/core/rotationHistory";
 import { StoredRecordExchangeSpecSchema } from "@alcove/core/config/exchangeSpec";
 import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
@@ -62,6 +66,10 @@ import {
 } from "../transport/ownRelaySetting";
 import { DEFAULT_RELAY_REFUSAL_CAUSES } from "../transport/defaultRelayRefusal";
 
+import type {
+  BlankMatchingColumn,
+  NoDirectConnectionRelay,
+} from "@alcove/failure-causes/failureCause";
 import type {
   ConnectionConfig,
   RelayRegistrar,
@@ -78,7 +86,6 @@ import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingC
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { FormatMigrations } from "@alcove/document-schema/formatMigration";
 import type { KeyFile } from "@alcove/core/config/keyFile";
-import type { NoDirectConnectionRelay } from "@alcove/failure-causes/failureCause";
 import type { RotationHistoryEntry } from "@alcove/core/rotationHistory";
 import type { TurnKeyFailure } from "../transport/providerTurn";
 import type { ZodType } from "zod";
@@ -88,10 +95,10 @@ import type { ZodType } from "zod";
  * version {@link MANAGED_EXCHANGE_MIGRATIONS} leads from and refuses any other
  * value. The literal moves for any change a page production has served would
  * refuse, or would read past and lose state by; a version production has not
- * served takes later changes. What v9, v10, and v11 added, and the two
+ * served takes later changes. What v9 to v12 added, and the two
  * fields exempt from the rule: docs/spec/MANAGED_EXCHANGE_RECORD.md, Versioning.
  */
-export const MANAGED_EXCHANGE_SCHEMA_VERSION = "alcove-managed-exchange/v11";
+export const MANAGED_EXCHANGE_SCHEMA_VERSION = "alcove-managed-exchange/v12";
 
 /** The v4 literal, the earliest a step leads from. */
 const MANAGED_EXCHANGE_V4 = "alcove-managed-exchange/v4";
@@ -107,6 +114,9 @@ const MANAGED_EXCHANGE_V9 = "alcove-managed-exchange/v9";
 
 /** The v10 literal, which production builds wrote. */
 const MANAGED_EXCHANGE_V10 = "alcove-managed-exchange/v10";
+
+/** The v11 literal, which production builds wrote. */
+const MANAGED_EXCHANGE_V11 = "alcove-managed-exchange/v11";
 
 /**
  * The managed record's migrations, run in memory at every read of the store.
@@ -149,6 +159,11 @@ export const MANAGED_EXCHANGE_MIGRATIONS: FormatMigrations<string> =
         to: MANAGED_EXCHANGE_SCHEMA_VERSION,
         migrate: (document: Record<string, unknown>) => ({ ...document }),
       }),
+      Object.freeze({
+        from: MANAGED_EXCHANGE_V11,
+        to: MANAGED_EXCHANGE_SCHEMA_VERSION,
+        migrate: (document: Record<string, unknown>) => ({ ...document }),
+      }),
     ]),
     unchangedStatement: "The saved exchange was not changed.",
     failureRemedy:
@@ -166,7 +181,7 @@ export const MANAGED_EXCHANGE_MIGRATIONS: FormatMigrations<string> =
  * added: docs/spec/MANAGED_EXCHANGE_CUSTODY.md, Export artifact.
  */
 export const MANAGED_EXCHANGE_ARTIFACT_VERSION =
-  "alcove-managed-exchange-backup/v5";
+  "alcove-managed-exchange-backup/v6";
 
 /**
  * Upper bound on the operator's {@link ManagedExchangeRecord.label}, in
@@ -437,6 +452,7 @@ const MANAGED_EXCHANGE_FAILURE_KINDS = [
   "custody-unreadable",
   "input",
   "terms-shortfall",
+  "matching-column-blank",
   "too-large",
   "partner-set-too-large",
   "partner-refused-set",
@@ -477,9 +493,10 @@ const TOO_LARGE_BOUNDS = ["partner-ceiling", "webrtc-message"] as const;
 type TooLargeBound = (typeof TOO_LARGE_BOUNDS)[number];
 
 /** Run bookkeeping the failure tiers and the run history read. Every field is a
- * timestamp, a duration, a closed enum, a marker present only as `true`, or a
- * signing certificate fingerprint -- no free-text field, so the record
- * structurally cannot hold a match result, a count, or a row value. What each
+ * timestamp, a duration, a closed enum, a marker present only as `true`, a
+ * signing certificate fingerprint, or a name of this party's own input column,
+ * which the document's metadata holds too -- so no field holds a match result,
+ * a count, or a row value. What each
  * optional member changes in what is shown:
  * docs/spec/MANAGED_EXCHANGE_RUNS.md, "The other members of an entry". */
 export interface ManagedExchangeLastRun {
@@ -493,6 +510,11 @@ export interface ManagedExchangeLastRun {
    * column -- the shape a file separated by something other than the delimiter
    * this record reads it by comes out as. */
   singleColumnInput?: true;
+  /** Present on a `"matching-column-blank"` failure: the columns of this
+   * party's input the keys match on that held no value in any row, without one
+   * whose name is over {@link MAX_NAME_LENGTH} characters, and absent where
+   * that leaves none. */
+  blankColumns?: ReadonlyArray<BlankMatchingColumn>;
   /** Present only on an `"input"` failure whose input file was over the size
    * the app reads. */
   oversizedInput?: true;
@@ -662,7 +684,7 @@ export const NO_DEFAULT_RELAY_REFUSAL: ManagedDefaultRelayRefusalNone = {
  * docs/spec/MANAGED_EXCHANGE_RECORD.md for the field-by-field shape.
  */
 export interface ManagedExchangeRecord {
-  /** The v11 literal; a reader migrates an earlier version or refuses it (see
+  /** The v12 literal; a reader migrates an earlier version or refuses it (see
    * {@link MANAGED_EXCHANGE_SCHEMA_VERSION}). */
   schemaVersion: typeof MANAGED_EXCHANGE_SCHEMA_VERSION;
   /** Locally-generated identifier for this managed exchange, distinct from any
@@ -881,6 +903,15 @@ export const lastRunSchema: ZodType<ManagedExchangeLastRun> = z.object({
   outcome: z.enum(MANAGED_EXCHANGE_RUN_OUTCOMES),
   failureKind: z.enum(MANAGED_EXCHANGE_FAILURE_KINDS).optional(),
   singleColumnInput: z.literal(true).optional(),
+  blankColumns: z
+    .array(
+      z.strictObject({
+        name: z.string().min(1).check(maxCodeUnits(MAX_NAME_LENGTH)),
+        type: z.enum(MATCHING_VALUE_TYPES),
+      }),
+    )
+    .min(1)
+    .optional(),
   oversizedInput: z.literal(true).optional(),
   missingInput: z.literal(true).optional(),
   appNotRunning: z.literal(true).optional(),
@@ -1338,7 +1369,7 @@ const ManagedExchangeRecordSchema: ZodType<ManagedExchangeRecord> = z
  *
  * @param migrations the record's migrations; this build's by default.
  * @throws {FormatMigrationError} if a migration fails, naming its cause.
- * @throws {ZodError} if the value is not a valid v11 record.
+ * @throws {ZodError} if the value is not a valid v12 record.
  */
 export function parseManagedExchangeRecord(
   raw: unknown,
@@ -1424,7 +1455,7 @@ export function runnableManagedExchangeOrRefuse(
 }
 
 /**
- * A per-entry read of the stored list: the entries that parsed as v11 records, and
+ * A per-entry read of the stored list: the entries that parsed as v12 records, and
  * the stored keys of the entries that did not. The unreadable half is the STORED
  * KEY rather than the entry's own `id`, which a failed parse leaves untrusted --
  * the same reason the diagnostic read's unreadable marker holds the key (see
@@ -1504,7 +1535,7 @@ export interface ManagedExchangeDiagnosticEssentials {
  * {@link parseManagedExchangeRecord} throws here exactly as it would on the
  * strict read; the caller catches that to mark the entry unreadable.
  *
- * @throws {ZodError} if the value is not a valid v11 record.
+ * @throws {ZodError} if the value is not a valid v12 record.
  */
 export function diagnoseManagedExchangeRecord(
   raw: unknown,

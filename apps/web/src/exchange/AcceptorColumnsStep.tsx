@@ -65,6 +65,8 @@ import type {
   AcceptorVerdictViewModel,
 } from "./acceptorColumnsModel";
 import type { ComponentProps, ReactNode } from "react";
+import type { BlankColumnsControl } from "@psi/blankColumns";
+import type { BlankMatchingColumn } from "@alcove/failure-causes/failureCause";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { ReviewedKeptConfiguration } from "@alcove/cli-contract";
@@ -138,6 +140,8 @@ export function AcceptorColumnsStep({
   signingIdentityDivergence,
   startWarning,
   keptConfiguration,
+  blankColumns,
+  stoppedByBlank = [],
   onMetadataChange,
   onRemap,
   onReset,
@@ -213,6 +217,11 @@ export function AcceptorColumnsStep({
    * folder, whose own columns and cleaning govern the run: where given, the
    * step shows the columns that file sends and no column controls. */
   keptConfiguration?: ReviewedKeptConfiguration;
+  /** The "May be blank" checkbox under each blank column; absent where the app
+   * offers none. */
+  blankColumns?: BlankColumnsControl;
+  /** The blank columns that hold the start. */
+  stoppedByBlank?: ReadonlyArray<BlankMatchingColumn>;
   onMetadataChange: (next: Metadata) => void;
   /** Bind a missing field type, or one missing common ID field, to a chosen
    * column, forcing role linkage. */
@@ -330,6 +339,7 @@ export function AcceptorColumnsStep({
       ...(signingIdentityDivergence !== undefined
         ? { signingIdentityDivergence }
         : {}),
+      blankColumns: stoppedByBlank,
     },
   );
   const launchDisabled = launchBlockedReason !== undefined;
@@ -686,6 +696,7 @@ export function AcceptorColumnsStep({
             labelingMetadata.find((column) => column.role === "identifier")
               ?.name
           }
+          {...(blankColumns !== undefined ? { blankColumns } : {})}
         />
 
         {!standardizationValid && (

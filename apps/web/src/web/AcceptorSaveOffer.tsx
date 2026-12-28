@@ -118,6 +118,9 @@ export function AcceptorSaveOffer({
             ),
             metadata: launched.edits.metadata,
             standardization: launched.edits.standardization,
+            ...(launched.edits.allowedBlankColumns !== undefined
+              ? { allowedBlankColumns: launched.edits.allowedBlankColumns }
+              : {}),
             expectedPartnerDeduplicate:
               invitationToken.linkageTerms.deduplicate,
             ...(committedCsvDelimiter !== undefined

@@ -467,6 +467,7 @@ function WebInvitationScreen({ encoded }: { encoded: string | undefined }) {
           : undefined,
       }}
       onAccepted={(passed) => void readAcceptedFile(passed)}
+      offersBlankColumns
       columnsStep={(shared) => (
         <WebAcceptorColumnsStep
           {...shared}

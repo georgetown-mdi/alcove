@@ -358,11 +358,11 @@ describe("seedAdvancedInvite + buildAdvancedTerms", () => {
     // End to end: the reconciled spec prepares, the raw draft spec fails closed.
     const rows = [
       {
-        ssn: "123456789",
+        ssn: "223456789",
         ssn4: "6789",
         first_name: "Ada",
         last_name: "Lovelace",
-        dob: "2000-01-01",
+        dob: "03/04/2001",
       },
     ];
     expect(() =>
@@ -451,11 +451,11 @@ describe("inviterExchangeDataSpec", () => {
     // thrown on the raw draft standardization).
     const rows = [
       {
-        ssn: "123456789",
+        ssn: "223456789",
         ssn4: "6789",
         first_name: "Ada",
         last_name: "Lovelace",
-        dob: "2000-01-01",
+        dob: "03/04/2001",
       },
     ];
     expect(() =>
@@ -1460,7 +1460,7 @@ describe("inviter standardization: per-field column binding and multi-field", ()
     // a day past 12 parse only as YYYY-MM-DD, so the inference is unambiguous.
     const isoRows = [
       {
-        ssn: "123456789",
+        ssn: "223456789",
         ssn4: "6789",
         first_name: "A",
         last_name: "B",
@@ -1488,7 +1488,7 @@ describe("inviter standardization: per-field column binding and multi-field", ()
     // byte for byte, since the rows feed the model only through those formats.
     const isoRows = [
       {
-        ssn: "123456789",
+        ssn: "223456789",
         ssn4: "6789",
         first_name: "A",
         last_name: "B",

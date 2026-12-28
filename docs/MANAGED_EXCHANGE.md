@@ -608,8 +608,8 @@ fires for each of these:
 A failed run's title is one of these:
 
 - **You need to do something before the next run.** The input file could not be
-  read or lacks columns this exchange needs (see [The input file each
-  run](#the-input-file-each-run)) or is
+  read, lacks columns this exchange needs, or has a blank column it matches on
+  (see [The input file each run](#the-input-file-each-run)), or is
   [too large to send](#an-input-too-large-to-send); this browser does not hold
   the exchange's signing key (see [An exchange that signs
   receipts](#an-exchange-that-signs-receipts)); this browser has no API token
@@ -650,8 +650,9 @@ A failed run's title is one of these:
   device explains why the run could not verify your partner (see [Telling a
   desync from an attack](#telling-a-desync-from-an-attack)).
 - **The run could not be completed.** Running again is the step. It is notified
-  only where a change you made since has cleared the cause, where your
-  partner's terms and yours differ and you declined theirs, or, over SFTP, where the
+  only where a change you made since has cleared the cause, such as allowing a
+  column to be blank, where your partner's terms and yours differ and you
+  declined theirs, or, over SFTP, where the
   server was refusing connections for a short time, usually after failed
   sign-ins (wait a few minutes, then try again), or files from another run were
   in the exchange folder (run the exchange from its page, which names the files
@@ -677,7 +678,8 @@ where to turn notifications on. A notification names the exchange by its label
 and can show a window's time and how many windows have been missed.
 Where a setting holds the runs, it shows that setting's name, which can include
 a column name from the exchange's cleaning steps, and never a value, a url, or a
-host.
+host. Where a scheduled run stopped on a [blank
+column](#the-input-file-each-run), it shows that column's name.
 The operating system may show it on a locked screen or mirror it to your other
 devices. A denied permission, a dismissed prompt, a browser with no
 notification support, and never turning it on all mean nothing is shown between
@@ -808,6 +810,28 @@ other than the one the exchange reads it by, the next visit and the notification
 name the separator as the fix instead. The separator is one of the exchange's
 **Local settings**; choosing another re-reads the input file and says whether it
 then covers every agreed key, before the change is saved.
+
+**A column with no values.** A run stops before it connects when a column it
+matches on has no usable value in any row of the input file, such as a column
+exported empty ([What counts as
+blank](EXCHANGE_REFERENCE.md#columns-that-may-be-blank)). Nothing is sent and
+the shared secret does not change. The run screen, the next visit, the
+saved-exchanges list, the run history and the notification name the column. A
+scheduled run that stops this way does not try again in that window.
+
+- **If the file is wrong,** put a corrected file in its place and run again, or
+  leave it for the next window.
+- **If the column may be blank,** tick **May be blank** for it under **Local
+  settings** on the exchange's page and save. Later runs go ahead without the
+  matches that need the column. Alcove does not tell your partner about this
+  setting, but your partner's software may be able to tell that the column had
+  no values.
+
+Local settings lists the columns the last run stopped on and those you already
+allowed, since the page does not read the file there. A column with a very long
+name is not listed
+([the limit](spec/MANAGED_EXCHANGE_RUNS.md#the-other-members-of-an-entry)):
+rename it in the file.
 
 #### An input too large to send
 
@@ -1403,8 +1427,8 @@ What the import accepts:
 
 Editable here: the label; the inactivity limit
 (`authentication.token_max_age_days`); and the settings that are this party's
-alone, `include_own_columns`, `include_matching_key`, `csv_delimiter`,
-`retention_disposition`, and, on webrtc, `connection.allowed_relays`. The agreed
+alone, `include_own_columns`, `include_matching_key`, `allowed_blank_columns`
+(the columns it already names), `csv_delimiter`, `retention_disposition`, and, on webrtc, `connection.allowed_relays`. The agreed
 terms change only under [Change terms](#changing-the-terms-of-a-saved-exchange),
 on an exchange imported with its key file. An import exports back with your
 edits and every other setting it imported as the file stated it.

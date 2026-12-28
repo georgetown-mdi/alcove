@@ -25,7 +25,7 @@ import type { BuiltInLinkageRuleSet } from "@alcove/standardization/builtInLinka
 import type { ExchangeDataSpec, PreparedExchange } from "@alcove/core/exchange";
 import type { CSVRow } from "@alcove/csv/file";
 
-import { refuseBlankMatchingColumns } from "./blankColumns";
+import { preparedWhereBlankAllowedIn } from "./blankColumns";
 import type { BlankColumnsAllowedIn } from "./failureRemedy";
 import { singleValue } from "./util/flags";
 
@@ -239,10 +239,9 @@ export function metadataListingColumns(
 }
 
 /**
- * Build a {@link PreparedExchange} for an online run from a resolved spec,
- * refusing one whose input leaves a column it matches on blank
- * ({@link refuseBlankMatchingColumns}). `blankColumnsAllowedIn` is where the
- * person allows such a column for this run.
+ * Build a {@link PreparedExchange} for an online run from a resolved spec.
+ * `blankColumnsAllowedIn` is where the person allows a column the run matches
+ * on to be blank ({@link preparedWhereBlankAllowedIn}).
  */
 export function prepareForOnlineExchange(
   dataSpec: ResolvedDataSpec,
@@ -250,12 +249,12 @@ export function prepareForOnlineExchange(
   rows: { rawRows: Array<CSVRow>; columns: string[] },
   blankColumnsAllowedIn: BlankColumnsAllowedIn,
 ): PreparedExchange {
-  const prepared = prepareForExchange(
-    dataSpec as ExchangeDataSpec,
-    identity,
-    rows.rawRows,
-    rows.columns,
+  return preparedWhereBlankAllowedIn(blankColumnsAllowedIn, () =>
+    prepareForExchange(
+      dataSpec as ExchangeDataSpec,
+      identity,
+      rows.rawRows,
+      rows.columns,
+    ),
   );
-  refuseBlankMatchingColumns(prepared, blankColumnsAllowedIn);
-  return prepared;
 }

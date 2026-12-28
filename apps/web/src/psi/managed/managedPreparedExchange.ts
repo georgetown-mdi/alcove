@@ -40,6 +40,9 @@ export function prepareManagedRerunExchange(
       ...(exchangeFile.includeMatchingKey !== undefined
         ? { includeMatchingKey: exchangeFile.includeMatchingKey }
         : {}),
+      ...(exchangeFile.allowedBlankColumns !== undefined
+        ? { allowedBlankColumns: exchangeFile.allowedBlankColumns }
+        : {}),
       ...(exchangeFile.retentionDisposition !== undefined
         ? { retentionDisposition: exchangeFile.retentionDisposition }
         : {}),

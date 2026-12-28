@@ -5,7 +5,11 @@ import PSI from "@openmined/psi.js";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { CSVRow } from "@alcove/csv/file";
-import { LinkageTermsUnsatisfiableError } from "@alcove/errors/errors";
+import {
+  LinkageTermsUnsatisfiableError,
+  MatchingColumnBlankError,
+} from "@alcove/errors/errors";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import { prepareForExchange, runExchange } from "../src/exchange.ts";
@@ -69,13 +73,20 @@ const blankPhone: Array<CSVRow> = ["Rivera", "Okafor", "Lindqvist"].map(
   (last) => ({ [MARKED]: "", last }),
 );
 
-test("prepare answers which matching columns are blank and does not refuse them itself", () => {
-  const unmarked = prepare("Agency A", blankPhone, MARKED);
-  expect(unmarked.blankMatchingColumns?.()).toEqual([
-    { name: MARKED, types: ["phone_number"] },
-  ]);
-  const marked = prepare("Agency A", blankPhone, MARKED, [MARKED]);
-  expect(marked.blankMatchingColumns?.()).toEqual([]);
+test("prepare refuses a blank matching column, naming it, unless it is marked", () => {
+  let refusal: unknown;
+  try {
+    prepare("Agency A", blankPhone, MARKED);
+  } catch (error) {
+    refusal = error;
+  }
+  expect(refusal).toBeInstanceOf(MatchingColumnBlankError);
+  expect((refusal as Error).message).toContain(`"${MARKED}"`);
+  expect(failureCauseOf(refusal)).toEqual({
+    kind: "matching-column-blank",
+    columns: [{ name: MARKED, type: "phone_number" }],
+  });
+  expect(() => prepare("Agency A", blankPhone, MARKED, [MARKED])).not.toThrow();
 });
 
 test("a column the input lacks keeps its own refusal", () => {
@@ -134,8 +145,11 @@ async function exchangeWithPartner(
 }
 
 test("a marked run goes ahead, and the mark is in no frame it sends and in neither party's record", async () => {
+  // One value the partner does not have, so the run needs no mark.
+  const [firstRow, ...otherRows] = blankPhone;
+  const onePhone = [{ ...firstRow, [MARKED]: "415-555-2673" }, ...otherRows];
   const unmarked = await exchangeWithPartner(
-    prepare("Agency A", blankPhone, MARKED),
+    prepare("Agency A", onePhone, MARKED),
   );
   const marked = await exchangeWithPartner(
     prepare("Agency A", blankPhone, MARKED, [MARKED]),

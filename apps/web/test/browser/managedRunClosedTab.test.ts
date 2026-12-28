@@ -80,7 +80,7 @@ const terms = getDefaultLinkageTerms(
 );
 
 const INPUT_CSV =
-  "ssn,first_name,last_name,date_of_birth\n123456789,ADA,LOVELACE,01/01/1990\n";
+  "ssn,first_name,last_name,date_of_birth\n536221234,ADA,LOVELACE,01/01/1990\n";
 const FOLDER_NAME = "closed-tab-acceptor";
 
 const app = createAppMount();
@@ -219,7 +219,7 @@ async function partnerThatReadsThePayload(
     composeManagedExchangeFile({ connection: endpoint, linkageTerms: terms }),
     [
       {
-        ssn: "123456789",
+        ssn: "536221234",
         first_name: "ADA",
         last_name: "LOVELACE",
         date_of_birth: "01/01/1990",

@@ -76,7 +76,7 @@ const OFF_THREAD_CSV_NAME = "off-thread.csv";
  * (over NON_EMPTY_WORKER_ROW_THRESHOLD rows), and return its path. */
 function writeOffThreadCsv(dir: string): string {
   const header = "ssn,first_name,last_name,dob\n";
-  const row = "123456789,Alice,Smith,1990-01-02\n";
+  const row = "536221234,Alice,Smith,1990-01-02\n";
   const rows = Math.max(
     Math.ceil(
       (CSV_WORKER_FILE_BYTE_THRESHOLD + 1 - header.length) / row.length,

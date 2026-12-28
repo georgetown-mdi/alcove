@@ -2178,20 +2178,28 @@ function memoryShortfallSentence(
   }
 }
 
-function matchingColumnBlankSentence({
-  columns,
-}: FailureCauseOfKind<"matching-column-blank">): string {
+/** What the blank `columns` lack, as a clause: `column "ssn" produces no Social
+ * Security number in any row`. */
+export function matchingColumnBlankClause(
+  columns: ReadonlyArray<BlankMatchingColumn>,
+): string {
   const clauses = columns.map(
-    ({ name, type }, index) =>
-      (index === 0 ? "Column" : "column") +
-      ` "${name}" produces no ${MATCHING_VALUE_WORDS[type]}`,
+    ({ name, type }) =>
+      `column "${name}" produces no ${MATCHING_VALUE_WORDS[type]}`,
   );
   const listed =
     clauses.length <= 2
       ? clauses.join(" and ")
       : `${clauses.slice(0, -1).join(", ")}, and ${clauses.at(-1)}`;
+  return `${listed} in any row`;
+}
+
+function matchingColumnBlankSentence({
+  columns,
+}: FailureCauseOfKind<"matching-column-blank">): string {
   return (
-    `${listed} in any row, so ${clauses.length === 1 ? "it" : "they"} ` +
+    `C${matchingColumnBlankClause(columns).slice(1)}, so ` +
+    `${columns.length === 1 ? "it" : "they"} ` +
     "cannot be used for matching, and nothing was sent to your partner."
   );
 }

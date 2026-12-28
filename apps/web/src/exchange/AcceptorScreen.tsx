@@ -3,6 +3,12 @@ import { useEffect, useRef } from "react";
 import { Alert, Anchor } from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
 
+import {
+  allowedBlankColumnsField,
+  blankFieldStates,
+  notAllowedBlank,
+  sweptBlankColumns,
+} from "@psi/blankColumns";
 import { ALLOWED_RELAYS_CHANGED_SINCE_CONTINUE } from "@psi/transport/relayRestriction";
 import { CONSOLE_COVERAGE_PENDING_LABEL } from "@components/FieldCoverage";
 import { NewTabLink } from "@components/NewTabLink";
@@ -46,6 +52,7 @@ import { acceptorRetryAllowed } from "./useAcceptorExchange";
 import { acceptorTimelineSteps } from "./exchangeRun";
 import { forgetAcceptedInvitation } from "./acceptedInvitation";
 import { useFileCoverage } from "./useFileCoverage";
+import { useRunBlankColumns } from "./useRunBlankColumns";
 import { useUnloadGuard } from "./useUnloadGuard";
 
 import type { AcceptorExchange, AcceptorLaunch } from "./useAcceptorExchange";
@@ -113,6 +120,7 @@ export function AcceptorScreen({
   file,
   onAccepted,
   columnsStep,
+  offersBlankColumns = false,
   signingHeld,
   prepareStart,
   tokenCleared = false,
@@ -171,6 +179,9 @@ export function AcceptorScreen({
     step: AcceptorColumnsStepProps,
     invitation: AcceptableInvitation,
   ) => ReactNode;
+  /** Whether the columns step offers "May be blank" beside a blank column and
+   * holds the start over one that is not allowed. */
+  offersBlankColumns?: boolean;
   /** Whether the app's receipts settings hold the start: signed receipts off
    * under a partner who signs, or on with no key ready to sign under this
    * party's name, and on the console any other receipts or record-keeping
@@ -199,6 +210,7 @@ export function AcceptorScreen({
     acceptorDeduplicate,
     acceptorName,
     acquired,
+    allowedBlankColumns,
     allowedRelaysChangedAtStart,
     columnsSection,
     columnsState,
@@ -414,14 +426,40 @@ export function AcceptorScreen({
       acquired !== undefined ? committedCsvDelimiter : draft.csvDelimiter,
     standardization: editorState?.standardization,
   });
+  const blankStates =
+    editorState !== undefined && decode.status === "ready"
+      ? blankFieldStates({
+          terms: decode.invitation.terms.linkageTerms,
+          standardization: editorState.standardization,
+          metadata: editorState.metadata,
+          allowedBlankColumns,
+          rates,
+        })
+      : new Map<never, never>();
   const cleaningAttention =
     editorState !== undefined && verdict !== undefined
       ? acceptorCleaningAttention(
           editorState.standardization,
-          rates,
+          blankStates,
           ratesUnavailable,
         )
       : undefined;
+  const sweptBlank =
+    offersBlankColumns && editorState !== undefined && decode.status === "ready"
+      ? sweptBlankColumns({
+          terms: decode.invitation.terms.linkageTerms,
+          standardization: editorState.standardization,
+          metadata: editorState.metadata,
+          rates,
+        })
+      : [];
+  // A sweep under way or failed holds nothing: the run makes the same check.
+  const stoppedByBlank =
+    ratesPending || ratesUnavailable
+      ? []
+      : notAllowedBlank(sweptBlank, allowedBlankColumns);
+  const runBlankColumns = useRunBlankColumns(failure, acquired);
+  const blankColumns = ratesUnavailable ? runBlankColumns : sweptBlank;
 
   const spineSteps: Array<RailStep> =
     step === "launched"
@@ -570,6 +608,8 @@ export function AcceptorScreen({
     if (deduplicateChangedAfterConsent) return;
     // And for the receipts settings.
     if (signingHeld) return;
+    // And for a column that is blank and not allowed to be.
+    if (stoppedByBlank.length > 0) return;
     // And for Allowed relays with no commit behind them, as an edit since the
     // review step's Continue leaves them: the field is on the review step,
     // which commits it again. Likewise for a token an earlier run cleared.
@@ -581,7 +621,15 @@ export function AcceptorScreen({
       goToStep("review");
       return;
     }
-    start(acceptorLaunchPayload(editorState));
+    start(
+      acceptorLaunchPayload(
+        editorState,
+        allowedBlankColumnsField(
+          allowedBlankColumns,
+          editorState.metadata.map(({ name }) => name),
+        ).allowedBlankColumns,
+      ),
+    );
     goToStep("launched");
   };
 
@@ -675,6 +723,15 @@ export function AcceptorScreen({
           verdict,
           deduplicatePairRefused: pairRefusal !== undefined,
           deduplicateChangedAfterConsent,
+          ...(offersBlankColumns && {
+            blankColumns: {
+              blank: blankColumns,
+              allowed: allowedBlankColumns ?? [],
+              onAllowed: (column, allowed) =>
+                dispatch({ type: "blank-column-allowed", column, allowed }),
+            },
+            stoppedByBlank,
+          }),
           onMetadataChange: changeMetadata,
           onRemap: remapColumn,
           onReset: resetColumns,
@@ -735,6 +792,7 @@ export function AcceptorScreen({
               coverageUnavailable={ratesUnavailable}
               coverageRefusedColumns={coverageRefusedColumns}
               cleaningResetKey={cleaningResetKey}
+              blankStates={blankStates}
               withholdFanOut={cleaningFanOutRefusedUnder(linkageTerms)}
               {...(file.consoleSource !== undefined
                 ? { coveragePendingLabel: CONSOLE_COVERAGE_PENDING_LABEL }

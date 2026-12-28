@@ -493,7 +493,7 @@ describe("rejection of malformed or tampered imports", () => {
 
   test("an unrecognized artifactVersion is rejected", () => {
     const artifact = JSON.parse(goodBytes());
-    artifact.artifactVersion = "alcove-managed-exchange-backup/v6";
+    artifact.artifactVersion = "alcove-managed-exchange-backup/v7";
     expect(() =>
       parseManagedExchangeArtifact(JSON.stringify(artifact)),
     ).toThrow();
@@ -1192,7 +1192,7 @@ describe("the signing identity", () => {
 
   test("a backup names the identity by fingerprint, holds the pin in its document, and restores both", () => {
     const artifact = encodeManagedExchangeArtifact(signingRecord());
-    expect(artifact.artifactVersion).toBe("alcove-managed-exchange-backup/v5");
+    expect(artifact.artifactVersion).toBe("alcove-managed-exchange-backup/v6");
     expect(artifact.local.signingIdentity).toBe(OWN);
     expect(artifact.exchangeDocument).toContain(PARTNER);
 
@@ -1280,24 +1280,55 @@ describe("the signing identity", () => {
     expect(restored.schedule).toEqual(schedule);
   });
 
-  test("a v4 backup reads as v5 with every field kept", () => {
+  test.each([
+    "alcove-managed-exchange-backup/v4",
+    "alcove-managed-exchange-backup/v5",
+  ])("a %s backup reads as v6 with every field kept", (artifactVersion) => {
     const written = JSON.parse(
       serializeManagedExchangeArtifact(
         encodeManagedExchangeArtifact({ ...signingRecord(), schedule }),
       ),
     ) as Record<string, unknown>;
     expect(written.artifactVersion).toBe(MANAGED_EXCHANGE_ARTIFACT_VERSION);
-    const earlier = {
-      ...written,
-      artifactVersion: "alcove-managed-exchange-backup/v4",
-    };
+    const earlier = { ...written, artifactVersion };
 
     const read = parseManagedExchangeArtifact(JSON.stringify(earlier));
 
-    expect(read.artifactVersion).toBe("alcove-managed-exchange-backup/v5");
+    expect(read.artifactVersion).toBe("alcove-managed-exchange-backup/v6");
     expect(read).toEqual(written);
     expect(read.local.signingIdentity).toBe(OWN);
     expect(read.local.schedule).toEqual(schedule);
+  });
+
+  test("a backup holds the columns allowed to be blank and the run that stopped on one, and restores both", () => {
+    const lastRun = {
+      at: "2026-07-14T09:00:00.000Z",
+      outcome: "failed",
+      failureKind: "matching-column-blank",
+      blankColumns: [{ name: "ssn", type: "ssn" }],
+    } as const;
+    const artifact = encodeManagedExchangeArtifact(
+      runnableRecord(
+        newExchange({
+          exchangeFile: composeManagedExchangeFile({
+            connection: webrtcLocator,
+            linkageTerms,
+            allowedBlankColumns: ["ssn", "phone, home"],
+          }),
+          lastRun,
+        }),
+      ),
+    );
+
+    const restored = importManagedExchangeArtifact(
+      serializeManagedExchangeArtifact(artifact),
+    ).record;
+
+    expect(restored.exchangeFile.allowedBlankColumns).toEqual([
+      "ssn",
+      "phone, home",
+    ]);
+    expect(restored.lastRun).toEqual(lastRun);
   });
 
   test("a backup naming the session-derived mode restores with signing off, all else kept", () => {

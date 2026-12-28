@@ -47,7 +47,7 @@ const rows: Array<CSVRow> = [
     client_id: "17",
     first_name: "Ada",
     last_name: "Lovelace",
-    dob: "12/10/1815",
+    dob: "12/10/1985",
     program_code: "A7",
   },
 ];

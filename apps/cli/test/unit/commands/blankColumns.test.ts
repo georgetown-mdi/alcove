@@ -24,10 +24,7 @@ vi.mock("../../../src/onlineBootstrap", async (importActual) => ({
   runOnlineBootstrap: vi.fn(),
 }));
 
-import {
-  refuseAllowedColumnsNotInInput,
-  refuseBlankMatchingColumns,
-} from "../../../src/blankColumns";
+import { refuseAllowedColumnsNotInInput } from "../../../src/blankColumns";
 import { buildCli } from "../../../src/cliParser";
 import { validateAccept } from "../../../src/commands/accept";
 import { prepareDataset } from "../../../src/commands/exchange";
@@ -37,6 +34,7 @@ import {
 } from "../../../src/commands/invite";
 import { saveConfig } from "../../../src/config";
 import { allowedBlankNotInInput } from "../../../src/config/unusedSettings";
+import { prepareForOnlineExchange } from "../../../src/dataSpec";
 import { buildErrorEvent } from "../../../src/eventStream";
 import { failureRemedy } from "../../../src/failureRemedy";
 import { runOnlineBootstrap } from "../../../src/onlineBootstrap";
@@ -139,24 +137,73 @@ describe("--allow-blank-column", () => {
   });
 });
 
-describe("refuseBlankMatchingColumns", () => {
-  const blank = (...names: string[]) => ({
-    blankMatchingColumns: () =>
-      names.map((name) => ({
-        name,
-        types: ["ssn"] as ["ssn"],
-      })),
-  });
+describe("a run that matches on a blank column", () => {
+  // One type for each column the longest case names.
+  const TYPES = [
+    "ssn",
+    "phone_number",
+    "email_address",
+    "first_name",
+    "last_name",
+    "date_of_birth",
+  ] as const;
+  /** Prepare a run matching on a column of each name, with `cells` in it. */
+  const prepare = (
+    names: string[],
+    allowedIn: "configuration" | "command-line",
+    cells: string[],
+  ) =>
+    prepareForOnlineExchange(
+      {
+        metadata: names.map((name, index) => ({
+          name,
+          type: TYPES[index],
+          role: "linkage",
+          isPayload: false,
+        })),
+        linkageTerms: {
+          version: "1.0.0",
+          identity: "Agency A",
+          date: "2026-01-01",
+          algorithm: "psi",
+          linkageStrategy: "cascade",
+          output: { expectsOutput: true, shareWithPartner: true },
+          deduplicate: false,
+          linkageFields: names.map((_, index) => ({
+            name: TYPES[index],
+            type: TYPES[index],
+          })),
+          linkageKeys: names.map((_, index) => ({
+            name: TYPES[index],
+            elements: [{ field: TYPES[index] }],
+          })),
+        },
+      },
+      "Agency A",
+      {
+        rawRows: [
+          Object.fromEntries(names.map((name, index) => [name, cells[index]])),
+        ],
+        columns: names,
+      },
+      allowedIn,
+    );
   const refusal = (
     names: string[],
     allowedIn: "configuration" | "command-line",
-  ) => errorOf(() => refuseBlankMatchingColumns(blank(...names), allowedIn));
+  ) =>
+    errorOf(() =>
+      prepare(
+        names,
+        allowedIn,
+        names.map(() => ""),
+      ),
+    );
 
-  test("does nothing where no column is blank", () => {
+  test("goes ahead where no column is blank", () => {
     expect(() =>
-      refuseBlankMatchingColumns(blank(), "command-line"),
+      prepare(["a", "b"], "command-line", ["223-45-6789", "415-555-2671"]),
     ).not.toThrow();
-    expect(() => refuseBlankMatchingColumns({}, "command-line")).not.toThrow();
   });
 
   test("names the column, exits 64, and states where to allow it", async () => {

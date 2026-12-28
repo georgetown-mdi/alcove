@@ -31,6 +31,7 @@ import {
   ownRelayForInvitation,
   ownRelayRead,
 } from "./transport/ownRelaySetting";
+import { allowedBlankColumnsField } from "./blankColumns";
 import { emptyColumnPositions } from "./columnNames";
 import { linkageRefusalFor } from "./linkageRefusal";
 import { loadCSVFileOffMainThread } from "./workers/csvParseController";
@@ -151,6 +152,10 @@ export interface CheckedInviterSettings {
    * {@link includeOwnColumns}. Never in the token.
    */
   includeMatchingKey?: true;
+  /** The columns of the inviter's file it allows to hold no value in any row,
+   * as given to the mint less any the file lacks; absent where there is none.
+   * Never in the token. */
+  allowedBlankColumns?: Array<string>;
   /** The relays this exchange may use, as given to the mint; absent where it
    * restricts none. The run and a save as a recurring exchange read them from
    * here. Never in the token. */
@@ -482,6 +487,9 @@ export interface InviterSettingsInput {
   /** Whether the inviter's result file names the key each pair matched on,
    * narrowed against the emitted terms and returned. Omitted is off. */
   includeMatchingKey?: boolean;
+  /** The columns the inviter allows to hold no value in any row, narrowed to
+   * the file's own and returned. Omitted allows none. */
+  allowedBlankColumns?: ReadonlyArray<string>;
   /** The exchange's own relay, which a webrtc locator names; none when
    * omitted. Returned. */
   ownRelay?: OwnRelay;
@@ -772,6 +780,7 @@ export async function checkInviterSettings(
     // Terms that leave this party no result file omit the field.
     ...ownColumnsField(includeOwnColumns, linkageTerms),
     ...matchingKeyField(params.includeMatchingKey, linkageTerms),
+    ...allowedBlankColumnsField(params.allowedBlankColumns, columns),
   };
   const runRelays = {
     ...(params.allowedRelays !== undefined && {
