@@ -52,7 +52,9 @@ function transcriptionFaultText(what: "link" | "code"): string {
   );
 }
 
+/** {@link transcriptionFaultText} for an invitation link. */
 export const LINK_TRANSCRIPTION_FAULT_TEXT = transcriptionFaultText("link");
+/** {@link transcriptionFaultText} for a bare invitation code. */
 export const CODE_TRANSCRIPTION_FAULT_TEXT = transcriptionFaultText("code");
 
 /** A transcription fault in an invitation read from a link, worded as

@@ -1299,7 +1299,7 @@ icacls $f
 icacls .alcove.key /grant "Guests:(R)"
 ```
 
-Run a command that loads the key file (for example `alcove exchange`) and confirm it logs a warning that the file grants access to other users and should be restricted to owner-only. To confirm the `icacls` fallback tier (used where the PowerShell read cannot run, such as a Nano Server container or a constrained-language environment), repeat on a machine whose lockdown policy holds PowerShell to its constrained language, a machine-wide variable that `native/windows/installer/program-paths-smoke.ps1` sets and afterwards removes; the warning must still fire. The CLI starts PowerShell by its full path, so taking it off `PATH` does not reach that tier. Restore owner-only afterward:
+Run a command that loads the key file without saving a new secret (for example `alcove check`) and confirm it logs a warning that the file grants access to other users and should be restricted to owner-only. To confirm the `icacls` fallback tier (used where the PowerShell read cannot run, such as a Nano Server container or a constrained-language environment), repeat on a machine whose lockdown policy holds PowerShell to its constrained language, a machine-wide variable that `native/windows/installer/program-paths-smoke.ps1` sets and afterwards removes; the warning must still fire. The CLI starts PowerShell by its full path, so taking it off `PATH` does not reach that tier. Restore owner-only afterward:
 
 ```powershell
 icacls .alcove.key /inheritance:r /grant:r "$me:(M)"
