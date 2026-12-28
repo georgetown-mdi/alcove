@@ -1721,9 +1721,10 @@ test("neither the partner's abort nor a terms refusal is the partner's protocol 
 async function initiatorErrorForAbort(
   abortReasons: string[],
   partnerTerms: unknown = termsB,
+  ownTerms: LinkageTerms = termsA,
 ): Promise<unknown> {
   const [connA, connB] = makeConnections();
-  const initiator = exchangeTerms(connA, "initiator", termsA, 100);
+  const initiator = exchangeTerms(connA, "initiator", ownTerms, 100);
   await connB.receive();
   await connB.send({
     linkageTerms: partnerTerms,
@@ -1834,6 +1835,19 @@ test("a refusal over an unsent column and another term names both", async () => 
   });
   expect((refusal as Error).message).toContain("legal agreement");
   expect((refusal as Error).message).toContain("payload mismatch");
+});
+
+test("an unsent column is not the only difference where the received columns differ too", async () => {
+  const refusal = await initiatorErrorForAbort(
+    [termsDifferenceReason("payload")],
+    { ...termsB, payload: { receive: [{ name: "email" }] } },
+    { ...termsA, payload: { receive: [{ name: "notes" }] } },
+  );
+  expect(termsRefusalUnsentColumns(refusal)).toEqual({
+    columns: ["email"],
+    onlyDifference: false,
+    sendsUnaskedColumns: false,
+  });
 });
 
 test("a refusal naming the payload columns records the unsent ones, and one over another term does not", async () => {

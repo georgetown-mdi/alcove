@@ -423,7 +423,11 @@ const partnerAbortError = (
   if (differingTerms.includes("payload") && unsentColumns.length > 0)
     annotate(error, TERMS_REFUSAL_UNSENT_COLUMNS, {
       columns: unsentColumns,
-      onlyDifference: differingTerms.length === 1,
+      onlyDifference:
+        differingTerms.length === 1 &&
+        comparison.delta.received === undefined &&
+        comparison.delta.partnerDeduplicate === undefined &&
+        comparison.delta.otherTerms.length === 0,
       sendsUnaskedColumns: (comparison.delta.sent?.added.length ?? 0) > 0,
     });
   return error;
@@ -508,9 +512,11 @@ export function termsDifferenceLocalKeys(
 /**
  * The columns a partner's refusal was over: `columns` are the names its terms
  * receive and this party does not send, the partner's text, raw;
- * `onlyDifference` is whether the refusal names no other term; and
- * `sendsUnaskedColumns` is whether this party also sends a column the partner's
- * terms do not receive, which the same refusal covers.
+ * `onlyDifference` is whether the refusal names one kind of term and this
+ * party's comparison finds no difference in the columns it receives, in the
+ * partner's `deduplicate`, or in another term; and `sendsUnaskedColumns` is
+ * whether this party also sends a column the partner's terms do not receive,
+ * which the same refusal covers and `onlyDifference` leaves out.
  */
 export interface TermsRefusalUnsentColumns {
   columns: ReadonlyArray<string>;

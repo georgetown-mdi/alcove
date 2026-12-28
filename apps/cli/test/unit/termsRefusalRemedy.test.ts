@@ -155,13 +155,14 @@ describe("the next step beneath a terms refusal", () => {
       metadata: Metadata;
       partner?: Partial<LinkageTerms>;
       sent?: string[];
+      received?: string[];
       header?: string[];
       hasMetadataBlock?: boolean;
       standing?: TermsStanding;
       csvDelimiter?: string;
     }): Promise<unknown> {
       const { asked, listed = asked, metadata, partner, header } = params;
-      const { sent = [], hasMetadataBlock = true } = params;
+      const { sent = [], received, hasMetadataBlock = true } = params;
       const { standing = "established", csvDelimiter } = params;
       const named = (names: string[]) => names.map((name) => ({ name }));
       const [initiatorConn, responderConn] = createMessagePipe();
@@ -169,7 +170,13 @@ describe("the next step beneath a terms refusal", () => {
         exchangeTerms(
           initiatorConn,
           "initiator",
-          { ...terms, payload: { send: named(sent) } },
+          {
+            ...terms,
+            payload: {
+              send: named(sent),
+              ...(received !== undefined && { receive: named(received) }),
+            },
+          },
           1,
         ),
         exchangeTerms(
@@ -348,6 +355,19 @@ describe("the next step beneath a terms refusal", () => {
               expirationDate: "2099-01-01",
             },
           },
+        }),
+      );
+      expect(rendered.endsWith(`\n${CONFIGURED}\nThe column:\n  - phone`)).toBe(
+        true,
+      );
+    });
+
+    test("the general step follows where the partner does not send a column too", async () => {
+      const rendered = renderFailureForOperator(
+        await refusedOver({
+          asked: ["phone"],
+          received: ["notes"],
+          metadata: [column("phone")],
         }),
       );
       expect(rendered.endsWith(`\n${CONFIGURED}\nThe column:\n  - phone`)).toBe(

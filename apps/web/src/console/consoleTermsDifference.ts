@@ -67,8 +67,9 @@ const QUICK_EXCHANGE_STEP =
 
 function foundRunStep(seat: ExchangeSeat): string {
   return seat === "acceptor"
-    ? "Ask your partner for a new invitation with the terms you agree on, " +
-        "then choose Discard and accept it."
+    ? "Ask your partner for a new invitation with the terms you agree on. " +
+        `Then choose Discard, ${moveOutOfWorkingFolderStep()}, and accept ` +
+        "the new invitation."
     : "Choose Discard. If alcove.yaml is in your working folder, " +
         `${moveOutOfWorkingFolderStep()}. Then set the exchange up again ` +
         "with the terms you agree on.";
@@ -87,17 +88,6 @@ export function consoleTermsDifferenceContent(
   { seat, opened, quickExchange, onStartPage }: TermsDifferenceRun,
 ): TermsDifferenceContent {
   const plan = `${TERMS_DIFFER_STOPPED} ${TERMS_DIFFER_PLAN}`;
-  // No step follows: applying the partner's terms would leave the
-  // configuration unable to load.
-  if (
-    cause?.kind === "terms-change-not-taken" &&
-    cause.reason === "would-not-load"
-  )
-    return {
-      title: TERMS_DIFFER,
-      message: plan,
-      settingsCannotResolve: true,
-    };
   const startOver = onStartPage
     ? DISCARD_AND_OPEN_THE_CONFIGURATION
     : "start over";

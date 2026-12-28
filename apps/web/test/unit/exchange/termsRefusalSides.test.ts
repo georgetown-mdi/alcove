@@ -48,13 +48,21 @@ async function refusedOverUnsent(
   asked: Array<string>,
   partner: Partial<LinkageTerms> = {},
   sent: Array<string> = [],
+  received?: Array<string>,
 ): Promise<unknown> {
+  const named = (names: Array<string>) => names.map((name) => ({ name }));
   const [initiatorConn, responderConn] = createMessagePipe();
   const [initiator] = await Promise.allSettled([
     exchangeTerms(
       initiatorConn,
       "initiator",
-      { ...terms, payload: { send: sent.map((name) => ({ name })) } },
+      {
+        ...terms,
+        payload: {
+          send: named(sent),
+          ...(received !== undefined && { receive: named(received) }),
+        },
+      },
       1,
     ),
     exchangeTerms(
@@ -62,7 +70,7 @@ async function refusedOverUnsent(
       "responder",
       {
         ...terms,
-        payload: { receive: asked.map((name) => ({ name })) },
+        payload: { receive: named(asked) },
         ...partner,
       },
       1,
@@ -126,6 +134,18 @@ describe("a partner that stopped over a column the acceptor does not send", () =
     const failure = failureFor(
       "exchange",
       await refusedOverUnsent(["phone"], { algorithm: "psi-c" }),
+      acceptor,
+    );
+    expect(failure).toMatchObject({
+      title: TERMS_DIFFER,
+      settingsCannotResolve: true,
+    });
+  });
+
+  test("a column the partner does not send keeps the step for the terms", async () => {
+    const failure = failureFor(
+      "exchange",
+      await refusedOverUnsent(["phone"], {}, [], ["notes"]),
       acceptor,
     );
     expect(failure).toMatchObject({

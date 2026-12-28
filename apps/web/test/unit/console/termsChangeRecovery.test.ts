@@ -190,8 +190,9 @@ describe("the console's alert for terms that differ", () => {
       termsChange: difference,
       context: { onStartPage: true, seat: "acceptor" as const },
       step:
-        "Ask your partner for a new invitation with the terms you agree on, " +
-        "then choose Discard and accept it.",
+        "Ask your partner for a new invitation with the terms you agree on. " +
+        "Then choose Discard, move alcove.yaml and .alcove.key out of your " +
+        "working folder, and accept the new invitation.",
     },
   ])(
     "gives the shared plan, then $run's own controls",
@@ -213,17 +214,6 @@ describe("the console's alert for terms that differ", () => {
       }
     },
   );
-
-  test("gives the plan alone for terms that would not load", () => {
-    for (const context of [OPENED, { seat: "acceptor" as const }, {}])
-      expect(
-        alertFor(difference, context, {
-          kind: "terms-change-not-taken",
-          reason: "would-not-load",
-          invalidTerm: "linkage_terms.payload",
-        }).message,
-      ).toBe(`${DIFFER} ${PLAN}`);
-  });
 
   const unsent = {
     proposalWritten: false,
