@@ -1177,6 +1177,7 @@ describe("a column the configuration lists as sent and the run does not send", (
           payload: { send: listed.map((name) => ({ name })) },
         },
         path: "alcove.yaml",
+        hasMetadataBlock: true,
       },
     );
     return lines;

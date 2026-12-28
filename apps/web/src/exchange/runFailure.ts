@@ -617,8 +617,10 @@ const UNSENT_COLUMNS_NAMED_MAX = 5;
 /**
  * The acceptor's alert where its partner stopped the exchange over `columns`
  * alone, which the partner's terms ask for and the marks on the columns step
- * do not send. The invitation still runs once they are sent. The names are the
- * partner's text, escaped here.
+ * do not send. The partner's side has stopped too: one on the command line or
+ * with a saved exchange starts again on the same invitation, and one that made
+ * the invitation in the web app for a single exchange has to make another. The
+ * names are the partner's text, escaped here.
  */
 function unsentColumnsContent({
   columns,
@@ -638,15 +640,16 @@ function unsentColumnsContent({
       `Your partner asked for ${names}, and your column settings do not send ` +
       `${pronoun}, so your partner stopped this exchange before any linkage ` +
       `key or payload was sent. To send ${pronoun}, choose Back to your ` +
-      `columns, set ${pronoun} to be sent to your partner, and start the ` +
-      `exchange again. If your file does not have ${pronoun}, choose a file ` +
+      `columns, set ${pronoun} to be sent to your partner, ask your partner ` +
+      `to start their side again, and start the exchange. If your file does not have ${pronoun}, choose a file ` +
       "that does. " +
       (sendsUnaskedColumns
         ? "You also send a column your partner did not ask for: the columns " +
           "step names it, so set it not to be sent. "
         : "") +
-      "If your partner has sent you a new invitation since, accept " +
-      `that one and set ${pronoun} to be sent there.`,
+      "If your partner made the invitation in the web app for a single " +
+      "exchange, that invitation cannot run again: ask for a new one, accept " +
+      `it, and set the ${one ? "column" : "columns"} to be sent there.`,
   };
 }
 

@@ -207,6 +207,19 @@ function notTaken<E extends Error>(
 }
 
 /**
+ * Whether a partner that sent every column this party receives would leave
+ * nothing in `delta` for this party to refuse. The columns this party sends are
+ * the partner's to decide on, so they are not counted.
+ */
+function columnsNotSentSettleAll(delta: TermsDelta): boolean {
+  return (
+    (delta.received?.added.length ?? 0) === 0 &&
+    delta.partnerDeduplicate === undefined &&
+    delta.otherTerms.length === 0
+  );
+}
+
+/**
  * The `onTermsChange` an `alcove exchange` run passes to core. Shows the
  * change, then:
  *
@@ -224,8 +237,9 @@ function notTaken<E extends Error>(
  * Each refusal is an {@link OperatorConfigError} stating the catalog's
  * `terms-change-not-taken` sentence, with the CLI's remedy beneath it: exit
  * 64, event category `config`. On a `first-run` whose partner does not send a
- * column these terms receive, the question and the remedy both say how to
- * receive it and how to go on without it.
+ * column these terms receive, the question says how to receive it and how to go
+ * on without it, and so does the remedy, except where another term differs and
+ * the run could not go on either way.
  */
 export function termsChangeHandler(params: {
   configPath: string;
@@ -241,7 +255,12 @@ export function termsChangeHandler(params: {
         ? (change.delta.received?.removed.length ?? 0)
         : 0;
     const refusal = (error: OperatorConfigError): OperatorConfigError =>
-      columnsNotSent === 0 ? error : markColumnsNotSent(error, columnsNotSent);
+      columnsNotSent === 0
+        ? error
+        : markColumnsNotSent(error, {
+            count: columnsNotSent,
+            onlyDifference: columnsNotSentSettleAll(change.delta),
+          });
     const emit = consentSurfaceSink({
       log,
       toPromptStream: interactive,

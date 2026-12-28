@@ -6,12 +6,32 @@ import { listedPayloadSendNotSent } from "@alcove/linkage-terms/metadata";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { shownPath } from "@alcove/party-files/commandLine";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { ExchangeDataSpec } from "@alcove/core/exchange";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 
-/** The configuration a run read: its terms as written, and its path. */
+/**
+ * The configuration a run read: its terms as written, its path, and whether it
+ * has a `metadata` block. Without one the run infers its columns.
+ */
 export interface RunConfiguration {
   linkageTerms: LinkageTerms;
   path: string;
+  hasMetadataBlock: boolean;
+}
+
+/** The {@link RunConfiguration} of `spec`, read from `path`, or `undefined`
+ * where it states no terms. */
+export function runConfigurationOf(
+  spec: Pick<ExchangeDataSpec, "linkageTerms" | "metadata">,
+  path: string,
+): RunConfiguration | undefined {
+  return spec.linkageTerms === undefined
+    ? undefined
+    : {
+        linkageTerms: spec.linkageTerms,
+        path,
+        hasMetadataBlock: spec.metadata !== undefined,
+      };
 }
 
 /** The most columns listed one a line; the rest are counted. */
@@ -45,24 +65,46 @@ export function columnListLines(names: ReadonlyArray<string>): string[] {
   ];
 }
 
+/** Where the step for a configuration with no `metadata` block has
+ * `alcove init` write one. */
+const NEW_BLOCK_FILE = "columns.yaml";
+
 /**
- * The edit to the configuration at `configPath` that sends `names`, none of
- * which `metadata` sends: a column the metadata ignores or has no entry for
+ * The edit to `configuration` that sends `names`, none of which `metadata`,
+ * the run's own, sends. A column the metadata ignores or has no entry for
  * needs a role as well.
+ *
+ * A configuration with no `metadata` block first takes the one `alcove init`
+ * writes, which lists every column the run inferred and holds the others as
+ * commented entries: a block naming only `names` would leave the exchange
+ * without its linkage columns, since nothing is inferred beside a block.
  */
 export function sendColumnsEdit(
   names: ReadonlyArray<string>,
   metadata: Metadata,
-  configPath: string,
+  configuration: RunConfiguration,
 ): string {
   const roles = new Map(metadata.map(({ name, role }) => [name, role]));
+  const pronoun = names.length === 1 ? "it" : "each";
+  const shownConfig = shownPath(configuration.path);
+  if (!configuration.hasMetadataBlock)
+    return (
+      `run alcove init --config-file=${NEW_BLOCK_FILE} INPUT_FILE, copy the ` +
+      `metadata block of ${NEW_BLOCK_FILE} into ${shownConfig}, which has ` +
+      `none, and set is_payload: true for ${pronoun} there` +
+      (names.every((name) => roles.has(name))
+        ? ""
+        : names.length === 1
+          ? ", uncommenting its entry"
+          : ", uncommenting an entry that is commented out")
+    );
   const needsRole = names.some((name) => {
     const role = roles.get(name);
     return role === undefined || role === "ignored";
   });
   return (
-    `set is_payload: true for ${names.length === 1 ? "it" : "each"} in the ` +
-    `metadata block of ${shownPath(configPath)}` +
+    `set is_payload: true for ${pronoun} in the metadata block of ` +
+    shownConfig +
     (needsRole
       ? ", with a role other than ignored, adding an entry with role: " +
         "payload for one it does not list"

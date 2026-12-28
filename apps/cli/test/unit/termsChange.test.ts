@@ -361,6 +361,97 @@ describe("a first run whose partner does not send a column asked for", () => {
     );
   });
 
+  describe("and whose terms differ elsewhere too", () => {
+    const legalAgreement = {
+      reference: "DUA-2",
+      purpose: "research",
+      expirationDate: "2099-01-01",
+    };
+    const alsoAgreement = (): TermsChange =>
+      changeFor({
+        ...setup.partnerTerms,
+        payload: { send: [] },
+        legalAgreement,
+      });
+    const BOTH =
+      "\nYour partner does not send a column your terms ask for, and other " +
+      "terms differ too. To receive it, ask your partner to send it, then " +
+      "both run the exchange again to review what still differs. To take on " +
+      "your partner's terms without it, ";
+
+    test("an unattended run states both", async () => {
+      const { error } = await settle(alsoAgreement(), false, "first-run");
+      expect(renderFailureForOperator(error)).toContain(
+        `${BOTH}review and apply them, then run the exchange again:\n` +
+          applyLine(),
+      );
+    });
+
+    test("a no states both", async () => {
+      promptConfirmMock.mockResolvedValue(false);
+      const { error } = await settle(alsoAgreement(), true, "first-run");
+      expect(renderFailureForOperator(error)).toContain(
+        `${BOTH}run the exchange again and answer yes.`,
+      );
+    });
+
+    test("a column sent beyond the terms counts as another difference", async () => {
+      const { error } = await settle(
+        changeFor({
+          ...setup.partnerTerms,
+          payload: { send: [{ name: "county" }] },
+        }),
+        false,
+        "first-run",
+      );
+      expect(renderFailureForOperator(error)).toContain(BOTH);
+    });
+
+    test("a change the run cannot continue under takes the general step alone", async () => {
+      const { error } = await settle(
+        changeFor(
+          {
+            ...setup.partnerTerms,
+            payload: { send: [] },
+            linkageStrategy: "single-pass",
+          },
+          false,
+        ),
+        false,
+        "first-run",
+      );
+      const rendered = renderFailureForOperator(error);
+      expect(rendered).toContain(
+        "\nTo fix, review and apply them, then run the exchange again:\n",
+      );
+      expect(rendered).not.toContain("does not send");
+    });
+
+    test("terms that would not load take the general step alone", async () => {
+      saveConfig(setup.config, {
+        ...readSpec(setup.config),
+        includeOwnColumns: "disclosed",
+      });
+      const change = alsoAgreement();
+      const { payload: _payload, ...adopted } = change.adoptedTerms;
+      const { error } = await settle(
+        {
+          ...change,
+          adoptedTerms: {
+            ...adopted,
+            algorithm: "psi-c",
+            linkageKeys: adopted.linkageKeys.slice(0, 1),
+          },
+        },
+        true,
+        "first-run",
+      );
+      const rendered = renderFailureForOperator(error);
+      expect(rendered).toContain("\nAsk your partner about the change.");
+      expect(rendered).not.toContain("does not send");
+    });
+  });
+
   test("a yes goes on without it", async () => {
     promptConfirmMock.mockResolvedValue(true);
     const { error } = await settle(withoutNotes(), true, "first-run");

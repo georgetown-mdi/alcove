@@ -308,7 +308,7 @@ function displayUnsentListedColumns(
   for (const line of columnListLines(unsent)) emit(`      ${line}`);
   emit(
     `    To send ${one ? "it" : "them"}, ` +
-      `${sendColumnsEdit(unsent, metadata, configuration.path)}. Without ` +
+      `${sendColumnsEdit(unsent, metadata, configuration)}. Without ` +
       `${one ? "it" : "them"}, your partner may stop the exchange.`,
   );
 }
@@ -600,8 +600,7 @@ export function displayExchangeDisclosure(params: {
   linkageTerms: LinkageTerms;
   /** The configuration's standardization, which binds fields to columns. */
   standardization: Standardization | undefined;
-  /** The configuration's terms as written and its path; absent where it states
-   * no terms. */
+  /** The configuration the run read; absent where it states no terms. */
   configuration?: RunConfiguration;
   /** The connection this run uses; only its destination is hashed. */
   connection: ProtocolConnectionConfig;

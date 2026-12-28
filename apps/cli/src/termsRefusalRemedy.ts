@@ -245,15 +245,21 @@ const UNSENT_COLUMNS_STEP = annotationKey<UnsentColumnsStep>(
  * lists as sent and its metadata does not send: the edit that sends them, and
  * asking the partner to go on without them. A column the configuration does
  * not list is a change to agree on, which the general step covers. Any other
- * error is returned unchanged.
+ * error, and one of a run whose configuration states no terms, is returned
+ * unchanged.
  */
 export function markUnsentColumnsAskedFor<E>(
   err: E,
-  configuration: RunConfiguration,
+  configuration: RunConfiguration | undefined,
   { metadata, rawRows }: Pick<PreparedExchange, "metadata" | "rawRows">,
 ): E {
   const refused = termsRefusalUnsentColumns(err);
-  if (typeof err !== "object" || err === null || refused === undefined)
+  if (
+    typeof err !== "object" ||
+    err === null ||
+    refused === undefined ||
+    configuration === undefined
+  )
     return err;
   const names = unsentListedColumns(configuration, metadata, refused.columns);
   if (names.length === 0) return err;
@@ -269,7 +275,7 @@ export function markUnsentColumnsAskedFor<E>(
         "configuration does not send:",
       ...columnListLines(names).map((line) => `  ${line}`),
       `If you agreed to send ${pronoun}, ` +
-        `${sendColumnsEdit(names, metadata, configuration.path)}, then run ` +
+        `${sendColumnsEdit(names, metadata, configuration)}, then run ` +
         "the same command again." +
         (notInFile ? ` Your input file must have ${pronoun} too.` : "") +
         ` If you decided not to send ${pronoun}, ask your partner to go on ` +

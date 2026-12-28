@@ -160,9 +160,10 @@ describe("the next step beneath a terms refusal", () => {
       partner?: Partial<LinkageTerms>;
       sent?: string[];
       header?: string[];
+      hasMetadataBlock?: boolean;
     }): Promise<unknown> {
       const { asked, listed = asked, metadata, partner, header } = params;
-      const { sent = [] } = params;
+      const { sent = [], hasMetadataBlock = true } = params;
       const named = (names: string[]) => names.map((name) => ({ name }));
       const [initiatorConn, responderConn] = createMessagePipe();
       const [initiator] = await Promise.allSettled([
@@ -191,6 +192,7 @@ describe("the next step beneath a terms refusal", () => {
         {
           linkageTerms: { ...terms, payload: { send: named(listed) } },
           path: "alcove.yaml",
+          hasMetadataBlock,
         },
         {
           metadata,
@@ -245,6 +247,22 @@ describe("the next step beneath a terms refusal", () => {
           "for one it does not list, then run",
       );
       expect(rendered).toContain("Your input file must have them too.");
+    });
+
+    test("a configuration with no metadata block is not told to edit one", async () => {
+      const rendered = renderFailureForOperator(
+        await refusedOver({
+          asked: ["notes"],
+          metadata: [],
+          hasMetadataBlock: false,
+        }),
+      );
+      expect(rendered).toContain(
+        "If you agreed to send it, run alcove init --config-file=columns.yaml " +
+          "INPUT_FILE, copy the metadata block of columns.yaml into " +
+          "alcove.yaml, which has none, and set is_payload: true for it " +
+          "there, uncommenting its entry, then run the same command again.",
+      );
     });
 
     test("counts the columns past the tenth", async () => {

@@ -240,6 +240,28 @@ test("a partner that declines the change ends the run with nothing sent", async 
   expect(stored.partner).toBe(before);
 });
 
+test("a partner that declines over a column it asks for runs again once the column is sent", async () => {
+  const decline = vi.fn((_change: TermsChange) => Promise.resolve(false));
+  const sender = senderRecord();
+  const withoutNotes = applyManagedExchangeSentColumns(
+    sender,
+    new Map([["notes", false]]),
+    ["notes", "phone_number", "region"],
+  );
+  const stopped = await runAgainstPartner(withoutNotes, decline);
+  expect(decline.mock.calls[0][0].delta.received).toEqual({
+    added: [],
+    removed: ["notes"],
+  });
+  expect(stopped.partnerOutcome.status).toBe("rejected");
+
+  const again = await runAgainstPartner(sender, decline);
+  expect(decline).toHaveBeenCalledTimes(1);
+  if (again.partnerOutcome.status !== "fulfilled")
+    throw again.partnerOutcome.reason;
+  expect(again.partnerOutcome.value.partnerPayload.columns).toEqual(["notes"]);
+});
+
 test("a new column left unticked runs without asking the partner, and is not sent", async () => {
   const decide = vi.fn(() => Promise.resolve(true));
   const { prepared, partnerOutcome } = await runAgainstPartner(

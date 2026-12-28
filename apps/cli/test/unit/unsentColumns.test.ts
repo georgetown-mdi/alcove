@@ -1,0 +1,126 @@
+import fs from "node:fs";
+import path from "node:path";
+import { tmpdir } from "node:os";
+
+import { afterEach, beforeEach, expect, test } from "vitest";
+import YAML from "yaml";
+
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
+import { inferMetadata } from "@alcove/linkage-terms/metadata";
+import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { resolveExchangeInputs } from "@alcove/core/exchange";
+import type { ExchangeDataSpec } from "@alcove/core/exchange";
+
+import { buildTemplateData } from "../../src/commands/init";
+import { renderConfigTemplate } from "../../src/configTemplate";
+import { prepareDataset } from "../../src/commands/exchange";
+import { sendColumnsEdit } from "../../src/unsentColumns";
+import { captureStdio } from "../loggingTestSupport";
+import { streamOf, withStdin } from "../stdinStream";
+
+const COLUMNS = ["first_name", "last_name", "dob", "ssn", "phone", "notes"];
+const INFERRED = inferMetadata(COLUMNS, []);
+const TERMS = {
+  ...getDefaultLinkageTerms("Agency B", INFERRED),
+  payload: { send: [{ name: "phone" }, { name: "notes" }] },
+};
+
+let dir: string;
+let input: string;
+
+beforeEach(() => {
+  dir = fs.mkdtempSync(path.join(tmpdir(), "alcove-unsent-columns-"));
+  input = path.join(dir, "in.csv");
+  fs.writeFileSync(
+    input,
+    `${COLUMNS.join(",")}\nAda,Lovelace,1965-12-10,123-45-6789,212-555-0101,n\n`,
+  );
+});
+
+afterEach(() => {
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+/** What a run on `spec` shows before it connects. */
+async function shownBeforeRun(spec: ExchangeDataSpec): Promise<string> {
+  const stdio = captureStdio();
+  try {
+    await withStdin(streamOf(""), () =>
+      prepareDataset(
+        spec,
+        "Agency B",
+        input,
+        undefined,
+        { channel: "filedrop", path: dir },
+        undefined,
+        undefined,
+        false,
+        "alcove.yaml",
+      ),
+    );
+    return stdio.stderrWrites.join("");
+  } finally {
+    stdio.restore();
+  }
+}
+
+test("a run whose configuration has no metadata block names the command that writes one", async () => {
+  const shown = await shownBeforeRun({ linkageTerms: TERMS });
+  expect(shown).toContain(
+    "To send them, run alcove init --config-file=columns.yaml INPUT_FILE, " +
+      "copy the metadata block of columns.yaml into alcove.yaml, which has " +
+      "none, and set is_payload: true for each there, uncommenting an entry " +
+      "that is commented out. Without them,",
+  );
+  expect(shown).not.toContain("in the metadata block of alcove.yaml");
+});
+
+test("a run whose configuration has the block names the edit alone", async () => {
+  const shown = await shownBeforeRun({
+    linkageTerms: TERMS,
+    metadata: INFERRED,
+  });
+  expect(shown).toContain(
+    "set is_payload: true for each in the metadata block of alcove.yaml",
+  );
+  expect(shown).not.toContain("alcove init");
+});
+
+test("an entry init writes active is not said to be commented out", () => {
+  expect(
+    sendColumnsEdit(["phone"], INFERRED, {
+      linkageTerms: TERMS,
+      path: "alcove.yaml",
+      hasMetadataBlock: false,
+    }),
+  ).toBe(
+    "run alcove init --config-file=columns.yaml INPUT_FILE, copy the " +
+      "metadata block of columns.yaml into alcove.yaml, which has none, and " +
+      "set is_payload: true for it there",
+  );
+});
+
+test("the block alcove init writes sends the columns and keeps the linkage columns", async () => {
+  const template = renderConfigTemplate(
+    await buildTemplateData(input, "Agency B"),
+  );
+  const edited = template
+    .replace(/(- name: phone\n(?: +.*\n){2} +is_payload: )false/, "$1true")
+    .replace(/^( *)# (- name: notes)$/m, "$1$2")
+    .replace(
+      /^( *)# ( +(?:type: other|role: payload|is_payload: true))$/gm,
+      "$1$2",
+    );
+  const { metadata } = parseExchangeSpec(YAML.parse(edited));
+  const resolved = resolveExchangeInputs(
+    { linkageTerms: TERMS, metadata },
+    "Agency B",
+    COLUMNS,
+  );
+  expect(
+    resolved.metadata.filter((c) => c.isPayload).map((c) => c.name),
+  ).toEqual(["phone", "notes"]);
+  expect(await shownBeforeRun({ linkageTerms: TERMS, metadata })).not.toContain(
+    "linkage_terms lists",
+  );
+});

@@ -75,7 +75,7 @@ async function refusedOverUnsent(
 describe("a partner that stopped over a column the acceptor does not send", () => {
   const acceptor = { channel: "browser", seat: "acceptor" } as const;
 
-  test("sends the acceptor back to its columns, on the same invitation", async () => {
+  test("sends the acceptor back to its columns, then to its partner", async () => {
     const failure = failureFor(
       "exchange",
       await refusedOverUnsent(['a\\b", "c']),
@@ -89,8 +89,11 @@ describe("a partner that stopped over a column the acceptor does not send", () =
     expect(failure.settingsCannotResolve).toBeUndefined();
     expect(failure.reportedCause).toBeUndefined();
     expect(failure.message).toContain(
-      "choose Back to your columns, set it to be sent to your partner, and " +
-        "start the exchange again.",
+      "choose Back to your columns, set it to be sent to your partner, ask " +
+        "your partner to start their side again, and start the exchange.",
+    );
+    expect(failure.message).toMatch(
+      /If your partner made the invitation in the web app for a single exchange, that invitation cannot run again: ask for a new one, accept it, and set the column to be sent there\.$/,
     );
     expect(failure.message).toContain(
       'Your partner asked for "a\\\\b"", ""c", and your column settings',

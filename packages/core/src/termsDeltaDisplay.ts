@@ -1,7 +1,8 @@
 /**
- * How a partner's changed linkage terms are shown, in the order and under the
- * labels every front end uses: the command line's exchange and the web app's
- * console and recurring runs read the same sections from one {@link TermsDelta}.
+ * How a partner's differing linkage terms are shown: the command line's exchange
+ * and the web app's console and recurring runs read the same sections, in the
+ * same order, from one {@link TermsDelta}. The labels match except on a first
+ * run, which only the command line words as one ({@link TermsStanding}).
  */
 
 import type {
