@@ -13,8 +13,9 @@
 // expression.
 //
 // THE DOCUMENTED EXCEPTIONS are QUIET_ERROR_ALERTS below: an error Alert that is
-// visible only because a separate live region already announces its text, or
-// a standing note beside a control whose own status line announces the block.
+// visible only because a separate live region already announces its text, one
+// whose title is spoken because it takes the focus, or a standing note beside a
+// control whose own status line announces the block.
 // Each entry names the site by file, enclosing component and title, and states
 // where the announcement is made; an entry no site matches fails, so the list
 // cannot outlive the code it excuses.
@@ -99,6 +100,12 @@ export const QUIET_ERROR_ALERTS = [
     component: "MountedConfigurationCard",
     title: "{REFUSED_TITLE}",
     reason: "the card's status region announces the refusal",
+  },
+  {
+    file: "apps/web/src/web/VerifyReceiptScreen.tsx",
+    component: "VerdictHeadline",
+    title: "{focusedTitle}",
+    reason: "the title takes the focus as the verdict appears, which speaks it",
   },
 ];
 

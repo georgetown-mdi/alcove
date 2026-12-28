@@ -1186,21 +1186,24 @@ function VerdictHeadline({
   focusRef: Ref<HTMLSpanElement> | undefined;
 }) {
   const color = TONE_COLOR[tone];
+  if (focusRef === undefined)
+    return (
+      <Alert
+        color={color}
+        role={alertRoleFor(color)}
+        icon={toneIcon(tone)}
+        title={title}
+      >
+        {detail}
+      </Alert>
+    );
+  const focusedTitle = (
+    <span ref={focusRef} tabIndex={-1}>
+      {title}
+    </span>
+  );
   return (
-    <Alert
-      color={color}
-      role={focusRef !== undefined ? "none" : alertRoleFor(color)}
-      icon={toneIcon(tone)}
-      title={
-        focusRef !== undefined ? (
-          <span ref={focusRef} tabIndex={-1}>
-            {title}
-          </span>
-        ) : (
-          title
-        )
-      }
-    >
+    <Alert color={color} role="none" icon={toneIcon(tone)} title={focusedTitle}>
       {detail}
     </Alert>
   );

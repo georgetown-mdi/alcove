@@ -333,7 +333,7 @@ describe("the web app's screen after one action", () => {
 
   test("the steps take edits again after the save surface, and the saved file stays until one is made", () => {
     const back = reduce(...LEFT_SAVE);
-    expect(back.editor?.sealed).toBe(false);
+    expect(back.editor).toEqual(HELD_EDITOR);
     expect(back.savedExchange).toBe(SAVED);
 
     const again = webInviterScreenReducer(back, {
