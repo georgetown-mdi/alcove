@@ -2,7 +2,7 @@
 # resolve one exact image; a base bump for a node or musl patch is a deliberate
 # digest update, not an automatic float. See docs/spec/CONTAINER_IMAGES.md; the
 # bump procedure is in docs/spec/DEPENDENCY_PINS.md.
-FROM node:26-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb AS builder
+FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS builder
 ENV NPM_CONFIG_UPDATE_NOTIFIER=false
 
 WORKDIR /build
@@ -151,7 +151,7 @@ COPY scripts/stage-runtime.mjs scripts/
 RUN --mount=type=cache,target=/root/.npm \
   node scripts/stage-runtime.mjs /build /runtime
 
-FROM node:26-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb
+FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
 
 # Metadata the package page on ghcr.io shows. For an organization package the
 # source label links and grants nothing: repository write access is set under
