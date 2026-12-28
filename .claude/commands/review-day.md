@@ -6,6 +6,7 @@ description: Run the off-week review day -- cut the fortnight's changed and hot 
     /review-day [--reproduce <board 9 item id of a pain-point intake>]
 
 A review day runs on the Fridays without a retro, when the owner starts one; the user-journey audit is its last phase (Step 7).
+Any other audit an agent session is to run regularly becomes a phase of this day, not a day or schedule of its own (owner, 2026-12-27: "Ok, well any regularly scheduled audits should go with review day from now on.").
 With `--reproduce`, the session runs only `.claude/review-day/audit.md`, from its First, step 2, with that intake, in its own audit directory, and skips this command's Steps 1 to 7: it writes no `scratch/review-days/` directory and no record, so it does not count as the off-week day.
 It is a review-and-file day: it writes no branch, runs no fix, and holds nothing for a follow-ups pass.
 The owner's words that set it: "Fixes go into board issues, which get passed back to the dev container." and "Yes, no need to wait. This is not an orchestration session."
