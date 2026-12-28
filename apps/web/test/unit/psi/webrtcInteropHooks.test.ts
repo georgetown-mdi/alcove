@@ -12,7 +12,7 @@ import { authenticateExchange } from "../../../src/psi/authenticateExchange.js";
 import { failureFor } from "../../../src/exchange/runFailure.js";
 import { openPeerMessageConnection } from "../../../src/psi/transport/peerMessageConnection.js";
 import { useAcceptorExchange } from "../../../src/exchange/useAcceptorExchange.js";
-import { useInviterExchange } from "../../../src/exchange/useInviterExchange.js";
+import { useWebInviterExchange } from "../../../src/exchange/useWebInviterExchange.js";
 import { waitForIncomingConnection } from "../../../src/psi/transport/waitForConnection.js";
 
 import type * as ExchangeModule from "@alcove/core/exchange";
@@ -33,6 +33,7 @@ import type Peer from "peerjs";
 import type { PreparedExchange } from "@alcove/core/exchange";
 import type { PsiBackendSelection } from "@alcove/core/psi/psiBackend";
 import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
+import type { RunFailure } from "../../../src/exchange/runFailure.js";
 
 /**
  * The handshake role each ONE-SHOT web flow hands the key exchange, taken from
@@ -294,11 +295,10 @@ describe("the handshake role each one-shot web flow takes", () => {
     const { mc } = scriptTransport();
 
     reactHarness.render(() =>
-      useInviterExchange({
+      useWebInviterExchange({
         invitation: MINTED,
         inviterName: "Interop Fixture Party",
         channel: "browser",
-        inputSource: undefined,
       }),
     );
 
@@ -330,15 +330,17 @@ describe("the handshake role each one-shot web flow takes", () => {
 describe("a PSI library that fails to load", () => {
   const LOAD_FAILURE = "the PSI library did not load";
 
-  test.each([
+  test.each<{
+    name: string;
+    useFlow: () => { failure: RunFailure | undefined };
+  }>([
     {
       name: "inviter",
       useFlow: () =>
-        useInviterExchange({
+        useWebInviterExchange({
           invitation: MINTED,
           inviterName: "Interop Fixture Party",
           channel: "browser",
-          inputSource: undefined,
         }),
     },
     {

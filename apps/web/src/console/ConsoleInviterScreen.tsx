@@ -76,7 +76,6 @@ import {
   consoleInvitationRequest,
   inviterServerJobTransport,
 } from "@exchange/inviterServerJob";
-import { useInviterExchange } from "@exchange/useInviterExchange";
 
 import {
   exchangeFilesOptions,
@@ -136,6 +135,7 @@ import { TermsUpdateSteps } from "./TermsUpdateSteps";
 import { openedExchangeRun } from "./configurationHandBack";
 import { termsSettingsStatedBy } from "./loadedConfig";
 import { termsUpdateOffered } from "./termsUpdateModel";
+import { useConsoleInviterExchange } from "./useConsoleInviterExchange";
 import { useOpenedConfiguration } from "./useOpenedConfiguration";
 
 import type { AcceptKitEndpoint } from "@exchange/acceptKit";
@@ -424,9 +424,8 @@ export function ConsoleInviterScreen() {
     partnerCertificateAnswered,
     abandonRun,
     releaseRun,
-  } = useInviterExchange({
+  } = useConsoleInviterExchange({
     invitation,
-    inviterName: editor?.draft.identity ?? "",
     channel: transport,
     inputSource,
     options: runOptions,
