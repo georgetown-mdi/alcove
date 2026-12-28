@@ -82,11 +82,11 @@ import { managedImportGrantNotice } from "./managedImportGrantNotice";
 import { removedBackupNote } from "./savedExchangesModel";
 import { useStoreRefresh } from "./useStoreRefresh";
 
+import type { Dispatch, SetStateAction } from "react";
 import type {
   ManagedPairImportOptions,
   ManagedStoredCopy,
 } from "@psi/managed/managedPairRecognition";
-import type { Dispatch, SetStateAction } from "react";
 import type { ImportFailureAlert } from "./managedImportFailure";
 import type { ManagedBackupImportOptions } from "@psi/managed/managedExchangeStore";
 import type { ManagedFolderBackupLocation } from "@psi/managed/managedBackupState";
