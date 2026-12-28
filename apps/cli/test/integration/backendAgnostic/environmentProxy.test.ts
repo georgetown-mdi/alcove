@@ -59,7 +59,7 @@ let proxy: ConnectProxy;
 
 beforeEach(async () => {
   work = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-network-"));
-  fs.writeFileSync(path.join(work, "input.csv"), "ssn\n123456789\n234567890\n");
+  fs.writeFileSync(path.join(work, "input.csv"), "ssn\n223456789\n234567890\n");
   fs.writeFileSync(path.join(work, "token"), "service-account-token\n");
   proxy = await startConnectProxy({ refuse: true });
 });

@@ -36,7 +36,7 @@ import type { ConfigShowOutput } from "@alcove/cli-contract";
 
 const CSV =
   "ssn,first_name,last_name,date_of_birth\n" +
-  "111223333,bob,smith,1990-01-02\n";
+  "111223334,bob,smith,1990-01-02\n";
 const CONSOLE_IDENTITY = "Agency B, b@agency-b.example";
 
 /** A console whose report says no shared folder holds the working folder. */

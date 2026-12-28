@@ -94,6 +94,7 @@ const RULES = {
   csv_delimiter: { channels: EVERY_CHANNEL },
   include_matching_key: { channels: EVERY_CHANNEL },
   include_own_columns: { channels: EVERY_CHANNEL },
+  allowed_blank_columns: { channels: EVERY_CHANNEL },
   retention_disposition: { channels: EVERY_CHANNEL },
   "authentication.token_max_age_days": { channels: EVERY_CHANNEL },
   "signing.mode": { channels: EVERY_CHANNEL },

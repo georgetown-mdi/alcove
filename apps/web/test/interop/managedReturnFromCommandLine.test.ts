@@ -48,13 +48,13 @@ import type { CliRun } from "@alcove/testkit/cliParty";
 
 const OWN_CSV =
   "ssn,first_name,last_name,date_of_birth\n" +
-  "444556666,erin,park,1970-07-07\n" +
-  "111223333,bob,smith,1990-01-02\n";
+  "444556667,erin,park,1970-07-07\n" +
+  "111223334,bob,smith,1990-01-02\n";
 
 const PARTNER_CSV =
   "ssn,first_name,last_name,date_of_birth,program\n" +
-  "111223333,bob,smith,1990-01-02,housing\n" +
-  "333445555,dave,lee,1979-04-02,nutrition\n";
+  "111223334,bob,smith,1990-01-02,housing\n" +
+  "333445556,dave,lee,1979-04-02,nutrition\n";
 
 const WEBRTC_CONNECTION = [
   "connection:",

@@ -14,6 +14,7 @@ import type {
 } from "../../src/config/exchangeFile.ts";
 import { PLACEHOLDER_SSH_USERNAME } from "../../src/config/endpointProducer.ts";
 import {
+  EXCHANGE_FILE_VERSION_POLICY,
   atLowestExchangeFileVersion,
   parseExchangeSpec,
   safeParseExchangeSpec,
@@ -601,13 +602,14 @@ test("a file using no newer field is minted at version 1 and read by this build"
 });
 
 test("a file using a newer field is minted at that version, refused by this build by version", () => {
-  const fieldsAtVersion5: FormatVersionPolicy = {
-    current: 5,
+  const { current } = EXCHANGE_FILE_VERSION_POLICY;
+  const newerPolicy: FormatVersionPolicy = {
+    current: current + 1,
     features: [
       {
         path: ["retentionDisposition"],
         name: "retention_disposition",
-        version: 5,
+        version: current + 1,
       },
     ],
   };
@@ -618,19 +620,78 @@ test("a file using a newer field is minted at that version, refused by this buil
         linkageTerms: baseTerms,
         retentionDisposition: "kept seven years",
       },
-      fieldsAtVersion5,
+      newerPolicy,
     ),
   ) as Record<string, unknown>;
-  expect(minted["format_version"]).toBe(5);
-  expect(() => parseExchangeSpec(minted, fieldsAtVersion5)).not.toThrow();
+  expect(minted["format_version"]).toBe(current + 1);
+  expect(() => parseExchangeSpec(minted, newerPolicy)).not.toThrow();
   expect(firstIssue(() => parseExchangeSpec(minted))).toMatchObject({
     code: "custom",
     path: ["format_version"],
     message:
-      "The exchange file is format version 5, made by a newer version of " +
-      "Alcove than this one, which reads up to version 4. Use the version " +
-      "of Alcove that made the file, or a newer one.",
+      `The exchange file is format version ${current + 1}, made by a newer ` +
+      `version of Alcove than this one, which reads up to version ${current}. ` +
+      "Use the version of Alcove that made the file, or a newer one.",
   });
+});
+
+describe("format version 5: allowed_blank_columns", () => {
+  const spec: ExchangeSpec = {
+    connection: connectionFromLocator(sftpLocator),
+    linkageTerms: baseTerms,
+    allowedBlankColumns: ["phone", "Client, SSN"],
+  };
+  // The reader of a build from before the setting.
+  const versionFour: FormatVersionPolicy = {
+    current: 4,
+    features: EXCHANGE_FILE_VERSION_POLICY.features.filter(
+      ({ version }) => version <= 4,
+    ),
+  };
+
+  test("a written file holding it states version 5, which an earlier build refuses by version", () => {
+    const yaml = serializeExchangeDocument({ ...spec, formatVersion: 1 });
+    expect(yaml.startsWith("format_version: 5\n")).toBe(true);
+    expect(parseExchangeSpec(parseYaml(yaml)).allowedBlankColumns).toEqual(
+      spec.allowedBlankColumns,
+    );
+    expect(
+      firstIssue(() => parseExchangeSpec(parseYaml(yaml), versionFour)),
+    ).toMatchObject({
+      path: ["format_version"],
+      message:
+        "The exchange file is format version 5, made by a newer version of " +
+        "Alcove than this one, which reads up to version 4. Use the version " +
+        "of Alcove that made the file, or a newer one.",
+    });
+  });
+
+  test.each([1, 4, undefined])(
+    "a file holding it at version %s is read with it",
+    (declared) => {
+      const parsed = parseExchangeSpec(
+        snakeizeKeys(
+          declared === undefined ? spec : { formatVersion: declared, ...spec },
+        ),
+      );
+      expect(parsed.formatVersion).toBe(declared);
+      expect(parsed.allowedBlankColumns).toEqual(spec.allowedBlankColumns);
+    },
+  );
+
+  test.each([["phone"], [["" as string]], [["a".repeat(257)]], [[3]]])(
+    "%j is refused",
+    (value) => {
+      expect(
+        firstIssue(() =>
+          parseExchangeSpec({
+            ...(snakeizeKeys(spec) as Record<string, unknown>),
+            allowed_blank_columns: value,
+          }),
+        )?.path[0],
+      ).toBe("allowedBlankColumns");
+    },
+  );
 });
 
 describe("format version 2: connection.sftp_relay and key_store", () => {

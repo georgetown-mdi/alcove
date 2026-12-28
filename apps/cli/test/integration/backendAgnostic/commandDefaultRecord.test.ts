@@ -79,12 +79,12 @@ const CSV_HEADER = "ssn,last_name,first_name,date_of_birth";
 // for the audit record to be built and written.
 const PARTY_A_CSV =
   `${CSV_HEADER}\n` +
-  "123456789,SMITH,JOHN,19900115\n" +
+  "223456789,SMITH,JOHN,19900115\n" +
   "234567890,JONES,MARY,19850623\n" +
   "345678901,BROWN,ROBERT,19920815\n";
 const PARTY_B_CSV =
   `${CSV_HEADER}\n` +
-  "123456789,SMITH,JOHN,19900115\n" +
+  "223456789,SMITH,JOHN,19900115\n" +
   "234567890,JONES,MARY,19850623\n" +
   "456789012,WHITE,JAMES,19880520\n";
 const CSV_FIELDS = ["ssn", "last_name", "first_name", "date_of_birth"];
@@ -94,7 +94,7 @@ const CSV_FIELDS = ["ssn", "last_name", "first_name", "date_of_birth"];
 // types, not the row values, so a single row is enough; it is never exchanged.
 const PROVISION_ROWS = [
   {
-    ssn: "123456789",
+    ssn: "223456789",
     last_name: "SMITH",
     first_name: "JOHN",
     date_of_birth: "19900115",

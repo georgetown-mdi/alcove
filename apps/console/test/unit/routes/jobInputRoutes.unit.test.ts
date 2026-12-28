@@ -31,7 +31,7 @@ import type { Standardization } from "@alcove/linkage-terms/standardizationSchem
 const { scratchDir, cleanup: removeScratchDirs } = trackScratchDirs();
 
 const FIXTURE_CSV =
-  "ssn,last_name,date_of_birth\n111223333,Public,1990-01-02\n222,Cole,1985-11-30\n";
+  "ssn,last_name,date_of_birth\n111223334,Public,1990-01-02\n222,Cole,1985-11-30\n";
 
 const TAB_FIXTURE_CSV = FIXTURE_CSV.replaceAll(",", "\t");
 
@@ -320,7 +320,7 @@ describe("GET /api/jobs/inputs/profile", () => {
     // Let the parser attach its stream listeners before the read faults, so the error
     // flows through the parser rather than showing up as an uncaught 'error'.
     await new Promise((resolve) => setImmediate(resolve));
-    const leak = `${dir}/${name}: EIO 111223333`;
+    const leak = `${dir}/${name}: EIO 111223334`;
     stream.destroy(new Error(leak));
     const response = await responsePromise;
     expect(response.status).toBe(400);
@@ -329,7 +329,7 @@ describe("GET /api/jobs/inputs/profile", () => {
     // The response body contains the code only -- never the mounted path or cell bytes
     // the underlying read error embeds.
     expect(raw).not.toContain(dir);
-    expect(raw).not.toContain("111223333");
+    expect(raw).not.toContain("111223334");
   });
 });
 

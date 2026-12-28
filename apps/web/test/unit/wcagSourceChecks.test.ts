@@ -74,7 +74,9 @@ describe("links that open a new tab (WCAG 2.4.4)", () => {
   test("every link that opens one says so in its name", () => {
     const silent = sourceFiles()
       .filter((file) =>
-        readFileSync(file, "utf8").replace(announced, "").includes("_blank"),
+        /["'`]_blank["'`]/.test(
+          readFileSync(file, "utf8").replace(announced, ""),
+        ),
       )
       .map((file) => path.relative(webRoot, file));
     expect(silent).toEqual([]);

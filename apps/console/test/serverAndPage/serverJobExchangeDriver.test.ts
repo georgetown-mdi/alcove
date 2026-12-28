@@ -44,7 +44,7 @@ import type { WorkingFolderExchangeFileName } from "@alcove/console-job-api/cons
 
 /** The inline CSV content the reused config holds; the driver maps an `inline`
  * input source to the intent's `inputCsv` arm. */
-const CONFIG_INPUT_CSV = "ssn\n111223333\n";
+const CONFIG_INPUT_CSV = "ssn\n111223334\n";
 
 /** The construction-time config every test reuses (a filedrop transport unless
  * a test overrides it); the driver only passes it into the intent, so its

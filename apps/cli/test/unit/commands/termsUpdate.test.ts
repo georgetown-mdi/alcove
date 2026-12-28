@@ -295,6 +295,21 @@ describe("alcove terms update", () => {
     expect(fs.readFileSync(partnership.a.key, "utf8")).toBe(keyBefore);
   });
 
+  test("holds nothing of allowed_blank_columns, which the configuration keeps", async () => {
+    saveConfig(partnership.a.config, {
+      ...readSpec(partnership.a.config),
+      allowedBlankColumns: ["Column Only Here"],
+    });
+    const body = JSON.stringify(updateBody(await runUpdate()));
+
+    expect(body).toContain("linkageKeys");
+    expect(body).not.toMatch(/allowed_?blank/i);
+    expect(body).not.toContain("Column Only Here");
+    expect(readSpec(partnership.a.config).allowedBlankColumns).toEqual([
+      "Column Only Here",
+    ]);
+  });
+
   test("prints the update core's shared composition encodes for the configuration", async () => {
     editAgencyA();
     const spec = readSpec(partnership.a.config);

@@ -621,6 +621,43 @@ export type MemoryShortfallFailure =
     };
 
 /**
+ * What a column matched on should have held, by linkage field type, worded to
+ * follow "no". A caller assigning a linkage field's own type fails to compile
+ * until a type the terms add is here.
+ */
+const MATCHING_VALUE_WORDS = {
+  ssn: "Social Security number",
+  ssn4: "last 4 digits of a Social Security number",
+  common_id: "common ID",
+  first_name: "first name",
+  last_name: "last name",
+  date_of_birth: "date of birth",
+  phone_number: "phone number",
+  email_address: "email address",
+  street_number: "street number",
+  street_name: "street name",
+  unit: "apartment or unit number",
+  city: "city",
+  zip_code: "ZIP code",
+  state: "state",
+  county: "county",
+} as const;
+
+/** The linkage field types a blank column can be blank for. */
+export type MatchingValueType = keyof typeof MATCHING_VALUE_WORDS;
+
+/** Every {@link MatchingValueType}. */
+export const MATCHING_VALUE_TYPES = Object.freeze(
+  Object.keys(MATCHING_VALUE_WORDS) as Array<MatchingValueType>,
+);
+
+/** A column of this party's own input with no value of `type` in any row. */
+export interface BlankMatchingColumn {
+  readonly name: string;
+  readonly type: MatchingValueType;
+}
+
+/**
  * How the clean close's wait for the partner to confirm the last message this
  * side sent ended without it: the wait ran out with the partner still
  * connected (`wait-expired`), or the connection closed first (`link-lost`).
@@ -982,6 +1019,14 @@ export type FailureCause =
     } & MemoryShortfallFailure)
   | {
       /**
+       * Columns of this party's own input that the linkage keys match on have
+       * no value in any row, so the run stopped before it connected.
+       */
+      readonly kind: "matching-column-blank";
+      readonly columns: ReadonlyArray<BlankMatchingColumn>;
+    }
+  | {
+      /**
        * An exchange that completed closed without the partner confirming it
        * received the last message this side sent.
        */
@@ -1056,6 +1101,7 @@ export const FAILURE_CAUSE_KINDS = [
   "payload-columns-declined",
   "payload-columns-not-recorded",
   "memory-shortfall",
+  "matching-column-blank",
   "final-message-unconfirmed",
 ] as const satisfies ReadonlyArray<FailureCauseKind>;
 
@@ -1284,6 +1330,18 @@ function memoryShortfallFromUntrusted(
     default:
       return undefined;
   }
+}
+
+function blankMatchingColumnFromUntrusted(
+  value: unknown,
+): BlankMatchingColumn | undefined {
+  if (value === null || typeof value !== "object") return undefined;
+  const { name, type } = value as Record<string, unknown>;
+  return typeof name === "string" &&
+    name.length > 0 &&
+    oneOf(MATCHING_VALUE_TYPES, type)
+    ? { name, type }
+    : undefined;
 }
 
 const FROM_UNTRUSTED: {
@@ -1629,6 +1687,13 @@ const FROM_UNTRUSTED: {
     return failure === undefined
       ? undefined
       : { kind: "memory-shortfall", ...failure };
+  },
+  "matching-column-blank": ({ columns }) => {
+    if (!Array.isArray(columns) || columns.length === 0) return undefined;
+    const read = columns.map(blankMatchingColumnFromUntrusted);
+    return read.every((column) => column !== undefined)
+      ? { kind: "matching-column-blank", columns: read }
+      : undefined;
   },
   "final-message-unconfirmed": ({ ending }) =>
     oneOf(FINAL_MESSAGE_UNCONFIRMED_ENDINGS, ending)
@@ -2113,6 +2178,24 @@ function memoryShortfallSentence(
   }
 }
 
+function matchingColumnBlankSentence({
+  columns,
+}: FailureCauseOfKind<"matching-column-blank">): string {
+  const clauses = columns.map(
+    ({ name, type }, index) =>
+      (index === 0 ? "Column" : "column") +
+      ` "${name}" produces no ${MATCHING_VALUE_WORDS[type]}`,
+  );
+  const listed =
+    clauses.length <= 2
+      ? clauses.join(" and ")
+      : `${clauses.slice(0, -1).join(", ")}, and ${clauses.at(-1)}`;
+  return (
+    `${listed} in any row, so ${clauses.length === 1 ? "it" : "they"} ` +
+    "cannot be used for matching, and nothing was sent to your partner."
+  );
+}
+
 function inactivityLimitReachedSentence({
   wait,
   waitedMs,
@@ -2336,6 +2419,7 @@ const SENTENCES: {
     "The run could not record in the configuration the payload columns your " +
     "partner declares it sends you, so it stopped before any linkage key or payload was sent.",
   "memory-shortfall": memoryShortfallSentence,
+  "matching-column-blank": matchingColumnBlankSentence,
   "final-message-unconfirmed": ({ ending }) =>
     ending === "wait-expired"
       ? "Your partner did not confirm receiving your last message " +

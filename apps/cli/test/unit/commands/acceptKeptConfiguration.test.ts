@@ -108,6 +108,7 @@ import { captureProcessExit, runToExit } from "../../exitCapture";
 import { fakeVault } from "../../fakeVault";
 import {
   FUTURE,
+  fillerValue,
   LINKAGE_COLUMNS,
   REPEAT_HEADING,
   sampleTerms,
@@ -952,7 +953,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
     const input = path.join(dir, "input.csv");
     fs.writeFileSync(
       input,
-      "first_name,last_name,dob,ssn\nAlice,Smith,1990-01-02,123456789\n",
+      "first_name,last_name,dob,ssn\nAlice,Smith,1990-01-02,223456789\n",
     );
     return input;
   }
@@ -3652,7 +3653,7 @@ describe("a re-invite after a completed run, into a kept configuration whose pay
       fs.writeFileSync(
         input,
         `${LINKAGE_COLUMNS.join(",")},county,program\n` +
-          `${LINKAGE_COLUMNS.map(() => "x").join(",")},a,b\n`,
+          `${LINKAGE_COLUMNS.map(fillerValue).join(",")},a,b\n`,
       );
       const token = asking("county");
       const { exitCalls, stderr } = await accept(files, token, "yes", {
@@ -5582,7 +5583,7 @@ describe("alcove accept over a kept configuration naming a key_store", () => {
     const input = path.join(dir, "input.csv");
     fs.writeFileSync(
       input,
-      "first_name,last_name,dob,ssn\nAlice,Smith,1990-01-02,123456789\n",
+      "first_name,last_name,dob,ssn\nAlice,Smith,1990-01-02,223456789\n",
     );
     const other = fs.mkdtempSync(path.join(tmpdir(), "alcove-accept-cwd-"));
     fs.mkdirSync(path.join(other, "secrets"));
@@ -5626,7 +5627,7 @@ describe("alcove accept over a kept configuration naming a key_store", () => {
     const input = path.join(dir, "input.csv");
     fs.writeFileSync(
       input,
-      "first_name,last_name,dob,ssn,case_manager\nAlice,Smith,1990-01-02,123456789,x\n",
+      "first_name,last_name,dob,ssn,case_manager\nAlice,Smith,1990-01-02,223456789,x\n",
     );
     const base = takeToken();
     const token = {
@@ -5657,7 +5658,7 @@ describe("alcove accept over a kept configuration naming a key_store", () => {
     const input = path.join(dir, "input.csv");
     fs.writeFileSync(
       input,
-      "first_name,last_name,dob,ssn\nAlice,Smith,1990-01-02,123456789\n",
+      "first_name,last_name,dob,ssn\nAlice,Smith,1990-01-02,223456789\n",
     );
     runExchangeMock.mockRejectedValue(new Error("partner unreachable"));
     const { exitCalls, stderr } = await accept(files, takeToken(), "yes", {
@@ -5679,7 +5680,7 @@ describe("alcove accept over a kept configuration naming a key_store", () => {
     const input = path.join(dir, "input.csv");
     fs.writeFileSync(
       input,
-      "first_name,last_name,dob,ssn\nAlice,Smith,1990-01-02,123456789\n",
+      "first_name,last_name,dob,ssn\nAlice,Smith,1990-01-02,223456789\n",
     );
     const token = takeToken({
       connectionEndpoint: { channel: "webrtc", ...KEPT_SERVER },
@@ -5734,7 +5735,7 @@ describe("alcove accept over a kept configuration naming a key_store", () => {
       const csv = path.join(dir, "input.csv");
       fs.writeFileSync(
         csv,
-        "first_name,last_name,dob,ssn\nAlice,Smith,1990-01-02,123456789\n",
+        "first_name,last_name,dob,ssn\nAlice,Smith,1990-01-02,223456789\n",
       );
       const { exitCalls, stderr } = await accept(
         files,

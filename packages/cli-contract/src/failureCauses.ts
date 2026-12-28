@@ -498,6 +498,13 @@ export const FAILURE_CAUSE_STREAM_FIELDS: {
     kind: "memory-shortfall",
     ...memoryShortfallFields(cause),
   }),
+  "matching-column-blank": ({ columns }) => ({
+    kind: "matching-column-blank",
+    columns: columns.map(({ name, type }) => ({
+      name: redactAndSanitizeForDisplay(name),
+      type,
+    })),
+  }),
   "final-message-unconfirmed": ({ ending }) => ({
     kind: "final-message-unconfirmed",
     ending,

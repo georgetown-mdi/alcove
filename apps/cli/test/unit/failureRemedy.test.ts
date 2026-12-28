@@ -108,6 +108,17 @@ const MEMORY_SHORTFALLS = [
   },
 ] as const satisfies ReadonlyArray<FailureCauseOfKind<"memory-shortfall">>;
 
+const BLANK_COLUMNS = [
+  { kind: "matching-column-blank", columns: [{ name: "ssn", type: "ssn" }] },
+  {
+    kind: "matching-column-blank",
+    columns: [
+      { name: "ssn", type: "ssn" },
+      { name: "home phone", type: "phone_number" },
+    ],
+  },
+] as const satisfies ReadonlyArray<FailureCauseOfKind<"matching-column-blank">>;
+
 // Keyed on every kind, so a cause the catalog adds fails to compile here until
 // it has samples, as CLI_FAILURE_REMEDIES fails until it has a remedy.
 const SAMPLES: {
@@ -499,6 +510,7 @@ const SAMPLES: {
   ],
   "payload-columns-not-recorded": [{ kind: "payload-columns-not-recorded" }],
   "memory-shortfall": MEMORY_SHORTFALLS,
+  "matching-column-blank": BLANK_COLUMNS,
   "final-message-unconfirmed": [
     { kind: "final-message-unconfirmed", ending: "wait-expired" },
     { kind: "final-message-unconfirmed", ending: "link-lost" },

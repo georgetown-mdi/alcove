@@ -92,6 +92,7 @@ import {
   moveOutOfWorkingFolderStep,
   upperFirst,
 } from "./consoleInvitationModel";
+import { OTHER_SETTINGS_HEADING } from "./otherSettingsModel";
 import { RELAY_CHECK_OPEN_LABEL } from "./relayCheckModel";
 
 import type {
@@ -318,6 +319,37 @@ const afterFileEdit = (
   openedConfiguration !== undefined
     ? openedStep
     : DISCARD_AND_OPEN_THE_CONFIGURATION;
+
+// The quick exchange has no setting that allows a blank column, and its run
+// states no alcove.yaml, as one over a file the console composed states none:
+// neither is told of the setting.
+const consoleMatchingColumnBlank = (
+  { columns }: FailureCauseOfKind<"matching-column-blank">,
+  { openedConfiguration, keptConfiguration, seat }: ConsoleRunContext,
+): ConsoleFailureRemedy => {
+  const [title, these, them] =
+    columns.length === 1
+      ? ["A column used for matching is blank", "this column", "it"]
+      : ["Columns used for matching are blank", "these columns", "them"];
+  const correct = "Correct the input file, then try again.";
+  const ifAllowed = `${correct} If ${these} may be blank, `;
+  const inOtherSettings =
+    `add ${them} to allowed_blank_columns under "${OTHER_SETTINGS_HEADING}" ` +
+    "on the Review & create step.";
+  if (openedConfiguration !== undefined)
+    return { title, remedy: `${ifAllowed}start over and ${inOtherSettings}` };
+  if (keptConfiguration !== true) return { title, remedy: correct };
+  return {
+    title,
+    remedy:
+      ifAllowed +
+      (seat === "acceptor"
+        ? `add ${them} to allowed_blank_columns ` +
+          `${IN_WORKING_FOLDER_CONFIGURATION}, then discard this run on the ` +
+          "start page and accept the invitation again."
+        : `${DISCARD_AND_OPEN_THE_CONFIGURATION}, then ${inOtherSettings}`),
+  };
+};
 
 // The console's CLI processes take NODE_EXTRA_CA_CERTS from the console's own
 // environment, which docker run sets on a container.
@@ -887,6 +919,7 @@ const CONSOLE_FAILURE_REMEDIES: {
         : "Make your working folder's alcove.yaml writable, then try again.",
   }),
   "memory-shortfall": consoleMemoryShortfall,
+  "matching-column-blank": consoleMatchingColumnBlank,
   // The command-line tool states it on stderr after a completed run, never
   // on its terminal event.
   "final-message-unconfirmed": undefined,

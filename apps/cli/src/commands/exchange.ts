@@ -112,9 +112,11 @@ import {
   RUN_BLOCK_CONSEQUENCE,
 } from "./linkagePreflight";
 import {
+  allowedBlankNotInInput,
   payloadSendNotInInput,
   warnUnusedSettings,
 } from "../config/unusedSettings";
+import { refuseBlankMatchingColumns } from "../blankColumns";
 import { warnOnValueConstraints } from "./valueConstraintWarnings";
 import {
   runProtocol,
@@ -530,11 +532,16 @@ export async function prepareDataset(
     columns,
     sanitizedColumnPositions,
   );
-  warnOnValueConstraints(prepared, log);
+  // Ahead of the refusal, which a mistyped name here can explain.
   warnUnusedSettings(
-    payloadSendNotInInput(exchangeDataSpec.linkageTerms, columns),
+    [
+      ...payloadSendNotInInput(exchangeDataSpec.linkageTerms, columns),
+      ...allowedBlankNotInInput(exchangeDataSpec.allowedBlankColumns, columns),
+    ],
     log,
   );
+  refuseBlankMatchingColumns(prepared, "configuration");
+  warnOnValueConstraints(prepared, log);
   // The terms-side enforcement of an acceptance: the `deduplicate`
   // the invitation declared for the inviting party's own side, written by the
   // accept paths into the config this run loads. Restored so the partner's

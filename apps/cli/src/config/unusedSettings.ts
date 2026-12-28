@@ -34,6 +34,7 @@ import { listedColumnNames } from "../run/notices";
 const PROVIDER_OPTIONS = "connection.provider_options";
 const PROVISION = "connection.server.provision";
 const PAYLOAD_SEND = "linkage_terms.payload.send";
+const ALLOWED_BLANK_COLUMNS = "allowed_blank_columns";
 
 /** `message` as a terminal shows it. */
 export function shownWarning(message: string): string {
@@ -210,6 +211,26 @@ export function payloadSendNotInInput(
         `${PAYLOAD_SEND} lists a column the input file does not have, and ` +
         "the run does not send it. Correct the name, or remove the entry. " +
         `Not in the input file: ${listedColumnNames(missing)}.`,
+    },
+  ];
+}
+
+/** The columns `allowed_blank_columns` lists that the input's `columns` do not
+ * hold. */
+export function allowedBlankNotInInput(
+  allowed: readonly string[] | undefined,
+  columns: readonly string[],
+): CheckWarning[] {
+  const present = new Set(columns);
+  const missing = (allowed ?? []).filter((name) => !present.has(name));
+  if (missing.length === 0) return [];
+  return [
+    {
+      setting: ALLOWED_BLANK_COLUMNS,
+      message:
+        `${ALLOWED_BLANK_COLUMNS} lists a column the input file does not ` +
+        "have, and the entry has no effect. Correct the name, or remove the " +
+        `entry. Not in the input file: ${listedColumnNames(missing)}.`,
     },
   ];
 }

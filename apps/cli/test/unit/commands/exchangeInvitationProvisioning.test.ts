@@ -124,7 +124,7 @@ beforeEach(() => {
   keyFile = path.join(dir, ".alcove.key");
   identityFile = path.join(dir, "signing-identity.json");
   input = path.join(dir, "in.csv");
-  fs.writeFileSync(input, "ssn\n123456789\n");
+  fs.writeFileSync(input, "ssn\n223456789\n");
   logged.infos.length = 0;
   logged.warns.length = 0;
   logged.errors.length = 0;
@@ -443,7 +443,7 @@ describe("the payload.send a run states from the configuration's metadata", () =
         ],
       }),
     );
-    fs.writeFileSync(input, "ssn,notes\n123456789,x\n");
+    fs.writeFileSync(input, "ssn,notes\n223456789,x\n");
   }
 
   const asking = (names: string[]) =>

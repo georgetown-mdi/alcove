@@ -36,14 +36,14 @@ const CSV_HEADER = "ssn,last_name,first_name,date_of_birth";
 const CSV_FIELDS = ["ssn", "last_name", "first_name", "date_of_birth"];
 const PARTY_A_CSV =
   `${CSV_HEADER}\n` +
-  "123456789,SMITH,JOHN,19900115\n" +
+  "223456789,SMITH,JOHN,19900115\n" +
   "234567890,JONES,MARY,19850623\n" +
   "345678901,BROWN,ROBERT,19920815\n";
 // The second run's partner extract matches one more of party A's rows, so
 // that run's result differs from the first's.
 const PARTY_B_FIRST_CSV =
   `${CSV_HEADER}\n` +
-  "123456789,SMITH,JOHN,19900115\n" +
+  "223456789,SMITH,JOHN,19900115\n" +
   "234567890,JONES,MARY,19850623\n" +
   "456789012,WHITE,JAMES,19880520\n";
 const PARTY_B_SECOND_CSV =
@@ -51,7 +51,7 @@ const PARTY_B_SECOND_CSV =
 
 const PROVISION_ROWS = [
   {
-    ssn: "123456789",
+    ssn: "223456789",
     last_name: "SMITH",
     first_name: "JOHN",
     date_of_birth: "19900115",

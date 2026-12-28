@@ -83,7 +83,7 @@ describe("the name the console accepts an invitation under", () => {
       for (const folder of [inviterFolder, dataRoot])
         fs.writeFileSync(
           path.join(folder, inputName),
-          "ssn,last_name,date_of_birth\n111223333,smith,1990-01-01\n",
+          "ssn,last_name,date_of_birth\n111223334,smith,1990-01-01\n",
         );
       const invite = await startCli({
         args: ["invite", "--identity", "Agency A", inputName],

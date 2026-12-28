@@ -17,6 +17,18 @@ import { displayInvitation } from "../src/invitationDisplay";
 // is_payload: false), so a CSV of these alone sends nothing.
 export const LINKAGE_COLUMNS = ["first_name", "last_name", "dob", "ssn"];
 
+const USABLE_VALUES: Readonly<Record<string, string>> = {
+  first_name: "Alice",
+  last_name: "Smith",
+  dob: "1990-01-02",
+  ssn: "223456789",
+};
+
+/** A value an exchange can match on for `column`, so a run whose input has it
+ * is not refused over a blank column; filler for any other. */
+export const fillerValue = (column: string): string =>
+  USABLE_VALUES[column] ?? "x";
+
 /**
  * The built-in rule set narrowed to the keys {@link LINKAGE_COLUMNS} supports, the
  * way a party's own file narrows it. Every terms fixture accept.test.ts and

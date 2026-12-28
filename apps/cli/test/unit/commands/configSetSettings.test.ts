@@ -172,6 +172,7 @@ const CONFIGURATIONS = [
 
 /** A value for each setting whose types do not give one. */
 const SAMPLES: Record<string, string> = {
+  allowed_blank_columns: "[phone]",
   "connection.allowed_relays": "[relay.example.org]",
   "connection.inbound_path": "/mnt/from-partner",
   "connection.invitation_relay.registrar": "https://registrar.example.net",

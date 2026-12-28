@@ -601,7 +601,7 @@ async function alertForRelayedRun(
       side: "inviter",
       linkageTerms: validLinkageTerms(),
       sharedSecret: VALID_SHARED_SECRET,
-      inputSource: { kind: "inline", csv: "ssn\n111223333\n" },
+      inputSource: { kind: "inline", csv: "ssn\n111223334\n" },
     },
     client,
   ).run({
@@ -1255,7 +1255,7 @@ describe("createJob failure cleanup", () => {
  * file in place, so no size/mtime snapshot travels. */
 function writeInputDir(
   label: string,
-  content = "ssn,last_name,date_of_birth\n111223333,smith,1990-01-01\n",
+  content = "ssn,last_name,date_of_birth\n111223334,smith,1990-01-01\n",
   name = "input.csv",
 ): { dir: string; ref: JobInputFileReference } {
   const dir = tempDataRoot(label);
@@ -1336,7 +1336,7 @@ describe("mounted work input read in place at create", () => {
       const { dir, ref } = writeInputDir("console-written");
       fs.writeFileSync(
         path.join(dir, consoleWrittenName),
-        "ssn,last_name,date_of_birth\n111223333,smith,1990-01-01\n",
+        "ssn,last_name,date_of_birth\n111223334,smith,1990-01-01\n",
       );
       const spawned: Array<string> = [];
       const spy = vi

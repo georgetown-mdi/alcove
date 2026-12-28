@@ -130,6 +130,7 @@ import { captureProcessExit } from "../../exitCapture";
 import { fakeVault, type FakeVault } from "../../fakeVault";
 import {
   FUTURE,
+  fillerValue,
   LINKAGE_COLUMNS,
   OUTBOUND_SEND_LABEL,
   REPEAT_HEADING,
@@ -799,7 +800,7 @@ describe("'--consent-to-terms' (consentToTerms) relaxes the '-' rejection", () =
     // passes and the dataSpec holds metadata inferred from the stdin header --
     // proof the CSV was actually read from stdin rather than `-` being rejected.
     const csv =
-      "first_name,last_name,dob,ssn\nAlice,Smith,1990-01-02,123456789\n";
+      "first_name,last_name,dob,ssn\nAlice,Smith,1990-01-02,223456789\n";
     const encoded = await encodeInvitation(
       sampleToken(new Date(Date.now() + 3_600_000).toISOString()),
     );
@@ -823,7 +824,7 @@ describe("'--consent-to-terms' (consentToTerms) relaxes the '-' rejection", () =
     // does; exercise it through the same stdin swap so the symmetric `-` relaxation
     // is covered on both branches, not just offline.
     const csv =
-      "first_name,last_name,dob,ssn\nAlice,Smith,1990-01-02,123456789\n";
+      "first_name,last_name,dob,ssn\nAlice,Smith,1990-01-02,223456789\n";
     const dir = fs.mkdtempSync(
       path.join(tmpdir(), "alcove-accept-online-stdin-"),
     );
@@ -887,7 +888,7 @@ describe("'--consent-to-terms' (consentToTerms) relaxes the '-' rejection", () =
 // and warns. On sftp the mode is valid, so the ignored-warning stays silent.
 
 const CPP_CSV =
-  "first_name,last_name,dob,ssn\nAlice,Smith,1990-01-02,123456789\n";
+  "first_name,last_name,dob,ssn\nAlice,Smith,1990-01-02,223456789\n";
 
 describe("connection_per_poll ignored on a non-sftp online URL", () => {
   test("validateAccept: online file:// URL with --connection-per-poll warns it is ignored", async () => {
@@ -982,7 +983,7 @@ function writeInputCSV(columns: string[]): string {
   const file = path.join(tmpdir(), `alcove-accept-input-${id}.csv`);
   fs.writeFileSync(
     file,
-    `${columns.join(",")}\n${columns.map(() => "x").join(",")}\n`,
+    `${columns.join(",")}\n${columns.map(fillerValue).join(",")}\n`,
   );
   return file;
 }
@@ -1720,7 +1721,7 @@ describe("the count-only shape, at the accept boundary", () => {
     const input = path.join(dir, "input.csv");
     fs.writeFileSync(
       input,
-      "first_name,last_name,dob,ssn\nAlice,Smith,1990-01-02,123456789\n",
+      "first_name,last_name,dob,ssn\nAlice,Smith,1990-01-02,223456789\n",
     );
     const log = getLogger("accept-online-override-nowarn");
     log.setLevel("silent");
@@ -1826,7 +1827,7 @@ describe("the count-only shape, at the accept boundary", () => {
     const input = path.join(dir, "input.csv");
     fs.writeFileSync(
       input,
-      "first_name,last_name,dob,ssn\nAlice,Smith,1990-01-02,123456789\n",
+      "first_name,last_name,dob,ssn\nAlice,Smith,1990-01-02,223456789\n",
     );
     const log = getLogger("accept-online-opt-override-nowarn");
     log.setLevel("silent");
@@ -2656,7 +2657,7 @@ async function acceptOverKeptConfig(params: {
   const input = path.join(dir, "input.csv");
   fs.writeFileSync(
     input,
-    "first_name,last_name,dob,ssn\nAlice,Smith,1990-01-02,123456789\n",
+    "first_name,last_name,dob,ssn\nAlice,Smith,1990-01-02,223456789\n",
   );
   saveConfig(configFile, {
     connection: { channel: "sftp", server: { host: "host" } },
@@ -3143,7 +3144,7 @@ describe("reconciling a pre-existing config", () => {
     const input = path.join(dir, "input.csv");
     fs.writeFileSync(
       input,
-      "first_name,last_name,dob,ssn\nAlice,Smith,1990-01-02,123456789\n",
+      "first_name,last_name,dob,ssn\nAlice,Smith,1990-01-02,223456789\n",
     );
     const configFile = path.join(dir, "alcove.yaml");
     const keyFile = path.join(dir, ".alcove.key");
@@ -3216,7 +3217,7 @@ describe("reconciling a pre-existing config", () => {
     const input = path.join(dir, "input.csv");
     fs.writeFileSync(
       input,
-      "first_name|last_name|dob|ssn\nAlice|Smith|1990-01-02|123456789\n",
+      "first_name|last_name|dob|ssn\nAlice|Smith|1990-01-02|223456789\n",
     );
     return { dir, configFile, keyFile: path.join(dir, ".alcove.key"), input };
   }
@@ -3367,7 +3368,7 @@ function onlineSplitFixture(): {
   const input = path.join(dir, "input.csv");
   fs.writeFileSync(
     input,
-    "first_name,last_name,dob,ssn\nAlice,Smith,1990-01-02,123456789\n",
+    "first_name,last_name,dob,ssn\nAlice,Smith,1990-01-02,223456789\n",
   );
   return {
     dir,
@@ -3892,7 +3893,7 @@ function offlineAcceptFixture(): {
   const input = path.join(dir, "input.csv");
   fs.writeFileSync(
     input,
-    "first_name,last_name,dob,ssn\nAlice,Smith,1990-01-02,123456789\n",
+    "first_name,last_name,dob,ssn\nAlice,Smith,1990-01-02,223456789\n",
   );
   return {
     dir,
@@ -4241,7 +4242,7 @@ describe("handler: '--consent-to-terms' gates the confirmation prompt", () => {
     const input = path.join(dir, "identifiers.csv");
     fs.writeFileSync(
       input,
-      "id,first_name,last_name,dob,ssn,case_id\n7,Alice,Smith,1990-01-02,123456789,c-1\n",
+      "id,first_name,last_name,dob,ssn,case_id\n7,Alice,Smith,1990-01-02,223456789,c-1\n",
     );
     const exit = captureProcessExit();
     try {
@@ -6232,7 +6233,7 @@ function armoredFixture(): ReturnType<typeof offlineAcceptFixture> {
   fs.writeFileSync(
     fixture.input,
     `first_name,last_name,dob,ssn,${ARMORED_COLUMN}\n` +
-      "Alice,Smith,1990-01-02,123456789,A\n",
+      "Alice,Smith,1990-01-02,223456789,A\n",
   );
   return fixture;
 }
@@ -7540,7 +7541,7 @@ test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
     const input = path.join(root, "input.csv");
     fs.writeFileSync(
       input,
-      "first_name,last_name,dob,ssn\nAlice,Smith,1990-01-02,123456789\n",
+      "first_name,last_name,dob,ssn\nAlice,Smith,1990-01-02,223456789\n",
     );
     writeExistingConfig(configFile);
     const encoded = await encodeInvitation(

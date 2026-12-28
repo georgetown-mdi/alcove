@@ -276,6 +276,12 @@ export const SETTING_HELP: Readonly<Record<string, string>> = {
     "you send to your partner, and all adds every column your metadata " +
     "lists, or every input column where there is no metadata. A count-only " +
     "exchange does not take it.",
+  allowed_blank_columns:
+    "The columns of your input file that may be blank in every row. A run " +
+    "stops before it connects when a column it matches on has no value in " +
+    "any row, unless that column is listed here. Alcove does not tell your " +
+    "partner about this setting. Your partner's software may be able to tell " +
+    "that a column had no values.",
   include_matching_key:
     "Whether your result file ends with a column naming the linkage key each " +
     "pair matched on; false when unset. It needs terms with the cascade " +

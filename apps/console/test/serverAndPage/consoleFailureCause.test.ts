@@ -480,6 +480,16 @@ const SAMPLES: {
       availableBytes: 1_000_000_000,
     },
   ],
+  "matching-column-blank": [
+    { kind: "matching-column-blank", columns: [{ name: "ssn", type: "ssn" }] },
+    {
+      kind: "matching-column-blank",
+      columns: [
+        { name: "ssn", type: "ssn" },
+        { name: "home phone", type: "phone_number" },
+      ],
+    },
+  ],
   "final-message-unconfirmed": [
     { kind: "final-message-unconfirmed", ending: "wait-expired" },
   ],
@@ -976,6 +986,41 @@ describe("a console run that failed on a catalog cause", () => {
         title: "This device does not have enough memory for this exchange",
         message: `${failureCauseSentence(SAMPLES["memory-shortfall"][index])} ${remedy}`,
       })),
+    );
+  });
+
+  test("a blank matching column names the setting only where the run used an alcove.yaml", () => {
+    const [one, two] = SAMPLES["matching-column-blank"];
+    const correct = "Correct the input file, then try again.";
+    expect(consoleFailureForCause(one)).toEqual({
+      title: "A column used for matching is blank",
+      message: `${failureCauseSentence(one)} ${correct}`,
+    });
+    expect(
+      consoleFailureForCause(two, {
+        openedConfiguration: { keyStoreNamed: false },
+      }),
+    ).toEqual({
+      title: "Columns used for matching are blank",
+      message:
+        `${failureCauseSentence(two)} ${correct} If these columns may be ` +
+        "blank, start over and add them to allowed_blank_columns under " +
+        '"Other settings in alcove.yaml" on the Review & create step.',
+    });
+    const kept = (seat: "inviter" | "acceptor") =>
+      consoleFailureForCause(one, { keptConfiguration: true, seat })?.message;
+    expect(kept("inviter")).toBe(
+      `${failureCauseSentence(one)} ${correct} If this column may be blank, ` +
+        "discard this run on the start page, choose Create an invitation " +
+        'there, and choose "Open configuration in my folder", then add it ' +
+        'to allowed_blank_columns under "Other settings in alcove.yaml" on ' +
+        "the Review & create step.",
+    );
+    expect(kept("acceptor")).toBe(
+      `${failureCauseSentence(one)} ${correct} If this column may be blank, ` +
+        "add it to allowed_blank_columns in your working folder's " +
+        "alcove.yaml, then discard this run on the start page and accept " +
+        "the invitation again.",
     );
   });
 

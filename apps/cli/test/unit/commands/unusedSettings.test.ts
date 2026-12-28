@@ -483,7 +483,7 @@ test("a payload column the input lacks draws a line from the run that reads it",
   };
   writeConfig(filedrop(), { linkage_terms: terms });
   const input = path.join(dir, "in.csv");
-  fs.writeFileSync(input, "ssn\n123456789\n");
+  fs.writeFileSync(input, "ssn\n223456789\n");
   const { lines } = await warningsOf(async () => {
     const { connection, linkageTerms } = loadConfig({ configFile, keyFile });
     await prepareDataset(

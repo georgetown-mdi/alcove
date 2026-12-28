@@ -30,8 +30,8 @@ const READY_TIMEOUT_MS = 30_000;
 
 const VALID_SHARED_SECRET = "A".repeat(43);
 const SOURCE_CSV =
-  "ssn,last_name,date_of_birth\n111223333,smith,1990-01-01\n" +
-  "222334444,jones,1985-11-30\n";
+  "ssn,last_name,date_of_birth\n111223334,smith,1990-01-01\n" +
+  "222334445,jones,1985-11-30\n";
 
 describe.skipIf(!hasConsoleBuild)(
   "a job is driven from a mounted work input with no UI",

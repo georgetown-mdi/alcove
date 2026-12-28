@@ -481,6 +481,14 @@ export const OPTIONAL_SECTIONS = `# --- Optional sections (uncomment and edit to
 # Omit the field to write your partner's values alone.
 # include_own_columns: disclosed
 
+# allowed_blank_columns: columns of your input file that may be blank in every
+# row. A run stops before it connects when a column it matches on has no value
+# in any row, unless that column is listed here. Alcove does not tell your
+# partner about this setting, but your partner's software may be able to tell
+# that the column had no values.
+# allowed_blank_columns:
+#   - phone
+
 # include_matching_key: true adds a last column, matched_on_key, to your result
 # file, naming the linkage key each pair matched on. Requires the psi algorithm
 # and the cascade linkage strategy, and terms that give you a result. Purely

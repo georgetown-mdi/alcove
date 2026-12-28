@@ -373,6 +373,20 @@ export class LinkageTermsUnsatisfiableError extends UsageError {
 }
 
 /**
+ * A column of this party's own input that the agreed keys match on has no
+ * value in any row, refused before anything is sent. Not a
+ * {@link LinkageTermsUnsatisfiableError}: the terms are satisfiable, so the
+ * remedy is the input file or the setting that allows the column to be blank,
+ * never a renegotiation with the partner.
+ */
+export class MatchingColumnBlankError extends UsageError {
+  constructor(message: string) {
+    super(message);
+    this.name = "MatchingColumnBlankError";
+  }
+}
+
+/**
  * An authored standardization that contradicts its own linkage terms, found by
  * `validateStandardizationAgainstTerms` in {@link prepareForExchange}. Its message
  * contains only the author's content: an acceptor's standardization is derived from

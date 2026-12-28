@@ -49,7 +49,7 @@ const USABLE_KEY = JSON.stringify({ sharedSecret: SECRET });
 const INPUT_CSV =
   "ssn,first_name,last_name,date_of_birth,phone_number,email_address," +
   "street_number,zip_code,state,county\n" +
-  "111223333,bob,smith,1990-01-02,2155550101,bob@example.org,12,19104,PA," +
+  "111223334,bob,smith,1990-01-02,2155550101,bob@example.org,12,19104,PA," +
   "Philadelphia\n";
 
 /** How long the built `alcove` may take to reach the shared folder. */

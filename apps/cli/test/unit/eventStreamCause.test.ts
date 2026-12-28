@@ -499,6 +499,13 @@ test("every emitted cause passes the allowlist a consumer checks it against", ()
       needBytes: 1_920_000_000,
       availableBytes: 1_200_000_000,
     },
+    {
+      kind: "matching-column-blank",
+      columns: [
+        { name: "ssn", type: "ssn" },
+        { name: "home phone", type: "phone_number" },
+      ],
+    },
     { kind: "final-message-unconfirmed", ending: "link-lost" },
   ];
   expect(new Set(emitted.map((cause) => cause.kind))).toEqual(

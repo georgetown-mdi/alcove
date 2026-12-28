@@ -51,11 +51,11 @@ import type { MintedConsoleInvitation } from "@alcove/console-job-api/consoleInv
 
 const CSV =
   "ssn,first_name,last_name,date_of_birth\n" +
-  "111223333,bob,smith,1990-01-02\n";
+  "111223334,bob,smith,1990-01-02\n";
 const CONSOLE_CSV =
   "ssn,first_name,last_name,date_of_birth\n" +
-  "444556666,erin,park,1970-07-07\n" +
-  "111223333,bob,smith,1990-01-02\n";
+  "444556667,erin,park,1970-07-07\n" +
+  "111223334,bob,smith,1990-01-02\n";
 
 const CLI_DEADLINE_MS = 150_000;
 

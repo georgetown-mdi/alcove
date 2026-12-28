@@ -131,6 +131,7 @@ import { captureProcessExit, runToExit } from "../../exitCapture";
 import { fakeVault, type FakeVault } from "../../fakeVault";
 import {
   FUTURE,
+  fillerValue,
   LINKAGE_COLUMNS,
   OUTBOUND_SEND_LABEL,
   sampleTerms,
@@ -198,11 +199,7 @@ function writeInput(columns: string[] = INPUT_COLUMNS): string {
   const file = path.join(dir, `input-${counter++}.csv`);
   fs.writeFileSync(
     file,
-    `${columns.join(",")}\n` +
-      columns
-        .map((column) => (column === "dob" ? "1990-01-02" : "x"))
-        .join(",") +
-      "\n",
+    `${columns.join(",")}\n` + columns.map(fillerValue).join(",") + "\n",
   );
   return file;
 }

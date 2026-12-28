@@ -20,6 +20,7 @@ import {
 } from "@alcove/document-schema/unreadKeys";
 import {
   LinkageTermsSchema,
+  MAX_NAME_LENGTH,
   MAX_PARAMS_ENTRIES,
   MAX_TEXT_LENGTH,
 } from "@alcove/linkage-terms/linkageTermsSchema";
@@ -148,6 +149,14 @@ function exchangeSpecSchema(connection: z.ZodType<ConnectionConfig>) {
       // sees, or receives. Absent writes the result the partner's values
       // alone compose.
       includeOwnColumns: OwnColumnSelectionSchema.optional(),
+      // Optional local setting: the columns of THIS party's own input that may
+      // have no value in any row though the keys match on them
+      // (blankMatchingColumns). Per-party and local like the fields above: it
+      // decides only whether this party's run stops, and nothing about it
+      // reaches the partner. Absent allows no such column.
+      allowedBlankColumns: z
+        .array(z.string().min(1).check(maxCodeUnits(MAX_NAME_LENGTH)))
+        .optional(),
       // Optional local output-composition setting: whether THIS party's result
       // file ends with a `matched_on_key` column naming the linkage key each
       // pair matched on. Local like includeOwnColumns: each party counts its
@@ -336,16 +345,22 @@ function withoutPartnerPredecessor(camelized: unknown): unknown {
 
 /**
  * The format version table of the exchange file. Version 2 adds the two
- * fields `0.9.0-beta.1` refuses, and version 4 the `common_id` type in the
- * terms or the metadata, each of which every earlier build refuses. Version 3
- * added `signing.partner_predecessor`, which this build reads past. A file
- * declaring an earlier version holding any of them is read too, so an operator
- * who adds one to a file by hand need not change its version
- * (docs/spec/EXCHANGE_FILE.md, "The format version").
+ * fields `0.9.0-beta.1` refuses, version 4 the `common_id` type in the terms or
+ * the metadata, and version 5 `allowed_blank_columns`, each of which every
+ * earlier build refuses. Version 3 added `signing.partner_predecessor`, which
+ * this build reads past. A file declaring an earlier version holding any of
+ * them is read too, so an operator who adds one to a file by hand need not
+ * change its version (docs/spec/EXCHANGE_FILE.md, "The format version").
  */
 export const EXCHANGE_FILE_VERSION_POLICY: FormatVersionPolicy = Object.freeze({
-  current: 4,
+  current: 5,
   features: Object.freeze([
+    Object.freeze({
+      path: Object.freeze(["allowedBlankColumns"]),
+      name: "allowed_blank_columns",
+      version: 5,
+      readUnderEarlierVersions: true,
+    }),
     Object.freeze({
       path: Object.freeze(["connection", "sftpRelay"]),
       name: "connection.sftp_relay",

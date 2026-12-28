@@ -76,7 +76,7 @@ async function inviteOnline(
   const input = path.join(dir, "input.csv");
   fs.writeFileSync(
     input,
-    "first_name,last_name,dob,ssn\nAlice,Smith,1990-01-02,123456789\n",
+    "first_name,last_name,dob,ssn\nAlice,Smith,1990-01-02,223456789\n",
   );
   const configFile = path.join(dir, "alcove.yaml");
   vi.mocked(runProtocol).mockImplementation((async (...callArgs: unknown[]) => {
