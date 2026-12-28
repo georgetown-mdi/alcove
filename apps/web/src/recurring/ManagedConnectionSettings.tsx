@@ -25,6 +25,7 @@ import {
 import { BusyButton } from "@components/BusyButton";
 import { DEFAULT_RELAY_SWITCH_LABEL } from "@psi/transport/defaultRelaySwitch";
 import { ExchangeRelayCheck } from "@web/ExchangeRelayCheck";
+import { StatusRegion } from "@components/StatusRegion";
 import { defaultRelayBuild } from "@utils/clientConfig";
 import { managedRelayCheckSubject } from "@psi/managed/managedRendezvous";
 import { managedTurnProviderTokenSaved } from "@psi/managed/managedTurnProviderToken";
@@ -224,14 +225,13 @@ export function ManagedConnectionSettings({
           These settings were not saved. Nothing changed; try again.
         </Alert>
       )}
-      {/* A live region mounted before its text, so the text is announced. */}
-      <div role="status">
+      <StatusRegion>
         {saved && !failed && (
           <p className={`${styles.small} ${styles.statusLineOk}`}>
             Connection settings saved.
           </p>
         )}
-      </div>
+      </StatusRegion>
       <BusyButton mt="sm" onClick={save} busy={saving}>
         Save connection settings
       </BusyButton>

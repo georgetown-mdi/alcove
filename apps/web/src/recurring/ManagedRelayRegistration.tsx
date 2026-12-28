@@ -30,6 +30,7 @@ import { stopWaitingManagedWindowRun } from "@psi/managed/managedWindowRuns";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 
 import { BusyButton } from "@components/BusyButton";
+import { StatusRegion } from "@components/StatusRegion";
 import styles from "@styles/app.module.css";
 
 import {
@@ -315,8 +316,7 @@ export function ManagedRelayRegistration({
           onStop={stopRunAndEnroll}
         />
       </Stack>
-      {/* A live region mounted before its text, so the text is announced. */}
-      <div role="status">
+      <StatusRegion>
         {outcome?.kind === "enrolled" && (
           <p className={styles.small}>
             The registrar holds this exchange&apos;s current relay key.
@@ -327,7 +327,7 @@ export function ManagedRelayRegistration({
             {STOPPED_TEXT} {STOPPED_OWN_RELAY_TEXT}
           </p>
         )}
-      </div>
+      </StatusRegion>
       {outcome?.kind === "failed" && (
         <Alert
           role="alert"

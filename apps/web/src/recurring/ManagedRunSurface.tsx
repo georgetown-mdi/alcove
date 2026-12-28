@@ -43,6 +43,7 @@ import {
   useHostKeyConfirmation,
 } from "@exchange/HostKeyConfirmDialog";
 import { AppPage } from "@components/AppPage";
+import { StatusRegion } from "@components/StatusRegion";
 import styles from "@styles/app.module.css";
 import { useServerRefusalNotice } from "@exchange/ServerRefusalNotice";
 
@@ -579,16 +580,14 @@ export function ManagedRunSurface({ id }: { id: string }) {
                 {OFFLINE_EXCHANGE_REASON} Everything else here is available.
               </p>
             )}
-            {/* A live region mounted before the run, so its start is
-                announced. */}
-            <div role="status">
+            <StatusRegion>
               {running && (
                 <p className={styles.sub}>
                   Connecting to your partner and running the exchange. Keep this
                   tab open.
                 </p>
               )}
-            </div>
+            </StatusRegion>
             {running && (
               // Mounted, empty, from the run's start, because a region mounted
               // together with its text is often not announced.

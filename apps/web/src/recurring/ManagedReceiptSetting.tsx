@@ -4,6 +4,7 @@ import { Alert } from "@mantine/core";
 
 import { BROWSER_SIGNING_OFF } from "@psi/browserSigning";
 import { BusyButton } from "@components/BusyButton";
+import { StatusRegion } from "@components/StatusRegion";
 import { getSigningIdentity } from "@psi/signingIdentityStore";
 import { managedSigningFingerprint } from "@psi/managed/managedExchangeRecord";
 import styles from "@styles/app.module.css";
@@ -143,14 +144,13 @@ export function ManagedReceiptSetting({
           The receipt setting was not saved. Nothing changed; try again.
         </Alert>
       )}
-      {/* A live region mounted before its text, so the text is announced. */}
-      <div role="status">
+      <StatusRegion>
         {saved && !failed && (
           <p className={`${styles.small} ${styles.statusLineOk}`}>
             Receipt setting saved.
           </p>
         )}
-      </div>
+      </StatusRegion>
       <BusyButton
         mt="sm"
         onClick={save}

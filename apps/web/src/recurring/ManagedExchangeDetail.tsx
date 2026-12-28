@@ -37,6 +37,7 @@ import { CopyableCode } from "@components/CopyableCode";
 import { DisclosureSection } from "@components/DisclosureSection";
 import { EXCHANGE_ALLOWED_RELAYS_SCOPE } from "@psi/transport/relayRestriction";
 import { NamedStepNumberInput } from "@components/NamedStepNumberInput";
+import { StatusRegion } from "@components/StatusRegion";
 import { isConsoleBuild } from "@utils/clientConfig";
 import { isInstalledRuntime } from "@utils/installedRuntime";
 import { runListsRelay } from "@psi/transport/runRelayPlan";
@@ -814,15 +815,14 @@ function ScheduleEntryFieldset({
       >
         Fill in from this schedule
       </BusyButton>
-      {/* A live region mounted before its text, so the text is announced. */}
-      <div role="status">
+      <StatusRegion>
         {filledFromPartner && (
           <p className={`${styles.small} ${styles.statusLineOk}`}>
             Filled in from your partner&apos;s schedule. Check the fields below,
             then save.
           </p>
         )}
-      </div>
+      </StatusRegion>
       <TextInput
         label="First agreed run window (date)"
         description="The date, on your own calendar, of the first window you and your partner agreed on."
