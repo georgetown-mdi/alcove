@@ -482,12 +482,13 @@
   min-height: var(--button-height);
 }
 
-/* Mantine trims the label's box to the baseline and cuts what overflows it,
-   which at this rule's own height cuts the lower part of a letter like g. */
+/* At the height set above, the label's box is one line of line-height 1, less
+   than a font's own box, so Mantine's hidden overflow would cut the lower part
+   of a letter like g. */
 .workFoot > :global(.mantine-Button-root) :global(.mantine-Button-label),
 .wrapLabel :global(.mantine-Button-label) {
   white-space: normal;
-  text-box-trim: none;
+  overflow: visible;
 }
 
 /* An element given .wrapLongText, such as an Alert body, shrinks to its

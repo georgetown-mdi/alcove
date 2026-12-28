@@ -112,11 +112,19 @@ describe("reflow at 320 CSS pixels (WCAG 1.4.10)", () => {
         .querySelector<HTMLElement>(".mantine-Button-label")!;
       const letters = document.createRange();
       letters.selectNodeContents(label);
-      const box = label.getBoundingClientRect();
       const text = letters.getBoundingClientRect();
-      // Half the difference between the line and the font's own box.
-      expect(box.bottom).toBeGreaterThanOrEqual(text.bottom - 1);
-      expect(box.top).toBeLessThanOrEqual(text.top + 1);
+      const clipping: Array<Element> = [];
+      for (
+        let box: Element | null = label;
+        box !== null && button.element().contains(box);
+        box = box.parentElement
+      )
+        if (getComputedStyle(box).overflowY !== "visible") clipping.push(box);
+      for (const box of clipping) {
+        const { top, bottom } = box.getBoundingClientRect();
+        expect(top).toBeLessThanOrEqual(text.top);
+        expect(bottom).toBeGreaterThanOrEqual(text.bottom);
+      }
       await page.viewport(REFLOW_WIDTH, REFLOW_HEIGHT);
     },
   );
