@@ -116,6 +116,7 @@ test("the block alcove init writes sends the columns and keeps the linkage colum
     { linkageTerms: TERMS, metadata },
     "Agency B",
     COLUMNS,
+    [],
   );
   expect(
     resolved.metadata.filter((c) => c.isPayload).map((c) => c.name),
