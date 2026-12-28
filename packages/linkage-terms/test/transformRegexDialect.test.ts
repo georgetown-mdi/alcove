@@ -5,6 +5,7 @@ import {
   findTransformRegexRefusal,
 } from "../src/transformRegexDialect.ts";
 
+import { LinkageTermsSchema } from "../src/linkageTermsSchema.ts";
 import type { LinkageTerms } from "../src/linkageTermsSchema.ts";
 import { patternWeightedSize } from "../src/linearRegex.ts";
 
@@ -85,6 +86,39 @@ describe("findTransformRegexRefusal", () => {
       ),
     ).toBeUndefined();
   });
+
+  test.each([
+    ["251 capturing groups", "(".repeat(251) + ")".repeat(251) + "{0}"],
+    [
+      "251 groups, most of them non-capturing",
+      "(".repeat(20) + "(?:".repeat(231) + "a" + ")".repeat(251),
+    ],
+  ])(
+    "names deeply nested groups in the terms refusal of %s",
+    (_name, pattern) => {
+      const result = LinkageTermsSchema.safeParse({
+        date: "2025-01-01",
+        algorithm: "psi",
+        output: { expectsOutput: true, shareWithPartner: false },
+        deduplicate: false,
+        linkageFields: [{ name: "ssn", type: "ssn" }],
+        linkageKeys: [
+          {
+            name: "k",
+            elements: [
+              {
+                field: "ssn",
+                transform: [{ function: "filter_regex", params: { pattern } }],
+              },
+            ],
+          },
+        ],
+      });
+      expect(result.success).toBe(false);
+      const messages = result.error?.issues.map((issue) => issue.message) ?? [];
+      expect(messages.join("\n")).toContain("deeply nested groups");
+    },
+  );
 
   test("refuses a split_on delimiter outside the dialect (lookahead)", () => {
     expect(

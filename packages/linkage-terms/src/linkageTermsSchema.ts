@@ -1435,8 +1435,8 @@ function transformRegexIssue(
       code: "custom",
       message:
         "a linkage key element transform uses a regular expression outside the " +
-        "linear-time dialect (RE2 syntax); rewrite it without backreferences " +
-        "or lookaround",
+        "linear-time dialect (RE2 syntax); rewrite it without backreferences, " +
+        "lookaround, deeply nested groups or very large repeat counts",
       path: ["linkageKeys"],
     };
   if (refusal.reason === "empty-matching-delimiter")
