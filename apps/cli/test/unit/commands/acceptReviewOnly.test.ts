@@ -75,6 +75,7 @@ import { reviewedInvitation } from "../../../src/invitationReview";
 import {
   INVITATION_TEXT_REFUSAL_TEXT,
   LINK_TRANSCRIPTION_FAULT_TEXT,
+  CODE_TRANSCRIPTION_FAULT_TEXT,
 } from "../../../src/invitationText";
 import { runOnlineBootstrap } from "../../../src/onlineBootstrap";
 import { asciiSafeJsonText } from "../../../src/util/jsonLine";
@@ -471,7 +472,7 @@ describe("accept --review-only: a refused invitation", () => {
       status: "refused",
       reason: "checksumMismatch",
     });
-    expect(run.stderr).toContain("invitation checksum mismatch");
+    expect(run.stderr).toContain(CODE_TRANSCRIPTION_FAULT_TEXT);
   });
 
   test("a damaged invitation read from a link prints the cutOffLink reason", async () => {

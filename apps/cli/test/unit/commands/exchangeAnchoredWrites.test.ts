@@ -21,6 +21,13 @@ import { captureStdio } from "../../loggingTestSupport";
 // before it connects where the file reaches that value through a YAML anchor,
 // since the write itself would refuse it only once the partner was reached.
 
+// These tests write configurations and URLs naming folders this machine does
+// not have; missingFolders.test.ts drives the check itself.
+vi.mock("../../../src/connection/missingFolders", () => ({
+  refuseMissingFolders: vi.fn(),
+  refuseMissingUrlFolders: vi.fn(),
+}));
+
 vi.mock("../../../src/protocol", async (importActual) => ({
   ...(await importActual<typeof import("../../../src/protocol")>()),
   runProtocol: vi.fn(),

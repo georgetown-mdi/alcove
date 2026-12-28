@@ -478,7 +478,7 @@ describe("an expired secret at each commit point", () => {
     });
     const responderErr = rejection(run.settled[1]);
     expect((responderErr as Error).message).toMatch(
-      /expired at .*, before the next one was saved/,
+      /shared secret expired .*, before the next one was saved/,
     );
     expect(statesItsOwnNextStep(responderErr, { ownOnly: true })).toBe(true);
     const reply = run.b.sent[0]!;

@@ -623,7 +623,7 @@ test("openInputSource: a missing file is not found, exit 66 (not a stdin error)"
     caught = err;
   }
   expect(caught).toBeInstanceOf(InputNotFoundError);
-  expect((caught as Error).message).toMatch("does not exist");
+  expect((caught as Error).message).toMatch("There is no folder");
   expect(exitCodeForError(caught)).toBe(INPUT_NOT_FOUND_EXIT_CODE);
   expect(INPUT_NOT_FOUND_EXIT_CODE).toBe(66);
 });
@@ -673,7 +673,8 @@ test.skipIf(process.platform === "win32")(
       const caught = openInputFailure(link);
       expect(caught).toBeInstanceOf(InputNotFoundError);
       expect((caught as Error).message).toBe(
-        `${link} is a symbolic link to a file that does not exist`,
+        `${link} is a symbolic link to a file that does not exist. Restore ` +
+          "that file, or name another file.",
       );
       expect(exitCodeForError(caught)).toBe(66);
     } finally {

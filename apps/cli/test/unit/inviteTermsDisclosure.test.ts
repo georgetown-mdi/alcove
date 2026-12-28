@@ -30,6 +30,7 @@ import {
 import { singlePassDisclosureNotice } from "../../src/linkageStrategyNote";
 
 const HEADING = "What these terms disclose:";
+const ALGORITHM_LINE_PREFIX = "  PSI algorithm (enforced): ";
 const STRATEGY_LINE_PREFIX = "  linkage strategy (enforced): ";
 const KEYS_LINE = "  linkage keys (enforced):";
 
@@ -175,10 +176,14 @@ test.each(SHAPES)(
     const strategyAt = block.findIndex((line) =>
       line.startsWith(STRATEGY_LINE_PREFIX),
     );
+    const algorithmAt = block.findIndex((line) =>
+      line.startsWith(ALGORITHM_LINE_PREFIX),
+    );
     const keysAt = block.indexOf(KEYS_LINE);
-    expect(strategyAt).toBeGreaterThan(0);
+    expect(algorithmAt).toBeGreaterThan(0);
+    expect(strategyAt).toBeGreaterThan(algorithmAt);
     expect(keysAt).toBeGreaterThan(strategyAt);
-    const algorithmTier = block.slice(0, strategyAt);
+    const algorithmTier = block.slice(algorithmAt, strategyAt);
     const strategy = block.slice(strategyAt, keysAt);
     const conditionLines = block
       .slice(keysAt + 1)
@@ -195,6 +200,60 @@ test.each(SHAPES)(
     }
   },
 );
+
+test("the block opens with the columns this party sends and asks for", async () => {
+  const stated = await inviteFromConfig({
+    ...defaultTerms(),
+    payload: {
+      send: [{ name: "program" }, { name: "site" }],
+      receive: [{ name: "status" }],
+    },
+  });
+  expect(stated.block.slice(0, 6)).toEqual([
+    "  columns you will send (enforced):",
+    "    - program",
+    "    - site",
+    "  columns you ask for (enforced):",
+    "    - status",
+    "  PSI algorithm (enforced): psi",
+  ]);
+
+  const unstated = await inviteFromConfig(defaultTerms());
+  expect(unstated.block.slice(0, 2)).toEqual([
+    "  columns you will send (enforced): the ones your input file supplies " +
+      "at each exchange",
+    "  PSI algorithm (enforced): psi",
+  ]);
+
+  const none = await inviteFromConfig({
+    ...defaultTerms(),
+    payload: { send: [], receive: [] },
+  });
+  expect(none.block[0]).toBe(
+    "  columns you will send (enforced): (none) - only matched records",
+  );
+  expect(none.block[1]).toBe("  columns you ask for (enforced): (none)");
+});
+
+test("the block marks each less certain key as the accept display does, and says how to leave it out", async () => {
+  const { block, minted } = await inviteFromConfig(defaultTerms());
+  const keys = summarizeInvitation({ linkageTerms: minted }).linkageKeys;
+  const lessCertain = keys.filter((key) => key.lessCertain);
+  expect(lessCertain.length).toBeGreaterThan(0);
+  expect(block.filter((line) => line.endsWith(" (less certain)"))).toHaveLength(
+    lessCertain.length,
+  );
+  expect(block.at(-1)).toContain(
+    "To leave them out, withdraw this invitation, delete them from " +
+      "linkage_keys in your configuration, and run alcove invite again.",
+  );
+
+  const certain = await inviteFromConfig({
+    ...defaultTerms(),
+    linkageKeys: defaultTerms().linkageKeys.slice(0, 1),
+  });
+  expect(certain.block.join("\n")).not.toContain("less certain");
+});
 
 test("the count-only block states the whole tier and the psi-c missing-field line", async () => {
   const { block } = await inviteFromConfig(COUNT_ONLY_PROBE_TERMS);

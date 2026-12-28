@@ -2399,11 +2399,20 @@ function connectionConfigSchema(
 ): z.ZodType<ConnectionConfig> {
   return (
     z
-      .discriminatedUnion("channel", [
-        webRtcConnectionConfigSchema(read),
-        SFTPConnectionConfigSchema,
-        FileDropConnectionConfigSchema,
-      ])
+      .discriminatedUnion(
+        "channel",
+        [
+          webRtcConnectionConfigSchema(read),
+          SFTPConnectionConfigSchema,
+          FileDropConnectionConfigSchema,
+        ],
+        {
+          error: (issue) =>
+            issue.code === "invalid_union"
+              ? "must be sftp, filedrop, or webrtc"
+              : undefined,
+        },
+      )
       // The registrar holds the key this party's own minted turn entries sign
       // with, so one named with no such entry registers a key no run presents.
       .refine(

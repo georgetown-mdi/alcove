@@ -2,7 +2,11 @@ import Papa from "papaparse";
 
 import type { LocalFile } from "papaparse";
 
-import { CSV_DELIMITER_DETECT, DEFAULT_CSV_DELIMITER } from "./csvDelimiter.ts";
+import {
+  CSV_DELIMITER_DETECT,
+  DEFAULT_CSV_DELIMITER,
+  separatorInSingleColumn,
+} from "./csvDelimiter.ts";
 import { decodedCSVTextSource } from "./internal/csvTextSource.ts";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import { stripNameControlChars } from "@alcove/untrusted-text/nameControls";
@@ -64,9 +68,21 @@ const BENIGN_CSV_PARSE_ERROR_CODES: ReadonlySet<string> = new Set([
 /**
  * The refusal for one row-level parse fault. `error.row` is PapaParse's 0-based
  * data-row index counted from the start of the file, so it is reported 1-based;
- * a fault with no row is named without a position.
+ * a fault with no row is named without a position. Where the header `columns`
+ * read as one column with a separator in it, the separator is the fault: a
+ * comma in a value then splits its row.
  */
-function rowParseFaultError(error: Papa.ParseError): CsvRowParseError {
+function rowParseFaultError(
+  error: Papa.ParseError,
+  columns: ReadonlyArray<string>,
+): CsvRowParseError {
+  const separator = separatorInSingleColumn(columns);
+  if (separator !== undefined)
+    return new CsvRowParseError(
+      `CSV parse failed: the file's fields are separated by "${separator}", ` +
+        "and it was read with another delimiter. Set the CSV delimiter to " +
+        `"${separator}", or to \`${CSV_DELIMITER_DETECT}\`, and try again.`,
+    );
   const position =
     typeof error.row === "number" ? `data row ${error.row + 1}` : "a data row";
   return new CsvRowParseError(
@@ -358,7 +374,7 @@ async function runSharedCSVParse(
           faulted = true;
           parser.abort();
           release();
-          reject(rowParseFaultError(fault));
+          reject(rowParseFaultError(fault, results.meta.fields ?? []));
           return;
         }
         // A loop, not a spread-push, which can overflow the stack on a large

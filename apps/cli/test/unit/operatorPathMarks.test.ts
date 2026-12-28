@@ -276,11 +276,11 @@ const REFUSALS: readonly SinkCase<RefusalOutcome>[] = [
   },
   {
     name: "input CSV: a positional naming a file that is not there",
-    says: ["does not exist"],
+    says: ["has no file named"],
     drive: async () => {
       const filePath = backslashedPath("records.csv");
       return {
-        filePath,
+        filePath: path.basename(filePath),
         thrown: await raised(() => openInputSource(filePath)),
       };
     },

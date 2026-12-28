@@ -330,7 +330,7 @@ An `alcove.yaml` chosen together with its `.alcove.key`, in one pick of the
 import control, installs a **runnable** record: the configuration-only record
 the `alcove.yaml` alone would install, holding the key file's secret. Which
 file is the key file is read off the names -- the one whose name ends in
-`.key`, as the command line's (`DEFAULT_KEY_PATH`, `apps/cli/src/keyFile.ts`)
+`.key`, as the command line's (`defaultKeyFileFor`, `apps/cli/src/keyFile.ts`)
 and the command-line export's (`CRON_EXPORT_KEY_FILE_NAME`,
 `managedCronExport.ts`) both do -- and two files that are not one of each, a key file chosen alone, and more
 than two files are refused before either is read. The code:

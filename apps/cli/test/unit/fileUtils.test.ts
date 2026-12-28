@@ -32,6 +32,11 @@ import {
 } from "vitest";
 
 import {
+  loadKeyFile,
+  saveKeyFile,
+  warnOfKeyFilesLeftReadable,
+} from "../../src/keyFile";
+import {
   currentWindowsUser,
   isOwnerOnly,
   ownerRights,
@@ -2392,6 +2397,106 @@ describe("expandTilde", () => {
   });
 });
 
+// --- a key file a run found readable and did not save over -------------------
+
+describe("a key file readable by others on a run that saves the next secret", () => {
+  const KEY = { sharedSecret: "A".repeat(43) };
+  const platforms: ReadonlyArray<
+    [string, NodeJS.Platform, (keyFile: string) => AclReplies]
+  > = [
+    ["by its mode", "linux", () => ({ powershell: UNSPAWNABLE })],
+    [
+      "by its access list, read by PowerShell",
+      "win32",
+      () => ({ powershell: aclListing([[GUESTS_SID, READ_RIGHTS, ALLOW]]) }),
+    ],
+    [
+      "by its access list, read by icacls",
+      "win32",
+      (keyFile) => ({
+        powershell: UNSPAWNABLE,
+        icacls: icaclsListing([EXPLICIT_FOREIGN_ENTRY], keyFile),
+      }),
+    ],
+  ];
+
+  function loadReadable(replies: (keyFile: string) => AclReplies): {
+    keyFile: string;
+    warnings: string[];
+    infos: string[];
+  } {
+    const keyFile = path.join(dir, "run.key");
+    fs.writeFileSync(keyFile, JSON.stringify(KEY));
+    fs.chmodSync(keyFile, 0o644);
+    const log = getLogger("file-utils");
+    const warnings = captureWarnings(log);
+    const infos: string[] = [];
+    vi.spyOn(log, "info").mockImplementation((line: unknown) => {
+      infos.push(String(line));
+    });
+    answerAclCommands(replies(keyFile));
+    loadKeyFile(keyFile, { savesNextSecret: true });
+    return { keyFile, warnings, infos };
+  }
+
+  test.each(platforms)(
+    "%s, is warned about once where the run ends without saving it",
+    (_label, platform, replies) => {
+      withPlatform(platform, () => {
+        const { keyFile, warnings, infos } = loadReadable(replies);
+        expect(warnings).toEqual([]);
+        expect(infos).toHaveLength(1);
+
+        warnOfKeyFilesLeftReadable();
+        warnOfKeyFilesLeftReadable();
+
+        expect(warnings).toHaveLength(1);
+        expect(warnings[0]).toContain(keyFile);
+        expect(warnings[0]).toMatch(/restrict to .* to prevent other users/);
+      });
+    },
+  );
+
+  test.each(platforms)(
+    "%s, is not warned about where the run saved it",
+    (_label, platform, replies) => {
+      withPlatform(platform, () => {
+        const { keyFile, warnings, infos } = loadReadable(replies);
+        saveKeyFile(keyFile, KEY);
+
+        warnOfKeyFilesLeftReadable();
+
+        expect(warnings).toEqual([]);
+        expect(infos).toHaveLength(1);
+      });
+    },
+  );
+
+  test("is checked again, so one restricted or removed since is not warned about", () => {
+    withPlatform("linux", () => {
+      const { keyFile, warnings } = loadReadable(platforms[0][2]);
+      fs.chmodSync(keyFile, 0o600);
+      warnOfKeyFilesLeftReadable();
+
+      loadReadable(platforms[0][2]);
+      fs.rmSync(keyFile);
+      warnOfKeyFilesLeftReadable();
+
+      expect(warnings).toEqual([]);
+    });
+  });
+
+  test("never makes the run fail where the warning cannot be written", () => {
+    withPlatform("win32", () => {
+      loadReadable(platforms[1][2]);
+      vi.spyOn(getLogger("file-utils"), "warn").mockImplementation(() => {
+        throw new Error("the log is gone");
+      });
+      expect(() => warnOfKeyFilesLeftReadable()).not.toThrow();
+    });
+  });
+});
+
 // --- the operator's own path in a warning or refusal -------------------------
 
 // The permission and access-list warnings, the refusal to overwrite, and the
@@ -2438,6 +2543,27 @@ describe("an operator's own path in a warning or refusal", () => {
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain(p);
     expect(warnings[0]).not.toContain(escaped(p));
+  });
+
+  test("a mode the run itself corrects is information, naming what corrects it", () => {
+    const p = backslashedPath();
+    fs.writeFileSync(p, "x");
+    fs.chmodSync(p, 0o644);
+    const log = getLogger("file-utils");
+    const warnings = captureWarnings(log);
+    const info = vi.spyOn(log, "info").mockImplementation(() => {});
+
+    withPlatform("linux", () =>
+      warnIfFileOverPermissive(p, "shared secret", { correctedByRun: true }),
+    );
+
+    expect(warnings).toEqual([]);
+    expect(info.mock.calls).toEqual([
+      [
+        `${p} has permissions 0644; the exchange sets them to 0600 ` +
+          "(owner-read-only) when it saves the next shared secret",
+      ],
+    ]);
   });
 
   // Each tier of the Windows access-list check has a warning of its own, and

@@ -34,6 +34,7 @@ import {
   CLEAN_DIRECTORY_RESTART_REMEDY,
   COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
   failureCauseOf,
+  failureCauseSentence,
   FINAL_MESSAGE_UNCONFIRMED_REMEDY,
   markFailureCause,
   MATCHES_OVER_LIMIT_REMEDY,
@@ -1381,6 +1382,10 @@ export type RunEnding = (
       readonly kind: "failed";
       readonly errorStatesItsStep: boolean;
       readonly authenticationFailed?: boolean;
+      /** The partner check is what failed, not another security check. */
+      readonly partnerNotVerified?: boolean;
+      /** The run dialed an SFTP server, whose host key it checks. */
+      readonly overSftp?: boolean;
     }
   | { readonly kind: "interrupted" }
 ) & { readonly exchangeComplete?: boolean };
@@ -1636,14 +1641,24 @@ export interface RunKeyFileState {
   readonly keyStoreKind: KeyStoreKind;
 }
 
+/** The cause first where the catalog names it, then the step. A failure with
+ * no cause may be a refused host key, on a run that checks one. */
 const authenticationFailedStep = (
   kind: KeyStoreKind,
   onlineSetup: Pick<OnlineSetupConfiguration, "kept"> | undefined,
+  ending: Extract<RunEnding, { kind: "failed" }>,
 ): string =>
-  `Authentication failed, and a retry with this ${keyStoreWords(kind).noun} ` +
-  `fails the same way. ${onlineSetup === undefined ? newInvitationRemedy(kind, "holds-key") : onlineSetupRemedy(kind, onlineSetup.kept)} If the SFTP server's host key is not the ` +
-  "pinned one, confirm the server's key with its administrator and pin " +
-  "that key instead.";
+  (ending.partnerNotVerified === true
+    ? `${failureCauseSentence({ kind: "partner-not-verified" })} A retry `
+    : "Authentication failed, and a retry ") +
+  `with this ${keyStoreWords(kind).noun} fails the same way. ` +
+  (onlineSetup === undefined
+    ? newInvitationRemedy(kind, "holds-key")
+    : onlineSetupRemedy(kind, onlineSetup.kept)) +
+  (ending.partnerNotVerified === true || ending.overSftp !== true
+    ? ""
+    : " If the SFTP server's host key is not the pinned one, confirm the " +
+      "server's key with its administrator and pin that key instead.");
 
 /**
  * The line stating what `state` leaves the two parties holding on a run that
@@ -1676,7 +1691,7 @@ export function keyFileStateStep(
   switch (state.standing) {
     case "unchanged":
       return ending.kind === "failed" && ending.authenticationFailed === true
-        ? authenticationFailedStep(state.keyStoreKind, setup)
+        ? authenticationFailedStep(state.keyStoreKind, setup, ending)
         : undefined;
     case "partner-may-lead":
       if (setup !== undefined)

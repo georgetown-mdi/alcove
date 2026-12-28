@@ -1315,7 +1315,7 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
           "them (every message would be silently skipped)",
       );
 
-    this.log.info(
+    this.log.debug(
       `[${this.role}] synchronizing at path ${redactAndSanitizeForDisplay(dirsDisplay)}`,
     );
 

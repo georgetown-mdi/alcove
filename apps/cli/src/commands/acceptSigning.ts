@@ -59,7 +59,7 @@ import {
   type NameCheck,
 } from "../certificateModeIdentity";
 import type { ConsentSurfaceSink } from "../invitationDisplay";
-import { defaultKeyFileFor } from "../keyFile";
+import { needsNoKeyFileFlag } from "../keyFile";
 import {
   optionalIdentity,
   resolveKeptConfigurationIdentity,
@@ -962,7 +962,7 @@ export function partnerSignsNote(params: {
   const configFile = configFileArgument(params.configPath);
   const keyFile =
     params.keyPath === undefined ||
-    params.keyPath === defaultKeyFileFor(params.configPath)
+    needsNoKeyFileFlag(params.configPath, params.keyPath)
       ? ""
       : ` --key-file=${wholeCommandArgument(params.keyPath)}`;
   return (

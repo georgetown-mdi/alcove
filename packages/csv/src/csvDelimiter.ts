@@ -62,13 +62,36 @@ export function resultCsvDelimiter(choice: string | undefined): string {
 }
 
 /**
+ * The separator a header that read as one column shows inside its one name,
+ * `;` or `|`, or `undefined` for any other header. A comma is left out, since
+ * a name can hold one, and a tab is stripped from names before this reads them.
+ */
+export function separatorInSingleColumn(
+  columns: ReadonlyArray<string>,
+): ";" | "|" | undefined {
+  if (columns.length !== 1) return undefined;
+  if (columns[0].includes(";")) return ";";
+  return columns[0].includes("|") ? "|" : undefined;
+}
+
+/**
  * The clause a column refusal adds when the header read as one column, which is
- * how a file read by the wrong delimiter fails; empty for any other count.
- * Names no flag, key or control, so the CLI linkage pre-flight and
+ * how a file read by the wrong delimiter fails; empty for any other count. It
+ * names the separator where {@link separatorInSingleColumn} finds one, and no
+ * flag, key or control, so the CLI linkage pre-flight and
  * `assertLinkageTermsSatisfiable` can both use it.
  */
-export function singleColumnDelimiterClause(columnCount: number): string {
-  if (columnCount !== 1) return "";
+export function singleColumnDelimiterClause(
+  columns: ReadonlyArray<string>,
+): string {
+  if (columns.length !== 1) return "";
+  const separator = separatorInSingleColumn(columns);
+  if (separator !== undefined)
+    return (
+      "This input read as a single column because its fields are separated by " +
+      `"${separator}": set the CSV delimiter to "${separator}", or to ` +
+      `\`${CSV_DELIMITER_DETECT}\`, and run again. `
+    );
   return (
     "This input read as a single column with the delimiter in effect, so its " +
     "fields may be separated by a different character: name your file's " +

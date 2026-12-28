@@ -140,7 +140,30 @@ describe("the key-file state step", () => {
       /^Authentication failed, and a retry with this key file fails the same way\. /,
     );
     expect(line).toContain("new invitation");
+    expect(line).not.toContain("host key");
     expect(step("unchanged", FAILED)).toBeUndefined();
+  });
+
+  test("an authentication failure names its cause first where it is known, and a host key only on SFTP", () => {
+    const authenticationFailure = {
+      ...FAILED_STEP_STATED,
+      authenticationFailed: true,
+    };
+    const verification = failureCauseSentence({ kind: "partner-not-verified" });
+    for (const overSftp of [true, false]) {
+      const line = step("unchanged", {
+        ...authenticationFailure,
+        partnerNotVerified: true,
+        overSftp,
+      })!;
+      expect(
+        line.startsWith(`${verification} A retry with this key file `),
+      ).toBe(true);
+      expect(line).not.toContain("host key");
+    }
+    expect(
+      step("unchanged", { ...authenticationFailure, overSftp: true }),
+    ).toContain("If the SFTP server's host key is not the pinned one");
   });
 
   test("an online setup behind its partner states the unsaved key file on either ending", () => {

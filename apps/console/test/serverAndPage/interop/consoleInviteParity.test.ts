@@ -301,7 +301,7 @@ describe("a console WebRTC invitation", () => {
     });
     const record = manager.getJob(id)!;
     expect(record.terminal?.outcome).toBe("failed");
-    expect(JSON.stringify(record.events)).toMatch(/expired at/);
+    expect(JSON.stringify(record.events)).toMatch(/ expired /);
   });
 });
 

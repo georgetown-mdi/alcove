@@ -36,7 +36,7 @@ import {
   commandLineLiteralCredentials,
   warnIfCommandLineHoldsLiteralCredential,
 } from "../literalCredentials";
-import { DEFAULT_KEY_FILE_HELP } from "../keyFile";
+import { NEW_KEY_FILE_HELP } from "../keyFile";
 import { optionalIdentity } from "../partyIdentity";
 import {
   payloadReceiveFillConfirmation,
@@ -67,6 +67,7 @@ import {
   connectionFromURL,
 } from "../connectionFromUrl";
 import { folderSourcesFromUrl } from "../connection/folderSources";
+import { refuseMissingUrlFolders } from "../connection/missingFolders";
 import { isNetworkFolderPath } from "../networkFolder";
 import {
   addCommonBootstrapOptions,
@@ -213,7 +214,7 @@ export function builder(cmd: Argv): Argv {
             ")",
           "key-file":
             "where to write the key file when --save is given (default: " +
-            DEFAULT_KEY_FILE_HELP +
+            NEW_KEY_FILE_HELP +
             ")",
         },
       ),
@@ -933,6 +934,7 @@ export async function handler(argv: Arguments): Promise<void> {
         emitPrepareRefusal(eventStreamEmitter, prepared.rowCount, err);
         throw err;
       }
+      await refuseMissingUrlFolders(connection, options.outboundPath);
       // Show what this run discloses and matches on, all of it inferred from
       // the input file above, before the host-key step below can contact the
       // server. Placed after every check that reads this party's own files, so

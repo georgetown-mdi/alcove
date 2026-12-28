@@ -371,9 +371,16 @@ function warnOfKeyFileOnlyInWorkingDirectory(
   );
 }
 
+/** The key file's default name, and the only one earlier releases looked for. */
+export const DEFAULT_KEY_FILE_NAME = ".alcove.key";
+
+/** The name of the web app's key file download, which a command reads where
+ * the configuration's folder holds no {@link DEFAULT_KEY_FILE_NAME}. */
+export const EXPORTED_KEY_FILE_NAME = "alcove.key";
+
 /**
  * Warn, once, where the key file `keyFile`, the default beside the
- * configuration file `configFile`, and the key file of that name in the
+ * configuration file `configFile`, and the `.alcove.key` in the
  * working directory are both there and are different files: the run uses
  * `keyFile`. On a `"read"`, where `keyFile` is not there and the working
  * directory holds one, warn of that one instead, before the command refuses
@@ -386,11 +393,14 @@ export function warnOfDefaultKeyFileConflict(
   keyFile: string,
   operation: "read" | "write",
 ): void {
-  const conflict = workingDirectoryConflict(
-    configFileFolder(configFile),
-    path.basename(keyFile),
-  );
-  if (conflict === undefined) return;
+  const folder = configFileFolder(configFile);
+  const byName = workingDirectoryConflict(folder, DEFAULT_KEY_FILE_NAME);
+  if (byName === undefined) return;
+  const conflict = {
+    inFolder: resolveWrittenPath(folder, path.basename(keyFile)),
+    inWorkingDirectory: byName.inWorkingDirectory,
+  };
+  if (namesSameFile(conflict.inFolder, conflict.inWorkingDirectory)) return;
   if (!fs.existsSync(conflict.inFolder)) {
     if (operation === "read")
       warnOfKeyFileOnlyInWorkingDirectory(configFile, conflict);

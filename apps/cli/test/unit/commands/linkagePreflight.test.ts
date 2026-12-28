@@ -162,7 +162,7 @@ test("a dead key beside a live one is refused, not warned", () => {
 
 test("an input satisfying only some of the declared keys is refused", () => {
   // SSN is satisfiable; EMAIL needs a column the CSV lacks. The partial-coverage
-  // case: refused, naming the field the CSV cannot produce and the key it costs.
+  // case: refused, naming the field the CSV cannot produce ahead of what it costs.
   const terms: LinkageTerms = {
     ...dobTerms(),
     linkageFields: [
@@ -174,18 +174,13 @@ test("an input satisfying only some of the declared keys is refused", () => {
       { name: "EMAIL", elements: [{ field: "email" }] },
     ],
   };
-  const links = refusalLinks(["ssn"], terms);
-  expect(links[0]).toContain(
-    "1 of the 2 agreed linkage keys cannot be produced from this input's " +
-      "columns",
-  );
-  expect(remedyOf(links)).toBe(
-    `To fix: provide a CSV that covers the required field types, ${messaging.blockRemedy}`,
-  );
-  expect(links).toContain(
-    "this CSV has no column of type email_address for linkage field email",
-  );
-  expect(links).toContain("linkage key the CSV cannot produce: EMAIL");
+  const links = refusalLinks(["ssn", "notes"], terms);
+  expect(links).toEqual([
+    "this CSV has no column of type email_address for linkage field email, " +
+      "so 1 of the 2 agreed linkage keys cannot be produced from this " +
+      "input's columns.\nTo fix: provide a CSV that covers the required " +
+      `field types, ${messaging.blockRemedy}`,
+  ]);
 });
 
 test("a column the configuration's metadata names and the CSV lacks is named, with the remedy under To fix", () => {
@@ -199,8 +194,9 @@ test("a column the configuration's metadata names and the CSV lacks is named, wi
     thrown = err;
   }
   const links = sanitizeErrorForDisplay(thrown).split("\ncaused by: ");
-  expect(links[1]).toBe(
-    "this CSV has no column DOB, which linkage field dob (date_of_birth) reads",
+  expect(links[0]).toContain(
+    "this CSV has no column DOB, which linkage field dob (date_of_birth) " +
+      "reads, so ",
   );
   expect(links[0]!.split("\n")).toHaveLength(2);
   expect(remedyOf(links)).toBe(
@@ -465,13 +461,17 @@ describe("a key over a type whose column is declared in metadata", () => {
 
     test("a configuration that does not say is told to state each field's column", () => {
       const links = refusalLinks(["dob", "CIN", "Medicaid ID"], twoIds);
-      for (const name of ["member number", "case number"])
-        expect(links).toContain(
-          `nothing states which column of this CSV linkage field ${name} (common_id) reads`,
-        );
+      expect(links[0]).toContain(
+        "nothing states which column of this CSV linkage field member number " +
+          "(common_id) reads, so ",
+      );
+      expect(links[1]).toBe(
+        "nothing states which column of this CSV linkage field case number " +
+          "(common_id) reads",
+      );
       expect(remedyOf(links)).toBe(
         `To fix: ${declareTypeStep} In its standardization block, give each ` +
-          "common_id field named below an entry whose output is the field's " +
+          "common_id field named here an entry whose output is the field's " +
           "name and whose input is its column. That block then lists every " +
           "field the linkage keys read, each with its steps. Request a fresh " +
           "invitation.",
@@ -635,9 +635,9 @@ test("a private-key marker in a named column or field costs that name, not the t
     thrown = err;
   }
   const links = sanitizeErrorForDisplay(thrown).split("\ncaused by: ");
-  expect(links).toContain(
+  expect(links[0]).toContain(
     "this CSV has no column DOB[redacted private key], which linkage field " +
-      "dob[redacted private key] (date_of_birth) reads",
+      "dob[redacted private key] (date_of_birth) reads, so ",
   );
   expect(remedyOf(links)).toBe(
     `To fix: provide a CSV that covers the required field types, ${messaging.blockRemedy}`,
@@ -673,8 +673,8 @@ test("a dead key beside a column-unsatisfiable one is refused, naming both cause
       `cleaning steps those keys declare, ${messaging.blockRemedy}`,
   );
   expect(links).toContain("linkage key that drops every record: DOB");
-  expect(links).toContain(
-    "this CSV has no column of type ssn for linkage field ssn",
+  expect(links[0]).toContain(
+    "this CSV has no column of type ssn for linkage field ssn, so ",
   );
 });
 
@@ -727,8 +727,21 @@ test("the mint seat's keyless refusal asks the operator to declare, not to agree
   );
 });
 
+test.each([";", "|"])(
+  "a header of one column holding %s is refused for its separator alone",
+  (separator) => {
+    expect(
+      refusalLinks([["given", "family", "dob"].join(separator)], dobTerms()),
+    ).toEqual([
+      "this CSV read as a single column because its fields are separated by " +
+        `"${separator}". Set the CSV delimiter to "${separator}", with ` +
+        "--csv-delimiter or csv_delimiter in the configuration, and run again.",
+    ]);
+  },
+);
+
 test("a keyless refusal over a one-column CSV states the delimiter remedy", () => {
-  const links = refusalLinks(["given,family,dob"], {
+  const links = refusalLinks(["given"], {
     ...dobTerms(),
     linkageKeys: [],
   });
@@ -818,7 +831,8 @@ const HOSTILE_KEY_NAME = `DOB\\evil${ESC}[31m`;
 const HOSTILE_KEY_ESCAPED_ONCE = String.raw`DOB\\evil\x1b[31m`;
 const HOSTILE_KEY_ESCAPED_TWICE = String.raw`DOB\\\\evil\\x1b[31m`;
 const HOSTILE_FIELD_NAME = `ssn\\evil${ESC}[31m`;
-const HOSTILE_FIELD_ESCAPED_ONCE = String.raw`ssn\\evil\x1b[31m`;
+// The refusal's own message replaces a control byte in its lines with its code.
+const HOSTILE_FIELD_ESCAPED_ONCE = String.raw`ssn\\evil<1b>[31m`;
 const HOSTILE_FIELD_ESCAPED_TWICE = String.raw`ssn\\\\evil\\x1b[31m`;
 
 // The only key is dead and hostile-named: the dead-key refusal, naming it.
@@ -887,19 +901,17 @@ test.each([
     linkageKeys: [{ name: "SSN", elements: [{ field: wide }] }],
   };
   const links = refusalLinks(["other_column"], terms);
-  expect(links[0]).toContain(
-    "cannot satisfy every linkage key the invitation declares",
-  );
   // The remedy whole, not a prefix of it: a wide name sharing its link is what
   // would deliver one.
   expect(remedyOf(links)).toBe(
     `To fix: provide a CSV that covers the required field types, ${messaging.blockRemedy}`,
   );
-  const nameLink = links.find((link) =>
-    link.startsWith("this CSV has no column of type ssn for linkage field "),
-  );
-  expect(nameLink).toBeDefined();
-  expect(nameLink).toContain("w".repeat(64));
+  // The message clips the name, and a link of its own holds more of it.
+  for (const link of links.slice(0, 2)) {
+    expect(link).toMatch(/^this CSV has no column of type ssn for linkage /);
+    expect(link).toContain("w".repeat(64));
+  }
+  expect(links[1]!.length).toBeGreaterThan(links[0]!.indexOf(", so "));
 });
 
 // Terms whose every declared field is unsatisfiable against a CSV holding none
@@ -927,25 +939,24 @@ function unsatisfiableTerms(fieldCount: number): LinkageTerms {
 // total instead of naming one more field.
 test("the refusal reports the details it could not name, with the total", () => {
   const total = 20;
-  // Each key costs one detail link and each field it needs costs another.
-  const details = total * 2;
+  // The message names the first field, and each of the rest costs a link.
+  const details = total - 1;
   const links = refusalLinks(["other_column"], unsatisfiableTerms(total));
 
   expect(links.length).toBe(MAX_ERROR_CAUSE_DEPTH);
   expect(links[0]).toContain(
-    "cannot satisfy every linkage key the invitation declares",
+    "this CSV has no column of type ssn for linkage field field0, so all 20 " +
+      "agreed linkage keys cannot be produced",
   );
   expect(remedyOf(links)).toBe(
     `To fix: provide a CSV that covers the required field types, ${messaging.blockRemedy}`,
   );
 
-  // What truncation spends the budget on is the missing columns: they name
-  // what the operator adds to the CSV, and the keys they cost follow.
   const named = links.slice(1, -1);
   expect(named.length).toBeGreaterThan(0);
   named.forEach((link, index) =>
     expect(link).toBe(
-      `this CSV has no column of type ssn for linkage field field${index}`,
+      `this CSV has no column of type ssn for linkage field field${index + 1}`,
     ),
   );
   expect(links[links.length - 1]).toBe(
@@ -956,7 +967,7 @@ test("the refusal reports the details it could not name, with the total", () => 
   // The entries past the enumeration are accounted for by that count, not by a
   // name the operator would search the output for.
   const rendered = links.join("\n");
-  for (let index = named.length; index < total; index++)
+  for (let index = named.length + 1; index < total; index++)
     expect(rendered).not.toContain(`field field${index}`);
   expect(rendered).not.toContain("linkage key the CSV cannot produce");
   // The composition fits the depth bound, so the renderer's generic marker --
@@ -965,25 +976,19 @@ test("the refusal reports the details it could not name, with the total", () => 
 });
 
 test("the refusal names every detail when they all fit the link budget", () => {
-  // One detail per link the renderer reaches after the summary: the widest
-  // enumeration that needs no overflow link at all. Each field costs two links
-  // (the missing column, then the key it collapses), so half as many fields,
-  // rounded down.
-  const fields = Math.floor((MAX_ERROR_CAUSE_DEPTH - 1) / 2);
+  // The widest enumeration that needs no overflow link: the message names the
+  // first field, and each link after it names one more.
+  const fields = MAX_ERROR_CAUSE_DEPTH;
   const links = refusalLinks(["other_column"], unsatisfiableTerms(fields));
 
-  expect(links.length).toBe(1 + fields * 2);
-  expect(links.slice(1)).toEqual([
-    ...Array.from(
-      { length: fields },
+  expect(links[0]).toContain("linkage field field0, so ");
+  expect(links.slice(1)).toEqual(
+    Array.from(
+      { length: fields - 1 },
       (_, index) =>
-        `this CSV has no column of type ssn for linkage field field${index}`,
+        `this CSV has no column of type ssn for linkage field field${index + 1}`,
     ),
-    ...Array.from(
-      { length: fields },
-      (_, index) => `linkage key the CSV cannot produce: KEY_field${index}`,
-    ),
-  ]);
+  );
   const rendered = links.join("\n");
   expect(rendered).not.toContain("more details of the terms");
   expect(rendered).not.toContain(CAUSE_DEPTH_ELISION_MARKER);
@@ -1003,9 +1008,8 @@ test("a declared field no linkage key references is not named", () => {
     linkageKeys: [{ name: "SSN", elements: [{ field: "ssn" }] }],
   };
   const links = refusalLinks(["dob"], terms);
-  expect(links).toContain("linkage key the CSV cannot produce: SSN");
-  expect(links).toContain(
-    "this CSV has no column of type ssn for linkage field ssn",
+  expect(links[0]).toContain(
+    "this CSV has no column of type ssn for linkage field ssn, so ",
   );
   expect(links.join("\n")).not.toContain("unreferenced");
 });

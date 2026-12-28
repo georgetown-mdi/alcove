@@ -42,6 +42,7 @@ import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { resolvePartnerCertificateOrAbort } from "@alcove/core/exchange/signingChecks";
 import { signingKeyArgument } from "@alcove/party-files/signingIdentityLocation";
 import { withCommandsToCopy } from "@alcove/errors/commandsToCopy";
+import { localTimeText } from "@alcove/failure-causes/localTime";
 
 import { builder as acceptOptions } from "../../src/commands/accept";
 import { builder as inviteOptions } from "../../src/commands/invite";
@@ -752,8 +753,8 @@ test("an unusable shared secret states the catalog's sentence with the new-invit
       `(43 base64url characters).\n${remedy}`,
   );
   expect(rendered(SAMPLES["shared-secret-unusable"][1])).toBe(
-    "The shared secret expired at 2026-07-08T19:32:00.000Z, before the next " +
-      `one was saved.\n${remedy}`,
+    `The shared secret expired ${localTimeText("2026-07-08T19:32:00.000Z")}, ` +
+      `before the next one was saved.\n${remedy}`,
   );
 });
 

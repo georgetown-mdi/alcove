@@ -19,7 +19,9 @@ export const LEDGER_HEADING_INFO: Readonly<Record<string, string | undefined>> =
       "of these fields are compared; the values themselves are not revealed.",
     Expires:
       "When the invitation stops working. If it expires before the exchange " +
-      "runs, a new invitation is needed.",
+      "runs, a new invitation is needed. If your partner made it with a " +
+      "command that waits for you, it stops working when that command does, " +
+      "which can be sooner.",
     "Results go to":
       "Who receives the result when the exchange finishes: the matched " +
       "records, or only the count.",

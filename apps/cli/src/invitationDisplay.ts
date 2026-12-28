@@ -27,6 +27,7 @@ import {
   summarizeInvitation,
 } from "@alcove/core/consent/invitationSummary";
 import { InternalConsistencyError } from "@alcove/errors/errors";
+import { localTimeText } from "@alcove/failure-causes/localTime";
 import { partnerTermsApplyCommands } from "@alcove/failure-causes/partnerCommands";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
@@ -448,6 +449,16 @@ export const LESS_CERTAIN_REMEDY = {
     "configuration with alcove init URL INPUT_FILE, delete them from " +
     "linkage_keys, and set the exchange up with alcove invite and alcove " +
     "accept.",
+  /** `alcove invite` without a URL, which leaves a configuration and a key. */
+  offlineInvitation:
+    "To leave them out, withdraw this invitation, delete them from " +
+    "linkage_keys in your configuration, and run alcove invite again.",
+  /** `alcove invite` with a URL, which writes these keys whenever the file
+   * supplies them. */
+  onlineInvitation:
+    "To leave them out, stop this command, write a configuration with " +
+    "alcove init URL INPUT_FILE, delete them from linkage_keys, and run " +
+    "alcove invite without a URL.",
   /** `alcove exchange`, whose partner runs the same keys. */
   configuredExchange:
     "To leave them out, delete them from linkage_keys in your configuration, " +
@@ -1235,7 +1246,10 @@ export function displayInvitation(params: {
   }
 
   if (summary.expires !== undefined)
-    emit(`  ${marked("expires", "invitationExpiry")}: ${summary.expires}`);
+    emit(
+      `  ${marked("expires", "invitationExpiry")}: ` +
+        localTimeText(summary.expires),
+    );
 
   // Only this block, the two directory lines where the invitation supplies
   // them, and a pin replacement print after this, so the prompt is answered
@@ -1380,7 +1394,7 @@ function logKeptConfigurationTake(
   emit(
     take.next.expires === undefined
       ? "  the new secret expires: never"
-      : `  the new secret expires: ${sanitizeForDisplay(take.next.expires)}`,
+      : `  the new secret expires: ${sanitizeForDisplay(localTimeText(take.next.expires))}`,
   );
   if (take.setsPin !== undefined)
     emit(

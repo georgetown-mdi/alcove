@@ -203,7 +203,7 @@ describe(
       expect(parsed.status).not.toBe(EXIT_USAGE);
       // Parsing ran to completion rather than short-circuiting: the run reached the
       // input file, which this argv does not create.
-      expect(parsed.stderr).toContain("input.csv does not exist");
+      expect(parsed.stderr).toContain("has no file named input.csv");
     });
 
     test("the write-without-renaming token survives a real parse", async () => {
@@ -219,7 +219,7 @@ describe(
       const parsed = parseWithRealCli(argv, dir);
       expect(parsed.stderr).not.toContain("Unknown option");
       expect(parsed.status).not.toBe(EXIT_USAGE);
-      expect(parsed.stderr).toContain("input.csv does not exist");
+      expect(parsed.stderr).toContain("has no file named input.csv");
     });
 
     test("the ignore-files-older-than tokens survive a real parse", async () => {
@@ -242,7 +242,7 @@ describe(
         const parsed = parseWithRealCli(argv, dir);
         expect(parsed.stderr).not.toContain("Unknown option");
         expect(parsed.status).not.toBe(EXIT_USAGE);
-        expect(parsed.stderr).toContain("input.csv does not exist");
+        expect(parsed.stderr).toContain("has no file named input.csv");
       }
     });
 
@@ -301,7 +301,7 @@ describe(
       // opened the log file it was pointed at rather than refusing the path.
       expect(fs.existsSync(logFilePath)).toBe(true);
       expect(fs.readFileSync(logFilePath, "utf8")).toContain(
-        "input.csv does not exist",
+        "has no file named input.csv",
       );
     });
 
@@ -328,7 +328,7 @@ describe(
       const parsed = parseWithRealCli(argv, dir);
       expect(parsed.stderr).not.toContain("Unknown option");
       expect(parsed.status).not.toBe(EXIT_USAGE);
-      expect(parsed.stderr).toContain("input.csv does not exist");
+      expect(parsed.stderr).toContain("has no file named input.csv");
     });
 
     test("the field-delimiter token survives a real parse", async () => {
@@ -348,7 +348,7 @@ describe(
       const parsed = parseWithRealCli(argv, dir);
       expect(parsed.stderr).not.toContain("Unknown option");
       expect(parsed.status).not.toBe(EXIT_USAGE);
-      expect(parsed.stderr).toContain("input.csv does not exist");
+      expect(parsed.stderr).toContain("has no file named input.csv");
     });
 
     test("every emitted connection-tuning token survives a real parse", async () => {
@@ -381,7 +381,7 @@ describe(
       expect(parsed.status).not.toBe(EXIT_USAGE);
       // Parsing ran to completion: every duration value was in its flag's
       // grammar, so the run reached the input file this argv does not create.
-      expect(parsed.stderr).toContain("input.csv does not exist");
+      expect(parsed.stderr).toContain("has no file named input.csv");
     });
 
     test("a millisecond value on a coarse duration flag is refused, which is why the schema holds those to whole seconds", async () => {
@@ -431,7 +431,7 @@ describe(
 
       const parsed = parseWithRealCli(argv, dir);
       expect(parsed.status).not.toBe(EXIT_USAGE);
-      expect(parsed.stderr).toContain("input.csv does not exist");
+      expect(parsed.stderr).toContain("has no file named input.csv");
     });
 
     test.each([
@@ -459,7 +459,7 @@ describe(
         const parsed = parseWithRealCli(argv, dir);
         expect(parsed.stderr).not.toContain("Unknown option");
         expect(parsed.status).not.toBe(EXIT_USAGE);
-        expect(parsed.stderr).toContain("input.csv does not exist");
+        expect(parsed.stderr).toContain("has no file named input.csv");
       },
     );
 
@@ -547,7 +547,7 @@ describe(
       // overrides to the input file this argv does not create.
       expect(parsed.stderr).not.toContain("Unknown option");
       expect(parsed.status).not.toBe(EXIT_USAGE);
-      expect(parsed.stderr).toContain("input.csv does not exist");
+      expect(parsed.stderr).toContain("has no file named input.csv");
     });
 
     test("the CLI itself refuses the same split without retain mode", async () => {
@@ -588,7 +588,7 @@ describe(
       // overrides to the input file this argv does not create.
       expect(parsed.stderr).not.toContain("Unknown option");
       expect(parsed.status).not.toBe(EXIT_USAGE);
-      expect(parsed.stderr).toContain("input.csv does not exist");
+      expect(parsed.stderr).toContain("has no file named input.csv");
     });
 
     test("the CLI itself refuses the same filedrop split without retain mode", async () => {

@@ -182,15 +182,15 @@ test(
 );
 
 test(
-  "a failure inside the protocol lifecycle ends the stream with its exit status",
+  "a shared folder that does not exist ends the stream before the protocol lifecycle",
   async () => {
     writeConfig({
       channel: "filedrop",
       path: path.join(work, "no-such-directory"),
     } as ConnectionConfig);
     const run = await runExchange();
-    expect(run.status).not.toBe(0);
-    expect(run.events.some((event) => event.type === "metrics")).toBe(true);
+    expect(run.status).toBe(66);
+    expect(run.events.some((event) => event.type === "metrics")).toBe(false);
     const terminal = expectOneTerminalError(run);
     expect(terminal.cause).toEqual({
       kind: "folder-missing",
@@ -203,7 +203,7 @@ test(
 );
 
 test(
-  "a partner that never arrives ends the stream with the cause and the wait",
+  "a failure inside the protocol lifecycle, a partner that never arrives, ends the stream with the cause and the wait",
   async () => {
     fs.mkdirSync(path.join(work, "shared"));
     writeConfig({
@@ -211,6 +211,7 @@ test(
       path: path.join(work, "shared"),
     } as ConnectionConfig);
     const run = await runExchange();
+    expect(run.events.some((event) => event.type === "metrics")).toBe(true);
     const terminal = expectOneTerminalError(run);
     expect(terminal.cause).toEqual({
       kind: "partner-never-arrived",

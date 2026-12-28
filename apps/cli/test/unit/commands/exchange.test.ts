@@ -41,6 +41,7 @@ import {
   loadSigningIdentity,
   saveSigningIdentity,
 } from "@alcove/party-files/signingIdentityFile";
+import { localTimeText } from "@alcove/failure-causes/localTime";
 import {
   announceRetainMode,
   readConfigLinkageSource,
@@ -102,6 +103,13 @@ const mockState = vi.hoisted(() => ({
   warnings: [] as string[],
   infos: [] as string[],
   errors: [] as string[],
+}));
+
+// These tests write configurations and URLs naming folders this machine does
+// not have; missingFolders.test.ts drives the check itself.
+vi.mock("../../../src/connection/missingFolders", () => ({
+  refuseMissingFolders: vi.fn(),
+  refuseMissingUrlFolders: vi.fn(),
 }));
 
 vi.mock("@alcove/untrusted-text/logger", async (importActual) => {
@@ -1673,6 +1681,26 @@ test("loadConfig rejects an unrecognized key in the authentication block", () =>
   expect(() => loadConfig(baseOptions())).toThrow("not a valid exchange spec");
 });
 
+test.skipIf(process.platform === "win32")(
+  "loadConfig reports a readable key file as information to a run that saves the next secret, and warns elsewhere",
+  () => {
+    fs.writeFileSync(configFile, YAML.stringify(minimalFiledropConfig));
+    saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
+    fs.chmodSync(keyFile, 0o644);
+    const reported = (lines: string[]): string[] =>
+      lines.filter((line) => line.includes("has permissions 0644"));
+
+    loadConfig(baseOptions());
+    expect(reported(mockState.warnings)).toHaveLength(1);
+    expect(reported(mockState.infos)).toEqual([]);
+
+    mockState.warnings.length = 0;
+    loadConfig(baseOptions(), undefined, undefined, { savesNextSecret: true });
+    expect(reported(mockState.warnings)).toEqual([]);
+    expect(reported(mockState.infos)).toHaveLength(1);
+  },
+);
+
 test("loadConfig hard-stops an expired token before any exchange", () => {
   // (c) An `expires` in the past aborts at load time with the re-invite step,
   // before any connection or key exchange. UsageError -> exit 64.
@@ -1695,8 +1723,9 @@ test("loadConfig hard-stops an expired token before any exchange", () => {
     stage: "before-handshake",
   });
   expect((thrown as Error).message).toBe(
-    `the shared secret in ${keyFile} expired at 2020-01-01T00:00:00.000Z, ` +
-      "so no exchange was attempted.",
+    `the shared secret in ${keyFile} expired ` +
+      `${localTimeText("2020-01-01T00:00:00.000Z")}, so no exchange was ` +
+      "attempted.",
   );
   // The step is the event's `nextStep` and the line beneath the message.
   const message = nextStepBeneathFailure(thrown) ?? "";
@@ -1788,7 +1817,9 @@ test("tokenExpiringAdvisory warns with the reloaded expiry when rotation did not
     },
   );
   expect(msg).toContain("expiring soon");
-  expect(msg).toContain("2026-01-05T00:00:00.000Z");
+  expect(msg).toContain(
+    `(expires ${localTimeText("2026-01-05T00:00:00.000Z")})`,
+  );
   // The reworded message no longer over-claims a failed-rotation cause.
   expect(msg).not.toContain("did not complete a successful key rotation");
 });
@@ -1818,7 +1849,7 @@ test("tokenExpiringAdvisory reports a lapsed token as expired, directing to re-i
       expires: "2025-12-31T00:00:00.000Z",
     },
   );
-  expect(msg).toContain("expired at 2025-12-31T00:00:00.000Z");
+  expect(msg).toContain(`expired ${localTimeText("2025-12-31T00:00:00.000Z")}`);
   expect(msg).toContain("Ask your partner for a new invitation");
   expect(msg).not.toContain("Run a successful");
 });
@@ -2406,10 +2437,9 @@ test("handler: neither one leaves the run with no chosen delimiter, which reads 
   ).toBeUndefined();
 });
 
-test("handler: naming nothing reads commas, so a pipe file refuses and names the remedy", async () => {
+test("handler: naming nothing reads commas, so a pipe file refuses and names its separator", async () => {
   // A pipe-separated file is one column under the comma default, which cannot
-  // satisfy the terms, so the run refuses before anything is sent and the
-  // refusal names the delimiter and the detect choice.
+  // satisfy the terms, so the run refuses before anything is sent.
   const exitSpy = captureProcessExit();
   try {
     await expect(delimiterReachingTheRun(undefined, undefined)).rejects.toThrow(
@@ -2417,9 +2447,10 @@ test("handler: naming nothing reads commas, so a pipe file refuses and names the
     );
     expect(vi.mocked(runProtocol)).not.toHaveBeenCalled();
     const reported = mockState.errors.join("\n");
-    expect(reported).toContain("single column");
-    expect(reported).toContain("CSV delimiter");
-    expect(reported).toContain("detect");
+    expect(reported).toContain(
+      'this CSV read as a single column because its fields are separated by "|"',
+    );
+    expect(reported).toContain('Set the CSV delimiter to "|"');
   } finally {
     exitSpy.mockRestore();
   }
@@ -3226,7 +3257,7 @@ const LOCALLY_REFUSED_RUNS: Array<{
   {
     name: "that does not exist",
     seed: () => undefined,
-    says: "does not exist; to create one",
+    says: "does not exist. If your partner sent you an invitation",
   },
   {
     name: "that is not YAML",
@@ -4013,7 +4044,7 @@ test("handler: an input that cannot satisfy the agreed terms exits 64 with no ho
       } as unknown as Arguments),
     ).rejects.toThrow("exit:64");
     expect(mockState.errors.join("\n")).toContain(
-      "cannot satisfy every linkage key the configuration declares",
+      "this CSV has no column of type ssn for linkage field ssn, so the one",
     );
     expect(vi.mocked(establishHostKeyTrust)).not.toHaveBeenCalled();
     expect(vi.mocked(runProtocol)).not.toHaveBeenCalled();
@@ -4929,13 +4960,7 @@ test("prepareDataset: refuses (UsageError) naming the field when the CSV satisfi
   ).catch((e: unknown) => e);
   expect(err).toBeInstanceOf(UsageError);
   expect((err as Error).message).toMatch(
-    /cannot satisfy every linkage key the configuration declares/,
-  );
-  // The field is named on a labelled link of its own -- terms content is
-  // partner-chosen on the sibling accept path -- so it is the rendered chain the
-  // operator reads that has to hold it, not the summary.
-  expect(sanitizeErrorForDisplay(err)).toContain(
-    "this CSV has no column of type ssn for linkage field ssn",
+    /^this CSV has no column of type ssn for linkage field ssn, so /,
   );
 });
 
@@ -4954,13 +4979,9 @@ test("prepareDataset: refuses when only some of the committed keys are satisfiab
   expect(err).toBeInstanceOf(UsageError);
   const rendered = sanitizeErrorForDisplay(err);
   expect(rendered).toContain(
-    "1 of the 2 agreed linkage keys cannot be produced from this input's " +
-      "columns",
+    "this CSV has no column of type ssn for linkage field ssn, so 1 of the " +
+      "2 agreed linkage keys cannot be produced from this input's columns",
   );
-  expect(rendered).toContain(
-    "this CSV has no column of type ssn for linkage field ssn",
-  );
-  expect(rendered).toContain("linkage key the CSV cannot produce: SSN");
   expect(mockState.warnings).toHaveLength(0);
 });
 
@@ -4976,9 +4997,7 @@ test("prepareDataset: an explicit standardization remap satisfies a field the co
       undefined,
       TEST_CONNECTION,
     ),
-  ).rejects.toThrow(
-    /cannot satisfy every linkage key the configuration declares/,
-  );
+  ).rejects.toThrow(/has no column of type ssn for linkage field ssn/);
 
   // ...but a remap binding ssn <- ssn_source makes the field producible, so the
   // same CSV proceeds with no block and no warning. This is the exchange-path
@@ -5020,9 +5039,7 @@ test("prepareDataset: an explicit metadata type satisfies a column whose name do
       undefined,
       TEST_CONNECTION,
     ),
-  ).rejects.toThrow(
-    /cannot satisfy every linkage key the configuration declares/,
-  );
+  ).rejects.toThrow(/has no column of type ssn for linkage field ssn/);
 
   // ...but the config's explicit metadata types patient_number as ssn, exactly as
   // the exchange will, so the same CSV proceeds with no block and no warning. The
@@ -5068,9 +5085,7 @@ test("prepareDataset: an explicit metadata type that retypes the column away blo
       undefined,
       TEST_CONNECTION,
     ),
-  ).rejects.toThrow(
-    /cannot satisfy every linkage key the configuration declares/,
-  );
+  ).rejects.toThrow(/has no column of type ssn for linkage field ssn/);
 });
 
 // --- prepareDataset: recurring terms commitment ------------------------------

@@ -70,6 +70,14 @@ import type {
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
+import { localTimeText } from "@alcove/failure-causes/localTime";
+
+// These tests write configurations and URLs naming folders this machine does
+// not have; missingFolders.test.ts drives the check itself.
+vi.mock("../../../src/connection/missingFolders", () => ({
+  refuseMissingFolders: vi.fn(),
+  refuseMissingUrlFolders: vi.fn(),
+}));
 
 // Mock only the two terminal reads; the rest of util/prompt, and every other
 // util module (util/dataIo's openInputSource, which the `-` stdin tests exercise
@@ -101,6 +109,7 @@ import {
   resolveAcceptPositionals,
   validateAccept,
 } from "../../../src/commands/accept";
+import { CODE_TRANSCRIPTION_FAULT_TEXT } from "../../../src/invitationText";
 import { prepareDataset } from "../../../src/commands/exchange";
 import { validateInvite } from "../../../src/commands/invite";
 import { decodeAndValidateInvitation } from "../../../src/invitationDecode";
@@ -412,7 +421,7 @@ describe("decode + validate (the gate before the prompt)", () => {
       UsageError,
     );
     await expect(decodeAndValidateInvitation(tampered)).rejects.toThrow(
-      /checksum mismatch/,
+      CODE_TRANSCRIPTION_FAULT_TEXT,
     );
   });
 
@@ -424,7 +433,9 @@ describe("decode + validate (the gate before the prompt)", () => {
     // Advance past the expiry; decode + validate must now reject by name.
     vi.useFakeTimers();
     vi.setSystemTime(new Date(realNow + 120_000));
-    await expect(decodeAndValidateInvitation(encoded)).rejects.toThrow(expires);
+    await expect(decodeAndValidateInvitation(encoded)).rejects.toThrow(
+      `the invitation expired ${localTimeText(expires)}; ask your partner`,
+    );
   });
 });
 
@@ -1004,7 +1015,7 @@ describe("linkage pre-flight (block vs warn)", () => {
           log: silentLog,
         }),
       ).rejects.toThrow(
-        /cannot satisfy every linkage key the invitation declares/,
+        "this CSV has no column of type ssn for linkage field ssn, so all",
       );
     } finally {
       fs.rmSync(input, { force: true });
@@ -1015,10 +1026,9 @@ describe("linkage pre-flight (block vs warn)", () => {
     // last/first name + dob satisfy the name+dob keys but not the ssn keys. The
     // acceptance is refused -- offline runs no prepare, so this pre-flight is the
     // only place the refusal lands, and it fires before the prompt and before any
-    // configuration or key file is written. It is a usage error (exit 64) naming
-    // the agreed keys it costs; the invitation declares more of them than the
-    // rendered cause chain reaches, so the keys take the whole enumeration and
-    // what stands behind them is counted rather than named.
+    // configuration or key file is written. It is a usage error (exit 64) that
+    // names the missing columns, the first of them first, and counts the agreed
+    // keys they cost.
     const options = testOptions();
     const input = writeInputCSV(["last_name", "first_name", "dob"]);
     try {
@@ -1035,17 +1045,14 @@ describe("linkage pre-flight (block vs warn)", () => {
       );
       expect(raised).toBeInstanceOf(UsageError);
       const rendered = sanitizeErrorForDisplay(raised);
-      expect(rendered).toContain(
-        "cannot satisfy every linkage key the invitation declares",
-      );
-      expect(rendered).toContain(
-        "linkage key the CSV cannot produce: SSN + LN + DOB",
-      );
-      expect(rendered).toContain("more details of the terms this CSV cannot");
-      expect(rendered.split("\n")).toContain(
+      expect(rendered.split("\n")).toEqual([
+        "this CSV has no column of type ssn for linkage field ssn, so 22 of " +
+          "the 25 agreed linkage keys cannot be produced from this input's " +
+          "columns.",
         "To fix: provide a CSV that covers the required field types, or ask " +
           "your partner for an invitation with different linkage terms.",
-      );
+        "caused by: this CSV has no column of type ssn4 for linkage field ssn4",
+      ]);
     } finally {
       fs.rmSync(input, { force: true });
     }
@@ -1697,7 +1704,7 @@ describe("the count-only shape, at the accept boundary", () => {
           options: testOptions({ serverUsername: "alice" }),
           log,
         }),
-      ).rejects.toThrow(/does not exist/);
+      ).rejects.toThrow(`has no file named ${path.basename(missingInput)}`);
       expect(
         infoSpy.mock.calls.some(
           (c) =>
@@ -7641,7 +7648,7 @@ describe("online accept runs its own pre-flight checks", () => {
       );
       expect(raised).toBeInstanceOf(UsageError);
       expect(sanitizeErrorForDisplay(raised)).toContain(
-        "cannot satisfy every linkage key the invitation declares",
+        "this CSV has no column of type ssn for linkage field ssn, so all",
       );
       expect(fs.existsSync(options.configFile)).toBe(false);
       expect(fs.existsSync(options.keyFile)).toBe(false);

@@ -41,12 +41,21 @@ export class InvitationTextRefusedError extends UsageError {
   }
 }
 
-/** What the CLI says for an invitation link the checksum refuses: cut off,
- * changed, or run into text after it on the same line or the next. */
-export const LINK_TRANSCRIPTION_FAULT_TEXT =
-  "the invitation link is cut off, changed, or runs into text after it on " +
-  "the same line or the next; use just the whole link from your partner's " +
-  "message, or ask your partner to send it again";
+/** What the CLI says for an invitation, a link or a bare code, the checksum
+ * refuses: cut off, changed, or run into text after it on the same line or
+ * the next. */
+function transcriptionFaultText(what: "link" | "code"): string {
+  return (
+    `the invitation ${what} is cut off, changed, or runs into text after it ` +
+    `on the same line or the next; use just the whole ${what} from your ` +
+    "partner's message, or ask your partner to send it again"
+  );
+}
+
+/** {@link transcriptionFaultText} for an invitation link. */
+export const LINK_TRANSCRIPTION_FAULT_TEXT = transcriptionFaultText("link");
+/** {@link transcriptionFaultText} for a bare invitation code. */
+export const CODE_TRANSCRIPTION_FAULT_TEXT = transcriptionFaultText("code");
 
 /** A transcription fault in an invitation read from a link, worded as
  * {@link LINK_TRANSCRIPTION_FAULT_TEXT}. */
@@ -64,7 +73,8 @@ export class LinkTranscriptionFaultError extends InvitationDecodeError {
  *
  * @throws {InvitationTextRefusedError} for a text the reader refuses.
  * @throws whatever `decodeInvitation` throws, a transcription fault in an
- *   invitation read from a link as {@link LinkTranscriptionFaultError}.
+ *   invitation read from a link as {@link LinkTranscriptionFaultError}, and
+ *   one in a bare code worded as {@link CODE_TRANSCRIPTION_FAULT_TEXT}.
  */
 export async function decodeInvitationText(
   text: string,
@@ -78,8 +88,9 @@ export async function decodeInvitationText(
       ? { token, linkOrigin: read.linkOrigin }
       : { token };
   } catch (err) {
-    if (read.linkOrigin !== undefined && isInvitationTranscriptionFault(err))
-      throw new LinkTranscriptionFaultError(err.failure);
-    throw err;
+    if (!isInvitationTranscriptionFault(err)) throw err;
+    throw read.linkOrigin !== undefined
+      ? new LinkTranscriptionFaultError(err.failure)
+      : new InvitationDecodeError(err.failure, CODE_TRANSCRIPTION_FAULT_TEXT);
   }
 }

@@ -4,6 +4,11 @@ import { HOST_KEY_FINGERPRINT_REGEX } from "@alcove/connection-settings/connecti
 import { parseSftpServerAddress } from "@alcove/connection-settings/sftpUrl";
 import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
+import {
+  failureCauseOf,
+  failureCauseSentence,
+  markFailureCause,
+} from "@alcove/failure-causes/failureCause";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { redactUrlCredentials } from "@alcove/connection-settings/urlComponents";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
@@ -269,6 +274,17 @@ export async function probeHostKeyLines(
     : { summary: probeHumanSummary(config.server.host, presented) };
 }
 
+/**
+ * A dial that did not reach the server, as the one sentence that says so: the
+ * links it replaces only repeat it in the SSH library's words. Any other
+ * failure is returned as it stands.
+ */
+function unreachableOnce(err: unknown): unknown {
+  const cause = failureCauseOf(err);
+  if (cause?.kind !== "sftp-server-unreachable") return err;
+  return markFailureCause(new Error(failureCauseSentence(cause)), cause);
+}
+
 export async function handler(argv: Arguments): Promise<void> {
   // Resolve and apply the log level before the logger exists (a bad --log-level
   // or a repeated --log-file is a UsageError mapped to stderr + exit 64 here),
@@ -306,7 +322,9 @@ export async function handler(argv: Arguments): Promise<void> {
         const diagnosis = json ? peerIdentificationDiagnosisOf(err) : undefined;
         if (diagnosis !== undefined)
           console.log(probeDiagnosisJsonLine(diagnosis));
-        throw markRemedyContext(err, { sftpSettings: "host-key-probe" });
+        throw markRemedyContext(unreachableOnce(err), {
+          sftpSettings: "host-key-probe",
+        });
       });
       // The --json line is the command's sole result, so it goes to stdout via
       // console.log (like `alcove signing fingerprint`), keeping a

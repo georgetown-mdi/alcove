@@ -39,6 +39,7 @@ import { termsResolvingPayloadReceive } from "@alcove/linkage-terms/recurringTer
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import { shellWord } from "@alcove/party-files/commandLine";
 import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
+import { localTimeText } from "@alcove/failure-causes/localTime";
 
 vi.mock("../../../src/util/prompt", async () => {
   const actual = await vi.importActual<
@@ -336,7 +337,9 @@ describe("alcove accept over a kept configuration and its key file", () => {
     expect(surface).toContain(
       `shared secret: the one stored in ${files.keyFile} is replaced`,
     );
-    expect(surface).toContain(`the new secret expires: ${token.expires}`);
+    expect(surface).toContain(
+      `the new secret expires: ${localTimeText(token.expires!)}`,
+    );
     expect(surface).toContain("expected_partner_deduplicate: set to false");
 
     const key = storedKey(files);
@@ -353,7 +356,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
     expect(stderr).toContain(
       `took this invitation into the configuration at ${files.configFile}: ` +
         `replaced the shared secret in ${files.keyFile} with the ` +
-        `invitation's, which expires ${token.expires}`,
+        `invitation's, which expires ${localTimeText(token.expires!)}`,
     );
   });
 

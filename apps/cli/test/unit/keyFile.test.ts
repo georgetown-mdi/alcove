@@ -10,6 +10,7 @@ import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
 import type { InvitationToken } from "@alcove/core/config/invitation";
 import { rotationHistoryPruneFixtures } from "@alcove/core/testing/rotationHistoryPruneFixtures";
+import { localTimeText } from "@alcove/failure-causes/localTime";
 import { OUT_OF_SYNC_TOKENS_DOC_URL } from "../../src/docLinks";
 import {
   absentKeyFileError,
@@ -981,7 +982,7 @@ test("keyFileFromInvitation fails closed on an expired code", async () => {
     vi.setSystemTime(new Date(realNow + 120_000));
     await expect(
       keyFileFromInvitation(encoded, fileKeyStore(keyPath)),
-    ).rejects.toThrow(expires);
+    ).rejects.toThrow(`the invitation expired ${localTimeText(expires)};`);
   } finally {
     vi.useRealTimers();
   }

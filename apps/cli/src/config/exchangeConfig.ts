@@ -14,6 +14,7 @@ import type {
 } from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { ExchangeDataSpec } from "@alcove/core/exchange";
+import { localTimeText } from "@alcove/failure-causes/localTime";
 import { markFailureCause } from "@alcove/failure-causes/failureCause";
 import { shownPath } from "@alcove/party-files/commandLine";
 import {
@@ -110,6 +111,9 @@ interface LoadConfigSettings {
    * {@link settingsUnreadBy} names for a run.
    */
   unread?: ReadonlySet<string>;
+  /** The caller saves the next secret over the key file: see `loadKeyFile` in
+   * keyFile.ts. */
+  savesNextSecret?: boolean;
 }
 
 /**
@@ -137,6 +141,7 @@ export function loadConfig(
       readExchangeConfig(options, keyStore.kind, settings),
       invitedKeyFile,
       keyStore,
+      settings,
     );
   } catch (err) {
     throw configLoadFailure(err, options.configFile);
@@ -169,7 +174,7 @@ export async function loadConfigOpeningKeyStore(
   beforeOpen?.(read.connection, keyStore);
   await keyStore.open();
   try {
-    return withStoredKey(read, undefined, keyStore);
+    return withStoredKey(read, undefined, keyStore, settings);
   } catch (err) {
     throw configLoadFailure(err, options.configFile);
   }
@@ -444,11 +449,13 @@ function withStoredKey(
   read: ReadExchangeConfig,
   invitedKeyFile: KeyFile | undefined,
   keyStore: KeyStore,
+  { savesNextSecret }: LoadConfigSettings,
 ): LoadedExchangeConfig {
   const log = getLogger("exchange");
   const { connection, specAuth, exchangeDataSpec, identityFileAsWritten } =
     read;
-  const keyData = invitedKeyFile ?? keyStore.startingContents();
+  const keyData =
+    invitedKeyFile ?? keyStore.startingContents({ savesNextSecret });
   // A missing key file is a configuration problem (exit 64), consistent with
   // the missing-config case above.
   if (keyData === undefined) {
@@ -474,7 +481,7 @@ function withStoredKey(
     const expiredAt = keyData.expires ?? "(unknown)";
     const message = messageWithOperatorText`the shared secret in ${operatorSuppliedText(
       keyStore.location,
-    )} expired at ${expiredAt}, so no exchange was attempted.`;
+    )} expired ${localTimeText(expiredAt)}, so no exchange was attempted.`;
     throw markRemedyContext(
       markFailureCause(operatorUsageError(message), {
         kind: "shared-secret-unusable",

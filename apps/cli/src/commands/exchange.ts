@@ -11,6 +11,7 @@ import {
   resolveExchangeInputs,
 } from "@alcove/core/exchange";
 import { getLogger } from "@alcove/untrusted-text/logger";
+import { localTimeText } from "@alcove/failure-causes/localTime";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { InvitationToken } from "@alcove/core/config/invitation";
 import type { MatchingKeyUnavailableReason } from "@alcove/linkage-terms/matchingKeyAvailability";
@@ -71,6 +72,7 @@ import {
   invitedKeySavedNotice,
   keyFileFromInvitation,
   storedInvitationKeyNotice,
+  warnOfKeyFilesLeftReadable,
   type KeyFile,
   type KeyFileExpiryStatus,
 } from "../keyFile";
@@ -128,6 +130,7 @@ import {
   type ProtocolConnectionConfig,
   type SigningPersist,
 } from "../protocol";
+import { refuseMissingFolders } from "../connection/missingFolders";
 import { preflightRun } from "../run/prepare";
 import type { SigningConfig } from "@alcove/core/config/signing";
 import { expandTilde } from "@alcove/party-files/fileUtils";
@@ -425,13 +428,13 @@ export function tokenExpiringAdvisory(
   // shouldWarnTokenExpiring is true only when expiryAfter is "expiring-soon" or
   // "expired", both of which require `expires` to be set; the fallback keeps the
   // message a definite string for the type checker.
-  const expiresShown = reloaded.expires ?? "(unknown)";
+  const expiresShown = localTimeText(reloaded.expires ?? "(unknown)");
   if (expiryAfter === "expired")
     // The token lapsed during the exchange and was not refreshed. "Run before it
     // expires" would be wrong (it already has), so direct straight to re-invite,
     // matching the load-time hard-stop guidance.
     return (
-      `the shared secret in ${keyFilePath} expired at ${expiresShown} during ` +
+      `the shared secret in ${keyFilePath} expired ${expiresShown} during ` +
       "this exchange and was not refreshed. Ask your partner for a new " +
       "invitation, or create one with 'alcove invite' and have your " +
       "partner accept it."
@@ -742,6 +745,17 @@ export async function runExchangeFromConfiguration(
   args: ExchangeArgs,
   context: ConfiguredExchangeContext,
 ): Promise<void> {
+  try {
+    await runConfiguredExchange(args, context);
+  } finally {
+    warnOfKeyFilesLeftReadable();
+  }
+}
+
+async function runConfiguredExchange(
+  args: ExchangeArgs,
+  context: ConfiguredExchangeContext,
+): Promise<void> {
   const {
     input,
     output,
@@ -790,6 +804,7 @@ export async function runExchangeFromConfiguration(
     ...exchangeDataSpec
   } = loadConfig(options, invitedKeyFile, keyStore, {
     flagsReported: context.noticesShownBeforeRun,
+    savesNextSecret: true,
   });
 
   // The registration signs with authentication.sharedSecret, the secret
@@ -945,6 +960,7 @@ export async function runExchangeFromConfiguration(
         : undefined,
   });
 
+  await refuseMissingFolders(connection, folderSources);
   const prepared = await prepareDataset(
     exchangeDataSpec,
     termsIdentity,

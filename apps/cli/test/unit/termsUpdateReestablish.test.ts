@@ -6,6 +6,7 @@ import { expect, test } from "vitest";
 
 import type { KeyStore } from "../../src/keyStore";
 import { readStoredPartnershipKey } from "../../src/termsUpdateFiles";
+import { localTimeText } from "@alcove/failure-causes/localTime";
 
 const EXPIRED = "2020-01-01T00:00:00.000Z";
 
@@ -31,7 +32,7 @@ async function refusal(store: KeyStore): Promise<string> {
 
 test("a key file's expired secret names accept as the way the accepting side replaces it", async () => {
   const message = await refusal(expiredStore("file", "/k/.alcove.key"));
-  expect(message).toContain(`expired at ${EXPIRED}`);
+  expect(message).toContain(`expired ${localTimeText(EXPIRED)}`);
   expect(message).toContain(
     "Re-establish the partnership instead: one party removes its key file " +
       "and runs 'alcove invite', and the other runs 'alcove accept' with " +

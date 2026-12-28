@@ -234,7 +234,7 @@ function sampleSpec(): ExchangeSpec {
 const REFUSALS: readonly SinkCase<RefusalOutcome>[] = [
   {
     name: "exchange: a config file that does not exist",
-    says: ["does not exist; to create one"],
+    says: ["does not exist. If your partner sent you an invitation"],
     drive: async () => {
       const filePath = backslashedPath("alcove.yaml");
       return {
@@ -306,7 +306,7 @@ const REFUSALS: readonly SinkCase<RefusalOutcome>[] = [
   },
   {
     name: "exchange: a shared secret that has expired",
-    says: ["expired at"],
+    says: [" expired "],
     drive: async () => {
       const configFile = backslashedPath("alcove.yaml");
       writeFiledropConfig(configFile);
@@ -1220,10 +1220,7 @@ const MORE_COMMAND_LINES: readonly SinkCase<LineOutcome>[] = [
   },
   {
     name: "invite: the key file an offline mint wrote beside a kept config",
-    says: [
-      "derived the invitation's linkage terms from",
-      "ensure the connection block in",
-    ],
+    says: ["derived the invitation's linkage terms from"],
     drive: async () => {
       const filePath = backslashedPath("alcove.yaml");
       saveConfig(filePath, {

@@ -5,8 +5,11 @@ import { pathToFileURL } from "node:url";
 
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
+import { encodeInvitation } from "@alcove/core/config/invitation";
+
 import { buildCli } from "../../../src/cliParser";
 import { captureProcessExit } from "../../exitCapture";
+import { FUTURE, sampleToken } from "../../invitationDisplayTestSupport";
 import { captureStdio } from "../../loggingTestSupport";
 
 // A filedrop directory that is not there is the likeliest filedrop
@@ -113,6 +116,9 @@ async function refusedRun(argv: string[]) {
   };
 }
 
+/** An invitation code or link, on a line of its own. */
+const INVITATION_LINE = /^\S{100,}$/m;
+
 const onlineRun = (command: string, name: string) => [
   command,
   "--identity",
@@ -124,7 +130,7 @@ const onlineRun = (command: string, name: string) => [
   "--retain-files",
 ];
 
-test("online invite and accept name the folder that does not exist", async () => {
+test("online invite and accept name the folder that does not exist, and invite prints no invitation", async () => {
   const input = path.join(work, "in.csv");
   fs.writeFileSync(input, INPUT_CSV);
   const present = path.join(work, "present");
@@ -142,6 +148,7 @@ test("online invite and accept name the folder that does not exist", async () =>
   ]);
   expect(invited.exit).toBe("exit:66");
   expect(invited.stderr).toContain(said("--outbound-path"));
+  expect(invited.printed).not.toMatch(INVITATION_LINE);
 
   exitSpy?.mockRestore();
   exitSpy = captureProcessExit();
@@ -152,18 +159,22 @@ test("online invite and accept name the folder that does not exist", async () =>
     input,
   ]);
   expect(fromUrl.stderr).toContain(said("the file:// URL"));
+  expect(fromUrl.printed).not.toMatch(INVITATION_LINE);
 
-  const invitation = /^\S{100,}$/m.exec(invited.printed)?.[0];
-  expect(invitation).toBeDefined();
   exitSpy?.mockRestore();
   exitSpy = captureProcessExit();
+  const acceptInput = path.join(work, "accept.csv");
+  fs.writeFileSync(
+    acceptInput,
+    "first_name,last_name,dob,ssn\nAlice,Smith,1990-01-02,223456789\n",
+  );
   const accepted = await refusedRun([
     ...onlineRun("accept", "Agency B"),
     "--consent-to-terms",
     `--outbound-path=${missing}`,
     pathToFileURL(present).href,
-    invitation!,
-    input,
+    await encodeInvitation(sampleToken(FUTURE())),
+    acceptInput,
   ]);
   expect(accepted.stderr).toContain(said("--outbound-path"));
 });

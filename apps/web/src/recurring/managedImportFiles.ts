@@ -3,7 +3,7 @@
  * opened: one file on its own -- a backup, or an `alcove.yaml` imported as a
  * configuration only -- or an `alcove.yaml` with its key file beside it.
  * The key file is the one whose name ends in `.key`, as the command line's
- * (`DEFAULT_KEY_PATH`, `apps/cli/src/keyFile.ts`) and this app's export both
+ * (`defaultKeyFileFor`, `apps/cli/src/keyFile.ts`) and this app's export both
  * do; the other file's contents decide what it is, as they do for one file
  * chosen alone.
  */

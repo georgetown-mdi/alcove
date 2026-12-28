@@ -553,11 +553,10 @@ test("open (filedrop): the connect debug log escapes control bytes in the path",
   }
 });
 
-test("synchronize: the 'synchronizing at path' info log escapes control bytes in the path", async () => {
-  // synchronize() logs the rendezvous path at INFO (default verbosity) before any
-  // transport I/O, so an unescaped control byte forges an operator log line at
-  // normal verbosity, not just under -v -- a higher-exposure sink than the debug
-  // connect log. The line is emitted synchronously at the top of synchronize();
+test("synchronize: the 'synchronizing at path' log escapes control bytes in the path", async () => {
+  // synchronize() logs the rendezvous path before any transport I/O, so an
+  // unescaped control byte forges an operator log line under -v. The line is
+  // emitted synchronously at the top of synchronize();
   // the short peerTimeoutMs then bounds the rendezvous wait so the call rejects
   // (no peer ever appears) rather than hanging the test. Teeth: dropping the
   // escaping would show the raw CR/LF in this line.
@@ -579,7 +578,7 @@ test("synchronize: the 'synchronizing at path' info log escapes control bytes in
         await conn.open(config);
         await conn.synchronize().catch(() => {});
       },
-      (level) => level === "INFO",
+      (level) => level === "DEBUG",
     );
     const syncLine = logs
       .map((l) => l.message)
