@@ -466,7 +466,7 @@ describe("dialAsAcceptor", () => {
             pc.dispatchEvent(new Event("signalingstatechange"));
           },
         });
-        return conn as unknown as FakeConn;
+        return conn as unknown as DataConnection;
       });
       const onPathFailed = vi.fn();
       const rejection = dialAsAcceptor(generateSharedSecret(), endpoint, {

@@ -651,7 +651,7 @@ shared folder.
 Limits:
 
 - Only a run reports a `payload.send` column the input lacks: `alcove check` takes no input file.
-- A `payload.send` column that the input has and the metadata does not send draws no warning: the display before the run names it, with the edit that sends it (`renderExchangeDisclosure`, `apps/cli/src/exchangeDisclosure.ts`).
+- A `payload.send` column that the input has and the metadata does not send draws no warning: the display before an `alcove exchange` run names it, with the edit that sends it (`renderExchangeDisclosure`, `apps/cli/src/exchangeDisclosure.ts`).
 - `algorithms` is checked only for being a map, not for what its lists hold. A name the SFTP library does not know fails a run before it reaches the server, with an error naming `connection.provider_options.algorithms`; `alcove check` does not report it.
 - A negative `keepaliveInterval` or `keepaliveCountMax` is neither refused nor warned of.
 - `alcove check` gives no line for an empty `stun` list where a `turn` entry names a provider, whose answer decides whether the run uses the built-in server.
