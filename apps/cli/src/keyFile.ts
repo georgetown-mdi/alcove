@@ -153,6 +153,27 @@ function warnIfDefaultKeyFileConflicts(
     warnOfDefaultKeyFileConflict(configFile, keyFilePath, operation);
 }
 
+// The key files this process loaded under `savesNextSecret`, found readable by
+// other users, and has not saved since.
+const keyFilesLeftReadable = new Set<string>();
+
+/**
+ * Give the over-permissive-file warning for each key file {@link loadKeyFile}
+ * reported as information, for a run that ends without having saved over it.
+ * The file is checked again, so one restricted since is not warned about.
+ * Warns once for a load, and never throws.
+ */
+export function warnOfKeyFilesLeftReadable(): void {
+  for (const keyFilePath of keyFilesLeftReadable) {
+    keyFilesLeftReadable.delete(keyFilePath);
+    try {
+      warnIfFileOverPermissive(keyFilePath, "shared secret");
+    } catch {
+      // The warning is advisory: the run's own outcome is what is reported.
+    }
+  }
+}
+
 const KEY_FILE_LOAD_FAILURE = annotationKey<Error>("key file load failure");
 
 /** The `key-file-unusable` cause `err` holds, else `undefined`. */
@@ -248,7 +269,8 @@ export function absentKeyFileError(keyFilePath: string): UsageError {
  * it `false` only when re-reading a file already loaded (and warned about) this
  * run -- e.g. the post-exchange expiry re-check -- so the warning is not doubled.
  * `savesNextSecret` is for a run that saves the next secret over this file,
- * which leaves it owner-only: the note is then information.
+ * which leaves it owner-only: the note is then information, and the caller
+ * calls {@link warnOfKeyFilesLeftReadable} as the run ends.
  *
  * @throws {UsageError} (exit 64) holding the `key-file-unusable` cause where
  *   the file cannot be read or is not a key file this version reads.
@@ -270,10 +292,15 @@ export function loadKeyFile(
     );
   }
   const result = parseKeyFile(source, keyFilePath);
-  if (opts.warnOnPermissive !== false)
-    warnIfFileOverPermissive(keyFilePath, "shared secret", {
-      correctedByRun: opts.savesNextSecret,
-    });
+  if (opts.warnOnPermissive !== false) {
+    const readableByOthers = warnIfFileOverPermissive(
+      keyFilePath,
+      "shared secret",
+      { correctedByRun: opts.savesNextSecret },
+    );
+    if (readableByOthers && opts.savesNextSecret === true)
+      keyFilesLeftReadable.add(keyFilePath);
+  }
   return result;
 }
 
@@ -533,6 +560,7 @@ export function saveKeyFile(
   if (options.exclusive === true)
     writeFileOwnerOnly(keyFilePath, serializeKeyFile(data), options);
   else rewriteFileOwnerOnly(keyFilePath, serializeKeyFile(data));
+  keyFilesLeftReadable.delete(keyFilePath);
 }
 
 /**

@@ -72,6 +72,7 @@ import {
   invitedKeySavedNotice,
   keyFileFromInvitation,
   storedInvitationKeyNotice,
+  warnOfKeyFilesLeftReadable,
   type KeyFile,
   type KeyFileExpiryStatus,
 } from "../keyFile";
@@ -741,6 +742,17 @@ interface ConfiguredExchangeContext {
  * exchange` does, throwing its failure for the caller's boundary to report.
  */
 export async function runExchangeFromConfiguration(
+  args: ExchangeArgs,
+  context: ConfiguredExchangeContext,
+): Promise<void> {
+  try {
+    await runConfiguredExchange(args, context);
+  } finally {
+    warnOfKeyFilesLeftReadable();
+  }
+}
+
+async function runConfiguredExchange(
   args: ExchangeArgs,
   context: ConfiguredExchangeContext,
 ): Promise<void> {

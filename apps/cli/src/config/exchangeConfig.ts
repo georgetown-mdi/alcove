@@ -111,7 +111,8 @@ interface LoadConfigSettings {
    * {@link settingsUnreadBy} names for a run.
    */
   unread?: ReadonlySet<string>;
-  /** The caller saves the next secret over the key file, owner-only. */
+  /** The caller saves the next secret over the key file: see `loadKeyFile` in
+   * keyFile.ts. */
   savesNextSecret?: boolean;
 }
 

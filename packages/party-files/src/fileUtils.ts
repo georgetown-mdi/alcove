@@ -134,13 +134,14 @@ function parseWindowsAclListing(
 // (explicit allow entries only). A tier that measures nothing -- an unreadable
 // listing, no entry it inspects, no identity to judge one against -- falls
 // through to the tier below or reports the access list unchecked, never
-// silently as owner-only. The three outcomes an operator can get are in
+// silently as owner-only. Returns whether it found such a grant. The three
+// outcomes an operator can get are in
 // docs/spec/CREDENTIAL_STORAGE.md#windows-write-discipline-and-load-check.
 function warnIfWindowsAclOverPermissive(
   keyFilePath: string,
   secretLabel: string,
   correctedByRun: boolean,
-): void {
+): boolean {
   // Every warning below names the same path, and it is the operator's own, so
   // it renders once as they typed it rather than escaped per message.
   const keyFileDisplay = redactAndRenderOperatorSuppliedText(
@@ -180,7 +181,7 @@ function warnIfWindowsAclOverPermissive(
             "check does not inspect",
         ),
       );
-      return;
+      return false;
     }
     if (
       rules.some(
@@ -204,8 +205,9 @@ function warnIfWindowsAclOverPermissive(
             "users; restrict to owner-read-only via icacls or File " +
             `Properties to prevent other users from reading the ${secretLabel}`,
         );
+      return true;
     }
-    return;
+    return false;
   }
 
   // icacls fallback. It lists inherited and deny entries as well as explicit
@@ -226,7 +228,7 @@ function warnIfWindowsAclOverPermissive(
     log.warn(
       couldNotRead("neither the PowerShell read nor icacls could be run"),
     );
-    return;
+    return false;
   }
   const aces = parseIcaclsAces(output, keyFilePath);
   // The same rule the PowerShell tier follows: a listing holding no
@@ -235,7 +237,7 @@ function warnIfWindowsAclOverPermissive(
   // examined.
   if (aces.length === 0) {
     log.warn(couldNotRead("icacls listed no recognizable entry"));
-    return;
+    return false;
   }
   const judgeable = aces.filter((ace) => {
     const flags = ace.slice(ace.indexOf(":(") + 1);
@@ -251,7 +253,7 @@ function warnIfWindowsAclOverPermissive(
           "which this check inspects",
       ),
     );
-    return;
+    return false;
   }
   let id: string;
   try {
@@ -267,7 +269,7 @@ function warnIfWindowsAclOverPermissive(
         `\`icacls "${keyFileDisplay}"\` and restrict the file to owner-only ` +
         `so other users cannot read the ${secretLabel}`,
     );
-    return;
+    return false;
   }
   const overPermissive = judgeable.some(
     (ace) =>
@@ -292,6 +294,7 @@ function warnIfWindowsAclOverPermissive(
           `from accessing the ${secretLabel}`,
       );
   }
+  return overPermissive;
 }
 
 // The ACE lines of an `icacls <path>` listing: the principal:(flags) entries it
@@ -415,6 +418,7 @@ function aclStripFailureMessage(
  * only: a removed file or unavailable tooling is swallowed. `correctedByRun`
  * makes the finding information, for a run that writes the file again
  * owner-only; a check that could not read the access list still warns.
+ * Returns whether the file was found readable by others.
  *
  * Shared by every loader of an owner-only secret file so they get the same
  * check from one implementation.
@@ -423,7 +427,7 @@ export function warnIfFileOverPermissive(
   filePath: string,
   secretLabel: string,
   { correctedByRun = false }: { correctedByRun?: boolean } = {},
-): void {
+): boolean {
   if (process.platform !== "win32") {
     try {
       const { mode } = fs.statSync(filePath);
@@ -443,16 +447,22 @@ export function warnIfFileOverPermissive(
             `${found}restrict to 0600 (owner-read-only) to prevent other ` +
               `users from reading the ${secretLabel}`,
           );
+        return true;
       }
     } catch {
       // file may have been removed between read and statSync; warning is
       // advisory
     }
+    return false;
   } else {
     // fs.statSync returns synthetic POSIX mode bits on Windows that do not
     // reflect the actual ACL; warnIfWindowsAclOverPermissive handles its own
     // error paths.
-    warnIfWindowsAclOverPermissive(filePath, secretLabel, correctedByRun);
+    return warnIfWindowsAclOverPermissive(
+      filePath,
+      secretLabel,
+      correctedByRun,
+    );
   }
 }
 

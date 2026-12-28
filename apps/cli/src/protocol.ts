@@ -140,7 +140,11 @@ import {
   reportInvitationRelayEnrollment,
 } from "./invitationRelayEnrollment";
 import { describeExchangeOutcome, zeroMatchWarning } from "./exchangeOutcome";
-import { rotationWriteContents, type KeyFile } from "./keyFile";
+import {
+  rotationWriteContents,
+  warnOfKeyFilesLeftReadable,
+  type KeyFile,
+} from "./keyFile";
 import type { FolderSources } from "./connection/folderSources";
 import type { KeyStore } from "./keyStore";
 import {
@@ -2516,6 +2520,7 @@ export async function runProtocol(
       { kind: "interrupted", exchangeComplete: run.exchangeComplete },
     );
     if (step !== undefined) log.warn(step);
+    warnOfKeyFilesLeftReadable();
   }
   const psiWorkerExitWait: PsiWorkerExitWaitOptions = {
     announce: (line) => log.info(line),
