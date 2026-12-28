@@ -231,7 +231,7 @@ describe("repeated-miss coordination", () => {
   test("the second consecutive miss escalates, naming its count", () => {
     const coordination = coordinationAfter(noPartner(2));
     expect(coordination?.misses).toBe(2);
-    expect(coordination?.line).toMatch(/^2 scheduled runs in a row/);
+    expect(coordination?.line).toMatch(/^2 scheduled runs were missed\./);
     expect(coordination?.rowLead).toBe("2 scheduled runs were missed.");
   });
 
@@ -244,16 +244,15 @@ describe("repeated-miss coordination", () => {
   test("both phrasings name a schedule mismatch as the likely cause and how to compare", () => {
     const coordination = coordinationAfter(noPartner(2));
     expect(coordination?.line).toBe(
-      "2 scheduled runs in a row have not happened, most likely because " +
-        "your schedule and your partner's open different windows. Compare " +
-        "the next window in UTC, the repeat, and the window length under Run " +
+      "2 scheduled runs were missed. Most likely your schedule and your " +
+        "partner's open different windows. Compare the next window in UTC, the repeat, and the window length under Run " +
         "schedule on this exchange's page with your partner's, and check " +
         "this device's clock.",
     );
     expect(coordination?.prompt).toBe(
-      "2 scheduled runs in a row have not happened, most likely because " +
-        "your schedule and your partner's open different windows; nothing " +
-        "has been paused, and the schedule stands. Ask your partner for " +
+      "2 scheduled runs were missed. Most likely your schedule and your " +
+        "partner's open different windows. Nothing has been paused, and the " +
+        "schedule stands. Ask your partner for " +
         "their copy of the schedule and compare its next window in UTC, " +
         "repeat, and window length with yours below, paste theirs under " +
         "Local settings if it is the one you agreed on, and check this device's " +
@@ -323,14 +322,14 @@ describe("repeated-miss coordination", () => {
       misses: 2,
       cause: "not-running",
       line:
-        "2 scheduled runs in a row did not happen because this app was not " +
-        `running. ${KEEP_RUNNING}`,
+        "2 scheduled runs were missed. This app was not running for all of " +
+        `them. ${KEEP_RUNNING}`,
       rowLead: "2 scheduled runs were missed.",
-      rowDetail: "This app was not running.",
+      rowDetail: "This app was not running for all of them.",
       rowLink: "See the steps",
       prompt:
-        "2 scheduled runs in a row did not happen because this app was not " +
-        "running. Nothing has been paused, and the schedule stands. " +
+        "2 scheduled runs were missed. This app was not running for all of " +
+        "them. Nothing has been paused, and the schedule stands. " +
         KEEP_RUNNING,
     });
   });
@@ -341,28 +340,28 @@ describe("repeated-miss coordination", () => {
   ])("one of each, %s then %s, names no schedule mismatch", (...causes) => {
     const coordination = coordinationAfter(causes);
     expect(coordination?.line).toBe(
-      "2 scheduled runs in a row have not happened. This app was not running " +
-        `for at least one of them. ${KEEP_RUNNING}`,
+      "2 scheduled runs were missed. This app was not running for 1 of them. " +
+        KEEP_RUNNING,
     );
     expect(coordination?.rowDetail).toBe(
-      "This app was not running for at least one of them.",
+      "This app was not running for 1 of them.",
     );
     expect(coordination?.prompt).not.toMatch(/different windows/);
   });
 
-  test("the latest windows this app was not running for are counted on their own", () => {
+  test("as many windows this app was not running for as found no partner say how to keep it running", () => {
     const coordination = coordinationAfter([
-      "no-partner",
-      "no-partner",
       "not-running",
+      "no-partner",
+      "no-partner",
       "not-running",
     ]);
-    expect(coordination?.line).toMatch(
-      /^2 scheduled runs in a row did not happen because this app/,
+    expect(coordination?.line).toBe(
+      "4 scheduled runs were missed. This app was not running for 2 of them. " +
+        KEEP_RUNNING,
     );
-    expect(coordination?.rowLead).toBe("4 scheduled runs were missed.");
     expect(coordination?.rowDetail).toBe(
-      "This app was not running for the last 2.",
+      "This app was not running for 2 of them.",
     );
   });
 
@@ -377,7 +376,7 @@ describe("repeated-miss coordination", () => {
   test("misses an earlier build counted without their causes name none", () => {
     const schedule = { ...weekly, consecutiveMisses: 2 };
     expect(repeatedMissCoordination(schedule, overWebrtc)?.line).toBe(
-      "2 scheduled runs in a row have not happened. Check the steps under " +
+      "2 scheduled runs were missed. Check the steps under " +
         "Keep it running on this exchange's page.",
     );
   });

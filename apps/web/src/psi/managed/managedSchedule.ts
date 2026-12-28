@@ -349,8 +349,6 @@ function withWindowCounted(
     missCauses: {
       ...missCauses,
       ...(cause !== undefined && { [cause]: missCauses[cause] + 1 }),
-      latestNotRunning:
-        cause === "notRunning" ? missCauses.latestNotRunning + 1 : 0,
     },
   };
 }

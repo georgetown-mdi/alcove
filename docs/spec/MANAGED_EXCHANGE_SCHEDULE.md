@@ -24,7 +24,7 @@ analysis](../SECURITY_DESIGN.md#metadata-at-rest-presence-and-shape) covers.
 | `windowSeconds` | integer, **1 through 43200** | The run window's width: window *n* is open from `anchor + n * intervalDays` for `windowSeconds`. The width is chosen to dwarf realistic clock skew between the two machines (see [Clock skew](#clock-skew-and-the-window-width)); a several-hour width is the intended range, not a several-minute one. The structural floor is one second, but schedule entry enforces a UX-level minimum of **one hour**: width is the only skew mitigation the design has, so a seconds-wide window would guarantee perpetual self-inflicted misses. The ceiling is twelve hours, which sits below the shortest period the `intervalDays` floor admits, so no schedule this schema accepts can place two windows over one instant. |
 | `nextWindow` | string (ISO 8601, UTC `Z`) | The open instant of the next window the runner plans to attempt. Derived from `anchor`, `intervalDays`, and the run bookkeeping (advanced past a completed or missed window), it is persisted rather than recomputed so a reader -- the runtime waking, or a next-visit surface -- sees the planned attempt without replaying history. After a miss it is the **next** window, never a sooner off-schedule retry: retry-at-next-window is the whole retry policy (see [MANAGED_EXCHANGE.md](../MANAGED_EXCHANGE.md#retry-and-repeated-misses)). A runtime that wakes to find it in the past applies the catch-up rule below before anything else (see [Catch-up on wake](#catch-up-on-wake)). |
 | `consecutiveMisses` | integer, at least 0 | The count of consecutive agreed windows that passed without a completed handshake, **regardless of which side was absent**: a window this runner sat out waiting for a peer that never arrived counts exactly as one this runner itself slept through (the latter recorded retroactively; see [Catch-up on wake](#catch-up-on-wake)). A window that passes while a setting holds this party's runs does not count. A `"succeeded"` outcome resets it to 0; a `"missed"` outcome increments it; **any other outcome leaves it unchanged**, because only a no-show signals the two runners are not meeting. A handshake that ran and failed (`"failed"`/`"desynced"`) means the partnership *did* meet, so it is a desync/attack question, not a coordination-drift one; a benign pre-peer failure (an `"input"` or `"terms-shortfall"` refusal) is likewise not a partner no-show. It drives only the reporting of repeated misses, whose escalated state fires at **two** consecutive misses (see [MANAGED_EXCHANGE.md](../MANAGED_EXCHANGE.md#retry-and-repeated-misses)); it never pauses the schedule and never changes `nextWindow`'s cadence. |
-| `missCauses` | object or absent | What is known of why the windows `consecutiveMisses` counts were missed. It decides only [what repeated misses say](MANAGED_EXCHANGE_RUNS.md#what-repeated-misses-say). Three integers, each at least 0: `partnerAbsent`, the windows in which an attempt found no partner; `notRunning`, the windows that passed while this app was not running; and `latestNotRunning`, how many of the latest windows in a row passed that way. The two writes that move `consecutiveMisses` move it with the count, and a `"succeeded"` outcome removes it. A window an attempt was made in counts once in `partnerAbsent`, however many attempts it had, and sets `latestNotRunning` to 0. A window [catch-up](#catch-up-on-wake) finds unattempted counts in the other two, or, where the record holds no working folder at the wake, in none, and sets `latestNotRunning` to 0. The export artifact holds it as part of `schedule`. A build that predates it reads past it and drops it at its next write or import, and a reader takes an absent one as no cause known, so `schemaVersion` does not move for it. |
+| `missCauses` | object or absent | What is known of why the windows `consecutiveMisses` counts were missed. It decides only [what repeated misses say](MANAGED_EXCHANGE_RUNS.md#what-repeated-misses-say). Two integers, each at least 0: `partnerAbsent`, the windows in which an attempt found no partner; and `notRunning`, the windows that passed while this app was not running. The two writes that move `consecutiveMisses` move it with the count, and a `"succeeded"` outcome removes it. A window an attempt was made in counts once in `partnerAbsent`, however many attempts it had. A window [catch-up](#catch-up-on-wake) finds unattempted counts in `notRunning`, or, where the record holds no working folder at the wake, in neither. The export artifact holds it as part of `schedule`. A build that predates it reads past it and drops it at its next write or import, and a reader takes an absent one as no cause known, so `schemaVersion` does not move for it. |
 
 The object holds no operator-facing recurrence label, no timezone name, and no
 window-outcome history: `anchor` plus `intervalDays` plus `windowSeconds` fully
@@ -356,19 +356,21 @@ window. The runner looks for the file until the window closes:
   file, and that attempt then ends the window with that cause.
 - **One notification** is sent, as the search starts
   ([the between-visit notification](MANAGED_EXCHANGE_RUNS.md#where-a-failure-is-shown)).
-- **A window that closes without the file** ends as `"failed"`. Its entry is the
-  one the attempt that found no file recorded.
+- **A window that closes without the file** ends as `"failed"`, also after an
+  earlier attempt that found no partner. Its entry is the one the attempt that
+  found no file recorded.
 - **An app started again inside the window** reads the open search from that
   entry (`missingInput`, stamped inside the window) and goes on with it, with no
   second entry or notification.
 
 An operator's own Run can take the lock at any time during the search. The entry
-it records decides what follows:
+it records decides the window, whatever an earlier attempt of the window found.
+The runner reads it before each look, and once more as the window closes:
 
 | The Run's entry | The window |
 | --- | --- |
 | `"succeeded"` | Ends as `"succeeded"` |
-| `"missed"` | The search ends, and attempts go on |
+| `"missed"` | The search ends and attempts go on. The window ends as `"missed"` unless one of them completes the exchange or proves the partner was met |
 | `"input"` holding `missingInput` | The search goes on |
 | Any other | Ends as `"failed"`, since that run may have sent this party's records |
 
@@ -401,7 +403,8 @@ same read ends the occupancy:
   ends it as `"succeeded"`: another context met the partner in it.
 
 The window's disposition folds every attempt it took, written once for the window
-rather than once per attempt:
+rather than once per attempt. A window that ends searching for its input file
+is decided [by its own rule](#a-window-whose-input-file-is-missing) instead:
 
 | Disposition | The window | `consecutiveMisses` | Advance has a `lastRun` |
 | ----------- | ---------- | ------------------- | --------------------------- |

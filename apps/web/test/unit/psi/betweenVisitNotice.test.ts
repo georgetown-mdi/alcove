@@ -181,9 +181,9 @@ describe("betweenVisitNotice: the missed window", () => {
     expect(notice?.kind).toBe("repeated-misses");
     expect(notice?.title).toBe(REPEATED_MISS_TITLE);
     expect(notice?.body).toBe(
-      "Riverbend quarterly: 2 scheduled runs in a row have not happened, " +
-        "most likely because your schedule and your partner's open " +
-        "different windows. Compare the next window in UTC, the repeat, and " +
+      "Riverbend quarterly: 2 scheduled runs were missed. Most " +
+        "likely your schedule and your partner's open different " +
+        "windows. Compare the next window in UTC, the repeat, and " +
         "the window length under Run schedule on this exchange's page with " +
         "your partner's, and check this device's clock. If you ran this " +
         "exchange elsewhere, import it again here to make it runnable.",
@@ -219,8 +219,8 @@ describe("betweenVisitNotice: the missed window", () => {
 
     expect(notice?.kind).toBe("repeated-misses");
     expect(notice?.body).toBe(
-      "Riverbend quarterly: 4 scheduled runs in a row did not happen because " +
-        "this app was not running. Turn on start at sign-in from the " +
+      "Riverbend quarterly: 4 scheduled runs were missed. This app was " +
+        "not running for all of them. Turn on start at sign-in from the " +
         "installed app's menu, or open the app before each window. Keep this " +
         "device awake and online while each window is open. If you ran this " +
         "exchange elsewhere, import it again here to make it runnable.",
@@ -730,9 +730,9 @@ describe("betweenVisitNotice: a missed window over SFTP", () => {
     );
     expect(notice?.kind).toBe("repeated-misses");
     expect(notice?.body).toBe(
-      "Riverbend quarterly: 2 scheduled runs in a row have not happened, " +
-        "most likely because your schedule and your partner's open " +
-        "different windows. Compare the next window in UTC, the repeat, and " +
+      "Riverbend quarterly: 2 scheduled runs were missed. Most " +
+        "likely your schedule and your partner's open different " +
+        "windows. Compare the next window in UTC, the repeat, and " +
         "the window length under Run schedule on this exchange's page with " +
         "your partner's, and check this device's clock.",
     );

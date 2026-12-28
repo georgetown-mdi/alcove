@@ -79,8 +79,8 @@ import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 
 import { repeatedMisses } from "../utils/repeatedMisses";
 
+import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { alertStatus } from "./alertStatus";
-import { createAppMount } from "./renderApp";
 import { expectLayoutHolds } from "./reflowChecks";
 
 import type {
@@ -103,13 +103,23 @@ async function createRunnableExchange(
 // test can make a single delete reject while every other case uses the real
 // transaction; `deleteOverride`, when set, replaces the real delete for one test.
 let deleteOverride: ((id: string) => Promise<void>) | undefined;
+// When set, the list's open of the store rejects, as a browser that refuses
+// storage does.
+let openRefused = false;
+let openRefusals = 0;
 vi.mock("@psi/managed/managedExchangeStore", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   const realDelete = actual.deleteManagedExchange as (
     id: string,
   ) => Promise<void>;
+  const realOpen = actual.openManagedExchangeDatabase as () => Promise<unknown>;
   return {
     ...actual,
+    openManagedExchangeDatabase: () => {
+      if (!openRefused) return realOpen();
+      openRefusals += 1;
+      return Promise.reject(new Error("no store"));
+    },
     deleteManagedExchange: (id: string) =>
       deleteOverride ? deleteOverride(id) : realDelete(id),
   };
@@ -527,6 +537,30 @@ describe("saved list route: an agreed schedule shows its due-ness", () => {
     ).toBeNull();
   });
 
+  test("a refresh that cannot open the store keeps the rows and the signing identities", async () => {
+    const { identity, file } =
+      await createSigningIdentity("County Health Dept");
+    file.discard();
+    await createRunnableExchange(newExchange({ label: "Riverbend" }));
+    app.render(createElement(SavedExchanges));
+    const identities = page.getByRole("heading", {
+      name: "Signing keys",
+    });
+    await expect.element(identities).toBeInTheDocument();
+
+    openRefused = true;
+    try {
+      window.dispatchEvent(new Event("focus"));
+      await vi.waitFor(() => expect(openRefusals).toBeGreaterThan(0));
+      await flushPendingUpdates();
+      await expect.element(identities).toBeInTheDocument();
+      await expect.element(page.getByText("Riverbend")).toBeInTheDocument();
+    } finally {
+      openRefused = false;
+      await deleteSigningIdentity(identity.fingerprint);
+    }
+  });
+
   test("a single miss stays quiet: the row names the window and nothing else", async () => {
     await createRunnableExchange(
       newExchange({
@@ -588,7 +622,7 @@ describe("saved list route: an agreed schedule shows its due-ness", () => {
     expect(
       app.container.querySelector(`.${styles.savedRowMiss}`)?.textContent,
     ).toBe(
-      "2 scheduled runs were missed. This app was not running. See the steps",
+      "2 scheduled runs were missed. This app was not running for all of them. See the steps",
     );
   });
 

@@ -102,7 +102,8 @@ import type { SavedExchangesLoad } from "./savedExchangesLoad";
  * removes the offending record recovers a now-readable list to the normal surface.
  * `refresh` re-runs it keeping the current load shown until the new one settles,
  * for a change to the signing identities, a scheduled run, or a return to the
- * window. One that cannot read the store leaves the rows as they are. */
+ * window. One that cannot read the store leaves the rows, and the load last
+ * settled, as they are. */
 function useSavedExchangesLoad(): {
   load: SavedExchangesLoad | undefined;
   settled: SavedExchangesLoad | undefined;
@@ -125,7 +126,7 @@ function useSavedExchangesLoad(): {
       const keepRows = (shown: SavedExchangesLoad | undefined) =>
         shown?.kind === "ready" && result.kind !== "ready" ? shown : result;
       setLoad(keepRows);
-      setSettled(result);
+      setSettled(keepRows);
     });
     return () => {
       live = false;

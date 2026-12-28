@@ -2245,11 +2245,64 @@ describe("a window whose folder holds no input file", () => {
     expect(runner.attempts[0].startedAtMs).toBe(OPENS);
   });
 
+  describe("after an attempt of the window that found no partner", () => {
+    /** A runner whose first attempt finds no partner and whose second, and
+     * every later one, finds no file; `byHand` is recorded at the second look. */
+    function afterNoShow(byHand?: ManagedExchangeLastRun["failureKind"]) {
+      const record = recordWith();
+      const runner = harness({
+        records: [record],
+        startAt: "2026-01-06T14:00:00.000Z",
+        script: [...noShowScript(), { kind: "fail", error: missingFile() }],
+        look: (index) => {
+          const held = runner.stored.get(record.id);
+          if (index === 1 && byHand !== undefined && held !== undefined)
+            runner.stored.set(
+              record.id,
+              applyManagedExchangeLastRun(
+                held,
+                {
+                  at: new Date(runner.nowMs()).toISOString(),
+                  outcome: "failed",
+                  failureKind: byHand,
+                },
+                runner.nowMs(),
+              ),
+            );
+          return missing;
+        },
+      });
+      return runner;
+    }
+
+    test("is no miss where it closes without the file", async () => {
+      const runner = afterNoShow();
+
+      const [entry] = await tickManagedSchedules(runner.seams);
+
+      expect(entry).toMatchObject({ attempts: 2, disposition: "failed" });
+      expect(runner.nowMs()).toBe(CLOSES);
+      expect(runner.advances[0].advance.schedule.consecutiveMisses).toBe(0);
+    });
+
+    test("is no miss where a run by hand met the partner", async () => {
+      const runner = afterNoShow("auth");
+
+      const [entry] = await tickManagedSchedules(runner.seams);
+
+      expect(entry).toMatchObject({ attempts: 2, disposition: "failed" });
+      expect(runner.looksAt).toHaveLength(2);
+      expect(runner.advances[0].advance.schedule.consecutiveMisses).toBe(0);
+    });
+  });
+
   describe("and a run by hand is recorded meanwhile", () => {
     async function withRunByHand(
       byHand: (atMs: number) => ManagedExchangeLastRun | undefined,
+      then?: AttemptScript,
     ) {
       const { record, runner } = searching({
+        then,
         look: (index) => {
           const held = runner.stored.get(record.id);
           const lastRun = byHand(runner.nowMs());
@@ -2304,6 +2357,80 @@ describe("a window whose folder holds no input file", () => {
       expect(entry).toMatchObject({ attempts: 2, disposition: "succeeded" });
       expect(entry.metByAnotherRun).toBeUndefined();
       expect(runner.looksAt).toHaveLength(2);
+    });
+
+    test.each([
+      ["met the partner", "auth", "failed", 0],
+      ["found no partner", undefined, "missed", 1],
+    ] as const)(
+      "one after the last look that %s decides the window",
+      async (_what, failureKind, disposition, consecutiveMisses) => {
+        const { record, runner } = searching();
+        const delay = runner.seams.delay;
+        runner.seams.delay = async (ms) => {
+          const held = runner.stored.get(record.id);
+          if (runner.nowMs() + ms >= CLOSES && held !== undefined) {
+            const atMs = CLOSES - 1;
+            runner.stored.set(
+              record.id,
+              applyManagedExchangeLastRun(
+                held,
+                {
+                  at: new Date(atMs).toISOString(),
+                  ...(failureKind === undefined
+                    ? { outcome: "missed" }
+                    : { outcome: "failed", failureKind }),
+                },
+                atMs,
+              ),
+            );
+          }
+          await delay(ms);
+        };
+
+        const [entry] = await tickManagedSchedules(runner.seams);
+
+        expect(entry).toMatchObject({ attempts: 1, disposition });
+        expect(runner.advances[0].advance.schedule.consecutiveMisses).toBe(
+          consecutiveMisses,
+        );
+      },
+    );
+
+    test("one that succeeded after the last look meets the window", async () => {
+      const { record, runner } = searching();
+      const endedAt = new Date(CLOSES - 1).toISOString();
+      const delay = runner.seams.delay;
+      runner.seams.delay = async (ms) => {
+        const held = runner.stored.get(record.id);
+        if (runner.nowMs() + ms >= CLOSES && held !== undefined)
+          runner.stored.set(
+            record.id,
+            applyManagedExchangeLastRun(
+              held,
+              { at: endedAt, outcome: "succeeded" },
+              CLOSES - 1,
+            ),
+          );
+        await delay(ms);
+      };
+
+      const [entry] = await tickManagedSchedules(runner.seams);
+
+      expect(entry).toMatchObject({
+        disposition: "succeeded",
+        runAt: endedAt,
+        metByAnotherRun: true,
+      });
+    });
+
+    test("one where the partner did not arrive counts the window as missed though a later attempt fails here", async () => {
+      const { entry } = await withRunByHand(
+        (atMs) => ({ at: new Date(atMs).toISOString(), outcome: "missed" }),
+        [{ kind: "fail", error: new Error("no answer") }],
+      );
+
+      expect(entry.disposition).toBe("missed");
     });
 
     test("one that found no file either leaves the search going", async () => {
@@ -2535,7 +2662,9 @@ describe("catch-up on wake", () => {
         "partner-data-unusable",
       ]);
       expect(stored.schedule).toBeDefined();
-      expect(body).toContain("2 scheduled runs in a row did not happen");
+      expect(body).toContain(
+        "2 scheduled runs were missed. This app was not running for all of them.",
+      );
       expect(body).not.toContain("Your records were sent");
     });
   });
@@ -2571,9 +2700,9 @@ describe("catch-up on wake", () => {
     const AFTER_WINDOW_1 = "2026-01-14T12:00:00.000Z";
     const AFTER_WINDOW_2 = "2026-01-21T12:00:00.000Z";
     const SOME_NOT_RUNNING =
-      /^2 scheduled runs in a row have not happened\. This app was not running for at least one of them\./;
+      /^2 scheduled runs were missed\. This app was not running for 1 of them\./;
     const BOTH_NOT_RUNNING =
-      /^2 scheduled runs in a row did not happen because this app was not running\./;
+      /^2 scheduled runs were missed\. This app was not running for all of them\./;
 
     test("a restored copy blames this app only for the window it slept through", async () => {
       const record = await afterWake(
@@ -2615,7 +2744,7 @@ describe("catch-up on wake", () => {
         AFTER_WINDOW_1,
       );
       expect(said(record)).toMatch(
-        /^2 scheduled runs in a row have not happened\. Check the steps/,
+        /^2 scheduled runs were missed\. Check the steps/,
       );
     });
   });

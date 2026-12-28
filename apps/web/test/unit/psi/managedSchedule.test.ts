@@ -451,11 +451,11 @@ describe("the causes of the misses", () => {
       "not-running",
     );
 
-  test("a window whose attempts found no partner ends the latest in a row", () => {
+  test("a window whose attempts found no partner is counted apart from one this app was not running for", () => {
     const { schedule } = slept(weekly);
     expect(
       advanceManagedScheduleAfterWindow(schedule, WINDOW, "missed").missCauses,
-    ).toEqual({ partnerAbsent: 1, notRunning: 2, latestNotRunning: 0 });
+    ).toEqual({ partnerAbsent: 1, notRunning: 2 });
     expect(
       catchUpManagedSchedule(
         weekly,
@@ -463,7 +463,7 @@ describe("the causes of the misses", () => {
         at("2026-01-14T00:00:00.000Z"),
         "not-running",
       ).schedule.missCauses,
-    ).toEqual({ partnerAbsent: 1, notRunning: 1, latestNotRunning: 1 });
+    ).toEqual({ partnerAbsent: 1, notRunning: 1 });
   });
 
   test("a miss of no known cause is counted in none", () => {
@@ -475,7 +475,7 @@ describe("the causes of the misses", () => {
       ).schedule,
     ).toMatchObject({
       consecutiveMisses: 3,
-      missCauses: { partnerAbsent: 0, notRunning: 2, latestNotRunning: 0 },
+      missCauses: { partnerAbsent: 0, notRunning: 2 },
     });
   });
 

@@ -235,11 +235,11 @@ describe("raiseBetweenVisitNotice: one notification per occurrence", () => {
 
     await announcedAfter("not-running");
     expect(await announcedAfter("not-running")).toBe(2);
-    expect(await announcedAfter("not-running")).toBe(2);
+    expect(await announcedAfter("no-partner")).toBe(2);
     expect(await announcedAfter("no-partner")).toBe(2);
     expect(await announcedAfter("no-partner")).toBe(3);
     expect(await announcedAfter("no-partner")).toBe(3);
-    expect(boundary.shown[1].body).toContain("this app was not running");
+    expect(boundary.shown[1].body).toContain("This app was not running");
     expect(boundary.shown[2].body).toContain("open different windows");
   });
 

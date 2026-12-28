@@ -753,7 +753,7 @@ describe("scheduleView", () => {
       NOW,
     );
     expect(asleep?.coordination?.prompt).toMatch(
-      /^2 scheduled runs in a row did not happen because this app was not/,
+      /^2 scheduled runs were missed\. This app was not running for all of them\./,
     );
     expect(asleep?.coordination?.prompt).not.toMatch(/different windows/);
   });

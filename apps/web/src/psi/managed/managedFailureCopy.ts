@@ -44,7 +44,6 @@ import type { TermsDifferenceRefusedBy } from "@alcove/core/protocolSetup";
 import type {
   ManagedExchangeRecord,
   ManagedExchangeSchedule,
-  ManagedScheduleMissCauses,
   TooLargeReading,
 } from "./managedExchangeRecord";
 
@@ -97,7 +96,7 @@ export interface RepeatedMissCoordination {
   misses: number;
   /** Why the runs were missed, one value for each set of steps. */
   cause: "not-running" | "schedules-differ" | "unknown";
-  /** The notification's one-line form: the state and both checks, deferring
+  /** The notification's one-line form: the state and the steps, deferring
    * the rest to the exchange's own surface. */
   line: string;
   /** The saved-exchanges row's short form: the bold lead sentence, the cause,
@@ -135,53 +134,14 @@ export const START_BEFORE_WINDOW_STEP =
 export const STAY_AWAKE_STEP =
   "Keep this device awake and online while each window is open.";
 
-/** What to say of repeated misses that no schedule mismatch explains: the
- * cause, the state, the row's cause, and the step. */
-function missesWithoutMismatch(
-  misses: number,
-  { notRunning, latestNotRunning }: ManagedScheduleMissCauses,
-): Pick<RepeatedMissCoordination, "cause" | "rowDetail"> & {
-  happened: string;
-  step: string;
-} {
-  const step = `${START_BEFORE_WINDOW_STEP} ${STAY_AWAKE_STEP}`;
-  if (latestNotRunning >= REPEATED_MISS_ESCALATION)
-    return {
-      cause: "not-running",
-      happened: `${latestNotRunning.toString()} scheduled runs in a row did not happen because this app was not running.`,
-      rowDetail:
-        latestNotRunning === misses
-          ? "This app was not running."
-          : `This app was not running for the last ${latestNotRunning.toString()}.`,
-      step,
-    };
-  const happened = `${misses.toString()} scheduled runs in a row have not happened.`;
-  if (notRunning > 0)
-    return {
-      cause: "not-running",
-      happened: `${happened} This app was not running for at least one of them.`,
-      rowDetail: "This app was not running for at least one of them.",
-      step,
-    };
-  return {
-    cause: "unknown",
-    happened,
-    rowDetail: "Check what this exchange needs to run.",
-    step: "Check the steps under Keep it running on this exchange's page.",
-  };
-}
-
 /**
  * The coordination state a run of missed windows earns, or `undefined` below
- * the escalation threshold (a single miss demands nothing beyond the last
- * run's own outcome). The rules that pick its cause from the schedule's
- * `missCauses`: docs/spec/MANAGED_EXCHANGE_RUNS.md, "What repeated misses say".
- * Where the schedules likely differ, both phrasings name that as the cause, since each side enters the agreed window on
- * its own clock, and say how to compare the two: the partner's copy against
- * the one the exchange's page offers, both stated in UTC. Both also name this
- * device's clock, since a drifted clock produces the same pattern. Neither
- * offers to pause anything (docs/notes/managed-exchange-design.md, "Repeated
- * misses surface, they do not auto-pause").
+ * the escalation threshold. What picks its cause:
+ * docs/spec/MANAGED_EXCHANGE_RUNS.md, "What repeated misses say". The
+ * differing-schedules words also name this device's clock, since a drifted
+ * clock produces the same pattern. Nothing here offers to pause
+ * (docs/notes/managed-exchange-design.md, "Repeated misses surface, they do
+ * not auto-pause").
  */
 export function repeatedMissCoordination(
   schedule: ManagedExchangeSchedule,
@@ -189,48 +149,51 @@ export function repeatedMissCoordination(
 ): RepeatedMissCoordination | undefined {
   const misses = schedule.consecutiveMisses;
   if (misses < REPEATED_MISS_ESCALATION) return undefined;
+  const { partnerAbsent, notRunning } =
+    schedule.missCauses ?? NO_KNOWN_MISS_CAUSES;
   const rowLead = `${misses.toString()} scheduled runs were missed.`;
+  const notPaused = "Nothing has been paused, and the schedule stands.";
   const importStep = meetingPointFromSecret(record)
     ? ` ${RAN_ELSEWHERE_IMPORT_REMEDY}`
     : "";
-  const causes = schedule.missCauses ?? NO_KNOWN_MISS_CAUSES;
-  if (
-    causes.latestNotRunning >= REPEATED_MISS_ESCALATION ||
-    causes.partnerAbsent < REPEATED_MISS_ESCALATION
-  ) {
-    const { cause, happened, rowDetail, step } = missesWithoutMismatch(
-      misses,
-      causes,
-    );
+  if (partnerAbsent >= REPEATED_MISS_ESCALATION && partnerAbsent > notRunning) {
+    const happened =
+      `${rowLead} Most likely your schedule and your partner's open ` +
+      "different windows.";
     return {
       misses,
-      cause,
-      line: `${happened} ${step}`,
+      cause: "schedules-differ",
+      line:
+        `${happened} Compare the next window in UTC, the repeat, and the ` +
+        `window length under Run schedule on this exchange's page with your ` +
+        `partner's, and check this device's clock.`,
       rowLead,
-      rowDetail,
-      rowLink: "See the steps",
+      rowDetail: "Your schedule may not line up with your partner's.",
+      rowLink: "Compare schedules",
       prompt:
-        `${happened} Nothing has been paused, and the schedule stands. ` +
-        `${step}${importStep}`,
+        `${happened} ${notPaused} ` +
+        `Ask your partner for their copy of the schedule and compare its ` +
+        `next window in UTC, repeat, and window length with yours below, ` +
+        `paste theirs under Local settings if it is the one you agreed on, and ` +
+        `check this device's clock.${importStep}`,
     };
   }
-  const happened = `${misses.toString()} scheduled runs in a row have not happened, most likely because your schedule and your partner's open different windows`;
+  const appWasOff = notRunning > 0;
+  const notRunningFor = `This app was not running for ${notRunning === misses ? "all" : notRunning.toString()} of them.`;
+  const happened = appWasOff ? `${rowLead} ${notRunningFor}` : rowLead;
+  const step = appWasOff
+    ? `${START_BEFORE_WINDOW_STEP} ${STAY_AWAKE_STEP}`
+    : "Check the steps under Keep it running on this exchange's page.";
   return {
     misses,
-    cause: "schedules-differ",
-    line:
-      `${happened}. Compare the next window in UTC, the repeat, and the ` +
-      `window length under Run schedule on this exchange's page with your ` +
-      `partner's, and check this device's clock.`,
+    cause: appWasOff ? "not-running" : "unknown",
+    line: `${happened} ${step}`,
     rowLead,
-    rowDetail: "Your schedule may not line up with your partner's.",
-    rowLink: "Compare schedules",
-    prompt:
-      `${happened}; nothing has been paused, and the schedule stands. ` +
-      `Ask your partner for their copy of the schedule and compare its ` +
-      `next window in UTC, repeat, and window length with yours below, ` +
-      `paste theirs under Local settings if it is the one you agreed on, and ` +
-      `check this device's clock.${importStep}`,
+    rowDetail: appWasOff
+      ? notRunningFor
+      : "Check what this exchange needs to run.",
+    rowLink: "See the steps",
+    prompt: `${happened} ${notPaused} ${step}${importStep}`,
   };
 }
 

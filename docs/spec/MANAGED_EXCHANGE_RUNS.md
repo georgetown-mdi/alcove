@@ -307,13 +307,13 @@ these that holds decides the words:
 
 | `missCauses` | What the surfaces say |
 | --- | --- |
-| `latestNotRunning` is two or more | That many scheduled runs in a row did not happen because this app was not running, and the steps that keep it running |
+| `notRunning` is one or more, and at least `partnerAbsent` | For how many of them this app was not running, and the steps that keep it running |
 | `partnerAbsent` is two or more | The two schedules most likely open different windows, and how to compare them |
-| `notRunning` is one or more | The number of misses, that this app was not running for at least one of them, and the same steps |
-| None of these, or absent | The number of misses, and where the page lists what an unattended run needs |
+| Neither, or absent | Where the page lists what an unattended run needs |
 
-The notification's tag names the cause, so a later miss is notified only where
-the steps change. The first and third rows give the same steps.
+Each opens with the number of missed runs, and none calls them consecutive,
+since a window that failed can lie between them. The notification's tag names
+the cause, so a later miss is notified only where the steps change.
 
 A limit: catch-up reads `lastRun` alone, so where the app stopped inside a
 window after an attempt, and a by-hand run was recorded before the next wake,

@@ -405,15 +405,12 @@ export interface ManagedScheduleMissCauses {
   partnerAbsent: number;
   /** The windows that passed while this app was not running. */
   notRunning: number;
-  /** How many of the latest windows in a row passed that way. */
-  latestNotRunning: number;
 }
 
 /** The causes of misses of which nothing is known. */
 export const NO_KNOWN_MISS_CAUSES: ManagedScheduleMissCauses = {
   partnerAbsent: 0,
   notRunning: 0,
-  latestNotRunning: 0,
 };
 
 const MANAGED_EXCHANGE_RUN_OUTCOMES = [
@@ -850,7 +847,6 @@ export const scheduleSchema: ZodType<ManagedExchangeSchedule> = z.object({
     .object({
       partnerAbsent: z.int().min(0),
       notRunning: z.int().min(0),
-      latestNotRunning: z.int().min(0),
     })
     .optional(),
 });
