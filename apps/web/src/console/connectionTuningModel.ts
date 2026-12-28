@@ -468,35 +468,46 @@ function timeoutProblem(
   return undefined;
 }
 
+/** The card's fields that can hold a value a run refuses. */
+type CheckedTuningField = DurationFieldName | "maxReconnectAttempts";
+
+/** Everything wrong with the draft, in the order of
+ * {@link connectionTuningFieldProblems}. The run is blocked while this is
+ * non-empty, so a value the intent schema would refuse is caught here, at
+ * authoring time. */
+export function connectionTuningProblems(
+  draft: ConnectionTuningDraft,
+  capabilities: ConnectionTuningCapabilities = SFTP_CONNECTION_TUNING,
+): Array<string> {
+  return Object.values(connectionTuningFieldProblems(draft, capabilities));
+}
+
 /**
- * Everything wrong with the draft, as messages to show beside the card --
- * empty when it is admissible. The run is blocked while this is non-empty,
- * so a value the intent schema would refuse is caught here, at authoring
- * time.
+ * What is wrong with the draft, as the message each field shows -- empty when
+ * the draft is admissible.
  *
  * These are shape rules on what the operator typed, plus the ceilings
  * the run itself refuses ({@link MAX_TIMER_MS}) --
  * never a judgement about a value both accept: that draws an advisory
  * ({@link connectionTuningAdvisories}) instead.
  */
-export function connectionTuningProblems(
+export function connectionTuningFieldProblems(
   draft: ConnectionTuningDraft,
   capabilities: ConnectionTuningCapabilities = SFTP_CONNECTION_TUNING,
-): Array<string> {
-  const problems: Array<string> = [];
+): Partial<Record<CheckedTuningField, string>> {
+  const problems: Partial<Record<CheckedTuningField, string>> = {};
   if (capabilities.pollInterval) {
     if (durationMs(draft.pollInterval) === null)
-      problems.push(durationProblem("The check interval"));
+      problems.pollInterval = durationProblem("The check interval");
     else if (timerMs(draft.pollInterval) === null)
-      problems.push(
+      problems.pollInterval =
         `The check interval cannot be longer than ${MAX_TIMER_MS} ms ` +
-          `(about ${MAX_TIMEOUT_WHOLE_DAYS} days), ` +
-          "the longest interval an exchange accepts.",
-      );
+        `(about ${MAX_TIMEOUT_WHOLE_DAYS} days), ` +
+        "the longest interval an exchange accepts.";
   }
   for (const row of TIMEOUT_FIELD_ROWS) {
     const problem = timeoutProblem(draft[row.field], row.problemSubject);
-    if (problem !== undefined) problems.push(problem);
+    if (problem !== undefined) problems[row.field] = problem;
   }
   if (
     holdsExchangeFolder(capabilities) &&
@@ -506,14 +517,14 @@ export function connectionTuningProblems(
       draft.ignoreFilesOlderThan,
       IGNORE_FILES_OLDER_THAN_SUBJECT,
     );
-    if (windowProblem !== undefined) problems.push(windowProblem);
+    if (windowProblem !== undefined)
+      problems.ignoreFilesOlderThan = windowProblem;
   }
   if (reconnectAttempts(draft.maxReconnectAttempts) === null)
-    problems.push(
+    problems.maxReconnectAttempts =
       "The number of times to retry a failed connection must be a whole " +
-        "number, 0 or more. Enter one, or leave it " +
-        `blank for the default (${DEFAULT_MAX_RECONNECT_ATTEMPTS}).`,
-    );
+      "number, 0 or more. Enter one, or leave it " +
+      `blank for the default (${DEFAULT_MAX_RECONNECT_ATTEMPTS}).`;
   return problems;
 }
 

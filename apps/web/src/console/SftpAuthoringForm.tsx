@@ -30,6 +30,7 @@ import {
   SftpUsernameField,
   SplitDirectoryField,
 } from "@components/SftpServerFields";
+import { BusyButton } from "@components/BusyButton";
 import { useDeferredAnnouncement } from "@components/useDeferredAnnouncement";
 
 import {
@@ -46,7 +47,7 @@ import {
   passphraseChosen,
   sftpDirectoriesMismatch,
   sftpFieldsBlankedByPrefill,
-  sftpFormError,
+  sftpFormErrors,
   withLocatorDirectories,
   withPastedAddress,
 } from "./sftpConnectionForm";
@@ -57,6 +58,7 @@ import type {
   SftpAcceptInvitation,
   SftpConnectionFormValues,
   SftpDirectoriesMismatch,
+  SftpFormError,
   SftpFormField,
 } from "./sftpConnectionForm";
 import type {
@@ -125,7 +127,12 @@ export function SftpAuthoringForm({
   onCancel: () => void;
 }) {
   const [values, setValues] = useState<SftpConnectionFormValues>(initial);
-  const [attempted, setAttempted] = useState(false);
+  const formRef = useRef<HTMLDivElement>(null);
+  // The errors the last press of Save found. One is shown until its field no
+  // longer has it, and a new one waits for the next press, so none appears
+  // while a value is being typed.
+  const [raised, setRaised] = useState<ReadonlyArray<SftpFormError>>([]);
+  const [focusError, setFocusError] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(initial.port !== "");
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string>();
@@ -154,9 +161,24 @@ export function SftpAuthoringForm({
       ? undefined
       : sftpDirectoriesMismatch(values, invitation);
 
-  const error = sftpFormError(values, directExchange, openedFile?.kept);
+  const errors = sftpFormErrors(values, directExchange, openedFile?.kept);
+  const shownErrors = errors.filter((error) =>
+    raised.some(
+      ({ field, message }) =>
+        field === error.field && message === error.message,
+    ),
+  );
+  if (shownErrors.length < raised.length) setRaised(shownErrors);
   const fieldError = (field: SftpFormField): string | undefined =>
-    attempted && error?.field === field ? error.message : undefined;
+    shownErrors.find((error) => error.field === field)?.message;
+
+  useEffect(() => {
+    if (!focusError) return;
+    setFocusError(false);
+    formRef.current
+      ?.querySelector<HTMLElement>("[aria-invalid=true], [data-field-error]")
+      ?.focus();
+  }, [focusError]);
 
   const update = (patch: Partial<SftpConnectionFormValues>): void => {
     setValues((current) => ({ ...current, ...patch }));
@@ -164,18 +186,19 @@ export function SftpAuthoringForm({
   };
 
   async function submit(): Promise<void> {
-    if (openedFile !== undefined && error === undefined) {
+    if (errors.length > 0) {
+      setRaised(errors);
+      // The port is under the Advanced section, which opens to show its error.
+      if (errors.some(({ field }) => field === "port")) setAdvancedOpen(true);
+      setFocusError(true);
+      return;
+    }
+    if (openedFile !== undefined) {
       openedFile.onUse(values);
       return;
     }
     const body = buildAuthoringRequest(values, directExchange);
-    if (body === undefined) {
-      setAttempted(true);
-      // The port lives under a collapsed Advanced section; open it so a blocking
-      // port error is visible rather than silently no-opping Save.
-      if (error?.field === "port") setAdvancedOpen(true);
-      return;
-    }
+    if (body === undefined) return;
     setSubmitting(true);
     setSubmitError(undefined);
     const result = await putSftpConnection(body);
@@ -184,7 +207,6 @@ export function SftpAuthoringForm({
       onAuthored?.(result.connection);
       return;
     }
-    setAttempted(true);
     setSubmitError(
       result.kind === "invalid"
         ? result.message
@@ -195,7 +217,7 @@ export function SftpAuthoringForm({
   }
 
   return (
-    <Stack gap="sm" mt="xs">
+    <Stack ref={formRef} gap="sm" mt="xs">
       {isEdit && (
         <Text size="sm" c="dimmed">
           Re-enter the username, fingerprint, and credential - they are never
@@ -331,9 +353,9 @@ export function SftpAuthoringForm({
       )}
 
       <Group gap="sm">
-        <Button loading={submitting} onClick={() => void submit()}>
+        <BusyButton busy={submitting} onClick={() => void submit()}>
           {openedFile === undefined ? "Save connection" : "Use this connection"}
-        </Button>
+        </BusyButton>
         <Button variant="default" onClick={onCancel} disabled={submitting}>
           Cancel
         </Button>
@@ -487,6 +509,7 @@ function CredentialField({
           label="Answer the server's login prompts with this password"
           description="Only for a server that refuses the direct password method but asks for it as a prompt. The same password, sent a different way - it cannot answer a one-time code."
           checked={values.keyboardInteractive}
+          aria-invalid={keyboardInteractiveError !== undefined}
           // Checkbox takes the error as a node rather than through the
           // `errorProps` the text inputs have, so the live-region role that
           // announces every other blocking error is set on the node itself.
@@ -698,6 +721,7 @@ function HostKeyProbe({
             {ceremony === "direct" ? (
               <>
                 <Alert
+                  role="note"
                   color="warn"
                   icon={<IconAlertCircle aria-hidden />}
                   title="This host key is the only thing protecting your records"

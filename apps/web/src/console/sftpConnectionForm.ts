@@ -314,7 +314,7 @@ export type SftpFormField =
   | "keyboardInteractive";
 
 /** One blocking error on the form: the field and the message. */
-interface SftpFormError {
+export interface SftpFormError {
   field: SftpFormField;
   message: string;
 }
@@ -492,7 +492,8 @@ function credentialCoherenceError(
 }
 
 /**
- * The first blocking error on the form, or undefined when the fields are savable.
+ * The blocking errors on the form, at most one for each field, empty when the
+ * fields are savable.
  * Host, username, a literal fingerprint, and a credential source are required, as
  * is each folder of a split pair; the port is optional but bounded; a typed
  * credential or passphrase must be an `@path`.
@@ -508,57 +509,51 @@ function credentialCoherenceError(
  * ({@link directDirectoryError}). `kept` is the credential an opened
  * configuration's connection keeps where none is chosen here.
  */
+export function sftpFormErrors(
+  values: SftpConnectionFormValues,
+  directExchange = false,
+  kept?: KeptCredential,
+): Array<SftpFormError> {
+  const errors = new Map<SftpFormField, SftpFormError>();
+  const add = (error: SftpFormError | undefined): void => {
+    if (error !== undefined && !errors.has(error.field))
+      errors.set(error.field, error);
+  };
+  const addAt = (field: SftpFormField, message: string | undefined): void =>
+    add(message === undefined ? undefined : { field, message });
+
+  addAt("host", sftpServerAddressError(values.host));
+  addAt("username", sftpUsernameError(values.username));
+  const outboundDirectory = values.outboundDirectory?.trim();
+  if (directExchange)
+    add(
+      directDirectoryError(
+        values.remoteDirectory.trim(),
+        outboundDirectory !== undefined,
+      ),
+    );
+  if (outboundDirectory !== undefined)
+    add(splitDirectoryError(values.remoteDirectory.trim(), outboundDirectory));
+  addAt("port", sftpPortError(values.port));
+  addAt("hostKeyFingerprint", fingerprintErrorFor(values.hostKeyFingerprint));
+  if (values.source !== undefined || !keepsCredential(values, kept))
+    addAt("credential", credentialSourceError(values.source));
+  // The combination first, then the shape: a passphrase set against a password
+  // sign-in is answered by the rule that explains it, not by a reference-format
+  // complaint about a field that does not belong there at all.
+  add(credentialCoherenceError(values));
+  if (values.method === "private_key" && values.passphrase !== undefined)
+    addAt("passphrase", passphraseSourceError(values.passphrase));
+  return [...errors.values()];
+}
+
+/** The first of {@link sftpFormErrors}, undefined when the fields are savable. */
 export function sftpFormError(
   values: SftpConnectionFormValues,
   directExchange = false,
   kept?: KeptCredential,
 ): SftpFormError | undefined {
-  const hostError = sftpServerAddressError(values.host);
-  if (hostError !== undefined) return { field: "host", message: hostError };
-  const usernameError = sftpUsernameError(values.username);
-  if (usernameError !== undefined)
-    return { field: "username", message: usernameError };
-  const outboundDirectory = values.outboundDirectory?.trim();
-  if (directExchange) {
-    const directoryError = directDirectoryError(
-      values.remoteDirectory.trim(),
-      outboundDirectory !== undefined,
-    );
-    if (directoryError !== undefined) return directoryError;
-  }
-  if (outboundDirectory !== undefined) {
-    const splitError = splitDirectoryError(
-      values.remoteDirectory.trim(),
-      outboundDirectory,
-    );
-    if (splitError !== undefined) return splitError;
-  }
-  const portError = sftpPortError(values.port);
-  if (portError !== undefined) return { field: "port", message: portError };
-  const fingerprintError = fingerprintErrorFor(values.hostKeyFingerprint);
-  if (fingerprintError !== undefined)
-    return { field: "hostKeyFingerprint", message: fingerprintError };
-
-  const sourceError =
-    values.source === undefined && keepsCredential(values, kept)
-      ? undefined
-      : credentialSourceError(values.source);
-  if (sourceError !== undefined)
-    return { field: "credential", message: sourceError };
-
-  // The combination first, then the shape: a passphrase set against a password
-  // sign-in is answered by the rule that explains it, not by a reference-format
-  // complaint about a field that does not belong there at all.
-  const coherenceError = credentialCoherenceError(values);
-  if (coherenceError !== undefined) return coherenceError;
-
-  const passphraseError =
-    values.method === "private_key" && values.passphrase !== undefined
-      ? passphraseSourceError(values.passphrase)
-      : undefined;
-  return passphraseError === undefined
-    ? undefined
-    : { field: "passphrase", message: passphraseError };
+  return sftpFormErrors(values, directExchange, kept)[0];
 }
 
 /** Whether `passphrase` names or holds one: an opened paste field with nothing

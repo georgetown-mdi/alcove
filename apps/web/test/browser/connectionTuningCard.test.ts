@@ -109,6 +109,18 @@ describe("ConnectionTuningCard: a loaded duration shows as the file states it", 
   });
 });
 
+describe("ConnectionTuningCard: a value a run would refuse", () => {
+  test("is stated on its own field once the field is left", async () => {
+    await renderLoaded({});
+    await userEvent.fill(magnitudeInput(PEER_TIMEOUT_LABEL), "soon");
+    await expect.element(magnitudeInput(PEER_TIMEOUT_LABEL)).not.toBeInvalid();
+    await userEvent.tab();
+    await expect.element(magnitudeInput(PEER_TIMEOUT_LABEL)).toBeInvalid();
+    await expect.element(magnitudeInput(POLL_LABEL)).not.toBeInvalid();
+    expect(page.getByRole("alert").elements()).toHaveLength(1);
+  });
+});
+
 describe("ConnectionTuningCard: advisories", () => {
   test("the advisories are titled by what they are about", async () => {
     await renderLoaded({ pollIntervalMs: 500 });

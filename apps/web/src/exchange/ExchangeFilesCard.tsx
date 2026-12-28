@@ -8,12 +8,13 @@ import {
   Text,
   TextInput,
 } from "@mantine/core";
-import { IconAlertTriangle, IconInfoCircle } from "@tabler/icons-react";
+import { IconInfoCircle } from "@tabler/icons-react";
 
 import { MAX_PEER_ID_LENGTH } from "@alcove/console-job-api/intentSchemas";
 import styles from "@styles/app.module.css";
 
 import { DisclosureSection } from "@components/DisclosureSection";
+import { ErrorAfterLeavingField } from "@components/ErrorAfterLeavingField";
 
 import {
   EXCHANGE_FILES_HEADING,
@@ -23,7 +24,7 @@ import {
   RETAIN_MODE_BILATERAL_NOTICE,
   WRITE_WITHOUT_RENAMING_LABEL,
   WRITE_WITHOUT_RENAMING_NOTICE,
-  exchangeFilesProblems,
+  exchangeFilesFieldProblems,
   withRequiredRetain,
 } from "./exchangeFilesModel";
 
@@ -95,7 +96,7 @@ export function ExchangeFilesCard({
   const [open, setOpen] = useState(false);
   const retainRequired = retainRequiredReason !== undefined;
   const shown = withRequiredRetain(draft, retainRequired);
-  const problems = exchangeFilesProblems(shown);
+  const problems = exchangeFilesFieldProblems(shown);
   const set = <TField extends keyof ExchangeFilesDraft>(
     key: TField,
     value: ExchangeFilesDraft[TField],
@@ -159,6 +160,8 @@ export function ExchangeFilesCard({
                 "Required by keeping every file, and by naming this party below."
               }
               value={draft.timestampInFilename}
+              error={problems.timestampInFilename}
+              errorProps={{ role: "alert" }}
               data={TOGGLE_CHOICES.map((choice) => ({
                 value: choice.value,
                 label: choice.label,
@@ -179,6 +182,8 @@ export function ExchangeFilesCard({
                 "may not create a file exclusively or pass a deletion on promptly."
               }
               value={draft.locklessRendezvous}
+              error={problems.locklessRendezvous}
+              errorProps={{ role: "alert" }}
               data={TOGGLE_CHOICES.map((choice) => ({
                 value: choice.value,
                 label: choice.label,
@@ -191,7 +196,8 @@ export function ExchangeFilesCard({
               }
             />
 
-            <TextInput
+            <ErrorAfterLeavingField
+              input={TextInput}
               label={PEER_ID_LABEL}
               description={
                 "A stable name for this party, used as the prefix of every file it " +
@@ -201,6 +207,8 @@ export function ExchangeFilesCard({
               placeholder="clinic-a"
               maxLength={MAX_PEER_ID_LENGTH}
               value={draft.peerId}
+              error={problems.peerId}
+              errorProps={{ role: "alert" }}
               onChange={(event) => set("peerId", event.currentTarget.value)}
             />
 
@@ -229,22 +237,6 @@ export function ExchangeFilesCard({
               </Alert>
             )}
           </>
-        )}
-
-        {problems.length > 0 && (
-          <Alert
-            role="alert"
-            color="error"
-            icon={<IconAlertTriangle aria-hidden />}
-            title="These settings cannot be used together"
-            classNames={{ body: styles.wrapLongText }}
-          >
-            <ul>
-              {problems.map((problem) => (
-                <li key={problem}>{problem}</li>
-              ))}
-            </ul>
-          </Alert>
         )}
       </Stack>
     </DisclosureSection>

@@ -13,6 +13,7 @@ import {
   sftpDirectoriesMismatch,
   sftpFieldsBlankedByPrefill,
   sftpFormError,
+  sftpFormErrors,
   sftpFormFromLocator,
   withLocatorDirectories,
   withPastedAddress,
@@ -77,6 +78,30 @@ describe("withPastedAddress", () => {
       ...values,
       host: "sftp.example.gov",
     });
+  });
+});
+
+describe("sftpFormErrors", () => {
+  test("names every field to correct, once each, and the first is sftpFormError", () => {
+    const values: SftpConnectionFormValues = {
+      ...EMPTY_SFTP_FORM,
+      port: "0",
+      outboundDirectory: "",
+    };
+    const errors = sftpFormErrors(values);
+    expect(errors.map(({ field }) => field)).toEqual([
+      "host",
+      "username",
+      "outboundDirectory",
+      "port",
+      "hostKeyFingerprint",
+      "credential",
+    ]);
+    expect(sftpFormError(values)).toEqual(errors[0]);
+  });
+
+  test("is empty for a form that can be saved", () => {
+    expect(sftpFormErrors(validForm())).toEqual([]);
   });
 });
 

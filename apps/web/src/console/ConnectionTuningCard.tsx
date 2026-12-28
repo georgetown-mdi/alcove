@@ -9,11 +9,12 @@ import {
   Text,
   TextInput,
 } from "@mantine/core";
-import { IconAlertTriangle, IconInfoCircle } from "@tabler/icons-react";
+import { IconInfoCircle } from "@tabler/icons-react";
 
 import { DEFAULT_MAX_RECONNECT_ATTEMPTS } from "@alcove/connection-settings/connection";
 
 import { DisclosureSection } from "../components/DisclosureSection";
+import { ErrorAfterLeavingField } from "../components/ErrorAfterLeavingField";
 
 import {
   CONNECTION_TUNING_HEADING,
@@ -21,7 +22,7 @@ import {
   IGNORE_FILES_OLDER_THAN_LABEL,
   TIMEOUT_FIELD_ROWS,
   connectionTuningAdvisories,
-  connectionTuningProblems,
+  connectionTuningFieldProblems,
   connectionTuningSummary,
   defaultPlaceholder,
   durationUnitChoices,
@@ -58,6 +59,7 @@ function DurationRow({
   defaultMs,
   placeholder = (unit) => defaultPlaceholder(defaultMs, unit),
   value,
+  error,
   onChange,
 }: {
   label: string;
@@ -66,6 +68,7 @@ function DurationRow({
   defaultMs: number;
   placeholder?: (unit: DurationUnit) => string;
   value: DurationField;
+  error: string | undefined;
   onChange: (next: DurationField) => void;
 }) {
   const [loadedUnit, setLoadedUnit] = useState(value.unit);
@@ -73,13 +76,16 @@ function DurationRow({
     setLoadedUnit(value.unit);
   return (
     <Group align="flex-end" gap="xs" wrap="nowrap">
-      <TextInput
+      <ErrorAfterLeavingField
+        input={TextInput}
         style={{ flex: 1 }}
         label={label}
         description={description}
         inputMode="numeric"
         placeholder={placeholder(value.unit)}
         value={value.magnitude}
+        error={error}
+        errorProps={{ role: "alert" }}
         onChange={(event) =>
           onChange({ ...value, magnitude: event.currentTarget.value })
         }
@@ -132,7 +138,7 @@ export function ConnectionTuningCard({
   onChange: (draft: ConnectionTuningDraft) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const problems = connectionTuningProblems(draft, capabilities);
+  const problems = connectionTuningFieldProblems(draft, capabilities);
   const advisories = connectionTuningAdvisories(draft, capabilities);
   const set = <TField extends keyof ConnectionTuningDraft>(
     key: TField,
@@ -162,6 +168,7 @@ export function ConnectionTuningCard({
             units={DURATION_FIELD_UNITS.pollInterval}
             defaultMs={pollIntervalDefaultMs(capabilities)}
             value={draft.pollInterval}
+            error={problems.pollInterval}
             onChange={(next) => set("pollInterval", next)}
           />
         )}
@@ -177,11 +184,13 @@ export function ConnectionTuningCard({
               timeoutFieldPlaceholder(row, capabilities, unit)
             }
             value={draft[row.field]}
+            error={problems[row.field]}
             onChange={(next) => set(row.field, next)}
           />
         ))}
 
-        <TextInput
+        <ErrorAfterLeavingField
+          input={TextInput}
           label="How many times to retry a failed connection"
           description={
             "Raise it for a link that drops often. The command-line " +
@@ -191,6 +200,8 @@ export function ConnectionTuningCard({
           inputMode="numeric"
           placeholder={String(DEFAULT_MAX_RECONNECT_ATTEMPTS)}
           value={draft.maxReconnectAttempts}
+          error={problems.maxReconnectAttempts}
+          errorProps={{ role: "alert" }}
           onChange={(event) =>
             set("maxReconnectAttempts", event.currentTarget.value)
           }
@@ -211,6 +222,7 @@ export function ConnectionTuningCard({
                 units={DURATION_FIELD_UNITS.ignoreFilesOlderThan}
                 defaultMs={ignoreFilesOlderThanDefaultMs(draft, capabilities)}
                 value={draft.ignoreFilesOlderThan}
+                error={problems.ignoreFilesOlderThan}
                 onChange={(next) => set("ignoreFilesOlderThan", next)}
               />
             )}
@@ -252,21 +264,6 @@ export function ConnectionTuningCard({
             <ul>
               {advisories.map((advisory) => (
                 <li key={advisory}>{advisory}</li>
-              ))}
-            </ul>
-          </Alert>
-        )}
-
-        {problems.length > 0 && (
-          <Alert
-            role="alert"
-            color="error"
-            icon={<IconAlertTriangle aria-hidden />}
-            title="These settings cannot be used"
-          >
-            <ul>
-              {problems.map((problem) => (
-                <li key={problem}>{problem}</li>
               ))}
             </ul>
           </Alert>
