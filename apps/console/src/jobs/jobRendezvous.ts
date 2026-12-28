@@ -6,15 +6,15 @@ import {
   renderedDisplayCost,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
 import {
-  ownPeerIdPredicate,
-  parsePeerIdTemplate,
-} from "@alcove/connection-settings/peerIdTemplate";
-import { isPeerHelloName } from "@alcove/core/connection/fileSyncRendezvous";
-import {
   isAbortMarkerName,
   isProtocolGrammarName,
   isProtocolTempName,
 } from "@alcove/core/connection/fileSyncNames";
+import {
+  ownPeerIdPredicate,
+  parsePeerIdTemplate,
+} from "@alcove/connection-settings/peerIdTemplate";
+import { isPeerHelloName } from "@alcove/core/connection/fileSyncRendezvous";
 import { lastPathSegment } from "@alcove/core/config/folderName";
 import { pathsResolveToSameDir } from "@alcove/connection-settings/pathCompare";
 
