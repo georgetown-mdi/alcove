@@ -112,8 +112,8 @@ const LAST_NAME_STEPS: StandardizationStep[] = [
 /**
  * The parsing steps of the default `date_of_birth` pipeline for one input
  * format. Date-format inference ({@link inferDateFormat}) tests each candidate
- * with these steps and none of the screens that follow, so the format inferred
- * for a column does not depend on them.
+ * with these steps alone, so the format inferred for a column does not depend
+ * on the screens that follow.
  */
 export function dateOfBirthParseSteps(
   inputFormat: string,

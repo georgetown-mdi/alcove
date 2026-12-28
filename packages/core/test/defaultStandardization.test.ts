@@ -2538,6 +2538,10 @@ describe("inferDateFormat — format identification", () => {
     expect(inferDateFormat(["1012011", "9152012", "3052015"])).toBe("MMDDYYYY");
   });
 
+  test("infers YYYYMMDD from a seven-digit year-first value", () => {
+    expect(inferDateFormat(["1990115"])).toBe("YYYYMMDD");
+  });
+
   test("infers MMDDYYYY from a column sorted by the number", () => {
     const column: number[] = [];
     for (let day = 0; day < 4 * 365; day += 1) {
@@ -2626,8 +2630,8 @@ describe("inferDateFormat — edge cases", () => {
     expect(inferDateFormat(["13/32/1990", "14/29/2000"])).toBeUndefined();
   });
 
-  test("a 7-digit value the YYYYMMDD pipeline reads does not count for it", () => {
-    expect(inferDateFormat(["1990115", "2000631"])).toBeUndefined();
+  test("a 7-digit value is read as YYYYMMDD, as the pipeline reads it", () => {
+    expect(inferDateFormat(["1990115", "2000631"])).toBe("YYYYMMDD");
     expect(
       runPipeline("1990115", dateOfBirthParseSteps("YYYYMMDD")),
     ).not.toBeNull();
@@ -2644,6 +2648,7 @@ describe("inferDateFormat — agreement with the date_of_birth parsing steps", (
     "1990-1-2",
     "19900102",
     "01021990",
+    "1990115",
     "1151990",
     "02/30/1990",
     "13/01/1990",

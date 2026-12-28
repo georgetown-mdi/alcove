@@ -11,8 +11,8 @@ import { compileSteps, runCompiledPipeline } from "./standardization.ts";
 export const CANDIDATE_DATE_FORMATS = [
   "MM/DD/YYYY",
   "YYYY-MM-DD",
-  "YYYYMMDD",
   "MMDDYYYY",
+  "YYYYMMDD",
   "MM-DD-YYYY",
   "MM/DD/YY",
   "YYYY/MM/DD",
@@ -42,17 +42,10 @@ let candidateParsers: ReadonlyArray<CandidateParser> | undefined;
 
 // Each candidate is tested with the parsing steps of the default
 // date_of_birth pipeline, not its screens: a placeholder or pre-1900 date still
-// shows which layout the column is written in. Seven digits never count as
-// YYYYMMDD: a year-first date has no leading zero to lose.
+// shows which layout the column is written in.
 function getCandidateParsers(): ReadonlyArray<CandidateParser> {
   candidateParsers ??= CANDIDATE_DATE_FORMATS.map((format) => {
-    const parseSteps = dateOfBirthParseSteps(format);
-    if (format === "YYYYMMDD")
-      parseSteps.splice(-1, 0, {
-        function: "replace_regex",
-        params: { pattern: "^\\d{7}$", replacement: "" },
-      });
-    const steps = compileSteps(parseSteps);
+    const steps = compileSteps(dateOfBirthParseSteps(format));
     return [
       format,
       (value: string) => runCompiledPipeline(value, steps) !== null,
@@ -128,8 +121,7 @@ export function createDateFormatInferrer(): DateFormatInferrer {
  *
  * Each of the first {@link INFER_DATE_SCAN_CAP} non-empty values is tested
  * against every {@link CANDIDATE_DATE_FORMATS} entry with the parsing steps of
- * the default `date_of_birth` pipeline, before its screens, except that seven
- * digits never count as `YYYYMMDD`. The result is the
+ * the default `date_of_birth` pipeline, before its screens. The result is the
  * candidate that parses the most values, the earliest in the table on a tie
  * (a column whose days are all 12 or under parses equally as `MM/DD/YYYY` and
  * `DD/MM/YYYY`). A value no candidate parses is noise and supports none. The

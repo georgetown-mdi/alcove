@@ -914,7 +914,7 @@ or one no candidate parses a majority of, and the pipeline then keeps the
 
 | Parameter | Value |
 | --------- | ----- |
-| Candidate input formats, in tie-break order | `MM/DD/YYYY`, `YYYY-MM-DD`, `YYYYMMDD`, `MMDDYYYY`, `MM-DD-YYYY`, `MM/DD/YY`, `YYYY/MM/DD`, `DD/MM/YYYY`, `DD-MM-YYYY` |
+| Candidate input formats, in tie-break order | `MM/DD/YYYY`, `YYYY-MM-DD`, `MMDDYYYY`, `YYYYMMDD`, `MM-DD-YYYY`, `MM/DD/YY`, `YYYY/MM/DD`, `DD/MM/YYYY`, `DD-MM-YYYY` |
 | Maximum non-empty values scanned | `1000` |
 
 Because the inferred format only tells the parser how to read this party's own
@@ -924,9 +924,9 @@ party's format is inferred correctly. A `DD/MM/YYYY` column whose days are all
 12 or under ties and infers `MM/DD/YYYY`, so every date in it is read with day
 and month swapped and does not match the partner's value for the same date. The
 seven digits of an `MMDDYYYY` column are read with the leading zero restored.
-In inference, a value of exactly seven digits never counts toward `YYYYMMDD`,
-since a year-first date has no leading zero to lose, so `9152012` counts only
-toward `MMDDYYYY`. The examples below use the `MM/DD/YYYY` default.
+Seven-digit values for some years from 2011, such as `9152012`, parse as both
+`MMDDYYYY` and `YYYYMMDD`, and the tie goes to `MMDDYYYY`. The examples below
+use the `MM/DD/YYYY` default.
 
 | Input | Result |
 | ----- | ------ |
