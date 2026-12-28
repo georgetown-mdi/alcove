@@ -1,6 +1,9 @@
 import fsp from "node:fs/promises";
 import path from "node:path";
+import { generateKeyPairSync } from "node:crypto";
+import type { AddressInfo } from "node:net";
 
+import ssh2 from "ssh2";
 import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
@@ -56,6 +59,71 @@ inProcessOnly(
     } finally {
       await adapter.end().catch(() => {});
       await srv.stop();
+    }
+  },
+  TEST_TIMEOUT_MS,
+);
+
+/** An RSA private key cut short, as a damaged key file is: its public half still
+ * reads, and signing with it fails. */
+function privateKeyThatCannotSign(): string {
+  const { privateKey } = generateKeyPairSync("rsa", {
+    modulusLength: 2048,
+    privateKeyEncoding: { type: "pkcs1", format: "der" },
+    publicKeyEncoding: { type: "spki", format: "der" },
+  });
+  const lines = privateKey
+    .subarray(0, -40)
+    .toString("base64")
+    .replace(/.{64}/g, "$&\n");
+  const label = "RSA PRIVATE KEY";
+  return `-----BEGIN ${label}-----\n${lines}\n-----END ${label}-----\n`;
+}
+
+inProcessOnly(
+  "a refused password beside a key that cannot sign is offered once",
+  async () => {
+    const hostKey = ssh2.utils.generateKeyPairSync("ecdsa", { bits: 256 });
+    let connections = 0;
+    let passwordsOffered = 0;
+    const server = new ssh2.Server(
+      { hostKeys: [hostKey.private] },
+      (client) => {
+        connections += 1;
+        client.on("error", () => {});
+        client.on("authentication", (ctx) => {
+          if (ctx.method === "password") passwordsOffered += 1;
+          if (ctx.method === "publickey" && !ctx.signature) ctx.accept();
+          else ctx.reject(["password", "publickey"]);
+        });
+      },
+    );
+    await new Promise<void>((listening) => {
+      server.listen(0, "127.0.0.1", () => listening());
+    });
+    const adapter = new SSH2SFTPClientAdapter();
+    try {
+      const options = {
+        host: "127.0.0.1",
+        port: (server.address() as AddressInfo).port,
+        username: "usera",
+        password: "wrong-password-value",
+        privateKey: privateKeyThatCannotSign(),
+        maxReconnectAttempts: 3,
+      };
+      const failure = await failureOf(adapter.connect(options));
+      expect(failure).toMatchObject({
+        message: expect.stringContaining("Error signing data with key"),
+      });
+      expect(failureCauseOf(failure)).toBeUndefined();
+      expect(await failureOf(adapter.connect(options))).toBe(failure);
+      expect({ connections, passwordsOffered }).toEqual({
+        connections: 1,
+        passwordsOffered: 1,
+      });
+    } finally {
+      await adapter.end().catch(() => {});
+      await new Promise<void>((closed) => server.close(() => closed()));
     }
   },
   TEST_TIMEOUT_MS,

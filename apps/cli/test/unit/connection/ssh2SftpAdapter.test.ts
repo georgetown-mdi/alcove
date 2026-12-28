@@ -30,8 +30,10 @@ import {
 } from "../../../src/connection/sftpLivenessGuard";
 import { SFTP_TCP_KEEPALIVE_DELAY_MS } from "../../../src/connection/sftpHeartbeat";
 import {
+  REFUSING_HOST_KEY,
   deferredCleanupPaths,
   protocolTempPath,
+  rejectHostKey,
   stubAdapterLog,
 } from "./ssh2SftpAdapterFixtures";
 
@@ -170,26 +172,18 @@ describe("connect retry", () => {
     }
   });
 
-  test("does not retry a 'Host denied' host-key rejection (terminal, one attempt)", async () => {
-    // The connect-retry predicate treats a host-key verification rejection as
-    // terminal by matching the `Host denied` message fragment; a renamed message
-    // would silently retry a host-key failure instead of failing after one
-    // attempt. Keep this in sync with the checklist in
-    // docs/spec/SFTP_STACK.md#host-key-diagnostics-and-authentication.
+  test.each([
+    ["in ssh2's words", "Host denied (verification failed)"],
+    ["in other words", "the key was not accepted"],
+  ])("does not retry a refused host key reported %s", async (_, message) => {
     vi.useFakeTimers();
     const adapter = new SSH2SFTPClientAdapter();
     let calls = 0;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (adapter as any).client = {
-      connect: vi.fn().mockImplementation(async () => {
+      connect: vi.fn().mockImplementation((options) => {
         calls++;
-        // The fatal handshake message ssh2 raises on a host-key rejection
-        // (hostVerifier calling verify(false)) is "Host denied (verification
-        // failed)", from node_modules/ssh2/lib/protocol/kex.js. ssh2 sets no
-        // machine-readable `code` on it, so the predicate keys on this message
-        // fragment. Keep it in sync with kex.js and the checklist in
-        // docs/spec/SFTP_STACK.md#host-key-diagnostics-and-authentication.
-        throw new Error("Host denied (verification failed)");
+        return rejectHostKey(options, message);
       }),
       client: noDelayClient(),
     };
@@ -202,9 +196,10 @@ describe("connect retry", () => {
         // host-key rejection, where retrying only re-runs the key exchange
         // against the same untrusted host.
         maxReconnectAttempts: 3,
+        ...REFUSING_HOST_KEY,
       });
       // Attach before advancing so the rejection is not unhandled.
-      const assertion = expect(p).rejects.toThrow("Host denied");
+      const assertion = expect(p).rejects.toThrow(message);
       // Advance well past several 1 s retry windows: a regressed (always-true)
       // predicate would have armed a retry timer in this span, lifting the count
       // above one. The assertion is the observed attempt count via the stub, not

@@ -789,8 +789,7 @@ test("a wrong pinned host-key fingerprint is rejected before auth over real SFTP
           path: SFTP_PATH,
         },
         // One attempt (mirrors the no-pin test above): a host-key refusal is
-        // terminal in the adapter -- its retry predicate treats ssh2's "Host
-        // denied" as non-retryable -- so retries would only re-run the same key
+        // terminal in the adapter, so retries would only re-run the same key
         // exchange against the same untrusted host. This test pins the live
         // mismatch rejection; the retry classification itself is the adapter's
         // concern and is not what this assertion exercises.

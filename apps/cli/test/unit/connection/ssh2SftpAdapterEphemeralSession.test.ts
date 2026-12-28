@@ -11,6 +11,7 @@ import { markFailureCause } from "@alcove/failure-causes/failureCause";
 import { SSH2SFTPClientAdapter } from "../../../src/connection/ssh2SftpAdapter";
 import { SFTP_REDIAL_WARN_INTERVAL } from "../../../src/connection/sftpAdapterLedger";
 import {
+  REFUSING_HOST_KEY,
   adapterLog,
   boundarySaysReleaseTookTheSession,
   captureAdapterLog,
@@ -18,6 +19,7 @@ import {
   installClient,
   notConnected,
   outstandingOperations,
+  rejectHostKey,
   releasableClient,
   releaseBoundaryStands,
   slowClosingClient,
@@ -299,7 +301,7 @@ describe("ephemeral session mode (connection-per-poll)", () => {
     captureAdapterLog(adapter);
     installClient(adapter, client);
 
-    const hostVerifier = () => true;
+    const hostVerifier = vi.fn(() => true);
     await adapter.connect({
       host: "h",
       username: "u",
@@ -315,13 +317,19 @@ describe("ephemeral session mode (connection-per-poll)", () => {
     // alcove-specific maxReconnectAttempts connect() strips -- no re-prompt, no
     // freshly-built options.
     expect(connect).toHaveBeenCalledTimes(2);
-    expect(connect.mock.calls[1][0]).toEqual(connect.mock.calls[0][0]);
-    expect(connect.mock.calls[1][0]).toMatchObject({
+    const dialed = {
       host: "h",
       username: "u",
       password: "pw",
-      hostVerifier,
-    });
+      hostVerifier: expect.any(Function),
+    };
+    for (const [options] of connect.mock.calls) {
+      expect(options).toEqual(dialed);
+      const key = Buffer.from("key");
+      options.hostVerifier(key, () => {});
+      expect(hostVerifier).toHaveBeenLastCalledWith(key, expect.any(Function));
+    }
+    expect(hostVerifier).toHaveBeenCalledTimes(2);
     expect(state.live).toBe(true);
   });
 
@@ -418,13 +426,13 @@ describe("ephemeral session mode (connection-per-poll)", () => {
     const wrapper = wrapperMethods();
     const state = { live: true };
     let calls = 0;
-    const connect = vi.fn().mockImplementation(async () => {
+    const connect = vi.fn().mockImplementation(async (options) => {
       calls += 1;
       if (calls === 1) {
         state.live = true;
         return;
       }
-      throw new Error("Host denied (verification failed)");
+      return rejectHostKey(options);
     });
     const client = {
       get sftp() {
@@ -442,7 +450,11 @@ describe("ephemeral session mode (connection-per-poll)", () => {
     // A non-zero reconnect budget makes the single-attempt assertion meaningful:
     // a working predicate refuses to spend it re-running the key exchange against
     // the same untrusted host.
-    await adapter.connect({ host: "h", maxReconnectAttempts: 3 });
+    await adapter.connect({
+      host: "h",
+      maxReconnectAttempts: 3,
+      ...REFUSING_HOST_KEY,
+    });
     state.live = false;
 
     await expect(adapter.ensureConnected()).rejects.toThrow("Host denied");
@@ -1544,13 +1556,13 @@ describe("ephemeral session mode (connection-per-poll)", () => {
       }),
     });
     let dials = 0;
-    const connect = vi.fn().mockImplementation(async () => {
+    const connect = vi.fn().mockImplementation(async (options) => {
       dials += 1;
       if (dials === 1) {
         state.live = true;
         return;
       }
-      throw new Error("Host denied (verification failed)");
+      return rejectHostKey(options);
     });
     const client = {
       get sftp() {
@@ -1569,7 +1581,11 @@ describe("ephemeral session mode (connection-per-poll)", () => {
     captureAdapterLog(adapter);
     installClient(adapter, client);
 
-    await adapter.connect({ host: "h", maxReconnectAttempts: 0 });
+    await adapter.connect({
+      host: "h",
+      maxReconnectAttempts: 0,
+      ...REFUSING_HOST_KEY,
+    });
     await adapter.releaseForIdle();
 
     await expect(adapter.exists("/remote/out.json")).rejects.toThrow(

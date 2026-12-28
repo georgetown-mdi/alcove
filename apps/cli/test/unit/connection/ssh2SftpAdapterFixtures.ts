@@ -184,6 +184,24 @@ export const outstandingOperations = (adapter: SSH2SFTPClientAdapter) =>
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   ((adapter as any).ledger as SftpAdapterLedger).outstandingOperations;
 
+/** Connect options whose verifier refuses every host key. */
+export const REFUSING_HOST_KEY = {
+  hostVerifier: (_key: Buffer, verify: (permitted: boolean) => void): void =>
+    verify(false),
+};
+
+/** Reject a dial as the installed ssh2 does one whose host key is refused: ask
+ * the verifier the dial was given, then fail with ssh2's own `message`. */
+export async function rejectHostKey(
+  options: Record<string, unknown>,
+  message = "Host denied (verification failed)",
+): Promise<never> {
+  const verifier = options["hostVerifier"] as
+    typeof REFUSING_HOST_KEY.hostVerifier | undefined;
+  verifier?.(Buffer.alloc(0), () => {});
+  throw new Error(message);
+}
+
 // A droppable client whose underlying ssh2 Client is a real EventEmitter: its
 // end() clears the session (state.live=false) and emits 'close', modeling the
 // ssh2-sftp-client global 'close' listener that clears this.sftp when the

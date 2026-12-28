@@ -185,8 +185,10 @@ On a mismatch the error's own message names the presented fingerprint and how ma
 
 The control is fail-closed on every path.
 A mismatch, a malformed or empty blob, or any error inside the callback results in `verify(false)`, which ssh2 raises as a fatal handshake error whose message contains `Host denied (verification failed)` -- before authentication, so no credential is presented to an unverified server.
-The CLI adapter treats that rejection as terminal and does not retry it: retrying would only re-run the key exchange against the same untrusted host.
-The `Host denied` message fragment is an ssh2 internal assumption recorded in the [SFTP-stack upgrade checklist](SFTP_STACK.md#host-key-diagnostics-and-authentication); even if a future version renamed it, core re-wraps the same rejection into an `SFTP host-key verification failed:` message and the outcome is unchanged, only slower.
+The CLI adapter treats that refusal as terminal and does not retry it: retrying would only re-run the key exchange against the same untrusted host.
+What decides it is the verdict the callback gave in that dial (`apps/cli/src/connection/sftpDialEnding.ts`), never the text of the rejection, which a server or anyone on the network path can write into an unencrypted `SSH_MSG_DISCONNECT`; a disconnect in those words is tried again like any other.
+A dial that ends before the callback has given its verdict was not ended by it, and is tried again; no credential was sent in it.
+Held by `apps/cli/test/integration/refusedHostKey.test.ts` (one dial and no sign-in request at a first connection, a re-dial, and a `connection_per_poll` cycle's start), and the disconnect by `apps/cli/test/integration/sftpFailureCauses.test.ts`.
 The refusal holds the catalog cause `sftp-host-key-changed` with the presented fingerprint, and each application states its own recovery step for that cause.
 The mismatch message names the presented fingerprint and key type so an operator can distinguish a legitimate key rotation from an attack.
 The key type is the server's choice within the bound below, so it rides a labelled cause link of its own (see [Message display budgets](DISPLAY_REDACTION.md#message-display-budgets)) and is escaped at the display boundary before it reaches the operator's terminal or log.
@@ -303,7 +305,7 @@ Six constraints hold it:
   A peer that turns out to be an SSH server, and a second connection that cannot be made, are reported as nothing: the operator keeps the rejection they already had.
   So a stack that reworded its rejection degrades to the undiagnosed failure, never to a wrong diagnosis.
 - It **changes no dial's classification**.
-  A rejection the adapter already treats as terminal -- a host-key refusal, a refused sign-in, a key exchange this process cannot perform -- is left with the message that classification reads, checked before the diagnosis rather than assumed disjoint from it.
+  A rejection the adapter already treats as terminal -- a host-key refusal, a failed sign-in, a key exchange this process cannot perform -- is left with its own message, checked before the diagnosis rather than assumed disjoint from it.
   A peer-identification failure is itself no verdict: it stays the transient dial failure it was, retried on the connect loop and skipped-and-retried on the cycle-start path, because it is derived from bytes the peer chose and no party that answers the port may end an unattended exchange by answering it wrongly.
 
 **A dial that never reached the server, and a refused sign-in.**
@@ -314,7 +316,7 @@ What each rests on instead:
 
 - **A connection or a name lookup that failed**: the network error code of this host's own socket or resolver.
 - **A connect timeout**: ssh2's connect timer ended the dial (`level` `client-timeout` on the ssh2 client's `error` event, before its `ready` event).
-- **A refused sign-in**: the key exchange completed, so the server had proved a host key the verifier accepted (the client's `handshake` event), and ssh2 then ran out of sign-in methods (`level` `client-authentication` with no `code`; a key this side could not sign with has one).
+- **A refused sign-in**: the key exchange completed, so the server had proved a host key the verifier accepted (the client's `handshake` event), and ssh2 then ran out of sign-in methods (`level` `client-authentication` with no `code`; a key this side could not sign with has one, and takes no cause, since the server did not refuse it).
 
 `apps/cli/src/connection/sftpDialEnding.ts` reads the last two from the events of the one dial that failed, since ssh2-sftp-client drops the `level` from its rejection.
 A failure with none of this evidence, a disconnect before the key exchange included, is reported as it stands.
@@ -332,14 +334,15 @@ A server can lock an account after a few refused sign-ins, so the first one ends
 The rule is the same at a run's first connection, at a re-dial after a lost session, and at the start of a `connection_per_poll` cycle ([SFTP_SESSION_RECOVERY.md](SFTP_SESSION_RECOVERY.md#what-is-re-dialed-and-what-stays-terminal)).
 
 - **What decides it** is the evidence above for a refused sign-in, never the server's words: a server's `SSH_MSG_DISCONNECT` in ssh2's own words for a refused sign-in is tried again, and the stop does not depend on the text of the rejection.
-- **A connection dropped before the key exchange is tried again**, a server's limit on connections that have not signed in included (`MaxStartups` and `PerSourceMaxStartups`, measured on OpenSSH 9.2).
+- **A key this side cannot sign with ends the attempts in the same way**, a damaged key file for one: the server accepts the public key, and signing with the private key fails here. A retry fails the same way, and a password set beside the key is offered, and may be refused, before it in every sign-in. The run ends with the signing error and no cause.
+- **A connection dropped before the key exchange is tried again**, whatever a disconnect there says, a server's limit on connections that have not signed in included (`MaxStartups` and `PerSourceMaxStartups`, measured on OpenSSH 9.2).
 - **A refusal for another reason than the credential** cannot be told apart where the server answers it as a refused sign-in, and it ends the attempts too. The next run signs in afresh.
 
 Two limits.
 A server that answers a refused credential with a disconnect, or by dropping the connection, is tried again, since this side cannot tell that from any other lost connection; OpenSSH does so where the refusal reaches `MaxAuthTries` (measured on 9.2: `MaxAuthTries 1` and one password).
 And one sign-in can offer the password twice, once under each method, where `keyboard_interactive` is set.
 
-Held by `apps/cli/test/integration/sftpFailureCauses.test.ts` (the whole command on both server backends, by connections made) and `apps/cli/test/integration/refusedSignIn.test.ts` (each of the three places, by passwords the server was offered); the server's words, by `apps/cli/test/unit/connection/sftpServerLost.test.ts`.
+Held by `apps/cli/test/integration/sftpFailureCauses.test.ts` (the whole command on both server backends, by connections made) and `apps/cli/test/integration/refusedSignIn.test.ts` (each of the three places, and the key that cannot sign, by passwords the server was offered); the server's words, by `apps/cli/test/unit/connection/sftpServerLost.test.ts`.
 
 What the operator is told partitions by chooser, as the refusals above do: the diagnosis sentence is the message, the catalog's sentence for the `sftp-server-not-ssh` or `sftp-connections-refused` cause the failure is tagged with, and the recovery step is the CLI's remedy for that cause, beneath the chain rather than a link of it; the configured endpoint is a link of its own (unbounded in the config schema and, on the acceptor route, copied from the partner's invitation).
 **The peer's excerpt is a link of its own** -- adversary-chosen bytes, which the display boundary escapes and caps within that link alone (see [Message display budgets](DISPLAY_REDACTION.md#message-display-budgets)).

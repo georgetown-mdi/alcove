@@ -1061,7 +1061,7 @@ Channel-agnostic and channel-specific tuning parameters. An SFTP-only field on a
 
 **A refused sign-in is not retried.** When the SFTP server refuses the password or key, the run stops at that first refusal and exits 69, whatever this setting is, since repeated refusals can lock the account. That holds at the first connection and at any reconnection. Correct the credential, then run again: a run reads its credential once, at its start. A server that does not answer is still tried again.
 
-**What else no budget re-dials:** a key exchange the host's crypto provider cannot perform ([Key-exchange algorithms and the host's crypto provider](#key-exchange-algorithms-and-the-hosts-crypto-provider)), a fatal protocol error, a rejected host key, the two peer waits (`peer_timeout_ms`, `inactivity_timeout_ms`), a `filedrop` connect that reaches its per-attempt timeout, and an `sftp` dial whose subsystem request goes unanswered. A dial that times out in its handshake phase is retried ([TRANSPORT_LIVENESS.md](spec/TRANSPORT_LIVENESS.md#connect-probe-bound)).
+**What else no budget re-dials:** a key exchange the host's crypto provider cannot perform ([Key-exchange algorithms and the host's crypto provider](#key-exchange-algorithms-and-the-hosts-crypto-provider)), a fatal protocol error, a rejected host key, a private key this machine cannot sign with, such as one in a damaged file, the two peer waits (`peer_timeout_ms`, `inactivity_timeout_ms`), a `filedrop` connect that reaches its per-attempt timeout, and an `sftp` dial whose subsystem request goes unanswered. A dial that times out in its handshake phase is retried ([TRANSPORT_LIVENESS.md](spec/TRANSPORT_LIVENESS.md#connect-probe-bound)).
 
 #### SFTP and shared-folder options
 

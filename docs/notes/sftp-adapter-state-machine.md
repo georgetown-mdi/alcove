@@ -83,7 +83,7 @@ answer to what separates a partner loss from a deliberate release.
 | --- | --- | --- |
 | `DialSucceeded(g)` | a dial completes its post-connect sequence | `connectLocked`, via `SftpAdapterLedger.dialSucceeded` |
 | `DialRetried` | the dialing loop re-attempts past the first | `connectLocked`, via `countConnectRetry` |
-| `DialFailed(fatal?)` | retry exhausted; a `"Host denied"` rejection is fatal, as are a refused sign-in and a key exchange this process cannot perform | `connectLocked`'s retry predicate, and `isFatalDialError` at the cycle-start dial |
+| `DialFailed(fatal?)` | retry exhausted; a host key the verifier refused is fatal, as are a failed sign-in and a key exchange this process cannot perform | `connectLocked`'s retry predicate, and `isFatalDialError` at the cycle-start dial |
 | `PartnerDropObserved(g)` | an operation rejects and the trigger reads a loss | `shouldRecoverFromSessionLoss`, charged in `redialForRecovery` |
 | `PartnerDropAbsorbedByDial(g)` | a dial completes with `g` still live -- including a repeat `connect()` refused over a live session and retried after the partner dropped it | `connectLocked`, ahead of the advance, charged and budgeted by `chargeRecoveredSessionLoss` |
 | `PartnerFinAtBoundary(g)` | the peer's FIN already consumed at release entry | `releaseSessionForIdle`'s entry classification |
