@@ -55,6 +55,7 @@ import {
   startModeProvisionAsRead,
   wakeServerThrough,
 } from "../serverProvision";
+import { markRemedyContext } from "../failureRemedy";
 import { runOrExit } from "../util/exit";
 import { csvDelimiterFlag, parseOrExit } from "../util/flags";
 import { configureLogging } from "../util/logging";
@@ -940,13 +941,17 @@ export async function handler(argv: Arguments): Promise<void> {
         : { mode: "ephemeral" };
       // The last refusal decided from local inputs, ahead of the wake call and
       // the host-key probe, the run's first network contact.
-      assertHostKeyTrustCanBeEstablished(connection, hostKeyPersistence);
-      await wakeServerThrough(provision, connection, log);
-      await establishHostKeyTrust(connection, {
-        verbosity,
-        loggerName: "alcove",
-        persistence: hostKeyPersistence,
-      });
+      try {
+        assertHostKeyTrustCanBeEstablished(connection, hostKeyPersistence);
+        await wakeServerThrough(provision, connection, log);
+        await establishHostKeyTrust(connection, {
+          verbosity,
+          loggerName: "alcove",
+          persistence: hostKeyPersistence,
+        });
+      } catch (err: unknown) {
+        throw markRemedyContext(err, { sftpSettings: "command-line" });
+      }
       // The connection the exchange dials: the original cloned AFTER the host-key
       // step, so any just-confirmed pin rides along, with the credential values
       // read above applied to the clone alone.

@@ -930,6 +930,7 @@ describe("console acceptor once the invitation is accepted", () => {
       type: "error",
       category: "security",
       message: "the partner could not be verified",
+      cause: { kind: "partner-not-verified" },
     });
     api.closeEvents();
 

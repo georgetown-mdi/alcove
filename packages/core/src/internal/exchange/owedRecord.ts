@@ -96,13 +96,13 @@ export async function buildOwedExchangeRecord(p: {
   } catch (err) {
     recordOwedButUnbuilt = true;
     // Two warnings rather than one conditional tail: on a terminated run there is
-    // no result to be unaffected -- the caller's throw discards it -- so the
-    // completed path's reassurance would be a false claim there.
+    // no completed exchange, so the completed path's words would be a false
+    // claim there.
     getLogger("exchange").warn(
       postDisclosureFailure === undefined
-        ? "the exchange disclosed but the self-attested record could not be " +
-            `built (${sanitizeErrorForDisplay(err)}); the result above is ` +
-            "unaffected"
+        ? "the exchange completed, but its self-attested record could not " +
+            `be built (${sanitizeErrorForDisplay(err)}); do not run the ` +
+            "exchange again, which would send your data a second time"
         : "the exchange disclosed and then failed, and the self-attested " +
             `record of that disclosure could not be built (${sanitizeErrorForDisplay(err)}); ` +
             "the run's own failure is reported separately",

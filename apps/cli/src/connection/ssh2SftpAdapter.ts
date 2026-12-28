@@ -79,6 +79,13 @@ import {
 } from "./sftpPeerIdentification";
 import { SSH_WIRE_TRACE_LOGGER_NAME, sshWireTrace } from "./sftpWireTrace";
 import type { SshWireTrace } from "./sftpWireTrace";
+import { watchDialEnding } from "./sftpDialEnding";
+import type { DialEnding } from "./sftpDialEnding";
+import {
+  explainDialFailure,
+  explainFolderOpenFailure,
+  explainReconnectFailure,
+} from "./sftpFailureCause";
 import {
   SubsystemOpenTimeoutError,
   subsystemOpenTimeoutMs,
@@ -541,6 +548,10 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   // The dial failure lastReconnectFailure() reports; undefined once a dial
   // succeeds. Written through recordCycleRedialFailure().
   private lastCycleRedialFailure: unknown;
+  // How the latest dial attempt failed, by this side's own evidence; undefined
+  // for one that did not, or that this side cannot vouch for. Written and read
+  // under the transition lock.
+  private lastDialEnding: DialEnding | undefined;
   // The per-operation liveness bound (ms) every server-driven op is held to. See
   // the constructor's stallDeadlineMs doc for the test-override and
   // not-operator-configurable rationale.
@@ -1522,7 +1533,19 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     this.heartbeat.stop();
     const retirement = await this.retireTransportForRedial(held, internals);
     if (retirement !== "retired") return retirement;
-    await this.connectLocked(options, held);
+    const startedMs = Date.now();
+    try {
+      await this.connectLocked(options, held);
+    } catch (error: unknown) {
+      // A teardown's re-dial can fail because this side closed the connection.
+      if (this.session.isClosing || this.session.isTearingDown) throw error;
+      throw explainReconnectFailure(
+        error,
+        options,
+        this.lastDialEnding,
+        Date.now() - startedMs,
+      );
+    }
     return "sessionLive";
   }
 
@@ -1920,6 +1943,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     connectOptions: AdapterConnectOptions,
     held: HeldSessionTransition,
   ): Promise<void> {
+    this.lastDialEnding = undefined;
     const internals = this.client as unknown as Ssh2SftpClientInternals;
     const watch = watchSubsystemOpen(
       internals.client,
@@ -1938,9 +1962,12 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
       throw unboundedSubsystemOpenError();
     }
     const socketBeforeDial = internals.client?._sock;
+    const dialEnding = watchDialEnding(internals.client);
     try {
       await Promise.race([this.client.connect(connectOptions), watch.expired]);
     } catch (error: unknown) {
+      // Read before the close below, which can bring a later event.
+      this.lastDialEnding = dialEnding.ending();
       // The dial that lost that race is still parked on a socket that is still
       // WRITABLE, which every later dial on this shared client would defer
       // behind forever (docs/spec/SFTP_STACK.md#dial-bounds-and-session-transition-serialization). Closed, and that close
@@ -1954,6 +1981,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     } finally {
       watch.cancel();
       dialClose.cancel();
+      dialEnding.cancel();
     }
   }
 
@@ -2082,20 +2110,26 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   }
 
   // What the dial sequence hands its caller when the dial failed: the rejection
-  // it already had, or one re-raised with what a bounded, credential-free read
-  // of the peer's first bytes says about it (see ./sftpPeerIdentification, which
-  // owns the gate, the read and the copy). Why it is seated at this one layer,
-  // and the constraints the read runs under, are in
+  // it already had, one naming the server a first dial did not reach or the user
+  // it refused (see ./sftpFailureCause), or one re-raised with what a bounded,
+  // credential-free read of the peer's first bytes says about it (see
+  // ./sftpPeerIdentification, which owns the gate, the read and the copy). Why it
+  // is seated at this one layer, and the constraints the read runs under, are in
   // docs/spec/SFTP_CONNECTION.md, "SFTP host-key verification", under
   // "Diagnosing a peer that never identifies itself".
   private async diagnoseDialFailure(
     error: unknown,
     connectOptions: AdapterConnectOptions,
   ): Promise<unknown> {
-    if (this.session.peerAnswerDiagnosisSpent) return error;
     if (this.session.isClosing || this.session.isTearingDown) return error;
     if (this.isFatalDialError(error)) return error;
-    if (!isPreIdentificationDialFailure(error)) return error;
+    // A re-dial's failure is left as it stands: the run had connected, so the
+    // caller states a lost server rather than one never reached.
+    if (!isPreIdentificationDialFailure(error))
+      return this.ledger.accounting.generations === 0
+        ? explainDialFailure(error, connectOptions, this.lastDialEnding)
+        : error;
+    if (this.session.peerAnswerDiagnosisSpent) return error;
     const endpoint = peerProbeTargetFromConnectOptions(connectOptions);
     if (endpoint === undefined) return error;
     this.session.spendPeerAnswerDiagnosis();
@@ -2972,7 +3006,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
               return;
             }
             if (openErr) {
-              settle(() => reject(openErr));
+              settle(() => reject(explainFolderOpenFailure(openErr, path)));
               return;
             }
             handle = openedHandle;

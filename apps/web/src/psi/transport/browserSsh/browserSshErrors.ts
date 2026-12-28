@@ -80,22 +80,36 @@ export class BrowserSshHostKeyRefusedError extends Error {
   }
 }
 
-/** The server refused the client's key. */
+/** The server refused the client's key, tagged with the
+ * `sftp-sign-in-refused` cause its message states. */
 export class BrowserSshAuthenticationRefusedError extends Error {
   override readonly name = "BrowserSshAuthenticationRefusedError";
   constructor(readonly username: string) {
-    super(`The SFTP server refused the key for user ${username}.`);
+    const cause: FailureCause = {
+      kind: "sftp-sign-in-refused",
+      username,
+      credential: "key",
+    };
+    super(failureCauseSentence(cause));
+    markFailureCause(this, cause);
   }
 }
 
-/** The server offers password sign-in and refused the password given. */
+/** The server offers password sign-in and refused the password given, tagged
+ * with the `sftp-sign-in-refused` cause its message states before the step. */
 export class BrowserSshPasswordRefusedError extends Error {
   override readonly name = "BrowserSshPasswordRefusedError";
   constructor(readonly username: string) {
+    const cause: FailureCause = {
+      kind: "sftp-sign-in-refused",
+      username,
+      credential: "password",
+    };
     super(
-      `The SFTP server refused the password for user ${username}. ` +
+      `${failureCauseSentence(cause)} ` +
         "Check the username and password, then run the exchange again.",
     );
+    markFailureCause(this, cause);
   }
 }
 

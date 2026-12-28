@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 
 import {
@@ -110,9 +111,12 @@ test("a result-write failure after a completed exchange writes no abort marker",
   // result file's open, not some masked earlier fault -- while B completed
   // the exchange unaffected.
   expect(resA.status).toBe("rejected");
-  expect((resA as PromiseRejectedResult).reason).toMatchObject({
-    code: "ENOENT",
+  const { reason } = resA as PromiseRejectedResult;
+  expect(reason).toMatchObject({
+    message: `The results file could not be written in the folder ${outA}.`,
+    cause: { code: "ENOENT" },
   });
+  expect(failureCauseOf(reason)?.kind).toBe("result-file-not-written");
   expect(resB.status).toBe("fulfilled");
 
   // The decisive guard: A's post-exchange local failure left no cross-party abort

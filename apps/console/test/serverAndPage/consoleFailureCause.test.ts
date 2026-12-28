@@ -240,6 +240,7 @@ const SAMPLES: {
     },
     { kind: "key-file-unusable", path: "/data/.alcove.key", problem: "newer" },
   ],
+  "partner-not-verified": [{ kind: "partner-not-verified" }],
   "partner-stopped-at-matching": [{ kind: "partner-stopped-at-matching" }],
   "partner-refused-certificate": [
     { kind: "partner-refused-certificate", certificate: "absent" },
@@ -381,11 +382,50 @@ const SAMPLES: {
   "sftp-host-key-not-pinned": [{ kind: "sftp-host-key-not-pinned" }],
   "sftp-host-key-not-trusted": [{ kind: "sftp-host-key-not-trusted" }],
   "sftp-host-key-not-read": [{ kind: "sftp-host-key-not-read" }],
+  "sftp-host-key-changed": [
+    { kind: "sftp-host-key-changed", presented: `SHA256:${"A".repeat(43)}` },
+  ],
   "sftp-server-not-ssh": [
     { kind: "sftp-server-not-ssh", answer: "closed-unanswered" },
     { kind: "sftp-server-not-ssh", answer: "non-ssh", shape: "http" },
   ],
   "sftp-connections-refused": [{ kind: "sftp-connections-refused" }],
+  "sftp-server-unreachable": [
+    {
+      kind: "sftp-server-unreachable",
+      host: "sftp.example.org",
+      port: 22,
+      failure: "no-connection",
+      code: "ECONNREFUSED",
+    },
+    {
+      kind: "sftp-server-unreachable",
+      host: "sftp.example.org",
+      port: 22,
+      failure: "name-not-resolved",
+      code: "ENOTFOUND",
+    },
+    {
+      kind: "sftp-server-unreachable",
+      host: "sftp.example.org",
+      port: 22,
+      failure: "no-answer",
+      timedOutMs: 30_000,
+    },
+  ],
+  "sftp-sign-in-refused": [
+    { kind: "sftp-sign-in-refused", username: "ana", credential: "password" },
+    { kind: "sftp-sign-in-refused", username: "ana", credential: "key" },
+    {
+      kind: "sftp-sign-in-refused",
+      username: "ana",
+      credential: "password-and-key",
+    },
+    { kind: "sftp-sign-in-refused", username: "ana" },
+  ],
+  "sftp-folder-missing": [
+    { kind: "sftp-folder-missing", path: "/exchange/county" },
+  ],
   "sftp-key-exchange-unsupported": [
     { kind: "sftp-key-exchange-unsupported", missing: ["X25519"] },
   ],
@@ -411,6 +451,9 @@ const SAMPLES: {
   "result-not-delivered": [
     { kind: "result-not-delivered", failure: "stalled", timedOutMs: 60_000 },
     { kind: "result-not-delivered", failure: "write-failed" },
+  ],
+  "result-file-not-written": [
+    { kind: "result-file-not-written", path: "/work/results" },
   ],
   "terms-change-not-taken": [
     { kind: "terms-change-not-taken", reason: "unattended" },
@@ -445,10 +488,12 @@ const SAMPLES: {
 // The kinds the console states in copy outside its remedy map, and the kinds
 // only a run the console never starts raises.
 const KINDS_WITHOUT_CONSOLE_REMEDY: ReadonlyArray<FailureCauseKind> = [
+  "partner-not-verified",
   "sftp-host-key-not-trusted",
   "sftp-host-key-not-read",
   "sftp-connect-timed-out",
   "result-not-delivered",
+  "result-file-not-written",
   "terms-change-not-taken",
   "payload-columns-declined",
   "final-message-unconfirmed",
@@ -558,6 +603,9 @@ describe("a console run that failed on a catalog cause", () => {
         cause.kind === "message-write-unconfirmed" ||
         cause.kind === "coordination-key-refused" ||
         cause.kind === "partner-channel-not-reliable" ||
+        cause.kind === "sftp-host-key-changed" ||
+        cause.kind === "sftp-sign-in-refused" ||
+        cause.kind === "sftp-folder-missing" ||
         (cause.kind === "coordination-certificate-unverified" &&
           cause.check === "failed")
         ? "withheld"
@@ -581,6 +629,47 @@ describe("a console run that failed on a catalog cause", () => {
       expect(failure.reportedCause).toContain("the CLI's text");
     },
   );
+
+  test("a results file not written says once not to run the exchange again, with the folder in the report", () => {
+    const [cause] = SAMPLES["result-file-not-written"];
+    const report = `${failureCauseSentence(cause)}\ncaused by: EACCES`;
+    const failure = failureFor(
+      "output",
+      relayedFromCli({
+        report,
+        // As the command-line tool states it (apps/cli/src/failureRemedy.ts).
+        nextStep:
+          "The linkage completed and your partner has their part, so do not " +
+          "run this exchange again: a second run would send your data for an " +
+          "exchange that already happened. Make /work/results a folder this " +
+          "run's account can write to, with free disk space, before your next " +
+          "exchange. This run's results were not kept. If you need them, " +
+          "agree on a new exchange with your partner, which sends your data " +
+          "again.",
+        cause,
+        exitCode: 73,
+      }),
+      { channel: "filedrop" },
+    );
+    expect(failure.title).toBe("Results unavailable");
+    expect(failure.message).toContain("do not run this exchange again");
+    expect(failure.reportedCause).toContain("/work/results");
+    expect(failure.reportedCause).toContain("EACCES");
+    expect(failure.reportedCause).not.toMatch(/again|agree on/);
+  });
+
+  test("any other lost write keeps the command-line tool's next step in the report", () => {
+    const failure = failureFor(
+      "output",
+      relayedFromCli({
+        report: "the write stopped",
+        nextStep: "Report this to the maintainers.",
+        exitCode: 73,
+      }),
+      { channel: "filedrop" },
+    );
+    expect(failure.reportedCause).toContain("Report this to the maintainers.");
+  });
 
   test.each(SAMPLES["terms-change-not-taken"])(
     "a terms change not taken ($reason) takes no console remedy and keeps the console's terms account",
@@ -664,6 +753,22 @@ describe("a console run that failed on a catalog cause", () => {
         "try again.",
     },
     {
+      cause: SAMPLES["sftp-folder-missing"][0],
+      opened:
+        "Ask your partner or the server's administrator which folder to use. " +
+        "Correct it in the SFTP connection or have it created, then run the " +
+        "exchange again.",
+      kept:
+        "Ask your partner or the server's administrator which folder to use. " +
+        "Correct it under connection.server in your working folder's " +
+        "alcove.yaml or have it created, then " +
+        AFTER_EDIT_ON_A_CREATED_RUN,
+      created:
+        "Ask your partner or the server's administrator which folder to use. " +
+        "Correct it in the SFTP connection or have it created, then run the " +
+        "exchange again.",
+    },
+    {
       cause: SAMPLES["turn-key-refused"][0],
       opened:
         "Check that the api_token in your working folder's alcove.yaml, or " +
@@ -724,6 +829,18 @@ describe("a console run that failed on a catalog cause", () => {
       expect(messageOf({})).toBe(`${sentence} ${created}`);
     },
   );
+
+  test("a missing SFTP folder sends an invitation accepted over a kept alcove.yaml to the page's own connection", () => {
+    const [cause] = SAMPLES["sftp-folder-missing"];
+    const messageOf = (context: FailureContext) =>
+      consoleFailureForCause(cause, context)?.message;
+    expect(messageOf({ keptConfiguration: true, seat: "acceptor" })).toBe(
+      messageOf({}),
+    );
+    expect(messageOf({ keptConfiguration: true, seat: "inviter" })).toContain(
+      "alcove.yaml",
+    );
+  });
 
   test("an SFTP server's unsaved key points at the console's own control that reads it", () => {
     const [cause] = SAMPLES["sftp-host-key-not-pinned"];
@@ -1123,6 +1240,76 @@ describe("a console run that failed on a catalog cause", () => {
       category: "config",
       settingsCannotResolve: true,
       retry: "withheld",
+    });
+  });
+
+  test.each(["inviter", "acceptor"] as const)(
+    "a changed SFTP host key names the server's key and never the partner, for the %s",
+    (seat) => {
+      const [cause] = SAMPLES["sftp-host-key-changed"];
+      const failure = failureFor(
+        "security",
+        relayedFromCli({
+          report:
+            "SFTP host-key verification failed: the server presented another " +
+            `key.\ncaused by: pinned fingerprint: SHA256:${"B".repeat(43)}`,
+          nextStep: "The CLI's own step.",
+          cause,
+          exitCode: 77,
+        }),
+        { channel: "sftp", seat },
+      );
+      expect(failure).toMatchObject({
+        title: "The SFTP server's key does not match",
+        message:
+          `The SFTP server presented a host key with fingerprint ${cause.presented}, ` +
+          "which is not the one this exchange expects, so this run did not " +
+          "sign in. Confirm the new fingerprint with whoever runs the server " +
+          "before you accept it. If the server's administrator confirms the " +
+          "key was changed, enter the new fingerprint in the SFTP connection, " +
+          "then run the exchange again.",
+        // Not the security category, whose action on the accepting side is a
+        // fresh invitation.
+        category: "config",
+        retry: "withheld",
+        reportedCause: `pinned fingerprint: SHA256:${"B".repeat(43)}`,
+      });
+      expect(failure.settingsCannotResolve).toBeUndefined();
+    },
+  );
+
+  test("a failed partner check, read off its cause, keeps the partner-check copy and withholds the CLI's report", () => {
+    const failure = failureFor(
+      "security",
+      relayedFromCli({
+        report: "key exchange authentication failed",
+        cause: { kind: "partner-not-verified" },
+        exitCode: 77,
+      }),
+    );
+    expect(failure.title).toBe("Could not verify your partner");
+    expect(failure.message).toContain("holds this invitation's secret");
+    expect(failure.reportedCause).toBeUndefined();
+  });
+
+  test("a security failure with no cause the console knows shows the CLI's report and does not name the partner", () => {
+    const failure = failureFor(
+      "security",
+      relayedFromCli({
+        report: "a message failed its integrity check",
+        exitCode: 69,
+      }),
+    );
+    expect(failure).toMatchObject({
+      title: "The exchange stopped on a security check",
+      message:
+        "The run stopped on a security check. The report below says which " +
+        "one. If there is something for you to do, the report says that too.",
+      category: "security",
+      retry: "withheld",
+      stepOutsideApp: true,
+      offersStartPage: true,
+      reportedCause: "a message failed its integrity check",
     });
   });
 
@@ -2743,8 +2930,9 @@ describe("the file-drop fallback", () => {
       new RelayedTerminalError("read ECONNRESET"),
       { channel: "filedrop" },
     );
-    expect(failure.message).not.toMatch(/never appeared|never arrived/);
-    expect(failure.message).toContain("shared folder");
+    expect(failure.message).toBe(
+      "The exchange stopped before it finished. The reason is below.",
+    );
     expect(failure.reportedCause).toBe("read ECONNRESET");
     expect(failure.retry).toBe("offered");
   });

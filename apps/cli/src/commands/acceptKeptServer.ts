@@ -13,6 +13,7 @@ import {
 
 import { applyConnectionOverrides } from "../config";
 import type { RunnableConnectionConfig } from "../connectionFromUrl";
+import type { KeptHostKeyPin } from "../failureRemedy";
 import {
   connectionOverridesFrom,
   type CommonBootstrapOptions,
@@ -116,6 +117,30 @@ export function connectionOverKeptServer(
       providerOptions: resolved.providerOptions,
     }),
   };
+}
+
+/**
+ * Where {@link connectionOverKeptServer} took the pinned host key of
+ * `connection` from, as the step for a changed key needs it: the kept
+ * configuration `kept`, whose pin a first-use answer also goes into, or
+ * `--server-host-key-fingerprint` over a key `kept` pins. `undefined` where
+ * the configuration bears on neither.
+ */
+export function keptHostKeyPinOf(
+  connection: RunnableConnectionConfig,
+  kept: ExchangeSpec,
+  options: CommonBootstrapOptions,
+): KeptHostKeyPin | undefined {
+  if (
+    kept.connection.channel !== "sftp" ||
+    !namesKeptSftpServer(kept.connection, connection)
+  )
+    return undefined;
+  if (options.serverHostKeyFingerprint === undefined)
+    return "from-configuration";
+  return kept.connection.server.hostKeyFingerprint === undefined
+    ? undefined
+    : "replaced-by-option";
 }
 
 /**

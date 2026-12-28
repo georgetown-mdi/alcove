@@ -113,6 +113,7 @@ import {
   markKeyFileSavedConfigNotWritten,
   markInactivityLimitRun,
   markRemedyContext,
+  type KeptHostKeyPin,
   markSigningKey,
   missingReceiptWarning,
   remedyAboveSetupStep,
@@ -2058,6 +2059,9 @@ export interface OnlineSetup extends OnlineSetupConfiguration {
    * and returned on {@link RunProtocolResult.configWriteError}.
    */
   readonly writeConfig: () => void | Promise<void>;
+  /** Where an acceptance keeping a configuration took the pinned host key, for
+   * the step a changed key gets. */
+  readonly keptHostKeyPin?: KeptHostKeyPin;
 }
 
 /**
@@ -2789,6 +2793,13 @@ export async function runProtocol(
       partnerSaveFailure(err, run, build.keyStore, nextRunHeals) ?? err;
     markRemedyContext(err, {
       arrivalWait,
+      // A quick exchange, which runs without authentication, and an online
+      // setup take the address and credentials from the command line.
+      sftpSettings:
+        auth === null || onlineSetup !== undefined
+          ? "command-line"
+          : "configuration",
+      keptHostKeyPin: onlineSetup?.keptHostKeyPin,
       // A run whose key file was there before it started may hold an older copy.
       fromKeyFile:
         auth !== null &&

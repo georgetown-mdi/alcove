@@ -188,6 +188,23 @@ export function newSetupRemedy(kind: KeyStoreKind = "file"): string {
     : NEW_INVITATION_REMEDY;
 }
 
+/**
+ * The step for an expired secret that a run read from its store of `kind`:
+ * how each party gets the next one. The party that invites removes its key
+ * file first, since `alcove invite` does not overwrite one.
+ */
+export function expiredStoredSecretRemedy(kind: KeyStoreKind = "file"): string {
+  return (
+    "Both parties must re-invite to establish a new shared secret: " +
+    (kind === "vault"
+      ? `${VAULT_RE_INVITE_CLAUSE}.`
+      : "one party removes its expired key file and runs 'alcove invite' " +
+        "(the offline form, with no URL), and the other runs 'alcove accept " +
+        "INVITATION [INPUT_FILE]', which replaces its key file in place. " +
+        "Each side's configuration is reused; only the secret is replaced.")
+  );
+}
+
 /** The clause for a key file that is not at the path the command read. */
 export const KEY_FILE_ELSEWHERE_STEP =
   "if your key file is elsewhere, name it with --key-file";

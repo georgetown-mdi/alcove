@@ -31,6 +31,7 @@ import { TURN_PROVIDER_NAMES } from "@alcove/connection-settings/turnProviders";
 
 import {
   COORDINATION_SERVER_CONNECTION_FAILED_TITLE,
+  HOST_KEY_MISMATCH_TITLE,
   NO_DIRECT_CONNECTION_TITLE,
   PARTNER_CHANNEL_NOT_RELIABLE_TITLE,
   RELAY_CONNECTION_FAILED_TITLE,
@@ -40,12 +41,15 @@ import {
   RENAME_REFUSED_TITLE,
   SFTP_CONNECTIONS_REFUSED_TITLE,
   SFTP_LOCK_FILE_NOT_CREATED_TITLE,
+  SFTP_SIGN_IN_REFUSED_TITLE,
   UNREAD_MESSAGES_OVER_LIMIT_TITLE,
   ownRelayTakesNoMessage,
   turnCredentialNotMintedTitle,
   turnKeyRefusedTitle,
 } from "@exchange/webFailureRemedy";
+import { BROWSER_HOST_KEY_MISMATCH_GUIDANCE } from "@psi/transport/browserSsh/browserHostKeyMismatch";
 import { SFTP_FILE_HANDLING_MISMATCH_TITLE } from "@psi/transport/browserSftpFileHandlingMismatch";
+import { SFTP_FOLDER_UNUSABLE_TITLE } from "@psi/transport/browserSftpFolderError";
 
 import {
   EXCHANGE_FILES_HEADING,
@@ -638,6 +642,8 @@ const CONSOLE_FAILURE_REMEDIES: {
     remedy: NEW_INVITATION_STEP,
   }),
   "key-file-unusable": keyFileUnusable,
+  // Stated by the failed partner check's own copy (runFailure.ts).
+  "partner-not-verified": undefined,
   "partner-stopped-at-matching": () => ({
     title: PARTNER_STOP_AT_MATCHING_START_TITLE,
     remedy: PARTNER_STOPPED_AT_MATCHING_REMEDY,
@@ -785,6 +791,10 @@ const CONSOLE_FAILURE_REMEDIES: {
   // whether to trust a key, and reads none to ask about.
   "sftp-host-key-not-trusted": undefined,
   "sftp-host-key-not-read": undefined,
+  "sftp-host-key-changed": () => ({
+    title: HOST_KEY_MISMATCH_TITLE,
+    remedy: BROWSER_HOST_KEY_MISMATCH_GUIDANCE,
+  }),
   "sftp-server-not-ssh": (cause) => ({
     title: "The SFTP server did not identify itself",
     remedy:
@@ -798,6 +808,39 @@ const CONSOLE_FAILURE_REMEDIES: {
   "sftp-connections-refused": () => ({
     title: SFTP_CONNECTIONS_REFUSED_TITLE,
     remedy: SFTP_CONNECTIONS_REFUSED_REMEDY,
+  }),
+  "sftp-server-unreachable": ({ failure }) => ({
+    title: "The SFTP server could not be reached",
+    remedy:
+      failure === "name-not-resolved"
+        ? "Check the spelling of the host name in the SFTP connection, and " +
+          "that this computer can look it up, then try again."
+        : "Check the host and port in the SFTP connection, and that this " +
+          "computer's network lets it connect there, then try again.",
+  }),
+  "sftp-sign-in-refused": ({ credential }) => ({
+    title: SFTP_SIGN_IN_REFUSED_TITLE,
+    remedy:
+      `Check the username and ${
+        credential === "key"
+          ? "private key"
+          : credential === "password"
+            ? "password"
+            : "credentials"
+      } in the SFTP connection, then run the exchange again. Running it ` +
+      "again unchanged is refused the same way.",
+  }),
+  // An invitation made over a file already in the working folder takes its
+  // connection from that file; one accepted over it, from the accept page.
+  "sftp-folder-missing": (_cause, { keptConfiguration, seat }) => ({
+    title: SFTP_FOLDER_UNUSABLE_TITLE,
+    remedy:
+      "Ask your partner or the server's administrator which folder to use. " +
+      (keptConfiguration === true && seat !== "acceptor"
+        ? `Correct it under connection.server ${IN_WORKING_FOLDER_CONFIGURATION} ` +
+          `or have it created, then ${DISCARD_AND_OPEN_THE_CONFIGURATION}.`
+        : "Correct it in the SFTP connection or have it created, then run " +
+          "the exchange again."),
   }),
   "sftp-key-exchange-unsupported": () => ({
     title: "The SFTP server's key exchange is not supported here",
@@ -825,6 +868,9 @@ const CONSOLE_FAILURE_REMEDIES: {
   // The console's command-line tool writes its result to the working folder,
   // never to stdout.
   "result-not-delivered": undefined,
+  // The console states every lost write itself, over the CLI's report
+  // (runFailure.ts).
+  "result-file-not-written": undefined,
   // A run that stopped on a terms change is told from the event's
   // `termsChange` field, in the console's own words (runFailure.ts).
   "terms-change-not-taken": undefined,

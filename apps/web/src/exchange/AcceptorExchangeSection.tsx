@@ -2,7 +2,11 @@ import { describeResolvedMatching } from "@alcove/core/pairTableProjection";
 
 import styles from "@styles/app.module.css";
 
-import { FailureAlert, FailureRecoveryButton } from "./RunSurface";
+import {
+  FailureAlert,
+  FailureRecoveryButton,
+  START_PAGE_LABEL,
+} from "./RunSurface";
 import { RunSectionTail, useRunHeadingFocus } from "./RunSectionTail";
 import { acceptorRetryAllowed } from "./useAcceptorExchange";
 
@@ -57,8 +61,8 @@ export interface AcceptorExchangeSectionProps {
  * no settings change resolves takes the fresh-invitation link instead, named
  * for the start page where the console no longer holds the invitation. A
  * failure fixed in this party's SFTP connection or TURN key offers no fresh
- * invitation, and one whose step is outside this app offers no action. Each app
- * passes in what only it shows.
+ * invitation, and one whose step is outside this app offers no action, or the
+ * start page alone. Each app passes in what only it shows.
  */
 export function AcceptorExchangeSection({
   invitation,
@@ -181,7 +185,7 @@ export function AcceptorExchangeSection({
               <FailureRecoveryButton
                 label={
                   failure.invitationNotHeld === true
-                    ? "Go to start page"
+                    ? START_PAGE_LABEL
                     : "Start over with a fresh invitation"
                 }
                 onAct={onAbandon}
@@ -189,6 +193,14 @@ export function AcceptorExchangeSection({
                 {...recovery}
               />
             </>
+          )}
+          {failure.offersStartPage === true && (
+            <FailureRecoveryButton
+              label={START_PAGE_LABEL}
+              onAct={onAbandon}
+              to="/quick"
+              {...recovery}
+            />
           )}
           {failureEnd}
         </FailureAlert>

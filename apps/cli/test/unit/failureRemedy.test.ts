@@ -1,3 +1,4 @@
+import yargs from "yargs";
 import { describe, expect, test } from "vitest";
 import { authenticateConnection } from "@alcove/core/auth";
 import {
@@ -42,6 +43,9 @@ import { resolvePartnerCertificateOrAbort } from "@alcove/core/exchange/signingC
 import { signingKeyArgument } from "@alcove/party-files/signingIdentityLocation";
 import { withCommandsToCopy } from "@alcove/errors/commandsToCopy";
 
+import { builder as acceptOptions } from "../../src/commands/accept";
+import { builder as inviteOptions } from "../../src/commands/invite";
+import { builder as quickExchangeOptions } from "../../src/commands/zeroSetup";
 import {
   FILE_URL_SOURCE,
   markFolderSource,
@@ -247,6 +251,7 @@ const SAMPLES: {
     },
     { kind: "key-file-unusable", path: "/data/.alcove.key", problem: "newer" },
   ],
+  "partner-not-verified": [{ kind: "partner-not-verified" }],
   "partner-stopped-at-matching": [{ kind: "partner-stopped-at-matching" }],
   "partner-refused-certificate": [
     { kind: "partner-refused-certificate", certificate: "absent" },
@@ -401,6 +406,9 @@ const SAMPLES: {
   "sftp-host-key-not-pinned": [{ kind: "sftp-host-key-not-pinned" }],
   "sftp-host-key-not-trusted": [{ kind: "sftp-host-key-not-trusted" }],
   "sftp-host-key-not-read": [{ kind: "sftp-host-key-not-read" }],
+  "sftp-host-key-changed": [
+    { kind: "sftp-host-key-changed", presented: `SHA256:${"A".repeat(43)}` },
+  ],
   "sftp-server-not-ssh": [
     { kind: "sftp-server-not-ssh", answer: "closed-unanswered" },
     { kind: "sftp-server-not-ssh", answer: "non-ssh", shape: "http" },
@@ -408,6 +416,42 @@ const SAMPLES: {
     { kind: "sftp-server-not-ssh", answer: "non-ssh", shape: "unrecognized" },
   ],
   "sftp-connections-refused": [{ kind: "sftp-connections-refused" }],
+  "sftp-server-unreachable": [
+    {
+      kind: "sftp-server-unreachable",
+      host: "sftp.example.org",
+      port: 22,
+      failure: "no-connection",
+      code: "ECONNREFUSED",
+    },
+    {
+      kind: "sftp-server-unreachable",
+      host: "sftp.example.org",
+      port: 22,
+      failure: "name-not-resolved",
+      code: "ENOTFOUND",
+    },
+    {
+      kind: "sftp-server-unreachable",
+      host: "sftp.example.org",
+      port: 22,
+      failure: "no-answer",
+      timedOutMs: 30_000,
+    },
+  ],
+  "sftp-sign-in-refused": [
+    { kind: "sftp-sign-in-refused", username: "ana", credential: "password" },
+    { kind: "sftp-sign-in-refused", username: "ana", credential: "key" },
+    {
+      kind: "sftp-sign-in-refused",
+      username: "ana",
+      credential: "password-and-key",
+    },
+    { kind: "sftp-sign-in-refused", username: "ana" },
+  ],
+  "sftp-folder-missing": [
+    { kind: "sftp-folder-missing", path: "/exchange/county" },
+  ],
   "sftp-key-exchange-unsupported": [
     { kind: "sftp-key-exchange-unsupported", missing: ["X25519"] },
   ],
@@ -434,6 +478,9 @@ const SAMPLES: {
     { kind: "result-not-delivered", failure: "stalled", timedOutMs: 60_000 },
     { kind: "result-not-delivered", failure: "write-failed" },
   ],
+  "result-file-not-written": [
+    { kind: "result-file-not-written", path: "/work/results" },
+  ],
   "terms-change-not-taken": [
     { kind: "terms-change-not-taken", reason: "unattended" },
     { kind: "terms-change-not-taken", reason: "not-continuable" },
@@ -457,8 +504,10 @@ const SAMPLES: {
   ],
 };
 
-// The kinds this CLI never raises.
+// The kinds this CLI never raises, and the failed partner check, whose step
+// the key-file state line states.
 const KINDS_WITHOUT_REMEDY: ReadonlyArray<FailureCauseKind> = [
+  "partner-not-verified",
   "sftp-connect-timed-out",
 ];
 
@@ -1532,6 +1581,133 @@ test("a partner that pinned another key is answered with the command for the key
   );
 });
 
+test("a refused SFTP sign-in names what to change, and that a retry alone does not help", () => {
+  const steps = SAMPLES["sftp-sign-in-refused"].map((cause) =>
+    remedyForCause(cause),
+  );
+  expect(steps).toEqual([
+    expect.stringContaining("Correct the username or password this run"),
+    expect.stringContaining("Correct the username or private key this run"),
+    expect.stringContaining("Correct the username or the credentials this run"),
+    expect.stringContaining("Set the password or private key"),
+  ]);
+  for (const step of steps.slice(0, 3))
+    expect(step).toContain("Running again unchanged is refused the same way.");
+});
+
+test("an unreached SFTP server's step follows how it failed", () => {
+  expect(
+    SAMPLES["sftp-server-unreachable"].map((cause) => remedyForCause(cause)),
+  ).toEqual([
+    expect.stringContaining("Check the server's host and port"),
+    expect.stringContaining("connection.server.host"),
+    expect.stringContaining("raise --connection-timeout"),
+  ]);
+});
+
+const SFTP_SETTING_CAUSES = [
+  ...SAMPLES["sftp-server-unreachable"],
+  ...SAMPLES["sftp-sign-in-refused"],
+  ...SAMPLES["sftp-host-key-not-pinned"],
+  ...SAMPLES["sftp-host-key-not-read"],
+  ...SAMPLES["sftp-host-key-changed"],
+  ...SAMPLES["sftp-folder-missing"],
+];
+
+// What a run with no configuration cannot follow: a key of the file.
+const CONFIGURATION_KEY = /connection\.[a-z_]/;
+
+/** The remedy of a run that failed on `cause` and took its SFTP settings from
+ * `sftpSettings`. */
+const sftpStep = (
+  cause: FailureCause,
+  sftpSettings?: RemedyContext["sftpSettings"],
+  keptHostKeyPin?: RemedyContext["keptHostKeyPin"],
+): string =>
+  failureRemedy(
+    markRemedyContext(
+      markFailureCause(new Error(failureCauseSentence(cause)), cause),
+      { sftpSettings, keptHostKeyPin },
+    ),
+  ) ?? "";
+
+test.each(SFTP_SETTING_CAUSES.map((cause) => [JSON.stringify(cause), cause]))(
+  "an SFTP step for %s names the configuration only to a run that has one",
+  (_, cause) => {
+    const configured = sftpStep(cause as FailureCause);
+    expect(configured).toBe(remedyForCause(cause as FailureCause));
+    expect(configured).toMatch(CONFIGURATION_KEY);
+    const onCommandLine = sftpStep(cause as FailureCause, "command-line");
+    expect(onCommandLine).not.toMatch(CONFIGURATION_KEY);
+    expect(onCommandLine).toMatch(/server address|--server-|--connection-/);
+  },
+);
+
+const CHANGED_HOST_KEY = SAMPLES["sftp-host-key-changed"][0];
+
+test("an acceptance keeping a configuration answers a changed host key for where its pin came from", () => {
+  expect(sftpStep(CHANGED_HOST_KEY, "command-line", "from-configuration")).toBe(
+    sftpStep(CHANGED_HOST_KEY),
+  );
+  const replaced = sftpStep(
+    CHANGED_HOST_KEY,
+    "command-line",
+    "replaced-by-option",
+  );
+  expect(replaced).toContain("--server-host-key-fingerprint");
+  expect(replaced).not.toContain("leave that option out");
+});
+
+test.each([
+  ["a quick exchange", quickExchangeOptions],
+  ["alcove invite", inviteOptions],
+  ["alcove accept", acceptOptions],
+])(
+  "every option a command-line SFTP step names is one %s takes",
+  (_, builder) => {
+    const parser = builder(yargs([]));
+    const taken = Object.keys(
+      (
+        parser as unknown as { getOptions(): { key: Record<string, unknown> } }
+      ).getOptions().key,
+    );
+    const named = SFTP_SETTING_CAUSES.flatMap((cause) =>
+      [
+        sftpStep(cause, "command-line"),
+        sftpStep(cause, "command-line", "replaced-by-option"),
+      ].flatMap((step) =>
+        // `add -it` is docker's own option.
+        [...step.matchAll(/--([a-z-]+)/g)].map(([, option]) => option),
+      ),
+    );
+    expect(new Set(named)).toEqual(
+      new Set([
+        "connection-timeout",
+        "server-port",
+        "server-username",
+        "server-password",
+        "server-private-key",
+        "server-host-key-fingerprint",
+        "outbound-path",
+      ]),
+    );
+    for (const option of named) expect(taken).toContain(option);
+  },
+);
+
+test("the host-key probe's step for an unreached server names its own address and timeout", () => {
+  const steps = SAMPLES["sftp-server-unreachable"].map((cause) =>
+    sftpStep(cause, "host-key-probe"),
+  );
+  for (const step of steps) {
+    expect(step).not.toMatch(CONFIGURATION_KEY);
+    expect(step).toContain("server address");
+    expect(step).not.toContain("--server-port");
+  }
+  expect(steps.at(-1)).toContain("raise --connect-timeout");
+  expect(steps.join()).not.toContain("--connection-timeout");
+});
+
 test("an SFTP server refusing connections takes the remedy every app states", () => {
   expect(remedyForCause({ kind: "sftp-connections-refused" })).toBe(
     SFTP_CONNECTIONS_REFUSED_REMEDY,
@@ -1565,7 +1741,7 @@ test("a server that is not an SSH server names the allowlist when it sent nothin
     answer: "non-ssh",
     shape: "tls-alert",
   });
-  expect(nonSsh).toContain("configured host and port");
+  expect(nonSsh).toContain("host and port name the SFTP service");
   expect(nonSsh).toContain(String(PEER_ANSWER_READ_MAX_BYTES));
 });
 
@@ -1599,6 +1775,18 @@ test("a file-handling mismatch names the configuration key that differs", () => 
       thisSideOn: false,
     }),
   ).toContain("lockless_rendezvous");
+});
+
+test("a results file not written says not to run again, which folder to fix, and what its results take", () => {
+  expect(rendered(SAMPLES["result-file-not-written"][0])).toBe(
+    "The results file could not be written in the folder /work/results.\n" +
+      "The linkage completed and your partner has their part, so do not run " +
+      "this exchange again: a second run would send your data for an exchange " +
+      "that already happened. Make /work/results a folder this run's account can write " +
+      "to, with free disk space, before your next exchange. This run's " +
+      "results were not kept. If you need them, agree on a new exchange with " +
+      "your partner, which sends your data again.",
+  );
 });
 
 test("an undelivered result says the exchange completed and how to receive it", () => {

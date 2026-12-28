@@ -181,13 +181,13 @@ export function writeExchangeRecord(
       (terminated
         ? "the exchange disclosed before it failed, but the exchange record of " +
           "that disclosure could not be written"
-        : "the exchange and results succeeded but the exchange record could not " +
-          "be written") +
+        : "the exchange completed, but its exchange record could not be " +
+          "written") +
         ` (${sanitizeErrorForDisplay(err)}); ` +
         (terminated
           ? "the disclosure still occurred and now has no local record"
-          : "the results above are unaffected and the exchange need not be " +
-            "re-run"),
+          : "do not run the exchange again, which would send your data a " +
+            "second time"),
     );
     // The keys are written before the record, so a record-write failure leaves
     // the keys file on disk. Name it: though it holds no matched data, it is
@@ -207,8 +207,7 @@ export function writeExchangeRecord(
           "exchange disclosed before it failed, so that disclosure has no " +
           "record"
         : `the exchange record could not be written to ${recordFilePath}; the ` +
-          "exchange and its results succeeded and need not be re-run, so " +
-          "this exchange has no record",
+          "exchange completed, so do not run it again, and it has no record",
     };
   }
 }

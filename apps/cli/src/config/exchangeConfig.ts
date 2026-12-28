@@ -14,6 +14,7 @@ import type {
 } from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { ExchangeDataSpec } from "@alcove/core/exchange";
+import { markFailureCause } from "@alcove/failure-causes/failureCause";
 import { shownPath } from "@alcove/party-files/commandLine";
 import {
   configLoadFailure,
@@ -38,8 +39,9 @@ import {
   rotationInFlightNotice,
   type KeyFile,
 } from "../keyFile";
+import { markRemedyContext } from "../failureRemedy";
 import { fileKeyStore, type KeyStore } from "../keyStore";
-import { VAULT_RE_INVITE_CLAUSE, type KeyStoreKind } from "../keyStoreWords";
+import type { KeyStoreKind } from "../keyStoreWords";
 import { configFileVaultKeyStore, type VaultKeyStore } from "../vaultKeyStore";
 import {
   connectionOverridesFrom,
@@ -82,20 +84,6 @@ export type ExchangeConfigOptions = Omit<
 const EMPTY_SECRET_REMEDY =
   " holds no key. Store a key file's contents in it as its key_file " +
   "field, or run 'alcove exchange --invitation' once to write it there.";
-
-/** What {@link loadConfig} states behind an expired secret's location. */
-const EXPIRED_SECRET_REMEDY: { readonly [K in KeyStoreKind]: string } = {
-  file:
-    " and cannot be used; no exchange was attempted. Both parties must " +
-    "re-invite to establish a new shared secret: one party removes its " +
-    "expired key file and runs 'alcove invite' (the offline form, with no " +
-    "URL), and the other runs 'alcove accept INVITATION [INPUT_FILE]', " +
-    "which replaces its key file in place. Each side's configuration is " +
-    "reused; only the secret is replaced.",
-  vault:
-    " and cannot be used; no exchange was attempted. Both parties must " +
-    `re-invite to establish a new shared secret: ${VAULT_RE_INVITE_CLAUSE}.`,
-};
 
 /** The configuration and key file {@link loadConfig} reads, resolved. */
 type LoadedExchangeConfig = {
@@ -474,8 +462,8 @@ function withStoredKey(
   // PAKE handshake. The `expires` in the key file is authoritative regardless of
   // token_max_age_days -- it may be an invitation token's short lifetime or a
   // max-age stamp from a prior rotation. authenticateConnection enforces the same
-  // condition pre-handshake, but reporting it here exits earlier and with a
-  // re-invite-specific message. UsageError -> exit 64, like the malformed/missing
+  // condition pre-handshake, but reporting it here exits earlier and names
+  // where the secret is kept. UsageError -> exit 64, like the malformed/missing
   // key-file cases above. (The threshold-dependent "expiring soon" advisory is
   // emitted later, in the handler, because it is conditional on the rotation
   // outcome.)
@@ -486,8 +474,16 @@ function withStoredKey(
     const expiredAt = keyData.expires ?? "(unknown)";
     const message = messageWithOperatorText`the shared secret in ${operatorSuppliedText(
       keyStore.location,
-    )} expired at ${expiredAt}${EXPIRED_SECRET_REMEDY[keyStore.kind]}`;
-    throw operatorUsageError(message);
+    )} expired at ${expiredAt}, so no exchange was attempted.`;
+    throw markRemedyContext(
+      markFailureCause(operatorUsageError(message), {
+        kind: "shared-secret-unusable",
+        problem: "expired",
+        expires: expiredAt,
+        stage: "before-handshake",
+      }),
+      { keyStoreKind: keyStore.kind, expiredInStore: true },
+    );
   }
   if (keyData.rotationInFlightSince !== undefined)
     log.info(rotationInFlightNotice(keyStore, keyData.rotationInFlightSince));

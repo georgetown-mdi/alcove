@@ -19,6 +19,7 @@ import {
   LocalCopyBehindError,
   PartnerCopyBehindError,
 } from "@alcove/errors/errors";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { randomBytes, toBase64Url } from "@alcove/crypto-primitives/crypto";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 
@@ -196,8 +197,12 @@ describe("which secret a handshake completes under", () => {
       },
       { current: x },
     );
-    expect(reasonOf(i)).toBeInstanceOf(AuthenticationError);
-    expect(reasonOf(r)).toBeInstanceOf(AuthenticationError);
+    for (const outcome of [i, r]) {
+      expect(reasonOf(outcome)).toBeInstanceOf(AuthenticationError);
+      expect(failureCauseOf(reasonOf(outcome))).toEqual({
+        kind: "partner-not-verified",
+      });
+    }
   });
 
   test("the expires the terms exchange checks is the one of the secret the handshake used", async () => {
@@ -314,6 +319,8 @@ describe("the history proof and the behind notice", () => {
           /^This copy of the exchange is older than the one on the other side\./,
         );
         expect((onStale as Error).message).not.toContain(String(behind));
+        for (const reason of [onCurrent, onStale])
+          expect(failureCauseOf(reason)).toBeUndefined();
       });
     }
   }

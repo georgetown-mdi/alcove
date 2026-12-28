@@ -123,6 +123,21 @@ describe("a Vault run's remedies", () => {
     ).toBe(NEW_INVITATION_REMEDY);
   });
 
+  test("a secret found expired in Vault holds a key, so its step names accept alone", () => {
+    const remedy =
+      failureRemedy(
+        markRemedyContext(unusableError(), {
+          keyStoreKind: "vault",
+          expiredInStore: true,
+        }),
+      ) ?? "";
+    expect(remedy).toBe(
+      "Both parties must re-invite to establish a new shared secret: " +
+        `r${HOLDS_KEY_STEP.slice(1)}`,
+    );
+    expectsVaultStep(remedy, remedy);
+  });
+
   test("the shared-secret-unusable remedy of an online setup that kept its configuration is the one without a setup", () => {
     expect(
       failureRemedy(

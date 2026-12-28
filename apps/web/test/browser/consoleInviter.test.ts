@@ -2693,7 +2693,7 @@ describe("console inviter run teardown and abandonment", () => {
     app.render(createElement(ConsoleInviterScreen));
     await reachRunningRun(api);
 
-    // A non-retryable (security) failure offers start-over; mark the job terminal
+    // A failed partner check offers start-over; mark the job terminal
     // on the console so the discard DELETEs it at once.
     api.setJobStatus("failed");
     api.emitEvent({
@@ -2701,6 +2701,7 @@ describe("console inviter run teardown and abandonment", () => {
       type: "error",
       category: "security",
       message: "could not verify the partner",
+      cause: { kind: "partner-not-verified" },
     });
     api.closeEvents();
     await expect

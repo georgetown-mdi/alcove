@@ -69,6 +69,7 @@ export const REPRESENTATIVE_FAILURE_CAUSES: {
     path: "/data/.alcove.key",
     problem: "malformed",
   },
+  "partner-not-verified": { kind: "partner-not-verified" },
   "partner-stopped-at-matching": { kind: "partner-stopped-at-matching" },
   "partner-refused-certificate": {
     kind: "partner-refused-certificate",
@@ -129,12 +130,32 @@ export const REPRESENTATIVE_FAILURE_CAUSES: {
   "sftp-host-key-not-pinned": { kind: "sftp-host-key-not-pinned" },
   "sftp-host-key-not-trusted": { kind: "sftp-host-key-not-trusted" },
   "sftp-host-key-not-read": { kind: "sftp-host-key-not-read" },
+  "sftp-host-key-changed": {
+    kind: "sftp-host-key-changed",
+    presented: `SHA256:${"A".repeat(43)}`,
+  },
   "sftp-server-not-ssh": {
     kind: "sftp-server-not-ssh",
     answer: "non-ssh",
     shape: "http",
   },
   "sftp-connections-refused": { kind: "sftp-connections-refused" },
+  "sftp-server-unreachable": {
+    kind: "sftp-server-unreachable",
+    host: "sftp.example.org",
+    port: 22,
+    failure: "no-connection",
+    code: "ECONNREFUSED",
+  },
+  "sftp-sign-in-refused": {
+    kind: "sftp-sign-in-refused",
+    username: "ana",
+    credential: "password",
+  },
+  "sftp-folder-missing": {
+    kind: "sftp-folder-missing",
+    path: "/exchange/county",
+  },
   "sftp-key-exchange-unsupported": {
     kind: "sftp-key-exchange-unsupported",
     missing: ["X25519"],
@@ -158,6 +179,10 @@ export const REPRESENTATIVE_FAILURE_CAUSES: {
     kind: "result-not-delivered",
     failure: "stalled",
     timedOutMs: 60_000,
+  },
+  "result-file-not-written": {
+    kind: "result-file-not-written",
+    path: "/work/results",
   },
   "terms-change-not-taken": {
     kind: "terms-change-not-taken",

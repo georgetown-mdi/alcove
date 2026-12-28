@@ -3,6 +3,7 @@
 // from the diagnostic sink in ./logging, which owns stderr.
 
 import fs from "node:fs";
+import path from "node:path";
 
 import { DEFAULT_CSV_DELIMITER } from "@alcove/csv/csvDelimiter";
 import { UsageError } from "@alcove/errors/errors";
@@ -15,6 +16,7 @@ import {
   messageWithOperatorText,
   operatorSuppliedText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
+import { redactPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { replaceControlsInResultCell } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { settleWithinCeiling, type CeilingOutcome } from "./ceiling";
@@ -24,6 +26,7 @@ import { InputNotFoundError, withExitCode } from "./exit";
 import { writePromptLine } from "./prompt";
 import { UNAVAILABLE_EXIT_CODE } from "@alcove/cli-contract";
 import { createOwnerOnlyWriteStream } from "@alcove/party-files/fileUtils";
+import { pathForSystem } from "@alcove/party-files/realPath";
 
 /**
  * Resolve a CSV input positional to the readable stream @alcove/csv's `loadCSVFile`
@@ -352,8 +355,9 @@ async function writeResultToStdout(
  *
  * The file path is owned end to end: the returned promise settles on the
  * stream's `'close'` -- resolving once all rows are flushed, the descriptor
- * closed and the file renamed onto the output path, rejecting with the first
- * `'error'` once the temp file is removed -- so a mid-write or close failure
+ * closed and the file renamed onto the output path, rejecting once the temp
+ * file is removed, with the catalog's `result-file-not-written` cause over
+ * the first `'error'`, or with a row's own failure as it is -- so a mid-write or close failure
  * (a full disk, a revoked mount) is recoverable rather than crashing with no
  * diagnostic, and the
  * caller can order a later write (the secondary exchange record) after the
@@ -412,15 +416,21 @@ export function writeOutput(
     return writeResultToStdout(headers, rows, idleCeilingMs, delimiter);
   }
   return new Promise<void>((resolve, reject) => {
-    // createOwnerOnlyWriteStream is inside the executor so a synchronous failure
-    // (a missing parent dir, the fchmod/icacls refusal) rejects the promise too,
-    // rather than throwing past it -- the caller sees one failure channel.
-    const out = createOwnerOnlyWriteStream(output);
+    // A failure to create the file (a missing parent dir, the fchmod/icacls
+    // refusal) rejects the promise too, rather than throwing past it -- the
+    // caller sees one failure channel.
+    let out: ReturnType<typeof createOwnerOnlyWriteStream>;
+    try {
+      out = createOwnerOnlyWriteStream(output);
+    } catch (err) {
+      reject(resultFileNotWritten(output, err));
+      return;
+    }
     // Settled on 'close' either way: that is when the rows are at the output
     // path, or, after a failure, when the temp file holding them is removed.
     let failure: { readonly error: unknown } | undefined;
     out.on("error", (err) => {
-      failure ??= { error: err };
+      failure ??= { error: resultFileNotWritten(output, err) };
     });
     out.on("close", () => {
       if (failure === undefined) resolve();
@@ -449,6 +459,18 @@ export function writeOutput(
     };
     pump();
   });
+}
+
+/** The failure to write the results file `output`, naming its folder. */
+function resultFileNotWritten(output: string, error: unknown): Error {
+  const cause = {
+    kind: "result-file-not-written",
+    path: redactPrivateKeyMaterial(path.dirname(pathForSystem(output))),
+  } as const;
+  return markFailureCause(
+    new Error(failureCauseSentence(cause), { cause: error }),
+    cause,
+  );
 }
 
 // A bare field holds no delimiter, but a marker can add one where the delimiter

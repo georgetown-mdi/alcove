@@ -159,7 +159,13 @@ test("against a silent host the probe dials once, so the connect timeout bounds 
       withinBudget:
         elapsedMs < STALLED_HOST_BUDGET_MS + STALLED_HOST_TOLERANCE_MS,
     }).toEqual({ dials: 1, withinBudget: true });
-    expect(failureRemedy(error)).toContain(HOST_KEY_PROBE_DIALS_ONCE);
+    expect(failureCauseOf(error)).toEqual({
+      kind: "sftp-server-unreachable",
+      host: "127.0.0.1",
+      port,
+      failure: "no-answer",
+      timedOutMs: STALLED_HOST_BUDGET_MS,
+    });
     if (conn.channel === "sftp")
       expect(conn.server.hostKeyFingerprint).toBeUndefined();
   } finally {

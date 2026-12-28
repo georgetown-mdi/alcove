@@ -883,7 +883,10 @@ test.skipIf(process.platform === "win32")(
           [["1"]],
           logCollector(),
         ),
-      ).rejects.toThrow("disk full");
+      ).rejects.toMatchObject({
+        message: `The results file could not be written in the folder ${dir}.`,
+        cause: { message: "disk full" },
+      });
     } finally {
       vi.restoreAllMocks();
       fs.rmSync(dir, { recursive: true, force: true });
@@ -927,7 +930,9 @@ test.skipIf(process.platform === "win32")(
           [["1"]],
           logCollector(),
         ),
-      ).rejects.toThrow("no space left on device");
+      ).rejects.toMatchObject({
+        cause: { message: "no space left on device" },
+      });
       // 'finish' did fire: the rejection came from the close that followed it, not
       // from a stream that never flushed.
       expect(finished).toBe(true);

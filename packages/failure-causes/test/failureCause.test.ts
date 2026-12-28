@@ -294,6 +294,7 @@ const SAMPLES: {
     },
     { kind: "key-file-unusable", path: "/data/.alcove.key", problem: "newer" },
   ],
+  "partner-not-verified": [{ kind: "partner-not-verified" }],
   "partner-stopped-at-matching": [{ kind: "partner-stopped-at-matching" }],
   "partner-refused-certificate": [
     { kind: "partner-refused-certificate", certificate: "absent" },
@@ -465,6 +466,12 @@ const SAMPLES: {
   "sftp-host-key-not-pinned": [{ kind: "sftp-host-key-not-pinned" }],
   "sftp-host-key-not-trusted": [{ kind: "sftp-host-key-not-trusted" }],
   "sftp-host-key-not-read": [{ kind: "sftp-host-key-not-read" }],
+  "sftp-host-key-changed": [
+    {
+      kind: "sftp-host-key-changed",
+      presented: `SHA256:${"A".repeat(43)}`,
+    },
+  ],
   "sftp-server-not-ssh": [
     { kind: "sftp-server-not-ssh", answer: "closed-unanswered" },
     ...SFTP_PEER_ANSWER_SHAPES.map((shape) => ({
@@ -474,6 +481,42 @@ const SAMPLES: {
     })),
   ],
   "sftp-connections-refused": [{ kind: "sftp-connections-refused" }],
+  "sftp-server-unreachable": [
+    {
+      kind: "sftp-server-unreachable",
+      host: "sftp.example.org",
+      port: 22,
+      failure: "no-connection",
+      code: "ECONNREFUSED",
+    },
+    {
+      kind: "sftp-server-unreachable",
+      host: "sftp.example.org",
+      port: 22,
+      failure: "name-not-resolved",
+      code: "ENOTFOUND",
+    },
+    {
+      kind: "sftp-server-unreachable",
+      host: "sftp.example.org",
+      port: 22,
+      failure: "no-answer",
+      timedOutMs: 30_000,
+    },
+  ],
+  "sftp-sign-in-refused": [
+    { kind: "sftp-sign-in-refused", username: "ana", credential: "password" },
+    { kind: "sftp-sign-in-refused", username: "ana", credential: "key" },
+    {
+      kind: "sftp-sign-in-refused",
+      username: "ana",
+      credential: "password-and-key",
+    },
+    { kind: "sftp-sign-in-refused", username: "ana" },
+  ],
+  "sftp-folder-missing": [
+    { kind: "sftp-folder-missing", path: "/exchange/county" },
+  ],
   "sftp-key-exchange-unsupported": [
     { kind: "sftp-key-exchange-unsupported", missing: ["X25519"] },
   ],
@@ -510,6 +553,9 @@ const SAMPLES: {
   "result-not-delivered": [
     { kind: "result-not-delivered", failure: "stalled", timedOutMs: 60_000 },
     { kind: "result-not-delivered", failure: "write-failed" },
+  ],
+  "result-file-not-written": [
+    { kind: "result-file-not-written", path: "/work/results" },
   ],
   "terms-change-not-taken": [
     { kind: "terms-change-not-taken", reason: "unattended" },
@@ -826,8 +872,12 @@ describe("the failure-cause catalog", () => {
         "sftp-host-key-not-pinned",
         "sftp-host-key-not-trusted",
         "sftp-host-key-not-read",
+        "sftp-host-key-changed",
         "sftp-server-not-ssh",
         "sftp-connections-refused",
+        "sftp-server-unreachable",
+        "sftp-sign-in-refused",
+        "sftp-folder-missing",
         "sftp-key-exchange-unsupported",
         "sftp-connect-timed-out",
         "sftp-lock-file-not-created",
@@ -841,11 +891,20 @@ describe("the failure-cause catalog", () => {
       "No host key is pinned for the SFTP server, and this run cannot ask anyone to trust the key the server presents, so it did not connect.",
       "The SFTP server's host key was not trusted, so this run sent no credential and pinned nothing.",
       "This run could not read the SFTP server's host key, so it pinned nothing and sent no credential.",
+      `The SFTP server presented a host key with fingerprint SHA256:${"A".repeat(43)}, which is not the one this exchange expects, so this run did not sign in.`,
       "The SFTP server never identified itself: it accepted the connection and closed it having sent nothing, so the connection was most likely stopped in front of the server.",
       "The SFTP server did not identify itself: the first bytes it sent were an HTTP response, not an SSH identification string - most likely a web server, or a proxy or gateway intercepting this port.",
       "The SFTP server did not identify itself: the first bytes it sent were a TLS alert record, not an SSH identification string - most likely a service speaking TLS, or a TLS-terminating proxy.",
       "The SFTP server did not identify itself: the first bytes it sent were not an SSH identification string - most likely something other than an SSH server answering this port.",
       'The SFTP server is refusing connections from this address for a short time, usually after failed sign-ins: it answered "Not allowed at this time" where it should have identified itself.',
+      "The SFTP server at sftp.example.org port 22 could not be reached (ECONNREFUSED).",
+      "The SFTP server's host name sftp.example.org did not resolve to an address (ENOTFOUND).",
+      "The SFTP server at sftp.example.org port 22 did not complete the connection within 30 seconds.",
+      "The SFTP server refused the password for user ana.",
+      "The SFTP server refused the key for user ana.",
+      "The SFTP server refused the password and the key for user ana.",
+      "The SFTP server refused to sign in user ana, and this run has no password or key to offer.",
+      "The folder /exchange/county does not exist on the SFTP server.",
       "The SFTP server accepts no key exchange this device can perform: its crypto provider offers no X25519.",
       "The SFTP server did not complete the connection within 30 seconds, so no SFTP session was established.",
       "The SFTP server accepted this connection's key and then did not start SFTP within 1.5 seconds, so no SFTP session was established.",
@@ -862,12 +921,14 @@ describe("the failure-cause catalog", () => {
 
   test("an undelivered result reads as expected", () => {
     expect(
-      SAMPLES["result-not-delivered"].map((cause) =>
-        failureCauseSentence(cause),
-      ),
+      [
+        ...SAMPLES["result-not-delivered"],
+        ...SAMPLES["result-file-not-written"],
+      ].map((cause) => failureCauseSentence(cause)),
     ).toEqual([
       "Nothing more of the result left the process for 1 minute, so the reader has stopped taking it and what is past that point is lost.",
       "The result could not be written to stdout, so what is past the point it stopped is lost.",
+      "The results file could not be written in the folder /work/results.",
     ]);
   });
 
@@ -1828,6 +1889,49 @@ describe("failureCauseFromUntrusted", () => {
       { kind: "relay-connection-failed", failure: "lost", closeCode: "1006" },
     ],
     [
+      "a changed host key whose fingerprint is not one",
+      { kind: "sftp-host-key-changed", presented: "SHA256:trust me" },
+    ],
+    [
+      "a changed host key with no fingerprint",
+      { kind: "sftp-host-key-changed" },
+    ],
+    [
+      "an unreached SFTP server with no host",
+      {
+        kind: "sftp-server-unreachable",
+        port: 22,
+        failure: "no-connection",
+        code: "ECONNREFUSED",
+      },
+    ],
+    [
+      "an unreached SFTP server that reset the connection",
+      {
+        kind: "sftp-server-unreachable",
+        host: "sftp.example.org",
+        port: 22,
+        failure: "no-answer",
+        code: "ECONNRESET",
+      },
+    ],
+    [
+      "a refused SFTP sign-in with no user",
+      { kind: "sftp-sign-in-refused", credential: "password" },
+    ],
+    [
+      "a refused SFTP sign-in whose credential is off the list",
+      {
+        kind: "sftp-sign-in-refused",
+        username: "ana",
+        credential: "hunter2",
+      },
+    ],
+    [
+      "a missing SFTP folder with an empty path",
+      { kind: "sftp-folder-missing", path: "" },
+    ],
+    [
       "an SFTP answer shape off the list",
       { kind: "sftp-server-not-ssh", answer: "non-ssh", shape: "ftp" },
     ],
@@ -1898,6 +2002,10 @@ describe("failureCauseFromUntrusted", () => {
         failure: "write-failed",
         timedOutMs: 60_000,
       },
+    ],
+    [
+      "a results file not written, with an empty folder path",
+      { kind: "result-file-not-written", path: "" },
     ],
     [
       "a terms change's reason off the list",

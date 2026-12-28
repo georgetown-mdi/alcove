@@ -376,9 +376,8 @@ describe("a browser SFTP run whose folder cannot be used", () => {
     expect(failure).toBeInstanceOf(BrowserSftpFolderError);
     expect(failure).toMatchObject({ problem: "missing", folder: missing });
     expect(failureCauseOf(failure)).toEqual({
-      kind: "folder-missing",
+      kind: "sftp-folder-missing",
       path: missing,
-      code: "ENOENT",
     });
   });
 

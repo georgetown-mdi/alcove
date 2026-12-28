@@ -7,6 +7,7 @@ import {
 import {
   SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,
   failureCauseSentence,
+  markFailureCause,
 } from "@alcove/failure-causes/failureCause";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
@@ -42,9 +43,11 @@ const SEATS = ["inviter", "acceptor"] as const;
 
 function mismatch(): AuthenticationError {
   return markStatesItsOwnNextStep(
-    new AuthenticationError(
-      "The SFTP server's host key SHA256:presented matches no pinned key.",
-      { cause: new Error(BROWSER_HOST_KEY_MISMATCH_GUIDANCE) },
+    markFailureCause(
+      new AuthenticationError(
+        "The SFTP server's host key matches no pinned key.",
+      ),
+      { kind: "sftp-host-key-changed", presented: `SHA256:${"A".repeat(43)}` },
     ),
   );
 }
@@ -237,7 +240,7 @@ describe("a browser SFTP run stopped at an exchange folder", () => {
   test.each([
     [
       "missing",
-      `The folder ${SHOWN} does not exist (ENOENT). Ask your partner or the ` +
+      `The folder ${SHOWN} does not exist on the SFTP server. Ask your partner or the ` +
         "server's administrator which folder to use, then try again.",
     ],
     [

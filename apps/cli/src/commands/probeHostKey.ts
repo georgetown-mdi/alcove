@@ -12,6 +12,7 @@ import type { PeerIdentificationDiagnosis } from "../connection/sftpPeerIdentifi
 
 import { channelFromURL } from "../connectionFromUrl";
 import { SSH2SFTPClientAdapter } from "../connection/ssh2SftpAdapter";
+import { markRemedyContext } from "../failureRemedy";
 import { HOST_KEY_PROBE_DIALS_ONCE } from "../hostKeyTrust";
 import { peerIdentificationDiagnosisOf } from "../connection/sftpPeerIdentification";
 import { runOrExit } from "../util/exit";
@@ -305,7 +306,7 @@ export async function handler(argv: Arguments): Promise<void> {
         const diagnosis = json ? peerIdentificationDiagnosisOf(err) : undefined;
         if (diagnosis !== undefined)
           console.log(probeDiagnosisJsonLine(diagnosis));
-        throw err;
+        throw markRemedyContext(err, { sftpSettings: "host-key-probe" });
       });
       // The --json line is the command's sole result, so it goes to stdout via
       // console.log (like `alcove signing fingerprint`), keeping a

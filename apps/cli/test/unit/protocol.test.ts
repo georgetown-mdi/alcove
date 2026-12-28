@@ -2028,7 +2028,7 @@ test("a record the run was asked for and could not write warns on fd 3 and exits
 // says instead that nothing was written and that the run must not be re-run.
 const NO_RECORD_BUILT_WARNING =
   "no exchange record could be built for this exchange, so none was written; " +
-  "the exchange and its results succeeded and need not be re-run";
+  "the exchange completed, so do not run it again";
 
 test(
   "a record that could not be built warns and exits non-zero",
@@ -2097,7 +2097,8 @@ test("a result file that could not be written fails with the persistence-loss ex
   // so re-running would re-send this party's data for an exchange that already
   // happened. The run fails -- there is no result -- but it reaches the command
   // boundary with 73 rather than the 69 a transport fault gets, and the terminal
-  // event's `output` category names the finer distinction for a reader of fd 3.
+  // event's `output` category names the finer distinction for a reader of fd 3,
+  // with the cause and the step.
   const folderA = path.join(tmpDir, "out-a");
   fs.mkdirSync(resultFilePath(folderA, sampleRecord.createdAt), {
     recursive: true,
@@ -2149,6 +2150,15 @@ test("a result file that could not be written fails with the persistence-loss ex
   const terminal = lines[lines.length - 1];
   expect(terminal.type).toBe("error");
   expect(terminal.category).toBe("output");
+  expect(terminal.cause).toEqual({
+    kind: "result-file-not-written",
+    path: folderA,
+  });
+  expect(terminal.nextStep).toContain("do not run this exchange again");
+  expect(terminal.nextStep).toContain(folderA);
+  expect(terminal.message).toContain(
+    "The results file could not be written in the folder",
+  );
 }, 20_000);
 
 test("a partner-shaped output-phase fault exits 76, not the local write-loss code", async () => {
@@ -10265,8 +10275,11 @@ test.each([
     if (writeFails) {
       expect(linesNaming(keyFileA)).toEqual([]);
       expect(rendered).toBe(
-        `${sanitizeErrorForDisplay(initiator.reason)}\n` +
+        [
+          sanitizeErrorForDisplay(initiator.reason),
+          failureRemedy(initiator.reason),
           CUT_STEPS.completedWriteFailed(keyFileA, configPath),
+        ].join("\n"),
       );
     } else {
       expect(linesNaming(keyFileA)).toEqual([
@@ -12217,7 +12230,7 @@ test("a mismatched shared secret under --event-stream emits category security an
   }
 }, 20_000);
 
-test("an SFTP host-key mismatch under --event-stream emits category security and maps to exit 77", async () => {
+test("an SFTP host-key mismatch under --event-stream emits category security, its cause and its step, and maps to exit 77", async () => {
   // The pinned fingerprint is well-formed but matches no key, so core's real
   // hostVerifier wrap (driven by the mocked adapter's connect) fails closed
   // with its mismatch error.
@@ -12258,6 +12271,13 @@ test("an SFTP host-key mismatch under --event-stream emits category security and
   expect(lines[1].type).toBe("error");
   expect(lines[1].category).toBe("security");
   expect(lines[1].v).toBe(1);
+  expect(lines[1].cause).toEqual({
+    kind: "sftp-host-key-changed",
+    presented: expect.stringMatching(/^SHA256:/),
+  });
+  expect(lines[1].nextStep).toMatch(
+    /^Confirm the new fingerprint with whoever runs the server before you accept it\./,
+  );
 
   const exitSpy = captureProcessExit();
   try {

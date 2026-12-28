@@ -15,6 +15,7 @@ import type {
   MemoryShortfallFailure,
   RelayRegistrarUnreachableFailure,
   SetOverLimitFailure,
+  SftpServerUnreachableFailure,
   SinglePassOverLimitFailure,
   TurnCredentialNotMintedFailure,
 } from "@alcove/failure-causes/failureCause";
@@ -49,6 +50,22 @@ function relayRegistrarFailureFields(
             timedOutMs: toStreamCount(cause.timedOutMs),
           }
         : { failure: cause.failure, code: cause.code };
+  }
+}
+
+function sftpServerFailureFields(
+  cause: SftpServerUnreachableFailure,
+): SftpServerUnreachableFailure {
+  switch (cause.failure) {
+    case "no-connection":
+      return { failure: cause.failure, code: cause.code };
+    case "name-not-resolved":
+      return { failure: cause.failure, code: cause.code };
+    case "no-answer":
+      return {
+        failure: cause.failure,
+        timedOutMs: toStreamCount(cause.timedOutMs),
+      };
   }
 }
 
@@ -276,6 +293,7 @@ export const FAILURE_CAUSE_STREAM_FIELDS: {
         }
       : { kind: "key-file-unusable", path, problem: cause.problem };
   },
+  "partner-not-verified": () => ({ kind: "partner-not-verified" }),
   "partner-stopped-at-matching": () => ({
     kind: "partner-stopped-at-matching",
   }),
@@ -388,6 +406,10 @@ export const FAILURE_CAUSE_STREAM_FIELDS: {
   "sftp-host-key-not-pinned": () => ({ kind: "sftp-host-key-not-pinned" }),
   "sftp-host-key-not-trusted": () => ({ kind: "sftp-host-key-not-trusted" }),
   "sftp-host-key-not-read": () => ({ kind: "sftp-host-key-not-read" }),
+  "sftp-host-key-changed": ({ presented }) => ({
+    kind: "sftp-host-key-changed",
+    presented: redactAndSanitizeForDisplay(presented),
+  }),
   "sftp-server-not-ssh": (cause) =>
     cause.answer === "closed-unanswered"
       ? { kind: "sftp-server-not-ssh", answer: cause.answer }
@@ -397,6 +419,27 @@ export const FAILURE_CAUSE_STREAM_FIELDS: {
           shape: cause.shape,
         },
   "sftp-connections-refused": () => ({ kind: "sftp-connections-refused" }),
+  "sftp-server-unreachable": (cause) => ({
+    kind: "sftp-server-unreachable",
+    host: redactAndSanitizeForDisplay(cause.host, {
+      maxLength: FAILURE_CAUSE_PATH_MAX_LENGTH,
+    }),
+    port: cause.port,
+    ...sftpServerFailureFields(cause),
+  }),
+  "sftp-sign-in-refused": ({ username, credential }) => ({
+    kind: "sftp-sign-in-refused",
+    username: redactAndSanitizeForDisplay(username, {
+      maxLength: FAILURE_CAUSE_PATH_MAX_LENGTH,
+    }),
+    ...(credential === undefined ? {} : { credential }),
+  }),
+  "sftp-folder-missing": ({ path }) => ({
+    kind: "sftp-folder-missing",
+    path: redactAndSanitizeForDisplay(path, {
+      maxLength: FAILURE_CAUSE_PATH_MAX_LENGTH,
+    }),
+  }),
   "sftp-key-exchange-unsupported": ({ missing }) => ({
     kind: "sftp-key-exchange-unsupported",
     missing: [...missing],
@@ -426,6 +469,12 @@ export const FAILURE_CAUSE_STREAM_FIELDS: {
           timedOutMs: toStreamCount(cause.timedOutMs),
         }
       : { kind: "result-not-delivered", failure: cause.failure },
+  "result-file-not-written": ({ path }) => ({
+    kind: "result-file-not-written",
+    path: redactAndSanitizeForDisplay(path, {
+      maxLength: FAILURE_CAUSE_PATH_MAX_LENGTH,
+    }),
+  }),
   // The term is a configuration key the CLI read off its own schema; a value
   // outside the validator's pattern still reaches the stream escaped and cut.
   "terms-change-not-taken": (cause) =>

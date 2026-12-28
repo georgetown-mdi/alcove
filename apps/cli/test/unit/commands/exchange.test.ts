@@ -90,7 +90,7 @@ import { renderConfigTemplate } from "../../../src/configTemplate";
 import { streamOf, ttyStream, withStdin } from "../../stdinStream";
 import { captureProcessExit } from "../../exitCapture";
 import { fakeVault, type FakeVault } from "../../fakeVault";
-import { withExitCode } from "../../../src/util/exit";
+import { nextStepBeneathFailure, withExitCode } from "../../../src/util/exit";
 import { ERROR_CLASS_EXIT_CODES } from "../../exitCodeCases";
 
 const TEST_CONNECTION: ProtocolConnectionConfig = {
@@ -1674,7 +1674,7 @@ test("loadConfig rejects an unrecognized key in the authentication block", () =>
 });
 
 test("loadConfig hard-stops an expired token before any exchange", () => {
-  // (c) An `expires` in the past aborts at load time with a re-invite message,
+  // (c) An `expires` in the past aborts at load time with the re-invite step,
   // before any connection or key exchange. UsageError -> exit 64.
   fs.writeFileSync(configFile, YAML.stringify(minimalSFTPConfig));
   saveKeyFile(keyFile, {
@@ -1682,14 +1682,24 @@ test("loadConfig hard-stops an expired token before any exchange", () => {
     expires: "2020-01-01T00:00:00.000Z",
   });
   expect(() => loadConfig(baseOptions())).toThrow(UsageError);
-  let message = "";
+  let thrown: unknown;
   try {
     loadConfig(baseOptions());
   } catch (err) {
-    message = (err as Error).message;
+    thrown = err;
   }
-  expect(message).toContain("expired at 2020-01-01T00:00:00.000Z");
-  expect(message).toContain("no exchange was attempted");
+  expect(failureCauseOf(thrown)).toEqual({
+    kind: "shared-secret-unusable",
+    problem: "expired",
+    expires: "2020-01-01T00:00:00.000Z",
+    stage: "before-handshake",
+  });
+  expect((thrown as Error).message).toBe(
+    `the shared secret in ${keyFile} expired at 2020-01-01T00:00:00.000Z, ` +
+      "so no exchange was attempted.",
+  );
+  // The step is the event's `nextStep` and the line beneath the message.
+  const message = nextStepBeneathFailure(thrown) ?? "";
   // The inviting party's key file goes first (the offline invite refuses to
   // overwrite one); the acceptor's is replaced in place by accept. The online
   // forms are not a recovery route -- they abort on a pre-existing configuration

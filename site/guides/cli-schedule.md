@@ -144,7 +144,7 @@ Act on the exit code alone. A `69` that comes quickly (the server or folder was 
 | `64` | `0x40` | Bad input or configuration, or a refusal a retry repeats, such as an unpinned host key or your partner's changed terms. | Fix what the message names; do not retry unchanged. |
 | `65` | `0x41` | The key file is an older copy than your partner's, such as one restored from a backup. Nothing was sent. | Do not retry. Run from your newest copy of the key file, or re-invite. |
 | `66` | `0x42` | The input file is not there yet. | Retry once the input lands, then alert if it stays missing. |
-| `69` | `0x45` | The server, the shared folder or your partner could not be reached, or your partner never arrived; also a wrong SFTP password (`All configured authentication methods failed`), which a retry does not fix. | Retry up to a small fixed cap, then alert. |
+| `69` | `0x45` | The server, the shared folder or your partner could not be reached, or your partner never arrived; also a refused SFTP password or key (`The SFTP server refused the password for user`) or a folder missing on the server (`does not exist on the SFTP server`), which a retry does not fix. | Retry up to a small fixed cap, then alert. |
 | `70` | `0x46` | A fault inside Alcove. | Report it with the message; do not retry. |
 | `73` | `0x49` | The exchange completed, but a local file write did not. | Do not re-run; fix the local write the message names. |
 | `76` | `0x4C` | Your partner or the agreed terms refused the run. | Do not retry; contact the partner. |

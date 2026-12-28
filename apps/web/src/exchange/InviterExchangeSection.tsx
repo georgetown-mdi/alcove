@@ -9,7 +9,12 @@ import { dateTimeLabel, invitationUsable } from "@psi/formatting";
 import { mintedInvitation } from "@psi/invitation";
 import styles from "@styles/app.module.css";
 
-import { CopyRow, FailureAlert, FailureRecoveryButton } from "./RunSurface";
+import {
+  CopyRow,
+  FailureAlert,
+  FailureRecoveryButton,
+  START_PAGE_LABEL,
+} from "./RunSurface";
 import { RunSectionTail, useRunHeadingFocus } from "./RunSectionTail";
 import { InvitationFileDownload } from "./InvitationFileDownload";
 import { awaitingPartner } from "./exchangeRun";
@@ -263,6 +268,14 @@ export function InviterExchangeSection({
               label={startOverLabel}
               onAct={onStartOver}
               heldReason={reopenHeldReason}
+              {...recovery}
+            />
+          )}
+          {failure.offersStartPage === true && (
+            <FailureRecoveryButton
+              label={START_PAGE_LABEL}
+              onAct={onAbandon}
+              to="/quick"
               {...recovery}
             />
           )}

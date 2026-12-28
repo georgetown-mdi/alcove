@@ -195,6 +195,44 @@ describe("the stream field", () => {
     });
   });
 
+  it.each([
+    [
+      "host",
+      {
+        kind: "sftp-server-unreachable",
+        host: "sftp\u001b[2J.example.org",
+        port: 22,
+        failure: "name-not-resolved",
+        code: "ENOTFOUND",
+      },
+    ],
+    [
+      "username",
+      {
+        kind: "sftp-sign-in-refused",
+        username: "ana\u202e\u001b[2J",
+        credential: "password",
+      },
+    ],
+    [
+      "path",
+      { kind: "sftp-folder-missing", path: "/exchange/\u001b[2Jcounty" },
+    ],
+    [
+      "folder",
+      { kind: "result-file-not-written", path: "/work/\u001b[2Jresults" },
+    ],
+  ] as const)("escapes the %s of a cause that states one", (named, cause) => {
+    const field = named === "folder" ? "path" : named;
+    const raw = (cause as unknown as Record<string, string>)[field];
+    expect(failureCauseStreamField(cause)).toEqual({
+      ...cause,
+      [field]: sanitizeForDisplay(raw, {
+        maxLength: FAILURE_CAUSE_PATH_MAX_LENGTH,
+      }),
+    });
+  });
+
   it.each(["own", "invitation"] as const)(
     "states an %s relay as the source of a failed relay connection",
     (relaySource) => {
@@ -392,8 +430,30 @@ describe("the stream field", () => {
         thisSideOn: true,
       },
       { kind: "sftp-host-key-not-pinned" },
+      {
+        kind: "sftp-host-key-changed",
+        presented: `SHA256:${"A".repeat(43)}`,
+      },
+      { kind: "partner-not-verified" },
       { kind: "sftp-lock-file-not-created" },
       { kind: "sftp-connections-refused" },
+      {
+        kind: "sftp-server-unreachable",
+        host: "sftp.example.org",
+        port: 2222,
+        failure: "no-connection",
+        code: "ECONNREFUSED",
+      },
+      {
+        kind: "sftp-server-unreachable",
+        host: "sftp.example.org",
+        port: 2222,
+        failure: "no-answer",
+        timedOutMs: 30_000,
+      },
+      { kind: "sftp-sign-in-refused", username: "ana", credential: "key" },
+      { kind: "sftp-sign-in-refused", username: "ana" },
+      { kind: "sftp-folder-missing", path: "/exchange/county" },
     ] as const satisfies ReadonlyArray<FailureCause>) {
       const line = JSON.stringify({
         v: 1,
@@ -508,6 +568,7 @@ describe("the stream field", () => {
     for (const cause of [
       { kind: "result-not-delivered", failure: "stalled", timedOutMs: 60_000 },
       { kind: "result-not-delivered", failure: "write-failed" },
+      { kind: "result-file-not-written", path: "/work/results" },
     ] as const satisfies ReadonlyArray<FailureCause>) {
       const line = JSON.stringify({
         v: 1,

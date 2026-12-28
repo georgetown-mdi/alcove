@@ -71,10 +71,17 @@ export interface Ssh2SftpClientInternals {
      * The release awaits 'close' after the ssh2 Client's own end(), not
      * ssh2-sftp-client's, which disables the listener that clears this.sftp
      * on a later drop. 'ready' arms the subsystem-open bound
-     * (./sftpSubsystemOpen). See resolveTransportCloseSeams().
+     * (./sftpSubsystemOpen), and the last three say how a dial ended
+     * (./sftpDialEnding). See resolveTransportCloseSeams().
      */
-    once?(event: "close" | "ready", listener: () => void): void;
-    removeListener?(event: "close" | "ready", listener: () => void): void;
+    once?(
+      event: "close" | "ready" | "handshake" | "error",
+      listener: (detail?: unknown) => void,
+    ): void;
+    removeListener?(
+      event: "close" | "ready" | "handshake" | "error",
+      listener: (detail?: unknown) => void,
+    ): void;
     /**
      * Sets `SHARED_SSH2_CLIENT_MAX_EVENT_LISTENERS` (ssh2SftpAdapter.ts) once
      * at construction; a missing member warns rather than failing a dial.

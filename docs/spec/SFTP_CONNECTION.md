@@ -181,12 +181,13 @@ The enforcing verifier accepts a presented key matching *any* listed fingerprint
 The single-fingerprint form is the one-element case and behaves identically.
 The verifier records the *matched* pin as the observed host key (`FileSyncConnection.observedHostKey`) -- the one fingerprint the server actually presented, not the whole set -- so the cross-party reconciliation below still compares one observed key per party even when each party pins several.
 The set membership lives in one tested primitive (`matchHostKeyFingerprint`, `packages/core/src/utils/sshHostKey.ts`), so there is a single decode-and-compare implementation.
-On a mismatch the error's own message names the presented fingerprint and how many pins were compared against; the set itself rides a labelled cause link of its own, so a many-pin config spends its own link's budget rather than the re-pin instruction's (see [Message display budgets](DISPLAY_REDACTION.md#message-display-budgets)).
+On a mismatch the error's own message names the presented fingerprint and how many pins were compared against; the set itself rides a labelled cause link of its own, so a many-pin config spends its own link's budget rather than the refusal's (see [Message display budgets](DISPLAY_REDACTION.md#message-display-budgets)).
 
 The control is fail-closed on every path.
 A mismatch, a malformed or empty blob, or any error inside the callback results in `verify(false)`, which ssh2 raises as a fatal handshake error whose message contains `Host denied (verification failed)` -- before authentication, so no credential is presented to an unverified server.
 The CLI adapter treats that rejection as terminal and does not retry it: retrying would only re-run the key exchange against the same untrusted host.
 The `Host denied` message fragment is an ssh2 internal assumption recorded in the [SFTP-stack upgrade checklist](SFTP_STACK.md#host-key-diagnostics-and-authentication); even if a future version renamed it, core re-wraps the same rejection into an `SFTP host-key verification failed:` message and the outcome is unchanged, only slower.
+The refusal holds the catalog cause `sftp-host-key-changed` with the presented fingerprint, and each application states its own recovery step for that cause.
 The mismatch message names the presented fingerprint and key type so an operator can distinguish a legitimate key rotation from an attack.
 The key type is the server's choice within the bound below, so it rides a labelled cause link of its own (see [Message display budgets](DISPLAY_REDACTION.md#message-display-budgets)) and is escaped at the display boundary before it reaches the operator's terminal or log.
 A changed key is never auto-accepted -- there is no standing always-accept flag (which would be permanent trust-on-first-use disguised as protection).
@@ -299,11 +300,31 @@ Six constraints hold it:
 - It is **byte-bounded**: at most 512 bytes are retained -- each delivery truncated to that bound before it is held -- and at most 128 of them are included into the diagnostic, so a peer answering with megabytes neither holds memory here nor spends the operator's output.
   The bound is on what is retained, not on what transits: the socket is never paused, so a single delivery of up to the stream's high-water mark (64 KiB, measured) reaches the read callback before the stop rule fires, and 512 bytes of it survive that callback.
 - Its **verdict comes from the read**, never from the rejection's text, which decides only whether to look.
-  A peer that turns out to be an SSH server, and a connection that cannot be made at all, are reported as nothing: the operator keeps the rejection they already had.
+  A peer that turns out to be an SSH server, and a second connection that cannot be made, are reported as nothing: the operator keeps the rejection they already had.
   So a stack that reworded its rejection degrades to the undiagnosed failure, never to a wrong diagnosis.
 - It **changes no dial's classification**.
   A rejection the adapter already treats as terminal -- a host-key refusal, a key exchange this process cannot perform -- is left with the message that classification reads, checked before the diagnosis rather than assumed disjoint from it.
   A peer-identification failure is itself no verdict: it stays the transient dial failure it was, retried on the connect loop and skipped-and-retried on the cycle-start path, because it is derived from bytes the peer chose and no party that answers the port may end an unattended exchange by answering it wrongly.
+
+**A dial that never reached the server, and a refused sign-in.**
+Neither takes the read: this side's own evidence says which it is (`apps/cli/src/connection/sftpFailureCause.ts`).
+A refused or unroutable connection, a host name that does not resolve, and a connect timeout take the `sftp-server-unreachable` cause, which names the host and port; a refused sign-in takes `sftp-sign-in-refused`, which names the user and whether a password, a key or both were offered, and never their value.
+The rejection's text decides none of these, since ssh2 raises the description of a server's `SSH_MSG_DISCONNECT` as an error message and a server can write any words there.
+What each rests on instead:
+
+- **A connection or a name lookup that failed**: the network error code of this host's own socket or resolver.
+- **A connect timeout**: ssh2's connect timer ended the dial (`level` `client-timeout` on the ssh2 client's `error` event, before its `ready` event).
+- **A refused sign-in**: the key exchange completed, so the server had proved a host key the verifier accepted (the client's `handshake` event), and ssh2 then ran out of sign-in methods (`level` `client-authentication` with no `code`; a key this side could not sign with has one).
+
+`apps/cli/src/connection/sftpDialEnding.ts` reads the last two from the events of the one dial that failed, since ssh2-sftp-client drops the `level` from its rejection.
+A failure with none of this evidence, a disconnect before the key exchange included, is reported as it stands.
+A disconnect with reason 11 raises no error in ssh2, so where the server also keeps the socket open the dial ends on the connect timer and is reported as a connect timeout.
+
+An exchange directory the server answers no such file for takes `sftp-folder-missing`.
+Each keeps the stack's rejection as its cause link, and none changes a dial's classification: the connect loop retries the first two as before, and all three exit 69.
+The first two are for a run's first connection only.
+Once the run has connected, a re-dial that fails either way takes neither cause: the server was reached and had accepted the same credential, so the run ends with the account of a lost server instead, a refused sign-in included ([SFTP_SESSION_RECOVERY.md](SFTP_SESSION_RECOVERY.md#sftp-mid-exchange-session-recovery)).
+Held by `apps/cli/test/integration/sftpFailureCauses.test.ts`, on both server backends.
 
 What the operator is told partitions by chooser, as the refusals above do: the diagnosis sentence is the message, the catalog's sentence for the `sftp-server-not-ssh` or `sftp-connections-refused` cause the failure is tagged with, and the recovery step is the CLI's remedy for that cause, beneath the chain rather than a link of it; the configured endpoint is a link of its own (unbounded in the config schema and, on the acceptor route, copied from the partner's invitation).
 **The peer's excerpt is a link of its own** -- adversary-chosen bytes, which the display boundary escapes and caps within that link alone (see [Message display budgets](DISPLAY_REDACTION.md#message-display-budgets)).
@@ -411,17 +432,17 @@ A limit: a file name the server lists is used as the server gives it, joined to 
   `establishBrowserHostKeyTrust` refuses, before contacting the server, an exchange any entry of whose `host_key_fingerprint` starts with `@`, saying the fingerprint is given as a file reference the browser cannot read and that the operator should enter the fingerprint itself, a `SHA256:` value, as the SFTP server's fingerprint, then run the exchange again.
   Without that refusal the connect would compare the server's key with the literal path and report a mismatch.
 - **The refusal's recovery step.**
-  A mismatch is refused with core's message and the browser's own recovery step in place of the CLI's: if the server's administrator confirms the key was changed, enter the new fingerprint in the SFTP connection, then run the exchange again.
-  The run connection (`apps/web/src/psi/transport/sftpRunConnection.ts`) gives core that step (`hostKeyMismatchGuidance`); the CLI's, which names a configuration edit or an interactive re-run, is core's default.
-  The run connection marks that refusal as stating its own next step (`markStatesItsOwnNextStep`), so the inviter's and the acceptor's alerts show the refusal with the browser's step as their message, in place of the fixed copy for a failed partner check.
-  Both alerts take the title "The SFTP server's key does not match" (`HOST_KEY_MISMATCH_TITLE` in `apps/web/src/exchange/runFailure.ts`, `isBrowserHostKeyMismatch` in `apps/web/src/psi/transport/browserSsh/browserHostKeyMismatch.ts`).
+  A mismatch is refused with core's message and the browser's own recovery step for its cause: confirm the new fingerprint with whoever runs the server before accepting it, and if the server's administrator confirms the key was changed, enter the new fingerprint in the SFTP connection, then run the exchange again.
+  The step is the web application's remedy for `sftp-host-key-changed` (`WEB_FAILURE_REMEDIES` in `apps/web/src/exchange/webFailureRemedy.ts`).
+  The run connection (`apps/web/src/psi/transport/sftpRunConnection.ts`) marks that refusal as stating its own next step (`markStatesItsOwnNextStep`), so the inviter's and the acceptor's alerts show the refusal with the browser's step as their message, in place of the fixed copy for a failed partner check.
+  Both alerts take the title "The SFTP server's key does not match" (`HOST_KEY_MISMATCH_TITLE` in `apps/web/src/exchange/webFailureRemedy.ts`, `isBrowserHostKeyMismatch` in `apps/web/src/psi/transport/browserSsh/browserHostKeyMismatch.ts`).
   Each offers one action, "Change SFTP connection" (`CHANGE_SFTP_CONNECTION_LABEL`), back to where that party's SFTP connection is set, and no Try again.
   The inviter's goes to Review & create and replaces the invitation, whose link then stops working.
   The acceptor's goes to the columns step and keeps the invitation, which stays valid until it expires.
   Each alert says what its action does to the invitation.
   Neither offers a fresh invitation without that change, since one alone would pin the same key.
 - **A refused sign-in.**
-  Each refusal that stops a run before it signs in is marked as stating its own next step (`markStatesItsOwnNextStep`), as a mismatch is, and both seats' alerts show its message in place of the copy for a temporary connection problem (`browserSftpSignInRecovery` in `apps/web/src/psi/transport/browserSsh/browserSftpSignInRefusal.ts`).
+  Each refusal that stops a run before it signs in is marked as stating its own next step (`markStatesItsOwnNextStep`), as a mismatch is, and both seats' alerts show its message in place of the generic copy (`browserSftpSignInRecovery` in `apps/web/src/psi/transport/browserSsh/browserSftpSignInRefusal.ts`).
   An empty or refused password takes the title "Could not sign in to the SFTP server" and the mismatch's one action, since the fix is in the SFTP connection.
   Each seat's alert takes the password again beside Try again, on the same invitation, since the password is typed at the run and dropped when it ends.
   A server that takes no password takes the same title.
@@ -454,7 +475,7 @@ A limit: a file name the server lists is used as the server gives it, joined to 
   Where the partner has the setting on and this side does not, the remedy asks the partner to run with Alcove's default file handling or the operator to use the command-line tool; where this side has it on, it asks the partner to run with the same file handling as this side.
 - **A folder the run cannot use.**
   A server that answers the listing of an exchange directory, or the open of a temporary file this party writes in one, or of its own hello or joining sentinel, which `write_without_renaming` writes at their final names, with no such file or permission denied ends the run with `BrowserSftpFolderError` (`apps/web/src/psi/transport/browserSftpFolderError.ts`), which names the directory and says that it is missing, or that the account may not read it or write to it.
-  A missing directory is tagged with the catalog's `folder-missing` cause.
+  A missing directory is tagged with the catalog's `sftp-folder-missing` cause.
   The alert takes the title "A folder on the SFTP server could not be used", escapes the directory, which can be the partner's from the invitation, and offers Try again.
   A refused read of the partner's file is not reported as the directory's.
 - **The observed key is advertised.**

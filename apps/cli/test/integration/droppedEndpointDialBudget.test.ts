@@ -6,6 +6,7 @@ import { startInProcessSftpServer } from "../sftpServer";
 import type { InProcessSftpServer } from "../sftpServer";
 import { serverAuth } from "../sftpServer/testContext";
 import { inProcessOnly } from "../sftpBackendGate";
+import { expectConnectDeadline } from "./connectDeadline";
 
 // What the connect budget bounds against an endpoint that accepts the TCP
 // connection and then answers nothing -- what a dropped endpoint looks like
@@ -70,7 +71,7 @@ inProcessOnly(
 
       // The pre-authentication deadline is the one that fires, so what the
       // total is made of is the connect budget rather than some later phase.
-      expect((rejection as Error).message).toContain("handshake");
+      expectConnectDeadline(rejection, CONNECT_BUDGET_MS);
       // The server's own count is what proves the attempt structure: one
       // dial the operator asked for, plus the three re-dials the reconnect
       // setting allows.

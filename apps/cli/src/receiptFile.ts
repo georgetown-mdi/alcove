@@ -54,14 +54,15 @@ export function writeDualSignedRecord(
     return undefined;
   } catch (err) {
     log.warn(
-      "the exchange and signature swap succeeded but the signed receipt " +
+      "the exchange and its signature swap completed, but the signed receipt " +
         `could not be written (${sanitizeErrorForDisplay(err)}); ` +
-        "the results above are unaffected and the exchange need not be re-run",
+        "do not run the exchange again, which would send your data a second " +
+        "time",
     );
     return (
       `the signed receipt could not be written to ${receiptFilePath}; the ` +
-      "exchange and its signature swap succeeded and need not be re-run, so " +
-      "this exchange has no receipt file"
+      "exchange and its signature swap completed, so do not run it again, " +
+      "and it has no receipt file"
     );
   }
 }

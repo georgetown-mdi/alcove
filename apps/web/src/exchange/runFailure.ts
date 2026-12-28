@@ -115,8 +115,10 @@ import { quickExchangeSftpRefusalCopy } from "@console/quickExchangeSftpRefusal"
 
 import {
   COORDINATION_SERVER_CONNECTION_FAILED_TITLE,
+  HOST_KEY_MISMATCH_TITLE,
   NO_DIRECT_CONNECTION_TITLE,
   PARTNER_CHANNEL_NOT_RELIABLE_TITLE,
+  SFTP_SIGN_IN_REFUSED_TITLE,
   UNREAD_MESSAGES_OVER_LIMIT_TITLE,
   defaultRelayOffStep,
   noDirectConnectionStep,
@@ -270,9 +272,14 @@ export interface RunFailure {
   retryStep?: string;
   /** Set when the failure's own message states a step outside this
    * application, as for an SFTP server that takes no password or a
-   * coordination server certificate this host does not trust. The seat offers
-   * no action. */
+   * coordination server certificate this host does not trust, or leaves the
+   * step to the report beneath it. The seat offers no action, save the start
+   * page where {@link offersStartPage} is set. */
   stepOutsideApp?: true;
+  /** Set beside {@link stepOutsideApp} where the report may state no step: the
+   * inviter's and the acceptor's seat then offer the start page, the only way
+   * out of the run on a narrow screen. */
+  offersStartPage?: true;
   /** Set when a file with this side's name appeared while the partner never
    * arrived, so both sides likely set the same name. The seat offers its way
    * back to the settings, where that name is set, beside its retry. */
@@ -1062,8 +1069,13 @@ function lostWriteContent(
   // where the retryable category below withholds it: this copy accounts for
   // nothing beyond a local write and the alert offers no retry, so the cause
   // is the whole of what the operator has to act on.
-  const cause = sanitizedFailureMessage(error);
   const consoleReported = error instanceof RelayedTerminalError;
+  // The CLI's next step for a results file it could not write repeats
+  // `doNotRepeat`.
+  const cause =
+    consoleReported && error.failureCause?.kind === "result-file-not-written"
+      ? relayedReport(error)
+      : sanitizedFailureMessage(error);
   return {
     category,
     title: "Results unavailable",
@@ -1305,14 +1317,8 @@ function relayedTerminalContent(
   // catalog's sentence with the console's own remedy, and the CLI's steps about
   // the proxy beneath it. The rest of the CLI's report is left out, since its
   // remedy names a command-line flag this operator does not set.
-  // The one security cause is the coordination server's certificate, which says
-  // nothing about the partner.
   const causeCopy =
-    error instanceof RelayedTerminalError &&
-    error.failureCause !== undefined &&
-    (category === "exchange" ||
-      category === "config" ||
-      error.failureCause.kind === "coordination-certificate-unverified")
+    error instanceof RelayedTerminalError && error.failureCause !== undefined
       ? consoleFailureForCause(error.failureCause, {
           thisSideNamed,
           deleteModeSweep: sweepExchangeFiles && !retainFiles,
@@ -1345,7 +1351,14 @@ function relayedTerminalContent(
         ? { category: "config" as const, settingsCannotResolve: true as const }
         : cause.kind === "partner-refused-certificate"
           ? { category: "exchange" as const }
-          : { category }),
+          : // The pin, the sign-in and the folder are this party's own
+            // settings, so each seat offers its way back to them and keeps
+            // the exchange.
+            cause.kind === "sftp-host-key-changed" ||
+              cause.kind === "sftp-sign-in-refused" ||
+              cause.kind === "sftp-folder-missing"
+            ? { category: "config" as const }
+            : { category }),
       ...causeCopy,
       message: withProxyStepsBeneath(causeCopy.message, error),
       // A certificate the host does not trust is fixed outside the app, and a
@@ -1363,7 +1376,8 @@ function relayedTerminalContent(
       // the count failed, the
       // transport's own error, the registrar's own answer, the files the
       // entry check found, why the configuration could not be written, what a
-      // rename met, or what a wait was for or found.
+      // rename met, which fingerprints were pinned, or what a wait was for or
+      // found.
       ...((cause.kind === "set-over-limit" && cause.limit === "uncounted") ||
       cause.kind === "message-write-unconfirmed" ||
       cause.kind === "no-direct-connection" ||
@@ -1371,6 +1385,7 @@ function relayedTerminalContent(
       cause.kind === "shared-name-at-entry" ||
       cause.kind === "payload-columns-not-recorded" ||
       cause.kind === "rename-refused" ||
+      cause.kind === "sftp-host-key-changed" ||
       (cause.kind === "inactivity-limit-reached" && cause.wait !== "message") ||
       ((cause.kind === "inactivity-limit-reached" ||
         cause.kind === "key-exchange-timed-out") &&
@@ -1576,6 +1591,23 @@ function securityContent(
       message: sanitizedFailureMessage(error),
     };
   }
+  // A security failure the command line reported that is not the partner
+  // check: it may say nothing about the partner, so the report states it, and
+  // no action here is known to be the step it needs.
+  if (
+    error instanceof RelayedTerminalError &&
+    error.failureCause?.kind !== "partner-not-verified"
+  )
+    return {
+      category,
+      title: "The exchange stopped on a security check",
+      message:
+        "The run stopped on a security check. The report below says which " +
+        "one. If there is something for you to do, the report says that too.",
+      stepOutsideApp: true,
+      offersStartPage: true,
+      ...reportedCauseFields(sanitizedFailureMessage(error)),
+    };
   // The authenticated key exchange failed closed: this connection could not
   // be confirmed as the invited partner. Not retryable -- a silent retry
   // would re-run into the same wrong secret, or into a peer that is
@@ -1805,6 +1837,10 @@ function unattributedFailureContent(
   error: unknown,
   { channel, seat }: ResolvedFailureContext,
 ): FailureContent {
+  // A rejection that is not an `Error` has no chain to attribute, and its
+  // `String()` form displays as `undefined` or `[object Object]` under a label
+  // promising the exchange's own account of the failure.
+  const reported = error instanceof Error ? sanitizedFailureMessage(error) : "";
   // Generic, retryable transport/exchange failure, a mid-run drop among them --
   // agreed payload columns may already have flowed to the authenticated partner,
   // so the copy must not claim the data stayed local. The error's own text can be
@@ -1812,29 +1848,25 @@ function unattributedFailureContent(
   // attribute, so it goes to `reportedCause` for the alert's labeled block rather
   // than into this copy (docs/notes/reported-failure-cause.md).
   //
-  // A filedrop run never opens a connection: its two halves rendezvous through a
-  // synced shared folder, so a temporary-connection message misdirects. Its
-  // copy names no cause, since a partner that never arrived is stated above
-  // and anything else is the report's to state. Both messages are built from
-  // operator-known facts alone and keep the retry affordance.
+  // Where there is a report, the copy points at it and guesses no cause: a
+  // missing column would otherwise read as a connection problem. Without one,
+  // it states the usual cause for the channel; a filedrop run opens no
+  // connection, so its copy names the shared folder. Every message is built
+  // from operator-known facts alone and keeps the retry affordance.
   return {
     category,
     title: "Exchange failed",
     message:
-      channel === "filedrop"
-        ? "The exchange through the shared folder stopped before it " +
-          `finished. ${SHARED_FOLDER_SYNC_STEP}`
-        : "The exchange could not be completed - usually " +
-          `${TEMPORARY_CONNECTION_PROBLEM}.`,
+      reported.trim() !== ""
+        ? "The exchange stopped before it finished. The reason is below."
+        : channel === "filedrop"
+          ? "The exchange through the shared folder stopped before it " +
+            `finished. ${SHARED_FOLDER_SYNC_STEP}`
+          : "The exchange could not be completed - usually " +
+            `${TEMPORARY_CONNECTION_PROBLEM}.`,
     ...(failedWithDefaultRelayOff(error) &&
       relayRetry(defaultRelayOffStep(seat), seat, true)),
-    // A rejection that is not an `Error` has no chain to attribute, and its
-    // `String()` form displays as `undefined` or `[object Object]` under a label
-    // promising the exchange's own account of the failure. The fixed copy above
-    // stands in its place.
-    ...reportedCauseFields(
-      error instanceof Error ? sanitizedFailureMessage(error) : "",
-    ),
+    ...reportedCauseFields(reported),
   };
 }
 
@@ -1890,16 +1922,14 @@ function failureContentFor(
   return unattributedFailureContent(category, error, context);
 }
 
-/** The alert's title when the SFTP server's host key matched no pin. */
-export const HOST_KEY_MISMATCH_TITLE = "The SFTP server's key does not match";
+export {
+  HOST_KEY_MISMATCH_TITLE,
+  SFTP_SIGN_IN_REFUSED_TITLE,
+} from "@exchange/webFailureRemedy";
 
 /** The alert's title when the operator's first-use answer gave no pin. */
 export const SFTP_KEY_NOT_TRUSTED_TITLE =
   "The SFTP server's key was not trusted";
-
-/** The alert's title when a browser SFTP run's password sign-in failed. */
-export const SFTP_SIGN_IN_REFUSED_TITLE =
-  "Could not sign in to the SFTP server";
 
 /** The inviter's alert when the SFTP server takes no password. */
 export const SFTP_NO_PASSWORD_INVITER_MESSAGE =

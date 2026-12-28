@@ -2,7 +2,7 @@
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 
 import { createElement } from "react";
 
@@ -14,10 +14,14 @@ import { ConnectionError } from "@alcove/errors/errors";
 
 import "@mantine/core/styles.css";
 
+import { AcceptorExchangeSection } from "@exchange/AcceptorExchangeSection";
+import { InviterExchangeSection } from "@exchange/InviterExchangeSection";
 import { WebAcceptorExchangeSection } from "@web/WebAcceptorExchangeSection";
 import { WebInviterExchangeSection } from "@web/WebInviterExchangeSection";
 import { failureFor } from "@exchange/runFailure";
 import { initialRun } from "@exchange/exchangeRun";
+
+import { RelayedTerminalError } from "@psi/jobClient/serverJobExchangeDriver";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 
@@ -47,6 +51,8 @@ afterEach(async () => {
 const EXPIRES = new Date(Date.now() + 60 * 60 * 1000).toISOString();
 
 const FRESH_INVITATION = "Start over with a fresh invitation";
+
+const START_PAGE = "Go to start page";
 
 /** The error the browser's rendezvous raises for `cause`. */
 function registrationError(cause: FailureCause, kind: "transport" | "usage") {
@@ -85,18 +91,31 @@ const KINDS: Array<{
   },
 ];
 
-function renderInviter(failure: RunFailure): void {
-  const invitation: Pick<
-    GeneratedInvitation,
-    "encoded" | "deepLink" | "expires"
-  > = {
-    encoded: "TOKEN",
-    deepLink: "https://psi.alcoveproject.org/accept#TOKEN",
-    expires: EXPIRES,
-  };
+const INVITER_INVITATION = {
+  encoded: "TOKEN",
+  deepLink: "https://psi.alcoveproject.org/accept#TOKEN",
+  expires: EXPIRES,
+} satisfies Pick<
+  GeneratedInvitation,
+  "encoded" | "deepLink" | "expires"
+> as GeneratedInvitation;
+
+const ENDPOINT = { channel: "sftp", host: "sftp.example.org" } as const;
+
+const ACCEPTOR_INVITATION = {
+  source: "reviewed",
+  terms: { expires: EXPIRES, connectionEndpoint: ENDPOINT },
+  endpoint: ENDPOINT,
+  invitationReference: "00000000-0000-4000-8000-000000000001",
+} as unknown as AcceptableInvitation;
+
+function renderInviter(
+  failure: RunFailure,
+  onAbandon: () => void = () => {},
+): void {
   app.render(
     createElement(WebInviterExchangeSection, {
-      invitation: invitation as GeneratedInvitation,
+      invitation: INVITER_INVITATION,
       inviterName: "County Health Department",
       run: initialRun("inviter"),
       outputs: undefined,
@@ -106,22 +125,18 @@ function renderInviter(failure: RunFailure): void {
       partnerAcceptsByCli: false,
       onTryAgain: () => {},
       onStartOver: () => {},
-      onAbandon: () => {},
+      onAbandon,
     }),
   );
 }
 
-function renderAcceptor(failure: RunFailure): void {
-  const endpoint = { channel: "sftp", host: "sftp.example.org" } as const;
-  const invitation = {
-    source: "reviewed",
-    terms: { expires: EXPIRES, connectionEndpoint: endpoint },
-    endpoint,
-    invitationReference: "00000000-0000-4000-8000-000000000001",
-  } as unknown as AcceptableInvitation;
+function renderAcceptor(
+  failure: RunFailure,
+  onAbandon: () => void = () => {},
+): void {
   app.render(
     createElement(WebAcceptorExchangeSection, {
-      invitation,
+      invitation: ACCEPTOR_INVITATION,
       run: initialRun("acceptor"),
       outputs: undefined,
       failure,
@@ -131,18 +146,151 @@ function renderAcceptor(failure: RunFailure): void {
       onTryAgainWithDefaultRelay: () => {},
       onFixColumns: () => {},
       onChangeConnectionSettings: () => {},
-      onAbandon: () => {},
+      onAbandon,
     }),
   );
 }
 
+/** The controls the alert offers. */
+function alertControls(): Array<HTMLElement> {
+  return Array.from(
+    app.container.querySelectorAll<HTMLElement>(
+      '[role="alert"] button, [role="alert"] a',
+    ),
+  );
+}
+
+function controlNames(): Array<string> {
+  return alertControls().map((control) => control.textContent.trim());
+}
+
 /** Whether the alert offers a control named `name`. */
 function offers(name: string): boolean {
-  return Array.from(
-    app.container.querySelectorAll('[role="alert"] button, [role="alert"] a'),
-    (control) => control.textContent.trim(),
-  ).includes(name);
+  return controlNames().includes(name);
 }
+
+const SEATS = [
+  { seat: "inviter", render: renderInviter },
+  { seat: "acceptor", render: renderAcceptor },
+] as const;
+
+function relayedError(report: string, cause: FailureCause | undefined) {
+  return Object.assign(new RelayedTerminalError(report), {
+    failureCause: cause,
+  });
+}
+
+function relayedSecurityFailure(
+  seat: "inviter" | "acceptor",
+  cause?: FailureCause,
+): RunFailure {
+  return failureFor(
+    "security",
+    relayedError("a message failed its integrity check", cause),
+    { channel: "sftp", seat },
+  );
+}
+
+// A security failure the console relays with no cause it knows may say nothing
+// about the partner or the invitation, so neither seat offers a new one. The
+// top bar has no link on a narrow screen, so the start page is offered.
+describe.each(SEATS)(
+  "a relayed security failure, $seat",
+  ({ seat, render }) => {
+    test("with no cause offers the start page alone", async () => {
+      const onAbandon = vi.fn();
+      render(relayedSecurityFailure(seat), onAbandon);
+
+      await expect.element(page.getByRole("alert")).toBeVisible();
+      expect(controlNames()).toEqual([START_PAGE]);
+      const [startPage] = alertControls();
+      expect(startPage.getAttribute("href")).toBe("/quick");
+      expect(page.getByRole("alert").element().textContent).not.toMatch(
+        /invitation/i,
+      );
+
+      startPage.addEventListener("click", (event) => event.preventDefault());
+      await userEvent.click(startPage);
+      expect(onAbandon).toHaveBeenCalledTimes(1);
+    });
+
+    test("with a failed partner check offers a fresh invitation", async () => {
+      render(relayedSecurityFailure(seat, { kind: "partner-not-verified" }));
+
+      await expect.element(page.getByRole("alert")).toBeVisible();
+      expect(controlNames()).toEqual([FRESH_INVITATION]);
+    });
+
+    test("leaves another failure whose step is outside this app with no action", async () => {
+      const cause = {
+        kind: "coordination-certificate-unverified",
+        check: "failed",
+      } as const;
+      render(
+        failureFor(
+          "exchange",
+          relayedError(failureCauseSentence(cause), cause),
+          {
+            channel: "browser",
+            seat,
+          },
+        ),
+      );
+
+      await expect.element(page.getByRole("alert")).toBeVisible();
+      expect(controlNames()).toEqual([]);
+    });
+  },
+);
+
+describe("the start page offered over a record not downloaded", () => {
+  const onAbandon = vi.fn();
+  const shared = {
+    run: initialRun("inviter"),
+    outputs: undefined,
+    onTryAgain: () => {},
+    onAbandon,
+    keepOpen: [],
+    runFiles: undefined,
+    recordConfirm: { title: "Leave this record?", body: "It is deleted." },
+  };
+  test.each([
+    {
+      seat: "inviter",
+      section: () =>
+        createElement(InviterExchangeSection, {
+          ...shared,
+          invitation: INVITER_INVITATION,
+          failure: relayedSecurityFailure("inviter"),
+          warnings: [],
+          partnerAcceptsByCli: true,
+          onStartOver: () => {},
+        }),
+    },
+    {
+      seat: "acceptor",
+      section: () =>
+        createElement(AcceptorExchangeSection, {
+          ...shared,
+          invitation: ACCEPTOR_INVITATION,
+          failure: relayedSecurityFailure("acceptor"),
+          runWarnings: [],
+          onFixColumns: () => {},
+          freshInvitationNote: "a note on the next invitation",
+        }),
+    },
+  ])("is confirmed first in the $seat's seat", async ({ section }) => {
+    onAbandon.mockClear();
+    app.render(section());
+
+    await expect.element(page.getByRole("alert")).toBeVisible();
+    expect(controlNames()).toEqual([START_PAGE]);
+    expect(page.getByText("a note on the next invitation").query()).toBeNull();
+    await userEvent.click(page.getByRole("button", { name: START_PAGE }));
+    await expect.element(page.getByText("It is deleted.")).toBeVisible();
+    expect(onAbandon).not.toHaveBeenCalled();
+  });
+});
 
 describe.each(KINDS)("a $name registration failure", (spec) => {
   const failure = (seat: "inviter" | "acceptor") =>

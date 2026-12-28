@@ -103,7 +103,7 @@ test(
       );
       expectNonSshAnswerDiagnosis(links.slice(1), peer);
       expect(failureRemedy(raised)).toMatch(
-        /^Check that the configured host and port/,
+        /^Check that the host and port name the SFTP service/,
       );
       expect(diagnosisCount(links)).toBe(1);
       expect(peer.accepted().silent).toBe(1);

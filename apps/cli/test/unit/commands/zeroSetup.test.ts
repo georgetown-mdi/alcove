@@ -33,7 +33,11 @@ import type {
   ExchangeBootstrapResult,
   PreparedExchange,
 } from "@alcove/core/exchange";
-import { PERSISTENCE_LOSS_EXIT_CODE } from "@alcove/cli-contract";
+import {
+  PERSISTENCE_LOSS_EXIT_CODE,
+  UNAVAILABLE_EXIT_CODE,
+} from "@alcove/cli-contract";
+import { failureCauseError } from "@alcove/failure-causes/failureCause";
 
 import {
   builder,
@@ -993,6 +997,52 @@ test("handler: a result file the exchange could not write exits 73, not 69", asy
       } as unknown as Arguments),
     ).rejects.toThrow("exit:73");
   } finally {
+    exitSpy.mockRestore();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a server the first-use key check does not reach is answered with the command line's own settings", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-zerokey-"));
+  const exitSpy = captureProcessExit();
+  const stdio = captureStdio();
+  try {
+    const input = path.join(dir, "input.csv");
+    fs.writeFileSync(
+      input,
+      "first_name,last_name,date_of_birth\nBob,Jones,1990-01-02\n",
+    );
+    vi.mocked(establishHostKeyTrust).mockRejectedValueOnce(
+      withExitCode(
+        new Error("the server's key was not read", {
+          cause: failureCauseError({
+            kind: "sftp-server-unreachable",
+            host: "localhost",
+            port: 2222,
+            failure: "no-connection",
+            code: "ECONNREFUSED",
+          }),
+        }),
+        UNAVAILABLE_EXIT_CODE,
+      ),
+    );
+    await expect(
+      handler({
+        _: ["sftp://userb@localhost:2222/drop", input],
+        $0: "alcove",
+        "config-file": path.join(dir, "alcove.yaml"),
+        "key-file": path.join(dir, ".alcove.key"),
+        identity: "Tester",
+        record: false,
+      } as unknown as Arguments),
+    ).rejects.toThrow("exit:69");
+    const stderr = stdio.stderrWrites.join("");
+    expect(stderr).toContain(
+      "Check the host and port in the server address you gave",
+    );
+    expect(stderr).not.toContain("connection.server");
+  } finally {
+    stdio.restore();
     exitSpy.mockRestore();
     fs.rmSync(dir, { recursive: true, force: true });
   }

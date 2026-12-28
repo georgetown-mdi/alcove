@@ -5,6 +5,7 @@
 // that has no remedy for it. No flag, control or command name belongs here; a
 // remedy every app states alike, naming none, is here for the apps to share.
 
+import { HOST_KEY_FINGERPRINT_REGEX } from "@alcove/connection-settings/connection";
 import {
   TURN_PROVIDERS,
   TURN_KEY_REFUSED_STATUSES,
@@ -104,6 +105,26 @@ export type RelayRegistrarUnreachableFailure =
       /** The request's timeout, which ran out with no answer. */
       readonly timedOutMs: number;
     };
+
+/**
+ * Why an SFTP server was not reached, in the classes a relay registrar's
+ * failure takes: `timedOutMs` is the connect timeout, which ran out before
+ * the server completed the connection.
+ */
+export type SftpServerUnreachableFailure = Exclude<
+  RelayRegistrarUnreachableFailure,
+  { readonly code: "ECONNRESET" }
+>;
+
+/** What a refused SFTP sign-in offered the server. */
+export const SFTP_SIGN_IN_CREDENTIALS = [
+  "password",
+  "key",
+  "password-and-key",
+] as const;
+
+/** One of {@link SFTP_SIGN_IN_CREDENTIALS}. */
+export type SftpSignInCredential = (typeof SFTP_SIGN_IN_CREDENTIALS)[number];
 
 /**
  * A partner hello nobody had answered, which a file-sync run ignored at
@@ -685,6 +706,13 @@ export type FailureCause =
       readonly path: string;
     } & KeyFileUnusableFailure)
   | {
+      /**
+       * The key exchange did not prove that the partner holds this exchange's
+       * shared secret. It holds no fact about which check failed.
+       */
+      readonly kind: "partner-not-verified";
+    }
+  | {
       /** The partner's first message of matching was its local-fault abort. */
       readonly kind: "partner-stopped-at-matching";
     }
@@ -840,6 +868,12 @@ export type FailureCause =
       /** The connection that reads the SFTP server's key at first use read none. */
       readonly kind: "sftp-host-key-not-read";
     }
+  | {
+      /** The SFTP server's host key matches none of the pinned fingerprints. */
+      readonly kind: "sftp-host-key-changed";
+      /** The fingerprint of the key the server presented, `SHA256:...`. */
+      readonly presented: string;
+    }
   | ({
       /** The SFTP server never identified itself as an SSH server. */
       readonly kind: "sftp-server-not-ssh";
@@ -850,6 +884,24 @@ export type FailureCause =
        * place of its identification.
        */
       readonly kind: "sftp-connections-refused";
+    }
+  | ({
+      /** The SFTP server was not reached, for the reason `failure` names. */
+      readonly kind: "sftp-server-unreachable";
+      readonly host: string;
+      readonly port: number;
+    } & SftpServerUnreachableFailure)
+  | {
+      /** The SFTP server refused to sign this party in. */
+      readonly kind: "sftp-sign-in-refused";
+      readonly username: string;
+      /** What the run offered; absent where it offered no credential. */
+      readonly credential?: SftpSignInCredential;
+    }
+  | {
+      /** A folder the exchange uses is not on the SFTP server. */
+      readonly kind: "sftp-folder-missing";
+      readonly path: string;
     }
   | {
       /**
@@ -894,6 +946,14 @@ export type FailureCause =
        */
       readonly kind: "result-not-delivered";
     } & ResultNotDeliveredFailure)
+  | {
+      /**
+       * The results file of an exchange that completed could not be written
+       * in the folder at `path`.
+       */
+      readonly kind: "result-file-not-written";
+      readonly path: string;
+    }
   | ({
       /**
        * The run stopped at the terms exchange on its partner's changed
@@ -955,6 +1015,7 @@ export const FAILURE_CAUSE_KINDS = [
   "matches-over-limit",
   "shared-secret-unusable",
   "key-file-unusable",
+  "partner-not-verified",
   "partner-stopped-at-matching",
   "partner-refused-certificate",
   "message-write-unconfirmed",
@@ -978,14 +1039,19 @@ export const FAILURE_CAUSE_KINDS = [
   "sftp-host-key-not-pinned",
   "sftp-host-key-not-trusted",
   "sftp-host-key-not-read",
+  "sftp-host-key-changed",
   "sftp-server-not-ssh",
   "sftp-connections-refused",
+  "sftp-server-unreachable",
+  "sftp-sign-in-refused",
+  "sftp-folder-missing",
   "sftp-key-exchange-unsupported",
   "sftp-connect-timed-out",
   "sftp-lock-file-not-created",
   "exchange-file-not-regular",
   "file-handling-mismatch",
   "result-not-delivered",
+  "result-file-not-written",
   "terms-change-not-taken",
   "payload-columns-declined",
   "payload-columns-not-recorded",
@@ -1046,6 +1112,19 @@ function relayRegistrarFailureFromUntrusted({
     default:
       return undefined;
   }
+}
+
+function hostAndPortFromUntrusted({
+  host,
+  port,
+}: Record<string, unknown>): { host: string; port: number } | undefined {
+  return typeof host === "string" &&
+    host.length > 0 &&
+    isWholeNumber(port) &&
+    port >= 1 &&
+    port <= 65535
+    ? { host, port }
+    : undefined;
 }
 
 function ignoredHelloFromUntrusted(
@@ -1240,19 +1319,11 @@ const FROM_UNTRUSTED: {
       ? { kind: "folder-missing", path, code }
       : undefined,
   "relay-registrar-unreachable": (fields) => {
-    const { host, port } = fields;
-    if (
-      typeof host !== "string" ||
-      host.length === 0 ||
-      !isWholeNumber(port) ||
-      port < 1 ||
-      port > 65535
-    )
-      return undefined;
+    const address = hostAndPortFromUntrusted(fields);
     const failure = relayRegistrarFailureFromUntrusted(fields);
-    return failure === undefined
+    return address === undefined || failure === undefined
       ? undefined
-      : { kind: "relay-registrar-unreachable", host, port, ...failure };
+      : { kind: "relay-registrar-unreachable", ...address, ...failure };
   },
   "relay-key-not-registered": ({ failure, nextRunRetries }) => {
     if (failure === "not-confirmed")
@@ -1322,6 +1393,7 @@ const FROM_UNTRUSTED: {
         return undefined;
     }
   },
+  "partner-not-verified": () => ({ kind: "partner-not-verified" }),
   "partner-stopped-at-matching": () => ({
     kind: "partner-stopped-at-matching",
   }),
@@ -1462,6 +1534,10 @@ const FROM_UNTRUSTED: {
   "sftp-host-key-not-pinned": () => ({ kind: "sftp-host-key-not-pinned" }),
   "sftp-host-key-not-trusted": () => ({ kind: "sftp-host-key-not-trusted" }),
   "sftp-host-key-not-read": () => ({ kind: "sftp-host-key-not-read" }),
+  "sftp-host-key-changed": ({ presented }) =>
+    typeof presented === "string" && HOST_KEY_FINGERPRINT_REGEX.test(presented)
+      ? { kind: "sftp-host-key-changed", presented }
+      : undefined,
   "sftp-server-not-ssh": ({ answer, shape }) => {
     if (answer === "closed-unanswered")
       return shape === undefined
@@ -1472,6 +1548,27 @@ const FROM_UNTRUSTED: {
       : undefined;
   },
   "sftp-connections-refused": () => ({ kind: "sftp-connections-refused" }),
+  "sftp-server-unreachable": (fields) => {
+    const address = hostAndPortFromUntrusted(fields);
+    const failure = relayRegistrarFailureFromUntrusted(fields);
+    return address === undefined ||
+      failure === undefined ||
+      ("code" in failure && failure.code === "ECONNRESET")
+      ? undefined
+      : { kind: "sftp-server-unreachable", ...address, ...failure };
+  },
+  "sftp-sign-in-refused": ({ username, credential }) => {
+    if (typeof username !== "string" || username.length === 0) return undefined;
+    if (credential === undefined)
+      return { kind: "sftp-sign-in-refused", username };
+    return oneOf(SFTP_SIGN_IN_CREDENTIALS, credential)
+      ? { kind: "sftp-sign-in-refused", username, credential }
+      : undefined;
+  },
+  "sftp-folder-missing": ({ path }) =>
+    typeof path === "string" && path.length > 0
+      ? { kind: "sftp-folder-missing", path }
+      : undefined,
   "sftp-key-exchange-unsupported": ({ missing }) => {
     if (!Array.isArray(missing) || missing.length === 0) return undefined;
     const primitives = missing.filter(
@@ -1505,6 +1602,10 @@ const FROM_UNTRUSTED: {
       ? { kind: "result-not-delivered", failure }
       : undefined;
   },
+  "result-file-not-written": ({ path }) =>
+    typeof path === "string" && path.length > 0
+      ? { kind: "result-file-not-written", path }
+      : undefined,
   "terms-change-not-taken": ({ reason, invalidTerm }) => {
     if (reason === "would-not-load")
       return typeof invalidTerm === "string" &&
@@ -1601,6 +1702,24 @@ function relayRegistrarUnreachableSentence(
     ? `${at} did not answer within ${formatWaitDuration(cause.timedOutMs)}.`
     : `${at} closed the connection without answering (${cause.code}).`;
 }
+
+function sftpServerUnreachableSentence(
+  cause: FailureCauseOfKind<"sftp-server-unreachable">,
+): string {
+  const { host, port } = cause;
+  if (cause.failure === "name-not-resolved")
+    return `The SFTP server's host name ${host} did not resolve to an address (${cause.code}).`;
+  const at = `The SFTP server at ${host} port ${port}`;
+  return cause.failure === "no-connection"
+    ? `${at} could not be reached (${cause.code}).`
+    : `${at} did not complete the connection within ${formatWaitDuration(cause.timedOutMs)}.`;
+}
+
+const SIGN_IN_CREDENTIAL_WORDS: Record<SftpSignInCredential, string> = {
+  password: "the password",
+  key: "the key",
+  "password-and-key": "the password and the key",
+};
 
 const RELAY_KEY_NOT_REGISTERED_SENTENCES: Record<
   RelayKeyNotRegisteredFailure["failure"],
@@ -2083,6 +2202,9 @@ const SENTENCES: {
           : "."),
   "key-file-unusable": ({ path, problem }) =>
     LOCAL_CHECK_CAUSE_SENTENCES[KEY_FILE_CHECK_CAUSES[problem]](path),
+  "partner-not-verified": () =>
+    "The check that proves your partner holds this exchange's shared secret " +
+    "did not pass.",
   "partner-stopped-at-matching": () =>
     "Matching could not start because your partner's run stopped.",
   "partner-refused-certificate": ({ certificate }) =>
@@ -2161,12 +2283,22 @@ const SENTENCES: {
   "sftp-host-key-not-read": () =>
     "This run could not read the SFTP server's host key, so it pinned " +
     "nothing and sent no credential.",
+  "sftp-host-key-changed": ({ presented }) =>
+    `The SFTP server presented a host key with fingerprint ${presented}, ` +
+    "which is not the one this exchange expects, so this run did not sign in.",
   "sftp-server-not-ssh": sftpServerNotSshSentence,
   "sftp-connections-refused": () =>
     "The SFTP server is refusing connections from this address for a short " +
     "time, usually after failed sign-ins: it answered " +
     `"${SFTP_CONNECTIONS_REFUSED_LINE.trimEnd()}" where it should have ` +
     "identified itself.",
+  "sftp-server-unreachable": sftpServerUnreachableSentence,
+  "sftp-sign-in-refused": ({ username, credential }) =>
+    credential === undefined
+      ? `The SFTP server refused to sign in user ${username}, and this run has no password or key to offer.`
+      : `The SFTP server refused ${SIGN_IN_CREDENTIAL_WORDS[credential]} for user ${username}.`,
+  "sftp-folder-missing": ({ path }) =>
+    `The folder ${path} does not exist on the SFTP server.`,
   "sftp-key-exchange-unsupported": ({ missing }) =>
     "The SFTP server accepts no key exchange this device can perform: its " +
     `crypto provider offers no ${sshKeyExchangePrimitiveNames(missing)}.`,
@@ -2191,6 +2323,8 @@ const SENTENCES: {
         "taking it and what is past that point is lost."
       : "The result could not be written to stdout, so what is past the " +
         "point it stopped is lost.",
+  "result-file-not-written": ({ path }) =>
+    `The results file could not be written in the folder ${path}.`,
   "terms-change-not-taken": termsChangeNotTakenSentence,
   "payload-columns-declined": ({ configuration }) =>
     "You did not accept the payload columns your partner declares it sends " +
