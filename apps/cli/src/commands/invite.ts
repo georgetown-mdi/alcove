@@ -69,6 +69,7 @@ import type { InviteConfigSource } from "../config";
 import { invitedKeyContents } from "../keyFile";
 import { refuseOwnTermsEveryRunRefuses } from "../refusedRuns";
 import type { KeyStore } from "../keyStore";
+import { keyStoreWords } from "../keyStoreWords";
 import {
   addKeyStoreOptions,
   keyStoreFromFlags,
@@ -1851,7 +1852,7 @@ export async function handler(argv: Arguments): Promise<void> {
               {
                 expiresInGiven: expiresInSeconds !== undefined,
               },
-            )}).${keyStore === undefined ? " Keep the key file private." : ""}`,
+            )}).${keyStoreWords(keyStore?.kind).keepPrivate}`,
         );
         log.info(offlineAbandonNotice(keyLocation, keyStore !== undefined));
         log.info(
@@ -1891,7 +1892,7 @@ export async function handler(argv: Arguments): Promise<void> {
         `wrote config to ${shownPath(configPath)} and ${keyStore !== undefined ? "the key to" : "key file to"} ` +
           `${shownPath(keyPath)} (${invitationExpiryNotice(ready.expires, {
             expiresInGiven: expiresInSeconds !== undefined,
-          })}).${keyStore === undefined ? " Keep the key file private." : ""}`,
+          })}).${keyStoreWords(keyStore?.kind).keepPrivate}`,
       );
       log.info(offlineAbandonNotice(keyPath, keyStore !== undefined));
       log.info(
