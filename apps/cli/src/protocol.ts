@@ -1286,18 +1286,17 @@ export function isNoHealSaveFailure(err: unknown): boolean {
 }
 
 /**
- * Whether the run did not start from an empty key store, as an online invite
- * or accept does; true also for `null`, a run that keeps no key. Such an
- * online run has no stored secret to mark as in flight, and the next run
- * cannot heal it where it is cut between the two stores, since its responder
- * keeps no key file after a failed save: it exits 77. Any other cut run heals
- * as far as its own store decides it: over SFTP and a shared folder the two
- * sides meet whatever secret each holds, and over WebRTC a CLI acceptor, the
- * only side that can be ahead there, also waits where its previous secret
- * meets the partner (`openWebRtcPeerSession`).
+ * Whether the run started from an empty key store, as an online invite or
+ * accept does. Such a run has no stored secret to mark as in flight, and the
+ * next run cannot heal it where it is cut between the two stores, since its
+ * responder keeps no key file after a failed save: it exits 77. Any other cut
+ * run heals as far as its own store decides it: over SFTP and a shared folder
+ * the two sides meet whatever secret each holds, and over WebRTC a CLI
+ * acceptor, the only side that can be ahead there, also waits where its
+ * previous secret meets the partner (`openWebRtcPeerSession`).
  */
-function storeHeldKeyAtStart(auth: AuthPersist | null): boolean {
-  return auth?.saveKeyFileExclusively !== true;
+function beganWithEmptyKeyStore(auth: AuthPersist | null): boolean {
+  return auth?.saveKeyFileExclusively === true;
 }
 
 /**
@@ -1467,7 +1466,7 @@ async function authenticateRun(params: {
   role: HandshakeRole;
   log: ReturnType<typeof getLogger>;
   eventStream: EventStreamEmitter | undefined;
-  /** Whether the next run can heal this one ({@link storeHeldKeyAtStart}). */
+  /** Whether the next run can heal this one ({@link beganWithEmptyKeyStore}). */
   nextRunHeals: boolean;
   channel: ProtocolConnectionConfig["channel"];
   /** The online invite or accept's configuration, for the steps it names. */
@@ -1511,7 +1510,7 @@ async function authenticateRun(params: {
   // recorded outcome supersedes it. A failed write stops the run here, with
   // the secret unchanged.
   try {
-    if (role === "responder" && storeHeldKeyAtStart(auth))
+    if (role === "responder" && !beganWithEmptyKeyStore(auth))
       await keyStore.markRotationInFlight(auth.sharedSecret, Date.now());
   } catch (err) {
     throw keyFileWriteFailure("rotation-mark", keyStore, err);
@@ -1558,7 +1557,7 @@ async function authenticateRun(params: {
   ).catch(async (err: unknown) => {
     if (
       isTrustBoundaryFailure(classifyFailure(err)) &&
-      storeHeldKeyAtStart(auth)
+      !beganWithEmptyKeyStore(auth)
     )
       await clearRotationInFlightMarker(keyStore, auth.sharedSecret, log);
     throw err;
@@ -2539,7 +2538,7 @@ export async function runProtocol(
   process.on("SIGINT", onSigint);
   process.on("SIGTERM", onSigterm);
 
-  const nextRunHeals = storeHeldKeyAtStart(auth);
+  const nextRunHeals = !beganWithEmptyKeyStore(auth);
   const unfinishedRunNote =
     build.unfinishedRunNotePath === undefined
       ? undefined
@@ -2785,7 +2784,7 @@ export async function runProtocol(
       fromKeyFile:
         auth !== null &&
         auth.keyStore.kind === "file" &&
-        storeHeldKeyAtStart(auth) &&
+        !beganWithEmptyKeyStore(auth) &&
         auth.keyFileWrittenThisRun !== true,
       accepting:
         connection.channel === "webrtc" && connection.role === "acceptor",
@@ -2944,7 +2943,7 @@ export async function runProtocol(
       run.handshakeRole === "responder" &&
       run.rotation !== undefined &&
       auth !== null &&
-      storeHeldKeyAtStart(auth) &&
+      !beganWithEmptyKeyStore(auth) &&
       build.keyStore !== undefined
     )
       await clearRotationInFlightMarker(build.keyStore, auth.sharedSecret, log);

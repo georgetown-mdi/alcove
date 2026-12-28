@@ -1416,7 +1416,7 @@ export function keyFileStateStep(
  * - `first-store`: the initiator's save of the next secret, which comes first.
  *   A directory flush that fails after the rename leaves the next secret in
  *   this side's key file beside the secret the run used, which the next run
- *   heals where it can (`storeHeldKeyAtStart`); the authentication-failure
+ *   heals where it can (`beganWithEmptyKeyStore`); the authentication-failure
  *   fallback, and over WebRTC the next run's no-show remedy, cover a state it
  *   cannot.
  * - `responder-store`: the responder's save, where its initiator kept the
