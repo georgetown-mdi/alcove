@@ -8,6 +8,7 @@ import { FIRST_ROWS_LIMIT } from "@alcove/console-job-api/workInputResponses";
 import { FileDropzone } from "@components/FileDropzone";
 import { FirstRows } from "@components/FirstRows";
 import { byteSizeLabel } from "@psi/formatting";
+import { focusHeadingWhenGone } from "@components/focusWhenGone";
 import styles from "@styles/app.module.css";
 
 import { AcceptorConsentStep } from "@exchange/AcceptorConsentStep";
@@ -85,6 +86,7 @@ export function WebAcceptorConsentStep({
                 inherit
                 component="button"
                 type="button"
+                ref={focusHeadingWhenGone}
                 onClick={onChooseSample}
               >
                 Use the sample partner file

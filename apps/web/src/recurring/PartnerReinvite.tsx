@@ -22,6 +22,7 @@ import { stopWaitingManagedWindowRun } from "@psi/managed/managedWindowRuns";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 import { useSavedExchangeSigning } from "@web/savedExchangeSigning";
 
+import { BusyButton } from "@components/BusyButton";
 import styles from "@styles/app.module.css";
 
 import {
@@ -202,9 +203,9 @@ export function PartnerReinvite({
             }}
           >
             {(props) => (
-              <Button {...props} variant="subtle" loading={readingFile}>
+              <BusyButton {...props} variant="subtle" busy={readingFile}>
                 {PARTNER_REINVITE_OPEN_FILE_LABEL}
-              </Button>
+              </BusyButton>
             )}
           </FileButton>
           {fileError !== undefined && (
@@ -229,14 +230,14 @@ export function PartnerReinvite({
         />
         <PartnerPinKeptNote note={keptPinNote} />
         <div>
-          <Button
+          <BusyButton
             variant="default"
             onClick={() => void take(false)}
-            loading={busy}
+            busy={busy}
             disabled={input.trim() === "" || runInFlight || takeHeld}
           >
             Use this invitation
-          </Button>
+          </BusyButton>
         </div>
         <ManagedRunHolderNote
           holder={signing.held ? undefined : runHolder}
@@ -286,17 +287,17 @@ export function SigningChangeAlert({
         ))}
       </dl>
       <Group mt="xs" gap="xs">
-        <Button
+        <BusyButton
           variant="default"
-          loading={busy}
+          busy={busy}
           disabled={confirmBlocked}
           onClick={() => onConfirm(pending)}
         >
           {PARTNER_REINVITE_SIGNING_CHANGE_CONFIRM}
-        </Button>
-        <Button variant="subtle" disabled={busy} onClick={onCancel}>
+        </BusyButton>
+        <BusyButton variant="subtle" disabled={busy} onClick={onCancel}>
           Cancel
-        </Button>
+        </BusyButton>
       </Group>
     </Alert>
   );

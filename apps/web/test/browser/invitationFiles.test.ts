@@ -450,7 +450,7 @@ describe("the re-invite panel's invitation file", () => {
       createElement(ReinvitePanel, {
         record,
         reinvite,
-        panelRef: () => {},
+        leadRef: () => {},
       }),
     );
     const downloads = captureDownloads();

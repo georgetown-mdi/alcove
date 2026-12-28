@@ -262,6 +262,8 @@ function sizedRun(config: ManagedRunDriverConfig, sizeBytes: number) {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.stubGlobal("window", {
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
     URL: {
       createObjectURL: vi.fn((blob: Blob) => `blob:${String(blob.size)}`),
       revokeObjectURL: vi.fn(),
@@ -332,6 +334,34 @@ describe("what a scheduled attempt hands the run driver", () => {
     mockedRun.mockResolvedValueOnce(completedRun());
     await seams.runAttempt(attempt());
     expect(changed).toHaveBeenCalledTimes(2);
+  });
+
+  test("asks before the window unloads for as long as the attempt lasts, however it settles", async () => {
+    const page = new EventTarget();
+    Object.assign(window, {
+      addEventListener: page.addEventListener.bind(page),
+      removeEventListener: page.removeEventListener.bind(page),
+    });
+    const unloadIsAsked = () =>
+      !page.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    const duringRun: Array<boolean> = [];
+    const seams = browserScheduleTickSeams(new AbortController().signal);
+
+    mockedRun.mockImplementationOnce(() => {
+      duringRun.push(unloadIsAsked());
+      return Promise.resolve(completedRun());
+    });
+    await seams.runAttempt(attempt());
+    expect(unloadIsAsked()).toBe(false);
+
+    mockedRun.mockImplementationOnce(() => {
+      duringRun.push(unloadIsAsked());
+      return Promise.reject(new Error("the channel dropped"));
+    });
+    await expect(seams.runAttempt(attempt())).rejects.toThrow();
+    expect(unloadIsAsked()).toBe(false);
+
+    expect(duringRun).toEqual([true, true]);
   });
 
   test("revokes the object URLs the run's outputs were built into, however it settles", async () => {

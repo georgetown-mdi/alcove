@@ -44,6 +44,7 @@
 
 import { getLogger } from "@alcove/untrusted-text/logger";
 
+import { armLeavePagePrompt } from "@utils/leavePagePrompt";
 import { checkForAppShellUpdate } from "@utils/appShellUpdate";
 
 import { appendSanitizedRunWarning } from "../runWarnings";
@@ -450,6 +451,9 @@ async function runUnattendedAttempt(
       created.delete(url);
     },
   };
+  // The notice's Reload ignores every hold on a waiting app version, so the
+  // browser's question is what stands between it and this run.
+  const disarmLeavePagePrompt = armLeavePagePrompt("run");
   try {
     const previousBackup = await previousAutomaticBackup(attempt.record.id);
     const result = await runManagedExchangeInBrowser({
@@ -503,6 +507,7 @@ async function runUnattendedAttempt(
     );
     return result;
   } finally {
+    disarmLeavePagePrompt();
     for (const url of created.keys()) window.URL.revokeObjectURL(url);
   }
 }

@@ -365,19 +365,33 @@ export function completionOutcome(
       // inventing a figure.
       return outputs.matchedRecordCount === undefined
         ? undefined
-        : { count: outputs.matchedRecordCount, label: "matched records" };
+        : {
+            count: outputs.matchedRecordCount,
+            label:
+              outputs.matchedRecordCount === 1
+                ? "matched record"
+                : "matched records",
+          };
     case "withheld":
       return undefined;
   }
 }
 
 /** The label of what a finished run leaves in place of a result withheld by the
- * terms, and the words a count-only run states its count in. */
+ * terms. */
 const RESULTS_WITHHELD = "Results withheld by the terms";
-const RECORDS_IN_COMMON = "records in common.";
 
-/** What the screen shows of a completed run, as one line to speak. */
-export function completionLine(outputs: RunOutputs): string {
+/** The words a count-only run states its `count` in, which follow the figure. */
+function recordsInCommon(count: number): string {
+  return count === 1 ? "record in common." : "records in common.";
+}
+
+/** A completed run's headline, and the sentence a count-only or withheld run
+ * adds to it. */
+function completionSentences(outputs: RunOutputs): {
+  headline: string;
+  detail?: string;
+} {
   const outcome = completionOutcome(outputs);
   const headline = [
     "Exchange complete",
@@ -391,12 +405,33 @@ export function completionLine(outputs: RunOutputs): string {
   ].join(" - ");
   switch (outputs.kind) {
     case "counted":
-      return `${headline}. ${formatCount(outputs.intersectionCount)} ${RECORDS_IN_COMMON}`;
+      return {
+        headline,
+        detail: `${formatCount(outputs.intersectionCount)} ${recordsInCommon(outputs.intersectionCount)}`,
+      };
     case "withheld":
-      return `${headline}. ${RESULTS_WITHHELD}.`;
+      return { headline, detail: `${RESULTS_WITHHELD}.` };
     case "matched":
-      return headline;
+      return { headline };
   }
+}
+
+/** What the screen shows of a completed run, as one line to speak. */
+export function completionLine(outputs: RunOutputs): string {
+  const { headline, detail } = completionSentences(outputs);
+  return detail === undefined ? headline : `${headline}. ${detail}`;
+}
+
+/** {@link completionLine} as a page heading. The second sentence is out of
+ * sight, since the box under the heading shows it. */
+export function CompletionHeading({ outputs }: { outputs: RunOutputs }) {
+  const { headline, detail } = completionSentences(outputs);
+  return (
+    <h1 tabIndex={-1}>
+      {headline}
+      {detail !== undefined && <VisuallyHidden>. {detail}</VisuallyHidden>}
+    </h1>
+  );
 }
 
 /**
@@ -454,9 +489,12 @@ export function completionKeyExchangeReport(
 export function DonePanel({
   outputs,
   finishedAt,
+  headline = true,
 }: {
   outputs: RunOutputs | undefined;
   finishedAt: Date | undefined;
+  /** False where the page's heading is {@link CompletionHeading} instead. */
+  headline?: boolean;
 }) {
   const outcome = completionOutcome(outputs);
   const clusters = completionClusterReport(outputs);
@@ -464,22 +502,24 @@ export function DonePanel({
   const [detailOpen, setDetailOpen] = useState(false);
   return (
     <div className={styles.donePanel}>
-      <p className={styles.bigCount}>
-        Exchange complete
-        {outcome !== undefined && (
-          <>
-            {" - "}
-            {outcome.count !== undefined && (
-              <>
-                <span className={styles.mono}>
-                  {formatCount(outcome.count)}
-                </span>{" "}
-              </>
-            )}
-            {outcome.label}
-          </>
-        )}
-      </p>
+      {headline && (
+        <p className={styles.bigCount}>
+          Exchange complete
+          {outcome !== undefined && (
+            <>
+              {" - "}
+              {outcome.count !== undefined && (
+                <>
+                  <span className={styles.mono}>
+                    {formatCount(outcome.count)}
+                  </span>{" "}
+                </>
+              )}
+              {outcome.label}
+            </>
+          )}
+        </p>
+      )}
       {clusters !== undefined && (
         <p className={`${styles.small} ${styles.sub}`}>{clusters}</p>
       )}
@@ -552,9 +592,9 @@ function CountOnlyResultInset({
       <p className={styles.stateLabel}>Count only</p>
       <p className={styles.small} style={{ margin: 0 }}>
         <span className={styles.mono}>{formatCount(count)}</span>{" "}
-        {RECORDS_IN_COMMON} This exchange reported the size of the overlap and
-        nothing else - no records were matched to each other and no columns were
-        shared - so there is no result table to download.
+        {recordsInCommon(count)} This exchange reported the size of the overlap
+        and nothing else - no records were matched to each other and no columns
+        were shared - so there is no result table to download.
       </p>
       {countReportedByPartner && (
         <p className={styles.small} style={{ marginBottom: 0 }}>

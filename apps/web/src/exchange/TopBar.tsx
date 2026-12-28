@@ -1,6 +1,7 @@
 import { Stepper, VisuallyHidden } from "@mantine/core";
 
 import { NewTabNote } from "@components/NewTabLink";
+import { SpokenSpace } from "@components/SpokenSpace";
 import styles from "@styles/app.module.css";
 import { useNarrowViewport } from "./narrowViewport";
 import { userGuideUrl } from "./userGuide";
@@ -47,7 +48,7 @@ function StepRail({ steps }: { steps: ReadonlyArray<RailStep> }) {
         stepLabel: styles.topBarStepLabel,
       }}
     >
-      {steps.map((step) => {
+      {steps.map((step, index) => {
         const selectable = step.state === "done" && step.onSelect !== undefined;
         return (
           <Stepper.Step
@@ -62,6 +63,12 @@ function StepRail({ steps }: { steps: ReadonlyArray<RailStep> }) {
               ) : (
                 step.label
               )
+            }
+            icon={
+              <>
+                {index + 1}
+                <SpokenSpace />
+              </>
             }
             allowStepSelect={selectable}
             aria-current={step.state === "current" ? "step" : undefined}

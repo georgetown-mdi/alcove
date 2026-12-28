@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
 import { Alert, Button, FileButton, Loader } from "@mantine/core";
 import { useNavigate } from "@tanstack/react-router";
@@ -10,6 +10,7 @@ import {
   useActionAfterNetworkCheck,
   useOnlineStatusByRequests,
 } from "@components/useOnlineStatus";
+import { BusyButton } from "@components/BusyButton";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 
 import {
@@ -32,6 +33,7 @@ import { OFFLINE_EXCHANGE_REASON } from "@psi/offlineExchangeGate";
 import { runWarningsToShow } from "@psi/runWarnings";
 
 import {
+  CompletionHeading,
   DonePanel,
   FailureBody,
   RunDownloads,
@@ -42,6 +44,7 @@ import {
   useHostKeyConfirmation,
 } from "@exchange/HostKeyConfirmDialog";
 import { AppPage } from "@components/AppPage";
+import { StatusRegion } from "@components/StatusRegion";
 import styles from "@styles/app.module.css";
 import { useServerRefusalNotice } from "@exchange/ServerRefusalNotice";
 
@@ -209,24 +212,19 @@ export function ManagedRunSurface({ id }: { id: string }) {
   );
   useAppShellUpdateHold(reselected !== undefined, "file");
 
-  // The re-invite result panel, scrolled into view when the detail section (far below
-  // the panel) triggered the mint, so the operator lands on the artifacts they need.
-  const reinvitePanelRef = useRef<HTMLDivElement | null>(null);
+  const reinviteLeadRef = useRef<HTMLParagraphElement | null>(null);
 
   const navigate = useNavigate();
 
-  // The ReinvitePanel renders near the top of the surface; the detail section that
-  // can trigger it is far below, so a detail-triggered mint would land the result
-  // off-screen. Scroll it into view once it renders for the detail source. The
-  // failure-path recovery already renders where that user is looking, so it is left
-  // alone.
-  useEffect(() => {
-    if (
-      reinvite !== undefined &&
-      reinviteSource === "detail" &&
-      reinvitePanelRef.current !== null
-    )
-      reinvitePanelRef.current.scrollIntoView({
+  // The ReinvitePanel takes the focus once it renders: it replaces the recovery
+  // that triggered the mint, or renders far above the detail section that did,
+  // and is then scrolled into view. A layout effect, so the focus does not rest
+  // on the heading above a removed button first.
+  useLayoutEffect(() => {
+    if (reinvite === undefined || reinviteLeadRef.current === null) return;
+    reinviteLeadRef.current.focus({ preventScroll: true });
+    if (reinviteSource === "detail")
+      reinviteLeadRef.current.scrollIntoView({
         behavior: "smooth",
         block: "start",
       });
@@ -289,15 +287,18 @@ export function ManagedRunSurface({ id }: { id: string }) {
   // Which of the surface's views the main column shows, in the order the render
   // below chooses them. A change replaces the whole column, so focus moves to the
   // incoming h1 (each has tabIndex -1) rather than staying on a control that no
-  // longer exists. The first settle out of loading is the page arriving, not a
-  // step, so it leaves focus at the top of the document.
+  // longer exists. The first settle out of loading is the page arriving: the
+  // heading then states what the page turned out to be, unless a section the
+  // address names, or the operator, has taken the focus already.
   const surfaceView = managedSurfaceView(surfaceState);
   const surfaceRef = useRef<HTMLElement>(null);
   const previousSurfaceView = useRef(surfaceView);
   useEffect(() => {
     const previous = previousSurfaceView.current;
     previousSurfaceView.current = surfaceView;
-    if (previous === surfaceView || previous === "loading") return;
+    if (previous === surfaceView) return;
+    if (previous === "loading" && document.activeElement !== document.body)
+      return;
     surfaceRef.current?.querySelector("h1")?.focus();
   }, [surfaceView]);
 
@@ -327,7 +328,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
           <ManagedConfigurationSurface
             record={load.configuration}
             onRecordEdited={editConfiguration}
-            onDeleted={() => void navigate({ to: "/saved" })}
+            onDeleted={() => navigate({ to: "/saved" })}
           />
         ) : load.kind === "loading" ? (
           <>
@@ -336,8 +337,12 @@ export function ManagedRunSurface({ id }: { id: string }) {
           </>
         ) : outputs !== undefined ? (
           <>
-            <h1 tabIndex={-1}>Run complete</h1>
-            <DonePanel outputs={outputs} finishedAt={finishedAt} />
+            <CompletionHeading outputs={outputs} />
+            <DonePanel
+              outputs={outputs}
+              finishedAt={finishedAt}
+              headline={false}
+            />
             {runOutcomeUnsavedReason !== undefined && (
               <Alert
                 color="warn"
@@ -376,13 +381,13 @@ export function ManagedRunSurface({ id }: { id: string }) {
                   </Alert>
                 )}
                 {refusedBackup === undefined ? (
-                  <Button
+                  <BusyButton
                     mt="sm"
                     onClick={downloadUpdatedBackup}
-                    loading={exportBusy}
+                    busy={exportBusy}
                   >
                     Download updated backup
-                  </Button>
+                  </BusyButton>
                 ) : (
                   <BackupRefusedAlert refusal={refusedBackup} />
                 )}
@@ -412,7 +417,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
               <ReinvitePanel
                 record={load.record}
                 reinvite={reinvite}
-                panelRef={reinvitePanelRef}
+                leadRef={reinviteLeadRef}
               />
             ) : (
               failure !== undefined &&
@@ -563,9 +568,9 @@ export function ManagedRunSurface({ id }: { id: string }) {
               </Alert>
             )}
             <p>
-              <Button
+              <BusyButton
                 onClick={startRun}
-                loading={running || preparingRun}
+                busy={running || preparingRun}
                 disabled={
                   runInputSource === undefined ||
                   !online ||
@@ -573,19 +578,21 @@ export function ManagedRunSurface({ id }: { id: string }) {
                 }
               >
                 Run exchange
-              </Button>
+              </BusyButton>
             </p>
             {!online && (
               <p className={styles.sub}>
                 {OFFLINE_EXCHANGE_REASON} Everything else here is available.
               </p>
             )}
-            {running && (
-              <p className={styles.sub}>
-                Connecting to your partner and running the exchange. Keep this
-                tab open.
-              </p>
-            )}
+            <StatusRegion>
+              {running && (
+                <p className={styles.sub}>
+                  Connecting to your partner and running the exchange. Keep this
+                  tab open.
+                </p>
+              )}
+            </StatusRegion>
             {running && (
               // Mounted, empty, from the run's start, because a region mounted
               // together with its text is often not announced.
@@ -644,7 +651,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
                   "backed-up"
                 }
                 folderBackup={automaticBackupOnMarker(load.backupMarker)}
-                onDeleted={() => void navigate({ to: "/saved" })}
+                onDeleted={() => navigate({ to: "/saved" })}
               />
             </div>
             {failure !== undefined && !managedRunRetryable(failure) && (

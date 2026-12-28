@@ -29,8 +29,12 @@ import {
   SigningKeyRefusal,
   loadSigningKeyFile,
 } from "@components/LoadSigningKey";
+import {
+  NewIdentityFileOffer,
+  SpokenIdentityOffer,
+} from "@components/SigningIdentities";
 import { DisclosureSection } from "@components/DisclosureSection";
-import { NewIdentityFileOffer } from "@components/SigningIdentities";
+import { StatusRegion } from "@components/StatusRegion";
 import { triggerBlobDownload } from "@components/blobDownload";
 
 import type {
@@ -39,6 +43,7 @@ import type {
   SigningIdentityListing,
 } from "@psi/signingIdentityStore";
 import type { BrowserSigningChoice } from "@psi/browserSigning";
+import type { OfferedIdentity } from "@components/SigningIdentities";
 
 /** How long a copied fingerprint's button says so. */
 const COPIED_MS = 1500;
@@ -108,7 +113,7 @@ export function SignedReceiptCard({
   const [identities, setIdentities] = useState<Array<BrowserSigningIdentity>>(
     [],
   );
-  const [made, setMade] = useState<{ name: string; written: boolean }>();
+  const [made, setMade] = useState<OfferedIdentity>();
   const [refusal, setRefusal] = useState<string>();
   const [listFailed, setListFailed] = useState(false);
   const [noneUsable, setNoneUsable] = useState(false);
@@ -208,7 +213,7 @@ export function SignedReceiptCard({
       const created = await createSigningIdentity(partyNameRef.current);
       if (applies(request)) {
         replaceOffer(created.file);
-        setMade({ name: created.identity.name, written: false });
+        setMade({ identity: created.identity, timesSaved: 0 });
         choose(created.identity);
       } else created.file.discard();
     } catch (error) {
@@ -272,7 +277,7 @@ export function SignedReceiptCard({
       current.contents(),
       "application/json",
     );
-    setMade({ ...made, written: true });
+    setMade({ ...made, timesSaved: made.timesSaved + 1 });
   }
 
   const chosen = choice.kind === "on" ? choice.identity : undefined;
@@ -287,6 +292,11 @@ export function SignedReceiptCard({
       onToggle={setOpen}
       headingOrder={2}
     >
+      <StatusRegion>
+        {choice.kind === "on" && made !== undefined && (
+          <SpokenIdentityOffer {...made} />
+        )}
+      </StatusRegion>
       <Stack gap="md" mt="sm">
         <Checkbox
           label="Sign a receipt"
@@ -397,8 +407,8 @@ export function SignedReceiptCard({
             )}
             {made !== undefined && (
               <NewIdentityFileOffer
-                name={made.name}
-                written={made.written}
+                name={made.identity.name}
+                written={made.timesSaved > 0}
                 onWrite={writeFile}
                 onDone={() => {
                   replaceOffer(undefined);

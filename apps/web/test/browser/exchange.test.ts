@@ -73,6 +73,7 @@ import { pasteText, shownAndHeldText } from "./pasteText";
 import { captureDownloads } from "./captureDownloads";
 import { expectConsole } from "./expectedConsole";
 import { expectSharedFolderPartnerNote } from "./sharedFolderPartnerNote";
+import { listenForStatus } from "./spokenStatus";
 import { openDisclosure } from "./collapsePanels";
 import { reachReviewCreate as reachSharedReviewCreate } from "./acceptFixtures";
 import { tabTo } from "./keyboardOnly";
@@ -819,6 +820,45 @@ describe("inviter screen", () => {
       .element(page.getByLabelText(usedLabel("client_id")))
       .toHaveValue("identifier");
     expect(document.querySelector('section[aria-label="Problems"]')).toBeNull();
+
+    // A column set to be sent under it does raise one, which is said.
+    await page
+      .getByLabelText(usedLabel("client_id"))
+      .selectOptions("identifier-sent");
+    await expect
+      .poll(politeText)
+      .toMatch(
+        /^A problem above must be resolved before you can create\. The problem: A count-only exchange sends no data columns/m,
+      );
+    await expect
+      .element(page.getByRole("region", { name: "Problems" }))
+      .toBeInTheDocument();
+    await page
+      .getByLabelText(usedLabel("client_id"))
+      .selectOptions("identifier");
+    await expect.poll(politeText).not.toContain("A problem above");
+
+    // So does keeping the results from a partner who is sent a column.
+    await page
+      .getByRole("radio", {
+        name: "Reveal the matched identifiers (standard)",
+      })
+      .click();
+    await page
+      .getByLabelText(usedLabel("client_id"))
+      .selectOptions("identifier-sent");
+    const receives = page.getByLabelText("Who receives the matched results");
+    await receives.selectOptions("inviter");
+    await expect
+      .poll(politeText)
+      .toMatch(/^A problem above must be resolved before you can create\./m);
+    await receives.selectOptions("both");
+    await expect.poll(politeText).not.toContain("A problem above");
+    await page
+      .getByRole("radio", { name: "Reveal only the count (psi-c)" })
+      .click();
+    await expect.poll(politeText).toContain("no longer sent");
+
     // Switching back clears the notice rather than leaving it stale.
     await page
       .getByRole("radio", {
@@ -826,6 +866,69 @@ describe("inviter screen", () => {
       })
       .click();
     await expect.poll(politeText).not.toContain("no longer sent");
+
+    // A choice that does both says what it stopped sending, then the problem.
+    const lastName = page.getByLabelText(usedLabel("last_name"));
+    const lastNameUse = (lastName.element() as HTMLSelectElement).value;
+    await page
+      .getByLabelText(usedLabel("client_id"))
+      .selectOptions("identifier-sent");
+    await lastName.selectOptions("match-sent");
+    await page
+      .getByRole("radio", { name: "Reveal only the count (psi-c)" })
+      .click();
+    await expect
+      .poll(politeText)
+      .toContain(
+        `${isolatedColumnName("client_id")} is no longer sent to your partner. ` +
+          "A problem above must be resolved before you can create.",
+      );
+
+    // A choice that puts one problem in place of another says the new one.
+    const problems = page.getByRole("region", { name: "Problems" });
+    await receives.selectOptions("inviter");
+    await expect.poll(politeText).not.toContain("above must be resolved");
+    await expect
+      .element(problems)
+      .toMatchTextContent("A count-only exchange sends no data columns");
+    await page
+      .getByRole("radio", {
+        name: "Reveal the matched identifiers (standard)",
+      })
+      .click();
+    await expect
+      .poll(politeText)
+      .toMatch(
+        /^A problem above must be resolved before you can create\. The problem: Some columns are set to be sent to your partner, but you chose that only you receive/m,
+      );
+    expect(problems.getByRole("button").elements()).toHaveLength(1);
+
+    // The next edit clears a problem's sentence, and so does leaving the step,
+    // while the problem is still listed.
+    const raise = async () => {
+      await receives.selectOptions("both");
+      await expect.poll(politeText).not.toContain("above must be resolved");
+      await receives.selectOptions("inviter");
+      await expect.poll(politeText).toContain("above must be resolved");
+    };
+    await raise();
+    await page
+      .getByLabelText(
+        "What your result file holds beside your partner's values",
+      )
+      .selectOptions("all");
+    await expect.poll(politeText).not.toContain("above must be resolved");
+    await expect.element(problems).toBeInTheDocument();
+    await raise();
+    await page
+      .getByRole("button", { name: "Continue to review & create" })
+      .click();
+    await page.getByRole("button", { name: "Change matching method" }).click();
+    await expect.element(lastName).toHaveValue("match-sent");
+    expect(politeText()).not.toContain("above must be resolved");
+    await expect.element(problems).toBeInTheDocument();
+    await receives.selectOptions("both");
+    await lastName.selectOptions(lastNameUse);
     await page
       .getByRole("radio", { name: "Reveal only the count (psi-c)" })
       .click();
@@ -854,6 +957,114 @@ describe("inviter screen", () => {
         page.getByRole("radio", { name: "Reveal only the count (psi-c)" }),
       )
       .toBeChecked();
+  });
+
+  test("typing a Common ID name says nothing of the problems listed", async () => {
+    app.render(createElement(InviterScreen));
+
+    await expect.element(page.getByLabelText("Your name")).toBeInTheDocument();
+    await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
+    const fileInput = document.querySelector('input[type="file"]');
+    await userEvent.upload(
+      page.elementLocator(fileInput as HTMLElement),
+      new File(
+        ["Medicaid ID,case,last_name,dob\n7,A,Lee,01/02/1990\n"],
+        "clients.csv",
+        { type: "text/csv" },
+      ),
+    );
+    await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
+    await page
+      .getByRole("button", { name: "Continue to matching & sharing" })
+      .click();
+
+    const politeText = () =>
+      Array.from(
+        document.querySelectorAll('p[aria-live="polite"]'),
+        (region) => region.textContent,
+      ).join("\n");
+    await page.getByLabelText(usedLabel("case")).selectOptions("payload");
+    await page
+      .getByLabelText("Who receives the matched results")
+      .selectOptions("inviter");
+    await expect.poll(politeText).toContain("above must be resolved");
+
+    const name = page.getByLabelText("Common ID name for Medicaid ID");
+    await userEvent.fill(name, "Member number");
+    await expect.poll(politeText).not.toContain("above must be resolved");
+
+    await userEvent.fill(name, "");
+    await expect
+      .element(page.getByRole("region", { name: "Problems" }))
+      .toMatchTextContent("Common ID name");
+    expect(politeText()).not.toContain("above must be resolved");
+    await userEvent.tab();
+    await expect
+      .element(page.getByRole("alert"))
+      .toHaveTextContent("Enter a Common ID name.");
+  });
+
+  test("a May be blank choice leaves its problem to the region for blank columns", async () => {
+    app.render(createElement(InviterScreen));
+
+    await expect.element(page.getByLabelText("Your name")).toBeInTheDocument();
+    await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
+    const fileInput = document.querySelector('input[type="file"]');
+    await userEvent.upload(
+      page.elementLocator(fileInput as HTMLElement),
+      new File(
+        ["first_name,last_name,dob,ssn\nAnn,Lee,01/02/1990,\n"],
+        "clients.csv",
+        { type: "text/csv" },
+      ),
+    );
+    await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
+    await page
+      .getByRole("button", { name: "Continue to matching & sharing" })
+      .click();
+
+    const editNotice = () =>
+      Array.from(
+        document.querySelectorAll('p[aria-live="polite"]'),
+        (region) => region.textContent,
+      ).join("\n");
+    const blankRegion = page.getByTestId("blank-columns-announcement");
+    const blankProblem = "produces no Social Security number in any row";
+    const mayBeBlank = page.getByRole("checkbox", { name: /May be blank/ });
+    await expect.element(blankRegion).toMatchTextContent(blankProblem);
+
+    await mayBeBlank.click();
+    await expect.element(blankRegion).toHaveTextContent("");
+    await page.getByLabelText(usedLabel("first_name")).selectOptions("payload");
+    await page
+      .getByLabelText("Who receives the matched results")
+      .selectOptions("inviter");
+    await expect.poll(editNotice).toContain("above must be resolved");
+
+    const problems = page.getByRole("region", { name: "Problems" });
+    const spokenIn = () =>
+      Array.from(
+        document.querySelectorAll(
+          '[aria-live], [role="status"], [role="alert"]',
+        ),
+      )
+        .filter((region) => region.textContent.includes(blankProblem))
+        .map((region) => region.getAttribute("data-testid"));
+    await mayBeBlank.click();
+    await expect.element(blankRegion).toMatchTextContent(blankProblem);
+    await expect.element(problems).toMatchTextContent(blankProblem);
+    expect(editNotice()).not.toContain("above must be resolved");
+    expect(spokenIn()).toEqual(["blank-columns-announcement"]);
+
+    // So does an edit that has the keys match on the blank column again.
+    const ssnUse = page.getByLabelText(usedLabel("ssn"));
+    await ssnUse.selectOptions("ignored");
+    await expect.element(blankRegion).toHaveTextContent("");
+    await ssnUse.selectOptions("match");
+    await expect.element(blankRegion).toMatchTextContent(blankProblem);
+    await expect.element(problems).toMatchTextContent(blankProblem);
+    expect(editNotice()).not.toContain("above must be resolved");
+    expect(spokenIn()).toEqual(["blank-columns-announcement"]);
   });
 
   test("review restates the proposal, gates on problems, and create seals", async () => {
@@ -2433,9 +2644,8 @@ describe("inviter screen", () => {
         type: "text/csv",
       }),
     );
-    await expect
-      .element(page.getByLabelText("Your data file, chosen: a.csv"))
-      .toBeInTheDocument();
+    const fileName = page.getByText("a.csv", { exact: true });
+    await expect.element(fileName).toBeInTheDocument();
     const separator = page.getByRole("combobox", {
       name: "How your file separates fields",
     });
@@ -2448,10 +2658,7 @@ describe("inviter screen", () => {
       expect(document.activeElement).toBe(separator.element());
       if (choice === "|")
         await expect.element(page.getByRole("alert")).toBeInTheDocument();
-      else
-        await expect
-          .element(page.getByLabelText("Your data file, chosen: a.csv"))
-          .toBeInTheDocument();
+      else await expect.element(fileName).toBeInTheDocument();
       expect(document.activeElement).toBe(separator.element());
       expect(separator.element().hasAttribute("disabled")).toBe(false);
     }
@@ -2478,8 +2685,7 @@ describe("inviter screen", () => {
       );
       csvLoadHarness.defer = false;
     }
-    const chosen = (name: string) =>
-      page.getByLabelText(`Your data file, chosen: ${name}`);
+    const chosen = (name: string) => page.getByText(name, { exact: true });
 
     test("a first file is read by the separator shown", async () => {
       app.render(createElement(InviterScreen));
@@ -3047,6 +3253,23 @@ describe("inviter screen", () => {
     // The receive row states a locally computed count with no provenance clause:
     // this party ran the round, so naming a partner for the number would be false.
     expect(ledger).not.toContain("reported by your partner");
+  });
+
+  test("post-create: a count of one is stated as one record", async () => {
+    await createSealedInvitation();
+    const call = lifecycleCall(0);
+    call.onStage("waiting for peer");
+    call.onResult(
+      {
+        kind: "counted" as const,
+        intersectionCount: 1,
+        countReportedByPartner: false,
+      },
+      TEST_RUN_COMPLETION,
+    );
+    await expect
+      .element(page.getByText(/^1\s+record in common\. This exchange/))
+      .toBeInTheDocument();
   });
 
   test("post-create: a count the partner reported has the trust caveat", async () => {
@@ -3634,11 +3857,19 @@ describe("inviter screen", () => {
         "/exchanges/alcove",
       );
       await expect.element(save).toBeEnabled();
+      const status = listenForStatus();
       await save.click();
 
       await expect
         .element(page.getByText("Saved to your downloads"))
         .toBeInTheDocument();
+      await expect
+        .poll(() => status.heard().join("\n"))
+        .toMatch(
+          /downloaded as .+ The invitation for your partner is above the Save exchange file button\./,
+        );
+      status.stop();
+      await expect.element(save).toHaveFocus();
       await vi.waitFor(() => {
         const download = downloads.captured.find((entry) =>
           entry.fileName.endsWith(".yaml"),

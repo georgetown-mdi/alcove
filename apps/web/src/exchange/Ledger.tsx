@@ -6,6 +6,7 @@ import { Tooltip, VisuallyHidden } from "@mantine/core";
 
 import { isConsoleBuild } from "@utils/clientConfig";
 
+import { focusHeadingWhenGone } from "@components/focusWhenGone";
 import styles from "@styles/app.module.css";
 
 import { DisclosureSection } from "../components/DisclosureSection";
@@ -198,6 +199,7 @@ function LedgerStanding({
             <button
               type="button"
               className={styles.demoClear}
+              ref={focusHeadingWhenGone}
               onClick={demoNotice.onClear}
             >
               Clear

@@ -234,15 +234,24 @@ describe("what the terms declare", () => {
       editor: edited.editor,
       announcement: "Demoted client_id.",
       editorAnnouncement: "The key list shows no built-in rules.",
+      problemsListed: ["Choose a column."],
     });
     expect(state.editor).toBe(edited.editor);
     expect(disclosedColumnNames(state.editor?.draft.metadata ?? [])).toContain(
       "program_code",
     );
     expect(state.announcement).toBe("Demoted client_id.");
+    expect(state.problemsBeforeEdit).toEqual(["Choose a column."]);
     expect(state.editorAnnouncement).toBe(
       "The key list shows no built-in rules.",
     );
+    // Nothing of the edit is left to say once another step is shown.
+    expect(
+      webInviterScreenReducer(state, {
+        type: "section-shown",
+        section: "review",
+      }),
+    ).toMatchObject({ announcement: "", problemsBeforeEdit: undefined });
   });
 
   test("a column edit that announces nothing about the keys clears the keys announcement", () => {
@@ -257,6 +266,7 @@ describe("what the terms declare", () => {
       editor: announced.editor,
       announcement: "",
       editorAnnouncement: "",
+      problemsListed: [],
     });
     expect(state.editorAnnouncement).toBe("");
   });

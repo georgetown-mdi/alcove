@@ -186,7 +186,7 @@ describe("a line that asks nothing of the operator", () => {
     end("complete");
 
     await expect
-      .element(page.getByRole("heading", { name: "Run complete" }))
+      .element(page.getByRole("heading", { name: "Exchange complete" }))
       .toBeInTheDocument();
     await expect
       .element(page.getByTestId("run-notices"))
@@ -214,7 +214,7 @@ describe("a notice raised by a run that then failed", () => {
     // Beside the failure, not instead of it: the run still reports what went
     // wrong with the run itself.
     expect(app.container.textContent).toContain("The run could not be");
-    expect(app.container.textContent).not.toContain("Run complete");
+    expect(app.container.textContent).not.toContain("Exchange complete");
   });
 
   test("leaves the failure alone on a run that raised none", async () => {
@@ -291,7 +291,7 @@ describe("a notice raised while a run waits for the partner", () => {
 
     end("complete");
     await expect
-      .element(page.getByRole("heading", { name: "Run complete" }))
+      .element(page.getByRole("heading", { name: "Exchange complete" }))
       .toBeInTheDocument();
     expect(copiesOf(PARTNER_FILE_TOO_OLD_RUN_NOTICE)).toBe(0);
   });

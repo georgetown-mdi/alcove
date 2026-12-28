@@ -50,9 +50,11 @@ The containers that take programmatic focus (the presented-result panel, and the
 
 A region mounts ahead of its content and takes its text after mount, through
 `useDeferredAnnouncement` where the content can already be there in the owner's
-own mount commit. These are the sites that had grown up around the other shape
--- a live role on an element that appeared together with what it said -- and
-what each settled on; a test on each surface holds the choice.
+own mount commit. Where the visible text is itself the announcement,
+`StatusRegion` is the region around it, and waits as long at its own mount.
+These are the sites that had grown up around the other shape -- a live role on
+an element that appeared together with what it said -- and what each settled on;
+a test on each surface holds the choice.
 
 | Site | Choice |
 | --- | --- |
@@ -61,6 +63,19 @@ what each settled on; a test on each surface holds the choice.
 | `exchange/RunSurface.tsx`, the re-attachment notices | Mount ahead, in `ReattachNotice`: the region is rendered beside the two notices in every phase of a console run column, and each notice's own live role is gone. It announces the notice's lead line; the body stays in reading order. |
 | `exchange/AcceptorScreen.tsx`, "Reading your invitation..." | Role dropped. The decode runs once on mount, so the sentence is initial page content that no later change reaches, and the settle moves focus to the terms, the block, or the error alert. A live role there asserted an announcement nothing performs. |
 | `components/AppShellStatus.tsx` | Mount ahead. The region lives as long as the shell rather than being rebuilt on each online or update-ready flip, and holds the strip's title; each Alert takes `role="presentation"`. |
+
+What a screen reader spoke of such a region was measured on 28 December 2026,
+with NVDA and Edge on Windows 11, on the saved exchange pages:
+
+- A text changed in a region already on the page was spoken each time, the first
+  and the later ones: settings saved, connection settings saved, receipt setting
+  saved, a schedule filled in from the partner's, and the start of a run.
+- The text for a new signing key, which arrived together with its region, was
+  spoken in 3 of 12 tries.
+
+`components/StatusRegion.tsx` rests on this: it stays on the page, and text
+already there at its mount moves into it after a delay. The host-key probe was
+not part of the measurement.
 
 An Alert's own live role is outside this: the app theme gives every Alert
 `role="status"`, and an error Alert sets `role="alert"` itself. The convention

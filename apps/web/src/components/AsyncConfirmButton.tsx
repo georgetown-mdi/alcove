@@ -1,8 +1,11 @@
-import { useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
 import { Alert, Button, Modal } from "@mantine/core";
 
 import styles from "@styles/app.module.css";
+
+import { BusyButton } from "./BusyButton";
+import { focusHeadingAbove } from "./focusWhenGone";
 
 import type { ReactNode } from "react";
 
@@ -47,6 +50,10 @@ export function AsyncConfirmButton({
   const [confirming, setConfirming] = useState(false);
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
+  const confirmingRef = useRef(false);
+  useLayoutEffect(() => {
+    confirmingRef.current = confirming;
+  }, [confirming]);
 
   function confirm() {
     setPending(true);
@@ -63,8 +70,18 @@ export function AsyncConfirmButton({
     })();
   }
 
+  // Where the step takes the trigger off the page with the confirm still open,
+  // the closing dialog has nothing to give the focus back to.
+  const holdTrigger = useCallback((node: HTMLButtonElement | null) => {
+    if (node === null) return undefined;
+    return () => {
+      if (confirmingRef.current) focusHeadingAbove(node);
+    };
+  }, []);
+
   const trigger = (
     <Button
+      ref={holdTrigger}
       variant="subtle"
       color="error"
       disabled={pending}
@@ -108,14 +125,14 @@ export function AsyncConfirmButton({
           <Button variant="default" onClick={() => setConfirming(false)}>
             Cancel
           </Button>
-          <Button
+          <BusyButton
             color="error"
             variant="light"
-            loading={pending}
+            busy={pending}
             onClick={confirm}
           >
             {confirmLabel}
-          </Button>
+          </BusyButton>
         </div>
       </Modal>
     </>

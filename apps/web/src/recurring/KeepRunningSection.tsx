@@ -14,6 +14,7 @@ import {
 import { isInstalledRuntime as installedRuntime } from "@utils/installedRuntime";
 import { betweenVisitNotificationState as notificationState } from "@psi/managed/betweenVisitNotifier";
 
+import { BusyButton } from "@components/BusyButton";
 import { alertRoleFor } from "@theme";
 import styles from "@styles/app.module.css";
 
@@ -135,14 +136,14 @@ export function KeepRunningSection({
           </li>
         )}
       </ul>
-      <Button
+      <BusyButton
         variant="default"
-        loading={checking}
+        busy={checking}
         onClick={() => void check()}
         mt="xs"
       >
         Check readiness for next window
-      </Button>
+      </BusyButton>
       {report !== undefined && resultColor !== undefined && (
         <Alert
           color={resultColor}

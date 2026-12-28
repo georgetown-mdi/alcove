@@ -1,6 +1,6 @@
 import { useId } from "react";
 
-import { Alert, Button, Stack, TextInput } from "@mantine/core";
+import { Alert, Stack, TextInput, VisuallyHidden } from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
 
 import { dateTimeLabel } from "@psi/formatting";
@@ -13,6 +13,7 @@ import {
   SftpServerFingerprintField,
   SftpUsernameField,
 } from "@components/SftpServerFields";
+import { BusyButton } from "@components/BusyButton";
 import { ErrorAfterLeavingField } from "@components/ErrorAfterLeavingField";
 import styles from "@styles/app.module.css";
 
@@ -169,6 +170,13 @@ export function SaveExchangeSection({
       </p>
       {transport === "filedrop" && <SharedFolderPartnerNote />}
 
+      {/* A live region mounted before its text, so the text is announced. The
+          invitation it names comes before the button just pressed. */}
+      <VisuallyHidden role="status">
+        {saved !== undefined &&
+          !saving &&
+          `Your exchange file was downloaded as ${saved.fileName}. The invitation for your partner is above the Save exchange file button.`}
+      </VisuallyHidden>
       {saved !== undefined && (
         <CopyRow
           label="Invitation as text"
@@ -182,14 +190,14 @@ export function SaveExchangeSection({
       )}
 
       <div className={styles.workFoot}>
-        <Button
+        <BusyButton
           onClick={onSave}
-          loading={saving}
+          busy={saving}
           disabled={error !== undefined}
           aria-describedby={error === undefined ? undefined : heldReasonId}
         >
           Save exchange file
-        </Button>
+        </BusyButton>
         {error !== undefined && (
           <p id={heldReasonId} className={styles.statusLine}>
             {error.message}

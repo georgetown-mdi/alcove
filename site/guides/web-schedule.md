@@ -133,7 +133,7 @@ If you cannot install the app or keep the computer on, run each period by hand. 
 Once, at the top of the exchange's page, under "Choose this exchange's folder.", choose **Choose folder**. **Run exchange** stays greyed out until a folder is chosen.
 Each period, agree on a time with your partner, put the new `input.csv` in the folder, and each of you choose **Run exchange** on the exchange's page.
 
-You should see: **Run complete**, the downloads, and a line naming the results file written to the folder you chose.
+You should see: **Exchange complete** with the number of matched records, the downloads, and a line naming the results file written to the folder you chose.
 
 ## Move it to the command line and back
 

@@ -36,6 +36,7 @@ import { RECURRING_SETUP_HREF } from "@web/recurringSetup";
 
 import { AppPage } from "@components/AppPage";
 import { AsyncConfirmButton } from "@components/AsyncConfirmButton";
+import { BusyButton } from "@components/BusyButton";
 import { SigningIdentities } from "@components/SigningIdentities";
 import styles from "@styles/app.module.css";
 
@@ -81,6 +82,7 @@ import { managedImportGrantNotice } from "./managedImportGrantNotice";
 import { removedBackupNote } from "./savedExchangesModel";
 import { useStoreRefresh } from "./useStoreRefresh";
 
+import type { Dispatch, SetStateAction } from "react";
 import type {
   ManagedPairImportOptions,
   ManagedStoredCopy,
@@ -97,23 +99,23 @@ import type { SavedExchangesLoad } from "./savedExchangesLoad";
 
 /** Run the managed-exchange home load on mount and on demand, cancelling its state
  * write if the component unmounts before the reads settle. Returns the current
- * {@link SavedExchangesLoad} (or `undefined` while a read is in flight), the last
- * load that settled (kept through a reload, `undefined` only before the first), and a
- * `reload` that re-runs the load -- the delete affordance calls it so a delete that
- * removes the offending record recovers a now-readable list to the normal surface.
- * `refresh` re-runs it keeping the current load shown until the new one settles,
- * for a change to the signing identities, a scheduled run, or a return to the
- * window. One that cannot read the store leaves the rows, and the load last
- * settled, as they are. */
+ * {@link SavedExchangesLoad} (or `undefined` while the first is in flight) and
+ * two ways to run it again, each keeping the current load shown until the new one
+ * settles.
+ * `reload` is the delete affordance's: it resolves once the page shows the new
+ * load, whatever that read, so a delete that removes the offending record
+ * recovers a now-readable list to the normal surface.
+ * `refresh` is for a change to the signing identities, a scheduled run, or a
+ * return to the window: one that cannot read the store leaves the rows as they
+ * are. */
 function useSavedExchangesLoad(): {
   load: SavedExchangesLoad | undefined;
-  settled: SavedExchangesLoad | undefined;
-  reload: () => void;
+  reload: () => Promise<void>;
   refresh: () => void;
 } {
   const [load, setLoad] = useState<SavedExchangesLoad>();
-  const [settled, setSettled] = useState<SavedExchangesLoad>();
   const [nonce, setNonce] = useState(0);
+  const awaitingReload = useRef<Array<() => void>>([]);
   useEffect(() => {
     let live = true;
     void loadSavedExchanges({
@@ -126,21 +128,26 @@ function useSavedExchangesLoad(): {
       if (!live) return;
       const keepRows = (shown: SavedExchangesLoad | undefined) =>
         shown?.kind === "ready" && result.kind !== "ready" ? shown : result;
-      setLoad(keepRows);
-      setSettled(keepRows);
+      const reloaded = awaitingReload.current.splice(0);
+      setLoad(reloaded.length > 0 ? result : keepRows);
+      for (const resolve of reloaded) resolve();
     });
     return () => {
       live = false;
     };
   }, [nonce]);
-  const reload = useCallback(() => {
-    setLoad(undefined);
-    setNonce((current) => current + 1);
-  }, []);
+  const reload = useCallback(
+    () =>
+      new Promise<void>((resolve) => {
+        awaitingReload.current.push(resolve);
+        setNonce((current) => current + 1);
+      }),
+    [],
+  );
   const refresh = useCallback(() => {
     setNonce((current) => current + 1);
   }, []);
-  return { load, settled, reload, refresh };
+  return { load, reload, refresh };
 }
 
 /**
@@ -161,10 +168,9 @@ function useSavedExchangesLoad(): {
  * `/saved` so the empty state's restore-from-backup affordance stays discoverable.
  */
 export function SavedExchangesHome() {
-  const { load, settled, reload, refresh } = useSavedExchangesLoad();
-  const routedOn = load ?? settled;
+  const { load, reload, refresh } = useSavedExchangesLoad();
 
-  if (routedOn === undefined)
+  if (load === undefined)
     return (
       <AppPage>
         <main className={styles.lobby}>
@@ -173,13 +179,13 @@ export function SavedExchangesHome() {
       </AppPage>
     );
   if (
-    routedOn.kind === "unavailable" ||
-    (routedOn.kind === "ready" && routedOn.rows.length === 0)
+    load.kind === "unavailable" ||
+    (load.kind === "ready" && load.rows.length === 0)
   )
     return <WebLobby />;
   return (
     <SavedExchangesSurface
-      load={load === undefined ? undefined : routedOn}
+      load={load}
       reload={reload}
       refresh={refresh}
       storeUsable
@@ -226,7 +232,7 @@ function DelayedLoader() {
  * Each row joins its record to the local sibling state, for its backup marker.
  */
 export function SavedExchanges() {
-  const { load, settled, reload, refresh } = useSavedExchangesLoad();
+  const { load, reload, refresh } = useSavedExchangesLoad();
 
   if (load?.kind === "unavailable") return <StorageUnavailable />;
 
@@ -235,7 +241,7 @@ export function SavedExchanges() {
       load={load}
       reload={reload}
       refresh={refresh}
-      storeUsable={settled !== undefined && settled.kind !== "unavailable"}
+      storeUsable={load !== undefined}
     />
   );
 }
@@ -255,7 +261,7 @@ function SavedExchangesSurface({
   storeUsable,
 }: {
   load: Exclude<SavedExchangesLoad, { kind: "unavailable" }> | undefined;
-  reload: () => void;
+  reload: () => Promise<void>;
   /** Re-run the load keeping this one shown. */
   refresh: () => void;
   storeUsable: boolean;
@@ -292,7 +298,7 @@ function SavedExchangesList({
   reload,
 }: {
   rows: Array<SavedExchangeRow>;
-  reload: () => void;
+  reload: () => Promise<void>;
 }) {
   const navigate = useNavigate();
 
@@ -302,32 +308,31 @@ function SavedExchangesList({
         {rows.map((row) => (
           <li key={row.id} className={styles.savedRow}>
             <div className={styles.savedRowMain}>
-              <span className={styles.savedRowLabel}>
-                {row.label === "" ? "(unnamed exchange)" : row.label}
-              </span>
-              <span className={`${styles.small} ${styles.sub}`}>
+              <p className={styles.savedRowLabel}>{exchangeName(row.label)}</p>
+              <p className={`${styles.small} ${styles.sub}`}>
                 {row.sideLabel} - {row.status}
-              </span>
+              </p>
               {row.partnerDataLine !== undefined && (
-                <span className={styles.small}>{row.partnerDataLine}</span>
+                <p className={styles.small}>{row.partnerDataLine}</p>
               )}
               {row.runHoldLine !== undefined && (
-                <span className={styles.small}>{row.runHoldLine}</span>
+                <p className={styles.small}>{row.runHoldLine}</p>
               )}
               <ScheduleLines row={row} />
               {row.relayRegistrationLine !== undefined && (
-                <span className={`${styles.small} ${styles.sub}`}>
+                <p className={`${styles.small} ${styles.sub}`}>
                   {row.relayRegistrationLine}
-                </span>
+                </p>
               )}
               {row.signingIdentityLine !== undefined && (
-                <span className={styles.small}>{row.signingIdentityLine}</span>
+                <p className={styles.small}>{row.signingIdentityLine}</p>
               )}
               <BackupLine row={row} />
             </div>
             <div className={styles.savedRowActions}>
               <Button
                 variant={runnableRow(row) ? "filled" : "subtle"}
+                aria-label={`Open exchange: ${exchangeName(row.label)}`}
                 onClick={() =>
                   void navigate({
                     to: "/saved/$id",
@@ -405,6 +410,12 @@ function StorageUnavailable() {
   );
 }
 
+/** What the list calls an exchange. Each row's controls add it to their
+ * names, since every row has the same ones. */
+function exchangeName(label: string): string {
+  return label === "" ? "(unnamed exchange)" : label;
+}
+
 /** Whether the row's exchange runs in this browser, which decides whether its
  * Open exchange button is the filled one: a configuration-only record runs on
  * the command line. */
@@ -426,14 +437,13 @@ function ScheduleLines({ row }: { row: SavedExchangeRow }) {
   if (row.schedule === undefined) return null;
   return (
     <>
-      <span className={`${styles.small} ${styles.sub}`}>
-        {row.schedule.dueLine}
-      </span>
+      <p className={`${styles.small} ${styles.sub}`}>{row.schedule.dueLine}</p>
       {row.schedule.miss !== undefined && (
-        <span className={`${styles.small} ${styles.savedRowMiss}`}>
+        <p className={`${styles.small} ${styles.savedRowMiss}`}>
           <strong>{row.schedule.miss.lead}</strong> {row.schedule.miss.detail}{" "}
           <Anchor
             inherit
+            aria-label={`${row.schedule.miss.link}: ${exchangeName(row.label)}`}
             renderRoot={(props) => (
               <Link
                 {...props}
@@ -445,11 +455,14 @@ function ScheduleLines({ row }: { row: SavedExchangeRow }) {
           >
             {row.schedule.miss.link}
           </Anchor>
-        </span>
+        </p>
       )}
     </>
   );
 }
+
+/** The label of the link to an exchange's backup panel. */
+const NOT_BACKED_UP_LABEL = "Not backed up - back up now";
 
 /** The per-row backup line: a quiet "backed up as of <date>" when a current export
  * exists, or, when none does, a link to the exchange's backup panel. A
@@ -459,14 +472,15 @@ function BackupLine({ row }: { row: SavedExchangeRow }) {
   if (row.backup.kind === "not-applicable") return null;
   if (row.backup.kind === "backed-up")
     return (
-      <span className={`${styles.small} ${styles.statusLineOk}`}>
+      <p className={`${styles.small} ${styles.statusLineOk}`}>
         Backed up as of {row.backup.asOf}
-      </span>
+      </p>
     );
   return (
-    <span className={styles.small}>
+    <p className={styles.small}>
       <Anchor
         inherit
+        aria-label={`${NOT_BACKED_UP_LABEL}: ${exchangeName(row.label)}`}
         renderRoot={(props) => (
           <Link
             {...props}
@@ -476,9 +490,9 @@ function BackupLine({ row }: { row: SavedExchangeRow }) {
           />
         )}
       >
-        Not backed up - back up now
+        {NOT_BACKED_UP_LABEL}
       </Anchor>
-    </span>
+    </p>
   );
 }
 
@@ -518,7 +532,7 @@ export function DeleteExchangeButton({
    * takes is then the settings alone, and what it leaves is the exchange itself,
    * running from the machine that holds its key file. */
   configurationOnly?: boolean;
-  onDeleted: () => void;
+  onDeleted: () => void | Promise<void>;
 }) {
   const named = label === "" ? "this exchange" : `"${label}"`;
   const backupNote = removedBackupNote(backedUp, folderBackup);
@@ -526,6 +540,7 @@ export function DeleteExchangeButton({
   return (
     <AsyncConfirmButton
       triggerLabel="Remove"
+      triggerAriaLabel={`Remove: ${exchangeName(label)}`}
       title="Remove from this browser"
       confirmLabel="Remove"
       failureTitle="That exchange could not be removed"
@@ -534,7 +549,7 @@ export function DeleteExchangeButton({
         // A rejected delete (transaction abort, quota, a blocked open) leaves
         // the row standing, so the confirm stays open with the failure.
         await deleteManagedExchange(id);
-        onDeleted();
+        await onDeleted();
       }}
     >
       {configurationOnly ? (
@@ -619,7 +634,7 @@ function SavedExchangesEmpty() {
  * surface, not the repair. The causes it states are read off the listing's
  * rows ({@link savedExchangesFailedCauses}), so a record a newer version saved
  * is named as that, never as damaged. */
-function SavedExchangesFailed({ reload }: { reload: () => void }) {
+function SavedExchangesFailed({ reload }: { reload: () => Promise<void> }) {
   const [rows, setRows] = useState<Array<RecoveryRow>>();
   return (
     <>
@@ -652,8 +667,8 @@ function RecoveryListing({
   reload,
 }: {
   rows: Array<RecoveryRow> | undefined;
-  setRows: (rows: Array<RecoveryRow>) => void;
-  reload: () => void;
+  setRows: Dispatch<SetStateAction<Array<RecoveryRow> | undefined>>;
+  reload: () => Promise<void>;
 }) {
   const navigate = useNavigate();
   useEffect(() => {
@@ -678,35 +693,36 @@ function RecoveryListing({
       {rows.map((row) => (
         <li key={row.id} className={styles.savedRow}>
           <div className={styles.savedRowMain}>
-            <span className={styles.savedRowLabel}>{row.label}</span>
+            <p className={styles.savedRowLabel}>{row.label}</p>
             {!row.unreadable && (
-              <span className={`${styles.small} ${styles.sub}`}>
+              <p className={`${styles.small} ${styles.sub}`}>
                 {row.sideLabel}
                 {row.lastRunAt !== undefined
                   ? ` - last run ${row.lastRunAt}`
                   : ""}
-              </span>
+              </p>
             )}
             {row.migrationFailure !== undefined && (
-              <span className={`${styles.small} ${styles.sub}`}>
+              <p className={`${styles.small} ${styles.sub}`}>
                 {row.migrationFailure}
-              </span>
+              </p>
             )}
             {row.stateUnreadable && (
-              <span className={`${styles.small} ${styles.sub}`}>
+              <p className={`${styles.small} ${styles.sub}`}>
                 {STATE_UNREADABLE_NOTE}
-              </span>
+              </p>
             )}
             {row.laterVersion && (
-              <span className={`${styles.small} ${styles.sub}`}>
+              <p className={`${styles.small} ${styles.sub}`}>
                 {LATER_VERSION_RECORD_NOTE}
-              </span>
+              </p>
             )}
           </div>
           <div className={styles.savedRowActions}>
             {recoveryRowOpens(row) && (
               <Button
                 variant="subtle"
+                aria-label={`Open: ${row.label}`}
                 onClick={() =>
                   void navigate({
                     to: "/saved/$id",
@@ -724,7 +740,13 @@ function RecoveryListing({
                 backedUp={row.backedUp}
                 folderBackup={row.folderBackup}
                 unopenable={!recoveryRowOpens(row)}
-                onDeleted={reload}
+                onDeleted={async () => {
+                  await reload();
+                  // A list that still cannot be read keeps this listing shown.
+                  setRows((current) =>
+                    current?.filter(({ id }) => id !== row.id),
+                  );
+                }}
               />
             )}
           </div>
@@ -830,9 +852,9 @@ function ImportExchangeFile() {
         disabled={importing}
       >
         {(props) => (
-          <Button mt="sm" variant="default" loading={importing} {...props}>
+          <BusyButton mt="sm" variant="default" busy={importing} {...props}>
             Import a file
-          </Button>
+          </BusyButton>
         )}
       </FileButton>
     </div>
@@ -1141,15 +1163,15 @@ function ImportOutcomeAlerts({
           </p>
           <div className={styles.savedRowActions}>
             {storedCopy.copies.map(({ id }, index) => (
-              <Button
+              <BusyButton
                 key={id}
                 variant="default"
                 onClick={() => onAnswerStoredCopy({ into: id })}
               >
                 {storedCopyTakeLabel(storedCopy.copies, index)}
-              </Button>
+              </BusyButton>
             ))}
-            <Button
+            <BusyButton
               variant="default"
               onClick={() =>
                 onAnswerStoredCopy({
@@ -1158,10 +1180,10 @@ function ImportOutcomeAlerts({
               }
             >
               {STORED_COPY_IMPORT_CONFIRM}
-            </Button>
-            <Button variant="subtle" onClick={onDismiss}>
+            </BusyButton>
+            <BusyButton variant="subtle" onClick={onDismiss}>
               Cancel
-            </Button>
+            </BusyButton>
           </div>
         </Alert>
       )}
@@ -1172,18 +1194,18 @@ function ImportOutcomeAlerts({
           </p>
           <div className={styles.savedRowActions}>
             {liveCopy.copies.map(({ id }, index) => (
-              <Button
+              <BusyButton
                 key={id}
                 variant="default"
                 onClick={() => onAnswerLiveCopy({ into: id })}
               >
                 {liveCopyReplaceLabel(liveCopyLabels, index)}
-              </Button>
+              </BusyButton>
             ))}
-            <Button variant="default" onClick={onDismiss}>
+            <BusyButton variant="default" onClick={onDismiss}>
               {liveCopyKeepLabel(liveCopy.copies.length)}
-            </Button>
-            <Button
+            </BusyButton>
+            <BusyButton
               variant="subtle"
               onClick={() =>
                 onAnswerLiveCopy({
@@ -1192,7 +1214,7 @@ function ImportOutcomeAlerts({
               }
             >
               {LIVE_COPY_IMPORT_CONFIRM}
-            </Button>
+            </BusyButton>
           </div>
         </Alert>
       )}

@@ -1,6 +1,6 @@
 import { useLayoutEffect } from "react";
 
-import { holdAppShellUpdateAcrossWindows } from "@utils/appShellUpdateHold";
+import { armLeavePagePrompt } from "@utils/leavePagePrompt";
 
 import { unloadGuardArmed } from "./stepHistory";
 
@@ -41,7 +41,7 @@ export function useUnloadGuard({
  *
  * While armed, the page also holds back the scheduled runner's apply of a
  * waiting app update, in every window, for `holder`: a live exchange unless
- * the caller names a loaded file ({@link holdAppShellUpdateAcrossWindows}).
+ * the caller names a loaded file ({@link armLeavePagePrompt}).
  */
 export function useBeforeUnloadPrompt(
   armed: boolean,
@@ -52,18 +52,6 @@ export function useBeforeUnloadPrompt(
   // live run while an unload would still go unasked.
   useLayoutEffect(() => {
     if (!armed) return;
-    function handleBeforeUnload(event: BeforeUnloadEvent) {
-      // preventDefault + a non-empty returnValue is the cross-browser contract
-      // that triggers the native "leave this page?" prompt; the browser shows
-      // its own generic copy, never this string.
-      event.preventDefault();
-      event.returnValue = "";
-    }
-    window.addEventListener("beforeunload", handleBeforeUnload);
-    const releaseUpdateHold = holdAppShellUpdateAcrossWindows(holder);
-    return () => {
-      window.removeEventListener("beforeunload", handleBeforeUnload);
-      releaseUpdateHold();
-    };
+    return armLeavePagePrompt(holder);
   }, [armed, holder]);
 }

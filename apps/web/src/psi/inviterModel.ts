@@ -18,7 +18,6 @@ import {
   payloadSendStatedFromMetadata,
   termsStatingDeclaredPayloadSend,
 } from "@alcove/linkage-terms/metadata";
-import { formatCount } from "@alcove/failure-causes/formatCount";
 import { runsSinglePassLink } from "@alcove/linkage-terms/linkageTermsPolicy";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { summarizeInvitation } from "@alcove/core/consent/invitationSummary";
@@ -70,6 +69,7 @@ import {
   MATCHING_METHOD_LABEL,
   MATCHING_METHOD_LABELS,
   RESULTS_DIRECTION_LABELS,
+  countedNoun,
   lifetimeNoun,
 } from "./formatting";
 
@@ -101,10 +101,6 @@ interface InviterRailFact {
   fact?: string;
   tone?: "attention";
   target: Extract<SpineTarget, "cleaning" | "keys" | "agreement">;
-}
-
-function plural(count: number, noun: string): string {
-  return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }
 
 /**
@@ -256,9 +252,9 @@ export function inviterCleaningAttention(
     failingFieldCount,
     railValue:
       failingFieldCount > 0
-        ? `${plural(failingFieldCount, "field")} failing`
+        ? `${countedNoun(failingFieldCount, "field")} failing`
         : toBind > 0
-          ? `${plural(toBind, "field")} ${toBind === 1 ? "needs" : "need"} a column`
+          ? `${countedNoun(toBind, "field")} ${toBind === 1 ? "needs" : "need"} a column`
           : unavailable
             ? "Coverage unavailable"
             : undefined,
@@ -306,13 +302,13 @@ export function openedTermsStated(
 /** The cleaning summary ("3 fields") shared by the Customize fact and the
  * check-your-answers row, so the two surfaces cannot disagree. */
 function cleaningFact({ standardization }: StatedTerms): string {
-  return plural(standardization.length, "field");
+  return countedNoun(standardization.length, "field");
 }
 
 /** The key-count summary ("2 keys") shared by the Customize fact and the
  * check-your-answers row. */
 function keysFact({ linkageTerms }: StatedTerms): string {
-  return plural(linkageTerms.linkageKeys.length, "key");
+  return countedNoun(linkageTerms.linkageKeys.length, "key");
 }
 
 /** What the keys were selected with: the built-in rule choice
@@ -528,9 +524,9 @@ function firstProblemNamed(count: number, first: string | undefined): string {
   return ` ${count === 1 ? "The problem" : "The first"}: ${first}`;
 }
 
-/** The sentence a live region speaks for the problems the work column lists
+/** The sentence a live region speaks for `count` problems the work column lists
  * above the step heading, read apart from that list; `first` is the message of
- * the first one listed. */
+ * the first of them. */
 export function problemsAboveAnnouncement(
   count: number,
   action: InviterCreateAction = "create",
@@ -539,35 +535,49 @@ export function problemsAboveAnnouncement(
   return `${count === 1 ? "A problem" : `${count} problems`} above must be resolved ${BEFORE_ACTION[action]}${firstProblemNamed(count, first)}`;
 }
 
+/** The `listed` problems that step 2's region for edits speaks of: all but the
+ * `blankColumns` entries among them ({@link blankColumnProblems}), which that
+ * step speaks from a region of their own. */
+export function problemsWithoutBlankColumns(
+  listed: ReadonlyArray<SpineProblem>,
+  blankColumns: ReadonlyArray<SpineProblem>,
+): Array<SpineProblem> {
+  return listed.filter((problem) => !blankColumns.includes(problem));
+}
+
 /**
- * What step 2's polite region says when the matching method changes: the
- * identifier columns the change stopped sending, then, when it added problems,
- * how many the work column now lists. Those problems render above the step
- * heading and name a fix on another tab, out of view of the choice that raised
- * them. `otherProblemCount` counts the listed problems `spineProblems` does not
- * produce.
+ * What step 2's polite region says of the problems an edit there raised: how
+ * many of `listed` are not among `listedBefore`, and the first of those, or ""
+ * where there are none. The list renders above the step heading, out of view
+ * of the choice that added to it. `listedBefore` is the messages listed before
+ * the edit, undefined where there is no edit to speak of.
  */
-export function methodChangeAnnouncement(
+export function raisedProblemsAnnouncement(
+  listedBefore: ReadonlyArray<string> | undefined,
+  listed: ReadonlyArray<SpineProblem>,
+  action: InviterCreateAction = "create",
+): string {
+  if (listedBefore === undefined) return "";
+  const raised = listed.filter(
+    ({ message }) => !listedBefore.includes(message),
+  );
+  return raised.length === 0
+    ? ""
+    : problemsAboveAnnouncement(raised.length, action, raised[0].message);
+}
+
+/** What step 2's polite region says of the matching method changing: the
+ * identifier columns the change stopped sending, or "". */
+export function methodChangeNotice(
   before: InviterEditor,
   after: InviterEditor,
-  otherProblemCount: number,
 ): string {
-  const stopped = stoppedSendingNotice(
+  return stoppedSendingNotice(
     identifiersStoppedSending(
       metadataLabelingRows(before.draft),
       metadataLabelingRows(after.draft),
     ),
   );
-  const listed = spineProblems(after);
-  const raised =
-    listed.length > spineProblems(before).length
-      ? problemsAboveAnnouncement(
-          listed.length + otherProblemCount,
-          "create",
-          listed[0]?.message,
-        )
-      : "";
-  return [stopped, raised].filter((part) => part !== "").join(" ");
 }
 
 /** What holds the create on the review step, in the reading order of the screen
@@ -860,7 +870,7 @@ export function answersRows(
     },
     {
       label: "Your file",
-      value: `${sanitizeForDisplay(csv.fileName)} - ${formatCount(csv.rowCount)} rows`,
+      value: `${sanitizeForDisplay(csv.fileName)} - ${countedNoun(csv.rowCount, "row")}`,
       mono: true,
       changeTarget: "file",
     },

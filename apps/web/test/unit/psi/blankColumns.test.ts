@@ -26,6 +26,9 @@ import {
   draftBlankColumns,
   draftBlankFieldStates,
   inviterCleaningAttention,
+  problemsWithoutBlankColumns,
+  raisedProblemsAnnouncement,
+  spineProblems,
 } from "@psi/inviterModel";
 import {
   blankFieldStates,
@@ -150,6 +153,19 @@ describe("the invite screen", () => {
     expect(editorWithBlankColumnAllowed(allowed, "ssn", false).draft).toEqual(
       editor.draft,
     );
+  });
+
+  test("a blank column the sweep lists after an edit is not said to be raised by it", () => {
+    const { editor, rates } = invited(fileWith("", ""));
+    const spoken = (swept: typeof rates | null) => {
+      const blank = blankColumnProblems(editor, swept);
+      const listed = [...spineProblems(editor), ...blank];
+      return { listed, spoken: problemsWithoutBlankColumns(listed, blank) };
+    };
+    const beforeEdit = spoken(null).spoken.map(({ message }) => message);
+    const settled = spoken(rates);
+    expect(settled.listed.map(({ message }) => message)).toContain(SSN_PROBLEM);
+    expect(raisedProblemsAnnouncement(beforeEdit, settled.spoken)).toBe("");
   });
 
   /** `editor` with every key that reads the ssn column turned on or off. */

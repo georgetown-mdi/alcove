@@ -525,6 +525,9 @@ function stubConfigRoute(
     createRefusal?: string;
     /** The body `GET /api/jobs/rendezvous` answers, no mount by default. */
     rendezvous?: unknown;
+    /** The body `POST /api/jobs/inputs/coverage` answers, no field's coverage
+     * by default. */
+    coverage?: unknown;
     /** The keys `POST /api/jobs/signing/shared` names; none by default. */
     sharedKeys?: Array<SharedSigningKey>;
     /** The answers to a save that writes `connection.path` and to every read
@@ -797,7 +800,8 @@ function stubConfigRoute(
         return json({ configured: true, files: mount.files ?? [] });
       if (url.startsWith("/api/jobs/inputs/profile"))
         return json(mount.profile ?? CLIENTS_PROFILE);
-      if (url === "/api/jobs/inputs/coverage") return json({ rates: [] });
+      if (url === "/api/jobs/inputs/coverage")
+        return json(mount.coverage ?? { rates: [] });
       if (url === "/api/jobs/sftp")
         return json(mount.sftp ?? { configured: false });
       if (url === "/api/jobs/rendezvous")
@@ -1464,6 +1468,91 @@ describe("the open configuration over the files it is derived across", () => {
         ),
       )
       .toHaveValue("payload");
+  });
+
+  /** The text of the step's region for what an edit changed, undefined where
+   * the step is not shown. */
+  const editNotice = () =>
+    document.querySelector(
+      'table ~ p[aria-live="polite"], div:has(> table) ~ p[aria-live="polite"]',
+    )?.textContent;
+  const problemsListed = () =>
+    Array.from(
+      document.querySelectorAll('section[aria-label="Problems"] button'),
+      (problem) => problem.textContent,
+    );
+
+  /** Open `document` over the clients file and go to its columns. */
+  async function openOnColumns(
+    document: Record<string, unknown>,
+    coverage?: unknown,
+  ): Promise<void> {
+    stubConfigRoute(
+      { status: 200, body: openedBody({ ...CONFIG_DOCUMENT, ...document }) },
+      { files: [CLIENTS_FILE], ...(coverage !== undefined && { coverage }) },
+    );
+    app.render(createElement(ConsoleInviterScreen));
+    await openConfiguration();
+    await commitFile();
+    await page
+      .getByRole("button", { name: "Continue to matching & sharing" })
+      .click();
+    await expect.poll(editNotice).toBe("");
+    expect(problemsListed()).toEqual([]);
+  }
+
+  test("the first edit says the problem it raises beside a blank column, which has its own region, and undoing it says none", async () => {
+    await openOnColumns(
+      { metadata: SENDING_COLUMNS },
+      {
+        rates: [
+          { output: "dob", input: "dob", total: 2, produced: 0, rate: 0 },
+          {
+            output: "date_of_birth",
+            input: "dob",
+            total: 2,
+            produced: 0,
+            rate: 0,
+          },
+        ],
+      },
+    );
+    const receives = page.getByLabelText("Who receives the matched results");
+    await receives.selectOptions("inviter");
+    await expect.poll(problemsListed, { timeout: 5000 }).toHaveLength(2);
+    const [problem, blank] = problemsListed();
+    expect(problem).toContain("you chose that only you receive");
+    expect(blank).toMatch(/^Column ".*" produces no date of birth in any row/);
+    await expect
+      .element(page.getByTestId("blank-columns-announcement"))
+      .toHaveTextContent(`Problem: ${blank}`);
+    await expect
+      .poll(editNotice)
+      .toBe(
+        `A problem above must be resolved before you can start the exchange. The problem: ${problem}`,
+      );
+
+    await receives.selectOptions("both");
+    await expect.poll(problemsListed).toEqual([]);
+    expect(editNotice()).toBe("");
+  });
+
+  test("an edit that puts the file's terms back says no problem, since the page lists none", async () => {
+    const terms = CONFIG_DOCUMENT.linkageTerms;
+    await openOnColumns({
+      linkageTerms: { ...terms, algorithm: "psi-c" },
+      metadata: SENDING_COLUMNS,
+    });
+    const method = (name: string) => page.getByRole("radio", { name });
+    await method("Reveal the matched identifiers (standard)").click();
+    await expect
+      .element(method("Reveal the matched identifiers (standard)"))
+      .toBeChecked();
+    expect(problemsListed()).toEqual([]);
+    await method("Reveal only the count (psi-c)").click();
+    await expect.element(method("Reveal only the count (psi-c)")).toBeChecked();
+    expect(problemsListed()).toEqual([]);
+    expect(editNotice()).toBe("");
   });
 
   test("a webrtc configuration with no usable key file beside it is saved back and its run held", async () => {

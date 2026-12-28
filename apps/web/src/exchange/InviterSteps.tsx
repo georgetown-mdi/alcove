@@ -46,7 +46,9 @@ import {
   draftStoppedColumns,
   inviterCleaningAttention,
   inviterRailFacts,
-  methodChangeAnnouncement,
+  methodChangeNotice,
+  problemsWithoutBlankColumns,
+  raisedProblemsAnnouncement,
   reviewValidation,
 } from "@psi/inviterModel";
 import { inviterLedgerRows, ledgerOutcomeOf } from "@psi/ledger";
@@ -70,11 +72,15 @@ import { timelineSteps } from "./exchangeRun";
 
 import type { ComponentProps, Dispatch, ReactNode } from "react";
 import type {
+  InviterCreateAction,
+  SpineProblem,
+  StatedTerms,
+} from "@psi/inviterModel";
+import type {
   InviterScreenAction,
   InviterScreenState,
   InviterSpineStep,
 } from "./inviterScreenModel";
-import type { SpineProblem, StatedTerms } from "@psi/inviterModel";
 import type { BlankMatchingColumn } from "@alcove/failure-causes/failureCause";
 import type { DisclosureChoice } from "@psi/metadataEditing";
 import type { ExchangeRun } from "./exchangeRun";
@@ -119,6 +125,7 @@ export function InviterSteps({
   shareStatements,
   openedTermsShown,
   openedTermsUnedited = false,
+  createAction = "create",
   keysFromOpenedConfiguration = false,
   coveragePendingLabel,
   offersBlankColumns = false,
@@ -142,8 +149,10 @@ export function InviterSteps({
   run: ExchangeRun;
   outputs: RunOutputs | undefined;
   coverage: ReturnType<typeof useFileCoverage>;
+  /** The problems the sweep of the file found ({@link useInviterSteps}), the
+   * same entries `openProblems` lists. */
   coverageProblems: ReadonlyArray<SpineProblem>;
-  /** What the steps hold the create over. */
+  /** What the steps hold the create over, listed above the step heading. */
   openProblems: ReadonlyArray<SpineProblem>;
   /** What the ledger and the top bar state of the exchange. */
   shareStatements: Pick<ShareStepStatements, "transport"> &
@@ -154,6 +163,8 @@ export function InviterSteps({
   /** Whether the run takes the terms as that configuration's file states
    * them, so the tabs show no error of the draft's. */
   openedTermsUnedited?: boolean;
+  /** What the review step's action does. */
+  createAction?: InviterCreateAction;
   /** Whether the draft's keys are an opened configuration's, which the partner
    * agreed to. */
   keysFromOpenedConfiguration?: boolean;
@@ -196,6 +207,7 @@ export function InviterSteps({
     invitation,
     lastSpineStep,
     minting,
+    problemsBeforeEdit,
     section,
   } = state;
   const {
@@ -227,6 +239,38 @@ export function InviterSteps({
     dispatch({ type: "editor-applied", editor: next });
   }
 
+  const editRegionProblems = offersBlankColumns
+    ? problemsWithoutBlankColumns(openProblems, coverageProblems)
+    : openProblems;
+
+  // For step 2, whose region says what the edit added to the problems listed
+  // above the heading, `notice` before it.
+  function applyStepEdit(
+    next: InviterEditor,
+    notice = "",
+    keysAnnouncement = "",
+  ) {
+    dispatch({
+      type: "column-edited",
+      editor: next,
+      announcement: notice,
+      editorAnnouncement: keysAnnouncement,
+      problemsListed: editRegionProblems.map(({ message }) => message),
+    });
+  }
+
+  // For a typed Common ID name, whose field states its own error once left: the
+  // region for edits says nothing of the list.
+  function applyQuietStepEdit(next: InviterEditor) {
+    dispatch({
+      type: "column-edited",
+      editor: next,
+      announcement: "",
+      editorAnnouncement: "",
+      problemsListed: undefined,
+    });
+  }
+
   function applyColumnEdit(
     before: InviterEditor,
     result: {
@@ -234,12 +278,11 @@ export function InviterSteps({
       demotedIdentifiers: Array<string>;
     },
   ) {
-    dispatch({
-      type: "column-edited",
-      editor: result.editor,
-      announcement: demotionNotice(result.demotedIdentifiers),
-      editorAnnouncement: columnEditKeysAnnouncement(before, result.editor),
-    });
+    applyStepEdit(
+      result.editor,
+      demotionNotice(result.demotedIdentifiers),
+      columnEditKeysAnnouncement(before, result.editor),
+    );
   }
 
   function applyAlgorithm(
@@ -247,17 +290,19 @@ export function InviterSteps({
     algorithm: InviterEditor["draft"]["algorithm"],
   ) {
     const next = editorWithAlgorithm(before, algorithm);
-    dispatch({
-      type: "column-edited",
-      editor: next,
-      announcement: methodChangeAnnouncement(
-        before,
-        next,
-        coverageProblems.length,
-      ),
-      editorAnnouncement: "",
-    });
+    applyStepEdit(next, methodChangeNotice(before, next));
   }
+
+  const stepAnnouncement = [
+    announcement,
+    raisedProblemsAnnouncement(
+      problemsBeforeEdit,
+      editRegionProblems,
+      createAction,
+    ),
+  ]
+    .filter((part) => part !== "")
+    .join(" ");
 
   // Moving between sections replaces the whole work column, so focus is sent
   // to the incoming h1 (they have tabIndex -1) or a screen-reader user is
@@ -392,7 +437,7 @@ export function InviterSteps({
               onAlgorithm={(algorithm) => applyAlgorithm(editor, algorithm)}
               direction={editor.draft.outputDirection}
               onDirection={(direction) =>
-                applyEditor(editorWithOutputDirection(editor, direction))
+                applyStepEdit(editorWithOutputDirection(editor, direction))
               }
               metadata={editor.draft.metadata}
               {...(openedTermsShown !== undefined
@@ -421,7 +466,9 @@ export function InviterSteps({
               commonIds={commonIdFields(editor.draft)}
               unusedCommonIds={unusedCommonIds(editor.draft)}
               onCommonIdName={(fieldName, typed) =>
-                applyEditor(editorWithCommonIdName(editor, fieldName, typed))
+                applyQuietStepEdit(
+                  editorWithCommonIdName(editor, fieldName, typed),
+                )
               }
               ownColumns={
                 ownColumnsActionable({
@@ -433,7 +480,7 @@ export function InviterSteps({
               }
               ownColumnsMetadata={metadataLabelingRows(editor.draft)}
               onOwnColumns={(choice) =>
-                applyEditor(editorWithIncludeOwnColumns(editor, choice))
+                applyStepEdit(editorWithIncludeOwnColumns(editor, choice))
               }
               matchingKey={{
                 chosen: editor.draft.includeMatchingKey === true,
@@ -444,7 +491,7 @@ export function InviterSteps({
                 }),
               }}
               onMatchingKey={(chosen) =>
-                applyEditor(editorWithIncludeMatchingKey(editor, chosen))
+                applyStepEdit(editorWithIncludeMatchingKey(editor, chosen))
               }
               {...(offersBlankColumns && {
                 blankColumns: {
@@ -454,12 +501,12 @@ export function InviterSteps({
                       ? editor.draft.allowedBlankColumns
                       : draftAllowedBlankColumns(editor.draft)) ?? [],
                   onAllowed: (column, allowed) =>
-                    applyEditor(
+                    applyStepEdit(
                       editorWithBlankColumnAllowed(editor, column, allowed),
                     ),
                 },
               })}
-              announcement={announcement}
+              announcement={stepAnnouncement}
               onContinue={() => goTo("review")}
             />
           )}

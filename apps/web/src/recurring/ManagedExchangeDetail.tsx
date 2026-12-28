@@ -11,10 +11,12 @@ import {
 } from "@mantine/core";
 import { Link } from "@tanstack/react-router";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { alertRoleFor } from "@theme";
 
 import { downloadBlob, triggerBlobDownload } from "@components/blobDownload";
+import { BusyButton } from "@components/BusyButton";
 
 import {
   MAX_RECENT_RUNS,
@@ -35,6 +37,7 @@ import { CopyableCode } from "@components/CopyableCode";
 import { DisclosureSection } from "@components/DisclosureSection";
 import { EXCHANGE_ALLOWED_RELAYS_SCOPE } from "@psi/transport/relayRestriction";
 import { NamedStepNumberInput } from "@components/NamedStepNumberInput";
+import { StatusRegion } from "@components/StatusRegion";
 import { isConsoleBuild } from "@utils/clientConfig";
 import { isInstalledRuntime } from "@utils/installedRuntime";
 import { runListsRelay } from "@psi/transport/runRelayPlan";
@@ -372,28 +375,43 @@ export function ManagedExchangeDetail({
  * A caveat (`row.note`) renders below the value, on its own line: it is this
  * app's own fixed copy, not a value the partner or operator chose (those reach
  * the row through `row.value` / `row.values` / `row.muted` instead).
+ *
+ * It renders in a {@link ConfigRowList}.
  */
-export function ConfigRowItem({ row }: { row: ConfigRow }) {
+function ConfigRowItem({ row }: { row: ConfigRow }) {
   return (
     <div className={styles.dlRow}>
-      <span className={styles.dlLabel}>{row.label}</span>
+      <dt className={styles.dlLabel}>{row.label}</dt>
       {row.values !== undefined ? (
-        <ul className={styles.dlValueList}>
-          {row.values.map((entry, index) => (
-            <li key={index}>{entry}</li>
-          ))}
-        </ul>
+        <dd className={styles.dlValues}>
+          <ul className={styles.dlValueList}>
+            {row.values.map((entry, index) => (
+              <li key={index}>{entry}</li>
+            ))}
+          </ul>
+        </dd>
       ) : row.muted !== undefined ? (
-        <span className={styles.sub}>{row.muted}</span>
+        <dd className={styles.sub}>{row.muted}</dd>
       ) : (
-        <span>{row.value}</span>
+        <dd>{row.value}</dd>
       )}
       {row.note !== undefined && (
-        <span className={`${styles.dlNote} ${styles.small} ${styles.sub}`}>
+        <dd className={`${styles.dlNote} ${styles.small} ${styles.sub}`}>
           {row.note}
-        </span>
+        </dd>
       )}
     </div>
+  );
+}
+
+/** The description list of {@link ConfigRowItem} rows. */
+export function ConfigRowList({ rows }: { rows: ReadonlyArray<ConfigRow> }) {
+  return (
+    <dl className={styles.dlList}>
+      {rows.map((row) => (
+        <ConfigRowItem key={row.label} row={row} />
+      ))}
+    </dl>
   );
 }
 
@@ -432,21 +450,21 @@ function ConfigurationView({
   return (
     <div className={styles.callout}>
       <h2 className={styles.eyebrow}>Configuration</h2>
-      {record.side !== undefined && (
-        <div className={styles.dlRow}>
-          <span className={styles.dlLabel}>Your side</span>
-          <span>{SIDE_LABELS[record.side]}</span>
-        </div>
-      )}
-      {connectionRows(record.exchangeFile).map((row) => (
-        <ConfigRowItem key={row.label} row={row} />
-      ))}
-      {partnerFingerprintRows(record.exchangeFile).map((row) => (
-        <ConfigRowItem key={row.label} row={row} />
-      ))}
-      {linkageTermsRows(record.exchangeFile).map((row) => (
-        <ConfigRowItem key={row.label} row={row} />
-      ))}
+      <ConfigRowList
+        rows={[
+          ...(record.side !== undefined
+            ? [
+                {
+                  label: "Your side",
+                  value: sanitizeForDisplay(SIDE_LABELS[record.side]),
+                },
+              ]
+            : []),
+          ...connectionRows(record.exchangeFile),
+          ...partnerFingerprintRows(record.exchangeFile),
+          ...linkageTermsRows(record.exchangeFile),
+        ]}
+      />
       <p className={`${styles.small} ${styles.sub}`}>
         Re-inviting gives the exchange a new secret on the same terms. What you
         can change is under {CHANGE_TERMS_TITLE} below; for anything else, set
@@ -469,14 +487,14 @@ function ConfigurationView({
               ? "The new invitation names this exchange's SFTP server and relay."
               : "The new invitation names this exchange's coordination server."}
           </p>
-          <Button
+          <BusyButton
             variant="default"
             onClick={onReinviteToChangeTerms}
-            loading={reinviting}
+            busy={reinviting}
             disabled={runInFlight}
           >
             Re-invite with the same terms
-          </Button>
+          </BusyButton>
           <ManagedRunHolderNote
             holder={runHolder}
             text={REINVITE_HELD_BY_RUN_TEXT}
@@ -789,20 +807,22 @@ function ScheduleEntryFieldset({
         }}
         mt="xs"
       />
-      <Button
+      <BusyButton
         variant="default"
         mt="xs"
         disabled={partnerText.trim() === ""}
         onClick={fillFromPartnerText}
       >
         Fill in from this schedule
-      </Button>
-      {filledFromPartner && (
-        <p className={`${styles.small} ${styles.statusLineOk}`}>
-          Filled in from your partner&apos;s schedule. Check the fields below,
-          then save.
-        </p>
-      )}
+      </BusyButton>
+      <StatusRegion>
+        {filledFromPartner && (
+          <p className={`${styles.small} ${styles.statusLineOk}`}>
+            Filled in from your partner&apos;s schedule. Check the fields below,
+            then save.
+          </p>
+        )}
+      </StatusRegion>
       <TextInput
         label="First agreed run window (date)"
         description="The date, on your own calendar, of the first window you and your partner agreed on."
@@ -913,11 +933,15 @@ function WorkingFolderGrantField({
   return (
     <div className={styles.callout}>
       <h3 className={styles.eyebrow}>Folder</h3>
-      {grant.kind === "granted" && (
-        <p className={`${styles.small} ${styles.sub}`}>
-          {workingFolderGrantedNote(grant.name)}
-        </p>
-      )}
+      {/* A live region mounted before a folder is chosen, here or in the
+          page's folder prompt, so the choice is announced. */}
+      <div role="status">
+        {grant.kind === "granted" && (
+          <p className={`${styles.small} ${styles.sub}`}>
+            {workingFolderGrantedNote(grant.name)}
+          </p>
+        )}
+      </div>
       {failed === "grant" && (
         <Alert
           color={grantFailedColor}
@@ -935,24 +959,24 @@ function WorkingFolderGrantField({
           Nothing changed: runs keep using this folder. Try stopping again.
         </Alert>
       )}
-      <Button
+      <BusyButton
         variant="default"
-        loading={busy}
+        busy={busy}
         onClick={() => take("grant", onGrant)}
       >
         {grant.kind === "granted"
           ? "Choose a different folder"
           : "Choose folder"}
-      </Button>
+      </BusyButton>
       {grant.kind === "granted" && (
-        <Button
+        <BusyButton
           variant="subtle"
           mt="xs"
           disabled={busy}
           onClick={() => take("stop-using", onStopUsing)}
         >
           Stop using this folder
-        </Button>
+        </BusyButton>
       )}
     </div>
   );
@@ -1088,18 +1112,18 @@ function RunHistory({ record }: { record: ManagedExchangeRecord }) {
           <ol aria-label="Recent runs" className={styles.runHistoryList}>
             {entries.map((entry, index) => (
               <li key={`${String(index)}-${entry.at}`} className={styles.dlRow}>
-                <span className={styles.dlLabel}>
+                <p className={styles.dlLabel}>
                   {entry.outcome}
                   {entry.failure !== undefined
                     ? `: ${entry.failure}`
                     : ""} - {entry.when}
-                </span>
+                </p>
                 {entry.failureDetail !== undefined && (
-                  <span className={styles.dlNote}>{entry.failureDetail}</span>
+                  <p className={styles.dlNote}>{entry.failureDetail}</p>
                 )}
-                <span>{entry.disclosure}</span>
+                <p>{entry.disclosure}</p>
                 {entry.healNote !== undefined && (
-                  <span className={styles.dlNote}>{entry.healNote}</span>
+                  <p className={styles.dlNote}>{entry.healNote}</p>
                 )}
               </li>
             ))}
@@ -1179,9 +1203,9 @@ export function ParkedResultsView({
           mt="sm"
         >
           <p>{UNAVAILABLE_PARKED_RESULTS_NOTE}</p>
-          <Button variant="default" mt="sm" onClick={onRetryRead}>
+          <BusyButton variant="default" mt="sm" onClick={onRetryRead}>
             Try reading them again
-          </Button>
+          </BusyButton>
         </Alert>
       ) : read.kind === "unreadable" ? (
         <Alert color="warn" title="These results cannot be read" mt="sm">
@@ -1200,8 +1224,8 @@ export function ParkedResultsView({
               : undefined;
           return (
             <div key={row.runAt} className={styles.dlRow}>
-              <span className={styles.dlLabel}>{row.when}</span>
-              <span>{row.summary}</span>
+              <p className={styles.dlLabel}>{row.when}</p>
+              <p>{row.summary}</p>
               {parked !== undefined && (
                 <Button
                   variant="light"
@@ -1222,13 +1246,11 @@ export function ParkedResultsView({
                   Download signed receipt
                 </Button>
               )}
-              <span
-                className={`${styles.dlNote} ${styles.small} ${styles.sub}`}
-              >
+              <p className={`${styles.dlNote} ${styles.small} ${styles.sub}`}>
                 {parked !== undefined || receipt !== undefined
                   ? `Kept until ${row.until}.`
                   : `Recorded here until ${row.until}.`}
-              </span>
+              </p>
             </div>
           );
         })
@@ -1489,9 +1511,7 @@ function DisclosureAccountingView({
               }
               headingOrder={3}
             >
-              {entry.facts.map((fact) => (
-                <ConfigRowItem key={fact.label} row={factRow(fact)} />
-              ))}
+              <ConfigRowList rows={entry.facts.map(factRow)} />
             </DisclosureSection>
           ))}
           <Button variant="default" onClick={exportCsv} mt="sm">
@@ -1618,13 +1638,11 @@ function UnfiledDisclosureNotice({
           </p>
           {rows.map((row) => (
             <div key={row.key} className={styles.dlRow}>
-              <span className={styles.dlLabel}>{row.when}</span>
-              {row.partner !== undefined && <span>{row.partner}</span>}
-              <span
-                className={`${styles.dlNote} ${styles.small} ${styles.sub}`}
-              >
+              <p className={styles.dlLabel}>{row.when}</p>
+              {row.partner !== undefined && <p>{row.partner}</p>}
+              <p className={`${styles.dlNote} ${styles.small} ${styles.sub}`}>
                 {row.note}
-              </span>
+              </p>
             </div>
           ))}
           {fileable > 0 && (
@@ -1696,9 +1714,9 @@ function MayHaveSentAlert({
       </p>
       {runs.map((run) => (
         <div key={run.at} className={styles.dlRow}>
-          <span id={`${idPrefix}-${run.at}`} className={styles.dlLabel}>
+          <p id={`${idPrefix}-${run.at}`} className={styles.dlLabel}>
             {run.when}
-          </span>
+          </p>
           <Button
             variant="default"
             aria-describedby={`${idPrefix}-${run.at}`}
@@ -1792,11 +1810,11 @@ function FileUnfiledDisclosuresControl({
 
   return (
     <>
-      <Button variant="default" mt="sm" loading={filing} onClick={file}>
+      <BusyButton variant="default" mt="sm" busy={filing} onClick={file}>
         {count === 1
           ? "Add this record to the accounting"
           : "Add these records to the accounting"}
-      </Button>
+      </BusyButton>
       {fileFailed && (
         <p className={styles.small}>
           The records could not be added and are still kept in this browser. If
@@ -1887,9 +1905,9 @@ function UnavailableAccountingNotice({
         This does not mean nothing was disclosed, and nothing stored was
         changed. Close any other tab this app is open in, then try again.
       </p>
-      <Button variant="default" mt="sm" onClick={onRetryRead}>
+      <BusyButton variant="default" mt="sm" onClick={onRetryRead}>
         Try reading it again
-      </Button>
+      </BusyButton>
     </Alert>
   );
 }

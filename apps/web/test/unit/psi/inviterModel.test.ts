@@ -80,9 +80,10 @@ import {
   inviterCleaningAttention,
   inviterCreateStatus,
   inviterRailFacts,
-  methodChangeAnnouncement,
+  methodChangeNotice,
   openedTermsStated,
   problemsAboveAnnouncement,
+  raisedProblemsAnnouncement,
   reviewValidation,
   spineProblems,
 } from "@psi/inviterModel";
@@ -504,6 +505,7 @@ describe("display helpers", () => {
       "12,408 rows - 8.4 MB",
     );
     expect(fileCardMeta(3, 2048)).toBe("3 rows - 2 KB");
+    expect(fileCardMeta(1, 2048)).toBe("1 row - 2 KB");
   });
 
   test("byteSizeLabel runs to a GB rung at gigabyte scale", () => {
@@ -639,7 +641,7 @@ describe("review and create", () => {
     const byLabel = new Map(rows.map((row) => [row.label, row]));
     expect(byLabel.get("Your name or agency")?.value).toBe("Dana Okafor");
     expect(byLabel.get("Your name or agency")?.changeTarget).toBe("file");
-    expect(byLabel.get("Your file")?.value).toBe("clients.csv - 1 rows");
+    expect(byLabel.get("Your file")?.value).toBe("clients.csv - 1 row");
     expect(byLabel.get("Columns shared")?.value).toBe(
       isolatedColumnName("program_code"),
     );
@@ -2248,7 +2250,7 @@ describe("customize tabs", () => {
       const validation = reviewValidation(countOnly);
       expect(validation.errors.payload).toBeUndefined();
       expect(validation.canGenerate).toBe(true);
-      expect(methodChangeAnnouncement(before, countOnly, 0)).toBe(
+      expect(methodChangeNotice(before, countOnly)).toBe(
         `${isolatedColumnName(NAME)} is no longer sent to your partner.`,
       );
     });
@@ -2309,6 +2311,9 @@ describe("customize tabs", () => {
     });
   });
 
+  const messagesOf = (problems: ReturnType<typeof spineProblems>) =>
+    problems.map(({ message }) => message);
+
   test("a method change announces the identifier it stopped sending and the problems it raised", () => {
     const withId: AcquiredCsv = {
       ...csv,
@@ -2330,28 +2335,94 @@ describe("customize tabs", () => {
     expect(spineProblems(seeded)).toHaveLength(0);
     expect(spineProblems(countOnly)).toHaveLength(1);
 
-    expect(methodChangeAnnouncement(seeded, countOnly, 0)).toBe(
-      `${isolatedColumnName("id")} is no longer sent to your partner. ` +
-        `A problem above must be resolved before you can create. The problem: ${spineProblems(countOnly)[0].message}`,
+    expect(methodChangeNotice(seeded, countOnly)).toBe(
+      `${isolatedColumnName("id")} is no longer sent to your partner.`,
+    );
+    const listed = spineProblems(countOnly);
+    expect(raisedProblemsAnnouncement([], listed)).toBe(
+      `A problem above must be resolved before you can create. The problem: ${listed[0].message}`,
     );
     // Over the seed, which sends no column, the change stops sending nothing.
     const fresh = editorWithDeduplicate(editorFromCsv("Dana", withId), true);
-    expect(
-      methodChangeAnnouncement(fresh, editorWithAlgorithm(fresh, "psi-c"), 0),
-    ).toMatch(/^A problem above must be resolved before you can create\./);
+    const freshCountOnly = editorWithAlgorithm(fresh, "psi-c");
+    expect(methodChangeNotice(fresh, freshCountOnly)).toBe("");
+    expect(spineProblems(freshCountOnly)).toHaveLength(1);
     // Problems the draft does not produce are counted in the total.
-    expect(methodChangeAnnouncement(seeded, countOnly, 1)).toContain(
-      "2 problems above must be resolved before you can create.",
+    expect(
+      raisedProblemsAnnouncement(
+        [],
+        [...listed, { message: "Cleaning", target: "cleaning" }],
+      ),
+    ).toBe(
+      `2 problems above must be resolved before you can create. The first: ${listed[0].message}`,
     );
     // Switching back stops sending nothing and raises nothing, so the region
     // clears.
+    const back = editorWithAlgorithm(countOnly, "psi");
+    expect(methodChangeNotice(countOnly, back)).toBe("");
     expect(
-      methodChangeAnnouncement(
-        countOnly,
-        editorWithAlgorithm(countOnly, "psi"),
-        0,
-      ),
+      raisedProblemsAnnouncement(messagesOf(listed), spineProblems(back)),
     ).toBe("");
+  });
+
+  test("problems are announced only where an edit raised one, in the words of the review step's action", () => {
+    const draft = editorWithAlgorithm(
+      editorWithDeduplicate(editorFromCsv("Dana", csv), true),
+      "psi-c",
+    );
+    const listed = spineProblems(editorWithLifetime(draft, 86400));
+    expect(listed).toHaveLength(1);
+    const [{ message }] = listed;
+
+    expect(raisedProblemsAnnouncement([message], listed)).toBe("");
+    expect(raisedProblemsAnnouncement(["Cleared.", message], listed)).toBe("");
+    expect(raisedProblemsAnnouncement([message], [])).toBe("");
+    // No edit was made since the step was shown.
+    expect(raisedProblemsAnnouncement(undefined, listed)).toBe("");
+    expect(raisedProblemsAnnouncement([], listed)).toBe(
+      `A problem above must be resolved before you can create. The problem: ${message}`,
+    );
+    expect(raisedProblemsAnnouncement([], listed, "start")).toBe(
+      `A problem above must be resolved before you can start the exchange. The problem: ${message}`,
+    );
+  });
+
+  test("an edit that swaps one problem for another names the new one", () => {
+    const countOnly = editorWithOutputDirection(
+      editorWithAlgorithm(
+        editorWithColumnDisclosure(
+          editorFromCsv("Dana", csv),
+          csv,
+          "program_code",
+          "payload",
+        ).editor,
+        "psi-c",
+      ),
+      "inviter",
+    );
+    const before = spineProblems(countOnly);
+    const after = spineProblems(editorWithAlgorithm(countOnly, "psi"));
+    expect(before).toHaveLength(1);
+    expect(after).toHaveLength(1);
+    expect(before[0].message).toContain("A count-only exchange sends no data");
+    expect(after[0].message).toContain("you chose that only you receive");
+    expect(raisedProblemsAnnouncement(messagesOf(before), after)).toBe(
+      `A problem above must be resolved before you can create. The problem: ${after[0].message}`,
+    );
+  });
+
+  test("a problem raised beside one already listed is the only one counted and named", () => {
+    const listed = ["Listed before.", "Raised.", "Raised too."].map(
+      (message) => ({ message, target: "columns" as const }),
+    );
+    expect(
+      raisedProblemsAnnouncement(["Listed before."], listed.slice(0, 2)),
+    ).toBe(
+      "A problem above must be resolved before you can create. The problem: Raised.",
+    );
+    expect(raisedProblemsAnnouncement(["Listed before."], listed)).toBe(
+      "2 problems above must be resolved before you can create. The first: Raised.",
+    );
   });
 
   test("the method-change notices name several columns and problems", () => {

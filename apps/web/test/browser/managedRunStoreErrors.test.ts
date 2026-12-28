@@ -245,7 +245,7 @@ test("a run whose success stamp the store aborts shows its results and says the 
   await runButton.click();
 
   await expect
-    .element(page.getByRole("heading", { name: "Run complete" }))
+    .element(page.getByRole("heading", { name: "Exchange complete" }))
     .toBeInTheDocument();
   await expect
     .element(page.getByText(RUN_OUTCOME_UNSAVED_NOTE.title))
@@ -273,7 +273,7 @@ test("a run whose success stamp the store takes shows no such note", async () =>
   await runButton.click();
 
   await expect
-    .element(page.getByRole("heading", { name: "Run complete" }))
+    .element(page.getByRole("heading", { name: "Exchange complete" }))
     .toBeInTheDocument();
   expect(
     page.getByText(RUN_OUTCOME_UNSAVED_NOTE.title).elements(),
@@ -309,6 +309,6 @@ test("a record read again during a run leaves the run to finish", async () => {
 
   release();
   await expect
-    .element(page.getByRole("heading", { name: "Run complete" }))
+    .element(page.getByRole("heading", { name: "Exchange complete" }))
     .toBeInTheDocument();
 });

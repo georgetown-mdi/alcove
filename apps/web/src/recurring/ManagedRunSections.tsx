@@ -9,6 +9,7 @@ import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErro
 import { dateLabel } from "@psi/formatting";
 import { deriveManagedBackupState } from "@psi/managed/managedBackupState";
 
+import { BusyButton } from "@components/BusyButton";
 import styles from "@styles/app.module.css";
 import { useHashTarget } from "@components/useHashTarget";
 
@@ -127,9 +128,9 @@ export function BackupPanel({
         </Alert>
       )}
       {refusal === undefined ? (
-        <Button mt="sm" variant="default" onClick={onBackUp} loading={busy}>
+        <BusyButton mt="sm" variant="default" onClick={onBackUp} busy={busy}>
           Download a backup
-        </Button>
+        </BusyButton>
       ) : (
         <BackupRefusedAlert refusal={refusal} />
       )}
@@ -204,9 +205,9 @@ export function WorkingFolderPrompt({ onGrant }: WorkingFolderPromptProps) {
           Nothing changed. Try choosing the folder again.
         </Alert>
       )}
-      <Button mt="sm" variant="default" loading={busy} onClick={choose}>
+      <BusyButton mt="sm" variant="default" busy={busy} onClick={choose}>
         Choose folder
-      </Button>
+      </BusyButton>
     </div>
   );
 }
