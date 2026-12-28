@@ -1291,7 +1291,8 @@ copy that falls behind can no longer connect to your partner. The pair import:
   receive count only where both state them, since a first run fills them in.
   You can complete or replace that copy with the files, keeping its run
   history, schedule, and accounting of disclosures as one entry; keep it; or
-  add the files as a new exchange.
+  add the files as a new exchange. Where the files do not list the columns you
+  receive, completing or replacing keeps the list stored here.
 
 The secret is kept only in this browser's stored copy of the exchange. The
 import marks the exchange as restored, and it shows as needing a backup until
