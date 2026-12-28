@@ -7,14 +7,14 @@
 # Installing checks that Windows Installer registered the product in the scope
 # asked for and not in the other, with one uninstall entry, and that a PATH
 # extended with the scope's own finds alcove.exe in the scope's folder, and
-# leaves the calling session's PATH extended. It checks that alcove.exe reports
-# the copyright on the first line of the installed NOTICE, and that the scope's
-# Start menu, and not the other's, has an entry that runs alcove serve in the
-# install folder. Uninstalling checks that the folder, the PATH entry, the
-# Start-menu entry and every registration are gone. A failure prints what the msiexec log
-# says of the scope and where the registrations are. When msiexec itself fails
-# or runs past its time limit, the log's last lines and the ones that name the
-# cause come first.
+# leaves the calling session's PATH extended. It checks that alcove.exe and the
+# PSI engine's addon report the copyright on the first line of the installed
+# NOTICE, and that the scope's Start menu, and not the other's, has an entry
+# that runs alcove serve in the install folder. Uninstalling checks that the
+# folder, the PATH entry, the Start-menu entry and every registration are gone.
+# A failure prints what the msiexec log says of the scope and where the
+# registrations are. When msiexec itself fails or runs past its time limit, the
+# log's last lines and the ones that name the cause come first.
 
 param(
     [Parameter(Mandatory)] [ValidateSet('install', 'uninstall')] [string] $Action,
@@ -118,7 +118,13 @@ if ($Action -eq 'install') {
     $expected = Join-Path $folder 'alcove.exe'
     $found = (Get-Command alcove -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
     if ($found -ne $expected) { Stop-WithScope "PATH finds alcove at '$found', expected '$expected'. The $scope PATH is: $(Get-ScopePath)" }
-    if ((Get-Item -LiteralPath $expected).VersionInfo.LegalCopyright -ne (Get-Content -LiteralPath (Join-Path $folder 'app\NOTICE') -TotalCount 1)) { Stop-WithScope "$expected does not report the copyright on the first line of the installed NOTICE." }
+    $want = Get-Content -LiteralPath (Join-Path $folder 'app\NOTICE') -TotalCount 1
+    $addon = Join-Path $folder 'app\node_modules\@openmined\psi.js\prebuilds\win32-x64\node.napi.node'
+    foreach ($program in $expected, $addon) {
+        $shown = (Get-Item -LiteralPath $program).VersionInfo.LegalCopyright
+        Write-Host "$program copyright: $shown"
+        if (-not $want -or $shown -cne $want) { Stop-WithScope "$program reports the copyright '$shown', expected the first line of the installed NOTICE, '$want'." }
+    }
     foreach ($place in $menuEntries.Keys) {
         $present = Test-Path -LiteralPath $menuEntries[$place]
         if ($present -ne ($place -eq $scope)) { Stop-WithScope "The $scope install: $($menuEntries[$place]) is $(if ($present) { 'there' } else { 'missing' })." }
