@@ -74,7 +74,7 @@ The v2 signing certificate, signing identity and signed receipt add an ML-DSA-87
 
 ## How long a release stays published
 
-- **A beta or release candidate is removed 90 days after the version that replaces it is published.** That version is the next beta, the next release candidate, or the final release: a release candidate replaces the beta or release candidate before it. Its images, on ghcr.io and Docker Hub alike, its Helm chart, and its GitHub Release are removed ([step 14](#14-date-the-replaced-prerelease-and-remove-it-when-due)).
+- **A beta or release candidate is removed 90 days after the version that replaces it is published.** That version is the next beta, the next release candidate, or the final release: a release candidate replaces the beta or release candidate before it. Its images, on ghcr.io and Docker Hub alike, its Helm chart, and its GitHub Release are removed ([step 13](#13-date-the-replaced-prerelease-and-remove-it-when-due)).
 - **A beta or release candidate with a serious security problem can be removed sooner**, by the same steps. One that `latest` or `latest-fips` still names on either registry is not removed: publish its replacement first, which moves them (before the first final release, [a prerelease does](#prereleases)). The problem itself is handled by the [incident response runbook](INCIDENT_RESPONSE.md).
 - **A finished release is never removed**, 0.9.0 included. A finished release is `X.Y.Z` with no `-beta.N` or `-rc.N`. Its images, chart, GitHub Release, and tag stay.
 - **An old finished release is marked as no longer supported.** When it leaves the [supported versions](../SECURITY.md#supported-versions), add this as the first line of its GitHub Release's notes, with the current version in both places:
@@ -458,7 +458,7 @@ The release's builds read and write no GitHub Actions layer cache, which other r
 - After a failed `scan` leg, it scans the same pushed image again, then runs `publish`. That clears a scan that failed to run, such as on a registry error. A vulnerability finding or a failed probe is in the image itself, so it takes a fix and a new version's tag.
 - After a failed `build` leg, it rebuilds that leg alone, then runs `scan` and `publish` with its digest and the ones the passed legs already pushed. If a digest is still missing after that, `scan` or `publish` stops, names the missing build, and nothing is tagged: use "Re-run all jobs", which builds every image again from the same commit.
 
-A run leaves untagged versions in the ghcr.io packages, a failed one included. Do not delete them by hand: the platform images a published index names are untagged too. The one exception is the removal of a beta or release candidate ([step 14](#14-date-the-replaced-prerelease-and-remove-it-when-due)), which deletes those its own indexes name.
+A run leaves untagged versions in the ghcr.io packages, a failed one included. Do not delete them by hand: the platform images a published index names are untagged too. The one exception is the removal of a beta or release candidate ([step 13](#13-date-the-replaced-prerelease-and-remove-it-when-due)), which deletes those its own indexes name.
 
 **The hosted web application's production deployment.** The same workflow builds the hosted web application and the demo site from the tag and runs the web suites a `staging` deploy runs. Once the publish job has finished, it uploads both as the production deployment of their Pages projects ([infra/hosted/README.md](../infra/hosted/README.md#deploying-to-cloudflare-pages)), for a release on the newest release line or a prerelease. A tag the publish job refuses deploys nothing. A push to `main` also deploys production, from `pages_deploy.yaml`, so the next push replaces the tag's deployment.
 
@@ -637,35 +637,11 @@ A push to `main` does not update the project site at `alcoveproject.org`. Its pr
 
 The same workflow publishes at any other time, for a documentation fix between releases. Its ref input takes a branch, a tag, or a commit, and the commit it names must be on `main` or `staging`: the build job fails on any other, such as a pull request's head or an unmerged branch, so merge the change first. Run it only from `main`: a run from another branch fails before it builds, and publishes nothing.
 
-### 12. Submit the release to winget
-
-Once step 10 has published the release, the maintainer submits it from a GitHub account of their own, on a Windows machine with [Winget-Create](https://github.com/microsoft/winget-create), Microsoft's tool for this (`winget install wingetcreate`). It downloads the installer, writes the manifest, and opens the pull request to [winget's package repository](https://github.com/microsoft/winget-pkgs). For the first release submitted:
-
-```powershell
-wingetcreate new https://github.com/georgetown-mdi/alcove/releases/download/vX.Y.Z/alcove-windows-x64.msi
-```
-
-For each one after it:
-
-```powershell
-wingetcreate update GeorgetownMDI.Alcove -v X.Y.Z -u https://github.com/georgetown-mdi/alcove/releases/download/vX.Y.Z/alcove-windows-x64.msi -s
-```
-
-The first pull request asks its author to accept Microsoft's contributor agreement. Check that the manifest names:
-
-- the package identifier, `GeorgetownMDI.Alcove`;
-- the publisher, "Georgetown University's Massive Data Institute";
-- the version, `X.Y.Z`;
-- the installer's address on the release, `https://github.com/georgetown-mdi/alcove/releases/download/vX.Y.Z/alcove-windows-x64.msi`;
-- the installer's SHA-256, from the release's notes.
-
-Do not submit a [prerelease](#prereleases), or a release whose notes say it has no installer. No release up to v0.9.0-beta.2 has one, so this step waits for the first release that does.
-
-### 13. Reconverge staging after an older-line hotfix
+### 12. Reconverge staging after an older-line hotfix
 
 Nothing merges back after a release: `main`'s tip is already a `staging` commit. The one exception is a hotfix on an older release line ([Hotfix Releases](#hotfix-releases)), whose tagged commit is on neither `main` nor `staging`. Once it is released, bring the fix into `staging` with an ordinary pull request, unless `staging` already has it.
 
-### 14. Date the replaced prerelease, and remove it when due
+### 13. Date the replaced prerelease, and remove it when due
 
 This step is for a release that replaces a beta or release candidate. Nothing removes a release by itself. The commands below are written for a beta: for a release candidate, write `-rc.N` where they read `-beta.N`.
 
@@ -808,14 +784,14 @@ A fix to the latest release ships as the next release: take it on `staging` by a
 
 The hotfix flow below is for an older release line only, one whose version is below the highest `vX.Y.Z` tag in the repository, such as the previous major (see [SECURITY.md](../SECURITY.md)). Its fix has to ship without the work `staging` holds beyond that line. If a fix to the latest release affects the previous major as well, that line takes its own hotfix before either is published.
 
-An older-line hotfix never reaches `main`: its tag holds it, and step 13 brings the fix into `staging`.
+An older-line hotfix never reaches `main`: its tag holds it, and step 12 brings the fix into `staging`.
 
 1. Branch from the older line's release tag: `git checkout -b release/vX.Y.Z+1 vX.Y.Z`.
 2. Apply the fix with a minimal, focused commit.
 3. Take steps 2 through 5 on that branch, incrementing only the PATCH component. No pull request's CI runs on it, so run what step 6's would from the repository root: `npm run typecheck`, `npm run lint`, `npm run formatcheck`, `npm run check:all`, `npm run audit:production`, and, once the branch is pushed, step 8's dry run, which runs every suite, and `gh workflow run image_smoke.yaml --ref <branch>`, which runs the images and checks the Docker Hub repositories. A leg's `command` run by hand leaves out the builds and settings its workflow gives it. Everything must pass before the tag.
 4. In place of steps 6 and 7, tag the branch's tip, signed as step 7 signs, and push the tag: `git tag -s vX.Y.Z+1 -m "Alcove vX.Y.Z+1"` and `git push origin vX.Y.Z+1`.
 5. Take steps 8 through 10, leaving "Set as the latest release" unticked in step 10.
-6. Take steps 12 and 13. Skip step 11: the site publishes from `main`, which the hotfix does not reach.
+6. Take step 12. Skip step 11: the site publishes from `main`, which the hotfix does not reach.
 
 **What CI runs on the branch.** The pull-request triggers of the gating workflows (`static_checks.yaml`, `cli_build_and_test.yaml`, `web_build_and_test.yaml`, `codeql.yaml`, `dependency_review.yaml`, `native_alpine.yaml`) name `main` and `staging` as the base, and their push triggers name only `main` or `staging`, so none runs on a `release/` branch that has no pull request into either. Item 3's run is the gate. The tag push runs `release.yaml` on its `v[0-9]+.[0-9]+.[0-9]+` trigger, with its test suites and the scans of step 8 ahead of any publish.
 

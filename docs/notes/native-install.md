@@ -502,7 +502,7 @@ When it runs, as the owner chose on 2026-12-21 ("Releases shouldn't contain issu
 
 - There is no CLI-only native release. The owner, 2026-12-21: "it's not really worth much to potential users unless it has parity since they've been suffering through Docker". The installer is published only once the console runs natively.
 - The CLI items come first in the build order, since the console items wait on the console's rebuild as a view over the CLI ([console-cli-view.md](console-cli-view.md)). That rebuild shrinks the console code to port: it removes the folder substitution, path conversion and console-side reads that assume mounts. The native console items wait on its steps 1 and 2.
-- Publication, meaning release attachment, the native install page and winget, depends on the console items. Signing follows it.
+- Publication, meaning release attachment and the native install page, depends on the console items. Signing follows it, and winget follows signing.
 
 ## The build split
 
@@ -522,7 +522,7 @@ Sizes are estimates of changed lines.
 | 10 | Publish: the release attaches the MSI, unsigned and called a preview, with an attestation, gated on the packaged-exchange job. Built: three jobs in `release.yaml` ([RELEASES.md](../RELEASES.md#the-windows-installer)). No release has run them yet | 300-600 | 5, 8, 9 |
 | 11 | Write the native install page and change the existing docs ([The documentation posture](#the-documentation-posture)), with the changelog entry. Built. What the page says about updating by winget is added with item 13 | 400-800 | 10 |
 | 12 | Measure the CLI install on a real Windows host: the hardening recipe's install and account steps for a scheduled `alcove exchange`, SMB through the redirector with `doctor mount`, application control on the addon, the x64 install on Windows on ARM, an SFTP exchange with a server off the machine and a WebRTC exchange through the host's network and the relay; record the results and correct the native page. Measured on 2026-12-26 and 2026-12-27, and the page corrected, except for Windows on ARM ([What a Windows 11 desktop showed](#what-a-windows-11-desktop-showed-measured)) | 200-400 | 10, 11 |
-| 13 | Submit to winget per release, as a release-checklist step. The step is written ([RELEASES.md](../RELEASES.md#12-submit-the-release-to-winget)); no release has been submitted | 150-300 | 10, owner's account |
+| 13 | Submit to winget per release, as a release-checklist step. Put off by the owner on 2026-12-27 until the installer is signed | 150-300 | 15, owner's account |
 | 14 | Measure the console on a real Windows host: the console under the hardening recipe, the multi-user loopback check, the per-user console record, and a remembered folder on a disconnected drive; record the results and correct the native page. Measured on 2026-12-26 and 2026-12-27, and the page corrected, except for the console under the recipe's firewall rules ([What a Windows 11 desktop showed](#what-a-windows-11-desktop-showed-measured)) | 150-300 | 7, 12 |
 | 15 | Sign: choose the code-signing route, and put an Authenticode signature on the launcher and the MSI | 150-300 | 10, owner's signing arrangement |
 
