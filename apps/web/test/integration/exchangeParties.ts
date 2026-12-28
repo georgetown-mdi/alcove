@@ -29,7 +29,9 @@ const acceptorFile = resolve(webRoot, "../../test_data/fake_data_2.csv");
  * click that opens it: the chooser opens once hydration has attached the
  * handler, so a file set earlier is never lost. */
 export async function chooseFile(page: Page, label: string, path: string) {
-  const dropzone = page.getByLabel(label);
+  const dropzone = page
+    .locator(".mantine-Dropzone-root")
+    .filter({ has: page.getByLabel(label) });
   let chooser: FileChooser | undefined;
   await vi.waitFor(
     async () => {

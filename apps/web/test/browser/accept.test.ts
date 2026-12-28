@@ -82,6 +82,7 @@ import styles from "@styles/app.module.css";
 // the literal FSI/PDI/marker expectations live in
 // apps/web/test/unit/components/columnNameDisplay.test.ts, which is critical for all of
 // them.
+import { CSV_DELIMITER_OTHER } from "@components/csvDelimiterChoice";
 import { isolatedColumnName } from "@components/ColumnName";
 
 import { MetadataGrid } from "@components/MetadataGrid";
@@ -149,6 +150,8 @@ const csvLoadHarness = vi.hoisted(() => ({
   fail: undefined as Error | undefined,
   called: 0,
   lastSignal: undefined as AbortSignal | undefined,
+  /** The file and separator of the last read. */
+  lastRead: undefined as { name: string; delimiter?: string } | undefined,
   resolve: undefined as ((value: unknown) => void) | undefined,
 }));
 vi.mock("@psi/workers/csvParseController", async (importOriginal) => {
@@ -156,9 +159,15 @@ vi.mock("@psi/workers/csvParseController", async (importOriginal) => {
   return {
     ...actual,
     loadCSVFileOffMainThread: (
-      file: unknown,
-      options?: { signal?: AbortSignal },
+      file: File,
+      options?: { signal?: AbortSignal; delimiter?: string },
     ) => {
+      csvLoadHarness.lastRead = {
+        name: file.name,
+        ...(options?.delimiter !== undefined && {
+          delimiter: options.delimiter,
+        }),
+      };
       csvLoadHarness.called += 1;
       csvLoadHarness.lastSignal = options?.signal;
       if (csvLoadHarness.fail !== undefined)
@@ -326,6 +335,7 @@ afterEach(() => {
   csvLoadHarness.fail = undefined;
   csvLoadHarness.called = 0;
   csvLoadHarness.lastSignal = undefined;
+  csvLoadHarness.lastRead = undefined;
   csvLoadHarness.resolve = undefined;
   lifecycleCalls.length = 0;
   launchHarness.last = undefined;
@@ -781,14 +791,25 @@ describe("acceptor screen: consent gate and parse-behind-consent", () => {
     await reachConsent();
     const accept = page.getByRole("button", { name: "Accept and continue" });
     await expect.element(accept).toBeDisabled();
+    await expect
+      .element(accept)
+      .toHaveAccessibleDescription(
+        "Check the box above to consent before you continue.",
+      );
 
     // Consent alone is not enough.
     await userEvent.click(page.getByRole("checkbox"));
     await expect.element(accept).toBeDisabled();
+    await expect
+      .element(accept)
+      .toHaveAccessibleDescription(
+        "Enter your name or agency above to continue.",
+      );
 
     // A name completes the gate.
     await userEvent.fill(page.getByLabelText("Your name"), "Sam Alvarez");
     await expect.element(accept).toBeEnabled();
+    expect(accept.element().hasAttribute("aria-describedby")).toBe(false);
 
     // Clearing consent re-disables it.
     await userEvent.click(page.getByRole("checkbox"));
@@ -806,9 +827,14 @@ describe("acceptor screen: consent gate and parse-behind-consent", () => {
     // still fix rather than showing up once the exchange is under way.
     await userEvent.fill(page.getByLabelText("Your name"), "County\tHealth");
     await expect
-      .element(page.getByText(ACCEPTOR_NAME_CONTROL_CHAR_PROBLEM))
-      .toBeInTheDocument();
+      .element(page.getByLabelText("Your name"))
+      .toHaveAccessibleDescription(
+        expect.stringContaining(ACCEPTOR_NAME_CONTROL_CHAR_PROBLEM),
+      );
     await expect.element(accept).toBeDisabled();
+    await expect
+      .element(accept)
+      .toHaveAccessibleDescription(ACCEPTOR_NAME_CONTROL_CHAR_PROBLEM);
 
     // Correcting it clears the refusal and re-opens the gate.
     await userEvent.fill(page.getByLabelText("Your name"), "County Health");
@@ -979,6 +1005,99 @@ describe("acceptor screen: consent gate and parse-behind-consent", () => {
   });
 });
 
+describe("acceptor screen: the separator changed while the file is read", () => {
+  const separator = () =>
+    page.getByRole("combobox", { name: "How your file separates fields" });
+  const accept = () =>
+    page.getByRole("button", { name: "Accept and continue" });
+  const choose = (name: string, content: string) =>
+    userEvent.upload(
+      page.elementLocator(
+        document.querySelector('input[type="file"]') as HTMLElement,
+      ),
+      new File([content], name, { type: "text/csv" }),
+    );
+  const atHeading = (heading: string) =>
+    expect
+      .element(page.getByRole("heading", { level: 1 }))
+      .toMatchTextContent(heading);
+
+  async function consentToFile(name: string, content: string) {
+    window.location.hash = await encodeAcceptToken();
+    app.render(createElement(WebAcceptorScreen));
+    await userEvent.click(
+      page.getByRole("button", { name: "Continue: consent & your file" }),
+    );
+    await atHeading("Consent & your file");
+    await consentAndName();
+    await choose(name, content);
+  }
+  /** Accepts, with a read that does not end by itself. */
+  async function acceptHeldOpen(name: string) {
+    csvLoadHarness.defer = true;
+    await accept().click();
+    await vi.waitFor(() =>
+      expect(csvLoadHarness.lastRead).toEqual({ name, delimiter: "," }),
+    );
+    csvLoadHarness.defer = false;
+  }
+
+  test("a first file is read by the separator shown", async () => {
+    await consentToFile("a.csv", "first_name;last_name\nAnn;Lee\n");
+    await acceptHeldOpen("a.csv");
+    const signal = csvLoadHarness.lastSignal;
+    expect(separator().element().hasAttribute("disabled")).toBe(false);
+
+    await separator().selectOptions(";");
+    expect(signal?.aborted).toBe(true);
+    await atHeading("Confirm your columns");
+    expect(csvLoadHarness.lastRead).toEqual({ name: "a.csv", delimiter: ";" });
+    await expect
+      .element(
+        page.getByRole("combobox", {
+          name: `How column ${isolatedColumnName("last_name")} is used`,
+          exact: true,
+        }),
+      )
+      .toBeInTheDocument();
+  });
+
+  test("a file replacing one already read is read, not the earlier one", async () => {
+    await consentToFile("a.csv", "first_name,last_name\nAnn,Lee\n");
+    await accept().click();
+    await atHeading("Confirm your columns");
+    window.history.back();
+    await atHeading("Consent & your file");
+    await choose("b.csv", "first_name;last_name\nCara;Cole\n");
+    await acceptHeldOpen("b.csv");
+
+    await separator().selectOptions(";");
+    await atHeading("Confirm your columns");
+    expect(csvLoadHarness.lastRead).toEqual({ name: "b.csv", delimiter: ";" });
+  });
+
+  test("an empty Other ends the read, and the person accepts once the character is typed", async () => {
+    await consentToFile("a.csv", "first_name~last_name\nAnn~Lee\n");
+    await acceptHeldOpen("a.csv");
+    const signal = csvLoadHarness.lastSignal;
+
+    await separator().selectOptions(CSV_DELIMITER_OTHER);
+    expect(signal?.aborted).toBe(true);
+    await expect.element(accept()).toBeDisabled();
+    expect(document.querySelector(".mantine-LoadingOverlay-root")).toBeNull();
+
+    await userEvent.fill(
+      page.getByRole("textbox", { name: "Field separator character" }),
+      "~",
+    );
+    await expect.element(accept()).toBeEnabled();
+    await atHeading("Consent & your file");
+    await accept().click();
+    await atHeading("Confirm your columns");
+    expect(csvLoadHarness.lastRead).toEqual({ name: "a.csv", delimiter: "~" });
+  });
+});
+
 describe("acceptor screen: consent-step legal-agreement display", () => {
   // acceptorTerms has no agreement, so the display tests mint their own
   // agreement-bearing terms; the shared fixture keeps the no-fieldset case.
@@ -1111,7 +1230,9 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
   test("a blocked file shows the exact block copy and disables Start exchange", async () => {
     await reachColumns("notes\nhello\n");
     await expect
-      .element(page.getByText("This file cannot match yet"))
+      .element(
+        page.getByTestId("verdict").getByText("This file cannot match yet"),
+      )
       .toBeInTheDocument();
     await expect
       .element(page.getByRole("button", { name: "Start exchange" }))
@@ -1175,7 +1296,9 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
     // one Select per missing type.
     await reachColumns("alpha,beta\nAlice,Smith\n");
     await expect
-      .element(page.getByText("This file cannot match yet"))
+      .element(
+        page.getByTestId("verdict").getByText("This file cannot match yet"),
+      )
       .toBeInTheDocument();
     await expect
       .element(page.getByText("Map a column to each missing field"))
@@ -1250,7 +1373,9 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
       );
     }
     await expect
-      .element(page.getByText("This file cannot match yet"))
+      .element(
+        page.getByTestId("verdict").getByText("This file cannot match yet"),
+      )
       .toBeInTheDocument();
 
     // The SAME node, not a replacement: a remounted region is a fresh one whose
@@ -3990,6 +4115,7 @@ describe("WebAcceptorScreen: the review's Allowed relays", () => {
     const refusal = () => page.getByText(/^Line 1: enter /);
 
     await setRelays("turn:partner.example.net");
+    await userEvent.tab();
     await expect.element(refusal()).toBeInTheDocument();
     await expect.element(refusal()).not.toHaveAttribute("role", "alert");
     await expect.element(allowedField()).toBeEnabled();

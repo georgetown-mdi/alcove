@@ -521,13 +521,22 @@ const BEFORE_ACTION: Record<InviterCreateAction, string> = {
   start: "before you can start the exchange.",
 };
 
+/** The end of a sentence on `count` problems that names the first of them, in
+ * the words the work column lists it in. */
+function firstProblemNamed(count: number, first: string | undefined): string {
+  if (first === undefined) return "";
+  return ` ${count === 1 ? "The problem" : "The first"}: ${first}`;
+}
+
 /** The sentence a live region speaks for the problems the work column lists
- * above the step heading, read apart from that list. */
+ * above the step heading, read apart from that list; `first` is the message of
+ * the first one listed. */
 export function problemsAboveAnnouncement(
   count: number,
   action: InviterCreateAction = "create",
+  first?: string,
 ): string {
-  return `${count === 1 ? "A problem" : `${count} problems`} above must be resolved ${BEFORE_ACTION[action]}`;
+  return `${count === 1 ? "A problem" : `${count} problems`} above must be resolved ${BEFORE_ACTION[action]}${firstProblemNamed(count, first)}`;
 }
 
 /**
@@ -549,10 +558,14 @@ export function methodChangeAnnouncement(
       metadataLabelingRows(after.draft),
     ),
   );
-  const afterCount = spineProblems(after).length;
+  const listed = spineProblems(after);
   const raised =
-    afterCount > spineProblems(before).length
-      ? problemsAboveAnnouncement(afterCount + otherProblemCount)
+    listed.length > spineProblems(before).length
+      ? problemsAboveAnnouncement(
+          listed.length + otherProblemCount,
+          "create",
+          listed[0]?.message,
+        )
       : "";
   return [stopped, raised].filter((part) => part !== "").join(" ");
 }
@@ -621,6 +634,8 @@ export interface InviterCreateGates {
    * cards above are collapsed disclosures whose own notice is invisible until
    * opened, while a spine problem is already listed in the work column. */
   problemCount: number;
+  /** The message of the first of them, as the work column lists it. */
+  firstProblem?: string | undefined;
 }
 
 /** The create gate and the two sentences that state it: what the step shows
@@ -731,8 +746,8 @@ export function inviterCreateStatus(
     );
   if (gates.problemCount > 0)
     return heldCreate(
-      `Resolve ${gates.problemCount === 1 ? "the problem" : `the ${gates.problemCount} problems`} above to continue.`,
-      problemsAboveAnnouncement(gates.problemCount, action),
+      `Resolve ${gates.problemCount === 1 ? "the problem" : `the ${gates.problemCount} problems`} above to continue.${firstProblemNamed(gates.problemCount, gates.firstProblem)}`,
+      problemsAboveAnnouncement(gates.problemCount, action, gates.firstProblem),
     );
   return action === "start"
     ? {

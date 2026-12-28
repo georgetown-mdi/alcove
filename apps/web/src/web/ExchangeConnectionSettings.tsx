@@ -16,6 +16,7 @@ import {
   WEBSOCKET_RELAY_URL_LABEL,
 } from "@psi/transport/ownRelaySetting";
 import { DEFAULT_RELAY_SWITCH_LABEL } from "@psi/transport/defaultRelaySwitch";
+import { ErrorAfterLeavingField } from "@components/ErrorAfterLeavingField";
 import { NewTabLink } from "@components/NewTabLink";
 import { SettingSummaryLine } from "@components/SettingSummaryLine";
 import { defaultRelayBuild } from "@utils/clientConfig";
@@ -112,7 +113,10 @@ export function RelayFields({
   errorsAnnounced?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const errorProps = errorsAnnounced ? { errorProps: { role: "alert" } } : {};
+  const checked = {
+    waits: !errorsAnnounced,
+    ...(errorsAnnounced && { errorProps: { role: "alert" } }),
+  };
   const { fieldRef, actionRef, focusFieldNext, focusActionNext } =
     useOpenCloseFocus<HTMLTextAreaElement>();
   const refused =
@@ -124,7 +128,9 @@ export function RelayFields({
   if ((open || refused) && !fixed)
     return (
       <Stack gap="sm">
-        <Textarea
+        <ErrorAfterLeavingField
+          input={Textarea}
+          {...checked}
           ref={fieldRef}
           label={RELAY_URL_FIELD_LABELS.turn}
           description={TURN_FIELD_DESCRIPTION}
@@ -132,25 +138,26 @@ export function RelayFields({
           minRows={2}
           value={text.turn}
           error={errors.turn}
-          {...errorProps}
           onChange={(event) => onChange({ turn: event.currentTarget.value })}
         />
-        <Textarea
+        <ErrorAfterLeavingField
+          input={Textarea}
+          {...checked}
           label={RELAY_URL_FIELD_LABELS.stun}
           description={STUN_FIELD_DESCRIPTION}
           autosize
           minRows={2}
           value={text.stun}
           error={errors.stun}
-          {...errorProps}
           onChange={(event) => onChange({ stun: event.currentTarget.value })}
         />
-        <TextInput
+        <ErrorAfterLeavingField
+          input={TextInput}
+          {...checked}
           label={WEBSOCKET_RELAY_URL_LABEL}
           description={WEBSOCKET_RELAY_FIELD_DESCRIPTION}
           value={text.websocket}
           error={errors.websocket}
-          {...errorProps}
           onChange={(event) =>
             onChange({ websocket: event.currentTarget.value })
           }
@@ -233,7 +240,10 @@ export function ExchangeConnectionSettings({
       <h2 className={styles.eyebrow}>Connection settings</h2>
       <Stack gap="sm" mt="xs">
         {showServer && (
-          <TextInput
+          <ErrorAfterLeavingField
+            input={TextInput}
+            // It starts filled in, so an empty one was emptied.
+            emptied
             label="Coordination server"
             description={SERVER_FIELD_DESCRIPTION}
             value={text.server}

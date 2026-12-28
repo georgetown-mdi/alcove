@@ -1,6 +1,7 @@
 import { TextInput } from "@mantine/core";
 
 import { ColumnName } from "@components/ColumnName";
+import { ErrorAfterLeavingField } from "@components/ErrorAfterLeavingField";
 
 import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 
@@ -17,7 +18,10 @@ export function CommonIdNameInput({
   onChange: (typed: string) => void;
 }) {
   return (
-    <TextInput
+    <ErrorAfterLeavingField
+      input={TextInput}
+      // It starts filled in, so an empty one was emptied.
+      emptied
       label={
         <>
           Common ID name for <ColumnName name={field.column} />

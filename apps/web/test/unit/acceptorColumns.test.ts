@@ -425,16 +425,14 @@ describe("acceptor note for the partner", () => {
 });
 
 describe("acceptor verdict (re-shown, not re-derived)", () => {
-  test("a file with no matching columns is blocked with the exact mockup title and a distinct announcement", () => {
+  test("a file with no matching columns is blocked, and the announcement opens with the title shown", () => {
     const { editorState } = editorFor(["notes"], nameTerms);
     const verdict = acceptorVerdict(["notes"], nameTerms, editorState);
     expect(verdict.kind).toBe("blocked");
     expect(verdict.title).toBe("This file cannot match yet");
-    // The spoken form is worded differently from the visible title.
     expect(verdict.announcement).toBe(
-      "No agreed linkage key can be satisfied by your columns yet.",
+      "This file cannot match yet. No agreed linkage key can be satisfied by your columns yet.",
     );
-    expect(verdict.announcement).not.toBe(verdict.title);
   });
 
   test("a partially-covered file shows N-of-M and is not fully satisfied", () => {

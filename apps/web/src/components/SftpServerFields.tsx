@@ -8,6 +8,7 @@ import {
   UNREADABLE_HOST_PASTE,
   readPastedSftpAddress,
 } from "@psi/sftpServerFields";
+import { ErrorAfterLeavingField } from "@components/ErrorAfterLeavingField";
 import styles from "@styles/app.module.css";
 
 import type { ClipboardEvent, ReactNode, Ref } from "react";
@@ -32,6 +33,9 @@ const PORT_DESCRIPTION = "Optional. 22 when blank.";
 interface SftpServerFieldProps {
   value: string;
   error?: string | undefined;
+  /** The error follows typing, rather than come from a press of Save, so a new
+   * one waits until the field is left (`useErrorAfterLeaving`). */
+  liveError?: boolean;
   required?: boolean;
   readOnly?: boolean;
   /** Shown in place of the field's own description, where it has one. */
@@ -42,6 +46,8 @@ interface SftpServerFieldProps {
 
 /** The input every field here is drawn with. */
 function SftpServerInput({
+  liveError = false,
+  error,
   onChange,
   ...input
 }: SftpServerFieldProps & {
@@ -51,9 +57,12 @@ function SftpServerInput({
   onPaste?: (event: ClipboardEvent<HTMLInputElement>) => void;
 }) {
   return (
-    <TextInput
+    <ErrorAfterLeavingField
+      input={TextInput}
       {...input}
+      waits={liveError}
       classNames={MONO_INPUT}
+      error={error}
       errorProps={{ role: "alert" }}
       onChange={(event) => onChange?.(event.currentTarget.value)}
     />
@@ -70,6 +79,7 @@ function SftpServerInput({
 export function SftpServerAddressField({
   value,
   error,
+  liveError = false,
   readOnly = false,
   description = readOnly ? undefined : SERVER_ADDRESS_DESCRIPTION,
   onChange,
@@ -79,13 +89,15 @@ export function SftpServerAddressField({
   onPastedAddress: (pasted: PastedSftpAddress) => void;
 }) {
   const [pasteRefused, setPasteRefused] = useState(false);
+  const refusedPasteShown = pasteRefused && value === "";
   return (
     <SftpServerInput
       {...field}
       label="SFTP server address"
       description={description}
       value={value}
-      error={pasteRefused && value === "" ? UNREADABLE_HOST_PASTE : error}
+      error={refusedPasteShown ? UNREADABLE_HOST_PASTE : error}
+      liveError={liveError && !refusedPasteShown}
       readOnly={readOnly}
       autoComplete="off"
       onChange={(typed) => {
@@ -159,6 +171,7 @@ export function SftpOwnFolderField(field: SftpServerFieldProps) {
 export function SplitDirectoryField({
   value,
   error,
+  liveError = false,
   required = false,
   fixed = false,
   onChange,
@@ -167,6 +180,8 @@ export function SplitDirectoryField({
    * undefined for one shared folder. */
   value: string | undefined;
   error: string | undefined;
+  /** As every field here takes it. */
+  liveError?: boolean;
   /** Marks the label as required, in a form that marks its required fields. */
   required?: boolean;
   /** A started exchange took the value: it is shown without the disclosure,
@@ -196,6 +211,7 @@ export function SplitDirectoryField({
             required={required}
             value={value ?? ""}
             error={error}
+            liveError={liveError}
             readOnly={fixed}
             onChange={onChange}
           />

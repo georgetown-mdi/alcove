@@ -1072,6 +1072,32 @@ describe("the create gate and the two sentences that state it", () => {
     );
   });
 
+  test("both sentences give the first problem in the words it is listed in", () => {
+    const firstProblem = "Choose at least one matching key.";
+    const one = inviterCreateStatus({
+      ...clearGates,
+      problemCount: 1,
+      firstProblem,
+    });
+    expect(one.statusLine).toBe(
+      `Resolve the problem above to continue. The problem: ${firstProblem}`,
+    );
+    expect(one.announcement).toBe(
+      `A problem above must be resolved before you can create. The problem: ${firstProblem}`,
+    );
+    const two = inviterCreateStatus({
+      ...clearGates,
+      problemCount: 2,
+      firstProblem,
+    });
+    expect(two.statusLine).toBe(
+      `Resolve the 2 problems above to continue. The first: ${firstProblem}`,
+    );
+    expect(two.announcement).toBe(
+      `2 problems above must be resolved before you can create. The first: ${firstProblem}`,
+    );
+  });
+
   test("a withheld run speaks ahead of every other gate", () => {
     const status = inviterCreateStatus({
       ...clearGates,
@@ -2306,13 +2332,13 @@ describe("customize tabs", () => {
 
     expect(methodChangeAnnouncement(seeded, countOnly, 0)).toBe(
       `${isolatedColumnName("id")} is no longer sent to your partner. ` +
-        "A problem above must be resolved before you can create.",
+        `A problem above must be resolved before you can create. The problem: ${spineProblems(countOnly)[0].message}`,
     );
     // Over the seed, which sends no column, the change stops sending nothing.
     const fresh = editorWithDeduplicate(editorFromCsv("Dana", withId), true);
     expect(
       methodChangeAnnouncement(fresh, editorWithAlgorithm(fresh, "psi-c"), 0),
-    ).toBe("A problem above must be resolved before you can create.");
+    ).toMatch(/^A problem above must be resolved before you can create\./);
     // Problems the draft does not produce are counted in the total.
     expect(methodChangeAnnouncement(seeded, countOnly, 1)).toContain(
       "2 problems above must be resolved before you can create.",

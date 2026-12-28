@@ -146,7 +146,7 @@ export function RunSectionTail({
         warnings={runWarningsToShow(warnings, awaitingPartner(run) && !settled)}
         notices={notices}
       />
-      <StatusPanel run={run} done={done} halted={failure !== undefined} />
+      <StatusPanel run={run} outputs={outputs} halted={failure !== undefined} />
       {done && (
         <RunDownloads outputs={outputs} heading="h2" onDownload={onDownload} />
       )}

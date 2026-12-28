@@ -9,6 +9,7 @@ import { isConsoleBuild } from "@utils/clientConfig";
 import styles from "@styles/app.module.css";
 
 import { DisclosureSection } from "../components/DisclosureSection";
+import { SpokenSpace } from "../components/SpokenSpace";
 
 import {
   CONSOLE_HOW_IT_RUNS_INFO,
@@ -167,6 +168,7 @@ function LedgerCustomize({
               >
                 {entry.label}
               </span>
+              <SpokenSpace />
               <CustomizeFactValue entry={entry} />
             </button>
           </li>
@@ -235,7 +237,10 @@ function LedgerRows({ rows }: { rows: ReadonlyArray<LedgerRow> }) {
                 )}
               </span>
               {row.reference !== undefined && (
-                <span className={styles.ledgerRef}>{row.reference}</span>
+                <>
+                  <SpokenSpace />
+                  <span className={styles.ledgerRef}>{row.reference}</span>
+                </>
               )}
             </dt>
             <dd>

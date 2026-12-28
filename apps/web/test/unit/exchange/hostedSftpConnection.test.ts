@@ -95,7 +95,7 @@ describe("a separate outbound directory", () => {
       path: SPLIT_DIRECTORY_BOTH_HALVES_REQUIREMENT,
     });
     expect(hostedSftpCreateHeld(values, "pw", true)).toBe(
-      "Correct the SFTP connection above to create the invitation.",
+      "Enter the folder your partner writes to above to create the invitation.",
     );
   });
 
@@ -110,7 +110,9 @@ describe("a separate outbound directory", () => {
           outboundPath: SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT,
         });
         expect(hostedSftpCreateHeld(values, "pw", true)).toBe(
-          "Correct the SFTP connection above to create the invitation.",
+          path === ""
+            ? "Enter the folder your partner writes to above to create the invitation."
+            : "Enter the folder you write to above to create the invitation.",
         );
         expect(invitingHostedSftpConnection(values, true)).toBeUndefined();
       }

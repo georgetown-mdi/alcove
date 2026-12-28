@@ -1,12 +1,13 @@
 /// <reference types="@vitest/browser-playwright/context" />
 
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 
 import { createElement } from "react";
 
 import "@mantine/core/styles.css";
 
 import { PARTNER_SILENCE_BOUND_MS } from "@alcove/connection-settings/waitDefaults";
+import { ProcessState } from "@alcove/core/psi/participant";
 import { SINGLE_PASS_STAGE_IDS } from "@alcove/core/psi/singlePassLink";
 
 import {
@@ -15,12 +16,14 @@ import {
   runWithOwnProgress,
   runWithPsiProgress,
   runWithStage,
+  runWithStages,
 } from "@exchange/exchangeRun";
 import { StatusPanel } from "@exchange/StatusPanel";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 
 import type { ExchangeRun } from "@exchange/exchangeRun";
+import type { RunOutputs } from "@psi/runOutputs";
 
 // What the operator reads while a PSI operation runs: that the line is there at
 // all, that it stops stating a time left once the reports stop, that it is gone
@@ -67,7 +70,10 @@ function reported(sinceReportMs: number): ExchangeRun {
 /** The mounted panel's whole text, once React has painted it. */
 async function mountedText(
   run: ExchangeRun,
-  flags: { done: boolean; halted: boolean } = { done: false, halted: false },
+  flags: { outputs: RunOutputs | undefined; halted: boolean } = {
+    outputs: undefined,
+    halted: false,
+  },
 ): Promise<string> {
   app.render(createElement(StatusPanel, { run, ...flags }));
   return await vi.waitFor(() => {
@@ -114,17 +120,101 @@ test("the stage label alone stands where no operation runs", async () => {
 test("the line is gone once the run completes", async () => {
   const finished = runWithCompletion(reported(0), new Date());
 
-  const text = await mountedText(finished, { done: true, halted: false });
+  const text = await mountedText(finished, {
+    outputs: { kind: "withheld" },
+    halted: false,
+  });
 
   expect(text).not.toContain("Step");
 });
 
-test("the figures sit outside the announced region", async () => {
-  await mountedText(reported(0));
+/** Every text a status region of the panel comes to hold from here on. */
+function spokenTexts(): Array<string> {
+  const { container } = app;
+  const spoken: Array<string> = [];
+  const observer = new MutationObserver(() => {
+    for (const region of container.querySelectorAll('[role="status"]')) {
+      const text = region.textContent;
+      if (text !== "" && text !== spoken.at(-1)) spoken.push(text);
+    }
+  });
+  observer.observe(container, {
+    childList: true,
+    characterData: true,
+    subtree: true,
+  });
+  onTestFinished(() => observer.disconnect());
+  return spoken;
+}
 
-  const announced = app.container.querySelector("[aria-live]");
-  expect(announced?.textContent).toBe("Encrypting your data");
+test("a stage is spoken as it begins, and the figures are not", async () => {
+  await mountedText(initialRun());
+  const spoken = spokenTexts();
+
+  await mountedText(reported(0));
+  await vi.waitFor(() => expect(spoken).toEqual(["Encrypting your data"]));
+  expect(app.container.textContent).toContain("Step 1 of 2");
 });
+
+test("matching is spoken once as it begins and then at every tenth key, while the label shows each", async () => {
+  let run = runWithStages(
+    initialRun(),
+    Array.from({ length: 23 }, (_, index) => ({
+      id: `stage ${index + 1} / 23`,
+      label: "",
+      state: ProcessState.Working,
+    })),
+  );
+  await mountedText(run);
+  const spoken = spokenTexts();
+
+  for (let key = 1; key <= 23; key++) {
+    run = runWithStage(run, `stage ${key} / 23`, new Date());
+    app.render(
+      createElement(StatusPanel, { run, outputs: undefined, halted: false }),
+    );
+    await vi.waitFor(() =>
+      expect(app.container.querySelector("p")?.textContent).toBe(
+        `Matching records (key ${key} of 23)`,
+      ),
+    );
+  }
+  expect(spoken).toEqual([
+    "Matching records (key 1 of 23)",
+    "Matching records (key 10 of 23)",
+    "Matching records (key 20 of 23)",
+  ]);
+});
+
+const FINISHED: Array<[string, RunOutputs, string]> = [
+  [
+    "a result",
+    { kind: "matched", resultsUrl: "blob:none", matchedRecordCount: 41 },
+    "Exchange complete - 41 matched records",
+  ],
+  [
+    "a count",
+    { kind: "counted", intersectionCount: 1234, countReportedByPartner: false },
+    "Exchange complete - count only. 1,234 records in common.",
+  ],
+  [
+    "a withheld result",
+    { kind: "withheld" },
+    "Exchange complete. Results withheld by the terms.",
+  ],
+];
+
+test.each(FINISHED)(
+  "%s at the end of the run is spoken once, with its outcome",
+  async (_name, outputs, line) => {
+    await mountedText(reported(0));
+    const spoken = spokenTexts();
+
+    const finished = runWithCompletion(reported(0), new Date());
+    await mountedText(finished, { outputs, halted: false });
+    await vi.waitFor(() => expect(spoken).toEqual([line]));
+  },
+);
 
 test("a console run's own line comes from the CLI and is not a status region", async () => {
   const run = runWithOwnProgress(initialRun(), {

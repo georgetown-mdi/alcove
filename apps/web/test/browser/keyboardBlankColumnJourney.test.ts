@@ -113,8 +113,7 @@ async function chooseFile(csv = CSV): Promise<void> {
   await tabTo(
     (focused) => focused.getAttribute("aria-label") === "Your data file",
   );
-  const fileInput = document.activeElement?.querySelector('input[type="file"]');
-  expect(fileInput).not.toBeNull();
+  const fileInput = document.activeElement;
   await userEvent.upload(
     page.elementLocator(fileInput as HTMLElement),
     new File([csv], "clients.csv", { type: "text/csv" }),
@@ -287,7 +286,8 @@ const cleaningRow = () => page.getByRole("button", { name: /^Cleaning/ });
 /** The Cleaning tab's card, announcement and count, once the file is swept. */
 async function expectCleaningTab(shown: Shown): Promise<void> {
   if (shown === "stops") {
-    await expect.element(alarm()).toMatchTextContent(PROBLEM);
+    // More than one field can read the blank column, each with its own alarm.
+    await expect.element(alarm().first()).toMatchTextContent(PROBLEM);
     await expect.element(headerWarning().first()).toBeInTheDocument();
     await expect
       .element(page.getByText(/Coverage warning: Social Security number/))
@@ -436,7 +436,7 @@ test("invite: starting over after a stopped run keeps the file and offers the ch
   await activate(control("button", /^Start over/));
 
   await expectHeadingFocused(/Review/);
-  await activate(control("button", "Matching & sharing"));
+  await activate(control("button", "Matching & sharing, completed"));
   await expectHeadingFocused("Matching & sharing");
   await toggle(mayBeBlank);
   await expect.element(checkbox()).toBeChecked();
@@ -457,7 +457,7 @@ test("invite: a stopped run's column is listed only while a key turned on reads 
   await expectHeadingFocused(/Review/);
 
   await toggleSsnKeys();
-  await activate(control("button", "Matching & sharing"));
+  await activate(control("button", "Matching & sharing, completed"));
   await expectHeadingFocused("Matching & sharing");
   expect(checkbox().query()).toBeNull();
   expect(page.getByText(PROBLEM).query()).toBeNull();
@@ -465,7 +465,7 @@ test("invite: a stopped run's column is listed only while a key turned on reads 
   await activate(control("button", "Continue to review & create"));
   await expectHeadingFocused(/Review/);
   await toggleSsnKeys();
-  await activate(control("button", "Matching & sharing"));
+  await activate(control("button", "Matching & sharing, completed"));
   await expectHeadingFocused("Matching & sharing");
   await expect.element(checkbox()).not.toBeChecked();
   await toggle(mayBeBlank);

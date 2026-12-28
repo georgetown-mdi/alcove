@@ -1,3 +1,5 @@
+import { useId } from "react";
+
 import { Alert, Button, Stack, TextInput } from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
 
@@ -11,6 +13,7 @@ import {
   SftpServerFingerprintField,
   SftpUsernameField,
 } from "@components/SftpServerFields";
+import { ErrorAfterLeavingField } from "@components/ErrorAfterLeavingField";
 import styles from "@styles/app.module.css";
 
 import {
@@ -26,6 +29,7 @@ import {
 import { CopyRow } from "./RunSurface";
 import { InvitationFileDownload } from "./InvitationFileDownload";
 import { SharedFolderPartnerNote } from "./SharedFolderPartnerNote";
+import { StepNotice } from "./StepNotice";
 
 import type { CliTransport, SaveExchangeFields } from "./saveExchangeModel";
 import type { AlertContent } from "@components/csvIntake";
@@ -52,6 +56,7 @@ export interface SavedExchange {
  */
 export function SaveExchangeSection({
   transport,
+  notice,
   fields,
   saved,
   saving,
@@ -61,6 +66,8 @@ export function SaveExchangeSection({
   onBack,
 }: {
   transport: CliTransport;
+  /** What the step says first. */
+  notice?: string | undefined;
   fields: SaveExchangeFields;
   saved: SavedExchange | undefined;
   saving: boolean;
@@ -70,6 +77,7 @@ export function SaveExchangeSection({
   onBack: () => void;
 }) {
   const error = saveExchangeError(transport, fields);
+  const heldReasonId = useId();
   const separateFolders = fields.outboundDirectory !== undefined;
   const update = (change: Partial<SaveExchangeFields>): void =>
     onFields({ ...fields, ...change });
@@ -79,6 +87,7 @@ export function SaveExchangeSection({
         {"←"} Back to Review &amp; create
       </button>
       <h1 tabIndex={-1}>Save your exchange file</h1>
+      <StepNotice notice={notice} />
       <p>{saveLeadCopy(transport)}</p>
 
       {transport === "sftp" ? (
@@ -87,6 +96,7 @@ export function SaveExchangeSection({
             required
             value={fields.host}
             error={error?.field === "host" ? error.message : undefined}
+            liveError
             onChange={(host) => update({ host })}
             onPastedAddress={(pasted) =>
               onFields(saveFieldsPasted(fields, pasted))
@@ -95,6 +105,7 @@ export function SaveExchangeSection({
           <SftpPortField
             value={fields.port}
             error={error?.field === "port" ? error.message : undefined}
+            liveError
             onChange={(port) => update({ port })}
           />
           <SftpFolderField
@@ -104,6 +115,7 @@ export function SaveExchangeSection({
             error={
               error?.field === "remoteDirectory" ? error.message : undefined
             }
+            liveError
             onChange={(remoteDirectory) => update({ remoteDirectory })}
           />
           {fields.outboundDirectory !== undefined && (
@@ -113,6 +125,7 @@ export function SaveExchangeSection({
               error={
                 error?.field === "outboundDirectory" ? error.message : undefined
               }
+              liveError
               onChange={(outboundDirectory) => update({ outboundDirectory })}
             />
           )}
@@ -127,11 +140,13 @@ export function SaveExchangeSection({
             error={
               error?.field === "hostKeyFingerprint" ? error.message : undefined
             }
+            liveError
             onChange={(hostKeyFingerprint) => update({ hostKeyFingerprint })}
           />
         </Stack>
       ) : (
-        <TextInput
+        <ErrorAfterLeavingField
+          input={TextInput}
           label="Shared folder"
           required
           classNames={{ input: styles.mono }}
@@ -139,7 +154,7 @@ export function SaveExchangeSection({
           error={error?.field === "sharedDirectory" ? error.message : undefined}
           errorProps={{ role: "alert" }}
           onChange={(event) =>
-            onFields({ ...fields, sharedDirectory: event.currentTarget.value })
+            update({ sharedDirectory: event.currentTarget.value })
           }
           mt="md"
         />
@@ -171,9 +186,15 @@ export function SaveExchangeSection({
           onClick={onSave}
           loading={saving}
           disabled={error !== undefined}
+          aria-describedby={error === undefined ? undefined : heldReasonId}
         >
           Save exchange file
         </Button>
+        {error !== undefined && (
+          <p id={heldReasonId} className={styles.statusLine}>
+            {error.message}
+          </p>
+        )}
       </div>
 
       {alert !== undefined && (

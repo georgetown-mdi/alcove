@@ -13,7 +13,12 @@ import {
 
 import { page } from "vitest/browser";
 
+import { createElement } from "react";
+
 import "@mantine/core/styles.css";
+import { Button } from "@mantine/core";
+
+import styles from "@styles/app.module.css";
 
 import { clearManagedExchanges } from "@psi/managed/managedExchangeStore";
 
@@ -65,6 +70,64 @@ describe("reflow at 320 CSS pixels (WCAG 1.4.10)", () => {
       fixture.remove();
     }
   });
+
+  test("a chosen file's action goes to a line of its own rather than being cut", () => {
+    const card = document.createElement("div");
+    card.className = styles.fileCard;
+    card.innerHTML =
+      '<svg viewBox="0 0 24 24"></svg><div><div>clients.csv</div></div>' +
+      '<button type="button" style="white-space: nowrap; overflow: hidden; ' +
+      'width: 190px; flex-shrink: 1">Choose a different file</button>';
+    document.body.appendChild(card);
+    try {
+      const [icon, words, action] = [...card.children].map((child) =>
+        child.getBoundingClientRect(),
+      );
+      expect(action.width).toBe(190);
+      expect(action.top).toBeGreaterThanOrEqual(words.bottom);
+      expect(words.left).toBeGreaterThan(icon.right);
+      expect(words.top).toBeLessThan(icon.bottom);
+    } finally {
+      card.remove();
+    }
+  });
+
+  test.each([REFLOW_WIDTH, 1280])(
+    "a step's continue label keeps the lower part of its letters at %i px",
+    async (width) => {
+      await page.viewport(width, REFLOW_HEIGHT);
+      app.render(
+        createElement(
+          "div",
+          { className: styles.workFoot },
+          createElement(Button<"button">, {
+            children: "Continue to matching & sharing",
+          }),
+        ),
+      );
+      const button = page.getByRole("button", { name: /^Continue/ });
+      await expect.element(button).toBeVisible();
+      const label = button
+        .element()
+        .querySelector<HTMLElement>(".mantine-Button-label")!;
+      const letters = document.createRange();
+      letters.selectNodeContents(label);
+      const text = letters.getBoundingClientRect();
+      const clipping: Array<Element> = [];
+      for (
+        let box: Element | null = label;
+        box !== null && button.element().contains(box);
+        box = box.parentElement
+      )
+        if (getComputedStyle(box).overflowY !== "visible") clipping.push(box);
+      for (const box of clipping) {
+        const { top, bottom } = box.getBoundingClientRect();
+        expect(top).toBeLessThanOrEqual(text.top);
+        expect(bottom).toBeGreaterThanOrEqual(text.bottom);
+      }
+      await page.viewport(REFLOW_WIDTH, REFLOW_HEIGHT);
+    },
+  );
 
   for (const state of ROUTE_STATES)
     test(`${state.route}: ${state.state}`, async () => {

@@ -583,7 +583,7 @@ export function RecoveredExchangePanel({
       <RunWarningsAlert warnings={warnings} notices={notices} />
       <StatusPanel
         run={run}
-        done={outputs !== undefined}
+        outputs={outputs}
         halted={failure !== undefined || connectionLost}
       />
       {outputs !== undefined && <RunDownloads outputs={outputs} heading="h3" />}

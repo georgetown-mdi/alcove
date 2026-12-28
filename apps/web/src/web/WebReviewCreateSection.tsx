@@ -88,6 +88,8 @@ export function WebReviewCreateSection({
   onUseCliForSftp: () => void;
   /** The operator undid that choice to run SFTP in this tab. */
   onRunHereForSftp: () => void;
+  /** What the step says first ({@link ReviewCreateSection}). */
+  notice?: string | undefined;
   /** The SFTP run in this tab, shown in the SFTP card: the connection
    * fields, the password, and this browser's SFTP relay. Absent where SFTP
    * does not run in this tab. */

@@ -259,10 +259,11 @@ test("a separator the rule refuses holds the accept and states the rule", async 
 
   // The refusal is the one core states, and the accept is held rather than
   // failing later as a file that cannot back the terms.
+  const refusal = expect.stringContaining(csvDelimiterRefusal('"'));
   await expect
-    .element(page.getByText(csvDelimiterRefusal('"'), { exact: false }))
-    .toBeInTheDocument();
-  await expect
-    .element(page.getByRole("button", { name: "Accept and continue" }))
-    .toBeDisabled();
+    .element(page.getByLabelText("Field separator character"))
+    .toHaveAccessibleDescription(refusal);
+  const accept = page.getByRole("button", { name: "Accept and continue" });
+  await expect.element(accept).toBeDisabled();
+  await expect.element(accept).toHaveAccessibleDescription(refusal);
 });

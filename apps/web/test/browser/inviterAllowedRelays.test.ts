@@ -275,6 +275,7 @@ describe("InviterScreen: the review's Allowed relays", () => {
     const refusal = () => page.getByText(/^Line 1: enter /);
 
     await setRelays("turns:relay.example.org:443");
+    await userEvent.tab();
     await expect.element(refusal()).toBeInTheDocument();
     await expect.element(refusal()).not.toHaveAttribute("role", "alert");
     await expect

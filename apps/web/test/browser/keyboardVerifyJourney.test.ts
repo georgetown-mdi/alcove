@@ -83,19 +83,13 @@ async function exchangeRecord() {
  * its chosen-file card. */
 async function chooseFile(label: string, file: File): Promise<void> {
   await tabTo((focused) => focused.getAttribute("aria-label") === label);
-  const input = document.activeElement?.querySelector('input[type="file"]');
-  expect(input, `no file input under '${label}'`).not.toBeNull();
+  const input = document.activeElement;
   await userEvent.upload(page.elementLocator(input as HTMLElement), file);
   await expect.element(page.getByText(file.name)).toBeInTheDocument();
 }
 
 async function expectVerdictFocused(title: string): Promise<void> {
-  await expect
-    .element(page.getByText(title, { exact: true }))
-    .toBeInTheDocument();
-  await expect
-    .poll(() => document.activeElement?.getAttribute("data-testid"))
-    .toBe("verdict");
+  await expect.element(page.getByText(title, { exact: true })).toHaveFocus();
 }
 
 const app = createAppMount();

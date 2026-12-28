@@ -21,6 +21,7 @@ import {
   runNeedsTurnToken,
   turnProviderTokenProblem,
 } from "@psi/transport/providerTurn";
+import { ErrorAfterLeavingField } from "@components/ErrorAfterLeavingField";
 import { alertRoleFor } from "@theme";
 import { dateTimeLabel } from "@psi/formatting";
 import styles from "@styles/app.module.css";
@@ -264,13 +265,15 @@ export function ResumeInvitationOffer({
             <span className={styles.mono}>{turnKeyId}</span>. Enter its API
             token before you choose the file.
           </p>
-          <PasswordInput
+          <ErrorAfterLeavingField
+            input={PasswordInput}
             ref={tokenField}
             label={TURN_PROVIDER_TOKEN_LABEL}
             description={TURN_PROVIDER_TOKEN_RESUMED}
             autoComplete="off"
             visibilityToggleFocusable
             value={turnToken}
+            // The line above asks for the token, so an empty one is no error.
             error={turnToken === "" ? undefined : tokenProblem}
             mb="sm"
             onChange={(event) => onTurnTokenChange(event.currentTarget.value)}

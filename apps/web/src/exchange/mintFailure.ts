@@ -13,6 +13,8 @@ import { transformRefusalIn } from "@alcove/standardization/linkageSatisfiabilit
 import { unlinkableFileAlert } from "@components/UnlinkableFileAlert";
 import { whenDiagnostic } from "@utils/diagnostics";
 
+import { fileReadFailureMessage } from "./fileReadFailure";
+
 import type { AlertContent } from "@components/csvIntake";
 import type { CreateAlert } from "./inviterScreenModel";
 import type { InvitationFileFailure } from "@psi/invitation";
@@ -31,7 +33,10 @@ function invitationFileAlert(failure: InvitationFileFailure): AlertContent {
     case "unreadable":
       return {
         title: "Could not read your file",
-        message: sanitizeErrorForDisplay(failure.cause),
+        message: fileReadFailureMessage(
+          failure.cause,
+          "Go back to Your file and choose it again.",
+        ),
       };
     case "unnameable":
       return unnameableColumnsAlert(

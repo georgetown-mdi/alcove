@@ -152,8 +152,7 @@ async function acceptByKeyboard(): Promise<void> {
   await tabTo(
     (focused) => focused.getAttribute("aria-label") === "Your data file",
   );
-  const fileInput = document.activeElement?.querySelector('input[type="file"]');
-  expect(fileInput).not.toBeNull();
+  const fileInput = document.activeElement;
   await userEvent.upload(
     page.elementLocator(fileInput as HTMLElement),
     new File(["first_name,last_name\nAlice,Smith\n"], "cohort_intake.csv", {

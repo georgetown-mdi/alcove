@@ -39,6 +39,11 @@ import { ATTACH_AGREEMENT_DESCRIPTION } from "@exchange/AgreementTab";
 import { WebLobby } from "@web/WebLobby";
 
 import {
+  SAVED_INVITATION_KEPT,
+  SAVED_INVITATION_REPLACED,
+  SAVED_LATE_REPLACED,
+} from "@web/webInviterScreenModel";
+import {
   SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT,
   UNREADABLE_HOST_PASTE,
 } from "@psi/sftpServerFields";
@@ -60,6 +65,7 @@ import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 // function, so they pin that those sinks have the same form step 2's chips do,
 // not what that form is; the literal FSI/PDI expectations live in
 // apps/web/test/unit/components/columnNameDisplay.test.ts.
+import { CSV_DELIMITER_OTHER } from "@components/csvDelimiterChoice";
 import { isolatedColumnName } from "@components/ColumnName";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
@@ -105,17 +111,20 @@ vi.mock("@tanstack/react-router", async () =>
 // fileAcquire.test.ts).
 const mintHarness = vi.hoisted(() => ({
   fail: undefined as Error | undefined,
+  /** What a mint waits for before it starts. */
+  hold: undefined as Promise<void> | undefined,
 }));
 vi.mock("@psi/invitation", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
-    generateInvitation: (params: unknown) =>
-      mintHarness.fail !== undefined
-        ? Promise.reject(mintHarness.fail)
-        : (actual.generateInvitation as (p: unknown) => Promise<unknown>)(
-            params,
-          ),
+    generateInvitation: async (params: unknown) => {
+      await mintHarness.hold;
+      if (mintHarness.fail !== undefined) throw mintHarness.fail;
+      return (actual.generateInvitation as (p: unknown) => Promise<unknown>)(
+        params,
+      );
+    },
   };
 });
 
@@ -152,6 +161,8 @@ const csvLoadHarness = vi.hoisted(() => ({
   defer: false,
   fail: undefined as Error | undefined,
   lastSignal: undefined as AbortSignal | undefined,
+  /** The file and separator of the last read. */
+  lastRead: undefined as { name: string; delimiter?: string } | undefined,
   resolve: undefined as ((value: unknown) => void) | undefined,
 }));
 vi.mock("@psi/workers/csvParseController", async (importOriginal) => {
@@ -159,9 +170,15 @@ vi.mock("@psi/workers/csvParseController", async (importOriginal) => {
   return {
     ...actual,
     loadCSVFileOffMainThread: (
-      file: unknown,
-      options?: { signal?: AbortSignal },
+      file: File,
+      options?: { signal?: AbortSignal; delimiter?: string },
     ) => {
+      csvLoadHarness.lastRead = {
+        name: file.name,
+        ...(options?.delimiter !== undefined && {
+          delimiter: options.delimiter,
+        }),
+      };
       csvLoadHarness.lastSignal = options?.signal;
       if (csvLoadHarness.fail !== undefined)
         return Promise.reject(csvLoadHarness.fail);
@@ -210,9 +227,11 @@ afterEach(async () => {
   vi.useRealTimers();
   app.unmount();
   mintHarness.fail = undefined;
+  mintHarness.hold = undefined;
   csvLoadHarness.defer = false;
   csvLoadHarness.fail = undefined;
   csvLoadHarness.lastSignal = undefined;
+  csvLoadHarness.lastRead = undefined;
   csvLoadHarness.resolve = undefined;
   lifecycleCalls.length = 0;
   // The screen reads the viewport width to choose its wide vs narrow layout, so
@@ -2406,6 +2425,121 @@ describe("inviter screen", () => {
     await expect.element(continueButton).toBeDisabled();
   });
 
+  test("changing the separator reads the file again and leaves the focus on it", async () => {
+    app.render(createElement(InviterScreen));
+    await userEvent.upload(
+      page.getByLabelText("Your data file"),
+      new File(["first_name,last_name,dob\nAnn,Lee,01/02/1990\n"], "a.csv", {
+        type: "text/csv",
+      }),
+    );
+    await expect
+      .element(page.getByLabelText("Your data file, chosen: a.csv"))
+      .toBeInTheDocument();
+    const separator = page.getByRole("combobox", {
+      name: "How your file separates fields",
+    });
+    (separator.element() as HTMLElement).focus();
+
+    // Read by a character it does not use, the file is one column that matches
+    // nothing: the alert says so without taking the focus.
+    for (const choice of ["|", ","]) {
+      await separator.selectOptions(choice);
+      expect(document.activeElement).toBe(separator.element());
+      if (choice === "|")
+        await expect.element(page.getByRole("alert")).toBeInTheDocument();
+      else
+        await expect
+          .element(page.getByLabelText("Your data file, chosen: a.csv"))
+          .toBeInTheDocument();
+      expect(document.activeElement).toBe(separator.element());
+      expect(separator.element().hasAttribute("disabled")).toBe(false);
+    }
+  });
+
+  describe("the separator changed while a file is read", () => {
+    const separator = () =>
+      page.getByRole("combobox", { name: "How your file separates fields" });
+    async function choose(name: string, content: string) {
+      await expect.element(separator()).toBeInTheDocument();
+      await userEvent.upload(
+        page.elementLocator(
+          document.querySelector('input[type="file"]') as HTMLElement,
+        ),
+        new File([content], name, { type: "text/csv" }),
+      );
+    }
+    /** Chooses a file whose read does not end by itself. */
+    async function chooseHeldOpen(name: string, content: string) {
+      csvLoadHarness.defer = true;
+      await choose(name, content);
+      await vi.waitFor(() =>
+        expect(csvLoadHarness.lastRead).toEqual({ name, delimiter: "," }),
+      );
+      csvLoadHarness.defer = false;
+    }
+    const chosen = (name: string) =>
+      page.getByLabelText(`Your data file, chosen: ${name}`);
+
+    test("a first file is read by the separator shown", async () => {
+      app.render(createElement(InviterScreen));
+      await chooseHeldOpen("a.csv", "first_name;last_name\nAnn;Lee\n");
+      const signal = csvLoadHarness.lastSignal;
+      expect(separator().element().hasAttribute("disabled")).toBe(false);
+      (separator().element() as HTMLElement).focus();
+
+      await separator().selectOptions(";");
+      expect(signal?.aborted).toBe(true);
+      await expect.element(chosen("a.csv")).toBeInTheDocument();
+      expect(csvLoadHarness.lastRead).toEqual({
+        name: "a.csv",
+        delimiter: ";",
+      });
+      await expect.element(separator()).toHaveFocus();
+    });
+
+    test("a file replacing a loaded one is read, not the loaded one", async () => {
+      app.render(createElement(InviterScreen));
+      await choose("a.csv", "first_name,last_name\nAnn,Lee\n");
+      await expect.element(chosen("a.csv")).toBeInTheDocument();
+      await chooseHeldOpen("b.csv", "first_name;last_name\nCara;Cole\n");
+
+      await separator().selectOptions(";");
+      await expect.element(chosen("b.csv")).toBeInTheDocument();
+      expect(csvLoadHarness.lastRead).toEqual({
+        name: "b.csv",
+        delimiter: ";",
+      });
+      await page.getByRole("button", { name: "Show the first rows" }).click();
+      await expect
+        .element(page.getByRole("cell", { name: "Cara" }))
+        .toBeInTheDocument();
+    });
+
+    test("an empty Other ends the read, and typing the character reads the file", async () => {
+      app.render(createElement(InviterScreen));
+      await choose("a.csv", "first_name,last_name\nAnn,Lee\n");
+      await expect.element(chosen("a.csv")).toBeInTheDocument();
+      await chooseHeldOpen("b.csv", "first_name~last_name\nCara~Cole\n");
+      const signal = csvLoadHarness.lastSignal;
+
+      await separator().selectOptions(CSV_DELIMITER_OTHER);
+      expect(signal?.aborted).toBe(true);
+      await expect.element(chosen("a.csv")).not.toBeInTheDocument();
+      expect(document.querySelector(".mantine-LoadingOverlay-root")).toBeNull();
+
+      await userEvent.fill(
+        page.getByRole("textbox", { name: "Field separator character" }),
+        "~",
+      );
+      await expect.element(chosen("b.csv")).toBeInTheDocument();
+      expect(csvLoadHarness.lastRead).toEqual({
+        name: "b.csv",
+        delimiter: "~",
+      });
+    });
+  });
+
   test("the first rows of a file leave the page while another is read", async () => {
     app.render(createElement(InviterScreen));
     await expect.element(page.getByLabelText("Your name")).toBeInTheDocument();
@@ -3377,21 +3511,107 @@ describe("inviter screen", () => {
         path: "/exchanges/alcove",
       });
 
-      // Back to Review & create preserves state (terms stay sealed), and the
-      // saved artifacts survive the round trip.
+      // Back on Review & create the terms take changes again, and the step
+      // says what one does to the invitation saved from them.
       await page
         .getByRole("button", { name: /Back to Review & create/ })
         .click();
       await expect
         .element(page.getByRole("heading", { level: 1 }))
         .toMatchTextContent("Review & create");
+      expect(page.getByText("Terms finalized").query()).toBeNull();
       await expect
-        .element(page.getByText("Terms finalized"))
+        .element(page.getByText(SAVED_INVITATION_KEPT))
         .toBeInTheDocument();
+
+      // Looking alone keeps the saved file.
+      await page.getByRole("button", { name: /^Your file/ }).click();
+      await page.getByRole("button", { name: "Continue to matching" }).click();
+      await page.getByRole("button", { name: "Continue to review" }).click();
+      await expect
+        .element(page.getByText(SAVED_INVITATION_KEPT))
+        .toBeInTheDocument();
+
+      // Another way of running is taken, and the saved invitation goes with it.
+      const sharedFolder = page.getByRole("radio", {
+        name: "Over a shared folder, run by the command-line tool",
+      });
+      await sharedFolder.click();
+      await expect.element(sharedFolder).toBeChecked();
+      await expect
+        .element(
+          page.getByRole("status").filter({
+            hasText: SAVED_INVITATION_REPLACED,
+          }),
+        )
+        .toBeInTheDocument();
+      await page.getByRole("button", { name: "Create invitation" }).click();
+      expect(page.getByText("Saved to your downloads").query()).toBeNull();
+      await userEvent.fill(
+        page.getByLabelText("Shared folder"),
+        "/exchanges/shared",
+      );
+      await save.click();
+      await vi.waitFor(() => {
+        const files = downloads.captured.filter((entry) =>
+          entry.fileName.endsWith(".yaml"),
+        );
+        expect(files).toHaveLength(2);
+        expect(files[1].text).toContain("channel: filedrop");
+        expect(files[1].text).toContain("/exchanges/shared");
+      });
     } finally {
       downloads.restore();
     }
   });
+
+  test.each([
+    ["on the review step", false, SAVED_INVITATION_REPLACED],
+    ["on the save step", true, SAVED_LATE_REPLACED],
+  ])(
+    "a file saved after its terms were changed is said to be replaced, %s",
+    async (_where, createAgain, words) => {
+      const downloads = captureDownloads();
+      let endHold = (): void => undefined;
+      try {
+        await reachReviewCreate();
+        await page
+          .getByLabelText("Over a shared folder, run by the command-line tool")
+          .click();
+        const create = page.getByRole("button", { name: "Create invitation" });
+        await create.click();
+        await userEvent.fill(
+          page.getByLabelText("Shared folder"),
+          "/exchanges/alcove",
+        );
+        mintHarness.hold = new Promise((resolve) => {
+          endHold = resolve;
+        });
+        await page.getByRole("button", { name: "Save exchange file" }).click();
+        await page
+          .getByRole("button", { name: /Back to Review & create/ })
+          .click();
+        await chooseSftpSaveFile();
+        if (createAgain) {
+          await create.click();
+          await expect
+            .element(page.getByLabelText("SFTP server address"))
+            .toBeInTheDocument();
+        }
+        expect(page.getByText(words).query()).toBeNull();
+
+        endHold();
+        await expect
+          .element(page.getByRole("status").filter({ hasText: words }))
+          .toBeInTheDocument();
+        expect(downloads.captured).toHaveLength(1);
+        expect(page.getByText("Saved to your downloads").query()).toBeNull();
+      } finally {
+        endHold();
+        downloads.restore();
+      }
+    },
+  );
 
   test("a shared-directory exchange saves end to end", async () => {
     const downloads = captureDownloads();
@@ -3581,6 +3801,24 @@ describe("exchange screen at a narrow viewport", () => {
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Matching & sharing");
   }
+
+  test("Your file says where the Customize list is on this screen", async () => {
+    await page.viewport(400, 800);
+    app.render(createElement(InviterScreen));
+    await userEvent.upload(page.getByLabelText("Your data file"), SAMPLE_CSV);
+    const defaults = page.getByText(/^To change the data cleaning steps/);
+    await expect
+      .element(defaults)
+      .toMatchTextContent("open Customize at the top of this page");
+    await expect
+      .element(page.getByRole("button", { name: "Customize" }))
+      .toBeVisible();
+
+    await page.viewport(1280, 800);
+    await expect
+      .element(defaults)
+      .toMatchTextContent("use the Customize list in the This exchange panel");
+  });
 
   test("the spine compresses to a step strip naming the current position", async () => {
     await reachMatchingSharingNarrow();
@@ -4141,8 +4379,19 @@ describe("a hosted SFTP invite run in this tab", () => {
     await expect.element(create).toBeEnabled();
 
     await page.getByRole("button", { name: "Use separate folders" }).click();
-    await expect.element(missing).toBeVisible();
     await expect.element(create).toBeDisabled();
+    await expect
+      .element(
+        page.getByRole("paragraph").filter({
+          hasText:
+            "Enter the folder you write to above to create the invitation.",
+        }),
+      )
+      .toBeVisible();
+    expect(missing.query()).toBeNull();
+    await page.getByLabelText("Folder you write to").click();
+    await userEvent.tab();
+    await expect.element(missing).toBeVisible();
     await expect.element(keep()).toBeChecked();
     await expect.element(keep()).toBeDisabled();
 
@@ -4291,9 +4540,16 @@ describe("a hosted SFTP invite run in this tab", () => {
 
       const save = page.getByRole("button", { name: "Save exchange file" });
       await expect
-        .element(page.getByText("Enter a port number between 1 and 65535."))
-        .toBeVisible();
+        .element(page.getByLabelText("Port"))
+        .toHaveAccessibleDescription(
+          expect.stringContaining("Enter a port number between 1 and 65535."),
+        );
       await expect.element(save).toBeDisabled();
+      await expect
+        .element(save)
+        .toHaveAccessibleDescription(
+          "Enter a port number between 1 and 65535.",
+        );
       await userEvent.fill(page.getByLabelText("Port"), "2222");
       await expect
         .element(

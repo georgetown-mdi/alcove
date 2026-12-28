@@ -1,5 +1,8 @@
 import { useEffect, useRef } from "react";
 
+import { fileReadFailureMessage } from "@exchange/fileReadFailure";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+
 import { emptyColumnPositions } from "@psi/columnNames";
 import { loadCSVFileOffMainThread } from "@psi/workers/csvParseController";
 
@@ -24,8 +27,9 @@ export type CsvReadOutcome =
       emptyPositions: Array<number>;
       sanitizedPositions: Array<number>;
     }
-  /** The read, or the screen's handling of an accepted read, threw. */
-  | { kind: "failed"; error: unknown };
+  /** The read, or the screen's handling of an accepted read, threw. Only the
+   * read's own error can say that the file is gone. */
+  | { kind: "failed"; message: string };
 
 /**
  * One in-flight browser CSV read at a time, as both intake screens run it. A
@@ -64,12 +68,19 @@ export function useSupersedingCsvRead(): {
     readAbort.current?.abort();
     const controller = new AbortController();
     readAbort.current = controller;
+    let result: CSVParseResult;
     try {
-      const result = await loadCSVFileOffMainThread(file, {
+      result = await loadCSVFileOffMainThread(file, {
         signal: controller.signal,
         ...(delimiter !== undefined ? { delimiter } : {}),
       });
-      if (id !== readId.current) return { kind: "superseded" };
+    } catch (error) {
+      return id === readId.current
+        ? { kind: "failed", message: fileReadFailureMessage(error) }
+        : { kind: "superseded" };
+    }
+    if (id !== readId.current) return { kind: "superseded" };
+    try {
       const columns = result.meta.fields ?? [];
       const sanitizedPositions = result.meta.sanitizedColumnPositions;
       const emptyPositions = emptyColumnPositions(columns);
@@ -78,8 +89,7 @@ export function useSupersedingCsvRead(): {
       accept({ columns, rows: result.data, sanitizedPositions });
       return { kind: "accepted" };
     } catch (error) {
-      if (id !== readId.current) return { kind: "superseded" };
-      return { kind: "failed", error };
+      return { kind: "failed", message: sanitizeErrorForDisplay(error) };
     }
   }
 

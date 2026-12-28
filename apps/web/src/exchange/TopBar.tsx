@@ -1,4 +1,4 @@
-import { Stepper } from "@mantine/core";
+import { Stepper, VisuallyHidden } from "@mantine/core";
 
 import { NewTabNote } from "@components/NewTabLink";
 import styles from "@styles/app.module.css";
@@ -21,15 +21,19 @@ function activeIndex(steps: ReadonlyArray<RailStep>): number {
   return doneCount;
 }
 
+/** Renders a Stepper.Step, which is a button by default, as plain text. */
+const PLAIN_STEP = { component: "div" };
+
 /**
  * The console's top-bar Stepper, rendered from a {@link RailStep} spine or
- * timeline without changing the pure model: a step is clickable exactly when
+ * timeline without changing the pure model: a step is a button exactly when
  * it is done and has `onSelect` (the post-create timelines have no
  * `onSelect` at all, so they render zero interactive steps regardless of
- * state). Only the model-`current` step has `aria-current="step"`. The
- * three states read at a glance through Mantine's step indicators -- a filled
- * checkmark for done, an accent-ringed number for current (its label
- * emboldened as well), a muted number for pending.
+ * state), and plain text otherwise. Only the model-`current` step has
+ * `aria-current="step"`. The three states read at a glance through Mantine's
+ * step indicators -- a filled checkmark for done, which the step says in
+ * words, an accent-ringed number for current (its label emboldened as well), a
+ * muted number for pending.
  */
 function StepRail({ steps }: { steps: ReadonlyArray<RailStep> }) {
   return (
@@ -39,17 +43,31 @@ function StepRail({ steps }: { steps: ReadonlyArray<RailStep> }) {
       onStepClick={(index) => steps[index]?.onSelect?.()}
       classNames={{
         root: styles.topBarStepper,
+        step: styles.topBarStep,
         stepLabel: styles.topBarStepLabel,
       }}
     >
-      {steps.map((step) => (
-        <Stepper.Step
-          key={step.label}
-          label={step.label}
-          allowStepSelect={step.state === "done" && step.onSelect !== undefined}
-          aria-current={step.state === "current" ? "step" : undefined}
-        />
-      ))}
+      {steps.map((step) => {
+        const selectable = step.state === "done" && step.onSelect !== undefined;
+        return (
+          <Stepper.Step
+            key={step.label}
+            {...(selectable ? {} : PLAIN_STEP)}
+            label={
+              step.state === "done" ? (
+                <>
+                  {step.label}
+                  <VisuallyHidden>, completed</VisuallyHidden>
+                </>
+              ) : (
+                step.label
+              )
+            }
+            allowStepSelect={selectable}
+            aria-current={step.state === "current" ? "step" : undefined}
+          />
+        );
+      })}
     </Stepper>
   );
 }
