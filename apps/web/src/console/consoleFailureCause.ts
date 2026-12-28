@@ -793,9 +793,7 @@ const CONSOLE_FAILURE_REMEDIES: {
   "sftp-host-key-not-read": undefined,
   "sftp-host-key-changed": () => ({
     title: HOST_KEY_MISMATCH_TITLE,
-    remedy:
-      "Confirm the new fingerprint with whoever runs the server before you " +
-      `accept it. ${BROWSER_HOST_KEY_MISMATCH_GUIDANCE}`,
+    remedy: BROWSER_HOST_KEY_MISMATCH_GUIDANCE,
   }),
   "sftp-server-not-ssh": (cause) => ({
     title: "The SFTP server did not identify itself",

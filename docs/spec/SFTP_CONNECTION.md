@@ -318,6 +318,7 @@ What each rests on instead:
 
 `apps/cli/src/connection/sftpDialEnding.ts` reads the last two from the events of the one dial that failed, since ssh2-sftp-client drops the `level` from its rejection.
 A failure with none of this evidence, a disconnect before the key exchange included, is reported as it stands.
+A disconnect with reason 11 raises no error in ssh2, so where the server also keeps the socket open the dial ends on the connect timer and is reported as a connect timeout.
 
 An exchange directory the server answers no such file for takes `sftp-folder-missing`.
 Each keeps the stack's rejection as its cause link, and none changes a dial's classification: the connect loop retries the first two as before, and all three exit 69.
@@ -431,7 +432,7 @@ A limit: a file name the server lists is used as the server gives it, joined to 
   `establishBrowserHostKeyTrust` refuses, before contacting the server, an exchange any entry of whose `host_key_fingerprint` starts with `@`, saying the fingerprint is given as a file reference the browser cannot read and that the operator should enter the fingerprint itself, a `SHA256:` value, as the SFTP server's fingerprint, then run the exchange again.
   Without that refusal the connect would compare the server's key with the literal path and report a mismatch.
 - **The refusal's recovery step.**
-  A mismatch is refused with core's message and the browser's own recovery step for its cause: if the server's administrator confirms the key was changed, enter the new fingerprint in the SFTP connection, then run the exchange again.
+  A mismatch is refused with core's message and the browser's own recovery step for its cause: confirm the new fingerprint with whoever runs the server before accepting it, and if the server's administrator confirms the key was changed, enter the new fingerprint in the SFTP connection, then run the exchange again.
   The step is the web application's remedy for `sftp-host-key-changed` (`WEB_FAILURE_REMEDIES` in `apps/web/src/exchange/webFailureRemedy.ts`).
   The run connection (`apps/web/src/psi/transport/sftpRunConnection.ts`) marks that refusal as stating its own next step (`markStatesItsOwnNextStep`), so the inviter's and the acceptor's alerts show the refusal with the browser's step as their message, in place of the fixed copy for a failed partner check.
   Both alerts take the title "The SFTP server's key does not match" (`HOST_KEY_MISMATCH_TITLE` in `apps/web/src/exchange/webFailureRemedy.ts`, `isBrowserHostKeyMismatch` in `apps/web/src/psi/transport/browserSsh/browserHostKeyMismatch.ts`).

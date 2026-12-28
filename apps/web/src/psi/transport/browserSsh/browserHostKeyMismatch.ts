@@ -12,7 +12,8 @@ import { failureCauseOf } from "@alcove/failure-causes/failureCause";
  * matches none of the exchange's pins.
  */
 export const BROWSER_HOST_KEY_MISMATCH_GUIDANCE =
-  "If the server's administrator confirms the key was changed, enter the " +
+  "Confirm the new fingerprint with whoever runs the server before you " +
+  "accept it. If the server's administrator confirms the key was changed, enter the " +
   "new fingerprint in the SFTP connection, then run the exchange again.";
 
 /** Whether `error` is core's host-key mismatch refusal, by its cause. */
