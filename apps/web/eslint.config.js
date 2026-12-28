@@ -1,6 +1,7 @@
 // eslint.config.js
 import pluginRouter from "@tanstack/eslint-plugin-router";
 import { tanstackConfig } from "@tanstack/eslint-config";
+import appCodeApart from "./eslint-rules/app-code-apart.mjs";
 import filledPrimaryContrastScope from "./eslint-rules/filled-primary-contrast-scope.mjs";
 import {
   crossWorkspaceImportBans,
@@ -221,6 +222,109 @@ const dynamicImportLiteralBan = {
     "Give a dynamic import below the products a plain string literal: the layer-direction ban reads string specifiers only, so a template literal or a concatenation loads a module past it. Write each branch as its own import() with a literal specifier.",
 };
 
+// Whose code each file under src/ is, for the rule that keeps each app's own
+// code apart (eslint-rules/app-code-apart.mjs). A file named here by neither
+// app is shared, as src/components, src/psi, and src/utils are.
+//
+// `webFiles` lists the files of src/exchange that only the web app's screens
+// load and whose names do not say so. To use one in the console, delete its
+// line, which makes it shared.
+const appCode = {
+  consolePatterns: ["^console/"],
+  consoleClientPatterns: ["^psi/jobClient/"],
+  webPatterns: [
+    "^recurring/",
+    "^routes/saved\\.",
+    "^exchange/(use)?([Ww]eb|[Bb]rowser)[A-Z]",
+  ],
+  webFiles: [
+    "exchange/AcceptorHostedSftpCard.tsx",
+    "exchange/AcceptorSaveOffer.tsx",
+    "exchange/DefaultRelayNotice.tsx",
+    "exchange/DroppedFileIntake.tsx",
+    "exchange/ExchangeConnectionSettings.tsx",
+    "exchange/ExchangeRelayCheck.tsx",
+    "exchange/HostedSftpConnectionFields.tsx",
+    "exchange/InviterRelayCheck.tsx",
+    "exchange/ManageExchangeOffer.tsx",
+    "exchange/ResumeInvitation.tsx",
+    "exchange/SamplePartnerFileStatus.tsx",
+    "exchange/SavedExchangeOffer.tsx",
+    "exchange/SftpRelaySetting.tsx",
+    "exchange/SignedReceiptCard.tsx",
+    "exchange/TurnProviderFields.tsx",
+    "exchange/VerifyReceiptScreen.tsx",
+    "exchange/acceptorExchange.ts",
+    "exchange/invitationMessage.ts",
+    "exchange/inviterRelayCheckModel.ts",
+    "exchange/recurringSetup.ts",
+    "exchange/sampleInvitationRecord.ts",
+    "exchange/savedExchangeOfferModel.ts",
+    "exchange/savedExchangeSigning.tsx",
+    "exchange/useFailedRunRecord.ts",
+    "exchange/useFinishedRunTurnToken.ts",
+    "exchange/useResumableInvitation.tsx",
+    "exchange/useRunSecretRetry.tsx",
+    "exchange/useSupersedingCsvRead.ts",
+    "exchange/verifyReceiptModel.ts",
+  ],
+  exceptions: {
+    // The routes that choose a screen by the build variable load both apps'.
+    "routes/accept.tsx": [
+      "console/ConsoleAcceptorScreen.tsx",
+      "exchange/WebAcceptorScreen.tsx",
+    ],
+    "routes/direct.tsx": [
+      "console/DirectExchangeScreen.tsx",
+      "exchange/WebDirectExchangeScreen.tsx",
+    ],
+    "routes/exchange.tsx": [
+      "console/ConsoleInviterScreen.tsx",
+      "exchange/WebInviterScreen.tsx",
+    ],
+    "routes/index.tsx": [
+      "console/ConsoleLobby.tsx",
+      "console/RecoveredExchangePanel.tsx",
+      "recurring/SavedExchanges.tsx",
+    ],
+    "routes/quick.tsx": ["console/ConsoleLobby.tsx", "exchange/WebLobby.tsx"],
+    "routes/verify.tsx": [
+      "console/ConsoleVerifyScreen.tsx",
+      "exchange/VerifyReceiptScreen.tsx",
+    ],
+    // What a failed run says is one table of causes for both apps.
+    "exchange/runFailure.ts": [
+      "console/consoleFailureCause.ts",
+      "console/consoleInvitationModel.ts",
+      "console/filedropRendezvousChoice.ts",
+      "console/mountedConfiguration.ts",
+      "console/partnerCertificateRefusal.ts",
+      "console/quickExchangeSftpRefusal.ts",
+      "console/sftpConnectionForm.ts",
+      "exchange/webFailureRemedy.ts",
+    ],
+    "exchange/oneOffTurnKey.ts": ["exchange/webFailureRemedy.ts"],
+    "console/consoleFailureCause.ts": ["exchange/webFailureRemedy.ts"],
+    // The create and accept steps both apps show, where they read a setting or
+    // a refusal only the console has.
+    "exchange/acceptorModel.ts": ["console/signalingServerModel.ts"],
+    "exchange/invitationFile.ts": [
+      "console/consoleInvitationModel.ts",
+      "console/mountedConfiguration.ts",
+    ],
+    "exchange/keptConfigurationSettingsModel.ts": [
+      "console/consoleInvitationModel.ts",
+    ],
+    "exchange/mintFailure.ts": ["console/consoleInvitationModel.ts"],
+    "exchange/mintPlan.ts": [
+      "console/filedropRendezvousChoice.ts",
+      "console/sftpConnectionChoice.ts",
+      "console/signalingServerModel.ts",
+    ],
+    "exchange/useAcceptorExchange.ts": ["console/signalingServerModel.ts"],
+  },
+};
+
 // The files that legitimately read `.rawRows`: the hosted file-intake and draft
 // consumers plus the exchange-run and coverage-worker internals that read rawRows
 // off non-acquired shapes (a prepared/minted invitation, a worker request, the
@@ -348,6 +452,14 @@ export default [
         },
       ],
     },
+  },
+  {
+    // A rule of its own rather than more no-restricted-imports groups: its
+    // exceptions are per file, and each block that restates those options would
+    // have to restate them.
+    files: ["src/**/*.{ts,tsx}"],
+    plugins: { "app-code": appCodeApart },
+    rules: { "app-code/keep-apart": ["error", appCode] },
   },
   {
     // The raw-JSON.parse ban, over src/. eslint.config.mjs applies this block to

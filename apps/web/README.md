@@ -68,9 +68,19 @@ since a template literal or a concatenation names a module the other two cannot
 read. `scripts/eslint-web-layer-direction.test.mjs` drives all three. A module
 two layers need belongs in `src/psi` when it is React-free, in `src/components`
 when it is not, and in `src/utils` when it is
-neither. Between the products the graph is not constrained: the recurring
-manager reuses the exchange's run surface, and the exchange screens render the
-console's cards under the console build's own gate.
+neither.
+
+Each app's own code is kept apart as well. The console's is `src/console/`. The
+web app's is `src/recurring/`, its two `/saved` routes, the files of
+`src/exchange/` whose names begin with `Web` or `browser` (after `use`, for a
+hook), and those `eslint.config.js` lists. Everything else is shared. The
+`app-code/keep-apart` rule (`eslint-rules/app-code-apart.mjs`) refuses an import
+from one app's code to the other's, and from shared code to either, type-only
+and dynamic imports included. Shared code may import `src/psi/jobClient/`, and
+the web app's own code may not. The config names each exception by file and by
+what it may import, the routes that choose a screen by the build variable among
+them, and the rule reports one that is not needed.
+`scripts/eslint-web-app-code-apart.test.mjs` drives it.
 
 ## Generated route tree
 

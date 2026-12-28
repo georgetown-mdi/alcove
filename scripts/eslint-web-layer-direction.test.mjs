@@ -76,8 +76,8 @@ const UTILS = resolve(repoRoot, "apps/web/src/utils/clientConfig.ts");
 const CHOKEPOINT = resolve(repoRoot, "apps/web/src/psi/linkageComparison.ts");
 
 // A product file, to pin that the ban is scoped BELOW the products rather than
-// applied to the whole app: a screen importing a sibling product is the
-// cross-product reuse the split makes visible, not a violation.
+// applied to the whole app. Which product may import which is another rule's
+// (eslint-web-app-code-apart.test.mjs), whose reports directionHits leaves out.
 const PRODUCT = resolve(repoRoot, "apps/web/src/exchange/Lobby.tsx");
 
 // Reserved for the first-parse check, linted by nothing else here.
@@ -465,8 +465,8 @@ describe(
     }
 
     // The ban is scoped below the products, exactly as the direction ban it
-    // protects is: a screen composing a specifier reaches nothing the direction
-    // ban is stated over.
+    // protects is. The rule that keeps each app's code apart refuses a composed
+    // specifier there (eslint-web-app-code-apart.test.mjs).
     for (const [shape, argument] of COMPOSED) {
       it(`leaves ${shape} alone in a product directory`, async () => {
         expect(
