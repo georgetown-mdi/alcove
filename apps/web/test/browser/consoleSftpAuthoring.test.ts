@@ -547,8 +547,7 @@ describe("console SFTP connection authoring", () => {
     const username = page.getByLabelText("Username");
     const port = page.getByLabelText("Port");
     const advanced = page.getByRole("button", {
-      name: "Advanced",
-      exact: true,
+      name: /^(Advanced|Hide advanced)$/,
     });
     const save = page.getByRole("button", { name: "Save connection" });
     await advanced.click();
@@ -1053,6 +1052,28 @@ describe("console SFTP connection authoring", () => {
     // Save reopens Advanced so the blocking port error is visible.
     await expect
       .element(page.getByText("Enter a port number between 1 and 65535"))
+      .toBeVisible();
+  });
+
+  test("Save focuses a port that alone is wrong under collapsed Advanced", async () => {
+    stubJobApi();
+    app.render(createElement(ConsoleInviterScreen));
+    await reachReviewCreate();
+    await openAndFillForm();
+    await userEvent.fill(
+      page.getByLabelText("File reference"),
+      "@/run/secrets/partner-key",
+    );
+    const port = page.getByLabelText("Port");
+    await page.getByRole("button", { name: "Advanced", exact: true }).click();
+    await userEvent.fill(port, "70000");
+    await page.getByRole("button", { name: "Hide advanced" }).click();
+    await expect.element(port).not.toBeVisible();
+
+    await page.getByRole("button", { name: "Save connection" }).click();
+    await expect.element(port).toHaveFocus();
+    await expect
+      .element(page.getByText("Enter a port number between 1 and 65535."))
       .toBeVisible();
   });
 

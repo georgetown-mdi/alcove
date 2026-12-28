@@ -330,7 +330,9 @@ export function SftpAuthoringForm({
         >
           {advancedOpen ? "Hide advanced" : "Advanced"}
         </Button>
-        <Collapse expanded={advancedOpen}>
+        {/* No transition: Save focuses the port in the render that opens this,
+            and an animated Collapse still hides it then. */}
+        <Collapse expanded={advancedOpen} transitionDuration={0}>
           <Box mt="xs">
             <SftpPortField
               value={values.port}
