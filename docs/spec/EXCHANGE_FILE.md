@@ -1246,9 +1246,10 @@ retry of `exchange --invitation` can run from the key an earlier run stored.
   `invitationVerifier` is the verifier of, no exchange under the invitation
   has agreed its terms: a rotated secret is stored only after that. `alcove
   exchange` and `alcove terms apply` then word a difference in the partner's
-  columns as no change (`termsStandingOf` in
-  `apps/cli/src/termsStanding.ts`). A key holding none is taken as a later
-  run's. Only the wording depends on it.
+  columns as no change, and the step `alcove exchange` states after a
+  partner's refusal over unsent columns speaks of the invitation
+  (`termsStandingOf` in `apps/cli/src/termsStanding.ts`). A key holding none is
+  taken as a later run's. Only the wording depends on it.
 
 A served build that reads only version 1 refuses a key file that holds the
 field, by its version, so a return to such a build needs a new invitation; it

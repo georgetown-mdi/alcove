@@ -71,10 +71,11 @@ async function shownBeforeRun(
 test("a run whose configuration has no metadata block names the command that writes one", async () => {
   const shown = await shownBeforeRun({ linkageTerms: TERMS });
   expect(shown).toContain(
-    "To send them, run alcove init --config-file=columns.yaml INPUT_FILE, " +
-      "copy the metadata block of columns.yaml into alcove.yaml, which has " +
-      "none, and set is_payload: true for each there, uncommenting an entry " +
-      "that is commented out. Without them,",
+    "\n    To send them, run:\n" +
+      "      alcove init --config-file=columns.yaml INPUT_FILE\n" +
+      "    Then copy the metadata block of columns.yaml into alcove.yaml, " +
+      "which has none, and set is_payload: true for each there, " +
+      "uncommenting an entry that is commented out. Without them,",
   );
   expect(shown).not.toContain("in the metadata block of alcove.yaml");
 });
@@ -98,17 +99,17 @@ test("an entry init writes active is not said to be commented out", () => {
       hasMetadataBlock: false,
     }),
   ).toBe(
-    "run alcove init --config-file=columns.yaml INPUT_FILE, copy the " +
-      "metadata block of columns.yaml into alcove.yaml, which has none, and " +
-      "set is_payload: true for it there",
+    "run:\n  alcove init --config-file=columns.yaml INPUT_FILE\nThen copy " +
+      "the metadata block of columns.yaml into alcove.yaml, which has none, " +
+      "and set is_payload: true for it there",
   );
 });
 
 test("the command names the delimiter the run read its input by", async () => {
   fs.writeFileSync(input, fs.readFileSync(input, "utf8").replaceAll(",", ";"));
   expect(await shownBeforeRun({ linkageTerms: TERMS }, ";")).toContain(
-    `run alcove init --config-file=columns.yaml --csv-delimiter=${shellWord(";")} ` +
-      "INPUT_FILE, copy the",
+    `\n      alcove init --config-file=columns.yaml --csv-delimiter=${shellWord(";")} ` +
+      "INPUT_FILE\n",
   );
 });
 

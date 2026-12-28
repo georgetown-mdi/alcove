@@ -27,6 +27,7 @@ import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { PreparedExchange } from "@alcove/core/exchange";
 import type { TermsDifferenceRefusedBy } from "@alcove/core/protocolSetup";
+import type { TermsStanding } from "@alcove/core/termsDeltaDisplay";
 
 import { partnerCommandBlock } from "./partnerCommandLines";
 import {
@@ -244,15 +245,16 @@ const UNSENT_COLUMNS_STEP = annotationKey<UnsentColumnsStep>(
  * partner's refusal asks for (`termsRefusalUnsentColumns`) that `configuration`
  * lists as sent and its metadata does not send: the edit that sends them, or
  * asking the partner to go on without them, and that the partner starts again
- * either way, from a new invitation where theirs runs once. A column the
- * configuration does not list is a change to agree on, which the general step
- * covers. Any other error, and one of a run whose configuration states no
- * terms, is returned unchanged.
+ * either way. A run whose `standing` is `first-run` adds that an invitation
+ * that runs once has to be replaced. A column the configuration does not list
+ * is a change to agree on, which the general step covers. Any other error, and
+ * one of a run whose configuration states no terms, is returned unchanged.
  */
 export function markUnsentColumnsAskedFor<E>(
   err: E,
   configuration: RunConfiguration | undefined,
   { metadata, rawRows }: Pick<PreparedExchange, "metadata" | "rawRows">,
+  standing: TermsStanding,
 ): E {
   const refused = termsRefusalUnsentColumns(err);
   if (
@@ -276,14 +278,16 @@ export function markUnsentColumnsAskedFor<E>(
         "configuration does not send:",
       ...columnListLines(names).map((line) => `  ${line}`),
       `If you agreed to send ${pronoun}, ` +
-        `${sendColumnsEdit(names, metadata, configuration)}, ask your ` +
-        "partner to start their side again, then run the same command again." +
+        `${sendColumnsEdit(names, metadata, configuration)}.` +
         (notInFile ? ` Your input file must have ${pronoun} too.` : "") +
         ` If you decided not to send ${pronoun}, ask your partner to go on ` +
-        `without ${pronoun} and start their side again, then run the same ` +
-        "command again. If your partner made the invitation in the web app " +
-        "for a single exchange, that invitation cannot run again: ask for a " +
-        "new one and accept it.",
+        `without ${pronoun}. Either way, ask your partner to start their ` +
+        "side again, then run the exchange again." +
+        (standing === "first-run"
+          ? " If your partner made the invitation in the web app for a " +
+            "single exchange, that invitation cannot run again: ask for a " +
+            "new one and accept it."
+          : ""),
     ].join("\n"),
     settlesAll:
       refused.onlyDifference &&

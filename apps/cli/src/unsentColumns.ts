@@ -3,7 +3,10 @@
 // remedy after the partner's refusal both state it.
 
 import { listedPayloadSendNotSent } from "@alcove/linkage-terms/metadata";
-import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import {
+  redactAndSanitizeForDisplay,
+  redactPrivateKeyMaterial,
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { shellWord, shownPath } from "@alcove/party-files/commandLine";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ExchangeDataSpec } from "@alcove/core/exchange";
@@ -86,49 +89,94 @@ function csvDelimiterArgument(csvDelimiter: string | undefined): string {
   return ` --csv-delimiter=${value}`;
 }
 
+/** `command` is what writes the block `edit` copies, where the configuration
+ * has none. */
+interface SendColumnsStep {
+  command?: string;
+  edit: string;
+}
+
 /**
- * The edit to `configuration` that sends `names`, none of which `metadata`,
- * the run's own, sends. A column the metadata ignores or has no entry for
- * needs a role as well.
+ * How `configuration` comes to send `names`, none of which `metadata`, the
+ * run's own, sends. A column the metadata ignores or has no entry for needs a
+ * role as well.
  *
  * A configuration with no `metadata` block first takes the one `alcove init`
  * writes, which lists every column the run inferred and holds the others as
  * commented entries: a block naming only `names` would leave the exchange
  * without its linkage columns, since nothing is inferred beside a block.
- *
- * `shown` renders the path: by default for a message no sink escapes again.
+ */
+function sendColumnsStep(
+  names: ReadonlyArray<string>,
+  metadata: Metadata,
+  configuration: Omit<RunConfiguration, "linkageTerms">,
+  shownConfig: string,
+): SendColumnsStep {
+  const roles = new Map(metadata.map(({ name, role }) => [name, role]));
+  const pronoun = names.length === 1 ? "it" : "each";
+  if (!configuration.hasMetadataBlock)
+    return {
+      command:
+        `alcove init --config-file=${NEW_BLOCK_FILE}` +
+        `${csvDelimiterArgument(configuration.csvDelimiter)} INPUT_FILE`,
+      edit:
+        `copy the metadata block of ${NEW_BLOCK_FILE} into ${shownConfig}, ` +
+        `which has none, and set is_payload: true for ${pronoun} there` +
+        (names.every((name) => roles.has(name))
+          ? ""
+          : names.length === 1
+            ? ", uncommenting its entry"
+            : ", uncommenting an entry that is commented out"),
+    };
+  const needsRole = names.some((name) => {
+    const role = roles.get(name);
+    return role === undefined || role === "ignored";
+  });
+  return {
+    edit:
+      `set is_payload: true for ${pronoun} in the metadata block of ` +
+      shownConfig +
+      (needsRole
+        ? ", with a role other than ignored, adding an entry with role: " +
+          "payload for one it does not list"
+        : ""),
+  };
+}
+
+/**
+ * {@link sendColumnsStep} as the end of a sentence, the path escaped. A
+ * command is on a line of its own, two spaces past `indent`, where the lines
+ * of the message begin.
  */
 export function sendColumnsEdit(
   names: ReadonlyArray<string>,
   metadata: Metadata,
   configuration: Omit<RunConfiguration, "linkageTerms">,
-  shown: (path: string) => string = shownPath,
+  indent = "",
 ): string {
-  const roles = new Map(metadata.map(({ name, role }) => [name, role]));
-  const pronoun = names.length === 1 ? "it" : "each";
-  const shownConfig = shown(configuration.path);
-  if (!configuration.hasMetadataBlock)
-    return (
-      `run alcove init --config-file=${NEW_BLOCK_FILE}` +
-      `${csvDelimiterArgument(configuration.csvDelimiter)} INPUT_FILE, copy the ` +
-      `metadata block of ${NEW_BLOCK_FILE} into ${shownConfig}, which has ` +
-      `none, and set is_payload: true for ${pronoun} there` +
-      (names.every((name) => roles.has(name))
-        ? ""
-        : names.length === 1
-          ? ", uncommenting its entry"
-          : ", uncommenting an entry that is commented out")
-    );
-  const needsRole = names.some((name) => {
-    const role = roles.get(name);
-    return role === undefined || role === "ignored";
-  });
-  return (
-    `set is_payload: true for ${pronoun} in the metadata block of ` +
-    shownConfig +
-    (needsRole
-      ? ", with a role other than ignored, adding an entry with role: " +
-        "payload for one it does not list"
-      : "")
+  const { command, edit } = sendColumnsStep(
+    names,
+    metadata,
+    configuration,
+    shownPath(configuration.path),
   );
+  return command === undefined
+    ? edit
+    : `run:\n${indent}  ${command}\n${indent}Then ${edit}`;
+}
+
+/** {@link sendColumnsStep} on one line, for a message its sink escapes whole,
+ * line breaks included. The path is raw. */
+export function sendColumnsEditOnOneLine(
+  names: ReadonlyArray<string>,
+  metadata: Metadata,
+  configuration: Omit<RunConfiguration, "linkageTerms">,
+): string {
+  const { command, edit } = sendColumnsStep(
+    names,
+    metadata,
+    configuration,
+    redactPrivateKeyMaterial(configuration.path),
+  );
+  return command === undefined ? edit : `run ${command}, ${edit}`;
 }

@@ -8,7 +8,10 @@ import type { PreparedExchange } from "@alcove/core/exchange";
 import type { PinnedCertificateSelfSignature } from "@alcove/core/exchange/signingChecks";
 
 import { SLOWER_MATCHING_DOC_URL } from "../docLinks";
-import { sendColumnsEdit, type ConfigurationFile } from "../unsentColumns";
+import {
+  sendColumnsEditOnOneLine,
+  type ConfigurationFile,
+} from "../unsentColumns";
 
 /**
  * The notice a run writing without renaming logs before it connects, naming
@@ -76,8 +79,8 @@ export type UndeclaredColumnsRun = Pick<
 /**
  * {@link UNDECLARED_COLUMNS_CONFIG_REMEDY}, or with no identifier
  * {@link UNDECLARED_COLUMNS_NO_IDENTIFIER_REMEDY}, for a configuration with no
- * `metadata` block to declare a column in: {@link sendColumnsEdit}'s step, which
- * writes one first. Composed raw, the path included.
+ * `metadata` block to declare a column in: {@link sendColumnsEditOnOneLine}'s
+ * step, which writes one first.
  */
 function newBlockRemedy(
   [name = ""]: ReadonlyArray<string>,
@@ -85,12 +88,10 @@ function newBlockRemedy(
   configuration: ConfigurationFile,
   hasIdentifier: boolean,
 ): string {
-  const edit = sendColumnsEdit(
-    [name],
-    metadata,
-    { ...configuration, hasMetadataBlock: false },
-    redactPrivateKeyMaterial,
-  );
+  const edit = sendColumnsEditOnOneLine([name], metadata, {
+    ...configuration,
+    hasMetadataBlock: false,
+  });
   return (
     `To send one, ${edit}; ` +
     (hasIdentifier

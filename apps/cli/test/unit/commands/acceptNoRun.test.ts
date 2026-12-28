@@ -1337,8 +1337,8 @@ describe("handler: an acceptance that stops", () => {
         expect(stderr).toContain(
           requested.map((name) => `  - ${name}\n`).join("") +
             `If you agreed to send ${requested.length === 1 ? "it" : "them"}, ` +
-            "run alcove init --config-file=columns.yaml " +
-            "--csv-delimiter=detect INPUT_FILE, copy the metadata block of " +
+            "run:\n  alcove init --config-file=columns.yaml " +
+            "--csv-delimiter=detect INPUT_FILE\nThen copy the metadata block of " +
             `columns.yaml into ${options.configFile}, which has none, and set ` +
             `is_payload: true for ${ending}, then run 'alcove exchange' with ` +
             "your input file at the agreed time.",

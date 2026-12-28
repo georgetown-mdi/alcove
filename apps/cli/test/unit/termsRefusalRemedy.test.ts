@@ -4,6 +4,7 @@ import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { exchangeTerms } from "@alcove/core/protocolSetup";
+import type { TermsStanding } from "@alcove/core/termsDeltaDisplay";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 
@@ -161,9 +162,11 @@ describe("the next step beneath a terms refusal", () => {
       sent?: string[];
       header?: string[];
       hasMetadataBlock?: boolean;
+      standing?: TermsStanding;
     }): Promise<unknown> {
       const { asked, listed = asked, metadata, partner, header } = params;
       const { sent = [], hasMetadataBlock = true } = params;
+      const { standing = "established" } = params;
       const named = (names: string[]) => names.map((name) => ({ name }));
       const [initiatorConn, responderConn] = createMessagePipe();
       const [initiator] = await Promise.allSettled([
@@ -201,6 +204,7 @@ describe("the next step beneath a terms refusal", () => {
             Object.fromEntries((header ?? asked).map((name) => [name, "x"])),
           ],
         },
+        standing,
       );
     }
 
@@ -213,12 +217,9 @@ describe("the next step beneath a terms refusal", () => {
         "Your partner asked for a column that your configuration does not " +
         "send:\n  - phone\n" +
         "If you agreed to send it, set is_payload: true for it in the " +
-        "metadata block of alcove.yaml, ask your partner to start their side " +
-        "again, then run the same command again. If you decided not to send " +
-        "it, ask your partner to go on without it and start their side " +
-        "again, then run the same command again. If your partner made the " +
-        "invitation in the web app for a single exchange, that invitation " +
-        "cannot run again: ask for a new one and accept it.";
+        "metadata block of alcove.yaml. If you decided not to send it, ask " +
+        "your partner to go on without it. Either way, ask your partner to " +
+        "start their side again, then run the exchange again.";
       const rendered = renderFailureForOperator(err);
       expect(rendered.endsWith(`\n${step}`)).toBe(true);
       expect(rendered).not.toContain("changed linkage terms");
@@ -248,28 +249,43 @@ describe("the next step beneath a terms refusal", () => {
       );
       expect(rendered).toContain(
         ", with a role other than ignored, adding an entry with role: payload " +
-          "for one it does not list, ask your partner to start their side " +
-          "again, then run",
+          "for one it does not list. Your input file must have them too. If",
       );
-      expect(rendered).toContain("Your input file must have them too.");
     });
 
-    test("a configuration with no metadata block is not told to edit one", async () => {
-      const rendered = renderFailureForOperator(
-        await refusedOver({
+    test.each([
+      { standing: "established", replaced: "" },
+      {
+        standing: "first-run",
+        replaced:
+          " If your partner made the invitation in the web app for a single " +
+          "exchange, that invitation cannot run again: ask for a new one and " +
+          "accept it.",
+      },
+    ] as const)(
+      "with no metadata block, the command is on a line of its own, and only a first run speaks of the invitation: $standing",
+      async ({ standing, replaced }) => {
+        const err = await refusedOver({
           asked: ["notes"],
           metadata: [],
           hasMetadataBlock: false,
-        }),
-      );
-      expect(rendered).toContain(
-        "If you agreed to send it, run alcove init --config-file=columns.yaml " +
-          "INPUT_FILE, copy the metadata block of columns.yaml into " +
-          "alcove.yaml, which has none, and set is_payload: true for it " +
-          "there, uncommenting its entry, ask your partner to start their " +
-          "side again, then run the same command again.",
-      );
-    });
+          standing,
+        });
+        expect(buildErrorEvent(err, "run").nextStep?.split("\n")).toEqual([
+          "Your partner asked for a column that your configuration does not " +
+            "send:",
+          "  - notes",
+          "If you agreed to send it, run:",
+          "  alcove init --config-file=columns.yaml INPUT_FILE",
+          "Then copy the metadata block of columns.yaml into alcove.yaml, " +
+            "which has none, and set is_payload: true for it there, " +
+            "uncommenting its entry. If you decided not to send it, ask " +
+            "your partner to go on without it. Either way, ask your partner " +
+            "to start their side again, then run the exchange again." +
+            replaced,
+        ]);
+      },
+    );
 
     test("counts the columns past the tenth", async () => {
       const names = Array.from({ length: 12 }, (_, i) => `c${i}`);

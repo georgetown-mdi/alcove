@@ -306,11 +306,11 @@ function displayUnsentListedColumns(
       "partner that this run does not send:",
   );
   for (const line of columnListLines(unsent)) emit(`      ${line}`);
-  emit(
+  const step =
     `    To send ${one ? "it" : "them"}, ` +
-      `${sendColumnsEdit(unsent, metadata, configuration)}. Without ` +
-      `${one ? "it" : "them"}, your partner may stop the exchange.`,
-  );
+    `${sendColumnsEdit(unsent, metadata, configuration, "    ")}. Without ` +
+    `${one ? "it" : "them"}, your partner may stop the exchange.`;
+  for (const line of step.split("\n")) emit(line);
 }
 
 /**

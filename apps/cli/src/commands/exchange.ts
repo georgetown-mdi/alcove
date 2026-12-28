@@ -1159,6 +1159,7 @@ export async function runExchangeFromConfiguration(
       err,
       runConfigurationOf(exchangeDataSpec, options.configFile, csvDelimiter),
       prepared,
+      termsStanding,
     );
   }
 
