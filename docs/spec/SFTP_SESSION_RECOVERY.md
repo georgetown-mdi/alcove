@@ -69,7 +69,8 @@ The adapter retains the full original connect options (including the pinned host
 It re-attaches the guarded fatal-`'error'` listener (a listener-free wrapper would turn the next malformed packet into a process crash - see the [crash-safety control](SFTP_CONNECTION.md#sftp-fatal-packet-crash-safety)), clears `fatalSftpError`, re-runs the enforcing fail-closed host-key verifier that rides the options, re-verifies the raw `sftp` methods, advances the heartbeat epoch, and re-applies `setNoDelay`/keepalive.
 There is **no re-prompt**: the pinned fingerprint and credentials are reused.
 A host-key mismatch on the re-dial is terminal for free via `connect()`'s existing "Host denied" retry predicate.
-(Residual: a mid-exchange host-key mismatch is reported as a raw transport error rather than the security-kind `ConnectionError` that `fileSyncConnection.open()`'s catch produces via `hostKeyVerifier.refusal()` on the initial connect - the exchange still fails closed, but the error kind is coarser on the re-dial path.)
+Such a re-dial sends no sign-in and ends the run, but it is reported as a transport failure: the run exits 69 with the dial's own rejection, and with neither the `sftp-host-key-changed` cause nor its next step, both of which only a run's first connection gives ([SFTP_CONNECTION.md](SFTP_CONNECTION.md#sftp-host-key-verification)).
+The next run's first connection reports the changed key, if the server still presents it.
 
 ### What each bound protects
 
