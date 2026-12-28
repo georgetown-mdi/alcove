@@ -234,14 +234,14 @@ describe("what the terms declare", () => {
       editor: edited.editor,
       announcement: "Demoted client_id.",
       editorAnnouncement: "The key list shows no built-in rules.",
-      problemsListed: 2,
+      problemsListed: ["Choose a column."],
     });
     expect(state.editor).toBe(edited.editor);
     expect(disclosedColumnNames(state.editor?.draft.metadata ?? [])).toContain(
       "program_code",
     );
     expect(state.announcement).toBe("Demoted client_id.");
-    expect(state.problemsBeforeEdit).toBe(2);
+    expect(state.problemsBeforeEdit).toEqual(["Choose a column."]);
     expect(state.editorAnnouncement).toBe(
       "The key list shows no built-in rules.",
     );
@@ -266,7 +266,7 @@ describe("what the terms declare", () => {
       editor: announced.editor,
       announcement: "",
       editorAnnouncement: "",
-      problemsListed: 0,
+      problemsListed: [],
     });
     expect(state.editorAnnouncement).toBe("");
   });

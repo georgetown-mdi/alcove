@@ -103,7 +103,7 @@ const SHARED_HELD = {
   intakeAlert: HELD,
   sanitizedNotice: HELD,
   announcement: "Said before.",
-  problemsBeforeEdit: 1,
+  problemsBeforeEdit: ["Listed before."],
   invitation: HELD_INVITATION,
   acceptKitExchange: HELD_KIT,
   minting: true,
@@ -699,7 +699,7 @@ describe("the console's screen over an opened configuration", () => {
         editor: editor!,
         announcement: "",
         editorAnnouncement: "",
-        problemsListed: 0,
+        problemsListed: [],
       }),
     ],
   ];

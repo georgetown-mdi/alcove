@@ -851,6 +851,7 @@ export function WebInviterScreen() {
       coverage={coverage}
       offersBlankColumns
       runBlankColumns={runBlankColumns}
+      coverageProblems={coverageProblems}
       openProblems={openProblems}
       shareStatements={{ transport }}
       demoNotice={

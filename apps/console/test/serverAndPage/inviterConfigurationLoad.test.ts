@@ -2299,7 +2299,7 @@ describe("a document replaces the column roles the steps held", () => {
       ).editor,
       announcement: "",
       editorAnnouncement: "",
-      problemsListed: 0,
+      problemsListed: [],
     });
   }
 

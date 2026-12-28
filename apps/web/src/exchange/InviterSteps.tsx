@@ -47,6 +47,7 @@ import {
   inviterCleaningAttention,
   inviterRailFacts,
   methodChangeNotice,
+  problemsWithoutBlankColumns,
   raisedProblemsAnnouncement,
   reviewValidation,
 } from "@psi/inviterModel";
@@ -119,6 +120,7 @@ export function InviterSteps({
   run,
   outputs,
   coverage,
+  coverageProblems,
   openProblems,
   shareStatements,
   openedTermsShown,
@@ -147,6 +149,9 @@ export function InviterSteps({
   run: ExchangeRun;
   outputs: RunOutputs | undefined;
   coverage: ReturnType<typeof useFileCoverage>;
+  /** The problems the sweep of the file found ({@link useInviterSteps}), the
+   * same entries `openProblems` lists. */
+  coverageProblems: ReadonlyArray<SpineProblem>;
   /** What the steps hold the create over, listed above the step heading. */
   openProblems: ReadonlyArray<SpineProblem>;
   /** What the ledger and the top bar state of the exchange. */
@@ -234,6 +239,10 @@ export function InviterSteps({
     dispatch({ type: "editor-applied", editor: next });
   }
 
+  const editRegionProblems = offersBlankColumns
+    ? problemsWithoutBlankColumns(openProblems, coverageProblems)
+    : openProblems;
+
   // For step 2, whose region says what the edit added to the problems listed
   // above the heading, `notice` before it.
   function applyStepEdit(
@@ -246,13 +255,12 @@ export function InviterSteps({
       editor: next,
       announcement: notice,
       editorAnnouncement: keysAnnouncement,
-      problemsListed: openProblems.length,
+      problemsListed: editRegionProblems.map(({ message }) => message),
     });
   }
 
-  // For a typed Common ID name, whose field states its own error once left, and
-  // a "May be blank" choice, whose problem has a region of its own: the region
-  // for edits says nothing of the list.
+  // For a typed Common ID name, whose field states its own error once left: the
+  // region for edits says nothing of the list.
   function applyQuietStepEdit(next: InviterEditor) {
     dispatch({
       type: "column-edited",
@@ -287,7 +295,11 @@ export function InviterSteps({
 
   const stepAnnouncement = [
     announcement,
-    raisedProblemsAnnouncement(problemsBeforeEdit, openProblems, createAction),
+    raisedProblemsAnnouncement(
+      problemsBeforeEdit,
+      editRegionProblems,
+      createAction,
+    ),
   ]
     .filter((part) => part !== "")
     .join(" ");
@@ -489,7 +501,7 @@ export function InviterSteps({
                       ? editor.draft.allowedBlankColumns
                       : draftAllowedBlankColumns(editor.draft)) ?? [],
                   onAllowed: (column, allowed) =>
-                    applyQuietStepEdit(
+                    applyStepEdit(
                       editorWithBlankColumnAllowed(editor, column, allowed),
                     ),
                 },

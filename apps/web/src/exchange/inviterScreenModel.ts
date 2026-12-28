@@ -87,11 +87,11 @@ export interface InviterScreenState {
   /** What the last edit on the matching-and-sharing step changed besides the
    * choice itself, for that step's live region. */
   announcement: string;
-  /** How many problems the work column listed when that edit was made, so the
-   * region can say the list grew. Undefined until an edit is made on the step
-   * as it is shown, and after a typed Common ID name or a "May be blank"
-   * choice. */
-  problemsBeforeEdit: number | undefined;
+  /** The messages of the problems listed when that edit was made, blank-column
+   * ones left out, so the region can say which it raised. Undefined until an
+   * edit is made on the step as it is shown, and after an edit that says
+   * nothing of the list. */
+  problemsBeforeEdit: ReadonlyArray<string> | undefined;
   /** The minted invitation the partner accepts, and the value the live run
    * dials on; for a console run of the opened configuration, the checked
    * settings it runs, with no invitation. */
@@ -167,16 +167,14 @@ export type InviterScreenAction =
    * or disclosure forced, or the columns a matching method stopped sending
    * (`methodChangeNotice` in `@psi/inviterModel`); `editorAnnouncement` is what
    * the edit did to the key list (`columnEditKeysAnnouncement` in
-   * `@psi/inviterEditor`); `problemsListed` is how many problems the work
-   * column listed when the edit was made, or undefined for an edit whose
-   * region says nothing of them (a typed Common ID name or a "May be blank"
-   * choice). */
+   * `@psi/inviterEditor`); `problemsListed` becomes the state's
+   * `problemsBeforeEdit`. */
   | {
       type: "column-edited";
       editor: InviterEditor;
       announcement: string;
       editorAnnouncement: string;
-      problemsListed: number | undefined;
+      problemsListed: ReadonlyArray<string> | undefined;
     }
   /** A transport was chosen. */
   | { type: "transport-chosen"; editor: InviterEditor }

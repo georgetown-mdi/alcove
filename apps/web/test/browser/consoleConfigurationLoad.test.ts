@@ -1501,9 +1501,9 @@ describe("the open configuration over the files it is derived across", () => {
     expect(problemsListed()).toEqual([]);
   }
 
-  test("the first edit says the coverage problem it shows, and undoing it says none", async () => {
+  test("the first edit says the problem it raises beside a blank column, which has its own region, and undoing it says none", async () => {
     await openOnColumns(
-      { metadata: STATED_COLUMNS },
+      { metadata: SENDING_COLUMNS },
       {
         rates: [
           { output: "dob", input: "dob", total: 2, produced: 0, rate: 0 },
@@ -1519,11 +1519,13 @@ describe("the open configuration over the files it is derived across", () => {
     );
     const receives = page.getByLabelText("Who receives the matched results");
     await receives.selectOptions("inviter");
-    await expect.poll(problemsListed, { timeout: 5000 }).toHaveLength(1);
-    const [problem] = problemsListed();
-    expect(problem).toMatch(
-      /^Column ".*" produces no date of birth in any row/,
-    );
+    await expect.poll(problemsListed, { timeout: 5000 }).toHaveLength(2);
+    const [problem, blank] = problemsListed();
+    expect(problem).toContain("you chose that only you receive");
+    expect(blank).toMatch(/^Column ".*" produces no date of birth in any row/);
+    await expect
+      .element(page.getByTestId("blank-columns-announcement"))
+      .toHaveTextContent(`Problem: ${blank}`);
     await expect
       .poll(editNotice)
       .toBe(

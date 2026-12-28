@@ -884,20 +884,33 @@ describe("inviter screen", () => {
           "A problem above must be resolved before you can create.",
       );
 
-    // The next edit clears a problem's sentence, and so does leaving the step,
-    // while the problem is still listed.
+    // A choice that puts one problem in place of another says the new one.
+    const problems = page.getByRole("region", { name: "Problems" });
+    await receives.selectOptions("inviter");
+    await expect.poll(politeText).not.toContain("above must be resolved");
+    await expect
+      .element(problems)
+      .toMatchTextContent("A count-only exchange sends no data columns");
     await page
       .getByRole("radio", {
         name: "Reveal the matched identifiers (standard)",
       })
       .click();
+    await expect
+      .poll(politeText)
+      .toMatch(
+        /^A problem above must be resolved before you can create\. The problem: Some columns are set to be sent to your partner, but you chose that only you receive/m,
+      );
+    expect(problems.getByRole("button").elements()).toHaveLength(1);
+
+    // The next edit clears a problem's sentence, and so does leaving the step,
+    // while the problem is still listed.
     const raise = async () => {
       await receives.selectOptions("both");
       await expect.poll(politeText).not.toContain("above must be resolved");
       await receives.selectOptions("inviter");
       await expect.poll(politeText).toContain("above must be resolved");
     };
-    const problems = page.getByRole("region", { name: "Problems" });
     await raise();
     await page
       .getByLabelText(
@@ -1028,12 +1041,30 @@ describe("inviter screen", () => {
       .selectOptions("inviter");
     await expect.poll(editNotice).toContain("above must be resolved");
 
+    const problems = page.getByRole("region", { name: "Problems" });
+    const spokenIn = () =>
+      Array.from(
+        document.querySelectorAll(
+          '[aria-live], [role="status"], [role="alert"]',
+        ),
+      )
+        .filter((region) => region.textContent.includes(blankProblem))
+        .map((region) => region.getAttribute("data-testid"));
     await mayBeBlank.click();
     await expect.element(blankRegion).toMatchTextContent(blankProblem);
-    await expect
-      .element(page.getByRole("region", { name: "Problems" }))
-      .toMatchTextContent(blankProblem);
+    await expect.element(problems).toMatchTextContent(blankProblem);
     expect(editNotice()).not.toContain("above must be resolved");
+    expect(spokenIn()).toEqual(["blank-columns-announcement"]);
+
+    // So does an edit that has the keys match on the blank column again.
+    const ssnUse = page.getByLabelText(usedLabel("ssn"));
+    await ssnUse.selectOptions("ignored");
+    await expect.element(blankRegion).toHaveTextContent("");
+    await ssnUse.selectOptions("match");
+    await expect.element(blankRegion).toMatchTextContent(blankProblem);
+    await expect.element(problems).toMatchTextContent(blankProblem);
+    expect(editNotice()).not.toContain("above must be resolved");
+    expect(spokenIn()).toEqual(["blank-columns-announcement"]);
   });
 
   test("review restates the proposal, gates on problems, and create seals", async () => {

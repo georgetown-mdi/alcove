@@ -524,9 +524,9 @@ function firstProblemNamed(count: number, first: string | undefined): string {
   return ` ${count === 1 ? "The problem" : "The first"}: ${first}`;
 }
 
-/** The sentence a live region speaks for the problems the work column lists
+/** The sentence a live region speaks for `count` problems the work column lists
  * above the step heading, read apart from that list; `first` is the message of
- * the first one listed. */
+ * the first of them. */
 export function problemsAboveAnnouncement(
   count: number,
   action: InviterCreateAction = "create",
@@ -535,22 +535,35 @@ export function problemsAboveAnnouncement(
   return `${count === 1 ? "A problem" : `${count} problems`} above must be resolved ${BEFORE_ACTION[action]}${firstProblemNamed(count, first)}`;
 }
 
+/** The `listed` problems that step 2's region for edits speaks of: all but the
+ * `blankColumns` entries among them ({@link blankColumnProblems}), which that
+ * step speaks from a region of their own. */
+export function problemsWithoutBlankColumns(
+  listed: ReadonlyArray<SpineProblem>,
+  blankColumns: ReadonlyArray<SpineProblem>,
+): Array<SpineProblem> {
+  return listed.filter((problem) => !blankColumns.includes(problem));
+}
+
 /**
- * What step 2's polite region says of the problems an edit there raised, or
- * "" where the work column lists no more than it did before. The list renders
- * above the step heading, out of view of the choice that added to it.
- * `listedBefore` is how many it held before the edit, undefined where no edit
- * was made since the step was shown or the last edit typed a Common ID name or
- * made a "May be blank" choice.
+ * What step 2's polite region says of the problems an edit there raised: how
+ * many of `listed` are not among `listedBefore`, and the first of those, or ""
+ * where there are none. The list renders above the step heading, out of view
+ * of the choice that added to it. `listedBefore` is the messages listed before
+ * the edit, undefined where there is no edit to speak of.
  */
 export function raisedProblemsAnnouncement(
-  listedBefore: number | undefined,
+  listedBefore: ReadonlyArray<string> | undefined,
   listed: ReadonlyArray<SpineProblem>,
   action: InviterCreateAction = "create",
 ): string {
-  return listedBefore !== undefined && listed.length > listedBefore
-    ? problemsAboveAnnouncement(listed.length, action, listed[0]?.message)
-    : "";
+  if (listedBefore === undefined) return "";
+  const raised = listed.filter(
+    ({ message }) => !listedBefore.includes(message),
+  );
+  return raised.length === 0
+    ? ""
+    : problemsAboveAnnouncement(raised.length, action, raised[0].message);
 }
 
 /** What step 2's polite region says of the matching method changing: the
