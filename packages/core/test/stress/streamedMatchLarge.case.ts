@@ -20,13 +20,14 @@ import type {
 } from "./streamedMatchLarge.probe.ts";
 
 // The joiner's streamed match at the per-set maximum, shared by the
-// WebAssembly and native-addon stress files: a setup and a response of
-// PSI_STRESS_STREAMED_MATCH_N elements each (2^24 by default), all but 1,024
-// of them shared, in PSI_STRESS_STREAMED_MATCH_MODE (identifier-revealing by
-// default, the mode whose pairs add to the engine's memory).
-// PSI_STRESS_STREAMED_MATCH_TIMEOUT_MS overrides the running file's match
-// limit. The round is built on the native addon in one process and matched
-// in another, so the match's figures are its own.
+// WebAssembly and native-addon stress files: a setup of
+// PSI_STRESS_STREAMED_MATCH_N elements (2^24 by default) and a response of
+// PSI_STRESS_STREAMED_MATCH_RESPONSE_N (the running file's own default), all
+// but 1,024 of the response shared, in PSI_STRESS_STREAMED_MATCH_MODE
+// (identifier-revealing by default, the mode whose pairs add to the engine's
+// memory). PSI_STRESS_STREAMED_MATCH_TIMEOUT_MS overrides the running file's
+// match limit. The round is built on the native addon in one process and
+// matched in another, so the match's figures are its own.
 
 const PROBE = fileURLToPath(
   new URL("./streamedMatchLarge.probe.ts", import.meta.url),
@@ -86,6 +87,11 @@ function needBytes(elements: number): number {
   return Math.ceil((elements * 768) / GIB) * GIB + GIB;
 }
 
+// The most engine memory one matched pair takes: two 4-byte indices, in arrays
+// that double as they fill (packed/match.cpp, AppendMatch), so an array and
+// the smaller ones it replaced take under twice its size.
+const MAX_PAIR_BYTES = 16;
+
 const mib = (bytes: number): string => (bytes / MIB).toFixed(0);
 const minutes = (ms: number): string => (ms / 60_000).toFixed(1);
 
@@ -94,10 +100,10 @@ function report(built: GenerateProbeResult, result: MatchProbeResult): void {
   console.log(
     [
       `${result.mode} streamed match on ${result.backend} of ` +
-        `${result.elements} by ${result.elements}, ${result.overlap} shared: ` +
+        `${result.elements} by ${result.responseElements}, ` +
+        `${result.overlap} shared: ` +
         `matches expected ${result.matchesExpected}`,
       `  built on ${built.backend}: setup ${minutes(built.setupMs)} min, ` +
-        `request ${minutes(built.requestMs)} min, ` +
         `response ${minutes(built.responseMs)} min, ` +
         `peak rss ${mib(built.maxRssBytes)} MiB`,
       `  setup in ${result.setupPieces} pieces: ` +
@@ -108,7 +114,7 @@ function report(built: GenerateProbeResult, result: MatchProbeResult): void {
             `${mib(wasm.afterSetupBytes)} MiB`
           : ""),
       `  match: ${minutes(result.matchMs)} min, ` +
-        `${((result.elements / result.matchMs) * 1000).toFixed(0)} ` +
+        `${((result.responseElements / result.matchMs) * 1000).toFixed(0)} ` +
         `elements a second` +
         (wasm
           ? `, wasm peak ${mib(wasm.peakBytes)} MiB (${wasm.peakBytes} bytes)`
@@ -122,6 +128,8 @@ function report(built: GenerateProbeResult, result: MatchProbeResult): void {
 /** The engine a streamed-match stress file matches on, and its limits. */
 export interface StreamedMatchLargeCase {
   readonly backend: MatchBackend;
+  /** The response size when PSI_STRESS_STREAMED_MATCH_RESPONSE_N is unset. */
+  readonly responseElements: number;
   readonly generateTimeoutMs: number;
   /** The match limit when PSI_STRESS_STREAMED_MATCH_TIMEOUT_MS is unset. */
   readonly matchTimeoutMs: number;
@@ -142,7 +150,15 @@ export function streamedMatchLargeTest(options: StreamedMatchLargeCase): void {
     "PSI_STRESS_STREAMED_MATCH_N",
     MAX_PSI_DECODE_ELEMENTS,
   );
-  const overlap = elements - Math.min(1_024, Math.floor(elements / 2));
+  const responseElements = Math.min(
+    elements,
+    positiveIntegerFromEnvironment(
+      "PSI_STRESS_STREAMED_MATCH_RESPONSE_N",
+      options.responseElements,
+    ),
+  );
+  const overlap =
+    responseElements - Math.min(1_024, Math.floor(responseElements / 2));
   const mode = modeFromEnvironment("PSI_STRESS_STREAMED_MATCH_MODE");
 
   function probe(
@@ -165,6 +181,7 @@ export function streamedMatchLargeTest(options: StreamedMatchLargeCase): void {
           step,
           mode,
           String(elements),
+          String(responseElements),
           String(overlap),
           directory,
         ],
@@ -191,7 +208,7 @@ export function streamedMatchLargeTest(options: StreamedMatchLargeCase): void {
   }
 
   test(
-    `the ${mode} streamed match of ${elements} by ${elements} on ` +
+    `the ${mode} streamed match of ${elements} by ${responseElements} on ` +
       `${ENGINE_NAMES[backend]} finds the shared values`,
     { timeout: generateTimeoutMs + matchTimeoutMs + 60_000 },
     async (ctx) => {
@@ -218,9 +235,11 @@ export function streamedMatchLargeTest(options: StreamedMatchLargeCase): void {
         expect(result.matchesExpected).toBe(true);
         if (backend === "wasm") {
           expect(result.wasm?.peakBytes).toBeGreaterThan(0);
-          expect(result.wasm?.peakBytes).toBeLessThanOrEqual(
-            WASM_PSI_MEMORY_MAX_BYTES,
-          );
+          // What the peak would be with every setup element matched.
+          const unmatchedPairBytes = (elements - overlap) * MAX_PAIR_BYTES;
+          expect(
+            result.wasm!.peakBytes + unmatchedPairBytes,
+          ).toBeLessThanOrEqual(WASM_PSI_MEMORY_MAX_BYTES);
         } else {
           expect(built.backend).toBe("native");
           expect(result.wasm).toBeUndefined();

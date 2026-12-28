@@ -716,6 +716,26 @@ and every key referencing it is dropped from a zero-setup party's terms whatever
 Stryker's own `thresholds.break` is whole-run, so a file whose tests were gutted can be offset by the others,
 and the score this leg exists to defend is each file's own.
 The score follows the mutation-testing report definition; mutants Stryker could not run, compile errors, runtime errors and ignored ones, are outside both sides of the ratio.
+The CLI floors are the scores of 2026-12-27 rounded down: 81.78% for `accept.ts` and 89.08% for `acceptSigning.ts`, up from 77.26% and 86.73% on 2026-12-26 after changes to both files and their tests.
+
+### Why the CLI leg is split
+
+The CLI leg's time grows with the accept command's mutants and with the test files whose imports reach it,
+since each mutant runs the tests that reach it until one fails:
+
+| Date | Mutants | Tests | Time |
+| --- | --- | --- | --- |
+| 2026-12-23 | 2379 | 1316 | 89 minutes in one job |
+| 2026-12-25 | 2732 | 1525 | 138 minutes in one job |
+| 2026-12-26 | 3007 | 1668 | 147 minutes in one job |
+| 2026-12-27 | 3121 | 2790 | one job, cancelled at 180 minutes with 1990 tested, about 270 for all |
+| 2026-12-27 | 3141 | 3137 to 3146 a part | 395 minutes over eight jobs, all completed |
+
+In the completed run of 2026-12-27, parts 1 to 8 took 22, 28, 107, 59, 55, 91, 20 and 13 minutes, against a limit of 240 for each.
+`--shard <k>/<n>` runs one of n parts, and `--merge <directory>` checks the per-file floors over every part's report, failing when a part is missing.
+A Stryker line range drops a mutant that reaches outside it, so a cut inside a function loses the mutants spanning the cut:
+measured on `accept.ts` on 2026-12-27 with Stryker 10.0.0, halves cut at line 1700 made 2736 of the file's 2738 mutants.
+The parts are therefore cut between top-level statements, and eight of them made all 3141 mutants of the leg's two files.
 
 ### Why an on-demand install
 

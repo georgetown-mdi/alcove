@@ -898,9 +898,17 @@ Put a file in that folder when it is both slow and exhaustive, a sweep over a ge
 
 ## Core stress tier
 
-`npm run test:stress -w packages/core` runs `packages/core/test/stress/`, the large-input cases kept out of `npm run test` and run on a schedule by `.github/workflows/nightly_core_stress.yaml`, which gives each file a job and a hosted runner of its own, except six short files that share one. The three engine files that take from about 40 minutes to about three hours on a hosted runner (`psiRoundWalls`, `streamedMatchLarge`, `streamedMatchLargeNative`) run weekly, on Sunday, and every other file runs nightly; a manual dispatch runs either set or both, on the branch it is dispatched on. Stress files run one at a time, and a case that needs more memory than the machine has skips with a message naming the case, its need, and the memory it found: the free memory, or on macOS, whose free figure leaves out the cache it can reclaim, the available memory `memory_pressure` reports: free, inactive, and speculative pages.
+`npm run test:stress -w packages/core` runs `packages/core/test/stress/`, the large-input cases kept out of `npm run test` and run on a schedule by `.github/workflows/nightly_core_stress.yaml`, which gives each file a job and a hosted runner of its own, except six short files that share one. Three engine files (`psiRoundWalls`, `streamedMatchLarge`, `streamedMatchLargeNative`) run weekly, on Sunday, in the six jobs below, and every other file runs nightly; a manual dispatch runs either set or both, on the branch it is dispatched on. Stress files run one at a time, and a case that needs more memory than the machine has skips with a message naming the case, its need, and the memory it found: the free memory, or on macOS, whose free figure leaves out the cache it can reclaim, the available memory `memory_pressure` reports: free, inactive, and speculative pages.
 
-Dispatch the `weekly` or `all` tier only to confirm a change to the PSI engine path or to one of those three files ahead of the Sunday run: each of their jobs holds a hosted runner for up to five hours, and a measurement that repeats one file multiplies that. Any other change is confirmed with the `nightly` tier.
+The weekly jobs are sized to a hosted runner, which has 16 GB of memory and ends a job at six hours:
+
+- `psiRoundWalls` has a job for each of the four masking operations of a round of 2^22 values a side. The named operation (`PSI_STRESS_WALLS_OPERATION`) runs on the WebAssembly engine and the native addon runs the rest. The whole round on WebAssembly, which the file runs when no operation is named, takes 6 to 9 hours on a hosted runner.
+- `streamedMatchLarge` matches a response of 2^22 on WebAssembly against a setup of 2^24, the per-set maximum. The setup sets the engine's memory and the response the time: a response of 2^24 takes 6 to 9 hours to match. The test adds the memory of the pairs it did not make, 16 bytes each, to the peak it checks. `PSI_STRESS_STREAMED_MATCH_RESPONSE_N` sets another response size.
+- `streamedMatchLargeNative` matches a response of 2^24 against a setup of 2^24 on the native addon.
+
+Each limit is 1.5 times the step's time at the slowest hosted runner's rate; `scripts/list-stress-jobs.mjs` has the rates and the times. Hosted runners differ by about 1.5 times on WebAssembly and twice on the native addon.
+
+Dispatch the `weekly` or `all` tier only to confirm a change to the PSI engine path or to one of those three files ahead of the Sunday run: its six jobs each hold a hosted runner for two to four hours, and a measurement that repeats one file multiplies that. Any other change is confirmed with the `nightly` tier.
 
 `npm run test:stress -w apps/cli` runs `apps/cli/test/stress/`, exchanges between processes of the built CLI (`npm run build -w apps/cli` first) at sizes only a large host holds. Nothing schedules it: a host with the memory runs it by hand. Its files skip the same way, and also without a built CLI; the interrupt run, which sends Ctrl-C during masking through a terminal of its own, also skips without util-linux `script`. Its file-sync and WebRTC completion runs can also drive one party on each of two hosts, when no one host holds the pair: `ALCOVE_STRESS_COMPLETION_PARTY` names the party this host runs, and each test file's header lists the other variables its mode needs (file sync: [docs/spec/FILE_SYNC_MEMORY.md, Measured runs at 2^24](spec/FILE_SYNC_MEMORY.md#measured-runs-at-224); WebRTC: the header of [`webrtcCompletion.stress.test.ts`](../apps/cli/test/stress/webrtcCompletion.stress.test.ts)). The relay round ([`websocketRelayRound.stress.test.ts`](../apps/cli/test/stress/websocketRelayRound.stress.test.ts)) needs no built CLI: it sends one round of the largest measured exchange's size between two of the CLI's relay connections through the WebSocket relay's standalone process, and logs the time and the relay's resident set.
 
@@ -1399,9 +1407,7 @@ file's score reads.
 `apps/cli/stryker.config.mjs` mutates `apps/cli/src/commands/accept.ts` and
 `acceptSigning.ts`, which holds its signing code, against the CLI unit tier,
 through `apps/cli/vitest.stryker.config.mts`. As in the core
-leg, only the test files whose imports reach a mutated file run, 32 of the
-tier's 246 on 2026-12-23, measured before the signing code moved to
-`acceptSigning.ts`. That tier runs
+leg, only the test files whose imports reach a mutated file run. That tier runs
 without the integration suites' SFTP server or broker, so accept behavior only
 they exercise counts as surviving. Stryker's vitest runner forces the threads
 pool, where `process.chdir` and `process.umask` throw and a worker's
@@ -1409,21 +1415,32 @@ pool, where `process.chdir` and `process.umask` throw and a worker's
 three, including tests of `accept.ts` itself, so a plugin in that config puts
 the run back on the forks pool the unit project uses, and a new unit test that
 changes the working directory needs no exclusion. The same runner drives it,
-as a second job in the nightly workflow and locally as:
+locally as:
 
 ```sh
 npm run test:mutation:cli
 ```
 
 It keeps its sandbox and reports under `cli/` in the same work directory, so
-the two legs' reports do not overwrite each other. The figures that follow were
-measured before the signing code moved to `acceptSigning.ts`. On the nightly's
-runner, at 4 test runners, the 2379 mutants of `accept.ts` took 89 minutes on
-2026-12-23, one of them the initial run. The file scored 76.12% against its
-floor of 75%, with no mutant timed out: most survivors are help and message
-text, and the rest include a removed call to the count-only column check on the
-online path, which `prepareForOnlineExchange` repeats with the same refusal.
-No run has measured `acceptSigning.ts` yet, so its floor is 0 until one does.
+the two legs' reports do not overwrite each other. The survivors in `accept.ts`
+include help and message text, and a removed call to the count-only
+column check on the online path, which `prepareForOnlineExchange` repeats with
+the same refusal.
+
+The nightly workflow runs the leg in eight jobs, each on its own part of the two
+files, so every mutant is tested every night. A last job, "CLI accept command
+mutation score", checks the floors over all of their reports and fails when one
+is missing. One part runs locally with the first command, and the floors are
+checked over a directory holding every part's report with the second:
+
+```sh
+npm run test:mutation:cli -- --shard 1/8
+npm run test:mutation:cli -- --merge <directory>
+```
+
+When a part nears its job's time limit, add a number to the workflow's `shard`
+list. The measured times and how the parts are cut are in
+[docs/notes/repo-check-scripts.md](notes/repo-check-scripts.md#why-the-cli-leg-is-split).
 
 ### The floors
 

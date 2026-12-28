@@ -7,10 +7,13 @@
 // names the operation and the error.
 //
 // Usage: node --expose-gc --import tsx psiRoundWalls.probe.ts
-//          identifier-revealing <elements>
+//          identifier-revealing <elements> [<operation>]
 //
-// The starter's worker is stopped once it has built the response, so the
-// joiner's match runs with only its own worker alive, as in a browser tab.
+// With an operation named, that one alone runs on the WebAssembly engine, in a
+// worker of its own, and the native addon runs the rest of the round. Without
+// one, every operation is on the WebAssembly engine. The starter's workers are
+// stopped once the response is built, so the joiner's match runs with only the
+// joiner's alive, as in a browser tab.
 
 import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
@@ -22,13 +25,22 @@ import {
   workerData,
 } from "node:worker_threads";
 
-import { InProcessPsiEngine } from "../../src/psi/psiEngine.ts";
+import {
+  InProcessPsiEngine,
+  PSI_ENGINE_SUITE,
+} from "../../src/psi/psiEngine.ts";
+import { loadNativeAddonOrSkip } from "../utils/nativeAddon.ts";
 
+import type { PackedEngine } from "@openmined/psi.js/packed";
 import type { PsiEngineMode } from "../../src/psi/psiEngine.ts";
+import type { WallsOperationName } from "./psiRoundWalls.operations.ts";
+
+type Backend = "wasm" | "native";
 
 /** One engine operation's figures, from the worker that ran it. */
 export interface WallsOperation {
   readonly party: "starter" | "joiner";
+  readonly backend: Backend;
   readonly operation: string;
   readonly ms: number;
   readonly heapBeforeBytes: number;
@@ -52,6 +64,8 @@ export interface WallsProbeResult {
 
 interface PartyInit {
   readonly party: "starter" | "joiner";
+  readonly backend: Backend;
+  readonly secretKey: Uint8Array;
   readonly mode: PsiEngineMode;
   readonly elements: number;
   readonly overlap: number;
@@ -103,14 +117,22 @@ function partyValues(init: PartyInit): Array<string> {
   );
 }
 
+async function loadLibrary(backend: Backend): Promise<PackedEngine> {
+  if (backend === "wasm") return (await import("@openmined/psi.js")).default();
+  const native = await loadNativeAddonOrSkip();
+  if (native === undefined)
+    throw new Error("no native addon ships for this platform");
+  return native;
+}
+
 async function runParty(init: PartyInit): Promise<void> {
-  installWasmMemoryProbe();
-  const { default: loadWasm } = await import("@openmined/psi.js");
+  if (init.backend === "wasm") installWasmMemoryProbe();
   const engine = new InProcessPsiEngine(
-    await loadWasm(),
+    await loadLibrary(init.backend),
     init.party,
     init.party,
     init.mode,
+    { secretKey: init.secretKey },
   );
   const port = parentPort!;
   port.on("message", (request: Request) => {
@@ -135,6 +157,7 @@ async function runParty(init: PartyInit): Promise<void> {
       gc();
       const figures: WallsOperation = {
         party: init.party,
+        backend: init.backend,
         operation: request.operation,
         ms,
         heapBeforeBytes,
@@ -218,32 +241,76 @@ class Party {
 }
 
 async function main(): Promise<void> {
-  const [modeArg, elementsArg] = process.argv.slice(2);
+  const [modeArg, elementsArg, operationArg] = process.argv.slice(2);
   const mode = modeArg as PsiEngineMode;
   const elements = Number(elementsArg);
   const overlap = Math.min(1_000, elements);
-  const starter = new Party({ party: "starter", mode, elements, overlap });
-  const joiner = new Party({ party: "joiner", mode, elements, overlap });
+  const onWasm = operationArg as WallsOperationName | undefined;
+
+  const keySource = await loadLibrary("wasm");
+  const newSecretKey = (): Uint8Array => {
+    const key = keySource.generateKey(PSI_ENGINE_SUITE);
+    const bytes = key.exportBytes();
+    key.delete();
+    return bytes;
+  };
+  const secretKeys = { starter: newSecretKey(), joiner: newSecretKey() };
+  const workers: Array<{ init: PartyInit; worker: Party }> = [];
+  const workerFor = (party: PartyInit["party"], operation: string): Party => {
+    // The match needs the setup in its own engine, so the setup's receipt goes
+    // where the match goes.
+    const chosen =
+      operation === "receiveServerSetup"
+        ? "computeAssociationTable"
+        : operation;
+    const backend =
+      onWasm === undefined || onWasm === chosen ? "wasm" : "native";
+    const running = workers.find(
+      ({ init }) => init.party === party && init.backend === backend,
+    );
+    if (running !== undefined) return running.worker;
+    const secretKey = secretKeys[party];
+    const init = {
+      party,
+      backend,
+      secretKey,
+      mode,
+      elements,
+      overlap,
+    } as const;
+    const worker = new Party(init);
+    workers.push({ init, worker });
+    return worker;
+  };
+  const stopWorkers = async (party: PartyInit["party"]): Promise<void> => {
+    for (const { init, worker } of workers)
+      if (init.party === party) await worker.stop();
+  };
+
   let current = "createServerSetup";
   let failure: WallsProbeResult["failure"];
   let matchesExpected = false;
   const step = async (
-    party: Party,
+    party: PartyInit["party"],
     operation: string,
     bytes?: Uint8Array,
   ): Promise<Reply> => {
     current = operation;
     process.stderr.write(`${new Date().toISOString()} ${operation}\n`);
-    return party.run(operation, bytes);
+    return workerFor(party, operation).run(operation, bytes);
   };
   try {
-    const setup = await step(starter, "createServerSetup");
-    const request = await step(joiner, "createClientRequest");
-    const response = await step(starter, "processClientRequest", request.bytes);
-    await starter.stop();
-    await step(joiner, "receiveServerSetup", setup.bytes);
+    const setup = await step("starter", "createServerSetup");
+    const request = await step("joiner", "createClientRequest");
+    const response = await step(
+      "starter",
+      "processClientRequest",
+      request.bytes,
+    );
+    await stopWorkers("starter");
+    await step("joiner", "receiveServerSetup", setup.bytes);
     const result = await step(
-      joiner,
+      "joiner",
       "computeAssociationTable",
       response.bytes,
     );
@@ -257,16 +324,16 @@ async function main(): Promise<void> {
   } catch (error) {
     failure = { operation: current, error: String(error).slice(0, 2_000) };
   } finally {
-    await starter.stop();
-    await joiner.stop();
+    await stopWorkers("starter");
+    await stopWorkers("joiner");
   }
   const result: WallsProbeResult = {
     mode,
     elements,
     overlap,
-    operations: [...starter.operations, ...joiner.operations].sort(
-      (a, b) => ORDER.indexOf(a.operation) - ORDER.indexOf(b.operation),
-    ),
+    operations: workers
+      .flatMap(({ worker }) => worker.operations)
+      .sort((a, b) => ORDER.indexOf(a.operation) - ORDER.indexOf(b.operation)),
     ...(failure === undefined ? {} : { failure }),
     matchesExpected,
     maxRssBytes: process.resourceUsage().maxRSS * 1024,
