@@ -327,7 +327,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
           <ManagedConfigurationSurface
             record={load.configuration}
             onRecordEdited={editConfiguration}
-            onDeleted={() => void navigate({ to: "/saved" })}
+            onDeleted={() => navigate({ to: "/saved" })}
           />
         ) : load.kind === "loading" ? (
           <>
@@ -646,7 +646,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
                   "backed-up"
                 }
                 folderBackup={automaticBackupOnMarker(load.backupMarker)}
-                onDeleted={() => void navigate({ to: "/saved" })}
+                onDeleted={() => navigate({ to: "/saved" })}
               />
             </div>
             {failure !== undefined && !managedRunRetryable(failure) && (

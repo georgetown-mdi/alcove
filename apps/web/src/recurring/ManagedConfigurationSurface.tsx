@@ -82,7 +82,7 @@ export function ManagedConfigurationSurface({
    * shows and what the next export composes are the stored record. */
   onRecordEdited: (record: ManagedExchangeRecord) => void;
   /** The exchange was deleted from this browser; the host navigates away. */
-  onDeleted: () => void;
+  onDeleted: () => void | Promise<void>;
 }) {
   const heldNotice = heldSettingsNotice(record);
   const referenceNotice = fileReferenceNotice(record);

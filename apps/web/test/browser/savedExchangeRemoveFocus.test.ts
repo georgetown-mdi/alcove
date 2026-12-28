@@ -6,6 +6,7 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
+  lazyRouteComponent,
 } from "@tanstack/react-router";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -83,7 +84,11 @@ function renderAt(path: string): void {
   const list = createRoute({
     getParentRoute: () => root,
     path: "/saved",
-    component: SavedExchanges,
+    // Loaded late, as the app's code-split route can be.
+    component: lazyRouteComponent(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      return { default: SavedExchanges };
+    }),
   });
   const home = createRoute({
     getParentRoute: () => root,

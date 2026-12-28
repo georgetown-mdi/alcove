@@ -86,6 +86,7 @@ import type {
   ManagedPairImportOptions,
   ManagedStoredCopy,
 } from "@psi/managed/managedPairRecognition";
+import type { Dispatch, SetStateAction } from "react";
 import type { ImportFailureAlert } from "./managedImportFailure";
 import type { ManagedBackupImportOptions } from "@psi/managed/managedExchangeStore";
 import type { ManagedFolderBackupLocation } from "@psi/managed/managedBackupState";
@@ -98,23 +99,21 @@ import type { SavedExchangesLoad } from "./savedExchangesLoad";
 
 /** Run the managed-exchange home load on mount and on demand, cancelling its state
  * write if the component unmounts before the reads settle. Returns the current
- * {@link SavedExchangesLoad} (or `undefined` while the first is in flight), the
- * last load that settled, and two ways to run it again, each keeping the current
- * load shown until the new one settles.
+ * {@link SavedExchangesLoad} (or `undefined` while the first is in flight) and
+ * two ways to run it again, each keeping the current load shown until the new one
+ * settles.
  * `reload` is the delete affordance's: it resolves once the page shows the new
  * load, whatever that read, so a delete that removes the offending record
  * recovers a now-readable list to the normal surface.
  * `refresh` is for a change to the signing identities, a scheduled run, or a
- * return to the window: one that cannot read the store leaves the rows, and the
- * load last settled, as they are. */
+ * return to the window: one that cannot read the store leaves the rows as they
+ * are. */
 function useSavedExchangesLoad(): {
   load: SavedExchangesLoad | undefined;
-  settled: SavedExchangesLoad | undefined;
   reload: () => Promise<void>;
   refresh: () => void;
 } {
   const [load, setLoad] = useState<SavedExchangesLoad>();
-  const [settled, setSettled] = useState<SavedExchangesLoad>();
   const [nonce, setNonce] = useState(0);
   const awaitingReload = useRef<Array<() => void>>([]);
   useEffect(() => {
@@ -131,7 +130,6 @@ function useSavedExchangesLoad(): {
         shown?.kind === "ready" && result.kind !== "ready" ? shown : result;
       const reloaded = awaitingReload.current.splice(0);
       setLoad(reloaded.length > 0 ? result : keepRows);
-      setSettled(keepRows);
       for (const resolve of reloaded) resolve();
     });
     return () => {
@@ -149,7 +147,7 @@ function useSavedExchangesLoad(): {
   const refresh = useCallback(() => {
     setNonce((current) => current + 1);
   }, []);
-  return { load, settled, reload, refresh };
+  return { load, reload, refresh };
 }
 
 /**
@@ -170,10 +168,9 @@ function useSavedExchangesLoad(): {
  * `/saved` so the empty state's restore-from-backup affordance stays discoverable.
  */
 export function SavedExchangesHome() {
-  const { load, settled, reload, refresh } = useSavedExchangesLoad();
-  const routedOn = load ?? settled;
+  const { load, reload, refresh } = useSavedExchangesLoad();
 
-  if (routedOn === undefined)
+  if (load === undefined)
     return (
       <AppPage>
         <main className={styles.lobby}>
@@ -182,13 +179,13 @@ export function SavedExchangesHome() {
       </AppPage>
     );
   if (
-    routedOn.kind === "unavailable" ||
-    (routedOn.kind === "ready" && routedOn.rows.length === 0)
+    load.kind === "unavailable" ||
+    (load.kind === "ready" && load.rows.length === 0)
   )
     return <WebLobby />;
   return (
     <SavedExchangesSurface
-      load={load === undefined ? undefined : routedOn}
+      load={load}
       reload={reload}
       refresh={refresh}
       storeUsable
@@ -235,7 +232,7 @@ function DelayedLoader() {
  * Each row joins its record to the local sibling state, for its backup marker.
  */
 export function SavedExchanges() {
-  const { load, settled, reload, refresh } = useSavedExchangesLoad();
+  const { load, reload, refresh } = useSavedExchangesLoad();
 
   if (load?.kind === "unavailable") return <StorageUnavailable />;
 
@@ -244,7 +241,7 @@ export function SavedExchanges() {
       load={load}
       reload={reload}
       refresh={refresh}
-      storeUsable={settled !== undefined && settled.kind !== "unavailable"}
+      storeUsable={load !== undefined}
     />
   );
 }
@@ -670,7 +667,7 @@ function RecoveryListing({
   reload,
 }: {
   rows: Array<RecoveryRow> | undefined;
-  setRows: (rows: Array<RecoveryRow>) => void;
+  setRows: Dispatch<SetStateAction<Array<RecoveryRow> | undefined>>;
   reload: () => Promise<void>;
 }) {
   const navigate = useNavigate();
@@ -746,7 +743,9 @@ function RecoveryListing({
                 onDeleted={async () => {
                   await reload();
                   // A list that still cannot be read keeps this listing shown.
-                  setRows(rows.filter(({ id }) => id !== row.id));
+                  setRows((current) =>
+                    current?.filter(({ id }) => id !== row.id),
+                  );
                 }}
               />
             )}
