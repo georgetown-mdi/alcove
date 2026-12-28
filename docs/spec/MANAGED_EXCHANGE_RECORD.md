@@ -1216,7 +1216,8 @@ exchange, and a device that imports one decides for itself.
 
 What a notification says is derived at the moment it is raised, from the record
 and its local state as the window left them, which the next visit's failure
-reading also reads. No status of its own is persisted: whether a state has
+reading also reads. The matched count of a run that succeeded comes from the
+entry its results are kept in, and is left out where there is none. No status of its own is persisted: whether a state has
 already been announced is held **only** in the running app runtime, so a
 relaunched runtime can raise a standing state's notification once more and no
 stored field can disagree with the bookkeeping the next visit reads. The
