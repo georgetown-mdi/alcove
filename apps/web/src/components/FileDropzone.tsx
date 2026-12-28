@@ -10,21 +10,32 @@ import { AFTER_FILE_DIALOG_MS } from "./useDeferredAnnouncement";
 
 import type { DropzoneProps } from "@mantine/dropzone";
 
+/** One choice of a file with a drop zone: a new object each time, since a
+ * second file can have the same name. */
+export interface FileChoice {
+  name: string;
+  /** When it was chosen, on the `performance.now()` clock. */
+  chosenAt: number;
+}
+
 /**
  * What the zone's status region says: the name of the chosen file, once the
  * page has it, each time one is chosen, and `alsoSaid` after it. `picked` is
- * the last file taken with the zone, a new object each time, since a second
- * file can have the same name. Nothing is said of a file the page had when the
+ * the last choice made with the zone. `readFrom`, from a page that reads a file
+ * before it names it, is the choice its file was read from: nothing is said
+ * while that is not `picked`. Nothing is said of a file the page had when the
  * zone was shown.
  */
 function useChosenSpoken({
   chosenName,
   picked,
+  readFrom,
   loading,
   alsoSaid,
 }: {
   chosenName: string | undefined;
-  picked: { name: string } | undefined;
+  picked: FileChoice | undefined;
+  readFrom: FileChoice | undefined;
   loading: boolean;
   alsoSaid: string | undefined;
 }): string {
@@ -37,20 +48,31 @@ function useChosenSpoken({
       answered.current = { chosenName, picked };
       return;
     }
+    // The page has not read the last choice yet.
+    if (readFrom !== undefined && picked !== undefined && readFrom !== picked)
+      return;
     const last = answered.current;
     if (
       chosenName === last.chosenName &&
       (picked === last.picked || picked?.name !== chosenName)
     )
       return;
+    // The dialog closed at the choice, so a read's time counts toward the wait.
+    const wait =
+      readFrom === undefined
+        ? AFTER_FILE_DIALOG_MS
+        : Math.max(
+            0,
+            readFrom.chosenAt + AFTER_FILE_DIALOG_MS - performance.now(),
+          );
     const timer = setTimeout(() => {
       answered.current = { chosenName, picked };
       setSpoken(
         `You chose ${chosenName}.${alsoSaid === undefined ? "" : ` ${alsoSaid}`}`,
       );
-    }, AFTER_FILE_DIALOG_MS);
+    }, wait);
     return () => clearTimeout(timer);
-  }, [chosenName, picked, loading, alsoSaid]);
+  }, [chosenName, picked, readFrom, loading, alsoSaid]);
   return spoken;
 }
 
@@ -65,6 +87,7 @@ function useChosenSpoken({
 export function FileDropzone({
   label,
   chosenName,
+  readFrom,
   prompt,
   maxMb,
   disabled = false,
@@ -81,18 +104,27 @@ export function FileDropzone({
   label: string;
   /** The name of the file it holds. */
   chosenName: string | undefined;
+  /** For a page that reads a file before it names it, and shows no `loading`:
+   * the choice `chosenName` was read from. */
+  readFrom?: FileChoice | undefined;
   prompt: string;
   /** The largest file taken, in megabytes. */
   maxMb: number;
   /** What the choice of the file changed elsewhere on the page, as a sentence
    * spoken after its name. */
   alsoSaid?: string | undefined;
-  onFile: (file: File) => void;
+  onFile: (file: File, choice: FileChoice) => void;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const [heldByInput, setHeldByInput] = useState(false);
-  const [picked, setPicked] = useState<{ name: string }>();
-  const spoken = useChosenSpoken({ chosenName, picked, loading, alsoSaid });
+  const [picked, setPicked] = useState<FileChoice>();
+  const spoken = useChosenSpoken({
+    chosenName,
+    picked,
+    readFrom,
+    loading,
+    alsoSaid,
+  });
   const [dropped, setDropped] = useState(0);
   const namedBefore = useRef(chosenName);
 
@@ -159,8 +191,9 @@ export function FileDropzone({
           input?.files?.item(0)?.name === chosenName
         )
           setHeldByInput(true);
-        setPicked({ name: file.name });
-        onFile(file);
+        const choice = { name: file.name, chosenAt: performance.now() };
+        setPicked(choice);
+        onFile(file, choice);
       }}
       onReject={(rejections) => {
         matchInputToChosen();
