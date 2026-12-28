@@ -1405,6 +1405,11 @@
   font-weight: 600;
 }
 
+.page h2.savedRowLabel {
+  font-size: inherit;
+  margin: 0;
+}
+
 .savedRowActions {
   display: flex;
   align-items: center;

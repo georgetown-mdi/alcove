@@ -1,6 +1,12 @@
-import { Fragment, useEffect, useLayoutEffect, useRef } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { Alert, Button, FileButton, Loader } from "@mantine/core";
+import {
+  Alert,
+  Button,
+  FileButton,
+  Loader,
+  VisuallyHidden,
+} from "@mantine/core";
 import { useNavigate } from "@tanstack/react-router";
 
 import { PARTNER_REACHED_TEXT } from "@alcove/core/exchange/stepTimeLeft";
@@ -47,6 +53,7 @@ import { AppPage } from "@components/AppPage";
 import { StatusRegion } from "@components/StatusRegion";
 import styles from "@styles/app.module.css";
 import { useServerRefusalNotice } from "@exchange/ServerRefusalNotice";
+import { useSpokenAfterOthers } from "@components/useDeferredAnnouncement";
 
 import {
   RUN_OUTCOME_UNSAVED_NOTE,
@@ -72,6 +79,11 @@ import {
   ReinvitePanel,
   StandingConditionSection,
 } from "./ManagedRunRecovery";
+import {
+  forgetImported,
+  importedSentence,
+  justImported,
+} from "./importedExchange";
 import { DeleteExchangeButton } from "./SavedExchanges";
 import { ManagedConfigurationSurface } from "./ManagedConfigurationSurface";
 import { ManagedCronExportPanel } from "./ManagedCronExportPanel";
@@ -302,9 +314,21 @@ export function ManagedRunSurface({ id }: { id: string }) {
     surfaceRef.current?.querySelector("h1")?.focus();
   }, [surfaceView]);
 
+  // An import opens this page, which then says so.
+  const [imported] = useState(() => justImported(id));
+  useEffect(() => forgetImported(), []);
+  const importedRecord =
+    load.kind === "configuration" ? load.configuration : record;
+  const importSpoken = useSpokenAfterOthers(
+    imported && importedRecord !== undefined
+      ? importedSentence(importedRecord.label)
+      : "",
+  );
+
   return (
     <AppPage>
       <main className={styles.lobby} ref={surfaceRef}>
+        <VisuallyHidden role="status">{importSpoken}</VisuallyHidden>
         {load.kind === "missing" ? (
           <>
             <h1 tabIndex={-1}>Exchange not found</h1>
@@ -527,7 +551,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
             )}
             {!hasFolder && !folderGrantable && (
               <div className={styles.callout}>
-                <p className={styles.calloutLead}>Choose your input file.</p>
+                <h2 className={styles.calloutLead}>Choose your input file.</h2>
                 <p className={styles.small}>
                   This browser cannot give a site a folder, so choose your file
                   for this run. Its contents are read in your browser and never

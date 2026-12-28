@@ -82,6 +82,7 @@ import { repeatedMisses } from "../utils/repeatedMisses";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { alertStatus } from "./alertStatus";
 import { expectLayoutHolds } from "./reflowChecks";
+import { listenForStatus } from "./spokenStatus";
 
 import type {
   ManagedExchangeSchedule,
@@ -303,7 +304,9 @@ describe("saved list route: the always-list surface", () => {
     app.render(createElement(SavedExchanges));
 
     await expect
-      .element(page.getByText("Riverbend quarterly"))
+      .element(
+        page.getByRole("heading", { level: 2, name: "Riverbend quarterly" }),
+      )
       .toBeInTheDocument();
     await expect
       .element(page.getByRole("button", { name: "Open exchange" }))
@@ -386,7 +389,7 @@ describe("saved list route: the always-list surface", () => {
     expect((await backUp.element()).getAttribute("href")).toBe("/saved/$id");
   });
 
-  test("each control of a row starts with its label and names the row's exchange, and a row reads as paragraphs", async () => {
+  test("each control of a row starts with its label and names the row's exchange, and a row starts with its heading", async () => {
     const opensAt = new Date(Date.now() - 60 * 60 * 1000).toISOString();
     for (const label of ["Riverbend quarterly", ""]) {
       const stored = await createRunnableExchange(newExchange({ label }));
@@ -418,7 +421,7 @@ describe("saved list route: the always-list surface", () => {
           )
           .toHaveTextContent(link);
       const row = page.getByRole("listitem").filter({ hasText: name });
-      expect(row.getByRole("paragraph").first().element().textContent).toBe(
+      expect(row.getByRole("heading", { level: 2 }).element().textContent).toBe(
         name,
       );
     }
@@ -1108,18 +1111,59 @@ describe("saved list route: a backup reconciles against the exchange it holds", 
     await chooseIn(LIST_IMPORT, backupOf(listed));
 
     await expect
-      .element(page.getByText(ALREADY_HELD_IMPORT_TITLE))
+      .element(page.getByText(ALREADY_HELD_IMPORT_TITLE, { exact: true }))
       .toBeInTheDocument();
     // Nothing changed, so the refusal is information.
     expect(
-      alertStatus(page.getByText(ALREADY_HELD_IMPORT_TITLE).element()),
+      alertStatus(
+        page.getByText(ALREADY_HELD_IMPORT_TITLE, { exact: true }).element(),
+      ),
     ).toBe("info");
     await expect
       .element(
-        page.getByText('"Riverbend quarterly" already runs', { exact: false }),
+        page
+          .getByText('"Riverbend quarterly" already runs', { exact: false })
+          .last(),
       )
       .toBeInTheDocument();
     expect(await listManagedExchanges()).toEqual([listed]);
+  });
+
+  test("a refused file is spoken with its reason, from a region that was there before it", async () => {
+    const listed = await createRunnableExchange(newExchange());
+    app.render(createElement(SavedExchanges));
+    await expect
+      .element(page.getByRole("button", { name: "Import a file" }))
+      .toBeInTheDocument();
+    const status = listenForStatus();
+    await chooseIn(LIST_IMPORT, backupOf(listed));
+    await expect
+      .poll(() => status.heard().join("\n"), { timeout: 5000 })
+      .toMatch(
+        /^That exchange is already here\. "Riverbend quarterly" already runs/m,
+      );
+    status.stop();
+  });
+
+  test("the question a backup raises is spoken, and again when it is raised again", async () => {
+    const listed = await createRunnableExchange(newExchange());
+    const newer = runnableManagedExchangeOrRefuse({
+      ...listed,
+      sharedSecret: generateSharedSecret(),
+    });
+    app.render(createElement(SavedExchanges));
+    await expect
+      .element(page.getByRole("button", { name: "Import a file" }))
+      .toBeInTheDocument();
+    const status = listenForStatus();
+    const asked = () =>
+      status.heard().filter((text) => text === `${LIVE_COPY_IMPORT_TITLE}.`);
+    await chooseIn(LIST_IMPORT, backupOf(newer));
+    await expect.poll(() => asked(), { timeout: 5000 }).toHaveLength(1);
+    await page.getByRole("button", { name: "Keep saved copy" }).click();
+    await chooseIn(LIST_IMPORT, backupOf(newer));
+    await expect.poll(() => asked(), { timeout: 5000 }).toHaveLength(2);
+    status.stop();
   });
 
   test("a newer backup replaces the saved copy in place, leaving one entry", async () => {
@@ -1135,12 +1179,14 @@ describe("saved list route: a backup reconciles against the exchange it holds", 
 
     await chooseIn(LIST_IMPORT, backupOf(newer));
     await expect
-      .element(page.getByText(LIVE_COPY_IMPORT_TITLE))
+      .element(page.getByText(LIVE_COPY_IMPORT_TITLE, { exact: true }))
       .toBeInTheDocument();
     // Nothing is imported until it is answered, so the question is information.
-    expect(alertStatus(page.getByText(LIVE_COPY_IMPORT_TITLE).element())).toBe(
-      "info",
-    );
+    expect(
+      alertStatus(
+        page.getByText(LIVE_COPY_IMPORT_TITLE, { exact: true }).element(),
+      ),
+    ).toBe("info");
     expect(page.getByText(/open it from the list/i).query()).toBeNull();
     await page.getByRole("button", { name: "Replace saved copy" }).click();
 
@@ -1150,7 +1196,9 @@ describe("saved list route: a backup reconciles against the exchange it holds", 
     expect((await listManagedExchanges()).map(({ id }) => id)).toEqual([
       listed.id,
     ]);
-    expect(page.getByText(LIVE_COPY_IMPORT_TITLE).query()).toBeNull();
+    expect(
+      page.getByText(LIVE_COPY_IMPORT_TITLE, { exact: true }).query(),
+    ).toBeNull();
   });
 
   test("a copy rotated past the backup is named; keep imports nothing, add puts it beside", async () => {
@@ -1168,7 +1216,7 @@ describe("saved list route: a backup reconciles against the exchange it holds", 
 
     await chooseIn(LIST_IMPORT, bytes);
     await expect
-      .element(page.getByText(LIVE_COPY_IMPORT_TITLE))
+      .element(page.getByText(LIVE_COPY_IMPORT_TITLE, { exact: true }))
       .toBeInTheDocument();
     await expect
       .element(
@@ -1180,7 +1228,9 @@ describe("saved list route: a backup reconciles against the exchange it holds", 
     expect(await listManagedExchanges()).toEqual([rotated]);
 
     await page.getByRole("button", { name: "Keep saved copy" }).click();
-    expect(page.getByText(LIVE_COPY_IMPORT_TITLE).query()).toBeNull();
+    expect(
+      page.getByText(LIVE_COPY_IMPORT_TITLE, { exact: true }).query(),
+    ).toBeNull();
     expect(await listManagedExchanges()).toEqual([rotated]);
 
     await chooseIn(LIST_IMPORT, bytes);
@@ -1209,7 +1259,7 @@ describe("saved list route: a backup reconciles against the exchange it holds", 
 
     await chooseIn(LIST_IMPORT, bytes);
     await expect
-      .element(page.getByText(LIVE_COPY_IMPORT_TITLE))
+      .element(page.getByText(LIVE_COPY_IMPORT_TITLE, { exact: true }))
       .toBeInTheDocument();
     await expect
       .element(page.getByText("2 saved exchanges", { exact: false }))
@@ -1224,7 +1274,9 @@ describe("saved list route: a backup reconciles against the exchange it holds", 
       .toBeInTheDocument();
 
     await page.getByRole("button", { name: "Keep saved copies" }).click();
-    expect(page.getByText(LIVE_COPY_IMPORT_TITLE).query()).toBeNull();
+    expect(
+      page.getByText(LIVE_COPY_IMPORT_TITLE, { exact: true }).query(),
+    ).toBeNull();
     expect(await listManagedExchanges()).toEqual(before);
 
     await chooseIn(LIST_IMPORT, bytes);
@@ -1232,7 +1284,9 @@ describe("saved list route: a backup reconciles against the exchange it holds", 
     await expect
       .poll(async () => (await listManagedExchanges()).length)
       .toBe(3);
-    expect(page.getByText(LIVE_COPY_IMPORT_TITLE).query()).toBeNull();
+    expect(
+      page.getByText(LIVE_COPY_IMPORT_TITLE, { exact: true }).query(),
+    ).toBeNull();
     expect(await getManagedExchange(listed.id)).toEqual(
       before.find(({ id }) => id === listed.id),
     );
@@ -1542,7 +1596,7 @@ describe("saved list route: an alcove.yaml imports with the .alcove.key beside i
     ]);
 
     await expect
-      .element(page.getByText(ALREADY_HELD_IMPORT_TITLE))
+      .element(page.getByText(ALREADY_HELD_IMPORT_TITLE, { exact: true }))
       .toBeInTheDocument();
     expect(document.body.innerHTML).not.toContain(listed.sharedSecret);
     expect(await listManagedExchanges()).toHaveLength(1);
@@ -1568,11 +1622,48 @@ describe("saved list route: an alcove.yaml imports with the .alcove.key beside i
       { bytes: exported.key.text, name: "alcove.key" },
     ]);
 
-    const title = page.getByText(STORED_COPY_IMPORT_TITLE);
+    const title = page.getByText(STORED_COPY_IMPORT_TITLE, { exact: true });
     await expect.element(title).toBeInTheDocument();
     // Nothing is imported until it is answered, so the question is information.
     expect(alertStatus(title.element())).toBe("info");
     expect(await listManagedExchanges()).toEqual([listed]);
+  });
+});
+
+describe("saved list route: what is spoken of an import that stops with a notice", () => {
+  test("that it was imported, and the exchange's name", async () => {
+    app.render(createElement(SavedExchanges));
+    await expect
+      .element(page.getByRole("button", { name: "Import a file" }))
+      .toBeInTheDocument();
+    const exported = composeManagedCronExport(
+      runnableManagedExchangeOrRefuse(
+        buildManagedExchangeRecord(newExchange()),
+      ),
+    );
+    const status = listenForStatus();
+    await userEvent.upload(
+      page.elementLocator(
+        document.querySelector('input[type="file"][multiple]') as HTMLElement,
+      ),
+      [
+        new File([exported.config.text], "alcove.yaml"),
+        new File([exported.key.text], ".alcove.key"),
+      ],
+    );
+    const [imported] = await vi.waitFor(async () => {
+      const records = await listManagedExchanges();
+      expect(records).toHaveLength(1);
+      return records;
+    });
+    await expect
+      .poll(() => status.heard().join("\n"), { timeout: 5000 })
+      .toContain(
+        imported.label === ""
+          ? "The exchange was imported."
+          : `Imported "${imported.label}".`,
+      );
+    status.stop();
   });
 });
 
@@ -1635,7 +1726,7 @@ describe("saved list route: a pair that signs asks for its signing identity", ()
       ],
     );
     await expect
-      .element(page.getByText(SIGNING_IDENTITY_IMPORT_TITLE))
+      .element(page.getByText(SIGNING_IDENTITY_IMPORT_TITLE, { exact: true }))
       .toBeInTheDocument();
   }
 
@@ -1687,7 +1778,7 @@ describe("saved list route: a pair that signs asks for its signing identity", ()
           'Health Dept". Load the signing key file for "County Health Dept".',
       );
     await expect
-      .element(page.getByText(SIGNING_IDENTITY_IMPORT_TITLE))
+      .element(page.getByText(SIGNING_IDENTITY_IMPORT_TITLE, { exact: true }))
       .toBeInTheDocument();
     expect(await listManagedExchanges()).toHaveLength(0);
     expect(await listSigningIdentities()).toEqual([]);
@@ -1785,7 +1876,7 @@ describe("saved list route: a pair over SFTP asks for its relay and side", () =>
       ],
     );
     await expect
-      .element(page.getByText(SFTP_RELAY_IMPORT_TITLE))
+      .element(page.getByText(SFTP_RELAY_IMPORT_TITLE, { exact: true }))
       .toBeInTheDocument();
   }
 

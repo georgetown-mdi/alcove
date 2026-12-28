@@ -2,7 +2,7 @@
 
 import { afterEach, describe, expect, inject, test, vi } from "vitest";
 
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 
 import { createElement } from "react";
 
@@ -19,7 +19,10 @@ import {
   ExchangeRelayCheck,
 } from "@web/ExchangeRelayCheck";
 import {
+  RELAY_CHECK_AGAIN_LABEL,
+  RELAY_CHECK_CANCEL_LABEL,
   RELAY_CHECK_START_LABEL,
+  exchangeRelayCheckStatement,
   exchangeRelayCheckVerdict,
 } from "@exchange/exchangeRelayCheckModel";
 import {
@@ -165,6 +168,13 @@ describe("the check against a TURN url that never resolves", () => {
 });
 
 describe("ExchangeRelayCheck", () => {
+  const RELAY_HOSTS = {
+    turn: [UNREACHABLE_TURN_URL],
+    websocket: [],
+    listedOnceEnrolled: [],
+    leftOut: [],
+  };
+
   test("contacts nothing until the user starts it, after naming the hosts", async () => {
     const plan = vi.fn<ExchangeRelayCheckSubject["plan"]>(() =>
       Promise.resolve({ relaysLeftOut: [], websocketRelays: [] }),
@@ -195,6 +205,54 @@ describe("ExchangeRelayCheck", () => {
       .toBeInTheDocument();
     expect(plan).toHaveBeenCalledOnce();
   });
+
+  test.each(["key", "click"])(
+    "pressed by %s, it keeps the focus through every step and speaks the answer from one region",
+    async (way) => {
+      app.render(
+        createElement(ExchangeRelayCheck, {
+          subject: {
+            sharedSecret: generateSharedSecret(),
+            hosts: RELAY_HOSTS,
+            plan: () =>
+              Promise.resolve({ relaysLeftOut: [], websocketRelays: [] }),
+          },
+        }),
+      );
+      const press = async (name: string) => {
+        const button = page.getByRole("button", { name });
+        if (way === "click") return userEvent.click(button);
+        (button.element() as HTMLElement).focus();
+        return userEvent.keyboard("{Enter}");
+      };
+      const region = page.getByRole("status");
+      await expect.element(region).toHaveTextContent("");
+      const present = region.element();
+
+      await press(EXCHANGE_RELAY_CHECK_OPEN_LABEL);
+      // The hosts to be contacted are read before the button that starts it.
+      await expect
+        .poll(() => document.activeElement?.textContent)
+        .toBe(exchangeRelayCheckStatement(RELAY_HOSTS).contactedHeading);
+
+      await press(RELAY_CHECK_CANCEL_LABEL);
+      await expect
+        .element(
+          page.getByRole("button", { name: EXCHANGE_RELAY_CHECK_OPEN_LABEL }),
+        )
+        .toHaveFocus();
+
+      await press(EXCHANGE_RELAY_CHECK_OPEN_LABEL);
+      await press(RELAY_CHECK_START_LABEL);
+      await expect
+        .element(region)
+        .toHaveTextContent(exchangeRelayCheckVerdict([]));
+      expect(region.element()).toBe(present);
+      await expect
+        .element(page.getByRole("button", { name: RELAY_CHECK_AGAIN_LABEL }))
+        .toHaveFocus();
+    },
+  );
 
   const RELAY_A = "wss://relay-a.example.org/relay";
   const RELAY_B = "wss://relay-b.example.org/relay";
@@ -274,7 +332,7 @@ describe("ExchangeRelayCheck", () => {
       )
       .toBeInTheDocument();
     await expect.element(page.getByText(RELAY_A)).not.toBeInTheDocument();
-    await expect.element(page.getByRole("status")).not.toBeInTheDocument();
+    await expect.element(page.getByRole("status")).toHaveTextContent("");
   });
 
   test("unmounting while a check runs aborts its requests", async () => {

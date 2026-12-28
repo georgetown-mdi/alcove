@@ -20,14 +20,25 @@ import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 import {
+  buildManagedExchangeRecord,
+  composeManagedExchangeFile,
+} from "@psi/managed/managedRecordBuild";
+import {
   clearManagedExchanges,
   createManagedExchange,
 } from "@psi/managed/managedExchangeStore";
+import {
+  encodeManagedExchangeArtifact,
+  serializeManagedExchangeArtifact,
+} from "@psi/managed/managedExchangeArtifact";
+import { ARRIVAL_DELAY_MS } from "@components/useDeferredAnnouncement";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
-import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
+import { SavedExchanges } from "@recurring/SavedExchanges";
 import { focusHeadingOnNavigation } from "@utils/focusHeadingOnNavigation";
+import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
+import { listenForStatus } from "./spokenStatus";
 
 import type * as ManagedExchangeStore from "@psi/managed/managedExchangeStore";
 
@@ -85,9 +96,9 @@ const heading = (name: string) =>
   page.getByRole("heading", { level: 1, name, exact: true });
 const elsewhere = () => page.getByRole("button", { name: "Elsewhere" });
 
-/** Follows a link to the exchange `id`, and returns the heading that has the
- * focus while its record is read. */
-async function openByLink(id: string): Promise<Element> {
+/** Shows the page a link to the exchange `id` is on, under a router that also
+ * has the list of saved exchanges. Returns what opens another path. */
+function renderHome(id: string, at = "/"): (path: string) => Promise<void> {
   const root = createRootRoute({
     component: () =>
       createElement(
@@ -107,6 +118,11 @@ async function openByLink(id: string): Promise<Element> {
         createElement(Link, { to: `/saved/${id}` }, "Open"),
       ),
   });
+  const list = createRoute({
+    getParentRoute: () => root,
+    path: "/saved",
+    component: () => createElement(SavedExchanges),
+  });
   const exchange = createRoute({
     getParentRoute: () => root,
     path: "/saved/$id",
@@ -114,11 +130,18 @@ async function openByLink(id: string): Promise<Element> {
       createElement(ManagedRunSurface, { id: exchange.useParams().id }),
   });
   const router = createRouter({
-    routeTree: root.addChildren([home, exchange]),
-    history: createMemoryHistory({ initialEntries: ["/"] }),
+    routeTree: root.addChildren([home, list, exchange]),
+    history: createMemoryHistory({ initialEntries: [at] }),
   });
   focusHeadingOnNavigation(router);
   app.render(createElement(RouterProvider, { router: router as never }));
+  return (path) => router.navigate({ to: path as never });
+}
+
+/** Follows a link to the exchange `id`, and returns the heading that has the
+ * focus while its record is read. */
+async function openByLink(id: string): Promise<Element> {
+  renderHome(id);
   await userEvent.click(page.getByRole("link", { name: "Open" }));
   await expect.element(heading("Loading exchange")).toHaveFocus();
   return heading("Loading exchange").element();
@@ -158,5 +181,63 @@ describe("a saved exchange opened by a link, once its record is read", () => {
     await expect.element(heading("Riverbend quarterly")).toBeInTheDocument();
     await flushPendingUpdates();
     expect(document.activeElement?.id).toBe("backup");
+  });
+});
+
+describe("the link back to the list on a saved exchange's page", () => {
+  test("is not the current page", async () => {
+    await openByLink("no-such-exchange");
+    read.release();
+    const back = page.getByRole("link", {
+      name: "Back to recurring exchanges",
+    });
+    await expect.element(back).toBeInTheDocument();
+    expect(back.element().getAttribute("href")).toBe("/saved");
+    expect(back.element().getAttribute("aria-current")).toBeNull();
+  });
+});
+
+describe("an exchange an import has just opened", () => {
+  test("says that it was imported and its name, once, after its heading", async () => {
+    read.release();
+    const navigate = renderHome("unused", "/saved");
+    await expect
+      .element(page.getByRole("button", { name: "Import a file" }))
+      .toBeInTheDocument();
+    const status = listenForStatus();
+    const file = serializeManagedExchangeArtifact(
+      encodeManagedExchangeArtifact(
+        runnableManagedExchangeOrRefuse(
+          buildManagedExchangeRecord({
+            label: "Riverbend quarterly",
+            exchangeFile: composeManagedExchangeFile({
+              connection: { channel: "webrtc", host: "signaling.example.org" },
+              linkageTerms: getDefaultLinkageTerms("County Health Dept"),
+            }),
+            side: "inviter",
+            sharedSecret: generateSharedSecret(),
+          }),
+        ),
+      ),
+    );
+    await userEvent.upload(
+      page.elementLocator(
+        document.querySelector('input[type="file"][multiple]') as HTMLElement,
+      ),
+      new File([file], "alcove-backup.json"),
+    );
+    await expect.element(heading("Riverbend quarterly")).toBeInTheDocument();
+    await expect
+      .poll(() => status.heard(), { timeout: 5000 })
+      .toContain('Imported "Riverbend quarterly".');
+    status.stop();
+
+    const later = listenForStatus();
+    await navigate("/saved");
+    await userEvent.click(page.getByRole("button", { name: "Open exchange" }));
+    await expect.element(heading("Riverbend quarterly")).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 2 * ARRIVAL_DELAY_MS));
+    expect(later.heard().join()).not.toContain("Imported");
+    later.stop();
   });
 });

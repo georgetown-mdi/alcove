@@ -4,6 +4,10 @@ import { useEffect, useRef, useState } from "react";
  * reader has then met the empty region and the heading the host focuses. */
 export const ARRIVAL_DELAY_MS = 250;
 
+/** How long after a file is chosen the page speaks of it: the file dialog has
+ * closed by then, and the button the focus is back on has been read. */
+export const AFTER_FILE_DIALOG_MS = 1000;
+
 /**
  * Defer a polite live-region message so a value already present on MOUNT is
  * still announced. A live region that arrives with its text is treated by
@@ -37,19 +41,22 @@ export function useDeferredAnnouncement(message: string): string {
 /**
  * `message` for a region that changes in the same commit as another region of
  * the page, such as the line saying what holds a step: a new text comes
- * {@link ARRIVAL_DELAY_MS} later, so that the other one is not what cuts it
- * off. An empty message clears the region at once.
+ * `delayMs` later, so that the other one is not what cuts it off. An empty
+ * message clears the region at once.
  */
-export function useSpokenAfterOthers(message: string): string {
+export function useSpokenAfterOthers(
+  message: string,
+  delayMs: number = ARRIVAL_DELAY_MS,
+): string {
   const [spoken, setSpoken] = useState("");
   useEffect(() => {
     if (message === "") {
       setSpoken("");
       return;
     }
-    const timer = setTimeout(() => setSpoken(message), ARRIVAL_DELAY_MS);
+    const timer = setTimeout(() => setSpoken(message), delayMs);
     return () => clearTimeout(timer);
-  }, [message]);
+  }, [message, delayMs]);
   return message === "" ? "" : spoken;
 }
 

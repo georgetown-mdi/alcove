@@ -6,11 +6,9 @@ import { Dropzone } from "@mantine/dropzone";
 
 import styles from "@styles/app.module.css";
 
-import type { DropzoneProps } from "@mantine/dropzone";
+import { AFTER_FILE_DIALOG_MS } from "./useDeferredAnnouncement";
 
-/** How long after a file is chosen its name is spoken: the file dialog has
- * closed by then, and the button the focus is back on has been read. */
-const CHOSEN_SPOKEN_DELAY_MS = 1000;
+import type { DropzoneProps } from "@mantine/dropzone";
 
 /**
  * What the zone's status region says: the name of the chosen file, once the
@@ -50,7 +48,7 @@ function useChosenSpoken({
       setSpoken(
         `You chose ${chosenName}.${alsoSaid === undefined ? "" : ` ${alsoSaid}`}`,
       );
-    }, CHOSEN_SPOKEN_DELAY_MS);
+    }, AFTER_FILE_DIALOG_MS);
     return () => clearTimeout(timer);
   }, [chosenName, picked, loading, alsoSaid]);
   return spoken;

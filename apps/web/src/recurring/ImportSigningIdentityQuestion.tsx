@@ -130,7 +130,12 @@ export function ImportSigningIdentityQuestion({
   }
 
   return (
-    <Alert color="warn" title={SIGNING_IDENTITY_IMPORT_TITLE} mb="sm">
+    <Alert
+      color="warn"
+      role="presentation"
+      title={SIGNING_IDENTITY_IMPORT_TITLE}
+      mb="sm"
+    >
       <p className={styles.small}>
         {signingIdentityImportLead(partyName, identityFile)}
       </p>

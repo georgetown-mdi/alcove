@@ -88,6 +88,7 @@ import {
   NO_PARKED_RESULTS_NOTE,
   PARKED_RESULTS_RETENTION_NOTE,
   PARKED_RESULTS_SCHEDULE_NOTE,
+  PARKED_RESULTS_SCHEDULE_TITLE,
   UNAVAILABLE_PARKED_RESULTS_NOTE,
   UNREADABLE_PARKED_RESULTS_NOTE,
 } from "@recurring/parkedResultsModel";
@@ -120,6 +121,7 @@ import { alertStatus } from "./alertStatus";
 import { captureDownloads } from "./captureDownloads";
 import { expectNoAccessibilityViolations } from "./accessibilityRules";
 import { expectNoAxeViolations } from "./axeScan";
+import { listenForStatus } from "./spokenStatus";
 
 import type {
   ManagedExchangeFailureKind,
@@ -559,9 +561,8 @@ describe("managed exchange detail schedule entry", () => {
     // outcome.
     const grant = page.getByRole("heading", { name: "Folder" }).element();
     const fallback = page
-      .getByText(
-        "Where a scheduled run's results go when the folder cannot take them",
-      )
+      .getByText(PARKED_RESULTS_SCHEDULE_TITLE)
+      .last()
       .element();
     expect(
       grant.compareDocumentPosition(fallback) &
@@ -570,6 +571,27 @@ describe("managed exchange detail schedule entry", () => {
     await expect
       .element(page.getByRole("button", { name: "Choose folder" }))
       .toBeInTheDocument();
+  });
+
+  test("the tick speaks the notice it shows, from a region that was there before it", async () => {
+    renderEntry();
+    await expect.element(scheduleCheckbox()).toBeInTheDocument();
+    const status = listenForStatus();
+    await scheduleCheckbox().click();
+    await expect
+      .poll(() => status.heard())
+      .toContain(PARKED_RESULTS_SCHEDULE_TITLE);
+    await scheduleCheckbox().click();
+    await scheduleCheckbox().click();
+    await expect
+      .poll(
+        () =>
+          status
+            .heard()
+            .filter((text) => text === PARKED_RESULTS_SCHEDULE_TITLE).length,
+      )
+      .toBe(2);
+    status.stop();
   });
 
   test("the choose-folder control reaches the grant, which the run never asks for", async () => {

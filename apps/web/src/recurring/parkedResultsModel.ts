@@ -71,6 +71,10 @@ export const PARKED_RESULTS_SCHEDULE_NOTE =
   `in this browser for at least ${RETENTION_PHRASE}: the unencrypted matched rows, ` +
   "readable by any script on this site and anyone who can read this disk.";
 
+/** The title over {@link PARKED_RESULTS_SCHEDULE_NOTE}. */
+export const PARKED_RESULTS_SCHEDULE_TITLE =
+  "Where a scheduled run's results go when the folder cannot take them";
+
 /** What the section holding parked results says about them: that they are
  * unencrypted, which this section states even with the schedule off, how long
  * they stay, and the control that removes them sooner. */

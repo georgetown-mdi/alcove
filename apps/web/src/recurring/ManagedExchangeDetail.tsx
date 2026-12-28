@@ -43,6 +43,7 @@ import { isInstalledRuntime } from "@utils/installedRuntime";
 import { runListsRelay } from "@psi/transport/runRelayPlan";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 import { useHashTarget } from "@components/useHashTarget";
+import { useSpokenAfterOthers } from "@components/useDeferredAnnouncement";
 
 import { dateTimeLabel } from "@psi/formatting";
 
@@ -100,6 +101,7 @@ import {
   NO_PARKED_RESULTS_NOTE,
   PARKED_RESULTS_RETENTION_NOTE,
   PARKED_RESULTS_SCHEDULE_NOTE,
+  PARKED_RESULTS_SCHEDULE_TITLE,
   UNAVAILABLE_PARKED_RESULTS_NOTE,
   UNREADABLE_PARKED_RESULTS_NOTE,
   parkedResultsRows,
@@ -625,6 +627,12 @@ function LocalFieldsEditor({
     workingDirectoryGrantSupported(),
   );
   const canSave = localFieldsSavable && scheduleValid;
+  // The title of the notice the tick shows: one already there as the page
+  // opens is read in its place.
+  const [scheduleTicked, setScheduleTicked] = useState(false);
+  const spokenNotice = useSpokenAfterOthers(
+    schedule.enabled && scheduleTicked ? PARKED_RESULTS_SCHEDULE_TITLE : "",
+  );
 
   function editSchedule(fields: Partial<ScheduleFormValues>) {
     scheduleForm.edit(fields);
@@ -663,9 +671,10 @@ function LocalFieldsEditor({
         label="Run this exchange on an agreed schedule"
         description="Enter the cadence and window you agreed on with your partner. It is never sent anywhere."
         checked={schedule.enabled}
-        onChange={(event) =>
-          editSchedule({ enabled: event.currentTarget.checked })
-        }
+        onChange={(event) => {
+          editSchedule({ enabled: event.currentTarget.checked });
+          setScheduleTicked(event.currentTarget.checked);
+        }}
         mt="sm"
       />
       {schedule.enabled && (
@@ -680,10 +689,12 @@ function LocalFieldsEditor({
         onGrant={onGrantWorkingFolder}
         onStopUsing={onStopUsingWorkingFolder}
       />
+      <VisuallyHidden role="status">{spokenNotice}</VisuallyHidden>
       {schedule.enabled && (
         <Alert
           color="info"
-          title="Where a scheduled run's results go when the folder cannot take them"
+          role="presentation"
+          title={PARKED_RESULTS_SCHEDULE_TITLE}
           mt="sm"
         >
           {PARKED_RESULTS_SCHEDULE_NOTE}
