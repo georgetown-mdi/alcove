@@ -8,6 +8,8 @@ test("a raw column name is redacted and escaped as the command line does", () =>
   const [section] = termsChangeView(
     {
       received: { added: [key, "a\u001b[31mb"], removed: [] },
+      sent: undefined,
+      partnerDeduplicate: undefined,
       otherTerms: [],
     },
     false,
