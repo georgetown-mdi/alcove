@@ -37,6 +37,7 @@ import {
   FailureBody,
   RunDownloads,
   RunWarningsAlert,
+  completionLine,
 } from "@exchange/RunSurface";
 import {
   SAVED_HOST_KEY_TRUST_EFFECT,
@@ -336,8 +337,12 @@ export function ManagedRunSurface({ id }: { id: string }) {
           </>
         ) : outputs !== undefined ? (
           <>
-            <h1 tabIndex={-1}>Run complete</h1>
-            <DonePanel outputs={outputs} finishedAt={finishedAt} />
+            <h1 tabIndex={-1}>{completionLine(outputs)}</h1>
+            <DonePanel
+              outputs={outputs}
+              finishedAt={finishedAt}
+              headline={false}
+            />
             {runOutcomeUnsavedReason !== undefined && (
               <Alert
                 color="warn"

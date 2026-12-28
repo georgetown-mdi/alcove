@@ -454,9 +454,12 @@ export function completionKeyExchangeReport(
 export function DonePanel({
   outputs,
   finishedAt,
+  headline = true,
 }: {
   outputs: RunOutputs | undefined;
   finishedAt: Date | undefined;
+  /** False where the page's heading states {@link completionLine} instead. */
+  headline?: boolean;
 }) {
   const outcome = completionOutcome(outputs);
   const clusters = completionClusterReport(outputs);
@@ -464,22 +467,24 @@ export function DonePanel({
   const [detailOpen, setDetailOpen] = useState(false);
   return (
     <div className={styles.donePanel}>
-      <p className={styles.bigCount}>
-        Exchange complete
-        {outcome !== undefined && (
-          <>
-            {" - "}
-            {outcome.count !== undefined && (
-              <>
-                <span className={styles.mono}>
-                  {formatCount(outcome.count)}
-                </span>{" "}
-              </>
-            )}
-            {outcome.label}
-          </>
-        )}
-      </p>
+      {headline && (
+        <p className={styles.bigCount}>
+          Exchange complete
+          {outcome !== undefined && (
+            <>
+              {" - "}
+              {outcome.count !== undefined && (
+                <>
+                  <span className={styles.mono}>
+                    {formatCount(outcome.count)}
+                  </span>{" "}
+                </>
+              )}
+              {outcome.label}
+            </>
+          )}
+        </p>
+      )}
       {clusters !== undefined && (
         <p className={`${styles.small} ${styles.sub}`}>{clusters}</p>
       )}

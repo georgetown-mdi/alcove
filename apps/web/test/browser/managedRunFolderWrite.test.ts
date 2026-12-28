@@ -201,7 +201,7 @@ async function runToCompletion(): Promise<void> {
   await expect.element(runButton).toBeEnabled();
   await runButton.click();
   await expect
-    .element(page.getByRole("heading", { name: "Run complete" }))
+    .element(page.getByRole("heading", { name: "Exchange complete" }))
     .toBeInTheDocument();
 }
 
@@ -281,6 +281,27 @@ describe("an attended run of an exchange holding a folder grant", () => {
     await expectNotWrittenBesideDownload();
     expect(await stub.written).toMatchObject({ kind: "write-failed" });
     expect(await entryNames(folder)).toEqual([]);
+  });
+});
+
+describe("the heading of a finished run", () => {
+  test("says the match count, once on the page, and takes the focus", async () => {
+    const folder = await opfsFolder("attended-write-heading");
+    const created = await createManagedExchange(
+      newExchange({ workingDirectoryHandle: folder }),
+    );
+    app.render(createElement(ManagedRunSurface, { id: created.id }));
+
+    await runToCompletion();
+
+    const heading = page.getByRole("heading", { level: 1 });
+    await expect
+      .element(heading)
+      .toHaveTextContent("Exchange complete - 1 matched records");
+    await expect.element(heading).toHaveFocus();
+    expect(app.container.textContent.split("Exchange complete")).toHaveLength(
+      2,
+    );
   });
 });
 
