@@ -7,10 +7,9 @@ import {
   type ConfigShowOutput,
   type ConfigShowSetting,
 } from "@alcove/cli-contract";
+import { shownPath } from "@alcove/party-files/commandLine";
 import { readConfigAsWritten } from "@alcove/party-files/configAsWritten";
 import { configSettings } from "@alcove/party-files/configSettings";
-import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
-import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { DEFAULT_CONFIG_PATH } from "../config";
@@ -55,11 +54,7 @@ export function settingsListing(
   configFile: string,
   settings: readonly ConfigShowSetting[],
 ): string {
-  const lines = [
-    `Settings in config file ${redactAndRenderOperatorSuppliedText(
-      operatorSuppliedText(configFile),
-    )}:`,
-  ];
+  const lines = [`Settings in config file ${shownPath(configFile)}:`];
   for (const setting of settings) {
     lines.push(
       `  ${sanitizeForDisplay(setting.key)}: ${shownSetting(setting)}`,

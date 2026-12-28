@@ -161,6 +161,8 @@ export const DISPLAYABLE_PRODUCERS = [
   "renderOperatorSuppliedText",
   "renderOperatorSuppliedSpanText",
   "redactAndRenderOperatorSuppliedText",
+  "shownOperatorText",
+  "shownPath",
   "displayText",
   "firstPartyNote",
   "reproductionMismatchCauses",
@@ -254,7 +256,7 @@ const UNMARKED_OPERATOR_PATH = [
 // operatorSuppliedText(...), which puts a CallExpression in the position and
 // moves the name one level deeper, where this does not look.
 const UNMARKED_OPERATOR_PATH_MESSAGE =
-  "Mark an operator's own path where the message composes it: operatorSuppliedText(path) inside messageWithOperatorText`...`, kept on the error with keepOperatorSuppliedText, or redactAndRenderOperatorSuppliedText(operatorSuppliedText(path)) at a log, console, or prompt sink. Composed raw, the display escape doubles every separator and the operator cannot copy the path back into a command. A path a partner or a server chose, which keeps the escape: eslint-disable-next-line with a one-line justification.";
+  "Mark an operator's own path where the message composes it: operatorSuppliedText(path) inside messageWithOperatorText`...`, kept on the error with keepOperatorSuppliedText, or shownPath(path) (packages/party-files/src/commandLine.ts) at a log, console, or prompt sink. Composed raw, the display escape doubles every separator and the operator cannot copy the path back into a command. A path a partner or a server chose, which keeps the escape: eslint-disable-next-line with a one-line justification.";
 const noUnmarkedOperatorPath = [
   ...ERROR_TEXT_POSITIONS.map(
     (position) =>

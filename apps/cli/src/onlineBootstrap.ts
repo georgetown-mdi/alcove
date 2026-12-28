@@ -1,11 +1,10 @@
 import { assertSharedSecretReadyForHandshake } from "@alcove/core/auth";
 import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
-import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { ServerProvision } from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { PreparedExchange } from "@alcove/core/exchange";
+import { shownPath } from "@alcove/party-files/commandLine";
 import {
   detectFileConflicts,
   FileExistsError,
@@ -29,6 +28,7 @@ import {
 import type { ResolvedDataSpec } from "./dataSpec";
 import { folderSourcesFromUrl } from "./connection/folderSources";
 import { fileKeyStore, type KeyStore } from "./keyStore";
+import { keyStoreWords } from "./keyStoreWords";
 import {
   acceptedPinNotice,
   writeAcceptanceRecordReportingLoss,
@@ -524,12 +524,9 @@ export function logOnlineBootstrapOutcome(
 ): void {
   if (params.outcome === "interrupted") return;
   const keyStore = params.keyStore ?? fileKeyStore(params.keyFile);
-  const inStore = keyStore.kind !== "file";
+  const { savedPlace, keepPrivate } = keyStoreWords(keyStore.kind);
   // " to PATH" or " in LOCATION", after "saved".
-  const keyPlace = `${inStore ? " in" : " to"} ${redactAndRenderOperatorSuppliedText(
-    operatorSuppliedText(keyStore.location),
-  )}`;
-  const keepPrivate = inStore ? "" : " Keep the key file private.";
+  const keyPlace = ` ${savedPlace} ${shownPath(keyStore.location)}`;
   if (params.reuseExistingConfig && params.configWriteError === undefined) {
     // Reuse skips the config write, so there is normally no configWriteError; the
     // existing config stands and only the rotated key was saved. The
@@ -537,25 +534,19 @@ export function logOnlineBootstrapOutcome(
     // contradictory error here is not swallowed as success but falls through to
     // the error branch below.
     log.info(
-      `exchange complete; reused the existing configuration at ${redactAndRenderOperatorSuppliedText(
-        operatorSuppliedText(params.configFile),
-      )} and saved the rotated key${keyPlace}.${keepPrivate}`,
+      `exchange complete; reused the existing configuration at ${shownPath(params.configFile)} and saved the rotated key${keyPlace}.${keepPrivate}`,
     );
     return;
   }
   if (params.configWriteError === undefined) {
     log.info(
-      `exchange complete; saved config to ${redactAndRenderOperatorSuppliedText(
-        operatorSuppliedText(params.configFile),
-      )} and the rotated key${keyPlace}.${keepPrivate}`,
+      `exchange complete; saved config to ${shownPath(params.configFile)} and the rotated key${keyPlace}.${keepPrivate}`,
     );
     return;
   }
   // Both sentences below name the same path, and it is the operator's own, so
   // it renders once as they typed it rather than escaped per mention.
-  const configFileDisplay = redactAndRenderOperatorSuppliedText(
-    operatorSuppliedText(params.configFile),
-  );
+  const configFileDisplay = shownPath(params.configFile);
   const files = {
     configPath: params.configFile,
     keyPath: keyStore.location,

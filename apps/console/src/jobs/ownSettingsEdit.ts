@@ -26,11 +26,10 @@ import {
   warnOfIdentityChange,
 } from "@alcove/party-files/ownSettings";
 import {
-  keepOperatorSuppliedText,
   messageWithOperatorText,
+  operatorUsageError,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import { DEFAULT_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
-import { UsageError } from "@alcove/errors/errors";
 import { keyStoreLocation } from "@alcove/core/config/keyStore";
 import { pathToWriteInConfigFile } from "@alcove/party-files/configFilePaths";
 import { redactAndFitUnescaped } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -261,8 +260,7 @@ const CONSOLE_EDIT_WORDS: EditWords = {
   unloadedIdentity: ({ named, read }) => {
     const { kind, reason } = unloadedIdentityReason(read);
     const message = messageWithOperatorText`the signing key file at ${named} ${reason}. Nothing was written. ${UNLOADED_IDENTITY_STEPS[kind]}`;
-    // eslint-disable-next-line no-restricted-syntax -- the text of a message composed here, not a response body
-    return keepOperatorSuppliedText(new UsageError(message.text), message);
+    return operatorUsageError(message);
   },
   reconcileIdentity:
     "Set 'Your name or agency' to the name the key is bound to, or " +

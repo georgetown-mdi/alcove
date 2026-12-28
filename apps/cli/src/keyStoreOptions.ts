@@ -16,9 +16,9 @@ import {
 } from "@alcove/document-schema/camelizeKeys";
 import { withCommandsToCopy } from "@alcove/errors/commandsToCopy";
 import {
-  keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
+  operatorUsageError,
   type MessageWithOperatorText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import {
@@ -265,10 +265,9 @@ export function refuseKeyStoreFlagsBesideKeptConfig(
   const message = messageWithOperatorText`the configuration at ${operatorSuppliedText(
     configPath,
   )} already exists and ${kept === undefined ? "names no key store" : "names another key store"}, so the Vault flags were refused and nothing was written. Set its key store with the command below, or name a new configuration with --config-file.`;
-  throw withCommandsToCopy(
-    keepOperatorSuppliedText(new UsageError(message.text), message),
-    [setKeyStoreCommand(flagged, configPath, kept !== undefined)],
-  );
+  throw withCommandsToCopy(operatorUsageError(message), [
+    setKeyStoreCommand(flagged, configPath, kept !== undefined),
+  ]);
 }
 
 /** A configuration a command keeps, whose `key_store` it saves its key in. */
@@ -328,11 +327,11 @@ export async function openEmptyKeyStore(
       kept,
       failure.cause === "stored-contents",
     )}`;
-    throw keepOperatorSuppliedText(new UsageError(message.text), message);
+    throw operatorUsageError(message);
   }
   if (store.startingContents() === undefined) return store;
   const message = messageWithOperatorText`${operatorSuppliedText(
     store.location,
   )} already holds a key, so nothing was written. ${heldKeyStep(kept)}`;
-  throw keepOperatorSuppliedText(new UsageError(message.text), message);
+  throw operatorUsageError(message);
 }

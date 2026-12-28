@@ -40,7 +40,10 @@ import {
   releasableTermsRotation,
   breaksRoleTieOnIdentity,
 } from "@alcove/core/protocolSetup";
-import { SINGLE_PASS_STAGE_IDS } from "@alcove/core/psi/singlePassLink";
+import {
+  SINGLE_PASS_END_MARKER,
+  SINGLE_PASS_STAGE_IDS,
+} from "@alcove/core/psi/singlePassLink";
 import { redactAndDisplayPartyIdentity } from "@alcove/core/records/partyIdentityDisplay";
 import { ReceiptVerificationError } from "@alcove/core/records/signedReceipt";
 import { signingKeyHandleFromIdentity } from "@alcove/core/records/signingIdentity";
@@ -55,7 +58,6 @@ import {
   operatorSuppliedText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import {
-  redactAndRenderOperatorSuppliedText,
   redactAndSanitizeForDisplay,
   sanitizeErrorForDisplay,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -94,7 +96,7 @@ import {
   TERMINATED_EXIT_CODE,
   type ErrorPhase,
 } from "@alcove/cli-contract";
-import { pathForSystem } from "@alcove/party-files/realPath";
+import { shownPath } from "@alcove/party-files/commandLine";
 import { signingKeyArgument } from "@alcove/party-files/signingIdentityLocation";
 import type { OwnSigningIdentityFiles } from "@alcove/party-files/signingIdentityLocation";
 
@@ -107,11 +109,10 @@ import {
   keyFileStateStep,
   keyFileStepBeforeNextRun,
   keyFileWriteFailure,
-  markArrivalWait,
   markExchangeCompleted,
   markKeyFileSavedConfigNotWritten,
   markInactivityLimitRun,
-  markKeyStoreKind,
+  markRemedyContext,
   markSigningKey,
   missingReceiptWarning,
   remedyAboveSetupStep,
@@ -487,11 +488,6 @@ const SINGLE_PASS_STAGE_DEFINITIONS: ExchangeStageDefinition[] = [
   },
 ];
 
-// What linkViaSinglePassPSI passes to onStage as its last call: the end of the
-// round rather than a stage, so the last stage's timing runs to the end of the
-// exchange and no unlisted id reaches the stream. The web seat skips it too.
-const SINGLE_PASS_END_MARKER = "done";
-
 /** A notice as stderr shows it: redacted and escaped at the warning budget. */
 function shownNotice(message: string) {
   return redactAndSanitizeForDisplay(message, {
@@ -723,6 +719,8 @@ async function runExchangeStage(params: {
       },
       onPartnerWait: (waiting) => psiProgress.partnerWait(waiting),
       onStage: (id: string) => {
+        // Not a stage: skipping it runs the last stage's timing to the end of
+        // the exchange and keeps an unlisted id off the event stream.
         if (id === SINGLE_PASS_END_MARKER) return;
         psiProgress.stage(id);
         const label = stageLabels[id] ?? id;
@@ -1207,9 +1205,7 @@ async function clearRotationInFlightMarker(
   try {
     await keyStore.clearRotationInFlight(sharedSecret);
   } catch (err) {
-    const location = redactAndRenderOperatorSuppliedText(
-      operatorSuppliedText(keyStore.location),
-    );
+    const location = shownPath(keyStore.location);
     log.info(
       `${keyStoreWords(keyStore.kind).lead}${location} still records this ` +
         "key exchange as in flight, because removing " +
@@ -1290,25 +1286,17 @@ export function isNoHealSaveFailure(err: unknown): boolean {
 }
 
 /**
- * Whether the next run with the same partner can heal a run cut between the
- * two stores, as far as the run's own key file decides it. Over SFTP and a
- * shared folder the two sides meet whatever secret each holds, and over WebRTC
- * a CLI acceptor, the only side that can be ahead there, also waits where its
- * previous secret meets the partner (`openWebRtcPeerSession`). An online
- * invite or accept run cannot: its responder keeps no key file after a failed
- * save. A cut run that cannot heal exits 77.
+ * Whether the run started from an empty key store, as an online invite or
+ * accept does. Such a run has no stored secret to mark as in flight, and the
+ * next run cannot heal it where it is cut between the two stores, since its
+ * responder keeps no key file after a failed save: it exits 77. Any other cut
+ * run heals as far as its own store decides it: over SFTP and a shared folder
+ * the two sides meet whatever secret each holds, and over WebRTC a CLI
+ * acceptor, the only side that can be ahead there, also waits where its
+ * previous secret meets the partner (`openWebRtcPeerSession`).
  */
-function nextRunCanHeal(auth: AuthPersist | null): boolean {
-  return auth?.saveKeyFileExclusively !== true;
-}
-
-/**
- * Whether the run records its key exchange as in flight in its store. An
- * online invite or accept starts from a store holding no key, so there is no
- * stored secret to mark.
- */
-function marksRotation(auth: AuthPersist): boolean {
-  return auth.saveKeyFileExclusively !== true;
+function beganWithEmptyKeyStore(auth: AuthPersist | null): boolean {
+  return auth?.saveKeyFileExclusively === true;
 }
 
 /**
@@ -1368,7 +1356,7 @@ function partnerSaveFailure(
  * under its previous secret was ahead, and the side whose partner did was
  * behind. `undefined` for a handshake both completed under the current secret.
  */
-export function rotationHealWarning(secretUsed: {
+function rotationHealWarning(secretUsed: {
   local: HandshakeSecretKind;
   partner: HandshakeSecretKind;
 }): string | undefined {
@@ -1478,7 +1466,7 @@ async function authenticateRun(params: {
   role: HandshakeRole;
   log: ReturnType<typeof getLogger>;
   eventStream: EventStreamEmitter | undefined;
-  /** {@link nextRunCanHeal} for the run. */
+  /** Whether the next run can heal this one ({@link beganWithEmptyKeyStore}). */
   nextRunHeals: boolean;
   channel: ProtocolConnectionConfig["channel"];
   /** The online invite or accept's configuration, for the steps it names. */
@@ -1522,7 +1510,7 @@ async function authenticateRun(params: {
   // recorded outcome supersedes it. A failed write stops the run here, with
   // the secret unchanged.
   try {
-    if (role === "responder" && marksRotation(auth))
+    if (role === "responder" && !beganWithEmptyKeyStore(auth))
       await keyStore.markRotationInFlight(auth.sharedSecret, Date.now());
   } catch (err) {
     throw keyFileWriteFailure("rotation-mark", keyStore, err);
@@ -1567,7 +1555,10 @@ async function authenticateRun(params: {
     },
     await detectSupportedVersions({ approvedKexSuitesOnly: getFips() === 1 }),
   ).catch(async (err: unknown) => {
-    if (isTrustBoundaryFailure(classifyFailure(err)) && marksRotation(auth))
+    if (
+      isTrustBoundaryFailure(classifyFailure(err)) &&
+      !beganWithEmptyKeyStore(auth)
+    )
       await clearRotationInFlightMarker(keyStore, auth.sharedSecret, log);
     throw err;
   });
@@ -1611,9 +1602,7 @@ async function authenticateRun(params: {
             keyStore.kind,
             failure,
           );
-          const location = redactAndRenderOperatorSuppliedText(
-            operatorSuppliedText(keyStore.location),
-          );
+          const location = shownPath(keyStore.location);
           log.warn(
             "could not remove the previous shared secret from " +
               `${keyStoreWords(keyStore.kind).lead}${location}: ` +
@@ -1936,19 +1925,10 @@ async function closeRunLayers(params: {
     // the normal path this is a near no-op after the bridge already closed
     // it.
     await build.fileSync?.close().catch((err: unknown) => {
-      // close() is idempotent and does not throw on an unopened instance, so
-      // the else branch is only a defensive fallback for an unexpected error.
-      if (run.opened) {
-        log.debug(
-          "failed to close connection during cleanup:",
-          sanitizeErrorForDisplay(err),
-        );
-      } else {
-        log.debug(
-          "fileSync.close() during cleanup:",
-          sanitizeErrorForDisplay(err),
-        );
-      }
+      log.debug(
+        "failed to close connection during cleanup:",
+        sanitizeErrorForDisplay(err),
+      );
     });
   });
 }
@@ -2061,8 +2041,16 @@ function logTransportCounters(
 export interface OnlineSetup extends OnlineSetupConfiguration {
   /**
    * Writes the configuration, or refreshes the one kept. Called at most once,
-   * after the terms exchange and the checks after it have passed, and before
-   * any linkage key or payload row moves.
+   * after the terms exchange and the checks after it have passed, so after the
+   * rotated key is saved, and before any linkage key or payload row moves: an
+   * exchange that fails later still leaves both on disk. A run that ends before
+   * then, or that a signal reached first, never calls it (protocol.test.ts,
+   * "the configuration step runs after the terms exchange, not at the key-file
+   * save"). A returned promise settles before the exchange continues.
+   *
+   * A failure does not stop the exchange: it is logged at error level, reported
+   * as a persistence loss (`warning` event and `PERSISTENCE_LOSS_EXIT_CODE`),
+   * and returned on {@link RunProtocolResult.configWriteError}.
    */
   readonly writeConfig: () => void | Promise<void>;
 }
@@ -2076,8 +2064,12 @@ export interface RunProtocolOptions {
   /** The transport this exchange runs over. */
   connection: ProtocolConnectionConfig;
   /**
-   * The shared secret and its key file, or `null` to run unauthenticated.
-   * There is no `undefined` state: every caller states which it means.
+   * The shared secret and its key store, or `null` to run unauthenticated, for
+   * a caller such as zero-setup that accepts transport-layer security only.
+   * There is no `undefined` state: every caller states which it means. A key
+   * file's path is checked before any credential is presented
+   * (`preflightKeyFilePath`), and `sharedSecret` by
+   * {@link authenticateConnection} once the connection is open.
    */
   auth: AuthPersist | null;
   /** This party's standardized dataset and the terms it was prepared under. */
@@ -2103,19 +2095,52 @@ export interface RunProtocolOptions {
    * a terminal whose diagnostics it shares and nowhere else.
    */
   logFile?: string;
-  /** Whether to write the exchange record, in the run's folder; omit to skip
-   * recording. */
+  /**
+   * Whether to write the self-attested exchange record and its private
+   * verification keys in the run's folder, after the results
+   * ({@link writeExchangeRecord}); omit to skip recording. A record that could
+   * not be produced never fails the exchange: it is reported as a `warning`
+   * event and `PERSISTENCE_LOSS_EXIT_CODE`, so an unattended run is neither
+   * treated as a clean success nor retried as a transport failure. The run
+   * also saves a note just before its payload is sent and removes it once the
+   * record is written, or where it ends with none to write, so one killed in
+   * between leaves the note (unfinishedRunNote.ts).
+   */
   writeRecord?: boolean;
-  /** This party's zero-setup `--save` intent. Meaningful only with `auth: null`. */
+  /**
+   * This party's zero-setup `--save` intent, for the exchange's in-band
+   * bootstrap ({@link runExchange}). Meaningful only with `auth: null`: the
+   * zero-setup command passes a boolean, and its
+   * {@link FileSyncRuntimeOptions.onOutputComplete} hook reads
+   * {@link OutputCompleteContext.bootstrap} to save the configuration and key.
+   * Omit it on every authenticated path.
+   */
   saveIntent?: boolean;
   /**
-   * The online invite or accept's configuration and the step that writes it.
-   * Meaningful only on the authenticated path.
+   * The online invite or accept's configuration and the step that writes it
+   * ({@link OnlineSetup.writeConfig}). Omit it from every other caller; with
+   * `auth: null` it is refused up front, since an unauthenticated exchange has
+   * no acceptance step. How the run ends decides the step it states for what
+   * the setup saved ({@link keyFileStateStep}). A run whose configuration was
+   * not written stops where it would record a `payload.receive` fill, before
+   * any data moves.
    */
   onlineSetup?: OnlineSetup;
-  /** The file-sync entry-sweep controls, event stream, and output hook. */
+  /**
+   * The file-sync entry-sweep controls, which no configuration can hold, the
+   * machine-interface stream, and the caller's hooks. Omit it for no sweep;
+   * the sweep controls do nothing over WebRTC.
+   */
   fileSyncRuntime?: FileSyncRuntimeOptions;
-  /** The signed-receipt inputs; omit or pass `null` to skip signing. */
+  /**
+   * The signed-receipt inputs: this party's signer and the file it was read
+   * from, the partner's pinned fingerprint where there is one, and the
+   * configuration a first contact's pin is written into. Omit or pass `null`
+   * to skip signing. Refused up front with `auth: null`, since only the
+   * authenticated path has the session key the receipt binder needs. Without
+   * `writeRecord` it is permitted and warned about
+   * ({@link SIGNING_WITHOUT_RECORD_WARNING}).
+   */
   signing?: SigningPersist | null;
   /**
    * The signing identity files this party has, whether or not this run signs,
@@ -2189,7 +2214,7 @@ export interface RunProtocolOptions {
   writeOutcomeLine?: (line: string) => void;
   /**
    * Which flag bounds this run's wait for the partner, named in the remedy a
-   * no-show failure is shown with ({@link markArrivalWait}). Omit it for a run
+   * no-show failure is shown with ({@link markRemedyContext}). Omit it for a run
    * bounded by `--peer-timeout`.
    */
   arrivalWait?: ArrivalWait;
@@ -2203,87 +2228,10 @@ export interface RunProtocolOptions {
 
 /**
  * Runs the PSI protocol over an SFTP, file-drop, or WebRTC connection and
- * writes results to output. Authentication is supplied on the separate
- * {@link RunProtocolOptions.auth} field, not embedded in `connection`.
- *
- * When `auth` is an {@link AuthPersist} whose key store is a key file, its
- * path must be a non-empty, non-whitespace string, checked before any
- * credential is presented so a whitespace-only path cannot silently create a
- * file named " " in the current directory. `sharedSecret` is validated by
- * {@link authenticateConnection} after the connection opens; the path is
- * checked only for non-emptiness, and an invalid path is caught with a plain
- * OS error at the key-file write step.
- *
- * When `auth` is `null` the exchange runs without authentication -- the path
- * for callers (e.g. zero-setup) that explicitly accept transport-layer
- * security only. The parameter has no `undefined` state: every caller passes
- * `AuthPersist` to authenticate or `null` to opt out.
- *
- * When `writeRecord` is true, the self-attested exchange record and its
- * private verification keys are written in the run's folder after the results
- * (non-fatal on failure; see {@link writeExchangeRecord}); omit it to skip
- * recording. A record that was asked for and could not be produced never
- * fails the exchange but is reported: a `warning` event on the
- * machine-interface stream and `PERSISTENCE_LOSS_EXIT_CODE`, so an
- * unattended run is not treated as a clean success or retried as a
- * transport failure. Such a run also saves a note just before its payload is
- * sent and removes it once the record is written, or where the run ends owing
- * none, so one killed in between leaves it (unfinishedRunNote.ts).
- *
- * `saveIntent` holds this party's zero-setup `--save` intent for the
- * exchange's in-band bootstrap (see {@link runExchange}). Omit it on every
- * authenticated path; pass a boolean only from the
- * zero-setup command, whose `onOutputComplete` hook then reads
- * {@link OutputCompleteContext.bootstrap} to provision the saved
- * config/key. Meaningful only with `auth: null`.
- *
- * `onlineSetup` is the online invite/accept's configuration step: its
- * {@link OnlineSetup.writeConfig} is invoked at most once, on the
- * authenticated path only, once this side's terms exchange and the checks
- * after it have passed -- so after the rotated token is saved to the key file
- * -- and before any linkage key or payload row moves, so a run whose exchange
- * fails after that still leaves both the rotated key and the configuration on
- * disk. A run that ends before then, refused or failed, never reaches it
- * (protocol.test.ts, "the configuration step runs after the terms exchange,
- * not at the key-file save"), nor does one a signal reached first. It may be
- * synchronous or async; a returned promise settles before the exchange
- * continues. A failure is non-fatal -- the data exchange must not be aborted
- * by a failure to persist recoverable config -- and is logged at error level,
- * reported as a persistence loss (`warning` event and
- * `PERSISTENCE_LOSS_EXIT_CODE`), and returned on
- * {@link RunProtocolResult.configWriteError}. A run that saved its rotated key
- * file and stopped before the step, or after it failed to write the
- * configuration, states the step for that state
- * (`keyFileSavedConfigNotWrittenRemedy`): on the error it rejects with,
- * which the command boundary renders, or from the signal handler on an
- * interrupt. A run that stopped before saving its key file, where its partner
- * may have saved the next secret, states `keyFileNotSavedRemedy`, and one that
- * stopped with its key and configuration both in place logs that a later run
- * uses `alcove exchange`. All come from {@link keyFileStateStep} on an
- * interrupt. Once the exchange has completed, none says to retry or start
- * over, and a run with no online setup states no line. A run whose
- * configuration was not written stops where it would record a
- * `payload.receive` fill, before any data moves. Omit it on the no-auth path
- * and from every other caller; passing it with
- * `auth: null` is rejected up front, since an unauthenticated exchange has no
- * acceptance step.
- *
- * `fileSyncRuntime` holds the CLI-only, non-persistable file-sync
- * entry-sweep controls (`--sweep-exchange-files` / `--force-retain-sweep`)
- * passed straight to the {@link FileSyncConnection} constructor, bypassing
- * config construction so they can never be persisted to alcove.yaml.
- * Defaults to `{}` (no sweep) and is inert on any non-file-sync transport.
- * Also holds the run's machine-interface stream and the caller's
- * pre-terminal {@link FileSyncRuntimeOptions.onOutputComplete} hook.
- *
- * `signing` holds the signed-receipt inputs (this party's signer,
- * the pinned partner fingerprint, and where to write the signed
- * receipt). Pass `null` (the default) to skip signing. Runs only on the
- * authenticated path, the only one holding the session key the receipt
- * binder needs; a non-null `signing` on the unauthenticated (`auth: null`)
- * path is rejected up front. A non-null `signing` without `writeRecord` is
- * permitted and warned about ({@link SIGNING_WITHOUT_RECORD_WARNING}), not
- * refused.
+ * writes the results. What each input does is on its
+ * {@link RunProtocolOptions} field. Resolves once the output stage has run, or
+ * as `interrupted` where a signal stopped the run
+ * ({@link RunProtocolResult.outcome}), and rejects with the run's failure.
  */
 export async function runProtocol(
   options: RunProtocolOptions,
@@ -2590,7 +2538,7 @@ export async function runProtocol(
   process.on("SIGINT", onSigint);
   process.on("SIGTERM", onSigterm);
 
-  const nextRunHeals = nextRunCanHeal(auth);
+  const nextRunHeals = !beganWithEmptyKeyStore(auth);
   const unfinishedRunNote =
     build.unfinishedRunNotePath === undefined
       ? undefined
@@ -2816,9 +2764,9 @@ export async function runProtocol(
         rotatedKeyFilePath:
           !run.tokenRotated || build.keyStore === undefined
             ? undefined
-            : build.keyStore.kind === "file"
-              ? pathForSystem(build.keyStore.location)
-              : build.keyStore.location,
+            : keyStoreWords(build.keyStore.kind).fullLocation(
+                build.keyStore.location,
+              ),
       }),
     );
     return {
@@ -2830,17 +2778,19 @@ export async function runProtocol(
     // what reads the abort itself: the echo gate and the disclosed record.
     const reported =
       partnerSaveFailure(err, run, build.keyStore, nextRunHeals) ?? err;
-    // A run whose key file was there before it started may hold an older copy.
-    markArrivalWait(err, arrivalWait, {
+    markRemedyContext(err, {
+      arrivalWait,
+      // A run whose key file was there before it started may hold an older copy.
       fromKeyFile:
         auth !== null &&
         auth.keyStore.kind === "file" &&
-        auth.saveKeyFileExclusively !== true &&
+        !beganWithEmptyKeyStore(auth) &&
         auth.keyFileWrittenThisRun !== true,
       accepting:
         connection.channel === "webrtc" && connection.role === "acceptor",
+      keyStoreKind: auth?.keyStore.kind,
+      noConfiguration: onlineSetup !== undefined && !onlineSetup.kept,
     });
-    if (auth !== null) markKeyStoreKind(err, auth.keyStore.kind, onlineSetup);
     if (signing !== null)
       markSigningKey(err, signingKeyArgument(signing.identityFilePath));
     markInactivityLimitRun(err, {
@@ -2993,7 +2943,7 @@ export async function runProtocol(
       run.handshakeRole === "responder" &&
       run.rotation !== undefined &&
       auth !== null &&
-      marksRotation(auth) &&
+      !beganWithEmptyKeyStore(auth) &&
       build.keyStore !== undefined
     )
       await clearRotationInFlightMarker(build.keyStore, auth.sharedSecret, log);

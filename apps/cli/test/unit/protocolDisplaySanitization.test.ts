@@ -209,11 +209,10 @@ test("routes a partner-seeded filedrop path through sanitizeForDisplay before lo
 // --- Cleanup error sinks (render sanitizeErrorForDisplay, not the raw Error) --
 //
 // conn.close() is non-throwing by design -- FileSyncConnection swallows a
-// failed end() internally -- so these protocol-layer catches (the debug
-// `mc.close()` sink and the warn `failed to close connection` sink) guard
-// against an unexpected close() rejection. Spy close() to reject so they run,
-// and synchronize() to reject so cleanup runs after a successful open (opened
-// === true, the warn branch).
+// failed end() internally -- so these protocol-layer catches (the `mc.close()`
+// sink and the `failed to close connection` sink, both at debug) guard against
+// an unexpected close() rejection. Spy close() to reject so they run, and
+// synchronize() to reject so cleanup runs after a successful open.
 
 test("renders a hostile close error through sanitizeErrorForDisplay in the cleanup logs", async () => {
   const syncSpy = vi
@@ -293,11 +292,9 @@ test("leaves an ordinary close error message intact (only control bytes are esca
   }
 });
 
-test("renders a hostile close error through sanitizeErrorForDisplay in the opened===false cleanup debug sink", async () => {
+test("renders a hostile close error through sanitizeErrorForDisplay in the cleanup logs of a run that never opened", async () => {
   // When open() fails (connect rejects, so opened stays false) and close() then
-  // rejects, the cleanup catch takes the debug "fileSync.close() during cleanup"
-  // else-branch rather than the warn branch. It must still render the sanitized
-  // string. (Covers the other cleanup catch from the one the warn test above hits.)
+  // rejects, the cleanup catch must still render the sanitized string.
   mockState.connectImpl = async () => {
     throw new Error("connect refused");
   };
@@ -318,13 +315,13 @@ test("renders a hostile close error through sanitizeErrorForDisplay in the opene
     ).rejects.toThrow();
 
     const escaped = "teardown failed: /srv/\\x1b[31mX\\u202eY";
-    const elseLine = mockState.debugs.find((m) =>
-      m.includes("fileSync.close() during cleanup:"),
+    const closeLine = mockState.debugs.find((m) =>
+      m.includes("failed to close connection during cleanup:"),
     );
-    expect(elseLine).toBeDefined();
-    expect(elseLine).toContain(escaped);
-    expect(elseLine).not.toContain("\x1b");
-    expect(elseLine).not.toContain("\u202e");
+    expect(closeLine).toBeDefined();
+    expect(closeLine).toContain(escaped);
+    expect(closeLine).not.toContain("\x1b");
+    expect(closeLine).not.toContain("\u202e");
   } finally {
     closeSpy.mockRestore();
   }

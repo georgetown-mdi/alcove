@@ -21,13 +21,12 @@ import {
 } from "@alcove/core/linkageTermsNegotiation";
 import { partnerTermsUpdateCommands } from "@alcove/failure-causes/partnerCommands";
 import {
-  keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
+  operatorUsageError,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import {
   keepFirstPartyLineBreaks,
-  redactAndRenderOperatorSuppliedText,
   redactAndSanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
@@ -38,7 +37,7 @@ import type {
   TermsDelta,
 } from "@alcove/core/linkageTermsNegotiation";
 import { expandTilde } from "@alcove/party-files/fileUtils";
-import { shownWholePath } from "@alcove/party-files/commandLine";
+import { shownPath, shownWholePath } from "@alcove/party-files/commandLine";
 import { withCommandBlockToCopy } from "@alcove/errors/commandsToCopy";
 
 import {
@@ -230,24 +229,21 @@ function refusalOf(
         !namesFile(paths.updateArgument, proposalPath) &&
         fs.existsSync(proposalPath)
       )
-        return withCommandBlockToCopy(
-          keepOperatorSuppliedText(new UsageError(refused.text), refused),
-          [
-            "To fix, apply the terms your last exchange with your partner " +
-              `wrote to ${shownWholePath(proposalPath)}:`,
-            `  ${applyCommand({
-              configPath: paths.configPath,
-              keyPath: keyFilePathOf(paths.keyStore),
-              proposalPath,
-            })}`,
-            `If those are not the terms you expect, ask ${askAgain}`,
-            ...updateCommandLines,
-          ],
-        );
-      return withCommandBlockToCopy(
-        keepOperatorSuppliedText(new UsageError(refused.text), refused),
-        [`Ask ${askAgain}`, ...updateCommandLines],
-      );
+        return withCommandBlockToCopy(operatorUsageError(refused), [
+          "To fix, apply the terms your last exchange with your partner " +
+            `wrote to ${shownWholePath(proposalPath)}:`,
+          `  ${applyCommand({
+            configPath: paths.configPath,
+            keyPath: keyFilePathOf(paths.keyStore),
+            proposalPath,
+          })}`,
+          `If those are not the terms you expect, ask ${askAgain}`,
+          ...updateCommandLines,
+        ]);
+      return withCommandBlockToCopy(operatorUsageError(refused), [
+        `Ask ${askAgain}`,
+        ...updateCommandLines,
+      ]);
     }
     case "authentication":
       return new UsageError(
@@ -457,9 +453,7 @@ function displayChanges(
   const { delta, stated } = changeList(changes);
   displayTermsDelta(
     emit,
-    `Changes this update makes to ${redactAndRenderOperatorSuppliedText(
-      operatorSuppliedText(configPath),
-    )}:`,
+    `Changes this update makes to ${shownPath(configPath)}:`,
     delta,
   );
   for (const line of stated) emit(`  ${line}`);
@@ -559,9 +553,7 @@ export async function handler(argv: Arguments): Promise<void> {
       const changes = updateChanges(existing, update, accepted);
       const refused = ownTermsRefusedWarning(
         accepted.linkageTerms,
-        `the terms update can be applied to ${redactAndRenderOperatorSuppliedText(
-          operatorSuppliedText(configPath),
-        )}`,
+        `the terms update can be applied to ${shownPath(configPath)}`,
       );
       // On the prompt stream where a question follows, so neither --log-file nor
       // --log-level takes the warning off the terminal it is answered at.
@@ -581,9 +573,7 @@ export async function handler(argv: Arguments): Promise<void> {
           "the terms update changes no linkage term other than the date or " +
             "a payload column description, and states the deduplicate " +
             "already recorded for your partner, so it was applied to " +
-            `${redactAndRenderOperatorSuppliedText(
-              operatorSuppliedText(configPath),
-            )} without asking.` +
+            `${shownPath(configPath)} without asking.` +
             (refused === undefined
               ? " Your next 'alcove exchange' with this partner runs on " +
                 "the same terms."
@@ -617,9 +607,7 @@ export async function handler(argv: Arguments): Promise<void> {
         );
       } else {
         const answer = await promptConfirmOrClosed(
-          `Apply this update to ${redactAndRenderOperatorSuppliedText(
-            operatorSuppliedText(configPath),
-          )}?`,
+          `Apply this update to ${shownPath(configPath)}?`,
         );
         if (answer === "closed")
           throw new UsageError(
@@ -635,9 +623,7 @@ export async function handler(argv: Arguments): Promise<void> {
 
       persistTermsUpdate(configPath, write);
       log.info(
-        `applied the terms update to ${redactAndRenderOperatorSuppliedText(
-          operatorSuppliedText(configPath),
-        )}: its linkage terms and the records that follow from them were ` +
+        `applied the terms update to ${shownPath(configPath)}: its linkage terms and the records that follow from them were ` +
           "rewritten, and its connection block and the " +
           `${keyStoreWords(keyStore.kind).noun} were not changed.` +
           (refused === undefined

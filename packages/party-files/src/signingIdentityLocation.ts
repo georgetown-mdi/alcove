@@ -21,9 +21,9 @@ import type {
 import { withCommandsToCopy } from "@alcove/errors/commandsToCopy";
 import { UsageError } from "@alcove/errors/errors";
 import {
-  keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
+  operatorUsageError,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 
@@ -265,7 +265,7 @@ export function unavailableSigningIdentityError(
   )} and no configuration was found, so there is nowhere to keep a signing key after this run ends; nothing was written. Mount a folder at ${operatorSuppliedText(
     unavailable.unmountedFolder,
   )}, or run this where your alcove.yaml is (or give --config-file) to keep it beside your configuration.`;
-  return keepOperatorSuppliedText(new UsageError(message.text), message);
+  return operatorUsageError(message);
 }
 
 /**
@@ -283,7 +283,7 @@ export function configurationInSharedFolderError(
   const message = messageWithOperatorText`your signing key would be written beside your configuration, in ${operatorSuppliedText(
     path.isAbsolute(folder) ? folder : path.resolve(folder),
   )}. That folder is, or is inside, the shared folder, ${outsideSharedFolderRemedy(location, namedWith)}`;
-  return keepOperatorSuppliedText(new UsageError(message.text), message);
+  return operatorUsageError(message);
 }
 
 const NAMED_WITH_EITHER = "signing.identity_file or --identity-file";
@@ -418,7 +418,7 @@ export function identityInUnmountedFolderError(
   )} where nothing is mounted, so it would be kept inside the container and lost when the container is removed; nothing was written. Mount a folder at ${operatorSuppliedText(
     unmountedFolder,
   )}, or name a path in a folder that is mounted with ${namedWith}.`;
-  return keepOperatorSuppliedText(new UsageError(message.text), message);
+  return operatorUsageError(message);
 }
 
 /**
@@ -452,8 +452,7 @@ export function missingDefaultIdentityError(
   const message = messageWithOperatorText`signing is configured (mode: certificate) but no signing key was found at ${operatorSuppliedText(
     location.path,
   )}, ${signingIdentitySourceWords(location.source)}. Create one with the command below, then run this command again. If you lost the file a partner pinned, they must trust your new fingerprint on their side, from their refusal of it. Or set signing.mode to "none" to run unsigned.`;
-  return withCommandsToCopy(
-    keepOperatorSuppliedText(new UsageError(message.text), message),
-    [makeSigningKeyCommand(configPath, suppliedIdentity)],
-  );
+  return withCommandsToCopy(operatorUsageError(message), [
+    makeSigningKeyCommand(configPath, suppliedIdentity),
+  ]);
 }

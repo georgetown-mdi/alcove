@@ -6,13 +6,10 @@ import { pathInFolder } from "@alcove/cli-contract/config-paths";
 import { normalizeFiledropPath } from "@alcove/core/connection/fileSyncConnection";
 import { redactAndDisplayPartyIdentity } from "@alcove/core/records/partyIdentityDisplay";
 import { unfinishedRunSentences } from "@alcove/failure-causes/checkProblem";
+import { shownPath } from "@alcove/party-files/commandLine";
 import { writeFileOwnerOnly } from "@alcove/party-files/fileUtils";
 import type { getLogger } from "@alcove/untrusted-text/logger";
-import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
-import {
-  redactAndRenderOperatorSuppliedText,
-  sanitizeErrorForDisplay,
-} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import { keyFilePathOf, type KeyStore } from "./keyStore";
 import type { ProtocolConnectionConfig } from "./protocol";
@@ -149,11 +146,7 @@ export function unfinishedRunNotice(
   note: UnfinishedRunNote,
   reader: "run" | "check",
 ): string {
-  return unfinishedRunSentences(
-    redactAndRenderOperatorSuppliedText(operatorSuppliedText(note.path)),
-    note.startedAt,
-    reader,
-  );
+  return unfinishedRunSentences(shownPath(note.path), note.startedAt, reader);
 }
 
 /** One run's own note: saved before its payload, removed after its record. */
@@ -169,9 +162,7 @@ export function ownUnfinishedRunNote(
   notePath: string,
   log: ReturnType<typeof getLogger>,
 ): OwnUnfinishedRunNote {
-  const location = redactAndRenderOperatorSuppliedText(
-    operatorSuppliedText(notePath),
-  );
+  const location = shownPath(notePath);
   let savedText: string | undefined;
   return {
     save(partnerIdentity) {

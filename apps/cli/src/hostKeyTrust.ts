@@ -7,15 +7,14 @@ import {
 } from "@alcove/failure-causes/failureCause";
 import { classifyFailure } from "@alcove/core/failureClass";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
 import {
-  redactAndRenderOperatorSuppliedText,
   redactAndSanitizeForDisplay,
   redactPrivateKeyMaterial,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 import type { FailureCause } from "@alcove/failure-causes/failureCause";
 import type { PresentedHostKey } from "@alcove/core/utils/sshHostKey";
+import { shownPath } from "@alcove/party-files/commandLine";
 
 import { SSH2SFTPClientAdapter } from "./connection/ssh2SftpAdapter";
 import {
@@ -244,9 +243,7 @@ export async function establishHostKeyTrust(
 
   const keptConfigDisplay =
     persistence.mode === "ephemeral" && persistence.keptConfigPath !== undefined
-      ? redactAndRenderOperatorSuppliedText(
-          operatorSuppliedText(persistence.keptConfigPath),
-        )
+      ? shownPath(persistence.keptConfigPath)
       : undefined;
 
   // presented.keyType is the server's choice within the bound core's
@@ -285,9 +282,7 @@ export async function establishHostKeyTrust(
       persistHostKeyFingerprint(persistence.configPath, presented.fingerprint);
       log.info(
         `pinned ${hostDisplay}'s host key (${presented.fingerprint}) to ` +
-          `${redactAndRenderOperatorSuppliedText(
-            operatorSuppliedText(persistence.configPath),
-          )}; future ` +
+          `${shownPath(persistence.configPath)}; future ` +
           `connections will verify it automatically.`,
       );
       break;
@@ -297,9 +292,7 @@ export async function establishHostKeyTrust(
       log.info(
         `trusted ${hostDisplay}'s host key (${presented.fingerprint}); it ` +
           `will be saved to ` +
-          `${redactAndRenderOperatorSuppliedText(
-            operatorSuppliedText(persistence.configPath),
-          )} and ` +
+          `${shownPath(persistence.configPath)} and ` +
           `verified automatically on future connections.`,
       );
       break;

@@ -6,16 +6,13 @@ import {
 } from "@alcove/core/records/exchangeRecord";
 import { recordFileStamp } from "@alcove/core/records/recordFileStamp";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
-import {
-  redactAndRenderOperatorSuppliedText,
-  sanitizeErrorForDisplay,
-} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { AgreedTerms } from "@alcove/core/records/agreedTerms";
 import type {
   ExchangeRecord,
   VerificationKeys,
 } from "@alcove/core/records/exchangeRecord";
+import { shownPath } from "@alcove/party-files/commandLine";
 import { writeFileOwnerOnly } from "@alcove/party-files/fileUtils";
 
 /** Basename stem of the record file. */
@@ -93,9 +90,7 @@ function writeAgreedTermsBesideRecord(
 ): void {
   const log = getLogger(loggerName);
   const termsFilePath = agreedTermsPathFor(recordFilePath);
-  const termsFileDisplay = redactAndRenderOperatorSuppliedText(
-    operatorSuppliedText(termsFilePath),
-  );
+  const termsFileDisplay = shownPath(termsFilePath);
   const remedy =
     "to check the record's agreed-terms hash, save your partner's copy of " +
     "the file at that path, or, if the exchange signed a receipt, pass " +
@@ -161,17 +156,13 @@ export function writeExchangeRecord(
     // between the writes -- a failed record write goes to the catch below, which
     // names the orphaned keys file instead.
     log.info(
-      `wrote private verification keys to ${redactAndRenderOperatorSuppliedText(
-        operatorSuppliedText(keysFilePath),
-      )}; keep them private. ` +
+      `wrote private verification keys to ${shownPath(keysFilePath)}; keep them private. ` +
         "With the record they can open the commitments, but they hold only " +
         "per-commitment salts (no matched data)",
     );
     log.info(
       "wrote self-attested exchange record (a local audit artifact, NOT a " +
-        `signed or non-repudiable receipt) to ${redactAndRenderOperatorSuppliedText(
-          operatorSuppliedText(recordFilePath),
-        )}` +
+        `signed or non-repudiable receipt) to ${shownPath(recordFilePath)}` +
         (terminated
           ? "; it records a disclosure this run made before the run " +
             "terminated, and states that no receipt accompanies it"
@@ -204,9 +195,7 @@ export function writeExchangeRecord(
     // than silently orphan it.
     if (keysWritten) {
       log.warn(
-        `the private verification keys were already written to ${redactAndRenderOperatorSuppliedText(
-          operatorSuppliedText(keysFilePath),
-        )} ` +
+        `the private verification keys were already written to ${shownPath(keysFilePath)} ` +
           "before this failure; they hold only salts (no matched data) but are " +
           "still private. Delete them or keep them private",
       );

@@ -2,12 +2,9 @@ import { pathInFolder } from "@alcove/cli-contract/config-paths";
 import { recordFileStamp } from "@alcove/core/records/recordFileStamp";
 import { serializeDualSignedRecord } from "@alcove/core/records/signedReceipt";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
-import {
-  redactAndRenderOperatorSuppliedText,
-  sanitizeErrorForDisplay,
-} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { DualSignedRecord } from "@alcove/core/records/signedReceipt";
+import { shownPath } from "@alcove/party-files/commandLine";
 import { writeFileOwnerOnly } from "@alcove/party-files/fileUtils";
 
 // File custody for the signed receipt (the signed-receipt step's
@@ -52,9 +49,7 @@ export function writeDualSignedRecord(
     log.info(
       "wrote signed receipt (both parties' certificates, and their " +
         "signatures over the agreed terms and the run identifier) to " +
-        redactAndRenderOperatorSuppliedText(
-          operatorSuppliedText(receiptFilePath),
-        ),
+        shownPath(receiptFilePath),
     );
     return undefined;
   } catch (err) {

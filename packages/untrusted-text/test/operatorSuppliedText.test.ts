@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 
+import { UsageError } from "@alcove/errors/errors";
+
 import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
+  operatorUsageError,
   type MessageWithOperatorText,
   operatorSuppliedSpans,
   operatorSuppliedText,
@@ -381,4 +384,13 @@ describe("an operator-supplied fragment bound for a log sink", () => {
       )}.csv`,
     );
   });
+});
+
+it("operatorUsageError is a usage error that keeps the operator's text as given", () => {
+  const error = operatorUsageError(
+    messageWithOperatorText`could not read ${operatorSuppliedText(WINDOWS_PATH)}`,
+  );
+  expect(error).toBeInstanceOf(UsageError);
+  expect(error.message).toBe(`could not read ${WINDOWS_PATH}`);
+  expect(sanitizeErrorForDisplay(error)).toBe(`could not read ${WINDOWS_PATH}`);
 });

@@ -6,6 +6,7 @@ import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
+  operatorUsageError,
   type MessageWithOperatorText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
@@ -101,7 +102,7 @@ function throwIfConflicts(
     const message = messageWithOperatorText`config file and key file must be different paths; both resolve to ${operatorSuppliedText(
       anchoredPath(configPath),
     )}`;
-    throw keepOperatorSuppliedText(new UsageError(message.text), message);
+    throw operatorUsageError(message);
   }
   const paths: string[] = [];
   if (check.includes("config")) paths.push(configPath);
@@ -127,7 +128,7 @@ function conflictError(conflicts: string[], step = ""): UsageError {
       messageWithOperatorText`${operatorSuppliedText(conflicts[0]!)}`,
     );
   const message = messageWithOperatorText`refusing to overwrite existing ${noun}: ${named}; move or remove it, or pass --config-file / --key-file to write elsewhere${step}`;
-  return keepOperatorSuppliedText(new UsageError(message.text), message);
+  return operatorUsageError(message);
 }
 
 /**
@@ -218,7 +219,7 @@ export function assertReusedConfigPresent(configPath: string): void {
   const message = messageWithOperatorText`the configuration file at ${operatorSuppliedText(
     configPath,
   )}${REUSED_CONFIG_REMOVED_REMEDY}`;
-  throw keepOperatorSuppliedText(new UsageError(message.text), message);
+  throw operatorUsageError(message);
 }
 
 /**
@@ -395,10 +396,7 @@ export async function provisionConfigAndStoredKey(
     const message = messageWithOperatorText`${operatorSuppliedText(
       store.location,
     )} already holds a key, stored after this command read it, so ${keyUnsaved ? "the key was not saved" : "nothing was written"}. Make sure no other command is writing that secret, then run this command again.`;
-    const refusal = keepOperatorSuppliedText(
-      new UsageError(message.text),
-      message,
-    );
+    const refusal = operatorUsageError(message);
     throw configLeft ? markConfigLeftWithoutKey(refusal, configPath) : refusal;
   }
   const log = getLogger("config");
@@ -448,7 +446,7 @@ export function refuseLocalWriteFault<T>(
         ? err.message
         : String(err);
     const message = messageWithOperatorText`could not write ${written.what} for ${command.writingFor}: ${fault}. Fix the permissions or the fault on that path${otherFlagsClause}, then ${command.rerun}.`;
-    throw keepOperatorSuppliedText(new UsageError(message.text), message);
+    throw operatorUsageError(message);
   }
 }
 

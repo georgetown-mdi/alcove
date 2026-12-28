@@ -18,6 +18,7 @@ import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
+  operatorUsageError,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import type { MlDsa87Support } from "@alcove/core/records/mlDsa87";
 import type {
@@ -111,10 +112,7 @@ function readIdentityDocument(
     )}signing key file at ${operatorSuppliedText(
       identityPath,
     )} could not be read: ${err instanceof Error ? err.message : String(err)}`;
-    throw refusedFor(
-      keepOperatorSuppliedText(new UsageError(message.text), message),
-      "unreadable",
-    );
+    throw refusedFor(operatorUsageError(message), "unreadable");
   }
   // Warned about on the read rather than on a successful parse: a file whose
   // JSON or version a loader goes on to reject was still read off disk, and it
@@ -273,10 +271,9 @@ function unmovableIdentity(
     identityPath,
   )} is format version ${operatorSuppliedText(String(err.fromVersion))}, and this version of Alcove could not move it to version ${String(err.toVersion)}: ${err.reason}. The file was not changed. ${replaceIdentityStep()}`;
   return refusedFor(
-    withCommandsToCopy(
-      keepOperatorSuppliedText(new UsageError(message.text), message),
-      [replaceIdentityCommand(identityPath)],
-    ),
+    withCommandsToCopy(operatorUsageError(message), [
+      replaceIdentityCommand(identityPath),
+    ]),
     "unmovable",
   );
 }
@@ -338,10 +335,7 @@ function malformedIdentity(
   )}signing key file at ${operatorSuppliedText(
     identityPath,
   )} is malformed or unsupported: ${identityFirstIssue(err)}`;
-  return refusedFor(
-    keepOperatorSuppliedText(new UsageError(message.text), message),
-    "malformed",
-  );
+  return refusedFor(operatorUsageError(message), "malformed");
 }
 
 function unsignableDualIdentity(identityPath: string): UsageError {
@@ -349,10 +343,9 @@ function unsignableDualIdentity(identityPath: string): UsageError {
     identityPath,
   )} holds an ML-DSA-87 key, and this runtime cannot sign with ML-DSA-87. Sign with it where ML-DSA-87 signing is available, or replace it with the command below, with NAME the identity your agreed terms name (linkage_terms.identity). The replacement has a new key without ML-DSA-87 and a new fingerprint, which every partner who pinned the old one must pin again.`;
   return refusedFor(
-    withCommandsToCopy(
-      keepOperatorSuppliedText(new UsageError(message.text), message),
-      [replaceIdentityCommand(identityPath)],
-    ),
+    withCommandsToCopy(operatorUsageError(message), [
+      replaceIdentityCommand(identityPath),
+    ]),
     "unsignable",
   );
 }

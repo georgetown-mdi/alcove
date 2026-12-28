@@ -5,11 +5,7 @@ import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import { prepareForExchange } from "@alcove/core/exchange";
 import { assertDeduplicateImplemented } from "@alcove/linkage-terms/linkageTermsPolicy";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
-import {
-  redactAndRenderOperatorSuppliedText,
-  sanitizeErrorForDisplay,
-} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { LinkageStrategy } from "@alcove/linkage-terms/linkageTermsSchema";
@@ -101,8 +97,9 @@ import {
 } from "./provision";
 import { warnOnValueConstraints } from "./valueConstraintWarnings";
 import { BareInvocationError, unknownCommandMessage } from "../usageHints";
-import { refuseSurplusPositionals } from "../util/positionals";
+import { positionalAt, refuseSurplusPositionals } from "../util/positionals";
 import { isWindowsDrivePath } from "@alcove/cli-contract/config-paths";
+import { shownPath } from "@alcove/party-files/commandLine";
 import { assertPathsSavable } from "@alcove/party-files/configFilePaths";
 import {
   detectFileConflicts,
@@ -389,10 +386,8 @@ export function resolvePositionals(positionals: Array<unknown>): {
 } {
   if (positionals.length === 0) throw new BareInvocationError();
   const arg0 = String(positionals[0]);
-  const arg1 =
-    positionals[1] !== undefined ? String(positionals[1]) : undefined;
-  const arg2 =
-    positionals[2] !== undefined ? String(positionals[2]) : undefined;
+  const arg1 = positionalAt(positionals, 1);
+  const arg2 = positionalAt(positionals, 2);
 
   const isFile = fs.existsSync(arg0);
   if (!isFile) {
@@ -656,11 +651,7 @@ export function finalizeBootstrap(params: {
       );
       log.info(
         `established a shared secret with your partner; wrote config to ` +
-          `${redactAndRenderOperatorSuppliedText(
-            operatorSuppliedText(configPath),
-          )} and key file to ${redactAndRenderOperatorSuppliedText(
-            operatorSuppliedText(keyPath),
-          )}. Keep the key file ` +
+          `${shownPath(configPath)} and key file to ${shownPath(keyPath)}. Keep the key file ` +
           `private. Run 'alcove exchange' for future exchanges with this ` +
           `partner.`,
       );
@@ -686,9 +677,7 @@ export function finalizeBootstrap(params: {
     }
     log.info(
       `your partner did not also choose to save, so no shared secret was ` +
-        `established. Wrote config to ${redactAndRenderOperatorSuppliedText(
-          operatorSuppliedText(configFile),
-        )} (no key file). To set up ` +
+        `established. Wrote config to ${shownPath(configFile)} (no key file). To set up ` +
         `a recurring exchange, run 'alcove invite' and share the invitation ` +
         `with your partner.`,
     );

@@ -10,17 +10,16 @@ import {
   adoptedTermsRefusals,
   everyRunRefusals,
 } from "@alcove/core/linkageTermsNegotiation";
-import { UsageError } from "@alcove/errors/errors";
 import {
-  keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
+  operatorUsageError,
 } from "@alcove/untrusted-text/operatorSuppliedText";
-import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { ReviewedRefusedRuns } from "@alcove/cli-contract";
 import type { TermsDifferenceKind } from "@alcove/core/linkageTermsNegotiation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import { shownPath } from "@alcove/party-files/commandLine";
 
 import type { ReconcileDiff } from "./config/reconcileDiffs";
 
@@ -67,7 +66,7 @@ export function invitationRefusedRuns(
   return {
     invitationReasons: reasons,
     settings: [],
-    refusal: keepOperatorSuppliedText(new UsageError(message.text), message),
+    refusal: operatorUsageError(message),
   };
 }
 
@@ -131,7 +130,7 @@ export function refuseOwnTermsEveryRunRefuses(
     "its terms",
     refusals.map(({ reason }) => reason),
   )} ${ownTermsRemedy(refusals, fromInvitation)}`;
-  throw keepOperatorSuppliedText(new UsageError(message.text), message);
+  throw operatorUsageError(message);
 }
 
 /**
@@ -160,9 +159,7 @@ export function refusedRunsWarnings(
   { invitationReasons, settings }: RefusedRuns,
   configPath: string,
 ): string[] {
-  const shownPath = redactAndRenderOperatorSuppliedText(
-    operatorSuppliedText(configPath),
-  );
+  const shownConfig = shownPath(configPath);
   return [
     ...(invitationReasons.length === 0
       ? []
@@ -175,7 +172,7 @@ export function refusedRunsWarnings(
     ...(settings.length === 0
       ? []
       : [
-          `the configuration at ${shownPath} and this invitation do not ` +
+          `the configuration at ${shownConfig} and this invitation do not ` +
             "agree on who gets the result, so every exchange from this file " +
             "would be refused. Before you run 'alcove exchange', change " +
             "each setting below in the file to the value required:\n" +

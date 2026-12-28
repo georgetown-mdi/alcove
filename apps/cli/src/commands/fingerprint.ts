@@ -10,13 +10,12 @@ import {
   isDualCertificate,
 } from "@alcove/core/records/signingIdentity";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
-import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { MlDsa87Support } from "@alcove/core/records/mlDsa87";
 import type {
   SigningCertificate,
   SigningIdentity,
 } from "@alcove/core/records/signingIdentity";
+import { shownPath } from "@alcove/party-files/commandLine";
 import {
   pathsNameOneFile,
   resolveConfigFilePath,
@@ -245,9 +244,7 @@ function report(
     ? `, ${signingIdentitySourceWords(location.source)}`
     : "";
   log.info(
-    `${action} signing key at ${redactAndRenderOperatorSuppliedText(
-      operatorSuppliedText(location.path),
-    )}${where}. It signs with ${signsWith(cert)}.`,
+    `${action} signing key at ${shownPath(location.path)}${where}. It signs with ${signsWith(cert)}.`,
   );
   log.info(`  Identity: ${redactAndDisplayPartyIdentity(cert.identity)}`);
   if (action === "Created") {

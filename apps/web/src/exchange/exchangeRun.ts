@@ -11,8 +11,11 @@ import {
   stepProgressText,
   withStepReport,
 } from "@alcove/core/exchange/stepTimeLeft";
+import {
+  SINGLE_PASS_END_MARKER,
+  SINGLE_PASS_STAGE_IDS,
+} from "@alcove/core/psi/singlePassLink";
 import { ProcessState } from "@alcove/core/psi/participant";
-import { SINGLE_PASS_STAGE_IDS } from "@alcove/core/psi/singlePassLink";
 import { isProgressPercent } from "@alcove/cli-contract";
 
 import type {
@@ -38,7 +41,8 @@ import type { StageDefinition } from "@psi/exchangeLifecycle";
 
 export const BEFORE_START_STAGE_ID = "before start";
 export const WAITING_STAGE_ID = "waiting for peer";
-export const DONE_STAGE_ID = "done";
+/** The end marker single-pass linkage emits, so {@link runWithStage} skips it. */
+export const DONE_STAGE_ID = SINGLE_PASS_END_MARKER;
 
 /** The two run seats: the inviter (PSI responder that listens) and the acceptor
  * (PSI initiator that dials). The only thing the pure run model varies by role is

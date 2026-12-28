@@ -4,17 +4,17 @@ import { parseUsableExchangeSpec } from "@alcove/core/config/unusableSettings";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import {
-  keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
+  operatorUsageError,
 } from "@alcove/untrusted-text/operatorSuppliedText";
-import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type {
   ConnectionConfig,
   FileSyncOptions,
 } from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { ExchangeDataSpec } from "@alcove/core/exchange";
+import { shownPath } from "@alcove/party-files/commandLine";
 import {
   configLoadFailure,
   configReadRefusal,
@@ -402,12 +402,7 @@ function readExchangeConfig(
       "loadConfig: a configuration naming a key_store was read through the " +
         "key file; build its store with openExchangeKeyStore",
     );
-  log.info(
-    "loaded exchange spec from",
-    redactAndRenderOperatorSuppliedText(
-      operatorSuppliedText(options.configFile),
-    ),
-  );
+  log.info("loaded exchange spec from", shownPath(options.configFile));
 
   const connection = applyConnectionOverrides(
     baseConn,
@@ -473,7 +468,7 @@ function withStoredKey(
     const message = messageWithOperatorText`${operatorSuppliedText(
       keyStore.location,
     )}${EMPTY_SECRET_REMEDY}`;
-    throw keepOperatorSuppliedText(new UsageError(message.text), message);
+    throw operatorUsageError(message);
   }
   // Hard stop on an already-expired token before any dataset prep, connection, or
   // PAKE handshake. The `expires` in the key file is authoritative regardless of
@@ -492,7 +487,7 @@ function withStoredKey(
     const message = messageWithOperatorText`the shared secret in ${operatorSuppliedText(
       keyStore.location,
     )} expired at ${expiredAt}${EXPIRED_SECRET_REMEDY[keyStore.kind]}`;
-    throw keepOperatorSuppliedText(new UsageError(message.text), message);
+    throw operatorUsageError(message);
   }
   if (keyData.rotationInFlightSince !== undefined)
     log.info(rotationInFlightNotice(keyStore, keyData.rotationInFlightSince));
