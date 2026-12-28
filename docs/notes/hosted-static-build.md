@@ -62,7 +62,7 @@ Measured on the Pages emulator (wrangler 4.147.0):
 - two rules matching one path both apply, so an `/assets/` file gets the `/*` headers beside its `Cache-Control`, and a 304 answer has the `/*` headers too;
 - every file's default `Cache-Control` is `public, max-age=0, must-revalidate`.
 
-Measured on 2026-12-28 on the emulator of the wrangler version the deployment uses (4.175.0), on this build's output with its `assets/404.html`:
+Measured on 2026-12-28 on the emulator of wrangler 4.175.0, on this build's output with its `assets/404.html`:
 
 - a missing file under `/assets/` gets `assets/404.html` with status 404, the `/*` headers, and `Cache-Control: no-store` in place of the `/assets/*` rule's;
 - `/`, `/saved/an-id`, `/no/such`, `/api/x`, and `/assets` get the root `index.html` with 200;
