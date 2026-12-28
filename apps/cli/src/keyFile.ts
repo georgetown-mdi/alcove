@@ -104,14 +104,28 @@ function isAbsent(filePath: string): boolean {
  * next one to it.
  */
 export function defaultKeyFileFor(configFile: string): string {
-  const beside = (name: string): string =>
-    path.dirname(configFile) === "."
-      ? `./${name}`
-      : besideFile(configFile, name);
-  const keyFile = beside(DEFAULT_KEY_FILE_NAME);
+  const keyFile = besideConfiguration(configFile, DEFAULT_KEY_FILE_NAME);
   if (!isAbsent(keyFile)) return keyFile;
-  const exported = beside(EXPORTED_KEY_FILE_NAME);
+  const exported = besideConfiguration(configFile, EXPORTED_KEY_FILE_NAME);
   return isAbsent(exported) ? keyFile : exported;
+}
+
+function besideConfiguration(configFile: string, name: string): string {
+  return path.dirname(configFile) === "."
+    ? `./${name}`
+    : besideFile(configFile, name);
+}
+
+/**
+ * Whether a command printed to run later over `configFile` can leave out
+ * `--key-file`: `keyFile` is the `.alcove.key` beside it. An `alcove.key` is
+ * named, since a `.alcove.key` that appears before then would be used instead.
+ */
+export function needsNoKeyFileFlag(
+  configFile: string,
+  keyFile: string,
+): boolean {
+  return keyFile === besideConfiguration(configFile, DEFAULT_KEY_FILE_NAME);
 }
 
 // The default key files this process uses, each with the configuration file

@@ -53,7 +53,7 @@ import {
   consentSurfaceSink,
   type ConsentSurfaceSink,
 } from "./invitationDisplay";
-import { defaultKeyFileFor } from "./keyFile";
+import { needsNoKeyFileFlag } from "./keyFile";
 import { recordTermsChangeNotTaken } from "./termsChangeNotTaken";
 import { keyFilePathOf, type KeyStore } from "./keyStore";
 import type { TermsStanding } from "./termsStanding";
@@ -88,7 +88,7 @@ export function applyCommand(paths: {
       ? []
       : [`--config-file=${wholeCommandArgument(paths.configPath)}`]),
     ...(paths.keyPath === undefined ||
-    paths.keyPath === defaultKeyFileFor(paths.configPath)
+    needsNoKeyFileFlag(paths.configPath, paths.keyPath)
       ? []
       : [`--key-file=${wholeCommandArgument(paths.keyPath)}`]),
   ];

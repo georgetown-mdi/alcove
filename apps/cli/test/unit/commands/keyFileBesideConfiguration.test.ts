@@ -9,7 +9,11 @@ import { encodeInvitation } from "@alcove/core/config/invitation";
 import { serializeKeyFile } from "@alcove/core/config/keyFile";
 
 import { buildCli } from "../../../src/cliParser";
-import { defaultKeyFileFor, loadKeyFile } from "../../../src/keyFile";
+import {
+  defaultKeyFileFor,
+  loadKeyFile,
+  needsNoKeyFileFlag,
+} from "../../../src/keyFile";
 import { captureProcessExit } from "../../exitCapture";
 import { fakeVault } from "../../fakeVault";
 import { FUTURE, sampleToken } from "../../invitationDisplayTestSupport";
@@ -288,6 +292,14 @@ describe("defaultKeyFileFor", () => {
       expect(defaultKeyFileFor(configFile)).toBe(besideConfiguration());
     },
   );
+});
+
+test("a printed command leaves out --key-file only for the .alcove.key beside its configuration", () => {
+  expect(needsNoKeyFileFlag(configFile, besideConfiguration())).toBe(true);
+  expect(needsNoKeyFileFlag("./alcove.yaml", "./.alcove.key")).toBe(true);
+  writeKey(exportedName());
+  expect(needsNoKeyFileFlag(configFile, exportedName())).toBe(false);
+  expect(needsNoKeyFileFlag(configFile, inWorkingDirectory())).toBe(false);
 });
 
 test("a --key-file is used over an alcove.key beside the configuration", async () => {
