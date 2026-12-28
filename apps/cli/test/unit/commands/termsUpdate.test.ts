@@ -684,7 +684,9 @@ describe("alcove terms apply", () => {
 
     const { stderr } = await runApply(update);
     const lines = stderr.split("\n");
-    expect(lines).toContain("  columns your partner now sends you:");
+    expect(lines).toContain(
+      "  columns your partner sends you that your terms do not list:",
+    );
     expect(lines).toContain("    county");
     expect(lines).toContain("  other terms that differ:");
     expect(
@@ -724,7 +726,9 @@ describe("alcove terms apply", () => {
     const { stderr } = await runApply(update);
     const lines = stderr.split("\n");
     expect(promptConfirmMock).toHaveBeenCalledTimes(1);
-    expect(lines).toContain("  columns your partner now sends you:");
+    expect(lines).toContain(
+      "  columns your partner sends you that your terms do not list:",
+    );
     expect(lines).toContain("    county");
     // Neither the comparison's section nor the line naming a changed term it
     // does not show: the column change is shown in its own section.
@@ -841,7 +845,7 @@ describe("alcove terms apply", () => {
     const { stderr } = await runApply(update);
     const lines = stderr.split("\n");
     expect(promptConfirmMock).toHaveBeenCalledTimes(1);
-    expect(lines).not.toContain("  columns your partner no longer sends you:");
+    expect(lines).not.toContain("  columns your partner does not send you:");
     expect(lines).toContain("  columns you will receive: change");
     expect(lines).toContain("    before:");
     expect(lines).toContain("      notes");

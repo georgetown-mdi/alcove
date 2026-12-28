@@ -15,7 +15,7 @@ test("a key still holding its invitation's secret is on its first run", async ()
   ).toBe("first-run");
 });
 
-test("a rotated key, and one that does not say, are established", async () => {
+test("a rotated key is established, and one with no verifier does not say", async () => {
   const sharedSecret = generateSharedSecret();
   expect(
     await termsStandingOf({
@@ -23,5 +23,5 @@ test("a rotated key, and one that does not say, are established", async () => {
       invitationVerifier: await deriveHistoryVerifier(generateSharedSecret()),
     }),
   ).toBe("established");
-  expect(await termsStandingOf({ sharedSecret })).toBe("established");
+  expect(await termsStandingOf({ sharedSecret })).toBeUndefined();
 });

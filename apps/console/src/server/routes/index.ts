@@ -122,7 +122,7 @@ const CREATE_ERROR_RESPONSES: ReadonlyArray<CreateErrorResponse> = [
   answering(InvitationMintBusyError, () => answerEmpty(409)),
   // Settings are being saved to the configuration the run would compose from.
   answering(ConfigurationSaveBusyError, () => answerEmpty(409)),
-  // A partner's terms change is being applied to the working folder's file.
+  // The partner's terms are being applied to the working folder's file.
   answering(TermsApplyBusyError, () => answerEmpty(409)),
   // A terms update is being made from the working folder's file.
   answering(TermsUpdateBusyError, () => answerEmpty(409)),

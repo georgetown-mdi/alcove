@@ -2223,7 +2223,7 @@ describe("managed exchange detail recent runs, partner schedule, and relay secti
     const items = historyItems();
     expect(items).toHaveLength(1);
     expect(items[0].textContent).toMatch(
-      /^Failed: your partner's terms changed - /,
+      /^Failed: your partner's terms and yours differ - /,
     );
   });
 

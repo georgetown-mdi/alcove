@@ -3298,6 +3298,41 @@ describe("console acceptor recoveries against the run's exchange record", () => 
     });
   });
 
+  test("a partner that stopped over a column this side does not send is named with it, and leads back to the columns", async () => {
+    expectConsole("error", "RelayedTerminalError: the CLI's report");
+    const api = stubServerJobAccept({ jobStatus: "failed" });
+    window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
+    app.render(createElement(ConsoleAcceptorScreen));
+    await reachAcceptStart();
+    await vi.waitFor(() => expect(api.hasEventStream()).toBe(true));
+    api.emitEvent({
+      v: 1,
+      type: "error",
+      category: "exchange",
+      exitCode: 76,
+      message: "the CLI's report",
+      termsChange: {
+        proposalWritten: false,
+        firstRun: true,
+        sent: { added: [], removed: ["phone"] },
+        otherTerms: [],
+      },
+    });
+    api.closeEvents();
+    const alert = page.getByRole("alert", {
+      name: "Your partner asked for a column you do not send",
+    });
+    await expect
+      .element(alert.getByText(/Your partner asked for "phone"/))
+      .toBeInTheDocument();
+    await expect
+      .element(alert.getByRole("listitem").getByText("phone"))
+      .toBeInTheDocument();
+    await expect
+      .element(alert.getByRole("button", { name: "Back to your columns" }))
+      .toBeInTheDocument();
+  });
+
   test("a pin changed since a run of an invitation accepted here ends in opening the file, with no Try again", async () => {
     const api = stubServerJobAccept({ jobStatus: "failed" });
     stubChangedPartnerPin();

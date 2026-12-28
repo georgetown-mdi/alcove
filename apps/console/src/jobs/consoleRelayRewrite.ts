@@ -7,6 +7,7 @@ import {
   redactPrivateKeyMaterial,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { MAX_ERROR_CAUSE_DEPTH } from "@alcove/errors/failureAnnotation";
+import { TERMS_DIFFER_STOPPED } from "@alcove/failure-causes/termsDifference";
 import { errorWithPartnerCauseLinks } from "@alcove/untrusted-text/partnerOriginText";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
@@ -173,7 +174,6 @@ export function relayedForConsole(
     );
   if (event.type === "error")
     return rewrittenTermsProposalRefusal(
-      record,
       rewrittenPartnerPinFailure(record, event),
     );
   return event;
@@ -181,7 +181,7 @@ export function relayedForConsole(
 
 /**
  * Whether a relayed `error` event states that its run wrote the partner's
- * changed terms beside its configuration (`termsChange` in
+ * terms beside its configuration (`termsChange` in
  * docs/spec/CLI_EVENTS.md).
  */
 export function statesWrittenTermsProposal(event: RelayEvent): boolean {
@@ -194,39 +194,17 @@ export function statesWrittenTermsProposal(event: RelayEvent): boolean {
   );
 }
 
-/** The console's account of a run of the opened configuration that stopped on
- * a partner terms change and wrote it as a proposal. */
-export const TERMS_PROPOSAL_REFUSAL =
-  "Your partner's linkage terms changed since your last exchange, so this " +
-  "run stopped before any linkage key or payload was sent and your configuration " +
-  "was not changed. Review the change below. Apply it to the alcove.yaml in " +
-  "your working folder and run the exchange again, or start over to leave " +
-  "the configuration as it is.";
-
-/** The console's account of any other run that stopped on a partner terms
- * change and wrote it as a proposal: the run of an invitation created or
- * accepted here, to which the console does not offer to apply the change. */
-export const TERMS_CHANGE_REFUSAL =
-  "Your partner's linkage terms differ from the terms this run was given, " +
-  "so it stopped before any linkage key or payload was sent. Review the change " +
-  "below, agree on the terms with your partner, and start over.";
-
 /**
- * Replace the CLI's refusal of a partner terms change it wrote as a proposal,
- * whose wording names the container paths of the run's configuration
- * and an `alcove terms apply` command for them, with the console's own account.
- * Every other event passes through untouched.
+ * Replace the CLI's refusal of partner terms it wrote as a proposal, which
+ * names the container paths of the run's configuration and an `alcove terms
+ * apply` command for them, with the shared sentence. The page states the plan
+ * and its own controls from the event's `termsChange`. Every other event
+ * passes through untouched.
  */
-function rewrittenTermsProposalRefusal(
-  record: JobRecord,
-  event: RelayEvent,
-): RelayEvent {
-  if (!statesWrittenTermsProposal(event)) return event;
-  const message =
-    record.termsProposalBasis !== null
-      ? TERMS_PROPOSAL_REFUSAL
-      : TERMS_CHANGE_REFUSAL;
-  return withConsoleErrorMessage(event, message);
+function rewrittenTermsProposalRefusal(event: RelayEvent): RelayEvent {
+  return statesWrittenTermsProposal(event)
+    ? withConsoleErrorMessage(event, TERMS_DIFFER_STOPPED)
+    : event;
 }
 
 /**

@@ -140,7 +140,7 @@ describe("TermsChangeRecovery: an apply not answered as applied", () => {
     await expect
       .element(
         page.getByText(
-          "apply it from the command line with the command below",
+          "apply them from the command line with the command below",
           {
             exact: false,
           },
@@ -275,7 +275,7 @@ describe("TermsChangeRecovery: an apply not answered as applied", () => {
       await applyUnanswered("refused");
       await expect
         .element(failure())
-        .toMatchTextContent("The command-line tool refused the change");
+        .toMatchTextContent("The command-line tool refused their terms");
       expect(elapsed()).toBeLessThan(ON_WINDOWS_ANSWER_TIMEOUT_MS);
       expect([...shown]).toEqual([]);
     });

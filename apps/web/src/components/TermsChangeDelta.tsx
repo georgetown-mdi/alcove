@@ -6,8 +6,8 @@ import { termsChangeView } from "@psi/termsChangeView";
 import type { TermsDelta } from "@alcove/core/linkageTermsNegotiation";
 
 /**
- * A partner terms change as the console's run step and the recurring run
- * surface show it: one labelled list per part that changed, one entry a line
+ * How the parties' terms differ, as the console's run screens and the
+ * recurring run surface show it: one labelled list per part, one entry a line
  * so a name holding a list separator cannot read as two. What each list holds
  * and how it is escaped is {@link termsChangeView}'s.
  */

@@ -188,7 +188,7 @@ export class ConfigurationSaveBusyError extends Error {
  */
 export class TermsApplyBusyError extends Error {
   constructor() {
-    super("a terms change is being applied to the configuration");
+    super("the partner's terms are being applied to the configuration");
     this.name = "TermsApplyBusyError";
   }
 }

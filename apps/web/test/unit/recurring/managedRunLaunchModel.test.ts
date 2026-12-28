@@ -2990,17 +2990,19 @@ describe("managedRunFailureFromRecord: a partner terms change the run did not ta
 
   test("with a proposal stored, the alert points at applying it and offers no retry", () => {
     const failure = managedRunFailureFromRecord(terms, stored, NOW);
-    expect(failure?.message).toMatch(/Apply or decline the change/);
+    expect(failure?.message).toMatch(
+      /Apply or decline theirs on this exchange's page/,
+    );
     expect(failure?.recovery).toBe("none");
   });
 
-  test("with none stored, the alert says the change was declined and names no Apply", () => {
+  test("with none stored, the alert says their terms were declined and names no Apply control", () => {
     const failure = managedRunFailureFromRecord(terms, undefined, NOW);
     expect(failure?.title).toBe("The run could not be completed");
     expect(failure?.message).toMatch(
-      /the change was declined, .* Run it again to see the change, then accept or decline it\. Scheduled runs stop until you accept it or your partner returns to the agreed terms\.$/,
+      /theirs were declined, .* To apply theirs, run it again and accept them\. To have your partner apply yours, choose Make a terms update/,
     );
-    expect(failure?.message).not.toMatch(/apply/i);
+    expect(failure?.message).not.toMatch(/Apply or decline/);
     expect(failure?.recovery).toBe("retry");
   });
 });

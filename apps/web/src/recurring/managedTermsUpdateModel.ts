@@ -27,8 +27,8 @@ export const CHANGE_TERMS_TITLE = "Change terms";
 
 export const SENT_COLUMNS_TEXT =
   "Choose which of your columns your partner receives for matched records. " +
-  "Their next run asks them about the change, unless they applied a terms " +
-  "update from you first.";
+  "Their next run asks them to accept your terms, unless they applied a " +
+  "terms update from you first.";
 
 export const SAVE_SENT_COLUMNS_LABEL = "Save columns";
 

@@ -189,8 +189,8 @@ export async function handler(argv: Arguments): Promise<void> {
           (refused === undefined
             ? "Until they have applied it, an exchange between you shows " +
               "them where your terms and theirs differ and asks them to " +
-              "accept the change, or refuses it where no one is at a " +
-              "terminal to answer. "
+              "accept yours, or stops where no one is at a terminal to " +
+              "answer. "
             : "") +
           `The ${keyStoreWords(keyStore.kind).noun} and the connection block in ${shownConfig} were not changed.`,
       );

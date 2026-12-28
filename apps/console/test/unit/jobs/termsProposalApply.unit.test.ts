@@ -19,12 +19,10 @@ import {
   JOB_FILE_NAMES,
   TERMS_PROPOSAL_FILE_NAME,
 } from "@alcove/console-job-api/intentSchemas";
-import {
-  TERMS_CHANGE_REFUSAL,
-  TERMS_PROPOSAL_REFUSAL,
-} from "@jobs/consoleRelayRewrite";
 import { termsApplyArgv, termsProposalDigest } from "@jobs/termsProposal";
 import { JobManager } from "@jobs/jobManager";
+import { MAX_PAYLOAD_ENTRIES } from "@alcove/linkage-terms/linkageTermsSchema";
+import { TERMS_DIFFER_STOPPED } from "@alcove/failure-causes/termsDifference";
 import { validateAndSanitizeEvent } from "@jobs/cliDriver";
 
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
@@ -64,6 +62,7 @@ const REFUSAL_EVENT = {
   proxySteps: ["Check that the proxy allows it."],
   termsChange: {
     proposalWritten: true,
+    firstRun: false,
     received: { added: ["county"], removed: [] },
     otherTerms: [],
   },
@@ -190,10 +189,8 @@ describe("applying the terms proposal a run of the opened configuration stopped 
     const id = await manager.createJob(openedIntent());
     const record = await settledRun(manager, id);
     const terminal = record.events.at(-1)!.event;
-    expect(terminal.message).toBe(TERMS_PROPOSAL_REFUSAL);
-    expect(terminal[ERROR_MESSAGE_CHAIN_FIELD]).toEqual([
-      TERMS_PROPOSAL_REFUSAL,
-    ]);
+    expect(terminal.message).toBe(TERMS_DIFFER_STOPPED);
+    expect(terminal[ERROR_MESSAGE_CHAIN_FIELD]).toEqual([TERMS_DIFFER_STOPPED]);
     // The CLI's steps beneath its refusal go with it.
     expect(terminal).not.toHaveProperty(ERROR_NEXT_STEP_FIELD);
     expect(terminal).not.toHaveProperty(ERROR_PROXY_STEPS_FIELD);
@@ -209,7 +206,7 @@ describe("applying the terms proposal a run of the opened configuration stopped 
     const id = await manager.createJob(validIntent());
     const record = await settledRun(manager, id);
     expect(record.termsProposal).toBe("none");
-    expect(record.events.at(-1)!.event.message).toBe(TERMS_CHANGE_REFUSAL);
+    expect(record.events.at(-1)!.event.message).toBe(TERMS_DIFFER_STOPPED);
     expect(await manager.applyTermsProposal(id)).toEqual({
       kind: "unavailable",
     });
@@ -388,11 +385,45 @@ describe("the relayed terms change", () => {
     });
   });
 
+  test("keeps every column a terms document may declare", () => {
+    const change = (count: number) => ({
+      proposalWritten: true,
+      received: {
+        added: Array.from({ length: count }, (_, i) => `column_${i}`),
+        removed: [],
+      },
+      otherTerms: [],
+    });
+    const relayed = (count: number) =>
+      validateAndSanitizeEvent({
+        ...REFUSAL_EVENT,
+        termsChange: change(count),
+      });
+    expect(relayed(MAX_PAYLOAD_ENTRIES)?.termsChange).toEqual(
+      change(MAX_PAYLOAD_ENTRIES),
+    );
+    expect(relayed(MAX_PAYLOAD_ENTRIES + 1)).not.toHaveProperty("termsChange");
+  });
+
+  test("says whether the run is a first one only where the event does", () => {
+    const change = { proposalWritten: false, otherTerms: [] };
+    for (const termsChange of [
+      { ...change, firstRun: true },
+      { ...change, firstRun: false },
+      change,
+    ])
+      expect(
+        validateAndSanitizeEvent({ ...REFUSAL_EVENT, termsChange })
+          ?.termsChange,
+      ).toEqual(termsChange);
+  });
+
   test("drops a change that is not the shape the CLI emits", () => {
     for (const termsChange of [
       "text",
       { proposalWritten: "yes", otherTerms: [] },
       { proposalWritten: true, otherTerms: [1] },
+      { proposalWritten: true, otherTerms: [], firstRun: "yes" },
       { proposalWritten: true, otherTerms: [], received: { added: [] } },
       {
         proposalWritten: true,

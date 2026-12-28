@@ -34,6 +34,7 @@ import {
   termsProposalPath,
 } from "../../../src/termsChange";
 import { TERMS_REFUSAL_NEXT_STEPS } from "../../../src/termsRefusalRemedy";
+import { buildErrorEvent } from "../../../src/eventStream";
 import { renderFailureForOperator } from "../../../src/util/exit";
 import { promptConfirm } from "../../../src/util/prompt";
 import { firstNameTerms } from "../../support";
@@ -41,7 +42,7 @@ import { fileKeyStore } from "../../../src/keyStore";
 
 // Two CLI parties whose linkage strategies differ run a real file-drop
 // exchange. The party that refuses and the party whose run its abort ends each
-// state the difference from their own side, and the next step for that side.
+// state the difference from their own side, and both read the same next step.
 
 const SHARED_SECRET = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 
@@ -144,7 +145,7 @@ test("each party states a linkage strategy difference from its own side", async 
   // One party refused, and the other read the refusal from the partner.
   expect(
     sides.filter(({ rendered }) =>
-      rendered.includes("linkage terms are incompatible: "),
+      rendered.includes("Your partner's linkage terms and yours differ: "),
     ),
   ).toHaveLength(1);
   expect(
@@ -154,15 +155,95 @@ test("each party states a linkage strategy difference from its own side", async 
       ),
     ),
   ).toHaveLength(1);
-  for (const { rendered } of sides) {
-    const refusedBy = rendered.includes("linkage terms are incompatible: ")
-      ? "this-party"
-      : "partner";
-    expect(
-      rendered.endsWith(`\n${TERMS_REFUSAL_NEXT_STEPS.configured[refusedBy]}`),
-    ).toBe(true);
-  }
+  for (const { rendered } of sides)
+    expect(rendered.endsWith(`\n${TERMS_REFUSAL_NEXT_STEPS.configured}`)).toBe(
+      true,
+    );
 }, 30_000);
+
+// Neither party's terms are known to be the changed ones, so the two sides read
+// one account and one plan whichever connects first and refuses, on a first run
+// and on a later one.
+test.each(
+  (["cascade", "single-pass"] as const).flatMap((first) =>
+    (["quick", "first-run", "established", undefined] as const).map(
+      (standing) => ({ first, standing }),
+    ),
+  ),
+)(
+  "both sides read the same plan and no account of who changed: $first connects first, $standing",
+  async ({ first, standing }) => {
+    const dropDir = fs.mkdtempSync(path.join(work, "drop-"));
+    const second = first === "cascade" ? "single-pass" : "cascade";
+    const side = (strategy: "cascade" | "single-pass") =>
+      runProtocol({
+        connection: {
+          channel: "filedrop",
+          path: dropDir,
+          options: {
+            pollIntervalMs: 1,
+            peerTimeoutMs: 20_000,
+            inactivityTimeoutMs: 20_000,
+          },
+        },
+        prepared: prepared(`${strategy} Co`, strategy),
+        output: path.join(work, `${strategy}-out`),
+        verbosity: -1,
+        loggerName: `terms-order-${strategy}`,
+        ...(standing === "quick"
+          ? { auth: null }
+          : {
+              auth: {
+                sharedSecret: SHARED_SECRET,
+                keyStore: fileKeyStore(path.join(work, `${strategy}.key`)),
+              },
+              unsentColumnsContext: { configuration: undefined, standing },
+            }),
+      }).then(
+        () => {
+          throw new Error("the terms should have stopped this run");
+        },
+        (err: unknown) => err,
+      );
+    if (standing !== "quick")
+      for (const strategy of [first, second])
+        saveKeyFile(path.join(work, `${strategy}.key`), {
+          sharedSecret: SHARED_SECRET,
+        });
+    const [errors] = await withCapturedLogs(
+      async () => {
+        const firstSide = side(first);
+        await vi.waitFor(() => {
+          expect(fs.readdirSync(dropDir)).not.toHaveLength(0);
+        });
+        return Promise.all([firstSide, side(second)]);
+      },
+      () => true,
+    );
+    const plan =
+      TERMS_REFUSAL_NEXT_STEPS[
+        standing === "quick" ? "quick-exchange" : "configured"
+      ];
+    for (const [index, err] of errors.entries()) {
+      const [own, other] = index === 0 ? [first, second] : [second, first];
+      const difference = `linkage strategy mismatch: yours is "${own}", your partner's is "${other}"`;
+      const rendered = renderFailureForOperator(err);
+      expect(rendered).toContain(difference);
+      expect(rendered.endsWith(`\n${plan}`)).toBe(true);
+      expect(rendered).not.toMatch(/\bchanged?\b|\bnow\b|no longer/);
+      const event = buildErrorEvent(err, "run");
+      expect(event.nextStep).toBe(plan);
+      expect(event.termsChange).toEqual({
+        proposalWritten: false,
+        ...(standing === undefined
+          ? {}
+          : { firstRun: standing !== "established" }),
+        otherTerms: [difference],
+      });
+    }
+  },
+  30_000,
+);
 
 // The key-file save runs inside the terms exchange once the terms are agreed
 // on, and the configuration write after it, so a run the terms refuse reaches
@@ -193,16 +274,9 @@ test("a run refused at the terms exchange runs no configuration write", async ()
       SHARED_SECRET,
     );
   expect(
-    hooked.endsWith(
-      `\n${TERMS_REFUSAL_NEXT_STEPS["online-invitation"]["this-party"]}`,
-    ),
+    hooked.endsWith(`\n${TERMS_REFUSAL_NEXT_STEPS["online-invitation"]}`),
   ).toBe(true);
-  const plainRefusedBy = plain.includes("linkage terms are incompatible: ")
-    ? "this-party"
-    : "partner";
-  expect(
-    plain.endsWith(`\n${TERMS_REFUSAL_NEXT_STEPS.configured[plainRefusedBy]}`),
-  ).toBe(true);
+  expect(plain.endsWith(`\n${TERMS_REFUSAL_NEXT_STEPS.configured}`)).toBe(true);
 }, 30_000);
 
 // The deduplicate the invitation declared is held after the terms exchange,

@@ -469,7 +469,7 @@ const FAILURE_KIND_LABELS: Record<
     "for a short time",
   "other-run-files": "files from another run were in the exchange folder",
   "no-direct-connection": "your networks did not allow a direct connection",
-  "terms-change": "your partner's terms changed",
+  "terms-change": "your partner's terms and yours differ",
   cancelled: "you stopped the run",
 };
 

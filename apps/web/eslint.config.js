@@ -258,6 +258,7 @@ const appCode = {
     "exchange/runFailure.ts": [
       "console/consoleFailureCause.ts",
       "console/consoleInvitationModel.ts",
+      "console/consoleTermsDifference.ts",
       "console/filedropRendezvousChoice.ts",
       "console/mountedConfiguration.ts",
       "console/partnerCertificateRefusal.ts",

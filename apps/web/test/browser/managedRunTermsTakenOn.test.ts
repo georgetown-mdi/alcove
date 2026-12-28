@@ -87,7 +87,7 @@ afterEach(async () => {
 test("a run stopped after an accepted terms change shows the terms the exchange now holds", async () => {
   expectConsole(
     "error",
-    /^ManagedTermsChangeTakenOnError: your partner's changed linkage terms were saved /,
+    /^ManagedTermsChangeTakenOnError: your partner's linkage terms were saved /,
   );
   const created = await createManagedExchange({
     label: "Riverbend quarterly",

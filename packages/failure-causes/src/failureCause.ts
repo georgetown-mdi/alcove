@@ -2056,10 +2056,11 @@ function termsChangeNotTakenSentence(
       );
     case "not-continuable":
       return (
-        "Your partner's linkage terms change the linkage fields, keys, " +
-        "algorithm, strategy, or output direction, which this run was " +
-        "prepared under, or your partner's deduplicate, which a run does " +
-        "not take on, so this run wrote them beside the configuration and " +
+        "Your partner's linkage terms differ from yours in the linkage " +
+        "fields, keys, algorithm, strategy, or output direction, which this " +
+        "run was prepared under, or in your partner's deduplicate, which a " +
+        "run does not take on, so this run wrote them beside the " +
+        "configuration and " +
         `${STOPPED_BEFORE_KEYS_SENT}.`
       );
     case "would-not-load":

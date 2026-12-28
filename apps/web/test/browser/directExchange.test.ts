@@ -936,6 +936,50 @@ describe("direct exchange confirm and start", () => {
       .toBeInTheDocument();
   });
 
+  test("a run the partner's terms stopped lists the terms and names this page's controls", async () => {
+    expectConsole("error", "RelayedTerminalError: the CLI's report");
+    const api = stubJobApi({ sftp: CONFIGURED_SFTP });
+    app.render(createElement(DirectExchangeScreen));
+    await reachConfirm();
+    await trustAffirmation().click();
+    await page.getByRole("button", { name: "Start exchange" }).click();
+
+    await vi.waitFor(() =>
+      expect(api.captured.some((r) => r.url === "/api/jobs/job-7/events")).toBe(
+        true,
+      ),
+    );
+    api.emitEvent({
+      v: 1,
+      type: "error",
+      category: "exchange",
+      exitCode: 76,
+      message: "the CLI's report",
+      nextStep: "Pass the same --linkage-strategy.",
+      termsChange: {
+        proposalWritten: false,
+        firstRun: true,
+        otherTerms: ["linkage strategy mismatch"],
+      },
+    });
+    api.closeEvents();
+    const alert = page.getByRole("alert", {
+      name: "Your partner's linkage terms and yours differ",
+    });
+    await expect
+      .element(alert.getByText(/both choose the same linkage strategy/))
+      .toBeInTheDocument();
+    await expect
+      .element(alert.getByText("linkage strategy mismatch"))
+      .toBeInTheDocument();
+    await expect
+      .element(alert.getByRole("button", { name: "Start over" }))
+      .toBeInTheDocument();
+    await expect
+      .element(alert.getByText(/--linkage-strategy/))
+      .not.toBeInTheDocument();
+  });
+
   test("Start over after a terminal failure frees the slot and re-enables Run", async () => {
     expectConsole(
       "error",

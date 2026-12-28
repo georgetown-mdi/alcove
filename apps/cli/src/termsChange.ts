@@ -32,7 +32,6 @@ import type { PayloadReceiveFillAnswer } from "@alcove/core/exchange";
 import type { FailureCause } from "@alcove/failure-causes/failureCause";
 import type { TermsDelta } from "@alcove/core/linkageTermsNegotiation";
 import type { TermsChange } from "@alcove/core/protocolSetup";
-import type { TermsStanding } from "@alcove/core/termsDeltaDisplay";
 import type { getLogger } from "@alcove/untrusted-text/logger";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { writeFileOwnerOnly } from "@alcove/party-files/fileUtils";
@@ -57,6 +56,7 @@ import {
 import { defaultKeyFileFor } from "./keyFile";
 import { recordTermsChangeNotTaken } from "./termsChangeNotTaken";
 import { keyFilePathOf, type KeyStore } from "./keyStore";
+import type { TermsStanding } from "./termsStanding";
 import { readStoredPartnershipKey } from "./termsUpdateFiles";
 import { promptConfirm } from "./util/prompt";
 
@@ -101,17 +101,16 @@ export function applyCommand(paths: {
 
 /**
  * Show `heading`, then `delta` in the sections every front end shows
- * (`termsDeltaSections`), worded for `standing`. Every name and value in
+ * (`termsDeltaSections`). Every name and value in
  * `delta` is the partner's and is escaped here.
  */
 export function displayTermsDelta(
   emit: ConsentSurfaceSink,
   heading: string,
   delta: TermsDelta,
-  standing?: TermsStanding,
 ): void {
   emit(heading);
-  for (const section of termsDeltaSections(delta, standing)) {
+  for (const section of termsDeltaSections(delta)) {
     switch (section.kind) {
       case "columns":
         emit(`  ${section.label}:`);
@@ -119,9 +118,7 @@ export function displayTermsDelta(
           emit(`    ${redactAndSanitizeForDisplay(column)}`);
         break;
       case "partnerDeduplicate":
-        emit(
-          `  ${section.label}: ${String(section.expected)} -> ${String(section.presented)}`,
-        );
+        emit(`  ${section.label}: ${section.value}`);
         break;
       case "otherTerms":
         emit(`  ${section.label}:`);
@@ -144,13 +141,11 @@ export function displayTermsChange(
   emit: ConsentSurfaceSink,
   configPath: string,
   change: TermsChange,
-  standing?: TermsStanding,
 ): void {
   displayTermsDelta(
     emit,
     `Your partner's linkage terms differ from those in ${shownPath(configPath)}:`,
     change.delta,
-    standing,
   );
 }
 
@@ -245,7 +240,7 @@ export function termsChangeHandler(params: {
   configPath: string;
   keyStore: KeyStore;
   interactive: boolean;
-  standing: TermsStanding;
+  standing: TermsStanding | undefined;
   log: ReturnType<typeof getLogger>;
 }): (change: TermsChange) => Promise<void> {
   const { configPath, keyStore, interactive, standing, log } = params;
@@ -266,7 +261,7 @@ export function termsChangeHandler(params: {
       toPromptStream: interactive,
       level: interactive ? "info" : "warn",
     });
-    displayTermsChange(emit, configPath, change, standing);
+    displayTermsChange(emit, configPath, change);
     const shownConfig = shownPath(configPath);
 
     if (interactive && change.continuable) {

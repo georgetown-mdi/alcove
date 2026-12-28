@@ -1,6 +1,5 @@
 // The next step the CLI states beneath a refusal over a difference in the
-// linkage terms (core's `termsDifferenceRefusedBy`), by which party refused and
-// by the kind of run: a run from a configuration and key file, which settles
+// linkage terms (core's `termsDifferenceRefusedBy`), by the kind of run: a run from a configuration and key file, which settles
 // terms through `alcove terms update` and `alcove terms apply`; an online
 // invite or accept, which writes its configuration and key file only once the
 // terms are agreed on, so a fresh invitation sets it up again; or a quick
@@ -12,10 +11,8 @@ import {
   annotationKey,
   annotationOf,
 } from "@alcove/errors/failureAnnotation";
-import {
-  partnerTermsApplyCommands,
-  partnerTermsUpdateCommands,
-} from "@alcove/failure-causes/partnerCommands";
+import { partnerTermsUpdateCommands } from "@alcove/failure-causes/partnerCommands";
+import { TERMS_DIFFER_PLAN } from "@alcove/failure-causes/termsDifference";
 import {
   termsDifferenceLocalKeys,
   termsDifferenceRefusedBy,
@@ -26,10 +23,9 @@ import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErro
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { PreparedExchange } from "@alcove/core/exchange";
-import type { TermsDifferenceRefusedBy } from "@alcove/core/protocolSetup";
-import type { TermsStanding } from "@alcove/core/termsDeltaDisplay";
 
 import { partnerCommandBlock } from "./partnerCommandLines";
+import type { TermsStanding } from "./termsStanding";
 import {
   columnListLines,
   sendColumnsEdit,
@@ -46,51 +42,37 @@ import {
 export type TermsRefusalRun =
   "configured" | "online-invitation" | "quick-exchange";
 
-const ONLINE_INVITATION_NEXT_STEP =
-  "Agree on the linkage terms with your partner, then set the exchange up " +
-  "again from a fresh invitation with alcove invite or alcove accept.";
-
-const QUICK_EXCHANGE_NEXT_STEP =
-  "Agree with your partner on the columns your input files share and " +
-  "the --linkage-strategy you both pass, then run again. A phone, email, " +
-  "street number, ZIP, state, or county column in only one of the two files " +
-  "makes the terms differ: the party whose file has it removes that " +
-  "column, or you agree on the terms through an invitation (alcove invite, " +
-  "then alcove accept).";
+/** The plan both parties read, then how a party with a configuration has its
+ * partner apply its terms. How it applies the partner's follows, last, so that
+ * a command there ends the step. */
+export const CONFIGURED_TERMS_PLAN =
+  `${TERMS_DIFFER_PLAN} To have your partner apply yours, make a terms ` +
+  "update with alcove terms update and send it to them.";
 
 /**
- * The next step for each run and each party that refused.
+ * The next step for each run, the same whichever party refused: the plan both
+ * parties read, then how this run's party does its part of it.
  *
  * @internal exported for testing
  */
 export const TERMS_REFUSAL_NEXT_STEPS: {
-  readonly [R in TermsRefusalRun]: {
-    readonly [B in TermsDifferenceRefusedBy]: string;
-  };
+  readonly [R in TermsRefusalRun]: string;
 } = {
-  configured: {
-    "this-party":
-      "Agree on the linkage terms with your partner: to take on theirs, " +
-      "apply a terms update with alcove terms apply, or change your " +
-      "configuration to match theirs, then run the same command again. " +
-      "Your partner makes the update. " +
-      partnerCommandBlock(partnerTermsUpdateCommands()),
-    partner:
-      "Agree on the linkage terms with your partner: to have them take on " +
-      "yours, make an update with alcove terms update and send it to them, " +
-      "or change your configuration to match theirs, then run the same " +
-      "command again. " +
-      "Your partner applies the update. " +
-      partnerCommandBlock(partnerTermsApplyCommands("@<file>")),
-  },
-  "online-invitation": {
-    "this-party": ONLINE_INVITATION_NEXT_STEP,
-    partner: ONLINE_INVITATION_NEXT_STEP,
-  },
-  "quick-exchange": {
-    "this-party": QUICK_EXCHANGE_NEXT_STEP,
-    partner: QUICK_EXCHANGE_NEXT_STEP,
-  },
+  configured:
+    `${CONFIGURED_TERMS_PLAN} To apply theirs, ask them to make one, then ` +
+    "apply it with alcove terms apply. " +
+    partnerCommandBlock(partnerTermsUpdateCommands()),
+  "online-invitation":
+    `${TERMS_DIFFER_PLAN} Set the exchange up again from a fresh invitation: ` +
+    "one of you runs alcove invite, and the other applies those terms with " +
+    "alcove accept.",
+  "quick-exchange":
+    `${TERMS_DIFFER_PLAN} A quick exchange takes its terms from each party's ` +
+    "input file and --linkage-strategy, so you both pass the same " +
+    "--linkage-strategy. A phone, email, street number, ZIP, state, or " +
+    "county column in only one of the two files makes the terms differ: the " +
+    "party whose file has it removes that column. Or agree on the terms " +
+    "through an invitation (alcove invite, then alcove accept).",
 };
 
 const TERMS_REFUSAL_RUN = annotationKey<TermsRefusalRun>("terms refusal run");
@@ -231,10 +213,10 @@ export function markQuickExchangeContactColumns<E>(
 }
 
 /** The configuration a run read, undefined where it states no terms, and how
- * its terms stand. */
+ * its terms stand, undefined where the run cannot tell. */
 export interface UnsentColumnsContext {
   configuration: RunConfiguration | undefined;
-  standing: TermsStanding;
+  standing: TermsStanding | undefined;
 }
 
 /** `columns` are the lines naming them, and `settlesAll` whether the step
@@ -317,10 +299,9 @@ export function markUnsentColumnsAskedFor<E>(
  * console cuts a long step at its end, and the partner chose their length.
  */
 export function termsRefusalNextStep(err: unknown): string | undefined {
-  const refusedBy = termsDifferenceRefusedBy(err);
-  if (refusedBy === undefined) return undefined;
+  if (termsDifferenceRefusedBy(err) === undefined) return undefined;
   const run = annotationOf(err, TERMS_REFUSAL_RUN) ?? "configured";
-  const step = TERMS_REFUSAL_NEXT_STEPS[run][refusedBy];
+  const step = TERMS_REFUSAL_NEXT_STEPS[run];
   const unsent = annotationOf(err, UNSENT_COLUMNS_STEP);
   if (unsent !== undefined)
     return [

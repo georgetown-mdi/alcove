@@ -169,7 +169,7 @@ export async function expectGoneRunLeavesOwnExchange(
  * A completed run has no discard on the screen. */
 export const LEFT_FOR_START_PAGE = [
   {
-    failure: "the partner's changed terms",
+    failure: "terms that differ from the partner's",
     event: {
       category: "config",
       message: "the terms changed",
@@ -180,7 +180,7 @@ export const LEFT_FOR_START_PAGE = [
       },
     },
     controls: [START_PAGE_LINK, START_OWN],
-    advice: ["Your partner's linkage terms changed", /enrollment_date/],
+    advice: [/One of you applies the other's terms/, /enrollment_date/],
   },
   {
     failure: "an output it could not write after completing",

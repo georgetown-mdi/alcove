@@ -33,8 +33,8 @@ import {
   runArtifactNames,
 } from "@alcove/console-job-api/runArtifactNames";
 import { JobManager } from "@jobs/jobManager";
+import { TERMS_DIFFER_STOPPED } from "@alcove/failure-causes/termsDifference";
 import { TERMS_PROPOSAL_FILE_NAME } from "@alcove/console-job-api/intentSchemas";
-import { TERMS_PROPOSAL_REFUSAL } from "@jobs/consoleRelayRewrite";
 import { applyJobTermsProposal } from "@psi/jobClient/termsProposalClient";
 import { authoringStateFromDocument } from "@console/loadedConfig";
 import { computeCertificateFingerprint } from "@alcove/core/records/signingIdentity";
@@ -708,7 +708,7 @@ function expectTermsChangeRefusal(record: JobRecord): void {
   if (terminal === undefined) throw new Error("the run emitted no event");
   expect(terminal.type).toBe("error");
   expect(terminal.category).toBe("config");
-  expect(terminal.message).toBe(TERMS_PROPOSAL_REFUSAL);
+  expect(terminal.message).toBe(TERMS_DIFFER_STOPPED);
   const termsChange = relayedTermsChangeOf(terminal);
   expect(termsChange?.proposalWritten).toBe(true);
   expect(termsChange?.delta.received).toEqual({
@@ -884,7 +884,7 @@ describe("payload columns a console run of the opened configuration takes", () =
     const later = await runAgainstPartner(manager, intentFromOpen(manager));
     expect(later.record.terminal?.outcome).toBe("failed");
     expect(later.record.events.at(-1)?.event.message).toBe(
-      TERMS_PROPOSAL_REFUSAL,
+      TERMS_DIFFER_STOPPED,
     );
     expect(later.partner.exitCode).toBe(76);
   });

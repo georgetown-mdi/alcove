@@ -3,6 +3,7 @@ import {
   serverJobPeerWindowBody,
 } from "@exchange/RunSurface";
 import { AcceptorExchangeSection } from "@exchange/AcceptorExchangeSection";
+import { TermsChangeDelta } from "@components/TermsChangeDelta";
 
 import { PartnerCertificateTrust } from "./PartnerCertificateTrust";
 import { moveOutOfWorkingFolderStep } from "./consoleInvitationModel";
@@ -77,6 +78,9 @@ export function ConsoleAcceptorExchangeSection({
       failureLead={
         <>
           {lostRunSteps}
+          {failure?.termsChange !== undefined && (
+            <TermsChangeDelta delta={failure.termsChange.delta} escaped />
+          )}
           {jobId !== undefined && failure?.partnerCertificate !== undefined && (
             <PartnerCertificateTrust
               jobId={jobId}

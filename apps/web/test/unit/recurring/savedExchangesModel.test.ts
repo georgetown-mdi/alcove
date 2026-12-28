@@ -966,13 +966,13 @@ describe("savedExchangeRow: a partner terms change the last run did not take on"
 
   test("with a proposal stored, points at applying or declining it", () => {
     expect(savedExchangeRow(terms, stored, NOW).status).toMatch(
-      /apply or decline the change/,
+      /apply or decline theirs/,
     );
   });
 
-  test("with none stored, says the change was declined and names no apply", () => {
+  test("with none stored, says their terms were declined and names no apply", () => {
     const { status } = savedExchangeRow(terms, undefined, NOW);
-    expect(status).toMatch(/declined, run again to review it/);
+    expect(status).toMatch(/declined theirs, run again to review them/);
     expect(status).not.toMatch(/apply/i);
   });
 });

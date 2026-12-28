@@ -29,7 +29,6 @@ import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { TermsChange } from "@alcove/core/protocolSetup";
-import type { TermsStanding } from "@alcove/core/termsDeltaDisplay";
 
 vi.mock("../../src/util/prompt", async () => {
   const actual = await vi.importActual<typeof import("../../src/util/prompt")>(
@@ -47,6 +46,9 @@ import { saveConfig } from "../../src/config";
 import { buildErrorEvent, classifyTerminalError } from "../../src/eventStream";
 import { saveKeyFile } from "../../src/keyFile";
 import { fileKeyStore } from "../../src/keyStore";
+import { CONFIGURED_TERMS_PLAN } from "../../src/termsRefusalRemedy";
+import { markTermsStanding } from "../../src/termsStanding";
+import type { TermsStanding } from "../../src/termsStanding";
 import { termsChangeHandler, termsProposalPath } from "../../src/termsChange";
 import {
   exitCodeForError,
@@ -182,7 +184,9 @@ describe("an attended run", () => {
     promptConfirmMock.mockResolvedValue(true);
     const { error, stderr } = await settle(changeFor(setup.partnerTerms), true);
     expect(error).toBeUndefined();
-    expect(stderr).toContain("columns your partner now sends you");
+    expect(stderr).toContain(
+      "columns your partner sends you that your terms do not list",
+    );
     expect(stderr).toContain("county");
     const after = readSpec(setup.config);
     expect(receivedColumns(after)).toEqual(["notes", "county"]);
@@ -270,7 +274,7 @@ describe("an unattended run", () => {
       "This run is not attended (no terminal on stdin), so it did not take " +
         "on your partner's linkage terms, wrote them beside the " +
         "configuration, and stopped before any linkage key or payload was sent.",
-      "To fix, review and apply them, then run the exchange again:",
+      `${CONFIGURED_TERMS_PLAN} To apply theirs, review and apply them:`,
       `  alcove terms apply --config-file=${pathAsShellWord(setup.config)} --key-file=${pathAsShellWord(setup.key)} ${pathAsShellWord(`@${proposal}`)}`,
     ]);
     expect(fs.readFileSync(setup.config, "utf8")).toBe(before);
@@ -422,7 +426,7 @@ describe("a first run whose partner does not send a column asked for", () => {
       );
       const rendered = renderFailureForOperator(error);
       expect(rendered).toContain(
-        "\nTo fix, review and apply them, then run the exchange again:\n",
+        `\n${CONFIGURED_TERMS_PLAN} To apply theirs, review and apply them:\n`,
       );
       expect(rendered).not.toContain("does not send");
     });
@@ -447,7 +451,7 @@ describe("a first run whose partner does not send a column asked for", () => {
         "first-run",
       );
       const rendered = renderFailureForOperator(error);
-      expect(rendered).toContain("\nAsk your partner about the change.");
+      expect(rendered).toContain(`\n${CONFIGURED_TERMS_PLAN}`);
       expect(rendered).not.toContain("does not send");
     });
   });
@@ -459,11 +463,11 @@ describe("a first run whose partner does not send a column asked for", () => {
     expect(receivedColumns(readSpec(setup.config))).toEqual([]);
   });
 
-  test("a later run reads as a change", async () => {
+  test("a later run shows the same difference and takes the general step", async () => {
     const { error, stderr } = await settle(withoutNotes(), false);
-    expect(stderr).toContain("columns your partner no longer sends you:");
+    expect(stderr).toContain("columns your partner does not send you:");
     expect(renderFailureForOperator(error)).toContain(
-      "\nTo fix, review and apply them, then run the exchange again:\n",
+      `\n${CONFIGURED_TERMS_PLAN} To apply theirs, review and apply them:\n`,
     );
   });
 
@@ -474,7 +478,7 @@ describe("a first run whose partner does not send a column asked for", () => {
       "first-run",
     );
     expect(renderFailureForOperator(error)).toContain(
-      "\nTo fix, review and apply them, then run the exchange again:\n",
+      `\n${CONFIGURED_TERMS_PLAN} To apply theirs, review and apply them:\n`,
     );
   });
 });
@@ -557,7 +561,7 @@ describe.skipIf(process.platform === "win32")(
             ? `'${argument.replaceAll("'", "'\\''")}'`
             : argument;
         const step =
-          "To fix, review and apply them, then run the exchange again:\n" +
+          `${CONFIGURED_TERMS_PLAN} To apply theirs, review and apply them:\n` +
           `  alcove terms apply --config-file=${word(config)} --key-file=${word(key)} ${word(`@${termsProposalPath(config)}`)}`;
 
         const { error } = await settle(
@@ -681,7 +685,9 @@ describe("a partner that changes its deduplicate", () => {
           "\n  alcove terms apply ",
         );
         expect(promptConfirmMock).not.toHaveBeenCalled();
-        expect(stderr).toContain("your partner's deduplicate: false -> true");
+        expect(stderr).toContain(
+          "your partner's deduplicate: true (you expect false)",
+        );
         expect(fs.existsSync(termsProposalPath(setup.config))).toBe(true);
         expect(fs.readFileSync(setup.config, "utf8")).toBe(before);
         expect(readSpec(setup.config).expectedPartnerDeduplicate).toBe(false);
@@ -788,6 +794,24 @@ describe("the event stream's error event", () => {
       otherTerms: ["algorithm mismatch"],
     });
   });
+
+  test.each([
+    { standing: "first-run", stated: { firstRun: true } },
+    { standing: "established", stated: { firstRun: false } },
+    { standing: undefined, stated: {} },
+  ] as const)(
+    "states whether the run is a first one where the run knew: $standing",
+    async ({ standing, stated }) => {
+      const { error } = await settle(changeFor(setup.partnerTerms), false);
+      if (standing !== undefined) markTermsStanding(error as object, standing);
+      expect(buildErrorEvent(error, "prepare").termsChange).toEqual({
+        proposalWritten: true,
+        ...stated,
+        received: { added: ["county"], removed: [] },
+        otherTerms: [],
+      });
+    },
+  );
 
   test("has no terms change on any other failure", () => {
     expect(

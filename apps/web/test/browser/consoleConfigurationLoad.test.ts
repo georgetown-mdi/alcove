@@ -2067,7 +2067,7 @@ describe("the open configuration over the files it is derived across", () => {
     proposalApplyAnswer.status = 500;
     await page.getByRole("button", { name: APPLY_TERMS_LABEL }).click();
     await expect
-      .element(page.getByText(/did not confirm that the change was applied/))
+      .element(page.getByText(/did not confirm that their terms were applied/))
       .toBeInTheDocument();
     const reads = configReads.length;
 
@@ -2101,7 +2101,7 @@ describe("the open configuration over the files it is derived across", () => {
     proposalApplyAnswer.status = 500;
     await page.getByRole("button", { name: APPLY_TERMS_LABEL }).click();
     await expect
-      .element(page.getByText(/did not confirm that the change was applied/))
+      .element(page.getByText(/did not confirm that their terms were applied/))
       .toBeInTheDocument();
     await expectRewriteHeld(APPLY_TERMS_LABEL);
     expect(runRewriteRequests).toEqual(["apply-terms"]);
@@ -2367,7 +2367,9 @@ describe("the open configuration over the files it is derived across", () => {
       const apply = page.getByRole("button", { name: APPLY_TERMS_LABEL });
       await apply.click();
       await expect
-        .element(page.getByText(/did not confirm that the change was applied/))
+        .element(
+          page.getByText(/did not confirm that their terms were applied/),
+        )
         .toBeInTheDocument();
       await expect.element(apply).toBeEnabled();
       await expect

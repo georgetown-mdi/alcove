@@ -188,7 +188,9 @@ describe("an attended first run", () => {
       "linkage_terms.payload.receive",
     );
     expect(stderr).toContain("lists none you receive");
-    expect(stderr).toContain("columns your partner now sends you");
+    expect(stderr).toContain(
+      "columns your partner sends you that your terms do not list",
+    );
     expect(stderr).toMatch(/notes[\s\S]*county/);
     expect(aOutcome.status).toBe("fulfilled");
     expect(bOutcome.status).toBe("fulfilled");

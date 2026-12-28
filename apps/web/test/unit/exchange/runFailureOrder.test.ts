@@ -16,7 +16,7 @@ import type { ExchangeErrorCategory } from "@psi/exchangeLifecycle";
 // alert reads as its title. Some of these pairs of category and error reach no
 // alert today; they fix the order all the same.
 
-const relayedTermsChange = new RelayedTerminalError("the terms changed");
+const relayedTermsChange = new RelayedTerminalError("the terms differ");
 relayedTermsChange.termsChange = {
   proposalWritten: false,
   delta: {
@@ -51,7 +51,7 @@ describe("a failure two families can state", () => {
       "a relayed terms change before a configuration fault",
       "config",
       relayedTermsChange,
-      "Your partner's linkage terms changed",
+      "Your partner's linkage terms and yours differ",
     ],
     [
       "a failed partner check before a connection cause",

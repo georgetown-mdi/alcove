@@ -309,8 +309,8 @@ export interface ErrorEvent extends EventBase {
    */
   exitCode: number;
   /**
-   * How the partner's terms differ, when the run ended on a change it did not
-   * take on. Partner-chosen text is escaped.
+   * How the partner's terms differ, when the run ended on a difference one of
+   * the two parties did not take on. Partner-chosen text is escaped.
    */
   termsChange?: ErrorEventTermsChange;
   /**
@@ -381,6 +381,13 @@ export type ErrorEventColumnsChange = PayloadColumnsChange;
 /** The `error` event's {@link ErrorEvent.termsChange}. */
 export interface ErrorEventTermsChange {
   proposalWritten: boolean;
+  /**
+   * Whether the run is the first one between the two parties: true where they
+   * have completed no key exchange under this shared secret, or have none, and
+   * false where they have. Absent where the run cannot tell, and from an
+   * earlier release.
+   */
+  firstRun?: boolean;
   received?: ErrorEventColumnsChange;
   sent?: ErrorEventColumnsChange;
   partnerDeduplicate?: PartnerDeduplicateChange;

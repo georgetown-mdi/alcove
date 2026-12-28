@@ -407,6 +407,22 @@ export function refusedTermKinds(
 }
 
 /**
+ * The terms the partner of `comparison`'s party can have refused on, each once:
+ * every other term, then the columns this party sends. Where `comparison` finds
+ * neither, the one term left is the `deduplicate` the partner holds this party
+ * to, which this party's comparison does not reach.
+ */
+export function partnerRefusedTermKinds(
+  comparison: TermsComparison,
+): TermsDifferenceKind[] {
+  const kinds: TermsDifferenceKind[] = comparison.otherTermDifferences.map(
+    ({ kind }) => kind,
+  );
+  if (comparison.sentMessage !== undefined) kinds.push("payload");
+  return kinds.length === 0 ? ["deduplicate"] : [...new Set(kinds)];
+}
+
+/**
  * The partner's refusal over `kinds`, worded from this party's side: for each
  * kind, the diagnostics this party's own comparison of `local` against
  * `partner` finds for it, the partner's received columns being this party's

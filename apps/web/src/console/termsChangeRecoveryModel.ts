@@ -11,13 +11,13 @@ import { OPEN_CONFIGURATION_LABEL } from "./mountedConfiguration";
 import type { OneOffCommand } from "@psi/oneOffCommand";
 import type { TermsProposalApplyFailure } from "@psi/jobClient/termsProposalClient";
 
-/** The label of the control that applies the partner's changed terms. */
+/** The label of the control that applies the partner's terms. */
 export const APPLY_TERMS_LABEL = "Apply to alcove.yaml";
 
-/** The label of the control that follows an applied change. */
+/** The label of the control that follows an apply. */
 export const REVIEW_APPLIED_TERMS_LABEL = "Review updated terms";
 
-/** What the run step says once the partner's changed terms were applied. */
+/** What the run step says once the partner's terms were applied. */
 export const TERMS_APPLIED_TEXT =
   "Your partner's terms were written to the alcove.yaml in your working " +
   "folder. Review the updated terms, then start the exchange again.";
@@ -107,25 +107,25 @@ export function termsApplyOutcomeMessage(
     case "proposal-changed":
       return {
         message:
-          "Your partner's proposed terms changed after this run showed " +
-          `them, so nothing was applied. ${discards ? "Choose Discard" : "Start over"} ` +
-          "and run the exchange again to see the change.",
+          "The file holding your partner's terms changed after this run " +
+          `showed them, so nothing was applied. ${discards ? "Choose Discard" : "Start over"} ` +
+          "and run the exchange again to see their terms.",
       };
     case "refused":
       return {
         message:
-          "The command-line tool refused the change and alcove.yaml was not " +
-          `changed. ${discards ? "Choose Discard" : "Start over"}, or ask ` +
-          "your partner about the change.",
+          "The command-line tool refused their terms and alcove.yaml was not " +
+          `changed. ${discards ? "Choose Discard" : "Start over"}, then agree ` +
+          "on the terms with your partner.",
       };
     case "unavailable":
     case "error": {
       const command = termsApplyCommand(onWindows);
       return {
         message:
-          "The console did not confirm that the change was applied to " +
-          "alcove.yaml. Check the terms in that file. If they do not show " +
-          `the change, apply it from the command line with the ${commandBelow(command)}. ` +
+          "The console did not confirm that their terms were applied to " +
+          "alcove.yaml. Check the terms in that file. If they are not " +
+          `your partner's, apply them from the command line with the ${commandBelow(command)}. ` +
           `Then ${discards ? "choose Discard" : "start over"} and open ` +
           "alcove.yaml again.",
         command,

@@ -88,6 +88,7 @@ import {
   UNUSABLE_PARTNER_DATA_NEXT_STEP,
   withExitCode,
 } from "../../src/util/exit";
+import { CONFIGURED_TERMS_PLAN } from "../../src/termsRefusalRemedy";
 import { inboundFrameMemoryCheck } from "../../src/psiMemoryBudget";
 const MEMORY_SHORTFALLS = [
   {
@@ -1815,8 +1816,8 @@ test("a terms change written as a proposal names the command that applies it ben
   for (const reason of ["unattended", "not-continuable"] as const) {
     const cause = { kind: "terms-change-not-taken", reason } as const;
     expect(remedyForCause(cause)).toBe(
-      "To fix, review and apply them with alcove terms apply, then run the " +
-        "exchange again.",
+      `${CONFIGURED_TERMS_PLAN} To apply theirs, review and apply them with ` +
+        "alcove terms apply.",
     );
     const err = markTermsApplyCommand(
       markFailureCause(
@@ -1827,7 +1828,7 @@ test("a terms change written as a proposal names the command that applies it ben
     );
     expect(renderFailureForOperator(err)).toBe(
       `${failureCauseSentence(cause)}\n` +
-        "To fix, review and apply them, then run the exchange again:\n" +
+        `${CONFIGURED_TERMS_PLAN} To apply theirs, review and apply them:\n` +
         `  ${command}`,
     );
   }
@@ -1840,12 +1841,12 @@ test("a terms change this run did not take states the step for each reason", () 
       reason: "would-not-load",
       invalidTerm: "linkage_terms.payload",
     }),
-  ).toBe("Ask your partner about the change.");
+  ).toBe(CONFIGURED_TERMS_PLAN);
   expect(
     remedyForCause({ kind: "terms-change-not-taken", reason: "declined" }),
   ).toBe(
-    "Run the exchange again to be asked again, or ask your partner about " +
-      "the change.",
+    `${CONFIGURED_TERMS_PLAN} To apply theirs, run the exchange again and ` +
+      "answer yes.",
   );
 });
 

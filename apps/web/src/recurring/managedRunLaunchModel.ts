@@ -354,14 +354,14 @@ function liveInputText(error: unknown): ManagedFailureText | undefined {
   };
 }
 
-/** The state after the operator accepted the partner's changed terms that this
+/** The state after the operator accepted partner terms that this
  * run could not continue under, naming the matched-key column the saved terms
  * turned off, if they did. */
 export function termsChangeTakenOnFailure(
   matchingKeyTurnedOff?: MatchingKeyUnavailableReason,
 ): ManagedRunFailure {
   return failureState("terms-change", {
-    cause: "Your partner's changed linkage terms were saved to this exchange.",
+    cause: "Your partner's linkage terms were saved to this exchange.",
     step: "Run the exchange again to use them.",
     group: "run-again",
     sent: "terms-may-be-sent",

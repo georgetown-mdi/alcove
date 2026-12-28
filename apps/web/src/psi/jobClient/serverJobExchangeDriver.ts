@@ -471,14 +471,17 @@ export class RelayedTerminalError extends Error {
 }
 
 /**
- * The partner terms change a relayed `error` event states
+ * The difference in the parties' terms a relayed `error` event states
  * (docs/spec/CLI_EVENTS.md, "A partner terms change the run did not take
- * on"): whether the run wrote it as a proposal, and how the partner's terms
+ * on"): whether the run wrote the partner's terms as a proposal, and how they
  * differ. Every string in `delta` is display-safe: the CLI escaped it and the
  * relay escaped it again.
  */
 export interface RelayedTermsChange {
   proposalWritten: boolean;
+  /** Whether the parties had yet to complete a run together; absent where the
+   * run did not know. */
+  firstRun?: boolean;
   delta: TermsDelta;
 }
 
@@ -506,8 +509,14 @@ export function relayedTermsChangeOf(
 ): RelayedTermsChange | undefined {
   const source = event.termsChange;
   if (!isRecord(source)) return undefined;
-  const { proposalWritten, received, sent, partnerDeduplicate, otherTerms } =
-    source;
+  const {
+    proposalWritten,
+    firstRun,
+    received,
+    sent,
+    partnerDeduplicate,
+    otherTerms,
+  } = source;
   const otherTermsList = stringList(otherTerms);
   if (typeof proposalWritten !== "boolean" || otherTermsList === undefined)
     return undefined;
@@ -515,6 +524,7 @@ export function relayedTermsChangeOf(
     received === undefined ? undefined : columnsChangeOf(received);
   const sentChange = sent === undefined ? undefined : columnsChangeOf(sent);
   if (
+    (firstRun !== undefined && typeof firstRun !== "boolean") ||
     (received !== undefined && receivedChange === undefined) ||
     (sent !== undefined && sentChange === undefined)
   )
@@ -531,6 +541,7 @@ export function relayedTermsChangeOf(
   }
   return {
     proposalWritten,
+    ...(firstRun === undefined ? {} : { firstRun }),
     delta: {
       received: receivedChange,
       sent: sentChange,

@@ -615,7 +615,7 @@ A failed run's title is one of these:
   receipts](#an-exchange-that-signs-receipts)); this browser has no API token
   saved for the exchange's TURN key, or Cloudflare refused the token or key id
   (see [A Cloudflare TURN key](#a-cloudflare-turn-key)); your partner's
-  terms changed (see [When your partner's terms
+  terms and yours differ (see [When your partner's terms
   change](#when-your-partners-terms-change)); or, over SFTP, a message may not
   have reached your partner, so you remove this exchange's files from the
   exchange folder on the server and both of you start the exchange again.
@@ -651,7 +651,7 @@ A failed run's title is one of these:
   desync from an attack](#telling-a-desync-from-an-attack)).
 - **The run could not be completed.** Running again is the step. It is notified
   only where a change you made since has cleared the cause, where your
-  partner's terms changed and the change was declined, or, over SFTP, where the
+  partner's terms and yours differ and you declined theirs, or, over SFTP, where the
   server was refusing connections for a short time, usually after failed
   sign-ins (wait a few minutes, then try again), or files from another run were
   in the exchange folder (run the exchange from its page, which names the files
@@ -1907,8 +1907,8 @@ change](CLI.md#when-your-partners-terms-change)).
   partner's terms beside the exchange in this browser, and notifies you if
   notifications are on. The exchange's page then offers **Apply**, which saves
   the terms and changes nothing else, and **Decline**, which drops them. After
-  Decline, scheduled runs stop the same way until your partner returns to the
-  agreed terms. Both stay offered while a run is in progress; that run keeps
+  Decline, scheduled runs stop the same way until one of you applies the other's
+  terms. Both stay offered while a run is in progress; that run keeps
   the terms it started with, and the exchange holds the applied terms after it.
 
 **Accept** and **Apply** turn off `include_matching_key` where the new terms
@@ -1917,7 +1917,7 @@ decline or a scheduled run stops
 ([MANAGED_EXCHANGE_RUNS.md](spec/MANAGED_EXCHANGE_RUNS.md#a-refused-terms-change)).
 
 Where your partner's run refuses your terms instead, your run stops at the same
-point and the exchange states that your partner refused your linkage terms. No
+point and the exchange states that your partner's terms and yours differ. No
 retry is offered, since your partner refuses the same terms at every window:
 agree on the terms through a terms update, then run the exchange again.
 

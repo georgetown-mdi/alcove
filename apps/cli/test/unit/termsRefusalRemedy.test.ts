@@ -6,7 +6,6 @@ import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { exchangeTerms } from "@alcove/core/protocolSetup";
 import { sanitizeKeepingLineBreaks } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { WARNING_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
-import type { TermsStanding } from "@alcove/core/termsDeltaDisplay";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 
@@ -17,6 +16,7 @@ import {
   quickExchangeContactColumnsLine,
   markTermsRefusalRun,
 } from "../../src/termsRefusalRemedy";
+import type { TermsStanding } from "../../src/termsStanding";
 import {
   PARTNER_REFUSED_NEXT_STEP,
   exitCodeForError,
@@ -54,36 +54,31 @@ async function bothRefusals(): Promise<{ refused: Error; partner: Error }> {
   };
 }
 
-const CONFIGURED_REFUSED =
-  "Agree on the linkage terms with your partner: to take on theirs, apply a " +
-  "terms update with alcove terms apply, or change your configuration to " +
-  "match theirs, then run the same command again. Your partner makes the " +
-  "update. They run the command for their version of Alcove:\n" +
+const PLAN =
+  "One of you applies the other's terms, or you both agree on new ones, then " +
+  "you both run the exchange again.";
+const CONFIGURED =
+  `${PLAN} To have your partner apply yours, make a terms update with alcove ` +
+  "terms update and send it to them. To apply theirs, ask them to make one, " +
+  "then apply it with alcove terms apply. They run the command for their " +
+  "version of Alcove:\n" +
   "  alcove terms update\n" +
   "  alcove update         (Alcove 0.9.0-beta.1)";
-const CONFIGURED_PARTNER =
-  "Agree on the linkage terms with your partner: to have them take on yours, " +
-  "make an update with alcove terms update and send it to them, or change " +
-  "your configuration to match theirs, then run the same command again. Your " +
-  "partner applies the update. They run the command for their version of " +
-  "Alcove:\n" +
-  '  alcove terms apply "@<file>"\n' +
-  '  alcove apply "@<file>"         (Alcove 0.9.0-beta.1)';
 const ONLINE_INVITATION =
-  "Agree on the linkage terms with your partner, then set the exchange up " +
-  "again from a fresh invitation with alcove invite or alcove accept.";
+  `${PLAN} Set the exchange up again from a fresh invitation: one of you runs ` +
+  "alcove invite, and the other applies those terms with alcove accept.";
 const QUICK =
-  "Agree with your partner on the columns your input files share and the " +
-  "--linkage-strategy you both pass, then run again. A phone, email, street " +
-  "number, ZIP, state, or county column in only one of the two files makes " +
-  "the terms differ: the party whose file has it removes that column, or " +
-  "you agree on the terms through an invitation (alcove invite, then alcove " +
-  "accept).";
+  `${PLAN} A quick exchange takes its terms from each party's input file and ` +
+  "--linkage-strategy, so you both pass the same --linkage-strategy. A " +
+  "phone, email, street number, ZIP, state, or county column in only one of " +
+  "the two files makes the terms differ: the party whose file has it removes " +
+  "that column. Or agree on the terms through an invitation (alcove invite, " +
+  "then alcove accept).";
 
 describe("the next step beneath a terms refusal", () => {
   test.each([
-    { run: "configured", side: "refused", step: CONFIGURED_REFUSED },
-    { run: "configured", side: "partner", step: CONFIGURED_PARTNER },
+    { run: "configured", side: "refused", step: CONFIGURED },
+    { run: "configured", side: "partner", step: CONFIGURED },
     { run: "online-invitation", side: "refused", step: ONLINE_INVITATION },
     { run: "online-invitation", side: "partner", step: ONLINE_INVITATION },
     { run: "quick-exchange", side: "refused", step: QUICK },
@@ -107,12 +102,10 @@ describe("the next step beneath a terms refusal", () => {
 
   test("a refusal no run recorded itself on takes the configured step", async () => {
     const { partner } = await bothRefusals();
-    expect(renderFailureForOperator(partner).endsWith(CONFIGURED_PARTNER)).toBe(
-      true,
-    );
+    expect(renderFailureForOperator(partner).endsWith(CONFIGURED)).toBe(true);
   });
 
-  test("a partner that did not accept this party's changed terms takes the partner's step", async () => {
+  test("a partner that did not take this party's terms on takes the same step", async () => {
     const agreement = {
       reference: "DUA-1",
       purpose: "research",
@@ -144,7 +137,7 @@ describe("the next step beneath a terms refusal", () => {
     expect(responder.reason).toBe(declined);
     const rendered = renderFailureForOperator(initiator.reason);
     expect(exitCodeForError(initiator.reason)).toBe(76);
-    expect(rendered.endsWith(`\n${CONFIGURED_PARTNER}`)).toBe(true);
+    expect(rendered.endsWith(`\n${CONFIGURED}`)).toBe(true);
     expect(rendered).not.toContain(PARTNER_REFUSED_NEXT_STEP);
   });
 
@@ -162,13 +155,14 @@ describe("the next step beneath a terms refusal", () => {
       metadata: Metadata;
       partner?: Partial<LinkageTerms>;
       sent?: string[];
+      received?: string[];
       header?: string[];
       hasMetadataBlock?: boolean;
       standing?: TermsStanding;
       csvDelimiter?: string;
     }): Promise<unknown> {
       const { asked, listed = asked, metadata, partner, header } = params;
-      const { sent = [], hasMetadataBlock = true } = params;
+      const { sent = [], received, hasMetadataBlock = true } = params;
       const { standing = "established", csvDelimiter } = params;
       const named = (names: string[]) => names.map((name) => ({ name }));
       const [initiatorConn, responderConn] = createMessagePipe();
@@ -176,7 +170,13 @@ describe("the next step beneath a terms refusal", () => {
         exchangeTerms(
           initiatorConn,
           "initiator",
-          { ...terms, payload: { send: named(sent) } },
+          {
+            ...terms,
+            payload: {
+              send: named(sent),
+              ...(received !== undefined && { receive: named(received) }),
+            },
+          },
           1,
         ),
         exchangeTerms(
@@ -334,7 +334,7 @@ describe("the next step beneath a terms refusal", () => {
         expect(at).toBeGreaterThan(-1);
         const instructions = nextStep.slice(0, at);
         expect(instructions).toContain("accept it.");
-        expect(instructions.endsWith(`\n${CONFIGURED_PARTNER}`)).toBe(!alone);
+        expect(instructions.endsWith(`\n${CONFIGURED}`)).toBe(!alone);
         // The relay cuts the step so (apps/console/src/jobs/cliDriver.ts), and
         // the page again (apps/web/src/exchange/runFailure.ts).
         const cut = (step: string): string =>
@@ -357,9 +357,22 @@ describe("the next step beneath a terms refusal", () => {
           },
         }),
       );
-      expect(
-        rendered.endsWith(`\n${CONFIGURED_PARTNER}\nThe column:\n  - phone`),
-      ).toBe(true);
+      expect(rendered.endsWith(`\n${CONFIGURED}\nThe column:\n  - phone`)).toBe(
+        true,
+      );
+    });
+
+    test("the general step follows where the partner does not send a column too", async () => {
+      const rendered = renderFailureForOperator(
+        await refusedOver({
+          asked: ["phone"],
+          received: ["notes"],
+          metadata: [column("phone")],
+        }),
+      );
+      expect(rendered.endsWith(`\n${CONFIGURED}\nThe column:\n  - phone`)).toBe(
+        true,
+      );
     });
 
     test("the general step follows where a column not asked for is sent too", async () => {
@@ -370,9 +383,9 @@ describe("the next step beneath a terms refusal", () => {
           metadata: [column("phone"), { ...column("fax"), isPayload: true }],
         }),
       );
-      expect(
-        rendered.endsWith(`\n${CONFIGURED_PARTNER}\nThe column:\n  - phone`),
-      ).toBe(true);
+      expect(rendered.endsWith(`\n${CONFIGURED}\nThe column:\n  - phone`)).toBe(
+        true,
+      );
     });
 
     test("a column the configuration does not list takes the general step alone", async () => {
@@ -380,7 +393,7 @@ describe("the next step beneath a terms refusal", () => {
         await refusedOver({ asked: ["phone"], listed: [], metadata: [] }),
       );
       expect(rendered).not.toContain("Your partner asked for");
-      expect(rendered.endsWith(`\n${CONFIGURED_PARTNER}`)).toBe(true);
+      expect(rendered.endsWith(`\n${CONFIGURED}`)).toBe(true);
     });
   });
 

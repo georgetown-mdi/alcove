@@ -96,6 +96,7 @@ import {
 } from "./keyStoreWords";
 import { missingDrive, noDriveFact, noDriveStep } from "./missingDrive";
 import { TRUST_THE_NETWORK_CA } from "./outboundAccess";
+import { CONFIGURED_TERMS_PLAN } from "./termsRefusalRemedy";
 
 /**
  * Which flag bounds this run's wait for the partner: `--accept-timeout` for an
@@ -517,15 +518,19 @@ const termsChangeNotTaken = (
   switch (reason) {
     case "unattended":
     case "not-continuable":
-      return termsApplyCommand === undefined
-        ? "To fix, review and apply them with alcove terms apply, then run " +
-            "the exchange again."
-        : "To fix, review and apply them, then run the exchange again:\n" +
-            `  ${termsApplyCommand}`;
+      return (
+        `${CONFIGURED_TERMS_PLAN} To apply theirs, review and apply them` +
+        (termsApplyCommand === undefined
+          ? " with alcove terms apply."
+          : `:\n  ${termsApplyCommand}`)
+      );
     case "would-not-load":
-      return "Ask your partner about the change.";
+      return CONFIGURED_TERMS_PLAN;
     case "declined":
-      return `${ASKED_AGAIN_STEP} your partner about the change.`;
+      return (
+        `${CONFIGURED_TERMS_PLAN} To apply theirs, run the exchange again ` +
+        "and answer yes."
+      );
   }
 };
 

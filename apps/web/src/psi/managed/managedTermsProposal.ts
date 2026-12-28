@@ -25,7 +25,7 @@ import type { TermsChange } from "@alcove/core/protocolSetup";
 import type { TermsDelta } from "@alcove/core/linkageTermsNegotiation";
 
 /**
- * A run whose operator took on the partner's changed terms that it could not
+ * A run whose operator took on partner terms that it could not
  * continue under: the stored exchange holds them, and core refused this run,
  * which was prepared under the terms they replace. Nothing about the
  * exchange failed; the next run holds the new terms.
@@ -33,8 +33,8 @@ import type { TermsDelta } from "@alcove/core/linkageTermsNegotiation";
 export class ManagedTermsChangeTakenOnError extends Error {
   constructor(options: { cause: unknown }) {
     super(
-      "your partner's changed linkage terms were saved to this exchange; " +
-        "they change terms this run was prepared under, so it stopped before " +
+      "your partner's linkage terms were saved to this exchange; they differ " +
+        "from the terms this run was prepared under, so it stopped before " +
         "any linkage key or payload was sent",
       options,
     );
@@ -49,9 +49,7 @@ export class ManagedTermsChangeTakenOnError extends Error {
  */
 export class ManagedTermsProposalNotStoredError extends Error {
   constructor() {
-    super(
-      "the terms change shown is no longer the one stored for this exchange",
-    );
+    super("the terms shown are no longer the ones stored for this exchange");
     this.name = "ManagedTermsProposalNotStoredError";
   }
 }
@@ -152,23 +150,23 @@ export async function declineManagedTermsProposal(id: string): Promise<void> {
   await clearManagedExchangeTermsProposal(id);
 }
 
-/** Why a run did not take on its partner's changed terms: the operator
+/** Why a run did not take on its partner's terms: the operator
  * declined at the prompt. */
 export const TERMS_CHANGE_DECLINED_REASON =
-  "you declined your partner's changed linkage terms, so the run stopped " +
+  "you declined your partner's linkage terms, so the run stopped " +
   "before any linkage key or payload was sent and this exchange was not changed";
 
-/** Why a run did not take on its partner's changed terms: a scheduled run had
+/** Why a run did not take on its partner's terms: a scheduled run had
  * nobody to ask. */
 export const TERMS_CHANGE_UNATTENDED_REASON =
-  "your partner's linkage terms changed and a scheduled run cannot ask you " +
-  "about the change, so it stopped before any linkage key or payload was sent; " +
-  "open this exchange to apply or decline the change";
+  "your partner's linkage terms and yours differ and a scheduled run cannot " +
+  "ask you about them, so it stopped before any linkage key or payload was " +
+  "sent; open this exchange to apply or decline theirs";
 
 /** What an unattended refusal adds when the change could not be kept for the
  * next visit. */
 export const TERMS_CHANGE_NOT_KEPT_REASON =
-  "the change could not be kept for your next visit";
+  "their terms could not be kept for your next visit";
 
 /**
  * The write an accepted `change` makes to the stored exchange: the `run`
