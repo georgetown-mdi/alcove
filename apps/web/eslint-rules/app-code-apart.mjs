@@ -10,12 +10,12 @@
  *
  * Every form is refused alike: a type-only import and an `import()` as much as
  * a static import or a re-export. An `import()` whose specifier is composed at
- * runtime cannot be read, so it is refused as well. A worker's
- * `new URL(..., import.meta.url)` is not read.
+ * runtime cannot be read, so it is refused as well. Two forms are not read: a
+ * worker's `new URL(..., import.meta.url)` and `import.meta.glob`.
  *
  * An exception names one file and one module it may import. One that is not
  * needed is reported on the file it names. The rule reads one file at a time,
- * so it does not find an exception or a listed file that was deleted:
+ * so it does not find an exception for a file that was deleted:
  * scripts/eslint-web-app-code-apart.test.mjs does.
  */
 
@@ -75,8 +75,6 @@ const rule = {
           // The console's client of its own server: shared code may import it,
           // and the web app's code may not.
           consoleClientPatterns: strings,
-          // The web app's files that no pattern names, from src/.
-          webFiles: strings,
           // Each excepted file, with the modules it may import.
           exceptions: { type: "object", additionalProperties: strings },
         },
@@ -84,7 +82,6 @@ const rule = {
           "consolePatterns",
           "webPatterns",
           "consoleClientPatterns",
-          "webFiles",
           "exceptions",
         ],
         additionalProperties: false,
@@ -112,9 +109,7 @@ const rule = {
     };
     const isConsole = matcher(options.consolePatterns);
     const isConsoleClient = matcher(options.consoleClientPatterns);
-    const isWebByName = matcher(options.webPatterns);
-    const webFiles = new Set(options.webFiles.map(moduleName));
-    const isWeb = (name) => webFiles.has(name) || isWebByName(name);
+    const isWeb = matcher(options.webPatterns);
 
     const refusal = (target) => {
       if (isConsole(file))
@@ -157,7 +152,7 @@ const rule = {
           context.report({ node: source, messageId: "unreadable" });
         else check(source);
       },
-      "TSImportType Literal": check,
+      TSImportType: checkSource,
       "Program:exit"(node) {
         for (const target of allowed)
           if (!needed.has(moduleName(target)))

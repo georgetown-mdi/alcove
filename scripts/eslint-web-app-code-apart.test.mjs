@@ -10,7 +10,7 @@ import { withoutTypeAwareLayer } from "./eslint-strip-type-aware-layer.mjs";
 // share apart inside apps/web/src (apps/web/eslint-rules/app-code-apart.mjs).
 // Each case is linted through the repository's own config, so a block that
 // stops applying to a tree fails here. The rule reads one file at a time, so a
-// deleted file its options still name is found here too.
+// deleted file an exception still names is found here too.
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SOURCE = resolve(repoRoot, "apps/web/src");
@@ -41,9 +41,8 @@ const config = await eslint.calculateConfigForFile(
 const [, options] = config.rules[RULE];
 
 const CONSOLE = "console/ConsoleLobby.tsx";
-const WEB = "exchange/WebLobby.tsx";
-const WEB_BY_FOLDER = "recurring/SavedExchanges.tsx";
-const WEB_BY_LIST = "exchange/VerifyReceiptScreen.tsx";
+const WEB = "web/WebLobby.tsx";
+const WEB_RECURRING = "recurring/SavedExchanges.tsx";
 const SHARED = "exchange/Lobby.tsx";
 
 const CONSOLE_IMPORTS_WEB =
@@ -56,28 +55,24 @@ const SHARED_IMPORTS_WEB =
   /^Code both apps share must not import src\/\S+, which is the web app's own/;
 
 const REFUSED = [
-  [CONSOLE, "@exchange/WebLobby", CONSOLE_IMPORTS_WEB],
-  [CONSOLE, "../exchange/WebLobby", CONSOLE_IMPORTS_WEB],
-  [CONSOLE, "@/exchange/WebLobby", CONSOLE_IMPORTS_WEB],
-  [CONSOLE, "../../src/exchange/WebLobby", CONSOLE_IMPORTS_WEB],
-  [CONSOLE, "@exchange/WebLobby.tsx", CONSOLE_IMPORTS_WEB],
-  [CONSOLE, "@exchange/webInviterScreenModel", CONSOLE_IMPORTS_WEB],
-  [CONSOLE, "@exchange/useWebInviterExchange", CONSOLE_IMPORTS_WEB],
-  [CONSOLE, "@exchange/browserInviterRun", CONSOLE_IMPORTS_WEB],
-  [CONSOLE, "@exchange/useBrowserRun", CONSOLE_IMPORTS_WEB],
-  [CONSOLE, "@exchange/VerifyReceiptScreen", CONSOLE_IMPORTS_WEB],
+  [CONSOLE, "@web/WebLobby", CONSOLE_IMPORTS_WEB],
+  [CONSOLE, "../web/WebLobby", CONSOLE_IMPORTS_WEB],
+  [CONSOLE, ".././web/WebLobby", CONSOLE_IMPORTS_WEB],
+  [CONSOLE, "@/web/WebLobby", CONSOLE_IMPORTS_WEB],
+  [CONSOLE, "../../src/web/WebLobby", CONSOLE_IMPORTS_WEB],
+  [CONSOLE, "@web/WebLobby.tsx", CONSOLE_IMPORTS_WEB],
   [CONSOLE, "@recurring/SavedExchanges", CONSOLE_IMPORTS_WEB],
   [WEB, "@console/ConsoleLobby", WEB_IMPORTS_CONSOLE],
   [WEB, "@psi/jobClient/jobFolder", WEB_IMPORTS_CONSOLE],
-  [WEB_BY_FOLDER, "@console/ConsoleLobby", WEB_IMPORTS_CONSOLE],
-  [WEB_BY_LIST, "../console/ConsoleLobby", WEB_IMPORTS_CONSOLE],
+  [WEB, "../console/ConsoleLobby", WEB_IMPORTS_CONSOLE],
+  [WEB_RECURRING, "@console/ConsoleLobby", WEB_IMPORTS_CONSOLE],
   ["routes/saved.index.tsx", "@console/ConsoleLobby", WEB_IMPORTS_CONSOLE],
   [SHARED, "@console/ConsoleLobby", SHARED_IMPORTS_CONSOLE],
-  [SHARED, "./WebLobby", SHARED_IMPORTS_WEB],
+  [SHARED, "../web/WebLobby", SHARED_IMPORTS_WEB],
   [SHARED, "@recurring/SavedExchanges", SHARED_IMPORTS_WEB],
   ["components/AppPage.tsx", "@console/ConsoleLobby", SHARED_IMPORTS_CONSOLE],
   ["routes/__root.tsx", "@console/ConsoleLobby", SHARED_IMPORTS_CONSOLE],
-  ["routes/__root.tsx", "@exchange/WebLobby", SHARED_IMPORTS_WEB],
+  ["routes/__root.tsx", "@web/WebLobby", SHARED_IMPORTS_WEB],
 ];
 
 const ALLOWED = [
@@ -87,13 +82,14 @@ const ALLOWED = [
   [CONSOLE, "@alcove/console-job-api/jobHandoff"],
   [WEB, "@exchange/Lobby"],
   [WEB, "@recurring/SavedExchanges"],
-  [WEB, "@exchange/VerifyReceiptScreen"],
-  [WEB_BY_FOLDER, "@exchange/WebLobby"],
+  [WEB, "./WebInviterScreen"],
+  [WEB_RECURRING, "@web/WebLobby"],
   [SHARED, "@components/AppPage"],
   [SHARED, "@psi/jobClient/jobFolder"],
-  // A name that only begins like one of the console's or the web app's.
-  [SHARED, "./consoleish"],
-  [SHARED, "./website"],
+  // Paths that only begin like the console's or the web app's.
+  [SHARED, "../consoleish/a"],
+  [SHARED, "../website/a"],
+  [SHARED, "./webFailureRemedy"],
 ];
 
 const FORMS = [
@@ -137,6 +133,17 @@ describe("the web app's app-code rule", { timeout: 60_000 }, () => {
       expect(await messagesFor(file, write(specifier))).toEqual([]);
     });
   }
+
+  it("reads an import type's specifier and not its type arguments", async () => {
+    const source = (specifier, argument) =>
+      `export type B = import("${specifier}").A<"${argument}">;\n`;
+    expect(
+      await messagesFor(SHARED, source("./WorkShell", "@console/ConsoleLobby")),
+    ).toEqual([]);
+    expect(
+      await messagesFor(SHARED, source("@console/ConsoleLobby", "./WorkShell")),
+    ).toEqual([expect.stringMatching(SHARED_IMPORTS_CONSOLE)]);
+  });
 
   it.each([CONSOLE, WEB, SHARED])(
     "refuses a dynamic import of a composed specifier in %s",
@@ -187,10 +194,7 @@ describe("the app-code rule's exceptions", { timeout: 60_000 }, () => {
   });
 
   it("names files that exist", () => {
-    const named = [
-      ...options.webFiles,
-      ...exceptions.flatMap(([file, targets]) => [file, ...targets]),
-    ];
+    const named = exceptions.flatMap(([file, targets]) => [file, ...targets]);
     expect(named.filter((file) => !existsSync(resolve(SOURCE, file)))).toEqual(
       [],
     );

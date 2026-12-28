@@ -146,8 +146,8 @@ const seatWarningSinkBan = {
     "Fold an onWarning or onNotice message through appendSanitizedRunWarning (src/psi/runWarnings.ts): it is the one display boundary the run surfaces share, and the manager composes its warnings raw because that boundary escapes them exactly once.",
 };
 
-// The dependency direction between the app's layers. Three directories sit BELOW
-// the three product directories -- src/exchange, src/recurring and src/console --
+// The dependency direction between the app's layers. Three directories sit below
+// the product directories -- src/exchange, src/web, src/recurring, src/console --
 // so none of them may import from a product: src/psi (the protocol and the run
 // models), src/components (the React pieces more than one product renders) and
 // src/utils (the helpers every layer shares). Direction is what keeps the headless
@@ -206,7 +206,7 @@ const productDirectorySpecifierBan = {
     ":matches(ImportDeclaration, ExportNamedDeclaration, ExportAllDeclaration, ImportExpression)" +
     ` > Literal.source[value=/${productDirectoryBanPattern}/]`,
   message: productDirectoryBanMessage(
-    "src/console, src/exchange or src/recurring",
+    "src/console, src/exchange, src/recurring, or src/web",
   ),
 };
 
@@ -223,51 +223,12 @@ const dynamicImportLiteralBan = {
 };
 
 // Whose code each file under src/ is, for the rule that keeps each app's own
-// code apart (eslint-rules/app-code-apart.mjs). A file named here by neither
-// app is shared, as src/components, src/psi, and src/utils are.
-//
-// `webFiles` lists the files of src/exchange that only the web app's screens
-// load and whose names do not say so. To use one in the console, delete its
-// line, which makes it shared.
+// code apart (eslint-rules/app-code-apart.mjs). A file no pattern matches is
+// shared, as src/exchange, src/components, src/psi, and src/utils are.
 const appCode = {
   consolePatterns: ["^console/"],
   consoleClientPatterns: ["^psi/jobClient/"],
-  webPatterns: [
-    "^recurring/",
-    "^routes/saved\\.",
-    "^exchange/(use)?([Ww]eb|[Bb]rowser)[A-Z]",
-  ],
-  webFiles: [
-    "web/AcceptorHostedSftpCard.tsx",
-    "web/AcceptorSaveOffer.tsx",
-    "web/DefaultRelayNotice.tsx",
-    "web/DroppedFileIntake.tsx",
-    "web/ExchangeConnectionSettings.tsx",
-    "web/ExchangeRelayCheck.tsx",
-    "web/HostedSftpConnectionFields.tsx",
-    "web/InviterRelayCheck.tsx",
-    "web/ManageExchangeOffer.tsx",
-    "web/ResumeInvitation.tsx",
-    "web/SamplePartnerFileStatus.tsx",
-    "web/SavedExchangeOffer.tsx",
-    "web/SftpRelaySetting.tsx",
-    "web/SignedReceiptCard.tsx",
-    "web/TurnProviderFields.tsx",
-    "web/VerifyReceiptScreen.tsx",
-    "web/acceptorExchange.ts",
-    "web/invitationMessage.ts",
-    "web/inviterRelayCheckModel.ts",
-    "web/recurringSetup.ts",
-    "web/sampleInvitationRecord.ts",
-    "web/savedExchangeOfferModel.ts",
-    "web/savedExchangeSigning.tsx",
-    "web/useFailedRunRecord.ts",
-    "web/useFinishedRunTurnToken.ts",
-    "web/useResumableInvitation.tsx",
-    "web/useRunSecretRetry.tsx",
-    "web/useSupersedingCsvRead.ts",
-    "web/verifyReceiptModel.ts",
-  ],
+  webPatterns: ["^web/", "^recurring/", "^routes/saved\\."],
   exceptions: {
     // The routes that choose a screen by the build variable load both apps'.
     "routes/accept.tsx": [
@@ -301,10 +262,7 @@ const appCode = {
       "console/partnerCertificateRefusal.ts",
       "console/quickExchangeSftpRefusal.ts",
       "console/sftpConnectionForm.ts",
-      "exchange/webFailureRemedy.ts",
     ],
-    "exchange/oneOffTurnKey.ts": ["exchange/webFailureRemedy.ts"],
-    "console/consoleFailureCause.ts": ["exchange/webFailureRemedy.ts"],
     // The create and accept steps both apps show, where they read a setting or
     // a refusal only the console has.
     "exchange/acceptorModel.ts": ["console/signalingServerModel.ts"],

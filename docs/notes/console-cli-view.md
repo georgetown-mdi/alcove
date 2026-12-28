@@ -105,7 +105,7 @@ Among the checks the console keeps are:
 1. `alcove config show` and `alcove check`. This step stands alone: the CLI gains a check of a configuration, useful without the console. Whether the check is its own command or an `alcove doctor` subcommand on doctor's verdict contract ([CLI_DOCTOR.md](../spec/CLI_DOCTOR.md)) is settled when this step is built.
 2. Give the console's open and review screens the answers they give, and delete the console's own checks one small pull request at a time. Done: the open and the review step show what `alcove check` found, and the key-file check stays ([What is removed](#what-is-removed)).
 3. Draw the less-used settings forms from the shared list of settings, and keep the hand-built create and accept forms. Done: the review step of an opened configuration shows them under **Other settings in alcove.yaml** ([CONSOLE.md](../CONSOLE.md#opening-a-configuration-from-your-folder)).
-4. Share whole screens between the web app and the console's page, which stays in `apps/web/src/console/`, with each app passing in what differs.
+4. Share whole screens between the web app and the console's page, which stays in `apps/web/src/console/`, with each app passing in what differs. Decided on 2026-12-26, replacing this note's earlier plan to move the page into `apps/console`: the page does not move into a folder of its own. The owner left the choice to the maintainers' session and asked for reuse between the two apps.
 
 ## Costs
 
