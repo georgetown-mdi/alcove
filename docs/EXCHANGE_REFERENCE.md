@@ -1590,7 +1590,7 @@ allowed_blank_columns:
 - **A listed column runs as it did without the check.** Keys that read it find no matches, and the other keys run. Each name is written as your input's header has it. `alcove exchange` warns about a name the input file does not have.
 - **What your partner learns.** Alcove does not tell your partner about this setting: it is not a linkage term, and it is not in an invitation, a terms update, or the exchange record. Your partner's software may be able to tell that the column had no values.
 
-`--allow-blank-column` names the columns on a command that has no configuration yet, and is saved here where the command writes one ([A column with no values](CLI.md#a-column-with-no-values)). The console sets the key under **Other settings in alcove.yaml** on the "Review & create" step of an opened file.
+`--allow-blank-column` names the columns on a command that has no configuration yet, and is saved here where the command writes one ([A column with no values](CLI.md#a-column-with-no-values)). The console sets the key under **Other settings in alcove.yaml** on the "Review & create" step of an opened file. The web application sets it with the checkbox **May be blank**, shown under a blank column where you set up the columns of an exchange, and under **Local settings** on a saved exchange's page. It keeps the choice in the saved exchange, its backup, and its export to the command line.
 
 ---
 
@@ -2034,7 +2034,7 @@ The cells:
 | `retention_disposition` | authored (`alcove config set`) | authored | authored |
 | `include_own_columns` | authored (`alcove config set`) | authored | authored |
 | `include_matching_key` | authored (`--include-matching-key` overrides it for one run) | authored | carried |
-| `allowed_blank_columns` | authored (`alcove config set`, or `--allow-blank-column` for a new configuration) | authored (under Other settings) | refused |
+| `allowed_blank_columns` | authored (`alcove config set`, or `--allow-blank-column` for a new configuration) | authored (under Other settings) | authored (the "May be blank" checkbox at setup and on a saved exchange's page) |
 | `csv_delimiter` | authored | authored | authored |
 | `format_version` | authored (written by `alcove init`, `alcove invite`, and `alcove accept`, or by `alcove config set`) | not applicable | carried |
 | `about` | carried | carried (shown under Other settings, which can remove it) | carried |
@@ -2049,7 +2049,6 @@ A refused cell has one of these reasons:
 - **The web application stores no credential and connects with this browser's own settings**, so a connection setting outside the locator the invitation named is refused on import; which settings and why: [MANAGED_EXCHANGE_RECORD.md](spec/MANAGED_EXCHANGE_RECORD.md#the-connection-block-credential-free-by-composition).
 - **The console runs an opened file in place**, so its connection block runs as the file states it. What it refuses to open: [SERVER_JOB_CONFIGURATION.md](spec/SERVER_JOB_CONFIGURATION.md#what-it-refuses).
 - **It belongs in the key file.** `authentication.shared_secret` and `authentication.expires` belong in the key file beside the configuration, not in the configuration, so the web application refuses a file that states either.
-- **The web application does not stop a run for a blank column**, so it has no use for `allowed_blank_columns` and refuses a file that has it, naming the setting.
 
 ---
 

@@ -173,6 +173,12 @@ More detail: [What the two files hold](../../docs/MANAGED_EXCHANGE.md#exporting-
 While the window is open, save the file in the folder as `input.csv`: the app looks for it about once a minute and starts the run once the file has stopped changing. Allow a few minutes before the window closes.
 After the window closes, wait for the next one, or agree on a time with your partner and each choose **Run exchange** on the exchange's page.
 
+## When a column is blank
+
+"The run stopped before connecting" with a column's name means that column has no usable value in any row of `input.csv`. Nothing left your computer, and the app does not try again in that window.
+If the file is wrong, save a corrected `input.csv` in the folder. If the column is meant to be empty, tick **May be blank** for it under **Local settings** on the exchange's page and choose **Save settings**.
+Then wait for the next window, or agree on a time with your partner and each choose **Run exchange** on the exchange's page.
+
 ## When a run is missed
 
 "Your partner did not arrive" means nothing was exchanged and none of your records left your computer. "This app was not running during the window" means the same, and that the cause was on your side: this computer was off or asleep, or the app was closed ([Keep it running](./web-schedule.md#6-each-of-you-keep-it-running)). In both cases the app tries again at the next window, and no sooner: for a quarterly exchange, that is 91 days later.
