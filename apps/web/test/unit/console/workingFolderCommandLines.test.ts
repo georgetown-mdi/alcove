@@ -17,7 +17,7 @@ import {
   identityRegenerationNotice,
   pickedIdentityCreateCommand,
 } from "@psi/receiptsModel";
-import { PASTED_TEXT_ESCAPING_NOTE } from "@recurring/scheduledRunCommand";
+import { PASTED_TEXT_ESCAPING_NOTE } from "@psi/scheduledRunCommand";
 import { alcoveVersion } from "@utils/clientConfig";
 
 import type { SigningKeyInUse } from "@psi/receiptsModel";

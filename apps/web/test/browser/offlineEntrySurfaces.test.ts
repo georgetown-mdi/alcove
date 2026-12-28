@@ -14,14 +14,14 @@ import {
   acceptorVerdict,
 } from "@exchange/acceptorColumnsModel";
 import { AcceptorColumnsStep } from "@exchange/AcceptorColumnsStep";
-import { WebLobby } from "@exchange/WebLobby";
+import { WebLobby } from "@web/WebLobby";
 
 import {
   DIRECT_DEDUPLICATE_DEFAULT,
   DIRECT_LINKAGE_STRATEGY_DEFAULT,
 } from "@console/directExchangeModel";
 import { DirectConfirmSection } from "@console/DirectConfirmSection";
-import { WebInviterScreen as InviterScreen } from "@exchange/WebInviterScreen";
+import { WebInviterScreen as InviterScreen } from "@web/WebInviterScreen";
 import { OFFLINE_EXCHANGE_REASON } from "@psi/offlineExchangeGate";
 import styles from "@styles/app.module.css";
 

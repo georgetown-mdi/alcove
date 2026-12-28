@@ -6,12 +6,13 @@ import { NewTabLink } from "@components/NewTabLink";
 import { PROJECT_SITE_URL } from "@components/projectLinks";
 import styles from "@styles/app.module.css";
 
-import { handoffInputName } from "@recurring/scheduledRunCommand";
-import { nativeRunLines } from "@recurring/nativeRunLines";
+import { handoffInputName } from "@psi/scheduledRunCommand";
+
+import { nativeRunLines } from "./nativeRunLines";
 
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
 import type { ReactNode } from "react";
-import type { ShownNativeRunLines } from "@recurring/nativeRunLines";
+import type { ShownNativeRunLines } from "./nativeRunLines";
 
 const NATIVE_SCHEDULE_DOC_URL = `${PROJECT_SITE_URL}/docs/NATIVE_INSTALL#run-it-on-a-schedule`;
 

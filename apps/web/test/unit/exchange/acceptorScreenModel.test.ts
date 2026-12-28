@@ -11,7 +11,7 @@ import {
   acceptorSampleInUse,
   launchedDefaultRelayOn,
   webAcceptorScreenReducer,
-} from "@exchange/webAcceptorScreenModel";
+} from "@web/webAcceptorScreenModel";
 import {
   acceptorColumnsEditorState,
   acceptorDisclosedColumns,
@@ -26,7 +26,7 @@ import { samplePartnerFile } from "@exchange/sampleData";
 import type {
   WebAcceptorScreenAction,
   WebAcceptorScreenState,
-} from "@exchange/webAcceptorScreenModel";
+} from "@web/webAcceptorScreenModel";
 import type { AcceptableInvitation } from "@psi/acceptInvitation";
 import type { AcceptorAcquiredCsv } from "@exchange/acceptorColumnsModel";
 import type { AlertContent } from "@components/csvIntake";

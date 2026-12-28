@@ -51,7 +51,7 @@ function atFile(text: string): string {
 }
 
 /** The message the web app offers an inviter to copy, in the layout its own
- * test pins (apps/web/test/unit/exchange/invitationMessage.test.ts): the link
+ * test pins (apps/web/test/unit/web/invitationMessage.test.ts): the link
  * alone on its line, then a blank line. */
 function webInvitationMessage(deepLink: string): string {
   return [

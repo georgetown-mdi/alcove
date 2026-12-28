@@ -47,7 +47,6 @@ import {
 } from "@exchange/RunSurface";
 import { RecordDownload } from "@exchange/RecordDownload";
 import { StatusPanel } from "@exchange/StatusPanel";
-import { reattachedRunState } from "@exchange/reattachedRunState";
 import { useJobExchangeRecordOffer } from "@exchange/useJobExchangeRecordOffer";
 
 import { DiagnosticLogPanel } from "./DiagnosticLogPanel";
@@ -56,6 +55,7 @@ import { ReceiptDownload } from "./ReceiptDownload";
 import { RecurringHandoff } from "./RecurringHandoff";
 import { TermsChangeRecovery } from "./TermsChangeRecovery";
 import { foundRunTrustAnsweredStep } from "./partnerCertificateRefusal";
+import { reattachedRunState } from "./reattachedRunState";
 
 import type { ConfigurationRewrites } from "./ConfigurationRewriteButton";
 import type { ConsoleJobSeat } from "@psi/jobClient/consoleJobAttachment";

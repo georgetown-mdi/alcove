@@ -66,10 +66,10 @@ import {
   ensureManagedSftpClientKey,
   getManagedSftpClientKey,
 } from "@psi/managed/managedSftpClientKey";
-import { SFTP_RELAY_BLANK_SAVE } from "@exchange/SftpRelaySetting";
+import { SFTP_RELAY_BLANK_SAVE } from "@web/SftpRelaySetting";
 import { SIDE_LABELS } from "@recurring/managedDetailModel";
 import { SIGNING_IDENTITY_IMPORT_TITLE } from "@recurring/ImportSigningIdentityQuestion";
-import { WebLobby } from "@exchange/WebLobby";
+import { WebLobby } from "@web/WebLobby";
 import { composeManagedCronExport } from "@psi/managed/managedCronExport";
 import styles from "@styles/app.module.css";
 import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";

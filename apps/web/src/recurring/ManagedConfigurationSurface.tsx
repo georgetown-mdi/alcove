@@ -4,6 +4,7 @@ import { Alert, Button } from "@mantine/core";
 import { Link } from "@tanstack/react-router";
 
 import { DisclosureSection } from "@components/DisclosureSection";
+import { RunCommandLines } from "@components/RunCommandLines";
 import { triggerBlobDownload } from "@components/blobDownload";
 
 import { updateManagedExchangeLocalFields } from "@psi/managed/managedExchangeStore";
@@ -37,7 +38,6 @@ import {
 import { ConfigRowItem } from "./ManagedExchangeDetail";
 import { DeleteExchangeButton } from "./SavedExchanges";
 import { LocalDocumentFields } from "./LocalDocumentFields";
-import { RunCommandLines } from "./RunCommandLines";
 import { ScheduledRunLinesView } from "./ScheduledRunLinesView";
 import { commandLineRunListsRelay } from "./localDocumentFieldsModel";
 import { useLocalFieldsDraft } from "./useLocalFieldsDraft";

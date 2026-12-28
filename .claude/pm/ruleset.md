@@ -359,9 +359,9 @@ Projects, each with its finish line:
 - **Alcove on Windows** (board 9): on a real Windows PC a person completes one
   exchange and one scheduled exchange two ways: with the app from the installer
   on a release, and with Docker from the commands the setup script prints.
-- **Console as a view of the command line** (board 9): the console is its own
-  app, shows the CLI's answers in place of its own checks, and shares its
-  invite and accept screens with the web app.
+- **Console as a view of the command line** (board 9): the console's
+  page, in `apps/web/src/console/`, shows the CLI's answers in place of its
+  own checks and shares whole screens with the web app.
 - **Split into packages** (boards 9 and 10): `packages/core` is gone and its
   code sits in packages named for a subject; `apps/web` and `apps/cli` are in
   folders named for a subject; and the relay host runs only files from the

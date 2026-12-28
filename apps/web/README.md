@@ -25,13 +25,14 @@ An invitation created on this server carries `localhost` as its address, so it o
 
 ## Source layout
 
-`src/` holds three products and the layers below them. Each `@`-prefixed alias in
+`src/` holds the products and the layers below them. Each `@`-prefixed alias in
 the list is registered in `vite.config.ts` (`srcAliases`); `tsconfig.json`
 resolves them through its `@*` catch-all.
 
 | Path               | Alias          | What it holds                                                                                                                              |
 | ------------------ | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `src/exchange/`    | `@exchange`    | The one-off exchange: the invite, accept and verify screens and their models, and the web app's `/direct` page                             |
+| `src/exchange/`    | `@exchange`    | The one-off exchange: the steps, run, and models of the invite and accept screens both apps show                                           |
+| `src/web/`         | `@web`         | What only the web app renders of it: its start, invite, accept, and verify screens, their run in the browser, and its `/direct` page       |
 | `src/recurring/`   | `@recurring`   | The recurring-exchange manager: the saved list, the managed run surface, schedules                                                         |
 | `src/console/`     | `@console`     | What only the console build renders: the quick exchange screen, the mount file pickers, SFTP authoring, the server-job settings cards      |
 | `src/psi/`         | `@psi`         | The protocol and run models, React-free, with a subdirectory per feature below                                                             |
@@ -58,7 +59,7 @@ what a page is served with
 files ([`@alcove/sample-data`](../../packages/sample-data/README.md)).
 
 The direction runs one way: `src/components`, `src/psi` and `src/utils` sit
-below the three product directories and must not import from them, which is what
+below the product directories and must not import from them, which is what
 keeps the headless scheduled runner -- it enters through `src/psi` -- out of the
 screens' graph. Three rules in `eslint.config.js` enforce it:
 `no-restricted-imports` groups for static specifiers, a `no-restricted-syntax`
@@ -68,9 +69,19 @@ since a template literal or a concatenation names a module the other two cannot
 read. `scripts/eslint-web-layer-direction.test.mjs` drives all three. A module
 two layers need belongs in `src/psi` when it is React-free, in `src/components`
 when it is not, and in `src/utils` when it is
-neither. Between the products the graph is not constrained: the recurring
-manager reuses the exchange's run surface, and the exchange screens render the
-console's cards under the console build's own gate.
+neither.
+
+Each app's own code is kept apart as well. The console's is `src/console/`. The
+web app's is `src/web/`, `src/recurring/`, and its two `/saved` routes.
+Everything else is shared. The
+`app-code/keep-apart` rule (`eslint-rules/app-code-apart.mjs`) refuses an import
+from one app's code to the other's, and from shared code to either, type-only
+and dynamic imports included; it does not read a worker's `new URL(...)` or
+`import.meta.glob`. Shared code may import `src/psi/jobClient/`, and
+the web app's own code may not. The config names each exception by file and by
+what it may import, the routes that choose a screen by the build variable among
+them, and the rule reports one that is not needed.
+`scripts/eslint-web-app-code-apart.test.mjs` drives it.
 
 ## Generated route tree
 

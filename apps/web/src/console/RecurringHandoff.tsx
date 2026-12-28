@@ -29,9 +29,9 @@ import {
   bindPathsCaveat,
   handoffInputName,
   runLines,
-} from "@recurring/scheduledRunCommand";
-import { PodmanLines } from "@recurring/PodmanLines";
-import { RunCommandLines } from "@recurring/RunCommandLines";
+} from "@psi/scheduledRunCommand";
+import { PodmanLines } from "@components/PodmanLines";
+import { RunCommandLines } from "@components/RunCommandLines";
 
 import { NativeRecurringHandoff } from "./NativeRecurringHandoff";
 
@@ -39,7 +39,7 @@ import type { ImageRegistry } from "@alcove/printed-run-commands/alcoveImage";
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
 import type { JobRendezvousConfig } from "@psi/jobClient/workInputClient";
 import type { ScheduledRunSource } from "@alcove/printed-run-commands/dockerRunCommand";
-import type { ShownRunLines } from "@recurring/scheduledRunCommand";
+import type { ShownRunLines } from "@psi/scheduledRunCommand";
 import type { WorkingFolderReport } from "@alcove/console-job-api/workingFolder";
 
 /** The full CLI reference the panel points at for the recurring-run details. */

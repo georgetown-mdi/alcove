@@ -35,13 +35,13 @@ import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 import { DefaultCatchBoundary } from "@components/DefaultCatchBoundary";
-import { WebInviterScreen as InviterScreen } from "@exchange/WebInviterScreen";
+import { WebInviterScreen as InviterScreen } from "@web/WebInviterScreen";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
 import { NotFound } from "@components/NotFound";
-import { VerifyReceiptScreen } from "@exchange/VerifyReceiptScreen";
-import { WebAcceptorScreen } from "@exchange/WebAcceptorScreen";
-import { WebDirectExchangeScreen } from "@exchange/WebDirectExchangeScreen";
-import { WebLobby } from "@exchange/WebLobby";
+import { VerifyReceiptScreen } from "@web/VerifyReceiptScreen";
+import { WebAcceptorScreen } from "@web/WebAcceptorScreen";
+import { WebDirectExchangeScreen } from "@web/WebDirectExchangeScreen";
+import { WebLobby } from "@web/WebLobby";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { createManagedSftpExchange } from "@psi/managed/managedSftpClientKey";
 

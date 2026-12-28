@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { ConsoleLobby } from "@console/ConsoleLobby";
-import { WebLobby } from "@exchange/WebLobby";
+import { WebLobby } from "@web/WebLobby";
 import { seo } from "@utils/seo";
 
 /** The start page at its own address: the console's or the web app's, chosen as

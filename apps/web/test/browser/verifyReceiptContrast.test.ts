@@ -24,7 +24,7 @@ import {
   signingKeyHandleFromIdentity,
 } from "@alcove/core/records/signingIdentity";
 
-import { VerifyReceiptScreen } from "@exchange/VerifyReceiptScreen";
+import { VerifyReceiptScreen } from "@web/VerifyReceiptScreen";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { sweepContrast, textContrast } from "./contrastSweep";

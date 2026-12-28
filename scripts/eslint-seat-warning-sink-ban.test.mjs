@@ -70,7 +70,7 @@ const SEAT_FILE = resolve(repoRoot, "apps/web/src/psi/runWarnings.ts");
 // silently uncovered.
 const RAW_ROWS_SEAT_FILE = resolve(
   repoRoot,
-  "apps/web/src/exchange/browserInviterRun.ts",
+  "apps/web/src/web/browserInviterRun.ts",
 );
 
 // Loading the flat config and the typescript-eslint parser for the first time is

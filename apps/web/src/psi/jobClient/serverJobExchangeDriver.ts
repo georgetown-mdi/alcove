@@ -357,7 +357,7 @@ export type JobStatusProbe =
  * create includes {@link activeJobId}, the id of the exchange occupying the
  * console's single slot, parsed from the response body -- the browser
  * re-attaches to it rather than surfacing the "already running" alert (see
- * `exchange/reattachOnBusy`). Present only on a 409 whose body held one.
+ * `console/reattachOnBusy`). Present only on a 409 whose body held one.
  * {@link JobApiRequestError.refusalReason} is the counterpart on a refused (400)
  * or failed (500) create: the fixed token naming a refusal about the console's
  * own mounts, which the intent this browser holds cannot explain. Present only

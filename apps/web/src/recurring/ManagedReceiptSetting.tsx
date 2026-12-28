@@ -8,7 +8,7 @@ import { managedSigningFingerprint } from "@psi/managed/managedExchangeRecord";
 import styles from "@styles/app.module.css";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 
-import { SignedReceiptCard } from "../exchange/SignedReceiptCard";
+import { SignedReceiptCard } from "@web/SignedReceiptCard";
 
 import {
   receiptSettingChange,

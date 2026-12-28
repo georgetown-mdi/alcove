@@ -36,7 +36,7 @@ const NODE_PATH_IMPORT = 'import { posix } from "node:path";\n\nvoid posix;\n';
 // them, each package under the app's rules, and the linkage-compare chokepoint,
 // which has a block of its own.
 const CLIENT_FILES = [
-  "apps/web/src/recurring/scheduledRunCommand.ts",
+  "apps/web/src/psi/scheduledRunCommand.ts",
   "apps/web/src/exchange/Lobby.tsx",
   "apps/web/src/psi/runOutputs.ts",
   "apps/web/src/components/AppPage.tsx",
@@ -53,7 +53,7 @@ const SERVER_ONLY_FILES = [
 describe("web node: import ban", () => {
   it("refuses the hand-off panel's node:path import, naming the import", async () => {
     const hits = await importHits(
-      "apps/web/src/recurring/scheduledRunCommand.ts",
+      "apps/web/src/psi/scheduledRunCommand.ts",
       NODE_PATH_IMPORT,
     );
     expect(hits).toHaveLength(1);

@@ -35,7 +35,7 @@ import { NonExtractableEcdsaP256KeyPair } from "@psi/transport/browserSsh/nonExt
 import { establishBrowserHostKeyTrust } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import { generateInvitation } from "@psi/invitation";
 import { inviterExchangeDataSpec } from "@psi/authoring/advancedInviteTerms";
-import { prepareAcceptorExchange } from "@exchange/acceptorExchange";
+import { prepareAcceptorExchange } from "@web/acceptorExchange";
 import { runExchangeLifecycle } from "@psi/exchangeLifecycle";
 
 import {

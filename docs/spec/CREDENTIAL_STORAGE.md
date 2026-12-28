@@ -858,7 +858,7 @@ a file. The code is `apps/web/src/psi/managed/managedSftpClientKey.ts`.
   Chromium; other browsers not measured). The overview is in
   [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#the-sftp-client-key-at-rest).
 - **Where it is made.** The exchange pages' manage offer (`manageExchange` in
-  `apps/web/src/exchange/WebInviterScreen.tsx` and `AcceptorSaveOffer.tsx`) saves a
+  `apps/web/src/web/WebInviterScreen.tsx` and `AcceptorSaveOffer.tsx`) saves a
   completed SFTP run through `depositManagedExchange`, which calls
   `createManagedSftpExchange` where a WebRTC exchange's save calls
   `createManagedExchange`, and shows the `authorized_keys` line it returns.
@@ -1087,7 +1087,7 @@ code is `apps/web/src/psi/managed/managedExchangeStore.ts` and
   operator leaves the run by the page's own controls. A retry, a run
   resumed after a reload and an accept started again after its token was
   cleared each take it again
-  (`apps/web/src/exchange/useRunSecretRetry.tsx`). Each asks for it, as the
+  (`apps/web/src/web/useRunSecretRetry.tsx`). Each asks for it, as the
   settings do, only where the run mints from the key: the exchange's allowed
   relays keep the provider's TURN host (`runNeedsTurnToken` in
   `apps/web/src/psi/transport/providerTurn.ts`). A browser Back from a run
@@ -1098,7 +1098,7 @@ code is `apps/web/src/psi/managed/managedExchangeStore.ts` and
   token in memory while it shows the finished run with the offer to save it as
   recurring, before and after a save, and clears it when another step of the
   page is shown, by a browser Back included
-  (`apps/web/src/exchange/useFinishedRunTurnToken.ts`). Leaving the page
+  (`apps/web/src/web/useFinishedRunTurnToken.ts`). Leaving the page
   discards it with the page's memory. It is cleared as the run finishes where
   no save is offered with it: a sample run, a run resumed after a reload, a
   run whose finished screen is not the step shown, and an exchange whose
@@ -1168,7 +1168,7 @@ web application writes it nowhere.
   to the SFTP transport beside the connection (`BrowserSftpTransportOptions`
   in `apps/web/src/psi/transport/browserSsh/browserSftpTransport.ts`), and the
   hosted form holds it apart from the connection's values
-  (`HostedSftpConnectionFields`, `apps/web/src/exchange/`).
+  (`HostedSftpConnectionFields`, `apps/web/src/web/`).
 - **The field.** It is a password input with `autocomplete="new-password"`, as
   the console's pasted credential field is, since the value is the SFTP
   server's password and never one the browser saved for this site. Whether a

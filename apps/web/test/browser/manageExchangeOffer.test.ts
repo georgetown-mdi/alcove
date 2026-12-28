@@ -12,7 +12,7 @@ import {
   RETENTION_NOTE_NOTICE_WEB,
   RETENTION_NOTE_PLACEHOLDER,
 } from "@psi/receiptsModel";
-import { ManageExchangeOffer } from "@exchange/ManageExchangeOffer";
+import { ManageExchangeOffer } from "@web/ManageExchangeOffer";
 
 import { createAppMount } from "./renderApp";
 

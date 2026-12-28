@@ -2,10 +2,7 @@ import { useState } from "react";
 
 import { Alert, Button, Radio, TextInput } from "@mantine/core";
 
-import {
-  SFTP_RELAY_BLANK_SAVE,
-  SFTP_RELAY_INTRO,
-} from "@exchange/SftpRelaySetting";
+import { SFTP_RELAY_BLANK_SAVE, SFTP_RELAY_INTRO } from "@web/SftpRelaySetting";
 import {
   parseSftpRelayUrl,
   readSftpRelaySetting,

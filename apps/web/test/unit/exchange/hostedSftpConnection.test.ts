@@ -18,7 +18,7 @@ import {
   SPLIT_DIRECTORY_DISTINCT_REQUIREMENT,
   SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT,
 } from "@psi/sftpServerFields";
-import { acceptorHostedSftpValues } from "@exchange/AcceptorHostedSftpCard";
+import { acceptorHostedSftpValues } from "@web/AcceptorHostedSftpCard";
 
 import type { SFTPEndpoint } from "@alcove/core/config/invitation";
 import type { SftpRelayForExchange } from "@psi/transport/sftpRelaySetting";

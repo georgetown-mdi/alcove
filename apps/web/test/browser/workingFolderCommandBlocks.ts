@@ -1,6 +1,6 @@
 import { expect } from "vitest";
 
-import { PASTED_TEXT_ESCAPING_NOTE } from "@recurring/scheduledRunCommand";
+import { PASTED_TEXT_ESCAPING_NOTE } from "@psi/scheduledRunCommand";
 
 /** The blocks showing one working-folder command per shell, found by the
  * `alcove` arguments the command ends on. */

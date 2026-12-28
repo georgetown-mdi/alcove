@@ -21,7 +21,7 @@ import {
 import { authenticateExchange } from "@psi/authenticateExchange";
 import { generateInvitation } from "@psi/invitation";
 import { inviterExchangeDataSpec } from "@psi/authoring/advancedInviteTerms";
-import { prepareAcceptorExchange } from "@exchange/acceptorExchange";
+import { prepareAcceptorExchange } from "@web/acceptorExchange";
 
 import { HarnessFileDropClient } from "./fileDropTransport";
 

@@ -30,19 +30,19 @@ vi.mock("@console/DirectExchangeScreen", () => ({
 vi.mock("@console/RecoveredExchangePanel", () => ({
   RecoveredExchangePanel: () => "RecoveredExchangePanel ",
 }));
-vi.mock("@exchange/VerifyReceiptScreen", () => ({
+vi.mock("@web/VerifyReceiptScreen", () => ({
   VerifyReceiptScreen: () => "VerifyReceiptScreen ",
 }));
-vi.mock("@exchange/WebAcceptorScreen", () => ({
+vi.mock("@web/WebAcceptorScreen", () => ({
   WebAcceptorScreen: () => "WebAcceptorScreen ",
 }));
-vi.mock("@exchange/WebDirectExchangeScreen", () => ({
+vi.mock("@web/WebDirectExchangeScreen", () => ({
   WebDirectExchangeScreen: () => "WebDirectExchangeScreen ",
 }));
-vi.mock("@exchange/WebInviterScreen", () => ({
+vi.mock("@web/WebInviterScreen", () => ({
   WebInviterScreen: () => "WebInviterScreen ",
 }));
-vi.mock("@exchange/WebLobby", () => ({ WebLobby: () => "WebLobby " }));
+vi.mock("@web/WebLobby", () => ({ WebLobby: () => "WebLobby " }));
 vi.mock("@recurring/SavedExchanges", () => ({
   SavedExchangesHome: () => "SavedExchangesHome ",
 }));

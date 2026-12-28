@@ -24,15 +24,15 @@ import { RECEIPT_DOWNLOAD_LABEL, RunDownloads } from "@exchange/RunSurface";
 import {
   WEB_INVITER_SCREEN_INITIAL,
   webInviterScreenReducer,
-} from "@exchange/webInviterScreenModel";
+} from "@web/webInviterScreenModel";
 import {
   createSigningIdentity,
   deleteSigningIdentity,
   listSigningIdentities,
 } from "@psi/signingIdentityStore";
 import { EXCHANGE_FILES_DEFAULT } from "@exchange/exchangeFilesModel";
-import { SignedReceiptCard } from "@exchange/SignedReceiptCard";
-import { WebReviewCreateSection } from "@exchange/WebReviewCreateSection";
+import { SignedReceiptCard } from "@web/SignedReceiptCard";
+import { WebReviewCreateSection } from "@web/WebReviewCreateSection";
 import { editorFromCsv } from "@psi/inviterEditor";
 
 import certVectorsRaw from "../../../../packages/testkit/vectors/signing-cert-vectors.json?raw";

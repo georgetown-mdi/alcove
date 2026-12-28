@@ -13,8 +13,8 @@ import {
   DefaultRelayNotice,
   INVITED_DEFAULT_RELAY_NOTICE_LEAD,
   OWN_DEFAULT_RELAY_NOTICE_LEAD,
-} from "@exchange/DefaultRelayNotice";
-import { RELAY_OPERATOR_DISCLOSURE } from "@exchange/ExchangeConnectionSettings";
+} from "@web/DefaultRelayNotice";
+import { RELAY_OPERATOR_DISCLOSURE } from "@web/ExchangeConnectionSettings";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 

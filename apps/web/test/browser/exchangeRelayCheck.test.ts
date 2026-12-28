@@ -17,7 +17,7 @@ import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import {
   EXCHANGE_RELAY_CHECK_OPEN_LABEL,
   ExchangeRelayCheck,
-} from "@exchange/ExchangeRelayCheck";
+} from "@web/ExchangeRelayCheck";
 import {
   RELAY_CHECK_START_LABEL,
   exchangeRelayCheckVerdict,

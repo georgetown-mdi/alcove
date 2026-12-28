@@ -11,7 +11,7 @@ import "@mantine/core/styles.css";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
 
-import { WebInviterScreen as InviterScreen } from "@exchange/WebInviterScreen";
+import { WebInviterScreen as InviterScreen } from "@web/WebInviterScreen";
 import { stagesFor } from "@exchange/exchangeRun";
 
 import {

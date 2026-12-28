@@ -18,7 +18,7 @@ import { openOneShotPeerConnection } from "@psi/exchangeLifecycle";
 import { openPeerMessageConnection } from "@psi/transport/peerMessageConnection";
 import { openRunConnectionWithRelayFallback } from "@psi/transport/relayFallback";
 import { prepareAcceptedInvitation } from "@psi/acceptInvitation";
-import { prepareAcceptorExchange } from "@exchange/acceptorExchange";
+import { prepareAcceptorExchange } from "@web/acceptorExchange";
 import { relayPlanForRun } from "@psi/transport/runRelayPlan";
 import { waitForIncomingConnection } from "@psi/transport/waitForConnection";
 

@@ -8,7 +8,7 @@
     The lines are read from schedule-lines.txt, each with the shell it is
     pasted into, the trigger it means to register, and the arguments it means
     docker to receive. The web unit test
-    apps/web/test/unit/recurring/scheduledRunCommand.test.ts writes that file
+    apps/web/test/unit/psi/scheduledRunCommand.test.ts writes that file
     from the line generator and compares it on every run; rewrite it with
     `npx vitest run -u` on that test.
 
@@ -37,7 +37,7 @@
 
     One line is pasted once more, under en-US, with a folder whose name holds
     a $ and a backtick, escaped as the PowerShell sentence of
-    PASTED_TEXT_ESCAPING_NOTE (apps/web/src/recurring/scheduledRunCommand.ts)
+    PASTED_TEXT_ESCAPING_NOTE (apps/web/src/psi/scheduledRunCommand.ts)
     says. The folder the task changes to and the mount docker receives must
     each be that folder as named; a failure names both paths.
 
@@ -430,7 +430,7 @@ Describe 'A pasted folder escaped as the hand-off''s note says' {
     It 'a folder holding a $ and a backtick, each given a backtick, reaches the task and docker intact' -ForEach $escapedCases {
         $folder = $script:EscapedFolder
         # The PowerShell sentence of PASTED_TEXT_ESCAPING_NOTE in
-        # apps/web/src/recurring/scheduledRunCommand.ts: a ` before each $, `,
+        # apps/web/src/psi/scheduledRunCommand.ts: a ` before each $, `,
         # and typographic double quote.
         $escaped = $folder -replace '([$`\u201C\u201D\u201E])', '`$1'
         $intended = @($Arguments | ForEach-Object { $_.Replace($script:Placeholder, $folder) })

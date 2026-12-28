@@ -22,7 +22,7 @@ import {
   CRON_PERCENT_NOTE,
   FOLDER_OWNED_BY_IMAGE_ACCOUNT_NOTE,
   PASTED_TEXT_ESCAPING_NOTE,
-} from "@recurring/scheduledRunCommand";
+} from "@psi/scheduledRunCommand";
 import {
   clearManagedExchanges,
   createManagedExchange,

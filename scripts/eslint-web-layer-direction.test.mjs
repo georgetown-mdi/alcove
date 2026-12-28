@@ -12,7 +12,7 @@ import {
 
 // Coverage of the web app's layer-direction ban (productDirectorySpecifierBan and
 // productDirectoryBans in apps/web/eslint.config.js): src/components, src/psi
-// and src/utils sit below the three product directories and may not import from
+// and src/utils sit below the product directories and may not import from
 // them, nor may the packages that take the same rules (WEB_RULE_PACKAGES in
 // scripts/lib/libraryPackages.mjs) or the console server's source, plus the
 // dynamic-import shape the ban depends on being able to read
@@ -76,8 +76,8 @@ const UTILS = resolve(repoRoot, "apps/web/src/utils/clientConfig.ts");
 const CHOKEPOINT = resolve(repoRoot, "apps/web/src/psi/linkageComparison.ts");
 
 // A product file, to pin that the ban is scoped BELOW the products rather than
-// applied to the whole app: a screen importing a sibling product is the
-// cross-product reuse the split makes visible, not a violation.
+// applied to the whole app. Which product may import which is another rule's
+// (eslint-web-app-code-apart.test.mjs), whose reports directionHits leaves out.
 const PRODUCT = resolve(repoRoot, "apps/web/src/exchange/Lobby.tsx");
 
 // Reserved for the first-parse check, linted by nothing else here.
@@ -121,12 +121,14 @@ const ALIAS_SPECIFIERS = [
   "@console/mountListing",
   "@exchange/Lobby",
   "@recurring/SavedExchanges",
+  "@web/WebLobby",
 ];
 
 const CLIMB_SPECIFIERS = [
   "../console/mountListing",
   "../exchange/Lobby",
   "../recurring/SavedExchanges",
+  "../web/WebLobby",
 ];
 
 // The tsconfig `@*` -> `./src/*` catch-all spells every alias a second way, and a
@@ -138,6 +140,7 @@ const CATCH_ALL_ALIAS_SPECIFIERS = [
   "@/console/mountListing",
   "@/exchange/Lobby",
   "@/recurring/SavedExchanges",
+  "@/web/WebLobby",
 ];
 
 // A climb with a "./" step in it, which leaves no ".." immediately before the
@@ -147,9 +150,11 @@ const STEPPED_CLIMB_SPECIFIERS = [
   ".././console/mountListing",
   ".././exchange/Lobby",
   ".././recurring/SavedExchanges",
+  ".././web/WebLobby",
   "./../console/mountListing",
   "./../exchange/Lobby",
   "./../recurring/SavedExchanges",
+  "./../web/WebLobby",
 ];
 
 const REFUSED_SPECIFIERS = [
@@ -165,6 +170,7 @@ const NESTED_REFUSED_SPECIFIERS = [
   "../../console/mountListing",
   "../../exchange/Lobby",
   "../../recurring/SavedExchanges",
+  "../../web/WebLobby",
 ];
 
 // The stepped climb from one directory deeper.
@@ -172,9 +178,11 @@ const NESTED_STEPPED_CLIMB_SPECIFIERS = [
   "../.././console/mountListing",
   "../.././exchange/Lobby",
   "../.././recurring/SavedExchanges",
+  "../.././web/WebLobby",
   "./../../console/mountListing",
   "./../../exchange/Lobby",
   "./../../recurring/SavedExchanges",
+  "./../../web/WebLobby",
 ];
 
 // Every spelling a nested src/psi file could reach a product with, alias
@@ -193,12 +201,14 @@ const PAST_SRC_SPECIFIERS = [
   "../../src/console/mountListing",
   "../../src/exchange/Lobby",
   "../../src/recurring/SavedExchanges",
+  "../../src/web/WebLobby",
 ];
 
 const NESTED_PAST_SRC_SPECIFIERS = [
   "../../../src/console/mountListing",
   "../../../src/exchange/Lobby",
   "../../../src/recurring/SavedExchanges",
+  "../../../src/web/WebLobby",
 ];
 
 // What the layers below must keep accepting: each other, the shared helpers, and
@@ -212,6 +222,8 @@ const ACCEPTED = [
   ["src/psi", PSI, "./runOutputs"],
   ["src/components", COMPONENTS, "@psi/authoring/advancedInvite"],
   ["apps/console/src", JOBS, "@alcove/csv/file"],
+  // A Node built-in whose last segment is a product directory's name.
+  ["apps/console/src", JOBS, "node:stream/web"],
   ["apps/console/src", JOBS, "@alcove/page-serving/serverConfig"],
   ["apps/console/src", JOBS, "./workdir"],
   ["apps/console/src", JOBS, "@alcove/console-job-api/intentSchemas"],
@@ -302,13 +314,22 @@ describe("the web app's layer-direction ban", { timeout: 60_000 }, () => {
           "**/src/exchange/**",
           "**/src/recurring",
           "**/src/recurring/**",
+          "@web/*",
+          "@/web",
+          "@/web/*",
+          "**/../web",
+          "**/../web/**",
+          "**/src/web",
+          "**/src/web/**",
         ]),
       );
       const [, ...syntax] = config.rules["no-restricted-syntax"] ?? [];
       expect(
         syntax
           .map((option) => option.selector)
-          .filter((selector) => /console\|exchange\|recurring/.test(selector)),
+          .filter((selector) =>
+            /console\|exchange\|recurring\|web/.test(selector),
+          ),
         `${layer}: the direction selector is not among the no-restricted-syntax options at ${filePath}, and it is the half that reads every import form`,
       ).toHaveLength(1);
       expect(
@@ -465,8 +486,8 @@ describe(
     }
 
     // The ban is scoped below the products, exactly as the direction ban it
-    // protects is: a screen composing a specifier reaches nothing the direction
-    // ban is stated over.
+    // protects is. The rule that keeps each app's code apart refuses a composed
+    // specifier there (eslint-web-app-code-apart.test.mjs).
     for (const [shape, argument] of COMPOSED) {
       it(`leaves ${shape} alone in a product directory`, async () => {
         expect(

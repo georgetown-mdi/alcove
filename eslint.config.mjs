@@ -944,6 +944,7 @@ export default tseslint.config(
             "@psi/",
             "@recurring/",
             "@utils/",
+            "@web/",
           ],
           apps: ["apps/web"],
         },

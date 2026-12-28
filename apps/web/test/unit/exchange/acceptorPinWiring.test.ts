@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { runExchangeLifecycle } from "../../../src/psi/exchangeLifecycle.js";
-import { useWebAcceptorExchange } from "../../../src/exchange/useWebAcceptorExchange.js";
+import { useWebAcceptorExchange } from "../../../src/web/useWebAcceptorExchange.js";
 
 import type { AcceptorLaunch } from "../../../src/exchange/useAcceptorExchange.js";
 import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";

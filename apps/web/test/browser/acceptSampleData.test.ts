@@ -18,12 +18,12 @@ import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
 import {
   SAMPLE_INVITATIONS_STORAGE_KEY,
   recordSampleInvitation,
-} from "@exchange/sampleInvitationRecord";
+} from "@web/sampleInvitationRecord";
 import {
   SAMPLE_PARTNER_CSV,
   SAMPLE_PARTNER_FILE_NAME,
 } from "@alcove/sample-data/sampleData";
-import { WebAcceptorScreen } from "@exchange/WebAcceptorScreen";
+import { WebAcceptorScreen } from "@web/WebAcceptorScreen";
 import { stagesFor } from "@exchange/exchangeRun";
 
 import { isolatedColumnName } from "@components/ColumnName";

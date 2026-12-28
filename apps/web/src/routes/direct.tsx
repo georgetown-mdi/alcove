@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { DirectExchangeScreen } from "@console/DirectExchangeScreen";
-import { WebDirectExchangeScreen } from "@exchange/WebDirectExchangeScreen";
+import { WebDirectExchangeScreen } from "@web/WebDirectExchangeScreen";
 import { seo } from "@utils/seo";
 
 /** The quick exchange route: the console runs one, and the web app says where to.

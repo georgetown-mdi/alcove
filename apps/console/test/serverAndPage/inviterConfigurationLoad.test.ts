@@ -125,7 +125,7 @@ import {
 import { JobManager } from "@jobs/jobManager";
 import { composeSftpConfigSpec } from "@jobs/intentConfig";
 import { intentFor } from "@psi/jobClient/serverJobExchangeDriver";
-import { inviterServerJobConfig } from "@exchange/inviterServerJob";
+import { inviterServerJobConfig } from "@console/inviterServerJob";
 
 import { disclosureOf, disclosureOptions } from "@psi/metadataEditing";
 import { importLinkageTerms } from "@psi/linkageTermsIO";

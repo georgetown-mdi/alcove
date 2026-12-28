@@ -1,6 +1,7 @@
 // eslint.config.js
 import pluginRouter from "@tanstack/eslint-plugin-router";
 import { tanstackConfig } from "@tanstack/eslint-config";
+import appCodeApart from "./eslint-rules/app-code-apart.mjs";
 import filledPrimaryContrastScope from "./eslint-rules/filled-primary-contrast-scope.mjs";
 import {
   crossWorkspaceImportBans,
@@ -145,8 +146,8 @@ const seatWarningSinkBan = {
     "Fold an onWarning or onNotice message through appendSanitizedRunWarning (src/psi/runWarnings.ts): it is the one display boundary the run surfaces share, and the manager composes its warnings raw because that boundary escapes them exactly once.",
 };
 
-// The dependency direction between the app's layers. Three directories sit BELOW
-// the three product directories -- src/exchange, src/recurring and src/console --
+// The dependency direction between the app's layers. Three directories sit below
+// the product directories -- src/exchange, src/web, src/recurring, src/console --
 // so none of them may import from a product: src/psi (the protocol and the run
 // models), src/components (the React pieces more than one product renders) and
 // src/utils (the helpers every layer shares). Direction is what keeps the headless
@@ -155,7 +156,7 @@ const seatWarningSinkBan = {
 // A module two layers need belongs in src/psi when it is
 // React-free, in src/components when it is not, and in src/utils when it is
 // neither protocol nor React.
-const productDirectories = ["console", "exchange", "recurring"];
+const productDirectories = ["console", "exchange", "recurring", "web"];
 
 const belowProductDirectories = ["components", "psi", "utils"];
 
@@ -194,18 +195,19 @@ const productDirectoryBans = productDirectories.map((dir) => ({
 // including one with a `./` step in it (`.././exchange/Lobby`), and the climb past
 // `src/` and back down. A segment that merely BEGINS with a product name
 // (`@components/exchangeRecord`) has no `/` or end after it and is not matched, and
-// neither is a workspace package's module (`@alcove/core/exchange`). The
+// neither is a workspace package's module (`@alcove/core/exchange`) or a `node:`
+// built-in (`node:stream/web`). The
 // ImportExpression arm is required rather than hypothetical: no-restricted-imports
 // reads static declarations only, and the app loads modules dynamically
 // (ScheduledExchangeRunner, csvParseController).
-const productDirectoryBanPattern = `^(?!@alcove\\/)(@|.*\\/)(${productDirectories.join("|")})(\\/|$)`;
+const productDirectoryBanPattern = `^(?!@alcove\\/|node:)(@|.*\\/)(${productDirectories.join("|")})(\\/|$)`;
 
 const productDirectorySpecifierBan = {
   selector:
     ":matches(ImportDeclaration, ExportNamedDeclaration, ExportAllDeclaration, ImportExpression)" +
     ` > Literal.source[value=/${productDirectoryBanPattern}/]`,
   message: productDirectoryBanMessage(
-    "src/console, src/exchange or src/recurring",
+    "src/console, src/exchange, src/recurring, or src/web",
   ),
 };
 
@@ -221,13 +223,74 @@ const dynamicImportLiteralBan = {
     "Give a dynamic import below the products a plain string literal: the layer-direction ban reads string specifiers only, so a template literal or a concatenation loads a module past it. Write each branch as its own import() with a literal specifier.",
 };
 
+// Whose code each file under src/ is, for the rule that keeps each app's own
+// code apart (eslint-rules/app-code-apart.mjs). A file no pattern matches is
+// shared, as src/exchange, src/components, src/psi, and src/utils are.
+const appCode = {
+  consolePatterns: ["^console/"],
+  consoleClientPatterns: ["^psi/jobClient/"],
+  webPatterns: ["^web/", "^recurring/", "^routes/saved\\."],
+  exceptions: {
+    // The routes that choose a screen by the build variable load both apps'.
+    "routes/accept.tsx": [
+      "console/ConsoleAcceptorScreen.tsx",
+      "web/WebAcceptorScreen.tsx",
+    ],
+    "routes/direct.tsx": [
+      "console/DirectExchangeScreen.tsx",
+      "web/WebDirectExchangeScreen.tsx",
+    ],
+    "routes/exchange.tsx": [
+      "console/ConsoleInviterScreen.tsx",
+      "web/WebInviterScreen.tsx",
+    ],
+    "routes/index.tsx": [
+      "console/ConsoleLobby.tsx",
+      "console/RecoveredExchangePanel.tsx",
+      "recurring/SavedExchanges.tsx",
+    ],
+    "routes/quick.tsx": ["console/ConsoleLobby.tsx", "web/WebLobby.tsx"],
+    "routes/verify.tsx": [
+      "console/ConsoleVerifyScreen.tsx",
+      "web/VerifyReceiptScreen.tsx",
+    ],
+    // What a failed run says is one table of causes for both apps.
+    "exchange/runFailure.ts": [
+      "console/consoleFailureCause.ts",
+      "console/consoleInvitationModel.ts",
+      "console/filedropRendezvousChoice.ts",
+      "console/mountedConfiguration.ts",
+      "console/partnerCertificateRefusal.ts",
+      "console/quickExchangeSftpRefusal.ts",
+      "console/sftpConnectionForm.ts",
+    ],
+    // The create and accept steps both apps show, where they read a setting or
+    // a refusal only the console has.
+    "exchange/acceptorModel.ts": ["console/signalingServerModel.ts"],
+    "exchange/invitationFile.ts": [
+      "console/consoleInvitationModel.ts",
+      "console/mountedConfiguration.ts",
+    ],
+    "exchange/keptConfigurationSettingsModel.ts": [
+      "console/consoleInvitationModel.ts",
+    ],
+    "exchange/mintFailure.ts": ["console/consoleInvitationModel.ts"],
+    "exchange/mintPlan.ts": [
+      "console/filedropRendezvousChoice.ts",
+      "console/sftpConnectionChoice.ts",
+      "console/signalingServerModel.ts",
+    ],
+    "exchange/useAcceptorExchange.ts": ["console/signalingServerModel.ts"],
+  },
+};
+
 // The files that legitimately read `.rawRows`: the hosted file-intake and draft
 // consumers plus the exchange-run and coverage-worker internals that read rawRows
 // off non-acquired shapes (a prepared/minted invitation, a worker request, the
 // controller's own field).
 const rawRowsConsumers = [
-  "src/exchange/WebInviterScreen.tsx",
-  "src/exchange/browserInviterRun.ts",
+  "src/web/WebInviterScreen.tsx",
+  "src/web/browserInviterRun.ts",
   "src/exchange/pendingInvitation.ts",
   "src/exchange/useFileCoverage.ts",
   "src/psi/inviterEditor.ts",
@@ -348,6 +411,14 @@ export default [
         },
       ],
     },
+  },
+  {
+    // A rule of its own rather than more no-restricted-imports groups: its
+    // exceptions are per file, and each block that restates those options would
+    // have to restate them.
+    files: ["src/**/*.{ts,tsx}"],
+    plugins: { "app-code": appCodeApart },
+    rules: { "app-code/keep-apart": ["error", appCode] },
   },
   {
     // The raw-JSON.parse ban, over src/. eslint.config.mjs applies this block to

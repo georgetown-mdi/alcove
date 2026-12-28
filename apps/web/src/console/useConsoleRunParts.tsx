@@ -6,12 +6,12 @@ import {
   StartPageLink,
   untakenRecordConfirm,
 } from "@exchange/RunSurface";
-import { reattachHeading, runReattachView } from "@exchange/reattachedRunState";
 import { RecordDownload } from "@exchange/RecordDownload";
 import { endedByFailure } from "@exchange/runFailure";
 import { useDiscardFolder } from "@exchange/discardFolder";
 import { useJobExchangeRecordOffer } from "@exchange/useJobExchangeRecordOffer";
 
+import { reattachHeading, runReattachView } from "./reattachedRunState";
 import { DiagnosticLogPanel } from "./DiagnosticLogPanel";
 import { ReceiptDownload } from "./ReceiptDownload";
 import { RecurringHandoff } from "./RecurringHandoff";

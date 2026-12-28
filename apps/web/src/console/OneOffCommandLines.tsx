@@ -4,7 +4,7 @@ import {
 } from "@alcove/printed-run-commands/dockerRunCommand";
 
 import { CopyableCode } from "@components/CopyableCode";
-import { pastedTextEscapingNoteFor } from "@recurring/scheduledRunCommand";
+import { pastedTextEscapingNoteFor } from "@psi/scheduledRunCommand";
 import styles from "@styles/app.module.css";
 
 import { WorkingFolderCommandLines } from "./WorkingFolderCommandLines";

@@ -1,9 +1,9 @@
 import { CopyableCode } from "@components/CopyableCode";
 import styles from "@styles/app.module.css";
 
-import { PASTED_TEXT_ESCAPING_NOTE } from "@recurring/scheduledRunCommand";
+import { PASTED_TEXT_ESCAPING_NOTE } from "@psi/scheduledRunCommand";
 import { PODMAN_USER_NAMESPACE_FLAG } from "@alcove/printed-run-commands/containerAccount";
-import { RunCommandLines } from "@recurring/RunCommandLines";
+import { RunCommandLines } from "@components/RunCommandLines";
 
 import type { WorkingFolderCommandLines as Lines } from "@alcove/printed-run-commands/dockerRunCommand";
 

@@ -11,7 +11,7 @@ import "@mantine/core/styles.css";
 import { DEMO_SITE_ORIGIN } from "@alcove/core/config/demoSiteLink";
 
 import { DEMO_SITE_LINK_REFUSAL } from "@exchange/invitationFile";
-import { WebLobby } from "@exchange/WebLobby";
+import { WebLobby } from "@web/WebLobby";
 import { deepLinkFor } from "@psi/invitation";
 
 import { createAppMount } from "./renderApp";

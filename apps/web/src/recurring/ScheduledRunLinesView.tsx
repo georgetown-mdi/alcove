@@ -7,8 +7,8 @@ import {
   CRONTAB_ACCOUNT_NOTE,
   EXCHANGE_FOLDER_PLACEHOLDER,
   INSTALLED_ALCOVE_PLACEHOLDER,
-} from "./scheduledRunCommand";
-import { PodmanLines } from "./PodmanLines";
+} from "@psi/scheduledRunCommand";
+import { PodmanLines } from "@components/PodmanLines";
 
 import type { ShownScheduledRunLines } from "./managedCronExportModel";
 

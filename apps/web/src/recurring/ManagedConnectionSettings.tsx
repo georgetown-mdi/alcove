@@ -11,19 +11,19 @@ import {
   RELAY_INTRO,
   RelayFields,
   SERVER_FIELD_DESCRIPTION,
-} from "@exchange/ExchangeConnectionSettings";
+} from "@web/ExchangeConnectionSettings";
 import {
   TURN_PROVIDER_TOKEN_AT_REST,
   TurnProviderFields,
   turnProviderTokenStatus,
-} from "@exchange/TurnProviderFields";
+} from "@web/TurnProviderFields";
 import {
   managedAllowedRelays,
   managedRelayUrlHold,
   runnableManagedExchange,
 } from "@psi/managed/managedExchangeRecord";
 import { DEFAULT_RELAY_SWITCH_LABEL } from "@psi/transport/defaultRelaySwitch";
-import { ExchangeRelayCheck } from "@exchange/ExchangeRelayCheck";
+import { ExchangeRelayCheck } from "@web/ExchangeRelayCheck";
 import { defaultRelayBuild } from "@utils/clientConfig";
 import { managedRelayCheckSubject } from "@psi/managed/managedRendezvous";
 import { managedTurnProviderTokenSaved } from "@psi/managed/managedTurnProviderToken";

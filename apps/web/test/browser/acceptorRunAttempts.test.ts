@@ -16,7 +16,7 @@ import { dialAsAcceptor } from "@psi/transport/rendezvous";
 import { failureFor } from "@exchange/runFailure";
 import { initialRun } from "@exchange/exchangeRun";
 import { useConsoleAcceptorExchange } from "@console/useConsoleAcceptorExchange";
-import { useWebAcceptorExchange } from "@exchange/useWebAcceptorExchange";
+import { useWebAcceptorExchange } from "@web/useWebAcceptorExchange";
 
 import { RESULT_EVENT, stubJobs } from "./stubbedJobs";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
@@ -25,7 +25,7 @@ import { expectConsole } from "./expectedConsole";
 
 import type { AcceptableInvitation } from "@psi/acceptInvitation";
 import type { AcceptorLaunch } from "@exchange/useAcceptorExchange";
-import type { WebAcceptorExchange } from "@exchange/useWebAcceptorExchange";
+import type { WebAcceptorExchange } from "@web/useWebAcceptorExchange";
 
 // Which attempt an event belongs to, in each app's accept run: what one the
 // person retried or left says late changes nothing, and leaving a run ends it.

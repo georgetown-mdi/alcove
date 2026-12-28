@@ -29,10 +29,10 @@ import {
 import { heldSigningIdentityFingerprints } from "@psi/signingIdentityStore";
 import { listManagedLocalState } from "@psi/managed/managedLocalState";
 
-import { HOSTED_RELAY_POINTER, WebLobby } from "@exchange/WebLobby";
+import { HOSTED_RELAY_POINTER, WebLobby } from "@web/WebLobby";
 import { HOME_HEADLINE } from "@exchange/homeCopy";
 import { PASTE_INVITATION_FIELD_ID } from "@psi/invitation";
-import { RECURRING_SETUP_HREF } from "@exchange/recurringSetup";
+import { RECURRING_SETUP_HREF } from "@web/recurringSetup";
 
 import { AppPage } from "@components/AppPage";
 import { AsyncConfirmButton } from "@components/AsyncConfirmButton";

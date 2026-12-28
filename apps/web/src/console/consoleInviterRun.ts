@@ -1,10 +1,11 @@
-import {
-  inviterServerJobConfig,
-  inviterServerJobTransport,
-} from "@exchange/inviterServerJob";
 import { createServerJobExchangeDriver } from "@psi/jobClient/serverJobExchangeDriver";
 import { mintedInvitation } from "@psi/invitation";
 import { writeAttachment } from "@psi/jobClient/consoleJobAttachment";
+
+import {
+  inviterServerJobConfig,
+  inviterServerJobTransport,
+} from "./inviterServerJob";
 
 import type {
   JobInputSource,
@@ -13,7 +14,7 @@ import type {
 import type { ExchangeDriver } from "@psi/exchangeDriver";
 import type { InviterRunBasis } from "@psi/invitation";
 import type { RunOutputs } from "@psi/runOutputs";
-import type { ServerJobRunChoices } from "@exchange/inviterServerJob";
+import type { ServerJobRunChoices } from "./inviterServerJob";
 import type { Transport } from "@psi/transportChooser";
 
 /** What an invite run on the console takes beside its invitation. */

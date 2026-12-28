@@ -23,11 +23,11 @@ import {
 import {
   RELAY_OPERATOR_DISCLOSURE,
   relaySummary,
-} from "@exchange/ExchangeConnectionSettings";
+} from "@web/ExchangeConnectionSettings";
 import { ALLOWED_RELAYS_GUIDE_URL } from "@exchange/userGuide";
 import { DEFAULT_RELAY_SWITCH_LABEL } from "@psi/transport/defaultRelaySwitch";
-import { WebInviterScreen as InviterScreen } from "@exchange/WebInviterScreen";
-import { OWN_DEFAULT_RELAY_NOTICE_LEAD } from "@exchange/DefaultRelayNotice";
+import { WebInviterScreen as InviterScreen } from "@web/WebInviterScreen";
+import { OWN_DEFAULT_RELAY_NOTICE_LEAD } from "@web/DefaultRelayNotice";
 import { PENDING_INVITATION_STORAGE_KEY } from "@exchange/pendingInvitationKey";
 import { listenAsInviter } from "@psi/transport/rendezvous";
 import { parkWebSocketRelayConnection } from "@psi/transport/websocketRelayConnection";

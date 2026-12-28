@@ -6,7 +6,7 @@ import { page } from "vitest/browser";
 
 import "@mantine/core/styles.css";
 
-import { WebLobby } from "@exchange/WebLobby";
+import { WebLobby } from "@web/WebLobby";
 import { clearManagedExchanges } from "@psi/managed/managedExchangeStore";
 import { createElement } from "react";
 

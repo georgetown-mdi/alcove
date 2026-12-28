@@ -16,7 +16,7 @@ import type { AcceptorDataEdits } from "@psi/acceptInvitation";
 import type { AcceptorLaunch } from "@exchange/useAcceptorExchange";
 import type { ExchangeDriver } from "@psi/exchangeDriver";
 import type { RunOutputs } from "@psi/runOutputs";
-import type { ServerJobRunChoices } from "@exchange/inviterServerJob";
+import type { ServerJobRunChoices } from "./inviterServerJob";
 import type { WorkingFolderExchangeFileName } from "@alcove/console-job-api/consoleInvitation";
 
 /** The inputs {@link acceptorServerJobConfig} assembles a driver config from. */

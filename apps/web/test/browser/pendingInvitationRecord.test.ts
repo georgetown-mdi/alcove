@@ -22,7 +22,7 @@ import {
   writePendingInvitation,
 } from "@exchange/pendingInvitation";
 import { PendingInvitationPrune } from "@exchange/PendingInvitationPrune";
-import { ResumeInvitationOffer } from "@exchange/ResumeInvitation";
+import { ResumeInvitationOffer } from "@web/ResumeInvitation";
 import { TURN_PROVIDER_TOKEN_LABEL } from "@psi/transport/providerTurn";
 import { generateInvitation } from "@psi/invitation";
 

@@ -24,7 +24,7 @@ import {
 //
 // The unit pins in
 // apps/console/test/serverAndPage/jobRunDiagnostics.unit.test.ts and
-// apps/web/test/unit/exchange/reattachOnBusy.test.ts measure `failureFor`
+// apps/web/test/unit/console/reattachOnBusy.test.ts measure `failureFor`
 // itself, which is where the composition happens; a decorating call site would
 // fail neither, since the unit project is node-only and renders no seat. Those
 // pins state that limit in prose, which no run checks; this is the other half

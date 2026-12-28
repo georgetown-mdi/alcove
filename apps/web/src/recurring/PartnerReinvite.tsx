@@ -20,7 +20,7 @@ import { managedSigningFingerprint } from "@psi/managed/managedExchangeRecord";
 import { readInvitationFile } from "@exchange/invitationFile";
 import { stopWaitingManagedWindowRun } from "@psi/managed/managedWindowRuns";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
-import { useSavedExchangeSigning } from "@exchange/savedExchangeSigning";
+import { useSavedExchangeSigning } from "@web/savedExchangeSigning";
 
 import styles from "@styles/app.module.css";
 

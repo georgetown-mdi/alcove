@@ -79,7 +79,7 @@ A native Windows install therefore ships an addon with a weaker supply-chain che
 
 - The nightly Platform Tests workflow runs the CLI's unit project on `windows-latest` (`.github/workflows/nightly_platform.yaml`). The run of 2026-12-21 passed.
 - The CLI has Windows code: an owner-only writer and an over-permissive check through PowerShell and `icacls` (`packages/party-files/src/fileUtils.ts`), and a signing-identity default of `%LOCALAPPDATA%\alcove` (`packages/cli-contract/src/signingIdentityLocation.ts`).
-- The web app renders a Task Scheduler line (`apps/web/src/recurring/scheduleTemplates.ts`).
+- The web app renders a Task Scheduler line (`apps/web/src/psi/scheduleTemplates.ts`).
 
 The CLI's integration, WebRTC and SFTP suites have never run on Windows.
 

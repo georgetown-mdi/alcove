@@ -64,9 +64,9 @@ The CLI and the console report an invitation read from a link that the decode re
 - A demo-site link whose origin does not parse as a URL with the demo site's host is not refused: for example whitespace inside the origin (a line break, a tab or a space), a second `http://` or `https://` before `/accept#`, no scheme, or a non-web scheme with text directly before it.
 - A query holding whitespace does not belong to its `/accept`. Where a later `/accept` and `#` follow inside it, that later marker is read as the link, its origin taken from the text before it, as for any `/accept#` in a text: the origin can then differ from the link's, which moves the demo-site refusal, and two copies of one link can read as different links.
 
-**Held by**: `packages/core/test/config/invitationText.test.ts`; `apps/web/test/unit/exchange/invitationMessage.test.ts` ("the link stands alone on its line with a blank line after it, so a reader finds where it ends", "the whole message reads as the link it holds, pasted on the start page or in a console file"); `apps/cli/test/unit/invitationText.test.ts` ("the web app's whole message reads, as an argument and as an @-file").
+**Held by**: `packages/core/test/config/invitationText.test.ts`; `apps/web/test/unit/web/invitationMessage.test.ts` ("the link stands alone on its line with a blank line after it, so a reader finds where it ends", "the whole message reads as the link it holds, pasted on the start page or in a console file"); `apps/cli/test/unit/invitationText.test.ts` ("the web app's whole message reads, as an argument and as an @-file").
 
-**Why**: the marker delimits the invitation as a PEM header delimits a key, and the end is fixed by the token's alphabet and by the blank line Alcove's own message leaves after the link (`invitationMessage`, `apps/web/src/exchange/invitationMessage.ts`), not by trying ends against the checksum.
+**Why**: the marker delimits the invitation as a PEM header delimits a key, and the end is fixed by the token's alphabet and by the blank line Alcove's own message leaves after the link (`invitationMessage`, `apps/web/src/web/invitationMessage.ts`), not by trying ends against the checksum.
 
 ## Fields
 

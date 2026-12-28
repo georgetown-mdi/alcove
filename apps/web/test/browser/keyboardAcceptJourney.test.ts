@@ -20,7 +20,7 @@ import {
   listManagedExchanges,
 } from "@psi/managed/managedExchangeStore";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
-import { WebAcceptorScreen } from "@exchange/WebAcceptorScreen";
+import { WebAcceptorScreen } from "@web/WebAcceptorScreen";
 
 import {
   KEYBOARD_JOURNEY_TIMEOUT_MS,

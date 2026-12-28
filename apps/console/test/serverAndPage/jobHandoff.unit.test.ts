@@ -16,7 +16,7 @@ import {
   dockerRunCommand,
   dockerTaskSchedulerLine,
   runLines,
-} from "@recurring/scheduledRunCommand";
+} from "@psi/scheduledRunCommand";
 import { handoffCaveats, parseHandoff } from "@psi/managed/recurringHandoff";
 import { JobManager } from "@jobs/jobManager";
 import { NATIVE_LAUNCHER_ENV } from "@jobs/jobEnv";

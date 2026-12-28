@@ -27,7 +27,7 @@ import {
   IN_PLACE_IDENTITY_WRITTEN_NOTICE,
 } from "@console/mountedConfiguration";
 import { ReceiptsCard } from "@console/ReceiptsCard";
-import { pastedTextEscapingNoteFor } from "@recurring/scheduledRunCommand";
+import { pastedTextEscapingNoteFor } from "@psi/scheduledRunCommand";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { disclosureToggle, openDisclosure } from "./collapsePanels";
