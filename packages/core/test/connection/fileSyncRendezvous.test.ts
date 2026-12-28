@@ -1935,7 +1935,7 @@ describe("FileSyncRendezvous entry scan and sweep contract", () => {
         files,
       );
       const refusal = new HostKeyRefusedError("refused key");
-      p.client[operation] = () => Promise.reject(refusal);
+      p.client[operation] = () => Promise.reject<never>(refusal);
 
       await expect(p.rdv.run(p.scope)).rejects.toBe(refusal);
     },
