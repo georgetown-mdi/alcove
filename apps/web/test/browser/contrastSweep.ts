@@ -61,7 +61,7 @@ function rgba(color: string): [number, number, number, number] {
  * luminance()), matching the byte-for-byte copy in themeContrast.test.ts; kept
  * duplicated so the sweep does not churn or merge-conflict the token harness for
  * a ten-line formula. */
-function relativeLuminance([r, g, b]: [number, number, number]): number {
+export function relativeLuminance([r, g, b]: [number, number, number]): number {
   const linear = (v: number) =>
     v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
   return (
@@ -101,7 +101,7 @@ function composite(
  * element. Used as the base an ancestor walk composites onto when the walk itself
  * never reaches an opaque paint. Returns undefined only if even the canvas
  * resolves transparent. */
-function pageCanvas(): [number, number, number] | undefined {
+export function pageCanvas(): [number, number, number] | undefined {
   const body = getComputedStyle(document.documentElement).getPropertyValue(
     "--mantine-color-body",
   );
@@ -183,6 +183,42 @@ function ownsText(el: HTMLElement): boolean {
     )
       return true;
   return false;
+}
+
+/** A run of text an element paints, and the colour it paints it in. */
+interface PaintedText {
+  text: string;
+  color: string;
+}
+
+/** The input types that paint no value or placeholder. */
+const TEXTLESS_INPUT_TYPES: ReadonlySet<string> = new Set(
+  "checkbox radio range color file hidden image".split(" "),
+);
+
+/** What `el` paints: a field's value, its placeholder while it is empty, or
+ * another element's own text. A textarea's child text is not what it shows
+ * once edited, so a field is read by its value. */
+function paintedText(el: HTMLElement): PaintedText | undefined {
+  let text: string;
+  let placeholder = "";
+  if (el instanceof HTMLSelectElement) {
+    text = Array.from(el.selectedOptions, (option) => option.text).join(" ");
+  } else if (
+    el instanceof HTMLTextAreaElement ||
+    (el instanceof HTMLInputElement && !TEXTLESS_INPUT_TYPES.has(el.type))
+  ) {
+    text = el.value;
+    placeholder = el.placeholder;
+  } else {
+    if (!ownsText(el)) return undefined;
+    return { text: el.textContent, color: getComputedStyle(el).color };
+  }
+  if (getComputedStyle(el).opacity === "0") return undefined;
+  if (text !== "") return { text, color: getComputedStyle(el).color };
+  if (placeholder === "") return undefined;
+  const { color } = getComputedStyle(el, "::placeholder");
+  return { text: placeholder, color };
 }
 
 /** WCAG "large text": >= 24px, or >= 18.66px when bold (>= 700). Large text
@@ -267,7 +303,7 @@ export interface BoundarySweep {
 /** Finishes every CSS transition running under `rootEl`. A page mounted in the
  * dark scheme fades its controls from their light colours, and a sweep taken
  * during the fade would measure those. */
-function finishTransitions(rootEl: Element): void {
+export function finishTransitions(rootEl: Element): void {
   for (const animation of rootEl.getAnimations({ subtree: true }))
     if (animation instanceof CSSTransition) animation.finish();
 }
@@ -327,37 +363,44 @@ export interface TextContrast {
  * report. */
 export type Failure = TextContrast;
 
-/** Measure the text `el` paints in its own colour against the background
+/** Measure the text `el` paints, by default its own, against the background
  * resolved behind it, with the WCAG AA floor for its size. Returns undefined
  * when that background cannot be resolved. */
-export function textContrast(el: HTMLElement): TextContrast | undefined {
+export function textContrast(
+  el: HTMLElement,
+  shown: PaintedText = {
+    text: el.textContent,
+    color: getComputedStyle(el).color,
+  },
+): TextContrast | undefined {
   const style = getComputedStyle(el);
   const background = effectiveBackground(el);
   if (background === undefined) return undefined;
   // Text may itself have alpha (rare); composite it onto its own background so
   // the ratio is between what is actually painted, not a nominal colour.
-  const textColor = composite(rgba(style.color), background);
+  const textColor = composite(rgba(shown.color), background);
   return {
-    text: el.textContent.trim().slice(0, 60),
-    color: style.color,
+    text: shown.text.trim().slice(0, 60),
+    color: shown.color,
     background: `rgb(${background.map(Math.round).join(", ")})`,
     ratio: contrast(textColor, background),
     floor: largeTextFloor(style),
   };
 }
 
-/** Sweep every painted, text-bearing element under `rootEl`, measuring each
- * against its WCAG AA floor. Returns the below-floor failures and any element
+/** Sweep every painted, text-bearing element under `rootEl`, a field's value or
+ * placeholder included, measuring each against its WCAG AA floor. Returns the below-floor failures and any element
  * whose background could not be resolved -- both fail the surface. */
 export function sweepContrast(rootEl: HTMLElement): SweepResult {
   finishTransitions(rootEl);
   const failures: Array<Failure> = [];
   const unresolved: Array<string> = [];
   for (const el of rootEl.querySelectorAll<HTMLElement>("*")) {
-    if (!ownsText(el) || isSkippable(el)) continue;
-    const measured = textContrast(el);
+    const shown = paintedText(el);
+    if (shown === undefined || isSkippable(el)) continue;
+    const measured = textContrast(el, shown);
     if (measured === undefined) {
-      unresolved.push(el.textContent.trim().slice(0, 60));
+      unresolved.push(shown.text.trim().slice(0, 60));
       continue;
     }
     if (measured.ratio + 1e-9 < measured.floor)

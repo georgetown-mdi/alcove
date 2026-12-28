@@ -528,7 +528,8 @@ others cannot. Which WCAG 2.1 criterion each one is evidence for is mapped in
 
 - The contrast sweep (`contrastSweep.ts`, run by `themeContrastSweep.test.ts`
   on the hosted profile and `themeContrastSweepConsole.test.ts` on the
-  console's) measures every rendered text element against the WCAG AA floor,
+  console's) measures every rendered text element, field value, and empty field's
+  placeholder against the WCAG AA floor,
   and the resting border or fill of every field, checkbox, radio, and switch
   against 3:1, in both color schemes. It runs on the same route states as the
   rule scan (`routeStates.ts`, and on the console `consoleStates.ts`), and the
@@ -554,7 +555,9 @@ others cannot. Which WCAG 2.1 criterion each one is evidence for is mapped in
   alone through `keyboardOnly.ts`, assert where focus lands on each step
   change, and run the rule scan, axe, the control boundary sweep, and the
   layout checks on each step and
-  on the result and failure states (`stepChecks.ts`). Every element a Tab
+  on the result and failure states (`stepChecks.ts`). The step checks measure
+  text contrast and the control boundaries in both color schemes, switching
+  the rendered page's scheme attribute for the second reading. Every element a Tab
   press focuses must look different focused from how it looked before the
   press, the control a journey then activates included
   (`focusIndicator.test.ts` holds that check). A native file chooser
