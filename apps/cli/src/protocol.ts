@@ -4,6 +4,7 @@ import { authenticateConnection, deriveAbortToken } from "@alcove/core/auth";
 import { payloadReceiveFilledNotice } from "@alcove/linkage-terms/recurringTerms";
 import { EncryptedMessageConnection } from "@alcove/core/connection/encryptedMessageConnection";
 import {
+  HostKeyRefusedError,
   InternalConsistencyError,
   OperatorConfigError,
   PeerAbortError,
@@ -1563,6 +1564,8 @@ async function authenticateRun(params: {
   ).catch(async (err: unknown) => {
     if (
       isTrustBoundaryFailure(classifyFailure(err)) &&
+      // Says nothing about whether the partner finished and rotated.
+      !(err instanceof HostKeyRefusedError) &&
       !beganWithEmptyKeyStore(auth)
     )
       await clearRotationInFlightMarker(keyStore, auth.sharedSecret, log);

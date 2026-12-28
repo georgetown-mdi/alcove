@@ -21,7 +21,11 @@ import {
   ADVERTISE_HELLO_RETRY_ATTEMPTS,
   cancellableDelay,
 } from "../../src/internal/connection/fileSyncConstants.ts";
-import type { FileTransportClient } from "../../src/connection/fileSyncConnection.ts";
+import type {
+  ExplainHostKeyRefusal,
+  FileTransportClient,
+} from "../../src/connection/fileSyncConnection.ts";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import {
   AEAD_ENVELOPE_OVERHEAD_BYTES,
   CHUNKED_ENVELOPE_VERSION,
@@ -40,6 +44,7 @@ import {
   ProtocolRefusalError,
   ConnectionClosedError,
   FrameSizeExceededError,
+  HostKeyRefusedError,
   TransportOperationStalledError,
   TransportWriteIndeterminateError,
   ConnectionError,
@@ -809,6 +814,43 @@ test("open (sftp) with a matching pin records the observed host key", async () =
     fingerprint: pin,
     keyType: "ssh-ed25519",
   });
+});
+
+test("the refusal a transport reads off its dial options is the one its last check made", async () => {
+  const pinned = ed25519Blob(1);
+  const pin = await computeHostKeyFingerprint(new Uint8Array(pinned));
+  let options: Record<string, unknown> = {};
+  const { client } = makeMockClient();
+  client.connect = async (dialed) => {
+    options = dialed;
+  };
+  const conn = new FileSyncConnection(client, { verbose: -1 });
+  await conn.open({
+    channel: "sftp",
+    server: { host: "sftp.example.org", hostKeyFingerprint: pin },
+  });
+  const present = (blob: Buffer): Promise<boolean> =>
+    new Promise((resolve) => {
+      (
+        options["hostVerifier"] as (
+          blob: Buffer,
+          verify: (permitted: boolean) => void,
+        ) => void
+      )(blob, resolve);
+    });
+  const explain = options["explainHostKeyRefusal"] as ExplainHostKeyRefusal;
+  const dialFailure = new Error("Host denied (verification failed)");
+
+  expect(explain(dialFailure)).toBeUndefined();
+  expect(await present(ed25519Blob(2))).toBe(false);
+  const refused = explain(dialFailure);
+  expect(refused).toBeInstanceOf(HostKeyRefusedError);
+  expect(failureCauseOf(refused)).toMatchObject({
+    kind: "sftp-host-key-changed",
+  });
+  expect(explain(refused)).toBe(refused);
+  expect(await present(pinned)).toBe(true);
+  expect(explain(new Error("connect ECONNREFUSED"))).toBeUndefined();
 });
 
 test("open (sftp) with no pin records no observed host key", async () => {
@@ -2192,6 +2234,42 @@ test("poll() stops the poller on a stalled consume-delete, not swallowed-and-re-
   expect(deleteCount).toBe(1);
   expect(received).toHaveLength(0);
 });
+
+test.each([
+  { operation: "list", refusedAt: 1 },
+  { operation: "get", refusedAt: 1 },
+  { operation: "delete", refusedAt: 1 },
+  { operation: "delete", refusedAt: 2 },
+] as const)(
+  "poll() ends on a host key refused at $operation call $refusedAt, and delivers nothing",
+  async ({ operation, refusedAt }) => {
+    const peerId = "peer-test";
+    const validMessage = objectMessage({ hello: "world" });
+    const peerName = `${peerId}-${validMessage.length}.json`;
+    const { client, files } = makeMockClient();
+    files.set(`/test/${peerName}`, validMessage);
+    client.list = async () => [
+      { name: peerName, modifyTime: 0, size: validMessage.length },
+    ];
+    const refusal = new HostKeyRefusedError("refused key");
+    let calls = 0;
+    client[operation] = async () => {
+      calls += 1;
+      throw calls === refusedAt ? refusal : new Error("connection lost");
+    };
+    const conn = await makeConnectedConn(client, { pollingFrequency: 10 });
+    conn.peerId = peerId;
+    const received: unknown[] = [];
+    conn.on("data", (msg) => received.push(msg));
+    // Long enough for a poller still running to call the operation again.
+    const { errors } = await driveUntilError(conn, { settleMs: 60 });
+
+    expect(errors).toEqual([refusal]);
+    expect(errors[0]).toBe(refusal);
+    expect(calls).toBe(refusedAt);
+    expect(received).toEqual([]);
+  },
+);
 
 test("poll() stops the poller on a stalled retain-mode ack-write, not advanced-and-re-emitted", async () => {
   // Retain mode never deletes the message; the consumption signal is a

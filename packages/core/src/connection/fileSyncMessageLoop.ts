@@ -26,6 +26,7 @@ import {
   UsageError,
   chainDetailCauses,
   FrameSizeExceededError,
+  HostKeyRefusedError,
   PeerAbortError,
   PartnerProtocolRefusalError,
   ProtocolRefusalError,
@@ -843,6 +844,7 @@ export class FileSyncMessageLoop {
           { cause: putErr },
         ),
       };
+      if (putErr instanceof HostKeyRefusedError) throw putErr;
       throw messageWriteUnconfirmedError(
         (message) =>
           new TransportWriteIndeterminateError(message, { cause: putErr }),
@@ -1286,7 +1288,8 @@ export class FileSyncMessageLoop {
             // consume-delete never landed, so the next poll re-emits a
             // duplicate. Rethrown to poll()'s outer catch. Any other
             // failure gets one retry below.
-            if (err instanceof UsageError) throw err;
+            if (err instanceof UsageError || err instanceof HostKeyRefusedError)
+              throw err;
             // First delete failed (transiently); retry once after a
             // backoff. On abort (close() mid-poll) this.wait rejects here,
             // unwinding into poll()'s catch, where the !pollerActive guard
@@ -1297,7 +1300,11 @@ export class FileSyncMessageLoop {
             try {
               await deps.client().delete(inPath);
             } catch (deleteErr: unknown) {
-              if (deleteErr instanceof UsageError) throw deleteErr;
+              if (
+                deleteErr instanceof UsageError ||
+                deleteErr instanceof HostKeyRefusedError
+              )
+                throw deleteErr;
               // The first attempt can take effect with its reply lost, so
               // an absent file on the retry means the message is consumed.
               if (!isDeleteTargetAbsentError(deleteErr)) {
@@ -1552,11 +1559,13 @@ export class FileSyncMessageLoop {
         // message that fails to parse or validate, a partner on another wire
         // format, a body-seq/filename-NNN mismatch, or a duplicate NNN) -- so
         // the poller stops before emitting rather than reschedule and re-read
-        // the same file. Any other error -- a transport hiccup -- reschedules
+        // the same file. A refused host key stops it too: a re-dial meets the
+        // same key. Any other error -- a transport hiccup -- reschedules
         // instead, so the never-deleted retain message is reprocessed (I8).
         if (
           err instanceof UsageError ||
           err instanceof ProtocolRefusalError ||
+          err instanceof HostKeyRefusedError ||
           err instanceof UnencryptedMessageRefusedError
         )
           this.pollerActive = false;
