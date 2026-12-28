@@ -29,6 +29,7 @@ import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { TermsChange } from "@alcove/core/protocolSetup";
+import type { TermsStanding } from "@alcove/core/termsDeltaDisplay";
 
 vi.mock("../../src/util/prompt", async () => {
   const actual = await vi.importActual<typeof import("../../src/util/prompt")>(
@@ -143,11 +144,13 @@ function changeFor(
 async function settle(
   change: TermsChange,
   interactive: boolean,
+  standing: TermsStanding = "established",
 ): Promise<{ error: unknown; stderr: string }> {
   const handler = termsChangeHandler({
     configPath: setup.config,
     keyStore: fileKeyStore(setup.key),
     interactive,
+    standing,
     log: getLogger("exchange"),
   });
   const stdio = captureStdio();
@@ -265,7 +268,7 @@ describe("an unattended run", () => {
     ).toHaveLength(2);
     expect(renderFailureForOperator(error).split("\n")).toEqual([
       "This run is not attended (no terminal on stdin), so it did not take " +
-        "on your partner's changed linkage terms, wrote them beside the " +
+        "on your partner's linkage terms, wrote them beside the " +
         "configuration, and stopped before any linkage key or payload was sent.",
       "To fix, review and apply them, then run the exchange again:",
       `  alcove terms apply --config-file=${pathAsShellWord(setup.config)} --key-file=${pathAsShellWord(setup.key)} ${pathAsShellWord(`@${proposal}`)}`,
@@ -321,6 +324,158 @@ describe("an unattended run", () => {
     ]);
     expect(partnerSide.status).toBe("fulfilled");
     expect(ownSide.status).toBe("fulfilled");
+  });
+});
+
+describe("a first run whose partner does not send a column asked for", () => {
+  const withoutNotes = (): TermsChange =>
+    changeFor({ ...setup.partnerTerms, payload: { send: [] } });
+  const applyLine = (): string =>
+    `  alcove terms apply --config-file=${pathAsShellWord(setup.config)} --key-file=${pathAsShellWord(setup.key)} ${pathAsShellWord(`@${termsProposalPath(setup.config)}`)}`;
+
+  test("an unattended run says how to receive it and how to go on without it", async () => {
+    const { error, stderr } = await settle(withoutNotes(), false, "first-run");
+    expect(stderr).toContain("columns your partner does not send you:");
+    expect(stderr).not.toContain("no longer");
+    expect(renderFailureForOperator(error).split("\n").slice(1)).toEqual([
+      "Your partner does not send a column your terms ask for. To receive it, " +
+        "ask your partner to send it, then both run the exchange again. To " +
+        "go on without it, review and apply your partner's terms, then run " +
+        "the exchange again:",
+      applyLine(),
+    ]);
+    expect(renderFailureForOperator(error)).not.toContain("notes");
+  });
+
+  test("the question names going on without it, and a no says how to receive it", async () => {
+    promptConfirmMock.mockResolvedValue(false);
+    const { error, stderr } = await settle(withoutNotes(), true, "first-run");
+    expect(stderr).toContain(
+      "To receive that column, answer no and ask your partner to send it.",
+    );
+    expect(promptConfirmMock.mock.calls[0]?.[0]).toMatch(
+      /^Accept your partner's terms without that column, write them to /,
+    );
+    expect(renderFailureForOperator(error)).toMatch(
+      /\nYour partner does not send a column your terms ask for\. To receive it, ask your partner to send it, then both run the exchange again\. To go on without it, run the exchange again and answer yes\.$/,
+    );
+  });
+
+  describe("and whose terms differ elsewhere too", () => {
+    const legalAgreement = {
+      reference: "DUA-2",
+      purpose: "research",
+      expirationDate: "2099-01-01",
+    };
+    const alsoAgreement = (): TermsChange =>
+      changeFor({
+        ...setup.partnerTerms,
+        payload: { send: [] },
+        legalAgreement,
+      });
+    const BOTH =
+      "\nYour partner does not send a column your terms ask for, and other " +
+      "terms differ too. To receive it, ask your partner to send it, then " +
+      "both run the exchange again to review what still differs. To take on " +
+      "your partner's terms without it, ";
+
+    test("an unattended run states both", async () => {
+      const { error } = await settle(alsoAgreement(), false, "first-run");
+      expect(renderFailureForOperator(error)).toContain(
+        `${BOTH}review and apply them, then run the exchange again:\n` +
+          applyLine(),
+      );
+    });
+
+    test("a no states both", async () => {
+      promptConfirmMock.mockResolvedValue(false);
+      const { error } = await settle(alsoAgreement(), true, "first-run");
+      expect(renderFailureForOperator(error)).toContain(
+        `${BOTH}run the exchange again and answer yes.`,
+      );
+    });
+
+    test("a column sent beyond the terms counts as another difference", async () => {
+      const { error } = await settle(
+        changeFor({
+          ...setup.partnerTerms,
+          payload: { send: [{ name: "county" }] },
+        }),
+        false,
+        "first-run",
+      );
+      expect(renderFailureForOperator(error)).toContain(BOTH);
+    });
+
+    test("a change the run cannot continue under takes the general step alone", async () => {
+      const { error } = await settle(
+        changeFor(
+          {
+            ...setup.partnerTerms,
+            payload: { send: [] },
+            linkageStrategy: "single-pass",
+          },
+          false,
+        ),
+        false,
+        "first-run",
+      );
+      const rendered = renderFailureForOperator(error);
+      expect(rendered).toContain(
+        "\nTo fix, review and apply them, then run the exchange again:\n",
+      );
+      expect(rendered).not.toContain("does not send");
+    });
+
+    test("terms that would not load take the general step alone", async () => {
+      saveConfig(setup.config, {
+        ...readSpec(setup.config),
+        includeOwnColumns: "disclosed",
+      });
+      const change = alsoAgreement();
+      const { payload: _payload, ...adopted } = change.adoptedTerms;
+      const { error } = await settle(
+        {
+          ...change,
+          adoptedTerms: {
+            ...adopted,
+            algorithm: "psi-c",
+            linkageKeys: adopted.linkageKeys.slice(0, 1),
+          },
+        },
+        true,
+        "first-run",
+      );
+      const rendered = renderFailureForOperator(error);
+      expect(rendered).toContain("\nAsk your partner about the change.");
+      expect(rendered).not.toContain("does not send");
+    });
+  });
+
+  test("a yes goes on without it", async () => {
+    promptConfirmMock.mockResolvedValue(true);
+    const { error } = await settle(withoutNotes(), true, "first-run");
+    expect(error).toBeUndefined();
+    expect(receivedColumns(readSpec(setup.config))).toEqual([]);
+  });
+
+  test("a later run reads as a change", async () => {
+    const { error, stderr } = await settle(withoutNotes(), false);
+    expect(stderr).toContain("columns your partner no longer sends you:");
+    expect(renderFailureForOperator(error)).toContain(
+      "\nTo fix, review and apply them, then run the exchange again:\n",
+    );
+  });
+
+  test("a first run whose partner sends every column takes the general step", async () => {
+    const { error } = await settle(
+      changeFor(setup.partnerTerms),
+      false,
+      "first-run",
+    );
+    expect(renderFailureForOperator(error)).toContain(
+      "\nTo fix, review and apply them, then run the exchange again:\n",
+    );
   });
 });
 
@@ -477,6 +632,7 @@ async function exchangeWithPartner(
           configPath: setup.config,
           keyStore: fileKeyStore(setup.key),
           interactive,
+          standing: "established",
           log: getLogger("exchange"),
         }),
       }),

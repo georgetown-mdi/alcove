@@ -21,8 +21,8 @@ function sentenceCased(label: string): string {
 
 /**
  * How the web app shows a partner terms change: core's sections
- * (`termsDeltaSections`), the order and labels the command line shows them
- * in. `delta` holds partner-chosen names and diagnostics; `escaped` says
+ * (`termsDeltaSections`), in the command line's order and under the labels it
+ * uses on any run but a first one. `delta` holds partner-chosen names and diagnostics; `escaped` says
  * whether they arrived already escaped -- a console run's, which the CLI and
  * the relay escaped -- or raw from this browser's own run, which are escaped
  * here as the command line escapes them.

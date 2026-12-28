@@ -41,6 +41,99 @@ async function bothFailures(): Promise<{
   return { initiator: initiator.reason, responder: responder.reason };
 }
 
+/** The failure of a party sending no column, at a partner that asks for
+ * `asked`. */
+async function refusedOverUnsent(
+  asked: Array<string>,
+  partner: Partial<LinkageTerms> = {},
+  sent: Array<string> = [],
+): Promise<unknown> {
+  const [initiatorConn, responderConn] = createMessagePipe();
+  const [initiator] = await Promise.allSettled([
+    exchangeTerms(
+      initiatorConn,
+      "initiator",
+      { ...terms, payload: { send: sent.map((name) => ({ name })) } },
+      1,
+    ),
+    exchangeTerms(
+      responderConn,
+      "responder",
+      {
+        ...terms,
+        payload: { receive: asked.map((name) => ({ name })) },
+        ...partner,
+      },
+      1,
+    ),
+  ]);
+  if (initiator.status !== "rejected")
+    throw new Error("expected the partner to refuse");
+  return initiator.reason;
+}
+
+describe("a partner that stopped over a column the acceptor does not send", () => {
+  const acceptor = { channel: "browser", seat: "acceptor" } as const;
+
+  test("sends the acceptor back to its columns, then to its partner", async () => {
+    const failure = failureFor(
+      "exchange",
+      await refusedOverUnsent(['a\\b", "c']),
+      acceptor,
+    );
+    expect(failure).toMatchObject({
+      category: "config",
+      title: "Your partner asked for a column you do not send",
+      invitationMayResolve: true,
+    });
+    expect(failure.settingsCannotResolve).toBeUndefined();
+    expect(failure.reportedCause).toBeUndefined();
+    expect(failure.message).toContain(
+      "choose Back to your columns, set it to be sent to your partner, ask " +
+        "your partner to start their side again, and start the exchange.",
+    );
+    expect(failure.message).toMatch(
+      /If your partner made the invitation in the web app for a single exchange, that invitation cannot run again: ask for a new one, accept it, and set the column to be sent there\.$/,
+    );
+    expect(failure.message).toContain(
+      'Your partner asked for "a\\\\b"", ""c", and your column settings',
+    );
+    expect(failure.message).not.toContain("Ask your partner for a new");
+  });
+
+  test("names at most five columns and counts the rest", async () => {
+    const failure = failureFor(
+      "exchange",
+      await refusedOverUnsent(["a", "b", "c", "d", "e", "f", "g"]),
+      acceptor,
+    );
+    expect(failure.message).toContain('"d", "e", and 2 more, and your');
+  });
+
+  test("says so where the acceptor also sends a column not asked for", async () => {
+    const failure = failureFor(
+      "exchange",
+      await refusedOverUnsent(["phone"], {}, ["fax"]),
+      acceptor,
+    );
+    expect(failure.message).toContain(
+      "You also send a column your partner did not ask for",
+    );
+  });
+
+  test("another differing term keeps the step for the terms", async () => {
+    const failure = failureFor(
+      "exchange",
+      await refusedOverUnsent(["phone"], { algorithm: "psi-c" }),
+      acceptor,
+    );
+    expect(failure).toMatchObject({
+      title: "Your linkage terms differ from your partner's",
+      settingsCannotResolve: true,
+    });
+  });
+});
+
 describe("a terms refusal at each seat", () => {
   test("names this party's value as its own and the partner's as the partner's", async () => {
     const { initiator, responder } = await bothFailures();

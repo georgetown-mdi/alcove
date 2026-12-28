@@ -566,6 +566,7 @@ import {
 import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
 import { operatorSuppliedSpans } from "@alcove/untrusted-text/operatorSuppliedText";
 import { PROTOCOL_VERSION } from "@alcove/connection/versionHello";
+import { shellWord } from "@alcove/party-files/commandLine";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { ResolvedRunShape } from "@alcove/core/pairTableProjection";
 import type { PartnerPayload } from "@alcove/core/payloadExchange";
@@ -6851,6 +6852,81 @@ test("a run with an identifier names it, and how to use an undeclared id column 
   );
 });
 
+describe("undeclared columns of a run whose configuration has no metadata block", () => {
+  const configuration = { path: "a\\b.yaml", csvDelimiter: ";" };
+  const step =
+    "To send one, run alcove init --config-file=columns.yaml " +
+    `--csv-delimiter=${shellWord(";")} INPUT_FILE, copy the metadata block of ` +
+    "columns.yaml into a\\b.yaml and set is_payload: true " +
+    "for it there, uncommenting its entry; ";
+
+  test("are given the step that writes a block, the path raw for the sink", () => {
+    expect(
+      undeclaredColumnsNotice(
+        { metadata: [], metadataInferred: true, undeclaredColumns: ["notes"] },
+        configuration,
+      ),
+    ).toBe(
+      "1 input column is not sent to your partner because the exchange's " +
+        `column settings do not declare it: notes. ${step}to use one as your ` +
+        "record identifier, declare it there with role: identifier and " +
+        "is_payload: false, which keeps it from your partner; to leave one " +
+        "out without this notice, declare it there with role: ignored.",
+    );
+  });
+
+  test.each(["'", "\\"])(
+    "name in words a delimiter whose argument the sink's escape changes: %s",
+    (csvDelimiter) => {
+      const notice = undeclaredColumnsNotice(
+        { metadata: [], metadataInferred: true, undeclaredColumns: ["notes"] },
+        { path: "alcove.yaml", csvDelimiter },
+      );
+      const step =
+        "To send one, run alcove init --config-file=columns.yaml INPUT_FILE " +
+        "with the same --csv-delimiter as this run, copy the metadata block of ";
+      expect(notice).toContain(step);
+      expect(
+        sanitizeForDisplay(notice ?? "", {
+          maxLength: WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
+        }),
+      ).toContain(step);
+    },
+  );
+
+  test("keep the record identifier's own sentence after it", () => {
+    const notice = undeclaredColumnsNotice(
+      {
+        metadata: [
+          {
+            name: "case_id",
+            type: "identifier",
+            role: "identifier",
+            isPayload: false,
+          },
+        ],
+        metadataInferred: true,
+        undeclaredColumns: ["Record ID"],
+      },
+      configuration,
+    );
+    expect(notice).toContain(
+      `${step}to leave one out without this notice, declare it there with ` +
+        "role: ignored. case_id is your record identifier. To use Record ID",
+    );
+  });
+
+  test("are told to edit the block where the configuration has one", () => {
+    const run = { metadata: [], undeclaredColumns: ["notes"] };
+    expect(
+      undeclaredColumnsNotice(
+        { ...run, metadataInferred: false },
+        configuration,
+      ),
+    ).toBe(undeclaredColumnsNotice(run));
+  });
+});
+
 test("a run with no undeclared input column names none", async () => {
   expect(
     undeclaredColumnsNotice({ metadata: [], undeclaredColumns: [] }),
@@ -7582,6 +7658,7 @@ test("runProtocol after rotation prints no retry line beneath a terms-change ref
         configPath,
         keyStore: fileKeyStore(keyPath),
         interactive: false,
+        standing: "established",
         log: getLogger("terms-change"),
       })({
         delta: {

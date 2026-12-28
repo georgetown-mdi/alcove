@@ -269,6 +269,7 @@ import {
   type ResolvedDataSpec,
 } from "../dataSpec";
 import { loadInputRows } from "../inputRows";
+import { sendColumnsEdit } from "../unsentColumns";
 import {
   applyEndpointSplitDirectories,
   connectionFromEndpoint,
@@ -925,6 +926,9 @@ interface OfflineAcceptReady extends AcceptReadyShared {
   unsentRequestedColumns: ReadonlyArray<string>;
   /** The columns that configuration sends beside the requested ones. */
   unrequestedSentColumns: ReadonlyArray<string>;
+  /** The columns the input infers, where this acceptance keeps a
+   * configuration with no `metadata` block; absent otherwise. */
+  keptColumnsInferred?: Metadata;
   /**
    * What the operator sets on the columns of the configuration this
    * acceptance writes before it can run; empty where nothing is missing.
@@ -1023,6 +1027,21 @@ function requestedColumnsNotSent(
   if (metadata === undefined) return [];
   const sent = new Set(disclosedColumnNames(metadata));
   return requestedColumns.filter((name) => !sent.has(name));
+}
+
+/** {@link OfflineAcceptReady.keptColumnsInferred} over `rows`. */
+function keptColumnsInferredFrom(
+  kept: ExchangeSpec | undefined,
+  rows: Awaited<ReturnType<typeof loadInputRows>> | undefined,
+): Pick<OfflineAcceptReady, "keptColumnsInferred"> {
+  return kept === undefined || kept.metadata !== undefined || rows === undefined
+    ? {}
+    : {
+        keptColumnsInferred: inferMetadata(
+          rows.columns,
+          rows.sanitizedColumnPositions,
+        ),
+      };
 }
 
 /** The columns `metadata` sends beside any of `requestedColumns`. */
@@ -2262,6 +2281,7 @@ async function validateOnlineAccept(
       dataSpec,
       unsentRequestedColumns,
       unrequestedSentColumns,
+      ...keptColumnsInferredFrom(keptConfig, rows),
       columnSettingsToMake,
       stop,
       ...(refusedRuns !== undefined && { refusedRuns }),
@@ -2700,6 +2720,7 @@ async function validateOfflineAccept(
     dataSpec,
     unsentRequestedColumns,
     unrequestedSentColumns,
+    ...keptColumnsInferredFrom(keptConfig, rows),
     columnSettingsToMake,
     ...((endpointCanRunExchange || keptCanRunExchange) && stop !== undefined
       ? { stop }
@@ -3370,7 +3391,8 @@ function columnTypesNote(params: {
  * exchange`. Where that is what stopped an acceptance that would have run, it
  * says so first. Each name is escaped here at the log sink, since the partner
  * chose the requested ones, and is on a line of its own so a name holding a
- * separator stays one.
+ * separator stays one. A kept configuration with no `metadata` block, whose
+ * columns are `keptColumnsInferred`, takes {@link sendColumnsEdit}'s step.
  */
 function requestedColumnsNote(params: {
   unsentRequestedColumns: ReadonlyArray<string>;
@@ -3378,20 +3400,31 @@ function requestedColumnsNote(params: {
   configPath: string;
   stoppedForThem: boolean;
   keptConfiguration: boolean;
+  keptColumnsInferred: Metadata | undefined;
+  csvDelimiter: string | undefined;
 }): string {
   const { unrequestedSentColumns, configPath, stoppedForThem } = params;
+  const { unsentRequestedColumns, keptColumnsInferred, csvDelimiter } = params;
   const listed = (names: ReadonlyArray<string>): string =>
     names.map((name) => `  - ${redactAndSanitizeForDisplay(name)}\n`).join("");
   const configuration =
     (params.keptConfiguration
       ? "the existing configuration at "
       : "the configuration written to ") + shownPath(configPath);
-  const edit = params.keptConfiguration
-    ? "In its metadata block, set is_payload: true on each one you agreed " +
-      "to send, with a role other than ignored, adding an entry with role: " +
-      "payload for one it does not list"
-    : "They are listed in its metadata block with is_payload: false. Set " +
-      "is_payload: true on each one you agreed to send";
+  const edit =
+    keptColumnsInferred !== undefined
+      ? `If you agreed to send ${unsentRequestedColumns.length === 1 ? "it" : "them"}, ` +
+        sendColumnsEdit(unsentRequestedColumns, keptColumnsInferred, {
+          path: configPath,
+          csvDelimiter,
+          hasMetadataBlock: false,
+        })
+      : params.keptConfiguration
+        ? "In its metadata block, set is_payload: true on each one you agreed " +
+          "to send, with a role other than ignored, adding an entry with role: " +
+          "payload for one it does not list"
+        : "They are listed in its metadata block with is_payload: false. Set " +
+          "is_payload: true on each one you agreed to send";
   return (
     (stoppedForThem
       ? "this acceptance did not run the exchange: your partner's run " +
@@ -3399,7 +3432,7 @@ function requestedColumnsNote(params: {
         `from you, and ${configuration} does not send these:\n`
       : `the invitation requests columns from you that ${configuration} ` +
         "does not send:\n") +
-    listed(params.unsentRequestedColumns) +
+    listed(unsentRequestedColumns) +
     edit +
     (unrequestedSentColumns.length > 0
       ? ". Your partner's run also refuses a column it does not request, and " +
@@ -4164,6 +4197,8 @@ async function takeIntoKeptConfiguration(
         configPath: options.configFile,
         stoppedForThem: ready.stop === "requestedColumns",
         keptConfiguration: true,
+        keptColumnsInferred: ready.keptColumnsInferred,
+        csvDelimiter: ready.dataSpec.csvDelimiter,
       }),
     );
   if (ready.partnerSigns === true)
@@ -4350,6 +4385,8 @@ async function writeAcceptedFiles(
         configPath,
         stoppedForThem: ready.stop === "requestedColumns",
         keptConfiguration: ready.reuseExistingConfig,
+        keptColumnsInferred: ready.keptColumnsInferred,
+        csvDelimiter: ready.dataSpec.csvDelimiter,
       }),
     );
   if (ready.partnerSigns === true)

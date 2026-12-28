@@ -82,6 +82,8 @@ import {
   reportPayloadReceiveFill,
   termsChangeHandler,
 } from "../termsChange";
+import { runConfigurationOf } from "../unsentColumns";
+import { termsStandingOf } from "../termsStanding";
 import { resolveOptionalAtSignRef } from "../util/atSignRefs";
 import { runOrExit } from "../util/exit";
 import { declarePositionals } from "../util/positionals";
@@ -444,6 +446,7 @@ export type InputRows = Awaited<ReturnType<typeof loadInputRows>>;
  * disclosure display printed on the prompt stream. `inputRows` is `input`
  * already read, which is then not read again. With `disclosureShown` the
  * caller displayed the disclosure itself, so it is not displayed again.
+ * `configFile` is the configuration the display names.
  *
  * @internal exported for testing
  */
@@ -456,6 +459,7 @@ export async function prepareDataset(
   csvDelimiter?: string,
   inputRows?: InputRows,
   disclosureShown = false,
+  configFile?: string,
 ): Promise<PreparedExchange> {
   const log = getLogger("exchange");
 
@@ -509,6 +513,10 @@ export async function prepareDataset(
       inputColumns: columns,
       linkageTerms: resolved.linkageTerms,
       standardization: exchangeDataSpec.standardization,
+      configuration:
+        configFile === undefined
+          ? undefined
+          : runConfigurationOf(exchangeDataSpec, configFile, csvDelimiter),
       connection,
       logFile,
       log,
@@ -926,6 +934,7 @@ export async function runExchangeFromConfiguration(
     csvDelimiter,
     context.inputRows,
     context.noticesShownBeforeRun === true,
+    options.configFile,
   );
   if (includeMatchingKey !== undefined)
     prepared.includeMatchingKey = includeMatchingKey;
@@ -1007,6 +1016,7 @@ export async function runExchangeFromConfiguration(
     loggerName,
     logFile,
     eventStream: openedEventStream,
+    configuration: { path: options.configFile, csvDelimiter },
   });
   assertHostKeyTrustCanBeEstablished(connection, hostKeyPersistence);
 
@@ -1071,6 +1081,7 @@ export async function runExchangeFromConfiguration(
   });
 
   const interactive = stdinAnswersPrompts(input);
+  const termsStanding = await termsStandingOf(authentication);
   let exchangeError: unknown;
   try {
     await runProtocol({
@@ -1130,8 +1141,17 @@ export async function runExchangeFromConfiguration(
         configPath: options.configFile,
         keyStore,
         interactive,
+        standing: termsStanding,
         log,
       }),
+      unsentColumnsContext: {
+        configuration: runConfigurationOf(
+          exchangeDataSpec,
+          options.configFile,
+          csvDelimiter,
+        ),
+        standing: termsStanding,
+      },
       signingWithoutRecordWarned,
       undeclaredColumnsWarned,
       memoryBudgetReported,

@@ -345,7 +345,9 @@ export function displayFileSyncNotices(
 /**
  * What `alcove exchange` prints before it connects on the kept run's
  * configuration and connection: the disclosure, then
- * {@link displayFileSyncNotices}.
+ * {@link displayFileSyncNotices}. The disclosure leaves out the columns the
+ * configuration lists and does not send: the invitation states which ones the
+ * partner requires, and the acceptance answers for those itself.
  */
 export function displayKeptRunNotices(
   run: KeptRun,

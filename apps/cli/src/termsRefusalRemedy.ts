@@ -19,14 +19,23 @@ import {
 import {
   termsDifferenceLocalKeys,
   termsDifferenceRefusedBy,
+  termsRefusalUnsentColumns,
 } from "@alcove/core/protocolSetup";
 import { matchedFieldColumns } from "@alcove/standardization/standardization";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
+import type { PreparedExchange } from "@alcove/core/exchange";
 import type { TermsDifferenceRefusedBy } from "@alcove/core/protocolSetup";
+import type { TermsStanding } from "@alcove/core/termsDeltaDisplay";
 
 import { partnerCommandBlock } from "./partnerCommandLines";
+import {
+  columnListLines,
+  sendColumnsEdit,
+  unsentListedColumns,
+  type RunConfiguration,
+} from "./unsentColumns";
 
 /**
  * The kind of run a terms refusal ended: `configured` for a run from a
@@ -221,17 +230,104 @@ export function markQuickExchangeContactColumns<E>(
   return err;
 }
 
+/** The configuration a run read, undefined where it states no terms, and how
+ * its terms stand. */
+export interface UnsentColumnsContext {
+  configuration: RunConfiguration | undefined;
+  standing: TermsStanding;
+}
+
+/** `columns` are the lines naming them, and `settlesAll` whether the step
+ * settles everything the partner refused. */
+interface UnsentColumnsStep {
+  text: string;
+  columns: string;
+  settlesAll: boolean;
+}
+
+const UNSENT_COLUMNS_STEP = annotationKey<UnsentColumnsStep>(
+  "unsent columns asked for",
+);
+
+/**
+ * Record on `err`, a configured run's failure, the step for the columns the
+ * partner's refusal asks for (`termsRefusalUnsentColumns`) that its configuration
+ * lists as sent and its metadata does not send: the edit that sends them, or
+ * asking the partner to go on without them, and that the partner starts again
+ * either way. A run whose `standing` is `first-run` adds that an invitation
+ * that runs once has to be replaced. A column the configuration does not list
+ * is a change to agree on, which the general step covers. Any other error, and
+ * one of a run whose configuration states no terms, is returned unchanged.
+ */
+export function markUnsentColumnsAskedFor<E>(
+  err: E,
+  { configuration, standing }: UnsentColumnsContext,
+  { metadata, rawRows }: Pick<PreparedExchange, "metadata" | "rawRows">,
+): E {
+  const refused = termsRefusalUnsentColumns(err);
+  if (
+    typeof err !== "object" ||
+    err === null ||
+    refused === undefined ||
+    configuration === undefined
+  )
+    return err;
+  const names = unsentListedColumns(configuration, metadata, refused.columns);
+  if (names.length === 0) return err;
+  const one = names.length === 1;
+  const pronoun = one ? "it" : "them";
+  const [firstRow] = rawRows;
+  const notInFile =
+    firstRow !== undefined &&
+    names.some((name) => !Object.hasOwn(firstRow, name));
+  annotate(err, UNSENT_COLUMNS_STEP, {
+    text: [
+      `Your partner asked for ${one ? "a column" : "columns"} that your ` +
+        "configuration does not send.",
+      `If you agreed to send ${pronoun}, ` +
+        `${sendColumnsEdit(names, metadata, configuration)}.` +
+        (notInFile ? ` Your input file must have ${pronoun} too.` : "") +
+        ` If you decided not to send ${pronoun}, ask your partner to go on ` +
+        `without ${pronoun}. Either way, ask your partner to start their ` +
+        "side again, then run the exchange again." +
+        (standing === "first-run"
+          ? " An invitation made in the web app for a single exchange " +
+            "cannot run again: ask for a new one and accept it."
+          : ""),
+    ].join("\n"),
+    columns: [
+      `The ${one ? "column" : "columns"}:`,
+      ...columnListLines(names).map((line) => `  ${line}`),
+    ].join("\n"),
+    settlesAll:
+      refused.onlyDifference &&
+      !refused.sendsUnaskedColumns &&
+      names.length === refused.columns.length,
+  });
+  return err;
+}
+
 /**
  * The next step beneath `err` when it is a refusal over a difference in the
  * linkage terms, else `undefined`. A refusal no run recorded itself on is
  * taken as a configured run's. A quick exchange's step is followed by the
- * line {@link markQuickExchangeContactColumns} recorded, where it did.
+ * line {@link markQuickExchangeContactColumns} recorded, where it did. The
+ * step {@link markUnsentColumnsAskedFor} recorded comes first, and alone where
+ * it settles everything the partner refused. The names it lists come last: the
+ * console cuts a long step at its end, and the partner chose their length.
  */
 export function termsRefusalNextStep(err: unknown): string | undefined {
   const refusedBy = termsDifferenceRefusedBy(err);
   if (refusedBy === undefined) return undefined;
   const run = annotationOf(err, TERMS_REFUSAL_RUN) ?? "configured";
   const step = TERMS_REFUSAL_NEXT_STEPS[run][refusedBy];
+  const unsent = annotationOf(err, UNSENT_COLUMNS_STEP);
+  if (unsent !== undefined)
+    return [
+      unsent.text,
+      ...(unsent.settlesAll ? [] : [step]),
+      unsent.columns,
+    ].join("\n");
   const columns =
     run === "quick-exchange"
       ? annotationOf(err, QUICK_EXCHANGE_CONTACT_COLUMNS)

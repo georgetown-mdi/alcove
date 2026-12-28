@@ -34,7 +34,7 @@ import { resolveTermsUpdateIdentity } from "../partyIdentity";
 import { ownTermsRefusedWarning } from "../refusedRuns";
 import {
   readPartnershipTermsSource,
-  readStoredPartnershipSecret,
+  readStoredPartnershipKey,
   saveTermsUpdateFile,
 } from "../termsUpdateFiles";
 import { runOrExit } from "../util/exit";
@@ -140,7 +140,7 @@ export async function handler(argv: Arguments): Promise<void> {
         configFile: configPath,
         keyFile: keyPath,
       });
-      const sharedSecret = await readStoredPartnershipSecret(keyStore);
+      const { sharedSecret } = await readStoredPartnershipKey(keyStore);
 
       // Without metadata the columns are known only from the input file, which
       // this command does not read, and the partner fills its receive list at

@@ -4204,10 +4204,16 @@ describe("runOnlineBootstrap", () => {
     const configPath = path.join(dir, "alcove.yaml");
     const base = onlineBootstrapParams(configPath);
     const undeclaredColumns = ["notes"];
-    const notice = undeclaredColumnsNotice({
+    const prepared = {
       ...base.prepared,
       undeclaredColumns,
+      metadataInferred: true,
+    };
+    const notice = undeclaredColumnsNotice(prepared, {
+      path: configPath,
+      csvDelimiter: ";",
     });
+    expect(notice).toContain(`columns.yaml into ${configPath} and set`);
     const connection: SFTPConnectionConfig = {
       channel: "sftp",
       server: { host: "sftp.example.org" },
@@ -4233,7 +4239,8 @@ describe("runOnlineBootstrap", () => {
         runOnlineBootstrap({
           ...base,
           connection,
-          prepared: { ...base.prepared, undeclaredColumns },
+          prepared,
+          csvDelimiter: ";",
           eventStream: true,
         }),
       );

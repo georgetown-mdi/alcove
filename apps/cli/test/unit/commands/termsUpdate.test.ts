@@ -10,6 +10,7 @@ import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLink
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { serializeKeyFile } from "@alcove/core/config/keyFile";
+import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import {
   decodeTermsUpdate,
@@ -689,6 +690,27 @@ describe("alcove terms apply", () => {
     expect(
       lines.some((line) => line.startsWith("    linkage keys do not match")),
     ).toBe(true);
+  });
+
+  test("before the first exchange completes, no column is said to have changed", async () => {
+    saveConfig(partnership.a.config, {
+      ...readSpec(partnership.a.config),
+      metadata: metadataWith("county"),
+    });
+    const update = await runUpdate();
+    saveKeyFile(partnership.b.key, {
+      sharedSecret: partnership.secret,
+      invitationVerifier: await deriveHistoryVerifier(partnership.secret),
+    });
+    promptConfirmMock.mockResolvedValue("no");
+
+    const { stderr } = await runApply(update);
+    const lines = stderr.split("\n");
+    expect(lines).toContain(
+      "  columns your partner sends you that your terms do not list:",
+    );
+    expect(lines).toContain("  columns your partner does not send you:");
+    expect(stderr).not.toContain("no longer");
   });
 
   test("a disclosure-only update states the column and no other term", async () => {

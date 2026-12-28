@@ -783,9 +783,10 @@ export function validateAndSanitizeEvent(value: unknown): RelayEvent | null {
 
 /**
  * The relayed `error` event's chain field, split from the report its `message`
- * states, and its `nextStep`, each escaped line by line at the composed-message
- * cap with the CLI's own line breaks kept: the step
- * crosses only where `message` is the report, a line break and that step
+ * states, and its `nextStep`, each escaped line by line with the CLI's own line
+ * breaks kept, a chain link at the composed-message cap and the step at
+ * {@link WARNING_MESSAGE_MAX_DISPLAY_LENGTH}. The step crosses only where
+ * `message` is the report, a line break and that step
  * (docs/spec/CLI_EVENTS.md, the `error` event), and the chain is then split
  * from the report alone. Otherwise the whole `message` is split and no step
  * crosses.
@@ -805,7 +806,7 @@ function relayedErrorReport(
     ),
     [ERROR_NEXT_STEP_FIELD]: sanitizeKeepingLineBreaks(
       step,
-      COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
+      WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
     ),
   };
 }

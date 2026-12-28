@@ -5,7 +5,7 @@
 import { expect, test } from "vitest";
 
 import type { KeyStore } from "../../src/keyStore";
-import { readStoredPartnershipSecret } from "../../src/termsUpdateFiles";
+import { readStoredPartnershipKey } from "../../src/termsUpdateFiles";
 
 const EXPIRED = "2020-01-01T00:00:00.000Z";
 
@@ -22,7 +22,7 @@ function expiredStore(kind: "file" | "vault", location: string): KeyStore {
 
 async function refusal(store: KeyStore): Promise<string> {
   try {
-    await readStoredPartnershipSecret(store);
+    await readStoredPartnershipKey(store);
   } catch (err) {
     return (err as Error).message;
   }

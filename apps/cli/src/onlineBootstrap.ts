@@ -386,6 +386,10 @@ export async function runOnlineBootstrap(
     loggerName: params.loggerName,
     logFile: params.logFile,
     eventStream: params.eventStream,
+    configuration: {
+      path: params.configPath,
+      csvDelimiter: params.csvDelimiter,
+    },
   });
   assertHostKeyTrustCanBeEstablished(params.connection, hostKeyPersistence);
 

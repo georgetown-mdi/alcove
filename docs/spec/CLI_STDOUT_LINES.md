@@ -15,7 +15,7 @@ On exit 0, stdout holds exactly one JSON object followed by `\n`. An update the 
 | Field | Type | Meaning |
 | ----- | ---- | ------- |
 | `version` | integer | `1`. The line's schema version. A reader takes only a version it knows. |
-| `received` | optional `{ "added": [string], "removed": [string] }` | The columns the partner now sends, and no longer sends, as the `error` event's [`termsChange`](CLI_EVENTS.md#a-partner-terms-change-the-run-did-not-take-on) states them; absent where they do not change. |
+| `received` | optional `{ "added": [string], "removed": [string] }` | The columns the partner sends beyond those received, and those it does not send, as the `error` event's [`termsChange`](CLI_EVENTS.md#a-partner-terms-change-the-run-did-not-take-on) states them; absent where they do not change. |
 | `sent` | optional `{ "added": [string], "removed": [string] }` | The columns this party sends against the columns the partner receives, as `termsChange` states them; absent where they do not change. |
 | `partnerDeduplicate` | optional `{ "expected": boolean, "presented": boolean }` | The partner's `deduplicate` against the value this party holds it to, as `termsChange` states it; absent where they agree. |
 | `otherTerms` | array of string | Always present. The diagnostic for each other term that differs, as `termsChange` states it. |

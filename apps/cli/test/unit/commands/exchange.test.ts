@@ -2350,6 +2350,15 @@ test("handler: --csv-delimiter replaces the configuration's value for that run",
   expect(reported[0]).toContain(configFile);
 });
 
+test("handler: the notice of undeclared columns is given the configuration and the run's delimiter", async () => {
+  vi.mocked(preflightRun).mockClear();
+  await delimiterReachingTheRun(";", "|");
+  expect(vi.mocked(preflightRun).mock.calls[0][0].configuration).toEqual({
+    path: configFile,
+    csvDelimiter: "|",
+  });
+});
+
 test("handler: the report over a detect configuration states detection, not a write by the word", async () => {
   // A detect configuration's later runs take the delimiter from the file and
   // write commas, so the report must not promise a write by a word that names no

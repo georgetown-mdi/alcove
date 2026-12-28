@@ -208,7 +208,12 @@ with no `EXPIRE`.
   When that acceptor returns it offers under a new `connectionId`, which the
   inviter meets in a new connection attempt (below).
 - A browser acceptor dials again, after a delay, when PeerJS reports the
-  `EXPIRE` as `peer-unavailable`, under a new `connectionId` each time.
+  `EXPIRE` as `peer-unavailable`, under a new `connectionId` each time. Its
+  overall limit reports the inviter as absent when it is spent between
+  attempts, or cuts short an attempt the inviter has not answered after an
+  earlier `peer-unavailable`. An attempt that spends its whole open timeout is
+  a path failure instead (`dialInviterWithRetry`,
+  `apps/web/src/psi/transport/rendezvous.ts`).
 
 Message types acted on: `OPEN`, `OFFER`, `ANSWER`, `CANDIDATE`, `LEAVE`,
 `EXPIRE` (by the acceptor, as above), `ERROR`, `ID-TAKEN`, `INVALID-KEY`. Two

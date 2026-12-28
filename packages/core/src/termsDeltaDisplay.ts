@@ -1,7 +1,8 @@
 /**
- * How a partner's changed linkage terms are shown, in the order and under the
- * labels every front end uses: the command line's exchange and the web app's
- * console and recurring runs read the same sections from one {@link TermsDelta}.
+ * How a partner's differing linkage terms are shown: the command line's exchange
+ * and the web app's console and recurring runs read the same sections, in the
+ * same order, from one {@link TermsDelta}. The labels match except on a first
+ * run, which only the command line words as one ({@link TermsStanding}).
  */
 
 import type {
@@ -24,27 +25,73 @@ export type TermsDeltaSection =
     }
   | { kind: "otherTerms"; label: string; differences: string[] };
 
+/**
+ * Whether the two parties have completed an exchange under this party's terms.
+ * On a `first-run` nothing was sent before, so no label says that a column is
+ * sent now or no longer.
+ */
+export type TermsStanding = "established" | "first-run";
+
+interface ColumnSectionLabel {
+  field: keyof PayloadColumnsChange;
+  label: string;
+}
+
 // Each direction's sections in display order, keyed by the
 // PayloadColumnsChange field each shows; see that type for what each means.
-const RECEIVED_SECTIONS = [
-  { field: "added", label: "columns your partner now sends you" },
-  { field: "removed", label: "columns your partner no longer sends you" },
-] as const;
-const SENT_SECTIONS = [
-  {
-    field: "removed",
-    label: "columns you now send your partner (your partner decides on these)",
+const COLUMN_SECTIONS: Readonly<
+  Record<
+    TermsStanding,
+    {
+      received: ReadonlyArray<ColumnSectionLabel>;
+      sent: ReadonlyArray<ColumnSectionLabel>;
+    }
+  >
+> = {
+  established: {
+    received: [
+      { field: "added", label: "columns your partner now sends you" },
+      { field: "removed", label: "columns your partner no longer sends you" },
+    ],
+    sent: [
+      {
+        field: "removed",
+        label:
+          "columns you now send your partner (your partner decides on these)",
+      },
+      {
+        field: "added",
+        label:
+          "columns you no longer send your partner (your partner decides on these)",
+      },
+    ],
   },
-  {
-    field: "added",
-    label:
-      "columns you no longer send your partner (your partner decides on these)",
+  "first-run": {
+    received: [
+      {
+        field: "added",
+        label: "columns your partner sends you that your terms do not list",
+      },
+      { field: "removed", label: "columns your partner does not send you" },
+    ],
+    sent: [
+      {
+        field: "removed",
+        label:
+          "columns your partner asks for that you do not send (your partner decides on these)",
+      },
+      {
+        field: "added",
+        label:
+          "columns you send that your partner's terms do not list (your partner decides on these)",
+      },
+    ],
   },
-] as const;
+};
 
 function columnSections(
   change: PayloadColumnsChange | undefined,
-  shown: ReadonlyArray<{ field: keyof PayloadColumnsChange; label: string }>,
+  shown: ReadonlyArray<ColumnSectionLabel>,
 ): TermsDeltaSection[] {
   if (change === undefined) return [];
   return shown
@@ -59,12 +106,16 @@ function columnSections(
 /**
  * The sections showing `delta`: the columns the partner sends, then the
  * columns this party sends, the partner's `deduplicate`, and each other term.
- * A part that does not differ has no section.
+ * A part that does not differ has no section. `standing` words the columns.
  */
-export function termsDeltaSections(delta: TermsDelta): TermsDeltaSection[] {
+export function termsDeltaSections(
+  delta: TermsDelta,
+  standing: TermsStanding = "established",
+): TermsDeltaSection[] {
+  const { received, sent } = COLUMN_SECTIONS[standing];
   const sections = [
-    ...columnSections(delta.received, RECEIVED_SECTIONS),
-    ...columnSections(delta.sent, SENT_SECTIONS),
+    ...columnSections(delta.received, received),
+    ...columnSections(delta.sent, sent),
   ];
   if (delta.partnerDeduplicate !== undefined)
     sections.push({

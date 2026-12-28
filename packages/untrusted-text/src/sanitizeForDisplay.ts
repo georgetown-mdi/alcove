@@ -44,7 +44,9 @@ export const COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH = 1024;
  * boundary holding a whole warning (the CLI stderr log, the fd-3 warning event,
  * the console relay and the console screen) takes this cap, so none shows less
  * than another. Its size is held by the checks rendering the host-key divergence
- * warning with all four fragments flooded.
+ * warning with all four fragments flooded. A terminal error's next step takes
+ * this cap too, at the console relay and on the page, so a smaller value can cut
+ * a step.
  */
 export const WARNING_MESSAGE_MAX_DISPLAY_LENGTH = 4096;
 

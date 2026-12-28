@@ -131,6 +131,12 @@ export interface RemedyContext {
    */
   readonly termsApplyCommand?: string;
   /**
+   * The columns this party's terms receive that the partner does not send on a
+   * first run ({@link markColumnsNotSent}); absent where it sends them all or
+   * the run is not the first.
+   */
+  readonly columnsNotSent?: ColumnsNotSent;
+  /**
    * The flag that has `alcove signing fingerprint` print the fingerprint of
    * the key this run signs with, display-safe as given; absent where the
    * command needs none.
@@ -320,10 +326,53 @@ const RECEIVING_COMMAND_FIXES = {
 
 const ASKED_AGAIN_STEP = "Run the exchange again to be asked again, or ask";
 
+// Undefined where the general step is the only one: another term differs, and
+// this run could not go on whether or not the partner sends the columns.
+const columnsNotSentRemedy = (
+  reason: FailureCauseOfKind<"terms-change-not-taken">["reason"],
+  { count, onlyDifference }: ColumnsNotSent,
+  termsApplyCommand: string | undefined,
+): string | undefined => {
+  if (
+    !onlyDifference &&
+    (reason === "not-continuable" || reason === "would-not-load")
+  )
+    return undefined;
+  const [columns, pronoun] =
+    count === 1 ? ["a column", "it"] : [`${count} columns`, "them"];
+  const ask =
+    `Your partner does not send ${columns} your terms ask for` +
+    (onlyDifference ? "" : ", and other terms differ too") +
+    `. To receive ${pronoun}, ask your partner to send ${pronoun}, then both ` +
+    `run the exchange again${onlyDifference ? "" : " to review what still differs"}.`;
+  const goOn = onlyDifference
+    ? `To go on without ${pronoun}, `
+    : `To take on your partner's terms without ${pronoun}, `;
+  switch (reason) {
+    case "unattended":
+    case "not-continuable":
+      return (
+        `${ask} ${goOn}review and apply ` +
+        (onlyDifference ? "your partner's terms" : "them") +
+        (termsApplyCommand === undefined
+          ? " with alcove terms apply, then run the exchange again."
+          : `, then run the exchange again:\n  ${termsApplyCommand}`)
+      );
+    case "would-not-load":
+      return ask;
+    case "declined":
+      return `${ask} ${goOn}run the exchange again and answer yes.`;
+  }
+};
+
 const termsChangeNotTaken = (
   { reason }: FailureCauseOfKind<"terms-change-not-taken">,
-  { termsApplyCommand }: RemedyContext,
+  { termsApplyCommand, columnsNotSent }: RemedyContext,
 ): string => {
+  const columnsStep =
+    columnsNotSent &&
+    columnsNotSentRemedy(reason, columnsNotSent, termsApplyCommand);
+  if (columnsStep !== undefined) return columnsStep;
   switch (reason) {
     case "unattended":
     case "not-continuable":
@@ -850,6 +899,7 @@ export function failureRemedy(err: unknown): string | undefined {
         hostKeyTrustForRunOnly:
           annotationOf(err, HOST_KEY_TRUST_FOR_RUN_ONLY) === true,
         termsApplyCommand: annotationOf(err, TERMS_APPLY_COMMAND),
+        columnsNotSent: annotationOf(err, COLUMNS_NOT_SENT),
         ownKeyArgument: annotationOf(err, SIGNING_KEY_ARGUMENT),
         folderSource: folderSourceOf(err),
         inactivityRun: annotationOf(err, INACTIVITY_LIMIT_RUN),
@@ -894,6 +944,32 @@ export function markTermsApplyCommand<E extends object>(
   command: string,
 ): E {
   return annotate(err, TERMS_APPLY_COMMAND, command);
+}
+
+/**
+ * How many columns this party asked for the partner does not send, and whether
+ * that is all this party's run refuses the partner's terms over.
+ */
+export interface ColumnsNotSent {
+  count: number;
+  onlyDifference: boolean;
+}
+
+const COLUMNS_NOT_SENT = annotationKey<ColumnsNotSent>(
+  "columns the partner does not send on a first run",
+);
+
+/**
+ * Record on `err`, a first run's refusal of the partner's terms, the columns
+ * this party asked for that the partner does not send
+ * ({@link RemedyContext.columnsNotSent}). Only the count is kept: the names are
+ * the partner's to show in the terms display, not in the remedy.
+ */
+export function markColumnsNotSent<E extends object>(
+  err: E,
+  columns: ColumnsNotSent,
+): E {
+  return annotate(err, COLUMNS_NOT_SENT, columns);
 }
 
 const HOST_KEY_TRUST_FOR_RUN_ONLY = annotationKey<true>(

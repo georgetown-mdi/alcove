@@ -9,6 +9,7 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 
 import { encodeInvitation } from "@alcove/core/config/invitation";
 import { prepareForExchange } from "@alcove/core/exchange";
+import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 
@@ -84,19 +85,23 @@ interface FailedRun {
   events: Array<Record<string, unknown>>;
 }
 
-/** Run `alcove exchange` non-interactively with fd 3 wired to a pipe. */
-function runExchange(extra: Array<string> = []): Promise<FailedRun> {
+/** Run `alcove exchange` non-interactively with fd 3 wired to a pipe, on the
+ * configuration and key file called `name`. */
+function runExchange(
+  extra: Array<string> = [],
+  { name = "alcove", peerTimeout = "5s" } = {},
+): Promise<FailedRun> {
   return runCli([
     "exchange",
     path.join(work, "input.csv"),
-    path.join(work, "out"),
+    path.join(work, `${name}-out`),
     "--config-file",
-    path.join(work, "alcove.yaml"),
+    path.join(work, `${name}.yaml`),
     "--key-file",
-    path.join(work, "alcove.key"),
+    path.join(work, `${name}.key`),
     "--no-record",
     "--peer-timeout",
-    "5s",
+    peerTimeout,
     "--event-stream",
     ...extra,
   ]);
@@ -417,6 +422,85 @@ test(
     expect(run.status).toBe(64);
     const terminal = expectOneTerminalError(run, "alcove");
     expect(terminal.message).toContain("alcove.key");
+  },
+  RUN_DEADLINE_MS + 10_000,
+);
+
+test(
+  "a partner's refusal over an unsent column gives the stream the step stderr shows",
+  async () => {
+    const shared = path.join(work, "shared");
+    fs.mkdirSync(shared);
+    const columns = [...CSV_FIELDS, "notes"];
+    fs.writeFileSync(
+      path.join(work, "input.csv"),
+      `${columns.join(",")}\n123456789,SMITH,JOHN,19900115,n\n`,
+    );
+    const { linkageTerms } = prepareForExchange(
+      {},
+      "config",
+      [{ ssn: "123456789" }],
+      CSV_FIELDS,
+    );
+    const connection = {
+      channel: "filedrop",
+      path: shared,
+    } as ConnectionConfig;
+    saveConfig(path.join(work, "alcove.yaml"), {
+      connection,
+      linkageTerms: { ...linkageTerms, payload: { send: [{ name: "notes" }] } },
+    });
+    saveConfig(path.join(work, "partner.yaml"), {
+      connection,
+      linkageTerms: {
+        ...linkageTerms,
+        payload: { send: [], receive: [{ name: "notes" }] },
+      },
+    });
+    for (const name of ["alcove.key", "partner.key"]) {
+      fs.rmSync(path.join(work, name), { force: true });
+      saveKeyFile(path.join(work, name), {
+        sharedSecret: SHARED_SECRET,
+        invitationVerifier: await deriveHistoryVerifier(SHARED_SECRET),
+      });
+    }
+    const [run] = await Promise.all([
+      runExchange([], { peerTimeout: "40s" }),
+      runExchange([], { name: "partner", peerTimeout: "40s" }),
+    ]);
+    expect(run.status).toBe(76);
+    const terminal = expectOneTerminalError(run);
+    expect(terminal.nextStep).toMatch(
+      /^Your partner asked for a column that your configuration does not send\.\nIf you agreed to send it, run:\n {2}alcove init .*\n.* cannot run again: .*\nThe column:\n {2}- notes$/,
+    );
+  },
+  RUN_DEADLINE_MS + 10_000,
+);
+
+test(
+  "a quick exchange's refusal over a contact column gives the stream the line stderr shows",
+  async () => {
+    const shared = path.join(work, "shared");
+    fs.mkdirSync(shared);
+    fs.writeFileSync(
+      path.join(work, "phone.csv"),
+      `${CSV_FIELDS.join(",")},phone\n123456789,SMITH,JOHN,19900115,2125550101\n`,
+    );
+    const quick = (input: string): Promise<FailedRun> =>
+      runCli([
+        pathToFileURL(shared).href,
+        path.join(work, input),
+        path.join(work, `${input}-out`),
+        "--no-record",
+        "--peer-timeout",
+        "40s",
+        "--event-stream",
+      ]);
+    const [run] = await Promise.all([quick("phone.csv"), quick("input.csv")]);
+    const terminal = expectOneTerminalError(run, "alcove");
+    expect(terminal.nextStep).toContain(
+      `\nYour file's column "phone" (phone number) is matched on.`,
+    );
   },
   RUN_DEADLINE_MS + 10_000,
 );

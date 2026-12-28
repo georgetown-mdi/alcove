@@ -368,6 +368,7 @@ test("a kept configuration's stale acceptance record stops the next exchange at 
             configPath: keptConfig,
             keyStore: fileKeyStore(path.join(work, "kept.key")),
             interactive: false,
+            standing: "established",
             log: getLogger("terms-sides-kept"),
           }),
         ),

@@ -4,11 +4,15 @@ import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { exchangeTerms } from "@alcove/core/protocolSetup";
+import { sanitizeKeepingLineBreaks } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { WARNING_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
+import type { TermsStanding } from "@alcove/core/termsDeltaDisplay";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 
 import { buildErrorEvent } from "../../src/eventStream";
 import {
+  markUnsentColumnsAskedFor,
   markQuickExchangeContactColumns,
   quickExchangeContactColumnsLine,
   markTermsRefusalRun,
@@ -142,6 +146,242 @@ describe("the next step beneath a terms refusal", () => {
     expect(exitCodeForError(initiator.reason)).toBe(76);
     expect(rendered.endsWith(`\n${CONFIGURED_PARTNER}`)).toBe(true);
     expect(rendered).not.toContain(PARTNER_REFUSED_NEXT_STEP);
+  });
+
+  describe("where the partner asks for columns the configuration does not send", () => {
+    const column = (
+      name: string,
+      role: Metadata[number]["role"] = "payload",
+    ): Metadata[number] => ({ name, type: "other", role, isPayload: false });
+
+    /** The refusal of a partner asking for `asked`, marked by a run whose
+     * configuration lists `listed` and has `metadata`. */
+    async function refusedOver(params: {
+      asked: string[];
+      listed?: string[];
+      metadata: Metadata;
+      partner?: Partial<LinkageTerms>;
+      sent?: string[];
+      header?: string[];
+      hasMetadataBlock?: boolean;
+      standing?: TermsStanding;
+      csvDelimiter?: string;
+    }): Promise<unknown> {
+      const { asked, listed = asked, metadata, partner, header } = params;
+      const { sent = [], hasMetadataBlock = true } = params;
+      const { standing = "established", csvDelimiter } = params;
+      const named = (names: string[]) => names.map((name) => ({ name }));
+      const [initiatorConn, responderConn] = createMessagePipe();
+      const [initiator] = await Promise.allSettled([
+        exchangeTerms(
+          initiatorConn,
+          "initiator",
+          { ...terms, payload: { send: named(sent) } },
+          1,
+        ),
+        exchangeTerms(
+          responderConn,
+          "responder",
+          { ...terms, payload: { receive: named(asked) }, ...partner },
+          1,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          { onTermsChange: () => Promise.reject(new Error("declined")) },
+        ),
+      ]);
+      if (initiator.status !== "rejected")
+        throw new Error("expected the partner to stop");
+      return markUnsentColumnsAskedFor(
+        initiator.reason as unknown,
+        {
+          configuration: {
+            linkageTerms: { ...terms, payload: { send: named(listed) } },
+            path: "alcove.yaml",
+            csvDelimiter,
+            hasMetadataBlock,
+          },
+          standing,
+        },
+        {
+          metadata,
+          rawRows: [
+            Object.fromEntries((header ?? asked).map((name) => [name, "x"])),
+          ],
+        },
+      );
+    }
+
+    test("names the column and the edit that sends it, not a change of terms", async () => {
+      const err = await refusedOver({
+        asked: ["phone"],
+        metadata: [column("phone", "identifier")],
+      });
+      const step =
+        "Your partner asked for a column that your configuration does not " +
+        "send.\n" +
+        "If you agreed to send it, set is_payload: true for it in the " +
+        "metadata block of alcove.yaml. If you decided not to send it, ask " +
+        "your partner to go on without it. Either way, ask your partner to " +
+        "start their side again, then run the exchange again.\n" +
+        "The column:\n  - phone";
+      const rendered = renderFailureForOperator(err);
+      expect(rendered.endsWith(`\n${step}`)).toBe(true);
+      expect(rendered).not.toContain("changed linkage terms");
+      expect(buildErrorEvent(err, "run").nextStep).toBe(step);
+      expect(exitCodeForError(err)).toBe(76);
+    });
+
+    test("keeps each partner-chosen name escaped and on its own line", async () => {
+      const names = ["a\\b", "c, d"];
+      const rendered = renderFailureForOperator(
+        await refusedOver({
+          asked: names,
+          metadata: names.map((n) => column(n)),
+        }),
+      );
+      expect(rendered.endsWith("\nThe columns:\n  - a\\\\b\n  - c, d")).toBe(
+        true,
+      );
+      expect(rendered).toContain("set is_payload: true for each in");
+    });
+
+    test("states the role an ignored or missing entry needs, and a missing input column", async () => {
+      const rendered = renderFailureForOperator(
+        await refusedOver({
+          asked: ["phone", "fax"],
+          metadata: [column("phone", "ignored")],
+          header: ["phone"],
+        }),
+      );
+      expect(rendered).toContain(
+        ", with a role other than ignored, adding an entry with role: payload " +
+          "for one it does not list. Your input file must have them too. If",
+      );
+    });
+
+    test.each([
+      { standing: "established", replaced: "" },
+      {
+        standing: "first-run",
+        replaced:
+          " An invitation made in the web app for a single exchange cannot " +
+          "run again: ask for a new one and accept it.",
+      },
+    ] as const)(
+      "with no metadata block, the command is on a line of its own, and only a first run speaks of the invitation: $standing",
+      async ({ standing, replaced }) => {
+        const err = await refusedOver({
+          asked: ["notes"],
+          metadata: [],
+          hasMetadataBlock: false,
+          standing,
+        });
+        expect(buildErrorEvent(err, "run").nextStep?.split("\n")).toEqual([
+          "Your partner asked for a column that your configuration does not " +
+            "send.",
+          "If you agreed to send it, run:",
+          "  alcove init --config-file=columns.yaml INPUT_FILE",
+          "Then copy the metadata block of columns.yaml into alcove.yaml " +
+            "and set is_payload: true for it there, " +
+            "uncommenting its entry. If you decided not to send it, ask " +
+            "your partner to go on without it. Either way, ask your partner " +
+            "to start their side again, then run the exchange again." +
+            replaced,
+          "The column:",
+          "  - notes",
+        ]);
+      },
+    );
+
+    test("counts the columns past the tenth", async () => {
+      const names = Array.from({ length: 12 }, (_, i) => `c${i}`);
+      const rendered = renderFailureForOperator(
+        await refusedOver({
+          asked: names,
+          metadata: names.map((n) => column(n)),
+        }),
+      );
+      expect(rendered.endsWith("  - c9\n  and 2 more")).toBe(true);
+    });
+
+    test.each([{ alone: true }, { alone: false }])(
+      "names of 250 characters cut no instruction where the console relays and shows the step (it settles all: $alone)",
+      async ({ alone }) => {
+        const names = Array.from({ length: 10 }, (_, i) =>
+          `${i}`.padEnd(250, "n"),
+        );
+        const err = await refusedOver({
+          asked: names,
+          metadata: [],
+          header: ["ssn"],
+          hasMetadataBlock: false,
+          standing: "first-run",
+          csvDelimiter: "detect",
+          ...(!alone && {
+            partner: {
+              legalAgreement: {
+                reference: "DUA-1",
+                purpose: "research",
+                expirationDate: "2099-01-01",
+              },
+            },
+          }),
+        });
+        const { nextStep = "" } = buildErrorEvent(err, "run");
+        const at = nextStep.indexOf("\nThe columns:\n");
+        expect(at).toBeGreaterThan(-1);
+        const instructions = nextStep.slice(0, at);
+        expect(instructions).toContain("accept it.");
+        expect(instructions.endsWith(`\n${CONFIGURED_PARTNER}`)).toBe(!alone);
+        // The relay cuts the step so (apps/console/src/jobs/cliDriver.ts), and
+        // the page again (apps/web/src/exchange/runFailure.ts).
+        const cut = (step: string): string =>
+          sanitizeKeepingLineBreaks(step, WARNING_MESSAGE_MAX_DISPLAY_LENGTH);
+        expect(cut(cut(nextStep))).toBe(nextStep);
+      },
+    );
+
+    test("the general step follows where another term differs too", async () => {
+      const rendered = renderFailureForOperator(
+        await refusedOver({
+          asked: ["phone"],
+          metadata: [column("phone")],
+          partner: {
+            legalAgreement: {
+              reference: "DUA-1",
+              purpose: "research",
+              expirationDate: "2099-01-01",
+            },
+          },
+        }),
+      );
+      expect(
+        rendered.endsWith(`\n${CONFIGURED_PARTNER}\nThe column:\n  - phone`),
+      ).toBe(true);
+    });
+
+    test("the general step follows where a column not asked for is sent too", async () => {
+      const rendered = renderFailureForOperator(
+        await refusedOver({
+          asked: ["phone"],
+          sent: ["fax"],
+          metadata: [column("phone"), { ...column("fax"), isPayload: true }],
+        }),
+      );
+      expect(
+        rendered.endsWith(`\n${CONFIGURED_PARTNER}\nThe column:\n  - phone`),
+      ).toBe(true);
+    });
+
+    test("a column the configuration does not list takes the general step alone", async () => {
+      const rendered = renderFailureForOperator(
+        await refusedOver({ asked: ["phone"], listed: [], metadata: [] }),
+      );
+      expect(rendered).not.toContain("Your partner asked for");
+      expect(rendered.endsWith(`\n${CONFIGURED_PARTNER}`)).toBe(true);
+    });
   });
 
   type QuickExchangeSide = {

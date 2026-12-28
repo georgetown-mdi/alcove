@@ -1110,6 +1110,22 @@ export function termsStatingDeclaredPayloadSend(
 }
 
 /**
+ * The names `terms` list in `payload.send` that a run with `metadata` does not
+ * send, each once and in list order, so its partner sees them left out
+ * ({@link termsStatingDeclaredPayloadSend}). `terms` are the terms as written,
+ * before the run states them.
+ */
+export function listedPayloadSendNotSent(
+  terms: LinkageTerms,
+  metadata: Metadata,
+): string[] {
+  if (!payloadSendStatedFromMetadata(terms)) return [];
+  const sent = new Set(disclosedColumnNames(metadata));
+  const listed = (terms.payload?.send ?? []).map(({ name }) => name);
+  return [...new Set(listed)].filter((name) => !sent.has(name));
+}
+
+/**
  * `terms` with `payload.send` stated for a comparison made before a run
  * against a partner's terms that request `requested`, their `payload.receive`.
  * An unset `send`, and a present one where `metadata` sends every requested

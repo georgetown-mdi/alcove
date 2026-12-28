@@ -88,6 +88,8 @@ Over WebRTC, if your partner's page is not open, the screen shows **Your partner
 
 If the screen shows **Your networks did not allow a direct connection**, turn on **Use this site's relay server** in the alert, ask your partner to start their side again, then choose **Try again**. The run uses the same invitation, name and file, so you do not enter them again. If your partner sends a new invitation, accept that one instead and turn the relay on there.
 
+If the screen shows **Your partner asked for a column you do not send**, choose **Back to your columns**, set that column to be sent to your partner, ask your partner to start their side again, and start the exchange. If your partner made the invitation in the web app for a single exchange, that invitation cannot run again: ask for a new one, accept it, and set the column there.
+
 On SFTP, after a declined key or a dropped connection, the alert asks for your password again beside **Try again**. After a refused password or a changed server key, the alert's **Change SFTP connection** goes back to **Confirm your columns**, where you set the connection. The invitation stays valid until it expires.
 
 You should see: **Exchange complete** with the downloads below.
