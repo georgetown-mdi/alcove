@@ -12,7 +12,7 @@ Targeting is aspirational; the maintainers do not commit to a release date for a
 
 0.9.0 is all of the work that AI agents do on Alcove.
 
-Shipped in a published beta, 0.9.0-beta.2 or earlier:
+Shipped in a published beta, 0.9.0-beta.3 or earlier:
 
 - Browser SFTP in the public web application: a browser party runs an SFTP exchange with a CLI party through the first-party relay
 - A published, signed image of the SFTP relay, the WebSocket-to-TCP proxy, so an operator need not build it from a checkout ([DEPLOYMENT.md](DEPLOYMENT.md#websocket-to-tcp-proxy))
@@ -23,9 +23,6 @@ Shipped in a published beta, 0.9.0-beta.2 or earlier:
 - `alcove relay check` reporting a refused credential, an unreachable relay, and a certificate failure as separate causes, each with its own action
 - Removal of the unused `connection.ice_provision` setting: a configuration that states it is refused at load
 - The one-field key warning on the CLI's own displays
-
-Built since 0.9.0-beta.2, for 0.9.0-beta.3:
-
 - P-384 in place of P-256 for the private set intersection's masking, on a rebuilt PSI engine, as a flag day: a party on an earlier build and one on 0.9.0 refuse each other before any linkage data moves, naming the side to update ([psi-p384-data-path.md](notes/psi-p384-data-path.md))
 - Two accessibility conformance reports (VPAT®, self-assessed), generated from the [accessibility self-assessment](ACCESSIBILITY.md) and kept in step with it by a check: the [Section 508 report](ACCESSIBILITY_REPORT.md), answering WCAG 2.0 Level A and AA and the Section 508 provisions, and the [WCAG 2.1 report](ACCESSIBILITY_REPORT_WCAG.md), answering WCAG 2.1 Level A and AA
 
