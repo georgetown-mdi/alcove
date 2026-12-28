@@ -873,10 +873,10 @@ describe("the create gate and the two sentences that state it", () => {
     connectionSettingsBlocked: false,
     allowedRelaysBlocked: false,
     splitDirectoryProblem: undefined,
-    exchangeFilesBlocked: false,
-    connectionTuningBlocked: false,
-    runDiagnosticsBlocked: false,
-    receiptsBlocked: false,
+    exchangeFilesProblems: [],
+    connectionTuningProblems: [],
+    runDiagnosticsProblems: [],
+    receiptsProblems: [],
     otherSettingsBlocked: false,
     openedRelayBlocked: false,
     signingIdentityDivergence: undefined,
@@ -960,34 +960,36 @@ describe("the create gate and the two sentences that state it", () => {
       announcement: SPLIT_RENDEZVOUS_RETAIN_REQUIREMENT,
     },
     {
-      gate: "exchangeFilesBlocked",
-      gates: { ...clearGates, exchangeFilesBlocked: true },
-      statusLine: "Resolve the file-handling settings above to continue.",
-      announcement:
-        "Resolve the file-handling settings above before you can create.",
-    },
-    {
-      gate: "connectionTuningBlocked",
-      gates: { ...clearGates, connectionTuningBlocked: true },
-      statusLine: "Resolve the connection-tuning settings above to continue.",
-      announcement:
-        "Resolve the connection-tuning settings above before you can create.",
-    },
-    {
-      gate: "runDiagnosticsBlocked",
-      gates: { ...clearGates, runDiagnosticsBlocked: true },
+      gate: "exchangeFilesProblems",
+      gates: { ...clearGates, exchangeFilesProblems: ["Say why."] },
       statusLine:
-        "Resolve the diagnostics-and-recovery settings above to continue.",
+        "Resolve the file-handling settings above to continue. The problem: Say why.",
       announcement:
-        "Resolve the diagnostics-and-recovery settings above before you can create.",
+        "Resolve the file-handling settings above before you can create. The problem: Say why.",
     },
     {
-      gate: "receiptsBlocked",
-      gates: { ...clearGates, receiptsBlocked: true },
+      gate: "connectionTuningProblems",
+      gates: { ...clearGates, connectionTuningProblems: ["Say why."] },
       statusLine:
-        "Resolve the receipts-and-record-keeping settings above to continue.",
+        "Resolve the connection-tuning settings above to continue. The problem: Say why.",
       announcement:
-        "Resolve the receipts-and-record-keeping settings above before you can create.",
+        "Resolve the connection-tuning settings above before you can create. The problem: Say why.",
+    },
+    {
+      gate: "runDiagnosticsProblems",
+      gates: { ...clearGates, runDiagnosticsProblems: ["Say why."] },
+      statusLine:
+        "Resolve the diagnostics-and-recovery settings above to continue. The problem: Say why.",
+      announcement:
+        "Resolve the diagnostics-and-recovery settings above before you can create. The problem: Say why.",
+    },
+    {
+      gate: "receiptsProblems",
+      gates: { ...clearGates, receiptsProblems: ["Say why."] },
+      statusLine:
+        "Resolve the receipts-and-record-keeping settings above to continue. The problem: Say why.",
+      announcement:
+        "Resolve the receipts-and-record-keeping settings above before you can create. The problem: Say why.",
     },
     {
       gate: "openedRelayBlocked",
@@ -1048,10 +1050,12 @@ describe("the create gate and the two sentences that state it", () => {
     expect(ready.statusLine).toBe("Ready to start.");
     expect(ready.announcement).toBe("Ready to start the exchange.");
     expect(
-      inviterCreateStatus({ ...clearGates, receiptsBlocked: true }, "start")
-        .announcement,
+      inviterCreateStatus(
+        { ...clearGates, receiptsProblems: ["Say why."] },
+        "start",
+      ).announcement,
     ).toBe(
-      "Resolve the receipts-and-record-keeping settings above before you can start the exchange.",
+      "Resolve the receipts-and-record-keeping settings above before you can start the exchange. The problem: Say why.",
     );
     expect(
       inviterCreateStatus({ ...clearGates, problemCount: 2 }, "start")
@@ -1060,9 +1064,9 @@ describe("the create gate and the two sentences that state it", () => {
       "2 problems above must be resolved before you can start the exchange.",
     );
     for (const { gates, announcement } of cases)
-      if (announcement.endsWith(" before you can create."))
+      if (announcement.includes(" before you can create."))
         expect(inviterCreateStatus(gates, "start").announcement).toBe(
-          announcement.replace(/create\.$/, "start the exchange."),
+          announcement.replace("create.", "start the exchange."),
         );
   });
 
@@ -1116,7 +1120,7 @@ describe("the create gate and the two sentences that state it", () => {
     const status = inviterCreateStatus({
       ...clearGates,
       offlineBlocked: true,
-      runDiagnosticsBlocked: true,
+      runDiagnosticsProblems: ["Say why."],
       problemCount: 2,
     });
     expect(status.statusLine).toBe(OFFLINE_EXCHANGE_REASON);
@@ -1126,11 +1130,11 @@ describe("the create gate and the two sentences that state it", () => {
   test("a blocked card speaks ahead of the spine problems listed elsewhere", () => {
     const status = inviterCreateStatus({
       ...clearGates,
-      runDiagnosticsBlocked: true,
+      runDiagnosticsProblems: ["Say why."],
       problemCount: 2,
     });
     expect(status.statusLine).toBe(
-      "Resolve the diagnostics-and-recovery settings above to continue.",
+      "Resolve the diagnostics-and-recovery settings above to continue. The problem: Say why.",
     );
   });
 });

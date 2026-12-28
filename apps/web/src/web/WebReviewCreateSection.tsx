@@ -172,10 +172,10 @@ export function WebReviewCreateSection({
     allowedRelaysBlocked,
     openedRelayBlocked: false,
     splitDirectoryProblem: undefined,
-    exchangeFilesBlocked: false,
-    connectionTuningBlocked: false,
-    runDiagnosticsBlocked: false,
-    receiptsBlocked: false,
+    exchangeFilesProblems: [],
+    connectionTuningProblems: [],
+    runDiagnosticsProblems: [],
+    receiptsProblems: [],
     otherSettingsBlocked: false,
     signingIdentityDivergence:
       offeredSigning !== undefined

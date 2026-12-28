@@ -2698,7 +2698,7 @@ describe("console acceptor file-handling gate", () => {
     await openExchangeFiles();
 
     // Retain mode requires the lockless rendezvous; turning that off is a
-    // combination core refuses, reported in core's words before the run.
+    // combination core refuses, reported in the card's words before the run.
     await page.getByLabelText("Keep every exchange file").click();
     await userEvent.selectOptions(
       page.getByLabelText("Lockless rendezvous"),
@@ -2706,9 +2706,9 @@ describe("console acceptor file-handling gate", () => {
     );
     await expect
       .element(
-        page.getByText("retain_files requires lockless_rendezvous", {
-          exact: false,
-        }),
+        page.getByText(
+          /^"Keep every exchange file" needs acknowledgement files\./,
+        ),
       )
       .toBeInTheDocument();
     await expect
@@ -2718,7 +2718,7 @@ describe("console acceptor file-handling gate", () => {
     await expect
       .element(
         page.getByText(
-          "Resolve the file-handling settings above before you can start.",
+          /^Resolve the file-handling settings above before you can start\. The problem: "Keep every exchange file" needs/,
         ),
       )
       .toBeInTheDocument();

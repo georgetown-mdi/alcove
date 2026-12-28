@@ -1793,7 +1793,7 @@ describe("direct exchange file-handling gate", () => {
       .toBeInTheDocument();
   });
 
-  test("an inadmissible draft blocks Continue, in core's own words", async () => {
+  test("an inadmissible draft blocks Continue and says why on the field", async () => {
     stubJobApi({ sftp: CONFIGURED_SFTP });
     app.render(createElement(DirectExchangeScreen));
     await openExchangeFiles();
@@ -1804,7 +1804,9 @@ describe("direct exchange file-handling gate", () => {
     await userEvent.tab();
     await expect
       .element(page.getByLabelText("Name for this side"))
-      .toHaveAccessibleDescription(/peer_id requires timestamp_in_filename/);
+      .toHaveAccessibleDescription(
+        /^"Name for this side" needs timestamped filenames\./,
+      );
     await expect
       .element(
         page.getByRole("button", { name: "Continue to confirm and start" }),
@@ -1924,11 +1926,11 @@ describe("direct exchange saved connection a quick exchange refuses", () => {
 
       await expect
         .element(
-          page
-            .getByRole("alert")
-            .filter({ hasText: title })
-            .filter({ hasText: message }),
+          page.getByRole("status").filter({ hasText: `${title}. ${message}` }),
         )
+        .toBeInTheDocument();
+      await expect
+        .element(page.getByText(title, { exact: true }))
         .toBeInTheDocument();
       await expect
         .element(page.getByText("Needs a change"))

@@ -33,3 +33,37 @@ export function useDeferredAnnouncement(message: string): string {
   }, [message]);
   return announced;
 }
+
+/**
+ * `message` for a region that changes in the same commit as another region of
+ * the page, such as the line saying what holds a step: a new text comes
+ * {@link ARRIVAL_DELAY_MS} later, so that the other one is not what cuts it
+ * off. An empty message clears the region at once.
+ */
+export function useSpokenAfterOthers(message: string): string {
+  const [spoken, setSpoken] = useState("");
+  useEffect(() => {
+    if (message === "") {
+      setSpoken("");
+      return;
+    }
+    const timer = setTimeout(() => setSpoken(message), ARRIVAL_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [message]);
+  return message === "" ? "" : spoken;
+}
+
+/**
+ * `answer`, held back until {@link ARRIVAL_DELAY_MS} have passed. A press that
+ * empties its region and awaits this is answered by a change even where the
+ * answer comes at once and is the same as the last one.
+ */
+export async function afterRegionEmptied<TAnswer>(
+  answer: Promise<TAnswer>,
+): Promise<TAnswer> {
+  const [settled] = await Promise.all([
+    answer,
+    new Promise((resolve) => setTimeout(resolve, ARRIVAL_DELAY_MS)),
+  ]);
+  return settled;
+}

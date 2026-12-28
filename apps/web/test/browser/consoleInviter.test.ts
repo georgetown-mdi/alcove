@@ -1441,9 +1441,9 @@ describe("console inviter file-handling gate", () => {
     );
     await expect
       .element(
-        page.getByText("retain_files requires timestamp_in_filename", {
-          exact: false,
-        }),
+        page.getByText(
+          /^"Keep every exchange file" needs timestamped filenames\./,
+        ),
       )
       .toBeInTheDocument();
     await expect
@@ -1454,13 +1454,15 @@ describe("console inviter file-handling gate", () => {
     // Shown beside the action, and voiced for a screen reader at the button.
     await expect
       .element(
-        page.getByText("Resolve the file-handling settings above to continue."),
+        page.getByText(
+          /^Resolve the file-handling settings above to continue\. The problem: "Keep every exchange file" needs/,
+        ),
       )
       .toBeInTheDocument();
     await expect
       .element(
         page.getByText(
-          "Resolve the file-handling settings above before you can create.",
+          /^Resolve the file-handling settings above before you can create\. The problem: "Keep every exchange file" needs/,
         ),
       )
       .toBeInTheDocument();
@@ -1513,14 +1515,14 @@ describe("console inviter diagnostics gate", () => {
     await expect
       .element(
         page.getByText(
-          "Resolve the diagnostics-and-recovery settings above to continue.",
+          /^Resolve the diagnostics-and-recovery settings above to continue\. The problem: /,
         ),
       )
       .toBeInTheDocument();
     await expect
       .element(
         page.getByText(
-          "Resolve the diagnostics-and-recovery settings above before you can create.",
+          /^Resolve the diagnostics-and-recovery settings above before you can create\. The problem: /,
         ),
       )
       .toBeInTheDocument();

@@ -79,10 +79,10 @@ export type AcceptorColumnsStepProps = Omit<
   | "connectionBlocked"
   | "connectionHeld"
   | "exchangeFilesSection"
-  | "exchangeFilesBlocked"
-  | "connectionTuningBlocked"
-  | "runDiagnosticsBlocked"
-  | "receiptsBlocked"
+  | "exchangeFilesProblems"
+  | "connectionTuningProblems"
+  | "runDiagnosticsProblems"
+  | "receiptsProblems"
   | "signingIdentityDivergence"
   | "startWarning"
   | "keptConfiguration"
@@ -133,10 +133,10 @@ export function AcceptorColumnsStep({
   connectionBlocked = false,
   connectionHeld,
   exchangeFilesSection,
-  exchangeFilesBlocked = false,
-  connectionTuningBlocked = false,
-  runDiagnosticsBlocked = false,
-  receiptsBlocked = false,
+  exchangeFilesProblems = [],
+  connectionTuningProblems = [],
+  runDiagnosticsProblems = [],
+  receiptsProblems = [],
   signingIdentityDivergence,
   startWarning,
   keptConfiguration,
@@ -189,23 +189,23 @@ export function AcceptorColumnsStep({
    * toggles that travel with it). Absent on a browser accept, which has no
    * shared directory to tune. */
   exchangeFilesSection?: ReactNode;
-  /** Whether the file-handling choices are a combination core refuses. ORs into
+  /** What the file-handling choices hold that a run refuses. Holds
    * the launch gate exactly as {@link connectionBlocked} does, so an unusable
    * combination is a form problem here rather than a job that fails later. */
-  exchangeFilesBlocked?: boolean;
-  /** Whether the connection-tuning choices hold a value the run would refuse.
-   * Gates launch as {@link exchangeFilesBlocked} does, but separately: the two
+  exchangeFilesProblems?: ReadonlyArray<string>;
+  /** What the connection-tuning choices hold that a run refuses.
+   * Gates launch as {@link exchangeFilesProblems} does, but separately: the two
    * are separate cards in {@link exchangeFilesSection}, and the blocked reason
    * names the one to open. */
-  connectionTuningBlocked?: boolean;
-  /** Whether the diagnostics-and-recovery card holds an unconfirmed sweep. A
+  connectionTuningProblems?: ReadonlyArray<string>;
+  /** What the diagnostics-and-recovery card waits for, an unconfirmed sweep. A
    * third card in {@link exchangeFilesSection}, gated separately for the same
    * reason. */
-  runDiagnosticsBlocked?: boolean;
-  /** Whether the receipts-and-record-keeping card holds a choice the run would
-   * refuse. A fourth card in {@link exchangeFilesSection}, gated separately for
+  runDiagnosticsProblems?: ReadonlyArray<string>;
+  /** What the receipts-and-record-keeping card holds that a run
+   * refuses. A fourth card in {@link exchangeFilesSection}, gated separately for
    * the same reason. */
-  receiptsBlocked?: boolean;
+  receiptsProblems?: ReadonlyArray<string>;
   /** Why the signing identity and the name these terms state diverge, in the
    * console's own words, or undefined when they agree or nothing signs. Gates
    * launch and IS the blocked reason, since both of its remedies are off this
@@ -332,10 +332,10 @@ export function AcceptorColumnsStep({
       deduplicateChangedAfterConsent,
       connectionBlocked,
       ...(connectionHeld !== undefined ? { connectionHeld } : {}),
-      exchangeFilesBlocked,
-      connectionTuningBlocked,
-      runDiagnosticsBlocked,
-      receiptsBlocked,
+      exchangeFilesProblems,
+      connectionTuningProblems,
+      runDiagnosticsProblems,
+      receiptsProblems,
       ...(signingIdentityDivergence !== undefined
         ? { signingIdentityDivergence }
         : {}),
@@ -354,10 +354,10 @@ export function AcceptorColumnsStep({
       deduplicateChangedAfterConsent,
       connectionBlocked,
       ...(connectionHeld !== undefined ? { connectionHeld } : {}),
-      exchangeFilesBlocked: false,
-      connectionTuningBlocked,
-      runDiagnosticsBlocked,
-      receiptsBlocked: false,
+      exchangeFilesProblems: [],
+      connectionTuningProblems,
+      runDiagnosticsProblems,
+      receiptsProblems: [],
     });
     return (
       <>

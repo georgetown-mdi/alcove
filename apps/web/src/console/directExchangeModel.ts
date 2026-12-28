@@ -16,6 +16,7 @@ import { UsageError } from "@alcove/errors/errors";
 import { assertBothSidedDeduplicateImplemented } from "@alcove/linkage-terms/linkageTermsPolicy";
 import { withCommonIdAsRowLabel } from "@alcove/standardization/standardization";
 
+import { heldByCard } from "@psi/firstProblemNamed";
 import { payloadSendForMetadata } from "@psi/metadataEditing";
 
 import { linkageRefusalFor } from "@psi/linkageRefusal";
@@ -222,15 +223,15 @@ export interface DirectServerGates {
   transportReady: boolean;
   /** Why the console cannot use the shared folders it has, in its own words. */
   sharedFolderProblem?: string;
-  /** Whether the file-handling card holds a combination core refuses. */
-  exchangeFilesBlocked: boolean;
-  /** Whether the connection-tuning card holds a value the run would refuse.
-   * Separate from {@link exchangeFilesBlocked} because the two are separate
+  /** What the file-handling card holds that a run refuses. */
+  exchangeFilesProblems: ReadonlyArray<string>;
+  /** What the connection-tuning card holds that a run refuses.
+   * Separate from {@link exchangeFilesProblems} because the two are separate
    * cards, and the sentence below names the one to open. */
-  connectionTuningBlocked: boolean;
-  /** Whether the diagnostics-and-recovery card holds an unconfirmed sweep. A
+  connectionTuningProblems: ReadonlyArray<string>;
+  /** What the diagnostics-and-recovery card waits for, an unconfirmed sweep. A
    * third separate card, gated separately for the same reason. */
-  runDiagnosticsBlocked: boolean;
+  runDiagnosticsProblems: ReadonlyArray<string>;
   /** Whether this console's two shared folders and the retain choice disagree
    * over the split-directory precondition. The remedy is stated in full by the step's own
    * alert, so the gate holds the state rather than a second copy of it. */
@@ -255,12 +256,20 @@ export function directServerBlockedReason(
       ? "Set up the SFTP connection above to continue."
       : (gates.sharedFolderProblem ??
           "Mount a shared folder on this console, or choose SFTP, to continue.");
-  if (gates.exchangeFilesBlocked)
-    return "Resolve the file-handling settings above to continue.";
-  if (gates.connectionTuningBlocked)
-    return "Resolve the connection-tuning settings above to continue.";
-  if (gates.runDiagnosticsBlocked)
-    return "Resolve the diagnostics-and-recovery settings above to continue.";
+  const heldOn =
+    heldByCard(
+      gates.exchangeFilesProblems,
+      "Resolve the file-handling settings above to continue.",
+    ) ??
+    heldByCard(
+      gates.connectionTuningProblems,
+      "Resolve the connection-tuning settings above to continue.",
+    ) ??
+    heldByCard(
+      gates.runDiagnosticsProblems,
+      "Resolve the diagnostics-and-recovery settings above to continue.",
+    );
+  if (heldOn !== undefined) return heldOn;
   if (gates.splitDirectoryBlocked)
     return 'Turn on "Keep every exchange file" above to continue.';
   return undefined;

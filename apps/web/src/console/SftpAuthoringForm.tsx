@@ -136,6 +136,10 @@ export function SftpAuthoringForm({
   const [advancedOpen, setAdvancedOpen] = useState(initial.port !== "");
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string>();
+  const submitErrorRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (submitError !== undefined) submitErrorRef.current?.focus();
+  }, [submitError]);
   const separateFolders = values.outboundDirectory !== undefined;
 
   // Revealing the form leaves keyboard focus on document.body; send it to the
@@ -345,6 +349,8 @@ export function SftpAuthoringForm({
 
       {submitError !== undefined && (
         <Alert
+          ref={submitErrorRef}
+          tabIndex={-1}
           role="alert"
           color="error"
           icon={<IconAlertCircle aria-hidden />}
@@ -561,21 +567,30 @@ type ProbeState =
   | ({ phase: "error" } & ProbeErrorCopy);
 
 /**
- * What the probe's polite region says in each phase. Fixed sentences that
- * interpolate nothing, so the announced run is the console's own voice by
- * construction rather than by an escaping argument -- the peer's own bytes and
- * the diagnosis they belong to stay on the visible surfaces below. A phase
+ * What the probe's polite region says in each phase: fixed sentences that
+ * interpolate no value, a failure's with the sentences that give its reason
+ * ({@link ProbeErrorCopy}), so the announced run is the console's own voice by
+ * construction. The peer's own bytes stay on the visible surface below. A phase
  * change has to transit a distinct value: a region set to the text it already
  * holds has not changed, and a repeated outcome would be silent.
  */
-const PROBE_ANNOUNCEMENT: Record<ProbeState["phase"], string> = {
+const PROBE_ANNOUNCEMENT: Record<
+  Exclude<ProbeState["phase"], "error">,
+  string
+> = {
   idle: "",
   probing: "Reading the fingerprint from the server...",
   presented:
     "The server presented a fingerprint. Compare it with the value whoever " +
     "runs the server published.",
-  error: "Reading the fingerprint failed. You can still paste it above.",
 };
+
+function probeAnnouncement(state: ProbeState): string {
+  return state.phase === "error"
+    ? `Reading the fingerprint failed. ${state.spoken ?? state.message} You ` +
+        "can still paste the fingerprint above."
+    : PROBE_ANNOUNCEMENT[state.phase];
+}
 
 /**
  * Whether a settle destroyed the operator's focus anchor, which is the only
@@ -618,7 +633,7 @@ function HostKeyProbe({
   // Names the presented panel from its own visible lead line, so the panel that
   // focus lands on has something to say for itself.
   const presentedLabelId = useId();
-  const announcement = useDeferredAnnouncement(PROBE_ANNOUNCEMENT[state.phase]);
+  const announcement = useDeferredAnnouncement(probeAnnouncement(state));
   // Dismissing the presented result unmounts its focused button, so focus is
   // returned to the probe trigger (mirroring the fill path, which sends focus to
   // the fingerprint field). The flag arms the restoration for the idle render the
@@ -874,6 +889,9 @@ const PROBE_PEER_ANSWER_SHAPE_COPY: Record<ProbePeerAnswerShape, string> = {
  */
 interface ProbeErrorCopy {
   message: string;
+  /** What the announcing region says for `message`, where `message` is not
+   * itself a fixed sentence. */
+  spoken?: string;
   peerExcerpt?: string;
 }
 
@@ -922,7 +940,10 @@ export function probePeerAnswerCopy(answer: ProbePeerAnswer): ProbeErrorCopy {
 function probeErrorCopy(result: ProbeSftpHostKeyResult): ProbeErrorCopy {
   switch (result.kind) {
     case "invalid":
-      return { message: result.message };
+      return {
+        message: result.message,
+        spoken: "The console refused the server address or port.",
+      };
     case "busy":
       return {
         message:

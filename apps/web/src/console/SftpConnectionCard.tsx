@@ -97,7 +97,12 @@ export function SftpConnectionCard({
     directRefusal !== undefined ? "refused" : "ready";
   const ready = status === "ready";
 
-  const announcement = <SavedConnectionAnnouncement saved={saved} />;
+  const announcement = (
+    <SavedConnectionAnnouncement
+      saved={saved}
+      refusal={formOpen ? undefined : directRefusal}
+    />
+  );
 
   if (connection !== null && !formOpen)
     return (
@@ -117,7 +122,7 @@ export function SftpConnectionCard({
         </Group>
         {directRefusal !== undefined && (
           <Alert
-            role="alert"
+            role="presentation"
             color="error"
             icon={<IconAlertTriangle aria-hidden />}
             title={directRefusal.title}

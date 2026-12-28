@@ -292,8 +292,8 @@ async function probeWithExcerpt(excerpt: string): Promise<HTMLTextAreaElement> {
     .getByRole("button", { name: "Read fingerprint from server" })
     .click();
   await expect
-    .element(page.getByText("HTTP response", { exact: false }))
-    .toBeInTheDocument();
+    .poll(() => document.querySelector(`.${styles.peerBytes}`))
+    .not.toBeNull();
   await flushPendingUpdates();
   return document.querySelector(`.${styles.peerBytes}`) as HTMLTextAreaElement;
 }
@@ -340,7 +340,21 @@ const ANNOUNCED_SENTENCE = {
   presented:
     "The server presented a fingerprint. Compare it with the value whoever " +
     "runs the server published.",
-  error: "Reading the fingerprint failed. You can still paste it above.",
+  unreachable:
+    "Reading the fingerprint failed. Could not reach the server to read its " +
+    "fingerprint. Check the address and that the server is reachable. You can " +
+    "still paste the fingerprint above.",
+  httpAnswer:
+    "Reading the fingerprint failed. Something answered that port with an " +
+    "HTTP response rather than an SSH identification string - most likely a " +
+    "web server, or a proxy or gateway intercepting the port. Check that the " +
+    "address and port name the SFTP service, and that no proxy stands in " +
+    "front of them. An SSH server with a long banner, or one that identifies " +
+    "itself late, reads this way too. The first bytes it sent are shown " +
+    "below. You can still paste the fingerprint above.",
+  refused:
+    "Reading the fingerprint failed. The console refused the server address " +
+    "or port. You can still paste the fingerprint above.",
 } as const;
 
 /** Assert the announcing region holds exactly `content` and nothing else: the
@@ -1269,7 +1283,7 @@ describe("console SFTP connection authoring", () => {
     // anchor is destroyed for the duration; the settle repairs it rather than
     // moving focus to announce (the polite region does that, below).
     expect(document.activeElement).toBe(trigger.element());
-    await expectAnnounced(ANNOUNCED_SENTENCE.error);
+    await expectAnnounced(ANNOUNCED_SENTENCE.unreachable);
   });
 
   test("the probe announces from one stable region, and nothing else announces", async () => {
@@ -1300,7 +1314,7 @@ describe("console SFTP connection authoring", () => {
     await flushPendingUpdates();
 
     // The same node, never remounted, holds the console's own sentence.
-    await expectAnnounced(ANNOUNCED_SENTENCE.error);
+    await expectAnnounced(ANNOUNCED_SENTENCE.unreachable);
     expect(probeAnnouncement()).toBe(region);
     // One channel announces: within the probe result nothing else holds live
     // semantics, and the visible alert is not one (an Alert defaults to a
@@ -1383,7 +1397,7 @@ describe("console SFTP connection authoring", () => {
     // Their place is kept; the polite region is what tells them the probe
     // settled.
     expect(document.activeElement).toBe(fingerprintField.element());
-    await expectAnnounced(ANNOUNCED_SENTENCE.error);
+    await expectAnnounced(ANNOUNCED_SENTENCE.unreachable);
   });
 
   test("a second identical failure announces again, transiting the in-flight sentence", async () => {
@@ -1410,11 +1424,24 @@ describe("console SFTP connection authoring", () => {
       await trigger.click();
       await expectAnnounced(ANNOUNCED_SENTENCE.probing);
       gate.settle();
-      await expectAnnounced(ANNOUNCED_SENTENCE.error);
+      await expectAnnounced(ANNOUNCED_SENTENCE.unreachable);
     }
     // Every transit was a change to the node assistive tech is already observing,
     // not a remount.
     expect(probeAnnouncement()).toBe(region);
+  });
+
+  test("a request the console refused is announced without the words of its answer", async () => {
+    const answered = "server.host: not a host the console reads";
+    stubJobApi({ probe: { status: 400, body: { error: answered } } });
+    app.render(createElement(ConsoleInviterScreen));
+    await reachReviewCreate();
+    await openFormForProbe();
+    await page
+      .getByRole("button", { name: "Read fingerprint from server" })
+      .click();
+    await expectAnnounced(ANNOUNCED_SENTENCE.refused);
+    expect(probeResult().textContent).toContain(answered);
   });
 
   test("a diagnosed peer answer keeps the peer's bytes out of the announced region and last in the result", async () => {
@@ -1440,7 +1467,7 @@ describe("console SFTP connection authoring", () => {
     // the negatives below are measured over a settled region rather than over
     // one that has yet to say anything.
     const region = probeAnnouncement();
-    await expectAnnounced(ANNOUNCED_SENTENCE.error);
+    await expectAnnounced(ANNOUNCED_SENTENCE.httpAnswer);
     expect(region.contains(peerBytes)).toBe(false);
     expect(announcedTextOf(region)).not.toContain(excerpt);
     expect(announcedTextOf(region)).not.toContain("Paste this fingerprint");

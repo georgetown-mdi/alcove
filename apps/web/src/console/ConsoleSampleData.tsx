@@ -9,6 +9,7 @@ import {
   SAMPLE_PARTNER_FILE_NAME,
 } from "@alcove/sample-data/sampleData";
 import { SampleCsvLinks } from "@exchange/SampleCsvLinks";
+import { afterRegionEmptied } from "@components/useDeferredAnnouncement";
 import styles from "@styles/app.module.css";
 
 import type { AddSampleInputsResult } from "@psi/jobClient/workInputClient";
@@ -62,8 +63,9 @@ export function ConsoleSampleData({
   >({ status: "idle" });
 
   async function addSamples() {
+    if (state.status === "adding") return;
     setState({ status: "adding" });
-    const result = await addSampleInputs();
+    const result = await afterRegionEmptied(addSampleInputs());
     const failure = sampleInputsFailure(result);
     if (failure !== undefined) {
       setState({ status: "failed", message: failure });
@@ -81,7 +83,7 @@ export function ConsoleSampleData({
           inherit
           component="button"
           type="button"
-          disabled={state.status === "adding"}
+          aria-disabled={state.status === "adding"}
           onClick={() => void addSamples()}
         >
           Add sample files to my folder

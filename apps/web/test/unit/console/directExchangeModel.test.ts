@@ -11,6 +11,8 @@ import {
 } from "@alcove/linkage-terms/metadata";
 import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import { decideLinkageTermsVerdict } from "@alcove/standardization/linkageSatisfiability";
+import { isAdmissiblePeerId } from "@alcove/console-job-api/intentSchemas";
+import { safeParseFileSyncOptions } from "@alcove/connection-settings/connection";
 
 import { disclosedColumnNames } from "@psi/metadataEditing";
 import { sanitizedColumnsAlert } from "@psi/columnNames";
@@ -43,6 +45,7 @@ import {
 import {
   EXCHANGE_FILES_DEFAULT,
   exchangeFilesFieldProblems,
+  exchangeFilesOptions,
   exchangeFilesProblems,
 } from "@exchange/exchangeFilesModel";
 
@@ -576,9 +579,9 @@ describe("the agreed-server step's continue gate", () => {
   ): DirectServerGates => ({
     transport: "sftp",
     transportReady: true,
-    exchangeFilesBlocked: false,
-    connectionTuningBlocked: false,
-    runDiagnosticsBlocked: false,
+    exchangeFilesProblems: [],
+    connectionTuningProblems: [],
+    runDiagnosticsProblems: [],
     splitDirectoryBlocked: false,
     ...overrides,
   });
@@ -590,7 +593,7 @@ describe("the agreed-server step's continue gate", () => {
   test("an unauthored transport is named first, ahead of the cards below it", () => {
     expect(
       directServerBlockedReason(
-        gates({ transportReady: false, exchangeFilesBlocked: true }),
+        gates({ transportReady: false, exchangeFilesProblems: ["Say why."] }),
       ),
     ).toBe("Set up the SFTP connection above to continue.");
     expect(
@@ -616,25 +619,27 @@ describe("the agreed-server step's continue gate", () => {
     // the button is the only cue naming the one to open. Driven through both
     // cards' models as the step drives them, rather than by setting the flags.
     const step = gates({
-      exchangeFilesBlocked:
-        exchangeFilesProblems(EXCHANGE_FILES_DEFAULT).length > 0,
-      connectionTuningBlocked:
-        connectionTuningProblems({
-          ...CONNECTION_TUNING_DEFAULT,
-          peerTimeout: { magnitude: "soon", unit: "m" },
-        }).length > 0,
+      exchangeFilesProblems: exchangeFilesProblems(EXCHANGE_FILES_DEFAULT),
+      connectionTuningProblems: connectionTuningProblems({
+        ...CONNECTION_TUNING_DEFAULT,
+        peerTimeout: { magnitude: "soon", unit: "m" },
+      }),
     });
-    expect(step.exchangeFilesBlocked).toBe(false);
-    expect(step.connectionTuningBlocked).toBe(true);
+    expect(step.exchangeFilesProblems).toEqual([]);
+    const [problem] = step.connectionTuningProblems;
     expect(directServerBlockedReason(step)).toBe(
-      "Resolve the connection-tuning settings above to continue.",
+      `Resolve the connection-tuning settings above to continue. The problem: ${problem}`,
     );
   });
 
-  test("a refused file-handling combination names its own card", () => {
+  test("a refused file-handling combination names its own card and the first problem", () => {
     expect(
-      directServerBlockedReason(gates({ exchangeFilesBlocked: true })),
-    ).toBe("Resolve the file-handling settings above to continue.");
+      directServerBlockedReason(
+        gates({ exchangeFilesProblems: ["Say why.", "Say more."] }),
+      ),
+    ).toBe(
+      "Resolve the file-handling settings above to continue. The first: Say why.",
+    );
   });
 
   test("the split-directory precondition is named last, where its own alert stands", () => {
@@ -665,11 +670,15 @@ describe("the file-handling problems on their controls", () => {
   test("every combination that is refused says so on a control, and no other does", () => {
     for (const draft of drafts) {
       const problems = exchangeFilesProblems(draft);
-      const shown = Object.values(exchangeFilesFieldProblems(draft));
-      expect(shown, JSON.stringify(draft)).toEqual(
-        expect.arrayContaining(problems),
+      const refused =
+        !isAdmissiblePeerId(draft.peerId || "clinic-a") ||
+        !safeParseFileSyncOptions(exchangeFilesOptions(draft) ?? {}).success;
+      expect(problems.length > 0, JSON.stringify(draft)).toBe(refused);
+      expect(Object.values(exchangeFilesFieldProblems(draft))).toEqual(
+        problems,
       );
-      if (problems.length === 0) expect(shown).toEqual([]);
+      for (const problem of problems)
+        expect(problem).not.toMatch(/[a-z]_[a-z]/);
     }
   });
 

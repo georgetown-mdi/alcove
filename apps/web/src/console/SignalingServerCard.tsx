@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 
 import {
   Alert,
@@ -282,6 +282,13 @@ export function SignalingServerCard({
   const [justSet, setJustSet] = useState(false);
   const { triggerRef } = usePickerFocus(server === null || editing);
   const { fieldRef, focusFieldNext } = useOpenCloseFocus<HTMLInputElement>();
+  const formRef = useRef<HTMLDivElement>(null);
+  const [focusError, setFocusError] = useState(false);
+  useEffect(() => {
+    if (!focusError) return;
+    setFocusError(false);
+    formRef.current?.querySelector<HTMLElement>("[aria-invalid=true]")?.focus();
+  }, [focusError]);
 
   function changeRelay(change: Partial<OwnRelayDraft>) {
     setRelay((draft) => ({ ...draft, ...change }));
@@ -315,6 +322,7 @@ export function SignalingServerCard({
     const read = ownRelayFromDraft(relay);
     if (!read.ok) {
       setRelayProblems(relayProblemsOf(read));
+      setFocusError(true);
       return;
     }
     setRelayProblems(NO_RELAY_PROBLEMS);
@@ -333,6 +341,7 @@ export function SignalingServerCard({
       onSet(result.server);
       return;
     }
+    setFocusError(true);
     if (
       result.kind === "refused" &&
       result.message.startsWith(OWN_RELAY_REFUSED_PREFIX)
@@ -459,7 +468,7 @@ export function SignalingServerCard({
   }
 
   return (
-    <Stack gap="xs" mt="xs">
+    <Stack ref={formRef} gap="xs" mt="xs">
       <VisuallyHidden role="status" />
       <TextInput
         ref={fieldRef}

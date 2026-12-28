@@ -26,6 +26,7 @@ import {
   IN_PLACE_IDENTITY_FILE_NOTICE,
   IN_PLACE_IDENTITY_WRITTEN_NOTICE,
 } from "@console/mountedConfiguration";
+import { ARRIVAL_DELAY_MS } from "@components/useDeferredAnnouncement";
 import { ReceiptsCard } from "@console/ReceiptsCard";
 import { pastedTextEscapingNoteFor } from "@psi/scheduledRunCommand";
 
@@ -293,6 +294,9 @@ function ReceiptsHarness({
 }
 
 const app = createAppMount();
+
+/** Why the console gave no fingerprint. */
+const refusal = page.getByTestId("signing-key-refusal");
 
 /** Asserts that the card's commands on a file in the secrets folder are the
  * installed `alcove`'s, ending on each of `endings` in order, each with how to
@@ -981,7 +985,7 @@ describe("ReceiptsCard: choosing the signed receipt", () => {
     await chooseCertificateMode();
 
     await expect
-      .element(page.getByRole("alert").getByText("at the file you picked"))
+      .element(refusal.getByText("at the file you picked"))
       .toBeInTheDocument();
     expect(stub.bodies.map((body) => JSON.parse(body) as unknown)).toEqual([
       { identity: IDENTITY, identityLocation, sharedFolders: "console" },
@@ -1214,8 +1218,9 @@ describe("ReceiptsCard: choosing the signed receipt before the console's report"
         .element(createButton())
         .not.toHaveAttribute("data-loading", "true");
       expect(request.bodies).toHaveLength(1);
-      // The missing key is the one alert: no failure is shown.
-      expect(page.getByRole("alert").elements()).toHaveLength(1);
+      // Past the time a refusal takes to show.
+      await new Promise((done) => setTimeout(done, 2 * ARRIVAL_DELAY_MS));
+      expect(refusal.query()).toBeNull();
       expect(app.container.textContent).toContain(IDENTITY_MISSING_PROBLEM);
       expect(makingKey).toBe(false);
     },
@@ -2050,7 +2055,7 @@ describe("ReceiptsCard: the identity a configuration run in place signs with", (
 
     await show.click();
     await expect
-      .element(page.getByRole("alert").first())
+      .element(refusal)
       .toMatchTextContent(
         `There is no signing key at ${named}. Create the key at the command line with the command below for your system, with NAME your name, or copy there the file that already holds your key. Then show the fingerprint again.`,
       );
@@ -2061,7 +2066,7 @@ describe("ReceiptsCard: the identity a configuration run in place signs with", (
 
     await show.click();
     await expect
-      .element(page.getByRole("alert").first())
+      .element(refusal)
       .toMatchTextContent(
         `Your signing key could not be read from ${named}. Signing key file at /work/keys/agency.json could not be read: EACCES. Fix that file, or put your signing key file there, then show the fingerprint again.`,
       );
@@ -2113,15 +2118,14 @@ describe("ReceiptsCard: the identity a configuration run in place signs with", (
       );
       const named = `${identityFile}, the file your alcove.yaml names.`;
       const show = page.getByRole("button", { name: "Show my fingerprint" });
-      const alert = page.getByRole("alert").first();
 
       await show.click();
       await expect
-        .element(alert)
+        .element(refusal)
         .toMatchTextContent(`There is no signing key at ${named} ${step}`);
       await show.click();
       await expect
-        .element(alert)
+        .element(refusal)
         .toMatchTextContent(
           `Your signing key could not be read from ${named} It is malformed. ${step}`,
         );

@@ -43,6 +43,7 @@ import {
 } from "./authoring/advancedInvite";
 
 import { directionForOutput } from "./authoring/advancedInviteTypes";
+import { firstProblemNamed } from "./firstProblemNamed";
 
 import {
   LINKAGE_STRATEGY_LABEL,
@@ -517,13 +518,6 @@ const BEFORE_ACTION: Record<InviterCreateAction, string> = {
   start: "before you can start the exchange.",
 };
 
-/** The end of a sentence on `count` problems that names the first of them, in
- * the words the work column lists it in. */
-function firstProblemNamed(count: number, first: string | undefined): string {
-  if (first === undefined) return "";
-  return ` ${count === 1 ? "The problem" : "The first"}: ${first}`;
-}
-
 /** The sentence a live region speaks for `count` problems the work column lists
  * above the step heading, read apart from that list; `first` is the message of
  * the first of them. */
@@ -621,14 +615,14 @@ export interface InviterCreateGates {
   /** Why the split rendezvous and the retain choice disagree, `undefined` when
    * they do not. Already a complete, remedy-naming sentence, used as-is. */
   splitDirectoryProblem: string | undefined;
-  /** Whether the file-handling card holds a combination core refuses. */
-  exchangeFilesBlocked: boolean;
-  /** Whether the connection-tuning card holds a value the run would refuse. */
-  connectionTuningBlocked: boolean;
-  /** Whether the diagnostics-and-recovery card holds an unconfirmed sweep. */
-  runDiagnosticsBlocked: boolean;
-  /** Whether the receipts card holds a combination the run would refuse. */
-  receiptsBlocked: boolean;
+  /** What the file-handling card holds that a run refuses. */
+  exchangeFilesProblems: ReadonlyArray<string>;
+  /** What the connection-tuning card holds that a run refuses. */
+  connectionTuningProblems: ReadonlyArray<string>;
+  /** What the diagnostics-and-recovery card waits for, an unconfirmed sweep. */
+  runDiagnosticsProblems: ReadonlyArray<string>;
+  /** What the receipts card holds that a run refuses. */
+  receiptsProblems: ReadonlyArray<string>;
   /** Whether the opened configuration's other settings hold a value a save
    * cannot send. */
   otherSettingsBlocked: boolean;
@@ -666,6 +660,15 @@ function heldCreate(
 ): InviterCreateStatus {
   return { ready: false, statusLine, announcement };
 }
+
+/** The cards that hold the create on their own problems, in the screen's
+ * order, by what each one's settings are called. */
+const CARD_PROBLEMS = [
+  ["exchangeFilesProblems", "file-handling"],
+  ["connectionTuningProblems", "connection-tuning"],
+  ["runDiagnosticsProblems", "diagnostics-and-recovery"],
+  ["receiptsProblems", "receipts-and-record-keeping"],
+] as const;
 
 /**
  * The review step's create gate with both of its sentences, derived together
@@ -724,26 +727,15 @@ export function inviterCreateStatus(
     );
   if (gates.splitDirectoryProblem !== undefined)
     return heldCreate(gates.splitDirectoryProblem, gates.splitDirectoryProblem);
-  if (gates.exchangeFilesBlocked)
+  const card = CARD_PROBLEMS.find(([field]) => gates[field].length > 0);
+  if (card !== undefined) {
+    const [field, settings] = card;
+    const first = firstProblemNamed(gates[field].length, gates[field][0]);
     return heldCreate(
-      "Resolve the file-handling settings above to continue.",
-      `Resolve the file-handling settings above ${before}`,
+      `Resolve the ${settings} settings above to continue.${first}`,
+      `Resolve the ${settings} settings above ${before}${first}`,
     );
-  if (gates.connectionTuningBlocked)
-    return heldCreate(
-      "Resolve the connection-tuning settings above to continue.",
-      `Resolve the connection-tuning settings above ${before}`,
-    );
-  if (gates.runDiagnosticsBlocked)
-    return heldCreate(
-      "Resolve the diagnostics-and-recovery settings above to continue.",
-      `Resolve the diagnostics-and-recovery settings above ${before}`,
-    );
-  if (gates.receiptsBlocked)
-    return heldCreate(
-      "Resolve the receipts-and-record-keeping settings above to continue.",
-      `Resolve the receipts-and-record-keeping settings above ${before}`,
-    );
+  }
   if (gates.otherSettingsBlocked)
     return heldCreate(
       "Correct the other settings in alcove.yaml above to continue.",

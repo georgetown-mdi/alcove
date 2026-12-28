@@ -28,6 +28,7 @@ import {
 import {
   receiptsHold,
   receiptsIntentFields,
+  receiptsProblems,
   receiptsWithField,
   receiptsWithResolvedIdentity,
   signingIdentityDivergence,
@@ -535,7 +536,11 @@ function ConsoleInvitationScreen({ encoded }: { encoded: string | undefined }) {
             dispatch({ type: "receipts-chosen", draft: chosen });
           }}
           keptFileKey={keptFileKey}
-          receiptsBlocked={receiptsHeldOn === "settings"}
+          receiptsProblems={
+            receiptsHeldOn === "settings"
+              ? receiptsProblems(receipts, committedName)
+              : []
+          }
           signingProblem={signingProblem}
           onMakingSigningKey={setMakingSigningKey}
         />

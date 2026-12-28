@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { Alert, Checkbox, Stack, Text } from "@mantine/core";
+import { Alert, Checkbox, Stack, Text, VisuallyHidden } from "@mantine/core";
 import { IconAlertTriangle, IconInfoCircle } from "@tabler/icons-react";
 
 import {
@@ -14,6 +14,7 @@ import {
   runDiagnosticsWithControl,
 } from "@psi/runDiagnosticsModel";
 import { DisclosureSection } from "../components/DisclosureSection";
+import { useSpokenAfterOthers } from "../components/useDeferredAnnouncement";
 
 import type { RunDiagnosticsDraft } from "@psi/runDiagnosticsModel";
 
@@ -62,6 +63,12 @@ export function RunDiagnosticsCard({
     ? heldDraft
     : { ...heldDraft, sweepExchangeFiles: false };
   const problems = runDiagnosticsProblems(draft);
+  // The host states these problems beside its button at the same moment.
+  const spokenWarning = useSpokenAfterOthers(
+    draft.sweepExchangeFiles && !draft.sweepConfirmed
+      ? SWEEP_CONFIRMATION_NOTICE
+      : "",
+  );
   const set = <TField extends keyof RunDiagnosticsDraft>(
     key: TField,
     value: RunDiagnosticsDraft[TField],
@@ -123,9 +130,11 @@ export function RunDiagnosticsCard({
           />
         )}
 
+        <VisuallyHidden role="status">{spokenWarning}</VisuallyHidden>
         {draft.sweepExchangeFiles && (
           <>
             <Alert
+              role="presentation"
               color="info"
               icon={<IconInfoCircle aria-hidden />}
               title="Before you clear them"
@@ -147,7 +156,7 @@ export function RunDiagnosticsCard({
 
         {problems.length > 0 && (
           <Alert
-            role="alert"
+            role="presentation"
             color="error"
             icon={<IconAlertTriangle aria-hidden />}
             title="This run cannot start yet"
