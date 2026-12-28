@@ -312,8 +312,8 @@ describe("the backup a scheduled run takes after its rotation", () => {
         caughtUpMisses: 0,
         disposition: "succeeded",
         now: Date.now(),
-      }),
-    ).toBeUndefined();
+      })?.kind,
+    ).toBe("succeeded");
   });
 
   test("the next run's backup replaces the one the marker named, and leaves a file saved by hand", async () => {
