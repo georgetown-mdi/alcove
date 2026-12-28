@@ -50,7 +50,7 @@ export interface RunConnection {
   readonly observedHostKey?: PresentedHostKey;
   /**
    * The authenticated abort marker of a file-sync connection, which tells a
-   * waiting partner this party stopped on a fault
+   * waiting partner this party's run failed or was cancelled
    * (docs/spec/CHANNEL_SECURITY.md, Authenticated abort marker). A live
    * channel has none: its close already tells the partner.
    */

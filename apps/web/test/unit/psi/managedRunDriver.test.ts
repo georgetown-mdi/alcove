@@ -6,6 +6,7 @@ import {
   ConnectionError,
   InternalConsistencyError,
   PartnerProtocolRefusalError,
+  PeerAbortError,
   RoundSetLimitError,
 } from "@alcove/errors/errors";
 import {
@@ -1997,6 +1998,57 @@ describe("a run of an exchange saved over SFTP", () => {
     ).rejects.toThrow("the link dropped");
 
     expect(abortMarker.write).toHaveBeenCalledTimes(1);
+  });
+
+  test("a cancel during the exchange writes the abort marker once, before the session closes", async () => {
+    const { abortMarker, release } = sftpConnection("initiator");
+    const controller = new AbortController();
+    mockedRunExchange.mockImplementationOnce(() => {
+      controller.abort();
+      return Promise.reject(new Error("the connection closed"));
+    });
+
+    await expect(
+      runDriver(controller.signal, undefined, SFTP_RECORD),
+    ).rejects.toThrow();
+
+    expect(abortMarker.write).toHaveBeenCalledTimes(1);
+    expect(abortMarker.write.mock.invocationCallOrder[0]).toBeLessThan(
+      release.mock.invocationCallOrder[0],
+    );
+    expect(abortMarker.write.mock.invocationCallOrder[0]).toBeLessThan(
+      abortMarker.seal.mock.invocationCallOrder[0],
+    );
+  });
+
+  test("a cancel after the exchange completed writes no abort marker", async () => {
+    const { abortMarker } = sftpConnection("initiator");
+    const controller = new AbortController();
+    mockedBuildRunOutputs.mockImplementationOnce(() => {
+      controller.abort();
+      throw new Error("the outputs could not be built");
+    });
+
+    await expect(
+      runDriver(controller.signal, undefined, SFTP_RECORD),
+    ).rejects.toThrow();
+
+    expect(controller.signal.aborted).toBe(true);
+    expect(abortMarker.seal).toHaveBeenCalled();
+    expect(abortMarker.write).not.toHaveBeenCalled();
+  });
+
+  test("the partner's own abort is not answered with one", async () => {
+    const { abortMarker } = sftpConnection("initiator");
+    mockedRunExchange.mockRejectedValueOnce(
+      new Error("the round stopped", { cause: new PeerAbortError() }),
+    );
+
+    await expect(
+      runDriver(new AbortController().signal, undefined, SFTP_RECORD),
+    ).rejects.toThrow("the round stopped");
+
+    expect(abortMarker.write).not.toHaveBeenCalled();
   });
 
   test("a fault after the exchange completed writes no abort marker", async () => {

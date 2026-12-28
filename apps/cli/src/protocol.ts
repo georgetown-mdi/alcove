@@ -1762,6 +1762,51 @@ async function authenticateRun(params: {
 const LOCAL_FAULT_ABORT_WAIT_MS = 10_000;
 
 /**
+ * How long the whole abort-marker write may take where a signal starts it; one a
+ * fault had already started keeps its own bounds. An arbitrary working value,
+ * below the 5 s after which the console sends its second signal, which ends the
+ * process at once
+ * (docs/spec/SERVER_JOB_SUBPROCESS.md#cancellation-escalation).
+ */
+const STOPPED_RUN_MARKER_BUDGET_MS = 3_000;
+
+/**
+ * Tell a waiting partner that this run has ended, unless the exchange completed
+ * or this run ended on the partner's abort: the abort marker once the key
+ * exchange armed it, else, on a fault, the abort frame once the terms exchange
+ * agreed. A signal sends no frame: that is a message of the connection, and
+ * waiting for it would hold the run open
+ * (docs/spec/CHANNEL_SECURITY.md#authenticated-abort-marker).
+ * Best-effort, and it never rejects. A WebRTC run sends nothing: its close tells
+ * the partner.
+ */
+async function tellPartnerRunEnded(params: {
+  build: PreparedTransport;
+  run: RunLifecycle;
+  log: ReturnType<typeof getLogger>;
+}): Promise<void> {
+  const { build, run, log } = params;
+  if (
+    build.fileSync === undefined ||
+    run.exchangeComplete ||
+    run.partnerEndedRun
+  )
+    return;
+  const stopped = run.signalReceived !== undefined;
+  if (build.fileSync.abortArmed)
+    await build.fileSync
+      .writeAbortMarker(stopped ? STOPPED_RUN_MARKER_BUDGET_MS : undefined)
+      .catch((err: unknown) =>
+        log.debug(
+          "could not tell the partner that this run ended:",
+          sanitizeErrorForDisplay(err),
+        ),
+      );
+  else if (!stopped && build.transport !== undefined && run.termsAgreed)
+    await sendLocalFaultAbort(build.transport, LOCAL_FAULT_ABORT_WAIT_MS);
+}
+
+/**
  * How far one run got: the flags its stages set as they advance, which the
  * cleanup and the error path both read to decide what to close, what to warn
  * about, and how to classify a failure. Held in one object so a stage that
@@ -1820,6 +1865,8 @@ interface RunLifecycle {
    * output stage that follows writes no cross-party abort marker.
    */
   exchangeComplete: boolean;
+  /** Set as the run's failure is found to be the partner's own abort. */
+  partnerEndedRun: boolean;
   /**
    * Set once the output stage returned with every local artifact a run owes --
    * the result file, the exchange record, the receipt, and whatever the
@@ -1874,10 +1921,10 @@ async function closeRunLayers(params: {
   const { build, run, log, ceilingMs } = params;
   // Seal the abort decision before the first layer-close drives the real
   // conn.close() cascade (secure.close() -> mc.close() -> conn.close()):
-  // on the clean-completion, signal, and echo paths no writeAbortMarker()
+  // on the clean-completion and echo paths no writeAbortMarker()
   // ran, so without this seal conn.close() would wait out its fallback
-  // grace and block teardown for the full window. A catch-path
-  // writeAbortMarker() (if it ran) already pre-empted this. Synchronous
+  // grace and block teardown for the full window. A writeAbortMarker()
+  // from tellPartnerRunEnded already pre-empted this. Synchronous
   // and side-effect free, so hoisting it here is safe, and a no-op on the
   // unauthenticated path and on webrtc, neither of which has a marker.
   build.fileSync?.sealAbort();
@@ -2394,6 +2441,7 @@ export async function runProtocol(
     previousSecretKept: undefined,
     rotation: undefined,
     exchangeComplete: false,
+    partnerEndedRun: false,
     outputsWritten: false,
     signalReceived: undefined,
     configWriteError: undefined,
@@ -2417,6 +2465,10 @@ export async function runProtocol(
     // with nothing left to remove them, and they accumulate where a caller
     // drives runProtocol in-process.
     try {
+      // Started and not awaited: the close first ends the run's waits, so no
+      // further message starts, and then waits for the marker write itself.
+      if (run.signalReceived !== undefined)
+        void tellPartnerRunEnded({ build, run, log });
       const teardown = await closeRunLayers({
         build,
         run,
@@ -2673,7 +2725,7 @@ export async function runProtocol(
     // The two-party exchange is complete: runExchange has returned, so this
     // side has received everything and already sent the peer its terminal
     // payload (durable before runExchange resolved). Mark it so the
-    // catch's abort-marker gate excludes a failure in the purely-local
+    // gate in tellPartnerRunEnded excludes a failure in the purely-local
     // output stage below: a fault there must not write a cross-party
     // abort marker telling a peer whose exchange succeeded to fail fast --
     // at worst an exit-76 PeerAbortError while its results sit readable on
@@ -2848,12 +2900,14 @@ export async function runProtocol(
     if (termsStanding !== undefined && typeof err === "object" && err !== null)
       markTermsStanding(err, termsStanding);
 
-    // Walks the `cause` chain for a PeerAbortError, so the echo gate below
+    // Walks the `cause` chain for a PeerAbortError, so tellPartnerRunEnded
     // still recognizes one even behind a future wrap. That a later
     // admin-induced error cannot supersede the PeerAbortError that reaches
     // here is the sticky first-error latch's, in the bridge and AEAD layers.
-    const errIsPeerAbort = (e: unknown): boolean =>
-      causeChainSome(e, (link) => link instanceof PeerAbortError);
+    run.partnerEndedRun = causeChainSome(
+      err,
+      (link) => link instanceof PeerAbortError,
+    );
 
     // The swap is the last step of runExchange, and this side parks on that
     // receive until the peer timeout, so a drop there is otherwise
@@ -3015,57 +3069,25 @@ export async function runProtocol(
       );
       if (rotationLine !== undefined) log.error(rotationLine);
     }
-    // Authenticated cross-party abort marker: on a terminal organic fault
-    // with the directory still writable, leave a signal so a waiting peer
-    // fails fast instead of waiting out its full inactivity timeout. Gated to
-    // fire only on a genuine fault: not on a signal interrupt (Ctrl-C
-    // stays clean), and not on a PeerAbortError (the waiting party must
-    // not echo a marker back). The await resolves the connection's abort
-    // decision to "write", which a teardown close() parked on that
-    // decision then awaits, so the marker lands before the shared
-    // transport is ended. Best-effort -- a failed write leaves no marker
-    // and the peer falls back to the hedge -- and placed before the
-    // signalReceived early-return so a fault that coincides with a signal
-    // still defers to the signal.
+    // Tell a waiting partner at once, so it does not wait out its full
+    // inactivity timeout. On a signal, doCleanup makes this call, so it fires
+    // here only on an organic fault. The await resolves the connection's abort
+    // decision to "write", which a teardown close() parked on that decision
+    // then awaits, so the marker lands before the shared transport is ended.
     //
     // Fires for every terminal post-arm fault, a post-arm UsageError (an
     // over-cap inbound frame, a hostile directory, a stalled server, a
     // duplicate/malformed message) included. Those UsageErrors are peer- or
     // environment-induced; the config-shaped ones (token expiry, bilateral
     // mode mismatch, not-clean directory) are all detected pre-arm and never
-    // reach here armed. A failure in the purely-local post-exchange output
-    // stage is excluded instead by the exchangeComplete check.
+    // reach here armed.
     //
     // The marker holds no cause, so signalling on a UsageError discloses
     // nothing the peer's own view of the teardown would not: the local
     // party sees its specific error and exits 64, while the peer sees the
     // cause-free "peer aborted" and exits 76.
-    if (
-      build.fileSync?.abortArmed === true &&
-      !run.exchangeComplete &&
-      run.signalReceived === undefined &&
-      !errIsPeerAbort(err)
-    ) {
-      await build.fileSync.writeAbortMarker().catch(() => {
-        /* best-effort; teardown proceeds regardless of write outcome */
-      });
-    }
-
-    // A run with no session key has no marker to write, so a partner parked past
-    // the terms exchange is told by the fixed-reason abort frame instead, which
-    // it already reads in place of the frame it awaits. Unauthenticated there,
-    // and a folder administrator can stop the run anyway.
-    if (
-      build.fileSync !== undefined &&
-      build.fileSync.abortArmed !== true &&
-      build.transport !== undefined &&
-      run.termsAgreed &&
-      !run.exchangeComplete &&
-      run.signalReceived === undefined &&
-      !errIsPeerAbort(err)
-    ) {
-      await sendLocalFaultAbort(build.transport, LOCAL_FAULT_ABORT_WAIT_MS);
-    }
+    if (run.signalReceived === undefined)
+      await tellPartnerRunEnded({ build, run, log });
 
     // If a signal handler is mid-cleanup, it owns the exit code (130/143).
     // Swallowing the error here resolves runProtocol normally so the CLI

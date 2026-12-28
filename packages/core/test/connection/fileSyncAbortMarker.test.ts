@@ -162,6 +162,17 @@ const markerName = (conn: FileSyncConnection) =>
   abortMarkerName(conn.id, TOKEN_SELF);
 const markerPath = (conn: FileSyncConnection) =>
   `${TEST_DIR}/${markerName(conn)}`;
+/** The path of the one message `conn` has in the folder. */
+function messagePath(
+  files: Map<string, Buffer>,
+  conn: FileSyncConnection,
+): string {
+  const own = [...files.keys()].filter((name) =>
+    name.startsWith(`${TEST_DIR}/${conn.id}-`),
+  );
+  expect(own).toHaveLength(1);
+  return own[0];
+}
 
 // --- organic fault writes the marker, before ending the transport ------------
 
@@ -265,7 +276,7 @@ test("the echo path seals without writing a marker (the waiting party does not e
   // fire-and-forgets close(), which parks on the decision.
   const mc = driveFault(conn, new PeerAbortError());
 
-  // The catch gate sees a PeerAbortError (errIsPeerAbort) and does NOT write.
+  // The CLI writes no marker in answer to a PeerAbortError.
   // doCleanup seals; close() proceeds promptly with no marker.
   conn.sealAbort();
   await mc.close();
@@ -359,6 +370,46 @@ test("a valid peer abort marker raises a terminal PeerAbortError, never delivere
   // Additive grammar: the marker is a control file (non-numeric terminal), so it
   // is never routed as a message.
   expect(data).toHaveLength(0);
+});
+
+test("close() after the peer's marker verified does not wait for the peer to take the last message", async () => {
+  const { client, files } = makeAbortTestClient();
+  const conn = await makeArmedConn(client, {
+    peerId: PEER_ID,
+    inactivityTimeoutMs: 60_000,
+  });
+  await conn.send({ a: 1 });
+  const unread = messagePath(files, conn);
+  expect(files.has(unread)).toBe(true);
+  plantPeerMarker(files, TOKEN_PEER);
+  const errP = nextError(conn);
+  conn.start();
+  expect(await errP).toBeInstanceOf(PeerAbortError);
+
+  conn.sealAbort();
+  await conn.close();
+  expect(files.has(unread)).toBe(false);
+});
+
+test("close() still waits for the peer to take the last message beside a marker that does not verify", async () => {
+  const { client, files } = makeAbortTestClient();
+  const conn = await makeArmedConn(client, {
+    peerId: PEER_ID,
+    inactivityTimeoutMs: 60_000,
+  });
+  await conn.send({ a: 1 });
+  const unread = messagePath(files, conn);
+  plantPeerMarker(files, TOKEN_SELF);
+  expect(await pollAndCollectErrors(conn)).toEqual([]);
+
+  conn.sealAbort();
+  let closed = false;
+  const closing = conn.close().then(() => (closed = true));
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  expect(closed).toBe(false);
+  expect(files.has(unread)).toBe(true);
+  files.delete(unread);
+  await closing;
 });
 
 test("a partner's abort frame waiting beside its marker fails the run with the frame's cause", async () => {

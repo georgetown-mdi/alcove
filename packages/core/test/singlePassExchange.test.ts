@@ -676,7 +676,7 @@ test("a one-sided divergence refusal aborts the party still waiting", async () =
   // on a decode message, and holds none of the reason the refusing side has.
   const helperReason = (helper as PromiseRejectedResult).reason as Error;
   expect(helperReason).toBeInstanceOf(PeerAbortError);
-  expect(helperReason.message).toMatch(/contact them/);
+  expect(helperReason.message).toMatch(/Contact them; if their run failed/);
   expect(helperReason.message).not.toContain("payload disclosure");
   // Neither the association table (the only Array-shaped frame) nor a payload
   // frame moved in either direction before the refusal.

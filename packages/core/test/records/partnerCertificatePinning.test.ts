@@ -1164,8 +1164,8 @@ test("a partner abort with any other reason holds no catalog cause", () => {
   );
   expect(failureCauseOf(raised)).toBeUndefined();
   expect((raised as PeerAbortError).message).toBe(
-    "Your partner stopped the exchange. Their run shows the reason; " +
-      "contact them.",
+    "Your partner stopped the exchange. Contact them; if their run " +
+      "failed, it shows the reason.",
   );
 });
 

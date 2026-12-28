@@ -1280,7 +1280,7 @@ test("the one-sided refusal aborts the partner instead of leaving it parked", as
   expect(inviter?.message).toMatch(/Your partner stopped the exchange/);
   // The fault stays with the refusing party: the partner is told to ask, and
   // is shown neither the reason nor anything else the refusing side holds.
-  expect(inviter?.message).toMatch(/contact them/);
+  expect(inviter?.message).toMatch(/Contact them; if their run failed/);
   expect(inviter?.message).not.toContain("deduplicate");
   await connAcceptor.close();
 });

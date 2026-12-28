@@ -88,7 +88,7 @@ test("a partner's abort ends the parked round as a peer termination", async () =
   // What the operator is told: the partner ended the exchange and holds the
   // reason, rather than a decode message naming nothing they can act on.
   expect(ended?.message).toMatch(/Your partner stopped the exchange/);
-  expect(ended?.message).toMatch(/contact them/);
+  expect(ended?.message).toMatch(/Contact them; if their run failed/);
   // The abort's reasons are partner-written text and are not read here, so
   // nothing the partner authored reaches this party's display.
   expect(ended?.message).not.toContain(REFUSAL_REASON);

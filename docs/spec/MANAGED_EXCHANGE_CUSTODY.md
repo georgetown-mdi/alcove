@@ -104,9 +104,12 @@ window: the scope is the record-owed region, not how the run ended (see
 disclosures](MANAGED_DISCLOSURE_ACCOUNTING.md#the-accounting-of-disclosures)). One cut before that point files
 nothing, and owes nothing -- no payload frame had reached the transport. Either way the record's own `lastRun` stamps the run `"failed"`, with
 `failureKind` `"cancelled"` or `"transport"`, which does not itself say which
-side of the send the run stopped on; the accounting does. And the cancel does not
-discard what the transport already holds buffered: the teardown's close flushes
-rather than drops, so a cancel does not mean nothing further leaves the device.
+side of the send the run stopped on; the accounting does. And a cancel
+does not mean nothing further leaves the device. Over WebRTC it does not discard
+what the transport already holds buffered: the teardown's close flushes rather
+than drops. Over SFTP a message still waiting for the partner is not sent, and
+one whose write had begun can still land
+([CHANNEL_SECURITY.md](CHANNEL_SECURITY.md#authenticated-abort-marker)).
 The lock guards one browser profile; across devices the guard is **migration,
 not sync**. Nothing synchronizes a record between two devices, and no export
 spends the source copy: a run of an exported copy elsewhere rotates the secret,

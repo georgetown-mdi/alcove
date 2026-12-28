@@ -1473,7 +1473,7 @@ function relayedTerminalContent(
   }
   // A console run the partner or the agreed terms refused (the CLI's exit 76):
   // the partner's refusal, which a retry and a change to this party's settings
-  // both meet again, so it takes the config category and no retry. The CLI's
+  // may both meet again, so it takes the config category and no retry. The CLI's
   // next step is left out: this copy states the step, and the CLI's names its
   // own commands.
   if (
@@ -1486,7 +1486,7 @@ function relayedTerminalContent(
       title: "Your partner refused this exchange",
       message:
         "Your partner, or the terms you both agreed on, stopped this exchange, " +
-        "and running it again stops the same way. Contact your partner " +
+        "and running it again may stop the same way. Contact your partner " +
         "before running it again.",
       settingsCannotResolve: true,
       ...reportedCauseFields(relayedReport(error)),

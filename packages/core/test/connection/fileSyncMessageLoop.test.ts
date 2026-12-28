@@ -325,6 +325,7 @@ function makeLoop(
     helloNames: () => HELLO_NAMES,
     connected: () => state.connected,
     abortArmed: () => state.abortArmed,
+    signal: () => controller.signal,
     wait: (ms) => cancellableDelay(ms, controller.signal),
     emit: (event, arg) => {
       emitted.push({

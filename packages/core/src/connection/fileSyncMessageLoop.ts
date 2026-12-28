@@ -411,9 +411,9 @@ export function serverLostError(
 //     foreignFileSnapshot are the same Set instances poll()/send()/cleanup()/
 //     close() hold, so every add/delete/has/forEach here is observed there.
 //   - LIVE ACCESSORS (read fresh per call, never hoisted): client/id/role/log/
-//     options/path/outbound/peerId/helloNames/connected/abortArmed, reflecting the
-//     current values (open() rebinds the logger, and the role commits at
-//     rendezvous).
+//     options/path/outbound/peerId/helloNames/connected/abortArmed/signal,
+//     reflecting the current values (open() rebinds the logger, the role commits
+//     at rendezvous, and synchronize() replaces the signal).
 //   - DELEGATES: wait forwards to the connection's cancellable wait; emit is
 //     the synchronous pass-through to the connection's overridden emit (the
 //     loop holds no emitter of its own); writeAck and verifyPeerAbortMarker
@@ -440,6 +440,8 @@ export interface MessageLoopDeps {
   helloNames: () => AgreedHelloNames | undefined;
   connected: () => boolean;
   abortArmed: () => boolean;
+  // Aborted by close(), with the error an aborted wait rejects with.
+  signal: () => AbortSignal;
   wait: (ms: number) => Promise<void>;
   // `receivedBytes`, on `data`: the bytes of the message file read.
   emit: (
@@ -762,6 +764,9 @@ export class FileSyncMessageLoop {
           `[${deps.role()}] message seq=${seq}, type=${type}, ` +
             `${byteLength} bytes`,
         );
+      // A close() cuts only the poll delay above, so it can land while the
+      // listing that ends the wait is in flight.
+      deps.signal().throwIfAborted();
       if (deps.options().writeWithoutRenaming) {
         await this.writeDirect(header, payloadBytes, outPath, outName, seq);
         return;
@@ -779,6 +784,7 @@ export class FileSyncMessageLoop {
         encoding: null,
       });
 
+      deps.signal().throwIfAborted();
       deps.log().debug(`[${deps.role()}] renaming ${tempFile} to ${outName}`);
       try {
         await renameOwnTemp(deps.client(), tempPath, outPath, outName);
@@ -804,8 +810,8 @@ export class FileSyncMessageLoop {
     } catch (err: unknown) {
       // tempPath may never have been written: both pre-write gate loops above
       // (the retain ack-wait and the delete-mode consume-wait) can throw
-      // before the put -- a UsageError on timeout, or a ConnectionClosedError
-      // if close() aborts the wait. safeDelete is idempotent over an absent
+      // before the put -- a UsageError on timeout -- and so can a close(), with
+      // a ConnectionClosedError. safeDelete is idempotent over an absent
       // file, so the sweep needs no record of whether the put ran. A direct
       // write names no temp at all.
       if (!deps.options().writeWithoutRenaming)

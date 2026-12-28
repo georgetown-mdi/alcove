@@ -629,8 +629,8 @@ export async function runExchangeLifecycle<
   const teardown = async () => {
     if (toreDown) return;
     toreDown = true;
-    // A marker written on a fault has already decided; otherwise the close
-    // would wait out the marker's grace before ending the session.
+    // A marker written on a fault or a cancel has already decided; otherwise
+    // the close would wait out the marker's grace before ending the session.
     abortMarker?.seal();
     try {
       // Flushing close: waits for the peer to take the final outbound frame
@@ -673,7 +673,16 @@ export async function runExchangeLifecycle<
     });
     return;
   }
+  // Whether the run's end now writes the abort marker: from the key exchange
+  // until the exchange itself completes, or the partner ends it.
+  let abortMarkerLive = false;
+  const tellPartnerRunEnded = async (): Promise<void> => {
+    if (abortMarkerLive) await abortMarker?.write();
+  };
   const onAbort = () => {
+    // The close first ends the run's waits, so no further message starts, and
+    // then waits for the write.
+    void tellPartnerRunEnded();
     void teardown();
   };
   signal.addEventListener("abort", onAbort, { once: true });
@@ -682,9 +691,6 @@ export async function runExchangeLifecycle<
   // is held here for the owner, which deposits it only where the operator
   // keeps the exchange.
   let rotatedSecret: string | undefined;
-  // Whether a failure now writes the abort marker: from the key exchange
-  // until the exchange itself completes.
-  let abortMarkerLive = false;
   try {
     // Authenticate the peer before any PSI frame is sent: the P-256 key exchange
     // fails closed on a wrong secret or tampered/malformed frame, so an
@@ -808,14 +814,15 @@ export async function runExchangeLifecycle<
       );
     emitResult(outputs, { rotatedSecret });
   } catch (caught) {
-    // As the CLI does: a fault past the key exchange tells a waiting partner
-    // at once. Not on a cancel, and not echoing the partner's own abort.
+    // As the CLI does: a run that ends past the key exchange tells a waiting
+    // partner at once, a cancel in onAbort, and never echoes the partner's own
+    // abort.
     if (
       abortMarkerLive &&
-      !aborted() &&
-      !causeChainSome(caught, (link) => link instanceof PeerAbortError)
+      causeChainSome(caught, (link) => link instanceof PeerAbortError)
     )
-      await abortMarker?.write();
+      abortMarkerLive = false;
+    if (!aborted()) await tellPartnerRunEnded();
     const record = recordFromFailure(caught);
     // A failed run hands its owner no next secret, so this side kept none
     // even where the terms exchange stored one here.

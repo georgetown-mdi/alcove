@@ -5665,11 +5665,110 @@ test(
   },
 );
 
+/** The messages in the exchange folder, without its control files. */
+const messagesInFolder = (): string[] =>
+  fs
+    .readdirSync(dropDir)
+    .filter(
+      (name) =>
+        /-\d+\.json$/.test(name) && !/-(hello|joining|abort)-\d+/.test(name),
+    );
+
+test(
+  "a signal on an unauthenticated run sends nothing more, though the partner then takes the message a send was waiting on",
+  { timeout: 20_000 },
+  async () => {
+    const output = path.join(tmpDir, "out");
+    let waitingSend: Promise<void> | undefined;
+    vi.mocked(runExchange).mockImplementation((async (
+      conn: { send: (message: unknown) => Promise<void> },
+      _role: unknown,
+      _prepared: unknown,
+      options: {
+        onProtocolConfirmed: (
+          terms: { identity: string },
+          resolvedRole: string,
+          shape: unknown,
+        ) => void;
+      },
+    ) => {
+      options.onProtocolConfirmed({ identity: "p" }, "sender", {
+        deduplicate: { local: false, partner: false },
+        cardinality: "one-to-one",
+      });
+      await conn.send({ message: "first" });
+      waitingSend = conn.send({ message: "the second, of another length" });
+      await waitingSend;
+      return {
+        associationTable: [[], []],
+        partnerPayload: {},
+        matching: STUB_MATCHING,
+      };
+    }) as never);
+
+    const exitSpy = recordProcessExit();
+    const stopped = runProtocol({
+      connection: {
+        channel: "filedrop",
+        path: dropDir,
+        // Bounds the close of a run that did send a later message.
+        options: { ...TWO_PARTY_OPTIONS, inactivityTimeoutMs: 5_000 },
+      },
+      auth: null,
+      prepared: minimalPrepared,
+      output,
+      verbosity: -1,
+      loggerName: "test-a",
+    });
+    // Its poller never starts, so it takes a message only as the test deletes
+    // one.
+    const partner = new FileSyncConnection(new LocalFSClient(), {
+      verbose: -1,
+      pollingFrequency: 1,
+    });
+    try {
+      await waitForFirstPartyHello(dropDir);
+      await partner.open({ channel: "filedrop", path: dropDir });
+      await partner.synchronize({ selectVersions: true });
+      await vi.waitFor(() => expect(waitingSend).toBeDefined(), {
+        timeout: 5_000,
+      });
+      const [first, ...others] = messagesInFolder();
+      expect(others).toEqual([]);
+
+      process.emit("SIGINT");
+      // The stop ends the waiting send; the bound is for a run that leaves it.
+      await Promise.race([
+        waitingSend?.catch(() => {}),
+        new Promise((resolve) => setTimeout(resolve, 1_000)),
+      ]);
+      fs.unlinkSync(path.join(dropDir, first));
+
+      const later = new Set<string>();
+      await vi.waitFor(
+        () => {
+          for (const name of messagesInFolder()) later.add(name);
+          expect(exitSpy).toHaveBeenCalled();
+        },
+        { timeout: 10_000, interval: 1 },
+      );
+      expect({
+        laterMessages: [...later],
+        results: fs.readdirSync(output),
+        exits: exitSpy.mock.calls,
+      }).toEqual({ laterMessages: [], results: [], exits: [[130]] });
+    } finally {
+      await partner.close().catch(() => {});
+      await Promise.allSettled([stopped]);
+      exitSpy.mockRestore();
+    }
+  },
+);
+
 // --- Abort-marker echo suppression via runProtocol ---------------------------
 //
 // These pin the orchestrator-side gate that DECIDES whether to write an abort
-// marker -- `conn.abortArmed && signalReceived === undefined &&
-// !errIsPeerAbort(err)` in runProtocol's catch; the core test
+// marker, tellPartnerRunEnded in runProtocol; the core test
 // (fileSyncAbortMarker.test.ts) exercises the connection's seal-vs-write
 // machinery directly, so nothing else drives this gate. Both tests run a REAL
 // two-party handshake to the armed state, then inject the fault by throwing
@@ -5719,6 +5818,185 @@ function runAbortParty(keyFilePath: string, name: string): Promise<unknown> {
   }) as unknown as Promise<unknown>;
 }
 
+const abortMarkersLeft = (): string[] =>
+  fs.readdirSync(dropDir).filter((f) => /-abort-\d+\.json$/.test(f));
+
+/** Interrupt two parties parked in their exchange, with `atSignal` run just
+ * before, and return how long both took to end. */
+async function interruptArmedPair(atSignal: () => void): Promise<number> {
+  const exitSpy = recordProcessExit();
+  const keyFileA = path.join(tmpDir, "a.key");
+  const keyFileB = path.join(tmpDir, "b.key");
+  saveKeyFile(keyFileA, { sharedSecret: TOKEN_A });
+  saveKeyFile(keyFileB, { sharedSecret: TOKEN_A });
+  const pending: Array<(err: Error) => void> = [];
+  vi.mocked(runExchange).mockImplementation(
+    (() =>
+      new Promise<never>((_, reject) => {
+        pending.push(reject);
+      })) as never,
+  );
+  const parties = [
+    runAbortParty(keyFileA, "test-a"),
+    runAbortParty(keyFileB, "test-b"),
+  ];
+  try {
+    await vi.waitFor(() => expect(pending).toHaveLength(2), {
+      timeout: BOTH_ARMED_HANG_BACKSTOP_MS,
+    });
+    atSignal();
+    const at = Date.now();
+    process.emit("SIGINT");
+    await awaitSignalExits(exitSpy, 130, 2);
+    return Date.now() - at;
+  } finally {
+    exitSpy.mockRestore();
+    for (const reject of pending) reject(new Error("test cleanup"));
+    await Promise.allSettled(parties);
+  }
+}
+
+test(
+  "a signal during the exchange writes an abort marker on each side",
+  { timeout: BOTH_ARMED_HANG_BACKSTOP_MS + 5_000 },
+  async () => {
+    await interruptArmedPair(() => {});
+    expect(abortMarkersLeft()).toHaveLength(2);
+  },
+);
+
+test(
+  "a signal ends a waiting send while the abort marker is written, though the partner then takes the earlier message",
+  { timeout: BOTH_ARMED_HANG_BACKSTOP_MS + 5_000 },
+  async () => {
+    const heldUntil = () => {
+      let release!: () => void;
+      const released = new Promise<void>((resolve) => (release = resolve));
+      return { release, released };
+    };
+    const partnerRead = heldUntil();
+    const markerWrite = heldUntil();
+    let markerWrites = 0;
+    let first: string | undefined;
+    let waiting = false;
+    const realGet = LocalFSClient.prototype.get;
+    const realPut = LocalFSClient.prototype.put;
+    // The partner does not read the first message before the signal.
+    const getSpy = vi
+      .spyOn(LocalFSClient.prototype, "get")
+      .mockImplementation(async function (this: LocalFSClient, ...args) {
+        if (mockState.runExchangeEntries === 2) await partnerRead.released;
+        return realGet.apply(this, args);
+      });
+    const putSpy = vi
+      .spyOn(LocalFSClient.prototype, "put")
+      .mockImplementation(async function (this: LocalFSClient, ...args) {
+        // The marker is one Buffer; a message is a header and payload list.
+        if (waiting && Buffer.isBuffer(args[0])) {
+          markerWrites++;
+          await markerWrite.released;
+        }
+        return realPut.apply(this, args);
+      });
+    // The connection's own sends, which go on beneath the bridge's rejection.
+    const sendSpy = vi.spyOn(FileSyncConnection.prototype, "send");
+    vi.mocked(runExchange).mockImplementation((async (
+      conn: {
+        send: (message: unknown) => Promise<void>;
+        receive: () => unknown;
+      },
+      role: unknown,
+    ) => {
+      await awaitBothArmed();
+      if (role !== "initiator") return conn.receive();
+      await conn.send(new Uint8Array(8));
+      [first] = messagesInFolder();
+      const second = conn.send(new Uint8Array(64));
+      waiting = true;
+      return second;
+    }) as never);
+
+    const exitSpy = recordProcessExit();
+    const keyFileA = path.join(tmpDir, "a.key");
+    const keyFileB = path.join(tmpDir, "b.key");
+    saveKeyFile(keyFileA, { sharedSecret: TOKEN_A });
+    saveKeyFile(keyFileB, { sharedSecret: TOKEN_A });
+    const parties = [
+      runAbortParty(keyFileA, "test-a"),
+      runAbortParty(keyFileB, "test-b"),
+    ];
+    try {
+      await vi.waitFor(() => expect(waiting).toBe(true), {
+        timeout: BOTH_ARMED_HANG_BACKSTOP_MS,
+      });
+      // Encryption is asynchronous, so the second send is under way only once
+      // its longer frame has reached the connection.
+      await vi.waitFor(() =>
+        expect(
+          sendSpy.mock.calls.filter(
+            ([data]) => data instanceof Uint8Array && data.length > 64,
+          ),
+        ).toHaveLength(1),
+      );
+      process.emit("SIGINT");
+      await vi.waitFor(() => expect(markerWrites).toBe(2));
+      fs.unlinkSync(path.join(dropDir, first!));
+      partnerRead.release();
+
+      await Promise.allSettled(sendSpy.mock.results.map((sent) => sent.value));
+      expect(messagesInFolder()).toEqual([]);
+
+      markerWrite.release();
+      await awaitSignalExits(exitSpy, 130, 2);
+      expect(messagesInFolder()).toEqual([]);
+      expect(abortMarkersLeft()).toHaveLength(2);
+    } finally {
+      partnerRead.release();
+      markerWrite.release();
+      await Promise.allSettled(parties);
+      await awaitSignalExits(exitSpy, 130, 2).catch(() => {});
+      for (const spy of [getSpy, putSpy, sendSpy, exitSpy]) spy.mockRestore();
+    }
+  },
+);
+
+test.each([
+  {
+    failure: "fails",
+    put: () => Promise.reject(new Error("the folder is gone")),
+    debugged: "the folder is gone",
+  },
+  {
+    failure: "never finishes",
+    put: () => new Promise<never>(() => {}),
+    debugged: "abort marker write",
+  },
+])(
+  "a signal whose abort marker write $failure still ends the run by the signal's exit code, with a debug line alone",
+  { timeout: BOTH_ARMED_HANG_BACKSTOP_MS + 10_000 },
+  async ({ put, debugged }) => {
+    const putSpy = vi.spyOn(LocalFSClient.prototype, "put");
+    const tookMs = await interruptArmedPair(() => {
+      putSpy.mockImplementation(put);
+    });
+    putSpy.mockRestore();
+
+    // Under the 5 s after which the console sends its second signal.
+    expect(tookMs).toBeLessThan(4_500);
+    expect(abortMarkersLeft()).toEqual([]);
+    expect(
+      mockState.debugs.filter(
+        (line) =>
+          line.includes("could not tell the partner that this run ended") &&
+          line.includes(debugged),
+      ),
+    ).toHaveLength(2);
+    expect([...mockState.warnings, ...mockState.errors].join("\n")).not.toMatch(
+      /marker|could not tell the partner/,
+    );
+  },
+);
+
 test(
   "runProtocol suppresses its own abort marker on a PeerAbortError but writes one for a generic transport fault",
   { timeout: BOTH_ARMED_HANG_BACKSTOP_MS + 5_000 },
@@ -5753,7 +6031,7 @@ test(
     expect(mockState.runExchangeEntries).toBe(2);
 
     // Echo suppressed: the PeerAbort side wrote nothing, so only the generic-fault
-    // side's marker remains. (If the gate dropped `!errIsPeerAbort`, this would be 2.)
+    // side's marker remains. (If the gate dropped `partnerEndedRun`, this would be 2.)
     expect(
       fs.readdirSync(dropDir).filter((f) => /-abort-\d+\.json$/.test(f)),
     ).toHaveLength(1);
@@ -6179,7 +6457,7 @@ test(
   { timeout: BOTH_ARMED_HANG_BACKSTOP_MS + 5_000 },
   async () => {
     // isReceiptVerificationFailure walks the error's cause chain, mirroring the
-    // sibling isHintTagged/errIsPeerAbort predicates in the same catch, so a
+    // sibling isHintTagged and PeerAbortError checks in the same catch, so a
     // future wrap of the security failure cannot downgrade it to the soft warn.
     const keyFileA = path.join(tmpDir, "a.key");
     const keyFileB = path.join(tmpDir, "b.key");
@@ -10477,6 +10755,7 @@ test.each(COMPLETED_STATES)(
       const line = interrupted?.(keyFileA, configPath);
       expect(linesNaming(keyFileA)).toEqual(line === undefined ? [] : [line]);
       expectNoRetryOrStartOver();
+      expect(abortMarkersLeft()).toEqual([]);
     } finally {
       exitSpy.mockRestore();
       release();

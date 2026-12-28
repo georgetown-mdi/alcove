@@ -638,6 +638,7 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
       helloNames: () => this.helloNames,
       connected: () => this.connected,
       abortArmed: () => this.abortArmed,
+      signal: () => this.abortController.signal,
       wait: (ms) => this.wait(ms),
       emit: (event, arg, receivedBytes) =>
         event === "data"
@@ -1048,13 +1049,15 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
   }
 
   /**
-   * Writes this party's abort marker on a terminal fault, pre-empting a later
-   * sealAbort(). Idempotent: every caller gets the same promise, and absorbs its
-   * rejection. Best-effort: a failed write leaves no marker, and the peer falls
-   * back to its silence timeout.
+   * Writes this party's abort marker on a terminal fault or a stop,
+   * pre-empting a later sealAbort(). Idempotent: every caller gets the same
+   * promise, and absorbs its rejection. Best-effort: a failed write leaves no
+   * marker, and the peer falls back to its silence timeout. `totalBudgetMs`
+   * bounds the whole write, which close() waits for. Writes nothing once the
+   * partner's own marker was read.
    */
-  writeAbortMarker(): Promise<void> {
-    return this.abortMarker.writeMarker();
+  writeAbortMarker(totalBudgetMs?: number): Promise<void> {
+    return this.abortMarker.writeMarker(totalBudgetMs);
   }
 
   /**
@@ -1067,12 +1070,13 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
   }
 
   /**
-   * Tears the connection down: stops the poll loop, lets an in-flight
-   * rendezvous settle, drains the last sent frame, sweeps this side's
-   * files, then ends the client. The poller stops first so no cycle runs
-   * against a dead client, and cleanup deletes through the client so it runs
-   * before end(). The settle, drain and end() waits use the short teardown
-   * bounds. Idempotent, and safe on a connection never opened. See
+   * Tears the connection down: stops the poll loop and any send() before its
+   * next write, lets an in-flight rendezvous settle, drains the last sent
+   * frame, sweeps this side's files, then ends the client. The poller stops
+   * first so no cycle runs against a dead client, and cleanup deletes through
+   * the client so it runs before end(). The settle, drain and end() waits use
+   * the short teardown bounds. Idempotent, and safe on a connection never
+   * opened. See
    * docs/spec/FILE_SYNC_RUN.md#phase-3----cleanup-and-close.
    */
   async close() {
@@ -1083,6 +1087,15 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
     // Stop polling before the gate can wait: a poll during the wait would
     // consume a peer message nothing will receive.
     this.stop();
+    // Cancel any in-flight wait; stop() already cleared the poller, so poll()'s
+    // catch swallows the rejection. Every abort() here passes a
+    // ConnectionClosedError: cancellableDelay rejects with signal.reason, and
+    // the exit-69 classification depends on it. Before the marker gate, whose
+    // two waits do not use this signal: a send() still waiting on the partner
+    // would otherwise write its message while the marker is written.
+    this.abortController.abort(
+      new ConnectionClosedError("connection closed during wait"),
+    );
     // Before the drain and end(), which would kill a marker write on the same
     // transport. An undecided close() waits for the decision or the fallback
     // grace, then awaits any write in flight.
@@ -1090,13 +1103,6 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
       await this.abortMarker.awaitDecisionOrGrace();
     await this.abortMarker.pendingWrite?.catch(() => {});
 
-    // Cancel any in-flight wait; stop() already cleared the poller, so poll()'s
-    // catch swallows the rejection. Every abort() here passes a
-    // ConnectionClosedError: cancellableDelay rejects with signal.reason, and
-    // the exit-69 classification depends on it.
-    this.abortController.abort(
-      new ConnectionClosedError("connection closed during wait"),
-    );
     // After the abort, which stops the rendezvous at its next step, and before
     // cleanup(), so a write that lands now is tracked and swept.
     if (this.rendezvousInFlight !== undefined)
@@ -1118,10 +1124,12 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
       }
       // Delete mode only: wait for the peer to consume the terminal frame so
       // cleanup() does not delete it unread. Retain mode never deletes a
-      // message, so the frame stays on disk for the peer.
+      // message, so the frame stays on disk for the peer. A peer whose marker
+      // verified has ended its run and reads no more.
       if (
         this.lastSentFile !== undefined &&
         this.lastSentFile !== this.unreadSentFile &&
+        !this.abortMarker.peerMarkerVerified &&
         !this.options.retainFiles
       ) {
         const path = this.path;

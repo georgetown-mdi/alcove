@@ -318,6 +318,58 @@ test("writeMarker on a stalled rename rejects with the budget error naming the f
   expect(debug).not.toHaveBeenCalled();
 });
 
+test("a total budget covers the put and the rename together", async () => {
+  vi.useFakeTimers();
+  const budgets: number[] = [];
+  const client = makeClient({
+    put: vi.fn(async () => {
+      await vi.advanceTimersByTimeAsync(2_000);
+    }),
+  });
+  const { subsystem } = armed(client, {
+    deps: {
+      runBudgeted: (op, budgetMs) => {
+        budgets.push(budgetMs);
+        return op;
+      },
+    },
+  });
+  await subsystem.writeMarker(3_000);
+  expect(budgets).toEqual([3_000, 1_000]);
+});
+
+test("a total budget does not raise what one operation may take", async () => {
+  const budgets: number[] = [];
+  const { subsystem } = armed(makeClient(), {
+    deps: {
+      runBudgeted: (op, budgetMs) => {
+        budgets.push(budgetMs);
+        return op;
+      },
+    },
+  });
+  await subsystem.writeMarker(60_000);
+  expect(budgets).toEqual([WRITE_BUDGET_MS, WRITE_BUDGET_MS]);
+});
+
+test("writeMarker writes nothing once the partner's marker verified, and seals the decision", async () => {
+  const client = makeClient({
+    get: vi.fn(async () => Buffer.from(abortMarkerBody(TOKEN_PEER))),
+  });
+  const { subsystem } = armed(client);
+  expect(
+    await subsystem.verifyPeerMarker(
+      client,
+      [{ name: PEER_MARKER, size: PEER_MARKER_BYTES } as FileInfo],
+      DIR,
+      PEER_ID,
+    ),
+  ).toBe(true);
+  await subsystem.writeMarker();
+  expect(client.put).not.toHaveBeenCalled();
+  expect(await subsystem.awaitDecisionOrGrace()).toBe("seal");
+});
+
 test("writeMarker with writeWithoutRenaming puts straight to the final path with the write options and issues no rename", async () => {
   const client = makeClient();
   const { subsystem, debug } = armed(client, { writeWithoutRenaming: true });
