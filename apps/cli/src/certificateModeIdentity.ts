@@ -1,10 +1,10 @@
-import { OperatorConfigError, UsageError } from "@alcove/errors/errors";
+import { OperatorConfigError } from "@alcove/errors/errors";
 import { certificateAuthorizesIdentity } from "@alcove/core/records/signingIdentity";
 import { reasonTermsCannotStateIdentity } from "@alcove/linkage-terms/linkageTermsSchema";
 import {
-  keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
+  operatorUsageError,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import type {
   CertificateBody,
@@ -169,10 +169,9 @@ export async function loadCertificateModeIdentity(
   const message = messageWithOperatorText`${MISSING_SIGNING_IDENTITY_PREAMBLE}${operatorSuppliedText(
     identityPath,
   )}${identitySettingNaming(identityPath, asWritten)}${MISSING_SIGNING_IDENTITY_REMEDY}`;
-  throw withCommandsToCopy(
-    keepOperatorSuppliedText(new UsageError(message.text), message),
-    [makeSigningKeyCommand(configPath, suppliedIdentity)],
-  );
+  throw withCommandsToCopy(operatorUsageError(message), [
+    makeSigningKeyCommand(configPath, suppliedIdentity),
+  ]);
 }
 
 /**

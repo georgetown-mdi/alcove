@@ -1,8 +1,7 @@
 import logLibrary from "loglevel";
 
 import { formatCount } from "@alcove/failure-causes/formatCount";
-import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
-import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { shownPath } from "@alcove/party-files/commandLine";
 
 /** Where this party's result went, as the output stage left it. */
 export type ResultDelivery =
@@ -28,9 +27,6 @@ export interface ExchangeOutcomeFacts {
   rotatedKeyFilePath: string | undefined;
 }
 
-const renderPath = (path: string): string =>
-  redactAndRenderOperatorSuppliedText(operatorSuppliedText(path));
-
 const records = (count: number): string =>
   `${formatCount(count)} ${count === 1 ? "record" : "records"}`;
 
@@ -39,7 +35,7 @@ function resultClause(result: ResultDelivery): string {
     case "file":
       return (
         `${records(result.matchedRows)} matched, result written to ` +
-        renderPath(result.path)
+        shownPath(result.path)
       );
     case "stdout":
       return (
@@ -65,7 +61,7 @@ function resultClause(result: ResultDelivery): string {
 function recordClause(record: RecordDelivery): string {
   switch (record.kind) {
     case "written":
-      return `exchange record written to ${renderPath(record.path)}`;
+      return `exchange record written to ${shownPath(record.path)}`;
     case "disabled":
       return "no exchange record (--no-record)";
     case "notWritten":
@@ -83,7 +79,7 @@ export function describeExchangeOutcome(facts: ExchangeOutcomeFacts): string {
     facts.rotatedKeyFilePath === undefined
       ? "no shared secret was rotated"
       : "shared secret rotated and saved to " +
-        renderPath(facts.rotatedKeyFilePath);
+        shownPath(facts.rotatedKeyFilePath);
   return (
     `exchange complete: ${resultClause(facts.result)}; ` +
     `${recordClause(facts.record)}; ${key}`

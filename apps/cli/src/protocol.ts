@@ -58,7 +58,6 @@ import {
   operatorSuppliedText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import {
-  redactAndRenderOperatorSuppliedText,
   redactAndSanitizeForDisplay,
   sanitizeErrorForDisplay,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -97,6 +96,7 @@ import {
   TERMINATED_EXIT_CODE,
   type ErrorPhase,
 } from "@alcove/cli-contract";
+import { shownPath } from "@alcove/party-files/commandLine";
 import { signingKeyArgument } from "@alcove/party-files/signingIdentityLocation";
 import type { OwnSigningIdentityFiles } from "@alcove/party-files/signingIdentityLocation";
 
@@ -1205,9 +1205,7 @@ async function clearRotationInFlightMarker(
   try {
     await keyStore.clearRotationInFlight(sharedSecret);
   } catch (err) {
-    const location = redactAndRenderOperatorSuppliedText(
-      operatorSuppliedText(keyStore.location),
-    );
+    const location = shownPath(keyStore.location);
     log.info(
       `${keyStoreWords(keyStore.kind).lead}${location} still records this ` +
         "key exchange as in flight, because removing " +
@@ -1605,9 +1603,7 @@ async function authenticateRun(params: {
             keyStore.kind,
             failure,
           );
-          const location = redactAndRenderOperatorSuppliedText(
-            operatorSuppliedText(keyStore.location),
-          );
+          const location = shownPath(keyStore.location);
           log.warn(
             "could not remove the previous shared secret from " +
               `${keyStoreWords(keyStore.kind).lead}${location}: ` +

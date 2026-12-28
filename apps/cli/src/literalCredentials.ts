@@ -2,14 +2,13 @@ import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 import { isTurnProviderEntry } from "@alcove/connection-settings/connection";
 import { TURN_PROVIDER_NAMES } from "@alcove/connection-settings/turnProviders";
 import { UsageError } from "@alcove/errors/errors";
+import { shownOperatorText, shownPath } from "@alcove/party-files/commandLine";
 import {
   CREDENTIAL_FIELDS,
   literalCredentials,
   type CredentialFields,
 } from "@alcove/party-files/literalCredentials";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
-import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { decodeUrlComponent } from "@alcove/connection-settings/urlComponents";
 
 /**
@@ -52,7 +51,7 @@ function urlPassword(url: URL | undefined): string | undefined {
 function urlWithoutPassword(url: URL): string {
   const copy = new URL(url.href);
   copy.password = "";
-  return redactAndRenderOperatorSuppliedText(operatorSuppliedText(copy.href));
+  return shownOperatorText(copy.href);
 }
 
 /** An invitation a command takes on its command line. */
@@ -158,13 +157,11 @@ export function savedLiteralCredentialWarning(
 ): string | undefined {
   const found = literalCredentials(connection?.server);
   if (found.length === 0) return undefined;
-  const shownPath = redactAndRenderOperatorSuppliedText(
-    operatorSuppliedText(configPath),
-  );
+  const shownConfig = shownPath(configPath);
   const fields = found.map((field) => field.configField);
   const which = `${fields.length === 1 ? "a credential" : "credentials"} as typed in ${joinedList(fields)}`;
   return (
-    `the configuration saved to ${shownPath} holds ${which}, and anyone ` +
+    `the configuration saved to ${shownConfig} holds ${which}, and anyone ` +
     "with a copy of the file can use it. Before you commit or share the " +
     "file, put the value in a file of its own and write its path with a " +
     `leading @ in its place, e.g. ${found[0].configExample}.`
@@ -185,11 +182,9 @@ export function literalTurnProviderTokenWarning(
     .filter(isTurnProviderEntry)
     .find((entry) => !entry.apiToken.startsWith("@"));
   if (typed === undefined) return undefined;
-  const shownPath = redactAndRenderOperatorSuppliedText(
-    operatorSuppliedText(configPath),
-  );
+  const shownConfig = shownPath(configPath);
   return (
-    `the configuration ${shownPath} holds a ` +
+    `the configuration ${shownConfig} holds a ` +
     `${TURN_PROVIDER_NAMES[typed.provider]} API token as typed in the ` +
     "api_token of a connection.turn entry, and anyone with a copy of the " +
     "file can use it. Put the token in a file of its own and write its path " +

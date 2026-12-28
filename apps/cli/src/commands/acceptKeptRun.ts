@@ -6,11 +6,10 @@ import {
   unusableSettingsError,
 } from "@alcove/core/config/unusableSettings";
 import { resolveExchangeInputs } from "@alcove/core/exchange";
-import { UsageError } from "@alcove/errors/errors";
 import {
-  keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
+  operatorUsageError,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
@@ -188,7 +187,7 @@ async function refuseRunSigningOrWrites(params: {
     const message = messageWithOperatorText`--identity names you "${flagIdentity}" for this run, but the signing key this acceptance signs with is for "${keptIdentity}", the linkage_terms.identity in ${operatorSuppliedText(
       configFile,
     )}, so your partner would refuse it and nothing was written. Run this command again without --identity.`;
-    throw keepOperatorSuppliedText(new UsageError(message.text), message);
+    throw operatorUsageError(message);
   }
   const location = certificateModeIdentityLocation(kept.signing, configFile);
   if (location !== undefined)

@@ -9,12 +9,12 @@ import {
 import { UsageError } from "@alcove/errors/errors";
 import { inferDateInputFormatFromSource } from "@alcove/standardization/inferDateInputFormat";
 import {
-  keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
+  operatorUsageError,
 } from "@alcove/untrusted-text/operatorSuppliedText";
-import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { BuiltInLinkageRuleSet } from "@alcove/standardization/builtInLinkageTerms";
+import { shownPath } from "@alcove/party-files/commandLine";
 import {
   detectFileConflicts,
   FileExistsError,
@@ -183,18 +183,11 @@ export async function handler(argv: Arguments): Promise<void> {
       // resolves by refusing `-`.
       const decision = await decideOverwrite(configFile, {
         interactive,
-        confirm: () =>
-          promptConfirm(
-            `Overwrite ${redactAndRenderOperatorSuppliedText(
-              operatorSuppliedText(configFile),
-            )}?`,
-          ),
+        confirm: () => promptConfirm(`Overwrite ${shownPath(configFile)}?`),
       });
       if (decision === "skip") {
         log.info(
-          `left the existing file at ${redactAndRenderOperatorSuppliedText(
-            operatorSuppliedText(configFile),
-          )} unchanged.`,
+          `left the existing file at ${shownPath(configFile)} unchanged.`,
         );
         return;
       }
@@ -240,21 +233,16 @@ export async function handler(argv: Arguments): Promise<void> {
           const appeared = messageWithOperatorText`a file appeared at ${operatorSuppliedText(
             configFile,
           )} after the overwrite check; refusing to overwrite it unprompted. Re-run to decide.`;
-          throw keepOperatorSuppliedText(
-            new UsageError(appeared.text),
-            appeared,
-          );
+          throw operatorUsageError(appeared);
         }
         const message = messageWithOperatorText`could not write ${operatorSuppliedText(
           configFile,
         )}: ${err instanceof Error ? err.message : String(err)}`;
-        throw keepOperatorSuppliedText(new UsageError(message.text), message);
+        throw operatorUsageError(message);
       }
 
       log.info(
-        `wrote a configuration template to ${redactAndRenderOperatorSuppliedText(
-          operatorSuppliedText(configFile),
-        )}. No key file was created and no exchange was run. ` +
+        `wrote a configuration template to ${shownPath(configFile)}. No key file was created and no exchange was run. ` +
           initNextSteps(connection, identity),
       );
     });
@@ -341,7 +329,7 @@ export function templateConnection(
     const message = messageWithOperatorText`unknown --channel ${operatorSuppliedText(
       channelFlag,
     )}; expected sftp or filedrop`;
-    throw keepOperatorSuppliedText(new UsageError(message.text), message);
+    throw operatorUsageError(message);
   }
 
   if (url === undefined)
@@ -473,7 +461,7 @@ export async function buildTemplateData(
           ? err.message
           : String(err)
     }`;
-    throw keepOperatorSuppliedText(new UsageError(message.text), message);
+    throw operatorUsageError(message);
   }
 
   warnSanitizedColumns(inferred.sanitizedColumnPositions);
@@ -534,7 +522,7 @@ export async function decideOverwrite(
     const message = messageWithOperatorText`a file already exists at ${operatorSuppliedText(
       configPath,
     )}${UNCONFIRMED_OVERWRITE_REMEDY}`;
-    throw keepOperatorSuppliedText(new UsageError(message.text), message);
+    throw operatorUsageError(message);
   }
   return (await opts.confirm()) ? "overwrite" : "skip";
 }

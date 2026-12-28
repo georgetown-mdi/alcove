@@ -11,11 +11,8 @@ import {
 } from "@alcove/core/config/termsUpdate";
 import { assertTermsRunnable } from "@alcove/core/exchange";
 import { partnerTermsApplyCommands } from "@alcove/failure-causes/partnerCommands";
-import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
-import {
-  redactAndRenderOperatorSuppliedText,
-  sanitizeErrorForDisplay,
-} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { shownPath } from "@alcove/party-files/commandLine";
 
 import {
   DEFAULT_CONFIG_PATH,
@@ -109,9 +106,7 @@ function partnerRouteLines(savedPath: string | undefined): string {
       `update, ${elsewhere}` +
       `${partnerCommandBlock(partnerTermsApplyCommands("@<file>"))}\n`
     );
-  const shownFile = redactAndRenderOperatorSuppliedText(
-    operatorSuppliedText(savedPath),
-  );
+  const shownFile = shownPath(savedPath);
   return (
     `The update was saved to ${shownFile}. Send that file, or the update ` +
     "printed on stdout, unchanged. Your partner applies it in the console " +
@@ -172,9 +167,7 @@ export async function handler(argv: Arguments): Promise<void> {
       const savedName =
         savedPath === undefined ? undefined : path.basename(savedPath);
 
-      const shownConfig = redactAndRenderOperatorSuppliedText(
-        operatorSuppliedText(configPath),
-      );
+      const shownConfig = shownPath(configPath);
       log.info(
         "Send this terms update to your partner. It holds your linkage " +
           "terms and the names of the columns you disclose, and no secret:",

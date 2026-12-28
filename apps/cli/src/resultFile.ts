@@ -15,14 +15,12 @@ import { UsageError } from "@alcove/errors/errors";
 import { recordFileStamp } from "@alcove/core/records/recordFileStamp";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import {
-  keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
+  operatorUsageError,
 } from "@alcove/untrusted-text/operatorSuppliedText";
-import {
-  redactAndRenderOperatorSuppliedText,
-  redactAndSanitizeForDisplay,
-} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { shownPath } from "@alcove/party-files/commandLine";
 import { pathForSystem } from "@alcove/party-files/realPath";
 import type { OwnSigningIdentityFiles } from "@alcove/party-files/signingIdentityLocation";
 
@@ -158,8 +156,6 @@ export function runFilesInSharedFolderWarnings(params: {
   if (connection.channel !== "filedrop") return [];
   const holding = (filePath: string): string | undefined =>
     sharedFolderHolding(connection, filePath);
-  const shown = (text: string): string =>
-    redactAndRenderOperatorSuppliedText(operatorSuppliedText(text));
   // An invitation may have written the shared folder's path.
   const shownFolder = redactAndSanitizeForDisplay;
   const warnings: string[] = [];
@@ -170,7 +166,7 @@ export function runFilesInSharedFolderWarnings(params: {
   if (runFolderShared !== undefined)
     warnings.push(
       output !== undefined
-        ? `the output folder ${shown(output)} is inside the shared folder ` +
+        ? `the output folder ${shownPath(output)} is inside the shared folder ` +
             `${shownFolder(runFolderShared)}, so anyone who can read that folder, ` +
             "your partner included, can read the result, the exchange " +
             "record, and its keys. Name an output folder outside it."
@@ -184,7 +180,7 @@ export function runFilesInSharedFolderWarnings(params: {
     keyFilePath !== undefined ? holding(keyFilePath) : undefined;
   if (keyFilePath !== undefined && keyFileShared !== undefined)
     warnings.push(
-      `the key file ${shown(keyFilePath)} is inside the shared folder ` +
+      `the key file ${shownPath(keyFilePath)} is inside the shared folder ` +
         `${shownFolder(keyFileShared)}, so anyone who can read that folder, your ` +
         "partner included, can read the shared secret it holds. Move it " +
         "outside the folder and pass its new path with --key-file.",
@@ -200,7 +196,7 @@ export function runFilesInSharedFolderWarnings(params: {
   const keyInUseWarnings: string[] = [];
   if (signingIdentityFilePath !== undefined && identityFileShared !== undefined)
     keyInUseWarnings.push(
-      `the signing key file ${shown(signingIdentityFilePath)} is ` +
+      `the signing key file ${shownPath(signingIdentityFilePath)} is ` +
         `inside the shared folder ${shownFolder(identityFileShared)}. ` +
         sharedKeyInUseAccount(),
     );
@@ -218,7 +214,7 @@ export function runFilesInSharedFolderWarnings(params: {
     if (shared === undefined || warnedOf.has(canonical)) continue;
     warnedOf.add(canonical);
     const found =
-      `the signing key file ${shown(identityFile)} is inside the shared ` +
+      `the signing key file ${shownPath(identityFile)} is inside the shared ` +
       `folder ${shownFolder(shared)}.`;
     if (canonical === canonicalKeyInUse)
       keyInUseWarnings.push(
@@ -226,8 +222,8 @@ export function runFilesInSharedFolderWarnings(params: {
       );
     else if (keyInUse !== undefined && sameFileContent(identityFile, keyInUse))
       keyInUseWarnings.push(
-        `${found} It is a copy of your signing key ${shown(keyInUse)}. ` +
-          sharedKeyInUseAccount(shown(keyInUse)),
+        `${found} It is a copy of your signing key ${shownPath(keyInUse)}. ` +
+          sharedKeyInUseAccount(shownPath(keyInUse)),
       );
     else
       leftoverKeyWarnings.push(
@@ -240,7 +236,7 @@ export function runFilesInSharedFolderWarnings(params: {
     logFilePath !== undefined ? holding(logFilePath) : undefined;
   if (logFilePath !== undefined && logFileShared !== undefined)
     warnings.push(
-      `the log file ${shown(logFilePath)} is inside the shared folder ` +
+      `the log file ${shownPath(logFilePath)} is inside the shared folder ` +
         `${shownFolder(logFileShared)}, so anyone who can read that folder, your ` +
         "partner included, can read what this run logs. Name a log file " +
         "outside it with --log-file.",
@@ -256,7 +252,7 @@ function outputFolderError(
   const message = messageWithOperatorText`the output folder ${operatorSuppliedText(
     output,
   )} ${problem}. ${remedy} Nothing was sent to your partner.`;
-  return keepOperatorSuppliedText(new UsageError(message.text), message);
+  return operatorUsageError(message);
 }
 
 function errorText(err: unknown): string {
@@ -297,9 +293,7 @@ export function preflightOutputFolder(
       );
     }
     log.info(
-      `created the output folder ${redactAndRenderOperatorSuppliedText(
-        operatorSuppliedText(output),
-      )} (left in place if the exchange fails)`,
+      `created the output folder ${shownPath(output)} (left in place if the exchange fails)`,
     );
   } else if (!stat.isDirectory())
     throw outputFolderError(

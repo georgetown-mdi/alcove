@@ -23,8 +23,8 @@ import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
+  operatorUsageError,
 } from "@alcove/untrusted-text/operatorSuppliedText";
-import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { IdentityRule } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { MlDsa87Support } from "@alcove/core/records/mlDsa87";
 import type { SigningIdentity } from "@alcove/core/records/signingIdentity";
@@ -179,7 +179,7 @@ export async function signingKeyForReceipts(
     const refusal = writeRefusal(location, spec.connection);
     if (refusal !== undefined) throw refusal;
     if (name === undefined)
-      throw usageErrorNamingPath(
+      throw operatorUsageError(
         messageWithOperatorText`Your signing key needs your name, so nothing was written: set linkage_terms.identity in ${operatorSuppliedText(
           configPath,
         )} to your name and organization, then run this command again.`,
@@ -234,7 +234,7 @@ function refuseChangedPlace(
     place === askedAbout.path
       ? [askedAbout.file, file]
       : [askedAbout.path, place];
-  throw usageErrorNamingPath(
+  throw operatorUsageError(
     messageWithOperatorText`the place for your signing key changed after you were asked about it, from ${operatorSuppliedText(
       before,
     )} to ${operatorSuppliedText(
@@ -278,13 +278,6 @@ export function ownerOnlySigningFolder(
     location.folder?.inImage === false
     ? path.dirname(location.path)
     : undefined;
-}
-
-/** A usage error whose message names a path the operator supplied. */
-export function usageErrorNamingPath(
-  message: ReturnType<typeof messageWithOperatorText>,
-): UsageError {
-  return keepOperatorSuppliedText(new UsageError(message.text), message);
 }
 
 /**
@@ -368,7 +361,7 @@ function cannotReplaceUnnamedError(
   identityPath: string,
   err: unknown,
 ): UsageError {
-  return usageErrorNamingPath(
+  return operatorUsageError(
     messageWithOperatorText`Cannot replace the signing key at ${operatorSuppliedText(
       identityPath,
     )}: ${whyNotLoaded(err)}, and it states no name this command can use. Nothing was changed. Run again with --force --identity "Name, Organization, contact".`,
@@ -543,9 +536,7 @@ export async function resolveSigningIdentity(
       mlDsa87,
     });
     input.log.warn(
-      `Replacing the signing key at ${redactAndRenderOperatorSuppliedText(
-        operatorSuppliedText(input.identityPath),
-      )}: ${whyNotLoaded(unloadable.error)}. ${FORCE_MAKES_A_NEW_KEY}` +
+      `Replacing the signing key at ${shownPath(input.identityPath)}: ${whyNotLoaded(unloadable.error)}. ${FORCE_MAKES_A_NEW_KEY}` +
         (previous === undefined ? "" : ` ${previousFingerprintNote(previous)}`),
     );
   }
@@ -598,7 +589,7 @@ export async function resolveSigningIdentity(
           const message = messageWithOperatorText`the signing key file at ${operatorSuppliedText(
             input.identityPath,
           )} is being created and removed concurrently; re-run the command once the conflicting process has finished.`;
-          throw keepOperatorSuppliedText(new UsageError(message.text), message);
+          throw operatorUsageError(message);
         }
       }
     }
@@ -670,7 +661,7 @@ export function identityPathRefusal(
       classification.target === identityPath
         ? messageWithOperatorText``
         : messageWithOperatorText`, through a link to ${operatorSuppliedText(classification.target)}`;
-    return usageErrorNamingPath(
+    return operatorUsageError(
       messageWithOperatorText`signing key file ${operatorSuppliedText(
         identityPath,
       )} exists but is not a regular file (${classification.entry}${through}). Remove or rename it, or name another signing key file; no key was written.`,
@@ -681,7 +672,7 @@ export function identityPathRefusal(
     code === "ENOENT"
       ? messageWithOperatorText`names no file`
       : messageWithOperatorText`cannot be followed (${code ?? String(classification.error)})`;
-  return usageErrorNamingPath(
+  return operatorUsageError(
     messageWithOperatorText`signing key file ${operatorSuppliedText(
       identityPath,
     )} is a symbolic link that ${why}. Remove the link, point it at the signing key file, or name the signing key file itself; no key was written.`,

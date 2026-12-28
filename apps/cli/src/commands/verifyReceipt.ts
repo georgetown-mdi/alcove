@@ -41,14 +41,11 @@ import {
 import { computeCertificateFingerprint } from "@alcove/core/records/signingIdentity";
 import { verificationTerms } from "@alcove/core/records/verificationTerms";
 import {
-  keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
+  operatorUsageError,
 } from "@alcove/untrusted-text/operatorSuppliedText";
-import {
-  redactAndRenderOperatorSuppliedText,
-  sanitizeErrorForDisplay,
-} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { FormatMigrations } from "@alcove/document-schema/formatMigration";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
@@ -85,6 +82,7 @@ import {
   RECEIPT_VERIFICATION_FAILED_EXIT_CODE,
   RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE,
 } from "@alcove/cli-contract";
+import { shownPath } from "@alcove/party-files/commandLine";
 import { resolveConfigFilePath } from "@alcove/party-files/configFilePaths";
 import { expandTilde } from "@alcove/party-files/fileUtils";
 import { loadSigningCertificate } from "@alcove/party-files/signingIdentityFile";
@@ -210,7 +208,7 @@ function readTextFile(pathValue: string, kind: string): string {
     const message = messageWithOperatorText`${kind} file ${operatorSuppliedText(
       pathValue,
     )} could not be read: ${err instanceof Error ? err.message : String(err)}`;
-    throw keepOperatorSuppliedText(new UsageError(message.text), message);
+    throw operatorUsageError(message);
   }
 }
 
@@ -261,7 +259,7 @@ function assertRecognizedVersion(
     )} has an unrecognized version (${
       typeof version === "string" ? version : "missing"
     }); this build recognizes ${expected}${otherReceiptFormatRemedy(version)}`;
-    throw keepOperatorSuppliedText(new UsageError(message.text), message);
+    throw operatorUsageError(message);
   }
 }
 
@@ -282,7 +280,7 @@ function parseRecord(raw: unknown, pathValue: string): ExchangeRecord {
     const message = messageWithOperatorText`record file ${operatorSuppliedText(
       pathValue,
     )} is not a valid exchange record: ${firstIssue(err)}`;
-    throw keepOperatorSuppliedText(new UsageError(message.text), message);
+    throw operatorUsageError(message);
   }
 }
 
@@ -301,7 +299,7 @@ function parseSignedRecord(
     const message = messageWithOperatorText`signed-record file ${operatorSuppliedText(
       pathValue,
     )} is not a valid signed receipt: ${firstIssue(err)}`;
-    throw keepOperatorSuppliedText(new UsageError(message.text), message);
+    throw operatorUsageError(message);
   }
 }
 
@@ -353,7 +351,7 @@ export function readVerifiableArtifact(pathValue: string): VerifiableArtifact {
   }); this build recognizes ${EXCHANGE_RECORD_VERSION} (an exchange record) and ${SIGNED_RECEIPT_VERSION} or ${SIGNED_RECEIPT_MIGRATIONS.current}${SIGNED_RECEIPT_VERSION_NOTE}${otherReceiptFormatRemedy(
     version,
   )}`;
-  throw keepOperatorSuppliedText(new UsageError(message.text), message);
+  throw operatorUsageError(message);
 }
 
 /** @internal exported for testing */
@@ -371,7 +369,7 @@ export function readVerificationKeysFile(pathValue: string): VerificationKeys {
     const message = messageWithOperatorText`verification-keys file ${operatorSuppliedText(
       pathValue,
     )} is not valid: ${firstIssue(err)}`;
-    throw keepOperatorSuppliedText(new UsageError(message.text), message);
+    throw operatorUsageError(message);
   }
 }
 
@@ -482,9 +480,7 @@ function recordTermsRemediation(
   const place =
     supplied.agreedTermsFile === undefined
       ? "beside the record"
-      : `as ${redactAndRenderOperatorSuppliedText(
-          operatorSuppliedText(supplied.agreedTermsFile),
-        )}`;
+      : `as ${shownPath(supplied.agreedTermsFile)}`;
   const file = `save either party's agreed-terms file ${place}`;
   if (supplied.receiptStatesLocalTerms === true)
     return `${file}, or pass your own copy of the signed receipt with --signed-record`;
@@ -549,9 +545,7 @@ function configTermsNote(
   if (supplied.configFile === undefined || supplied.localTerms)
     return undefined;
   if (supplied.noteConfigTerms === false) return undefined;
-  const configFile = redactAndRenderOperatorSuppliedText(
-    operatorSuppliedText(supplied.configFile),
-  );
+  const configFile = shownPath(supplied.configFile);
   return (
     `  note: config file ${configFile} defines no linkage_terms, ` +
     "so it supplied no terms for this check"
@@ -581,9 +575,7 @@ function agreedTermsFileLine(
   const file =
     agreedTermsFile === undefined
       ? "agreed-terms file"
-      : `agreed-terms file ${redactAndRenderOperatorSuppliedText(
-          operatorSuppliedText(agreedTermsFile),
-        )}`;
+      : `agreed-terms file ${shownPath(agreedTermsFile)}`;
   return difference.source === "receipt"
     ? `  ${file}: its copy of one party's terms DOES NOT MATCH the copy in ` +
         "the signed receipt"
@@ -969,7 +961,7 @@ export function readVerificationConfig(
     const message = messageWithOperatorText`config file ${operatorSuppliedText(
       configFile,
     )} does not exist`;
-    throw keepOperatorSuppliedText(new UsageError(message.text), message);
+    throw operatorUsageError(message);
   }
   // Refuses a document that is not a mapping, so `raw` is one below.
   const terms = configLinkageSourceFrom(raw, target);
@@ -1031,9 +1023,7 @@ function agreedTermsBesideRecord(
   log: { warn: (message: string) => void },
 ): AgreedTerms | undefined {
   const termsPath = agreedTermsPathFor(recordPath);
-  const termsFileDisplay = redactAndRenderOperatorSuppliedText(
-    operatorSuppliedText(termsPath),
-  );
+  const termsFileDisplay = shownPath(termsPath);
   let text: string;
   let fd: number | undefined;
   try {
@@ -1129,7 +1119,7 @@ export function pinnedFingerprintFrom(
     const message = messageWithOperatorText`config file ${operatorSuppliedText(
       signing.configFile,
     )}${MALFORMED_PARTNER_PIN_REMEDY}`;
-    return keepOperatorSuppliedText(new UsageError(message.text), message);
+    return operatorUsageError(message);
   });
 }
 
@@ -1224,7 +1214,7 @@ async function namedLocalIdentity(
       identityFileArg,
       identityPath,
     )} does not exist`;
-    throw keepOperatorSuppliedText(new UsageError(message.text), message);
+    throw operatorUsageError(message);
   }
   return named;
 }
@@ -1259,13 +1249,9 @@ async function foundLocalIdentity(
   }
   if (resolved === undefined) {
     // The path is the operator's own, so it renders as they typed it.
-    const identityFileDisplay = redactAndRenderOperatorSuppliedText(
-      operatorSuppliedText(target),
-    );
+    const identityFileDisplay = shownPath(target);
     const asWrittenDisplay =
-      asWritten === target
-        ? ""
-        : ` '${redactAndRenderOperatorSuppliedText(operatorSuppliedText(asWritten))}'`;
+      asWritten === target ? "" : ` '${shownPath(asWritten)}'`;
     log.warn(
       `the signing key at ${identityFileDisplay}, named by the ` +
         `configuration's signing.identity_file${asWrittenDisplay}, does not ` +
@@ -1394,13 +1380,13 @@ export async function handler(argv: Arguments): Promise<void> {
           const message = messageWithOperatorText`${operatorSuppliedText(
             recordPath,
           )}${SIGNED_RECORD_FLAG_REMEDY}`;
-          throw keepOperatorSuppliedText(new UsageError(message.text), message);
+          throw operatorUsageError(message);
         }
         if (inputFile !== undefined || keysArg !== undefined) {
           const message = messageWithOperatorText`${operatorSuppliedText(
             recordPath,
           )}${COMMITMENT_FLAGS_REMEDY}`;
-          throw keepOperatorSuppliedText(new UsageError(message.text), message);
+          throw operatorUsageError(message);
         }
       }
 

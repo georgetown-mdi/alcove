@@ -1,8 +1,7 @@
 import { withCommandsToCopy } from "@alcove/errors/commandsToCopy";
-import { UsageError } from "@alcove/errors/errors";
 import {
-  keepOperatorSuppliedText,
   messageWithOperatorText,
+  operatorUsageError,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
@@ -104,14 +103,11 @@ export const CONFIG_SET_WORDS: Required<EditWords> = {
   unloadedIdentity: ({ named, given, configPath, read }) => {
     if (read.kind === "refused") return read.error;
     const message = messageWithOperatorText`no signing key file is at ${named}, the path given for signing.identity_file, so nothing was written. Create one there with the command below, then run this command again.`;
-    return withCommandsToCopy(
-      keepOperatorSuppliedText(new UsageError(message.text), message),
-      [
-        `alcove signing fingerprint --identity-file=${wholeCommandArgument(
-          given,
-        )}${configFileArgument(configPath)}`,
-      ],
-    );
+    return withCommandsToCopy(operatorUsageError(message), [
+      `alcove signing fingerprint --identity-file=${wholeCommandArgument(
+        given,
+      )}${configFileArgument(configPath)}`,
+    ]);
   },
   reconcileIdentity:
     "Set linkage_terms.identity to the name the key is bound to, or " +

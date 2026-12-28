@@ -31,9 +31,9 @@ import {
   CanonicalEncodingError,
 } from "@alcove/document-schema/canonical";
 import {
-  keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
+  operatorUsageError,
   type MessageWithOperatorText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import {
@@ -1091,7 +1091,7 @@ export function reconcileConflictError(params: {
 }): UsageError {
   const message = reconcileConflictMessage(params);
   return keepFirstPartyLineBreaks(
-    keepOperatorSuppliedText(new UsageError(message.text), message),
+    operatorUsageError(message),
     message.text.split("\n"),
   );
 }

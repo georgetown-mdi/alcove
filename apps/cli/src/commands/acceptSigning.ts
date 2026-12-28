@@ -13,9 +13,9 @@ import {
   PARTNER_SIGNS,
 } from "@alcove/core/consent/partnerSigns";
 import {
-  keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
+  operatorUsageError,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import {
   redactAndSanitizeForDisplay,
@@ -232,13 +232,10 @@ function acceptWrongNameRefusal(params: {
     unstatable === undefined
       ? messageWithOperatorText`the signing key file ${file}, ${origin}, is bound to the name "${boundName}", but your name in these terms is "${termsIdentity}", so your partner would refuse it and nothing was written. If "${boundName}" is your name in these terms, ${stateName} and run this command again; otherwise ${create}.`
       : messageWithOperatorText`the signing key file ${file}, ${origin}, is bound to a name linkage terms cannot hold (${unstatable}), so your partner would refuse it and nothing was written. To proceed, ${create}.`;
-  return withCommandsToCopy(
-    keepOperatorSuppliedText(new UsageError(message.text), message),
-    [
-      "alcove signing fingerprint --identity-file PATH --identity=" +
-        wholeCommandArgument(termsIdentity),
-    ],
-  );
+  return withCommandsToCopy(operatorUsageError(message), [
+    "alcove signing fingerprint --identity-file PATH --identity=" +
+      wholeCommandArgument(termsIdentity),
+  ]);
 }
 
 /**
@@ -847,16 +844,13 @@ async function loadAcceptSigningIdentity(
     shownFile,
     params.identityPath,
   )}, ${identityFileOrigin(namedBy, configPath)}, so nothing was written. Create one there with the command below, then run this command again.`;
-  throw withCommandsToCopy(
-    keepOperatorSuppliedText(new UsageError(message.text), message),
-    [
-      namedBy === "flag"
-        ? `alcove signing fingerprint --identity-file=${wholeCommandArgument(
-            shownFile,
-          )} --identity=${wholeCommandArgument(termsIdentity)}`
-        : `alcove signing fingerprint${configFileArgument(configPath)}`,
-    ],
-  );
+  throw withCommandsToCopy(operatorUsageError(message), [
+    namedBy === "flag"
+      ? `alcove signing fingerprint --identity-file=${wholeCommandArgument(
+          shownFile,
+        )} --identity=${wholeCommandArgument(termsIdentity)}`
+      : `alcove signing fingerprint${configFileArgument(configPath)}`,
+  ]);
 }
 
 /**

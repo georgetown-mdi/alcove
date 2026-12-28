@@ -35,11 +35,7 @@ import { assertDisclosedNamesCarriable } from "@alcove/core/payloadExchange";
 import { computeCertificateFingerprint } from "@alcove/core/records/signingIdentity";
 import { isBareSignalingHost } from "@alcove/core/rendezvous";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
-import {
-  redactAndRenderOperatorSuppliedText,
-  redactAndSanitizeForDisplay,
-} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { isWebAppAddress } from "@alcove/core/webAppSignaling";
 import type {
   ConnectionConfig,
@@ -97,13 +93,14 @@ import {
 } from "../util/flags";
 import {
   declarePositionals,
+  positionalAt,
   positionalsBeforeDoubleDash,
   refuseSurplusPositionals,
 } from "../util/positionals";
 import { configureLogging } from "../util/logging";
 import { stdinAnswersPrompts } from "../util/prompt";
 import { redactUrlCredentials } from "@alcove/connection-settings/urlComponents";
-import { configFileArgument } from "@alcove/party-files/commandLine";
+import { configFileArgument, shownPath } from "@alcove/party-files/commandLine";
 import {
   assertPathsSavable,
   resolveConfigFilePath,
@@ -642,9 +639,7 @@ function offlineWebRTCEndpoint(
 function createModeNotice(configFile: string): string {
   return (
     "Alcove no longer makes a new server for an invitation, so `mode: create` " +
-    `in ${redactAndRenderOperatorSuppliedText(
-      operatorSuppliedText(configFile),
-    )} has no effect: this configuration uses the server in ` +
+    `in ${shownPath(configFile)} has no effect: this configuration uses the server in ` +
     "connection.server. To take the setting out of the file, run:\n" +
     `  alcove config set${configFileArgument(configFile)} ` +
     "--unset connection.server.provision"
@@ -708,9 +703,7 @@ function finishInvitationEndpoint<T extends ConnectionEndpoint | undefined>(
       log.info(
         "the invitation names the SFTP relay --sftp-relay gives, in place of " +
           "connection.sftp_relay in " +
-          `${redactAndRenderOperatorSuppliedText(
-            operatorSuppliedText(options.configFile),
-          )}; this invite does not change that setting.`,
+          `${shownPath(options.configFile)}; this invite does not change that setting.`,
       );
   }
   if (source !== "input file")
@@ -761,20 +754,17 @@ export function resolveInvitePositionals(
 ):
   | { mode: "offline"; input?: string }
   | { mode: "online"; url: URL; input: string; output?: string } {
-  const arg0 =
-    positionals[0] !== undefined ? String(positionals[0]) : undefined;
+  const arg0 = positionalAt(positionals, 0);
 
   if (arg0 !== undefined && isInviteUrl(arg0)) {
-    const input =
-      positionals[1] !== undefined ? String(positionals[1]) : undefined;
+    const input = positionalAt(positionals, 1);
     if (input === undefined)
       throw new UsageError(
         "online invitation requires an input file; usage: alcove invite " +
           INVITE_ONLINE_USAGE,
       );
     refuseSurplusPositionals(positionals.length, 3, "invite", INVITE_USAGE);
-    const output =
-      positionals[2] !== undefined ? String(positionals[2]) : undefined;
+    const output = positionalAt(positionals, 2);
     return { mode: "online", url: new URL(arg0), input, output };
   }
 
@@ -1253,9 +1243,7 @@ async function validateInviteFromConfig(
       `--linkage-strategy ${linkageStrategy} has no effect when the linkage ` +
         "terms come from an existing configuration file; the file's " +
         `linkage_strategy (${configTerms.linkageStrategy}) is used instead. ` +
-        `Edit linkage_strategy in ${redactAndRenderOperatorSuppliedText(
-          operatorSuppliedText(options.configFile),
-        )} to change it.`,
+        `Edit linkage_strategy in ${shownPath(options.configFile)} to change it.`,
     );
   // A config holding no identity refuses: this path cannot write the label
   // anywhere the partnership's later runs would read it.
@@ -1271,9 +1259,7 @@ async function validateInviteFromConfig(
         "the file's linkage_terms.identity " +
         `("${redactAndSanitizeForDisplay(configIdentity)}") is used instead. ` +
         "Edit linkage_terms.identity in " +
-        `${redactAndRenderOperatorSuppliedText(
-          operatorSuppliedText(options.configFile),
-        )} to change it.`,
+        `${shownPath(options.configFile)} to change it.`,
     );
   // The delimiter this mint reads the input by: the flag for this run, else
   // the config's own, which is what the exchanges run from this file read
@@ -1326,9 +1312,7 @@ async function validateInviteFromConfig(
     // passed an input expecting it to define the terms reads the refusal it can
     // raise against the right source.
     log.info(
-      `a configuration file at ${redactAndRenderOperatorSuppliedText(
-        operatorSuppliedText(options.configFile),
-      )} is present; deriving ` +
+      `a configuration file at ${shownPath(options.configFile)} is present; deriving ` +
         "the invitation's linkage terms from it and checking the input file " +
         "against those terms (the input does not redefine them). Pass " +
         "--config-file pointing at a new path to infer terms from the input " +
@@ -1346,9 +1330,8 @@ async function validateInviteFromConfig(
     );
   } else {
     log.info(
-      `a configuration file at ${redactAndRenderOperatorSuppliedText(
-        operatorSuppliedText(options.configFile),
-      )} is present; deriving ` + "the invitation's linkage terms from it.",
+      `a configuration file at ${shownPath(options.configFile)} is present; deriving ` +
+        "the invitation's linkage terms from it.",
     );
   }
 
@@ -1859,23 +1842,20 @@ export async function handler(argv: Arguments): Promise<void> {
 
         printInvitation(ready.invitation, undefined);
         log.info(
-          `derived the invitation's linkage terms from ${redactAndRenderOperatorSuppliedText(
-            operatorSuppliedText(ready.configPath),
-          )} and ` +
+          `derived the invitation's linkage terms from ${shownPath(ready.configPath)} and ` +
             (keyStore !== undefined
               ? "saved the key in "
               : "wrote the key file to ") +
-            `${redactAndRenderOperatorSuppliedText(
-              operatorSuppliedText(keyLocation),
-            )} (${invitationExpiryNotice(ready.expires, {
-              expiresInGiven: expiresInSeconds !== undefined,
-            })}).${keyStore === undefined ? " Keep the key file private." : ""}`,
+            `${shownPath(keyLocation)} (${invitationExpiryNotice(
+              ready.expires,
+              {
+                expiresInGiven: expiresInSeconds !== undefined,
+              },
+            )}).${keyStore === undefined ? " Keep the key file private." : ""}`,
         );
         log.info(offlineAbandonNotice(keyLocation, keyStore !== undefined));
         log.info(
-          `ensure the connection block in ${redactAndRenderOperatorSuppliedText(
-            operatorSuppliedText(ready.configPath),
-          )} is filled in ` +
+          `ensure the connection block in ${shownPath(ready.configPath)} is filled in ` +
             `before running 'alcove exchange'. ${CONNECTION_BLOCK_NOTICE}`,
         );
         return;
@@ -1908,20 +1888,15 @@ export async function handler(argv: Arguments): Promise<void> {
 
       printInvitation(ready.invitation, undefined);
       log.info(
-        `wrote config to ${redactAndRenderOperatorSuppliedText(
-          operatorSuppliedText(configPath),
-        )} and ${keyStore !== undefined ? "the key to" : "key file to"} ` +
-          `${redactAndRenderOperatorSuppliedText(
-            operatorSuppliedText(keyPath),
-          )} (${invitationExpiryNotice(ready.expires, {
+        `wrote config to ${shownPath(configPath)} and ${keyStore !== undefined ? "the key to" : "key file to"} ` +
+          `${shownPath(keyPath)} (${invitationExpiryNotice(ready.expires, {
             expiresInGiven: expiresInSeconds !== undefined,
           })}).${keyStore === undefined ? " Keep the key file private." : ""}`,
       );
       log.info(offlineAbandonNotice(keyPath, keyStore !== undefined));
       log.info(
-        `fill in the connection block in ${redactAndRenderOperatorSuppliedText(
-          operatorSuppliedText(configPath),
-        )} before running ` + `'alcove exchange'. ${CONNECTION_BLOCK_NOTICE}`,
+        `fill in the connection block in ${shownPath(configPath)} before running ` +
+          `'alcove exchange'. ${CONNECTION_BLOCK_NOTICE}`,
       );
     });
   } finally {
@@ -2058,16 +2033,12 @@ export function offlineAbandonNotice(
   if (inKeyStore)
     return (
       "To withdraw this invitation before it expires, delete the current " +
-      `version of ${redactAndRenderOperatorSuppliedText(
-        operatorSuppliedText(keyPath),
-      )} in Vault; without it the invitation can no longer complete a ` +
+      `version of ${shownPath(keyPath)} in Vault; without it the invitation can no longer complete a ` +
       "handshake. Leave the configuration file in place."
     );
   return (
     "To withdraw this invitation before it expires, delete the key file " +
-    `(${redactAndRenderOperatorSuppliedText(
-      operatorSuppliedText(keyPath),
-    )}); without it the invitation can no longer complete a ` +
+    `(${shownPath(keyPath)}); without it the invitation can no longer complete a ` +
     "handshake. Delete only the key file. Leaving any configuration file in " +
     "place keeps an existing recurring exchange undisturbed."
   );

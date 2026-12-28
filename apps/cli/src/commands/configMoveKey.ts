@@ -10,9 +10,10 @@ import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
+  operatorUsageError,
   type MessageWithOperatorText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
-import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { shownPath } from "@alcove/party-files/commandLine";
 import { readConfigDocument } from "@alcove/party-files/configDocument";
 import { configFileRefusal } from "@alcove/party-files/configInPlaceEdit";
 import { warnIfHardLinked } from "@alcove/party-files/fileUtils";
@@ -259,7 +260,7 @@ export async function moveKeyFileToStore(
     const message = messageWithOperatorText`no key file is at ${operatorSuppliedText(
       anchoredPath(keyFilePath),
     )}, so nothing was moved. Name the key file with --key-file.`;
-    throw keepOperatorSuppliedText(new UsageError(message.text), message);
+    throw operatorUsageError(message);
   }
   const store = configFileVaultKeyStore(keyStoreConfig, configPath);
   try {
@@ -378,8 +379,6 @@ export async function handler(argv: Arguments): Promise<void> {
         keyFilePath,
         log,
       );
-      const shown = (text: string): string =>
-        redactAndRenderOperatorSuppliedText(operatorSuppliedText(text));
       const removed = wasLink
         ? otherNameRemains
           ? "and removed the link and the file it names, but another name of " +
@@ -390,7 +389,7 @@ export async function handler(argv: Arguments): Promise<void> {
             "the shared secret. "
           : "and removed the file. ";
       log.info(
-        `Moved the key file at ${shown(keyFilePath)} into ${shown(location)} ` +
+        `Moved the key file at ${shownPath(keyFilePath)} into ${shownPath(location)} ` +
           removed +
           "Runs with this configuration read and write the shared secret there.",
       );

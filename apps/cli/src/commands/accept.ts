@@ -29,12 +29,11 @@ import {
 } from "@alcove/standardization/unusableSteps";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import {
-  keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
+  operatorUsageError,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import {
-  redactAndRenderOperatorSuppliedText,
   redactAndSanitizeForDisplay,
   sanitizeErrorForDisplay,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -211,6 +210,7 @@ import {
 } from "../util/flags";
 import {
   declarePositionals,
+  positionalAt,
   positionalsBeforeDoubleDash,
   refuseSurplusPositionals,
 } from "../util/positionals";
@@ -520,26 +520,22 @@ export function resolveAcceptPositionals(positionals: Array<unknown>):
       input: string;
       output?: string;
     } {
-  const arg0 =
-    positionals[0] !== undefined ? String(positionals[0]) : undefined;
+  const arg0 = positionalAt(positionals, 0);
   if (arg0 === undefined)
     throw new UsageError(
       `an invitation is required; usage: alcove accept ${ACCEPT_OFFLINE_USAGE}`,
     );
 
   if (looksLikeUrl(arg0)) {
-    const invitation =
-      positionals[1] !== undefined ? String(positionals[1]) : undefined;
-    const input =
-      positionals[2] !== undefined ? String(positionals[2]) : undefined;
+    const invitation = positionalAt(positionals, 1);
+    const input = positionalAt(positionals, 2);
     if (invitation === undefined || input === undefined)
       throw new UsageError(
         "online acceptance requires an invitation and an input file; usage: " +
           `alcove accept ${ACCEPT_ONLINE_USAGE}`,
       );
     refuseSurplusPositionals(positionals.length, 4, "accept", ACCEPT_USAGE);
-    const output =
-      positionals[3] !== undefined ? String(positionals[3]) : undefined;
+    const output = positionalAt(positionals, 3);
     return { mode: "online", url: new URL(arg0), invitation, input, output };
   }
 
@@ -547,8 +543,8 @@ export function resolveAcceptPositionals(positionals: Array<unknown>):
   return {
     mode: "offline",
     invitation: arg0,
-    input: positionals[1] !== undefined ? String(positionals[1]) : undefined,
-    output: positionals[2] !== undefined ? String(positionals[2]) : undefined,
+    input: positionalAt(positionals, 1),
+    output: positionalAt(positionals, 2),
   };
 }
 
@@ -569,8 +565,7 @@ export function reviewOnlyInvitation(
     throw new UsageError(
       "--review-only does not take --consent-to-terms. Drop one of the two.",
     );
-  const invitation =
-    positionals[0] !== undefined ? String(positionals[0]) : undefined;
+  const invitation = positionalAt(positionals, 0);
   if (invitation === undefined || looksLikeUrl(invitation))
     throw new UsageError(
       `--review-only takes the invitation alone; usage: alcove accept ${REVIEW_ONLY_USAGE}`,
@@ -1767,7 +1762,7 @@ export async function validateAccept(params: {
   )
     log.warn(
       `--deduplicate has no effect on this acceptance: it keeps the ` +
-        `configuration at ${redactAndRenderOperatorSuppliedText(operatorSuppliedText(options.configFile))}, ` +
+        `configuration at ${shownPath(options.configFile)}, ` +
         "whose linkage_terms.deduplicate governs. Change it there.",
     );
   // The columns the inviting party requests from this party: its own
@@ -2807,9 +2802,7 @@ function keptConfigurationIdentity(params: {
   const label = `("${redactAndSanitizeForDisplay(identity)}")`;
   const edit =
     "Edit linkage_terms.identity in " +
-    `${redactAndRenderOperatorSuppliedText(
-      operatorSuppliedText(configPath),
-    )} to change it.`;
+    `${shownPath(configPath)} to change it.`;
   return {
     identity,
     notice: (comparedKey) =>
@@ -2892,7 +2885,7 @@ export function readExistingAcceptConfig(
       const message = messageWithOperatorText`${EXISTING_CONFIG_PREAMBLE}${operatorSuppliedText(
         configPath,
       )} but ${what}, so it cannot be compared against ${against}.${RECONCILE_RETRY_REMEDY} ${retryWith}.`;
-      return keepOperatorSuppliedText(new UsageError(message.text), message);
+      return operatorUsageError(message);
     },
   });
   const ignored = takeInjectedAuth(parsed);
@@ -2910,7 +2903,7 @@ export function readExistingAcceptConfig(
     )} but could not be parsed to compare against ${against}: ${describeConfigSchemaError(
       err,
     )}.${RECONCILE_RETRY_REMEDY} ${retryWith}.`;
-    throw keepOperatorSuppliedText(new UsageError(message.text), message);
+    throw operatorUsageError(message);
   }
 }
 
@@ -2976,9 +2969,9 @@ function logKeptConfigurationTakeOutcome(params: {
       : `which expires ${redactAndSanitizeForDisplay(take.next.expires)}`;
   log.info(
     "took this invitation into the configuration at " +
-      `${redactAndRenderOperatorSuppliedText(operatorSuppliedText(configPath))}: ` +
+      `${shownPath(configPath)}: ` +
       "replaced the shared secret in " +
-      `${redactAndRenderOperatorSuppliedText(operatorSuppliedText(take.kept.store.location))} ` +
+      `${shownPath(take.kept.store.location)} ` +
       `with the invitation's, ${expiry}; ${relayNote}`,
   );
   if (take.keptSettings.length > 0)
@@ -3228,9 +3221,7 @@ function reconcileAcceptConfig(params: {
   if (conn.warnings.length > 0)
     log.info(
       `the connection details you specified differ from the saved ` +
-        `configuration at ${redactAndRenderOperatorSuppliedText(
-          operatorSuppliedText(configPath),
-        )}; ` +
+        `configuration at ${shownPath(configPath)}; ` +
         (takenInvitation !== undefined
           ? "the exchange runs on the saved connection instead, with your " +
             "connection flags applied for this run, and the saved config " +
@@ -3257,13 +3248,9 @@ function reconcileAcceptConfig(params: {
 
   log.info(
     conn.warnings.length === 0
-      ? `the existing configuration at ${redactAndRenderOperatorSuppliedText(
-          operatorSuppliedText(configPath),
-        )} matches ${against}; ` +
+      ? `the existing configuration at ${shownPath(configPath)} matches ${against}; ` +
           "it will be reused with its connection and linkage settings unchanged."
-      : `the existing configuration at ${redactAndRenderOperatorSuppliedText(
-          operatorSuppliedText(configPath),
-        )} will be reused with its ` +
+      : `the existing configuration at ${shownPath(configPath)} will be reused with its ` +
           "connection and linkage settings unchanged; " +
           (takenInvitation !== undefined
             ? "the exchange runs on its own connection."
@@ -3398,8 +3385,7 @@ function requestedColumnsNote(params: {
   const configuration =
     (params.keptConfiguration
       ? "the existing configuration at "
-      : "the configuration written to ") +
-    redactAndRenderOperatorSuppliedText(operatorSuppliedText(configPath));
+      : "the configuration written to ") + shownPath(configPath);
   const edit = params.keptConfiguration
     ? "In its metadata block, set is_payload: true on each one you agreed " +
       "to send, with a role other than ignored, adding an entry with role: " +
@@ -3648,9 +3634,7 @@ export async function handler(argv: Arguments): Promise<void> {
       });
       const keptConfigurationTake =
         ready.mode === "offline" ? ready.keptConfigurationTake : undefined;
-      const configPathOnSurface = redactAndRenderOperatorSuppliedText(
-        operatorSuppliedText(options.configFile),
-      );
+      const configPathOnSurface = shownPath(options.configFile);
       const ownTerms = ready.accepted.linkageTerms;
       displayInvitation({
         token: ready.token,
@@ -3671,19 +3655,17 @@ export async function handler(argv: Arguments): Promise<void> {
               keptConfigurationTake: {
                 take: keptConfigurationTake,
                 configPath: configPathOnSurface,
-                keyLocation: redactAndRenderOperatorSuppliedText(
-                  operatorSuppliedText(
-                    keptConfigurationTake.kept.store.location,
-                  ),
+                keyLocation: shownPath(
+                  keptConfigurationTake.kept.store.location,
                 ),
                 ...(ready.signing?.savedIdentityFile !== undefined && {
-                  signingIdentityFile: redactAndRenderOperatorSuppliedText(
-                    operatorSuppliedText(ready.signing.savedIdentityFile),
+                  signingIdentityFile: shownPath(
+                    ready.signing.savedIdentityFile,
                   ),
                 }),
                 ...(ready.signing?.defaultIdentityFile !== undefined && {
-                  signingIdentityDefault: redactAndRenderOperatorSuppliedText(
-                    operatorSuppliedText(ready.signing.defaultIdentityFile),
+                  signingIdentityDefault: shownPath(
+                    ready.signing.defaultIdentityFile,
                   ),
                 }),
                 signingIdentityMade: ready.signing?.makesKey === true,
@@ -4143,7 +4125,7 @@ async function takeIntoKeptConfiguration(
     onRestoreFailure: (err) =>
       log.warn(
         "could not write the configuration at " +
-          `${redactAndRenderOperatorSuppliedText(operatorSuppliedText(options.configFile))} ` +
+          `${shownPath(options.configFile)} ` +
           `back as it was (${sanitizeErrorForDisplay(err)}), so it may ` +
           "hold records of this invitation while its key holds the " +
           "secret it replaced. Accept the invitation again to finish " +
@@ -4300,9 +4282,7 @@ async function writeAcceptedFiles(
         "internal error: the kept configuration's records were not refreshed",
       );
     log.info(
-      `reused the existing configuration at ${redactAndRenderOperatorSuppliedText(
-        operatorSuppliedText(configPath),
-      )}; ` +
+      `reused the existing configuration at ${shownPath(configPath)}; ` +
         (ready.refusedRuns === undefined
           ? "it already matches the invitation, so "
           : "") +
@@ -4316,9 +4296,7 @@ async function writeAcceptedFiles(
     // whole locator and the channel authenticates from the shared secret, so
     // there is no credential for the operator to add before running it.
     log.info(
-      `wrote config to ${redactAndRenderOperatorSuppliedText(
-        operatorSuppliedText(configPath),
-      )}, seeding the connection block from the ` +
+      `wrote config to ${shownPath(configPath)}, seeding the connection block from the ` +
         "invitation's endpoint; it needs no credentials of your own." +
         (ready.unsentRequestedColumns.length === 0 &&
         ready.columnSettingsToMake.types.length === 0
@@ -4327,9 +4305,7 @@ async function writeAcceptedFiles(
     );
   else if (ready.connectionFromUrl)
     log.info(
-      `wrote config to ${redactAndRenderOperatorSuppliedText(
-        operatorSuppliedText(configPath),
-      )}, with the connection from the URL and your connection flags.` +
+      `wrote config to ${shownPath(configPath)}, with the connection from the URL and your connection flags.` +
         (ready.unsentRequestedColumns.length === 0 &&
         ready.columnSettingsToMake.types.length === 0
           ? ` ${RUN_EXCHANGE_NEXT}`
@@ -4337,33 +4313,25 @@ async function writeAcceptedFiles(
     );
   else if (ready.ownSideFromFlags === true)
     log.info(
-      `wrote config to ${redactAndRenderOperatorSuppliedText(
-        operatorSuppliedText(configPath),
-      )}, with the connection from the invitation's endpoint and your ` +
+      `wrote config to ${shownPath(configPath)}, with the connection from the invitation's endpoint and your ` +
         "connection flags; review it before running 'alcove exchange'.",
     );
   else if (ready.seeded && holdsFiledropFolderName(ready.connection))
     log.info(
-      `wrote config to ${redactAndRenderOperatorSuppliedText(
-        operatorSuppliedText(configPath),
-      )}, seeding the connection block from the invitation's endpoint, ` +
+      `wrote config to ${shownPath(configPath)}, seeding the connection block from the invitation's endpoint, ` +
         "which names each folder without its path; set each path in the " +
         "connection block to the absolute path of your own folder of " +
         "that name before running 'alcove exchange'.",
     );
   else if (ready.seeded)
     log.info(
-      `wrote config to ${redactAndRenderOperatorSuppliedText(
-        operatorSuppliedText(configPath),
-      )}, seeding the connection block from the ` +
+      `wrote config to ${shownPath(configPath)}, seeding the connection block from the ` +
         "invitation's endpoint; review it and add your own credentials " +
         `before running 'alcove exchange'. ${CONNECTION_BLOCK_NOTICE}`,
     );
   else
     log.info(
-      `wrote config to ${redactAndRenderOperatorSuppliedText(
-        operatorSuppliedText(configPath),
-      )}; fill in the connection block before ` +
+      `wrote config to ${shownPath(configPath)}; fill in the connection block before ` +
         `running 'alcove exchange'. ${CONNECTION_BLOCK_NOTICE}`,
     );
   if (ready.columnSettingsToMake.types.length > 0)
@@ -4406,12 +4374,8 @@ async function writeAcceptedFiles(
   if (pinNotice !== undefined) log.info(pinNotice);
   log.info(
     keyStore !== undefined
-      ? `saved the shared secret in ${redactAndRenderOperatorSuppliedText(
-          operatorSuppliedText(keyLocation),
-        )}.`
-      : `wrote key file to ${redactAndRenderOperatorSuppliedText(
-          operatorSuppliedText(keyLocation),
-        )}. Keep it private.`,
+      ? `saved the shared secret in ${shownPath(keyLocation)}.`
+      : `wrote key file to ${shownPath(keyLocation)}. Keep it private.`,
   );
   if (keptRun !== undefined)
     await runFromKeptConfiguration({
@@ -4443,7 +4407,7 @@ async function saveAcceptedKeyInStore(
     const message = messageWithOperatorText`${operatorSuppliedText(
       store.location,
     )} already holds a key, stored after this acceptance read it, so the invitation's secret was not saved there. Make sure no exchange is running from this configuration, then accept the invitation again.`;
-    throw keepOperatorSuppliedText(new UsageError(message.text), message);
+    throw operatorUsageError(message);
   }
 }
 
@@ -4477,9 +4441,9 @@ async function runFromKeptConfiguration(params: {
   } catch (err) {
     log.error(
       "this acceptance wrote the invitation into the configuration at " +
-        `${redactAndRenderOperatorSuppliedText(operatorSuppliedText(options.configFile))} ` +
+        `${shownPath(options.configFile)} ` +
         "and the key in " +
-        `${redactAndRenderOperatorSuppliedText(operatorSuppliedText(keyLocation))} ` +
+        `${shownPath(keyLocation)} ` +
         "before the exchange began. To run the exchange again, use 'alcove " +
         "exchange' with your input file, not 'alcove accept'.",
     );

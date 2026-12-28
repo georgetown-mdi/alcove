@@ -10,9 +10,9 @@ import {
 } from "@alcove/failure-causes/checkProblem";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import {
-  keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
+  operatorUsageError,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import {
   ownerOnlyTempPath,
@@ -35,11 +35,6 @@ const FAILS_AFTER_KEY_EXCHANGE =
  */
 export const INSTEAD_OF_THE_KEY_FILE_ALONE = `${INSTEAD_OF_THE_KEY_FILE}, and name the key file inside it with --key-file`;
 
-/** The refusal for `message`, keeping the spans the operator supplied. */
-function refusal(message: ReturnType<typeof messageWithOperatorText>) {
-  return keepOperatorSuppliedText(new UsageError(message.text), message);
-}
-
 /** Refuse a key path whose own name, or temp sibling `name`, is too long. */
 function nameTooLongError(keyFilePath: string, name: string): UsageError {
   const which =
@@ -49,7 +44,7 @@ function nameTooLongError(keyFilePath: string, name: string): UsageError {
   const message = messageWithOperatorText`key file path ${operatorSuppliedText(
     keyFilePath,
   )} is too long: ${which} exceeds the filesystem's name limit (ENAMETOOLONG). Choose a shorter key file name before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`;
-  return keepOperatorSuppliedText(new UsageError(message.text), message);
+  return operatorUsageError(message);
 }
 
 /**
@@ -63,7 +58,7 @@ function keyPathUncheckableError(
   const message = messageWithOperatorText`key file path ${operatorSuppliedText(
     keyFilePath,
   )} cannot be checked: ${operatorSuppliedText(err instanceof Error ? err.message : String(err))}. Make the path reachable (on a network mount, check the mount), or choose a key file path elsewhere, before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`;
-  return keepOperatorSuppliedText(new UsageError(message.text), message);
+  return operatorUsageError(message);
 }
 
 /**
@@ -82,7 +77,7 @@ function notRegularFileError(
   const message = messageWithOperatorText`key file path ${operatorSuppliedText(
     keyFilePath,
   )} exists but is not a regular file (${kind}${through}). Move it aside before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`;
-  return keepOperatorSuppliedText(new UsageError(message.text), message);
+  return operatorUsageError(message);
 }
 
 /**
@@ -93,7 +88,7 @@ function danglingKeyLinkError(keyFilePath: string): UsageError {
   const message = messageWithOperatorText`key file ${operatorSuppliedText(
     keyFilePath,
   )} is a symbolic link that names no file. Point the link at the key file, or name the key file itself, before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`;
-  return keepOperatorSuppliedText(new UsageError(message.text), message);
+  return operatorUsageError(message);
 }
 
 /**
@@ -241,12 +236,12 @@ export function preflightKeyFilePath(
     // dangling symlink whose target cannot be created) is the real
     // misconfiguration and is reported with a clearer message.
     if ((err as NodeJS.ErrnoException).code !== "ENOENT")
-      throw refusal(
+      throw operatorUsageError(
         messageWithOperatorText`key file parent directory ${parentText} is not accessible: ${operatorSuppliedText(err instanceof Error ? err.message : String(err))}. Make the directory reachable, or choose a key file path elsewhere, before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`,
       );
     const drive = missingDrive(parent);
     if (drive !== undefined)
-      throw refusal(
+      throw operatorUsageError(
         messageWithOperatorText`key file parent directory ${parentText} does not exist. ${noDriveSentences(drive, "file")}`,
       );
     try {
@@ -268,14 +263,14 @@ export function preflightKeyFilePath(
       } catch {
         /* lstat failure: parent truly absent; default message applies. */
       }
-      throw refusal(
+      throw operatorUsageError(
         messageWithOperatorText`key file parent directory ${parentText} cannot be created${hint}: ${operatorSuppliedText(createErr instanceof Error ? createErr.message : String(createErr))}. Create the directory, or choose a key file path in an existing writable directory, before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`,
       );
     }
     if (!afterCreatingParent) return preflightKeyFilePath(kfp, log, true);
   }
   if (!parentStat.isDirectory())
-    throw refusal(
+    throw operatorUsageError(
       messageWithOperatorText`key file parent ${parentText} exists but is not a directory. Choose a key file path inside a directory before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`,
     );
   // Only once the parent exists: under a missing directory lstat fails ENOENT
@@ -332,7 +327,7 @@ export function preflightKeyFilePath(
       fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_WRONLY,
     );
   } catch (err) {
-    throw refusal(
+    throw operatorUsageError(
       messageWithOperatorText`key file parent directory ${parentText} is not writable: ${operatorSuppliedText(err instanceof Error ? err.message : String(err))}. Restore write access - the directory's owner as well as its permissions, since in a container Alcove runs as its own account and a mounted directory keeps the owner it has outside - before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`,
     );
   } finally {
@@ -362,7 +357,7 @@ export function preflightKeyFilePath(
     try {
       parentReadFd = fs.openSync(parent, "r");
     } catch (err) {
-      throw refusal(
+      throw operatorUsageError(
         messageWithOperatorText`key file parent directory ${parentText} is not readable: ${operatorSuppliedText(err instanceof Error ? err.message : String(err))}. Restore read permission on the directory before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`,
       );
     } finally {
@@ -383,7 +378,7 @@ export function preflightKeyFilePath(
     )} ${KEY_FILE_MOUNT_POINT_FACT}. Mount the folder ${operatorSuppliedText(
       path.dirname(target),
     )}${INSTEAD_OF_THE_KEY_FILE_ALONE}, before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`;
-    throw keepOperatorSuppliedText(new UsageError(message.text), message);
+    throw operatorUsageError(message);
   }
   if (keyFileExists) warnIfHardLinked(kfp, "key file", "shared secret", log);
   return kfp;

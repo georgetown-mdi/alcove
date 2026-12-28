@@ -14,13 +14,12 @@ import {
 } from "@alcove/cli-contract/config-paths";
 import { isTurnProviderEntry } from "@alcove/connection-settings/connection";
 import { serverProvisionOf } from "@alcove/core/config/serverProvision";
-import { UsageError } from "@alcove/errors/errors";
 import { keyNameForMessage } from "@alcove/untrusted-text/describeDecodeError";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import {
-  keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
+  operatorUsageError,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
@@ -448,7 +447,7 @@ export function assertUsablePathForm(
   const message = messageWithOperatorText`${setting} in ${operatorSuppliedText(
     configFile,
   )} is written ${operatorSuppliedText(shown)}, ${reason}. ${instead}${folder}.${literal}`;
-  throw keepOperatorSuppliedText(new UsageError(message.text), message);
+  throw operatorUsageError(message);
 }
 
 /**
@@ -541,7 +540,7 @@ export function assertSavablePathForm(
   const message = messageWithOperatorText`${label} is ${operatorSuppliedText(
     shown,
   )}, ${reason}. ${instead}${folder}. Nothing was written.`;
-  throw keepOperatorSuppliedText(new UsageError(message.text), message);
+  throw operatorUsageError(message);
 }
 
 /**

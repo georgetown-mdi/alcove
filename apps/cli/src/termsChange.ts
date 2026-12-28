@@ -22,11 +22,7 @@ import {
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
 import { termsDeltaSections } from "@alcove/core/termsDeltaDisplay";
-import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
-import {
-  redactAndRenderOperatorSuppliedText,
-  redactAndSanitizeForDisplay,
-} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   DISPLAY_TRUNCATION_MARKER,
   sanitizeForDisplay,
@@ -39,7 +35,10 @@ import type { TermsChange } from "@alcove/core/protocolSetup";
 import type { getLogger } from "@alcove/untrusted-text/logger";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { writeFileOwnerOnly } from "@alcove/party-files/fileUtils";
-import { wholeCommandArgument } from "@alcove/party-files/commandLine";
+import {
+  shownPath,
+  wholeCommandArgument,
+} from "@alcove/party-files/commandLine";
 
 import { termsUpdateWrite } from "./acceptedTermsRecords";
 import {
@@ -146,9 +145,7 @@ export function displayTermsChange(
 ): void {
   displayTermsDelta(
     emit,
-    `Your partner's linkage terms differ from those in ${redactAndRenderOperatorSuppliedText(
-      operatorSuppliedText(configPath),
-    )}:`,
+    `Your partner's linkage terms differ from those in ${shownPath(configPath)}:`,
     change.delta,
   );
 }
@@ -238,9 +235,7 @@ export function termsChangeHandler(params: {
       level: interactive ? "info" : "warn",
     });
     displayTermsChange(emit, configPath, change);
-    const shownConfig = redactAndRenderOperatorSuppliedText(
-      operatorSuppliedText(configPath),
-    );
+    const shownConfig = shownPath(configPath);
 
     if (interactive && change.continuable) {
       // The partner's deduplicate stays under the record the operator last
@@ -330,9 +325,7 @@ export function payloadReceiveFillConfirmation(params: {
       otherTerms: [],
     };
     const shownConfig =
-      configPath === undefined
-        ? undefined
-        : redactAndRenderOperatorSuppliedText(operatorSuppliedText(configPath));
+      configPath === undefined ? undefined : shownPath(configPath);
     displayTermsDelta(
       emit,
       shownConfig === undefined || savedAfterExchange || writtenAfterChecks
@@ -436,9 +429,7 @@ export function payloadReceiveTakenNotice(
   return composePayloadReceiveTaken(
     columns,
     payloadReceiveTakenTail(
-      recordedIn === undefined
-        ? undefined
-        : redactAndRenderOperatorSuppliedText(operatorSuppliedText(recordedIn)),
+      recordedIn === undefined ? undefined : shownPath(recordedIn),
     ),
   ).text;
 }

@@ -9,19 +9,18 @@
  */
 
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
-import { UsageError } from "@alcove/errors/errors";
 import { termsStatingDeclaredPayloadSend } from "@alcove/linkage-terms/metadata";
 import { computeCertificateFingerprint } from "@alcove/core/records/signingIdentity";
 import {
-  keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
+  operatorUsageError,
 } from "@alcove/untrusted-text/operatorSuppliedText";
-import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { InvitationToken } from "@alcove/core/config/invitation";
 import type { SigningConfig } from "@alcove/core/config/signing";
 import type { ExchangeDataSpec } from "@alcove/core/exchange";
 import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
+import { shownPath } from "@alcove/party-files/commandLine";
 
 import {
   assertPartnerFingerprintRecordable,
@@ -124,7 +123,7 @@ export function refuseInvitationTermsMismatch(
       : messageWithOperatorText`this invitation's terms differ from the configuration at ${operatorSuppliedText(
           configPath,
         )}: ${differences.join("; ")}. The run stopped before connecting and wrote nothing. Check with your partner that this invitation is the one for this configuration's exchange; to set up a new exchange from it, run 'alcove accept' with it.`;
-  throw keepOperatorSuppliedText(new UsageError(message.text), message);
+  throw operatorUsageError(message);
 }
 
 /**
@@ -176,7 +175,7 @@ export function invitationPartnerPin(params: {
     const message = messageWithOperatorText`the configuration at ${operatorSuppliedText(
       configPath,
     )} pins your partner's signing fingerprint ${replacement.pinned}, and this invitation states ${replacement.invitation}, so the run stopped before connecting and wrote nothing. Before you change the pin, ask your partner for their fingerprint and check it against the one this invitation states. If they changed signing keys and the fingerprint this invitation states is theirs, take this invitation with 'alcove accept', which replaces the pin, or trust it with 'alcove config set signing.partner_fingerprint=${replacement.invitation}', giving it the same --config-file. If they did not change it, ask them for a new invitation made with the key whose fingerprint is pinned.`;
-    throw keepOperatorSuppliedText(new UsageError(message.text), message);
+    throw operatorUsageError(message);
   }
   if (signing?.partnerFingerprint === stated) return undefined;
   assertPartnerFingerprintRecordable(signing, configPath, stated);
@@ -184,7 +183,7 @@ export function invitationPartnerPin(params: {
     report(
       `your partner's signing fingerprint ${stated}, from the invitation, ` +
         "was not recorded because the configuration at " +
-        `${redactAndRenderOperatorSuppliedText(operatorSuppliedText(configPath))} ` +
+        `${shownPath(configPath)} ` +
         `cannot be written. 'alcove config set signing.partner_fingerprint=${stated}' ` +
         "records it in a writable copy of that file, named with --config-file.",
     );

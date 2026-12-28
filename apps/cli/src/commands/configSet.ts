@@ -7,6 +7,7 @@ import {
 import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
 import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
 import { UsageError } from "@alcove/errors/errors";
+import { shownPath } from "@alcove/party-files/commandLine";
 import {
   changeableSetting,
   whyNotChanged,
@@ -19,8 +20,6 @@ import {
   type OwnSettingRequest,
   type OwnSettingsChange,
 } from "@alcove/party-files/ownSettings";
-import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
-import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   sanitizeForDisplay,
@@ -245,9 +244,7 @@ function changeLine({ keyPath, before, after }: SettingChange): string {
 }
 
 function shownLocation(keyStore: KeyStoreConfig): string {
-  return redactAndRenderOperatorSuppliedText(
-    operatorSuppliedText(keyStoreLocation(keyStore)),
-  );
+  return shownPath(keyStoreLocation(keyStore));
 }
 
 /**
@@ -388,9 +385,7 @@ export async function handler(argv: Arguments): Promise<void> {
           );
         throw err;
       }
-      const shownConfig = redactAndRenderOperatorSuppliedText(
-        operatorSuppliedText(configPath),
-      );
+      const shownConfig = shownPath(configPath);
       if (change.changes.length === 0) {
         log.info(
           `config file ${shownConfig} already states these settings; ` +

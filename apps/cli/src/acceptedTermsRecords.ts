@@ -18,14 +18,12 @@ import {
   messageWithOperatorText,
   operatorSuppliedText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
-import {
-  redactAndRenderOperatorSuppliedText,
-  sanitizeErrorForDisplay,
-} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { RelayLocator } from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { InvitationToken } from "@alcove/core/config/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import { shownPath } from "@alcove/party-files/commandLine";
 
 import {
   refuseLocalWriteFault,
@@ -169,9 +167,7 @@ export function acceptedPinNotice(
   configPath: string,
 ): string | undefined {
   if (refresh === "unchanged") return undefined;
-  const shown = redactAndRenderOperatorSuppliedText(
-    operatorSuppliedText(configPath),
-  );
+  const shown = shownPath(configPath);
   return (
     `pinned your partner's signing fingerprint ${fingerprint}, from the ` +
     `invitation, as signing.partner_fingerprint in ${shown}` +

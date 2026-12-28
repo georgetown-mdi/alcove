@@ -4,9 +4,9 @@ import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { serializeExchangeDocument } from "@alcove/core/config/exchangeDocument";
 import { UsageError } from "@alcove/errors/errors";
 import {
-  keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
+  operatorUsageError,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import {
   rebaseConfigFilePaths,
@@ -136,7 +136,7 @@ export function assertNoConfigPlaceholder(params: {
   const message = messageWithOperatorText`config file ${operatorSuppliedText(
     params.configFile,
   )} still has a ${CONFIG_PLACEHOLDER_PREFIX}... placeholder as ${field}. ${remedy}`;
-  throw keepOperatorSuppliedText(new UsageError(message.text), message);
+  throw operatorUsageError(message);
 }
 
 /**

@@ -23,9 +23,10 @@ import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
+  operatorUsageError,
   type MessageWithOperatorText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
-import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { shownPath } from "@alcove/party-files/commandLine";
 import {
   ANCHOR_REMEDY,
   configFileRefusal,
@@ -207,7 +208,7 @@ export function assertPartnerFingerprintRecordable(
     const message = messageWithOperatorText`${UNRECORDABLE_INVITATION_PIN_PREAMBLE}${operatorSuppliedText(
       configPath,
     )}${UNRECORDABLE_PIN_REMEDY} Your partner's invitation states their fingerprint, ${invitationFingerprint}. 'alcove config set signing.partner_fingerprint=${invitationFingerprint}' sets it in a writable copy of that file, named with --config-file.`;
-    throw keepOperatorSuppliedText(new UsageError(message.text), message);
+    throw operatorUsageError(message);
   }
   const message = messageWithOperatorText`${UNRECORDABLE_PIN_PREAMBLE}${operatorSuppliedText(
     configPath,
@@ -474,9 +475,7 @@ export function replacedPayloadSendWarning(
   configPath: string,
   document: "invitation" | "terms update",
 ): string {
-  const shownConfig = redactAndRenderOperatorSuppliedText(
-    operatorSuppliedText(configPath),
-  );
+  const shownConfig = shownPath(configPath);
   return (
     `linkage_terms.payload.send in ${shownConfig} named other columns than ` +
     `its metadata sends. The ${document} states the columns the metadata ` +

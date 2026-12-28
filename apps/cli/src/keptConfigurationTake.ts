@@ -27,6 +27,7 @@ import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
+  operatorUsageError,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import type {
   ConnectionConfig,
@@ -181,7 +182,7 @@ export async function refuseUsedSecret(
   const pair = keptPair(configPath, kept.store);
   if (sharedSecret === kept.current.sharedSecret) {
     const message = messageWithOperatorText`${pair} already hold this invitation's secret, so nothing was changed. Run 'alcove exchange' to use it.`;
-    throw keepOperatorSuppliedText(new UsageError(message.text), message);
+    throw operatorUsageError(message);
   }
   const verifier = await deriveHistoryVerifier(sharedSecret);
   if (
@@ -190,7 +191,7 @@ export async function refuseUsedSecret(
     )
   ) {
     const message = messageWithOperatorText`this invitation was used with ${pair} before, and its secret has since been replaced, so nothing was changed. Ask your partner to send a new invitation.`;
-    throw keepOperatorSuppliedText(new UsageError(message.text), message);
+    throw operatorUsageError(message);
   }
 }
 
@@ -210,7 +211,7 @@ export function refuseInvitationNotTakenInPlace(
   const endpoint = token.connectionEndpoint;
   if (endpoint !== undefined && endpoint.channel !== kept.connection.channel) {
     const message = messageWithOperatorText`this invitation names a ${endpoint.channel} connection and the configuration runs over ${kept.connection.channel}, so it is not taken into ${pair}. ${NEW_EXCHANGE_STEPS}`;
-    throw keepOperatorSuppliedText(new UsageError(message.text), message);
+    throw operatorUsageError(message);
   }
 }
 
@@ -326,7 +327,7 @@ export function termsTheRunWouldNotTakeError(
   const message = messageWithOperatorText`this invitation's terms differ from the configuration at ${operatorSuppliedText(
     configPath,
   )}, so it is not taken into that configuration: ${differences.join("; ")}. ${NEW_EXCHANGE_STEPS}`;
-  return keepOperatorSuppliedText(new UsageError(message.text), message);
+  return operatorUsageError(message);
 }
 
 /** A connection setting the invitation names differently from the kept
@@ -585,7 +586,7 @@ export async function writeKeptConfigurationTake(params: {
     const message = messageWithOperatorText`${operatorSuppliedText(
       store.location,
     )} changed after this acceptance read it, so nothing was changed. Make sure no exchange is running from this configuration, then accept the invitation again.`;
-    throw keepOperatorSuppliedText(new UsageError(message.text), message);
+    throw operatorUsageError(message);
   }
   const original = fs.readFileSync(configPath, "utf8");
   try {

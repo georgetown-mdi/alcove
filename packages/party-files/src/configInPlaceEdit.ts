@@ -7,6 +7,7 @@ import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
+  operatorUsageError,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 import type { SensitiveFileLabel } from "@alcove/document-schema/sensitiveFile";
@@ -43,7 +44,7 @@ export function configFileRefusal(
   rest: string,
 ): UsageError {
   const message = configFileMessage(configPath, rest);
-  return keepOperatorSuppliedText(new UsageError(message.text), message);
+  return operatorUsageError(message);
 }
 
 function configFileMessage(configPath: string, rest: string) {

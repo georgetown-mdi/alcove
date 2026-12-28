@@ -65,9 +65,9 @@ import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
+  operatorUsageError,
   type MessageWithOperatorText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
-import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { shownOperatorText, shownPath } from "@alcove/party-files/commandLine";
 
 import { FILE_URL_SOURCE, folderSourceOf } from "./connection/folderSources";
@@ -951,9 +951,7 @@ export function configAppearedLateClauseShown(configPath: string): string {
  * {@link configAppearedLateAfterExchangeStep} takes its place.
  */
 export function configAppearedLateStep(configPath: string): string {
-  const config = redactAndRenderOperatorSuppliedText(
-    operatorSuppliedText(configPath),
-  );
+  const config = shownPath(configPath);
   return (
     `Move the file at ${config} elsewhere, then recreate ${config} to match ` +
     "your connection and linkage settings and run 'alcove exchange'."
@@ -973,11 +971,7 @@ export function configAppearedLateRefusal(configPath: string): UsageError {
   const message = messageWithOperatorText`${configAppearedLateClause(
     configPath,
   )}. The rotated key was saved.`;
-  return annotate(
-    keepOperatorSuppliedText(new UsageError(message.text), message),
-    CONFIG_APPEARED_LATE,
-    true,
-  );
+  return annotate(operatorUsageError(message), CONFIG_APPEARED_LATE, true);
 }
 
 /** Whether `err` is a {@link configAppearedLateRefusal}. */
@@ -1010,9 +1004,7 @@ export function configLeftWithoutKeyOf(err: unknown): string | undefined {
 
 /** The step for a configuration a failed key write left on disk. */
 export function configLeftWithoutKeyStep(configPath: string): string {
-  const config = redactAndRenderOperatorSuppliedText(
-    operatorSuppliedText(configPath),
-  );
+  const config = shownPath(configPath);
   return (
     `The configuration ${config} was left on disk with no key, because ` +
     "removing it failed. Remove it before you run this command again."
@@ -1103,17 +1095,13 @@ export type RunEnding = (
 function keepKeyClause(
   state: Pick<OnlineSetupFiles, "keyPath" | "keyStoreKind">,
 ): string {
-  const key = redactAndRenderOperatorSuppliedText(
-    operatorSuppliedText(state.keyPath),
-  );
+  const key = shownPath(state.keyPath);
   return `${keyStoreWords(state.keyStoreKind).kept(key)} and do not re-invite`;
 }
 
 /** Recreating the configuration ahead of the next run. */
 function recreateBeforeNextRunClause(configPath: string): string {
-  const config = redactAndRenderOperatorSuppliedText(
-    operatorSuppliedText(configPath),
-  );
+  const config = shownPath(configPath);
   return (
     `recreate ${config} to match your connection and linkage settings ` +
     "before you run 'alcove exchange' again."
@@ -1137,9 +1125,7 @@ export function recreateConfigurationClause(
 export function configAppearedLateAfterExchangeStep(
   state: Pick<OnlineSetupFiles, "configPath" | "keyPath" | "keyStoreKind">,
 ): string {
-  const config = redactAndRenderOperatorSuppliedText(
-    operatorSuppliedText(state.configPath),
-  );
+  const config = shownPath(state.configPath);
   return (
     `The exchange completed, so ${keepKeyClause(state)}. Move the file at ` +
     `${config} elsewhere, then ${recreateBeforeNextRunClause(state.configPath)}`
@@ -1157,12 +1143,8 @@ function laterRunLine(
 function filesInPlace(
   state: Pick<OnlineSetupFiles, "configPath" | "keyPath" | "keyStoreKind">,
 ): string {
-  const location = redactAndRenderOperatorSuppliedText(
-    operatorSuppliedText(state.keyPath),
-  );
-  const config = redactAndRenderOperatorSuppliedText(
-    operatorSuppliedText(state.configPath),
-  );
+  const location = shownPath(state.keyPath);
+  const config = shownPath(state.configPath);
   const { place, savedWithConfiguration } = keyStoreWords(state.keyStoreKind);
   return `configuration at ${config} and the rotated key ${place} ${location} ${savedWithConfiguration}`;
 }
@@ -1204,12 +1186,8 @@ export function keyFileSavedConfigNotWrittenRemedy(
   ending: RunEnding,
   options: { readonly partnerUnsigned?: boolean } = {},
 ): string {
-  const key = redactAndRenderOperatorSuppliedText(
-    operatorSuppliedText(state.keyPath),
-  );
-  const config = redactAndRenderOperatorSuppliedText(
-    operatorSuppliedText(state.configPath),
-  );
+  const key = shownPath(state.keyPath);
+  const config = shownPath(state.configPath);
   const stopped = ending.kind === "interrupted" ? "was interrupted" : "stopped";
   const errorStep = ending.kind === "failed" && ending.errorStatesItsStep;
   const kind = state.keyStoreKind ?? "file";
@@ -1282,12 +1260,8 @@ function configurationInPlaceStep(
   ending: RunEnding,
 ): string {
   if (ending.exchangeComplete === true) return laterRunLine(state);
-  const location = redactAndRenderOperatorSuppliedText(
-    operatorSuppliedText(state.keyPath),
-  );
-  const config = redactAndRenderOperatorSuppliedText(
-    operatorSuppliedText(state.configPath),
-  );
+  const location = shownPath(state.keyPath);
+  const config = shownPath(state.configPath);
   const place = `${keyStoreWords(state.keyStoreKind).place} ${location}`;
   const both = filesInPlace(state);
   if (state.state === "partner-ended") {

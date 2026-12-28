@@ -12,9 +12,9 @@ import { safeParseConnectionRelayUrls } from "@alcove/connection-settings/connec
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { UsageError } from "@alcove/errors/errors";
 import {
-  keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
+  operatorUsageError,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { takeInjectedAuth } from "@alcove/party-files/configAsWritten";
@@ -41,7 +41,7 @@ function refusalAbout(
   const message = messageWithOperatorText`${lead}${operatorSuppliedText(
     filePath,
   )}${rest}`;
-  return keepOperatorSuppliedText(new UsageError(message.text), message);
+  return operatorUsageError(message);
 }
 
 /**

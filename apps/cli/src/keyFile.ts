@@ -37,7 +37,6 @@ import {
   messageWithOperatorText,
   operatorSuppliedText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
-import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import { OUT_OF_SYNC_TOKENS_DOC_URL } from "./docLinks";
 import {
@@ -54,6 +53,7 @@ import type {
   FailureCauseOfKind,
   KeyFileUnusableFailure,
 } from "@alcove/failure-causes/failureCause";
+import { shownPath } from "@alcove/party-files/commandLine";
 import { warnOfDefaultKeyFileConflict } from "@alcove/party-files/configFilePaths";
 import {
   detectFileConflicts,
@@ -621,9 +621,7 @@ export function rotationInFlightNotice(
   since: string,
 ): string {
   const { lead } = keyStoreWords(store.kind);
-  const location = redactAndRenderOperatorSuppliedText(
-    operatorSuppliedText(store.location),
-  );
+  const location = shownPath(store.location);
   return (
     `${sentenceStart(`${lead}${location}`)} records a key exchange that ` +
     `began at ${since} and did not finish. The next run usually completes ` +
@@ -985,9 +983,7 @@ export function storedInvitationKeyNotice(store: StoreNamed): string {
 }
 
 function storeForDisplay(store: StoreNamed): string {
-  return `${keyStoreWords(store.kind).lead}${redactAndRenderOperatorSuppliedText(
-    operatorSuppliedText(store.location),
-  )}`;
+  return `${keyStoreWords(store.kind).lead}${shownPath(store.location)}`;
 }
 
 /**

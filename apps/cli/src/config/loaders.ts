@@ -34,10 +34,9 @@ import {
 import { CONFIG_PLACEHOLDER_PREFIX } from "@alcove/cli-contract";
 import { safeParseCamelized } from "@alcove/document-schema/safeParseCamelized";
 import { InternalConsistencyError } from "@alcove/errors/errors";
-import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
-import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
+import { shownPath } from "@alcove/party-files/commandLine";
 import {
   describeConfigSchemaError,
   readConfigDocument,
@@ -712,9 +711,7 @@ export function csvDelimiterForRun(params: {
   const { configured, supplied, configPath, report } = params;
   if (supplied === undefined) return configured;
   if (configured !== undefined && configured !== supplied) {
-    const named = redactAndRenderOperatorSuppliedText(
-      operatorSuppliedText(configPath),
-    );
+    const named = shownPath(configPath);
     report(
       `--csv-delimiter ${csvDelimiterLabel(supplied)} applies to this run; ` +
         `every later exchange over ${named} ` +
