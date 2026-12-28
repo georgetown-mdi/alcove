@@ -1821,6 +1821,10 @@ function unattributedFailureContent(
   error: unknown,
   { channel, seat }: ResolvedFailureContext,
 ): FailureContent {
+  // A rejection that is not an `Error` has no chain to attribute, and its
+  // `String()` form displays as `undefined` or `[object Object]` under a label
+  // promising the exchange's own account of the failure.
+  const reported = error instanceof Error ? sanitizedFailureMessage(error) : "";
   // Generic, retryable transport/exchange failure, a mid-run drop among them --
   // agreed payload columns may already have flowed to the authenticated partner,
   // so the copy must not claim the data stayed local. The error's own text can be
@@ -1828,29 +1832,25 @@ function unattributedFailureContent(
   // attribute, so it goes to `reportedCause` for the alert's labeled block rather
   // than into this copy (docs/notes/reported-failure-cause.md).
   //
-  // A filedrop run never opens a connection: its two halves rendezvous through a
-  // synced shared folder, so a temporary-connection message misdirects. Its
-  // copy names no cause, since a partner that never arrived is stated above
-  // and anything else is the report's to state. Both messages are built from
-  // operator-known facts alone and keep the retry affordance.
+  // Where there is a report, the copy points at it and guesses no cause: a
+  // missing column would otherwise read as a connection problem. Without one,
+  // it states the usual cause for the channel; a filedrop run opens no
+  // connection, so its copy names the shared folder. Every message is built
+  // from operator-known facts alone and keeps the retry affordance.
   return {
     category,
     title: "Exchange failed",
     message:
-      channel === "filedrop"
-        ? "The exchange through the shared folder stopped before it " +
-          `finished. ${SHARED_FOLDER_SYNC_STEP}`
-        : "The exchange could not be completed - usually " +
-          `${TEMPORARY_CONNECTION_PROBLEM}.`,
+      reported.trim() !== ""
+        ? "The exchange stopped before it finished. The reason is below."
+        : channel === "filedrop"
+          ? "The exchange through the shared folder stopped before it " +
+            `finished. ${SHARED_FOLDER_SYNC_STEP}`
+          : "The exchange could not be completed - usually " +
+            `${TEMPORARY_CONNECTION_PROBLEM}.`,
     ...(failedWithDefaultRelayOff(error) &&
       relayRetry(defaultRelayOffStep(seat), seat, true)),
-    // A rejection that is not an `Error` has no chain to attribute, and its
-    // `String()` form displays as `undefined` or `[object Object]` under a label
-    // promising the exchange's own account of the failure. The fixed copy above
-    // stands in its place.
-    ...reportedCauseFields(
-      error instanceof Error ? sanitizedFailureMessage(error) : "",
-    ),
+    ...reportedCauseFields(reported),
   };
 }
 

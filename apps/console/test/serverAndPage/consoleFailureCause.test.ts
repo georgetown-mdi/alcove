@@ -2853,8 +2853,9 @@ describe("the file-drop fallback", () => {
       new RelayedTerminalError("read ECONNRESET"),
       { channel: "filedrop" },
     );
-    expect(failure.message).not.toMatch(/never appeared|never arrived/);
-    expect(failure.message).toContain("shared folder");
+    expect(failure.message).toBe(
+      "The exchange stopped before it finished. The reason is below.",
+    );
     expect(failure.reportedCause).toBe("read ECONNRESET");
     expect(failure.retry).toBe("offered");
   });

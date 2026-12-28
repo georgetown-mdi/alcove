@@ -80,6 +80,7 @@ import {
 import { OUT_OF_SYNC_TOKENS_DOC_URL, TURN_RELAY_DOC_URL } from "./docLinks";
 import type { KeyStore } from "./keyStore";
 import {
+  expiredStoredSecretRemedy,
   keyFileLostStep,
   keyFileStep,
   keyStoreFailureOf,
@@ -120,6 +121,8 @@ export interface RemedyContext {
    * configuration, so a step cannot name `alcove exchange`.
    */
   readonly noConfiguration?: boolean;
+  /** The run found the secret in its store already expired. */
+  readonly expiredInStore?: boolean;
   /**
    * The run trusts an SFTP server's key for itself only, saving no
    * configuration to pin it in.
@@ -720,10 +723,15 @@ export const CLI_FAILURE_REMEDIES: {
   "set-over-limit": setOverLimitRemedy,
   "single-pass-over-limit": singlePassOverLimitRemedy,
   "matches-over-limit": () => MATCHES_OVER_LIMIT_REMEDY,
-  "shared-secret-unusable": (_cause, { keyStoreKind, noConfiguration }) =>
-    noConfiguration === true
-      ? newSetupRemedy(keyStoreKind)
-      : newInvitationRemedy(keyStoreKind),
+  "shared-secret-unusable": (
+    _cause,
+    { keyStoreKind, noConfiguration, expiredInStore },
+  ) =>
+    expiredInStore === true
+      ? expiredStoredSecretRemedy(keyStoreKind)
+      : noConfiguration === true
+        ? newSetupRemedy(keyStoreKind)
+        : newInvitationRemedy(keyStoreKind),
   "key-file-unusable": keyFileUnusable,
   // The key-file state line states the step (authenticationFailedStep).
   "partner-not-verified": undefined,
@@ -874,6 +882,7 @@ type RunRemedyContext = Partial<
     | "accepting"
     | "keyStoreKind"
     | "noConfiguration"
+    | "expiredInStore"
   >
 >;
 

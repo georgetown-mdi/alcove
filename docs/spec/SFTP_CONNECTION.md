@@ -429,7 +429,7 @@ A limit: a file name the server lists is used as the server gives it, joined to 
   Each alert says what its action does to the invitation.
   Neither offers a fresh invitation without that change, since one alone would pin the same key.
 - **A refused sign-in.**
-  Each refusal that stops a run before it signs in is marked as stating its own next step (`markStatesItsOwnNextStep`), as a mismatch is, and both seats' alerts show its message in place of the copy for a temporary connection problem (`browserSftpSignInRecovery` in `apps/web/src/psi/transport/browserSsh/browserSftpSignInRefusal.ts`).
+  Each refusal that stops a run before it signs in is marked as stating its own next step (`markStatesItsOwnNextStep`), as a mismatch is, and both seats' alerts show its message in place of the generic copy (`browserSftpSignInRecovery` in `apps/web/src/psi/transport/browserSsh/browserSftpSignInRefusal.ts`).
   An empty or refused password takes the title "Could not sign in to the SFTP server" and the mismatch's one action, since the fix is in the SFTP connection.
   Each seat's alert takes the password again beside Try again, on the same invitation, since the password is typed at the run and dropped when it ends.
   A server that takes no password takes the same title.

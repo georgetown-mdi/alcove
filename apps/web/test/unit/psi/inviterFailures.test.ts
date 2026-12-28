@@ -319,8 +319,7 @@ describe("failureFor", () => {
 
   test("the exchange message makes no on-device data claim", () => {
     expect(failureFor("exchange", new Error("ICE failed")).message).toBe(
-      "The exchange could not be completed - usually a temporary " +
-        "connection problem rather than an issue with your data.",
+      "The exchange stopped before it finished. The reason is below.",
     );
   });
 
@@ -334,8 +333,7 @@ describe("failureFor", () => {
       );
     };
     const generic =
-      "The exchange could not be completed - usually a temporary " +
-      "connection problem rather than an issue with your data.";
+      "The exchange stopped before it finished. The reason is below.";
 
     test.each(["inviter", "acceptor"] as const)(
       "the %s's alert states the step beside its retry, once, and not in the report",
@@ -509,41 +507,51 @@ describe("failureFor", () => {
       expect(failure.message).toBe("The exchange stopped.");
     });
 
-    test("a relayed failure without the marker keeps the transport copy", () => {
-      const failure = failureFor(
-        "exchange",
-        new RelayedTerminalError(internalFault),
-      );
-      expect(failure.message).toContain("temporary connection problem");
-    });
+    test.each(["sftp", "webrtc", "filedrop"] as const)(
+      "a relayed failure without the marker points at its report over %s and guesses no cause",
+      (channel) => {
+        const missingColumn =
+          "this CSV has no column DOB, which linkage field date_of_birth reads";
+        const failure = failureFor(
+          "exchange",
+          new RelayedTerminalError(missingColumn),
+          { channel },
+        );
+        expect(failure.message).toBe(
+          "The exchange stopped before it finished. The reason is below.",
+        );
+        expect(failure.reportedCause).toContain(missingColumn);
+      },
+    );
 
-    test("an unmarked plain error keeps the fixed copy and the retry affordance", () => {
+    test("an unmarked plain error points at its report and keeps the retry affordance", () => {
       // Neither a relayed terminal nor a marked recovery hint: this is the
       // generic transport/exchange case, and the retry control in the
       // sections is gated on its category, so both channels this browser
       // runs must land here and not on the report-only arm above.
       const untagged = new Error("the browser lost the socket");
 
-      const onDefault = failureFor("exchange", untagged);
-      expect(onDefault.category).toBe("exchange");
-      expect(onDefault.message).toBe(
-        "The exchange could not be completed - usually a temporary " +
-          "connection problem rather than an issue with your data.",
-      );
-      expect(onDefault.reportedCause).toBe(
-        sanitizeForDisplay("the browser lost the socket"),
-      );
+      for (const context of [undefined, { channel: "filedrop" } as const]) {
+        const failure = failureFor("exchange", untagged, context);
+        expect(failure.category).toBe("exchange");
+        expect(failure.message).toBe(
+          "The exchange stopped before it finished. The reason is below.",
+        );
+        expect(failure.reportedCause).toBe(
+          sanitizeForDisplay("the browser lost the socket"),
+        );
+      }
+    });
 
-      const onFiledrop = failureFor("exchange", untagged, {
+    test("a shared-folder failure with no report names the folder, not a connection", () => {
+      const failure = failureFor("exchange", new RelayedTerminalError(""), {
         channel: "filedrop",
       });
-      expect(onFiledrop.category).toBe("exchange");
-      expect(onFiledrop.message).toContain("shared folder");
-      expect(onFiledrop.message).toContain("syncing");
-      expect(onFiledrop.message).toContain("try again");
-      expect(onFiledrop.message).not.toContain("connection problem");
-      expect(onFiledrop.reportedCause).toBe(
-        sanitizeForDisplay("the browser lost the socket"),
+      expect(failure.reportedCause).toBeUndefined();
+      expect(failure.message).toBe(
+        "The exchange through the shared folder stopped before it finished. " +
+          "Check that the shared folder is in place and syncing, then try " +
+          "again.",
       );
     });
   });
@@ -621,19 +629,6 @@ describe("failureFor", () => {
     expect(escaped).toBe(sanitizeForDisplay(hostile));
     expect(escaped).not.toContain("\u001b");
     expect(escaped).not.toContain("\u202e");
-  });
-
-  test("a filedrop exchange failure names the shared folder, not a connection", () => {
-    // A filedrop run never opens a connection -- it rendezvouses through a synced
-    // folder -- so the copy names the shared-state cause and keeps the retry.
-    const failure = failureFor("exchange", new Error("no rendezvous"), {
-      channel: "filedrop",
-    });
-    expect(failure.title).toBe("Exchange failed");
-    expect(failure.message).toContain("shared folder");
-    expect(failure.message).toContain("syncing");
-    expect(failure.message).toContain("try again");
-    expect(failure.message).not.toContain("connection problem");
   });
 
   test("a filedrop mounted-file 400 names the file as the cause", () => {
