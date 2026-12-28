@@ -978,7 +978,7 @@ The same holds for a run's rotation in that window, and the question's
 statement of which copy is newer is read when the question is shown, so it can
 name a copy newer that a rotation has since moved past.
 
-Stated limit: the replaced record takes the import's document and signing identity whole, so on an exchange that signs, a replace clears the partner pin or puts the import's pin in its place, and a pair import leaves the exchange signing with the identity chosen at the import, or signing nothing where the configuration signs nothing. The next run of an exchange left with no pin adopts the certificate the partner presents, as a first run does.
+Stated limit: the replaced record takes the import's `signing` block and signing identity whole, so on an exchange that signs, a replace clears the partner pin or puts the import's pin in its place, and a pair import leaves the exchange signing with the identity chosen at the import, or signing nothing where the configuration signs nothing. The next run of an exchange left with no pin adopts the certificate the partner presents, as a first run does.
 
 ## See also
 
