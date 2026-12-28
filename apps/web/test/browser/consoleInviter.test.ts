@@ -94,6 +94,7 @@ import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { alertStatus } from "./alertStatus";
 import { captureDownloads } from "./captureDownloads";
 import { expectConsole } from "./expectedConsole";
+import { expectSharedFolderPartnerNote } from "./sharedFolderPartnerNote";
 import { mintedInvitationResponse } from "./consoleMint";
 import { reachReviewCreate as reachSharedReviewCreate } from "./acceptFixtures";
 
@@ -2401,6 +2402,7 @@ describe("console inviter mint and run", () => {
     await expect
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Your invitation is ready");
+    await expectSharedFolderPartnerNote();
 
     await page.getByRole("button", { name: "Show full invitation" }).click();
     const encoded = (
@@ -3333,6 +3335,8 @@ describe("console inviter partner accept kit", () => {
       expect(sheet.fileName).toMatch(
         /^alcove-accept-instructions-\d{4}-\d{2}-\d{2}\.txt$/,
       );
+
+      expect(app.container.textContent).not.toContain("not in the web app");
 
       // The sheet names the same rendezvous the token holds, and the field
       // the partner fills in themselves.

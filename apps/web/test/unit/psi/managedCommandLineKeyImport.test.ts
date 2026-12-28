@@ -621,8 +621,12 @@ describe("reading a configuration with its key file", () => {
       ),
     );
     expect(error).toBeInstanceOf(ManagedConfigurationRefusedError);
-    expect((error as Error).message).toContain("runs over filedrop");
-    expect((error as Error).message).toContain("on its own");
+    expect((error as Error).message).toBe(
+      "This configuration runs over a shared folder, which this app does not " +
+        "run, so its key file cannot be used here. Import the alcove.yaml on " +
+        "its own to edit its settings here, and run the exchange in the " +
+        "console or on the command line.",
+    );
     expect(errorText(error)).not.toContain(sharedSecret);
   });
 });

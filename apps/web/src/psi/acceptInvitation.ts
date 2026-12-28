@@ -110,7 +110,9 @@ export type DecodedInvitation = Extract<
  * @param options.now      The instant to compare `expires` against. Defaults
  *                         to now.
  * @param options.profile  This build's deployment profile.
- * @throws {Error} on an expired token, an endpoint this build cannot drive, or
+ * @throws {SharedFolderInvitationError} on a shared-folder endpoint where this
+ *   build does not run one.
+ * @throws {Error} on an expired token, no endpoint this build can drive, or
  *   terms under which neither party expects output or whose legal agreement
  *   has expired.
  * @throws {UnusableInvitationError} on a setting no exchange can use, or a
@@ -132,8 +134,11 @@ export async function prepareAcceptedInvitation(
   refuseUnusableInvitation(token, IGNORED_SETTING_IN_INVITATION_REMEDY);
 
   const endpoint = token.connectionEndpoint;
-  if (endpoint === undefined || !endpointDrivableHere(endpoint, profile))
-    throw new Error(NO_DRIVABLE_ENDPOINT_REFUSAL);
+  if (endpoint === undefined) throw new Error(NO_DRIVABLE_ENDPOINT_REFUSAL);
+  if (!endpointDrivableHere(endpoint, profile))
+    throw endpoint.channel === "filedrop"
+      ? new SharedFolderInvitationError()
+      : new Error(NO_DRIVABLE_ENDPOINT_REFUSAL);
 
   const refusals = invitationEveryRunRefusals(token.linkageTerms);
   if (refusals.length > 0)
@@ -179,6 +184,21 @@ export const INVITATION_EXPIRED_REFUSAL =
 export const NO_DRIVABLE_ENDPOINT_REFUSAL =
   "This invitation does not include a connection endpoint this build can " +
   "accept, so it cannot be run here.";
+
+/** The web app's refusal of an invitation to a shared-folder exchange. */
+export const SHARED_FOLDER_INVITATION_REFUSAL =
+  "This invitation is for a shared-folder exchange, which the web app does " +
+  "not run. Accept it in the Alcove console or on the command line, or ask " +
+  "your partner for a live (WebRTC) or SFTP invitation.";
+
+/** Raised where the web app opens an invitation to a shared-folder exchange,
+ * so the accept page can link the guides beside the refusal. */
+export class SharedFolderInvitationError extends Error {
+  constructor() {
+    super(SHARED_FOLDER_INVITATION_REFUSAL);
+    this.name = "SharedFolderInvitationError";
+  }
+}
 
 /**
  * Whether this build can drive an endpoint: WebRTC and SFTP always, file-drop

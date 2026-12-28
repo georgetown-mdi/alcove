@@ -17,6 +17,8 @@ import { COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sani
 import { ZodError } from "zod";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
+import { SharedFolderInvitationError } from "@psi/acceptInvitation";
+
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 /**
@@ -32,6 +34,8 @@ import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
  *   ({@link NEWER_INVITATION_BODY}).
  * - `unreadable` -- the string arrived intact but is not an invitation this
  *   build reads; only a new one from the partner helps.
+ * - `sharedFolder` -- an invitation to a shared-folder exchange, which the web
+ *   app does not run; accept it in another app, whose guides the page links.
  * - `refused` -- a readable invitation this page will not run (expired, an
  *   endpoint it cannot drive, terms it refuses), whose message already states
  *   what to do.
@@ -46,6 +50,7 @@ export type InvitationDecodeRefusal =
   | { kind: "damaged"; detail: Displayable }
   | { kind: "newer"; detail: Displayable }
   | { kind: "unreadable"; detail: Displayable }
+  | { kind: "sharedFolder" }
   | { kind: "refused"; message: Displayable }
   | { kind: "console"; message: string };
 
@@ -88,5 +93,7 @@ export function invitationDecodeRefusal(
     error instanceof NodeCountExceededError
   )
     return { kind: "unreadable", detail: describeDecodeError(error) };
+  if (error instanceof SharedFolderInvitationError)
+    return { kind: "sharedFolder" };
   return { kind: "refused", message: describeDecodeError(error) };
 }

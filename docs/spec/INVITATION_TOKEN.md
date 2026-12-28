@@ -390,7 +390,7 @@ An exchange saved in the web application is set up again, as is one whose step c
 Not refused by it: a relative shared folder, which the accepting party replaces with its own path for the folder.
 
 **Endpoint.**
-The web application refuses a token with no `connectionEndpoint`, and one whose channel this build cannot drive (`endpointDrivableHere`): `webrtc` on every build, `filedrop` and `sftp` on a console build only.
+The web application refuses a token with no `connectionEndpoint`, and one whose channel this build cannot drive (`endpointDrivableHere`): `webrtc` and `sftp` on every build, `filedrop` on a console build only.
 The CLI drives all three channels and accepts a token with no endpoint.
 The CLI seeds its connection from an `sftp` endpoint's host, port and directories, and writes its `relayUrl` as `sftp_relay`, which it does not dial (`connectionFromEndpoint` in `apps/cli/src/invitationEndpoint.ts`); the console reads the endpoint's host, port and path, not its `relayUrl`.
 The full rule is in [EXCHANGE_FILE.md](EXCHANGE_FILE.md#channel-binding-semantics).

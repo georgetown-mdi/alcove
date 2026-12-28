@@ -4,9 +4,9 @@ title: "A shared-folder exchange in the web app"
 
 # A shared-folder exchange in the web app: what a browser gets from a folder
 
-_Status: measured.
-The web app runs no shared-folder exchange; the command line application does.
-Whether to build it is open.
+_Status: measured, and decided on 2026-12-27: the web app does not run a shared-folder exchange.
+The console and the command line application do.
+The question is reopened if an agency asks for it ([The decision](#the-decision)).
 Nothing here is normative. See [docs/notes/README.md](README.md)._
 
 ## The short answer
@@ -21,6 +21,13 @@ Nothing here is normative. See [docs/notes/README.md](README.md)._
 | Exclusive create | no | no | no |
 
 These are the results of a few short runs, not guarantees.
+
+## The decision
+
+The web app states the limit and points people to the console or the command line.
+It is not built because of the failures in the table above: a write to a Mac's network share that is lost without an error, renames that Windows refuses, and no exclusive create on any system.
+An agency that asks for it reopens the question, and [What it means for the web app](#what-it-means-for-the-web-app) lists what a build would have to handle.
+[DESIGN.md](../DESIGN.md#web-application) states the limit as the web app's one exception to matching the command line.
 
 ## What the protocol needs of a folder
 

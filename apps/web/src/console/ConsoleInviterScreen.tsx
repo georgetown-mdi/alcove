@@ -1152,6 +1152,7 @@ export function ConsoleInviterScreen() {
               pageOrigin: window.location.origin,
             })}
             webAppPartner={shareStatements.transport === "webrtc"}
+            sharedFolderPartner={shareStatements.transport === "filedrop"}
             onDownloadAcceptKit={
               acceptKitExchange === undefined
                 ? undefined

@@ -5,7 +5,9 @@ import { IconAlertCircle } from "@tabler/icons-react";
 
 import { ALLOWED_RELAYS_CHANGED_SINCE_CONTINUE } from "@psi/transport/relayRestriction";
 import { CONSOLE_COVERAGE_PENDING_LABEL } from "@components/FieldCoverage";
+import { NewTabLink } from "@components/NewTabLink";
 import { PASTE_INVITATION_FIELD_ID } from "@psi/invitation";
+import { SHARED_FOLDER_INVITATION_REFUSAL } from "@psi/acceptInvitation";
 import { cleaningFanOutRefusedUnder } from "@psi/standardizationAuthoring";
 import { ledgerOutcomeOf } from "@psi/ledger";
 import { sanitizedColumnsAlert } from "@psi/columnNames";
@@ -34,6 +36,7 @@ import {
   acceptorLaunchPayload,
 } from "./acceptorColumnsModel";
 import { AcceptorCleaningStep } from "./AcceptorCleaningStep";
+import { INSTRUCTIONS_URL } from "./userGuide";
 import { Ledger } from "./Ledger";
 import { NEWER_INVITATION_BODY } from "./invitationDecodeRefusal";
 import { TopBar } from "./TopBar";
@@ -774,7 +777,8 @@ const PASTE_INVITATION_HREF = `/quick#${PASTE_INVITATION_FIELD_ID}`;
  * The body of the alert a refused decode shows: one plain remedy for a link
  * that holds no invitation, arrived damaged, holds an invitation a newer
  * Alcove made, or cannot be read, with the decoder's own description behind a
- * disclosure; a readable invitation this page refuses keeps the message that
+ * disclosure; the guides to the other apps for a shared-folder invitation; a
+ * readable invitation this page refuses keeps the message that
  * states its remedy.
  */
 function DecodeRefusalBody({ refusal }: { refusal: InvitationDecodeRefusal }) {
@@ -813,6 +817,16 @@ function DecodeRefusalBody({ refusal }: { refusal: InvitationDecodeRefusal }) {
         <>
           This invitation could not be read. Ask your partner to send a new one.
           <DecodeRefusalDetail detail={refusal.detail} />
+        </>
+      );
+    case "sharedFolder":
+      return (
+        <>
+          {SHARED_FOLDER_INVITATION_REFUSAL}{" "}
+          <NewTabLink inherit href={INSTRUCTIONS_URL}>
+            See the guides to the console and the command line
+          </NewTabLink>
+          .
         </>
       );
     case "refused":

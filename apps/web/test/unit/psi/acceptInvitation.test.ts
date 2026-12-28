@@ -271,13 +271,23 @@ describe("prepareAcceptedInvitation", () => {
     ).resolves.toMatchObject({ endpoint: { channel: "webrtc" } });
   });
 
-  test("rejects an invitation with no connection endpoint", async () => {
-    const encoded = await encode({ connectionEndpoint: undefined });
+  test.each(["hosted", "console"] as const)(
+    "rejects an invitation with no connection endpoint on a %s build",
+    async (profile) => {
+      const encoded = await encode({ connectionEndpoint: undefined });
 
-    await expect(
-      prepareAcceptedInvitation(encoded, { profile: "console" }),
-    ).rejects.toThrow(/cannot/i);
-  });
+      const error: unknown = await prepareAcceptedInvitation(encoded, {
+        profile,
+      }).catch((raised: unknown) => raised);
+
+      expect(invitationDecodeRefusal(error)).toEqual({
+        kind: "refused",
+        message:
+          "This invitation does not include a connection endpoint this build " +
+          "can accept, so it cannot be run here.",
+      });
+    },
+  );
 
   test("admits a filedrop endpoint on a console build", async () => {
     const encoded = await encode({ connectionEndpoint: filedropEndpoint });
@@ -287,13 +297,32 @@ describe("prepareAcceptedInvitation", () => {
     ).resolves.toMatchObject({ endpoint: { channel: "filedrop" } });
   });
 
-  test("rejects a filedrop endpoint off a console build (fails closed)", async () => {
-    const encoded = await encode({ connectionEndpoint: filedropEndpoint });
+  test.each([
+    ["one folder", filedropEndpoint],
+    [
+      "separate folders",
+      { channel: "filedrop", inboundPath: "/in", outboundPath: "/out" },
+    ],
+  ] satisfies Array<[string, ConnectionEndpoint]>)(
+    "rejects a filedrop endpoint with %s off a console build, saying where to accept it",
+    async (_label, connectionEndpoint) => {
+      const encoded = await encode({
+        connectionEndpoint,
+        inviterRetainsFiles: true,
+      });
 
-    await expect(
-      prepareAcceptedInvitation(encoded, { profile: "hosted" }),
-    ).rejects.toThrow(/cannot/i);
-  });
+      const error: unknown = await prepareAcceptedInvitation(encoded, {
+        profile: "hosted",
+      }).catch((raised: unknown) => raised);
+
+      expect((error as Error).message).toBe(
+        "This invitation is for a shared-folder exchange, which the web app " +
+          "does not run. Accept it in the Alcove console or on the command " +
+          "line, or ask your partner for a live (WebRTC) or SFTP invitation.",
+      );
+      expect(invitationDecodeRefusal(error)).toEqual({ kind: "sharedFolder" });
+    },
+  );
 
   test("admits an SFTP endpoint on a console build (its credential-free locator)", async () => {
     const encoded = await encode({ connectionEndpoint: sftpEndpoint });

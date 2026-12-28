@@ -25,6 +25,7 @@ import {
 } from "./saveExchangeModel";
 import { CopyRow } from "./RunSurface";
 import { InvitationFileDownload } from "./InvitationFileDownload";
+import { SharedFolderPartnerNote } from "./SharedFolderPartnerNote";
 
 import type { CliTransport, SaveExchangeFields } from "./saveExchangeModel";
 import type { AlertContent } from "@components/csvIntake";
@@ -151,12 +152,13 @@ export function SaveExchangeSection({
       <p className={`${styles.small} ${styles.sub}`}>
         {saveCapabilityCopy(transport, saveRetainsFiles(transport, fields))}
       </p>
+      {transport === "filedrop" && <SharedFolderPartnerNote />}
 
       {saved !== undefined && (
         <CopyRow
           label="Invitation as text"
           noun="invitation"
-          hint="Your partner accepts with this same text, whichever transport they run"
+          hint="Your partner accepts with this text"
           value={saved.invitation.encoded}
         />
       )}

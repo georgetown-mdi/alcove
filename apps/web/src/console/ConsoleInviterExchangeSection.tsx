@@ -8,6 +8,7 @@ import {
   InviterExchangeSection,
   REPLACE_INVITATION_BODY,
 } from "@exchange/InviterExchangeSection";
+import { SharedFolderPartnerNote } from "@exchange/SharedFolderPartnerNote";
 import { awaitingPartner } from "@exchange/exchangeRun";
 import styles from "@styles/app.module.css";
 
@@ -44,6 +45,7 @@ export function ConsoleInviterExchangeSection({
   reattached,
   reattaching,
   webAppPartner = false,
+  sharedFolderPartner = false,
   keptFilesNotice,
   startSaveWarnings = [],
   continuesOpenedExchange = false,
@@ -61,6 +63,9 @@ export function ConsoleInviterExchangeSection({
     /** Whether the partner of a code-carrying invitation may also accept in the
      * Alcove web app (a console WebRTC exchange), which the screen then says. */
     webAppPartner?: boolean;
+    /** Whether the invitation is to a shared-folder exchange, which the
+     * partner cannot accept in the web app. */
+    sharedFolderPartner?: boolean;
     /** The line saying the console created the invitation from an
      * `alcove.yaml` already in its working folder, shown with the invitation;
      * omitted for every other invitation. */
@@ -195,7 +200,9 @@ export function ConsoleInviterExchangeSection({
         keptFilesNotice !== undefined && <p>{keptFilesNotice}</p>
       }
       partnerNote={
-        webAppPartner && (
+        sharedFolderPartner ? (
+          <SharedFolderPartnerNote />
+        ) : webAppPartner ? (
           <p className={styles.small}>
             {shareLink
               ? "Your partner opens the link in the Alcove web app, or "
@@ -203,7 +210,7 @@ export function ConsoleInviterExchangeSection({
             accepts with <span className={styles.mono}>alcove accept</span> on
             the command line, while this exchange is still waiting.
           </p>
-        )
+        ) : undefined
       }
       replaceInvitationBody={CONSOLE_REPLACE_INVITATION_BODY}
     />

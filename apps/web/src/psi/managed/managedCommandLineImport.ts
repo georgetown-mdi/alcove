@@ -130,6 +130,7 @@ import type {
   WebRTCConnectionConfig,
 } from "@alcove/connection-settings/connection";
 import type {
+  ManagedElsewhereChannel,
   ManagedExchangeKeyFields,
   ManagedExchangeRecord,
   ManagedExchangeSide,
@@ -949,6 +950,13 @@ export class ManagedImportSftpRelayNeededError extends Error {
   }
 }
 
+/** A channel this app does not run a configuration on, as its refusal names
+ * it. */
+const ELSEWHERE_CHANNEL_NOUNS: Record<ManagedElsewhereChannel, string> = {
+  sftp: "SFTP",
+  filedrop: "a shared folder",
+};
+
 /** The end of each refusal of an SFTP pair this browser does not run. */
 const SFTP_PAIR_RUN_ELSEWHERE =
   "which this browser does not run, so its key file cannot be used here. " +
@@ -1074,10 +1082,10 @@ export function readManagedCommandLinePairImport(
     refusePairSftpNotRun(fields.exchangeFile.connection);
   else if (channel !== undefined)
     throw new ManagedConfigurationRefusedError(
-      `This configuration runs over ${channel}, and this app runs webrtc ` +
-        "exchanges only, so its key file cannot be used here. Import the " +
-        "alcove.yaml on its own to edit its settings here, and run the " +
-        "exchange with Alcove.",
+      `This configuration runs over ${ELSEWHERE_CHANNEL_NOUNS[channel]}, ` +
+        "which this app does not run, so its key file cannot be used here. " +
+        "Import the alcove.yaml on its own to edit its settings here, and " +
+        "run the exchange in the console or on the command line.",
     );
   refusePairSigningNotRun(fields.exchangeFile);
   const { fields: key, unreadFieldNames } =
