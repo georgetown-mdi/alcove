@@ -12,6 +12,7 @@ export const CANDIDATE_DATE_FORMATS = [
   "MM/DD/YYYY",
   "YYYY-MM-DD",
   "YYYYMMDD",
+  "MMDDYYYY",
   "MM-DD-YYYY",
   "MM/DD/YY",
   "YYYY/MM/DD",

@@ -4,6 +4,7 @@ import {
   disclosedColumnNames,
   inferMetadata,
   inferMetadataForEveryColumn,
+  linkageDateOfBirthColumn,
   PERSON_WORDS,
 } from "../src/metadata.ts";
 
@@ -252,6 +253,9 @@ describe("a short name column", () => {
     ["Last", "Surname", "last_name"],
     ["LAST_NM", "last_name", "last_name"],
     ["Last", "Patient Last Name", "last_name"],
+    ["Birthday", "Date of Birth", "date_of_birth"],
+    ["BDay", "birth_date", "date_of_birth"],
+    ["B Day", "Patient DOB", "date_of_birth"],
   ];
 
   test.each(PAIRS)(
@@ -279,6 +283,30 @@ describe("a short name column", () => {
           fuller,
         ]);
       }
+    },
+  );
+
+  test.each([
+    [["BirthMonth", "BirthDay", "BirthYear", "DOB"]],
+    [["DOB", "BirthMonth", "BirthDay", "BirthYear"]],
+  ])("holds BirthDay back beside DOB in %j", (header) => {
+    const direct = inferMetadata(header, [], { mode: "direct" });
+    expect(linkageDateOfBirthColumn(direct)?.name).toBe("DOB");
+    expect(direct).toContainEqual({
+      name: "BirthDay",
+      type: "date_of_birth",
+      role: "ignored",
+      isPayload: false,
+    });
+    expect(inferMetadata(header, []).map(({ name }) => name)).toEqual(["DOB"]);
+  });
+
+  test.each(["Birthday", "BDay", "b_day"])(
+    "%j alone is the date of birth",
+    (name) => {
+      expect(linkageDateOfBirthColumn(inferMetadata([name], []))?.name).toBe(
+        name,
+      );
     },
   );
 

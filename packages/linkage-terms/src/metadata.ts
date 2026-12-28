@@ -770,13 +770,13 @@ const DEFAULT_COLUMN_TYPES_AND_ALIASES: Array<TypeMeta> = [
     role: "linkage",
     isPayload: false,
   },
-  // Not `birth_day`, which an export with a month and a year column uses for
-  // the day of the month.
+  // An export with a month and a year column uses `birth_day` for the day of
+  // the month, so it is left out. `birthday` and `b_day` are written for both,
+  // so they give way to a fuller name.
   {
     type: "date_of_birth",
     aliases: aliasesOf("date_of_birth", [
       "dob",
-      "birthday",
       "d_o_b",
       "d_of_b",
       "dofb",
@@ -792,7 +792,6 @@ const DEFAULT_COLUMN_TYPES_AND_ALIASES: Array<TypeMeta> = [
         "bth_date",
         "bth_dt",
         "b_date",
-        "b_day",
         "date_birth",
         "date_born",
         "dt_of_birth",
@@ -809,6 +808,7 @@ const DEFAULT_COLUMN_TYPES_AND_ALIASES: Array<TypeMeta> = [
         "birth_dt",
       ]),
     ]),
+    shortAliases: ["birthday", ...wordSpellings(["b_day"])],
     role: "linkage",
     isPayload: false,
   },

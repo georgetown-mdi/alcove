@@ -420,7 +420,9 @@ describe("DEFAULT_STANDARDIZATION.md inference tables", () => {
       type: unwrapCodeSpan(type),
       names: [
         ...namesIn(names),
-        ...afterPersonWords(namesIn(namesAfterPersonWord)),
+        ...(namesAfterPersonWord === "none"
+          ? []
+          : afterPersonWords(namesIn(namesAfterPersonWord))),
       ],
     }));
 

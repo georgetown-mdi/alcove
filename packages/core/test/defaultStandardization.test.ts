@@ -2495,6 +2495,35 @@ describe("inferDateFormat — format identification", () => {
     );
   });
 
+  test("infers MMDDYYYY, and the date_of_birth pipeline reads it", () => {
+    const column = ["01151990", "06281975", "12312000"];
+    const format = inferDateFormat(column);
+    expect(format).toBe("MMDDYYYY");
+    expect(
+      runPipeline("01151990", dateOfBirthParseSteps(format as string)),
+    ).toBe("19900115");
+  });
+
+  test("identifies MMDDYYYY when month and day are both 12 or under", () => {
+    expect(inferDateFormat(["10121990", "01051985", "12062000"])).toBe(
+      "MMDDYYYY",
+    );
+  });
+
+  test("identifies YYYYMMDD when month and day are both 12 or under", () => {
+    expect(inferDateFormat(["19901012", "19850105", "20001206"])).toBe(
+      "YYYYMMDD",
+    );
+  });
+
+  test("reads a 7-digit value of an MMDDYYYY column as another date", () => {
+    const format = inferDateFormat(["1151990", "12311985", "10062000"]);
+    expect(format).toBe("MMDDYYYY");
+    expect(
+      runPipeline("1151990", dateOfBirthParseSteps(format as string)),
+    ).toBe("19901105");
+  });
+
   test("prefers MM/DD/YYYY over DD/MM/YYYY when both are consistent (all days ≤ 12)", () => {
     expect(inferDateFormat(["01/05/1990", "03/12/1985", "06/08/2000"])).toBe(
       "MM/DD/YYYY",
@@ -2550,6 +2579,7 @@ describe("inferDateFormat — agreement with the date_of_birth parsing steps", (
     "01/15/19900",
     "1990-1-2",
     "19900102",
+    "01021990",
     "1990115",
     "02/30/1990",
     "13/01/1990",
@@ -2706,6 +2736,7 @@ describe("inferDateFormat — scanning", () => {
       "MM/DD/YYYY": ["01/15/1990", "06/28/1975", "12/31/2000"],
       "YYYY-MM-DD": ["1990-01-15", "1975-06-28", "2000-12-31"],
       YYYYMMDD: ["19900115", "19750628", "20001231"],
+      MMDDYYYY: ["01151990", "06281975", "12312000"],
       "MM-DD-YYYY": ["01-15-1990", "06-28-1975", "12-31-2000"],
       "MM/DD/YY": ["01/15/90", "06/28/75", "12/31/00"],
       "YYYY/MM/DD": ["1990/01/15", "1975/06/28", "2000/12/31"],
