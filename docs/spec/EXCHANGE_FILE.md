@@ -477,7 +477,8 @@ Limits:
 - A page's files are added by hand, for each promotion of `main` that changes
   what the page writes, and no check fails for a production build without a
   directory. The directories present cover every page production served from
-  `0.9.0-beta.1` to `b88e017e1`.
+  `0.9.0-beta.1` up to and including `fa83f9ffc`; the fixtures' README names
+  the served commits each directory covers.
 - A page's fixtures cover the shapes the fixtures' README lists, not every
   combination of settings the page writes.
 - A webrtc connection's `ice_provision` is refused at load from this build on.
