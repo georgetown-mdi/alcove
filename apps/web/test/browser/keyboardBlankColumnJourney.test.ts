@@ -286,7 +286,8 @@ const cleaningRow = () => page.getByRole("button", { name: /^Cleaning/ });
 /** The Cleaning tab's card, announcement and count, once the file is swept. */
 async function expectCleaningTab(shown: Shown): Promise<void> {
   if (shown === "stops") {
-    await expect.element(alarm()).toMatchTextContent(PROBLEM);
+    // More than one field can read the blank column, each with its own alarm.
+    await expect.element(alarm().first()).toMatchTextContent(PROBLEM);
     await expect.element(headerWarning().first()).toBeInTheDocument();
     await expect
       .element(page.getByText(/Coverage warning: Social Security number/))
