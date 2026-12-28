@@ -312,7 +312,7 @@ describe("PeerAbortError exemplar (unchanged)", () => {
     expect(err.name).toBe("PeerAbortError");
     expect(statesItsOwnNextStep(err)).toBe(true);
     expect(err.message).toContain(
-      "Your partner stopped the exchange. Their run shows the reason; contact them.",
+      "Your partner stopped the exchange. Contact them; if their run failed, it shows the reason.",
     );
   });
 });

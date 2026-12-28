@@ -361,6 +361,46 @@ test("a valid peer abort marker raises a terminal PeerAbortError, never delivere
   expect(data).toHaveLength(0);
 });
 
+test("close() after the peer's marker verified does not wait for the peer to take the last message", async () => {
+  const { client, files } = makeAbortTestClient();
+  const conn = await makeArmedConn(client, {
+    peerId: PEER_ID,
+    inactivityTimeoutMs: 60_000,
+  });
+  await conn.send({ a: 1 });
+  const unread = `${TEST_DIR}/${conn.lastSentFile}`;
+  expect(files.has(unread)).toBe(true);
+  plantPeerMarker(files, TOKEN_PEER);
+  const errP = nextError(conn);
+  conn.start();
+  expect(await errP).toBeInstanceOf(PeerAbortError);
+
+  conn.sealAbort();
+  await conn.close();
+  expect(files.has(unread)).toBe(false);
+});
+
+test("close() still waits for the peer to take the last message beside a marker that does not verify", async () => {
+  const { client, files } = makeAbortTestClient();
+  const conn = await makeArmedConn(client, {
+    peerId: PEER_ID,
+    inactivityTimeoutMs: 60_000,
+  });
+  await conn.send({ a: 1 });
+  const unread = `${TEST_DIR}/${conn.lastSentFile}`;
+  plantPeerMarker(files, TOKEN_SELF);
+  expect(await pollAndCollectErrors(conn)).toEqual([]);
+
+  conn.sealAbort();
+  let closed = false;
+  const closing = conn.close().then(() => (closed = true));
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  expect(closed).toBe(false);
+  expect(files.has(unread)).toBe(true);
+  files.delete(unread);
+  await closing;
+});
+
 test("a partner's abort frame waiting beside its marker fails the run with the frame's cause", async () => {
   const { client, files } = makeAbortTestClient();
   const conn = await makeArmedConn(client, { peerId: PEER_ID });

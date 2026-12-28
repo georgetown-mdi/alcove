@@ -647,7 +647,7 @@ rotation then follows the [persist-before-success
 ordering](MANAGED_EXCHANGE_CUSTODY.md#persist-before-success-ordering) in that role: a responder writes
 the [rotation-in-flight marker](MANAGED_EXCHANGE_CUSTODY.md#the-rotation-in-flight-marker) and keeps no
 previous secret, and an initiator keeps `previousSharedSecret`. A run that
-fails after the key exchange, other than by a cancel or the partner's own
+fails or is cancelled after the key exchange, other than by the partner's own
 abort, writes the abort marker a one-off run writes, to the folder it writes to,
 so the partner stops waiting.
 

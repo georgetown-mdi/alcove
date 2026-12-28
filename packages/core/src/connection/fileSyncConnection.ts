@@ -1048,13 +1048,15 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
   }
 
   /**
-   * Writes this party's abort marker on a terminal fault, pre-empting a later
-   * sealAbort(). Idempotent: every caller gets the same promise, and absorbs its
-   * rejection. Best-effort: a failed write leaves no marker, and the peer falls
-   * back to its silence timeout.
+   * Writes this party's abort marker on a terminal fault or a stop,
+   * pre-empting a later sealAbort(). Idempotent: every caller gets the same
+   * promise, and absorbs its rejection. Best-effort: a failed write leaves no
+   * marker, and the peer falls back to its silence timeout. `totalBudgetMs`
+   * bounds the whole write, which close() waits for. Writes nothing once the
+   * partner's own marker was read.
    */
-  writeAbortMarker(): Promise<void> {
-    return this.abortMarker.writeMarker();
+  writeAbortMarker(totalBudgetMs?: number): Promise<void> {
+    return this.abortMarker.writeMarker(totalBudgetMs);
   }
 
   /**
@@ -1118,10 +1120,12 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
       }
       // Delete mode only: wait for the peer to consume the terminal frame so
       // cleanup() does not delete it unread. Retain mode never deletes a
-      // message, so the frame stays on disk for the peer.
+      // message, so the frame stays on disk for the peer. A peer whose marker
+      // verified has ended its run and reads no more.
       if (
         this.lastSentFile !== undefined &&
         this.lastSentFile !== this.unreadSentFile &&
+        !this.abortMarker.peerMarkerVerified &&
         !this.options.retainFiles
       ) {
         const path = this.path;

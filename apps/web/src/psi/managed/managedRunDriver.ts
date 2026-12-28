@@ -143,6 +143,7 @@ import type {
   ManagedExchangeRunResult,
   ManagedRunSecretUsed,
 } from "./managedExchangeRun";
+import type { RunAbortMarker, RunConnection } from "../transport/runConnection";
 import type { BrowserHostKeyTrustDeps } from "../transport/browserSsh/browserHostKeyTrust";
 import type { DefaultRelayRefusal } from "../transport/defaultRelayRefusal";
 import type { ManagedInputSource } from "./managedInputHandle";
@@ -150,7 +151,6 @@ import type { ManagedRerunOptions } from "./managedRun";
 import type { ManagedRunRecordExpectation } from "./managedExchangeStore";
 import type { OnServerRefusalWait } from "../transport/serverRefusalRetry";
 import type { PeerCloseOutcome } from "../transport/waitForPeerClose";
-import type { RunConnection } from "../transport/runConnection";
 import type { RunnableManagedExchangeRecord } from "./managedExchangeRecord";
 
 const log = getLogger("managedRunDriver");
@@ -397,9 +397,17 @@ export function runManagedExchangeInBrowser(
   // stalls holds the record's lock until this close cuts the wait.
   let openTransport:
     { runConnection: RunConnection; mc: MessageConnection } | undefined;
+  // The abort marker the run's end writes: from the key exchange until the
+  // exchange itself completes, or the partner ends it.
+  let liveAbortMarker: RunAbortMarker | undefined;
+  const tellPartnerRunEnded = async (): Promise<void> => {
+    await liveAbortMarker?.write();
+  };
   const cutRunOnCancel = () => {
-    if (openTransport !== undefined)
-      void teardown(openTransport.runConnection, openTransport.mc);
+    if (openTransport === undefined) return;
+    // The close waits for the write, and stops the run without waiting.
+    void tellPartnerRunEnded();
+    void teardown(openTransport.runConnection, openTransport.mc);
   };
   signal.addEventListener("abort", cutRunOnCancel);
 
@@ -510,9 +518,10 @@ export function runManagedExchangeInBrowser(
           // opened connection beneath it.
           mc = auth.connection;
           openTransport = { runConnection, mc };
-          // From the key exchange to the exchange's end, a fault tells a
-          // waiting sftp partner at once, as the one-off run does.
+          // From the key exchange to the exchange's end, a fault or a cancel
+          // tells a waiting sftp partner at once, as the one-off run does.
           await runConnection.abortMarker?.arm(auth.sessionKey, exchangeRole);
+          liveAbortMarker = runConnection.abortMarker;
           const carried: ManagedRerunCarried = {
             mc,
             psiLibrary,
@@ -719,6 +728,7 @@ export function runManagedExchangeInBrowser(
             },
           );
           exchangeCompleted = true;
+          liveAbortMarker = undefined;
           // The disclosure has happened, so its record is appended BEFORE the
           // outputs are built and reported: nobody takes an unattended run's
           // completion download, an attended run's tab can close on it, and a
@@ -757,15 +767,14 @@ export function runManagedExchangeInBrowser(
           builtOutputs = true;
           return outputs;
         } catch (error) {
-          // Not on a cancel, and not echoing the partner's own abort.
-          const { abortMarker } = carried.runConnection;
+          // A cancel told the partner in cutRunOnCancel, and the partner's own
+          // abort is not echoed.
           if (
-            abortMarker !== undefined &&
-            !exchangeCompleted &&
-            !signal.aborted &&
-            !causeChainSome(error, (link) => link instanceof PeerAbortError)
+            liveAbortMarker !== undefined &&
+            causeChainSome(error, (link) => link instanceof PeerAbortError)
           )
-            await abortMarker.write();
+            liveAbortMarker = undefined;
+          if (!signal.aborted) await tellPartnerRunEnded();
           await fileTerminatedDisclosure(
             record.id,
             error,
@@ -1232,8 +1241,8 @@ async function teardown(
   runConnection: RunConnection,
   mc: MessageConnection,
 ): Promise<void> {
-  // A marker written on a fault has already decided; otherwise the close
-  // would wait out the marker's grace before ending the session.
+  // A marker written on a fault or a cancel has already decided; otherwise
+  // the close would wait out the marker's grace before ending the session.
   runConnection.abortMarker?.seal();
   try {
     runConnection.release();

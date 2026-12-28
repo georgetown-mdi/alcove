@@ -55,6 +55,16 @@ export interface RunningCli {
    * process is the CLI itself only with `eventStream`; see {@link startCli}.
    */
   kill: () => Promise<FinishedCli>;
+  /**
+   * Send the process a signal it can handle, without waiting for it. The
+   * process is the CLI itself only with `eventStream`; see {@link startCli}.
+   */
+  signal: (name: NodeJS.Signals) => void;
+  /**
+   * Resolve once what the run wrote to fd 3 matches `pattern`. Rejects if the
+   * run exits or the wait elapses first.
+   */
+  eventMatching: (pattern: RegExp, timeoutMs: number) => Promise<void>;
 }
 
 /**
@@ -103,9 +113,11 @@ export function startCli(params: {
   let timedOut = false;
   const stdoutWaiters: Array<() => void> = [];
   const fd3: Buffer[] = [];
+  const fd3Waiters: Array<() => void> = [];
   if (eventStream)
     (child.stdio[3] as NodeJS.ReadableStream).on("data", (data: Buffer) => {
       fd3.push(data);
+      for (const notify of fd3Waiters.splice(0)) notify();
     });
 
   child.stdout?.on("data", (data: Buffer) => {
@@ -162,6 +174,7 @@ export function startCli(params: {
   let exited = false;
   void finished.then(() => {
     exited = true;
+    for (const notify of fd3Waiters.splice(0)) notify();
   });
 
   return {
@@ -208,6 +221,31 @@ export function startCli(params: {
       child.kill("SIGKILL");
       return finished;
     },
+    signal: (name) => {
+      child.kill(name);
+    },
+    eventMatching: (pattern, waitMs) =>
+      new Promise<void>((resolve, reject) => {
+        const events = (): string => Buffer.concat(fd3).toString("utf8");
+        const fail = (reason: string): void => {
+          clearTimeout(timer);
+          reject(
+            new Error(
+              `${reason} before an event matched ${pattern}; the run had ` +
+                `written ${JSON.stringify(events())}\n${stderr}`,
+            ),
+          );
+        };
+        const timer = setTimeout(() => fail(`${waitMs}ms passed`), waitMs);
+        const attempt = (): void => {
+          if (pattern.test(events())) {
+            clearTimeout(timer);
+            resolve();
+          } else if (exited) fail("the run exited");
+          else fd3Waiters.push(attempt);
+        };
+        attempt();
+      }),
   };
 }
 

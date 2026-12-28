@@ -2370,7 +2370,7 @@ describe("the authenticated abort marker", () => {
     expect(abortMarker.write).not.toHaveBeenCalled();
   });
 
-  test("is not written when the operator cancels the run", async () => {
+  test("is written once when the operator cancels the run, before the session closes", async () => {
     const { acquire, abortMarker } = markerRun();
     const controller = new AbortController();
     mockedRunExchange.mockImplementation(() => {
@@ -2384,7 +2384,61 @@ describe("the authenticated abort marker", () => {
       ...seams(),
     });
 
-    expect(abortMarker.arm).toHaveBeenCalledTimes(1);
+    expect(abortMarker.write).toHaveBeenCalledTimes(1);
+    expect(abortMarker.write.mock.invocationCallOrder[0]).toBeLessThan(
+      abortMarker.seal.mock.invocationCallOrder[0],
+    );
+  });
+
+  test("a write that does not finish leaves the cancel closing the session at once", async () => {
+    const { acquire, abortMarker } = markerRun();
+    abortMarker.write.mockImplementation(() => new Promise<void>(() => {}));
+    const controller = new AbortController();
+    mockedRunExchange.mockImplementation(() => {
+      controller.abort();
+      return Promise.reject(new ConnectionError("connection closed", "closed"));
+    });
+
+    await runExchangeLifecycle({
+      acquire,
+      signal: controller.signal,
+      ...seams(),
+    });
+
+    expect(abortMarker.write).toHaveBeenCalledTimes(1);
+    expect(abortMarker.seal).toHaveBeenCalledTimes(1);
+  });
+
+  test("is not written when the operator cancels before the key exchange completes", async () => {
+    const { acquire, abortMarker } = markerRun();
+    const controller = new AbortController();
+    mockedAuthenticate.mockImplementation(() => {
+      controller.abort();
+      return Promise.reject(new ConnectionError("connection closed", "closed"));
+    });
+
+    await runExchangeLifecycle({
+      acquire,
+      signal: controller.signal,
+      ...seams(),
+    });
+
+    expect(abortMarker.write).not.toHaveBeenCalled();
+  });
+
+  test("is not written when the operator cancels while the results are built", async () => {
+    const { acquire, abortMarker } = markerRun();
+    const controller = new AbortController();
+    const s = seams();
+    s.generateOutput.mockImplementation(() => {
+      controller.abort();
+      throw new Error("the results file could not be built");
+    });
+
+    await runExchangeLifecycle({ acquire, signal: controller.signal, ...s });
+
+    expect(controller.signal.aborted).toBe(true);
+    expect(abortMarker.seal).toHaveBeenCalled();
     expect(abortMarker.write).not.toHaveBeenCalled();
   });
 

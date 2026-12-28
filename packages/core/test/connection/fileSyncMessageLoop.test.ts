@@ -565,6 +565,51 @@ describe("FileSyncMessageLoop counter commit points", () => {
     );
   });
 
+  test("a send made while another is in flight waits for it and takes the next seq", async () => {
+    // The timestamped names show the seq each message took.
+    const files = new Map<string, Buffer>();
+    const f = makeLoop({ timestampInFilename: true }, {}, files);
+    const realRename = f.client.rename.bind(f.client);
+    let finishFirst!: () => void;
+    const firstRename = new Promise<void>((resolve) => (finishFirst = resolve));
+    const renames: string[] = [];
+    f.client.rename = async (from: string, to: string) => {
+      renames.push(to);
+      if (renames.length === 1) await firstRename;
+      await realRename(from, to);
+      // The partner reads each message as it lands.
+      files.delete(to);
+    };
+
+    const first = f.loop.send({ a: 1 });
+    await vi.waitFor(() => expect(renames).toHaveLength(1));
+    const second = f.loop.send({ a: 2 });
+    await cancellableDelay(20, new AbortController().signal);
+    expect(renames).toHaveLength(1);
+
+    finishFirst();
+    await Promise.all([first, second]);
+    expect(renames[0]).toMatch(/-000-\d+\.json$/);
+    expect(renames[1]).toMatch(/-001-\d+\.json$/);
+    expect(f.loop.seq).toBe(2);
+  });
+
+  test("a failed send does not fail the one waiting behind it", async () => {
+    const f = makeLoop();
+    const realRename = f.client.rename.bind(f.client);
+    let renames = 0;
+    f.client.rename = async (from: string, to: string) => {
+      renames += 1;
+      if (renames === 1) throw new Error("rename failed");
+      return realRename(from, to);
+    };
+    const first = f.loop.send({ a: 1 });
+    const second = f.loop.send({ a: 2 });
+    await expect(first).rejects.toThrow("rename failed");
+    await expect(second).resolves.toBeUndefined();
+    expect(f.loop.seq).toBe(1);
+  });
+
   test("send() refuses a message past the highest counter a file name holds", async () => {
     const files = new Map<string, Buffer>();
     const f = makeLoop({ timestampInFilename: true }, {}, files);

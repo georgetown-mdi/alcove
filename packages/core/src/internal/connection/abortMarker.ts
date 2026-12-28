@@ -188,6 +188,11 @@ export class AbortMarkerSubsystem {
   private abortDecision: Promise<"write" | "seal"> | undefined;
   private resolveAbortDecision: ((d: "write" | "seal") => void) | undefined;
   private abortDecisionResolved = false;
+  /**
+   * True once the partner's own marker verified: that partner has ended its
+   * run, so writeMarker() has nobody to tell and close() nobody to wait for.
+   */
+  peerMarkerVerified = false;
 
   constructor(deps: AbortMarkerDeps) {
     this.deps = deps;
@@ -240,6 +245,7 @@ export class AbortMarkerSubsystem {
     this.peerAbortToken = peerToken;
     this.abortMarkerWritten = false;
     this.abortDecisionResolved = false;
+    this.peerMarkerVerified = false;
     this.pendingAbortWrite = undefined;
     this.abortDecision = new Promise<"write" | "seal">((resolve) => {
       this.resolveAbortDecision = resolve;
@@ -272,19 +278,27 @@ export class AbortMarkerSubsystem {
   }
 
   /**
-   * Triggered by the orchestrator's catch on a terminal organic fault
-   * (directory still writable). Resolves the abort decision to "write"
-   * (pre-empting a later seal()) and memoizes the bounded marker write,
+   * Triggered by the orchestrator on a terminal organic fault (directory
+   * still writable) or when the operator stops the run. Resolves the abort
+   * decision to "write" (pre-empting a later seal()) and memoizes the bounded
+   * marker write,
    * returning the same promise to every caller -- the parked close() and
    * the catch both await it. Idempotent and best-effort: a faulted write
    * simply leaves no marker, and the peer falls back to the peer-silence
    * hedge. Rejection is absorbed by both awaiters (close() must stay
-   * non-throwing).
+   * non-throwing). Writes nothing once the partner's own marker verified.
+   *
+   * `totalBudgetMs` bounds the whole write, below the budget each of its
+   * operations has; the first caller's applies.
    */
-  writeMarker(): Promise<void> {
+  writeMarker(totalBudgetMs?: number): Promise<void> {
+    if (this.peerMarkerVerified) {
+      this.seal();
+      return Promise.resolve();
+    }
     this.resolveAbortDecisionOnce("write");
     if (this.pendingAbortWrite === undefined)
-      this.pendingAbortWrite = this.runAbortMarkerWrite();
+      this.pendingAbortWrite = this.runAbortMarkerWrite(totalBudgetMs);
     return this.pendingAbortWrite;
   }
 
@@ -300,9 +314,23 @@ export class AbortMarkerSubsystem {
   // running before the poll loop looks for unexpected files. A delete on the
   // already-sick transport that just failed the rename would only add
   // another bounded wait for no gain over the self-heal.
-  private async runAbortMarkerWrite(): Promise<void> {
+  private async runAbortMarkerWrite(totalBudgetMs?: number): Promise<void> {
     const inputs = this.abortWriteInputs;
     if (inputs === undefined || this.abortMarkerWritten) return;
+    const deadlineMs =
+      totalBudgetMs === undefined ? Infinity : Date.now() + totalBudgetMs;
+    const withinBudget = (
+      op: Promise<unknown>,
+      operation: string,
+    ): Promise<unknown> => {
+      const budgetMs = Math.min(
+        ABORT_MARKER_WRITE_BUDGET_MS,
+        Math.max(0, deadlineMs - Date.now()),
+      );
+      return this.deps.runBudgeted(op, budgetMs, () =>
+        this.deps.stalledError(operation, budgetMs),
+      );
+    };
     // Signal teardown before issuing the write so its own re-dial is exempt from
     // the transport's mid-exchange reconnection cap: this write is the fast-fail
     // marker a waiting peer most needs precisely when a capping server has just
@@ -312,42 +340,27 @@ export class AbortMarkerSubsystem {
     inputs.client.beginTeardown?.();
     const finalPath = joinFileSyncPath(inputs.path, inputs.finalName);
     if (inputs.writeWithoutRenaming) {
-      await this.deps.runBudgeted(
+      await withinBudget(
         inputs.client.put(inputs.body, finalPath, {
           flags: "w",
           encoding: "utf-8",
         }),
-        ABORT_MARKER_WRITE_BUDGET_MS,
-        () =>
-          this.deps.stalledError(
-            `abort marker write to ${finalPath}`,
-            ABORT_MARKER_WRITE_BUDGET_MS,
-          ),
+        `abort marker write to ${finalPath}`,
       );
       this.markWritten(inputs.finalName);
       return;
     }
     const tempPath = joinFileSyncPath(inputs.path, `temp-${uuidv4()}.tmp`);
-    await this.deps.runBudgeted(
+    await withinBudget(
       inputs.client.put(inputs.body, tempPath, {
         flags: "w",
         encoding: "utf-8",
       }),
-      ABORT_MARKER_WRITE_BUDGET_MS,
-      () =>
-        this.deps.stalledError(
-          `abort marker write to ${tempPath}`,
-          ABORT_MARKER_WRITE_BUDGET_MS,
-        ),
+      `abort marker write to ${tempPath}`,
     );
-    await this.deps.runBudgeted(
+    await withinBudget(
       inputs.client.rename(tempPath, finalPath),
-      ABORT_MARKER_WRITE_BUDGET_MS,
-      () =>
-        this.deps.stalledError(
-          `abort marker rename to ${finalPath}`,
-          ABORT_MARKER_WRITE_BUDGET_MS,
-        ),
+      `abort marker rename to ${finalPath}`,
     );
     this.markWritten(inputs.finalName);
   }
@@ -363,7 +376,7 @@ export class AbortMarkerSubsystem {
    * Declares "no marker coming" -- called at the top of the orchestrator's
    * doCleanup on every terminal path. A no-op once a writeMarker() has
    * pre-empted it. The single chokepoint that frees a parked close() on the
-   * clean-completion, signal, and echo paths so teardown does not block on
+   * clean-completion and echo paths so teardown does not block on
    * the grace period. Pure synchronous one-shot; safe on an unarmed
    * connection (it just latches a resolution the skipped close() gate
    * never reads).
@@ -409,6 +422,7 @@ export class AbortMarkerSubsystem {
     this.abortDecision = undefined;
     this.resolveAbortDecision = undefined;
     this.abortDecisionResolved = false;
+    this.peerMarkerVerified = false;
   }
 
   // Reads and verifies a present `<peerId>-abort-<n>.json` against the
@@ -490,7 +504,9 @@ export class AbortMarkerSubsystem {
       const decoded = fromBase64Url((parsed as { token: string }).token);
       // Constant-time, length-mismatch-safe: a wrong-length decode returns false
       // without a separate length check.
-      return bytesEqual(decoded, peerToken);
+      if (!bytesEqual(decoded, peerToken)) return false;
+      this.peerMarkerVerified = true;
+      return true;
     } catch (err) {
       if (err instanceof UsageError) throw err;
       // JSON/parse failure, base64url decode failure, or a transient read

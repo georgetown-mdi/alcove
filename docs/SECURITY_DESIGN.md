@@ -1,7 +1,7 @@
 ---
 title: "Alcove Security Design"
 review_owner: "Alcove maintainers"
-last_reviewed: "2026-12-27"
+last_reviewed: "2026-12-28"
 ---
 
 # Alcove security
@@ -321,7 +321,7 @@ The wrap begins once the key exchange has produced the session key. Three kinds 
 
 - **The key-exchange handshake frames** -- each party's version hello, ephemeral public key and request-encryption flag, the confirmation MACs, the rotation-history proofs, the initiator's wrapped rotation value and previous-secret flag, and, on a handshake that fails, an abort that can hold a behind notice ([KEY_EXCHANGE.md](spec/KEY_EXCHANGE.md#p-256-authenticated-key-exchange), Message flow). In a shared folder they are ordinary files; on SFTP the SSH session protects them. The handshake is authenticated, so tampering with them fails the exchange.
 - **The rendezvous hello and joining files**, written before the key exchange, which hold the two bilateral mode flags.
-- **The abort marker** a failing party leaves for its partner, which holds a version marker and one token derived from the session key.
+- **The abort marker** a party whose run failed or was stopped leaves for its partner, which holds a version marker and one token derived from the session key.
 
 [COMPLIANCE.md's SC-8 row](COMPLIANCE.md#nist-sp-800-53) states the exceptions in the form an assessor asks for.
 
@@ -332,7 +332,7 @@ The file-sync channels are also hardened against a hostile server admin. Each bo
 - **Directory-listing bound.** Caps on entry count and name length, enforced as the listing streams in, bound the same memory exhaustion reached by directory enumeration.
 - **Liveness bounds.** Per-operation deadlines and idle windows fast-fail each read and write; a whole-exchange budget bounds every transport await; and a connect-probe bound covers the one call outside that budget. All surface as a `UsageError` subclass that every transport consumer treats as terminal.
 - **SFTP fatal-packet crash safety.** A guarded error listener turns a malformed SFTP reply packet into a handled failure rather than a crash before cleanup.
-- **Authenticated abort marker.** A party that fails terminally writes an authenticated abort marker so a parked peer fails fast instead of waiting out the full inactivity budget. The token is keyed from the session key, so a hostile admin cannot forge an abort against a live peer. The marker's filename and token construction are in [CHANNEL_SECURITY.md](spec/CHANNEL_SECURITY.md#authenticated-abort-marker) and [FILE_SYNC.md](spec/FILE_SYNC.md).
+- **Authenticated abort marker.** A party whose run fails terminally or is stopped writes an authenticated abort marker so a parked peer fails fast instead of waiting out the full inactivity budget. The token is keyed from the session key, so a hostile admin cannot forge an abort against a live peer. The marker's filename and token construction are in [CHANNEL_SECURITY.md](spec/CHANNEL_SECURITY.md#authenticated-abort-marker) and [FILE_SYNC.md](spec/FILE_SYNC.md).
 
 Every WebRTC exchange, CLI and web, applies the application AEAD, over DTLS on the data channel and over TLS on the WebSocket relay's connection below. A coordination server controls the signaling it relays and could otherwise place itself between the two parties, so the application wrap, keyed by the authenticated key exchange that server cannot complete, keeps exchange content from it. Every WebRTC exchange runs the P-256 authenticated key exchange immediately after its connection opens, so a wrong or expired secret fails closed before any PSI frame, and no secret-less (quick exchange) WebRTC rendezvous is offered. An envelope altered in transit fails closed as a `security` error.
 

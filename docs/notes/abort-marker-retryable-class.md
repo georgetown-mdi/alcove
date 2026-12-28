@@ -8,7 +8,7 @@ _Status: design only; nothing is built. Building waits on an observed base rate 
 
 ## The problem
 
-A file-sync party writes the authenticated abort marker on every terminal post-handshake fault with its directory still writable (the catch gate in `apps/cli/src/protocol.ts`). The waiting party reads one as a `PeerAbortError`, which `apps/cli/src/util/exit.ts` maps to 76 with the fixed "contact your partner" step. That is right for a partner refusal and wrong for the partner's own transport stall or drop: the writer's own run exits 69, or for a stall states "check the endpoint and the peer, then retry", while the reader is told not to retry. On a schedule, the reader's supervisor stops and alerts on a fault the next scheduled run on both sides would clear.
+A file-sync party writes the authenticated abort marker on every terminal post-handshake fault with its directory still writable (`tellPartnerRunEnded` in `apps/cli/src/protocol.ts`). The waiting party reads one as a `PeerAbortError`, which `apps/cli/src/util/exit.ts` maps to 76 with the fixed "contact your partner" step. That is right for a partner refusal and wrong for the partner's own transport stall or drop: the writer's own run exits 69, or for a stall states "check the endpoint and the peer, then retry", while the reader is told not to retry. On a schedule, the reader's supervisor stops and alerts on a fault the next scheduled run on both sides would clear.
 
 ## The design: the class is bound into the token's derivation label
 
@@ -40,7 +40,7 @@ The retryable form is outside the `partner-refused` class of `classifyFailure`, 
 
 ## Which writer faults are retryable
 
-The catch gate lets through every post-arm fault on an incomplete exchange with no signal. The rule: **retryable when the writer's own run tells its supervisor a retry may succeed** -- its own exit 69, plus the two 64s whose own next step is a retry.
+The catch gate lets through every post-arm fault on an incomplete exchange. The rule: **retryable when the writer's own run tells its supervisor a retry may succeed** -- its own exit 69, plus the two 64s whose own next step is a retry.
 
 Retryable:
 
@@ -48,6 +48,8 @@ Retryable:
 - `TransportOperationStalledError`: exits 64, but its own step is to retry once the server recovers.
 - `TransportWriteIndeterminateError` (69), and the spent-slot `UsageError` the next `send()` raises after it (64). Both prescribe a fresh exchange, which a retry into the same directory is, since the next entry scan sweeps the marker.
 - A frame failing the AEAD integrity or ordering check: `security`-kind but not an `AuthenticationError`, 69 on the writer. A retry runs under a fresh session key, so a transient corruption clears; a repeated tamper fails the writer's retries as well, and a supervisor's retry cap bounds both.
+
+A stop by the writer's operator writes the marker too (exit 130 or 143, or a cancel in the web application). It is no fault, so the rule above does not place it; until a build of this design rules on it, it reads as final.
 
 Final:
 

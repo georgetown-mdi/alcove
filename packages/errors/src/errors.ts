@@ -707,8 +707,8 @@ export class PeerAbortError extends ConnectionError {
   constructor(
     options?: ErrorOptions,
     partnerReason?: string,
-    message = "Your partner stopped the exchange. Their run shows the " +
-      "reason; contact them.",
+    message = "Your partner stopped the exchange. Contact them; if " +
+      "their run failed, it shows the reason.",
   ) {
     super(message, "transport", options);
     this.name = "PeerAbortError";
