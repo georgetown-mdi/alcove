@@ -4,6 +4,7 @@ import {
   computeFieldCoverage,
   createFieldCoverageAccumulator,
   isSilentEmpty,
+  producesNoValue,
 } from "../src/fieldCoverage.ts";
 import type { CSVRow } from "@alcove/csv/file";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
@@ -84,6 +85,29 @@ describe("computeFieldCoverage: the silent-empty defense", () => {
     expect(coverage.produced).toBe(3);
     expect(coverage.rate).toBe(1);
     expect(isSilentEmpty(coverage)).toBe(false);
+  });
+
+  test("a field with no value in any row is told apart from one with a value", () => {
+    const steps = [{ function: "trim_whitespace" as const }];
+    const standardization: Standardization = [
+      { output: "first_name", input: "blank", steps },
+      { output: "last_name", input: "late", steps },
+      { output: "ssn", input: "absent", steps },
+    ];
+    const rows = [
+      { blank: " ", late: "" },
+      { blank: "", late: "Mary" },
+    ];
+    const coverages = computeFieldCoverage(rows, standardization);
+    expect(coverages.map((coverage) => coverage.onlyEmptyValues)).toEqual([
+      true,
+      undefined,
+      undefined,
+    ]);
+    expect(coverages.map(producesNoValue)).toEqual([true, false, true]);
+    expect(
+      computeFieldCoverage([], standardization).map(producesNoValue),
+    ).toEqual([false, false, false]);
   });
 
   test("a fan-out (multi-value) row counts once, never more than the row it is", () => {

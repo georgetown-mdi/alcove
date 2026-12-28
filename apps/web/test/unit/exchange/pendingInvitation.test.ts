@@ -135,6 +135,37 @@ describe("the invitation kept for a resume", () => {
     expect(pending?.invitation.includeMatchingKey).toBe(true);
   });
 
+  test("keeps the columns allowed to be blank, and a resume runs under them", async () => {
+    const minted = await generateInvitation({
+      allowedRelays: undefined,
+      inviterName: "County Health Dept",
+      file: Readable.from(CSV),
+      location,
+      allowedBlankColumns: ["dob", "not in the file"],
+    });
+    expect(minted.allowedBlankColumns).toEqual(["dob"]);
+    writePendingInvitation(minted, context);
+
+    const pending = await readPendingInvitation(new Date());
+    if (pending === undefined) throw new Error("no pending invitation");
+    const outcome = await resumeFromChosenFile(pending, Readable.from(CSV));
+    if (outcome.kind !== "resumed") throw new Error(outcome.kind);
+    expect(outcome.invitation).toEqual(minted);
+  });
+
+  test.each([
+    ["no list", "dob"],
+    ["a column the file lacks", ["ssn"]],
+  ])("does not offer an entry allowing %s to be blank", async (_, allowed) => {
+    writePendingInvitation(await mint(), context);
+    const entry = JSON.parse(storage.getItem(STORAGE_KEY) ?? "") as object;
+    storage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ ...entry, allowedBlankColumns: allowed }),
+    );
+    expect(await readPendingInvitation(new Date())).toBeUndefined();
+  });
+
   test("keeps the allowed relays the mint took, and a resume runs under them", async () => {
     const minted = await generateInvitation({
       allowedRelays: ["relay.example.org", "backup.example.org:443"],

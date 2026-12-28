@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 
+import { MatchingColumnBlankError } from "@alcove/errors/errors";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
@@ -34,6 +35,7 @@ import {
   allowedRelaysRemovable,
   allowedRelaysShown,
   allowsNoRelay,
+  blankColumnsShown,
   commandLineRunListsRelay,
   csvDelimiterChoiceFrom,
   delimiterRecheckFrom,
@@ -339,6 +341,45 @@ describe("each edit reaches the export and the next run", () => {
     ).toBeUndefined();
   });
 
+  /** A run over an input whose dob column is blank in every row. */
+  const runOverBlankDob = (record: ManagedExchangeRecord) =>
+    prepareManagedRerunExchange(
+      record.exchangeFile,
+      rows.map((row) => ({ ...row, dob: "" })),
+      columns,
+    );
+
+  test("the columns allowed to be blank, through an import back", () => {
+    expect(() => runOverBlankDob(runnableRecord())).toThrow(
+      MatchingColumnBlankError,
+    );
+    const edited = readBack(
+      save(runnableRecord(), { allowedBlankColumns: ["dob"] }),
+    );
+    expect(runOverBlankDob(edited).rowCount).toBe(1);
+
+    const { text } = composeManagedCronExport(
+      runnableManagedExchangeOrRefuse(edited),
+    ).config;
+    expect(text).toMatch(/^format_version: 5$/m);
+    expect(text).toMatch(/^allowed_blank_columns:\n {2}- dob$/m);
+
+    const imported = readManagedCommandLineConfiguration(text);
+    expect(imported.exchangeFile.allowedBlankColumns).toEqual(["dob"]);
+    expect(runOverBlankDob(imported).rowCount).toBe(1);
+  });
+
+  test("clearing the columns allowed to be blank drops them from both", () => {
+    const edited = readBack(
+      save(runnableRecord({ allowedBlankColumns: ["dob"] }), {
+        allowedBlankColumns: [],
+      }),
+    );
+
+    expect(exported(edited)).not.toHaveProperty("allowedBlankColumns");
+    expect(() => runOverBlankDob(edited)).toThrow(MatchingColumnBlankError);
+  });
+
   test("the separator", () => {
     const edited = readBack(
       save(runnableRecord(), { delimiter: { option: ";", other: "" } }),
@@ -387,7 +428,7 @@ describe("each edit reaches the export and the next run", () => {
     ).toBeUndefined();
   });
 
-  test("an imported configuration exports back with all four edits and nothing else changed", () => {
+  test("an imported configuration exports back with all five edits and nothing else changed", () => {
     const source = stringifyYaml(
       snakeizeKeys({
         ...storedDocument({ csvDelimiter: "|" }),
@@ -399,6 +440,7 @@ describe("each edit reaches the export and the next run", () => {
     const edited = save(imported, {
       ownColumns: "disclosed",
       matchingKey: true,
+      allowedBlankColumns: ["dob"],
       delimiter: { option: ";", other: "" },
       retentionNote: note,
     });
@@ -411,13 +453,40 @@ describe("each edit reaches the export and the next run", () => {
         ),
       ),
     ).toEqual({
-      formatVersion: 1,
       ...parseExchangeSpec(parseSensitiveYaml(source, "import")),
+      formatVersion: 5,
       includeOwnColumns: "disclosed",
       includeMatchingKey: true,
+      allowedBlankColumns: ["dob"],
       csvDelimiter: ";",
       retentionDisposition: note,
     });
+  });
+});
+
+describe("the columns the May be blank checkboxes are offered for", () => {
+  const stoppedOver = {
+    at: "2026-07-14T09:00:00.000Z",
+    outcome: "failed" as const,
+    failureKind: "matching-column-blank" as const,
+    blankColumns: [
+      { name: "dob", type: "date_of_birth" as const },
+      { name: "last_name", type: "last_name" as const },
+    ],
+  };
+
+  test("are the ones the last run stopped on, then the ones allowed, each once", () => {
+    expect(blankColumnsShown(storedDocument(), undefined)).toEqual([]);
+    expect(blankColumnsShown(storedDocument(), stoppedOver)).toEqual([
+      "dob",
+      "last_name",
+    ]);
+    expect(
+      blankColumnsShown(
+        storedDocument({ allowedBlankColumns: ["first_name", "dob"] }),
+        stoppedOver,
+      ),
+    ).toEqual(["dob", "last_name", "first_name"]);
   });
 });
 

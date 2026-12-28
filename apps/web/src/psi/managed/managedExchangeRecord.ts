@@ -86,7 +86,6 @@ import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingC
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { FormatMigrations } from "@alcove/document-schema/formatMigration";
 import type { KeyFile } from "@alcove/core/config/keyFile";
-
 import type { RotationHistoryEntry } from "@alcove/core/rotationHistory";
 import type { TurnKeyFailure } from "../transport/providerTurn";
 import type { ZodType } from "zod";
