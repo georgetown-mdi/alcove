@@ -221,6 +221,64 @@ test("invite: Create is held while the column is not allowed to be blank", async
   await expectStepAccessible(app.container);
 });
 
+/** The SSN field's card on the Cleaning tab, opened. */
+async function openSsnCard(): Promise<void> {
+  await expectHeadingFocused("Cleaning");
+  await page
+    .getByRole("button", { name: /^Social Security number/ })
+    .first()
+    .click();
+}
+
+const alarm = () => page.getByTestId("coverage-silent-empty");
+const headerWarning = () => page.getByTestId("field-card-coverage-warning");
+
+/** What the Cleaning tab says of the blank column, allowed to be or not. */
+async function expectCleaningTabWarns(warns: boolean): Promise<void> {
+  if (warns) {
+    await expect.element(alarm()).toMatchTextContent(PROBLEM);
+    await expect.element(headerWarning().first()).toBeInTheDocument();
+    await expect
+      .element(page.getByText(/Coverage warning: Social Security number/))
+      .toBeInTheDocument();
+    return;
+  }
+  await expect
+    .element(page.getByTestId("coverage-allowed-blank"))
+    .toMatchTextContent(
+      'produces no Social Security number in any row. It is marked "May be blank".',
+    );
+  expect(alarm().query()).toBeNull();
+  expect(headerWarning().query()).toBeNull();
+  expect(page.getByText(/Coverage warning/).query()).toBeNull();
+}
+
+test.each([false, true])(
+  "invite: the Cleaning tab, with the column allowed to be blank: %s",
+  async (allowed) => {
+    await inviteToColumns();
+    await expect.element(checkbox()).toBeInTheDocument();
+    if (allowed) await toggle(mayBeBlank);
+    await activate(control("button", "Continue to review & create"));
+    await expectHeadingFocused(/Review/);
+    await activate(control("button", /^Cleaning/));
+    await openSsnCard();
+    await expectCleaningTabWarns(!allowed);
+  },
+);
+
+test.each([false, true])(
+  "accept: the Cleaning tab, with the column allowed to be blank: %s",
+  async (allowed) => {
+    await acceptToColumns();
+    await expect.element(checkbox()).toBeInTheDocument();
+    if (allowed) await toggle(mayBeBlank);
+    await activate(control("button", /^Cleaning/));
+    await openSsnCard();
+    await expectCleaningTabWarns(!allowed);
+  },
+);
+
 test("accept: the blank column holds the start until it may be blank", async () => {
   await acceptToColumns();
   await expect.element(checkbox()).not.toBeChecked();

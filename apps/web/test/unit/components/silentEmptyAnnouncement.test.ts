@@ -45,6 +45,7 @@ function announce(
     rates,
     standardization: overrides.standardization ?? standardization,
     declaredFields: overrides.declaredFields ?? declaredFields,
+    allowedBlankColumns: undefined,
   });
 }
 

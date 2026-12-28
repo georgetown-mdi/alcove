@@ -64,12 +64,43 @@ export function allowedBlankColumnsField(
 /** Whether the sweep `rates` found no value for the field `transformation`
  * cleans. A field it has not counted from that input column yet counts as
  * having one. */
-export function sweptWithoutValue(
+function sweptWithoutValue(
   { output, input }: Pick<Standardization[number], "output" | "input">,
   rates: ReadonlyMap<string, FieldValueCoverage>,
 ): boolean {
   const rate = rates.get(output);
   return rate !== undefined && rate.input === input && producesNoValue(rate);
+}
+
+/** Whether the sweep `rate` found no value in any row of a column not allowed
+ * to be blank: what a Cleaning tab warns of. */
+export function blankNotAllowed(
+  rate: FieldValueCoverage,
+  allowed: ReadonlyArray<string> | undefined,
+): boolean {
+  return producesNoValue(rate) && allowed?.includes(rate.input) !== true;
+}
+
+/** The columns an element of one of `terms`' keys reads: the ones a run stops
+ * over when they are blank and not allowed to be. */
+export function columnsMatchedOn({
+  terms,
+  standardization,
+  metadata,
+}: {
+  terms: LinkageTerms;
+  standardization: Standardization;
+  metadata: Metadata;
+}): Set<string> {
+  return new Set(
+    blankMatchingColumns({
+      terms,
+      standardization,
+      metadata,
+      allowedBlankColumns: [],
+      hasValue: () => false,
+    }).map(({ name }) => name),
+  );
 }
 
 /** The columns `terms`' keys match on that the sweep `rates` found no value
@@ -121,14 +152,27 @@ export function blankColumnsClause(
   );
 }
 
+function capitalized(clause: string): string {
+  return clause.charAt(0).toUpperCase() + clause.slice(1);
+}
+
+/** What is said of blank `columns` allowed to be, which stop nothing. */
+export function allowedBlankColumnsNote(
+  columns: ReadonlyArray<BlankMatchingColumn>,
+): string {
+  return (
+    `${capitalized(blankColumnsClause(columns))}. ` +
+    `${columns.length === 1 ? "It is" : "They are"} marked ` +
+    `"${BLANK_COLUMN_LABEL}".`
+  );
+}
+
 /** {@link blankColumnsClause} as a sentence that says what it stops. */
 export function blankColumnsSentence(
   columns: ReadonlyArray<BlankMatchingColumn>,
 ): string {
-  const clause = blankColumnsClause(columns);
   return (
-    clause.charAt(0).toUpperCase() +
-    clause.slice(1) +
+    capitalized(blankColumnsClause(columns)) +
     `, so ${columns.length === 1 ? "it" : "they"} cannot be used for matching.`
   );
 }

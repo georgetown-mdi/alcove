@@ -113,7 +113,7 @@ export function StandardizationCards({
    * and the editor-wide announcer; this is the visible per-card half). A render-prop,
    * not a boolean, so the worker-backed hook stays out of this presentational
    * component. */
-  renderCoverage?: (output: string) => ReactNode;
+  renderCoverage?: (output: string, type: LinkageField["type"]) => ReactNode;
   /** Whether a field's whole-file coverage is a silent-empty collapse, so the card
    * shows a compact warning in its collapsed header (the body alarm renders through
    * {@link renderCoverage}). A predicate, not a node, for the same reason: the
@@ -232,7 +232,7 @@ export function StandardizationCards({
             onStepsChange={(next) =>
               onStepsChange(transformation.output, transformation.input, next)
             }
-            coverage={renderCoverage?.(transformation.output)}
+            coverage={renderCoverage?.(transformation.output, field.type)}
             silentEmpty={isFieldSilentEmpty?.(transformation.output) ?? false}
             withholdFanOut={withholdFanOut}
             cleaningSettings={cleaningSettingsOf(transformation)}

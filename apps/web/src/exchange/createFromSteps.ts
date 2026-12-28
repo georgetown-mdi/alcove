@@ -4,7 +4,11 @@
  * told of the run's file handling, in the invitation and in the accept kit.
  */
 
-import { reviewValidation, spineProblems } from "@psi/inviterModel";
+import {
+  draftAllowedBlankColumns,
+  reviewValidation,
+  spineProblems,
+} from "@psi/inviterModel";
 import { invitationDeclaresRetainedFiles } from "@psi/invitation";
 
 import { alcoveVersion } from "@utils/clientConfig";
@@ -51,14 +55,13 @@ export function stepsSettings(
   file: InvitationFile,
   csvDelimiter: string | undefined,
 ): Omit<InviterSettingsInput, "allowedRelays"> {
+  const allowedBlankColumns = draftAllowedBlankColumns(editor.draft);
   return {
     inviterName: editor.draft.identity,
     ...file,
     includeOwnColumns: editor.draft.includeOwnColumns ?? "none",
     includeMatchingKey: editor.draft.includeMatchingKey === true,
-    ...(editor.draft.allowedBlankColumns !== undefined
-      ? { allowedBlankColumns: editor.draft.allowedBlankColumns }
-      : {}),
+    ...(allowedBlankColumns !== undefined ? { allowedBlankColumns } : {}),
     ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
   };
 }

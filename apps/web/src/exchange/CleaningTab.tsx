@@ -10,8 +10,6 @@ import {
 } from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
 
-import { isSilentEmpty } from "@alcove/standardization/fieldCoverage";
-
 import {
   FieldCoverage,
   coverageUnavailableMessage,
@@ -21,6 +19,7 @@ import { commonIdNames, commonIdsToBind } from "@psi/authoring/advancedInvite";
 import { CleaningErrorBoundary } from "@components/CleaningErrorBoundary";
 import { StandardizationCards } from "@components/StandardizationCards";
 
+import { blankNotAllowed } from "@psi/blankColumns";
 import { declaredFieldsFor } from "@psi/inviterEditor";
 import { fieldLabels } from "@psi/authoring/linkageFieldLabel";
 import { isolatedColumnName } from "@components/ColumnName";
@@ -111,6 +110,7 @@ export function CleaningTab({
     .map((transformation) => `${transformation.output}=${transformation.input}`)
     .join(",");
 
+  const { allowedBlankColumns } = editor.draft;
   const checked = useMemo(
     () => transformationsChecked(editor.draft),
     [editor.draft],
@@ -122,8 +122,9 @@ export function CleaningTab({
         standardization: checked,
         declaredFields,
         commonIdNames: names,
+        allowedBlankColumns,
       }),
-    [rates, checked, declaredFields, names],
+    [rates, checked, declaredFields, names, allowedBlankColumns],
   );
   const unavailableMessage = coverageUnavailableMessage(coverageRefusedColumns);
   const coverageAnnouncement = coverageUnavailable
@@ -206,9 +207,11 @@ export function CleaningTab({
           onInputColumnChange={onFieldInput}
           onAddField={expertMode ? onFieldAdded : undefined}
           onRemoveField={expertMode ? onFieldRemoved : undefined}
-          renderCoverage={(output) => (
+          renderCoverage={(output, type) => (
             <FieldCoverage
               rate={rates?.get(output)}
+              type={type}
+              allowedBlankColumns={allowedBlankColumns}
               pending={rates !== null && pending}
               pendingLabel={coveragePendingLabel}
             />
@@ -217,7 +220,7 @@ export function CleaningTab({
             const rate = rates?.get(output);
             return (
               rate !== undefined &&
-              isSilentEmpty(rate) &&
+              blankNotAllowed(rate, allowedBlankColumns) &&
               checked.some((transformation) => transformation.output === output)
             );
           }}

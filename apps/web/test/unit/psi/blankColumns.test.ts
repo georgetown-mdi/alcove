@@ -22,19 +22,29 @@ import {
 } from "@exchange/acceptorColumnsModel";
 import {
   blankColumnProblems,
+  cleaningCoverageProblems,
   draftBlankColumns,
   inviterCleaningAttention,
 } from "@psi/inviterModel";
 import {
   editorFromCsv,
   editorWithBlankColumnAllowed,
+  editorWithCommonIdName,
+  editorWithFieldInput,
+  editorWithImportedTerms,
+  editorWithKeyEnabled,
 } from "@psi/inviterEditor";
 import {
   notAllowedBlank,
   sweptBlankColumns,
   withBlankColumnAllowed,
 } from "@psi/blankColumns";
-import { buildAdvancedTerms } from "@psi/authoring/advancedInvite";
+import {
+  buildAdvancedInvite,
+  buildAdvancedTerms,
+} from "@psi/authoring/advancedInvite";
+import { silentEmptyAnnouncement } from "@components/FieldCoverage";
+import { stepsSettings } from "@exchange/createFromSteps";
 import { failureFor } from "@exchange/runFailure";
 import { runExchangeLifecycle } from "@psi/exchangeLifecycle";
 
@@ -88,11 +98,7 @@ function invited(file: AcquiredCsv) {
 function stoppedOver(editor: InviterEditor, file: AcquiredCsv) {
   try {
     prepareForExchange(
-      {
-        linkageTerms: buildAdvancedTerms(editor.draft),
-        metadata: editor.draft.metadata,
-        standardization: editor.draft.standardization,
-      },
+      buildAdvancedInvite(editor.draft),
       "Dana",
       file.rawRows,
       columns,
@@ -142,6 +148,133 @@ describe("the invite screen", () => {
       editor.draft,
     );
   });
+
+  /** `editor` with every key that reads the ssn column turned on or off. */
+  function withSsnKeys(editor: InviterEditor, enabled: boolean) {
+    return editor.draft.keys.reduce(
+      (next, { key }, index) =>
+        key.elements.some(({ field }) => field.startsWith("ssn"))
+          ? editorWithKeyEnabled(next, index, enabled)
+          : next,
+      editor,
+    );
+  }
+
+  const marks = (editor: InviterEditor, file: AcquiredCsv) =>
+    stepsSettings(editor, { file: new File([], file.fileName) }, undefined)
+      .allowedBlankColumns;
+
+  test("holds nothing over a column that only turned-off keys read", () => {
+    const file = fileWith("", "");
+    const { editor, rates } = invited(file);
+
+    const off = withSsnKeys(editor, false);
+    expect(blankColumnProblems(off, rates)).toEqual([]);
+    expect(draftBlankColumns(off, rates)).toEqual([]);
+    expect(stoppedOver(off, file)).toEqual([]);
+
+    expect(blankColumnProblems(withSsnKeys(off, true), rates)).toEqual([
+      { key: "ssn", message: SSN_PROBLEM, target: "columns" },
+    ]);
+  });
+
+  test("an invitation takes no mark for a column no key turned on reads", () => {
+    const file = fileWith("", "");
+    const allowed = editorWithBlankColumnAllowed(
+      invited(file).editor,
+      "ssn",
+      true,
+    );
+    expect(marks(allowed, file)).toEqual(["ssn"]);
+    expect(marks(withSsnKeys(allowed, false), file)).toBeUndefined();
+    expect(marks(withSsnKeys(withSsnKeys(allowed, false), true), file)).toEqual(
+      ["ssn"],
+    );
+  });
+
+  test("finds a blank common ID column under the name typed for its field", () => {
+    const rawRows = [{ "Medicaid ID": "", last_name: "Lee" }];
+    const file = {
+      fileName: "clients.csv",
+      sizeBytes: 100,
+      rawRows,
+      columns: ["Medicaid ID", "last_name"],
+      rowCount: rawRows.length,
+    };
+    const seeded = editorFromCsv("Dana", file);
+    const imported = editorWithImportedTerms(seeded, file, {
+      ...buildAdvancedTerms(seeded.draft),
+      linkageFields: [{ name: "common_id", type: "common_id" }],
+      linkageKeys: [{ name: "ID", elements: [{ field: "common_id" }] }],
+    });
+    const bound = editorWithFieldInput(imported, "common_id", "Medicaid ID");
+    const renamed = editorWithCommonIdName(bound, "common_id", "county_case");
+
+    expect(
+      buildAdvancedTerms(renamed.draft).linkageFields.map(({ name }) => name),
+    ).toEqual(["county_case"]);
+    expect(
+      draftBlankColumns(renamed, sweep(renamed.draft.standardization, rawRows)),
+    ).toEqual([{ name: "Medicaid ID", type: "common_id" }]);
+  });
+
+  test.each([
+    ["empty", ["", ""]],
+    ["cleaned to empty text", ["--", "--"]],
+  ])(
+    "warns on the Cleaning tab of a %s column not allowed to be blank",
+    (_, ssns) => {
+      const file = fileWith(...ssns);
+      const editor = editorFromCsv("Dana", file);
+      const standardization = editor.draft.standardization.map(
+        (transformation) =>
+          transformation.input === "ssn"
+            ? {
+                ...transformation,
+                steps: [
+                  {
+                    function: "replace_regex",
+                    params: { pattern: "-", replacement: "" },
+                  },
+                ],
+              }
+            : transformation,
+      );
+      const cleaned = {
+        ...editor,
+        draft: { ...editor.draft, standardization },
+      };
+      const rates = sweep(standardization, file.rawRows);
+      const announced = (allowedBlankColumns?: Array<string>) =>
+        silentEmptyAnnouncement({
+          rates,
+          standardization,
+          declaredFields: buildAdvancedTerms(cleaned.draft).linkageFields,
+          allowedBlankColumns,
+        });
+
+      expect(inviterCleaningAttention(cleaned, rates, false)).toMatchObject({
+        needsAttention: true,
+        failingFieldCount: 2,
+      });
+      expect(
+        acceptorCleaningAttention(standardization, rates, false),
+      ).toMatchObject({ needsAttention: true, failingFieldCount: 2 });
+      expect(
+        cleaningCoverageProblems(cleaned, rates).map(({ key }) => key),
+      ).toEqual(["ssn", "ssn4"]);
+      expect(announced()).toContain("Coverage warning: Social Security number");
+
+      expect(announced(["ssn"])).toBe("");
+      expect(
+        inviterCleaningAttention(
+          editorWithBlankColumnAllowed(cleaned, "ssn", true),
+          rates,
+          false,
+        ).needsAttention,
+      ).toBe(false);
+    },
+  );
 
   test("holds nothing before the sweep of the file ends", () => {
     const { editor } = invited(fileWith("", ""));

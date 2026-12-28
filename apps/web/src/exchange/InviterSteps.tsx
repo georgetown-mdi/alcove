@@ -41,6 +41,7 @@ import {
   outputForDirection,
 } from "@psi/authoring/advancedInvite";
 import {
+  draftAllowedBlankColumns,
   draftBlankColumns,
   inviterCleaningAttention,
   inviterRailFacts,
@@ -429,7 +430,7 @@ export function InviterSteps({
                   blank: ratesUnavailable
                     ? runBlankColumns
                     : draftBlankColumns(editor, rates),
-                  allowed: editor.draft.allowedBlankColumns ?? [],
+                  allowed: draftAllowedBlankColumns(editor.draft) ?? [],
                   onAllowed: (column, allowed) =>
                     applyEditor(
                       editorWithBlankColumnAllowed(editor, column, allowed),

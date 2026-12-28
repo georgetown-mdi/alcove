@@ -9,7 +9,6 @@ import {
 } from "@alcove/standardization/standardization";
 import { decideLinkageTermsVerdict } from "@alcove/standardization/linkageSatisfiability";
 import { defaultStepsForType } from "@alcove/standardization/builtInStandardization";
-import { isSilentEmpty } from "@alcove/standardization/fieldCoverage";
 import { isStepValid } from "@alcove/standardization/standardizationStepParams";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
@@ -37,7 +36,7 @@ import {
   refusedCleaningFanOut,
 } from "@psi/standardizationAuthoring";
 
-import { blankColumnsProblem } from "@psi/blankColumns";
+import { blankColumnsProblem, blankNotAllowed } from "@psi/blankColumns";
 import { defaultStandardizationForRows } from "@psi/authoring/advancedInvite";
 import { fieldLabels } from "@psi/authoring/linkageFieldLabel";
 
@@ -1184,13 +1183,13 @@ interface AcceptorCleaningAttention {
 /**
  * Derive the Cleaning tab's attention state from the effective standardization, the
  * full-CSV coverage, and whether the coverage sweep failed for
- * good. A field is "failing" when its transform drops every row ({@link isSilentEmpty})
+ * good. A field is "failing" when no row has a value for it ({@link blankNotAllowed})
  * or an authored step is invalid; the count de-duplicates by field name. A dead key
  * raises none: the columns step states it, and the acceptor cannot fix it on
  * this tab. A `coverageUnavailable` sweep (a deterministic coverage failure)
  * raises attention as the lowest-priority reason -- with no field count -- so
  * the rail flags that the check could not run rather than staying silent. A
- * column in `allowedBlankColumns` is not a silent-empty failure.
+ * column in `allowedBlankColumns` is not failing for having no value.
  */
 export function acceptorCleaningAttention(
   standardization: Standardization,
@@ -1201,14 +1200,12 @@ export function acceptorCleaningAttention(
   const failing = new Set<string>();
   for (const transformation of standardization) {
     const rate = rates?.get(transformation.output);
-    const silentEmpty =
-      rate !== undefined &&
-      isSilentEmpty(rate) &&
-      !allowedBlankColumns.includes(transformation.input);
+    const blank =
+      rate !== undefined && blankNotAllowed(rate, allowedBlankColumns);
     const invalid = (transformation.steps ?? []).some(
       (step) => !isStepValid(step),
     );
-    if (silentEmpty || invalid) failing.add(transformation.output);
+    if (blank || invalid) failing.add(transformation.output);
   }
   const failingFieldCount = failing.size;
   const needsAttention = failingFieldCount > 0 || coverageUnavailable;

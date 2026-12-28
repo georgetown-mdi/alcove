@@ -19,7 +19,7 @@ import {
   termsStatingDeclaredPayloadSend,
 } from "@alcove/linkage-terms/metadata";
 import { formatCount } from "@alcove/failure-causes/formatCount";
-import { isSilentEmpty } from "@alcove/standardization/fieldCoverage";
+import { producesNoValue } from "@alcove/standardization/fieldCoverage";
 import { referencedLinkageFieldNames } from "@alcove/linkage-terms/linkageTermsSchema";
 import { runsSinglePassLink } from "@alcove/linkage-terms/linkageTermsPolicy";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
@@ -30,14 +30,18 @@ import { isolatedColumnName } from "@components/ColumnName";
 
 import {
   blankColumnsProblem,
+  blankNotAllowed,
+  columnsMatchedOn,
   notAllowedBlank,
-  sweptWithoutValue,
+  sweptBlankColumns,
 } from "./blankColumns";
 
 import {
   COMMON_ID_COLUMN_NOT_CHOSEN_MESSAGE,
+  buildAdvancedInvite,
   buildAdvancedTerms,
   commonIdFields,
+  commonIdNames,
   commonIdsToBind,
   validateAdvancedInvite,
 } from "./authoring/advancedInvite";
@@ -108,8 +112,8 @@ function plural(count: number, noun: string): string {
 
 /**
  * The Cleaning tab's Customize-menu attention state, from the effective
- * standardization and the full-CSV coverage. A field is "failing" when its
- * transform drops every row ({@link isSilentEmpty}); the count de-duplicates
+ * standardization and the full-CSV coverage. A field is "failing" when no row
+ * has a value for it ({@link producesNoValue}); the count de-duplicates
  * by field name. Invalid authored steps are NOT counted here -- {@link
  * validateAdvancedInvite} reports those, so counting them here would
  * double-report. `rates` is null before the first sweep settles, contributing
@@ -143,13 +147,6 @@ export function transformationsChecked(
   return draft.standardization.filter(({ output }) => !unread.has(output));
 }
 
-function mayBeBlank(
-  { allowedBlankColumns }: AdvancedInviteDraft,
-  column: string,
-): boolean {
-  return allowedBlankColumns?.includes(column) === true;
-}
-
 /** The types the draft's fields are declared with, by field name. */
 function draftFieldTypes(
   draft: AdvancedInviteDraft,
@@ -161,25 +158,44 @@ function draftFieldTypes(
   );
 }
 
-/** The columns of the file that give a field the draft cleans
- * ({@link transformationsChecked}) no value in any row, allowed ones included.
- * A key turned off does not leave its columns out, since the draft can turn it
- * on again. */
+/** The columns of the file a key turned on reads that the sweep `rates` found
+ * no value in ({@link sweptBlankColumns}), allowed ones included. */
 export function draftBlankColumns(
   editor: InviterEditor,
   rates: ReadonlyMap<string, FieldValueCoverage> | null,
 ): Array<BlankMatchingColumn> {
   if (rates === null) return [];
-  const typeByName = draftFieldTypes(editor.draft);
-  const blank = new Map<string, BlankMatchingColumn>();
-  for (const transformation of transformationsChecked(editor.draft)) {
-    const { input: name, output } = transformation;
-    const type = typeByName.get(output);
-    if (type === undefined || blank.has(name)) continue;
-    if (sweptWithoutValue(transformation, rates))
-      blank.set(name, { name, type });
-  }
-  return [...blank.values()];
+  const { linkageTerms, metadata, standardization } = buildAdvancedInvite(
+    editor.draft,
+  );
+  // The sweep counts a common ID field under the draft's name for it, and the
+  // terms name it as typed.
+  const typed = commonIdNames(editor.draft);
+  return sweptBlankColumns({
+    terms: linkageTerms,
+    metadata,
+    standardization,
+    rates: new Map(
+      [...rates].map(([name, rate]) => [typed.get(name) ?? name, rate]),
+    ),
+  });
+}
+
+/** The columns the draft allows to be blank that a key turned on reads: the
+ * ones the columns step shows as allowed and an invitation takes. */
+export function draftAllowedBlankColumns(
+  draft: AdvancedInviteDraft,
+): Array<string> | undefined {
+  if (draft.allowedBlankColumns === undefined) return undefined;
+  const { linkageTerms, metadata, standardization } =
+    buildAdvancedInvite(draft);
+  const read = columnsMatchedOn({
+    terms: linkageTerms,
+    metadata,
+    standardization,
+  });
+  const kept = draft.allowedBlankColumns.filter((name) => read.has(name));
+  return kept.length === 0 ? undefined : kept;
 }
 
 /** The Problems entries of a screen that offers the "May be blank" checkbox:
@@ -202,10 +218,10 @@ export function blankColumnProblems(
 /**
  * Derive the Cleaning tab's attention state from the session's standardization,
  * the full-CSV coverage, and whether the coverage sweep failed for good. A
- * silent-empty field ({@link isSilentEmpty}) is failing; the count de-duplicates
- * by field name. No file, or a null (pending) rate map, raises nothing --
- * coverage is not yet known, not a collapse -- and neither does a column the
- * draft allows to be blank. A common ID field with no column
+ * field no row has a value for ({@link producesNoValue}) is failing; the count
+ * de-duplicates by field name. No file, or a null (pending) rate map, raises
+ * nothing -- coverage is not yet known, not a collapse -- and neither does a
+ * column the draft allows to be blank. A common ID field with no column
  * chosen ({@link commonIdsToBind}) raises attention, and so does a
  * `coverageUnavailable` sweep over a loaded file, each with no failing count.
  */
@@ -220,8 +236,7 @@ export function inviterCleaningAttention(
       const rate = rates.get(transformation.output);
       if (
         rate !== undefined &&
-        isSilentEmpty(rate) &&
-        !mayBeBlank(editor.draft, transformation.input)
+        blankNotAllowed(rate, editor.draft.allowedBlankColumns)
       )
         failing.add(transformation.output);
     }
@@ -404,7 +419,7 @@ export function reviewValidation(
 /**
  * The work column's Problems entries for a failing cleaning pipeline: one per
  * field whose transform produces no value in any row of the loaded file
- * ({@link isSilentEmpty}), de-duplicated by field name (the same key
+ * ({@link producesNoValue}), de-duplicated by field name (the same key
  * {@link inviterCleaningAttention} counts by, so the rail count and the entry
  * count agree). Each entry names the field's safe semantic-type label -- never
  * the partner-controlled field name -- plus the input column when the draft
@@ -430,7 +445,7 @@ export function cleaningCoverageProblems(
   const problems: Array<SpineProblem> = [];
   for (const transformation of transformationsChecked(editor.draft)) {
     const rate = rates.get(transformation.output);
-    if (rate === undefined || !isSilentEmpty(rate)) continue;
+    if (rate === undefined || !producesNoValue(rate)) continue;
     if (seen.has(transformation.output)) continue;
     seen.add(transformation.output);
     const type = typeByName.get(transformation.output);

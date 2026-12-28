@@ -782,6 +782,7 @@ export function AcceptorScreen({
               coverageUnavailable={ratesUnavailable}
               coverageRefusedColumns={coverageRefusedColumns}
               cleaningResetKey={cleaningResetKey}
+              allowedBlankColumns={allowedBlankColumns}
               withholdFanOut={cleaningFanOutRefusedUnder(linkageTerms)}
               {...(file.consoleSource !== undefined
                 ? { coveragePendingLabel: CONSOLE_COVERAGE_PENDING_LABEL }

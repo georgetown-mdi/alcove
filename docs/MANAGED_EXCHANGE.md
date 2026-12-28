@@ -828,8 +828,10 @@ scheduled run that stops this way does not try again in that window.
   no values.
 
 Local settings lists the columns the last run stopped on and those you already
-allowed, since the page does not read the file there. A column whose name is
-over 256 characters is not listed: rename it in the file.
+allowed, since the page does not read the file there. A column with a very long
+name is not listed
+([the limit](spec/MANAGED_EXCHANGE_RUNS.md#the-other-members-of-an-entry)):
+rename it in the file.
 
 #### An input too large to send
 

@@ -1005,11 +1005,11 @@ describe("inviter screen", () => {
       ).toBe("1 field failing");
     }, COVERAGE_SETTLE_TIMEOUT_MS);
 
-    // The work column's Problems block names the field (its safe type label) and
-    // Create refuses to arm while it is open.
+    // The work column's Problems block names the column and Create refuses to
+    // arm while it is open.
     const problems = document.querySelector('section[aria-label="Problems"]');
     expect(problems?.textContent).toContain(
-      'Cleaning: "Date of birth" produces no value in any row',
+      'Column "\u2068dob\u2069" produces no date of birth in any row',
     );
     await expect
       .element(page.getByText("Resolve the problem above to continue."))
@@ -1018,13 +1018,9 @@ describe("inviter screen", () => {
       .element(page.getByRole("button", { name: "Create invitation" }))
       .toBeDisabled();
 
-    // The Problems entry links into the Cleaning tab, where the per-field alarm
-    // and the polite coverage announcement report the same collapse.
-    await page
-      .getByRole("button", {
-        name: 'Cleaning: "Date of birth" produces no value in any row',
-      })
-      .click();
+    // On the Cleaning tab the per-field alarm and the polite coverage
+    // announcement report the same collapse.
+    await page.elementLocator(cleaningCustomizeRow() as HTMLElement).click();
     await expect
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Cleaning");

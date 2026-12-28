@@ -3,8 +3,6 @@ import { useEffect, useMemo, useRef } from "react";
 import { Alert, VisuallyHidden } from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
 
-import { isSilentEmpty } from "@alcove/standardization/fieldCoverage";
-
 import {
   FieldCoverage,
   coverageUnavailableMessage,
@@ -13,6 +11,7 @@ import {
 import { CleaningErrorBoundary } from "@components/CleaningErrorBoundary";
 import { StandardizationCards } from "@components/StandardizationCards";
 
+import { blankNotAllowed } from "@psi/blankColumns";
 import styles from "@styles/app.module.css";
 
 import type {
@@ -50,6 +49,7 @@ export function AcceptorCleaningStep({
   coverageUnavailable,
   coverageRefusedColumns,
   cleaningResetKey,
+  allowedBlankColumns,
   coveragePendingLabel,
   withholdFanOut,
   onFieldSteps,
@@ -82,6 +82,8 @@ export function AcceptorCleaningStep({
   /** A signature of each field's input binding, so a remap or reset auto-recovers
    * the cleaning error boundary. */
   cleaningResetKey: string;
+  /** The columns this party allows to hold no value in any row. */
+  allowedBlankColumns: ReadonlyArray<string> | undefined;
   /** The coverage pending-placeholder copy: the console passes the whole-file
    * console-sweep phrasing, so the readout does not look like an instant local
    * check. Undefined keeps the default local copy. */
@@ -101,8 +103,14 @@ export function AcceptorCleaningStep({
   }, []);
 
   const silentEmpty = useMemo(
-    () => silentEmptyAnnouncement({ rates, standardization, declaredFields }),
-    [rates, standardization, declaredFields],
+    () =>
+      silentEmptyAnnouncement({
+        rates,
+        standardization,
+        declaredFields,
+        allowedBlankColumns,
+      }),
+    [rates, standardization, declaredFields, allowedBlankColumns],
   );
   const unavailableMessage = coverageUnavailableMessage(coverageRefusedColumns);
   const coverageAnnouncement = coverageUnavailable
@@ -145,9 +153,11 @@ export function AcceptorCleaningStep({
           columnSamples={columnSamples}
           onStepsChange={(output, _input, steps) => onFieldSteps(output, steps)}
           onInputColumnChange={onFieldInput}
-          renderCoverage={(output) => (
+          renderCoverage={(output, type) => (
             <FieldCoverage
               rate={rates?.get(output)}
+              type={type}
+              allowedBlankColumns={allowedBlankColumns}
               pending={rates !== null && ratesPending}
               {...(coveragePendingLabel !== undefined
                 ? { pendingLabel: coveragePendingLabel }
@@ -156,7 +166,9 @@ export function AcceptorCleaningStep({
           )}
           isFieldSilentEmpty={(output) => {
             const rate = rates?.get(output);
-            return rate !== undefined && isSilentEmpty(rate);
+            return (
+              rate !== undefined && blankNotAllowed(rate, allowedBlankColumns)
+            );
           }}
           onMissingField="throw"
           withholdFanOut={withholdFanOut}

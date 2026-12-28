@@ -1,8 +1,13 @@
 import { Alert, Text } from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
 
+import {
+  allowedBlankColumnsNote,
+  blankColumnsSentence,
+  blankNotAllowed,
+} from "@psi/blankColumns";
 import { fieldLabels } from "@psi/authoring/linkageFieldLabel";
-import { isSilentEmpty } from "@alcove/standardization/fieldCoverage";
+import { producesNoValue } from "@alcove/standardization/fieldCoverage";
 import { refusedColumnsSentence } from "@psi/columnNames";
 
 import type { CommonIdNames } from "@psi/authoring/advancedInvite";
@@ -58,9 +63,9 @@ export function coverageUnavailableMessage(
 
 /**
  * The one editor-wide announcement a cleaning surface makes for the fields
- * whose cleaning produces no value for any row, which the presentational
- * {@link FieldCoverage} cards leave to it; empty when there are none or no
- * coverage yet. It names each field by its semantic-type label, never by its
+ * whose cleaning produces no value for any row of a column not allowed to be
+ * blank, which the presentational {@link FieldCoverage} cards leave to it;
+ * empty when there are none or no coverage yet. It names each field by its semantic-type label, never by its
  * name, which can come from the partner; labels are de-duplicated in
  * standardization order so the read is stable.
  */
@@ -69,10 +74,12 @@ export function silentEmptyAnnouncement({
   standardization,
   declaredFields,
   commonIdNames,
+  allowedBlankColumns,
 }: {
   rates: ReadonlyMap<string, FieldValueCoverage> | null;
   standardization: Standardization;
   declaredFields: ReadonlyArray<LinkageField>;
+  allowedBlankColumns: ReadonlyArray<string> | undefined;
   /** The names an inviter typed for its common ID fields. */
   commonIdNames?: CommonIdNames;
 }): string {
@@ -82,7 +89,11 @@ export function silentEmptyAnnouncement({
   for (const transformation of standardization) {
     const rate = rates.get(transformation.output);
     const label = labelByName.get(transformation.output);
-    if (rate !== undefined && label !== undefined && isSilentEmpty(rate))
+    if (
+      rate !== undefined &&
+      label !== undefined &&
+      blankNotAllowed(rate, allowedBlankColumns)
+    )
       labels.add(label);
   }
   if (labels.size === 0) return "";
@@ -112,12 +123,12 @@ function formatRate(coverage: FieldValueCoverage): string {
 /**
  * The per-field full-CSV coverage readout: the visible half of the silent-empty
  * defense, computed over the WHOLE file (not the preview's row sample), so it
- * sees a collapse the sample cannot. When the field's transform drops every row
- * ({@link isSilentEmpty}) it shows a prominent alarm -- shape satisfiable, no key
- * produced, byte-equivalent to a real empty intersection. Otherwise it states the
- * share of rows that yield a value, which rises when a `coalesce` fills blanks;
- * an empty cleaned value still counts as produced, so an all-empty field is not
- * mislabelled as zero coverage.
+ * sees a collapse the sample cannot. When no row has a value for the field
+ * ({@link producesNoValue}, the rule a run stops on) it shows a prominent alarm
+ * -- shape satisfiable, nothing to match, byte-equivalent to a real empty
+ * intersection -- or, where the column is allowed to be blank, a neutral line.
+ * Otherwise it states the share of rows that yield a value, which rises when a
+ * `coalesce` fills blanks; an empty cleaned value counts in that share.
  *
  * The alarm is `role="presentation"`: the host editor's coverage live region
  * ({@link CleaningTab}, {@link AcceptorCleaningStep}) makes the assistive-tech
@@ -127,11 +138,17 @@ function formatRate(coverage: FieldValueCoverage): string {
  */
 export function FieldCoverage({
   rate,
+  type,
+  allowedBlankColumns,
   pending,
   pendingLabel = COVERAGE_PENDING_LABEL,
 }: {
   /** This field's coverage, or `undefined` before the first sweep settles. */
   rate: FieldValueCoverage | undefined;
+  /** The type of the field. */
+  type: LinkageField["type"];
+  /** The columns this party allows to hold no value in any row. */
+  allowedBlankColumns: ReadonlyArray<string> | undefined;
   /** Whether a recompute is in flight. Consulted only before the first result: it
    * drives the "Checking..." placeholder while `rate` is still `undefined`. Once a
    * rate exists it is shown across later recomputes with no staleness treatment --
@@ -157,7 +174,14 @@ export function FieldCoverage({
   // emit), so render nothing. Emptiness is conveyed upstream, not by this readout.
   if (rate.total === 0) return null;
 
-  if (isSilentEmpty(rate))
+  if (producesNoValue(rate)) {
+    const column = [{ name: rate.input, type }];
+    if (!blankNotAllowed(rate, allowedBlankColumns))
+      return (
+        <Text size="xs" data-testid="coverage-allowed-blank">
+          {allowedBlankColumnsNote(column)}
+        </Text>
+      );
     return (
       <Alert
         role="presentation"
@@ -168,12 +192,12 @@ export function FieldCoverage({
         p="xs"
       >
         <Text size="xs">
-          Across your whole file, <strong>no row</strong> produces a value for
-          this field, so it cannot match. A cleaning step above is likely
-          dropping every value - check it before continuing.
+          {blankColumnsSentence(column)} Check the column in your file and the
+          cleaning steps above.
         </Text>
       </Alert>
     );
+  }
 
   return (
     <Text size="xs" c="dimmed" data-testid="coverage-rate">
