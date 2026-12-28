@@ -181,12 +181,13 @@ The enforcing verifier accepts a presented key matching *any* listed fingerprint
 The single-fingerprint form is the one-element case and behaves identically.
 The verifier records the *matched* pin as the observed host key (`FileSyncConnection.observedHostKey`) -- the one fingerprint the server actually presented, not the whole set -- so the cross-party reconciliation below still compares one observed key per party even when each party pins several.
 The set membership lives in one tested primitive (`matchHostKeyFingerprint`, `packages/core/src/utils/sshHostKey.ts`), so there is a single decode-and-compare implementation.
-On a mismatch the error's own message names the presented fingerprint and how many pins were compared against; the set itself rides a labelled cause link of its own, so a many-pin config spends its own link's budget rather than the re-pin instruction's (see [Message display budgets](DISPLAY_REDACTION.md#message-display-budgets)).
+On a mismatch the error's own message names the presented fingerprint and how many pins were compared against; the set itself rides a labelled cause link of its own, so a many-pin config spends its own link's budget rather than the refusal's (see [Message display budgets](DISPLAY_REDACTION.md#message-display-budgets)).
 
 The control is fail-closed on every path.
 A mismatch, a malformed or empty blob, or any error inside the callback results in `verify(false)`, which ssh2 raises as a fatal handshake error whose message contains `Host denied (verification failed)` -- before authentication, so no credential is presented to an unverified server.
 The CLI adapter treats that rejection as terminal and does not retry it: retrying would only re-run the key exchange against the same untrusted host.
 The `Host denied` message fragment is an ssh2 internal assumption recorded in the [SFTP-stack upgrade checklist](SFTP_STACK.md#host-key-diagnostics-and-authentication); even if a future version renamed it, core re-wraps the same rejection into an `SFTP host-key verification failed:` message and the outcome is unchanged, only slower.
+The refusal holds the catalog cause `sftp-host-key-changed` with the presented fingerprint, and each application states its own recovery step for that cause.
 The mismatch message names the presented fingerprint and key type so an operator can distinguish a legitimate key rotation from an attack.
 The key type is the server's choice within the bound below, so it rides a labelled cause link of its own (see [Message display budgets](DISPLAY_REDACTION.md#message-display-budgets)) and is escaped at the display boundary before it reaches the operator's terminal or log.
 A changed key is never auto-accepted -- there is no standing always-accept flag (which would be permanent trust-on-first-use disguised as protection).
@@ -411,10 +412,10 @@ A limit: a file name the server lists is used as the server gives it, joined to 
   `establishBrowserHostKeyTrust` refuses, before contacting the server, an exchange any entry of whose `host_key_fingerprint` starts with `@`, saying the fingerprint is given as a file reference the browser cannot read and that the operator should enter the fingerprint itself, a `SHA256:` value, as the SFTP server's fingerprint, then run the exchange again.
   Without that refusal the connect would compare the server's key with the literal path and report a mismatch.
 - **The refusal's recovery step.**
-  A mismatch is refused with core's message and the browser's own recovery step in place of the CLI's: if the server's administrator confirms the key was changed, enter the new fingerprint in the SFTP connection, then run the exchange again.
-  The run connection (`apps/web/src/psi/transport/sftpRunConnection.ts`) gives core that step (`hostKeyMismatchGuidance`); the CLI's, which names a configuration edit or an interactive re-run, is core's default.
-  The run connection marks that refusal as stating its own next step (`markStatesItsOwnNextStep`), so the inviter's and the acceptor's alerts show the refusal with the browser's step as their message, in place of the fixed copy for a failed partner check.
-  Both alerts take the title "The SFTP server's key does not match" (`HOST_KEY_MISMATCH_TITLE` in `apps/web/src/exchange/runFailure.ts`, `isBrowserHostKeyMismatch` in `apps/web/src/psi/transport/browserSsh/browserHostKeyMismatch.ts`).
+  A mismatch is refused with core's message and the browser's own recovery step for its cause: if the server's administrator confirms the key was changed, enter the new fingerprint in the SFTP connection, then run the exchange again.
+  The step is the web application's remedy for `sftp-host-key-changed` (`WEB_FAILURE_REMEDIES` in `apps/web/src/exchange/webFailureRemedy.ts`).
+  The run connection (`apps/web/src/psi/transport/sftpRunConnection.ts`) marks that refusal as stating its own next step (`markStatesItsOwnNextStep`), so the inviter's and the acceptor's alerts show the refusal with the browser's step as their message, in place of the fixed copy for a failed partner check.
+  Both alerts take the title "The SFTP server's key does not match" (`HOST_KEY_MISMATCH_TITLE` in `apps/web/src/exchange/webFailureRemedy.ts`, `isBrowserHostKeyMismatch` in `apps/web/src/psi/transport/browserSsh/browserHostKeyMismatch.ts`).
   Each offers one action, "Change SFTP connection" (`CHANGE_SFTP_CONNECTION_LABEL`), back to where that party's SFTP connection is set, and no Try again.
   The inviter's goes to Review & create and replaces the invitation, whose link then stops working.
   The acceptor's goes to the columns step and keeps the invitation, which stays valid until it expires.

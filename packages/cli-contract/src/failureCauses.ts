@@ -276,6 +276,7 @@ export const FAILURE_CAUSE_STREAM_FIELDS: {
         }
       : { kind: "key-file-unusable", path, problem: cause.problem };
   },
+  "partner-not-verified": () => ({ kind: "partner-not-verified" }),
   "partner-stopped-at-matching": () => ({
     kind: "partner-stopped-at-matching",
   }),
@@ -388,6 +389,10 @@ export const FAILURE_CAUSE_STREAM_FIELDS: {
   "sftp-host-key-not-pinned": () => ({ kind: "sftp-host-key-not-pinned" }),
   "sftp-host-key-not-trusted": () => ({ kind: "sftp-host-key-not-trusted" }),
   "sftp-host-key-not-read": () => ({ kind: "sftp-host-key-not-read" }),
+  "sftp-host-key-changed": ({ presented }) => ({
+    kind: "sftp-host-key-changed",
+    presented: redactAndSanitizeForDisplay(presented),
+  }),
   "sftp-server-not-ssh": (cause) =>
     cause.answer === "closed-unanswered"
       ? { kind: "sftp-server-not-ssh", answer: cause.answer }

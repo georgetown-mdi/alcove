@@ -40,7 +40,6 @@ import {
   RETRY_PASSWORD_LABEL,
   RETRY_SECRET_DESCRIPTION,
 } from "@web/useRunSecretRetry";
-import { BROWSER_HOST_KEY_MISMATCH_GUIDANCE } from "@psi/transport/browserSsh/browserHostKeyMismatch";
 import { BrowserHostKeyFirstUseRefusedError } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import { BrowserSftpPasswordMissingError } from "@psi/transport/browserSsh/browserSftpSignInRefusal";
 import { CHANGE_SFTP_CONNECTION_LABEL } from "@exchange/RunSurface";
@@ -71,9 +70,11 @@ const EXPIRES = new Date(Date.now() + 60 * 60 * 1000).toISOString();
 
 function mismatch(): AuthenticationError {
   return markStatesItsOwnNextStep(
-    new AuthenticationError(
-      "The SFTP server's host key SHA256:presented matches no pinned key.",
-      { cause: new Error(BROWSER_HOST_KEY_MISMATCH_GUIDANCE) },
+    markFailureCause(
+      new AuthenticationError(
+        "The SFTP server's host key matches no pinned key.",
+      ),
+      { kind: "sftp-host-key-changed", presented: `SHA256:${"A".repeat(43)}` },
     ),
   );
 }

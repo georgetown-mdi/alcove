@@ -190,16 +190,16 @@ describe("failureFor", () => {
     expect(failure.title).not.toBe("This invitation can no longer be used");
   });
 
-  test("a relayed failure making no such claim keeps the fixed copy", () => {
+  test("a relayed failure making no such claim keeps fixed copy, with the report beside it", () => {
     // The marker is an assurance, never a denial: a relayed terminal without it
-    // is a failure the CLI said nothing about, and takes the same copy an
-    // unmarked browser-raised one does.
+    // is a failure the CLI named no step or cause for.
     const failure = failureFor(
       "security",
       new RelayedTerminalError("kex transcript diverged"),
     );
-    expect(failure.title).toBe("Could not verify your partner");
+    expect(failure.title).toBe("The exchange stopped on a security check");
     expect(failure.message).not.toContain("kex transcript diverged");
+    expect(failure.reportedCause).toContain("kex transcript diverged");
   });
 
   test("an unmarked security error keeps the fixed non-oracular copy", () => {

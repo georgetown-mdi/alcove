@@ -5,6 +5,7 @@
 // that has no remedy for it. No flag, control or command name belongs here; a
 // remedy every app states alike, naming none, is here for the apps to share.
 
+import { HOST_KEY_FINGERPRINT_REGEX } from "@alcove/connection-settings/connection";
 import {
   TURN_PROVIDERS,
   TURN_KEY_REFUSED_STATUSES,
@@ -685,6 +686,13 @@ export type FailureCause =
       readonly path: string;
     } & KeyFileUnusableFailure)
   | {
+      /**
+       * The key exchange did not prove that the partner holds this exchange's
+       * shared secret. It holds no fact about which check failed.
+       */
+      readonly kind: "partner-not-verified";
+    }
+  | {
       /** The partner's first message of matching was its local-fault abort. */
       readonly kind: "partner-stopped-at-matching";
     }
@@ -840,6 +848,12 @@ export type FailureCause =
       /** The connection that reads the SFTP server's key at first use read none. */
       readonly kind: "sftp-host-key-not-read";
     }
+  | {
+      /** The SFTP server's host key matches none of the pinned fingerprints. */
+      readonly kind: "sftp-host-key-changed";
+      /** The fingerprint of the key the server presented, `SHA256:...`. */
+      readonly presented: string;
+    }
   | ({
       /** The SFTP server never identified itself as an SSH server. */
       readonly kind: "sftp-server-not-ssh";
@@ -955,6 +969,7 @@ export const FAILURE_CAUSE_KINDS = [
   "matches-over-limit",
   "shared-secret-unusable",
   "key-file-unusable",
+  "partner-not-verified",
   "partner-stopped-at-matching",
   "partner-refused-certificate",
   "message-write-unconfirmed",
@@ -978,6 +993,7 @@ export const FAILURE_CAUSE_KINDS = [
   "sftp-host-key-not-pinned",
   "sftp-host-key-not-trusted",
   "sftp-host-key-not-read",
+  "sftp-host-key-changed",
   "sftp-server-not-ssh",
   "sftp-connections-refused",
   "sftp-key-exchange-unsupported",
@@ -1322,6 +1338,7 @@ const FROM_UNTRUSTED: {
         return undefined;
     }
   },
+  "partner-not-verified": () => ({ kind: "partner-not-verified" }),
   "partner-stopped-at-matching": () => ({
     kind: "partner-stopped-at-matching",
   }),
@@ -1462,6 +1479,10 @@ const FROM_UNTRUSTED: {
   "sftp-host-key-not-pinned": () => ({ kind: "sftp-host-key-not-pinned" }),
   "sftp-host-key-not-trusted": () => ({ kind: "sftp-host-key-not-trusted" }),
   "sftp-host-key-not-read": () => ({ kind: "sftp-host-key-not-read" }),
+  "sftp-host-key-changed": ({ presented }) =>
+    typeof presented === "string" && HOST_KEY_FINGERPRINT_REGEX.test(presented)
+      ? { kind: "sftp-host-key-changed", presented }
+      : undefined,
   "sftp-server-not-ssh": ({ answer, shape }) => {
     if (answer === "closed-unanswered")
       return shape === undefined
@@ -2083,6 +2104,9 @@ const SENTENCES: {
           : "."),
   "key-file-unusable": ({ path, problem }) =>
     LOCAL_CHECK_CAUSE_SENTENCES[KEY_FILE_CHECK_CAUSES[problem]](path),
+  "partner-not-verified": () =>
+    "The check that proves your partner holds this exchange's shared secret " +
+    "did not pass.",
   "partner-stopped-at-matching": () =>
     "Matching could not start because your partner's run stopped.",
   "partner-refused-certificate": ({ certificate }) =>
@@ -2161,6 +2185,9 @@ const SENTENCES: {
   "sftp-host-key-not-read": () =>
     "This run could not read the SFTP server's host key, so it pinned " +
     "nothing and sent no credential.",
+  "sftp-host-key-changed": ({ presented }) =>
+    `The SFTP server presented a host key with fingerprint ${presented}, ` +
+    "which is not the one this exchange expects, so this run did not sign in.",
   "sftp-server-not-ssh": sftpServerNotSshSentence,
   "sftp-connections-refused": () =>
     "The SFTP server is refusing connections from this address for a short " +

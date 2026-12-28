@@ -392,6 +392,11 @@ describe("the stream field", () => {
         thisSideOn: true,
       },
       { kind: "sftp-host-key-not-pinned" },
+      {
+        kind: "sftp-host-key-changed",
+        presented: `SHA256:${"A".repeat(43)}`,
+      },
+      { kind: "partner-not-verified" },
       { kind: "sftp-lock-file-not-created" },
       { kind: "sftp-connections-refused" },
     ] as const satisfies ReadonlyArray<FailureCause>) {

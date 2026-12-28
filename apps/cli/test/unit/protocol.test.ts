@@ -12217,7 +12217,7 @@ test("a mismatched shared secret under --event-stream emits category security an
   }
 }, 20_000);
 
-test("an SFTP host-key mismatch under --event-stream emits category security and maps to exit 77", async () => {
+test("an SFTP host-key mismatch under --event-stream emits category security, its cause and its step, and maps to exit 77", async () => {
   // The pinned fingerprint is well-formed but matches no key, so core's real
   // hostVerifier wrap (driven by the mocked adapter's connect) fails closed
   // with its mismatch error.
@@ -12258,6 +12258,13 @@ test("an SFTP host-key mismatch under --event-stream emits category security and
   expect(lines[1].type).toBe("error");
   expect(lines[1].category).toBe("security");
   expect(lines[1].v).toBe(1);
+  expect(lines[1].cause).toEqual({
+    kind: "sftp-host-key-changed",
+    presented: expect.stringMatching(/^SHA256:/),
+  });
+  expect(lines[1].nextStep).toMatch(
+    /^Confirm the new fingerprint with whoever runs the server before you accept it\./,
+  );
 
   const exitSpy = captureProcessExit();
   try {

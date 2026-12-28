@@ -13,6 +13,7 @@ import { commands } from "vitest/browser";
 
 import { AuthenticationError } from "@alcove/errors/errors";
 import { PARTNER_REFUSED_EXIT_CODE } from "@alcove/cli-contract";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 // @ts-ignore this is really there
 import PSI from "@openmined/psi.js/psi_wasm_web";
 import { decodeInvitation } from "@alcove/core/config/invitation";
@@ -37,6 +38,7 @@ import { generateInvitation } from "@psi/invitation";
 import { inviterExchangeDataSpec } from "@psi/authoring/advancedInviteTerms";
 import { prepareAcceptorExchange } from "@web/acceptorExchange";
 import { runExchangeLifecycle } from "@psi/exchangeLifecycle";
+import { webFailureMessage } from "@exchange/webFailureRemedy";
 
 import {
   BROWSER_CSV,
@@ -718,11 +720,12 @@ describe("opening the run connection", () => {
       });
       expect(failure?.category).toBe("security");
       expect(failure?.error).toBeInstanceOf(AuthenticationError);
-      const messages: Array<string> = [];
-      for (let link = failure?.error; link instanceof Error; link = link.cause)
-        messages.push(link.message);
-      expect(messages).toContain(BROWSER_HOST_KEY_MISMATCH_GUIDANCE);
-      expect(messages.join("\n")).not.toContain("host_key_fingerprint");
+      expect(failureCauseOf(failure?.error)?.kind).toBe(
+        "sftp-host-key-changed",
+      );
+      expect(webFailureMessage(failure?.error)).not.toContain(
+        "host_key_fingerprint",
+      );
       expect(signatures).toBe(0);
 
       for (const seat of ["inviter", "acceptor"] as const) {

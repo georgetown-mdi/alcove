@@ -69,6 +69,7 @@ export const REPRESENTATIVE_FAILURE_CAUSES: {
     path: "/data/.alcove.key",
     problem: "malformed",
   },
+  "partner-not-verified": { kind: "partner-not-verified" },
   "partner-stopped-at-matching": { kind: "partner-stopped-at-matching" },
   "partner-refused-certificate": {
     kind: "partner-refused-certificate",
@@ -129,6 +130,10 @@ export const REPRESENTATIVE_FAILURE_CAUSES: {
   "sftp-host-key-not-pinned": { kind: "sftp-host-key-not-pinned" },
   "sftp-host-key-not-trusted": { kind: "sftp-host-key-not-trusted" },
   "sftp-host-key-not-read": { kind: "sftp-host-key-not-read" },
+  "sftp-host-key-changed": {
+    kind: "sftp-host-key-changed",
+    presented: `SHA256:${"A".repeat(43)}`,
+  },
   "sftp-server-not-ssh": {
     kind: "sftp-server-not-ssh",
     answer: "non-ssh",

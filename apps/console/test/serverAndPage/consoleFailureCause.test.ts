@@ -240,6 +240,7 @@ const SAMPLES: {
     },
     { kind: "key-file-unusable", path: "/data/.alcove.key", problem: "newer" },
   ],
+  "partner-not-verified": [{ kind: "partner-not-verified" }],
   "partner-stopped-at-matching": [{ kind: "partner-stopped-at-matching" }],
   "partner-refused-certificate": [
     { kind: "partner-refused-certificate", certificate: "absent" },
@@ -381,6 +382,9 @@ const SAMPLES: {
   "sftp-host-key-not-pinned": [{ kind: "sftp-host-key-not-pinned" }],
   "sftp-host-key-not-trusted": [{ kind: "sftp-host-key-not-trusted" }],
   "sftp-host-key-not-read": [{ kind: "sftp-host-key-not-read" }],
+  "sftp-host-key-changed": [
+    { kind: "sftp-host-key-changed", presented: `SHA256:${"A".repeat(43)}` },
+  ],
   "sftp-server-not-ssh": [
     { kind: "sftp-server-not-ssh", answer: "closed-unanswered" },
     { kind: "sftp-server-not-ssh", answer: "non-ssh", shape: "http" },
@@ -445,6 +449,7 @@ const SAMPLES: {
 // The kinds the console states in copy outside its remedy map, and the kinds
 // only a run the console never starts raises.
 const KINDS_WITHOUT_CONSOLE_REMEDY: ReadonlyArray<FailureCauseKind> = [
+  "partner-not-verified",
   "sftp-host-key-not-trusted",
   "sftp-host-key-not-read",
   "sftp-connect-timed-out",
@@ -558,6 +563,7 @@ describe("a console run that failed on a catalog cause", () => {
         cause.kind === "message-write-unconfirmed" ||
         cause.kind === "coordination-key-refused" ||
         cause.kind === "partner-channel-not-reliable" ||
+        cause.kind === "sftp-host-key-changed" ||
         (cause.kind === "coordination-certificate-unverified" &&
           cause.check === "failed")
         ? "withheld"
@@ -1123,6 +1129,73 @@ describe("a console run that failed on a catalog cause", () => {
       category: "config",
       settingsCannotResolve: true,
       retry: "withheld",
+    });
+  });
+
+  test.each(["inviter", "acceptor"] as const)(
+    "a changed SFTP host key names the server's key and never the partner, for the %s",
+    (seat) => {
+      const [cause] = SAMPLES["sftp-host-key-changed"];
+      const failure = failureFor(
+        "security",
+        relayedFromCli({
+          report:
+            "SFTP host-key verification failed: the server presented another " +
+            `key.\ncaused by: pinned fingerprint: SHA256:${"B".repeat(43)}`,
+          nextStep: "The CLI's own step.",
+          cause,
+          exitCode: 77,
+        }),
+        { channel: "sftp", seat },
+      );
+      expect(failure).toMatchObject({
+        title: "The SFTP server's key does not match",
+        message:
+          `The SFTP server presented a host key with fingerprint ${cause.presented}, ` +
+          "which is not the one this exchange expects, so this run did not " +
+          "sign in. Confirm the new fingerprint with whoever runs the server " +
+          "before you accept it. If the server's administrator confirms the " +
+          "key was changed, enter the new fingerprint in the SFTP connection, " +
+          "then run the exchange again.",
+        // Not the security category, whose action on the accepting side is a
+        // fresh invitation.
+        category: "config",
+        retry: "withheld",
+        reportedCause: `pinned fingerprint: SHA256:${"B".repeat(43)}`,
+      });
+      expect(failure.settingsCannotResolve).toBeUndefined();
+    },
+  );
+
+  test("a failed partner check, read off its cause, keeps the partner-check copy and withholds the CLI's report", () => {
+    const failure = failureFor(
+      "security",
+      relayedFromCli({
+        report: "key exchange authentication failed",
+        cause: { kind: "partner-not-verified" },
+        exitCode: 77,
+      }),
+    );
+    expect(failure.title).toBe("Could not verify your partner");
+    expect(failure.message).toContain("holds this invitation's secret");
+    expect(failure.reportedCause).toBeUndefined();
+  });
+
+  test("a security failure with no cause the console knows shows the CLI's report and does not name the partner", () => {
+    const failure = failureFor(
+      "security",
+      relayedFromCli({
+        report: "a message failed its integrity check",
+        exitCode: 69,
+      }),
+    );
+    expect(failure).toMatchObject({
+      title: "The exchange stopped on a security check",
+      message:
+        "The run stopped on a security check. The report below says which one.",
+      category: "security",
+      retry: "withheld",
+      reportedCause: "a message failed its integrity check",
     });
   });
 

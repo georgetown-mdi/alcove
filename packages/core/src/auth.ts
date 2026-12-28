@@ -16,8 +16,10 @@ import type { MessageConnection } from "@alcove/connection/messageConnection";
 import { SHARED_SECRET_REGEX } from "@alcove/connection-settings/connection";
 import type { Authentication } from "@alcove/connection-settings/connection";
 import {
+  AuthenticationError,
   InternalConsistencyError,
   markStatesItsOwnNextStep,
+  statesItsOwnNextStep,
 } from "@alcove/errors/errors";
 import {
   failureCauseSentence,
@@ -271,7 +273,8 @@ export function sharedSecretUnusableError(
  * @throws {AuthenticationError} (a `"security"`-kind ConnectionError,
  *                 propagated unwrapped from `runKex`) on a wrong shared secret
  *                 or tampered messages. Consumers classify on the class; the
- *                 message stays generic, except for the two subclasses that
+ *                 message stays generic and the cause is
+ *                 `partner-not-verified`, except for the two subclasses that
  *                 name an older copy: {@link PartnerCopyBehindError} and
  *                 {@link LocalCopyBehindError}.
  */
@@ -330,6 +333,8 @@ export async function authenticateConnection(
     },
     supported,
   ).catch((error: unknown) => {
+    if (error instanceof AuthenticationError && !statesItsOwnNextStep(error))
+      throw markFailureCause(error, { kind: "partner-not-verified" });
     throw keyExchangeUnreadMessagesRefusal(error) ?? error;
   });
 

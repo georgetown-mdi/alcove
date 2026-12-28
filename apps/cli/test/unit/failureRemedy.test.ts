@@ -247,6 +247,7 @@ const SAMPLES: {
     },
     { kind: "key-file-unusable", path: "/data/.alcove.key", problem: "newer" },
   ],
+  "partner-not-verified": [{ kind: "partner-not-verified" }],
   "partner-stopped-at-matching": [{ kind: "partner-stopped-at-matching" }],
   "partner-refused-certificate": [
     { kind: "partner-refused-certificate", certificate: "absent" },
@@ -401,6 +402,9 @@ const SAMPLES: {
   "sftp-host-key-not-pinned": [{ kind: "sftp-host-key-not-pinned" }],
   "sftp-host-key-not-trusted": [{ kind: "sftp-host-key-not-trusted" }],
   "sftp-host-key-not-read": [{ kind: "sftp-host-key-not-read" }],
+  "sftp-host-key-changed": [
+    { kind: "sftp-host-key-changed", presented: `SHA256:${"A".repeat(43)}` },
+  ],
   "sftp-server-not-ssh": [
     { kind: "sftp-server-not-ssh", answer: "closed-unanswered" },
     { kind: "sftp-server-not-ssh", answer: "non-ssh", shape: "http" },
@@ -457,8 +461,10 @@ const SAMPLES: {
   ],
 };
 
-// The kinds this CLI never raises.
+// The kinds this CLI never raises, and the failed partner check, whose step
+// the key-file state line states.
 const KINDS_WITHOUT_REMEDY: ReadonlyArray<FailureCauseKind> = [
+  "partner-not-verified",
   "sftp-connect-timed-out",
 ];
 

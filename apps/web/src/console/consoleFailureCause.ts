@@ -31,6 +31,7 @@ import { TURN_PROVIDER_NAMES } from "@alcove/connection-settings/turnProviders";
 
 import {
   COORDINATION_SERVER_CONNECTION_FAILED_TITLE,
+  HOST_KEY_MISMATCH_TITLE,
   NO_DIRECT_CONNECTION_TITLE,
   PARTNER_CHANNEL_NOT_RELIABLE_TITLE,
   RELAY_CONNECTION_FAILED_TITLE,
@@ -45,6 +46,7 @@ import {
   turnCredentialNotMintedTitle,
   turnKeyRefusedTitle,
 } from "@exchange/webFailureRemedy";
+import { BROWSER_HOST_KEY_MISMATCH_GUIDANCE } from "@psi/transport/browserSsh/browserHostKeyMismatch";
 import { SFTP_FILE_HANDLING_MISMATCH_TITLE } from "@psi/transport/browserSftpFileHandlingMismatch";
 
 import {
@@ -638,6 +640,8 @@ const CONSOLE_FAILURE_REMEDIES: {
     remedy: NEW_INVITATION_STEP,
   }),
   "key-file-unusable": keyFileUnusable,
+  // Stated by the failed partner check's own copy (runFailure.ts).
+  "partner-not-verified": undefined,
   "partner-stopped-at-matching": () => ({
     title: PARTNER_STOP_AT_MATCHING_START_TITLE,
     remedy: PARTNER_STOPPED_AT_MATCHING_REMEDY,
@@ -785,6 +789,12 @@ const CONSOLE_FAILURE_REMEDIES: {
   // whether to trust a key, and reads none to ask about.
   "sftp-host-key-not-trusted": undefined,
   "sftp-host-key-not-read": undefined,
+  "sftp-host-key-changed": () => ({
+    title: HOST_KEY_MISMATCH_TITLE,
+    remedy:
+      "Confirm the new fingerprint with whoever runs the server before you " +
+      `accept it. ${BROWSER_HOST_KEY_MISMATCH_GUIDANCE}`,
+  }),
   "sftp-server-not-ssh": (cause) => ({
     title: "The SFTP server did not identify itself",
     remedy:

@@ -45,6 +45,7 @@ import {
   WEBSOCKET_RELAY_URL_LABEL,
   WEBSOCKET_RELAY_URL_SETTING,
 } from "@psi/transport/ownRelaySetting";
+import { BROWSER_HOST_KEY_MISMATCH_GUIDANCE } from "@psi/transport/browserSsh/browserHostKeyMismatch";
 import { DEFAULT_RELAY_SWITCH_LABEL } from "@psi/transport/defaultRelaySwitch";
 import { FINAL_MESSAGE_UNCONFIRMED_WEB_REMEDY } from "@psi/runWarnings";
 import { turnKeyFailureText } from "@psi/transport/providerTurn";
@@ -271,6 +272,8 @@ const WEB_FAILURE_REMEDIES: {
   "shared-secret-unusable": () => NEW_INVITATION_STEP,
   // Raised only by the command-line tool: no browser run reads a key file.
   "key-file-unusable": undefined,
+  // A failed partner check is stated by this app's own copy.
+  "partner-not-verified": undefined,
   "partner-stopped-at-matching": () => PARTNER_STOPPED_AT_MATCHING_REMEDY,
   // A one-off seat states this in its own copy first
   // (partnerCertificateStopCopy); this is a recurring run's. A partner holds
@@ -340,6 +343,7 @@ const WEB_FAILURE_REMEDIES: {
   "sftp-host-key-not-trusted": () => SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,
   // The browser states the probe's own failure.
   "sftp-host-key-not-read": undefined,
+  "sftp-host-key-changed": () => BROWSER_HOST_KEY_MISMATCH_GUIDANCE,
   // Raised only by the command-line tool, which reads the first bytes of a
   // server that sends no identification and checks its own key-exchange
   // primitives.
@@ -377,6 +381,10 @@ const WEB_FAILURE_REMEDIES: {
   // copy is in doubt over.
   "final-message-unconfirmed": () => FINAL_MESSAGE_UNCONFIRMED_WEB_REMEDY,
 };
+
+/** The title over a run whose SFTP server's host key matched no pin; shared
+ * by the one-shot exchange and the console. */
+export const HOST_KEY_MISMATCH_TITLE = "The SFTP server's key does not match";
 
 /** The title over a run whose SFTP connect ran out of time. */
 const SFTP_CONNECT_TIMED_OUT_TITLE = "The SFTP server did not answer in time";

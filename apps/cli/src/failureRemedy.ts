@@ -305,6 +305,13 @@ const hostKeyNotPinned = (
       "in the configuration. Or run once from an interactive terminal (with " +
       "docker, add -it) to review and pin the presented key.";
 
+const HOST_KEY_CHANGED_STEP =
+  "Confirm the new fingerprint with whoever runs the server before you " +
+  "accept it. If they changed the key, add the new fingerprint to " +
+  "connection.server.host_key_fingerprint (beside or in place of the old " +
+  "one), or remove that field and run again from an interactive terminal to " +
+  "review and pin the presented key.";
+
 const SFTP_SERVER_NOT_SSH_REMEDIES = {
   "closed-unanswered":
     "The usual cause is a firewall or gateway enforcing a source-IP " +
@@ -684,6 +691,8 @@ export const CLI_FAILURE_REMEDIES: {
       ? newSetupRemedy(keyStoreKind)
       : newInvitationRemedy(keyStoreKind),
   "key-file-unusable": keyFileUnusable,
+  // The key-file state line states the step (authenticationFailedStep).
+  "partner-not-verified": undefined,
   "partner-stopped-at-matching": () => PARTNER_STOPPED_AT_MATCHING_REMEDY,
   "partner-refused-certificate": ({ certificate }, { ownKeyArgument }) =>
     PARTNER_REFUSED_CERTIFICATE_REMEDIES[certificate](ownKeyArgument),
@@ -767,6 +776,7 @@ export const CLI_FAILURE_REMEDIES: {
     `Run the command again (${HOST_KEY_PROBE_DIALS_ONCE}), and if the ` +
     "server is slow to answer, raise the connect timeout with " +
     "--connection-timeout or connection.options.server_connect_timeout_ms.",
+  "sftp-host-key-changed": () => HOST_KEY_CHANGED_STEP,
   "sftp-server-not-ssh": ({ answer }) => SFTP_SERVER_NOT_SSH_REMEDIES[answer],
   "sftp-connections-refused": () => SFTP_CONNECTIONS_REFUSED_REMEDY,
   "sftp-key-exchange-unsupported": ({ missing }) =>

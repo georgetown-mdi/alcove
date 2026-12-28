@@ -294,6 +294,7 @@ const SAMPLES: {
     },
     { kind: "key-file-unusable", path: "/data/.alcove.key", problem: "newer" },
   ],
+  "partner-not-verified": [{ kind: "partner-not-verified" }],
   "partner-stopped-at-matching": [{ kind: "partner-stopped-at-matching" }],
   "partner-refused-certificate": [
     { kind: "partner-refused-certificate", certificate: "absent" },
@@ -465,6 +466,12 @@ const SAMPLES: {
   "sftp-host-key-not-pinned": [{ kind: "sftp-host-key-not-pinned" }],
   "sftp-host-key-not-trusted": [{ kind: "sftp-host-key-not-trusted" }],
   "sftp-host-key-not-read": [{ kind: "sftp-host-key-not-read" }],
+  "sftp-host-key-changed": [
+    {
+      kind: "sftp-host-key-changed",
+      presented: `SHA256:${"A".repeat(43)}`,
+    },
+  ],
   "sftp-server-not-ssh": [
     { kind: "sftp-server-not-ssh", answer: "closed-unanswered" },
     ...SFTP_PEER_ANSWER_SHAPES.map((shape) => ({
@@ -826,6 +833,7 @@ describe("the failure-cause catalog", () => {
         "sftp-host-key-not-pinned",
         "sftp-host-key-not-trusted",
         "sftp-host-key-not-read",
+        "sftp-host-key-changed",
         "sftp-server-not-ssh",
         "sftp-connections-refused",
         "sftp-key-exchange-unsupported",
@@ -841,6 +849,7 @@ describe("the failure-cause catalog", () => {
       "No host key is pinned for the SFTP server, and this run cannot ask anyone to trust the key the server presents, so it did not connect.",
       "The SFTP server's host key was not trusted, so this run sent no credential and pinned nothing.",
       "This run could not read the SFTP server's host key, so it pinned nothing and sent no credential.",
+      `The SFTP server presented a host key with fingerprint SHA256:${"A".repeat(43)}, which is not the one this exchange expects, so this run did not sign in.`,
       "The SFTP server never identified itself: it accepted the connection and closed it having sent nothing, so the connection was most likely stopped in front of the server.",
       "The SFTP server did not identify itself: the first bytes it sent were an HTTP response, not an SSH identification string - most likely a web server, or a proxy or gateway intercepting this port.",
       "The SFTP server did not identify itself: the first bytes it sent were a TLS alert record, not an SSH identification string - most likely a service speaking TLS, or a TLS-terminating proxy.",
@@ -1826,6 +1835,14 @@ describe("failureCauseFromUntrusted", () => {
     [
       "a lost relay connection whose close code is text",
       { kind: "relay-connection-failed", failure: "lost", closeCode: "1006" },
+    ],
+    [
+      "a changed host key whose fingerprint is not one",
+      { kind: "sftp-host-key-changed", presented: "SHA256:trust me" },
+    ],
+    [
+      "a changed host key with no fingerprint",
+      { kind: "sftp-host-key-changed" },
     ],
     [
       "an SFTP answer shape off the list",

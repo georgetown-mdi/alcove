@@ -15,6 +15,7 @@ import {
   MAX_ERROR_CAUSE_DEPTH,
   sanitizeErrorForDisplay,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,
@@ -274,7 +275,7 @@ for (const [label, keyType] of SERVER_CHOSEN_KEY_TYPES) {
     );
   });
 
-  test(`the pinned-mismatch refusal renders the whole fingerprint, the warning and the re-pin step under ${label}`, async () => {
+  test(`the pinned-mismatch refusal renders the whole fingerprint, the warning and the pinned set under ${label}`, async () => {
     const presented = await computeHostKeyFingerprint(hostKeyBlob(keyType));
     const rendered = await renderMismatch(keyType);
 
@@ -284,37 +285,33 @@ for (const [label, keyType] of SERVER_CHOSEN_KEY_TYPES) {
     expect(rendered).toContain(
       "This may be a legitimate key rotation or an active attack",
     );
-    expect(rendered).toContain(
-      "add it to connection.server.host_key_fingerprint",
-    );
-    expect(rendered).toContain(
-      "re-run interactively to re-establish trust on first use",
-    );
     // The pinned set is disclosed too, on the link of its own that keeps a
-    // many-pin config from eating the instruction above.
+    // many-pin config from eating the text above.
     expect(rendered).toContain(`pinned fingerprint: ${PIN}`);
   });
 }
 
-test("the pinned-mismatch refusal states the front end's recovery step in place of the command line's", async () => {
-  const guidance = "Enter the new fingerprint in the exchange's settings.";
-  const conn = new FileSyncConnection(
-    hostKeyMockClient(hostKeyBlob("ssh-ed25519")),
-    { verbose: -1, hostKeyMismatchGuidance: guidance },
-  );
-  const rendered = sanitizeErrorForDisplay(
-    await conn
-      .open({
-        channel: "sftp",
-        server: { host: "sftp.example.org", hostKeyFingerprint: PIN },
-      })
-      .catch((e: unknown) => e),
-  );
+test("only the pinned-mismatch refusal holds the changed-key cause, and it names no step of one app's", async () => {
+  const blob = hostKeyBlob("ssh-ed25519");
+  const refusalOf = (server: { host: string; hostKeyFingerprint?: string }) =>
+    new FileSyncConnection(hostKeyMockClient(blob), { verbose: -1 })
+      .open({ channel: "sftp", server })
+      .catch((e: unknown) => e);
 
-  expect(linksOf(rendered)).toContain(guidance);
-  expect(rendered).not.toContain("connection.server.host_key_fingerprint");
-  expect(rendered).not.toContain("re-run interactively");
-  expect(rendered).toContain("A changed key is never auto-accepted.");
+  const mismatch = await refusalOf({
+    host: "sftp.example.org",
+    hostKeyFingerprint: PIN,
+  });
+  expect(failureCauseOf(mismatch)).toEqual({
+    kind: "sftp-host-key-changed",
+    presented: await computeHostKeyFingerprint(blob),
+  });
+  expect(sanitizeErrorForDisplay(mismatch)).not.toContain(
+    "connection.server.host_key_fingerprint",
+  );
+  expect(
+    failureCauseOf(await refusalOf({ host: "sftp.example.org" })),
+  ).toBeUndefined();
 });
 
 // The configured host is the OTHER adversary-reachable fragment on the no-pin
@@ -379,11 +376,11 @@ const FLOODED_REFUSALS: Array<[string, () => Promise<string>, string]> = [
         "X".repeat(100_000),
         Array.from({ length: 500 }, () => PIN),
       ),
-    "re-run interactively to re-establish trust on first use",
+    "A changed key is never auto-accepted.",
   ],
 ];
 
-for (const [label, render, recovery] of FLOODED_REFUSALS) {
+for (const [label, render, firstPartyText] of FLOODED_REFUSALS) {
   test(`${label} truncates per link and stays bounded overall when flooded`, async () => {
     const rendered = await render();
     const links = linksOf(rendered);
@@ -395,8 +392,8 @@ for (const [label, render, recovery] of FLOODED_REFUSALS) {
       MAX_ERROR_CAUSE_DEPTH *
         (MAX_RENDERED_LINK_LENGTH + CAUSE_SEPARATOR.length),
     );
-    // Flooding the fragments still leaves this branch's recovery step whole.
-    expect(rendered).toContain(recovery);
+    // Flooding the fragments still leaves this branch's own text whole.
+    expect(rendered).toContain(firstPartyText);
   });
 }
 

@@ -681,6 +681,7 @@ test("the SFTP host-key, server and file causes take the remedy this app can act
   );
   for (const cause of [
     { kind: "sftp-host-key-not-read" },
+    { kind: "partner-not-verified" },
     { kind: "sftp-server-not-ssh", answer: "closed-unanswered" },
     { kind: "sftp-key-exchange-unsupported", missing: ["X25519"] },
     { kind: "exchange-file-not-regular", path: "/exchange/hello.json" },

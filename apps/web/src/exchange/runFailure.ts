@@ -115,6 +115,7 @@ import { quickExchangeSftpRefusalCopy } from "@console/quickExchangeSftpRefusal"
 
 import {
   COORDINATION_SERVER_CONNECTION_FAILED_TITLE,
+  HOST_KEY_MISMATCH_TITLE,
   NO_DIRECT_CONNECTION_TITLE,
   PARTNER_CHANNEL_NOT_RELIABLE_TITLE,
   UNREAD_MESSAGES_OVER_LIMIT_TITLE,
@@ -1305,14 +1306,8 @@ function relayedTerminalContent(
   // catalog's sentence with the console's own remedy, and the CLI's steps about
   // the proxy beneath it. The rest of the CLI's report is left out, since its
   // remedy names a command-line flag this operator does not set.
-  // The one security cause is the coordination server's certificate, which says
-  // nothing about the partner.
   const causeCopy =
-    error instanceof RelayedTerminalError &&
-    error.failureCause !== undefined &&
-    (category === "exchange" ||
-      category === "config" ||
-      error.failureCause.kind === "coordination-certificate-unverified")
+    error instanceof RelayedTerminalError && error.failureCause !== undefined
       ? consoleFailureForCause(error.failureCause, {
           thisSideNamed,
           deleteModeSweep: sweepExchangeFiles && !retainFiles,
@@ -1345,7 +1340,11 @@ function relayedTerminalContent(
         ? { category: "config" as const, settingsCannotResolve: true as const }
         : cause.kind === "partner-refused-certificate"
           ? { category: "exchange" as const }
-          : { category }),
+          : // The pin is this party's own setting, so each seat offers its
+            // way back to it and keeps the exchange.
+            cause.kind === "sftp-host-key-changed"
+            ? { category: "config" as const }
+            : { category }),
       ...causeCopy,
       message: withProxyStepsBeneath(causeCopy.message, error),
       // A certificate the host does not trust is fixed outside the app, and a
@@ -1363,7 +1362,8 @@ function relayedTerminalContent(
       // the count failed, the
       // transport's own error, the registrar's own answer, the files the
       // entry check found, why the configuration could not be written, what a
-      // rename met, or what a wait was for or found.
+      // rename met, which fingerprints were pinned, or what a wait was for or
+      // found.
       ...((cause.kind === "set-over-limit" && cause.limit === "uncounted") ||
       cause.kind === "message-write-unconfirmed" ||
       cause.kind === "no-direct-connection" ||
@@ -1371,6 +1371,7 @@ function relayedTerminalContent(
       cause.kind === "shared-name-at-entry" ||
       cause.kind === "payload-columns-not-recorded" ||
       cause.kind === "rename-refused" ||
+      cause.kind === "sftp-host-key-changed" ||
       (cause.kind === "inactivity-limit-reached" && cause.wait !== "message") ||
       ((cause.kind === "inactivity-limit-reached" ||
         cause.kind === "key-exchange-timed-out") &&
@@ -1576,6 +1577,19 @@ function securityContent(
       message: sanitizedFailureMessage(error),
     };
   }
+  // A security failure the command line reported that is not the partner
+  // check: it may say nothing about the partner, so the report states it.
+  if (
+    error instanceof RelayedTerminalError &&
+    error.failureCause?.kind !== "partner-not-verified"
+  )
+    return {
+      category,
+      title: "The exchange stopped on a security check",
+      message:
+        "The run stopped on a security check. The report below says which one.",
+      ...reportedCauseFields(sanitizedFailureMessage(error)),
+    };
   // The authenticated key exchange failed closed: this connection could not
   // be confirmed as the invited partner. Not retryable -- a silent retry
   // would re-run into the same wrong secret, or into a peer that is
@@ -1890,8 +1904,7 @@ function failureContentFor(
   return unattributedFailureContent(category, error, context);
 }
 
-/** The alert's title when the SFTP server's host key matched no pin. */
-export const HOST_KEY_MISMATCH_TITLE = "The SFTP server's key does not match";
+export { HOST_KEY_MISMATCH_TITLE } from "@exchange/webFailureRemedy";
 
 /** The alert's title when the operator's first-use answer gave no pin. */
 export const SFTP_KEY_NOT_TRUSTED_TITLE =

@@ -27,10 +27,6 @@ import { fromEventConnection } from "@alcove/connection/messageConnection";
 import { getLogger } from "@alcove/untrusted-text/logger";
 
 import {
-  BROWSER_HOST_KEY_MISMATCH_GUIDANCE,
-  isBrowserHostKeyMismatch,
-} from "./browserSsh/browserHostKeyMismatch";
-import {
   SftpNoSuchFileError,
   SftpPermissionDeniedError,
 } from "./browserSsh/sftp/sftpErrors";
@@ -38,6 +34,7 @@ import { BrowserSftpFileHandlingMismatchError } from "./browserSftpFileHandlingM
 import { BrowserSftpFolderError } from "./browserSftpFolderError";
 import { BrowserSftpTransport } from "./browserSsh/browserSftpTransport";
 import { browserSftpSignInRecovery } from "./browserSsh/browserSftpSignInRefusal";
+import { isBrowserHostKeyMismatch } from "./browserSsh/browserHostKeyMismatch";
 
 import type { BrowserHostKeyTrustDeps } from "./browserSsh/browserHostKeyTrust";
 import type { BrowserSftpTransportOptions } from "./browserSsh/browserSftpTransport";
@@ -147,7 +144,6 @@ export async function openSftpRunConnection(
   const transport = transportFor(options);
   const fileSync = new FileSyncConnection(transport, {
     maxJsonMessageBytes: KEX_MESSAGE_MAX_BYTES,
-    hostKeyMismatchGuidance: BROWSER_HOST_KEY_MISMATCH_GUIDANCE,
     ...(meetLonePartnerOfAnyAge !== undefined && { meetLonePartnerOfAnyAge }),
     ...(onPartnerFileTooOld !== undefined && {
       onPartnerHelloTooOld: onPartnerFileTooOld,

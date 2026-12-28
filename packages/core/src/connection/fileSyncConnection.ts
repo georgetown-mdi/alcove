@@ -233,10 +233,6 @@ interface Options {
   // Write every exchange file straight to its final name, never through a
   // temp and a rename. See FileSyncOptions.writeWithoutRenaming.
   writeWithoutRenaming: boolean;
-  // The recovery step an SFTP host-key mismatch refusal states. Unset names
-  // the configuration edit and an interactive re-run
-  // (DEFAULT_HOST_KEY_MISMATCH_GUIDANCE).
-  hostKeyMismatchGuidance?: string;
   // The most payload bytes a JSON message may hold; a larger one is refused
   // before it is parsed. A run with a key exchange sets KEX_MESSAGE_MAX_BYTES,
   // since its JSON messages are the key exchange's. Unset leaves the frame
@@ -588,7 +584,6 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
       log: () => this.log,
       role: () => this.role,
       rawClient: this.rawClient,
-      hostKeyMismatchGuidance: () => this.options.hostKeyMismatchGuidance,
     });
     this.rendezvous = new FileSyncRendezvous({
       responsibleFiles: this.responsibleFiles,
@@ -965,10 +960,13 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
         const refusal = hostKeyVerifier.refusal();
         if (refusal !== undefined) {
           // A pinned-fingerprint mismatch or the no-pin refusal.
-          throw new AuthenticationError(
+          const failure = new AuthenticationError(
             `SFTP host-key verification failed: ${refusal.summary}`,
             { cause: chainDetailCauses(refusal.details, err) },
           );
+          throw refusal.cause === undefined
+            ? failure
+            : markFailureCause(failure, refusal.cause);
         }
         throw err;
       }
