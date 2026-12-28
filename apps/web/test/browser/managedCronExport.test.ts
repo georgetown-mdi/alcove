@@ -198,10 +198,11 @@ describe("the command-line export hands over two files", () => {
     await expect
       .poll(async () => (await commands.downloadedFileNames()).length)
       .toBe(2);
-    const [configName, keyName] = await commands.downloadedFileNames();
-
+    // The browser can report the two downloads in either order.
+    const names = await commands.downloadedFileNames();
     // The command names no configuration, so it opens the CLI's default.
-    expect(configName).toBe("alcove.yaml");
+    expect(names).toContain("alcove.yaml");
+    const keyName = names.find((name) => name !== "alcove.yaml");
     const commandLines = Array.from(
       app.container.querySelectorAll("pre"),
     ).filter((block) => block.textContent.includes("--log-file="));
