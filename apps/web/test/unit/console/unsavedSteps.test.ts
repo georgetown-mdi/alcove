@@ -445,6 +445,11 @@ test("a cleaning step counts together with an own setting", () => {
   ).toEqual({ terms: true, settings: true });
 });
 
+test("the file's blank column marks are held before an input file is chosen", () => {
+  const document = { ...DOCUMENT, allowedBlankColumns: ["dob"] };
+  expect(unsavedIn(read(INVITER_SCREEN_INITIAL, document))).toEqual(NONE);
+});
+
 test("a delimiter that does not resolve counts", () => {
   const state = opened();
   expect(
