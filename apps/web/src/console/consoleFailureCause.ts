@@ -832,11 +832,17 @@ const CONSOLE_FAILURE_REMEDIES: {
       } in the SFTP connection, then run the exchange again. Running it ` +
       "again unchanged is refused the same way.",
   }),
-  "sftp-folder-missing": () => ({
+  // An invitation made over a file already in the working folder takes its
+  // connection from that file; one accepted over it, from the accept page.
+  "sftp-folder-missing": (_cause, { keptConfiguration, seat }) => ({
     title: SFTP_FOLDER_UNUSABLE_TITLE,
     remedy:
-      "Ask your partner or the server's administrator which folder to use, " +
-      "then try again.",
+      "Ask your partner or the server's administrator which folder to use. " +
+      (keptConfiguration === true && seat !== "acceptor"
+        ? `Correct it under connection.server ${IN_WORKING_FOLDER_CONFIGURATION} ` +
+          `or have it created, then ${DISCARD_AND_OPEN_THE_CONFIGURATION}.`
+        : "Correct it in the SFTP connection or have it created, then run " +
+          "the exchange again."),
   }),
   "sftp-key-exchange-unsupported": () => ({
     title: "The SFTP server's key exchange is not supported here",

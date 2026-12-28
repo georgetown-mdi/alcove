@@ -1,3 +1,4 @@
+import yargs from "yargs";
 import { describe, expect, test } from "vitest";
 import { authenticateConnection } from "@alcove/core/auth";
 import {
@@ -42,6 +43,7 @@ import { resolvePartnerCertificateOrAbort } from "@alcove/core/exchange/signingC
 import { signingKeyArgument } from "@alcove/party-files/signingIdentityLocation";
 import { withCommandsToCopy } from "@alcove/errors/commandsToCopy";
 
+import { builder as quickExchangeOptions } from "../../src/commands/zeroSetup";
 import {
   FILE_URL_SOURCE,
   markFolderSource,
@@ -1599,6 +1601,78 @@ test("an unreached SFTP server's step follows how it failed", () => {
     expect.stringContaining("connection.server.host"),
     expect.stringContaining("raise --connection-timeout"),
   ]);
+});
+
+const SFTP_SETTING_CAUSES = [
+  ...SAMPLES["sftp-server-unreachable"],
+  ...SAMPLES["sftp-sign-in-refused"],
+  ...SAMPLES["sftp-host-key-changed"],
+  ...SAMPLES["sftp-folder-missing"],
+];
+
+// What a run with no configuration cannot follow: a key of the file.
+const CONFIGURATION_KEY = /connection\.[a-z_]/;
+
+/** The remedy of a run that failed on `cause` and took its SFTP settings from
+ * `sftpSettings`. */
+const sftpStep = (
+  cause: FailureCause,
+  sftpSettings?: RemedyContext["sftpSettings"],
+): string =>
+  failureRemedy(
+    markRemedyContext(
+      markFailureCause(new Error(failureCauseSentence(cause)), cause),
+      { sftpSettings },
+    ),
+  ) ?? "";
+
+test.each(SFTP_SETTING_CAUSES.map((cause) => [JSON.stringify(cause), cause]))(
+  "an SFTP step for %s names the configuration only to a run that has one",
+  (_, cause) => {
+    const configured = sftpStep(cause as FailureCause);
+    expect(configured).toBe(remedyForCause(cause as FailureCause));
+    expect(configured).toMatch(CONFIGURATION_KEY);
+    const quick = sftpStep(cause as FailureCause, "command-line");
+    expect(quick).not.toMatch(CONFIGURATION_KEY);
+    expect(quick).toMatch(/sftp:\/\/ address|--server-/);
+  },
+);
+
+test("every option a quick exchange's SFTP step names is one it takes", () => {
+  const parser = quickExchangeOptions(yargs([]));
+  const taken = Object.keys(
+    (
+      parser as unknown as { getOptions(): { key: Record<string, unknown> } }
+    ).getOptions().key,
+  );
+  const named = SFTP_SETTING_CAUSES.flatMap((cause) =>
+    [...sftpStep(cause, "command-line").matchAll(/--([a-z-]+)/g)].map(
+      ([, option]) => option,
+    ),
+  );
+  expect(new Set(named)).toEqual(
+    new Set([
+      "connection-timeout",
+      "server-username",
+      "server-password",
+      "server-private-key",
+      "server-host-key-fingerprint",
+      "outbound-path",
+    ]),
+  );
+  for (const option of named) expect(taken).toContain(option);
+});
+
+test("the host-key probe's step for an unreached server names its own address and timeout", () => {
+  const steps = SAMPLES["sftp-server-unreachable"].map((cause) =>
+    sftpStep(cause, "host-key-probe"),
+  );
+  for (const step of steps) {
+    expect(step).not.toMatch(CONFIGURATION_KEY);
+    expect(step).toContain("sftp:// address");
+  }
+  expect(steps.at(-1)).toContain("raise --connect-timeout");
+  expect(steps.join()).not.toContain("--connection-timeout");
 });
 
 test("an SFTP server refusing connections takes the remedy every app states", () => {

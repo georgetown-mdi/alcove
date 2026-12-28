@@ -5,8 +5,11 @@ import path from "node:path";
 import type { AddressInfo, Socket } from "node:net";
 
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { ConnectionError } from "@alcove/errors/errors";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { REFUSED_LOOPBACK_PORT } from "@alcove/testkit/refusedPort";
 
+import { SSH2SFTPClientAdapter } from "../../src/connection/ssh2SftpAdapter";
 import { describeCliRun, startCli } from "../cliProcess";
 import {
   ensureNamespace,
@@ -14,6 +17,8 @@ import {
   serverAuth,
   sftpServer,
 } from "../sftpServer/testContext";
+import { inProcessOnly } from "../sftpBackendGate";
+import { startInProcessSftpServer } from "../sftpServer";
 import type { FinishedCli } from "../cliProcess";
 
 /**
@@ -21,7 +26,8 @@ import type { FinishedCli } from "../cliProcess";
  * in a process of its own: a sign-in the test server refuses, a server that is
  * not reached, and a folder the test server does not have. What is asserted is
  * what the operator and a supervisor read: stderr's error, the event's `cause`
- * and `nextStep`, and the exit code.
+ * and `nextStep`, and the exit code. A server lost partway, which only the
+ * in-process backend can be made to do, is driven through the adapter.
  */
 
 vi.setConfig({ testTimeout: 120_000 });
@@ -185,6 +191,41 @@ test("a server that accepts and stays silent past the connect timeout names the 
     await new Promise<void>((closed) => silent.close(() => closed()));
   }
 });
+
+inProcessOnly(
+  "a server that goes away after the run had connected is stated as lost, with no first connection's cause",
+  async () => {
+    const own = await startInProcessSftpServer();
+    const adapter = new SSH2SFTPClientAdapter();
+    let running = true;
+    try {
+      const { host, port, usera, remoteRoot } = own.handle;
+      await adapter.connect({
+        host,
+        port,
+        ...serverAuth(usera),
+        readyTimeout: 5_000,
+        maxReconnectAttempts: 1,
+      });
+      await adapter.list(remoteRoot);
+      await own.stop();
+      running = false;
+      const failure = await adapter.list(remoteRoot).then(
+        () => undefined,
+        (error: unknown) => error,
+      );
+      expect(failure).toBeInstanceOf(ConnectionError);
+      expect((failure as Error).message).toMatch(
+        /^The server could not be reached for \d+ seconds?: every attempt to reconnect in that time failed\. Check that the server is running/,
+      );
+      expect((failure as Error).cause).toMatchObject({ code: "ECONNREFUSED" });
+      expect(failureCauseOf(failure)).toBeUndefined();
+    } finally {
+      await adapter.end().catch(() => {});
+      if (running) await own.stop();
+    }
+  },
+);
 
 test("a folder the server does not have is named", async () => {
   const folder = `${remotePath(srv, NS)}/no-such-folder`;

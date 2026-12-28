@@ -383,15 +383,22 @@ function partnerWaitExpiredError(
   );
 }
 
-// The cause is the dial failure the transport reports, so a failure cause marked
-// on it is still read off this error.
-function serverUnreachableError(
-  budgetMs: number,
+/**
+ * The end of a run whose server, once connected to, could not be reached again
+ * for `failedForMs`; `limitClause` states the limit that ended the wait, where
+ * one did. The cause is the dial failure the transport reports, so a failure
+ * cause marked on it is still read off this error.
+ *
+ * @internal
+ */
+export function serverLostError(
+  failedForMs: number,
   dialFailure: unknown,
+  limitClause = "",
 ): ConnectionError {
   return new ConnectionError(
-    `The server could not be reached for ${formatWaitDuration(budgetMs)}` +
-      inactivityLimitClause("setting", budgetMs, INACTIVITY_TIMEOUT_KEY) +
+    `The server could not be reached for ${formatWaitDuration(failedForMs)}` +
+      limitClause +
       ": every attempt to reconnect in that time failed. Check that the " +
       "server is running and can be reached, and that the account can " +
       "still sign in.",
@@ -1346,7 +1353,11 @@ export class FileSyncMessageLoop {
     this.pollerActive = false;
     deps.emit(
       "error",
-      serverUnreachableError(budgetMs, deps.client().lastReconnectFailure?.()),
+      serverLostError(
+        budgetMs,
+        deps.client().lastReconnectFailure?.(),
+        inactivityLimitClause("setting", budgetMs, INACTIVITY_TIMEOUT_KEY),
+      ),
     );
   }
 

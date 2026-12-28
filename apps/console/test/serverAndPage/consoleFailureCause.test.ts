@@ -605,6 +605,7 @@ describe("a console run that failed on a catalog cause", () => {
         cause.kind === "partner-channel-not-reliable" ||
         cause.kind === "sftp-host-key-changed" ||
         cause.kind === "sftp-sign-in-refused" ||
+        cause.kind === "sftp-folder-missing" ||
         (cause.kind === "coordination-certificate-unverified" &&
           cause.check === "failed")
         ? "withheld"
@@ -629,12 +630,23 @@ describe("a console run that failed on a catalog cause", () => {
     },
   );
 
-  test("a results file not written takes the console's lost-write copy, with the folder in the report", () => {
+  test("a results file not written says once not to run the exchange again, with the folder in the report", () => {
     const [cause] = SAMPLES["result-file-not-written"];
+    const report = `${failureCauseSentence(cause)}\ncaused by: EACCES`;
     const failure = failureFor(
       "output",
-      relayed(failureCauseSentence(cause), {
-        failureCause: cause,
+      relayedFromCli({
+        report,
+        // As the command-line tool states it (apps/cli/src/failureRemedy.ts).
+        nextStep:
+          "The linkage completed and your partner has their part, so do not " +
+          "run this exchange again: a second run would send your data for an " +
+          "exchange that already happened. Make /work/results a folder this " +
+          "run's account can write to, with free disk space, before your next " +
+          "exchange. This run's results were not kept. If you need them, " +
+          "agree on a new exchange with your partner, which sends your data " +
+          "again.",
+        cause,
         exitCode: 73,
       }),
       { channel: "filedrop" },
@@ -642,6 +654,21 @@ describe("a console run that failed on a catalog cause", () => {
     expect(failure.title).toBe("Results unavailable");
     expect(failure.message).toContain("do not run this exchange again");
     expect(failure.reportedCause).toContain("/work/results");
+    expect(failure.reportedCause).toContain("EACCES");
+    expect(failure.reportedCause).not.toMatch(/again|agree on/);
+  });
+
+  test("any other lost write keeps the command-line tool's next step in the report", () => {
+    const failure = failureFor(
+      "output",
+      relayedFromCli({
+        report: "the write stopped",
+        nextStep: "Report this to the maintainers.",
+        exitCode: 73,
+      }),
+      { channel: "filedrop" },
+    );
+    expect(failure.reportedCause).toContain("Report this to the maintainers.");
   });
 
   test.each(SAMPLES["terms-change-not-taken"])(
@@ -726,6 +753,22 @@ describe("a console run that failed on a catalog cause", () => {
         "try again.",
     },
     {
+      cause: SAMPLES["sftp-folder-missing"][0],
+      opened:
+        "Ask your partner or the server's administrator which folder to use. " +
+        "Correct it in the SFTP connection or have it created, then run the " +
+        "exchange again.",
+      kept:
+        "Ask your partner or the server's administrator which folder to use. " +
+        "Correct it under connection.server in your working folder's " +
+        "alcove.yaml or have it created, then " +
+        AFTER_EDIT_ON_A_CREATED_RUN,
+      created:
+        "Ask your partner or the server's administrator which folder to use. " +
+        "Correct it in the SFTP connection or have it created, then run the " +
+        "exchange again.",
+    },
+    {
       cause: SAMPLES["turn-key-refused"][0],
       opened:
         "Check that the api_token in your working folder's alcove.yaml, or " +
@@ -786,6 +829,18 @@ describe("a console run that failed on a catalog cause", () => {
       expect(messageOf({})).toBe(`${sentence} ${created}`);
     },
   );
+
+  test("a missing SFTP folder sends an invitation accepted over a kept alcove.yaml to the page's own connection", () => {
+    const [cause] = SAMPLES["sftp-folder-missing"];
+    const messageOf = (context: FailureContext) =>
+      consoleFailureForCause(cause, context)?.message;
+    expect(messageOf({ keptConfiguration: true, seat: "acceptor" })).toBe(
+      messageOf({}),
+    );
+    expect(messageOf({ keptConfiguration: true, seat: "inviter" })).toContain(
+      "alcove.yaml",
+    );
+  });
 
   test("an SFTP server's unsaved key points at the console's own control that reads it", () => {
     const [cause] = SAMPLES["sftp-host-key-not-pinned"];

@@ -1,5 +1,6 @@
 import { expect } from "vitest";
 import { TimeoutError } from "@alcove/connection-settings/promise";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 
 import { SSH2SFTPClientAdapter } from "../../src/connection/ssh2SftpAdapter";
@@ -8,6 +9,7 @@ import type { InProcessSftpServer } from "../sftpServer";
 import { serverAuth } from "../sftpServer/testContext";
 import { inProcessOnly } from "../sftpBackendGate";
 import { withInfoLevelLogs } from "../loggingTestSupport";
+import { expectConnectDeadline } from "./connectDeadline";
 
 // The bound on the phase of a dial that ssh2's own connect deadline stops
 // covering: the `subsystem sftp` request issued once authentication has
@@ -96,6 +98,7 @@ inProcessOnly(
       const elapsedMs = Date.now() - started;
 
       expect(rejection).toBeInstanceOf(TimeoutError);
+      expect(failureCauseOf(rejection)).toBeUndefined();
       // The phase, named: what tells this apart from a rejected login and from
       // the pre-authentication connect deadline, both of which reach an
       // operator through the same channel.
@@ -147,7 +150,7 @@ inProcessOnly(
       // has succeeded, so a dial that never gets there cannot report the wrong
       // phase.
       expect(rejection).not.toBeInstanceOf(TimeoutError);
-      expect((rejection as Error).message).toContain("handshake");
+      expectConnectDeadline(rejection, CONNECT_BUDGET_MS);
     } finally {
       srv.sessionControls.stopStallingHandshakes();
       await adapter.end().catch(() => {});

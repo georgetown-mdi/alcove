@@ -1,5 +1,6 @@
-// Names, by the failure-cause catalog, a dial that never reached the SFTP
-// server, a sign-in it refused, and a folder it does not have. ssh2 reports
+// Names, by the failure-cause catalog, a first dial that never reached the SFTP
+// server, a sign-in it refused, and a folder it does not have; and states a
+// server lost after the run had connected in core's account of it. ssh2 reports
 // each in words of its own that name no server, user or folder; the wording
 // matched here is driven against a real server in
 // apps/cli/test/integration/sftpFailureCauses.test.ts, and an unmatched
@@ -12,6 +13,7 @@ import {
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
+import { serverLostError } from "@alcove/core/connection/fileSyncMessageLoop";
 import { redactPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type {
   FailureCause,
@@ -94,20 +96,26 @@ function dialFailureCause(
       };
 }
 
+function keepingCode(failure: Error, error: unknown): Error {
+  const code = codeOf(error);
+  return code === undefined ? failure : Object.assign(failure, { code });
+}
+
 /** `error` under the catalog's sentence for `cause`, keeping its `code` and
  * itself as the `cause` link. */
 function explained(error: unknown, cause: FailureCause): Error {
-  const failure = new Error(failureCauseSentence(cause), { cause: error });
-  const code = codeOf(error);
   return markFailureCause(
-    code === undefined ? failure : Object.assign(failure, { code }),
+    keepingCode(
+      new Error(failureCauseSentence(cause), { cause: error }),
+      error,
+    ),
     cause,
   );
 }
 
 /**
- * The failure of a dial made with `options`, named when the server was not
- * reached or refused the sign-in, else `error` as it stands.
+ * The failure of a run's first dial, made with `options`, named when the server
+ * was not reached or refused the sign-in, else `error` as it stands.
  *
  * @internal
  */
@@ -119,6 +127,30 @@ export function explainDialFailure(
     return error;
   const cause = dialFailureCause(error, options);
   return cause === undefined ? error : explained(error, cause);
+}
+
+/**
+ * The failure of a re-dial that ends a run which had connected: where
+ * {@link explainDialFailure} would name a first dial's, core's account of a
+ * server lost for `failedForMs`, in whole seconds rounded up, else `error` as
+ * it stands. A refused sign-in takes that account too, since the server had
+ * accepted the same credential.
+ *
+ * @internal
+ */
+export function explainReconnectFailure(
+  error: unknown,
+  options: DialOptions,
+  failedForMs: number,
+): unknown {
+  if (
+    !(error instanceof Error) ||
+    failureCauseOf(error) !== undefined ||
+    dialFailureCause(error, options) === undefined
+  )
+    return error;
+  const seconds = Math.max(1, Math.ceil(failedForMs / 1000));
+  return keepingCode(serverLostError(seconds * 1000, error), error);
 }
 
 /**

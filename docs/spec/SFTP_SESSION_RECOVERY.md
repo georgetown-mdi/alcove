@@ -128,10 +128,16 @@ Nothing else about it changes -- same level, same sentences around the clause --
 A cycle-start re-dial that fails without being fatal skips its poll cycle.
 While a receive waits, core ends the exchange at the first failure that comes `inactivityTimeoutMs` or more (one hour by default) after the later of the start of that wait and the first failure of an unbroken run.
 With no receive waiting, this limit does not apply, and a re-dial that succeeds starts the count over.
-A waiting send needs no such limit: its next listing re-dials, and a re-dial that fails ends the send with the dial error.
+A waiting send needs no such limit: its next listing re-dials, and a re-dial that fails ends the send with the lost-server account below.
 The limit's error is a `transport` `ConnectionError` that says the server could not be reached, with a dial failure of that run as its cause: the latest one that has a marked failure cause, or the latest of all where none has one.
 The wait for a partner that is still computing can be longer than the limit ([FILE_SYNC_RUN.md](FILE_SYNC_RUN.md#the-wait-through-a-partners-psi-step)), and the limit on failed reconnections does not lengthen with it.
 A wait that is not longer runs out first, and ends the exchange with its own error.
+
+**A recovery re-dial that cannot reach the server, or is refused the sign-in, ends the run with the same account.**
+In either session mode, the operation that needed the re-dial rejects with a `transport` `ConnectionError` in the limit's words: the server could not be reached for the time the re-dial's attempts took, in whole seconds rounded up, and what to check (`serverLostError` in `packages/core/src/connection/fileSyncMessageLoop.ts`).
+It keeps the dial's rejection as its cause and holds no failure cause of its own, since those of a first connection name a server never reached ([SFTP_CONNECTION.md](SFTP_CONNECTION.md#sftp-host-key-verification)).
+Any other failure of the re-dial, and any during a teardown, is reported as it stands.
+Held by `apps/cli/test/unit/connection/sftpServerLost.test.ts`, and against a server that stops by `apps/cli/test/integration/sftpFailureCauses.test.ts`.
 
 **A sibling arm that reaches the check on the unit its own loss spent is refused, not given the dial.**
 The state is reachable only at the cap boundary, and only once the arm that charged their shared loss has failed to re-establish the session: a sibling arriving over a session that charge's re-dial restored never reaches the check at all, finding the session live and re-issuing on it.

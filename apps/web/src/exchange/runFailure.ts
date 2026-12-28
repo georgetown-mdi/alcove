@@ -1064,8 +1064,13 @@ function lostWriteContent(
   // where the retryable category below withholds it: this copy accounts for
   // nothing beyond a local write and the alert offers no retry, so the cause
   // is the whole of what the operator has to act on.
-  const cause = sanitizedFailureMessage(error);
   const consoleReported = error instanceof RelayedTerminalError;
+  // The CLI's next step for a results file it could not write repeats
+  // `doNotRepeat`.
+  const cause =
+    consoleReported && error.failureCause?.kind === "result-file-not-written"
+      ? relayedReport(error)
+      : sanitizedFailureMessage(error);
   return {
     category,
     title: "Results unavailable",
@@ -1341,10 +1346,12 @@ function relayedTerminalContent(
         ? { category: "config" as const, settingsCannotResolve: true as const }
         : cause.kind === "partner-refused-certificate"
           ? { category: "exchange" as const }
-          : // The pin and the sign-in are this party's own settings, so
-            // each seat offers its way back to them and keeps the exchange.
+          : // The pin, the sign-in and the folder are this party's own
+            // settings, so each seat offers its way back to them and keeps
+            // the exchange.
             cause.kind === "sftp-host-key-changed" ||
-              cause.kind === "sftp-sign-in-refused"
+              cause.kind === "sftp-sign-in-refused" ||
+              cause.kind === "sftp-folder-missing"
             ? { category: "config" as const }
             : { category }),
       ...causeCopy,

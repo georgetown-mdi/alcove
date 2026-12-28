@@ -2789,6 +2789,8 @@ export async function runProtocol(
       partnerSaveFailure(err, run, build.keyStore, nextRunHeals) ?? err;
     markRemedyContext(err, {
       arrivalWait,
+      // Only a quick exchange runs without authentication.
+      sftpSettings: auth === null ? "command-line" : "configuration",
       // A run whose key file was there before it started may hold an older copy.
       fromKeyFile:
         auth !== null &&

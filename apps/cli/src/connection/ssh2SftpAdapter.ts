@@ -82,6 +82,7 @@ import type { SshWireTrace } from "./sftpWireTrace";
 import {
   explainDialFailure,
   explainFolderOpenFailure,
+  explainReconnectFailure,
 } from "./sftpFailureCause";
 import {
   SubsystemOpenTimeoutError,
@@ -1526,7 +1527,14 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     this.heartbeat.stop();
     const retirement = await this.retireTransportForRedial(held, internals);
     if (retirement !== "retired") return retirement;
-    await this.connectLocked(options, held);
+    const startedMs = Date.now();
+    try {
+      await this.connectLocked(options, held);
+    } catch (error: unknown) {
+      // A teardown's re-dial can fail because this side closed the connection.
+      if (this.session.isClosing || this.session.isTearingDown) throw error;
+      throw explainReconnectFailure(error, options, Date.now() - startedMs);
+    }
     return "sessionLive";
   }
 
@@ -2086,11 +2094,11 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   }
 
   // What the dial sequence hands its caller when the dial failed: the rejection
-  // it already had, one naming the server not reached or the user refused (see
-  // ./sftpFailureCause), or one re-raised with what a bounded, credential-free
-  // read of the peer's first bytes says about it (see ./sftpPeerIdentification,
-  // which owns the gate, the read and the copy). Why it is seated at this one layer,
-  // and the constraints the read runs under, are in
+  // it already had, one naming the server a first dial did not reach or the user
+  // it refused (see ./sftpFailureCause), or one re-raised with what a bounded,
+  // credential-free read of the peer's first bytes says about it (see
+  // ./sftpPeerIdentification, which owns the gate, the read and the copy). Why it
+  // is seated at this one layer, and the constraints the read runs under, are in
   // docs/spec/SFTP_CONNECTION.md, "SFTP host-key verification", under
   // "Diagnosing a peer that never identifies itself".
   private async diagnoseDialFailure(
@@ -2099,8 +2107,12 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   ): Promise<unknown> {
     if (this.session.isClosing || this.session.isTearingDown) return error;
     if (this.isFatalDialError(error)) return error;
+    // A re-dial's failure is left as it stands: the run had connected, so the
+    // caller states a lost server rather than one never reached.
     if (!isPreIdentificationDialFailure(error))
-      return explainDialFailure(error, connectOptions);
+      return this.ledger.accounting.generations === 0
+        ? explainDialFailure(error, connectOptions)
+        : error;
     if (this.session.peerAnswerDiagnosisSpent) return error;
     const endpoint = peerProbeTargetFromConnectOptions(connectOptions);
     if (endpoint === undefined) return error;

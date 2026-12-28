@@ -311,6 +311,8 @@ Neither takes the read: the rejection itself says which it is (`apps/cli/src/con
 A refused or unroutable connection, a host name that does not resolve, and a connect timeout take the `sftp-server-unreachable` cause, which names the host and port; a refused sign-in takes `sftp-sign-in-refused`, which names the user and whether a password, a key or both were offered, and never their value.
 An exchange directory the server answers no such file for takes `sftp-folder-missing`.
 Each keeps the stack's rejection as its cause link, and none changes a dial's classification: the connect loop retries the first two as before, and all three exit 69.
+The first two are for a run's first connection only.
+Once the run has connected, a re-dial that fails either way takes neither cause: the server was reached and had accepted the same credential, so the run ends with the account of a lost server instead, a refused sign-in included ([SFTP_SESSION_RECOVERY.md](SFTP_SESSION_RECOVERY.md#sftp-mid-exchange-session-recovery)).
 Held by `apps/cli/test/integration/sftpFailureCauses.test.ts`, on both server backends.
 
 What the operator is told partitions by chooser, as the refusals above do: the diagnosis sentence is the message, the catalog's sentence for the `sftp-server-not-ssh` or `sftp-connections-refused` cause the failure is tagged with, and the recovery step is the CLI's remedy for that cause, beneath the chain rather than a link of it; the configured endpoint is a link of its own (unbounded in the config schema and, on the acceptor route, copied from the partner's invitation).

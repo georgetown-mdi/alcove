@@ -104,9 +104,20 @@ import { TRUST_THE_NETWORK_CA } from "./outboundAccess";
  */
 export type ArrivalWait = "exchange" | "online-invitation";
 
+/**
+ * Where the person who ran the command changes its SFTP settings: the
+ * configuration file, a quick exchange's own command line, or the address and
+ * `--connect-timeout` of `alcove doctor host-key`.
+ */
+export type SftpSettingsSource =
+  "configuration" | "command-line" | "host-key-probe";
+
 /** What a remedy needs to know about the run beyond the cause's own facts. */
 export interface RemedyContext {
   readonly arrivalWait: ArrivalWait;
+  /** Where the run took its SFTP settings from; the configuration where
+   * absent. */
+  readonly sftpSettings?: SftpSettingsSource;
   /**
    * The run authenticated with a key file an earlier run or a provisioning
    * command wrote, which may be an older copy than the partner's.
@@ -308,46 +319,95 @@ const hostKeyNotPinned = (
       "in the configuration. Or run once from an interactive terminal (with " +
       "docker, add -it) to review and pin the presented key.";
 
-const HOST_KEY_CHANGED_STEP =
+const ADDRESS_GIVEN = "in the sftp:// address you gave";
+
+const hostKeyChangedStep = (
+  _cause: FailureCauseOfKind<"sftp-host-key-changed">,
+  { sftpSettings }: RemedyContext,
+): string =>
   "Confirm the new fingerprint with whoever runs the server before you " +
-  "accept it. If they changed the key, add the new fingerprint to " +
-  "connection.server.host_key_fingerprint (beside or in place of the old " +
-  "one), or remove that field and run again from an interactive terminal to " +
-  "review and pin the presented key.";
+  "accept it. If they changed the key, " +
+  (sftpSettings === "command-line"
+    ? "pass the new fingerprint as --server-host-key-fingerprint (beside or " +
+      "in place of the old one), or leave that option out and run again from " +
+      "an interactive terminal to review the presented key."
+    : "add the new fingerprint to " +
+      "connection.server.host_key_fingerprint (beside or in place of the old " +
+      "one), or remove that field and run again from an interactive terminal " +
+      "to review and pin the presented key.");
+
+const CREDENTIAL_OPTIONS = {
+  password: "--server-password",
+  key: "--server-private-key",
+  "password-and-key": "--server-password and --server-private-key",
+} as const;
 
 /** A retry with the same credential is refused the same way, so each step
  * changes something first. */
-const signInRefusedStep = ({
-  credential,
-}: FailureCauseOfKind<"sftp-sign-in-refused">): string =>
-  credential === undefined
-    ? "Set the password or private key this server takes for that user " +
-      "under connection.server, then run again."
-    : `Correct the username or ${
-        credential === "password"
-          ? "password"
-          : credential === "key"
-            ? "private key"
-            : "the credentials"
-      } this run signs in with (under connection.server), or ask the ` +
-      "server's administrator to admit them, then run again. Running again " +
-      "unchanged is refused the same way.";
-
-const SFTP_SERVER_UNREACHABLE_STEPS: Record<
-  FailureCauseOfKind<"sftp-server-unreachable">["failure"],
-  string
-> = {
-  "no-connection":
-    "Check the server's host and port (connection.server), and that this " +
-    "computer's network lets it connect there, then run again.",
-  "name-not-resolved":
-    "Check the spelling of the server's host name (connection.server.host), " +
-    "and that this computer can look it up, then run again.",
-  "no-answer":
-    "Check the server's host and port (connection.server), and that no " +
-    "firewall stops this computer connecting there. If the server is only " +
-    "slow, raise --connection-timeout. Then run again.",
+const signInRefusedStep = (
+  { credential }: FailureCauseOfKind<"sftp-sign-in-refused">,
+  { sftpSettings }: RemedyContext,
+): string => {
+  const onCommandLine = sftpSettings === "command-line";
+  if (credential === undefined)
+    return onCommandLine
+      ? "Give the password or private key this server takes for that user " +
+          "with --server-password or --server-private-key, then run again."
+      : "Set the password or private key this server takes for that user " +
+          "under connection.server, then run again.";
+  const setWhere = onCommandLine
+    ? "--server-username or the sftp:// address, and " +
+      CREDENTIAL_OPTIONS[credential]
+    : "under connection.server";
+  return (
+    `Correct the username or ${
+      credential === "password"
+        ? "password"
+        : credential === "key"
+          ? "private key"
+          : "the credentials"
+    } this run signs in with (${setWhere}), or ask the ` +
+    "server's administrator to admit them, then run again. Running again " +
+    "unchanged is refused the same way."
+  );
 };
+
+const serverUnreachableStep = (
+  { failure }: FailureCauseOfKind<"sftp-server-unreachable">,
+  { sftpSettings = "configuration" }: RemedyContext,
+): string => {
+  const configured = sftpSettings === "configuration";
+  if (failure === "name-not-resolved")
+    return `Check the spelling of ${
+      configured
+        ? "the server's host name (connection.server.host)"
+        : `the host name ${ADDRESS_GIVEN}`
+    }, and that this computer can look it up, then run again.`;
+  const hostAndPort = configured
+    ? "the server's host and port (connection.server)"
+    : `the host and port ${ADDRESS_GIVEN}`;
+  return failure === "no-connection"
+    ? `Check ${hostAndPort}, and that this computer's network lets it ` +
+        "connect there, then run again."
+    : `Check ${hostAndPort}, and that no firewall stops this computer ` +
+        "connecting there. If the server is only slow, raise " +
+        `${
+          sftpSettings === "host-key-probe"
+            ? "--connect-timeout"
+            : "--connection-timeout"
+        }. Then run again.`;
+};
+
+const sftpFolderMissingStep = (
+  _cause: FailureCauseOfKind<"sftp-folder-missing">,
+  { sftpSettings }: RemedyContext,
+): string =>
+  "Ask your partner or the server's administrator which folder to use, " +
+  `correct its path ${
+    sftpSettings === "command-line"
+      ? `${ADDRESS_GIVEN} (or in --outbound-path)`
+      : "under connection.server"
+  } or have it created, then run again.`;
 
 const SFTP_SERVER_NOT_SSH_REMEDIES = {
   "closed-unanswered":
@@ -818,16 +878,12 @@ export const CLI_FAILURE_REMEDIES: {
     `Run the command again (${HOST_KEY_PROBE_DIALS_ONCE}), and if the ` +
     "server is slow to answer, raise the connect timeout with " +
     "--connection-timeout or connection.options.server_connect_timeout_ms.",
-  "sftp-host-key-changed": () => HOST_KEY_CHANGED_STEP,
+  "sftp-host-key-changed": hostKeyChangedStep,
   "sftp-server-not-ssh": ({ answer }) => SFTP_SERVER_NOT_SSH_REMEDIES[answer],
   "sftp-connections-refused": () => SFTP_CONNECTIONS_REFUSED_REMEDY,
-  "sftp-server-unreachable": ({ failure }) =>
-    SFTP_SERVER_UNREACHABLE_STEPS[failure],
+  "sftp-server-unreachable": serverUnreachableStep,
   "sftp-sign-in-refused": signInRefusedStep,
-  "sftp-folder-missing": () =>
-    "Ask your partner or the server's administrator which folder to use, " +
-    "correct its path under connection.server or have it created, then run " +
-    "again.",
+  "sftp-folder-missing": sftpFolderMissingStep,
   "sftp-key-exchange-unsupported": ({ missing }) =>
     "Ask the server's administrator to enable an ECDH or Diffie-Hellman " +
     "group exchange, or run Alcove on a computer that provides " +
@@ -886,6 +942,7 @@ type RunRemedyContext = Partial<
   Pick<
     RemedyContext,
     | "arrivalWait"
+    | "sftpSettings"
     | "fromKeyFile"
     | "accepting"
     | "keyStoreKind"
@@ -901,6 +958,10 @@ const KINDS_READING_RUN_CONTEXT: ReadonlySet<FailureCauseKind> = new Set([
   "partner-never-arrived",
   "no-direct-connection",
   "shared-secret-unusable",
+  "sftp-server-unreachable",
+  "sftp-sign-in-refused",
+  "sftp-host-key-changed",
+  "sftp-folder-missing",
 ]);
 
 /**
