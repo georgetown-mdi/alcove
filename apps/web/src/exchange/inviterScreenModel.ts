@@ -84,8 +84,13 @@ export interface InviterScreenState {
   /** The boundary's column-name sanitation, held apart from intakeAlert: it is an
    * advisory about the file just read, not a refusal, and both can apply at once. */
   sanitizedNotice: AlertContent | undefined;
-  /** The matching-and-sharing step's live region. */
+  /** What the last edit on the matching-and-sharing step changed besides the
+   * choice itself, for that step's live region. */
   announcement: string;
+  /** How many problems the work column listed when that edit was made, so the
+   * region can say the list grew. Undefined until an edit is made on the step
+   * as it is shown. */
+  problemsBeforeEdit: number | undefined;
   /** The minted invitation the partner accepts, and the value the live run
    * dials on; for a console run of the opened configuration, the checked
    * settings it runs, with no invitation. */
@@ -129,6 +134,7 @@ export const INVITER_SCREEN_INITIAL: InviterScreenState = {
   intakeAlert: undefined,
   sanitizedNotice: undefined,
   announcement: "",
+  problemsBeforeEdit: undefined,
   invitation: undefined,
   acceptKitExchange: undefined,
   minting: false,
@@ -150,23 +156,24 @@ export type InviterScreenAction =
   /** A read failed or was refused: the prior read goes with it, since the file
    * card, the recommended-terms callout, and the Continue gate all vouch for it. */
   | { type: "read-discarded"; alert: AlertContent; notice?: AlertContent }
-  /** A step-2 or step-3 edit that announces nothing of its own. */
+  /** A step-3 or Customize edit that announces nothing of its own. */
   | { type: "editor-applied"; editor: InviterEditor }
   /** An edit that reports what it changed (a reset, an import, a reordering). */
   | { type: "editor-replaced"; editor: InviterEditor; announcement: string }
   /** A control announced something without changing the draft. */
   | { type: "editor-announced"; announcement: string }
-  /** A column's type or disclosure changed, with the demotion it forced, the
-   * problems it raised (`raisedProblemsAnnouncement` in `@psi/inviterModel`),
-   * and what it did to the key list (`columnEditKeysAnnouncement` in
-   * `@psi/inviterEditor`); or who receives the results changed, with the
-   * problems it raised; or the matching method changed, with those and the
-   * columns it stopped sending (`methodChangeAnnouncement`). */
+  /** Step 2 changed the draft: `announcement` is the demotion a column's type
+   * or disclosure forced, or the columns a matching method stopped sending
+   * (`methodChangeNotice` in `@psi/inviterModel`); `editorAnnouncement` is what
+   * the edit did to the key list (`columnEditKeysAnnouncement` in
+   * `@psi/inviterEditor`); `problemsListed` is how many problems the work
+   * column listed when the edit was made. */
   | {
       type: "column-edited";
       editor: InviterEditor;
       announcement: string;
       editorAnnouncement: string;
+      problemsListed: number;
     }
   /** A transport was chosen. */
   | { type: "transport-chosen"; editor: InviterEditor }
@@ -230,6 +237,8 @@ export function inviterScreenReducer<TState extends InviterScreenState>(
       return {
         ...state,
         section: action.section,
+        announcement: "",
+        problemsBeforeEdit: undefined,
         ...(isInviterSpineStep(action.section)
           ? { lastSpineStep: action.section }
           : {}),
@@ -271,6 +280,7 @@ export function inviterScreenReducer<TState extends InviterScreenState>(
         ...state,
         editor: action.editor,
         announcement: action.announcement,
+        problemsBeforeEdit: action.problemsListed,
         editorAnnouncement: action.editorAnnouncement,
       };
     case "transport-chosen":

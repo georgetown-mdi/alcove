@@ -198,6 +198,11 @@ const FINISHED: Array<[string, RunOutputs, string]> = [
     "Exchange complete - count only. 1,234 records in common.",
   ],
   [
+    "a count of one",
+    { kind: "counted", intersectionCount: 1, countReportedByPartner: false },
+    "Exchange complete - count only. 1 record in common.",
+  ],
+  [
     "a withheld result",
     { kind: "withheld" },
     "Exchange complete. Results withheld by the terms.",

@@ -535,62 +535,35 @@ export function problemsAboveAnnouncement(
   return `${count === 1 ? "A problem" : `${count} problems`} above must be resolved ${BEFORE_ACTION[action]}${firstProblemNamed(count, first)}`;
 }
 
-/** How the page stood when an edit was made, for the sentence on the problems
- * that edit added. */
-export interface EditedPageState {
-  /** What the review step's action does. */
-  action?: InviterCreateAction;
-  /** Whether the page showed none of the draft's problems before the edit. */
-  problemsHidden?: boolean;
-}
-
 /**
- * What step 2's polite region says when an edit added problems, or "": how many
- * the work column lists, and the first of them. Those problems render above the
- * step heading, out of view of the choice that raised them. `otherProblemCount`
- * counts the listed problems `spineProblems` does not produce.
+ * What step 2's polite region says of the problems an edit there raised, or
+ * "" where the work column lists no more than it did before. The list renders
+ * above the step heading, out of view of the choice that added to it.
+ * `listedBefore` is how many it held before the edit, undefined where no edit
+ * was made since the step was shown.
  */
 export function raisedProblemsAnnouncement(
-  before: InviterEditor,
-  after: InviterEditor,
-  otherProblemCount: number,
-  { action = "create", problemsHidden = false }: EditedPageState = {},
+  listedBefore: number | undefined,
+  listed: ReadonlyArray<SpineProblem>,
+  action: InviterCreateAction = "create",
 ): string {
-  const listed = spineProblems(after);
-  const shownBefore = problemsHidden ? 0 : spineProblems(before).length;
-  return listed.length > shownBefore
-    ? problemsAboveAnnouncement(
-        listed.length + otherProblemCount,
-        action,
-        listed[0]?.message,
-      )
+  return listedBefore !== undefined && listed.length > listedBefore
+    ? problemsAboveAnnouncement(listed.length, action, listed[0]?.message)
     : "";
 }
 
-/**
- * What step 2's polite region says when the matching method changes: the
- * identifier columns the change stopped sending, then the problems it added
- * ({@link raisedProblemsAnnouncement}).
- */
-export function methodChangeAnnouncement(
+/** What step 2's polite region says of the matching method changing: the
+ * identifier columns the change stopped sending, or "". */
+export function methodChangeNotice(
   before: InviterEditor,
   after: InviterEditor,
-  otherProblemCount: number,
-  page: EditedPageState = {},
 ): string {
-  const stopped = stoppedSendingNotice(
+  return stoppedSendingNotice(
     identifiersStoppedSending(
       metadataLabelingRows(before.draft),
       metadataLabelingRows(after.draft),
     ),
   );
-  const raised = raisedProblemsAnnouncement(
-    before,
-    after,
-    otherProblemCount,
-    page,
-  );
-  return [stopped, raised].filter((part) => part !== "").join(" ");
 }
 
 /** What holds the create on the review step, in the reading order of the screen

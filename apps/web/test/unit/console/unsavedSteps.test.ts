@@ -319,6 +319,7 @@ const STATE: Record<
   intakeAlert: "what the page shows",
   sanitizedNotice: "what the page shows",
   announcement: "what the page shows",
+  problemsBeforeEdit: "what the page shows",
   editorAnnouncement: "what the page shows",
 };
 

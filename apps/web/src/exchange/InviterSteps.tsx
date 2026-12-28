@@ -46,7 +46,7 @@ import {
   draftStoppedColumns,
   inviterCleaningAttention,
   inviterRailFacts,
-  methodChangeAnnouncement,
+  methodChangeNotice,
   raisedProblemsAnnouncement,
   reviewValidation,
 } from "@psi/inviterModel";
@@ -119,7 +119,6 @@ export function InviterSteps({
   run,
   outputs,
   coverage,
-  coverageProblems,
   openProblems,
   shareStatements,
   openedTermsShown,
@@ -148,8 +147,7 @@ export function InviterSteps({
   run: ExchangeRun;
   outputs: RunOutputs | undefined;
   coverage: ReturnType<typeof useFileCoverage>;
-  coverageProblems: ReadonlyArray<SpineProblem>;
-  /** What the steps hold the create over. */
+  /** What the steps hold the create over, listed above the step heading. */
   openProblems: ReadonlyArray<SpineProblem>;
   /** What the ledger and the top bar state of the exchange. */
   shareStatements: Pick<ShareStepStatements, "transport"> &
@@ -204,6 +202,7 @@ export function InviterSteps({
     invitation,
     lastSpineStep,
     minting,
+    problemsBeforeEdit,
     section,
   } = state;
   const {
@@ -235,6 +234,22 @@ export function InviterSteps({
     dispatch({ type: "editor-applied", editor: next });
   }
 
+  // For step 2, whose region says what the edit added to the problems listed
+  // above the heading, `notice` before it.
+  function applyStepEdit(
+    next: InviterEditor,
+    notice = "",
+    keysAnnouncement = "",
+  ) {
+    dispatch({
+      type: "column-edited",
+      editor: next,
+      announcement: notice,
+      editorAnnouncement: keysAnnouncement,
+      problemsListed: openProblems.length,
+    });
+  }
+
   function applyColumnEdit(
     before: InviterEditor,
     result: {
@@ -242,22 +257,11 @@ export function InviterSteps({
       demotedIdentifiers: Array<string>;
     },
   ) {
-    dispatch({
-      type: "column-edited",
-      editor: result.editor,
-      announcement: [
-        demotionNotice(result.demotedIdentifiers),
-        raisedProblemsAnnouncement(
-          before,
-          result.editor,
-          coverageProblems.length,
-          { action: createAction, problemsHidden: openedTermsUnedited },
-        ),
-      ]
-        .filter((part) => part !== "")
-        .join(" "),
-      editorAnnouncement: columnEditKeysAnnouncement(before, result.editor),
-    });
+    applyStepEdit(
+      result.editor,
+      demotionNotice(result.demotedIdentifiers),
+      columnEditKeysAnnouncement(before, result.editor),
+    );
   }
 
   function applyAlgorithm(
@@ -265,36 +269,15 @@ export function InviterSteps({
     algorithm: InviterEditor["draft"]["algorithm"],
   ) {
     const next = editorWithAlgorithm(before, algorithm);
-    dispatch({
-      type: "column-edited",
-      editor: next,
-      announcement: methodChangeAnnouncement(
-        before,
-        next,
-        coverageProblems.length,
-        { action: createAction, problemsHidden: openedTermsUnedited },
-      ),
-      editorAnnouncement: "",
-    });
+    applyStepEdit(next, methodChangeNotice(before, next));
   }
 
-  function applyDirection(
-    before: InviterEditor,
-    direction: InviterEditor["draft"]["outputDirection"],
-  ) {
-    const next = editorWithOutputDirection(before, direction);
-    dispatch({
-      type: "column-edited",
-      editor: next,
-      announcement: raisedProblemsAnnouncement(
-        before,
-        next,
-        coverageProblems.length,
-        { action: createAction, problemsHidden: openedTermsUnedited },
-      ),
-      editorAnnouncement: "",
-    });
-  }
+  const stepAnnouncement = [
+    announcement,
+    raisedProblemsAnnouncement(problemsBeforeEdit, openProblems, createAction),
+  ]
+    .filter((part) => part !== "")
+    .join(" ");
 
   // Moving between sections replaces the whole work column, so focus is sent
   // to the incoming h1 (they have tabIndex -1) or a screen-reader user is
@@ -428,7 +411,9 @@ export function InviterSteps({
               algorithm={editor.draft.algorithm}
               onAlgorithm={(algorithm) => applyAlgorithm(editor, algorithm)}
               direction={editor.draft.outputDirection}
-              onDirection={(direction) => applyDirection(editor, direction)}
+              onDirection={(direction) =>
+                applyStepEdit(editorWithOutputDirection(editor, direction))
+              }
               metadata={editor.draft.metadata}
               {...(openedTermsShown !== undefined
                 ? { openedTerms: openedTermsShown }
@@ -456,7 +441,7 @@ export function InviterSteps({
               commonIds={commonIdFields(editor.draft)}
               unusedCommonIds={unusedCommonIds(editor.draft)}
               onCommonIdName={(fieldName, typed) =>
-                applyEditor(editorWithCommonIdName(editor, fieldName, typed))
+                applyStepEdit(editorWithCommonIdName(editor, fieldName, typed))
               }
               ownColumns={
                 ownColumnsActionable({
@@ -468,7 +453,7 @@ export function InviterSteps({
               }
               ownColumnsMetadata={metadataLabelingRows(editor.draft)}
               onOwnColumns={(choice) =>
-                applyEditor(editorWithIncludeOwnColumns(editor, choice))
+                applyStepEdit(editorWithIncludeOwnColumns(editor, choice))
               }
               matchingKey={{
                 chosen: editor.draft.includeMatchingKey === true,
@@ -479,7 +464,7 @@ export function InviterSteps({
                 }),
               }}
               onMatchingKey={(chosen) =>
-                applyEditor(editorWithIncludeMatchingKey(editor, chosen))
+                applyStepEdit(editorWithIncludeMatchingKey(editor, chosen))
               }
               {...(offersBlankColumns && {
                 blankColumns: {
@@ -489,12 +474,12 @@ export function InviterSteps({
                       ? editor.draft.allowedBlankColumns
                       : draftAllowedBlankColumns(editor.draft)) ?? [],
                   onAllowed: (column, allowed) =>
-                    applyEditor(
+                    applyStepEdit(
                       editorWithBlankColumnAllowed(editor, column, allowed),
                     ),
                 },
               })}
-              announcement={announcement}
+              announcement={stepAnnouncement}
               onContinue={() => goTo("review")}
             />
           )}

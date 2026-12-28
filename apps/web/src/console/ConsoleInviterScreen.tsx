@@ -878,7 +878,6 @@ export function ConsoleInviterScreen() {
       run={run}
       outputs={outputs}
       coverage={coverage}
-      coverageProblems={coverageProblems}
       openProblems={openProblems}
       shareStatements={shareStatements}
       openedTermsShown={openedTermsShown}

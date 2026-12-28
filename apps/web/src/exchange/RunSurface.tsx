@@ -378,9 +378,13 @@ export function completionOutcome(
 }
 
 /** The label of what a finished run leaves in place of a result withheld by the
- * terms, and the words a count-only run states its count in. */
+ * terms. */
 const RESULTS_WITHHELD = "Results withheld by the terms";
-const RECORDS_IN_COMMON = "records in common.";
+
+/** The words a count-only run states its `count` in, which follow the figure. */
+function recordsInCommon(count: number): string {
+  return count === 1 ? "record in common." : "records in common.";
+}
 
 /** A completed run's headline, and the sentence a count-only or withheld run
  * adds to it. */
@@ -403,7 +407,7 @@ function completionSentences(outputs: RunOutputs): {
     case "counted":
       return {
         headline,
-        detail: `${formatCount(outputs.intersectionCount)} ${RECORDS_IN_COMMON}`,
+        detail: `${formatCount(outputs.intersectionCount)} ${recordsInCommon(outputs.intersectionCount)}`,
       };
     case "withheld":
       return { headline, detail: `${RESULTS_WITHHELD}.` };
@@ -588,9 +592,9 @@ function CountOnlyResultInset({
       <p className={styles.stateLabel}>Count only</p>
       <p className={styles.small} style={{ margin: 0 }}>
         <span className={styles.mono}>{formatCount(count)}</span>{" "}
-        {RECORDS_IN_COMMON} This exchange reported the size of the overlap and
-        nothing else - no records were matched to each other and no columns were
-        shared - so there is no result table to download.
+        {recordsInCommon(count)} This exchange reported the size of the overlap
+        and nothing else - no records were matched to each other and no columns
+        were shared - so there is no result table to download.
       </p>
       {countReportedByPartner && (
         <p className={styles.small} style={{ marginBottom: 0 }}>

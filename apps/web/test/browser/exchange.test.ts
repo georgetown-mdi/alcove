@@ -866,6 +866,56 @@ describe("inviter screen", () => {
       })
       .click();
     await expect.poll(politeText).not.toContain("no longer sent");
+
+    // A choice that does both says what it stopped sending, then the problem.
+    const lastName = page.getByLabelText(usedLabel("last_name"));
+    const lastNameUse = (lastName.element() as HTMLSelectElement).value;
+    await page
+      .getByLabelText(usedLabel("client_id"))
+      .selectOptions("identifier-sent");
+    await lastName.selectOptions("match-sent");
+    await page
+      .getByRole("radio", { name: "Reveal only the count (psi-c)" })
+      .click();
+    await expect
+      .poll(politeText)
+      .toContain(
+        `${isolatedColumnName("client_id")} is no longer sent to your partner. ` +
+          "A problem above must be resolved before you can create.",
+      );
+
+    // The next edit clears a problem's sentence, and so does leaving the step,
+    // while the problem is still listed.
+    await page
+      .getByRole("radio", {
+        name: "Reveal the matched identifiers (standard)",
+      })
+      .click();
+    const raise = async () => {
+      await receives.selectOptions("both");
+      await expect.poll(politeText).not.toContain("above must be resolved");
+      await receives.selectOptions("inviter");
+      await expect.poll(politeText).toContain("above must be resolved");
+    };
+    const problems = page.getByRole("region", { name: "Problems" });
+    await raise();
+    await page
+      .getByLabelText(
+        "What your result file holds beside your partner's values",
+      )
+      .selectOptions("all");
+    await expect.poll(politeText).not.toContain("above must be resolved");
+    await expect.element(problems).toBeInTheDocument();
+    await raise();
+    await page
+      .getByRole("button", { name: "Continue to review & create" })
+      .click();
+    await page.getByRole("button", { name: "Change matching method" }).click();
+    await expect.element(lastName).toHaveValue("match-sent");
+    expect(politeText()).not.toContain("above must be resolved");
+    await expect.element(problems).toBeInTheDocument();
+    await receives.selectOptions("both");
+    await lastName.selectOptions(lastNameUse);
     await page
       .getByRole("radio", { name: "Reveal only the count (psi-c)" })
       .click();
@@ -3082,6 +3132,23 @@ describe("inviter screen", () => {
     // The receive row states a locally computed count with no provenance clause:
     // this party ran the round, so naming a partner for the number would be false.
     expect(ledger).not.toContain("reported by your partner");
+  });
+
+  test("post-create: a count of one is stated as one record", async () => {
+    await createSealedInvitation();
+    const call = lifecycleCall(0);
+    call.onStage("waiting for peer");
+    call.onResult(
+      {
+        kind: "counted" as const,
+        intersectionCount: 1,
+        countReportedByPartner: false,
+      },
+      TEST_RUN_COMPLETION,
+    );
+    await expect
+      .element(page.getByText(/^1\s+record in common\. This exchange/))
+      .toBeInTheDocument();
   });
 
   test("post-create: a count the partner reported has the trust caveat", async () => {
