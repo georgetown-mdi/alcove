@@ -8,6 +8,7 @@ import type { PreparedExchange } from "@alcove/core/exchange";
 import type { PinnedCertificateSelfSignature } from "@alcove/core/exchange/signingChecks";
 
 import { SLOWER_MATCHING_DOC_URL } from "../docLinks";
+import { sendColumnsEdit, type ConfigurationFile } from "../unsentColumns";
 
 /**
  * The notice a run writing without renaming logs before it connects, naming
@@ -66,6 +67,40 @@ const UNDECLARED_COLUMNS_NO_IDENTIFIER_REMEDY =
   "role: identifier and is_payload: false, which keeps it from your partner; " +
   "to leave one out without this notice, declare it with role: ignored.";
 
+/** What {@link undeclaredColumnsNotice} reads of a prepared run. */
+export type UndeclaredColumnsRun = Pick<
+  PreparedExchange,
+  "undeclaredColumns" | "metadata" | "metadataInferred"
+>;
+
+/**
+ * {@link UNDECLARED_COLUMNS_CONFIG_REMEDY}, or with no identifier
+ * {@link UNDECLARED_COLUMNS_NO_IDENTIFIER_REMEDY}, for a configuration with no
+ * `metadata` block to declare a column in: {@link sendColumnsEdit}'s step, which
+ * writes one first. Composed raw, the path included.
+ */
+function newBlockRemedy(
+  [name = ""]: ReadonlyArray<string>,
+  metadata: PreparedExchange["metadata"],
+  configuration: ConfigurationFile,
+  hasIdentifier: boolean,
+): string {
+  const edit = sendColumnsEdit(
+    [name],
+    metadata,
+    { ...configuration, hasMetadataBlock: false },
+    redactPrivateKeyMaterial,
+  );
+  return (
+    `To send one, ${edit}; ` +
+    (hasIdentifier
+      ? ""
+      : "to use one as your record identifier, declare it there with role: " +
+        "identifier and is_payload: false, which keeps it from your partner; ") +
+    "to leave one out without this notice, declare it there with role: ignored."
+  );
+}
+
 const OTHER_IDENTIFIERS_LISTED_MAX = 3;
 
 /**
@@ -93,38 +128,50 @@ function otherIdentifiersRemedy(
 }
 
 /**
- * The remedy {@link undeclaredColumnsNotice} ends with when the caller names
- * none: the no-identifier remedy when the metadata has no `role: identifier`
- * column, else the configuration remedy, followed by how to use an
- * identifier-typed undeclared column as the record identifier when the run
- * leaves one out.
+ * The remedy {@link undeclaredColumnsNotice} ends with: the no-identifier
+ * remedy when the metadata has no `role: identifier` column, else the
+ * configuration remedy, followed by how to use an identifier-typed undeclared
+ * column as the record identifier when the run leaves one out. A run that
+ * inferred its metadata read a `configuration` with no block, and takes
+ * {@link newBlockRemedy} in place of either.
  */
-function defaultUndeclaredColumnsRemedy(
-  prepared: Pick<PreparedExchange, "undeclaredColumns" | "metadata">,
+function undeclaredColumnsRemedy(
+  { undeclaredColumns = [], metadata, metadataInferred }: UndeclaredColumnsRun,
+  configuration: ConfigurationFile | undefined,
 ): string {
-  const identifier = prepared.metadata.find(
-    (column) => column.role === "identifier",
-  );
-  if (identifier === undefined) return UNDECLARED_COLUMNS_NO_IDENTIFIER_REMEDY;
-  const others = identifierTypedColumnNames(prepared.undeclaredColumns ?? []);
-  return others.length === 0
-    ? UNDECLARED_COLUMNS_CONFIG_REMEDY
-    : `${UNDECLARED_COLUMNS_CONFIG_REMEDY} ${otherIdentifiersRemedy(identifier.name, others)}`;
+  const identifier = metadata.find((column) => column.role === "identifier");
+  const remedy =
+    metadataInferred === true && configuration !== undefined
+      ? newBlockRemedy(
+          undeclaredColumns,
+          metadata,
+          configuration,
+          identifier !== undefined,
+        )
+      : identifier === undefined
+        ? UNDECLARED_COLUMNS_NO_IDENTIFIER_REMEDY
+        : UNDECLARED_COLUMNS_CONFIG_REMEDY;
+  const others = identifierTypedColumnNames(undeclaredColumns);
+  return identifier === undefined || others.length === 0
+    ? remedy
+    : `${remedy} ${otherIdentifiersRemedy(identifier.name, others)}`;
 }
 
 /**
  * The notice naming the input columns this run does not send because its
- * metadata does not declare them, ending with `remedy` (by default
- * {@link UNDECLARED_COLUMNS_CONFIG_REMEDY}, or
- * {@link UNDECLARED_COLUMNS_NO_IDENTIFIER_REMEDY} when the metadata has no
- * identifier), or `undefined` when there are none. Composed raw: the names are
- * the input file's header, escaped once at each sink.
+ * metadata does not declare them, ending with {@link undeclaredColumnsRemedy},
+ * or `undefined` when there are none. `configuration` is the one the run read.
+ * Composed raw: the names are the input file's header, escaped once at each
+ * sink.
  */
 export function undeclaredColumnsNotice(
-  prepared: Pick<PreparedExchange, "undeclaredColumns" | "metadata">,
-  remedy: string = defaultUndeclaredColumnsRemedy(prepared),
+  prepared: UndeclaredColumnsRun,
+  configuration?: ConfigurationFile,
 ): string | undefined {
-  return describeUndeclaredColumns(prepared.undeclaredColumns ?? [], remedy);
+  return describeUndeclaredColumns(
+    prepared.undeclaredColumns ?? [],
+    undeclaredColumnsRemedy(prepared, configuration),
+  );
 }
 
 const LISTED_COLUMNS = 10;

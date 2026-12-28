@@ -242,11 +242,12 @@ const UNSENT_COLUMNS_STEP = annotationKey<UnsentColumnsStep>(
 /**
  * Record on `err`, a configured run's failure, the step for the columns the
  * partner's refusal asks for (`termsRefusalUnsentColumns`) that `configuration`
- * lists as sent and its metadata does not send: the edit that sends them, and
- * asking the partner to go on without them. A column the configuration does
- * not list is a change to agree on, which the general step covers. Any other
- * error, and one of a run whose configuration states no terms, is returned
- * unchanged.
+ * lists as sent and its metadata does not send: the edit that sends them, or
+ * asking the partner to go on without them, and that the partner starts again
+ * either way, from a new invitation where theirs runs once. A column the
+ * configuration does not list is a change to agree on, which the general step
+ * covers. Any other error, and one of a run whose configuration states no
+ * terms, is returned unchanged.
  */
 export function markUnsentColumnsAskedFor<E>(
   err: E,
@@ -275,11 +276,14 @@ export function markUnsentColumnsAskedFor<E>(
         "configuration does not send:",
       ...columnListLines(names).map((line) => `  ${line}`),
       `If you agreed to send ${pronoun}, ` +
-        `${sendColumnsEdit(names, metadata, configuration)}, then run ` +
-        "the same command again." +
+        `${sendColumnsEdit(names, metadata, configuration)}, ask your ` +
+        "partner to start their side again, then run the same command again." +
         (notInFile ? ` Your input file must have ${pronoun} too.` : "") +
         ` If you decided not to send ${pronoun}, ask your partner to go on ` +
-        `without ${pronoun}, then run the same command again.`,
+        `without ${pronoun} and start their side again, then run the same ` +
+        "command again. If your partner made the invitation in the web app " +
+        "for a single exchange, that invitation cannot run again: ask for a " +
+        "new one and accept it.",
     ].join("\n"),
     settlesAll:
       refused.onlyDifference &&

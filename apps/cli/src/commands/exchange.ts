@@ -517,7 +517,7 @@ export async function prepareDataset(
       configuration:
         configFile === undefined
           ? undefined
-          : runConfigurationOf(exchangeDataSpec, configFile),
+          : runConfigurationOf(exchangeDataSpec, configFile, csvDelimiter),
       connection,
       logFile,
       log,
@@ -1017,6 +1017,7 @@ export async function runExchangeFromConfiguration(
     loggerName,
     logFile,
     eventStream: openedEventStream,
+    configuration: { path: options.configFile, csvDelimiter },
   });
   assertHostKeyTrustCanBeEstablished(connection, hostKeyPersistence);
 
@@ -1156,7 +1157,7 @@ export async function runExchangeFromConfiguration(
     // refresh). The exit follows the advisory.
     exchangeError = markUnsentColumnsAskedFor(
       err,
-      runConfigurationOf(exchangeDataSpec, options.configFile),
+      runConfigurationOf(exchangeDataSpec, options.configFile, csvDelimiter),
       prepared,
     );
   }

@@ -4,32 +4,41 @@
 
 import { listedPayloadSendNotSent } from "@alcove/linkage-terms/metadata";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import { shownPath } from "@alcove/party-files/commandLine";
+import { shellWord, shownPath } from "@alcove/party-files/commandLine";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ExchangeDataSpec } from "@alcove/core/exchange";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 
-/**
- * The configuration a run read: its terms as written, its path, and whether it
- * has a `metadata` block. Without one the run infers its columns.
- */
-export interface RunConfiguration {
-  linkageTerms: LinkageTerms;
+/** The configuration a run read, and the delimiter it reads its input by:
+ * `--csv-delimiter`, else the file's own `csv_delimiter`, else none. */
+export interface ConfigurationFile {
   path: string;
+  csvDelimiter: string | undefined;
+}
+
+/**
+ * A {@link ConfigurationFile} with its terms as written and whether it has a
+ * `metadata` block. Without one the run infers its columns.
+ */
+export interface RunConfiguration extends ConfigurationFile {
+  linkageTerms: LinkageTerms;
   hasMetadataBlock: boolean;
 }
 
-/** The {@link RunConfiguration} of `spec`, read from `path`, or `undefined`
- * where it states no terms. */
+/** The {@link RunConfiguration} of `spec`, read from `path` by a run that
+ * reads its input by `csvDelimiter`, or `undefined` where it states no
+ * terms. */
 export function runConfigurationOf(
   spec: Pick<ExchangeDataSpec, "linkageTerms" | "metadata">,
   path: string,
+  csvDelimiter: string | undefined,
 ): RunConfiguration | undefined {
   return spec.linkageTerms === undefined
     ? undefined
     : {
         linkageTerms: spec.linkageTerms,
         path,
+        csvDelimiter,
         hasMetadataBlock: spec.metadata !== undefined,
       };
 }
@@ -69,6 +78,14 @@ export function columnListLines(names: ReadonlyArray<string>): string[] {
  * `alcove init` write one. */
 const NEW_BLOCK_FILE = "columns.yaml";
 
+/** ` --csv-delimiter=VALUE` for a command line a message prints; empty where
+ * the run was given none. */
+function csvDelimiterArgument(csvDelimiter: string | undefined): string {
+  if (csvDelimiter === undefined) return "";
+  const value = csvDelimiter === "\t" ? "tab" : shellWord(csvDelimiter);
+  return ` --csv-delimiter=${value}`;
+}
+
 /**
  * The edit to `configuration` that sends `names`, none of which `metadata`,
  * the run's own, sends. A column the metadata ignores or has no entry for
@@ -78,18 +95,22 @@ const NEW_BLOCK_FILE = "columns.yaml";
  * writes, which lists every column the run inferred and holds the others as
  * commented entries: a block naming only `names` would leave the exchange
  * without its linkage columns, since nothing is inferred beside a block.
+ *
+ * `shown` renders the path: by default for a message no sink escapes again.
  */
 export function sendColumnsEdit(
   names: ReadonlyArray<string>,
   metadata: Metadata,
-  configuration: RunConfiguration,
+  configuration: Omit<RunConfiguration, "linkageTerms">,
+  shown: (path: string) => string = shownPath,
 ): string {
   const roles = new Map(metadata.map(({ name, role }) => [name, role]));
   const pronoun = names.length === 1 ? "it" : "each";
-  const shownConfig = shownPath(configuration.path);
+  const shownConfig = shown(configuration.path);
   if (!configuration.hasMetadataBlock)
     return (
-      `run alcove init --config-file=${NEW_BLOCK_FILE} INPUT_FILE, copy the ` +
+      `run alcove init --config-file=${NEW_BLOCK_FILE}` +
+      `${csvDelimiterArgument(configuration.csvDelimiter)} INPUT_FILE, copy the ` +
       `metadata block of ${NEW_BLOCK_FILE} into ${shownConfig}, which has ` +
       `none, and set is_payload: true for ${pronoun} there` +
       (names.every((name) => roles.has(name))

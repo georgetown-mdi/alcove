@@ -84,10 +84,12 @@ import {
   WRITE_WITHOUT_RENAMING_NOTICE,
   SIGNING_WITHOUT_RECORD_WARNING,
   undeclaredColumnsNotice,
+  type UndeclaredColumnsRun,
 } from "./notices";
 
 import type { WebRtcMessageConnectionOptions } from "../connection/webrtc/webrtcMessageConnection";
 import type { WebRtcPeerOptions } from "../connection/webrtc/weriftPeer";
+import type { ConfigurationFile } from "../unsentColumns";
 
 /**
  * The refusal a webrtc exchange gets when the run holds no shared secret.
@@ -359,16 +361,16 @@ function warnSigningWithoutRecord(params: {
  * `runProtocol` as `undeclaredColumnsWarned`.
  */
 export function warnUndeclaredColumns(params: {
-  prepared: Pick<PreparedExchange, "undeclaredColumns" | "metadata">;
+  prepared: UndeclaredColumnsRun;
   alreadyWarned: boolean;
   log: ReturnType<typeof getLogger>;
   emit: (fn: (e: EventStreamEmitter) => void) => void;
-  /** The notice's closing remedy, for a run with no configuration to edit. */
-  remedy?: string;
+  /** The configuration the run read. */
+  configuration?: ConfigurationFile;
 }): boolean {
-  const { prepared, alreadyWarned, log, emit, remedy } = params;
+  const { prepared, alreadyWarned, log, emit, configuration } = params;
   if (alreadyWarned) return alreadyWarned;
-  const undeclaredNotice = undeclaredColumnsNotice(prepared, remedy);
+  const undeclaredNotice = undeclaredColumnsNotice(prepared, configuration);
   if (undeclaredNotice === undefined) return alreadyWarned;
   log.info(
     redactAndSanitizeForDisplay(undeclaredNotice, {
@@ -613,6 +615,9 @@ export async function preflightRun(options: {
   logFile?: string;
   /** The stream the command opened, or the `--event-stream` flag to open it. */
   eventStream: boolean | EventStreamEmitter | undefined;
+  /** The configuration the run read or writes, which
+   * {@link undeclaredColumnsNotice} names the edit to. */
+  configuration?: ConfigurationFile;
 }): Promise<PreflightRunResult> {
   const {
     connection,
@@ -624,6 +629,7 @@ export async function preflightRun(options: {
     verbosity,
     loggerName,
     logFile,
+    configuration,
   } = options;
   // A command opens its stream once, ahead of its configuration load, and
   // passes the emitter here: a second open would install a second writer whose
@@ -646,6 +652,7 @@ export async function preflightRun(options: {
     alreadyWarned: false,
     log,
     emit,
+    ...(configuration !== undefined && { configuration }),
   });
   try {
     await checkRunLocalInputs({

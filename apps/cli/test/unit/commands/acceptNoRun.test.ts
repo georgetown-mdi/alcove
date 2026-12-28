@@ -1292,6 +1292,62 @@ describe("handler: an acceptance that stops", () => {
     expect(fs.existsSync(options.keyFile)).toBe(true);
   });
 
+  test.each([
+    { form: "URL", before: ["sftp://host/drop"], blocks: "neither block" },
+    { form: "offline", before: [], blocks: "neither block" },
+    { form: "offline", before: [], blocks: "standardization alone" },
+  ])(
+    "a kept configuration with $blocks takes the step that writes a metadata block, $form",
+    async ({ before, blocks }) => {
+      const input = writeInput();
+      const options = await keptConfiguration(false, input);
+      const { metadata, standardization, ...rest } = parseExchangeSpec(
+        YAML.parse(fs.readFileSync(options.configFile, "utf8")),
+      );
+      expect(metadata).toBeDefined();
+      for (const [requested, ending] of [
+        [[REQUESTED], "it there, uncommenting its entry"],
+        [["id"], "it there"],
+        [
+          ["id", REQUESTED],
+          "each there, uncommenting an entry that is commented out",
+        ],
+      ] as const) {
+        fs.rmSync(options.keyFile, { force: true });
+        fs.rmSync(options.configFile);
+        saveConfig(options.configFile, {
+          ...rest,
+          linkageTerms: {
+            ...rest.linkageTerms,
+            payload: { send: requested.map((name) => ({ name })) },
+          },
+          ...(blocks === "standardization alone" && { standardization }),
+          csvDelimiter: "detect",
+        });
+        const encoded = await encodeInvitation(
+          requestingToken([...requested], undefined),
+        );
+        const stderr = await runHandler(
+          handlerArgv([...before, encoded, input], {
+            "consent-to-terms": true,
+            "config-file": options.configFile,
+            "key-file": options.keyFile,
+          }),
+        );
+        expect(stderr).toContain(
+          requested.map((name) => `  - ${name}\n`).join("") +
+            `If you agreed to send ${requested.length === 1 ? "it" : "them"}, ` +
+            "run alcove init --config-file=columns.yaml " +
+            "--csv-delimiter=detect INPUT_FILE, copy the metadata block of " +
+            `columns.yaml into ${options.configFile}, which has none, and set ` +
+            `is_payload: true for ${ending}, then run 'alcove exchange' with ` +
+            "your input file at the agreed time.",
+        );
+        expect(stderr).not.toContain("In its metadata block");
+      }
+    },
+  );
+
   test("an offline acceptance keeping a configuration names the requested columns it does not send", async () => {
     const input = writeInput();
     const encoded = await encodeInvitation(

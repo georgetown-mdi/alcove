@@ -192,6 +192,7 @@ describe("the next step beneath a terms refusal", () => {
         {
           linkageTerms: { ...terms, payload: { send: named(listed) } },
           path: "alcove.yaml",
+          csvDelimiter: undefined,
           hasMetadataBlock,
         },
         {
@@ -212,9 +213,12 @@ describe("the next step beneath a terms refusal", () => {
         "Your partner asked for a column that your configuration does not " +
         "send:\n  - phone\n" +
         "If you agreed to send it, set is_payload: true for it in the " +
-        "metadata block of alcove.yaml, then run the same command again. If " +
-        "you decided not to send it, ask your partner to go on without it, " +
-        "then run the same command again.";
+        "metadata block of alcove.yaml, ask your partner to start their side " +
+        "again, then run the same command again. If you decided not to send " +
+        "it, ask your partner to go on without it and start their side " +
+        "again, then run the same command again. If your partner made the " +
+        "invitation in the web app for a single exchange, that invitation " +
+        "cannot run again: ask for a new one and accept it.";
       const rendered = renderFailureForOperator(err);
       expect(rendered.endsWith(`\n${step}`)).toBe(true);
       expect(rendered).not.toContain("changed linkage terms");
@@ -244,7 +248,8 @@ describe("the next step beneath a terms refusal", () => {
       );
       expect(rendered).toContain(
         ", with a role other than ignored, adding an entry with role: payload " +
-          "for one it does not list, then run",
+          "for one it does not list, ask your partner to start their side " +
+          "again, then run",
       );
       expect(rendered).toContain("Your input file must have them too.");
     });
@@ -261,7 +266,8 @@ describe("the next step beneath a terms refusal", () => {
         "If you agreed to send it, run alcove init --config-file=columns.yaml " +
           "INPUT_FILE, copy the metadata block of columns.yaml into " +
           "alcove.yaml, which has none, and set is_payload: true for it " +
-          "there, uncommenting its entry, then run the same command again.",
+          "there, uncommenting its entry, ask your partner to start their " +
+          "side again, then run the same command again.",
       );
     });
 

@@ -7,6 +7,7 @@ import YAML from "yaml";
 
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
+import { shellWord } from "@alcove/party-files/commandLine";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { resolveExchangeInputs } from "@alcove/core/exchange";
 import type { ExchangeDataSpec } from "@alcove/core/exchange";
@@ -42,7 +43,10 @@ afterEach(() => {
 });
 
 /** What a run on `spec` shows before it connects. */
-async function shownBeforeRun(spec: ExchangeDataSpec): Promise<string> {
+async function shownBeforeRun(
+  spec: ExchangeDataSpec,
+  csvDelimiter?: string,
+): Promise<string> {
   const stdio = captureStdio();
   try {
     await withStdin(streamOf(""), () =>
@@ -52,7 +56,7 @@ async function shownBeforeRun(spec: ExchangeDataSpec): Promise<string> {
         input,
         undefined,
         { channel: "filedrop", path: dir },
-        undefined,
+        csvDelimiter,
         undefined,
         false,
         "alcove.yaml",
@@ -89,8 +93,8 @@ test("a run whose configuration has the block names the edit alone", async () =>
 test("an entry init writes active is not said to be commented out", () => {
   expect(
     sendColumnsEdit(["phone"], INFERRED, {
-      linkageTerms: TERMS,
       path: "alcove.yaml",
+      csvDelimiter: undefined,
       hasMetadataBlock: false,
     }),
   ).toBe(
@@ -98,6 +102,28 @@ test("an entry init writes active is not said to be commented out", () => {
       "metadata block of columns.yaml into alcove.yaml, which has none, and " +
       "set is_payload: true for it there",
   );
+});
+
+test("the command names the delimiter the run read its input by", async () => {
+  fs.writeFileSync(input, fs.readFileSync(input, "utf8").replaceAll(",", ";"));
+  expect(await shownBeforeRun({ linkageTerms: TERMS }, ";")).toContain(
+    `run alcove init --config-file=columns.yaml --csv-delimiter=${shellWord(";")} ` +
+      "INPUT_FILE, copy the",
+  );
+});
+
+test.each([
+  { csvDelimiter: "\t", argument: "--csv-delimiter=tab " },
+  { csvDelimiter: "detect", argument: "--csv-delimiter=detect " },
+  { csvDelimiter: "|", argument: `--csv-delimiter=${shellWord("|")} ` },
+])("$csvDelimiter is printed as alcove init takes it", (params) => {
+  expect(
+    sendColumnsEdit(["phone"], INFERRED, {
+      path: "alcove.yaml",
+      csvDelimiter: params.csvDelimiter,
+      hasMetadataBlock: false,
+    }),
+  ).toContain(` ${params.argument}INPUT_FILE`);
 });
 
 test("the block alcove init writes sends the columns and keeps the linkage columns", async () => {
