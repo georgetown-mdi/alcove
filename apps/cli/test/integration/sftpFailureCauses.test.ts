@@ -39,6 +39,8 @@ vi.setConfig({ testTimeout: 120_000 });
 const RUN_BUDGET_MS = 90_000;
 const NS = "sftpfailurecauses";
 const WRONG_PASSWORD = "wrong-password-value";
+/** What ssh2 raises for a host key this side's verifier refuses. */
+const HOST_KEY_REFUSED = "Host denied (verification failed)";
 const INPUT = "first_name,last_name,date_of_birth\nBob,Jones,1990-01-02\n";
 
 const srv = sftpServer();
@@ -61,12 +63,14 @@ function run({
   port = srv.port,
   password,
   folder = remotePath(srv, NS),
+  maxReconnectAttempts = 0,
   extra = [],
 }: {
   host?: string;
   port?: number;
   password?: string;
   folder?: string;
+  maxReconnectAttempts?: number;
   extra?: string[];
 }): Promise<FinishedCli> {
   const auth = serverAuth(srv.usera);
@@ -82,7 +86,7 @@ function run({
       secret === undefined ? "--server-private-key" : "--server-password",
       `@${credential}`,
       "--max-reconnect-attempts",
-      "0",
+      String(maxReconnectAttempts),
       "--event-stream",
       ...extra,
       `sftp://${auth.username}@${host}:${port}${folder}`,
@@ -112,8 +116,66 @@ function terminalOf(finished: FinishedCli): Record<string, unknown> {
 const headlineOf = (terminal: Record<string, unknown>): string =>
   String(terminal.message).split("\n")[0];
 
-test("a refused password names the user, and never the password", async () => {
-  const finished = await run({ password: WRONG_PASSWORD });
+/** An endpoint that forwards to the test server and counts its connections,
+ * each of which is one dial. After `disconnectSaying`, it answers each new one
+ * itself, with that disconnect in place of a key exchange. */
+async function countingEndpoint(): Promise<{
+  host: string;
+  port: number;
+  connections: () => number;
+  disconnectSaying: (description: string | undefined) => void;
+  dropSessions: () => void;
+  stop: () => Promise<void>;
+}> {
+  const sockets: Socket[] = [];
+  let connections = 0;
+  let disconnect: string | undefined;
+  const server = net.createServer((accepted) => {
+    connections += 1;
+    if (disconnect !== undefined) {
+      sockets.push(accepted);
+      accepted.on("error", () => {});
+      accepted.resume();
+      accepted.write("SSH-2.0-test\r\n");
+      accepted.write(disconnectPacket(disconnect));
+      return;
+    }
+    const forwarded = net.connect({ host: srv.host, port: srv.port });
+    sockets.push(accepted, forwarded);
+    accepted.on("error", () => forwarded.destroy());
+    forwarded.on("error", () => accepted.destroy());
+    accepted.pipe(forwarded);
+    forwarded.pipe(accepted);
+  });
+  await new Promise<void>((listening) => {
+    server.listen(0, "127.0.0.1", () => listening());
+  });
+  return {
+    host: "127.0.0.1",
+    port: (server.address() as AddressInfo).port,
+    connections: () => connections,
+    disconnectSaying: (description) => {
+      disconnect = description;
+    },
+    dropSessions: () => {
+      for (const socket of sockets) socket.end();
+    },
+    stop: async () => {
+      for (const socket of sockets) socket.destroy();
+      await new Promise<void>((closed) => server.close(() => closed()));
+    },
+  };
+}
+
+test("a refused password is offered once, and names the user and never the password", async () => {
+  const endpoint = await countingEndpoint();
+  const finished = await run({
+    host: endpoint.host,
+    port: endpoint.port,
+    password: WRONG_PASSWORD,
+    maxReconnectAttempts: 3,
+  }).finally(() => endpoint.stop());
+  expect(endpoint.connections(), describeCliRun("run", finished)).toBe(1);
   const { username } = srv.usera;
   const terminal = terminalOf(finished);
   expect(headlineOf(terminal)).toBe(
@@ -356,11 +418,14 @@ test.each(
   [
     "All configured authentication methods failed",
     "Timed out while waiting for handshake",
+    HOST_KEY_REFUSED,
   ].flatMap((text) => [text, `closing: ${text}`]),
 )(
-  "a server that disconnects before the key exchange saying '%s' names no cause",
+  "a server that disconnects before the key exchange saying '%s' is tried again and names no cause",
   async (description) => {
+    let connections = 0;
     const server = net.createServer((socket) => {
+      connections += 1;
       socket.on("error", () => {});
       socket.resume();
       socket.write("SSH-2.0-test\r\n");
@@ -371,7 +436,12 @@ test.each(
     });
     const { port } = server.address() as AddressInfo;
     try {
-      const finished = await run({ host: "127.0.0.1", port });
+      const finished = await run({
+        host: "127.0.0.1",
+        port,
+        maxReconnectAttempts: 1,
+      });
+      expect(connections, describeCliRun("run", finished)).toBe(2);
       const events = (finished.fd3 ?? "").trim().split("\n");
       const terminal = JSON.parse(events.at(-1) ?? "{}");
       expect(terminal, describeCliRun("run", finished)).toMatchObject({
@@ -383,6 +453,44 @@ test.each(
       expect(terminal).not.toHaveProperty("nextStep");
     } finally {
       await new Promise<void>((closed) => server.close(() => closed()));
+    }
+  },
+);
+
+inProcessOnly.each([
+  ["a reconnection after a lost session", false],
+  ["the start of a connection_per_poll cycle", true],
+])(
+  "a disconnect in ssh2's words for a refused host key is tried again at %s",
+  async (_, ephemeralSessions) => {
+    const endpoint = await countingEndpoint();
+    const adapter = new SSH2SFTPClientAdapter({ ephemeralSessions });
+    const folder = remotePath(srv, NS);
+    try {
+      await adapter.connect({
+        host: endpoint.host,
+        port: endpoint.port,
+        ...serverAuth(srv.usera),
+        maxReconnectAttempts: 2,
+      });
+      endpoint.disconnectSaying(HOST_KEY_REFUSED);
+      if (ephemeralSessions) {
+        await adapter.releaseForIdle();
+        expect(await adapter.ensureConnected()).toBe(false);
+      } else {
+        endpoint.dropSessions();
+        await expect(adapter.list(folder)).rejects.toThrow(HOST_KEY_REFUSED);
+      }
+      expect(endpoint.connections()).toBe(1 + 3);
+
+      endpoint.disconnectSaying(undefined);
+      if (ephemeralSessions) {
+        expect(await adapter.ensureConnected()).toBe(true);
+        await adapter.list(folder);
+      }
+    } finally {
+      await adapter.end().catch(() => {});
+      await endpoint.stop();
     }
   },
 );

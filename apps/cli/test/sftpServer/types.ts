@@ -505,6 +505,11 @@ export interface InProcessSftpServer extends SftpTestServer {
    * zero: no request means no credential was sent.
    */
   authenticationEvents(): number;
+  /** How many passwords clients have offered, accepted or not. */
+  passwordsOffered(): number;
+  /** Refuse every sign-in from here on, as a server that has locked the account
+   * does. Sessions already open go on. */
+  refuseSignIns(): void;
   /**
    * Resolves once the server has seen every connection it accepted close on its
    * own side, at once when none is open, and rejects after `timeoutMs` (default

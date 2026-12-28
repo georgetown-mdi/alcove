@@ -19,10 +19,12 @@ import {
 import { SSH2SFTPClientAdapter } from "../../../src/connection/ssh2SftpAdapter";
 import { SFTP_REDIAL_WARN_INTERVAL } from "../../../src/connection/sftpAdapterLedger";
 import {
+  REFUSING_HOST_KEY,
   captureAdapterLog,
   installClient,
   notConnected,
   pendingExists,
+  rejectHostKey,
   releasableClient,
 } from "./ssh2SftpAdapterFixtures";
 
@@ -357,19 +359,18 @@ describe("session recovery", () => {
   });
 
   test("fails immediately on a host-key mismatch during the recovery re-dial", async () => {
-    // A host-key mismatch on the re-dial is terminal for free via connect()'s
-    // existing "Host denied" retry predicate: it must not spend the reconnect
-    // budget re-running the key exchange against the same untrusted host.
+    // A host-key mismatch on the re-dial must not spend the reconnect budget
+    // re-running the key exchange against the same untrusted host.
     const wrapper = sessionWrapper();
     const state = { live: true };
     let calls = 0;
-    const connect = vi.fn().mockImplementation(async () => {
+    const connect = vi.fn().mockImplementation(async (options) => {
       calls += 1;
       if (calls === 1) {
         state.live = true;
         return;
       }
-      throw new Error("Host denied (verification failed)");
+      return rejectHostKey(options);
     });
     const client = {
       get sftp() {
@@ -385,7 +386,11 @@ describe("session recovery", () => {
 
     // A non-zero reconnect budget makes the single-attempt assertion meaningful: a
     // working predicate refuses to spend it on a host-key rejection.
-    await adapter.connect({ host: "h", maxReconnectAttempts: 3 });
+    await adapter.connect({
+      host: "h",
+      maxReconnectAttempts: 3,
+      ...REFUSING_HOST_KEY,
+    });
     state.live = false;
 
     await expect(adapter.list("/remote/dir")).rejects.toThrow("Host denied");

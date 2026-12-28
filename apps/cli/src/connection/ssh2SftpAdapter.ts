@@ -79,7 +79,7 @@ import {
 } from "./sftpPeerIdentification";
 import { SSH_WIRE_TRACE_LOGGER_NAME, sshWireTrace } from "./sftpWireTrace";
 import type { SshWireTrace } from "./sftpWireTrace";
-import { watchDialEnding } from "./sftpDialEnding";
+import { isFailedSignIn, watchDialEnding } from "./sftpDialEnding";
 import type { DialEnding } from "./sftpDialEnding";
 import {
   explainDialFailure,
@@ -552,6 +552,11 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   // for one that did not, or that this side cannot vouch for. Written and read
   // under the transition lock.
   private lastDialEnding: DialEnding | undefined;
+  // The failure of the dial whose sign-in the server refused, or whose key this
+  // side could not sign with. Set, no later dial of this adapter, a teardown's
+  // included, offers the credential again: it is the one the run read at its
+  // start, and repeats can lock the account.
+  private signInFailure: { readonly failure: unknown } | undefined;
   // The per-operation liveness bound (ms) every server-driven op is held to. See
   // the constructor's stallDeadlineMs doc for the test-override and
   // not-operator-configurable rationale.
@@ -1672,6 +1677,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     held: HeldSessionTransition,
   ): Promise<void> {
     this.assertTransitionHeld("ssh2-sftp-client's connect()", held);
+    if (this.signInFailure !== undefined) throw this.signInFailure.failure;
     // Withhold the key-exchange algorithms this process cannot perform, at the
     // one point every dial passes through -- the first connect, core's host-key
     // probe, each recovery re-dial, and the connection-per-poll cycle-start
@@ -1748,9 +1754,10 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
           // a re-attempt puts the same request to the same server for the rest
           // of the reconnect budget.
           if (err instanceof SubsystemOpenTimeoutError) return false;
-          // A host-key rejection and a key exchange this process cannot
-          // perform are as terminal here as at a cycle-start re-dial: a
-          // re-attempt a second later puts the same thing to the same server.
+          // A failed sign-in, a refused host key, and a key exchange this
+          // process cannot perform are as terminal here as at a cycle-start
+          // re-dial: a re-attempt a second later puts the same thing to the
+          // same server.
           return !this.isFatalDialError(err);
         },
       );
@@ -1762,10 +1769,12 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
       // than inside it, which is required for the classification above: this
       // REPLACES the message and keeps ssh2's own as the cause. Every other
       // rejection passes through untouched.
-      throw await this.diagnoseDialFailure(
+      const failure = await this.diagnoseDialFailure(
         explainKexNegotiationFailure(err, unavailablePrimitives),
         connectOptions,
       );
+      if (isFailedSignIn(this.lastDialEnding)) this.signInFailure = { failure };
+      throw failure;
     }
 
     // A generation still live here was absorbed by this dial: ssh2-sftp-client
@@ -1962,9 +1971,17 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
       throw unboundedSubsystemOpenError();
     }
     const socketBeforeDial = internals.client?._sock;
-    const dialEnding = watchDialEnding(internals.client);
+    const dialEnding = watchDialEnding(
+      internals.client,
+      connectOptions.hostVerifier,
+    );
+    const { hostVerifier } = dialEnding;
+    const watchedOptions =
+      hostVerifier === undefined
+        ? connectOptions
+        : { ...connectOptions, hostVerifier };
     try {
-      await Promise.race([this.client.connect(connectOptions), watch.expired]);
+      await Promise.race([this.client.connect(watchedOptions), watch.expired]);
     } catch (error: unknown) {
       // Read before the close below, which can bring a later event.
       this.lastDialEnding = dialEnding.ending();
@@ -2110,21 +2127,23 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   }
 
   // What the dial sequence hands its caller when the dial failed: the rejection
-  // it already had, one naming the server a first dial did not reach or the user
-  // it refused (see ./sftpFailureCause), or one re-raised with what a bounded,
-  // credential-free read of the peer's first bytes says about it (see
-  // ./sftpPeerIdentification, which owns the gate, the read and the copy). Why it
-  // is seated at this one layer, and the constraints the read runs under, are in
-  // docs/spec/SFTP_CONNECTION.md, "SFTP host-key verification", under
+  // it already had, one naming the server a first dial did not reach or the
+  // user any dial was refused (see ./sftpFailureCause), or one re-raised with
+  // what a bounded, credential-free read of the peer's first bytes says about it
+  // (see ./sftpPeerIdentification, which owns the gate, the read and the copy).
+  // Why it is done at this one layer, and the constraints the read runs under,
+  // are in docs/spec/SFTP_CONNECTION.md, "SFTP host-key verification", under
   // "Diagnosing a peer that never identifies itself".
   private async diagnoseDialFailure(
     error: unknown,
     connectOptions: AdapterConnectOptions,
   ): Promise<unknown> {
     if (this.session.isClosing || this.session.isTearingDown) return error;
+    if (this.lastDialEnding === "sign-in-refused")
+      return explainDialFailure(error, connectOptions, this.lastDialEnding);
     if (this.isFatalDialError(error)) return error;
-    // A re-dial's failure is left as it stands: the run had connected, so the
-    // caller states a lost server rather than one never reached.
+    // A re-dial that did not reach the server is left as it stands: the run had
+    // connected, so the caller states a lost server, not one never reached.
     if (!isPreIdentificationDialFailure(error))
       return this.ledger.accounting.generations === 0
         ? explainDialFailure(error, connectOptions, this.lastDialEnding)
@@ -2851,8 +2870,8 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
           // and skips, on such a host too".
           if (this.session.isClosing) return false;
           // A transient dial failure (server briefly unreachable, connection
-          // refused, auth exhaustion) is not fatal in this mode: report it and
-          // skip the cycle rather than throwing. ssh2SftpAdapter.test.ts, "a
+          // refused) is not fatal in this mode: report it and skip the cycle
+          // rather than throwing. ssh2SftpAdapterEphemeralSession.test.ts, "a
           // transient dial failure returns false (skip the cycle), not a throw",
           // holds this arm, and ephemeralSessionExchange.test.ts drives the
           // consequence end to end. Nothing here bounds a streak that never
@@ -2881,32 +2900,30 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   }
 
   // A dial failure that must terminate the exchange rather than be retried, by
-  // connect()'s retry loop or on the next tick. Two classes qualify, each
-  // permanent in its own way.
+  // connect()'s retry loop or on the next tick. Three classes qualify, each
+  // permanent in its own way. This side's own reading of the dial decides the
+  // first two (see ./sftpDialEnding), never the error's text, which a server or
+  // anyone on the path can write.
+  //
+  // A sign-in the server refused, or one this side's key could not sign, fails
+  // again with the same credential, and offering a refused password on every
+  // attempt or poll can lock the account.
   //
   // A host-key verification failure means the server is presenting a different or
   // unknown key -- a trust-boundary fault (possible MITM) that must fail loudly
   // and fast, never hidden as a transient network blip and retried until a wait
-  // on the partner runs out. ssh2's "Host denied (verification failed)" is wrapped
-  // by ssh2-sftp-client as a new Error with the same message, so the stable
-  // fragment from kex.js is matched rather than a code the error does not
-  // carry (re-verify on any ssh2 upgrade per docs/spec/SFTP_STACK.md#host-key-diagnostics-and-authentication).
+  // on the partner runs out.
   //
   // A key exchange this process cannot perform is permanent for the life of the
   // run: every attempt puts the same withheld offer to the same server. What
   // classifies it is the capability verdict, never a message a server or an
   // on-path attacker can write through its own SSH_MSG_DISCONNECT description
   // (see sftpKexCapability).
-  //
-  // Bad credentials are caught at the initial connect() before any cycle; a
-  // mid-exchange credential rotation is transient here, and core ends a waiting
-  // receive once the failed re-dials it causes last the inactivity budget.
   private isFatalDialError(error: unknown): boolean {
-    if (error instanceof Error && error.message.includes("Host denied"))
-      return true;
-    return isUnperformableKexNegotiationFailure(
-      error,
-      unavailableKexPrimitives(),
+    return (
+      this.lastDialEnding === "host-key-refused" ||
+      isFailedSignIn(this.lastDialEnding) ||
+      isUnperformableKexNegotiationFailure(error, unavailableKexPrimitives())
     );
   }
 

@@ -730,7 +730,8 @@ export function addConnectionTuningOptions(cmd: Argv): Argv {
     .option("max-reconnect-attempts", {
       type: "string",
       describe:
-        "how many times to retry a failed connection; default: 3. It also " +
+        "how many times to retry a failed connection; default: 3. A refused " +
+        "sign-in is not retried. It also " +
         "caps mid-exchange reconnections in the default held-session mode: " +
         "past that many session drops the exchange fails, and " +
         "--connection-per-poll is not charged against it.",

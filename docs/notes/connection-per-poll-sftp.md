@@ -64,8 +64,9 @@ connection-per-poll (below), which does not hold a session across the idle gap a
 so is not subject to the count.
 
 **Genuine failures already terminate on their own bounds, too.** A re-dial against
-a gone or credential-rotated endpoint exhausts the per-connect dialing budget --
-whose operative default is **three** retries (a fast-fail in seconds) -- and the op then
+a gone endpoint exhausts the per-connect dialing budget --
+whose operative default is **three** retries (a fast-fail in seconds) -- and one
+that refuses the sign-in ends at its first attempt; either way the op then
 rejects, poll's catch emits an error, and the connection bridge makes that
 terminal. A vanished or silent peer trips the receive-inactivity deadline, which is
 set to `inactivity_timeout_ms` (default one hour). A stalled send is bounded by the same

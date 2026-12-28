@@ -6,6 +6,7 @@ import { SSH2SFTPClientAdapter } from "../../../src/connection/ssh2SftpAdapter";
 import { MAX_DEFERRED_CLEANUP_REISSUES } from "../../../src/connection/sftpDeferredCleanup";
 import { SftpAdapterLedger } from "../../../src/connection/sftpAdapterLedger";
 import {
+  REFUSING_HOST_KEY,
   adapterLog,
   captureAdapterLog,
   deferredCleanupBudgets,
@@ -15,6 +16,7 @@ import {
   installClient,
   notConnected,
   protocolTempPath,
+  rejectHostKey,
   releaseBoundaryStands,
   slowClosingClient,
   wrapperMethods,
@@ -170,7 +172,11 @@ describe("deferred cleanup deletes across an idle release", () => {
     captureAdapterLog(adapter);
     installClient(adapter, client);
 
-    await adapter.connect({ host: "h", maxReconnectAttempts: 2 });
+    await adapter.connect({
+      host: "h",
+      maxReconnectAttempts: 2,
+      ...REFUSING_HOST_KEY,
+    });
     await adapter.releaseForIdle();
     const recorded = protocolTempPath();
     await adapter.safeDelete(recorded);
@@ -190,7 +196,7 @@ describe("deferred cleanup deletes across an idle release", () => {
     // host-key rejection reaches the caller and nothing is swept onto the
     // session that failed verification.
     await adapter.releaseForIdle();
-    connect.mockRejectedValue(new Error("Host denied (verification failed)"));
+    connect.mockImplementation(rejectHostKey);
     await expect(adapter.ensureConnected()).rejects.toThrow(
       "Host denied (verification failed)",
     );

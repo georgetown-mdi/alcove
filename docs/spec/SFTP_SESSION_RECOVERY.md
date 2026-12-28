@@ -29,7 +29,7 @@ Recovery re-dials only on a clean loss, read off the connection state after an o
 It unifies the adapter's own `!sftp` throw in `list()`/`createExclusive()` with ssh2-sftp-client's `ERR_NOT_CONNECTED` ("No SFTP connection available") on a high-level `get`/`put`/`delete`/`rename`/`exists` issued against a session already gone, and with the `Unexpected end event` those same per-operation listeners deliver when a drop tears one in flight.
 These stay **terminal, never re-dialed**: a fatal SFTP protocol error (the wrapper is destroyed and cannot recover -- the `fatalSftpError` guard); any liveness **stall** (`TransportOperationStalledError`), both over a transport still live and on a cleared session whatever the transport reads, since re-dialing on a timeout would hand a withholding server a free liveness reset.
 The one stall that is a trigger is the withheld-close loss below, a session still set over an ended transport.
-The memory bounds (`FrameSizeExceededError`, `DirectoryListingBoundsError`) also stay terminal, as does a host-key mismatch on the re-dial itself.
+The memory bounds (`FrameSizeExceededError`, `DirectoryListingBoundsError`) also stay terminal, as do a host-key mismatch and a failed sign-in on the re-dial itself.
 
 **Where the lifecycle readings in this section are driven.**
 The trigger above and the three paragraphs below it rest on how the pinned ssh2 / ssh2-sftp-client deliver a drop, and each reading is driven against the in-process harness server (`apps/cli/test/sftpServer/`) rather than taken from the libraries' source: a clean drop tearing a high-level or a raw-wrapper operation, at a sweep of cut positions, by `apps/cli/test/integration/inflightDropRecovery.test.ts`; a drop with the close withheld by `heldSessionWithheldClose.test.ts`; a drop tearing several operations at once by `concurrentOpDropRecovery.test.ts`; and the socket every re-dial is issued over by `dialDeferral.test.ts`.
@@ -68,9 +68,18 @@ The ordering assumption, the measurements behind it and their bound, and what a 
 The adapter retains the full original connect options (including the pinned host key and stored credentials) and re-invokes its own `connect()`, so the re-dial re-runs the entire post-connect sequence on the fresh wrapper.
 It re-attaches the guarded fatal-`'error'` listener (a listener-free wrapper would turn the next malformed packet into a process crash - see the [crash-safety control](SFTP_CONNECTION.md#sftp-fatal-packet-crash-safety)), clears `fatalSftpError`, re-runs the enforcing fail-closed host-key verifier that rides the options, re-verifies the raw `sftp` methods, advances the heartbeat epoch, and re-applies `setNoDelay`/keepalive.
 There is **no re-prompt**: the pinned fingerprint and credentials are reused.
-A host-key mismatch on the re-dial is terminal for free via `connect()`'s existing "Host denied" retry predicate.
+A host-key mismatch on the re-dial is terminal through `connect()`'s own retry predicate, which reads the verdict the verifier gave in that dial and not the text of the rejection ([SFTP_CONNECTION.md](SFTP_CONNECTION.md#sftp-host-key-verification)).
 Such a re-dial sends no sign-in and ends the run, but it is reported as a transport failure: the run exits 69 with the dial's own rejection, and with neither the `sftp-host-key-changed` cause nor its next step, both of which only a run's first connection gives ([SFTP_CONNECTION.md](SFTP_CONNECTION.md#sftp-host-key-verification)).
 The next run's first connection reports the changed key, if the server still presents it.
+
+**A refused sign-in ends the run, in either session mode.**
+The re-dial makes no further attempt, whatever `max_reconnect_attempts` is, and the operation that needed it rejects with the `sftp-sign-in-refused` cause a first connection has ([SFTP_CONNECTION.md](SFTP_CONNECTION.md#sftp-host-key-verification)).
+At a `connection_per_poll` cycle's start it ends the exchange rather than skipping the cycle.
+A poll every few seconds would otherwise offer a refused credential until the inactivity limit, which can lock the account.
+Waiting for a changed password would gain nothing: the run reads its credential when it starts and offers that one on every re-dial, so a new password takes a new run.
+A sign-in that this side's key cannot sign ends the run in the same way, with the signing error and no cause.
+The adapter keeps the failure, and every later operation that would dial, teardown's included, gets it without a dial; the abort marker is then not written.
+Held by `apps/cli/test/integration/refusedSignIn.test.ts`.
 
 ### What each bound protects
 
@@ -86,6 +95,7 @@ A new bound appends a row.
 | bound | value | scope | protects against |
 | --- | --- | --- | --- |
 | `max_reconnect_attempts` (dialing loop) | operator, default `DEFAULT_MAX_RECONNECT_ATTEMPTS` | one `connect()` | a server unreachable at dial time |
+| failed sign-ins (refused, or a key this side cannot sign with) | 1 | the connection, its teardown included | an account locked by repeated sign-ins |
 | `max_reconnect_attempts` (cumulative mid-exchange) | the same number, a separate tally | the exchange | a session-capping server burning handshakes forever |
 | `TRANSITION_ACQUIRE_TIMEOUT_MS` | 10 s | one queued session-transition acquire | a transition parked behind another indefinitely |
 | `CLIENT_CLOSE_TIMEOUT_MS` | 5 s | the idle release's `end()` wait, and the terminal close's | a partner that accepts the disconnect and withholds the close |
@@ -134,9 +144,9 @@ The limit's error is a `transport` `ConnectionError` that says the server could 
 The wait for a partner that is still computing can be longer than the limit ([FILE_SYNC_RUN.md](FILE_SYNC_RUN.md#the-wait-through-a-partners-psi-step)), and the limit on failed reconnections does not lengthen with it.
 A wait that is not longer runs out first, and ends the exchange with its own error.
 
-**A recovery re-dial that cannot reach the server, or is refused the sign-in, ends the run with the same account.**
+**A recovery re-dial that cannot reach the server ends the run with the same account.**
 In either session mode, the operation that needed the re-dial rejects with a `transport` `ConnectionError` in the limit's words: the server could not be reached for the time the re-dial's attempts took, in whole seconds rounded up, and what to check (`serverLostError` in `packages/core/src/connection/fileSyncMessageLoop.ts`).
-It keeps the dial's rejection as its cause and holds no failure cause of its own, since those of a first connection name a server never reached ([SFTP_CONNECTION.md](SFTP_CONNECTION.md#sftp-host-key-verification)).
+It keeps the dial's rejection as its cause and holds no failure cause of its own, since that of a first connection names a server never reached ([SFTP_CONNECTION.md](SFTP_CONNECTION.md#sftp-host-key-verification)).
 Any other failure of the re-dial, and any during a teardown, is reported as it stands.
 Held by `apps/cli/test/unit/connection/sftpServerLost.test.ts`, and against a server that stops by `apps/cli/test/integration/sftpFailureCauses.test.ts`.
 

@@ -2,6 +2,7 @@ import { EventEmitter } from "node:events";
 
 import { describe, expect, test, vi } from "vitest";
 
+import { REFUSING_HOST_KEY, rejectHostKey } from "./ssh2SftpAdapterFixtures";
 import type { KexPrimitive } from "../../../src/connection/sftpKexCapability";
 
 // How each of the two dial paths classifies a key-exchange negotiation that
@@ -57,7 +58,7 @@ const NEGOTIATION_FAILURE =
   "getConnection: Handshake failed: no matching key exchange algorithm";
 
 // Counts the dials the adapter issues for one connect(), rejecting each with
-// `message`. Only connect() and the ssh2 Client's EventEmitter surface the
+// `message` once any verifier it was given has been asked. Only connect() and the ssh2 Client's EventEmitter surface the
 // subsystem-open bound subscribes through are stubbed: every case here fails
 // the dial, so the post-connect surface is never reached.
 function countingDialer(message: string): {
@@ -68,9 +69,9 @@ function countingDialer(message: string): {
   const adapter = new SSH2SFTPClientAdapter();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   (adapter as any).client = {
-    connect: vi.fn().mockImplementation(async () => {
+    connect: vi.fn().mockImplementation((options) => {
       dials++;
-      throw new Error(message);
+      return rejectHostKey(options, message);
     }),
     client: new EventEmitter(),
   };
@@ -84,10 +85,12 @@ function countingDialer(message: string): {
 async function dialUntilRejected(
   adapter: Adapter,
   retries: number,
+  verifier: Partial<typeof REFUSING_HOST_KEY> = {},
 ): Promise<Error> {
   const attempt = adapter.connect({
     host: "sftp.example.org",
     maxReconnectAttempts: retries,
+    ...verifier,
   });
   // Attach before advancing so a mid-advance rejection is never unhandled.
   const settled = attempt.then(
@@ -167,7 +170,7 @@ describe("a key exchange this process cannot perform", () => {
       // re-raised as a key-exchange diagnostic. (The same rejection on a host
       // that can perform everything ssh2 offers is pinned in
       // ssh2SftpAdapter.test.ts.)
-      const error = await dialUntilRejected(adapter, 3);
+      const error = await dialUntilRejected(adapter, 3, REFUSING_HOST_KEY);
       expect(error.message).toContain("Host denied");
       expect(error.message).not.toContain("X25519");
       expect(dials()).toBe(1);
@@ -232,13 +235,13 @@ function cyclingAdapter(redialError: () => Error) {
   };
   const session = { live: false };
   let dials = 0;
-  const connect = vi.fn().mockImplementation(async () => {
+  const connect = vi.fn().mockImplementation(async (options) => {
     dials += 1;
     if (dials === 1) {
       session.live = true;
       return;
     }
-    throw redialError();
+    return rejectHostKey(options, redialError().message);
   });
   const adapter = new SSH2SFTPClientAdapter({ ephemeralSessions: true });
   const log = {
@@ -272,10 +275,12 @@ type CyclingAdapter = ReturnType<typeof cyclingAdapter>;
 async function redialAfterRelease(
   fixture: CyclingAdapter,
   budget: number,
+  verifier: Partial<typeof REFUSING_HOST_KEY> = {},
 ): Promise<boolean | Error> {
   await fixture.adapter.connect({
     host: "sftp.example.org",
     maxReconnectAttempts: budget,
+    ...verifier,
   });
   fixture.session.live = false;
   return fixture.adapter.ensureConnected().catch((error: Error) => error);
@@ -354,6 +359,7 @@ describe("a cycle-start re-dial into a key exchange this process cannot perform"
       const outcome = (await redialAfterRelease(
         cyclingAdapter(() => new Error("Host denied (verification failed)")),
         3,
+        REFUSING_HOST_KEY,
       )) as Error;
 
       expect(outcome).toBeInstanceOf(Error);

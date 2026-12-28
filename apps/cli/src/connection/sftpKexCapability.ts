@@ -112,10 +112,9 @@ export function unavailableKexPrimitives(): readonly KexPrimitive[] {
  * The fragment ssh2 raises when key-exchange negotiation finds nothing in
  * common, reached through ssh2-sftp-client's `getConnection:` wrapper: ssh2's
  * structured `level: "handshake"` does not survive that wrapper (measured),
- * so the message text is what there is to match on -- the same shape as the
- * `Host denied` match in {@link SSH2SFTPClientAdapter}. A reworded message
- * degrades to a missing diagnostic rather than a wrong one: an unmatched
- * rejection passes through untouched.
+ * so the message text is what there is to match on. A reworded message degrades
+ * to a missing diagnostic rather than a wrong one: an unmatched rejection
+ * passes through untouched.
  */
 const KEX_NEGOTIATION_FAILURE_FRAGMENT = "no matching key exchange algorithm";
 

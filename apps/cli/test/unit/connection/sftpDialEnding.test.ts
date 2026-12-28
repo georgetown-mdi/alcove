@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import { watchDialEnding } from "../../../src/connection/sftpDialEnding";
 import type { DialEnding } from "../../../src/connection/sftpDialEnding";
@@ -22,6 +22,11 @@ test.each<[string, Event[], DialEnding | undefined]>([
       { ...REFUSED, code: "ERR_OSSL_RSA_DIGEST_TOO_BIG_FOR_RSA_KEY" },
       REFUSED,
     ],
+    "key-cannot-sign",
+  ],
+  [
+    "a key this side could not sign with before the key exchange",
+    [{ ...REFUSED, code: "ERR_OSSL_RSA_DIGEST_TOO_BIG_FOR_RSA_KEY" }],
     undefined,
   ],
   ["the connect timer", [TIMED_OUT], "connect-timed-out"],
@@ -59,4 +64,40 @@ test.each<[string, Event[], DialEnding | undefined]>([
     [],
   );
   expect(client.listenerCount("error")).toBe(1);
+});
+
+type Verdict = (permitted: boolean) => void;
+
+test.each<[string, (key: Buffer, verify: Verdict) => boolean | void]>([
+  ["by callback", (_key, verify) => verify(false)],
+  ["by return value", () => false],
+])("a host key the verifier refuses %s", (_, verifier) => {
+  const client = new EventEmitter();
+  client.on("error", () => {});
+  const settled = vi.fn();
+  const watch = watchDialEnding(client, verifier);
+  const answer = (watch.hostVerifier as typeof verifier)(
+    Buffer.alloc(0),
+    settled,
+  );
+  expect([answer, ...settled.mock.calls.flat()]).toContain(false);
+  client.emit("error", new Error("any words"));
+  expect(watch.ending()).toBe("host-key-refused");
+});
+
+test("a host key the verifier accepts leaves the ending to the events", () => {
+  const client = new EventEmitter();
+  client.on("error", () => {});
+  const settled = vi.fn();
+  const watch = watchDialEnding(client, (_key: Buffer, verify: Verdict) =>
+    verify(true),
+  );
+  (watch.hostVerifier as (key: Buffer, verify: Verdict) => void)(
+    Buffer.alloc(0),
+    settled,
+  );
+  expect(settled).toHaveBeenCalledExactlyOnceWith(true);
+  client.emit("handshake");
+  client.emit("error", Object.assign(new Error("any words"), REFUSED));
+  expect(watch.ending()).toBe("sign-in-refused");
 });
