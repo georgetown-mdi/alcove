@@ -680,7 +680,8 @@ export async function runExchangeLifecycle<
     if (abortMarkerLive) await abortMarker?.write();
   };
   const onAbort = () => {
-    // The close waits for the write, and stops the run without waiting.
+    // The close first ends the run's waits, so no further message starts, and
+    // then waits for the write.
     void tellPartnerRunEnded();
     void teardown();
   };

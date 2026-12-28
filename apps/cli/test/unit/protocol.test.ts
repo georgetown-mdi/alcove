@@ -5865,6 +5865,101 @@ test(
   },
 );
 
+test(
+  "a signal ends a waiting send while the abort marker is written, though the partner then takes the earlier message",
+  { timeout: BOTH_ARMED_HANG_BACKSTOP_MS + 5_000 },
+  async () => {
+    const heldUntil = () => {
+      let release!: () => void;
+      const released = new Promise<void>((resolve) => (release = resolve));
+      return { release, released };
+    };
+    const partnerRead = heldUntil();
+    const markerWrite = heldUntil();
+    let markerWrites = 0;
+    let first: string | undefined;
+    let waiting = false;
+    const realGet = LocalFSClient.prototype.get;
+    const realPut = LocalFSClient.prototype.put;
+    // The partner does not read the first message before the signal.
+    const getSpy = vi
+      .spyOn(LocalFSClient.prototype, "get")
+      .mockImplementation(async function (this: LocalFSClient, ...args) {
+        if (mockState.runExchangeEntries === 2) await partnerRead.released;
+        return realGet.apply(this, args);
+      });
+    const putSpy = vi
+      .spyOn(LocalFSClient.prototype, "put")
+      .mockImplementation(async function (this: LocalFSClient, ...args) {
+        // The marker is one Buffer; a message is a header and payload list.
+        if (waiting && Buffer.isBuffer(args[0])) {
+          markerWrites++;
+          await markerWrite.released;
+        }
+        return realPut.apply(this, args);
+      });
+    // The connection's own sends, which go on beneath the bridge's rejection.
+    const sendSpy = vi.spyOn(FileSyncConnection.prototype, "send");
+    vi.mocked(runExchange).mockImplementation((async (
+      conn: {
+        send: (message: unknown) => Promise<void>;
+        receive: () => unknown;
+      },
+      role: unknown,
+    ) => {
+      await awaitBothArmed();
+      if (role !== "initiator") return conn.receive();
+      await conn.send(new Uint8Array(8));
+      [first] = messagesInFolder();
+      const second = conn.send(new Uint8Array(64));
+      waiting = true;
+      return second;
+    }) as never);
+
+    const exitSpy = recordProcessExit();
+    const keyFileA = path.join(tmpDir, "a.key");
+    const keyFileB = path.join(tmpDir, "b.key");
+    saveKeyFile(keyFileA, { sharedSecret: TOKEN_A });
+    saveKeyFile(keyFileB, { sharedSecret: TOKEN_A });
+    const parties = [
+      runAbortParty(keyFileA, "test-a"),
+      runAbortParty(keyFileB, "test-b"),
+    ];
+    try {
+      await vi.waitFor(() => expect(waiting).toBe(true), {
+        timeout: BOTH_ARMED_HANG_BACKSTOP_MS,
+      });
+      // Encryption is asynchronous, so the second send is under way only once
+      // its longer frame has reached the connection.
+      await vi.waitFor(() =>
+        expect(
+          sendSpy.mock.calls.filter(
+            ([data]) => data instanceof Uint8Array && data.length > 64,
+          ),
+        ).toHaveLength(1),
+      );
+      process.emit("SIGINT");
+      await vi.waitFor(() => expect(markerWrites).toBe(2));
+      fs.unlinkSync(path.join(dropDir, first!));
+      partnerRead.release();
+
+      await Promise.allSettled(sendSpy.mock.results.map((sent) => sent.value));
+      expect(messagesInFolder()).toEqual([]);
+
+      markerWrite.release();
+      await awaitSignalExits(exitSpy, 130, 2);
+      expect(messagesInFolder()).toEqual([]);
+      expect(abortMarkersLeft()).toHaveLength(2);
+    } finally {
+      partnerRead.release();
+      markerWrite.release();
+      await Promise.allSettled(parties);
+      await awaitSignalExits(exitSpy, 130, 2).catch(() => {});
+      for (const spy of [getSpy, putSpy, sendSpy, exitSpy]) spy.mockRestore();
+    }
+  },
+);
+
 test.each([
   {
     failure: "fails",

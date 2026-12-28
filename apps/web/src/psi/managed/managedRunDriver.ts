@@ -405,7 +405,8 @@ export function runManagedExchangeInBrowser(
   };
   const cutRunOnCancel = () => {
     if (openTransport === undefined) return;
-    // The close waits for the write, and stops the run without waiting.
+    // The close first ends the run's waits, so no further message starts, and
+    // then waits for the write.
     void tellPartnerRunEnded();
     void teardown(openTransport.runConnection, openTransport.mc);
   };

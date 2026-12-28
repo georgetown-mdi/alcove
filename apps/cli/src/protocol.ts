@@ -1762,19 +1762,21 @@ async function authenticateRun(params: {
 const LOCAL_FAULT_ABORT_WAIT_MS = 10_000;
 
 /**
- * How long the whole abort-marker write may take on a run ending on a signal.
- * An arbitrary working value, below the 5 s after which the console sends its
- * second signal, which ends the process at once
+ * How long the whole abort-marker write may take where a signal starts it; one a
+ * fault had already started keeps its own bounds. An arbitrary working value,
+ * below the 5 s after which the console sends its second signal, which ends the
+ * process at once
  * (docs/spec/SERVER_JOB_SUBPROCESS.md#cancellation-escalation).
  */
 const STOPPED_RUN_MARKER_BUDGET_MS = 3_000;
 
 /**
  * Tell a waiting partner that this run has ended, unless the exchange completed
- * or the partner ended it: the abort marker once the key exchange armed it, else,
- * on a fault, the abort frame once the terms exchange agreed. A signal sends no
- * frame: that is a message of the connection, and waiting for it would hold the
- * run open (docs/spec/CHANNEL_SECURITY.md#authenticated-abort-marker).
+ * or this run ended on the partner's abort: the abort marker once the key
+ * exchange armed it, else, on a fault, the abort frame once the terms exchange
+ * agreed. A signal sends no frame: that is a message of the connection, and
+ * waiting for it would hold the run open
+ * (docs/spec/CHANNEL_SECURITY.md#authenticated-abort-marker).
  * Best-effort, and it never rejects. A WebRTC run sends nothing: its close tells
  * the partner.
  */
@@ -2463,8 +2465,8 @@ export async function runProtocol(
     // with nothing left to remove them, and they accumulate where a caller
     // drives runProtocol in-process.
     try {
-      // Started and not awaited: the close stops the run at once, and waits
-      // for the marker write itself.
+      // Started and not awaited: the close first ends the run's waits, so no
+      // further message starts, and then waits for the marker write itself.
       if (run.signalReceived !== undefined)
         void tellPartnerRunEnded({ build, run, log });
       const teardown = await closeRunLayers({
