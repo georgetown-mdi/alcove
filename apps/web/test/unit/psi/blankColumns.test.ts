@@ -237,9 +237,13 @@ describe("the invite screen", () => {
     expect(
       buildAdvancedTerms(renamed.draft).linkageFields.map(({ name }) => name),
     ).toEqual(["county_case"]);
-    expect(
-      draftBlankColumns(renamed, sweep(renamed.draft.standardization, rawRows)),
-    ).toEqual([{ name: "Medicaid ID", type: "common_id" }]);
+    const rates = sweep(renamed.draft.standardization, rawRows);
+    expect(draftBlankColumns(renamed, rates)).toEqual([
+      { name: "Medicaid ID", type: "common_id" },
+    ]);
+    expect(draftBlankFieldStates(renamed.draft, rates).get("common_id")).toBe(
+      "stops",
+    );
   });
 
   test.each([

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useRef } from "react";
 
 import { Alert, VisuallyHidden } from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
@@ -102,15 +102,11 @@ export function AcceptorCleaningStep({
     headingRef.current?.focus();
   }, []);
 
-  const silentEmpty = useMemo(
-    () =>
-      silentEmptyAnnouncement({
-        blankStates,
-        standardization,
-        declaredFields,
-      }),
-    [blankStates, standardization, declaredFields],
-  );
+  const silentEmpty = silentEmptyAnnouncement({
+    blankStates,
+    standardization,
+    declaredFields,
+  });
   const unavailableMessage = coverageUnavailableMessage(coverageRefusedColumns);
   const coverageAnnouncement = coverageUnavailable
     ? unavailableMessage
