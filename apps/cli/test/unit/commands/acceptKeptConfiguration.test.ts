@@ -338,7 +338,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
       `shared secret: the one stored in ${files.keyFile} is replaced`,
     );
     expect(surface).toContain(
-      `the new secret expires: ${localTimeText(token.expires)}`,
+      `the new secret expires: ${localTimeText(token.expires!)}`,
     );
     expect(surface).toContain("expected_partner_deduplicate: set to false");
 
@@ -356,7 +356,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
     expect(stderr).toContain(
       `took this invitation into the configuration at ${files.configFile}: ` +
         `replaced the shared secret in ${files.keyFile} with the ` +
-        `invitation's, which expires ${localTimeText(token.expires)}`,
+        `invitation's, which expires ${localTimeText(token.expires!)}`,
     );
   });
 

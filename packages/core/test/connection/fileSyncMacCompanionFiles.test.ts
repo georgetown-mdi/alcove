@@ -76,7 +76,7 @@ function party(
   const conn = new FileSyncConnection(client, {
     pollingFrequency: 5,
     timeToLive: new Date(Date.now() + 3_000),
-    verbose: 0,
+    verbose: 1,
     ...opts,
   });
   conn.id = id;
