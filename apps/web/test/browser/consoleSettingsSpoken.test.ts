@@ -20,6 +20,7 @@ import {
   SWEEP_CONFIRMATION_NOTICE,
   SWEEP_CONTROL_LABEL,
 } from "@psi/runDiagnosticsModel";
+import { ARRIVAL_DELAY_MS } from "@components/useDeferredAnnouncement";
 import { ConsoleInviterScreen } from "@console/ConsoleInviterScreen";
 import { ConsoleLobby } from "@console/ConsoleLobby";
 import { DirectExchangeScreen } from "@console/DirectExchangeScreen";
@@ -86,6 +87,23 @@ async function expectHeard(text: string, times = 1): Promise<void> {
 }
 
 const button = (name: string | RegExp) => page.getByRole("button", { name });
+
+/** Holds the console's answer to a PUT until the returned function is called. */
+function holdPuts(): () => void {
+  const answering = window.fetch;
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  vi.stubGlobal(
+    "fetch",
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "PUT") await held;
+      return answering(input, init);
+    },
+  );
+  return release;
+}
 
 /** Mounts `Card` over a draft it replaces whole. */
 function renderDraftCard<TDraft>(
@@ -197,8 +215,8 @@ describe("the signing key", () => {
   });
 });
 
-test("a connection that could not be saved has the focus moved to the reason, each time", async () => {
-  stubConsoleJobApi({ sftpPutStatus: 500 });
+/** Opens the SFTP form and fills what Save needs. */
+async function fillConnectionForm(): Promise<void> {
   app.render(
     createElement(SftpConnectionCard, {
       connection: null,
@@ -221,13 +239,34 @@ test("a connection that could not be saved has the focus moved to the reason, ea
     page.getByLabelText("File reference"),
     "@/run/secrets/key",
   );
+}
+
+describe("a connection that could not be saved", () => {
   const refusal = page.getByRole("alert", {
     name: "Could not save the connection",
   });
-  await button("Save connection").click();
-  await expect.element(refusal).toHaveFocus();
-  await userEvent.click(button("Save connection"));
-  await expect.element(refusal).toHaveFocus();
+
+  test("has the focus moved to the reason, each time", async () => {
+    stubConsoleJobApi({ sftpPutStatus: 500 });
+    await fillConnectionForm();
+    await button("Save connection").click();
+    await expect.element(refusal).toHaveFocus();
+    await userEvent.click(button("Save connection"));
+    await expect.element(refusal).toHaveFocus();
+  });
+
+  test("leaves the focus in the field moved to while it was saved", async () => {
+    stubConsoleJobApi({ sftpPutStatus: 500 });
+    const answer = holdPuts();
+    await fillConnectionForm();
+    await button("Save connection").click();
+    const username = page.getByLabelText("Username");
+    await username.click();
+    answer();
+    await expect.element(refusal).toBeInTheDocument();
+    await flushPendingUpdates();
+    await expect.element(username).toHaveFocus();
+  });
 });
 
 describe("the coordination server's address, refused", () => {
@@ -253,6 +292,34 @@ describe("the coordination server's address, refused", () => {
     await expect
       .element(address)
       .toHaveAccessibleDescription(expect.stringContaining(reason));
+  });
+
+  test("leaves the focus in the field moved to while it was checked", async () => {
+    const reason = "That address names no coordination server.";
+    stubConsoleJobApi({
+      routes: {
+        "PUT /api/jobs/webrtc": { status: 400, body: { error: reason } },
+      },
+    });
+    const answer = holdPuts();
+    app.render(
+      createElement(SignalingServerCard, {
+        server: null,
+        onSet: () => undefined,
+        onCleared: () => undefined,
+      }),
+    );
+    await userEvent.fill(address, "https://wrong.example");
+    await button("Set a relay").click();
+    await button(/^Set address/).click();
+    const relayUrl = page.getByLabelText("WebSocket relay url, optional");
+    await relayUrl.click();
+    answer();
+    await expect
+      .element(address)
+      .toHaveAccessibleDescription(expect.stringContaining(reason));
+    await flushPendingUpdates();
+    await expect.element(relayUrl).toHaveFocus();
   });
 
   test("leaves the focus on a relay that does not read", async () => {
@@ -352,7 +419,7 @@ describe("a saved connection a quick exchange refuses", () => {
   const refusal =
     "The saved SFTP connection's folder cannot be used. A quick exchange's folder must be a folder under / with no . or .. parts. Choose Edit connection and enter a folder like /exchange/in.";
 
-  test("is spoken as the step that shows it opens", async () => {
+  async function openRefusedStep(): Promise<void> {
     stubConsoleJobApi({
       sftp: {
         ...AUTHORED_SFTP,
@@ -365,6 +432,19 @@ describe("a saved connection a quick exchange refuses", () => {
     listening = listenForStatus();
     await button("Use this file").click();
     await expect.element(button("Edit connection")).toBeInTheDocument();
+    await expectHeard(refusal);
+  }
+
+  test("is spoken as the step that shows it opens", openRefusedStep);
+
+  test("is left to its alert once the form has been opened and cancelled", async () => {
+    await openRefusedStep();
+    await button("Edit connection").click();
+    await button("Cancel").click();
+    await expect
+      .element(page.getByRole("alert").filter({ hasText: "cannot be used" }))
+      .toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, ARRIVAL_DELAY_MS));
     await expectHeard(refusal);
   });
 });

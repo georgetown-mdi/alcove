@@ -23,6 +23,7 @@ import {
 import { BusyButton } from "@components/BusyButton";
 import { OWN_RELAY_REFUSED_PREFIX } from "@alcove/console-job-api/signalingServer";
 import { SettingSummaryLine } from "@components/SettingSummaryLine";
+import { focusNotMovedFrom } from "@components/focusWhenGone";
 import { useOpenCloseFocus } from "@components/useOpenCloseFocus";
 
 import {
@@ -284,9 +285,11 @@ export function SignalingServerCard({
   const { fieldRef, focusFieldNext } = useOpenCloseFocus<HTMLInputElement>();
   const formRef = useRef<HTMLDivElement>(null);
   const [focusError, setFocusError] = useState(false);
+  const pressedSetRef = useRef<Element>(null);
   useEffect(() => {
     if (!focusError) return;
     setFocusError(false);
+    if (!focusNotMovedFrom(pressedSetRef.current)) return;
     formRef.current?.querySelector<HTMLElement>("[aria-invalid=true]")?.focus();
   }, [focusError]);
 
@@ -494,7 +497,10 @@ export function SignalingServerCard({
           size="xs"
           busy={saving}
           disabled={address.trim() === ""}
-          onClick={() => void save()}
+          onClick={(event) => {
+            pressedSetRef.current = event.currentTarget;
+            void save();
+          }}
         >
           Set address and relay
         </BusyButton>

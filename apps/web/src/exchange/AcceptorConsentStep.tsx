@@ -6,7 +6,9 @@ import { IconAlertCircle, IconInfoCircle } from "@tabler/icons-react";
 import {
   CSV_DELIMITER_LOCAL_NOTICE,
   CsvDelimiterField,
+  focusIsOnCsvDelimiter,
 } from "@components/CsvDelimiterField";
+import { focusNotMovedFrom } from "@components/focusWhenGone";
 import { resolveCsvDelimiter } from "@components/csvDelimiterChoice";
 import styles from "@styles/app.module.css";
 
@@ -101,10 +103,15 @@ export function AcceptorConsentStep({
   const heldReasonId = useId();
   // The refusal of a press takes the focus, a second one the same as the first.
   const [presses, setPresses] = useState(0);
+  const acceptRef = useRef<HTMLButtonElement>(null);
   const fileMissingRef = useRef<HTMLDivElement>(null);
-  useEffect(() => fileMissingRef.current?.focus(), [fileMissing, presses]);
+  useEffect(() => {
+    if (focusNotMovedFrom(acceptRef.current)) fileMissingRef.current?.focus();
+  }, [fileMissing, presses]);
   const parseAlertRef = useRef<HTMLDivElement>(null);
-  useEffect(() => parseAlertRef.current?.focus(), [parseAlert]);
+  useEffect(() => {
+    if (!focusIsOnCsvDelimiter()) parseAlertRef.current?.focus();
+  }, [parseAlert]);
   return (
     <>
       <p className={styles.eyebrow}>Step 2 of 3</p>
@@ -183,6 +190,7 @@ export function AcceptorConsentStep({
       )}
       <div className={styles.workFoot}>
         <Button
+          ref={acceptRef}
           disabled={!ready || parsing || pairRefused}
           aria-describedby={heldReason === undefined ? undefined : heldReasonId}
           onClick={() => {

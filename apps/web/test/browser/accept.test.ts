@@ -90,8 +90,8 @@ import { MetadataGrid } from "@components/MetadataGrid";
 import { SEMANTIC_TYPE_LABELS, applyDisclosure } from "@psi/metadataEditing";
 
 import { acceptorTerms, encodeAcceptToken } from "./acceptFixtures";
+import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { removeOwnRelay, setOwnRelay } from "./connectionSettings";
-import { createAppMount } from "./renderApp";
 import { expandFieldCards } from "./fieldCards";
 import { expectConsole } from "./expectedConsole";
 import { openDisclosure } from "./collapsePanels";
@@ -1097,6 +1097,22 @@ describe("acceptor screen: the separator changed while the file is read", () => 
     await separator().selectOptions(";");
     await atHeading("Confirm your columns");
     expect(csvLoadHarness.lastRead).toEqual({ name: "b.csv", delimiter: ";" });
+  });
+
+  test("a read by the new separator that fails leaves the focus on the separator", async () => {
+    await consentToFile("a.csv", "first_name;last_name\nAnn;Lee\n");
+    await acceptHeldOpen("a.csv");
+    csvLoadHarness.fail = new Error("torn mid-read");
+    (separator().element() as HTMLElement).focus();
+
+    await separator().selectOptions(";");
+    await expect
+      .element(
+        page.getByRole("alert").filter({ hasText: "Could not read your file" }),
+      )
+      .toBeInTheDocument();
+    await flushPendingUpdates();
+    await expect.element(separator()).toHaveFocus();
   });
 
   test("an empty Other ends the read, and the person accepts once the character is typed", async () => {

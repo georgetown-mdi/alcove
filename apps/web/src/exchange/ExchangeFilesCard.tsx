@@ -72,9 +72,9 @@ function draftSummary(draft: ExchangeFilesDraft): string {
  * Two behaviors belong to {@link exchangeFilesModel}, not to this component:
  * retain mode's implications are resolved by core (so the card
  * states no rule of its own), and an inadmissible combination is reported as a
- * form problem, before the run, rather than as a failed job. The card renders the retain-mode bilateral notice the moment retain is
- * switched on, so the operator learns their partner must match while they can
- * still tell them.
+ * form problem, before the run, rather than as a failed job. The card renders
+ * the retain-mode bilateral notice the moment retain is switched on, so the
+ * operator learns their partner must match while they can still tell them.
  *
  * The web app's SFTP inviter shows the card with `retainOnly`, which offers
  * keeping the files and none of the other settings. The bilateral notice is
